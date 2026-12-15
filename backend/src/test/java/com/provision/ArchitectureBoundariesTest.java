@@ -94,8 +94,6 @@ class ArchitectureBoundariesTest {
         rule.check(classes);
     }
 
-    // --- Новые правила: старый долг заморожен, новый код падает ---
-
     @Test
     void noFieldInjection() {
         ArchRule rule = freeze(noFields()

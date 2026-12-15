@@ -61,16 +61,12 @@ class SecurityIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        // FIX: вместо userRepository.deleteAll() — полная пересборка схемы из миграций.
         TestDataIsolation.reset(jdbc, flyway);
 
-        // Create USER (пароль хэшируется реальным PasswordEncoder через /auth/register)
         userToken = TestUsers.registerUser(mockMvc, objectMapper, "user@test.com");
 
-        // Create ADMIN (раньше был захардкожен чужой BCrypt-хэш, не соответствующий паролю -> логин 401)
         adminToken = TestUsers.createAdmin(mockMvc, objectMapper, jdbc, "admin@test.com");
 
-        // Create trip for user
         TripRequest tripRequest = new TripRequest(
                 "Test Trip",
                 LocalDate.of(2026, 5, 12),
@@ -105,28 +101,23 @@ class SecurityIntegrationTest {
     @Order(2)
     @DisplayName("SEC-02: USER cannot access other user's trips")
     void sec02_userCannotAccessOtherTrips() throws Exception {
-        // Create second user
         String user2Token = TestUsers.registerUser(mockMvc, objectMapper, "user2@test.com");
 
-        // Try to access user1's trip
         mockMvc.perform(get("/api/v1/trips/" + userTripId)
                         .header("Authorization", "Bearer " + user2Token))
-                .andExpect(status().isNotFound()); // 404 to not reveal existence
+                .andExpect(status().isNotFound());
     }
 
     @Test
     @Order(3)
     @DisplayName("SEC-03: USER cannot delete other user's trips")
     void sec03_userCannotDeleteOtherTrips() throws Exception {
-        // Create second user
         String user2Token = TestUsers.registerUser(mockMvc, objectMapper, "user2@test.com");
 
-        // Try to delete user1's trip
         mockMvc.perform(delete("/api/v1/trips/" + userTripId)
                         .header("Authorization", "Bearer " + user2Token))
-                .andExpect(status().isNotFound()); // 404 to not reveal existence
+                .andExpect(status().isNotFound());
 
-        // Verify trip still exists
         mockMvc.perform(get("/api/v1/trips/" + userTripId)
                         .header("Authorization", "Bearer " + userToken))
                 .andExpect(status().isOk());
@@ -136,10 +127,8 @@ class SecurityIntegrationTest {
     @Order(4)
     @DisplayName("SEC-04: USER cannot modify other user's trip days/meals")
     void sec04_userCannotModifyOtherTrips() throws Exception {
-        // Create second user
         String user2Token = TestUsers.registerUser(mockMvc, objectMapper, "user2@test.com");
 
-        // Try to update day
         mockMvc.perform(put("/api/v1/trips/" + userTripId + "/days/1")
                         .header("Authorization", "Bearer " + user2Token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -151,7 +140,6 @@ class SecurityIntegrationTest {
     @Order(5)
     @DisplayName("SEC-05: Role from token only, not from request body")
     void sec05_roleFromTokenOnly() throws Exception {
-        // User tries to access admin endpoint with ADMIN role in body
         mockMvc.perform(post("/api/v1/admin/ingredients")
                         .header("Authorization", "Bearer " + userToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -163,7 +151,6 @@ class SecurityIntegrationTest {
     @Order(6)
     @DisplayName("SEC-06: Invalid JWT signature returns 401")
     void sec06_invalidJwtSignature() throws Exception {
-        // nosemgrep: generic.secrets.security.detected-jwt-token.detected-jwt-token
         String invalidToken = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.invalid_signature";
 
         mockMvc.perform(get("/api/v1/auth/me")

@@ -62,7 +62,6 @@ class UserPricesIntegrationTest {
         userToken = TestUsers.registerUser(mockMvc, objectMapper, "prices-user@test.com");
         adminToken = TestUsers.createAdmin(mockMvc, objectMapper, jdbc, "prices-admin@test.com");
 
-        // Сеанс данных: ингредиент + два среза цены (февральский дешевле июльского)
         MvcResult ing = mockMvc.perform(post("/api/v1/admin/ingredients")
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -98,14 +97,10 @@ class UserPricesIntegrationTest {
     @Order(2)
     @DisplayName("PRICES-02: обычный USER видит цены (регрессия P0-3)")
     void prices02_userCanReadPrices() throws Exception {
-        // ВАЖНО: /prices возвращает ПОСЛЕДНИЙ действующий срез на КАЖДЫЙ ингредиент каталога —
-        // в чистом тестовом БД их больше одного (seed-ингредиенты из V3/V13). Это ожидаемое
-        // поведение эндпоинта, поэтому проверяем «содержит», а не «размер == 1».
         MvcResult r = mockMvc.perform(get("/api/v1/prices")
                         .header("Authorization", "Bearer " + userToken))
                 .andExpect(status().isOk())
                 .andReturn();
-        // среди ответов должен быть наш ингредиент с актуальной (июльской) ценой, а не февральской
         java.util.List<String> priceTexts = new java.util.ArrayList<>();
         for (var node : objectMapper.readTree(r.getResponse().getContentAsString(StandardCharsets.UTF_8))) {
             if (Long.parseLong(node.get("ingredientId").asText()) == ingredientId) {
@@ -130,8 +125,6 @@ class UserPricesIntegrationTest {
     @Order(4)
     @DisplayName("PRICES-05: asOf отдаёт срез на указанную дату (февраль -> 80.00)")
     void prices05_asOfReturnsHistoricalSlice() throws Exception {
-        // Ответ /prices отсортирован по ingredientId, но наш ингредиент не обязательно нулевой
-        // (в чистом тестовом БД есть seed-цены V3/V13) — находим его запись в JSON-массиве вручную.
         MvcResult r = mockMvc.perform(get("/api/v1/prices")
                         .param("asOf", "2026-03-15")
                         .header("Authorization", "Bearer " + userToken))
@@ -144,8 +137,6 @@ class UserPricesIntegrationTest {
             if (Long.parseLong(node.get("ingredientId").asText()) == ingredientId) { ours = node; break; }
         }
         Assertions.assertNotNull(ours, "наш ингредиент должен присутствовать в ответе");
-        // как и в PRICES-02: сравнение BigDecimal по compareTo (scale-insensitive), т.к.
-        // PostgreSQL NUMERIC приходит в JSON как число с дробным хвостом
         Assertions.assertEquals(0, new BigDecimal("80.00").compareTo(new BigDecimal(ours.get("pricePerUnit").asText())),
                 "на 2026-03-15 действует февральский срез 80.00");
         Assertions.assertEquals("2026-02-01", ours.get("effectiveFrom").asText());
@@ -155,7 +146,6 @@ class UserPricesIntegrationTest {
     @Order(5)
     @DisplayName("PRICES-06: relevant-to-trips доступен USER")
     void prices06_relevantToTripsForUser() throws Exception {
-        // У пользователя пока нет походов с блюдами -> пустой список, но НЕ 403
         mockMvc.perform(get("/api/v1/prices/relevant-to-trips")
                         .header("Authorization", "Bearer " + userToken))
                 .andExpect(status().isOk())

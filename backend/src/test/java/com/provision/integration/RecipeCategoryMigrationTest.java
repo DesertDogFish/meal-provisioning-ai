@@ -119,13 +119,7 @@ class RecipeCategoryMigrationTest {
                 "SELECT id FROM recipe_categories WHERE sort_order BETWEEN 102 AND 105 ORDER BY sort_order",
                 Long.class);
         long soups = count("SELECT id FROM recipe_categories WHERE name = 'СУПЫ'");
-        // Голоса — ТОЛЬКО рецепты (сортирующий признак строки справочника не участвует).
         jdbc.update("UPDATE recipe_categories SET sort_order = 0 WHERE sort_order BETWEEN 102 AND 105");
-        // Голоса по РЕЦЕПТАМ: «Выпечка» 2, «выпечка» 1, «ВЫПЕЧКА» 1, сид-канон «ВЫПЕЧКА» 1 →
-        // по написаниям 2 («Выпечка») vs 2 («ВЫПЕЧКА»), то есть доли РАВНЫЕ, и канон решает
-        // тай-брейк по min(id) — остаётся сид. Старый счёт «голос имени-строки» давал «Выпечке»
-        // 3 против 2, и каноном становилась она.
-        // Канон-сид — «ВЫПЕЧКА» из сида (минимальный id; вставленный рядом дубль тоже так назван).
         long seedCanon = count("SELECT min(id) FROM recipe_categories WHERE name = 'ВЫПЕЧКА'");
         assignRecipes(ids.get(2), "выпечка ", "k1734-u1");
         assignRecipes(ids.get(0), "Выпечка", "k1734-u2");
@@ -153,7 +147,6 @@ class RecipeCategoryMigrationTest {
                 "SELECT name FROM recipe_categories ORDER BY sort_order", String.class);
         assertThat(names).containsExactlyInAnyOrder(
                 "КАШИ", "ВТОРОЕ", "ВЫПЕЧКА", "БУТЕРБРОДЫ", "СУПЫ", "ПЕРЕКУСЫ", "НАПИТКИ");
-        // бэкфилл: slug = lower(name), sort_order — 1..7
         assertThat(count("SELECT count(*) FROM recipe_categories WHERE slug <> lower(name)"))
                 .isZero();
         assertThat(jdbc.queryForList(
@@ -207,17 +200,12 @@ class RecipeCategoryMigrationTest {
         assertThat(count("SELECT count(*) FROM recipe_categories")).as("осталось 7").isEqualTo(7);
         assertThat(count("SELECT count(DISTINCT lower(btrim(name))) FROM recipe_categories"))
                 .isEqualTo(7);
-        // Канон группы — самое частое написание (у дублей по одному голосу, у ВЫПЕЧКИ — большинство).
         assertThat(jdbc.queryForList(
                 "SELECT name FROM recipe_categories WHERE lower(name) = 'выпечка'", String.class))
                 .containsExactly("ВЫПЕЧКА");
-        // Ни рецепт не потерян, ни связь не порвана.
         assertThat(count("SELECT count(*) FROM recipes")).isEqualTo(recipesBefore);
         assertThat(count("SELECT count(*) FROM recipes WHERE category_id IS NOT NULL"))
                 .isEqualTo(linkedBefore);
-        // k1734: зеркало сравнивается CASE-SENSITIVE: «выпечка» при каноне «ВЫПЕЧКА» —
-        // расхождение (прежде assert через lower(btrim()) его пропускал). Сам инвариант
-        // «зеркало = имя категории у всех рецептов» держит V60 — см. v60* тесты.
         assertThat(count("SELECT count(*) FROM recipes r JOIN recipe_categories c ON c.id = r.category_id "
                 + "WHERE r.category IS NOT NULL AND btrim(r.category) <> '' "
                 + "AND r.category <> c.name"))
@@ -245,8 +233,6 @@ class RecipeCategoryMigrationTest {
                 .isEqualTo(linksAfterFirst);
     }
 
-    // ---- k1734: хвосты ревью k1692 — V60 (зеркало всех рецептов группы, slug, ключ, локаль) ----
-
     /** Шаг V60-«merge» на данных, где V59 уже отработала (её merge — no-op): сам V60 в шаблоне применён. */
     private void applyV60Steps() {
         jdbc.execute(v60Sql());
@@ -256,9 +242,6 @@ class RecipeCategoryMigrationTest {
     @DisplayName("k1734: канон по частоте — выбирает самое частое написание, а не минимальный id")
     void v60CanonFollowsFrequency() {
         injectUnequalSpellings();
-        // Доли РАВНЫЕ (2 рецепта «Выпечки», 2 «ВЫПЕЧКИ»): тай-брейк по min(id) оставляет
-        // каноном сид «ВЫПЕЧКА». Прежний счёт «голос имени-строки» давал «Выпечке» 3 против 2
-        // и менял канон — тест ловил именно этот счёт.
         jdbc.execute(v59Sql());
         applyV60Steps();
         assertThat(jdbc.queryForList(
@@ -266,8 +249,6 @@ class RecipeCategoryMigrationTest {
                 .as("2:2 по рецептам — канон по тай-брейку остаётся «ВЫПЕЧКА» (min(id))")
                 .containsExactly("ВЫПЕЧКА");
 
-        // Неравные доли: «ВЫПЕЧКА» получает ещё 3 рецепта против 1 у «Выпечки» — канон уже
-        // не мог бы решить min(id), его решает частота.
         long current = count("SELECT min(id) FROM recipe_categories WHERE lower(btrim(name)) = 'выпечка'");
         long other = count("SELECT max(id) FROM recipe_categories WHERE lower(btrim(name)) = 'выпечка'");
         assignRecipes(current, "ВЫПЕЧКА", "k1734-v1");
@@ -289,10 +270,6 @@ class RecipeCategoryMigrationTest {
     @Test
     @DisplayName("k1734: V60 канонизирует зеркало у ВСЕХ рецептов группы (не только указавших на дубль)")
     void v60SynchronizesMirrorOfEveryRecipeOfGroup() {
-        // Состояние из находки ревью: канон группы «ВЫПЕЧКА» (большинство рецептов), а у части
-        // рецептов на самом каноне лежит МИНУЮЩЕЕ зеркало «Выпечка»/«выпечка». Сценарий
-        // собран только вставками, без V59: V60 сама выполняет шаг merge, и именно это
-        // состояние проверяется (V59 канонизировала зеркало лишь у рецептов с дубля).
         dropCategoryIndexes();
         jdbc.update("INSERT INTO recipe_categories (name, slug, sort_order) VALUES "
                 + "('Выпечка', 'vypechka-s1', 102), ('выпечка ', 'vypechka-s2', 103)");
@@ -313,7 +290,6 @@ class RecipeCategoryMigrationTest {
                 + "WHERE r.category IS DISTINCT FROM c.name"))
                 .as("после V60 зеркало = имя категории (case-sensitive) у всех рецептов")
                 .isZero();
-        // Точный фильтр по строке и фильтр по связи дают ОДИН набор.
         assertThat(count("SELECT count(*) FROM recipes WHERE category = 'ВЫПЕЧКА'"))
                 .as("фильтр по зеркалу")
                 .isEqualTo(count("SELECT count(*) FROM recipes r JOIN recipe_categories c ON c.id = r.category_id "
@@ -323,7 +299,6 @@ class RecipeCategoryMigrationTest {
     @Test
     @DisplayName("k1734: V60 не падает на обмене slug между строками (uq_recipe_categories_slug)")
     void v60SurvivesSlugExchange() {
-        // Дрейф: у строки a slug b, у строки b slug a — цели перекрёстные.
         jdbc.update("UPDATE recipe_categories SET name = 'k1734-slug-a', slug = 'k1734-slug-b' "
                 + "WHERE name = 'КАШИ'");
         jdbc.update("UPDATE recipe_categories SET name = 'k1734-slug-b', slug = 'k1734-slug-a' "
@@ -345,8 +320,6 @@ class RecipeCategoryMigrationTest {
     @Test
     @DisplayName("k1734: ключ один на три слоя — таб и NBSP по краям НЕ равны пробелу (в Java, JS и БД)")
     void v60KeepsTabAndNbspAsDifferentKey() {
-        // Тот же класс ввода, что и в Java-тесте (RecipeCategoryNormalizeKeyTest): таб и
-        // NBSP по краям. btrim() их не срезает — ключи РАЗНЫЕ, а не «пусто = пусто».
         assertThat(count("SELECT count(*) FROM (VALUES (lower(btrim(E'\\tA')), lower(btrim('A')))) v(x, y) "
                 + "WHERE x = y"))
                 .as("БД: btrim не срезает таб — разные ключи")
@@ -368,8 +341,6 @@ class RecipeCategoryMigrationTest {
     @Test
     @DisplayName("k1734: если lower() не сворачивает кириллицу (C-локаль), V60 предупреждает")
     void v60WarnsOnNonUtf8LowercaseCollation() {
-        // Локаль кластера в тесте не переключить, поэтому проверяется сама ветка проверки:
-        // выражение V60 — lower('ВЫПЕЧКА') <> 'выпечка'.
         assertThat(count("SELECT count(*) FROM (VALUES (lower('ВЫПЕЧКА'), 'выпечка')) v(x, y)"))
                 .isOne();
         boolean cyrillicLowercases = count("SELECT count(*) FROM (VALUES (lower('ВЫПЕЧКА'))) v(x) "

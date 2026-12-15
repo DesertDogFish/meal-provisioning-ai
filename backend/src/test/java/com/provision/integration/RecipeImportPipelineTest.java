@@ -85,7 +85,6 @@ class RecipeImportPipelineTest {
         assertThat(staging.getStatus()).isEqualTo("PENDING");
         assertThat(staging.getSteps()).contains("Отварить крупу");
         assertThat(staging.getParseWarnings()).isNotNull();
-        // состав сматчен на реальные продукты: «гречневая крупа» есть в справочнике
         assertThat(staging.getSuggestedIngredients().get("mapped").toString())
                 .contains("Гречневая крупа");
     }
@@ -127,12 +126,10 @@ class RecipeImportPipelineTest {
                         .content(body.getBytes(StandardCharsets.UTF_8)))
                 .andExpect(status().isOk());
 
-        // Проверяем ОБА поля в каталоге: адрес и имя источника.
         var row = jdbc.queryForMap(
                 "SELECT source_url, source_name, instructions FROM recipes WHERE name = 'Гречка по-домашнему'");
         assertThat(row.get("source_url")).isEqualTo("https://povarenok.ru/r/200");
         assertThat(row.get("source_name")).isEqualTo("povarenok.ru");
-        // шаги приехали из тамбура, их не пришлось вводить заново
         assertThat(String.valueOf(row.get("instructions"))).contains("Отварить крупу");
     }
 
@@ -147,7 +144,6 @@ class RecipeImportPipelineTest {
 
         assertThat(first.getId()).isNotNull();
         assertThat(exists).isTrue();
-        // сервис видит URL как уже импортированный
         Integer count = jdbc.queryForObject(
                 "SELECT count(*) FROM staging_recipes WHERE source_url = ?", Integer.class,
                 "https://iamcook.ru/r/300");
@@ -158,8 +154,6 @@ class RecipeImportPipelineTest {
     @Order(5)
     @DisplayName("PL-05: импорт URL с запретом robots → отказ, тамбур чист")
     void pl05_deniedByRobots() throws Exception {
-        // Домен заведомо недоступен для сети в тестах — проверяем, что сбой
-        // скачивания не роняет прогон и не оставляет мусора в тамбуре.
         var run = importService.importUrls(java.util.List.of("https://nonexistent.invalid/r/1"));
 
         assertThat(run.failed() + run.denied()).isEqualTo(1);

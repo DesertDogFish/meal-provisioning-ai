@@ -65,10 +65,6 @@ class CapacitorCorsTest {
     @Test
     @DisplayName("COR-03: origin без порта не ломает соседние записи")
     void cor03_noPortOriginDoesNotBreakOthers() throws Exception {
-        // Проверено прогоном: добавление  в список разрешённых
-        // заставляло Spring перестать отдавать заголовок для 
-        // (конфликт «с портом / без порта»). Поэтому запись НЕ добавляется, а
-        // тест фиксирует, что основной dev-origin при этом работает.
         assertPreflightAllowed("http://localhost:3000");
     }
 
@@ -81,9 +77,6 @@ class CapacitorCorsTest {
     @Test
     @DisplayName("COR-06: preflight разрешает Idempotency-Key (очередь синка)")
     void cor06_idempotencyKeyAllowed() throws Exception {
-        // k3156: реплей очереди синка шлёт Idempotency-Key на PUT/POST/DELETE
-        // (src/sync/replayChecklist.ts:224). Браузер отклонял запрос на preflight:
-        // HeaderDisallowedByPreflightResponse: idempotency-key.
         mockMvc.perform(options("/api/v1/trips/37/checklist-bought")
                         .header("Origin", "http://localhost:5173")
                         .header("Access-Control-Request-Method", "PUT")
@@ -97,7 +90,6 @@ class CapacitorCorsTest {
     @Test
     @DisplayName("COR-05: чужой origin по-прежнему НЕ допускается")
     void cor05_foreignOriginRejected() throws Exception {
-        // Добавление мобильных origins не должно открыть API всему интернету.
         mockMvc.perform(options("/api/v1/auth/login")
                         .header("Origin", "https://evil.example.com")
                         .header("Access-Control-Request-Method", "POST"))

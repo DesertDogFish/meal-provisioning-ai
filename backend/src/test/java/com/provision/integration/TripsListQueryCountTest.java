@@ -125,7 +125,6 @@ class TripsListQueryCountTest {
         long five = queriesForList();
 
         System.out.println("TRIPS-QUERY-COUNT one=" + one + " five=" + five + " delta=" + (five - one));
-        // +2 допуска на вариативность пакетных IN-запросов, но никак не +4×N.
         assertThat(five - one)
                 .as("рост SQL между 1 и 5 походами (N+1 давал бы +16)")
                 .isLessThanOrEqualTo(2);

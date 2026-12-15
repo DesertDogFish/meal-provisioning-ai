@@ -63,13 +63,8 @@ class ConflictIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        // FIX: вместо userRepository.deleteAll() — полная пересборка схемы из миграций.
-        // Раньше сид V3 (рецепты/ингредиенты) оставался в базе, и создание "Гречка" давало 409.
         TestDataIsolation.reset(jdbc, flyway);
 
-        // FIX: раньше ADMIN заводился с захардкоженным BCrypt-хэшем из чужих доков,
-        // который НЕ соответствует паролю "password123" -> логин давал 401 и весь класс падал.
-        // TestUsers создаёт пользователей с корректным хэшем через реальный PasswordEncoder.
         adminToken = TestUsers.createAdmin(mockMvc, objectMapper, jdbc, "admin@test.com");
         userToken = TestUsers.registerUser(mockMvc, objectMapper, "user@test.com");
     }
@@ -81,7 +76,6 @@ class ConflictIntegrationTest {
         Long ingredientId = createIngredient("Гречка тестовая ING-" + System.nanoTime());
         createRecipe(ingredientId, "Гречка тестовая REC-" + System.nanoTime());
 
-        // Try to delete ingredient - should fail with 409
         mockMvc.perform(delete("/api/v1/admin/ingredients/" + ingredientId)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isConflict())
@@ -96,16 +90,15 @@ class ConflictIntegrationTest {
         Long ingredientId = createIngredient("Гречка тестовая ING-" + System.nanoTime());
         createRecipe(ingredientId, "Гречка тестовая REC-" + System.nanoTime());
 
-        // Try to update ingredient - should fail with 409
         IngredientRequest updateRequest = new IngredientRequest(
-                null,  // code
+                null,
                 "Гречка обновленная",
                 UnitOfMeasure.KG,
                 "Крупы",
-                null,  // kcalPer100g
-                null,  // pieceWeightG
-                null,  // packSize (Fix-4)
-                null   // roundToPacks (Fix-4)
+                null,
+                null,
+                null,
+                null
         );
         mockMvc.perform(put("/api/v1/admin/ingredients/" + ingredientId)
                         .header("Authorization", "Bearer " + adminToken)
@@ -122,7 +115,6 @@ class ConflictIntegrationTest {
         Long ingredientId = createIngredient("Гречка тестовая ING-" + System.nanoTime());
         Long recipeId = createRecipe(ingredientId, "Гречка тестовая REC-" + System.nanoTime());
 
-        // Create trip
         TripRequest tripRequest = new TripRequest(
                 "Test Trip",
                 LocalDate.of(2026, 5, 12),
@@ -141,11 +133,9 @@ class ConflictIntegrationTest {
                 tripResult.getResponse().getContentAsString(StandardCharsets.UTF_8), Map.class);
         Long tripId = Long.valueOf(tripData.get("id").toString());
 
-        // Get first day ID
         List<Map<String, Object>> days = (List<Map<String, Object>>) tripData.get("days");
         Long dayId = Long.valueOf(days.get(0).get("id").toString());
 
-        // Add meal with this recipe
         TripMealRequest mealRequest = new TripMealRequest(
                 MealType.LUNCH,
                 recipeId,
@@ -158,19 +148,14 @@ class ConflictIntegrationTest {
                         .content(objectMapper.writeValueAsString(mealRequest)))
                 .andExpect(status().isCreated());
 
-        // V20 (семантика снепшотов): приём пищи держит trip-scoped КОПИЮ рецепта,
-        // поэтому глобальное блюдо больше не заблокировано походом: delete = 204,
-        // а поход продолжает считаться из копии (409 RECIPE_IN_USE ушёл в историю).
         mockMvc.perform(delete("/api/v1/admin/recipes/" + recipeId)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isNoContent());
 
-        // поход жив: summary/shopping отвечает 200 и считает из копии
         mockMvc.perform(get("/api/v1/trips/" + tripId + "/summary/shopping")
                         .header("Authorization", "Bearer " + userToken))
                 .andExpect(status().isOk());
 
-        // из глобального каталога блюдо исчезло
         mockMvc.perform(get("/api/v1/recipes/" + recipeId)
                         .header("Authorization", "Bearer " + userToken))
                 .andExpect(status().isNotFound());
@@ -178,14 +163,14 @@ class ConflictIntegrationTest {
 
     private Long createIngredient(String name) throws Exception {
         IngredientRequest request = new IngredientRequest(
-                null,  // code
+                null,
                 name,
                 UnitOfMeasure.KG,
                 "Крупы",
-                null,  // kcalPer100g
-                null,  // pieceWeightG
-                null,  // packSize (Fix-4)
-                null   // roundToPacks (Fix-4)
+                null,
+                null,
+                null,
+                null
         );
         MvcResult result = mockMvc.perform(post("/api/v1/admin/ingredients")
                         .header("Authorization", "Bearer " + adminToken)
@@ -202,8 +187,8 @@ class ConflictIntegrationTest {
         RecipeRequest request = new RecipeRequest(
                 name,
                 MealType.LUNCH,
-                null,  // category
-                null,  // cookMinutes
+                null,
+                null,
                 4,
                 450,
                 List.of(new RecipeRequest.RecipeIngredientItem(ingredientId, new BigDecimal("0.8")))

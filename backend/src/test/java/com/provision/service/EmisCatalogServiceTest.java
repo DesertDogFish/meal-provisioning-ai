@@ -57,8 +57,6 @@ class EmisCatalogServiceTest {
         service = new EmisCatalogService(productRepository, priceRepository, REGION);
     }
 
-    // ==================== фикстуры ====================
-
     /** Позиция справочника в том виде, в каком её кладёт синхронизация (unit_* разобраны). */
     private static EmisProduct product(String code, String name, String kind, String amount,
                                        String scale, String label) {
@@ -74,7 +72,6 @@ class EmisCatalogServiceTest {
     }
 
     private static EmisProduct gas() {
-        // У этой позиции цен в копии нет (KB-7) — на ней проверяем структурное предупреждение.
         return product("9453", "Газ сжиженный в баллонах, 50 л", "VOLUME", "50", "L", "50 л");
     }
 
@@ -86,8 +83,6 @@ class EmisCatalogServiceTest {
                 .loadedAt(LocalDateTime.of(2026, 10, 29, 0, 0))
                 .build();
     }
-
-    // ==================== поиск с контекстом ====================
 
     @Test
     @DisplayName("С контекстом продукта: цена пересчитана на его единицу + предупреждение")
@@ -105,7 +100,6 @@ class EmisCatalogServiceTest {
         assertThat(dto.code()).isEqualTo("1902");
         assertThat(dto.latestPrice()).isEqualByComparingTo("4171.47");
         assertThat(dto.latestPriceDate()).isEqualTo(LocalDate.of(2026, 4, 1));
-        // 4171.47 ₽/кг → пакетик 20 г = 83.43 ₽; против текущей цены 8.00 ₽ это ×10 — звучит.
         assertThat(dto.pricePerUnit()).isEqualByComparingTo("83.43");
         assertThat(dto.warning()).contains("Цена после привязки — 83,43 ₽ за шт")
                 .contains("отличается в 10 раз");
@@ -132,7 +126,7 @@ class EmisCatalogServiceTest {
         when(productRepository.searchByName(anyString(), any(Pageable.class)))
                 .thenReturn(List.of(gas(), coffee()));
         when(priceRepository.findByRegionCodeAndEmisCodeIn(eq(REGION), anyCollection()))
-                .thenReturn(List.of(price("1902", 2026, 4, "4171.47"))); // у 9453 цен нет
+                .thenReturn(List.of(price("1902", 2026, 4, "4171.47")));
 
         List<EmisProductDto> found = service.search("газ", 20,
                 new LinkContext("PCS", new BigDecimal("220"), new BigDecimal("177.53")));
@@ -189,8 +183,6 @@ class EmisCatalogServiceTest {
         assertThat(found.get(0).warning()).isNull();
     }
 
-    // ==================== выбор свежей цены и выдача ====================
-
     @Test
     @DisplayName("Свежая цена — максимум по (год, месяц), а не последняя в выдаче БД")
     void picksLatestPriceByYearThenMonth() {
@@ -243,7 +235,7 @@ class EmisCatalogServiceTest {
 
         Map<String, EmisProductDto> byCode = service.describe(List.of("1902", "9453", "нету"));
 
-        assertThat(byCode).containsOnlyKeys("1902", "9453"); // отсутствующий код не попадает
+        assertThat(byCode).containsOnlyKeys("1902", "9453");
         assertThat(byCode.get("1902").latestPrice()).isEqualByComparingTo("4171.47");
         assertThat(byCode.get("1902").pricePerUnit()).isNull();
         assertThat(byCode.get("1902").warning()).isNull();
@@ -266,7 +258,7 @@ class EmisCatalogServiceTest {
         verify(productRepository, never()).existsById(anyString());
 
         when(productRepository.existsById("1902")).thenReturn(true);
-        assertThat(service.exists(" 1902 ")).isTrue(); // код тримится
+        assertThat(service.exists(" 1902 ")).isTrue();
     }
 
     @Test

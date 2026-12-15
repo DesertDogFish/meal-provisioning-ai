@@ -102,7 +102,6 @@ class TripIngredientEditsIntegrationTest {
     @Order(1)
     @DisplayName("EDITS-01: POST правки состава -> GET /trips/{id}/ingredient-edits отдаёт её")
     void editsCreatedAndListedOnCanonicalRoute() throws Exception {
-        // POST по каноническому адресу — правка создаётся.
         mockMvc.perform(post("/api/v1/trips/" + tripId + "/ingredient-edits")
                         .header("Authorization", auth(userToken))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -110,7 +109,6 @@ class TripIngredientEditsIntegrationTest {
                                 + ",\"toIngredientId\":" + ingredientB + ",\"ratio\":1}"))
                 .andExpect(status().isCreated());
 
-        // GET по тому же адресу — правка доступна (было 404).
         MvcResult listRes = mockMvc.perform(get("/api/v1/trips/" + tripId + "/ingredient-edits")
                         .header("Authorization", auth(userToken)))
                 .andExpect(status().isOk())

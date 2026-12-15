@@ -72,18 +72,11 @@ class RosstatConfigBindingTest {
             Probe p = ctx.getBean(Probe.class);
             assertEquals("https://www.fedstat.ru", p.baseUrl);
             assertEquals("31448", p.indicatorId);
-            // Решение владельца: только «РФ без учета новых субъектов (с 01.01.2023)», не «643».
             assertEquals("Российская Федерация без учета новых субъектов (с 01.01.2023)", p.region);
             assertEquals("643004.АГ", p.regionCode);
             assertEquals(2, p.periodYears);
             assertEquals(0, p.periodMonths);
-            // 96 МБ: с потоковым разбором (KB-1) лимит больше не спасает heap — он держит
-            // runaway-ответ, а полный ряд ЕМИСС (65 МБ) обязан проходить.
             assertEquals(100_663_296L, p.maxResponseBytes);
-            // spring.application.name из yml = «provision», версия — из pom.xml: Maven-фильтрация
-            // ресурсов подставляет @project.version@ в app.version (KB-4: раньше свойства не было
-            // и UA всегда говорил «0.0.0»). Проверяем форму, а не конкретную цифру, чтобы bump
-            // версии в pom не требовал правки теста.
             assertTrue(p.userAgent.matches("(?s).*provision/\\d+\\.\\d+\\.\\d+.*"), "UA: " + p.userAgent);
             assertTrue(p.userAgent.contains("dev@provision.app"), "UA должен содержать контакт: " + p.userAgent);
         }
@@ -113,9 +106,6 @@ class RosstatConfigBindingTest {
     @DisplayName("Регресс-страж: integration.rosstat биндится вложенной картой (ловушка YAML 1.1)")
     void rosstatBlockIsNestedMap() throws Exception {
         try (var ctx = contextWith(null)) {
-            // Ключ rosstat обязан биндиться как вложенная карта, а не как скаляр/boolean:
-            // в YAML 1.1 «off»/«on» парсятся в false/true, и блок когда-то превратился
-            // в integration[false].* — свойства перестали доезжать до @Value.
             assertNotNull(ctx.getEnvironment().getProperty("integration.rosstat.base-url"));
             assertNotNull(ctx.getEnvironment().getProperty("integration.rosstat.region-code"));
             assertNull(ctx.getEnvironment().getProperty("integration[false].user-id"));

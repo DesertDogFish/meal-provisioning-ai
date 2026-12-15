@@ -117,10 +117,8 @@ class DockerStackSmokeTest {
         ensureUserExists();
         makeAdmin();
 
-        // 1. Логин
         String token = login();
 
-        // 2. Категория из справочника (сид V8)
         MvcResult catResult = mockMvc.perform(get("/api/v1/product-categories")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
@@ -129,8 +127,6 @@ class DockerStackSmokeTest {
         assertThat(categories.isArray()).isTrue();
         long categoryId = categories.get(0).get("id").asLong();
 
-        // 3. Создание продукта
-        // CR-1: для PCS/PACK при kcalPer100g обязателен pieceWeightG — указываем его.
         String uniqueName = "Smoke Product " + System.nanoTime();
         String productBody = objectMapper.writeValueAsString(Map.of(
                 "name", uniqueName,
@@ -151,7 +147,6 @@ class DockerStackSmokeTest {
         long productId = objectMapper.readTree(createResult.getResponse().getContentAsString())
                 .get("id").asLong();
 
-        // 4. Продукт сохранился — виден в списке (данные переживают запрос)
         MvcResult listResult = mockMvc.perform(get("/api/v1/admin/products")
                         .param("page", "0")
                         .param("size", "1000")
@@ -161,7 +156,6 @@ class DockerStackSmokeTest {
         JsonNode page = objectMapper.readTree(listResult.getResponse().getContentAsString());
         assertThat(page.get("content").toString()).contains(uniqueName);
 
-        // Проверка персистентности напрямую через репозиторий (GET /{id} в контроллере отсутствует)
         Optional<com.provision.entity.Ingredient> saved =
                 ingredientRepository.findById(productId);
         assertThat(saved).isPresent();
@@ -180,11 +174,8 @@ class DockerStackSmokeTest {
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode page = objectMapper.readTree(result.getResponse().getContentAsString());
-        // Сид каталога V3__seed_catalog.sql: десятки продуктов
         assertThat(page.get("totalElements").asLong()).isGreaterThan(10);
     }
-
-    // --- helpers ---
 
     private void ensureUserExists() throws Exception {
         if (!userRepository.existsByEmail(EMAIL)) {

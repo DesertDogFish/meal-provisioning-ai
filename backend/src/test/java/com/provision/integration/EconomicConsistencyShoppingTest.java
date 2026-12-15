@@ -9,8 +9,6 @@ import org.junit.jupiter.api.Test;
 
 class EconomicConsistencyShoppingTest extends EconomicConsistencyTestBase {
 
-    // ==================== ЭКРАН: ЗАКУПКА НА ПОХОД ====================
-
     @Test
     @DisplayName("EK-02 Закупка: SCALED/EXTRA/SUBST/EXCLUDED досчитаны, цены заморожены, итог 1410")
     void shoppingList() throws Exception {
@@ -35,25 +33,20 @@ class EconomicConsistencyShoppingTest extends EconomicConsistencyTestBase {
         assertThat(list.planned("ЭК Соль")).isEqualByComparingTo("0.00");
         assertThat(list.planned("ЭК Сгущёнка")).isEqualByComparingTo("600.00");
 
-        // План заморожен на дате старта: глобальная цена 130.00 @07-02 в план НЕ просачивается.
         assertThat(list.unit("ЭК Гречка", true)).isEqualByComparingTo("100.00");
 
-        // Упаковки: Масло pack 0.2, roundToPacks → ceil(0.5/0.2)=3, купить 0.6, излишек 0.1.
         var maslo = list.byName("ЭК Масло");
         assertThat(maslo.packSize()).isEqualByComparingTo("0.200");
         assertThat(maslo.packsToBuy()).isEqualTo(3);
         assertThat(maslo.buyAmount()).isEqualByComparingTo("0.600");
         assertThat(maslo.leftoverAmount()).isEqualByComparingTo("0.100");
 
-        // Без чеков факт == план.
         assertThat(list.totalPlannedCost()).isEqualByComparingTo("1410");
         assertThat(list.totalActualCost()).isEqualByComparingTo("1410");
         assertThat(list.deltaPercent()).isEqualByComparingTo("0.00");
         assertThat(list.overriddenCount()).isZero();
         assertThat(exactSum(list.items(), true)).isEqualByComparingTo("1410.00");
     }
-
-    // ==================== ЭКРАН: ЗАКУПКА ПО ДНЯМ ====================
 
     @Test
     @DisplayName("EK-03 По дням: 690 + 390 + 330 = 1410; строка закупки == сумма её дней")
@@ -75,7 +68,6 @@ class EconomicConsistencyShoppingTest extends EconomicConsistencyTestBase {
         assertThat(exactSum(days.get(2).items(), true)).isEqualByComparingTo("330.00");
         assertThat(days.get(2).plannedCost()).isEqualByComparingTo("330");
 
-        // Каждая строка общей закупки == сумма той же строки по дням (до копейки и до грамма).
         var total = parseShopping(objectMapper, getTrip("/summary/shopping"));
         for (var item : total.items()) {
             var byDaysQty = BigDecimal.ZERO;
@@ -99,17 +91,12 @@ class EconomicConsistencyShoppingTest extends EconomicConsistencyTestBase {
         assertThat(roundedDays).isEqualByComparingTo(total.totalPlannedCost());
     }
 
-    // ==================== ЭКРАН: ЗАКУПКА И ЧЕКИ (ОВЕРРАЙДЫ) ====================
-
     @Test
     @DisplayName("EK-06 Чеки: Гр→120 (глоб id редиректится), Сг→250 (снепшот id): факт 1424, дельта 0.99")
     void priceOverrides() throws Exception {
         createFixtures();
 
-        // Чек на продукт из справочника: UI/API может отправить ГЛОБАЛЬНЫЙ id —
-        // сервер обязан применить его к trip-снепшоту (иначе ввод чека молча ничего не меняет).
         setOverride(grechkaId, "120.00");
-        // И прямой snapshot-id путь (так шлёт вкладка «Закупка и чеки»).
         setOverride(snapshotOf(sgushId), "250.00");
 
         var list = parseShopping(objectMapper, getTrip("/summary/shopping"));
@@ -119,7 +106,6 @@ class EconomicConsistencyShoppingTest extends EconomicConsistencyTestBase {
         assertThat(list.actual("ЭК Сгущёнка")).isEqualByComparingTo("500.00");
         assertThat(list.actual("ЭК Рис")).isEqualByComparingTo("40.00");
         assertThat(list.actual("ЭК Масло")).isEqualByComparingTo("200.00");
-        // Чек меняет только цену — количества прежние.
         assertThat(list.amount("ЭК Гречка")).isEqualByComparingTo("5.700");
         assertThat(list.amount("ЭК Сгущёнка")).isEqualByComparingTo("2.000");
 
@@ -128,14 +114,12 @@ class EconomicConsistencyShoppingTest extends EconomicConsistencyTestBase {
         assertThat(list.totalActualCost()).isEqualByComparingTo("1424");
         assertThat(list.deltaPercent()).isEqualByComparingTo("0.99");
 
-        // Факт проброшен в по-дневную разбивку: 685 + 420 + 319 = 1424.
         var days = parseDayShopping(objectMapper, getTrip("/summary/shopping/by-days"));
         assertThat(exactSum(days.get(0).items(), false)).isEqualByComparingTo("685.00");
         assertThat(exactSum(days.get(1).items(), false)).isEqualByComparingTo("420.00");
         assertThat(exactSum(days.get(2).items(), false)).isEqualByComparingTo("319.00");
         assertThat(days.get(0).actualCost()).isEqualByComparingTo("685");
 
-        // «На человека» по факту: round(1424/4)=356; round(1424/24=59.33)=59.
         var p = parsePerson(objectMapper, getTrip("/summary/person"));
         assertThat(p.actualCostPerDefaultPerson()).isEqualByComparingTo("356");
         assertThat(p.actualCostPerPersonMeal()).isEqualByComparingTo("59");

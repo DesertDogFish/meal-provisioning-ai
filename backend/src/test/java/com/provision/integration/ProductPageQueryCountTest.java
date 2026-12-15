@@ -86,8 +86,6 @@ class ProductPageQueryCountTest {
         long large = pageQueries(20);
 
         assertThat(small).as("запросов на страницу size=5").isPositive();
-        // главный признак N+1: large должно быть ~ small + N. Допускаем ±2
-        // (пакетный IN может нарезаться на батчи по default_batch_fetch_size).
         assertThat(large - small)
                 .as("дельта запросов между size=20 и size=5 (N+1 дал бы +15)")
                 .isBetween(-2L, 2L);

@@ -72,17 +72,14 @@ public final class LocalPgFallback {
         try (Connection c = DriverManager.getConnection(
                 "jdbc:postgresql://localhost:" + PORT + "/postgres", SUPERUSER, "");
              Statement st = c.createStatement()) {
-            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- имя тестовой БД из конфигурации теста, не пользовательский ввод; CREATE/DROP DATABASE не принимает параметры
             var rs = st.executeQuery("SELECT pg_encoding_to_char(encoding) FROM pg_database WHERE datname='" + dbname + "'");
             boolean exists = rs.next();
             boolean utf8 = exists && "UTF8".equals(rs.getString(1));
             if (exists && !utf8) {
-                // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- имя тестовой БД из конфигурации теста, не пользовательский ввод; CREATE/DROP DATABASE не принимает параметры
                 st.execute("DROP DATABASE \"" + dbname + "\" WITH (FORCE)");
                 exists = false;
             }
             if (!exists) {
-                // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- имя тестовой БД из конфигурации теста, не пользовательский ввод; CREATE/DROP DATABASE не принимает параметры
                 st.execute("CREATE DATABASE \"" + dbname + "\" WITH encoding='UTF8' lc_collate='C.UTF-8' lc_ctype='C.UTF-8' template=template0");
             }
         }
@@ -90,7 +87,7 @@ public final class LocalPgFallback {
 
     private static synchronized void ensureClusterUp() throws Exception {
         java.nio.file.Files.createDirectories(java.nio.file.Path.of(DATA_DIR));
-        if (isServerReachable()) return; // кластер уже поднят (возможно, другим проготом/сессией) — переиспользуем
+        if (isServerReachable()) return;
         boolean fresh = !java.nio.file.Files.exists(java.nio.file.Path.of(DATA_DIR, "PG_VERSION"));
         if (fresh) {
             chownDir();
@@ -99,8 +96,6 @@ public final class LocalPgFallback {
         }
         freshLogFile(PG_LOG);
         asPgPostgres(PG_BIN + "/pg_ctl -D " + DATA_DIR + " -w -o \"-p " + PORT + " -k " + System.getProperty("java.io.tmpdir")
-                // один сервер обслуживает все базы классов, контексты Spring не выгружаются:
-                // 21 пул Hikari × 10 соединений не влезает в дефолтные max_connections=100
                 + " -c max_connections=400\" -l " + PG_LOG + " start");
         Thread.sleep(1000);
     }
@@ -127,10 +122,8 @@ public final class LocalPgFallback {
         try (Connection c = DriverManager.getConnection(
                 "jdbc:postgresql://localhost:" + PORT + "/postgres", SUPERUSER, "");
              Statement st = c.createStatement()) {
-            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- имя тестовой БД из конфигурации теста, не пользовательский ввод; CREATE/DROP DATABASE не принимает параметры
             var rs = st.executeQuery("SELECT 1 FROM pg_database WHERE datname='" + dbname + "'");
             if (!rs.next()) {
-                // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- имя тестовой БД из конфигурации теста, не пользовательский ввод; CREATE/DROP DATABASE не принимает параметры
                 st.execute("CREATE DATABASE \"" + dbname + "\"");
             }
         }
@@ -139,7 +132,6 @@ public final class LocalPgFallback {
     private static String detectPgBin() {
         String env = System.getenv("PG_BIN");
         if (env != null && !env.isBlank()) return env;
-        // pick highest installed major
         try {
             var dirs = java.nio.file.Files.list(java.nio.file.Path.of("/usr/lib/postgresql"))
                     .filter(java.nio.file.Files::isDirectory)
@@ -159,14 +151,12 @@ public final class LocalPgFallback {
     }
 
     private static void asPgPostgres(String cmd) throws Exception {
-        // run as 'postgres' OS user when we're root (initdb refuses to run as root)
         boolean isRoot = "root".equals(System.getProperty("user.name"));
         String full = isRoot ? "su postgres -c '" + cmd.replace("'", "'\\''") + "'" : cmd;
         shell(full);
     }
 
     private static String shell(String cmd) throws Exception {
-        // nosemgrep: java.lang.security.audit.command-injection-process-builder.command-injection-process-builder -- bash -c нужен для su/redirect; команда из PG_BIN/DATA_DIR конфигурации теста
         Process p = new ProcessBuilder("bash", "-c", cmd).redirectErrorStream(true).start();
         String out = new String(p.getInputStream().readAllBytes());
         int rc = p.waitFor();

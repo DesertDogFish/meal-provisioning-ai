@@ -27,8 +27,6 @@ class PoliteFetcherTest {
 
     /** Подложить robots.txt в кэш без сети. */
     private void robots(String host, String body) {
-        // reflection: кэш приватный, но тест обязан проверять поведение, а не
-        // поднимать HTTP-сервер ради строки.
         try {
             var f = PoliteFetcher.class.getDeclaredField("robotsCache");
             f.setAccessible(true);
@@ -92,8 +90,6 @@ class PoliteFetcherTest {
         fetcher.throttle("throttle.test");
         long elapsed = System.currentTimeMillis() - start;
 
-        // Ровно MIN_DELAY_MS ждать не обязаны (окружение шумит), но «мгновенно
-        // два раза» — это уже нарушение правил сайта.
         assertThat(elapsed).isGreaterThanOrEqualTo(PoliteFetcher.MIN_DELAY_MS - 50);
     }
 

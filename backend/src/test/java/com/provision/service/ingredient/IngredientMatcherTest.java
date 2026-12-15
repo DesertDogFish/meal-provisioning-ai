@@ -38,14 +38,10 @@ class IngredientMatcherTest {
         return parser.parse(line);
     }
 
-    // ---------- ступень 1: точное ----------
-
     @Test
     @DisplayName("точное совпадение name_norm → RESOLVED, применяется автоматически")
     void exactMatchIsAutoApplied() {
         Ingredient salt = ing("Соль", UnitOfMeasure.KG, null);
-        // «200 г соль» — именно ТОЧНОЕ написание; «соли» (родительный) пойдёт фаззи,
-        // и это правильно: падежные формы не должны применяться молча.
         MatchResult r = matcher.match(p("200 г соль"), List.of(salt));
 
         assertThat(r.status()).isEqualTo(Status.RESOLVED);
@@ -63,14 +59,10 @@ class IngredientMatcherTest {
         assertThat(r.isAutoApplicable()).isFalse();
     }
 
-    // ---------- ступень 2a: автосвязывание (высокий порог, но не автоприменение) ----------
-
     @Test
     @DisplayName("опечатка выше авто-порога → AUTO_LINKED, но НЕ автоприменение")
     void highScoreTypoIsAutoLinkedButNotAutoApplied() {
         Ingredient flour = ing("Мука пшеничная высшего сорта", UnitOfMeasure.KG, null);
-        // 1 правка в длинном имени (26 символов) → сходство 1 − 1/26 ≈ 0.962 > 0.95.
-        // AUTO_LINKED = предложение в кэш, ТРЕБУЕТ подтверждения админа: состав не меняем.
         MatchResult r = matcher.match(
                 p("200 г мука пшеничная высшего сортa"), List.of(flour));
         assertThat(r.status()).isEqualTo(Status.AUTO_LINKED);
@@ -86,7 +78,6 @@ class IngredientMatcherTest {
     @DisplayName("две опечатки в очень длинном имени тоже AUTO_LINKED")
     void twoCharTypoAboveAutoThreshold() {
         Ingredient flour = ing("Мука пшеничная высшего сорта расфасованная в пакеты", UnitOfMeasure.KG, null);
-        // 2 правки в 52-символьном имени → 1 − 2/52 ≈ 0.962 > 0.95.
         MatchResult r = matcher.match(
                 p("200 г мука пшеничная высшего сорта расфасованная в пакеты"
                         .replaceFirst("пшеничная", "пшеничнаа")
@@ -100,7 +91,6 @@ class IngredientMatcherTest {
     @DisplayName("средний диапазон (~0.86) остаётся SUGGESTED, не AUTO_LINKED")
     void midRangeTypoStaysSuggested() {
         Ingredient grechka = ing("Гречка", UnitOfMeasure.KG, null);
-        // «гречки» vs «гречка» — 1 правка из 6 ≈ 0.83: выше fuzzy 0.75, ниже auto 0.95.
         MatchResult r = matcher.match(p("500 г гречки"), List.of(grechka));
         assertThat(r.status()).isEqualTo(Status.SUGGESTED);
         assertThat(r.confidence()).isBetween(0.75, 0.95);
@@ -112,12 +102,8 @@ class IngredientMatcherTest {
     void normalizationAppliesToMatching() {
         Ingredient cheese = ing("Сыр твёрдый", UnitOfMeasure.KG, null);
         MatchResult r = matcher.match(p("100 г сыра твёрдого"), List.of(cheese));
-        // «сыра твёрдого» (родительный) vs «сыр твёрдый» (именительный) — это НЕ точное
-        // совпадение, а фаззи: так и должно быть, автоприменения тут нет.
         assertThat(r.status()).isIn(Status.SUGGESTED, Status.UNRESOLVED);
     }
-
-    // ---------- ступень 2: фаззи ----------
 
     @Test
     @DisplayName("фаззи — кандидат, но НЕ автоприменение (защита от дублей)")
@@ -163,8 +149,6 @@ class IngredientMatcherTest {
         assertThat(list.get(0).ingredient().getName()).isEqualTo("Молоко");
     }
 
-    // ---------- ступень 3: нет ----------
-
     @Test
     @DisplayName("совсем другое название → UNRESOLVED (в очередь разбора)")
     void unrelatedIsUnresolved() {
@@ -179,8 +163,6 @@ class IngredientMatcherTest {
         assertThat(matcher.match(p("соль"), List.of()).status()).isEqualTo(Status.UNRESOLVED);
         assertThat(matcher.match(null, List.of()).status()).isEqualTo(Status.UNRESOLVED);
     }
-
-    // ---------- единицы ----------
 
     @Test
     @DisplayName("500 г → 0.5 кг (пересчёт по массе)")
@@ -204,7 +186,6 @@ class IngredientMatcherTest {
     @DisplayName("совпадающая единица не пересчитывается")
     void sameUnitUnchanged() {
         Ingredient egg = ing("Яйца", UnitOfMeasure.PCS, "55");
-        // «3 шт яйца» — точное написание имени (как в справочнике)
         MatchResult r = matcher.match(p("3 шт яйца"), List.of(egg));
         assertThat(r.amount()).isNotNull();
         assertThat(r.amount()).isEqualByComparingTo("3");
@@ -237,7 +218,6 @@ class IngredientMatcherTest {
     void thresholdIsConfigurable() {
         Ingredient grechka = ing("Гречка", UnitOfMeasure.KG, null);
         IngredientMatcher strict = new IngredientMatcher(0.99, 0.95);
-        // «гречки» vs «гречка» — одна правка, сходство ~0.86; при пороге 0.99 — не кандидат
         assertThat(strict.match(p("500 г гречки"), List.of(grechka)).status())
                 .isEqualTo(Status.UNRESOLVED);
         assertThat(matcher.match(p("500 г гречки"), List.of(grechka)).status())

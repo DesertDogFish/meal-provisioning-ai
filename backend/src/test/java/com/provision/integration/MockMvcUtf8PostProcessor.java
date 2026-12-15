@@ -49,7 +49,6 @@ public final class MockMvcUtf8PostProcessor implements RequestPostProcessor {
                 }
             }
         } catch (UnsupportedEncodingException ignored) {
-            // UTF-8 гарантирован в любой JVM
         }
         if (sb.length() > 0) {
             request.setQueryString(sb.toString());

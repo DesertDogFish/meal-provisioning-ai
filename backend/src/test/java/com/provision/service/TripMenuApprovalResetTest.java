@@ -53,7 +53,6 @@ class TripMenuApprovalResetTest {
         t.setStartDate(LocalDate.parse("2026-06-01"));
         t.setEndDate(LocalDate.parse("2026-06-02"));
         t.setDefaultPeople(2);
-        // меню уже утверждено — мутация должна это снять
         t.setMenuApprovedAt(LocalDateTime.parse("2026-05-01T10:00:00"));
 
         TripDay day = new TripDay();

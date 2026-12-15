@@ -49,19 +49,19 @@ class PerUserSummaryCalculatorTest {
                         24, new BigDecimal("7200")));
 
         PersonSummaryResponse.PersonIngredientResponse ing = resp.ingredients().get(0);
-        assertThat(ing.amountPerDefaultPerson()).isEqualByComparingTo("3.000");   // 12/4
-        assertThat(ing.amountPerPersonMeal()).isEqualByComparingTo("0.500");      // 12/24
+        assertThat(ing.amountPerDefaultPerson()).isEqualByComparingTo("3.000");
+        assertThat(ing.amountPerPersonMeal()).isEqualByComparingTo("0.500");
         assertThat(ing.plannedCostPerDefaultPerson()).isEqualByComparingTo("250.00");
         assertThat(ing.actualCostPerDefaultPerson()).isEqualByComparingTo("225.00");
-        assertThat(ing.plannedCostPerPersonMeal()).isEqualByComparingTo("41.67"); // 1000/24
+        assertThat(ing.plannedCostPerPersonMeal()).isEqualByComparingTo("41.67");
         assertThat(ing.actualCostPerPersonMeal()).isEqualByComparingTo("37.50");
 
         var ts = resp.tripSummary();
         assertThat(ts.totalPlannedCost()).isEqualByComparingTo("1000.00");
-        assertThat(ts.plannedCostPerDefaultPerson()).isEqualByComparingTo("250"); // roundToRub
-        assertThat(ts.plannedCostPerPersonMeal()).isEqualByComparingTo("42");     // roundToRub(41.67)
-        assertThat(ts.actualCostPerPersonMeal()).isEqualByComparingTo("38");      // roundToRub(37.50)
-        assertThat(ts.caloriesPerPersonMeal()).isEqualByComparingTo("300");       // 7200/24
+        assertThat(ts.plannedCostPerDefaultPerson()).isEqualByComparingTo("250");
+        assertThat(ts.plannedCostPerPersonMeal()).isEqualByComparingTo("42");
+        assertThat(ts.actualCostPerPersonMeal()).isEqualByComparingTo("38");
+        assertThat(ts.caloriesPerPersonMeal()).isEqualByComparingTo("300");
         assertThat(ts.totalPersonMeals()).isEqualTo(24);
     }
 

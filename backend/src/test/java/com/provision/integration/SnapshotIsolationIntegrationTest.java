@@ -80,13 +80,10 @@ class SnapshotIsolationIntegrationTest {
         userToken = TestUsers.registerUser(mockMvc, objectMapper, "snap_user@test.com");
         adminToken = TestUsers.createAdmin(mockMvc, objectMapper, jdbc, "snap_admin@test.com");
 
-        // глобальное блюдо из сида
         MvcResult recRes = mockMvc.perform(get("/api/v1/recipes").header("Authorization", auth(userToken)))
                 .andExpect(status().isOk()).andReturn();
         String recipesBody = recRes.getResponse().getContentAsString(StandardCharsets.UTF_8);
         JsonNode recipes = objectMapper.readTree(recipesBody);
-        // Целевое блюдо выбираем структурно (первое глобальное с составом), чтобы тест
-        // не зависел от конкретных имён сида и кодировок окружения.
         JsonNode target = null;
         String targetName = null;
         String targetFirstIngName = null;
@@ -110,7 +107,6 @@ class SnapshotIsolationIntegrationTest {
                         .andExpect(status().isOk()).andReturn()
                         .getResponse().getContentAsString(StandardCharsets.UTF_8)).get("totalElements").asInt();
 
-        // поход + приём пищи
         MvcResult tripRes = mockMvc.perform(post("/api/v1/trips")
                         .header("Authorization", auth(userToken))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -128,19 +124,16 @@ class SnapshotIsolationIntegrationTest {
                                 new TripMealRequest(MealType.DINNER, globalRecipeId, null, 0))))
                 .andExpect(status().isCreated());
 
-        // копия рецепта: trip_id проставлен, snapshot_of указывает на оригинал
         Integer copies = jdbc.queryForObject(
                 "SELECT count(*) FROM recipes WHERE trip_id = ? AND snapshot_of = ?",
                 Integer.class, tripId, globalRecipeId);
         assertThat(copies).isEqualTo(1);
 
-        // приём пищи ссылается НЕ на глобальный рецепт
         Long mealRecipeId = jdbc.queryForObject(
                 "SELECT recipe_id FROM trip_meals tm JOIN trip_days td ON td.id = tm.trip_day_id WHERE td.trip_id = ?",
                 Long.class, tripId);
         assertThat(mealRecipeId).isNotEqualTo(globalRecipeId);
 
-        // копии продуктов с замороженной ценой
         Integer ingCopies = jdbc.queryForObject(
                 "SELECT count(*) FROM ingredients i WHERE i.trip_id = ? AND i.snapshot_of IS NOT NULL",
                 Integer.class, tripId);
@@ -150,7 +143,6 @@ class SnapshotIsolationIntegrationTest {
                 Integer.class, tripId);
         assertThat(copiesWithPrice).isEqualTo(ingCopies);
 
-        // каталоги не засвечены копиями
         MvcResult after = mockMvc.perform(get("/api/v1/recipes").header("Authorization", auth(userToken)))
                 .andExpect(status().isOk()).andReturn();
         assertThat(objectMapper.readTree(after.getResponse().getContentAsString(StandardCharsets.UTF_8)).size())
@@ -185,7 +177,6 @@ class SnapshotIsolationIntegrationTest {
         }
         assertThat(plannedBefore).isGreaterThan(0);
 
-        // админ ставит новую глобальную цену «с сегодня»
         mockMvc.perform(post("/api/v1/admin/ingredient-prices")
                         .header("Authorization", auth(adminToken))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -196,7 +187,6 @@ class SnapshotIsolationIntegrationTest {
                                 "effectiveFrom", LocalDate.now().toString()))))
                 .andExpect(status().isCreated());
 
-        // план похода НЕ изменился
         MvcResult after = mockMvc.perform(get("/api/v1/trips/" + tripId + "/summary/shopping")
                         .header("Authorization", auth(userToken)))
                 .andExpect(status().isOk()).andReturn();
@@ -210,7 +200,6 @@ class SnapshotIsolationIntegrationTest {
         }
         assertThat(plannedAfter).isEqualTo(plannedBefore);
 
-        // глобальный справочник цен показывает новую цену, trip-prices — старую
         MvcResult globalPrices = mockMvc.perform(get("/api/v1/prices")
                         .header("Authorization", auth(userToken)))
                 .andExpect(status().isOk()).andReturn();
@@ -232,13 +221,11 @@ class SnapshotIsolationIntegrationTest {
                         .header("Authorization", auth(adminToken)))
                 .andExpect(status().isNoContent());
 
-        // из каталога исчезло
         MvcResult cat = mockMvc.perform(get("/api/v1/recipes").header("Authorization", auth(userToken)))
                 .andExpect(status().isOk()).andReturn();
         assertThat(cat.getResponse().getContentAsString(StandardCharsets.UTF_8))
                 .doesNotContain(targetNameStatic);
 
-        // поход продолжает считаться из копии
         MvcResult shopping = mockMvc.perform(get("/api/v1/trips/" + tripId + "/summary/shopping")
                         .header("Authorization", auth(userToken)))
                 .andExpect(status().isOk()).andReturn();

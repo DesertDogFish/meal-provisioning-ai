@@ -97,8 +97,6 @@ class IntegrationUploadTest {
                 .status("RUNNING").triggeredBy("MANUAL").build();
     }
 
-    // ==================== assertUploadCanStart: отказ до чтения тела (AU-05) ====================
-
     @Test
     @DisplayName("assertUploadCanStart: неизвестный провайдер — 404, а не 96 МБ на диске впустую")
     void rejectsUnknownProviderBeforeUpload() {
@@ -117,8 +115,6 @@ class IntegrationUploadTest {
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("SYNC_ALREADY_RUNNING");
     }
-
-    // ==================== uploadSnapshot: владение временным файлом ====================
 
     @Test
     @DisplayName("uploadSnapshot: пустой файл — EMPTY_FILE, временный файл удалён, журнал не создаётся")
@@ -139,7 +135,6 @@ class IntegrationUploadTest {
         Path file = payload("<GenericData/>");
         when(syncLogRepository.findRunningByProvider(PROVIDER)).thenReturn(Optional.empty());
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(admin()));
-        // Так выглядит проигрыш гонки: SELECT сказал «не бежит», а INSERT уперся в uq_sync_logs_running (V31).
         when(syncLogRepository.save(any(SyncLog.class))).thenThrow(new DataIntegrityViolationException(
                 "duplicate key value violates unique constraint \"uq_sync_logs_running\""));
 
@@ -159,8 +154,6 @@ class IntegrationUploadTest {
         when(syncLogRepository.findRunningByProvider(PROVIDER)).thenReturn(Optional.empty());
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(admin()));
         when(syncLogRepository.save(any(SyncLog.class))).thenReturn(runningLog());
-        // Отказ пула (AbortPolicy при заполненной очереди) приходит из границы @Async:
-        // в unit-тесте self() == this, поэтому подменяем его отказом фонового вызова.
         org.mockito.Mockito.doThrow(new RejectedExecutionException("queue is full"))
                 .when(priceSyncService)
                 .runPriceSyncFromFile(anyString(), anyLong(), any(Path.class), anyString());
@@ -187,7 +180,6 @@ class IntegrationUploadTest {
 
         assertThat(started.getId()).isEqualTo(SYNC_LOG_ID);
         verify(priceSyncService).runPriceSyncFromFile(PROVIDER, SYNC_LOG_ID, file, "data-31448.xml");
-        // Файл жив, пока фоновое задание его не разобрало: удалять здесь — значит читать пустоту.
         assertThat(file).exists();
     }
 }

@@ -101,7 +101,6 @@ class IngredientMultiCategoryTest {
         long id = objectMapper.readTree(created.getResponse().getContentAsString(StandardCharsets.UTF_8))
                 .get("id").asLong();
 
-        // Вторая категория заводится прямым INSERT: отдельного API для неё пока нет.
         jdbc.update("INSERT INTO ingredient_categories (ingredient_id, category_id, is_primary) "
                 + "VALUES (?, ?, FALSE)", id, meat);
 

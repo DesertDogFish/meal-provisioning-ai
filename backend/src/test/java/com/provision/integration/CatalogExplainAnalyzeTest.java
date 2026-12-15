@@ -147,8 +147,6 @@ class CatalogExplainAnalyzeTest {
                 """, "%k784%", "%круп%");
 
         String text = joined(plan);
-        // подзапрос по составу не должен превращаться в Nested Loop по всем product-строкам:
-        // при 2000 строк состава допустимы и Seq Scan (маленькая таблица), и Bitmap Heap Scan
         assertThat(text).contains("recipe_ingredients");
         assertThat(executionMs(plan)).as("поиск по 500 рецептам и 2000 строкам состава").isLessThan(200.0);
     }
@@ -167,9 +165,6 @@ class CatalogExplainAnalyzeTest {
 
         String text = joined(plan);
         assertThat(text).doesNotContain("Seq Scan on ingredient_prices");
-        // Важно: seq scan отсутствует. Планировщик на 40k строк выбирает
-        // Bitmap Index Scan по idx_ingredient_prices_ingredient_id + Sort, а не
-        // композитный idx_ingredient_prices_latest (V30) — фиксируем измерением.
         assertThat(text).containsPattern("Index Scan on (idx_ingredient_prices|ingredient_prices)");
         assertThat(executionMs(plan)).as("DISTINCT ON по 40k строк цен").isLessThan(100.0);
     }

@@ -41,8 +41,6 @@ class ProductServiceTest {
     private final EmisCatalogService emisCatalogService = mock(EmisCatalogService.class);
     private final IngredientCategoryService ingredientCategoryService = mock(IngredientCategoryService.class);
 
-    // R8 (декомпозиция 08.12.2026): маппинг и usage-check — отдельные бины; в unit-тесте
-    // собираем их на тех же моках репозиториев, чтобы проверять прежнее поведение сервиса.
     private final ProductResponseMapper productMapper = new ProductResponseMapper(
             priceRepository, recipeIngredientRepository, ingredientRepository, emisCatalogService,
             ingredientCategoryService);

@@ -81,8 +81,6 @@ class RecipeCsvImportTest {
         JsonNode out = importCsv(csv);
 
         assertThat(out.get("rows")).hasSize(4);
-        // Не требуем «все созданы»: часть ингредиентов каталога может отсутствовать,
-        // но ни одна строка не должна упасть с 500.
         assertThat(out.get("failed").asInt()).isEqualTo(0);
     }
 

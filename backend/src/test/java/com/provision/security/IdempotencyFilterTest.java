@@ -173,7 +173,7 @@ class IdempotencyFilterTest {
 
         assertThat(response.getStatus()).isEqualTo(204);
         assertThat(response.getContentAsString(StandardCharsets.UTF_8)).contains("\"deleted\":true");
-        assertThat(chain.getRequest()).isNull(); // цепочка не вызвана — ответ из кэша
+        assertThat(chain.getRequest()).isNull();
         verify(service, never()).release(KEY);
     }
 }

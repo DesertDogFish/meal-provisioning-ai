@@ -74,7 +74,6 @@ class TripShoppingApprovalTest {
 
     @Test
     void menuApprovalDoesNotImplyShoppingApproval() {
-        // Утверждённое меню само по себе НЕ подтверждает закупку — это разные этапы.
         Trip t = trip();
         t.setMenuApprovedAt(LocalDateTime.parse("2026-05-01T10:00:00"));
         when(tripRepository.findByIdWithDaysAndMeals(1L, 7L)).thenReturn(Optional.of(t));
@@ -87,7 +86,7 @@ class TripShoppingApprovalTest {
 
     @Test
     void cannotApproveShoppingBeforeMenu() {
-        Trip t = trip(); // меню не утверждено
+        Trip t = trip();
         when(tripRepository.findByIdWithDaysAndMeals(1L, 7L)).thenReturn(Optional.of(t));
 
         assertThatThrownBy(() -> service.toggleShoppingApproval(1L, 7L))
@@ -97,7 +96,6 @@ class TripShoppingApprovalTest {
 
     @Test
     void canRevokeShoppingEvenIfMenuWasRevokedLater() {
-        // Снять подтверждение можно всегда — обратная операция не блокируется.
         Trip t = trip();
         t.setShoppingApprovedAt(LocalDateTime.parse("2026-05-02T10:00:00"));
         t.setMenuApprovedAt(null);

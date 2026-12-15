@@ -86,7 +86,6 @@ class CatalogSyncTest {
         assertThat(c.path("full").asBoolean()).isTrue();
         assertThat(c.path("recipes").size()).isGreaterThan(0);
         assertThat(c.path("ingredients").size()).isGreaterThan(0);
-        // состав заполнен — без него локальный рецепт бесполезен
         assertThat(c.path("recipes").get(0).path("ingredients").isArray()).isTrue();
     }
 
@@ -94,15 +93,6 @@ class CatalogSyncTest {
     @Order(3)
     @DisplayName("DS-03: дельта содержит только изменённую запись")
     void ds03_deltaOnly() throws Exception {
-        // ПОЧЕМУ ТАК. Сид-миграции ставят updated_at в момент накатки, и пять
-        // продуктов делят ОДНУ метку времени (проверено запросом: одна
-        // миллисекунда на 5 строк). Версия = max(updated_at), то есть ровно эта
-        // метка. Правка после неё сдвигает max, но пять сидов остаются на
-        // прежней — и честно попадают в «изменено с этой версии».
-        //
-        // Поэтому сначала фиксируем базу: сдвигаем ВСЕ сид-строки в прошлое,
-        // затем берём версию — и только потом правим один продукт. Так тест
-        // проверяет то, что должен: «правка одной записи даёт одну запись».
         jdbc.update("UPDATE ingredients SET updated_at = updated_at - interval '1 day' "
                 + "WHERE trip_id IS NULL");
         jdbc.update("UPDATE recipes SET updated_at = updated_at - interval '1 day'");
@@ -117,7 +107,6 @@ class CatalogSyncTest {
         JsonNode c = getJson("/api/v1/catalog/changes?since=" + version, userToken);
         assertThat(c.path("full").asBoolean()).isFalse();
 
-        // Диагностика в сообщении: если снова не 1, сразу видно, что пришло.
         StringBuilder got = new StringBuilder("since=" + version + " → ");
         for (JsonNode n : c.path("ingredients")) {
             got.append(n.path("id").asLong()).append("@").append(n.path("updatedAt").asText()).append(" ");
@@ -142,7 +131,6 @@ class CatalogSyncTest {
         for (JsonNode n : c.path("ingredients")) {
             if (n.path("id").asLong() == ingId) { deleted = n; break; }
         }
-        // Без soft-delete клиент не узнал бы об удалении никогда.
         assertThat(deleted).isNotNull();
         assertThat(deleted.path("deletedAt").isNull()).isFalse();
     }

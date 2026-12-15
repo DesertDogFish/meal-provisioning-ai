@@ -48,7 +48,6 @@ class RosstatEmisProviderTest {
     @Test
     @DisplayName("extractStrutsToken: живая разметка без div#downloadTokenHolder — пара input ищется по всему документу")
     void tokenWithoutHolderDiv() {
-        // Имя CSRF-поля произвольное («token», а не «struts.token») — как на реальном портале.
         String html = """
                 <html><body>
                 <form action="/indicator/downloadData.do" method="post">
@@ -85,7 +84,7 @@ class RosstatEmisProviderTest {
         String d2 = EmisPortalPage.pageDiagnostics(stub);
         assertThat(d2).contains("Показатель не найден")
                 .contains("ни одного")
-                .doesNotContain("var x=1"); // script не попадает в видимый текст
+                .doesNotContain("var x=1");
     }
 
     @Test
@@ -113,7 +112,6 @@ class RosstatEmisProviderTest {
     void extractsAxisObjectIds() {
         var objects = EmisPortalPage.extractObjectIds(PAGE_HTML);
         assertThat(objects.line()).containsExactly("30", "32");
-        // обе оси колонок, как на живом портале: top_columns [3 «Год», 33560 «Период»]
         assertThat(objects.column()).containsExactly("33", "33560");
     }
 
@@ -126,57 +124,39 @@ class RosstatEmisProviderTest {
         String body = EmisRequestForm.buildFormBody("Средние потребительские цены на товары и услуги",
                 token, objects, filters, "Российская Федерация", "31448", 2, TODAY);
 
-        // ДЕФЕКТ №1: имя CSRF-поля — то, что портал сам положил в struts.token.name
-        // («token»), а не хардкод «struts.token». Иначе ответ — 127 байт «CSRF блокировка».
         assertThat(body).contains("struts.token.name=token");
         assertThat(body).contains("token=TOKEN123");
         assertThat(body).doesNotContain("struts.token=TOKEN123");
-        // ДЕФЕКТ №2: без id= портал перерисовывает страницу показателя (41 КБ HTML).
         assertThat(body).contains("id=31448");
-        // Порядок частей — как в эталоне (fedstatAPIr): title, struts.token.name, <имя>=<токен>, id
         assertThat(body.indexOf("struts.token.name=token"))
                 .isLessThan(body.indexOf("&token=TOKEN123"));
         assertThat(body.indexOf("&token=TOKEN123"))
                 .isLessThan(body.indexOf("&id=31448"));
 
-        // Регион: выбран ТОЛЬКО код РФ (1), не Белгородская область (2)
         assertThat(body).contains("selectedFilterIds=30_1");
         assertThat(body).doesNotContain("selectedFilterIds=30_2");
-        // Товары: все значения (полный ряд режем на своей стороне)
         assertThat(body).contains("selectedFilterIds=32_101");
         assertThat(body).contains("selectedFilterIds=32_102");
         assertThat(body).contains("selectedFilterIds=32_103");
-        // ДЕФЕКТ №6, РЕГРЕСС-ЗАЩИТА: поле «Год» обязано уходить ЦЕЛИКОМ. Портал отвечает
-        // 302 на любое сужение этой оси (E1: 2026+2025 → 302×4; E2: 2023+2024 → 302),
-        // тогда как полный набор годов даёт 200 (D: 65 076 787 байт).
         assertThat(body).contains("selectedFilterIds=33_2000");
         assertThat(body).contains("selectedFilterIds=33_2001");
         assertThat(body).contains("selectedFilterIds=33_2024");
         assertThat(body).contains("selectedFilterIds=33_2025");
         assertThat(body).contains("selectedFilterIds=33_2026");
-        // ДЕФЕКТ №6, объём: режем по «Периоду» — 2 последних месяца от TODAY (28.10.2026)
-        // это сентябрь и август (текущий месяц не берём: данные ещё не опубликованы).
-        // Сужение «Периода» портал принимает: F1 (1 месяц) → 200, 5 649 772 байта.
-        assertThat(body).contains("selectedFilterIds=33560_1540276"); // сентябрь
-        assertThat(body).contains("selectedFilterIds=33560_1540228"); // август
-        assertThat(body).doesNotContain("selectedFilterIds=33560_1540283"); // январь
-        assertThat(body).doesNotContain("selectedFilterIds=33560_1540273"); // октябрь
-        // Поле «0» (сам показатель) — selected + filterObjectIds (вне осей)
+        assertThat(body).contains("selectedFilterIds=33560_1540276");
+        assertThat(body).contains("selectedFilterIds=33560_1540228");
+        assertThat(body).doesNotContain("selectedFilterIds=33560_1540283");
+        assertThat(body).doesNotContain("selectedFilterIds=33560_1540273");
         assertThat(body).contains("selectedFilterIds=0_31448");
         assertThat(body).contains("filterObjectIds=0");
-        // Оси: 30 (left) и 32 (groups) — строки; 33 (top) — колонки; «0» не в осях
         assertThat(body).contains("lineObjectIds=30");
         assertThat(body).contains("lineObjectIds=32");
         assertThat(body).contains("columnObjectIds=33");
         assertThat(body).contains("columnObjectIds=33560");
         assertThat(body).doesNotContain("lineObjectIds=0");
         assertThat(body).doesNotContain("columnObjectIds=0");
-        // Поле ВНЕ осей (на живой странице — 30611 «Единица измерения», его нет ни в
-        // left_columns, ни в top_columns, ни в groups): fallback добавляет его в строки —
-        // так же, как parse_js2 эталона (object_ids по умолчанию = lineObjectIds).
         assertThat(body).contains("lineObjectIds=30611");
         assertThat(body).contains("selectedFilterIds=30611_950351");
-        // Кириллический title — URL-encoded
         assertThat(body).startsWith("title=%D0%A1%D1%80%D0%B5%D0%B4%D0%BD%D0%B8%D0%B5");
     }
 
@@ -189,8 +169,8 @@ class RosstatEmisProviderTest {
         String body = EmisRequestForm.buildFormBody("Средние потребительские цены на товары и услуги",
                 token, objects, filters, "Российская Федерация", "31448", 0, TODAY);
 
-        assertThat(body).contains("selectedFilterIds=33560_1540283"); // январь
-        assertThat(body).contains("selectedFilterIds=33560_1540230"); // декабрь
+        assertThat(body).contains("selectedFilterIds=33560_1540283");
+        assertThat(body).contains("selectedFilterIds=33560_1540230");
         assertThat(EmisRequestForm.countParts(body, "selectedFilterIds=33560_")).isEqualTo(12);
     }
 
@@ -215,7 +195,7 @@ class RosstatEmisProviderTest {
         assertThat(EmisRequestForm.recentMonths(2, LocalDate.of(2026, 10, 28)))
                 .containsExactly(9, 8);
         assertThat(EmisRequestForm.recentMonths(3, LocalDate.of(2026, 1, 15)))
-                .containsExactly(12, 11, 10); // переход через границу года
+                .containsExactly(12, 11, 10);
         assertThat(EmisRequestForm.recentMonths(0, LocalDate.of(2026, 10, 28))).isEmpty();
         assertThat(EmisRequestForm.recentMonths(50, LocalDate.of(2026, 10, 28))).hasSize(12);
     }
@@ -229,16 +209,10 @@ class RosstatEmisProviderTest {
         String body = EmisRequestForm.buildFormBody("Средние потребительские цены на товары и услуги",
                 token, objects, filters, "Российская Федерация", "31448", 2, TODAY);
 
-        // Оси со страницы: left_columns ['30'] + groups ['32'] = 2 строки,
-        // top_columns ['33','33560'] = 2 колонки
         assertThat(objects.line()).containsExactly("30", "32");
         assertThat(objects.column()).containsExactly("33", "33560");
-        // В теле строк БОЛЬШЕ: 30611 не упомянут в осях и добавлен fallback-ом.
-        // Именно поэтому лог обязан считать по телу — иначе в журнале lineObjectIds=2 при трёх в запросе.
         assertThat(EmisRequestForm.countParts(body, "lineObjectIds=")).isEqualTo(3);
         assertThat(EmisRequestForm.countParts(body, "columnObjectIds=")).isEqualTo(2);
-        // 0_31448 + 30_1 (только РФ) + 32_101/102/103 + 33_2000…2026 (все 5 лет)
-        // + 33560 (2 месяца) + 30611_950351 = 13
         assertThat(EmisRequestForm.countParts(body, "selectedFilterIds=")).isEqualTo(13);
         assertThat(EmisRequestForm.countParts(body, "filterObjectIds=")).isEqualTo(1);
     }
@@ -250,10 +224,8 @@ class RosstatEmisProviderTest {
         var okato = filters.fields().get("30");
         assertThat(EmisValues.pickRegionValue(okato, "Российская Федерация")).isEqualTo("1");
         assertThat(EmisValues.pickRegionValue(okato, "Белгородская")).isEqualTo("2");
-        assertThat(EmisValues.pickRegionValue(okato, "Несуществующий регион")).isEqualTo("1"); // «российск…»
+        assertThat(EmisValues.pickRegionValue(okato, "Несуществующий регион")).isEqualTo("1");
     }
-
-    // ==================== Поведение провайдера (fake transport) ====================
 
     @Test
     @DisplayName("code() = ROSSTAT (RecipeSource.valueOf(\"ROSSTAT\") обязан существовать)")
@@ -265,9 +237,6 @@ class RosstatEmisProviderTest {
     @Test
     @DisplayName("parseSnapshot: признак SDMX ищется в первых 64 КБ — глубже не заглядываем")
     void sniffsSdmxMarkerOnlyInFileHead() {
-        // Намеренное ограничение KB-1: файл НЕ превращается в String, поэтому маркер ищется
-        // только в начале. В реальном ответе портала GenericData — корневой элемент и виден
-        // сразу; здесь проверяем границу поведения, чтобы её изменение было осознанным.
         String padded = "<?xml version=\"1.0\"?><!--" + "x".repeat(70_000) + "-->"
                 + SDMX_XML.substring(SDMX_XML.indexOf("<GenericData"));
 
@@ -310,16 +279,12 @@ class RosstatEmisProviderTest {
                 .isInstanceOf(IntegrationUnavailableException.class)
                 .hasMessageContaining("2048 байт")
                 .hasMessageContaining("превышает предел max-response-bytes=1024");
-        // Собственно защита от OOM: отказ случился до первого read(), ни байта не прочитано.
         assertThat(payload.reads).hasValue(0);
     }
 
     @Test
     @DisplayName("AU-05 parseSnapshot(InputStream): declared-размер врёт — разбор обрывается на пределе, а не съедает файл")
     void abortsRunawayStreamThatIsLargerThanDeclared() throws IOException {
-        // Multipart-заголовок и фактический размер могут расходиться (обрыв сети, подделанный
-        // запрос). Предел по declared-размеру в этом случае не срабатывает, поэтому второй
-        // рубеж — LimitedInputStream внутри SdmxStreamParser: читаем не больше max-response-bytes.
         var p = new RosstatEmisProvider("https://www.fedstat.ru", "31448",
                 "Российская Федерация", 2, 1024L, new FakeTransport());
         byte[] real = resourceBytes("emis/data-31448-real.xml");

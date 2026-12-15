@@ -39,7 +39,7 @@ class RosstatEmisProviderParsingTest {
                 .containsEntry("102", "Молоко питьевое");
 
         var buckwheat = snap.prices().get("101");
-        assertThat(buckwheat).hasSize(2); // белгородская серия (80.0) отброшена
+        assertThat(buckwheat).hasSize(2);
         assertThat(buckwheat.get(0).date()).isEqualTo(LocalDate.of(2025, 8, 1));
         assertThat(buckwheat.get(0).price()).isEqualByComparingTo("87.4");
         assertThat(buckwheat.get(1).date()).isEqualTo(LocalDate.of(2025, 9, 1));
@@ -47,7 +47,7 @@ class RosstatEmisProviderParsingTest {
 
         var milk = snap.prices().get("102");
         assertThat(milk).hasSize(1);
-        assertThat(milk.get(0).price()).isEqualByComparingTo("91.5"); // «91,5» → 91.5
+        assertThat(milk.get(0).price()).isEqualByComparingTo("91.5");
     }
 
     /**
@@ -67,18 +67,16 @@ class RosstatEmisProviderParsingTest {
         var snap = RosstatEmisProvider.parseSdmx(resource("emis/data-31448-real.xml"),
                 "Российская Федерация");
 
-        // Каталог — из CodeList «Виды товаров и услуг»: ключ = код классификатора (не id значения!)
         assertThat(snap.catalog())
                 .containsEntry("105", "Фарш мясной, кг")
                 .containsEntry("2703", "Апельсины, кг");
 
-        // Регион «Российская Федерация» = код 643; ряды «643004.АГ» и «030» отбрасываются
         assertThat(snap.prices()).containsOnlyKeys("105");
 
         var mince = snap.prices().get("105");
-        assertThat(mince).hasSize(8); // 2 года × 4 месяца, ряд отсортирован по дате
+        assertThat(mince).hasSize(8);
         assertThat(mince.get(0).date()).isEqualTo(LocalDate.of(2025, 1, 1));
-        assertThat(mince.get(0).price()).isEqualByComparingTo("502.55"); // «502,55» → 502.55
+        assertThat(mince.get(0).price()).isEqualByComparingTo("502.55");
         assertThat(mince.get(3).date()).isEqualTo(LocalDate.of(2025, 4, 1));
         assertThat(mince.get(4).date()).isEqualTo(LocalDate.of(2026, 1, 1));
         assertThat(mince.get(4).price()).isEqualByComparingTo("550.64");

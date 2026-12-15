@@ -80,7 +80,6 @@ class ProductSearchInjectionTest {
         Integer alive = jdbc.queryForObject("SELECT count(*) FROM ingredients", Integer.class);
         assertThat(alive).isNotNull().isPositive();
 
-        // вторая попытка («OR 1=1») тоже не выводит весь каталог
         assertThat(search("' OR '1'='1")).isEmpty();
     }
 
@@ -88,8 +87,6 @@ class ProductSearchInjectionTest {
     @DisplayName("INJ-02: «%» ищет буквально — только продукты с символом % в имени, не весь каталог")
     void percentWildcardEscaped() throws Exception {
         List<Map<String, Object>> content = search("%");
-        // экранирование работает: НЕ весь каталог, а только буквальное вхождение «%»
-        // (в сиде такие есть: «Уксус 9% 100 мл», «Молоко ... 2,5% 1 л»)
         assertThat(content).isNotEmpty();
         assertThat(content).allSatisfy(p ->
                 assertThat(String.valueOf(p.get("name"))).contains("%"));
@@ -97,9 +94,7 @@ class ProductSearchInjectionTest {
                 "SELECT count(*) FROM ingredients WHERE trip_id IS NULL", Integer.class);
         assertThat(content.size()).isLessThan(total);
         assertThat(search("100%")).isEmpty();
-        // контроль: обычный поиск работает. Цели выбираем СТРУКТУРНО (§15 тест-гигиены —
-        // не завязываться на точные имена сида): подстрока имени первого продукта выдачи.
-        assertThat(search("buckwheat")).isNotEmpty(); // код — стабилен между сидами
+        assertThat(search("buckwheat")).isNotEmpty();
         List<Map<String, Object>> firstPage = search("");
         assertThat(firstPage).isNotEmpty();
         String firstName = String.valueOf(firstPage.get(0).get("name"));
@@ -111,9 +106,8 @@ class ProductSearchInjectionTest {
     @DisplayName("INJ-03: «_» матчит только литеральный underscore в имени ИЛИ коде (SQL-сверка)")
     void underscoreWildcardEscaped() throws Exception {
         List<Map<String, Object>> content = search("_");
-        assertThat(content).isNotEmpty(); // коды сида вида beef_stew содержат «_»
+        assertThat(content).isNotEmpty();
         for (Map<String, Object> p : content) {
-            // JacksonConfig сериализует Long-id строками (контракт фронта)
             long id = Long.parseLong(String.valueOf(p.get("id")));
             Integer matches = jdbc.queryForObject(
                     "SELECT count(*) FROM ingredients WHERE id = ? "

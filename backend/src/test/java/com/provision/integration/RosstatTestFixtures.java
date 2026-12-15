@@ -170,7 +170,6 @@ final class RosstatTestFixtures {
     }
 
     static RosstatEmisProvider provider(FakeTransport t) {
-        // Кэша больше нет: единственная точка входа — downloadSnapshot() («Синхронизировать»).
         return new RosstatEmisProvider("https://www.fedstat.ru", "31448",
                 "Российская Федерация", 2, 33_554_432L, t);
     }
@@ -182,8 +181,6 @@ final class RosstatTestFixtures {
         }
     }
 
-    // ==================== Загрузка выгрузки файлом (parseSnapshot, KB-1) ====================
-
     /** Байты тестового ресурса — путь ручной загрузки выгрузки админом. */
     static byte[] resourceBytes(String path) throws IOException {
         try (var in = RosstatEmisProviderTest.class.getClassLoader().getResourceAsStream(path)) {
@@ -191,12 +188,6 @@ final class RosstatTestFixtures {
             return in.readAllBytes();
         }
     }
-
-    // ============ AU-05: потоковый контракт parseSnapshot(InputStream, size, name) ============
-    //
-    // Байтовый делегат (тесты выше) проверяет СООБЩЕНИЯ и распознавание формата. Здесь —
-    // только то, что байтами в принципе не проверяется: что файл не материализуется в heap.
-    // Дублировать 6 тестов формата на потоке смысла нет (делегат идёт в тот же код).
 
     /** Поток, который считает обращения к read(): отказ по declared-размеру не должен читать. */
     static final class CountingStream extends FilterInputStream {
@@ -221,8 +212,6 @@ final class RosstatTestFixtures {
             return super.read(b, off, len);
         }
     }
-
-    // ==================== Диагностика сетевых отказов (R10) ====================
 
     /** Провайдер, у которого сессия бросает заданное исключение на любом запросе. */
     static RosstatEmisProvider providerFailingWith(IOException e) {

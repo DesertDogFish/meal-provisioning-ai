@@ -81,7 +81,6 @@ class TripPriceOverrideExcludedTest {
                 .thenReturn(Optional.of(snapshot));
         lenient().when(overrideRepository.findByTripIdAndIngredientId(TRIP_ID, SNAPSHOT_ID))
                 .thenReturn(Optional.empty());
-        // по умолчанию исключений нет
         lenient().when(exclusionRepository.findByTripIdAndIngredientIdAndDayDateIsNull(any(), any()))
                 .thenReturn(Optional.empty());
         lenient().when(overrideRepository.save(any(TripPriceOverride.class)))
@@ -134,7 +133,6 @@ class TripPriceOverrideExcludedTest {
     @Test
     @DisplayName("по-дневное исключение не блокирует: позиция остаётся в закупке (меняется количество)")
     void dayScopedExclusionDoesNotBlock() {
-        // findByTripIdAndIngredientIdAndDayDateIsNull возвращает пусто — день в другом методе
         var saved = service.createOrUpdateOverride(TRIP_ID, GLOBAL_ID, req("9.00"), USER_ID);
         assertThat(saved.actualPrice()).isEqualByComparingTo("9.00");
     }

@@ -78,7 +78,6 @@ class RecipeResolutionIntegrationTest {
         adminToken = TestUsers.createAdmin(mockMvc, objectMapper, jdbc, "res-admin@test.com");
         userToken = TestUsers.registerUser(mockMvc, objectMapper, "res-user@test.com");
 
-        // продукт с «атомным» именем — как в справочнике
         MvcResult ing = mockMvc.perform(post("/api/v1/admin/ingredients")
                         .header("Authorization", auth(adminToken))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -90,7 +89,6 @@ class RecipeResolutionIntegrationTest {
         ingredientId = objectMapper.readTree(ing.getResponse().getContentAsString(StandardCharsets.UTF_8))
                 .get("id").asLong();
 
-        // рецепт, в котором имя ингредиента совпадает с продуктом точно
         mockMvc.perform(post("/api/v1/admin/recipes")
                         .header("Authorization", auth(adminToken))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -114,13 +112,10 @@ class RecipeResolutionIntegrationTest {
         assertThat(body.has("items")).isTrue();
         JsonNode s = body.get("summary");
         assertThat(s.get("total").asInt()).isGreaterThan(0);
-        // суммы категорий сходятся с total (k1697: rejected — отдельная категория)
         assertThat(s.get("resolved").asInt() + s.get("suggested").asInt()
                 + s.get("unresolved").asInt() + s.get("rejected").asInt())
                 .isEqualTo(s.get("total").asInt());
 
-        // Контракт элемента: статус (включая AUTO_LINKED) и confidence видны наружу,
-        // сводка отдаёт аддитивный autoLinked.
         assertThat(s.has("autoLinked")).as("аддитивное поле сводки").isTrue();
         for (JsonNode it : body.get("items")) {
             assertThat(it.has("status")).isTrue();
@@ -142,7 +137,6 @@ class RecipeResolutionIntegrationTest {
                 .andExpect(status().isOk());
 
         assertThat(mappingRepository.count()).isGreaterThan(before);
-        // «гречка» (нормализованное имя продукта) появилось в кэше
         var cached = mappingRepository.findBySourceAndNameNorm(
                 IngredientMapping.Source.RECIPE_TEXT, "гречка");
         assertThat(cached).isPresent();
@@ -203,7 +197,6 @@ class RecipeResolutionIntegrationTest {
         int expected = total == 0 ? 100 : Math.round(resolved * 100f / total);
         assertThat(s.get("percentResolved").asInt()).isEqualTo(expected);
 
-        // и реально посчитанные items дают те же цифры
         long resolvedItems = 0;
         for (JsonNode it : body.get("items")) {
             if ("RESOLVED".equals(it.get("status").asText())) resolvedItems++;
@@ -224,9 +217,6 @@ class RecipeResolutionIntegrationTest {
     @Order(7)
     @DisplayName("RES-07: AUTO_LINKED отдаётся наружу с confidence и не пишется в кэш")
     void res07_autoLinkedExposedButNotCached() throws Exception {
-        // Высокоуверенное, но НЕ точное совпадение. Сырьё «...дезодорированное по вкусу»
-        // парсится в «...дезодорированное» (маркер «по вкусу» снимается), а в каталоге
-        // лежит продукт с тем же именем без последней буквы: сходство 1 − 1/50 = 0.98.
         MvcResult near = mockMvc.perform(post("/api/v1/admin/ingredients")
                         .header("Authorization", auth(adminToken))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -272,8 +262,6 @@ class RecipeResolutionIntegrationTest {
         assertThat(item.get("status").asText()).isEqualTo("AUTO_LINKED");
         assertThat(item.get("confidence").asDouble()).isGreaterThan(0.95).isLessThan(1.0);
         assertThat(item.get("suggestedIngredientId").asLong()).isEqualTo(nearId);
-        // В базе есть и другие высокоуверенные предложения, поэтому сверяем инвариант:
-        // сводка autoLinked == число карточек AUTO_LINKED, и они входят в suggested.
         int autoLinkedItems = 0;
         for (JsonNode it : body.get("items")) {
             if ("AUTO_LINKED".equals(it.get("status").asText())) autoLinkedItems++;
@@ -294,7 +282,6 @@ class RecipeResolutionIntegrationTest {
     void res08_rejectAndRestore() throws Exception {
         String key = "гречка";
 
-        // 1. Отклонить: решение сохраняется и отдаётся списком для локальной БД клиента.
         mockMvc.perform(put("/api/v1/admin/resolution/decisions")
                         .header("Authorization", auth(adminToken))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -304,7 +291,6 @@ class RecipeResolutionIntegrationTest {
                 .andExpect(jsonPath("$.nameNorm").value(key))
                 .andExpect(jsonPath("$.decision").value("REJECTED"));
 
-        // повтор того же решения идемпотентен: одна строка, а не две
         mockMvc.perform(put("/api/v1/admin/resolution/decisions")
                         .header("Authorization", auth(adminToken))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -323,7 +309,6 @@ class RecipeResolutionIntegrationTest {
         assertThat(list.getResponse().getContentAsString(StandardCharsets.UTF_8))
                 .contains("\"decision\":\"REJECTED\"");
 
-        // 2. Прогон: карточка отклонена, не матчится и НЕ пишется в кэш.
         MvcResult res = mockMvc.perform(post("/api/v1/admin/resolution/run")
                         .header("Authorization", auth(adminToken))
                         .param("writeCache", "true"))
@@ -344,7 +329,6 @@ class RecipeResolutionIntegrationTest {
                 .as("отклонение не становится связью в кэше")
                 .isEmpty();
 
-        // 3. Вернуть в работу: решение снято, следующее прогон снова видит точное совпадение.
         mockMvc.perform(delete("/api/v1/admin/resolution/decisions")
                         .header("Authorization", auth(adminToken))
                         .param("nameNorm", key)
@@ -369,12 +353,10 @@ class RecipeResolutionIntegrationTest {
     @Order(9)
     @DisplayName("RES-09: старое решение TASTE читается как 0, клиенту не отдаётся и не пишется заново")
     void res09_legacyTasteIsNoOp() throws Exception {
-        // Строка, оставшаяся в БД от прежней версии: «продукт нужен без граммов».
         jdbc.update("insert into ingredient_resolution_decision "
                         + "(name_norm, external_name, decision) values (?, ?, ?)",
                 "соль", "Соль", "TASTE");
 
-        // Клиент больше не знает такого решения: список его не отдаёт.
         MvcResult list = mockMvc.perform(get("/api/v1/admin/resolution/decisions")
                         .header("Authorization", auth(adminToken)))
                 .andExpect(status().isOk())
@@ -383,7 +365,6 @@ class RecipeResolutionIntegrationTest {
         assertThat(listJson).doesNotContain("\"decision\":\"TASTE\"");
         assertThat(listJson).doesNotContain("соль");
 
-        // Записать TASTE заново нельзя: «по вкусу» = 0, отдельного решения нет.
         mockMvc.perform(put("/api/v1/admin/resolution/decisions")
                         .header("Authorization", auth(adminToken))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -391,7 +372,6 @@ class RecipeResolutionIntegrationTest {
                                 + "\"decision\":\"TASTE\"}"))
                 .andExpect(status().isBadRequest());
 
-        // А снять старую строку можно (путь очистки, не новый TASTE).
         mockMvc.perform(delete("/api/v1/admin/resolution/decisions")
                         .header("Authorization", auth(adminToken))
                         .param("nameNorm", "соль")
@@ -407,7 +387,6 @@ class RecipeResolutionIntegrationTest {
     @Order(10)
     @DisplayName("RES-10: apply (MANUAL) → отчёт RESOLVED, MANUAL важнее RECIPE_TEXT после reload")
     void res10_manualWinsAfterReload() throws Exception {
-        // near-продукт: имя отличается одной буквой от того, что даёт разбор raw-строки
         MvcResult near = mockMvc.perform(post("/api/v1/admin/ingredients")
                         .header("Authorization", auth(adminToken))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -439,12 +418,10 @@ class RecipeResolutionIntegrationTest {
 
         String key = "масло растительное рафинированное дезодорированное";
 
-        // 1. До подтверждения - предложение (не точное совпадение).
         JsonNode before = runAndFind(key);
         assertThat(before).as("карточка есть в отчёте").isNotNull();
         assertThat(before.get("status").asText()).isIn("AUTO_LINKED", "SUGGESTED");
 
-        // 2. Подтверждаем связь: /apply пишет MANUAL.
         mockMvc.perform(post("/api/v1/admin/resolution/apply")
                         .header("Authorization", auth(adminToken))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -452,7 +429,6 @@ class RecipeResolutionIntegrationTest {
                                 + "\"ingredientId\":" + nearId + "}"))
                 .andExpect(status().isOk());
 
-        // 3. После reload (новый прогон) связь остаётся подтверждённой: RESOLVED, а не снова предложение.
         JsonNode after = runAndFind(key);
         assertThat(after).isNotNull();
         assertThat(after.get("status").asText())
@@ -460,7 +436,6 @@ class RecipeResolutionIntegrationTest {
                 .isEqualTo("RESOLVED");
         assertThat(after.get("suggestedIngredientId").asLong()).isEqualTo(nearId);
 
-        // 4. Приоритет MANUAL: старая автоматическая запись RECIPE_TEXT на другой продукт не перетирает ручную.
         jdbc.update("insert into ingredient_mapping "
                         + "(source, external_name, name_norm, ingredient_id, confidence) values (?, ?, ?, ?, ?)",
                 "RECIPE_TEXT", rawName, key, ingredientId, 0.50);
@@ -477,7 +452,6 @@ class RecipeResolutionIntegrationTest {
     @Order(11)
     @DisplayName("RES-11: exact по raw - вес в имени продукта не выдёргивается в единицу")
     void res11_exactRawNameKeepsWeight() throws Exception {
-        // имя с весом, которого нет в сиде (иначе 409 на дубль имени)
         String rawName = "Тушенка тестовая 325 г";
         MvcResult created = mockMvc.perform(post("/api/v1/admin/ingredients")
                         .header("Authorization", auth(adminToken))

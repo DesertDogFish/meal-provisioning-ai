@@ -119,7 +119,6 @@ class RecipeDraftImportIntegrationTest {
         assertThat(draft.get("matched").size()).isGreaterThanOrEqualTo(1);
         assertThat(draft.get("matched").get(0).get("ingredientId").asLong()).isPositive();
 
-        // Черновик лежит в тамбуре с картинкой и источником.
         long stagingId = draft.get("stagingId").asLong();
         assertThat(jdbc.queryForObject(
                 "SELECT image_url FROM staging_recipes WHERE id = ?", String.class, stagingId))

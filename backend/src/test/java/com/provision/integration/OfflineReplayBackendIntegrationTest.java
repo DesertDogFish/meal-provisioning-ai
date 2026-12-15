@@ -160,20 +160,16 @@ class OfflineReplayBackendIntegrationTest {
                 .andExpect(status().isOk()).andReturn());
     }
 
-    // ---------- step 2 ----------
-
     @Test @Order(1)
     @DisplayName("OR-01: GET composition/checklist/actual содержат version, старые поля на месте")
     void or01_getHasVersion() throws Exception {
         JsonNode comp = getComposition();
         assertThat(comp.has("version")).isTrue();
-        // JacksonConfig пишет Long как строку — asLong() работает с обоими видами.
         assertThat(comp.get("version").asLong()).as("composition response: %s", comp).isEqualTo(0L);
         assertThat(comp.has("mealId")).isTrue();
         assertThat(comp.has("items")).isTrue();
         assertThat(comp.has("totals")).isTrue();
 
-        // Пустые списки не несут version — проверяем после записи ниже.
         putComposition(String.valueOf(comp.get("version").asLong()), scaled(2));
         long expected = getComposition().get("version").asLong();
         assertThat(expected).isGreaterThan(comp.get("version").asLong());
@@ -204,19 +200,15 @@ class OfflineReplayBackendIntegrationTest {
         assertThat(actual.get(0).get("version").asLong()).isGreaterThan(boughtVersion);
     }
 
-    // ---------- step 4 ----------
-
     @Test @Order(2)
     @DisplayName("OR-02: PUT composition без If-Match работает (старый клиент); невалид — 400")
     void or02_missingOrInvalidIfMatch() throws Exception {
         long beforeVersion = getComposition().get("version").asLong();
-        // Обратная совместимость: старый клиент без заголовка работает как раньше.
         mockMvc.perform(put(compositionPath()).header("Authorization", auth())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(scaled(2))))
                 .andExpect(status().isOk());
         assertThat(getComposition().get("version").asLong()).isGreaterThan(beforeVersion);
-        // Невалидный заголовок — всегда 400, набор не изменён.
         long afterLegacy = getComposition().get("version").asLong();
         mockMvc.perform(put(compositionPath()).header("Authorization", auth())
                         .header("If-Match", "not-a-number")
@@ -230,7 +222,7 @@ class OfflineReplayBackendIntegrationTest {
     @DisplayName("OR-03: PUT composition с устаревшим If-Match — 412 VERSION_CONFLICT без записи")
     void or03_staleCompositionPut() throws Exception {
         long v = getComposition().get("version").asLong();
-        putComposition(String.valueOf(v), scaled(2)); // успешная запись → v+1
+        putComposition(String.valueOf(v), scaled(2));
         MvcResult stale = mockMvc.perform(put(compositionPath())
                         .header("Authorization", auth())
                         .header("If-Match", String.valueOf(v))
@@ -256,8 +248,6 @@ class OfflineReplayBackendIntegrationTest {
                 .isEqualTo(response.get("version").asLong());
     }
 
-    // ---------- step 5 ----------
-
     @Test @Order(5)
     @DisplayName("OR-05: PUT checklist/actual с устаревшим If-Match — 412, набор не изменён")
     void or05_staleChecklistPut() throws Exception {
@@ -281,13 +271,10 @@ class OfflineReplayBackendIntegrationTest {
         assertThat(getActual()).isEmpty();
     }
 
-    // ---------- step 6 ----------
-
     @Test @Order(6)
     @DisplayName("OR-06: PATCH add/update/delete — применяется по ключу, ответ = свежий GET")
     void or06_patchOps() throws Exception {
         long v = getComposition().get("version").asLong();
-        // add EXTRA
         JsonNode added = sendPatch(new CompositionPatchRequest(v, List.of(
                 new CompositionPatchRequest.Op("add", ingredientB, null, null,
                         "EXTRA", new BigDecimal("200"), null))));
@@ -295,7 +282,6 @@ class OfflineReplayBackendIntegrationTest {
         assertThat(items(added)).anySatisfy(i -> assertThat(i.get("state").asText()).isEqualTo("EXTRA"));
         long v2 = added.get("version").asLong();
 
-        // update EXTRA amount
         JsonNode updated = sendPatch(new CompositionPatchRequest(v2, List.of(
                 new CompositionPatchRequest.Op("update", ingredientB, null, null,
                         "EXTRA", new BigDecimal("350"), null))));
@@ -303,7 +289,6 @@ class OfflineReplayBackendIntegrationTest {
                 .isEqualByComparingTo("350"));
         long v3 = updated.get("version").asLong();
 
-        // delete EXTRA — возврат к RECIPE/отсутствию правки
         JsonNode deleted = sendPatch(new CompositionPatchRequest(v3, List.of(
                 new CompositionPatchRequest.Op("delete", ingredientB, null, null,
                         null, null, null))));

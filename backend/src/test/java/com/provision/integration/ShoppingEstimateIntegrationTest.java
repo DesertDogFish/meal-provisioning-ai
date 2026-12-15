@@ -64,7 +64,6 @@ class ShoppingEstimateIntegrationTest {
         copyIngredientIds = jdbc.queryForList(
                 "SELECT id FROM ingredients WHERE trip_id = ? ORDER BY id", Long.class, tripId);
         assertThat(copyIngredientIds).as("trip-scoped копии продуктов").isNotEmpty();
-        // Нет ни плановой цены, ни истории цен у копий: закупка не может быть точной.
         jdbc.update("DELETE FROM ingredient_prices WHERE ingredient_id = ANY (?)",
                 (Object) copyIngredientIds.toArray(new Long[0]));
     }
@@ -214,7 +213,7 @@ class ShoppingEstimateIntegrationTest {
         int daysWithItems = 0;
         for (JsonNode day : days) {
             if (day.get("items").size() == 0) {
-                continue; // у пустого дня нет ни цены, ни оценки
+                continue;
             }
             daysWithItems++;
             assertThat(day.get("estimated").asBoolean()).isTrue();
@@ -223,8 +222,6 @@ class ShoppingEstimateIntegrationTest {
         }
         assertThat(daysWithItems).as("дни с позициями закупки").isPositive();
     }
-
-    // ===== k1644 п.4: средняя цена продукта из ВВЕДЁННЫХ пользователем чеков =====
 
     private long globalProductIdOfCopy(long copyId) {
         Long globalId = jdbc.queryForObject(
@@ -264,7 +261,6 @@ class ShoppingEstimateIntegrationTest {
         long trip3 = createTripWithMeal("k1644 чеки 2");
         enterCheckInOtherTrip(trip2, globalProductId, "400.00");
         enterCheckInOtherTrip(trip3, globalProductId, "500.00");
-        // каталожная история есть — но она уступает фактически введённым чекам
         insertPrice(copyId, "100.00", "2030-01-01");
         insertPrice(copyId, "200.00", "2030-01-02");
 
@@ -273,7 +269,6 @@ class ShoppingEstimateIntegrationTest {
         assertThat(item.get("avgUnitPrice").decimalValue()).isEqualByComparingTo("450.00");
         assertThat(item.get("estimated").asBoolean()).isTrue();
         assertThat(item.get("hasPlannedPrice").asBoolean()).isFalse();
-        // точные поля по-прежнему не подменяются
         assertThat(body.get("totalPlannedCost").decimalValue()).isEqualByComparingTo("0");
     }
 
@@ -284,7 +279,6 @@ class ShoppingEstimateIntegrationTest {
         long globalProductId = globalProductIdOfCopy(copyId);
         long trip2 = createTripWithMeal("k1644 чеки 1");
         enterCheckInOtherTrip(trip2, globalProductId, "400.00");
-        // чек в текущем походе: 700 ₽ за единицу → медиана не применяется вовсе
         mockMvc.perform(put("/api/v1/trips/" + tripId + "/price-overrides/" + copyId)
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)

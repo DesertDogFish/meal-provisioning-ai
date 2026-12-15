@@ -40,7 +40,6 @@ class AsyncConfigTest {
         try {
             assertThat(executor.getCorePoolSize()).isEqualTo(2);
             assertThat(executor.getMaxPoolSize()).isEqualTo(5);
-            // Глубина очереди видна по свободным местам: 2 — это AU-05, 100 было до правки.
             assertThat(executor.getThreadPoolExecutor().getQueue().remainingCapacity()).isEqualTo(2);
             assertThat(executor.getThreadPoolExecutor().getRejectedExecutionHandler())
                     .isInstanceOf(ThreadPoolExecutor.AbortPolicy.class);
@@ -58,7 +57,6 @@ class AsyncConfigTest {
         CountDownLatch started = new CountDownLatch(5);
         List<Runnable> accepted = new ArrayList<>();
         try {
-            // 7 задач помещается: 2 ядра + 2 в очереди + 3 потока до maxPoolSize=5.
             for (int i = 0; i < 7; i++) {
                 Runnable blocking = () -> {
                     started.countDown();

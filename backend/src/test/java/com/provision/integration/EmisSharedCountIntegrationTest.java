@@ -65,8 +65,6 @@ class EmisSharedCountIntegrationTest {
         adminToken = TestUsers.createAdmin(mockMvc, objectMapper, jdbc, "emis_shared@test.com");
     }
 
-    // ==================== помощники ====================
-
     private MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder b) {
         return b.header("Authorization", "Bearer " + adminToken)
                 .with(MockMvcUtf8PostProcessor.utf8Query());
@@ -100,9 +98,9 @@ class EmisSharedCountIntegrationTest {
         body.put("categoryId", firstCategoryId());
         body.put("unit", unit);
         if ("PCS".equals(unit) || "PACK".equals(unit)) {
-            body.put("pieceWeightG", 100); // правило product-nomenclature п.1
+            body.put("pieceWeightG", 100);
         }
-        body.put("emisCode", emisCode); // null — продукт не привязан
+        body.put("emisCode", emisCode);
         String json = objectMapper.writeValueAsString(body);
 
         String response = mockMvc.perform(auth(post("/api/v1/admin/products"))
@@ -119,7 +117,7 @@ class EmisSharedCountIntegrationTest {
         body.put("categoryId", firstCategoryId());
         body.put("unit", unit);
         if ("PCS".equals(unit) || "PACK".equals(unit)) {
-            body.put("pieceWeightG", 100); // правило product-nomenclature п.1
+            body.put("pieceWeightG", 100);
         }
         body.put("emisCode", emisCode);
         mockMvc.perform(auth(put("/api/v1/admin/products/" + id))
@@ -143,8 +141,6 @@ class EmisSharedCountIntegrationTest {
         }
         throw new AssertionError("продукт " + productId + " не найден в списке");
     }
-
-    // ==================== тесты ====================
 
     @Test
     @DisplayName("Два глобальных продукта на одном коде → у каждого emisSharedCount = 1")
@@ -201,7 +197,6 @@ class EmisSharedCountIntegrationTest {
         String position = freeEmisCode("фарш мясной");
         long global = createProduct("Глобальный продукт", "KG", position);
 
-        // Снепшот похода: та же позиция ЕМИСС, но trip_id задан (копия продукта в походе).
         Long userId = jdbc.queryForObject("SELECT id FROM users WHERE email = 'emis_shared@test.com'", Long.class);
         Long tripId = jdbc.queryForObject("""
                 INSERT INTO trips (user_id, name, start_date, end_date, default_people, created_at, updated_at)
@@ -215,7 +210,6 @@ class EmisSharedCountIntegrationTest {
                 """, firstCategoryId(), tripId, global, position);
 
         assertThat(sharedCountOf(global)).isZero();
-        // И сам снепшот в список продуктов не попадает (trip_id IS NULL в выборке каталога).
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM ingredients WHERE emis_code = ? AND trip_id IS NULL",
                 Integer.class, position)).isEqualTo(1);

@@ -58,8 +58,6 @@ public final class TestDataIsolation {
         try {
             copyTemplate(dataSource, db, template);
         } catch (SQLException e) {
-            // Шаблон пропал (новый кластер/том) или копирование упёрлось в открытые сессии —
-            // откатываемся на прежний, всегда корректный путь: drop-all + migrate.
             TEMPLATES.remove(db);
             rebuildSchema(jdbc, flyway);
         }
@@ -69,9 +67,7 @@ public final class TestDataIsolation {
     private static String createTemplate(DataSource dataSource, Flyway flyway, String db) {
         String template = db + "_tpl";
         try (Connection admin = adminConnection(dataSource); Statement st = admin.createStatement()) {
-            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- имя БД/шаблона из тестового DataSource, не пользовательский ввод; DDL не принимает параметры
             st.execute("DROP DATABASE IF EXISTS \"" + template + "\" WITH (FORCE)");
-            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- имя БД/шаблона из тестового DataSource, не пользовательский ввод; DDL не принимает параметры
             st.execute("CREATE DATABASE \"" + template + "\"");
         } catch (SQLException e) {
             throw new IllegalStateException("Не удалось создать шаблонную БД " + template, e);
@@ -87,14 +83,9 @@ public final class TestDataIsolation {
     /** Копия шаблона поверх рабочей базы класса. */
     private static void copyTemplate(DataSource dataSource, String db, String template) throws SQLException {
         try (Connection admin = adminConnection(dataSource); Statement st = admin.createStatement()) {
-            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- имя БД/шаблона из тестового DataSource, не пользовательский ввод; DDL не принимает параметры
             st.execute("DROP DATABASE IF EXISTS \"" + db + "\" WITH (FORCE)");
-            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- имя БД/шаблона из тестового DataSource, не пользовательский ввод; DDL не принимает параметры
             st.execute("CREATE DATABASE \"" + db + "\" TEMPLATE \"" + template + "\"");
         }
-        // Вытесняем пул ТОЛЬКО после пересоздания БД: до неё Hikari успевает дозалить
-        // соединения, FORCE их убивает, а проверка на живность пропускается
-        // (aliveBypassWindow 500 мс) — тест получает «connection aborted».
         evictPoolConnections(dataSource);
     }
 
@@ -114,7 +105,6 @@ public final class TestDataIsolation {
                 }
             }
         } catch (Exception ignored) {
-            // не-Hikari пул: DROP DATABASE WITH (FORCE) закроет соединения сам
         }
     }
 
@@ -137,7 +127,6 @@ public final class TestDataIsolation {
                 return dataSource.unwrap(HikariDataSource.class).getJdbcUrl();
             }
         } catch (Exception ignored) {
-            // fall through: ниже читаем из метаданных соединения
         }
         try (Connection c = dataSource.getConnection()) {
             return c.getMetaData().getURL();

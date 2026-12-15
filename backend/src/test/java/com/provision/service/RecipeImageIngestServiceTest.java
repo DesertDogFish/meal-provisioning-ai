@@ -190,7 +190,6 @@ class RecipeImageIngestServiceTest {
     @Test
     @DisplayName("битые байты с верной сигнатурой ловятся ImageIO")
     void rejectsUndecodableImage() throws Exception {
-        // Сигнатура PNG на месте, но файл обрезан посреди IHDR.
         byte[] broken = java.util.Arrays.copyOf(png(3, 3), 20);
         when(transport.fetch(URI.create(URL))).thenReturn(ok(broken));
 
