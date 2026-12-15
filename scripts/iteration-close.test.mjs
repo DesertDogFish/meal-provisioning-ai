@@ -128,6 +128,33 @@ describe('iteration-close.mjs: правило гипотез', () => {
     expect(r.out).toMatch(/явно/);
   });
 
+  it('открытый совет старше окна → exit 7 ДО записей', () => {
+    makeProject();
+    fs.writeFileSync(path.join(dir, 'tasks', 'agent-feedback.md'), [
+      '| n | совет | совпадений | источники | статус | итерация |',
+      '|---|---|---:|---|---|---|',
+      '| 1 | зависший совет | 1 | a (k1) | открыт | 1 |',
+    ].join('\n') + '\n', 'utf8');
+    const before = snapshot();
+    const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--observation', 'проверено']);
+    expect(r.code, r.out).toBe(7);
+    expect(r.out).toMatch(/советы агентов без исхода/);
+    // главное: отказ до записи
+    expect(snapshot()).toEqual(before);
+  });
+
+  it('в ретро итерации пишется метрика применения фидбека', () => {
+    makeProject();
+    fs.writeFileSync(path.join(dir, 'tasks', 'agent-feedback.md'), [
+      '| n | совет | совпадений | источники | статус | итерация |',
+      '|---|---|---:|---|---|---|',
+      '| 1 | применённый совет | 1 | a (k1) | применён (k2) | 5 |',
+    ].join('\n') + '\n', 'utf8');
+    const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--observation', 'проверено', '--dry-run']);
+    expect(r.code).not.toBe(7);
+    expect(r.out).toMatch(/Фидбек: применено за итерацию 6: 1 \(#1 → k2\)/);
+  });
+
   it('закрывает только просроченные висящие замеры, свежий не трогает', () => {
     makeProject();
     // журналы свежее последнего коммита, иначе dry-run упадёт на проверке свежести до закрытия замеров

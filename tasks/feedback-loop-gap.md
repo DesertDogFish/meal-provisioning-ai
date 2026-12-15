@@ -31,3 +31,59 @@ Created: 2026-12-15
 
 ## Файлы среза
 файлы: scripts tasks/feedback-loop-gap.md
+
+## План (coder-2bb, 15.12.2026)
+
+Вердикт по факту: ЧАСТИЧНО.
+- Есть: feedback.mjs с triage/dedupe/backfill/gate (незакоммиченный WIP в worktree), feedback-verify.mjs с --gate/--apply, guard-проверки устаревших/сортировки/статусов, секция 10 дашборда.
+- Нет: `feedback.mjs gate` нигде не вызывается (iteration-close и guard его не запускают); порог открытых не задан (`gate --json`: `openMax:null`, 32 открытых — не нарушение); у всех 32 открытых `iteration:null` → возраст неизвестен и «старше окна» не срабатывает никогда; дашборд не показывает «чего ждёт» и старейших; тесты feedback красные (10/10: фикстура не копирует lib/ и process-budget.mjs); `feedback-verify --apply` затирает реестр (`writeRegistry(checked.filter(verified))` оставляет только устаревшие строки).
+
+Шаги:
+1. lib: `gateProblems` (одна формулировка для feedback/guard/iteration-close) и `appliedInIterations`.
+2. process-budget: `feedbackWindow: 1`, `feedbackOpenMax: 10` (+ реестр настроек процесса).
+3. feedback.mjs: `gate --fix` = backfill --apply + verify --apply; в list показывать «ждёт».
+4. feedback-verify.mjs: --apply обновляет строки в реестре, а не заменяет реестр устаревшими.
+5. guard: общий парсер (6 колонок) и замечание по aged/over с командой триажа.
+6. iteration-close: отказ ДО записей (exit 7), строка «применено за итерацию» в ретро.
+7. дашборд: общий парсер, «чего ждёт», возраст, топ старейших, применено в окне по карточкам.
+8. тесты: триаж, дубли, окно, verify, отказ гейта (feedback/verify/iteration-close/guard).
+
+## Теория для проверки (coder-2bb)
+- наблюдал: до правок `feedback.mjs gate --json` на реестре из 32 открытых давал `ok:true` (`openMax:null`, `aged:[]`, у всех `iteration:null`), а `gate` не вызывался ни из `iteration-close`, ни из `guard`.
+- объясняет: проверка без точки вызова, без порога и без возраста не может ничего остановить; реестр копится, потому что никто не обязан дать исход.
+- как проверить: `node scripts/feedback.mjs gate` на текущем реестре → exit 1 «открытых 32 больше порога 10»; тесты gate красные на aged/over. Мерить: exit code гейта и число открытых.
+- если подтвердится: итерация не закрывается и коммит блокируется, пока совет не получит исход; открытых падает до порога.
+
+## Практика-кандидат (docs/practices.md не правил: вне файлов среза)
+- [process] Гейт без вызова - не гейт: у проверки обязана быть точка вызова (iteration-close/guard), порог в настройках и данные для счёта, иначе она годами зелёная (feedback gate: 32 открытых, ok:true) — k3532, 15.12.2026
+
+## Результат (coder-2bb, 15.12.2026)
+
+Сделано (файл:строки — от текущего состояния worktree):
+- `scripts/lib/feedback-registry.mjs` (новый, 247 строк): общий разбор реестра (6 колонок с итерацией), статусы, дубли, возраст, `evaluateGate`, `gateProblems` (одна формулировка для feedback/guard/iteration-close), `appliedInIterations`.
+- `scripts/feedback.mjs`: triage/duplicate/close/dedupe/backfill/gate; `gate --fix` = `backfill --apply` + `feedback-verify --apply`; в `list` — «ждёт: …»; порог из настроек.
+- `scripts/feedback-verify.mjs`: `--apply` обновляет строки в ПОЛНОМ реестре (раньше писал только устаревшие, стирая остальные советы).
+- `scripts/guard.mjs` §7е: общий парсер реестра + `gateProblems` (aged/over/repeated) с командой триажа.
+- `scripts/iteration-close.mjs` §0б: отказ exit 7 ДО записей (метрика/ретро не тронуты) + строка «Фидбек: применено за итерацию N» в ретро.
+- `scripts/lib/dashboard-sections.mjs` + `scripts/dashboard.mjs`: секция 10 на общем разборе — применено в окне по k-id из статуса, открытые с «чего ждёт» и возрастом, топ старейших.
+- `scripts/process-budget.json`, `scripts/process-budget.mjs`, `scripts/lib/process-settings.mjs`: `feedbackWindow: 1`, `feedbackOpenMax: 10`.
+
+Числа:
+- скриптовые тесты (`vitest.scripts.config`): 71 файл / 805 тестов → 70 файлов и 802 теста passed, 1 failed (пре-существующий `dashboard-sections: хвосты` ждёт окно флейков 5, код печатает 20 из process-budget), 2 skipped. Затронутые: feedback 15/15, feedback-verify 7/7, guard 65/65, iteration-close 37/37.
+- основной фронт (`npm run test`): 309 файлов / 2416 тестов passed.
+- гейт на текущем реестре: до — `{"ok":true,"open":32,"openMax":null,"aged":[],"unknown":32}`; после — exit 1 «открытых 32 больше порога 10».
+- `npx eslint` по 13 изменённым файлам: exit 0; `typecheck-scope`: свой срез пуст (нет изменённых .ts/.tsx); jscpd по 5 ядровым файлам: 0.25% (1 клон 9 строк — пре-существующий rollback в iteration-close); `process-budget`: бюджет соблюдён; полигон: «эталон: ДА».
+
+Не применимо / не проверял:
+- e2e, паритет, стенд :8080/:5173 — UI и backend не менялись, живой сценарий не применим.
+- `docs/dashboard.md` не пересобирал (вне файлов среза): после интеграции нужен `node scripts/dashboard.mjs --write`.
+- guard/iteration-close тесты в этом окружении требуют git-bash первым в PATH: системный `bash` уходит в сломанный WSL (ext4.vhdx не найден). С `D:\Program Files\Git\bin` первым в PATH — зелёные (проверено).
+
+Состояние дерева: в worktree до старта лежал незакоммиченный WIP (feedback.mjs, feedback-verify.mjs, untracked lib/feedback-registry.mjs). Lease ворктри принадлежит coder-2bb (k3532), живого другого писателя нет — работа продолжена на этом WIP, а не откачена.
+
+После интеграции (данные вне файлов среза):
+1. `node scripts/feedback.mjs gate --fix` — восстановит возраст и закроет устаревшие.
+2. Триаж 32 открытых до порога 10: `triage <n> --card k#### | --close "причина" | --duplicate <m>`.
+3. `node scripts/dashboard.mjs --write`; коммит фидбека вместе с доской.
+
+Не коммитил.

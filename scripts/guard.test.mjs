@@ -396,6 +396,31 @@ describe('guard.mjs: задачи и фидбек', () => {
     expect(r.out).toMatch(/повторяющиеся советы не применены/);
   });
 
+  it('фидбек: открытый совет старше окна → косяк', () => {
+    const fb = [
+      '| n | совет | совпадений | источники | статус | итерация |',
+      '|---|---|---:|---|---|---|',
+      '| 1 | зависший совет | 1 | a (k1) | открыт | 1 |',
+    ].join('\n');
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' }, feedback: fb, retro: '## Итерация 5 · k1\nx\n' });
+    const r = guard();
+    expect(r.out).toMatch(/завис #1/);
+    expect(r.out).toMatch(/triage 1/);
+  });
+
+  it('фидбек: открытых больше порога → косяк', () => {
+    const fb = [
+      '| n | совет | совпадений | источники | статус | итерация |',
+      '|---|---|---:|---|---|---|',
+      '| 1 | a | 1 | a (k1) | открыт | 6 |',
+      '| 2 | b | 1 | a (k1) | открыт | 6 |',
+    ].join('\n');
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' }, feedback: fb, retro: '## Итерация 5 · k1\nx\n' });
+    fs.writeFileSync(path.join(dir, 'scripts', 'process-budget.json'), JSON.stringify({ feedbackOpenMax: 1 }), 'utf8');
+    const r = guard();
+    expect(r.out).toMatch(/больше порога 1/);
+  });
+
   it('фидбек: не отсортирован по частоте → косяк', () => {
     const fb = [
       '| n | совет | совпадений | источники | статус |',

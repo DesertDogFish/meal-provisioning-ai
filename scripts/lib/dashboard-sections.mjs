@@ -16,6 +16,7 @@ import { groupSettings } from './process-settings.mjs';
 import { isProcessCard, processProductSplit } from './process-card.mjs'; // process-14.12
 import { ago, formatDateTimeAgo, iterationsAgo } from './dashboard-time.mjs'; // владелец: «сколько минут назад»
 import { parseTheoryLog, pathLabel, summarizeTheories } from './theories.mjs';
+import { ageOf, appliedInIterations, cardIterations, isUnresolved, lastIteration, parseFeedback, waitingFor } from './feedback-registry.mjs';
 
 export const DASHBOARD_MARKER = '<!-- СГЕНЕРИРОВАНО scripts/dashboard.mjs - не править';
 
@@ -933,58 +934,40 @@ export function dashboardLegend() {
 }
 
 /**
- * Секция 10 (13.12.2026): фидбек агентов - что из советов реально применено.
- * Окно - последние N итераций: карточки/даты берутся из строк журнала метрик,
- * а в реестре фидбека ищем упоминания этих карточек/дат в статусе «применён».
+ * Секция 10 (13.12.2026, k3532): фидбек агентов - что применено и чего ждёт каждый открытый.
+ * Разбор реестра общий с feedback.mjs/guard (lib/feedback-registry): окно считается по
+ * итерациям из ретро-журнала и k-id в статусе, а не по дате в свободном тексте.
  */
-export function parseFeedback(text = '') {
-  const rows = [];
-  for (const line of String(text).split(/\r?\n/)) {
-    if (!/^\|\s*\d+\s*\|/.test(line)) continue;
-    const cells = line.split('|').map((c) => c.trim());
-    if (cells.length < 7) continue;
-    rows.push({ n: Number(cells[1]), advice: cells[2], hits: Number(cells[3]) || 0, sources: cells[4], status: cells[5] });
-  }
-  return rows;
-}
-
-const isApplied = (status) => /примен|закрыт|сделан|исправлен/i.test(status || '');
-
-/** Применённые советы с привязкой к карточке/дате из текста статуса и признаком «в окне». */
-export function feedbackApplied(rows, recent = []) {
-  const cards = new Set(recent.map((r) => r.card));
-  const dates = new Set(recent.map((r) => r.date));
-  return rows.filter((r) => isApplied(r.status)).map((r) => {
-    const card = (r.status.match(/k\d+/) || [])[0] || null;
-    const date = (r.status.match(/\d{4}-\d{2}-\d{2}/) || [])[0] || null;
-    return { ...r, card, date, inWindow: Boolean((card && cards.has(card)) || (date && dates.has(date))) };
-  });
-}
-
-export function sectionFeedback(feedbackText, metricsRows = []) {
+export function sectionFeedback(feedbackText, { retroText = '', openMax = null } = {}) {
   const rows = parseFeedback(feedbackText);
-  const recent = (metricsRows ?? []).slice(-5).map((r) => ({ card: r.card, date: r.date }));
-  const applied = feedbackApplied(rows, recent);
+  const cardMap = cardIterations(retroText);
+  const current = lastIteration(retroText);
+  const windowIterations = current ? Array.from({ length: Math.min(5, current) }, (_, i) => current - i) : [];
+  const applied = appliedInIterations(rows, { iterations: windowIterations, cardMap });
   const win = applied.filter((r) => r.inWindow);
-  const open = rows.filter((r) => !isApplied(r.status) && !/отклон/i.test(r.status || ''));
+  const unresolved = rows.filter((r) => isUnresolved(r.status));
+  const oldest = unresolved
+    .map((r) => ({ ...r, age: ageOf(r, current, cardMap), wait: waitingFor(r.status) }))
+    .sort((a, b) => (b.age ?? -1) - (a.age ?? -1) || b.count - a.count);
   const out = ['## 10. Фидбек агентов: что улучшено', ''];
 
-  out.push(`**Смысл:** советы из отчётов агентов и что из них реально применено. Окно - последние ${recent.length} итераций; привязка идёт по k-id или дате в статусе совета.`);
+  out.push(`**Смысл:** советы из отчётов агентов, что из них реально применено и чего ждёт каждый нерешённый. Окно - последние ${windowIterations.length} итераций; привязка по k-id из статуса и карте «карточка → итерация» из ретро-журнала.`);
   out.push('');
-  out.push(`**Применено за последние ${recent.length} итераций: ${win.length}** · применено всего: ${applied.length} · открыто: ${open.length} · советов в реестре: ${rows.length}`);
+  out.push(`**Применено за последние ${windowIterations.length} итераций: ${win.length}** · применено всего: ${applied.length} · открыто: ${unresolved.length} · советов в реестре: ${rows.length}${openMax == null ? '' : ` · порог открытых: ${openMax}`}`);
   out.push('');
-  out.push('| совет | источники | статус | в окне |');
-  out.push('|---|---|---|---|');
-  for (const r of applied.slice(0, 10)) out.push(`| ${r.advice.slice(0, 90)} | ${r.sources.slice(0, 60)} | ${r.status.slice(0, 80)} | ${r.inWindow ? 'да' : 'ранее'} |`);
+  out.push('| совет | источники | статус | карточка | итерация | в окне |');
+  out.push('|---|---|---|---|---|---|');
+  for (const r of applied.slice(0, 10)) out.push(`| ${r.text.slice(0, 80)} | ${r.sources.slice(0, 50)} | ${r.status.slice(0, 70)} | ${r.card ?? '—'} | ${r.iteration ?? '?'} | ${r.inWindow ? 'да' : 'ранее'} |`);
   if (!applied.length) out.push('| — | — | реестр не содержит применённых советов — фидбек теряется |');
-  const triage = [...open].sort((a, b) => b.hits - a.hits || a.n - b.n);
-  if (triage.length) {
+  if (oldest.length) {
     out.push('');
-    out.push('### Открытые советы: триаж (' + triage.length + ')');
+    out.push('### Открытые советы: чего ждут и сколько висят');
     out.push('');
-    out.push('| n | совет | повторов | источники |');
-    out.push('|---|---|---|---|');
-    for (const r of triage) out.push(`| ${r.n} | ${r.advice.slice(0, 120)} | ${r.hits} | ${r.sources.slice(0, 60)} |`);
+    out.push('| n | совет | повторов | ждёт | возраст | источники |');
+    out.push('|---:|---|---:|---|---:|---|');
+    for (const r of oldest.slice(0, 10)) out.push(`| ${r.n} | ${r.text.slice(0, 80)} | ${r.count} | ${r.wait} | ${r.age == null ? '?' : r.age + ' итер.'} | ${r.sources.slice(0, 40)} |`);
+    if (oldest.length > 10) out.push('');
+    if (oldest.length > 10) out.push(`ещё ${oldest.length - 10} открытых: \`node scripts/feedback.mjs list\``);
   }
   return out.join('\n');
 }

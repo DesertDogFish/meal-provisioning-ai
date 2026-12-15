@@ -30,6 +30,9 @@ export const DEFAULT_GUARD_SETTINGS = {
   rotationRounds: 5,
   reviewPeriod: 5,
   journalKeepIterations: 60,
+  // k3532: фидбек агентов не копится - окно (итераций без исхода) и потолок открытых советов.
+  feedbackWindow: 1,
+  feedbackOpenMax: 10,
 };
 
 /** Безопасная загрузка бюджета: нет файла/битый JSON -> {} (дефолты в processSettings). */
@@ -60,6 +63,8 @@ export function processSettings(budget = {}) {
     rotationRounds: num(budget.rotationRounds, d.rotationRounds, { min: 1, int: true }),
     reviewPeriod: num(budget.reviewPeriod, d.reviewPeriod, { min: 1, int: true }),
     journalKeepIterations: num(budget.journalKeepIterations, d.journalKeepIterations, { min: 1, int: true }),
+    feedbackWindow: num(budget.feedbackWindow, d.feedbackWindow, { min: 1, int: true }),
+    feedbackOpenMax: num(budget.feedbackOpenMax, d.feedbackOpenMax, { min: 0, int: true }),
   };
 }
 
