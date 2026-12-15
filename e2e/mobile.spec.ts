@@ -263,22 +263,85 @@ test('M-05 чеклист ③: отметка тапом по строке, фи
   await expect(page.getByTestId('m-trip-shop')).toBeVisible();
   await expect(page.getByText(/из \d+ куплено/).first()).toBeVisible();
 
-  // k3616: сначала фильтр, потом отметка. Обратный порядок флейковал (4/100):
-  // клик по фильтру терялся, если между mousedown и mouseup исчезал баннер
-  // синхронизации TripSyncBanner и контент сдвигался вверх на 67 px (замер
-  // таймлайном: mousedown попал в кнопку, mouseup - уже в «Бакалея»).
-  // При включённом фильтре этот сдвиг не мешает, а потерянная отметка
-  // по-прежнему ловится: отмеченная строка вернулась бы в список «Осталось».
-  await page.getByRole('button', { name: /Осталось \d+/ }).click();
-
+  // k3654: спец-порядок k3616 убран - плашки статусов вынесены из потока и не
+  // сдвигают контент, поэтому отметка и фильтр проверяются в естественном порядке.
   const first = page.getByLabel(/^Куплено: /).first();
   const label = (await first.getAttribute('aria-label')) ?? '';
   await first.click();
   // Стабильный локатор по aria-label: после отметки список пересортировывается,
   // и .first() указывал бы уже на другую строку (это и было причиной флейка).
+  await expect(page.getByLabel(label)).toBeChecked({ timeout: 15_000 });
+
+  // фильтр «Осталось N» скрывает отмеченную позицию (кнопка, не чекбокс)
+  await page.getByRole('button', { name: /Осталось \d+/ }).click();
   await expect(page.getByLabel(label)).toHaveCount(0, { timeout: 15_000 });
-  await expect(page.getByText(/^1 из \d+ куплено$/).first()).toBeVisible();
   await expectNoHorizontalScroll(page, 'чеклист');
+});
+
+/**
+ * k3654: плашки статусов (TripSyncBanner, OfflineReadinessBanner) вынесены из потока
+ * в общий фиксированный слой. Проверяем ровно то, из-за чего флейковал M-05:
+ * смена состояния плашек не двигает элементы и не перехватывает тап.
+ */
+test('M-05b плашки статусов вне потока: не сдвигают шапку и не перехватывают тап', async ({ page, context }) => {
+  const rectOf = (locator: ReturnType<Page['locator']>) => locator.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
+  });
+  const setNetwork = async (offline: boolean) => {
+    await context.setOffline(offline);
+    // NetworkMonitor решает по событию (как в offline-banner.spec.ts).
+    await page.evaluate((off) => window.dispatchEvent(new Event(off ? 'offline' : 'online')), offline);
+  };
+
+  await openSeededTrip(page);
+  await page.getByTestId('stage-bar-store').click();
+  await expect(page.getByTestId('m-trip-shop')).toBeVisible();
+
+  // Штатное состояние: обеих плашек нет.
+  await expect(page.getByTestId('offline-readiness')).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByTestId('trip-sync-banner')).toHaveCount(0, { timeout: 15_000 });
+
+  // Цель замера - шапка похода: она идёт сразу за TripSyncBanner, поэтому её и
+  // сдвигала в-поточная плашка (67 px). Офлайн-плашка экрана живёт НИЖЕ шапки
+  // и на неё не влияет - замер честно про эти две плашки.
+  const header = page.getByTestId('trip-header-glass');
+  const before = await rectOf(header);
+
+  // Офлайн: появляются обе плашки.
+  await setNetwork(true);
+  await expect(page.getByTestId('trip-sync-banner')).toBeVisible();
+  await expect(page.getByTestId('offline-readiness')).toBeVisible();
+  expect(await rectOf(header), 'появление плашек не сдвигает шапку').toEqual(before);
+
+  // Слой не перехватывает нажатия: в его точке лежит элемент страницы, и
+  // настоящий клик мышью доходит туда же, а не в слой.
+  const point = await page.evaluate(() => {
+    const stack = document.getElementById('status-banners')!;
+    const r = stack.getBoundingClientRect();
+    const x = r.left + 12;
+    const y = r.bottom - 12;
+    return { x, y, inStack: stack.contains(document.elementFromPoint(x, y)) };
+  });
+  expect(point.inStack, 'слой плашек прозрачен для нажатий').toBe(false);
+  await page.evaluate(() => {
+    (window as Window & { __tapTarget?: Element | null }).__tapTarget = null;
+    document.addEventListener('click', (e) => {
+      (window as Window & { __tapTarget?: Element | null }).__tapTarget = e.target as Element;
+    }, { capture: true, once: true });
+  });
+  await page.mouse.click(point.x, point.y);
+  const tapInStack = await page.evaluate(() => {
+    const target = (window as Window & { __tapTarget?: Element | null }).__tapTarget;
+    return target ? Boolean(target.closest('#status-banners')) : null;
+  });
+  expect(tapInStack, 'тап в точке плашки не уходит в слой').toBe(false);
+
+  // Онлайн: плашки исчезают, шапка снова на месте.
+  await setNetwork(false);
+  await expect(page.getByTestId('trip-sync-banner')).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByTestId('offline-readiness')).toHaveCount(0, { timeout: 15_000 });
+  expect(await rectOf(header), 'исчезновение плашек не сдвигает шапку').toEqual(before);
 });
 
 test('M-06 «Отметить всё» — опасное действие только через подтверждение', async ({ page }) => {

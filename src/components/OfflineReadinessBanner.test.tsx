@@ -105,19 +105,20 @@ describe('OfflineReadinessBanner — дефекты, найденные на ж�
     const { default: Banner } = await import('./OfflineReadinessBanner');
     (getSyncState as any).mockResolvedValue(state({ recipes: 0, products: 0 }));
 
-    const { container } = render(<Banner />);
-    expect(container.querySelector('[data-testid="offline-readiness"]')).toBeNull();
+    render(<Banner />);
+    expect(screen.queryByTestId('offline-readiness')).toBeNull();
     vi.doUnmock('./AuthProvider');
     vi.resetModules();
   });
 
-  it('есть отступ от системного статус-бара (safe-area)', async () => {
+  it('плашка вне потока: живёт в слое статусов, а не в разметке страницы (k3654)', async () => {
     (getSyncState as any).mockResolvedValue(state({ recipes: 0, products: 0 }));
-    render(<OfflineReadinessBanner />);
+    const { container } = render(<OfflineReadinessBanner />);
 
     const el = await screen.findByTestId('offline-readiness');
-    // На устройстве плашка накладывалась на часы и батарею.
-    expect(el.className).toContain('safe-area-inset-top');
+    // В потоке плашка сдвигала страницу при появлении/исчезновении (k3616: 67 px).
+    expect(container.contains(el)).toBe(false);
+    expect(document.getElementById('status-banners')?.contains(el)).toBe(true);
   });
 });
 

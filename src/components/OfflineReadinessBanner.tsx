@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { CloudOff, Download, RefreshCw, AlertTriangle } from 'lucide-react';
 
@@ -6,6 +6,7 @@ import { getSyncState, onCatalogSyncDone, syncCatalog, type CatalogSyncState } f
 import { useOffline } from '../hooks/useOffline';
 
 import { useAuth } from './AuthProvider';
+import StatusBanner from './StatusBanners';
 
 /**
  * Задача offline-first-mobile, подзадача 8: баннер готовности офлайна.
@@ -118,32 +119,27 @@ export default function OfflineReadinessBanner() {
   // Готовый и свежий каталог при живой сети не заслуживает внимания — молчим.
   if (readiness === 'ready' && isOnline) return null;
 
-  // В потоке, но БЕЗ собственных отступов и БЕЗ fixed — иначе ломается дважды:
+  // k3654: плашка вынесена из потока в общий слой статусов (StatusBanners).
+  // История решения, чтобы не сломать снова:
   //  1) fixed поверх шапки перехватывал клик по бургеру (M-01: таймаут);
-  //  2) fixed у нижнего края закрывал нижнюю навигацию (10 падений mobile-360).
-  //
-  // Решение: обычный блок в потоке с нулевыми! внешними отступами снаружи,
-  // внутри — компактная плашка. Он не перекрывает элементы и не сдвигает
-  // модалки (те центрируются по вьюпорту независимо от высоты потока,
-  // поскольку смонтированы в портале поверх).
-  //
-  // Отступ сверху — safe-area: на живом устройстве плашка в потоке упиралась
-  // в системный статус-бар и накладывалась на часы и иконки батареи. `env()`
-  // учитывает вырез/строку состояния на Android и iOS.
-  const shell = 'flex items-center gap-2 rounded-lg px-3 py-2 text-sm mx-0 my-0 '
-    + 'mt-[env(safe-area-inset-top)]';
+  //  2) fixed у нижнего края закрывал нижнюю навигацию (10 падений mobile-360);
+  //  3) в потоке плашка сдвигала страницу при появлении/исчезновении
+  //     (k3616: замер 67 px, тап терялся между mousedown и mouseup).
+  // В слое это решено иначе: слой pointer-events: none (кликабельны только
+  // кнопки плашек), стоит НАД нижней навигацией с учётом safe-area снизу
+  // (StatusBanners.css) и не занимает места в раскладке.
+  const shell = 'flex items-center gap-2 rounded-lg px-3 py-2 text-sm mx-0 my-0';
   const counts = `${state.recipes} ${pluralRu(state.recipes, 'блюдо', 'блюда', 'блюд')}`;
 
+  let content: ReactNode;
   if (readiness === 'loading') {
-    return (
+    content = (
       <div className={shell} style={{ background: 'var(--elev)', color: 'var(--text-2)' }}
            data-testid="offline-readiness">
         <Download size={16} /> Скачиваем каталог…
       </div>
     );
-  }
-
-  if (readiness === 'empty') {
+  } else if (readiness === 'empty') {
     // Фикс 04.12.2026 (карточка «баннер в вечной загрузке»): «данные появятся
     // через несколько секунд» — врали: пока каталог не синкался, фраза висела
     // вечно. Говорим честно про состояние и даём путь.
@@ -155,7 +151,7 @@ export default function OfflineReadinessBanner() {
         Повторить
       </button>
     ) : null;
-    return (
+    content = (
       <div className={shell} style={{ background: 'rgba(228,87,27,0.12)', color: 'var(--fire)' }}
            data-testid="offline-readiness" data-state="empty">
         <CloudOff size={16} />
@@ -163,10 +159,8 @@ export default function OfflineReadinessBanner() {
         {retry}
       </div>
     );
-  }
-
-  if (readiness === 'stale') {
-    return (
+  } else if (readiness === 'stale') {
+    content = (
       <div className={shell} style={{ background: 'rgba(228,87,27,0.12)', color: 'var(--fire)' }}
            data-testid="offline-readiness" data-state="stale">
         <AlertTriangle size={16} />
@@ -177,20 +171,21 @@ export default function OfflineReadinessBanner() {
         </button>
       </div>
     );
+  } else {
+    // ready + офлайн
+    content = (
+      <div className={shell} style={{ background: 'var(--elev)', color: 'var(--text-2)' }}
+           data-testid="offline-readiness" data-state="ready">
+        <CloudOff size={16} />
+        <span>Офлайн: доступно {counts}, каталог от {formatSyncedAt(state.syncedAt)}</span>
+        {isOnline ? (
+          <button className="ml-auto inline-flex items-center gap-1 underline" onClick={update}
+                  disabled={busy} data-testid="offline-update">
+            <RefreshCw size={14} /> Обновить
+          </button>
+        ) : null}
+      </div>
+    );
   }
-
-  // ready + офлайн
-  return (
-    <div className={shell} style={{ background: 'var(--elev)', color: 'var(--text-2)' }}
-         data-testid="offline-readiness" data-state="ready">
-      <CloudOff size={16} />
-      <span>Офлайн: доступно {counts}, каталог от {formatSyncedAt(state.syncedAt)}</span>
-      {isOnline ? (
-        <button className="ml-auto inline-flex items-center gap-1 underline" onClick={update}
-                disabled={busy} data-testid="offline-update">
-          <RefreshCw size={14} /> Обновить
-        </button>
-      ) : null}
-    </div>
-  );
+  return <StatusBanner>{content}</StatusBanner>;
 }

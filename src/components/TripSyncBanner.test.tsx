@@ -77,6 +77,14 @@ describe('TripSyncBanner', () => {
     await waitFor(() => expect(mocks.forceSync).toHaveBeenCalledTimes(1));
   });
 
+  it('плашка вне потока: живёт в слое статусов, а не в разметке страницы', async () => {
+    const { container } = render(<TripSyncBanner />);
+
+    const banner = await screen.findByTestId('trip-sync-banner');
+    expect(container.contains(banner)).toBe(false);
+    expect(document.getElementById('status-banners')?.contains(banner)).toBe(true);
+  });
+
   it('событие этапа пересчитывает счётчик', async () => {
     mocks.state.pending = 0; // без авто-досылки на монтировании
     render(<TripSyncBanner />);
