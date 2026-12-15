@@ -66,6 +66,28 @@ const boughtSeq = (tripId: string) => boughtMutationSeq.get(tripId) ?? 0;
 const boughtPutQueue = new Map<string, Promise<boolean>>();
 const boughtPutLatestSeq = new Map<string, number>();
 let boughtPutSeqCounter = 0;
+/**
+ * k3616: состояние локальной отметки на момент снятия серверного снимка.
+ * Клик меняет seq, успешный PUT снимает dirty — оба делают снимок устаревшим
+ * даже без нового клика (k2851 ловил только клик во время GET).
+ */
+interface BoughtSyncGate {
+  seq: number;
+  putSeq: number;
+  dirty: boolean;
+}
+function captureBoughtGate(tripId: string): BoughtSyncGate {
+  return {
+    seq: boughtSeq(tripId),
+    putSeq: boughtPutLatestSeq.get(tripId) ?? 0,
+    dirty: isBoughtDirty(tripId),
+  };
+}
+function isBoughtGateCurrent(tripId: string, gate: BoughtSyncGate): boolean {
+  return boughtSeq(tripId) === gate.seq
+    && (boughtPutLatestSeq.get(tripId) ?? 0) === gate.putSeq
+    && isBoughtDirty(tripId) === gate.dirty;
+}
 async function queueBoughtFallback(tripId: string, keys: string[]): Promise<void> {
   const { items } = buildBoughtItems(keys);
   // Пустой набор — тоже значимая замена (сняли последнюю галочку): очередь
@@ -260,10 +282,13 @@ async function runBoughtRefresh(
   opts: RefreshBoughtOptions,
 ): Promise<Set<string>> {
   for (let attempt = 0; attempt < 2; attempt++) {
-    const seqAtStart = boughtSeq(tripId);
+    const gateAtStart = captureBoughtGate(tripId);
     const serverKeys = await withSoftTimeout(getServerBought(tripId), opts.timeoutMs);
     if (serverKeys === null) return loadBought(tripId); // недоступен — кэш не трогаем
-    if (boughtSeq(tripId) !== seqAtStart) continue;     // клик во время GET — снимок устарел
+    // k3616: снимок устарел, если за время GET прошёл клик ИЛИ завершился PUT
+    // (успешный PUT снимает dirty, и чистая ветка ниже записала бы набор, снятый
+    // до него).
+    if (!isBoughtGateCurrent(tripId, gateAtStart)) continue;
     if (!isBoughtDirty(tripId)) {
       // Чистое состояние: серверный набор и есть будущая база слияния
       // («до первой правки»). Старую базу сбрасываем — она от прошлого цикла.
@@ -273,7 +298,7 @@ async function runBoughtRefresh(
       // k2851: пока готовили базу, мог прийти клик «куплено» (await выше не
       // атомарен). Снимок сервера тогда устарел, и запись ниже затёрла бы
       // отметку из UI. Повторяем цикл уже с новым снимком.
-      if (boughtSeq(tripId) !== seqAtStart) continue;
+      if (!isBoughtGateCurrent(tripId, gateAtStart)) continue;
       const server = new Set(serverKeys);
       writeBoughtIfChanged(tripId, server);
       return server;
@@ -285,6 +310,9 @@ async function runBoughtRefresh(
     // k2851: локальный набор читаем ПОСЛЕ await: клик во время getBase
     // не должен потеряться при записи слияния.
     const local = [...loadBought(tripId)];
+    // k3616: слияние считается по этому локальному набору; если за время
+    // подготовки базы/журнала он изменился, запись и PUT затёрли бы новее.
+    const gateAfterLocalRead = captureBoughtGate(tripId);
     let merged: string[];
     let detail: string | undefined;
     if (base != null) {
@@ -301,6 +329,7 @@ async function runBoughtRefresh(
         detail: 'базы слияния нет — отметки отправлены как есть, чужие правки могли быть перезаписаны',
       }).catch(() => {});
     }
+    if (!isBoughtGateCurrent(tripId, gateAfterLocalRead)) continue;
     writeBoughtIfChanged(tripId, new Set(merged));
     await enqueueBoughtPut(tripId, merged, detail);
     return loadBought(tripId);

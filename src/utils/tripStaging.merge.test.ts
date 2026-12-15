@@ -38,6 +38,43 @@ const race = vi.hoisted(() => {
   return state;
 });
 
+/**
+ * k3616: снимок GET, снятый ДО успешного PUT, не должен затирать отметку.
+ * Управляем двумя окнами: PUT держим до снятия снимка, снимок отдаём после PUT.
+ */
+const getRace = vi.hoisted(() => {
+  const state: {
+    armed: boolean;
+    entered: Promise<void>;
+    release: Promise<void>;
+    enteredResolve: () => void;
+    releaseResolve: () => void;
+    arm: () => void;
+  } = {
+    armed: false,
+    entered: Promise.resolve(),
+    release: Promise.resolve(),
+    enteredResolve: () => {},
+    releaseResolve: () => {},
+    arm() {
+      state.armed = true;
+      state.entered = new Promise<void>((r) => { state.enteredResolve = r; });
+      state.release = new Promise<void>((r) => { state.releaseResolve = r; });
+    },
+  };
+  return state;
+});
+
+const putGate = vi.hoisted(() => {
+  const state: { hold: Promise<void> | null; release: () => void; arm: () => void; disarm: () => void } = {
+    hold: null,
+    release: () => {},
+    arm() { state.hold = new Promise<void>((r) => { state.release = r; }); },
+    disarm() { state.hold = null; },
+  };
+  return state;
+});
+
 vi.mock('../sync/syncBase', async (importOriginal) => {
   const orig = await importOriginal<typeof import('../sync/syncBase')>();
   return {
@@ -78,12 +115,21 @@ vi.mock('../api/client', () => {
   return {
     api: {
       get: vi.fn(async (path: string) => {
-        if (path.includes('checklist-bought')) return boughtSnapshot(parse(path, 'bought'));
+        if (path.includes('checklist-bought')) {
+          const snapshot = boughtSnapshot(parse(path, 'bought'));
+          if (getRace.armed) {
+            getRace.armed = false;
+            getRace.enteredResolve();
+            await getRace.release;
+          }
+          return snapshot;
+        }
         return (st.actual.get(parse(path, 'actual')) ?? []).map((it) => ({ ...it }));
       }),
       put: vi.fn(async (path: string, body: Record<string, unknown>) => {
         if (st.putFails) throw new Error('offline');
         if (path.includes('checklist-bought')) {
+          if (putGate.hold) await putGate.hold;
           const items = (body.items ?? []) as Array<{ ingredientId: string; neededStamp: number }>;
           const keys = items.map((it) => `${it.ingredientId}@${it.neededStamp}`);
           st.boughtPuts.push(keys);
@@ -236,6 +282,29 @@ describe('факт количества: mergeActual + общие единицы
 
     // значение не «изменилось» относительно базы → серверное осталось, без лишнего PUT
     expect(st.actualPuts).toEqual([]);
+  });
+});
+
+describe('k3616: снимок GET, снятый до PUT, не затирает отметку', () => {
+  it('клик до старта refresh, PUT завершился во время GET', async () => {
+    await seed([]);
+    st.bought.set(TRIP, []);
+    await refreshBoughtFromServer(TRIP); // чисто: база зафиксирована
+
+    putGate.arm();
+    setBought(TRIP, new Set(['x@1'])); // клик: PUT висит на гейте
+    getRace.arm();
+    const refreshing = refreshBoughtFromServer(TRIP); // GET снимает [] и висит
+    await getRace.entered;
+
+    putGate.release(); // PUT дошёл: сервер = x@1, dirty снят
+    putGate.disarm();
+    await flushBoughtPuts(TRIP);
+
+    getRace.releaseResolve(); // возвращается устаревший снимок []
+    await refreshing;
+
+    expect([...loadBought(TRIP)]).toEqual(['x@1']);
   });
 });
 
