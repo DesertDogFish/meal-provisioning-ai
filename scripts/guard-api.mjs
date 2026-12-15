@@ -14,6 +14,7 @@ import { execFileSync } from 'node:child_process';
 
 import { measure } from './coverage-gate.mjs';
 import { collectSettings } from './lib/process-settings.mjs';
+import { lintBudgetStatus, localDate } from './lib/dashboard-sections.mjs';
 import { measureProcess, BUDGET_FILE } from './process-budget.mjs';
 import { DEFAULT_BASELINE, LIMIT_FACTOR, summarizeSizes } from './bundle-size.mjs';
 
@@ -22,20 +23,27 @@ const readJson = (file, fallback = {}) => {
 };
 
 /** Чистая сборка строк бюджетов из конфигов и фактов (тестируется без запусков). */
-export function buildBudgetsView({ lintBudget = {}, depBudget = {}, dupBudget = {}, processBudget = {}, bundleBaseline = DEFAULT_BASELINE, jacocoMinimum = null, vitestLines = null, facts = {} } = {}) {
+export function buildBudgetsView({ lintBudget = {}, depBudget = {}, dupBudget = {}, processBudget = {}, bundleBaseline = DEFAULT_BASELINE, jacocoMinimum = null, vitestLines = null, facts = {}, lintDebts = [], today = null } = {}) {
   const rows = [];
   const push = (gate, budget, fact, over) => rows.push({ gate, budget, fact: fact ?? null, status: fact == null ? 'не измерено' : over ? 'ПРЕВЫШЕН' : 'ок' });
-  for (const [k, lim] of Object.entries(lintBudget ?? {})) push('lint:' + k, '<= ' + lim, facts.lint?.[k] ?? null, facts.lint ? (facts.lint[k] ?? 0) > lim : null);
+  for (const [k, lim] of Object.entries(lintBudget ?? {})) {
+    const fact = facts.lint?.[k] ?? null;
+    rows.push({ gate: 'lint:' + k, budget: '<= ' + lim, fact, status: lintBudgetStatus({ rule: k, fact, limit: lim, debts: lintDebts, today }) });
+  }
   for (const [k, lim] of Object.entries(depBudget ?? {})) push('dep:' + k, '<= ' + lim, facts.dep ? (facts.dep[k] ?? 0) : null, facts.dep ? (facts.dep[k] ?? 0) > lim : null);
   if (dupBudget.percentage != null) push('dup:percentage', '<= ' + dupBudget.percentage + '%', facts.dup ? facts.dup.percentage + '%' : null, facts.dup ? facts.dup.percentage > dupBudget.percentage : null);
   if (facts.bundle) push('bundle:app-gzip', '<= ' + +(bundleBaseline * LIMIT_FACTOR).toFixed(2) + ' КБ', facts.bundle.app + ' КБ', facts.bundle.app > bundleBaseline * LIMIT_FACTOR);
   else push('bundle:app-gzip', '<= ' + +(bundleBaseline * LIMIT_FACTOR).toFixed(2) + ' КБ', null, null);
   for (const [mod, base] of Object.entries(facts.coverageFrontBudget ?? {})) {
+    if (mod === 'backend') continue; // backend покрывается JaCoCo, а не measure() фронта
     const fact = facts.coverageFront?.[mod] ?? null;
     push('coverage-front:' + mod, '>= ' + base + '%', fact == null ? null : fact + '%', fact == null ? null : fact < base);
   }
   if (vitestLines != null) push('coverage-front:perFile', '>= ' + vitestLines + '%', null, null);
-  if (jacocoMinimum != null) push('coverage-back:LINE', '>= ' + jacocoMinimum, facts.coverageBack == null ? null : facts.coverageBack + '%', facts.coverageBack == null ? null : facts.coverageBack < jacocoMinimum * 100);
+  if (jacocoMinimum != null) {
+    const lineMin = Number(jacocoMinimum) <= 1 ? Math.round(Number(jacocoMinimum) * 1000) / 10 : Number(jacocoMinimum);
+    push('coverage-back:LINE', '>= ' + lineMin + '%', facts.coverageBack == null ? null : facts.coverageBack + '%', facts.coverageBack == null ? null : facts.coverageBack < lineMin);
+  }
   if (processBudget.injectBlocks != null) {
     const f = facts.process ?? null;
     push('process:inject', '<= ' + processBudget.injectBlocks + ' блоков / ' + processBudget.injectHypotheses + ' H', f ? f.blocks + ' / ' + f.hypotheses : null, f ? f.blocks > processBudget.injectBlocks || f.hypotheses > processBudget.injectHypotheses : null);
@@ -111,6 +119,8 @@ if (isMain) {
     jacocoMinimum: Number.isFinite(jacocoMinimum) ? jacocoMinimum : null,
     vitestLines: Number(vitestText.match(/thresholds:\s*\{[^}]*lines:\s*(\d+)/s)?.[1] ?? NaN) || null,
     facts,
+    lintDebts: readJson('scripts/lint-budget-debt.json').debts ?? [],
+    today: localDate(),
   });
   const nextActions = [...new Set((guard.problems ?? []).map((p) => p.fix).filter(Boolean))];
   const over = budgets.filter((b) => b.status === 'ПРЕВЫШЕН').length;

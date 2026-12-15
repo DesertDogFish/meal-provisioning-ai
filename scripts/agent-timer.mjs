@@ -174,14 +174,24 @@ if (cmd === 'start') {
   }
   // k3530: C и минуты берутся из note карточки, если не переданы флагом. Доска - источник
   // правды об оценке, поэтому start больше не может «потерять» C, который уже объявлен.
-  const noted = cardEstimate(get('card'));
+  const card = get('card');
+  if (!card) {
+    console.error('нужно --card');
+    process.exit(2);
+  }
+  const noted = cardEstimate(card);
+  const complexity = complexityArg(get('complexity')) ?? noted?.complexity ?? null;
+  if (complexity === null) {
+    console.error('нужно --complexity <1-5> или оценка «Оценка: C… · N мин» в note карточки на доске');
+    process.exit(2);
+  }
   const rec = {
-    kind: 'start', ts: now().toISOString(), card: get('card'), role: get('role') || 'coder',
+    kind: 'start', ts: now().toISOString(), card, role: get('role') || 'coder',
     agent: get('agent') || '', model: get('model') || '', brief: brief || '',
     brief_lines: briefLines, brief_bytes: briefBytes,
     estimate_min: Number(get('estimate') || 0) || noted?.min || null,
     // k2503: сложность - вторая ось оценки; без неё коэффициент «минут на единицу» не калибруется.
-    complexity: complexityArg(get('complexity')) ?? noted?.complexity ?? null,
+    complexity,
     task_kind: get('kind') || '',
     ...(briefModes.length ? { modes: briefModes } : {}),
     note: get('note') || '',
@@ -189,13 +199,6 @@ if (cmd === 'start') {
     branch: get('branch') || '',
     worktree: get('worktree') || '',
   };
-  if (!rec.card) {
-    console.error('нужно --card');
-    process.exit(2);
-  }
-  if (rec.complexity === null) {
-    console.error('сложность не задана: калибровка не получит C. Укажи --complexity 1-5 или строку «Оценка: C4 · 20 мин» в note карточки');
-  }
   append(rec);
   console.log(`старт: ${rec.role} ${rec.agent} на ${rec.card}`);
   if (rec.complexity !== null) {
@@ -332,7 +335,8 @@ if (cmd === 'start') {
     ?? estimatesAfter.filter((r) => !r.card).at(-1) ?? null;
   // k3530: только свой старт и своя карточка. Чужая оценка (другой агент/карточка) сюда не попадает.
   const estimate = started.estimate_min ?? estimateRec?.min ?? null;
-  const complexity = started.complexity ?? estimateRec?.complexity ?? null;
+  // Сложность — только из старта этой карточки: estimate агента может быть про другую.
+  const complexity = started.complexity ?? null;
   // Доп признаки оценки: объём правок, состав этапов, число попыток, перезапуск, простой.
   const volume = started.role === 'reviewer' ? { files: null, lines: null } : diffVolume();
   const attempts = all.filter((r) => r.kind === 'start' && r.card === started.card && new Date(r.ts) <= new Date(started.ts)).length;
@@ -386,7 +390,12 @@ if (cmd === 'start') {
   console.log(`${rec.card} ${rec.role}: всего ${rec.total_min} мин (разгон ${rec.start_lag_min ?? '~'})${parts ? ' | ' + parts : ''}${estimateText}${rec.branch ? ' | ветка ' + rec.branch : ''}${rec.worktree ? ' | worktree ' + rec.worktree : ''}`);
 } else if (cmd === 'report') {
   const all = readAll();
-  const rows = all.filter((r) => r.kind === 'finish');
+  // Одна строка на карточку и роль: повторный finish не удваивает счёт в отчёте.
+  const finishesByCard = new Map();
+  for (const r of all) {
+    if (r.kind === 'finish') finishesByCard.set((r.card || r.ts) + '|' + (r.role || ''), r);
+  }
+  const rows = [...finishesByCard.values()];
   const cardFilter = get('card');
   const shown = (cardFilter ? rows.filter((r) => r.card === cardFilter) : rows).slice(-Number(get('last') || 20));
   if (!shown.length) {

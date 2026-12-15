@@ -159,17 +159,32 @@ export function poolShortfall({ pool = DEFAULT_POOL, activeCoders = 0, retroText
  * пула свободные слоты называются номерами, а не выдуманными именами.
  */
 export function poolLoad({ pool = DEFAULT_POOL, active = [] } = {}) {
-  const busyNames = [...new Set((active ?? []).filter(Boolean))];
-  const busySlots = new Set(busyNames.map((a) => poolSlotForAgent(a, pool.members) ?? a));
-  const free = pool.members.length
-    ? pool.members.filter((m) => !busySlots.has(m))
-    : Array.from({ length: Math.max(0, pool.size - busyNames.length) }, (_, i) => 'слот ' + (i + 1));
+  const activeNames = [...new Set((active ?? []).filter(Boolean))];
+  const members = Array.isArray(pool.members) ? pool.members : [];
+  const declared = members.length > 0;
+  const busySlots = new Set();
+  const outside = [];
+  for (const name of activeNames) {
+    if (!declared) {
+      busySlots.add(name);
+      continue;
+    }
+    const slot = poolSlotForAgent(name, members);
+    if (slot) busySlots.add(slot);
+    else outside.push(name);
+  }
+  const busy = declared ? busySlots.size : Math.min(busySlots.size, pool.size);
+  const free = declared
+    ? members.filter((m) => !busySlots.has(m))
+    : Array.from({ length: Math.max(0, pool.size - busy) }, (_, i) => 'слот ' + (i + 1));
   return {
-    busy: busyNames.length,
+    busy,
     size: pool.size,
     free,
-    line: 'пул: занято ' + busyNames.length + ' из ' + pool.size,
+    outside,
+    line: 'пул: занято ' + busy + ' из ' + pool.size,
     freeLine: free.length ? 'свободные слоты: ' + free.join(', ') : 'свободных слотов нет',
+    outsideLine: outside.length ? 'вне пула: ' + outside.join(', ') : '',
   };
 }
 

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
-  blockedReason, normalizeIdleReason, repeatedIdleJustifications, validateIdleJustification,
+  blockedReason, normalizeIdleReason, readyTodoCards, repeatedIdleJustifications, validateIdleJustification,
 } from './lib/idle-justification.mjs';
 import { mainCheckoutRoot, readSessionFile, resolveSessionFile, sessionFileLabel } from './lib/session-files.mjs';
 
@@ -65,6 +65,26 @@ describe('idle-justification: факты вместо текста', () => {
       board: BOARD, taskExists: () => true, readTaskText: () => '',
     });
     expect(overlapOk.error).toBeNull();
+  });
+
+  it('«заблокирована» отклоняется, пока есть готовая карточка Todo (файл + оценка, не пересекается с Review)', () => {
+    const board = {
+      ...BOARD,
+      cards: [
+        { id: 'k1', columnId: 'c1', title: 'заблокирована', note: 'Задача: tasks/k1.md\nБлок: ждём' },
+        { id: 'k2', columnId: 'c1', title: 'готова', note: 'Задача: tasks/k2.md\nОценка: C3 · 20 мин' },
+        { id: 'k3', columnId: 'c3', title: 'в ревью', note: 'Задача: tasks/k3.md' },
+      ],
+    };
+    const r = validateIdleJustification({
+      parsed: parsed('blocked', 'k1 — Блок: ждём'), reason: 'нет подходящей карточки (заблокирована: k1 — Блок: ждём)',
+      board, taskExists: () => true, readTaskText: () => 'Status: READY\n',
+    });
+    expect(r.error).toMatch(/k2 готова - запусти/);
+    expect(readyTodoCards(board, { taskExists: () => true, readTaskText: () => 'Status: READY\n' }).map((c) => c.id)).toEqual(['k2']);
+    // пересечение с Review — не готовая
+    const overlap = { ...board, cards: board.cards.concat([{ id: 'k4', columnId: 'c1', title: 'та же задача', note: 'Задача: tasks/k3.md\nОценка: C2 · 10 мин' }]) };
+    expect(readyTodoCards(overlap, { taskExists: () => true, readTaskText: () => 'Status: READY\n' }).map((c) => c.id)).toEqual(['k2']);
   });
 
   it('ci-red карточка в Todo при свежем красном CI — простой не обоснован', () => {

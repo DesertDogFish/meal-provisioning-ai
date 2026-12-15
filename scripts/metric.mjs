@@ -152,6 +152,15 @@ if (reviewNa) {
 }
 
 const cell = (k, def = DASH) => (na.has(k) ? naValue(na.get(k)) : get(k) || def);
+const flakeCellValue = () => {
+  if (na.has('flakes')) return naValue(na.get('flakes'));
+  const raw = get('flakes').trim();
+  const gatesRaw = get('gates').trim();
+  const gatesN = /^\d+$/.test(gatesRaw) && Number(gatesRaw) > 0 ? gatesRaw : '';
+  if (!raw) return gatesN ? '0 из ' + gatesN : DASH;
+  if (/^0$/.test(raw)) return gatesN ? '0 из ' + gatesN : DASH;
+  return raw;
+};
 const noteField = (k, label, suffix = '') => {
   if (na.has(k)) return `[${label}: ${naValue(na.get(k))}]`;
   return get(k) ? `[${label}: ${get(k)}${suffix}]` : '';
@@ -165,7 +174,7 @@ const row = {
   t_review: cell('t-review'),
   rounds: cell('rounds'),
   gates: cell('gates'),
-  flakes: cell('flakes', '0'),
+  flakes: flakeCellValue(),
   files: cell('files'),
   tree: get('tree') || DASH,
   outcome: get('outcome') || DASH,

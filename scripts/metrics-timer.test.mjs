@@ -192,6 +192,23 @@ describe('metric.mjs', () => {
     expect(line).toContain('[этапы: не применимо]');
     expect(line).toContain('[этапы не сняты: таймер не запускался]');
   });
+
+  it('флейки по умолчанию — явный «0 из N», а не голое 0', () => {
+    makeProject();
+    run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--outcome', 'PASS']);
+    const cells = metricsText().trim().split('\n').at(-1).split('|').map((c) => c.trim());
+    expect(cells[7]).toBe('0 из 2');
+  });
+
+  it('явное --flakes 0 нормализуется в «0 из N», голое положительное остаётся карантином', () => {
+    makeProject();
+    run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--flakes', '0', '--outcome', 'PASS']);
+    let cells = metricsText().trim().split('\n').at(-1).split('|').map((c) => c.trim());
+    expect(cells[7]).toBe('0 из 2');
+    run('metric.mjs', ['--card', 'k2', ...COMPLETE, '--flakes', '3', '--outcome', 'PASS']);
+    cells = metricsText().trim().split('\n').at(-1).split('|').map((c) => c.trim());
+    expect(cells[7]).toBe('3');
+  });
 });
 
 describe('agent-timer.mjs', () => {
@@ -205,7 +222,7 @@ describe('agent-timer.mjs', () => {
 
   it('start пишет запись с моделью и брифом', () => {
     makeProject();
-    const r = run('agent-timer.mjs', ['start', '--card', 'k1', '--agent', 'coder-x', '--model', 'm/x', '--brief', 'b.md', '--estimate', '20']);
+    const r = run('agent-timer.mjs', ['start', '--card', 'k1', '--agent', 'coder-x', '--model', 'm/x', '--brief', 'b.md', '--estimate', '20', '--complexity', '2']);
     expect(r.code).toBe(0);
     const start = rawLines().find((l) => l.kind === 'start' && l.agent === 'coder-x');
     expect(start).toBeTruthy();
@@ -216,7 +233,7 @@ describe('agent-timer.mjs', () => {
 
   it('stage добавляет этап с секундами', () => {
     makeProject();
-    run('agent-timer.mjs', ['start', '--card', 'k1', '--agent', 'coder-x', '--model', 'm', '--brief', 'b.md', '--estimate', '20']);
+    run('agent-timer.mjs', ['start', '--card', 'k1', '--agent', 'coder-x', '--model', 'm', '--brief', 'b.md', '--estimate', '20', '--complexity', '2']);
     run('agent-timer.mjs', ['stage', '--agent', 'coder-x', '--name', 'implement', '--sec', '120']);
     const stage = rawLines().find((l) => l.kind === 'stage');
     expect(stage).toBeTruthy();
@@ -261,7 +278,7 @@ describe('agent-timer.mjs', () => {
 
   it('finish закрывает замер (start больше не открыт)', () => {
     makeProject();
-    run('agent-timer.mjs', ['start', '--card', 'k1', '--agent', 'coder-x', '--model', 'm', '--brief', 'b.md', '--estimate', '20']);
+    run('agent-timer.mjs', ['start', '--card', 'k1', '--agent', 'coder-x', '--model', 'm', '--brief', 'b.md', '--estimate', '20', '--complexity', '2']);
     run('agent-timer.mjs', ['finish', '--agent', 'coder-x', '--outcome', 'PASS']);
     const kinds = rawLines().map((l) => l.kind);
     expect(kinds).toContain('finish');

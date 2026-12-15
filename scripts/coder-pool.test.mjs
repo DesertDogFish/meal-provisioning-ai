@@ -110,6 +110,16 @@ describe('coder-pool: пул кодеров как файл сессии', () =>
     expect(poolLoad({ pool: { ...DEFAULT_POOL, size: 2, members: [] }, active: [] }).freeLine).toMatch(/слот 1, слот 2/);
   });
 
+  it('пул по слотам: суффикс агента не занимает второй слот, агент вне пула — отдельной строкой', () => {
+    const pool = { ...DEFAULT_POOL, size: 2, members: ['coder-1', 'coder-2'] };
+    const sameSlot = poolLoad({ pool, active: ['coder-1', 'coder-1x'] });
+    expect(sameSlot).toMatchObject({ busy: 1, free: ['coder-2'], outside: [] });
+    expect(sameSlot.busy + sameSlot.free.length).toBe(pool.size);
+    const outside = poolLoad({ pool, active: ['coder-1', 'lead'] });
+    expect(outside).toMatchObject({ busy: 1, free: ['coder-2'], outside: ['lead'], outsideLine: 'вне пула: lead' });
+    expect(outside.busy + outside.free.length).toBe(pool.size);
+  });
+
   it('обоснование читается только из последней итерации', () => {
     const retro = '## Итерация 8 · k1\nпростой обоснован до 2027-01-01T00:00:00Z: старое\n## Итерация 9 · k2\nвсё хорошо\n';
     expect(shortfallJustification(retro, NOW).justified).toBe(false);
