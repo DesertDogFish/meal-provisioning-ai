@@ -1,6 +1,7 @@
 # Задача: Security Scans красный - 22 blocking semgrep findings
 
-Status: REVIEW
+Status: DONE
+Closed: 2026-12-16
 Created: 2026-12-15
 Карточка: k4000
 
