@@ -29,14 +29,14 @@ public class Recipe {
     private MealType mealType;
 
     /**
-     * k698: легаси-зеркало категории строкой. Осталось для старого API и офлайн-синка
-     * (фильтры {@code findWithFilters}/{@code findCatalogIdPage} идут по этой колонке);
-     * сервис держит её в синхроне с {@link #recipeCategory}. Источник истины — связь.
+     * Легаси-зеркало категории строкой для старого API и офлайн-синка (фильтры
+     * {@code findWithFilters}/{@code findCatalogIdPage} идут по этой колонке); сервис
+     * держит её в синхроне с {@link #recipeCategory}. Источник истины — связь.
      */
     @Column(name = "category", length = 40)
     private String category;
 
-    /** k698: категория блюда — сущность ({@code recipe_categories}); лениво, батчится. */
+    /** Категория блюда ({@code recipe_categories}); лениво, батчится. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "category_id")
     private RecipeCategory recipeCategory;
@@ -55,48 +55,46 @@ public class Recipe {
     @Column(nullable = false, length = 20)
     private RecipeSource source;
 
-    // Задача recipe-instructions-ui (V41): текст рецепта ОДНИМ блоком, не таблица
-    // шагов (решение владельца 03.12.2026). Переводы строк значимы — нумерация
-    // строк делается в UI. NULL = «рецепт не заполнен» (UI показывает заглушку).
+    // Текст рецепта одним блоком, не таблица шагов. Переводы строк значимы:
+    // нумерацию делает UI. NULL = «рецепт не заполнен» (UI показывает заглушку).
     @Column(name = "instructions", columnDefinition = "TEXT")
     private String instructions;
 
-    // V46 (recipe-import-sources п.9): атрибуция импортированного рецепта.
-    // Требование раздела B: храним структуру + ссылку на оригинал, показываем
-    // источник. Без этого поля адрес теряется при approve из тамбура.
+    // Атрибуция импортированного рецепта: ссылка на оригинал и имя источника.
+    // Без неё адрес теряется при approve из тамбура.
     @Column(name = "source_url", length = 2048)
     private String sourceUrl;
 
     @Column(name = "source_name", length = 255)
     private String sourceName;
 
-    /** k694: источник картинки от источника; сравнивается с новым URL, чтобы не качать повторно. */
+    /** Исходный адрес картинки; сравнивается с новым URL, чтобы не качать повторно. */
     @Column(name = "image_url", length = 2048)
     private String imageUrl;
 
-    /** ADR 17: байты картинки лежат в media_assets; рендер — по imageAsset.id. */
+    /** Картинка блюда: байты в media_assets, рендер по id. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "image_asset_id")
     private MediaAsset imageAsset;
 
-    // V41: короткое описание/заметка к блюду; показывается в карточке.
+    // Короткое описание/заметка к блюду; показывается в карточке.
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
-    // V20: trip_id NULL = глобальный справочник; иначе trip-scoped снепшот для похода
+    /** {@code null} = глобальный справочник; иначе trip-scoped снепшот для похода. */
     @Column(name = "trip_id")
     private Long tripId;
 
-    // V20: ссылка на исходную запись справочника (ON DELETE SET NULL на уровне БД)
+    /** Ссылка на исходную запись справочника (ON DELETE SET NULL на уровне БД). */
     @Column(name = "snapshot_of")
     private Long snapshotOf;
 
-    /** k2112: сложность 1..10 (в UI не выводится). */
+    /** Сложность 1..10 (в UI не выводится). */
     @Column(nullable = false)
     @Builder.Default
     private Short complexity = (short) 1;
 
-    /** k2112: походное блюдо - в списках подписывается «Имя (поход)». */
+    /** Походное блюдо: в списках подписывается «Имя (поход)». */
     @Column(name = "is_trip", nullable = false)
     @Builder.Default
     private Boolean isTrip = false;
@@ -112,8 +110,8 @@ public class Recipe {
     private LocalDateTime updatedAt;
 
     /**
-     * A1 (аудит 2026-12): soft-delete вместо физического удаления. Строка остаётся
-     * для tombstone в /catalog/changes; {@link SQLRestriction} скрывает её из JPA.
+     * Soft-delete: строка остаётся для tombstone в /catalog/changes,
+     * {@link SQLRestriction} скрывает её из JPA.
      */
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;

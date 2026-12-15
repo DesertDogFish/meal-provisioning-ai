@@ -10,11 +10,10 @@ import lombok.NoArgsConstructor;
 import java.io.Serializable;
 
 /**
- * Составной ключ {@code ingredient_categories} (V43): продукт + категория.
+ * Составной ключ {@code ingredient_categories}: продукт + категория.
  *
- * <p>Отдельный {@code @Embeddable}, а не {@code @IdClass}: ключ состоит ровно из двух
- * колонок, и он же нужен репозиторию для запросов вида
- * {@code findByIdIngredientIdIn(...)}.</p>
+ * <p>{@code @Embeddable}, а не {@code @IdClass}: ключ состоит ровно из двух колонок и нужен
+ * репозиторию для запросов вида {@code findByIdIngredientIdIn(...)}.</p>
  */
 @Embeddable
 @Getter

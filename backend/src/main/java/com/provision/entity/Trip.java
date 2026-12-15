@@ -43,7 +43,7 @@ public class Trip {
     @Column(name = "default_people", nullable = false)
     private Integer defaultPeople;
 
-    /** k1672: поход или домашняя неделя; в БД NOT NULL DEFAULT 'HIKE'. */
+    /** Поход или домашняя неделя; в БД NOT NULL DEFAULT 'HIKE'. */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 10)
     private TripKind kind = TripKind.HIKE;
@@ -52,26 +52,25 @@ public class Trip {
     private String notes;
 
     /**
-     * trip-workflow-redesign п.2: момент утверждения меню этапа ① (null = не
-     * утверждено). Toggle-мутация POST /api/v1/trips/{id}/menu-approval, owner-only.
+     * Момент утверждения меню этапа ① ({@code null} = не утверждено).
+     * Toggle-мутация POST /api/v1/trips/{id}/menu-approval, owner-only.
      */
     @Column(name = "menu_approved_at")
     private LocalDateTime menuApprovedAt;
 
     /**
-     * B3 (#9): момент подтверждения закупки этапа ③ (null = не подтверждена).
+     * Момент подтверждения закупки этапа ③ ({@code null} = не подтверждена).
      * Отдельно от меню: утвердить меню не значит согласиться с закупкой.
      * Toggle-мутация POST /api/v1/trips/{id}/shopping-approval, owner-only.
-     * Хранение — trips.shopping_approved_at (V40), по образцу menu_approved_at.
      */
     @Column(name = "shopping_approved_at")
     private LocalDateTime shoppingApprovedAt;
 
     /**
-     * k1679 (10.12.2026): «общая сумма чека» (₽) — сохранённый факт похода.
-     * Если задана, она ГЛАВНЕЕ построчных price-overrides (те остаются
-     * детализацией и не суммируются с ней); null = режима общей суммы нет.
-     * PUT/DELETE /api/v1/trips/{id}/checks-grand, owner-only.
+     * «Общая сумма чека» (₽) — сохранённый факт похода. Если задана, она ГЛАВНЕЕ
+     * построчных price-overrides (те остаются детализацией и не суммируются с ней);
+     * {@code null} = режима общей суммы нет. PUT/DELETE /api/v1/trips/{id}/checks-grand,
+     * owner-only.
      */
     @Column(name = "checks_grand_total", precision = 14, scale = 2)
     private BigDecimal checksGrandTotal;
