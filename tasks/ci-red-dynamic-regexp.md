@@ -1,6 +1,6 @@
 # Задача: ci-red - semgrep detect-non-literal-regexp в backend-fast-profile.test.mjs
 
-Status: READY
+Status: READY (генерируется, не править руками)
 Created: 2026-12-16
 Источник: CI job Security Scans (прогон 49802732783) - 1 finding.
 
