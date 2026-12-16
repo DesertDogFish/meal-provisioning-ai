@@ -1,0 +1,32 @@
+rules:
+  - id: provision.backend.no-bare-new-date
+    languages: [java]
+    severity: ERROR
+    message: >-
+      new Date() в коде приложения делает расчёт недетерминированным. Берите время из
+      инъекции (Clock/Instant) - см. skills/coding-rules.md и ADR 18.
+    metadata:
+      category: correctness
+      references: ["skills/coding-rules.md"]
+    paths:
+      exclude: ["backend/src/test/**"]
+    pattern: new Date()
+
+  - id: provision.backend.no-native-sql-concat
+    languages: [java]
+    severity: ERROR
+    message: >-
+      Конкатенация SQL/JPQL при выполнении запроса - риск инъекции. Только параметры
+      (:name / setParameter) или статичная строка - см. skills/coding-rules.md.
+    metadata:
+      category: security
+      references: ["skills/coding-rules.md"]
+    paths:
+      exclude: ["backend/src/test/**"]
+    pattern-either:
+      - pattern: $EM.createNativeQuery($A + $B)
+      - pattern: $EM.createQuery($A + $B)
+      - pattern: $STMT.execute($A + $B)
+      - pattern: $STMT.executeQuery($A + $B)
+      - pattern: $EM.createNativeQuery(String.format(...))
+      - pattern: $EM.createQuery(String.format(...))

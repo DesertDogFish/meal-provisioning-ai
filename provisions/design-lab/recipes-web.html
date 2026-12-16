@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ru" data-skin="prov" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Блюда</title>
+<link rel="stylesheet" href="proj-tokens.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="showcase.css">
+<link rel="stylesheet" href="proj-fonts.css">
+<link rel="stylesheet" href="kit.css">
+<link rel="stylesheet" href="web-app.css">
+<link rel="stylesheet" href="side.css">
+<link rel="stylesheet" href="net.css">
+<link rel="stylesheet" href="loader.css">
+  <script>/* тема применяется до отрисовки */ (function(){try{var t=localStorage.getItem("pv-theme")||"dark";if(t==="auto"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head><body>
+<div class="shell">
+  <aside class="side">
+    <a class="side-brand" href="trips-web.html"><span class="side-mark" aria-hidden="true"><img class="side-logo side-logo--dark" src="assets/mark.svg" alt="" draggable="false"><img class="side-logo side-logo--light" src="assets/mark-light.svg" alt="" draggable="false"><i class="side-status"></i></span><span><b>Провиант</b><small>планировщик питания</small></span></a>
+    <div class="side-sec">Основное</div>
+    <a class="side-item" href="trips-web.html">Походы<small>список и создание</small></a>
+    <a class="side-item is-active" href="recipes-market-web.html" aria-current="page">Блюда<small>каталог и рецепты</small></a>
+    <a class="side-item" href="products-web.html">Продукты<small>каталог и цены</small></a>
+    <div class="side-sec">Сервис</div>
+    <a class="side-item" href="integrations-web.html" data-admin>Интеграции<small>импорт и журнал</small></a>
+    <a class="side-item" href="resolution-web.html" data-admin>Разбор<small>незнакомые названия</small></a>
+    <a class="side-item" href="settings-web.html">Настройки<small>профиль и синхронизация</small></a>
+    <a class="side-item" href="sync-web.html">Синхронизация<small>3 ждут · 1 застряла</small></a>
+    <div class="side-foot">Провиант · веб-версия</div>
+  </aside>
+  <main class="main">
+    <div class="page-head">
+      <div><h1>Блюда</h1><div class="head-sub" id="r-sub">—</div></div>
+      <div class="head-actions"><a class="btn btn-primary" id="r-new" href="recipe-editor-web.html">Новое блюдо</a></div>
+    </div>
+    <div class="toolbar">
+      <div class="dd" id="dd-cat">
+        <button class="dd-btn" aria-expanded="false"><span id="dd-cat-label">Категория: все</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div class="dd-menu" hidden></div>
+      </div>
+      <button class="btn btn-ghost btn-sm" id="r-reset" style="min-height:44px">Сбросить</button>
+      <div class="search-wrap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input class="search" id="r-q" placeholder="Найти блюдо по названию…"></div>
+    </div>
+    <div class="section-label">Каталог блюд</div>
+<div class="panel"><div id="r-list"></div></div>
+  </main>
+</div>
+
+<div class="overlay" id="ov-recipe">
+  <div class="modal" role="dialog" aria-modal="true" style="max-width:640px">
+    <div class="modal-head"><div><div class="modal-title" id="rs-title">Блюдо</div><div class="modal-sub" id="rs-sub"></div></div><button class="btn btn-icon btn-sm btn-ghost" data-close>✕</button></div>
+    <div class="modal-body" style="gap:0;padding:0;max-height:62vh" id="rs-body"></div>
+    <div class="modal-foot" style="justify-content:space-between">
+      <button class="btn btn-ghost" data-close>Закрыть</button>
+      <span style="display:flex;gap:8px"><button class="btn btn-soft" id="rs-cook">Готовить</button><button class="btn btn-primary" id="rs-add">Добавить в поход</button></span>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="ov-add">
+  <div class="modal" role="dialog" aria-modal="true" style="max-width:480px">
+    <div class="modal-head"><div><div class="modal-title">Добавить в поход</div><div class="modal-sub" id="ad-sub"></div></div><button class="btn btn-icon btn-sm btn-ghost" data-close>✕</button></div>
+    <div class="modal-body">
+      <div class="field"><label>День</label><div class="dd" id="dd-day"><button class="dd-btn" aria-expanded="false"><span id="dd-day-label">День 1 · 1 мая</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button><div class="dd-menu" hidden></div></div></div>
+      <div class="field"><label>Приём</label><div class="dd" id="dd-meal"><button class="dd-btn" aria-expanded="false"><span id="dd-meal-label">Завтрак</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button><div class="dd-menu" hidden></div></div></div>
+      <div class="hint" style="border-radius:10px;border:1px solid var(--line)">Блюдо добавится в выбранный приём, количество людей возьмётся из дня.</div>
+    </div>
+    <div class="modal-foot"><button class="btn btn-soft" data-close>Отмена</button><button class="btn btn-primary" id="ad-ok">Добавить</button></div>
+  </div>
+</div>
+
+<script>
+var CATS=["КАШИ","СУПЫ","ВТОРОЕ","ВЫПЕЧКА","ПЕРЕКУСЫ"];
+var LIST=[
+ {n:"Овсянка с сухофруктами",c:"КАШИ",t:10,ings:[["Овсяные хлопья",320],["Молоко сухое",120],["Сахар",60],["Курага",100]]},
+ {n:"Манная каша с джемом",c:"КАШИ",t:12,ings:[["Манка",250],["Молоко сухое",100],["Джем",80]]},
+ {n:"Гречневая каша молочная",c:"КАШИ",t:20,ings:[["Гречка",300],["Молоко сухое",120]]},
+ {n:"Суп борщ походный",c:"СУПЫ",t:40,ings:[["Свёкла",350],["Капуста",200],["Картофель",300],["Тушёнка",400]]},
+ {n:"Суп гороховый с копчёностями",c:"СУПЫ",t:45,ings:[["Горох",250],["Копчёности",300]]},
+ {n:"Гречка с тушёнкой",c:"ВТОРОЕ",t:25,ings:[["Гречка",300],["Тушёнка",400],["Лук",80]]},
+ {n:"Рис с курицей",c:"ВТОРОЕ",t:30,ings:[["Рис",300],["Курица",500],["Морковь",100]]},
+ {n:"Макароны с тушёнкой",c:"ВТОРОЕ",t:20,ings:[["Макароны",350],["Тушёнка",400]]},
+ {n:"Гренки с яйцом и сыром",c:"ВЫПЕЧКА",t:10,ings:[["Хлеб",300],["Яйца",4],["Сыр",150]]},
+ {n:"Орехи и сухофрукты",c:"ПЕРЕКУСЫ",t:0,ings:[["Орехи",200],["Сухофрукты",200]]}
+];
+var DAYS=["День 1 · 1 мая","День 2 · 2 мая","День 3 · 3 мая","День 4 · 4 мая"];
+var MEALS=["Завтрак","Обед","Ужин","Перекус"];
+var F={q:"",cat:""};
+var ADD={day:"День 1 · 1 мая",meal:"Завтрак",dish:""};
+var CUR=null;
+function $(i){return document.getElementById(i);}
+function toast(x){var d=document.createElement("div");d.textContent=x;d.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:24px;padding:10px 16px;border-radius:10px;background:var(--bg-1);border:1px solid var(--line-strong);font-size:14px;z-index:300";document.body.appendChild(d);setTimeout(function(){d.remove();},2600);}
+function closeDD(){ Array.prototype.forEach.call(document.querySelectorAll(".dd-menu"),function(m){m.hidden=true;}); Array.prototype.forEach.call(document.querySelectorAll(".dd-btn"),function(b){b.setAttribute("aria-expanded","false");}); }
+function buildDD(id,items,cur,onPick){
+ var dd=$(id), btn=dd.querySelector(".dd-btn"), menu=dd.querySelector(".dd-menu");
+ menu.innerHTML=items.map(function(it){ return "<button class='dd-item' data-v='"+it.v+"' aria-selected='"+String(cur===it.v)+"'><span>"+it.t+"</span>"+(it.c!=null?"<span class='dd-count'>"+it.c+"</span>":"")+"</button>"; }).join("");
+ menu.onclick=function(e){ var b=e.target.closest("[data-v]"); if(!b)return; onPick(b.getAttribute("data-v")); closeDD(); };
+ btn.onclick=function(e){ e.stopPropagation(); var open=!menu.hidden; closeDD(); if(!open){ menu.hidden=false; btn.setAttribute("aria-expanded","true"); } };
+}
+function render(){
+ var list=LIST.filter(function(r){ if(F.cat&&r.c!==F.cat)return false; if(F.q&&r.n.toLowerCase().indexOf(F.q)<0)return false; return true; });
+ $("r-sub").textContent=LIST.length+" блюд · "+CATS.length+" категорий";
+ var counts={}; LIST.forEach(function(r){counts[r.c]=(counts[r.c]||0)+1;});
+ buildDD("dd-cat",[{v:"",t:"Категория: все",c:LIST.length}].concat(CATS.map(function(c){return {v:c,t:c.toLowerCase(),c:counts[c]||0};})),F.cat,function(v){F.cat=v;$("dd-cat-label").textContent=v?("Категория: "+v.toLowerCase()):"Категория: все";render();});
+ $("r-list").innerHTML=list.length?list.map(function(r){
+  return "<button class='rowitem' style='grid-template-columns:minmax(0,1fr) auto 28px;width:100%;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left;cursor:pointer;font-family:inherit;color:inherit;min-height:60px' data-open='"+r.n+"'>"+
+   "<div><b style='font-size:14px'>"+r.n+"</b><small>"+r.c.toLowerCase()+" · "+(r.t?r.t+" мин":"без готовки")+" · "+r.ings.length+" продуктов</small></div>"+
+   "<span class='badge'>"+(r.t?r.t+" мин":"0")+"</span>"+
+   "<svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' style='color:var(--text-3)'><path d='M9 6l6 6-6 6'/></svg>"+
+  "</button>";
+ }).join(""):"<div class='empty'>Ничего не найдено. Создайте блюдо кнопкой справа сверху.</div>";
+}
+$("r-q").addEventListener("input",function(){F.q=this.value.toLowerCase().trim();render();});
+$("r-reset").addEventListener("click",function(){F={q:"",cat:""};$("r-q").value="";$("dd-cat-label").textContent="Категория: все";render();});
+function openRecipe(name){
+ var r=LIST.filter(function(x){return x.n===name;})[0]; if(!r)return; CUR=r;
+ $("rs-title").textContent=r.n;
+ $("rs-sub").textContent=r.c.toLowerCase()+" · "+(r.t?r.t+" мин":"без готовки")+" · "+r.ings.length+" продуктов";
+ $("rs-body").innerHTML=
+  "<div style='padding:18px 20px 6px'><div style='font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2);margin-bottom:8px'>Состав</div>"+
+   r.ings.map(function(x){return "<div style='display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)'><span>"+x[0]+"</span><b>"+x[1]+" г</b></div>";}).join("")+"</div>"+
+  "<div style='padding:6px 20px 18px'><div style='font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2);margin:14px 0 8px'>Как готовить</div>"+
+   ["Подготовить продукты.","Вскипятить воду.","Заложить и варить до готовности.","Дать настояться 5 минут."].map(function(s,i){
+    return "<div style='display:flex;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)'><span style='flex:0 0 22px;height:22px;border-radius:50%;background:var(--accent-quiet);color:var(--accent);display:grid;place-items:center;font-size:12px;font-weight:700'>"+(i+1)+"</span><span style='font-size:14px;line-height:1.5'>"+s+"</span></div>";
+   }).join("")+"</div>";
+ $("ov-recipe").classList.add("is-open");
+}
+function openAdd(){
+ if(!CUR)return;
+ ADD.dish=CUR.n;
+ $("ad-sub").textContent=CUR.n;
+ $("dd-day-label").textContent=ADD.day; $("dd-meal-label").textContent=ADD.meal;
+ buildDD("dd-day",DAYS.map(function(d){return {v:d,t:d};}),ADD.day,function(v){ADD.day=v;$("dd-day-label").textContent=v;});
+ buildDD("dd-meal",MEALS.map(function(m){return {v:m,t:m};}),ADD.meal,function(v){ADD.meal=v;$("dd-meal-label").textContent=v;});
+ $("ov-add").classList.add("is-open");
+}
+document.addEventListener("click",function(e){
+ var t=e.target; if(!t.closest)return;
+ if(!t.closest(".dd")) closeDD();
+ if(t.closest("[data-close]")){ t.closest(".overlay").classList.remove("is-open"); return; }
+ if(t.classList&&t.classList.contains("overlay")){ t.classList.remove("is-open"); return; }
+ var o=t.closest("[data-open]"); if(o){ openRecipe(o.getAttribute("data-open")); return; }
+ if(t.closest("#rs-cook")){ window.location.href="recipes-cook-web.html"; return; }
+ if(t.closest("#rs-add")){ $("ov-recipe").classList.remove("is-open"); openAdd(); return; }
+ if(t.closest("#ad-ok")){ $("ov-add").classList.remove("is-open"); toast(CUR.n+" → "+ADD.day+", "+ADD.meal); return; }
+});
+render();
+</script>
+<script src="app.js"></script>
+</body>
+</html>
