@@ -11,30 +11,28 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * JSON-LD импортёр рецептов (recipe-import-sources п.3).
- *
+/** JSON-LD импортёр рецептов (recipe-import-sources п.3).
+ * 
  * Берём только schema.org/Recipe из {@code <script type="application/ld+json">}.
  * Почему не «выдираем текст из вёрстки»: разметка — это контракт, который сайты
  * держат ради сниппетов в поиске. Она меняется реже вёрстки, и её разбор честнее
  * юридически (структура, а не копия текста).
- *
+ * 
  * Устойчивость к реальности:
  * <ul>
- *   <li>{@code @graph}, массивы верхнего уровня, вложенные {@code @type: [..]} —
- *       все формы встречаются на живых сайтах;</li>
- *   <li>битый или отсутствующий JSON-LD — НЕ падение: возвращаем рецепт с
- *       предупреждением, вызывающий код пишет {@code import_status=failed};</li>
- *   <li>{@code recipeInstructions} бывает строкой, массивом строк,
- *       массивом HowToStep или HowToSection с вложенными шагами.</li>
+ * <li>{@code @graph}, массивы верхнего уровня, вложенные {@code @type: [..]} —
+ * все формы встречаются на живых сайтах;</li>
+ * <li>битый или отсутствующий JSON-LD — НЕ падение: возвращаем рецепт с
+ * предупреждением, вызывающий код пишет {@code import_status=failed};</li>
+ * <li>{@code recipeInstructions} бывает строкой, массивом строк,
+ * массивом HowToStep или HowToSection с вложенными шагами.</li>
  * </ul>
- *
+ * 
  * ВАЖНО: проект на Jackson 3 ({@code tools.jackson}), а не на Jackson 2
  * ({@code com.fasterxml.jackson}). Первая версия этого класса использовала
  * старый пакет — контекст Spring не поднимался в бою («No qualifying bean of
  * type ObjectMapper»), хотя юнит-тесты проходили: в них JsonMapper создавался
- * руками. Поймано прогоном живого стека.
- */
+ * руками. Поймано прогоном живого стека. */
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -45,13 +43,11 @@ public class JsonLdRecipeImporter {
     /** Идентификатор этого импортёра в staging.source_id. */
     public static final String SOURCE_PREFIX = "jsonld:";
 
-    /**
-     * Разобрать HTML-страницу.
-     *
+    /** Разобрать HTML-страницу.
+     * 
      * @param html      тело страницы
      * @param sourceUrl адрес оригинала (для атрибуции и защиты от дублей)
-     * @return рецепт; если разметки нет — {@code isUsable() == false} и причина в warnings
-     */
+     * @return рецепт; если разметки нет — {@code isUsable() == false} и причина в warnings */
     public ImportedRecipe fromHtml(String html, String sourceUrl) {
         List<String> warnings = new ArrayList<>();
         String host = hostOf(sourceUrl);
@@ -82,7 +78,6 @@ public class JsonLdRecipeImporter {
 
         Map<String, Object> raw = jsonMapper.convertValue(recipe, Map.class);
 
-        // k694: картинка — schema.org image: строка, массив или ImageObject{url}.
         String imageUrl = imageUrl(recipe.get("image"));
 
         return new ImportedRecipe(name, ingredients, steps, cookMinutes, servings, category,
@@ -94,12 +89,10 @@ public class JsonLdRecipeImporter {
         return fromHtml("<script type=\"application/ld+json\">" + json + "</script>", sourceUrl);
     }
 
-    /**
-     * k694: ссылка на картинку из schema.org {@code image}. Поддержаны три формы,
+    /** ссылка на картинку из schema.org {@code image}. Поддержаны три формы,
      * которые встречаются на сайтах: строка, массив (берём первую непустую) и
      * {@code ImageObject} с {@code url}. Относительные ссылки не разворачиваем —
-     * это работа потребителя (в рецепт попадает то, что отдал источник).
-     */
+     * это работа потребителя (в рецепт попадает то, что отдал источник). */
     private static String imageUrl(JsonNode image) {
         if (image == null || image.isNull()) return null;
         if (image.isTextual()) {
@@ -119,7 +112,6 @@ public class JsonLdRecipeImporter {
         return null;
     }
 
-    // ---------- поиск узла Recipe ----------
 
     private JsonNode findRecipeNode(String html, List<String> warnings) {
         if (html == null || html.isBlank()) {
@@ -200,7 +192,6 @@ public class JsonLdRecipeImporter {
         return out;
     }
 
-    // ---------- нормализация полей ----------
 
     private String text(JsonNode node, String field) {
         JsonNode v = node.get(field);
@@ -234,11 +225,9 @@ public class JsonLdRecipeImporter {
         return out;
     }
 
-    /**
-     * recipeInstructions бывает: строкой, массивом строк, массивом HowToStep
+    /** recipeInstructions бывает: строкой, массивом строк, массивом HowToStep
      * ({@code {text: "..."}}) или HowToSection с вложенными {@code itemListElement}.
-     * Склеиваем в один текст, сохраняя порядок — у нас шаги хранятся блоком.
-     */
+     * Склеиваем в один текст, сохраняя порядок — у нас шаги хранятся блоком. */
     private String instructionsToText(JsonNode v, List<String> warnings) {
         if (v == null || v.isNull()) {
             warnings.add("В разметке нет шагов (recipeInstructions)");
@@ -250,7 +239,6 @@ public class JsonLdRecipeImporter {
             warnings.add("Шаги есть, но пустые");
             return null;
         }
-        // Нумеруем: без номеров шаги слипаются в один абзац и рецепт нечитаем.
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < parts.size(); i++) {
             sb.append(i + 1).append(". ").append(parts.get(i));
@@ -280,18 +268,15 @@ public class JsonLdRecipeImporter {
         }
     }
 
-    /**
-     * ISO-8601 длительность → минуты. «PT1H30M» → 90, «PT45M» → 45.
-     *
+    /** ISO-8601 длительность → минуты. «PT1H30M» → 90, «PT45M» → 45.
+     * 
      * Формат придуман не нами: так требует schema.org. Наивный parseInt здесь
-     * не годится — «PT1H30M» дал бы 1.
-     */
+     * не годится — «PT1H30M» дал бы 1. */
     Integer isoDurationToMinutes(JsonNode v, List<String> warnings) {
         if (v == null || v.isNull()) return null;
         String raw = v.asText().trim();
         if (raw.isEmpty()) return null;
 
-        // Иногда сайты пишут просто «90».
         if (raw.chars().allMatch(Character::isDigit)) {
             try {
                 return Integer.parseInt(raw);
@@ -319,7 +304,7 @@ public class JsonLdRecipeImporter {
                 case 'D' -> days = num;
                 case 'H' -> hours = num;
                 case 'M' -> { if (inTime) minutes = num; }
-                default -> { /* S/иное — для готовки не нужно */ }
+                default -> {  }
             }
             num = 0;
         }
@@ -327,11 +312,9 @@ public class JsonLdRecipeImporter {
         return total > 0 ? total : null;
     }
 
-    /**
-     * recipeYield → порции. Встречается «4», «4 servings», «4 порции»,
+    /** recipeYield → порции. Встречается «4», «4 servings», «4 порции»,
      * «1 loaf» (не число порций, но число — принимаем и предупреждаем),
-     * массив ["4", "4 порции"].
-     */
+     * массив ["4", "4 порции"]. */
     Integer yieldToServings(JsonNode v, List<String> warnings) {
         if (v == null || v.isNull()) return null;
         String raw;

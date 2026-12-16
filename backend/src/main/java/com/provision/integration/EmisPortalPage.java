@@ -21,41 +21,35 @@ record EmisFilters(LinkedHashMap<String, EmisField> fields) {}
 /** Раскладка осей таблицы (left_columns+groups → строки, top_columns → колонки). */
 record ObjectIds(List<String> line, List<String> column) {}
 
-/**
- * Разбор HTML/JS страницы показателя ЕМИСС ({@code /indicator/<id>}): одноразовый
+/** Разбор HTML/JS страницы показателя ЕМИСС ({@code /indicator/<id>}): одноразовый
  * CSRF-токен, словарь фильтров из встроенного JS, раскладка осей таблицы, заголовок показателя.
- *
- * <p>Вынесено из {@link RosstatEmisProvider} (BL-15): это отдельная ответственность —
+ * 
+ * <p>Вынесено из {@link RosstatEmisProvider} : это отдельная ответственность —
  * «прочитать разметку портала», а не «сходить за данными». Все функции чистые (строка → модель),
- * поэтому тестируются на фикстурах без сети; референс разметки — CRAN-пакет fedstatAPIr
- * и живой зонд владельца 28.10.2026 ({@code plans/done/2026-10-28-emis-download-csrf-and-volume.md}).</p>
- */
+ * поэтому тестируются на фикстурах без сети; референс разметки — CRAN-пакет fedstatAPIr */
 final class EmisPortalPage {
 
     private EmisPortalPage() { }
 
     /** Jackson, читающий JS-объектный литерал страницы ЕМИСС напрямую
-     *  (нецитированные ключи, одинарные кавычки, trailing commas) — вместо
-     *  хрупких строковых преобразований из fedstatAPIr (parse_js1/parse_js2). */
+     * (нецитированные ключи, одинарные кавычки, trailing commas) — вместо
+     * хрупких строковых преобразований из fedstatAPIr (parse_js1/parse_js2). */
     private static final JsonMapper JS_MAPPER = JsonMapper.builder()
             .enable(JsonReadFeature.ALLOW_UNQUOTED_PROPERTY_NAMES)
             .enable(JsonReadFeature.ALLOW_SINGLE_QUOTES)
             .enable(JsonReadFeature.ALLOW_TRAILING_COMMA)
             .build();
 
-    /**
-     * Одноразовый Struts-токен. Каноническая разметка fedstatAPIr —
-     * div#downloadTokenHolder с парой hidden-input; живая проверка (Fix-13,
+    /** Одноразовый Struts-токен. Каноническая разметка fedstatAPIr —
      * итерация 2) показала, что на некоторых страницах holder отсутствует,
      * поэтому ищем токены по всей странице:
      * <ol>
-     *   <li>пара input[name=struts.token.name] + input[name=&lt;её значение&gt;]
-     *       (сначала в чанке holder'а, затем во всём документе);</li>
-     *   <li>одиночный input, чьё имя само выглядит как struts-токен
-     *       («struts.token» / «*.token», но не «struts.token.name»).</li>
+     * <li>пара input[name=struts.token.name] + input[name=&lt;её значение&gt;]
+     * (сначала в чанке holder'а, затем во всём документе);</li>
+     * <li>одиночный input, чьё имя само выглядит как struts-токен
+     * («struts.token» / «*.token», но не «struts.token.name»).</li>
      * </ol>
-     * Порядок и кавычки атрибутов name/value могут быть любыми.
-     */
+     * Порядок и кавычки атрибутов name/value могут быть любыми. */
     static StrutsToken extractStrutsToken(String html) {
         int holder = html.indexOf("downloadTokenHolder");
         if (holder >= 0) {
@@ -65,7 +59,6 @@ final class EmisPortalPage {
         }
         StrutsToken t = tokenFromChunk(html);
         if (t != null) return t;
-        // Одиночный input: name="struts.token" value="…" без отдельного поля имени
         String solo = inputAttr(html, "struts.token", "value");
         return solo == null || solo.isBlank() ? null : new StrutsToken("struts.token", solo);
     }
@@ -99,14 +92,12 @@ final class EmisPortalPage {
         return unescapeHtml(v);
     }
 
-    /**
-     * Человекочитаемая диагностика содержимого страницы для сообщений об ошибке:
+    /** Человекочитаемая диагностика содержимого страницы для сообщений об ошибке:
      * заголовок, размер и наличие ключевых маркеров протокола. Живой ЕМИСС
      * недоступен из песочницы (анти-бот 403 для зарубежных дата-центров),
      * поэтому текст ошибки — единственный канал отладки разметки: пользователь
      * присылает тост, и по маркерам видно, что именно отдаёт портал
-     * (заглушка «показатель не найден», капча, редизайн…).
-     */
+     * (заглушка «показатель не найден», капча, редизайн…). */
     static String pageDiagnostics(String html) {
         StringBuilder sb = new StringBuilder();
         Matcher title = Pattern.compile("<title[^>]*>(.*?)</title>",
@@ -130,11 +121,9 @@ final class EmisPortalPage {
     }
 
     /** Словарь фильтров из встроенного JS страницы: объект после маркера «filters:».
-     *  Границы — балансировкой скобок с учётом строк (надёжнее, чем «12-й тег
-     *  script» из fedstatAPIr, который там помечен как «эмпирически»). */
+     * Границы — балансировкой скобок с учётом строк (надёжнее, чем «12-й тег
+     * script» из fedstatAPIr, который там помечен как «эмпирически»). */
     static EmisFilters parseFiltersFromPage(String html) {
-        // Маркер «filters:» может встречаться на странице несколько раз —
-        // перебираем вхождения, пока не распарсится валидный словарь.
         int from = 0;
         while (true) {
             int mi = html.indexOf("filters:", from);
@@ -175,7 +164,7 @@ final class EmisPortalPage {
     }
 
     /** Раскладка осей: left_columns+groups → lineObjectIds, top_columns →
-     *  columnObjectIds (маппинг fedstatAPIr parse_js2). */
+     * columnObjectIds (маппинг fedstatAPIr parse_js2). */
     static ObjectIds extractObjectIds(String html) {
         List<String> line = new ArrayList<>();
         line.addAll(extractStringArray(html, "left_columns:"));
@@ -200,7 +189,7 @@ final class EmisPortalPage {
     }
 
     /** Сбалансированное извлечение {…} или […] после маркера (учитывает строки
-     *  в одинарных/двойных кавычках и экранирование). */
+     * в одинарных/двойных кавычках и экранирование). */
     static String extractBalanced(String text, String marker, char open) {
         int mi = text.indexOf(marker);
         if (mi < 0) return null;
@@ -210,7 +199,7 @@ final class EmisPortalPage {
     static String extractBalancedFrom(String text, int fromIndex, char open) {
         char close = open == '{' ? '}' : ']';
         int start = text.indexOf(open, fromIndex);
-        if (start < 0 || start - fromIndex > 200) return null; // маркер не про наш блок
+        if (start < 0 || start - fromIndex > 200) return null;
         int depth = 0;
         char quote = 0;
         for (int i = start; i < text.length(); i++) {
@@ -238,7 +227,6 @@ final class EmisPortalPage {
                 return f;
             }
         }
-        // «Виды товаров и услуг» — самый частый заголовок у ценовых показателей
         for (EmisField f : filters.fields().values()) {
             if (EmisValues.normalize(f.title()).contains("товар")) return f;
         }
@@ -248,7 +236,6 @@ final class EmisPortalPage {
     static String indicatorTitle(String html, EmisFilters filters) {
         if (filters != null) {
             EmisField zero = filters.fields().get("0");
-            // В fedstatAPIr title = filter_value_title строки поля «0»
             if (zero != null && !zero.values().isEmpty()) {
                 String vt = zero.values().values().iterator().next();
                 if (vt != null && !vt.isBlank()) return vt;

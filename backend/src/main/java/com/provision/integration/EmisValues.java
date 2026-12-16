@@ -6,15 +6,13 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Чистые преобразования значений ЕМИСС: нормализация строк, десятичные с запятой,
+/** Чистые преобразования значений ЕМИСС: нормализация строк, десятичные с запятой,
  * периоды SDMX, русские названия месяцев, выбор значения региона из словаря.
- *
- * <p>Вынесено из {@link RosstatEmisProvider} (BL-15): этими функциями пользуются ТРИ
+ * 
+ * <p>Вынесено из {@link RosstatEmisProvider} : этими функциями пользуются ТРИ
  * модуля — потоковый парсер {@link SdmxStreamParser}, сборка формы {@link EmisRequestForm}
  * и разбор страницы показателя {@link EmisPortalPage}. Здесь нет ни сети, ни состояния,
- * поэтому функции тестируются напрямую (покрывают {@code RosstatEmisProviderTest}).</p>
- */
+ * поэтому функции тестируются напрямую (покрывают {@code RosstatEmisProviderTest}).</p> */
 final class EmisValues {
 
     private EmisValues() { }
@@ -78,14 +76,13 @@ final class EmisValues {
         return s == null ? "" : s.toLowerCase().replaceAll("\\s+", " ").trim();
     }
 
-    /** Значение региона в поле фильтров страницы: точное совпадение → вхождение конфига
-     *  → «российская…» → первое. */
+    /** Значение региона в поле фильтров страницы: точное совпадение → вхождение конфига → «российская…» → первое. */
     static String pickRegionValue(EmisField f, String regionTitle) {
         return pickRegionValue(f.values(), regionTitle);
     }
 
     /** То же для «голого» словаря значений — путь {@link SdmxStreamParser}, где справочник
-     *  региона уже разобран из CodeList и модели страницы нет. */
+     * региона уже разобран из CodeList и модели страницы нет. */
     static String pickRegionValue(Map<String, String> values, String regionTitle) {
         if (values.isEmpty()) return null;
         String want = normalize(regionTitle);

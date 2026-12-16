@@ -8,7 +8,7 @@ public record ConnectionStatus(
         return new ConnectionStatus(true, "Connected successfully");
     }
 
-    /** Fix-11 (п.8): успех с пояснением (например, подключение через фолбэк). */
+    /** (п.8): успех с пояснением (например, подключение через фолбэк). */
     public static ConnectionStatus success(String message) {
         return new ConnectionStatus(true, message);
     }

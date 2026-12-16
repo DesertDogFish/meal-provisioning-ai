@@ -14,18 +14,16 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Загрузчик страниц с соблюдением правил раздела B задачи
+/** Загрузчик страниц с соблюдением правил раздела B задачи
  * (recipe-import-sources): robots.txt, User-Agent, пауза между запросами.
- *
+ * 
  * Почему это отдельный компонент, а не «просто HttpClient в импортёре»:
  * правила соблюдения сайтов должны применяться К ЛЮБОМУ источнику, а не
  * зависеть от того, вспомнил ли их автор конкретного импортёра. Здесь они
  * зашиты в единственный путь получения HTML.
- *
+ * 
  * Явно НЕ делаем: не обходим запрет robots, не притворяемся браузером
- * (User-Agent честный), не ускоряемся при 429 — уважаем отказ.
- */
+ * (User-Agent честный), не ускоряемся при 429 — уважаем отказ. */
 @Component
 @Slf4j
 public class PoliteFetcher {
@@ -46,12 +44,10 @@ public class PoliteFetcher {
     /** host → содержимое robots.txt (кэш: не дёргать повторно). */
     private final Map<String, String> robotsCache = new HashMap<>();
 
-    /**
-     * Скачать страницу.
-     *
+    /** Скачать страницу.
+     * 
      * @throws FetchDenied если robots.txt запрещает обход
-     * @throws FetchFailed если сеть/статус/тип ответа не дали HTML
-     */
+     * @throws FetchFailed если сеть/статус/тип ответа не дали HTML */
     public String fetch(String url) throws FetchDenied, FetchFailed {
         URI uri;
         try {
@@ -83,7 +79,6 @@ public class PoliteFetcher {
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
             int status = response.statusCode();
             if (status == 429) {
-                // Не «пробуем ещё раз побыстрее»: сервер просит остановиться.
                 throw new FetchFailed("Сайт ограничил частоту (429) — импорт остановлен для " + url);
             }
             if (status < 200 || status >= 300) {
@@ -104,15 +99,13 @@ public class PoliteFetcher {
         }
     }
 
-    /**
-     * Уважает `Disallow:` и `User-agent: *` из robots.txt.
-     *
+    /** Уважает `Disallow:` и `User-agent: *` из robots.txt.
+     * 
      * public — осознанно: это правило соблюдения прав, и его поведение
-     * должно быть проверяемо тестом со стороны, а не скрыто в классе.
-     */
+     * должно быть проверяемо тестом со стороны, а не скрыто в классе. */
     public boolean isAllowed(String host, String path) {
         String robots = robotsFor(host);
-        if (robots == null || robots.isBlank()) return true; // нет robots — обход разрешён
+        if (robots == null || robots.isBlank()) return true;
 
         boolean appliesToUs = false;
         boolean disallowed = false;
@@ -125,7 +118,6 @@ public class PoliteFetcher {
             String value = clean.substring(colon + 1).trim();
 
             if ("user-agent".equals(key)) {
-                // Нас интересует общий блок «*»; именованные блоки не наши.
                 appliesToUs = "*".equals(value);
                 continue;
             }
@@ -134,7 +126,7 @@ public class PoliteFetcher {
                 disallowed = true;
             }
             if ("allow".equals(key) && !value.isEmpty() && matchesPath(value, path)) {
-                disallowed = false; // более конкретное Allow важнее
+                disallowed = false;
             }
         }
         return !disallowed;
@@ -187,8 +179,6 @@ public class PoliteFetcher {
     }
 
     private void singleFlight(String host) {
-        // Загрузка robots.txt тоже уважает паузу: два запроса подряд к одному
-        // хосту — уже невежливо, даже если один из них служебный.
         throttle(host);
     }
 
