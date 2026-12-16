@@ -1,7 +1,7 @@
 // Тесты чистых частей k4191: разбор worktree list и тексты диагностики отставшего worktree.
 import { describe, expect, it } from 'vitest';
 
-import { commitsWord, parseWorktrees, staleWorktreeNotice, withStaleHint, worktreeName } from './worktree-sync.mjs';
+import { commitsWord, parseWorktrees, pickUpstream, staleWorktreeNotice, withStaleHint, worktreeName } from './worktree-sync.mjs';
 
 const PORCELAIN = [
   'worktree D:/Study/Code/meal-provisioning-ai',
@@ -35,6 +35,12 @@ describe('worktree-sync', () => {
     expect(worktreeName('/home/u/wt-coder-7')).toBe('coder-7');
     expect(worktreeName('D:/Study/Code/meal-provisioning-ai')).toBe('meal-provisioning-ai');
     expect(worktreeName('')).toBe('');
+  });
+
+  it('pickUpstream: origin/main приоритетнее main, иначе main, иначе null', () => {
+    expect(pickUpstream({ originMain: true, main: true })).toBe('origin/main');
+    expect(pickUpstream({ main: true })).toBe('main');
+    expect(pickUpstream({})).toBeNull();
   });
 
   it('staleWorktreeNotice: 0 - нет строки, 1/3/5 - число и склонение', () => {

@@ -54,7 +54,7 @@ import { reviewPolicy, reviewSettings } from './lib/review-policy.mjs';
 import { scanCommits } from './lib/git-scan.mjs';
 import { CI_RESERVE_FILE, parseReserve, reserveProblems } from './lib/ci-reserve.mjs';
 import { leaseFileIn, readLeases } from './lib/worktree-lease.mjs';
-import { parseWorktrees, staleWorktreeNotice, withStaleHint, worktreeName } from './lib/worktree-sync.mjs';
+import { parseWorktrees, pickUpstream, staleWorktreeNotice, withStaleHint, worktreeName } from './lib/worktree-sync.mjs';
 
 const strict = process.argv.includes('--strict');
 const ciMode = process.argv.includes('--ci');
@@ -90,9 +90,10 @@ const worktreeLag = (() => {
     const list = parseWorktrees(execSync('git worktree list --porcelain', { encoding: 'utf8' }));
     const here = path.resolve(execSync('git rev-parse --show-toplevel', { encoding: 'utf8' }).trim());
     if (list.length < 2 || path.resolve(list[0].path) === here) return { behind: 0, name: '' };
-    const upstream = ['origin/main', 'main'].find((ref) => {
+    const exists = (ref) => {
       try { execSync(`git rev-parse --verify --quiet ${ref}`, { stdio: 'ignore' }); return true; } catch { return false; }
-    });
+    };
+    const upstream = pickUpstream({ originMain: exists('origin/main'), main: exists('main') });
     if (!upstream) return { behind: 0, name: '' };
     const behind = Number(execSync(`git rev-list --count HEAD..${upstream}`, { encoding: 'utf8' }).trim()) || 0;
     return { behind, name: worktreeName(here) };

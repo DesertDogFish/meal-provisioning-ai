@@ -104,6 +104,22 @@ describe('worktree.mjs', () => {
     expect(fs.existsSync(path.join(wt, 'later.txt'))).toBe(true);
   });
 
+  it('sync делает fetch до расчёта: устаревший origin/main не даёт ложное «отставание 0»', () => {
+    makeRepo();
+    addOrigin();
+    run(['add', 'probe']);
+    const wt = path.join(base, 'wt-probe');
+    const stale = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: wt, encoding: 'utf8' }).trim();
+    fs.writeFileSync(path.join(repo, 'b.txt'), 'b\n', 'utf8');
+    execFileSync('bash', ['-lc', 'git add -A && git commit -q --no-verify -m "main: b" && git push -q --no-verify origin main'], { cwd: repo, encoding: 'utf8' });
+    // откатываем remote-tracking ref назад: так выглядит worktree, который давно не делал fetch
+    execFileSync('git', ['update-ref', 'refs/remotes/origin/main', stale], { cwd: wt, encoding: 'utf8' });
+    const r = run(['sync', 'probe']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/отставание 1 -> 0/);
+    expect(fs.existsSync(path.join(wt, 'b.txt'))).toBe(true);
+  });
+
   it('sync отказывает при грязном дереве worktree и не мержит', () => {
     makeRepo();
     addOrigin();

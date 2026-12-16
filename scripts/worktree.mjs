@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { appendRemoval } from './lib/worktree-journal.mjs';
-import { parseWorktrees, worktreeName } from './lib/worktree-sync.mjs';
+import { parseWorktrees, pickUpstream, worktreeName } from './lib/worktree-sync.mjs';
 
 const [cmd, name] = process.argv.slice(2);
 const root = process.cwd();
@@ -36,26 +36,40 @@ if (cmd === 'add') {
   console.log('в бриф добавь строку: Изоляция: worktree ' + wt.replace(/\\/g, '/'));
 } else if (cmd === 'sync') {
   // k4191: worktree, срезанный со старого коммита, читает чужие журналы и доску - guard краснеет.
-  const byName = path.resolve(root, '..', 'wt-' + name);
-  let dir = fs.existsSync(byName) ? byName : '';
+  let dir = '';
   try {
     const list = parseWorktrees(execSync('git worktree list --porcelain', { encoding: 'utf8', cwd: root }));
-    dir = list.find((w) => worktreeName(w.path) === name || w.branch === name)?.path ?? dir;
+    dir = list.find((w) => worktreeName(w.path) === name || w.branch === name)?.path ?? '';
   } catch { /* не git-репозиторий - остаётся путь по имени */ }
-  if (!dir || !fs.existsSync(dir)) {
-    console.error('worktree не найден: ' + name + ' (искал ' + byName + ')');
+  if (!dir) dir = path.resolve(root, '..', 'wt-' + name);
+  if (!fs.existsSync(dir)) {
+    console.error('worktree не найден: ' + name + ' (искал ' + dir + ')');
     process.exit(2);
   }
   const git = (args) => execSync('git ' + args, { cwd: dir, encoding: 'utf8' }).trim();
-  const dirty = git('status --porcelain=v1').split(/\r?\n/).filter(Boolean);
+  const hasRef = (ref) => { try { git('rev-parse --verify --quiet ' + ref); return true; } catch { return false; } };
+  let dirty;
+  try {
+    dirty = git('status --porcelain=v1').split(/\r?\n/).filter(Boolean);
+  } catch (e) {
+    console.error('не git-worktree: ' + dir + ' (' + String(e.message).split(/\r?\n/)[0] + ')');
+    process.exit(2);
+  }
   if (dirty.length) {
     console.error('отказ: в worktree ' + name + ' ' + dirty.length + ' незакоммиченных изменений - сначала закоммить или спрячь:');
     for (const line of dirty.slice(0, 5)) console.error('  ' + line);
     process.exit(2);
   }
-  const upstream = ['origin/main', 'main'].find((ref) => {
-    try { git('rev-parse --verify --quiet ' + ref); return true; } catch { return false; }
-  });
+  // fetch ДО расчёта отставания: устаревший origin/main давал ложное «отставание 0» (k4191, review-40).
+  const hasOrigin = (() => { try { return git('remote').split(/\r?\n/).includes('origin'); } catch { return false; } })();
+  if (hasOrigin) {
+    try {
+      git('fetch origin');
+    } catch (e) {
+      console.warn('fetch origin не удался, сравниваю с локальным origin/main: ' + String(e.message).split(/\r?\n/)[0]);
+    }
+  }
+  const upstream = pickUpstream({ originMain: hasRef('origin/main'), main: hasRef('main') });
   if (!upstream) {
     console.error('нет ни origin/main, ни main - синхронизировать не с чем (сделай git fetch origin)');
     process.exit(2);
@@ -66,11 +80,6 @@ if (cmd === 'add') {
     process.exit(0);
   }
   console.log('worktree ' + name + ' отстал от ' + upstream + ' на ' + before + ' - синхронизирую');
-  try {
-    git('fetch origin');
-  } catch (e) {
-    console.warn('fetch origin не удался, мержу локальный ' + upstream + ': ' + String(e.message).split(/\r?\n/)[0]);
-  }
   try {
     const merge = execSync('git merge ' + upstream + ' --no-edit', { cwd: dir, encoding: 'utf8' });
     console.log(merge.trim().split(/\r?\n/).slice(0, 3).join('\n'));

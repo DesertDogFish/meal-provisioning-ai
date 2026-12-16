@@ -31,3 +31,4 @@ Created: 2026-12-16
 - Правило «первым шагом кодер синхронизирует worktree» - в skills/orchestrator.md и AGENTS.md.
 - Тесты: scripts/lib/worktree-sync.test.mjs 6 passed; scripts/worktree.test.mjs 9 passed; scripts/guard-git.test.mjs 26 passed (включая «worktree позади main → диагностика; после sync диагностика уходит»).
 - Не применимо: npm run test (frontend) - срез не меняет src/**; полный test:scripts - прогнаны затронутые файлы.
+- Review-40 block: sync считал отставание ДО fetch и при 0 выходил без merge - устаревший origin/main давал ложное «отставание 0». Исправлено: fetch всегда первым, только потом расчёт; тест «устаревший origin/main» в worktree.test.mjs. Некритичные: upstream-логика вынесена в pickUpstream (общая с guard), убран дубль wt/byName, git status в не-worktree каталоге даёт понятную ошибку.

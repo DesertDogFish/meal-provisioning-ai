@@ -39,6 +39,12 @@ export function worktreeName(dir = '') {
   return base.startsWith('wt-') ? base.slice(3) : base;
 }
 
+/** Ветка для сравнения: origin/main приоритетнее main; null - сравнивать не с чем. */
+export function pickUpstream({ originMain = false, main = false } = {}) {
+  if (originMain) return 'origin/main';
+  return main ? 'main' : null;
+}
+
 /** Строка «worktree отстал от main» с числом коммитов и командой sync; null - не отстал. */
 export function staleWorktreeNotice({ behind = 0, name = '' } = {}) {
   const n = Number(behind) || 0;
