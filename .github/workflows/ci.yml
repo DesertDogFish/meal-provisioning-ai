@@ -136,6 +136,10 @@ jobs:
       # npm ci ставит хуки через prepare; отдельный шаг — проверка генератора на месте.
       - name: install dependencies (prepare ставит хуки)
         run: npm ci --ignore-scripts=false
+      # mock-digest.test.mjs запускает реальный Chromium (scripts/mock-digest/report.mjs:121):
+      # без браузеров CLI падает до записи артефактов и тест :115 красный.
+      - name: Install Playwright browsers (mock-digest --shots)
+        run: npx playwright install --with-deps chromium
       # 16.12.2026: шаг guard --strict --ci убран по указанию владельца.
       # Локальные гейты (pre-commit, iteration-close, spawn-guard) остаются.
       - name: drift --strict
