@@ -49,12 +49,18 @@ function makeProject() {
     fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
   }
   fs.cpSync(path.join(ROOT, 'scripts', 'lib'), path.join(dir, 'scripts', 'lib'), { recursive: true });
+  fs.cpSync(path.join(ROOT, 'scripts', 'rules'), path.join(dir, 'scripts', 'rules'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'scripts', 'backend.mjs'), FAKE_BACKEND, 'utf8');
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), '[правило-один] текст правила\n[не-коммить] **Не коммить**\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 't.md'), 'Status: READY\n', 'utf8');
   fs.writeFileSync(
     path.join(dir, 'tasks', 'improvement-cycle.md'),
-    REGISTRY + '| H1 | 12.12 | базовая | p | проверяется |\n- Наблюдение по H1 (итерация 9): x\n',
+    REGISTRY +
+      '| H1 | 12.12 | базовая | p | проверяется |\n' +
+      '| H2 | 12.12 | вторая открытая | p | проверяется |\n' +
+      '| H3 | 12.12 | закрытая | p | подтверждена |\n' +
+      '- Наблюдение по H1 (итерация 9): x\n' +
+      '- Наблюдение по H2 (итерация 10): y\n',
     'utf8',
   );
   fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), '## Итерация 10 · k1\nx\n', 'utf8');
@@ -118,6 +124,28 @@ describe('brief.mjs', () => {
     const r = runBrief(['--inject-only', '--hypothesis', 'H999']);
     expect(r.code).not.toBe(0);
     expect(r.out).toMatch(/нет в реестре/);
+  });
+
+  it('явная закрытая гипотеза — отказ exit 3 с причиной и подсказкой', () => {
+    const r = runBrief(['--inject-only', '--hypothesis', 'H3']);
+    expect(r.code).toBe(3);
+    expect(r.out).toMatch(/H3 не открыта \(статус подтверждена\)/);
+    expect(r.out).toMatch(/hypotheses\.mjs/);
+    expect(r.brief).toBe('');
+  });
+
+  it('явная открытая гипотеза — бриф собирается и помечает её явной', () => {
+    const r = runBrief(['--hypothesis', 'H2']);
+    expect(r.code).toBe(0);
+    expect(r.brief).toMatch(/Гипотеза цикла: H2/);
+    expect(r.brief).toMatch(/указана явно/);
+  });
+
+  it('без флага берётся движущаяся гипотеза (H1), а не вторая открытая (H2)', () => {
+    const r = runBrief(['--inject-only']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/Гипотеза цикла: H1/);
+    expect(r.out).not.toMatch(/Гипотеза цикла: H2/);
   });
 
   it('обычный бриф не поднимает стенд без --ensure', () => {

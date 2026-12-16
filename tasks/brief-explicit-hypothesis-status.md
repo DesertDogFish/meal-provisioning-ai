@@ -20,3 +20,10 @@ scripts/brief.mjs:144-153: явный --hypothesis сильнее автомат
 - node scripts/brief.mjs --card k3450 --agent probe --role coder --hypothesis H84 -> exit 3.
 - node scripts/brief.mjs --card k3450 --agent probe --role coder -> H85 в строке «Гипотеза цикла».
 - node scripts/guard.mjs --strict; npx eslint scripts/brief.mjs.
+
+## Результат (16.12.2026, coder-37)
+- Сделано: scripts/brief.mjs:28 импорт `isOpen, loadRegistry`; :142-159 явный `--hypothesis` ищется через `loadRegistry().registry`; не-открытый статус → exit 3: «HNN не открыта (статус X) - выбери открытую или не передавай флаг, автоматика возьмёт движущуюся» + подсказка `node scripts/hypotheses.mjs`; отсутствие в реестре → прежнее сообщение.
+- Допустимы `isOpen(status)` (проверяется / в проверке / ожидает-ci) или статус «новая»; вердикт / снята / заморожена → отказ.
+- Тесты scripts/brief.test.mjs: фикстура копирует `scripts/rules` (до этого 10 failed из-за ERR_MODULE_NOT_FOUND timer-journal.mjs), добавлены H2 (открытая), H3 (подтверждена) и 3 теста: закрытая → exit 3 + сообщение + подсказка; открытая → exit 0 и «указана явно»; без флага → H1 движущаяся, не H2.
+- Числа: vitest scripts/brief.test.mjs — 13 passed / 0 failed (до: 10 failed); eslint scripts/brief.mjs scripts/brief.test.mjs — 0 errors; guard --strict — exit 0, 0 нарушений; H84 — exit 3; H85 — exit 0, «H85 (указана явно)»; без флага — H85, как до правки.
+- Не проверял: полный `npm run test` и UI-экраны (не применимо: срез только скрипты процесса).
