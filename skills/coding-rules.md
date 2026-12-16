@@ -18,6 +18,26 @@
   слоёв в `eslint.config.js` (`boundaries/dependencies`, k1655), исполняет `npm run lint`.
   Старый долг фронта — `eslint-suppressions.json`, ratchet: только уменьшается.
 
+## Паттерны проекта как исполняемые правила (k4118)
+
+Синтаксические правила фронта живут в `eslint.config.js`; каждое проверяется фикстурой
+(`scripts/eslint-pattern-rules.test.mjs`), type-aware - (`scripts/eslint-type-rules.test.mjs`).
+
+| Правило | Что запрещено | Исключения (с причиной) |
+|---|---|---|
+| HTTP | `fetch`, `XMLHttpRequest`, `axios` вне `src/api` | нет |
+| Mock-слой | импорт `mockServer`, `mockPersistence`, `mockData`, `AppContext` вне `src/api` | тестовые файлы |
+| Хранилище | `localStorage`, `sessionStorage`, `indexedDB` из `src/components` и `src/pages` | `AuthProvider.tsx`, `LoginPage.tsx`, `useSyncQueuePage.ts` - текущий долг, вынос в слой отдельной карточкой |
+| XSS | `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function` | `BrandMark.tsx`, `RecipeCategoryArt.tsx` (статичный SVG), `TripPrintPage.tsx` (печать) |
+| Глубокие импорты | относительный путь от 4 уровней (`../../../../`) | 3 уровня пока разрешены: 22 импорта в 10 файлах, нужен alias |
+| Страницы | `src/pages` импортирует другие `src/pages` (`boundaries`) | нет |
+| Токены | hex-литералы в компонентах | `TripPrintPage.tsx` |
+| Границы | карта слоёв `boundaries/dependencies` (ADR 18) | тестовые файлы |
+
+- Тестовые файлы исключены из паттерн-правил: моки хранилища и DOM - легитимная часть тестов.
+- `components → api` сейчас разрешён, но 25 реальных импортов; сужение политики - отдельная карточка.
+- Числовое форматирование: `.toFixed` в прод-коде - 6 в 3 файлах, все вне JSX-текста; правило «в JSX только formatNum/formatQty» не включено - нужна типизированная проверка, а не текстовый запрет.
+
 ## Правила среза (k2143): общий контракт + режим
 
 Свод правил под режим среза собирает `scripts/lib/slice-rules.mjs`, в бриф его вставляет

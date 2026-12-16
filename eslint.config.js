@@ -8,6 +8,17 @@ import jsxA11y from 'eslint-plugin-jsx-a11y-x';
 import importPlugin from 'eslint-plugin-import-x';
 import boundaries from 'eslint-plugin-boundaries';
 
+// k4118: паттерны проекта как исполняемые правила (skills/coding-rules.md, ADR 18).
+const HTTP_GLOBALS = [
+  { name: 'fetch', message: 'HTTP только через src/api (клиент/репозитории), не напрямую.' },
+  { name: 'XMLHttpRequest', message: 'HTTP только через src/api.' },
+];
+const STORAGE_GLOBALS = [
+  { name: 'localStorage', message: 'Хранилище - через src/db, src/offline, src/sync или src/api, не из UI.' },
+  { name: 'sessionStorage', message: 'Хранилище - через слой данных, не из UI.' },
+  { name: 'indexedDB', message: 'IndexedDB - через src/db и репозитории, не из UI.' },
+];
+
 // k1655: селекторы слоёв для eslint-plugin-boundaries v7 (entity selector, не строка).
 const layer = (type) => ({ element: { type } });
 const policy = (from, allow) => ({ from: [layer(from)], allow: allow.map((type) => ({ to: layer(type) })) });
@@ -122,7 +133,7 @@ export default [
   },
   {
     files: ['src/**/*.{ts,tsx}'],
-    ignores: ['src/api/**', 'src/data/mockData.ts', 'src/components/ToastProvider.tsx', 'src/components/ErrorBoundary.tsx'],
+    ignores: ['src/api/**', 'src/data/mockData.ts', 'src/components/ToastProvider.tsx', 'src/components/ErrorBoundary.tsx', '**/*.{test,spec}.{ts,tsx}', 'src/test/**'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -131,6 +142,10 @@ export default [
             { group: ['**/AppContext'], message: 'Запрещено вне src/api/' },
             { group: ['**/mockData'], message: 'Запрещено вне src/api/' },
             { group: ['**/mockSeed'], message: 'Запрещено вне src/api/' },
+            { group: ['**/mockServer'], message: 'Запрещено вне src/api/' },
+            { group: ['**/mockPersistence'], message: 'Запрещено вне src/api/' },
+            { group: ['axios'], message: 'HTTP только через src/api.' },
+            { group: ['../../../../**'], message: 'Слишком глубокий относительный импорт - перестрой путь короче.' },
           ],
         },
       ],
@@ -138,7 +153,8 @@ export default [
   },
   {
     files: ['src/**/*.{ts,tsx}'],
-    ignores: ['src/pages/TripPrintPage.tsx'],
+    // k4118: XSS-исключения - только статичный SVG из design-pack/замороженного рекорда, без входа пользователя.
+    ignores: ['src/pages/TripPrintPage.tsx', 'src/components/BrandMark.tsx', 'src/components/recipes/RecipeCategoryArt.tsx', '**/*.{test,spec}.{ts,tsx}', 'src/test/**'],
     rules: {
       'no-restricted-syntax': [
         'error',
@@ -146,7 +162,34 @@ export default [
           selector: "Literal[value=/^#[0-9a-fA-F]{3,8}$/]",
           message: 'Hex-литералы запрещены в компонентах — используйте design tokens (var(--…)).',
         },
+        { selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']", message: 'HTML-инъекция запрещена: собирайте DOM элементами (или статичный SVG - с исключением и причиной).' },
+        { selector: "AssignmentExpression[left.property.name='innerHTML']", message: 'innerHTML запрещён - используйте DOM API.' },
+        { selector: "CallExpression[callee.name='eval']", message: 'eval запрещён.' },
+        { selector: "NewExpression[callee.name='Function']", message: 'new Function запрещён.' },
       ],
+    },
+  },
+  // k4118: HTTP только через src/api; в UI и прочих слоях - запрещён. Хранилище напрямую - только вне UI.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: [
+      'src/api/**', 'src/db/**', 'src/offline/**', 'src/repositories/**', 'src/sync/**', 'src/utils/**', 'src/theme.ts',
+      'src/components/AuthProvider.tsx', 'src/pages/LoginPage.tsx', 'src/pages/sync/useSyncQueuePage.ts',
+      '**/*.{test,spec}.{ts,tsx}', 'src/test/**',
+    ],
+    rules: {
+      'no-restricted-globals': ['error', ...HTTP_GLOBALS, ...STORAGE_GLOBALS],
+    },
+  },
+  // k4118: инфраструктурные слои хранят данные сами; прямой HTTP им тоже запрещён.
+  {
+    files: [
+      'src/db/**/*.{ts,tsx}', 'src/offline/**/*.{ts,tsx}', 'src/repositories/**/*.{ts,tsx}', 'src/sync/**/*.{ts,tsx}',
+      'src/utils/**/*.{ts,tsx}', 'src/theme.ts', 'src/components/AuthProvider.tsx', 'src/pages/LoginPage.tsx',
+      'src/pages/sync/useSyncQueuePage.ts',
+    ],
+    rules: {
+      'no-restricted-globals': ['error', ...HTTP_GLOBALS],
     },
   },
   // ADR 18 (k1655): границы слоёв фронта исполняемым правилом, как ArchUnit на бэкенде.
@@ -185,7 +228,7 @@ export default [
           default: 'disallow',
           policies: [
             // черновик задачи: pages → hooks/components/api/repositories (+ листья)
-            policy('pages', ['pages', 'components', 'hooks', 'api', 'repositories', 'offline', 'utils', 'types', 'data', 'ui']),
+            policy('pages', ['components', 'hooks', 'api', 'repositories', 'offline', 'utils', 'types', 'data', 'ui']),
             // черновик: components НЕ db/repositories/pages
             policy('components', ['components', 'hooks', 'api', 'utils', 'types', 'data', 'ui']),
             policy('hooks', ['hooks', 'api', 'repositories', 'db', 'offline', 'sync', 'utils', 'types']),
