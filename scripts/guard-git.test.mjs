@@ -26,7 +26,7 @@ function makeProject({ cards = [CARD('k1')], commitMsg = 'k1: base', extraFiles 
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
-  copyScriptsFixture(dir, ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs', 'mode-guard.mjs', 'process-budget.mjs', 'install-hooks.mjs', 'check-staged-scope.mjs']);
+  copyScriptsFixture(dir, ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs', 'mode-guard.mjs', 'process-budget.mjs', 'install-hooks.mjs', 'check-staged-scope.mjs', 'worktree.mjs']);
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ schemaVersion: 6, completedColumnId: 'c4', columns: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }], labels: [], cards }), 'utf8');
   for (const c of cards) fs.writeFileSync(path.join(dir, 'tasks', `${c.id}.md`), `Status: ${statuses[c.id] ?? 'READY'}\n`, 'utf8');
   if (pool) {
@@ -76,6 +76,34 @@ describe('guard.mjs: git-правила', () => {
   afterEach(() => {
     if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
     dir = null;
+  });
+
+  it('worktree позади main: отдельная диагностика с числом коммитов и командой sync (k4191)', () => {
+    makeProject({ cards: [CARD('k1')] });
+    sh('git branch -M main');
+    const wtBase = fs.mkdtempSync(path.join(os.tmpdir(), 'gguard-wt-'));
+    const wt = path.join(wtBase, 'wt-probe');
+    const q = (p) => '"' + p.replace(/\\/g, '/') + '"';
+    try {
+      sh('git worktree add -q -b probe ' + q(wt));
+      sh('echo later >> src/a.ts && git add -A && git commit -q --no-verify -m "k1: later"');
+      const inWt = () => {
+        try {
+          return execFileSync('node', ['scripts/guard.mjs', '--json'], { cwd: wt, encoding: 'utf8', timeout: 60000 });
+        } catch (e) {
+          return `${e.stdout || ''}${e.stderr || ''}`;
+        }
+      };
+      const before = JSON.parse(inWt());
+      expect((before.notes || []).join(' ')).toMatch(/worktree отстал от main на 1 коммит/);
+      expect((before.notes || []).join(' ')).toMatch(/node scripts\/worktree\.mjs sync probe/);
+      const sync = execFileSync('node', ['scripts/worktree.mjs', 'sync', 'probe'], { cwd: dir, encoding: 'utf8' });
+      expect(sync).toMatch(/отставание 1 -> 0/);
+      const after = JSON.parse(inWt());
+      expect((after.notes || []).join(' ')).not.toMatch(/worktree отстал/);
+    } finally {
+      fs.rmSync(wtBase, { recursive: true, force: true });
+    }
   });
 
   it('Done-карточка без записи в журнале метрик → косяк «итерации» (k2157: сверка по Done, не по mtime)', () => {

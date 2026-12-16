@@ -20,3 +20,14 @@ Created: 2026-12-16
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts (затронутые)
 - node scripts/guard.mjs --strict
+
+## Файлы среза
+файлы: scripts/ skills/ AGENTS.md tasks/worktree-sync-stale-guard.md
+
+## Заметки
+- 16.12.2026: worktree отставал от origin/main на 17 коммитов; после `git merge origin/main` `guard --strict` = exit 0 (до: красный на чужом долге k3654).
+- Реализовано: `node scripts/worktree.mjs sync <имя>` - разрешает дерево по `git worktree list`, отказывает при грязном дереве (exit 2), делает fetch origin + merge origin/main (фолбэк main), печатает отставание до/после.
+- guard: отдельная строка «⚠ worktree отстал от main на N коммитов» (notes, не проблема) и та же причина в «Как починить» у проблем правил доска/WIP/ревью/итерации/агенты/гипотезы/практики-кандидаты/фидбек. Пороги и сами правила не менялись; в --json добавлено поле notes.
+- Правило «первым шагом кодер синхронизирует worktree» - в skills/orchestrator.md и AGENTS.md.
+- Тесты: scripts/lib/worktree-sync.test.mjs 6 passed; scripts/worktree.test.mjs 9 passed; scripts/guard-git.test.mjs 26 passed (включая «worktree позади main → диагностика; после sync диагностика уходит»).
+- Не применимо: npm run test (frontend) - срез не меняет src/**; полный test:scripts - прогнаны затронутые файлы.
