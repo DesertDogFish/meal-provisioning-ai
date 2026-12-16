@@ -61,7 +61,7 @@ mvn -B -o test -DforkCount=0 -Dtest='ИмяКласса' -DfailIfNoSpecifiedTest
   а переменные брать из `.env`: `set -a; . ../.env; set +a` (подробнее — `AGENTS.md`,
   «Грабли окружения»).
 - Несколько классов: `-Dtest='A,B,C'` (в песочнице суммарно ≤ 3 Spring-классов за прогон).
-- PowerShell: `$env:MAVEN_OPTS = '-Xmx400m -XX:MaxMetaspaceSize=256m -XX:+UseSerialGC -XX:ReservedCodeCacheSize=64m -XX:EnableDynamicAgentLoading -Xshare:off -Dfile.encoding=UTF-8'`.
+- PowerShell: `$env:MAVEN_OPTS = '-Xmx400m -XX:MaxMetaspaceSize=256m -XX:+UseSerialGC -XX:ReservedCodeCacheSize=64m -XX:+EnableDynamicAgentLoading -Xshare:off -Dfile.encoding=UTF-8'`.
 
 ## Backend: архитектурные правила (ArchUnit)
 ```bash

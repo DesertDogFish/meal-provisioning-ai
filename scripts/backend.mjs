@@ -176,7 +176,13 @@ async function up() {
       if (m) env[m[1].trim()] = m[2].trim().replace(/^"|"$/g, '');
     }
   }
-  const out = fs.openSync(LOG, 'w');
+  // k3701 #29: лог переживает рестарт - append, а разросшийся хвост уходит в .1.
+  try {
+    if (fs.statSync(LOG).size > 5 * 1024 * 1024) fs.renameSync(LOG, `${LOG}.1`);
+  } catch (e) {
+    if (e.code !== 'ENOENT') console.warn(`хвост лога не ротирован (${e.code ?? e.message}) - пишу в текущий файл`);
+  }
+  const out = fs.openSync(LOG, 'a');
   const spawnDetached = (file, argv) => {
     // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- spawn без shell, argv-массивом; file/argv из плана запуска бэкенда
     const child = spawn(file, argv, { cwd: BACKEND_DIR, env, detached: true, stdio: ['ignore', out, out], windowsHide: true });

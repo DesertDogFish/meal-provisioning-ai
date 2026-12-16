@@ -79,6 +79,16 @@ describe('feedback-verify.mjs', () => {
     expect(r.json.alive).toContain(1);
   });
 
+  it('совет «в карточке» тоже сверяется машиной', () => {
+    makeProject({
+      feedbackRows: [row(1, 'backend.mjs up внутри run-кода умирает вместе с job-сессией - нужен detached/unref', 'в карточке k3701')],
+      files: { 'backend.mjs': DETACHED },
+    });
+    const r = run();
+    expect(r.json, `вывод не JSON: ${r.raw.slice(0, 300)}`).not.toBeNull();
+    expect(r.json.stale.map((s) => s.n)).toContain(1);
+  });
+
   it('составной #34 НЕ закрывается при 2 из 3 условий', () => {
     makeProject({
       feedbackRows: [row(34, 'стенд умирает молча: backend.mjs up не печатает первопричину, лог пустой и рвётся при рестарте')],
