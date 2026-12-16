@@ -345,3 +345,5 @@
 {"kind":"stage","ts":"2026-12-16T04:47:41.428Z","agent":"review-35","name":"tests","sec":330,"note":"vitest: review-policy 11, cycle-guard 11, guard 77, spawn-guard 36","mode":["code"]}
 {"kind":"stage","ts":"2026-12-16T04:47:41.497Z","agent":"review-35","name":"gates","sec":240,"note":"eslint 0, guard --strict 37 проверок, process-settings 0","mode":["code"]}
 {"kind":"stage","ts":"2026-12-16T04:47:41.566Z","agent":"review-35","name":"report","sec":150,"note":"вердикт review-record","mode":["code"]}
+{"kind":"start","ts":"2026-12-16T04:52:19.851Z","card":"k3458","role":"reviewer","agent":"review-36","model":"opencode-go/deepseek-v4.1-flash","brief":"tmp/brief-review-36.md","brief_lines":112,"brief_bytes":14462,"estimate_min":20,"complexity":3,"task_kind":"","modes":["code"],"note":"","branch":"","worktree":""}
+{"kind":"start","ts":"2026-12-16T04:52:47.184Z","card":"k3532","role":"reviewer","agent":"review-37","model":"sub/subq-savant-1.4","brief":"tmp/brief-review-37.md","brief_lines":111,"brief_bytes":14406,"estimate_min":20,"complexity":4,"task_kind":"","modes":["code"],"note":"","branch":"","worktree":""}
