@@ -339,6 +339,15 @@ function makeCleanProject() {
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), 'Ревизия инжекта после итерации: 5\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;\n', 'utf8');
   execFileSync('bash', ['-lc', 'git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m "k2: итерация"'], { cwd: dir, encoding: 'utf8' });
+  // Фикстура «чистого проекта» проходит те же правила цикла, что и живой: Done-карточка k2 закрыта
+  // с approve-ревью, пушем в origin/<pool.branch> и зелёным CI (k4004), иначе guard красный не по тесту.
+  const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
+  const branch = JSON.parse(fs.readFileSync(path.join(dir, 'scripts', 'process-config.json'), 'utf8')).pool.branch || 'main';
+  execFileSync('git', ['init', '--bare', '-q', 'origin.git'], { cwd: dir, encoding: 'utf8' });
+  execFileSync('git', ['remote', 'add', 'origin', 'origin.git'], { cwd: dir, encoding: 'utf8' });
+  execFileSync('git', ['push', '-q', 'origin', 'HEAD:' + branch], { cwd: dir, encoding: 'utf8' });
+  fs.writeFileSync(path.join(dir, 'tasks', 'reviews.jsonl'), JSON.stringify({ at: now, card: 'k2', reviewer: 'rev', verdict: 'approve', commit: sha }) + '\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'tmp', 'ci-status.json'), JSON.stringify({ sha, conclusion: 'success' }) + '\n', 'utf8');
   execFileSync('node', ['scripts/install-hooks.mjs'], { cwd: dir, encoding: 'utf8' });
   const later = new Date(Date.now() + 60_000);
   for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md', 'tasks/improvement-cycle.md']) fs.utimesSync(path.join(dir, f), later, later);

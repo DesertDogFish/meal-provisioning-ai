@@ -7,7 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-const ROOT = process.cwd();
+import { copyScriptsFixture } from './lib/test-fixtures.mjs';
+
 let dir = null;
 let board = null;
 
@@ -22,9 +23,7 @@ const GOOD = () => ({
 
 function setup(initial = GOOD()) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'boardlib-'));
-  fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'session-files.mjs'), path.join(dir, 'scripts', 'lib', 'session-files.mjs'));
+  copyScriptsFixture(dir);
   board = path.join(dir, '.dsh-kanban.json');
   fs.writeFileSync(board, JSON.stringify(initial, null, 2) + '\n', 'utf8');
   return board;
@@ -164,10 +163,7 @@ describe('kanban.mjs: verify и repair', () => {
 
   function setupKanban(initial = GOOD()) {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kverify-'));
-    fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
-    fs.copyFileSync(path.join(ROOT, 'scripts', 'kanban.mjs'), path.join(dir, 'scripts', 'kanban.mjs'));
-    fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'session-files.mjs'), path.join(dir, 'scripts', 'lib', 'session-files.mjs'));
+    copyScriptsFixture(dir, ['kanban.mjs']);
     board = path.join(dir, '.dsh-kanban.json');
     fs.writeFileSync(board, JSON.stringify(initial, null, 2) + '\n', 'utf8');
   }

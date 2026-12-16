@@ -43,10 +43,16 @@ export function budgetLine(warnings, budget) {
 
 const isWindows = () => process.platform === 'win32';
 
-/** npm на Windows - npm.cmd: без shell он не запускается. Строка команды, а не args+shell (DEP0190). */
-function npmRun(command, options) {
-  // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true, javascript.lang.security.detect-child-process.detect-child-process -- npm.cmd на Windows требует shell; команда - литерал + argv, не ввод пользователя (DEP0190)
-  return spawnSync('npm ' + command, { shell: isWindows(), ...options });
+/**
+ * npm на Windows - npm.cmd: без shell он не запускается, поэтому там строка команды (DEP0190).
+ * На POSIX shell не нужен, а строка без shell не разбивается на слова: ENOENT «npm run lint».
+ */
+function npmRun(args, options) {
+  if (isWindows()) {
+    // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true, javascript.lang.security.detect-child-process.detect-child-process -- npm.cmd на Windows требует shell; команда - литерал + argv, не ввод пользователя (DEP0190)
+    return spawnSync('npm ' + args.join(' '), { shell: true, ...options });
+  }
+  return spawnSync('npm', args, options);
 }
 
 function fail(step, detail) {
@@ -79,7 +85,7 @@ function main() {
   }
 
   console.log('ci-local: lint (бюджет ' + budget + ' из package.json)');
-  const lint = npmRun('run lint', { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const lint = npmRun(['run', 'lint'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   const lintOut = `${lint.stdout ?? ''}${lint.stderr ?? ''}`;
   const summary = parseEslintSummary(lintOut);
   const warnings = summary?.warnings ?? 0;
@@ -91,7 +97,7 @@ function main() {
   if (budgetReserve(warnings, budget) < 0) fail('lint', 'бюджет предупреждений превышен');
 
   console.log(`ci-local: фронтенд-тесты (VITEST_MAX_WORKERS=${VITEST_WORKERS})`);
-  const test = npmRun('run test -- --maxWorkers=' + VITEST_WORKERS, {
+  const test = npmRun(['run', 'test', '--', '--maxWorkers=' + VITEST_WORKERS], {
     stdio: 'inherit',
     env: { ...process.env, VITEST_MAX_WORKERS: VITEST_WORKERS },
   });
@@ -103,7 +109,7 @@ function main() {
 
   if (e2e) {
     console.log('ci-local: e2e');
-    const run = npmRun('run test:e2e', { stdio: 'inherit' });
+    const run = npmRun(['run', 'test:e2e'], { stdio: 'inherit' });
     if (run.status !== 0) fail('e2e');
   }
 
