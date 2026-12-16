@@ -106,6 +106,16 @@ spawn-guard до замера, чужой worktree в брифе и протух
    гипотез N, нет ci-status) запуск не блокируют, но читаются и чинятся по ходу.
 7. Только после exit 0: dispatch (k2300) → реальный subagent → `spawn-ack` с sessionID.
 
+### Lite-поток: когда без карточки (k4400)
+Простая не-UI правка (фикс, мелкий код) не требует карточки, плана и ревью - если объём в лимитах `liteWork`
+(`node scripts/process-settings.mjs --key liteWork`; сейчас ≤ 3 файлов / ≤ 40 строк, настройка в `scripts/process-config.json`).
+Порядок:
+1. Свежий worktree этого запуска (как выше) и замер: `node scripts/agent-timer.mjs start --card lite-<имя> --agent <имя> --model <модель> --brief tmp/brief-<имя>.md --estimate <мин> --complexity <1-5>` - карточки нет, метка служебная (метрики и spawn-ack).
+2. Бриф: `node scripts/brief.mjs --lite --agent <имя> --task-text "<проблема и критерий>" --files "a.mjs,b.mjs" --lines <N> --branch <ветка worktree>`.
+3. `node scripts/dispatch.mjs --lite --agent <имя> --brief tmp/brief-<имя>.md --task-text "<то же>" --worktree <worktree>` → `tmp/dispatch-<имя>.json` с `lite:true`.
+4. Агент кодит в своей ветке; коммит среза делает оркестратор после сдачи (`slice.mjs commit` требует карточку).
+Полный поток (`flow.mjs`: план → апрув → отчёт → тесты, плюс ревью) остаётся для UI, денег, миграций, нескольких поведений и всего, что больше лимитов. Сомневаешься в типе или объёме - не угадывай: полный поток с карточкой.
+
 ## Долги контура: только штатные команды (14.12.2026)
 Ручная правка `tasks/waivers.jsonl` и журналов — обход: их форматы читают guard, iteration-close и
 metrics-report. Для каждого долга есть команда; после любой — `node scripts/guard-api.mjs`.

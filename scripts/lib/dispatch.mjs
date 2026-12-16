@@ -7,7 +7,8 @@
 export function dispatchDecision({ guardCode = 1, guardOut = '', card = '', agent = '' } = {}) {
   if (guardCode === 0) return { allowed: true, reason: '' };
   const tail = String(guardOut).split('\n').filter((l) => /✗|запрет|нельзя|нет|НЕ/.test(l)).slice(0, 3).join(' ').slice(0, 300);
-  return { allowed: false, reason: `spawn-guard не пропустил ${agent} на ${card}${tail ? ': ' + tail : ''} - задание не отправлено` };
+  const target = card ? ` на ${card}` : '';
+  return { allowed: false, reason: `spawn-guard не пропустил ${agent}${target}${tail ? ': ' + tail : ''} - задание не отправлено` };
 }
 
 /** Сообщение агенту: бриф с инжектом (гипотеза цикла + маркеры правил) + задание одной строкой. */

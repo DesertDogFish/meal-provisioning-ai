@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import { execFileSync, execSync } from 'node:child_process';
 import { boardPath, readBoardSafe, unchanged, withBoard } from './lib/board.mjs';
 import { parsePool, poolImageModels, poolLine, poolModelLoad } from './coder-pool.mjs';
-import { poolConfig, workerSettingsConfig } from './lib/session-settings.mjs';
+import { loadProcessConfig, poolConfig, workerSettingsConfig } from './lib/session-settings.mjs';
 import { freshnessProblems } from './lib/iteration-freshness.mjs'; 
 import { DEFAULT_REVIEW_WIP_LIMIT, pickReviewHint, reviewSettingsOf } from './lib/review-first.mjs'; 
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
@@ -39,9 +39,55 @@ const arg = (n, d = '') => {
   return i >= 0 && argv[i + 1] ? argv[i + 1] : d;
 };
 
+/**
+ * k4400: проверки минимального lite-брифа - состав, объём, не-UI.
+ * Бриф собирает brief.mjs --lite; здесь проверяется, что агент получил ровно минимум.
+ */
+function liteBriefProblems(brief, cfg = {}) {
+  const problems = [];
+  if (!brief.startsWith('сгенерировано brief.mjs')) problems.push('lite-бриф без маркера «сгенерировано brief.mjs» первой строкой');
+  for (const [re, msg] of [
+    [/^## Задание$/m, 'в lite-брифе нет блока ## Задание'],
+    [/^## Правила кодинга$/m, 'в lite-брифе нет блока ## Правила кодинга'],
+    [/Не коммить в main/, 'в lite-брифе нет строки «Не коммить в main»'],
+  ]) if (!re.test(brief)) problems.push(msg);
+  if (/skills\//.test(brief)) problems.push('lite-бриф ссылается на skills/ - минимальный бриф без ссылок на доки');
+  if (/\bk\d{3,}\b/.test(brief)) problems.push('lite-бриф называет карточку k… - агент не должен знать про карточку');
+  if (/Гипотеза цикла/.test(brief)) problems.push('lite-бриф несёт гипотезу цикла');
+  const volume = brief.match(/^Файлы среза:\s*(\d+)\s*·\s*строк:\s*(.+)$/m);
+  if (!volume) {
+    problems.push('в lite-брифе нет строки «Файлы среза: N · строк: M»');
+    return problems;
+  }
+  const declared = Number(volume[1]);
+  const linesText = volume[2].trim();
+  const filesSection = brief.split(/^## /m).find((s) => s.startsWith('Файлы среза')) || '';
+  const list = [...filesSection.matchAll(/^- (.+)$/gm)].map((m) => m[1].trim()).filter(Boolean);
+  if (list.length !== declared) problems.push(`объявлено файлов ${declared}, а в списке ${list.length}`);
+  const maxFiles = Number(cfg.maxFiles ?? 3);
+  if (declared > maxFiles) problems.push(`файлов ${declared} > liteWork.maxFiles ${maxFiles}`);
+  const maxLines = Number(cfg.maxLines ?? 40);
+  if (linesText === 'не указано') problems.push('объём не измерен: «строк: не указано» - пересобери бриф с --lines');
+  else if (!Number.isFinite(Number(linesText))) problems.push('строк: не число');
+  else if (Number(linesText) > maxLines) problems.push(`строк ${Number(linesText)} > liteWork.maxLines ${maxLines}`);
+  if (cfg.nonUiOnly !== false) {
+    const uiExt = /\.(tsx|jsx|css|scss|sass|less|html|vue|svelte)$/i;
+    const uiPath = /(^|[\\/])(src[\\/](components|pages|styles)|provisions)([\\/]|$)/i;
+    const ui = list.filter((f) => uiExt.test(f) || uiPath.test(f));
+    if (ui.length) problems.push(`lite только для не-UI, а в срезе UI: ${ui.join(', ')}`);
+  }
+  return problems;
+}
+
 const agent = arg('agent');
 const card = arg('card');
 const briefFile = arg('brief');
+// k4400: lite-поток - запуск без карточки по минимальному брифу (см. scripts/process-config.json → liteWork).
+const lite = argv.includes('--lite');
+const liteCfg = (() => {
+  const raw = loadProcessConfig()?.liteWork;
+  return raw && typeof raw === 'object' ? raw : null;
+})();
 const fails = [];
 let processRepair = false;
 
@@ -53,12 +99,15 @@ for (const p of poolInfo.problems) console.error('предупреждение: 
 
 // 1) карточка и её файл задачи
 let board = null;
-try {
-  const parsed = readBoardSafe();
-  if (!parsed.board) throw new Error(parsed.problems.slice(0, 3).join('; '));
-  board = parsed.board;
-} catch (e) {
-  fails.push('доска не читается: ' + e.message);
+// k4400: lite стартует без карточки - доску не читаем, её правила к lite не применяются.
+if (!lite) {
+  try {
+    const parsed = readBoardSafe();
+    if (!parsed.board) throw new Error(parsed.problems.slice(0, 3).join('; '));
+    board = parsed.board;
+  } catch (e) {
+    fails.push('доска не читается: ' + e.message);
+  }
 }
 if (board) {
   const c = board.cards.find((x) => x.id === card);
@@ -167,7 +216,8 @@ if (board) {
 
 // 2) журналы свежее кода. k2230: свежесть подтверждается ЗАПИСЬЮ итерации (k-id коммита есть
 //    в журнале метрик), а не mtime против коммита - иначе коммит закрытия блокирует сам себя.
-try {
+//    k4400: у lite нет карточки и итерации - проверка к нему не применяется.
+if (!lite) try {
   const lastCode = Number(execSync('git log -1 --format=%ct -- src backend e2e', { encoding: 'utf8' }).trim()) * 1000;
   const lastMsg = execSync('git log -1 --format=%s -- src backend e2e', { encoding: 'utf8' }).trim();
   const metricsText = fs.existsSync('tasks/metrics-log.md') ? fs.readFileSync('tasks/metrics-log.md', 'utf8') : '';
@@ -182,7 +232,7 @@ try {
 } catch { /* нет git */ }
 
 // 3) одна открытая гипотеза
-if (fs.existsSync('tasks/improvement-cycle.md')) {
+if (!lite && fs.existsSync('tasks/improvement-cycle.md')) {
   const t = fs.readFileSync('tasks/improvement-cycle.md', 'utf8');
   const open = [...t.matchAll(/^\|\s*(H\d+)\s*\|[^\n]*\|\s*(проверяется|в проверке)/gm)].map((m) => m[1]);
   if (open.length > 1) {
@@ -195,6 +245,10 @@ if (!briefFile) {
   fails.push('не передан --brief: бриф сабагента должен быть записан в файл, иначе гипотезу и правила не проверить');
 } else if (!fs.existsSync(briefFile)) {
   fails.push('файла брифа нет: ' + briefFile);
+} else if (lite) {
+  const brief = fs.readFileSync(briefFile, 'utf8');
+  if (liteCfg?.enabled !== true) fails.push('liteWork выключен (scripts/process-config.json → liteWork.enabled) - lite-запуск запрещён');
+  else for (const p of liteBriefProblems(brief, liteCfg)) fails.push('lite: ' + p);
 } else {
   const brief = fs.readFileSync(briefFile, 'utf8');
   if (/tmp[\\/]brief-[^\\/]*\.md$/.test(briefFile) && !brief.startsWith('сгенерировано brief.mjs')) {
@@ -345,21 +399,25 @@ if (fails.length) {
   for (const f of fails) console.error('  ✗ ' + f);
   process.exit(1);
 }
-// разрешение запуска = взятие в работу: доску правим здесь, а не памятью оркестратора
-try {
-  // Через scripts/lib/board.mjs: блокировка + атомарная запись + проверка схемы + копия.
-  // Прямой fs.writeFileSync мог затереть доску, пока её писала панель или kanban.mjs.
-  const moved = withBoard(
-    (bd) => {
-      const target = bd.cards.find((x) => x.id === card);
-      if (!target || target.columnId === 'c2' || /^review/i.test(agent)) return unchanged(false);
-      target.columnId = 'c2';
-      return true;
-    },
-    { file: boardPath() },
-  );
-  if (moved) console.log(`карточка ${card} переведена в In Progress`);
-} catch (e) {
-  console.error('не удалось перевести карточку в In Progress: ' + e.message);
+if (lite) {
+  console.log(`lite: запуск ${agent} разрешён без карточки (минимальный бриф, объём в лимитах liteWork)`);
+} else {
+  // разрешение запуска = взятие в работу: доску правим здесь, а не памятью оркестратора
+  try {
+    // Через scripts/lib/board.mjs: блокировка + атомарная запись + проверка схемы + копия.
+    // Прямой fs.writeFileSync мог затереть доску, пока её писала панель или kanban.mjs.
+    const moved = withBoard(
+      (bd) => {
+        const target = bd.cards.find((x) => x.id === card);
+        if (!target || target.columnId === 'c2' || /^review/i.test(agent)) return unchanged(false);
+        target.columnId = 'c2';
+        return true;
+      },
+      { file: boardPath() },
+    );
+    if (moved) console.log(`карточка ${card} переведена в In Progress`);
+  } catch (e) {
+    console.error('не удалось перевести карточку в In Progress: ' + e.message);
+  }
+  console.log(`запуск ${agent} разрешён: карточка ${card} в порядке, итерация закрыта, гипотеза одна, бриф полный`);
 }
-console.log(`запуск ${agent} разрешён: карточка ${card} в порядке, итерация закрыта, гипотеза одна, бриф полный`);

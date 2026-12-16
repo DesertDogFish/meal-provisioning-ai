@@ -2,6 +2,7 @@
 /**
  * k2300: старт задания одной командой - spawn-guard ДО отправки.
  *   node scripts/dispatch.mjs --agent coder-x --card k2300 --brief tmp/brief-coder-x.md --task tmp/task.md
+ *   node scripts/dispatch.mjs --lite --agent coder-x --brief tmp/brief-coder-x.md --task-text "..." [--worktree <wt>]
  * Зелёный spawn-guard: печатает сообщение и пишет tmp/dispatch-<agent>.json (свежесть для guard).
  * Красный: exit 1, сообщение не печатается.
  */
@@ -30,23 +31,44 @@ if (isMain) {
   const brief = arg('brief');
   const taskFile = arg('task');
   const manual = arg('manual', '');
+  // k4400: lite-поток - без карточки, задание текстом; запись dispatch помечается lite:true.
+  const lite = argv.includes('--lite');
+  const taskText = arg('task-text');
 
-  if (!taskFile || !fs.existsSync(taskFile) || fs.readFileSync(taskFile, 'utf8').trim().length < 20) {
+  if (lite) {
+    if (taskText.trim().length < 20) {
+      console.error('нужен --task-text "<текст задания>" (≥20 символов): dispatch без задания не отправляется');
+      process.exit(2);
+    }
+  } else if (!taskFile || !fs.existsSync(taskFile) || fs.readFileSync(taskFile, 'utf8').trim().length < 20) {
     console.error('нужен --task <файл> с текстом задания (≥20 символов): dispatch без задания не отправляется');
     process.exit(2);
   }
-  let next = null;
-  try { next = JSON.parse(fs.readFileSync('tmp/next-card.json', 'utf8')); } catch { /* нет снимка */ }
-  const eligible = dispatchEligible({ next, card, manual });
-  if (!eligible.ok) {
-    console.error(eligible.reason + ': сначала node scripts/next-card.mjs, либо --manual "<почему взяли не её>"');
-    process.exit(3);
+  if (!lite && !card) {
+    console.error('нужен --card <id> (или --lite для простой не-UI задачи без карточки)');
+    process.exit(2);
+  }
+  if (!lite) {
+    let next = null;
+    try { next = JSON.parse(fs.readFileSync('tmp/next-card.json', 'utf8')); } catch { /* нет снимка */ }
+    const eligible = dispatchEligible({ next, card, manual });
+    if (!eligible.ok) {
+      console.error(eligible.reason + ': сначала node scripts/next-card.mjs, либо --manual "<почему взяли не её>"');
+      process.exit(3);
+    }
   }
 
   let guardCode = 0;
   let guardOut;
+  const guardArgs = ['scripts/spawn-guard.mjs', '--agent', agent, '--brief', brief];
+  if (lite) {
+    guardArgs.push('--lite');
+    if (arg('worktree')) guardArgs.push('--worktree', arg('worktree'));
+  } else {
+    guardArgs.push('--card', card);
+  }
   try {
-    guardOut = execFileSync('node', ['scripts/spawn-guard.mjs', '--agent', agent, '--card', card, '--brief', brief], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    guardOut = execFileSync('node', guardArgs, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) {
     guardCode = e.status || 1;
     guardOut = String((e.stdout || '') + (e.stderr || ''));
@@ -56,7 +78,8 @@ if (isMain) {
     console.error(decision.reason);
     process.exit(1);
   }
-  const task = fs.readFileSync(taskFile, 'utf8');
+  // В lite текст задания уже внутри брифа (brief.mjs --lite), поэтому сообщение - только бриф.
+  const task = lite ? '' : fs.readFileSync(taskFile, 'utf8');
   const briefText = brief && fs.existsSync(brief) ? fs.readFileSync(brief, 'utf8') : '';
   if (!briefText.trim()) {
     console.error('бриф пуст или не найден: ' + brief + ' — инжект не из чего собрать');
@@ -66,7 +89,8 @@ if (isMain) {
     try {
       const wt = (arg('worktree') && arg('worktree') !== 'true') ? arg('worktree') : (briefText.match(/Изоляция:\s*worktree\s+(\S+)/i)?.[1] || '');
       if (wt) {
-        const leaseArgs = ['scripts/worktree-lease.mjs', 'acquire', '--worktree', wt, '--owner', agent, '--card', card];
+        const leaseArgs = ['scripts/worktree-lease.mjs', 'acquire', '--worktree', wt, '--owner', agent];
+        if (!lite && card) leaseArgs.push('--card', card);
         const force = arg('lease-force', '');
         if (force) leaseArgs.push('--force-reason', force);
         execFileSync('node', leaseArgs, { encoding: 'utf8', stdio: 'pipe' });
@@ -80,5 +104,12 @@ if (isMain) {
   fs.mkdirSync('tmp', { recursive: true });
   // новый запуск снимает старый ack: иначе правило k2529 маскируется прошлым запуском того же имени
   try { fs.rmSync(`tmp/spawned-${agent.replace(/[^\w.-]/g, '_')}.json`, { force: true }); } catch { /* нет ack */ }
-  fs.writeFileSync('tmp/dispatch-' + agent + '.json', JSON.stringify({ at: new Date().toISOString(), agent, card, brief, manual: manual || null }) + '\n');
+  const record = { at: new Date().toISOString(), agent, brief, manual: manual || null };
+  if (lite) {
+    record.lite = true;
+    record.taskText = taskText.trim();
+  } else {
+    record.card = card;
+  }
+  fs.writeFileSync('tmp/dispatch-' + agent + '.json', JSON.stringify(record) + '\n');
 }

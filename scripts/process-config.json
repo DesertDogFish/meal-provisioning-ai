@@ -51,5 +51,14 @@
     "date": "2026-12-15",
     "note": "k4004: guard красный, если ветка цикла (pool.branch) впереди origin/<branch> дольше unpushedMainMinutes минут или содержит незапушенные approve-коммиты. Закрытие карточки считается только полным вызовом guard --closing-card + --closing-iteration (через iteration-close.mjs)."
   },
+  "liteWork": {
+    "enabled": true,
+    "skipPlan": true,
+    "skipReview": true,
+    "brief": "minimal",
+    "nonUiOnly": true,
+    "maxFiles": 3,
+    "maxLines": 40
+  },
   "note": "process-14.12 (15.12.2026): настройки процесса — в отслеживаемом файле, не в tmp/. Перенесено владельцем из tmp/coder-pool.json и tmp/worker-settings.json без изменения значений. tmp/ — только эфемерный рантайм (брифы, dispatch, spawned, ci-status, stand-lock)."
 }

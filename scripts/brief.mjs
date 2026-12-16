@@ -18,7 +18,8 @@ import { execFileSync, execSync } from 'node:child_process';
 import { BLOCKED_REASONS, BLOCKED_REASON_HINTS } from './blocked-reasons.mjs';
 import { parseModes, renderEnvironmentBlock, renderModeBlock } from './brief-env.mjs';
 import { checkFront } from './lib/port-ready.mjs';
-import { renderRulesReportLine, renderSliceRulesBlock } from './lib/slice-rules.mjs';
+import { COMMON_CONTRACT, MODE_RULES, renderRulesReportLine, renderSliceRulesBlock } from './lib/slice-rules.mjs';
+import { loadProcessConfig } from './lib/session-settings.mjs';
 import { calibrateCoefficients, estimateMinutes, parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
 import { parseRawRecords } from './lib/metrics-raw.mjs';
@@ -39,6 +40,7 @@ const role = arg('role', '').toLowerCase();
 const out = arg('out', `tmp/brief-${agent}.md`);
 const ensureRequested = argv.includes('--ensure');
 const injectOnly = argv.includes('--inject-only');
+const lite = argv.includes('--lite');
 // Любая внешняя команда в брифе ограничена по времени: недоступный стенд или
 // зависший git не должны держать генератор.
 const SH_TIMEOUT = 10000;
@@ -63,6 +65,59 @@ const shNode = (args, timeout = SH_TIMEOUT) => {
     return { ok: false, out: '', err: timeoutErr(e, timeout) };
   }
 };
+// k4400: lite-поток для простых не-UI задач - бриф без карточки, доски, гипотез,
+// инжекта, практик и стенда. Состав ровно один: задание, файлы, правила кодинга текстом.
+if (lite) {
+  const liteCfg = loadProcessConfig()?.liteWork;
+  if (liteCfg?.enabled !== true) {
+    console.error('liteWork выключен: включи scripts/process-config.json → liteWork.enabled или используй обычный бриф с карточкой');
+    process.exit(3);
+  }
+  const taskText = arg('task-text').trim();
+  if (taskText.length < 20) {
+    console.error('нужен --task-text "<текст задания>" (≥20 символов)');
+    process.exit(2);
+  }
+  const files = arg('files').split(',').map((f) => f.trim()).filter(Boolean);
+  if (!files.length) {
+    console.error('нужен --files "a.mjs,b.mjs" - файлы среза через запятую');
+    process.exit(2);
+  }
+  const linesRaw = arg('lines');
+  if (linesRaw !== '' && (!Number.isInteger(Number(linesRaw)) || Number(linesRaw) < 0)) {
+    console.error('--lines должен быть неотрицательным целым числом строк');
+    process.exit(2);
+  }
+  const lines = linesRaw === '' ? 'не указано' : String(Number(linesRaw));
+  const poolBranch = loadProcessConfig()?.pool?.branch || 'main';
+  const currentBranch = sh('git branch --show-current');
+  const branch = arg('branch') || (currentBranch.ok ? currentBranch.out : '');
+  const commitLine = branch && branch !== poolBranch
+    ? `Не коммить в main: коммит в ветку ${branch} через slice.mjs commit.`
+    : 'Не коммить в main: коммит в ветку кодера (не main) через slice.mjs commit.';
+  const ruleLines = [...COMMON_CONTRACT, ...MODE_RULES.code].map((r) => `- ${r.id}. ${r.text}`).join('\n');
+  const liteBrief = [
+    'сгенерировано brief.mjs',
+    `# Бриф: ${agent} · lite (без карточки)`,
+    '',
+    '## Задание',
+    taskText,
+    '',
+    '## Файлы среза',
+    `Файлы среза: ${files.length} · строк: ${lines}`,
+    ...files.map((f) => '- ' + f),
+    '',
+    '## Правила кодинга',
+    ruleLines,
+    '',
+    commitLine,
+    '',
+  ].join('\n');
+  fs.writeFileSync(out, liteBrief);
+  console.log(`lite-бриф собран: ${out} (файлов ${files.length}, строк ${lines}; без карточки, гипотез и практик)`);
+  process.exit(0);
+}
+
 if (!cardId) {
   console.error('нужно --card <id>');
   process.exit(2);

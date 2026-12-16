@@ -92,6 +92,23 @@ function runBrief(args = [], env = {}) {
   return { code, out, ms, brief, calls };
 }
 
+const LITE_SETTINGS = { enabled: true, skipPlan: true, skipReview: true, brief: 'minimal', nonUiOnly: true, maxFiles: 3, maxLines: 40 };
+
+/** process-config.json фикстуры: lite-поток включён/выключен. */
+function writeProcessConfig(liteWork = LITE_SETTINGS) {
+  fs.writeFileSync(path.join(dir, 'scripts', 'process-config.json'), JSON.stringify({ pool: { branch: 'main' }, liteWork }), 'utf8');
+}
+
+/** Прогон lite-брифа: без --card, только задание/файлы/правила. */
+function runLite(args = []) {
+  const res = spawnSync('node', ['scripts/brief.mjs', '--lite', '--agent', 'probe', '--out', 'brief.md', ...args], { cwd: dir, encoding: 'utf8', timeout: 30000 });
+  const code = res.status ?? (res.error ? 1 : 0);
+  const out = `${res.stdout || ''}${res.stderr || ''}`;
+  const briefPath = path.join(dir, 'brief.md');
+  const brief = fs.existsSync(briefPath) ? fs.readFileSync(briefPath, 'utf8') : '';
+  return { code, out, brief };
+}
+
 describe('brief.mjs', () => {
   beforeEach(() => {
     makeProject();
@@ -203,5 +220,44 @@ describe('brief.mjs', () => {
     expect(r.brief).toMatch(/## Правила среза: только общий контракт · всего 6/);
     expect(r.brief).toMatch(/ВНИМАНИЕ: неизвестный режим teleport/);
     expect(r.brief).not.toMatch(/Режим code:/);
+  });
+
+  it('lite: только задание, файлы и правила текстом - без skills, карточки и гипотезы', () => {
+    writeProcessConfig();
+    const r = runLite(['--task-text', 'починить падающий парсер дат в отчёте', '--files', 'a.mjs,b.mjs', '--lines', '12', '--branch', 'coder-x']);
+    expect(r.code).toBe(0);
+    expect(r.brief).toContain('починить падающий парсер дат в отчёте');
+    expect(r.brief).toContain('Файлы среза: 2 · строк: 12');
+    expect(r.brief).toContain('- a.mjs');
+    expect(r.brief).toContain('- К1. ');
+    expect(r.brief).toContain('- code-6. ');
+    expect(r.brief).toContain('Не коммить в main: коммит в ветку coder-x');
+    expect(r.brief).not.toContain('skills/');
+    expect(r.brief).not.toMatch(/k[0-9]{3,}/);
+    expect(r.brief).not.toContain('Гипотеза цикла');
+    expect(r.brief).not.toContain('docs/practices');
+    expect(r.brief).not.toContain('Снимок фактов');
+  });
+
+  it('lite выключен: бриф не собирается, прежнее поведение', () => {
+    writeProcessConfig({ ...LITE_SETTINGS, enabled: false });
+    const r = runLite(['--task-text', 'починить падающий парсер дат в отчёте', '--files', 'a.mjs']);
+    expect(r.code).toBe(3);
+    expect(r.out).toContain('liteWork выключен');
+    expect(r.brief).toBe('');
+  });
+
+  it('lite без текста задания: отказ до записи брифа', () => {
+    writeProcessConfig();
+    const r = runLite(['--files', 'a.mjs']);
+    expect(r.code).toBe(2);
+    expect(r.out).toContain('--task-text');
+  });
+
+  it('lite без --lines: объём помечен «не указано» (spawn-guard такой бриф не пропустит)', () => {
+    writeProcessConfig();
+    const r = runLite(['--task-text', 'починить падающий парсер дат в отчёте', '--files', 'a.mjs']);
+    expect(r.code).toBe(0);
+    expect(r.brief).toContain('Файлы среза: 1 · строк: не указано');
   });
 });

@@ -62,8 +62,10 @@ const GOOD_BRIEF = [
   'Не коммить.',
 ].join('\n');
 
-function run({ agent = 'coder-x', card = 'k1', brief, extraArgs = [] } = {}) {
-  const args = ['scripts/spawn-guard.mjs', '--agent', agent, '--card', card];
+function run({ agent = 'coder-x', card = 'k1', brief, extraArgs = [], lite = false } = {}) {
+  const args = ['scripts/spawn-guard.mjs', '--agent', agent];
+  if (lite) args.push('--lite');
+  else if (card) args.push('--card', card);
   if (brief) args.push('--brief', brief);
   args.push(...extraArgs);
   let out;
@@ -500,5 +502,80 @@ describe('k2230: свежесть журналов подтверждается 
     const r = run({ brief: writeBrief(GOOD_BRIEF) });
     expect(r.out).toMatch(/старше последнего коммита кода/);
     expect(r.code).not.toBe(0);
+  });
+});
+
+describe('k4400: lite-поток без карточки', () => {
+  const LITE_SETTINGS = { enabled: true, skipPlan: true, skipReview: true, brief: 'minimal', nonUiOnly: true, maxFiles: 3, maxLines: 40 };
+  const LITE_BRIEF = [
+    'сгенерировано brief.mjs',
+    '# Бриф: coder-x · lite (без карточки)',
+    '',
+    '## Задание',
+    'починить падающий парсер дат в отчёте',
+    '',
+    '## Файлы среза',
+    'Файлы среза: 2 · строк: 12',
+    '- scripts/a.mjs',
+    '- scripts/b.mjs',
+    '',
+    '## Правила кодинга',
+    '- К1. Одна ответственность за срез; мёртвый код не оставляем.',
+    '',
+    'Не коммить в main: коммит в ветку coder-x через slice.mjs commit.',
+  ].join('\n');
+  const writeConfig = (liteWork = LITE_SETTINGS) => fs.writeFileSync(path.join(dir, 'scripts', 'process-config.json'), JSON.stringify({ pool: { branch: 'main' }, liteWork }), 'utf8');
+
+  it('enabled: lite-бриф без карточки разрешён', () => {
+    makeProject();
+    writeConfig();
+    startTimer('coder-x', 'lite-coder-x');
+    const r = run({ lite: true, brief: writeBrief(LITE_BRIEF), extraArgs: ['--worktree', 'D:/wt/x'] });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('lite: запуск coder-x разрешён без карточки');
+    expect(r.out).not.toContain('нет в доске');
+  });
+
+  it('enabled=false: lite запрещён, прежний путь без карточки тоже', () => {
+    makeProject();
+    writeConfig({ ...LITE_SETTINGS, enabled: false });
+    startTimer('coder-x', 'lite-coder-x');
+    const brief = writeBrief(LITE_BRIEF);
+    const liteRun = run({ lite: true, brief });
+    expect(liteRun.code).not.toBe(0);
+    expect(liteRun.out).toContain('liteWork выключен');
+    const normal = run({ card: '', brief });
+    expect(normal.code).not.toBe(0);
+    expect(normal.out).toContain('нет в доске');
+  });
+
+  it('UI-файл в срезе запрещает lite', () => {
+    makeProject();
+    writeConfig();
+    startTimer('coder-x', 'lite-coder-x');
+    const brief = writeBrief(LITE_BRIEF.replace('- scripts/b.mjs', '- src/components/Button.tsx'));
+    const r = run({ lite: true, brief });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain('только для не-UI');
+  });
+
+  it('объём больше maxLines запрещает lite', () => {
+    makeProject();
+    writeConfig();
+    startTimer('coder-x', 'lite-coder-x');
+    const brief = writeBrief(LITE_BRIEF.replace('строк: 12', 'строк: 41'));
+    const r = run({ lite: true, brief });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain('maxLines');
+  });
+
+  it('ссылка на skills/ в lite-брифе запрещена', () => {
+    makeProject();
+    writeConfig();
+    startTimer('coder-x', 'lite-coder-x');
+    const brief = writeBrief(LITE_BRIEF.replace('## Правила кодинга', '## Правила кодинга\nсм. skills/testing.md'));
+    const r = run({ lite: true, brief });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain('skills/');
   });
 });

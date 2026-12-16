@@ -1,7 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -41,4 +41,38 @@ test('зелёный: spawn-guard пропустил - сообщение и з�
   assert.match(r.out, /сделай проверяемую работу/);
   assert.doesNotMatch(r.out, /guard chatter/);
   assert.equal(existsSync(join(dir, 'tmp', 'dispatch-coder-x.json')), true);
+});
+
+const runLiteDispatch = (dir) => {
+  try {
+    const out = execFileSync('node', [DISPATCH, '--lite', '--agent', 'coder-x', '--brief', 'brief.md', '--task-text', 'починить падающий парсер дат в отчёте'], { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+    return { code: 0, out };
+  } catch (e) {
+    return { code: e.status ?? 1, out: String((e.stdout || '') + (e.stderr || '')) };
+  }
+};
+
+test('lite: без --card, запись dispatch с lite:true и без card', () => {
+  const dir = setup("process.exit(0);");
+  const r = runLiteDispatch(dir);
+  assert.equal(r.code, 0);
+  const rec = JSON.parse(readFileSync(join(dir, 'tmp', 'dispatch-coder-x.json'), 'utf8'));
+  assert.equal(rec.lite, true);
+  assert.equal(rec.card, undefined);
+  assert.match(rec.taskText, /парсер дат/);
+  assert.match(r.out, /## Правила кодинга|Гипотеза цикла/);
+});
+
+test('lite без --task-text: отказ до spawn-guard', () => {
+  const dir = setup("process.exit(0);");
+  let code = 0;
+  let out = '';
+  try {
+    execFileSync('node', [DISPATCH, '--lite', '--agent', 'coder-x', '--brief', 'brief.md'], { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+  } catch (e) {
+    code = e.status ?? 1;
+    out = String((e.stdout || '') + (e.stderr || ''));
+  }
+  assert.equal(code, 2);
+  assert.match(out, /task-text/);
 });
