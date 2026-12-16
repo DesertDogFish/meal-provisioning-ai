@@ -31,7 +31,8 @@
     "reviewRequiredForUi": true,
     "uiCardsOnlyForImageModels": true,
     "reviewMinPriority": "high",
-    "reviewMinLines": 10
+    "reviewMinLines": 10,
+    "reviewSince": "2026-12-16T04:00:00Z"
   },
   "workers": {
     "reviewWipLimit": 3,

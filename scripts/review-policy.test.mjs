@@ -28,7 +28,7 @@ describe('reviewPolicy: политика ревью', () => {
   });
 
   it('деньги и миграции → ревью', () => {
-    expect(reviewPolicy({ changedLines: 2, files: ['src/utils/money.ts'] }).required).toBe(true);
+    expect(reviewPolicy({ changedLines: 2, files: ['src/utils/itogModel.ts'] }).required).toBe(true);
     expect(reviewPolicy({ changedLines: 2, files: ['backend/src/main/resources/db/migration/V1__x.sql'] }).required).toBe(true);
   });
 
@@ -43,7 +43,48 @@ describe('reviewPolicy: политика ревью', () => {
     expect(p.reasons.join(' ')).toMatch(/критичность/);
   });
 
-  it('riskyPaths находит гейт, деньги, миграцию и не трогает обычный файл', () => {
-    expect(riskyPaths(['scripts/flow.mjs', 'src/utils/money.ts', 'db/migration/V2.sql', 'src/utils/text.ts'])).toHaveLength(3);
+  it('riskyPaths: явный список владельцев правил, а не каталог целиком', () => {
+    expect(riskyPaths(['scripts/lib/staged-scope.mjs'])).toEqual([]);
+    expect(riskyPaths(['scripts/lib/cycle-guard.mjs'])).toEqual(['scripts/lib/cycle-guard.mjs']);
+    expect(riskyPaths(['src/utils/itogModel.ts'])).toEqual(['src/utils/itogModel.ts']);
+    const risky = riskyPaths([
+      'scripts/guard.mjs',
+      'scripts/lib/review-policy.mjs',
+      'scripts/process-config.json',
+      'src/utils/tripDerived.ts',
+      'scripts/review/itog-money.mjs',
+      'backend/src/main/resources/db/migration/V1__x.sql',
+    ]);
+    expect(risky).toHaveLength(6);
+    expect(riskyPaths(['src/utils/text.ts', 'src/pages/TripPage.tsx'])).toEqual([]);
+  });
+});
+
+describe('reviewPolicy: перенесено из cycle-guard (Done-карточки)', () => {
+  const done = (id, extra = {}) => ({ id, columnId: 'c4', completedAt: '2026-12-16T09:00:00Z', priority: 'low', ...extra });
+
+  it('UI-карточка и карточка high+ в Done без approve - ревью обязательно', () => {
+    expect(reviewPolicy({ card: done('k1', { title: 'вёрстка экрана' }) }).required).toBe(true);
+    const high = reviewPolicy({ card: done('k2', { priority: 'high' }) });
+    expect(high.required).toBe(true);
+    expect(high.reasons.join(' ')).toMatch(/критичность high/);
+    expect(reviewPolicy({ card: done('k3', { priority: 'critical' }) }).required).toBe(true);
+  });
+
+  it('ниже порога критичности или UI выключен - не обязательно', () => {
+    expect(reviewPolicy({ card: done('k1', { priority: 'medium' }) }).required).toBe(false);
+    expect(reviewPolicy({ card: done('k1', { priority: 'low' }) }).required).toBe(false);
+    expect(reviewPolicy({ card: done('k1', { title: 'вёрстка' }), settings: { reviewRequiredForUi: false } }).required).toBe(false);
+  });
+
+  // Фильтры «только Done» и наличие approve остаются у вызывающего (guard).
+
+  it('закрытая до cutover политики карточка - legacy без ревью, после cutover - ревью', () => {
+    const settings = { since: '2026-12-16T04:00:00Z', reviewMinLines: 10 };
+    const legacy = reviewPolicy({ card: done('k1', { completedAt: '2026-12-16T03:54:30Z' }), changedLines: 12, files: ['scripts/guard.mjs'], settings });
+    expect(legacy.required).toBe(false);
+    expect(legacy.legacy).toBe(true);
+    const fresh = reviewPolicy({ card: done('k2', { completedAt: '2026-12-16T09:00:00Z' }), changedLines: 12, files: ['scripts/guard.mjs'], settings });
+    expect(fresh.required).toBe(true);
   });
 });

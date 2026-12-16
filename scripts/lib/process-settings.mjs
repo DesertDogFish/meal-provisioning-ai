@@ -170,6 +170,8 @@ export function collectSettings({ baseBudget = null, bundleBaseline = null, bund
   const vitestText = fs.existsSync('vitest.config.ts') ? fs.readFileSync('vitest.config.ts', 'utf8') : '';
   const jacocoMinimum = Number(pomText.match(/<minimum>([\d.]+)<\/minimum>/)?.[1] ?? NaN);
   const vitestLines = Number(vitestText.match(/thresholds:\s*\{[^}]*lines:\s*(\d+)/s)?.[1] ?? NaN);
+  const minLinesRaw = loadProcessConfig()?.pool?.reviewMinLines;
+  const reviewMinLines = minLinesRaw == null || !Number.isFinite(Number(minLinesRaw)) ? null : Number(minLinesRaw);
   return buildSettingsRows({
     budget,
     budgetPresent,
@@ -180,7 +182,7 @@ export function collectSettings({ baseBudget = null, bundleBaseline = null, bund
     workerSource: workerCfg.source,
     gateSettings: gateText != null ? (() => { try { return JSON.parse(gateText); } catch { return null; } })() : null,
     gateSource: gateCfg.source,
-    reviewMinLines: Number(loadProcessConfig()?.pool?.reviewMinLines) || null,
+    reviewMinLines,
     lintBudgets: readJson('scripts/lint-budget.json')?.budgets ?? {},
     depBudgets: readJson('scripts/dep-budget.json') ?? {},
     dupBudget: readJson('scripts/dup-budget.json') ?? {},

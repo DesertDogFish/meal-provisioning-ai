@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { deliveryProblems, requiredReviewProblems, reviewProblems, worktreeProblems } from './cycle-guard.mjs';
+import { deliveryProblems, reviewProblems, worktreeProblems } from './cycle-guard.mjs';
 
 const SINCE = '2026-12-16';
 const AT = '2026-12-16T10:00:00.000Z';
@@ -66,34 +66,6 @@ describe('cycle-guard: доставка (Done только после пуша �
   it('карточка закрыта до правила или правило не включено - пропуск, а не проблема', () => {
     expect(deliveryProblems({ ...base, card: { ...card, completedAt: '2026-12-01T00:00:00Z' }, ciStatus: null }).skipped).toMatch(/до 2026-12-16/);
     expect(deliveryProblems({ ...base, deliverySince: null, ciStatus: null }).skipped).toMatch(/не включено/);
-  });
-});
-
-describe('cycle-guard: обязательное ревью по UI и критичности', () => {
-  const done = (id, extra = {}) => ({ id, columnId: 'c4', completedAt: '2026-12-16T09:00:00Z', ...extra });
-  const base = { since: SINCE, reviewRequiredForUi: true, reviewMinPriority: 'high', isUiCard: () => false };
-
-  it('UI-карточка и карточка high+ в Done без approve - проблемы', () => {
-    const ui = requiredReviewProblems({ ...base, cards: [done('k1')], isUiCard: () => true });
-    expect(ui).toHaveLength(1);
-    expect(ui[0].text).toMatch(/UI\/вёрстка/);
-    const high = requiredReviewProblems({ ...base, cards: [done('k2', { priority: 'high' })] });
-    expect(high).toHaveLength(1);
-    expect(high[0].text).toMatch(/критичность high/);
-    const critical = requiredReviewProblems({ ...base, cards: [done('k3', { priority: 'critical' })] });
-    expect(critical).toHaveLength(1);
-  });
-
-  it('ниже порога, не UI или есть approve - не проблема', () => {
-    expect(requiredReviewProblems({ ...base, cards: [done('k1', { priority: 'medium' })] })).toEqual([]);
-    expect(requiredReviewProblems({ ...base, cards: [done('k1', { priority: 'low' })] })).toEqual([]);
-    expect(requiredReviewProblems({ ...base, reviewRequiredForUi: false, cards: [done('k1')], isUiCard: () => true })).toEqual([]);
-    expect(requiredReviewProblems({ ...base, cards: [done('k1', { priority: 'high' })], reviews: [APPROVE] })).toEqual([]);
-  });
-
-  it('карточка до since или не в Done - не судится', () => {
-    expect(requiredReviewProblems({ ...base, cards: [{ ...done('k1'), completedAt: '2026-12-01T00:00:00Z' }], isUiCard: () => true })).toEqual([]);
-    expect(requiredReviewProblems({ ...base, cards: [{ id: 'k1', columnId: 'c2' }], isUiCard: () => true })).toEqual([]);
   });
 });
 

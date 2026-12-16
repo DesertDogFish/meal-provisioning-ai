@@ -51,6 +51,7 @@ import { liveTimers } from './rules/timer-journal.mjs';
 import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
 import { deliveryProblems, reviewProblems, worktreeProblems } from './lib/cycle-guard.mjs';
 import { reviewPolicy, reviewSettings } from './lib/review-policy.mjs';
+import { scanCommits } from './lib/git-scan.mjs';
 import { CI_RESERVE_FILE, parseReserve, reserveProblems } from './lib/ci-reserve.mjs';
 import { leaseFileIn, readLeases } from './lib/worktree-lease.mjs';
 
@@ -95,6 +96,20 @@ const readReviews = () => {
     return fs.readFileSync('tasks/reviews.jsonl', 'utf8').split(/\r?\n/).filter(Boolean)
       .map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
   } catch { return []; }
+};
+
+/** Объём и файлы среза карточки из git: те же коммиты, что у scanCommits, плюс имена файлов. */
+const sliceDiffOf = (id) => {
+  try {
+    const scan = scanCommits((cmd) => execSync(cmd, { encoding: 'utf8' }), id);
+    if (!scan.commits) return { changedLines: null, files: [] };
+    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- id - номер карточки kNNNN
+    const files = execSync(`git log --name-only --format= --grep=${id} -- .`, { encoding: 'utf8' })
+      .split('\n').map((s) => s.trim()).filter(Boolean);
+    return { changedLines: scan.lines, files };
+  } catch {
+    return { changedLines: null, files: [] };
+  }
 };
 
 const driftReport = (() => {
@@ -492,14 +507,17 @@ if (board) {
       const reviews = readReviews();
       const policySettings = reviewSettings();
       const doneCol = board.completedColumnId ?? 'c4';
+      let required = 0;
       for (const c of (board.cards || []).filter((x) => x && x.columnId === doneCol)) {
         if (!c.completedAt || String(c.completedAt) < cyclePool.deliverySince) continue;
         if (reviews.some((r) => r && r.card === c.id && r.verdict === 'approve')) continue;
-        const policy = reviewPolicy({ card: c, settings: policySettings });
+        const diff = sliceDiffOf(c.id);
+        const policy = reviewPolicy({ card: c, changedLines: diff.changedLines, files: diff.files, settings: policySettings });
         if (!policy.required) continue;
+        required++;
         add('ревью', `${c.id}: ${policy.reasons.join('; ') || 'политика ревью'} - обязателен ревьюер, а approve нет`, `проведи ревью и запиши: node scripts/review-record.mjs --card ${c.id} --reviewer <кто> --verdict approve --commit <sha>`, { cards: [c.id] });
       }
-      ok.push('ревью: Done-карточки проверены политикой (UI/критичность/гейты/объём)');
+      if (!required) ok.push('ревью: Done-карточки проверены политикой (UI/критичность/гейты/объём)');
     }
   }
   const badDone = board.cards.filter((c) => c.columnId !== board.completedColumnId && c.completedAt);

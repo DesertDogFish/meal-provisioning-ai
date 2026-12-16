@@ -36,7 +36,7 @@ Created: 2026-12-16
 - Тесты: доска ведёт - Status генерируется; ручной Status даёт старое правило.
 
 ### S4. Политика ревью
-Файлы: scripts/process-config.json (reviewMinLines), scripts/lib/review-policy.mjs, scripts/lib/process-settings.mjs, scripts/guard.mjs, scripts/spawn-guard.mjs, scripts/review-policy.test.mjs, tasks/process-compound-commands.md (отметка среза).
+Файлы: scripts/process-config.json (reviewMinLines), scripts/lib/review-policy.mjs, scripts/lib/process-settings.mjs, scripts/guard.mjs, scripts/spawn-guard.mjs, scripts/review-policy.test.mjs, scripts/lib/cycle-guard.mjs, scripts/lib/cycle-guard.test.mjs, scripts/guard.test.mjs, tasks/process-compound-commands.md (отметка среза).
 - Сохранить: UI (reviewRequiredForUi), гейты/деньги/миграции/guard-скрипты - ревью обязательно.
 - Разрешить без ревью: фиксы, где изменено < 10 строк кода (reviewMinLines: 10), если это не UI и не гейт.
 - Один владелец правила (общая функция), guard и spawn-guard читают её же.
