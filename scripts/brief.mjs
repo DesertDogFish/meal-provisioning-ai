@@ -1,6 +1,6 @@
 // Генератор брифа сабагента: собирает обязательный инжект + скилы под тип карточки.
 //
-//   node scripts/brief.mjs --card k1651 --agent coder-x [--out tmp/brief-coder-x.md] [--ensure] [--inject-only]
+//   node scripts/brief.mjs --card k1651 --agent coder-x [--role coder|reviewer] [--out tmp/brief-coder-x.md] [--ensure] [--inject-only]
 //
 // --inject-only: только компактный блок инжекта, без стенда/git (чисто файловая операция).
 // --ensure: отдельный шаг «поднять стенд», ограничен таймаутом (BRIEF_ENSURE_TIMEOUT_SEC, 10 с);
@@ -33,6 +33,7 @@ const arg = (n, d = '') => {
 
 const cardId = arg('card');
 const agent = arg('agent', 'subagent');
+const role = arg('role', '').toLowerCase();
 const out = arg('out', `tmp/brief-${agent}.md`);
 const ensureRequested = argv.includes('--ensure');
 const injectOnly = argv.includes('--inject-only');
@@ -77,10 +78,15 @@ const label = (card.label || '').toLowerCase();
 
 /** Скилы, которые обязательны для этого типа карточки. */
 // coding-rules, testing и test-task сюда НЕ входят: они выдаются в фазах кода и тестов
+const isReviewer = /^review/i.test(role) || /^review/i.test(agent);
 const skills = new Set(['skills/principles.md', 'skills/kanban-workflow.md']);
 if (label.includes('mock-port') || /перенос|макет|паритет/.test(text)) {
-  skills.add('skills/port-mock.md');
-  skills.add('skills/design-parity.md');
+  if (isReviewer) {
+    skills.add('skills/port-review.md');
+  } else {
+    skills.add('skills/port-mock.md');
+    skills.add('skills/design-parity.md');
+  }
 }
 if (label.includes('bug') || /баг|дефект|не работает|теряется|врёт/.test(text)) skills.add('skills/fix-bug.md');
 if (/миграц|схема бд|flyway|таблиц/.test(text)) skills.add('skills/migrations.md');
