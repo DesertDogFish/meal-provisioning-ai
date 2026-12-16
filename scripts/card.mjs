@@ -1,0 +1,343 @@
+#!/usr/bin/env node
+/**
+ * k4156: составные операции карточки - start и close одной командой.
+ *
+ *   node scripts/card.mjs start <k-id> --agent coder-20 [--model M] [--complexity 1-5]
+ *     [--kind <тип>] [--worktree <путь>] [--branch <ветка>] [--estimate <мин>]
+ *     [--task <файл задания>] [--brief-out tmp/brief-<агент>.md]
+ *   node scripts/card.mjs close <k-id> --retro "<мини-ретро>"
+ *     [--observation "…" | --new-hypothesis "…" --prediction "…" | --no-hypothesis "…" --owner-ok "…"]
+ *     [--na "<поле>: причина"] [--stages-na "<причина>"] [--push]
+ *   общие: --dry-run --from <шаг> --verbose --board <файл>
+ *
+ * Принцип: card.mjs не держит своих правил - каждый шаг это вызов существующего скрипта
+ * (kanban, agent-timer, brief, dispatch, guard, iteration-close, git). Он только склеивает
+ * шаги, печатает диагностику и умеет продолжить с --from после починки.
+ * Повтор идемпотентен: уже сделанные шаги (move, Done, перенос файла, итерация закрытой
+ * карточки) пропускаются по текущему состоянию, а не по памяти прошлого запуска.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+
+import { boardPath, readBoardSafe } from './lib/board.mjs';
+import { analyzeIterations } from './rules/iteration-log.mjs';
+import { taskFileFromNote } from './rules/task-status.mjs';
+
+const DONE_COLUMN = 'c4';
+const IN_PROGRESS = 'c2';
+const FORWARDED = ['observation', 'new-hypothesis', 'prediction', 'hypothesis', 'no-hypothesis', 'owner-ok', 'big-retro', 'stages-na', 'review-na'];
+
+const str = (v) => (typeof v === 'string' ? v.trim() : '');
+
+/* ---------- аргументы ---------- */
+
+/** Аргументы CLI: команда и карточка позиционно, флаги - в объект, повторяемый --na - в массив. */
+export function parseArgs(argv) {
+  const positional = [];
+  const flags = {};
+  const na = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (!a.startsWith('--')) { positional.push(a); continue; }
+    const key = a.slice(2);
+    const next = argv[i + 1];
+    const value = next === undefined || next.startsWith('--') ? true : next;
+    if (value !== true) i++;
+    if (key === 'na') { if (typeof value === 'string') na.push(value); continue; }
+    flags[key] = flags[key] === undefined ? value : [].concat(flags[key], value);
+  }
+  return { command: positional[0] || '', card: positional[1] || '', flags, na };
+}
+
+/* ---------- исполнители ---------- */
+
+const execCapture = (cmd, args, { cwd, exec = execFileSync } = {}) => {
+  try {
+    const output = exec(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    return { code: 0, output: String(output ?? '') };
+  } catch (e) {
+    return { code: e.status ?? 1, output: `${e.stdout || ''}${e.stderr || ''}`.trim() };
+  }
+};
+
+/** Дефолтные зависимости: node-скрипты и git в текущем каталоге (в тестах подменяются). */
+export function defaultDeps({ cwd = process.cwd(), exec = execFileSync } = {}) {
+  return {
+    runNode: (args) => execCapture(process.execPath, args, { cwd, exec }),
+    runGit: (args) => execCapture('git', args, { cwd, exec }),
+  };
+}
+
+/* ---------- движок шагов ---------- */
+
+/** Текст шага для печати/dry-run: команда, которую шаг выполнит. */
+export function stepCommand(step) {
+  if (step.args) return 'node ' + step.args().join(' ');
+  if (step.gitArgs) return 'git ' + step.gitArgs().join(' ');
+  return step.describe ? step.describe() : step.title;
+}
+
+/**
+ * Выполнить шаги по порядку.
+ * from - начать с шага N (--from), dryRun - только напечатать, verbose - показать вывод шага.
+ * Остановка на первом падении: имя шага, команда, хвост stderr и подсказка --from.
+ */
+export function executeSteps(steps, { from = 1, dryRun = false, verbose = false, deps, log = console.log, retryHint = '' } = {}) {
+  const results = [];
+  for (const step of steps) {
+    const label = `[${step.id}/${steps.length}] ${step.title}`;
+    const skipped = step.skip ? step.skip() : null;
+    if (skipped) { log(`= ${label}: уже сделано (${skipped})`); results.push({ id: step.id, status: 'skipped', reason: skipped }); continue; }
+    if (step.id < from) { log(`· ${label}: пропущен (--from ${from})`); results.push({ id: step.id, status: 'skipped', reason: '--from' }); continue; }
+    const command = stepCommand(step);
+    if (dryRun) { log(`[dry-run] ${label}: ${command}`); results.push({ id: step.id, status: 'dry-run', command }); continue; }
+    log(`▶ ${label}: ${command}`);
+    const raw = step.action ? step.action() : step.args ? deps.runNode(step.args()) : deps.runGit(step.gitArgs());
+    const checked = step.check ? step.check(raw) : raw;
+    if (verbose && checked.output) log(String(checked.output).trimEnd());
+    if (checked.code !== 0) {
+      log(`✗ шаг ${step.id} не прошёл: ${step.title}`);
+      log(`  команда: ${command}`);
+      const tail = String(checked.output || '').trim().split('\n').slice(-15).join('\n');
+      if (tail) log(tail.replace(/^/gm, '  '));
+      if (retryHint) log(`  что чинить: устрани ошибку выше и повтори с шага ${step.id}: ${retryHint} --from ${step.id}`);
+      results.push({ id: step.id, status: 'failed', command });
+      return { code: checked.code || 1, failedStep: step.id, results };
+    }
+    results.push({ id: step.id, status: 'done', command });
+  }
+  return { code: 0, results };
+}
+
+/* ---------- чтение состояния ---------- */
+
+function readBoardOrThrow(boardFile) {
+  const parsed = readBoardSafe(boardFile);
+  if (!parsed.board) throw new Error('доска не читается: ' + String(boardFile) + ' — ' + (parsed.problems || []).slice(0, 3).join('; '));
+  return parsed.board;
+}
+
+function cardOnBoard(board, card) {
+  const data = (board.cards || []).find((c) => c.id === card);
+  if (!data) throw new Error(`карточки ${card} нет на доске`);
+  return data;
+}
+
+const readText = (root, rel) => { try { return fs.readFileSync(path.resolve(root, rel), 'utf8'); } catch { return ''; } };
+
+/** Номер следующей итерации тем же источником, что у iteration-close (iterations.mjs --json). */
+function nextIteration(deps) {
+  const r = deps.runNode(['scripts/iterations.mjs', '--json']);
+  if (r.code !== 0) return null;
+  try {
+    const data = JSON.parse(String(r.output).trim().split('\n').pop());
+    return Number.isFinite(Number(data.last)) ? Number(data.last) + 1 : null;
+  } catch { return null; }
+}
+
+/* ---------- start ---------- */
+
+/** Шаги start: доска → таймер → бриф → dispatch. Значения только из флагов и доски. */
+export function startSteps({ card, flags = {}, boardFile }) {
+  const agent = str(flags.agent);
+  if (!agent) throw new Error('нужен --agent <имя кодера>');
+  const data = cardOnBoard(readBoardOrThrow(boardFile), card);
+  const briefOut = str(flags['brief-out']) || `tmp/brief-${agent}.md`;
+  const task = str(flags.task);
+  const pairs = (list) => list.flatMap(([k, v]) => (v ? [k, String(v)] : []));
+  return [
+    { id: 1, title: 'карточка в In Progress', args: () => ['scripts/kanban.mjs', 'move', card, IN_PROGRESS], skip: () => (data.columnId === IN_PROGRESS ? 'карточка уже в In Progress' : null) },
+    {
+      id: 2,
+      title: 'старт замера агента',
+      args: () => ['scripts/agent-timer.mjs', 'start', '--agent', agent, '--card', card, ...pairs([
+        ['--model', str(flags.model)], ['--complexity', str(flags.complexity)], ['--kind', str(flags.kind)],
+        ['--worktree', str(flags.worktree)], ['--branch', str(flags.branch)], ['--estimate', str(flags.estimate)],
+      ])],
+    },
+    { id: 3, title: 'бриф агента', args: () => ['scripts/brief.mjs', '--card', card, '--agent', agent, '--out', briefOut] },
+    {
+      id: 4,
+      title: 'dispatch задания',
+      args: () => ['scripts/dispatch.mjs', '--agent', agent, '--card', card, '--brief', briefOut, '--task', task],
+      skip: () => (task ? null : 'нужен --task <файл задания> — dispatch пропущен'),
+    },
+  ];
+}
+
+/* ---------- close ---------- */
+
+/** Контекст close: доска, файл задачи, журналы, номер итерации - один раз на прогон. */
+function closeContext({ card, flags = {}, na = [], boardFile, deps, root = process.cwd() }) {
+  const board = readBoardOrThrow(boardFile);
+  const data = cardOnBoard(board, card);
+  const retro = str(flags.retro);
+  if (!retro) throw new Error('нужен --retro "<что узнали>"');
+  const doneColumn = board.completedColumnId || DONE_COLUMN;
+  const taskRel = taskFileFromNote(data.note);
+  const month = new Date().toISOString().slice(0, 7);
+  const doneRel = taskRel ? (taskRel.startsWith('tasks/done/') ? taskRel : `tasks/done/${month}/${path.posix.basename(taskRel)}`) : null;
+  const boardRel = path.relative(root, path.resolve(boardFile)).replace(/\\/g, '/');
+  const journalFiles = ['tasks/metrics-log.md', 'tasks/retro-log.md', 'tasks/improvement-cycle.md', 'tasks/metrics-raw.jsonl'];
+  return {
+    card, flags, data, doneColumn, taskRel, doneRel, retro, root, deps,
+    push: flags.push === true || flags.push === 'true',
+    forwarded: [
+      ...FORWARDED.flatMap((k) => (str(flags[k]) ? ['--' + k, str(flags[k])] : [])),
+      ...na.flatMap((v) => ['--na', v]),
+    ],
+    commitFiles: [...journalFiles, ...(boardRel && !boardRel.startsWith('..') ? [boardRel] : []), ...(taskRel ? [taskRel] : []), ...(doneRel ? [doneRel] : [])],
+    closingIteration: nextIteration(deps),
+  };
+}
+
+/** Итерация уже записана: карточка в Done и в ретро есть её запись (общий парсер iteration-log). */
+function alreadyIterationRecorded({ card, data, doneColumn, root }) {
+  if (data.columnId !== doneColumn) return false;
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- card - id карточки kNNNN
+  const word = new RegExp('\\b' + card + '\\b');
+  try {
+    return analyzeIterations(readText(root, 'tasks/retro-log.md')).entries.some((e) => word.test(String(e.tail ?? '')));
+  } catch {
+    return false;
+  }
+}
+
+function iterationStep(ctx) {
+  return {
+    id: 1,
+    title: 'закрытие итерации (метрика + ретро)',
+    args: () => ['scripts/iteration-close.mjs', '--card', ctx.card, '--retro', ctx.retro, ...ctx.forwarded],
+    skip: () => (alreadyIterationRecorded(ctx) ? 'карточка уже в Done, итерация записана' : null),
+  };
+}
+
+function moveStep(ctx) {
+  const abs = (rel) => path.resolve(ctx.root, rel);
+  const noteWith = () => String(ctx.data.note).replace(ctx.taskRel, ctx.doneRel);
+  const move = () => {
+    if (!ctx.taskRel) return { code: 1, output: 'в note карточки нет пути tasks/<файл>.md' };
+    if (!fs.existsSync(abs(ctx.taskRel))) {
+      if (!fs.existsSync(abs(ctx.doneRel))) return { code: 1, output: 'нет файла задачи: ' + ctx.taskRel };
+      const note = ctx.deps.runNode(['scripts/kanban.mjs', 'note', ctx.card, '--note', noteWith()]);
+      return note.code ? note : { code: 0, output: 'файл уже перенесён, note обновлён: ' + ctx.doneRel };
+    }
+    let text = fs.readFileSync(abs(ctx.taskRel), 'utf8');
+    text = /^Status:/m.test(text) ? text.replace(/^Status:.*$/m, 'Status: DONE') : 'Status: DONE\n' + text;
+    if (!/^Closed:/m.test(text)) text = text.replace(/^Status: DONE$/m, `Status: DONE\nClosed: ${new Date().toISOString().slice(0, 10)}`);
+    fs.writeFileSync(abs(ctx.taskRel), text, 'utf8');
+    fs.mkdirSync(path.dirname(abs(ctx.doneRel)), { recursive: true });
+    const mv = ctx.deps.runGit(['mv', ctx.taskRel, ctx.doneRel]);
+    if (mv.code) return mv;
+    const note = ctx.deps.runNode(['scripts/kanban.mjs', 'note', ctx.card, '--note', noteWith()]);
+    return note.code ? note : { code: 0, output: `перенесён ${ctx.taskRel} → ${ctx.doneRel}` };
+  };
+  return {
+    id: 2,
+    title: 'файл задачи в tasks/done/<месяц>/',
+    describe: () => (ctx.taskRel ? `git mv ${ctx.taskRel} ${ctx.doneRel} + Status: DONE + note карточки` : 'нет пути файла задачи в note'),
+    action: move,
+    skip: () => (ctx.taskRel && ctx.taskRel.startsWith('tasks/done/') ? 'файл уже в tasks/done/' : null),
+  };
+}
+
+function doneStep(ctx) {
+  const evidence = str(ctx.flags.evidence) || 'см. отчёт по тестам';
+  return {
+    id: 3,
+    title: 'карточка в Done + комментарий-доказательство',
+    args: () => ['scripts/kanban.mjs', 'done', ctx.card, '--text', `Закрыто card.mjs: итерация ${ctx.closingIteration ?? '?'} записана, файл задачи ${ctx.doneRel || 'перенесён'}; проверки: ${evidence}`],
+    skip: () => (ctx.data.columnId === ctx.doneColumn ? 'карточка уже в Done' : null),
+  };
+}
+
+/**
+ * Разбор guard --json для одной карточки: чужая проблема не роняет шаг, своя - роняет.
+ * Guard остаётся единственным источником правил ревью/доставки; card.mjs только фильтрует.
+ */
+export function guardCardCheck(result, card) {
+  const line = String(result.output || '').trim().split('\n').reverse().find((l) => l.trim().startsWith('{'));
+  let problems;
+  try { problems = JSON.parse(line).problems || []; } catch { return { code: 1, output: 'guard --json не разобран: ' + String(result.output || '').slice(-500) }; }
+  const mine = problems.filter((p) => (p.cards || []).includes(card) || String(p.text || '').includes(card));
+  if (mine.length) return { code: 1, output: mine.map((p) => `• ${p.text}\n  Как починить: ${p.fix || 'см. guard'}`).join('\n') };
+  return { code: 0, output: problems.length ? `чужих проблем guard: ${problems.length} (не блокируют ${card})` : 'проблем по карточке нет' };
+}
+
+function reviewGuardStep(ctx) {
+  return {
+    id: 4,
+    title: 'guard: approve и доставка по карточке',
+    args: () => {
+      if (ctx.closingIteration == null) throw new Error('не прочитан номер итерации: node scripts/iterations.mjs --json');
+      return ['scripts/guard.mjs', '--strict', '--json', '--closing-card', ctx.card, '--closing-iteration', String(ctx.closingIteration)];
+    },
+    check: (result) => guardCardCheck(result, ctx.card),
+  };
+}
+
+function commitStep(ctx) {
+  const commit = () => {
+    const add = ctx.deps.runGit(['add', '--', ...ctx.commitFiles.filter((f) => fs.existsSync(path.resolve(ctx.root, f)))]);
+    if (add.code) return add;
+    const done = ctx.deps.runGit(['commit', '-m', `chore(${ctx.card}): закрытие карточки`]);
+    if (done.code || !ctx.push) return done.code ? done : { code: 0, output: done.output + '\nпуш не делал: добавь --push' };
+    return ctx.deps.runGit(['push']);
+  };
+  return {
+    id: 5,
+    title: 'коммит журналов и доски' + (ctx.push ? ' + push' : ''),
+    describe: () => `git add -- ${ctx.commitFiles.join(' ')} && git commit -m "chore(${ctx.card}): закрытие карточки"` + (ctx.push ? ' && git push' : ''),
+    action: commit,
+    skip: () => {
+      const status = ctx.deps.runGit(['status', '--porcelain', '--', ...ctx.commitFiles]);
+      return status.code === 0 && !String(status.output).trim() ? 'нечего коммитить: дерево по этим файлам чистое' : null;
+    },
+  };
+}
+
+/**
+ * Шаги close: iteration-close → перенос файла → Done → guard (approve на Done-карточке) → коммит.
+ * Guard идёт ПОСЛЕ Done: до этого он красный на свежей карточке (нет строки метрики) и не
+ * применяет правило approve к карточке не в Done (review-28).
+ */
+export function closeSteps(opts) {
+  const ctx = closeContext(opts);
+  return [iterationStep(ctx), moveStep(ctx), doneStep(ctx), reviewGuardStep(ctx), commitStep(ctx)];
+}
+
+/* ---------- CLI ---------- */
+
+export function main(argv = process.argv.slice(2), { root = process.cwd(), deps = defaultDeps({ cwd: root }), log = console.log } = {}) {
+  const { command, card, flags, na } = parseArgs(argv);
+  if (!command || !card) { log('использование: node scripts/card.mjs start|close <k-id> [флаги] (--help для подробностей)'); return 2; }
+  if (flags.help) { log('см. шапку scripts/card.mjs: start/close, --dry-run, --from, --verbose'); return 0; }
+  const boardFile = str(flags.board) || boardPath();
+  let steps;
+  try {
+    steps = command === 'start' ? startSteps({ card, flags, boardFile }) : command === 'close' ? closeSteps({ card, flags, na, boardFile, deps, root }) : null;
+  } catch (e) {
+    log('✗ ' + (e && e.message ? e.message : e));
+    return 2;
+  }
+  if (!steps) { log('неизвестная команда: ' + command + ' (start|close)'); return 2; }
+  const from = Number(str(flags.from)) || 1;
+  const retryHint = 'node scripts/card.mjs ' + command + ' ' + card + (command === 'close' ? ' --retro "…"' : '');
+  const result = executeSteps(steps, { from, dryRun: flags['dry-run'] === true, verbose: flags.verbose === true, deps, log, retryHint });
+  if (result.code) return result.code;
+  if (command === 'start') log('дальше: агент читает бриф и dispatch-файл; при падении повтори с --from <шаг>');
+  else log(flags.push === true || flags.push === 'true' ? 'дальше: пуш сделан, дождись зелёного CI' : 'дальше: проверь дифф и запушь (--push)');
+  return 0;
+}
+
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) {
+  try {
+    process.exitCode = main();
+  } catch (e) {
+    console.error('card.mjs: ' + (e && e.message ? e.message : e));
+    process.exitCode = 1;
+  }
+}
