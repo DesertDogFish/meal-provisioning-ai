@@ -16,7 +16,7 @@ public record IngredientResponse(
     BigDecimal kcalPer100g,
     BigDecimal pieceWeightG,
     LocalDateTime createdAt,
-    /** product-nomenclature п.3: все категории продукта (главная входит в список). */
+    /** Все категории продукта (главная входит в список). */
     List<String> categories,
     /** Главная категория продукта; совпадает с {@link #category}. */
     Long primaryCategoryId

@@ -27,10 +27,7 @@ public record SyncLogResponse(
         Mirror mirror
     ) {}
 
-    /**
-     * Итог обновления локальной копии ЕМИСС (V26): справочник и цены за окно хранения.
-     * null, если синк не дошёл до записи копии (портал недоступен).
-     */
+    /** Итог обновления локальной копии ЕМИСС; null — синк не дошёл до записи копии. */
     public record Mirror(
         String regionCode,
         Integer catalogUpserted,

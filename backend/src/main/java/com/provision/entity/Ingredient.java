@@ -51,18 +51,13 @@ public class Ingredient {
     private Boolean roundToPacks = false;
 
     /**
-     * «Софт-привязка» к позиции справочника ЕМИСС — код классификатора (например «105» =
-     * «Фарш мясной, кг»). Внешнего ключа нет: продукт не ломается, если справочник ещё не
-     * загружен. {@code null} — цена ведётся вручную.
+     * Код позиции ЕМИСС; {@code null} — цена вручную. Внешнего ключа нет:
+     * продукт не ломается, если справочник ещё не загружен.
      */
     @Column(name = "emis_code", length = 16)
     private String emisCode;
 
-    /**
-     * Коэффициент фасовки на привязке («наш продукт = N упаковок ЕМИСС»).
-     * {@code null}/1 — цена переносится 1:1; при синхронизации цена позиции ЕМИСС
-     * умножается на коэффициент перед записью в {@code ingredient_prices}.
-     */
+    /** Коэффициент фасовки: сколько упаковок ЕМИСС в одном нашем продукте; {@code null}/1 — 1:1. */
     @Column(name = "emis_factor", precision = 10, scale = 3)
     private BigDecimal emisFactor;
 
@@ -84,10 +79,7 @@ public class Ingredient {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
-    /**
-     * Soft-delete: строка остаётся для tombstone в /catalog/changes,
-     * {@link SQLRestriction} скрывает её из JPA.
-     */
+    /** Soft-delete: строка остаётся для tombstone в /catalog/changes; SQLRestriction скрывает её из JPA. */
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 

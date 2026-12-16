@@ -5,14 +5,7 @@ import lombok.*;
 
 import java.time.LocalDateTime;
 
-/**
- * Категория блюда — сущность вместо свободной строки {@code Recipe.category}.
- *
- * <p>Уникальность по регистру держит БД ({@code uq_recipe_categories_name_lower} и
- * {@code uq_recipe_categories_name_norm} по {@code lower(btrim(name))}): «Выпечка»,
- * «ВЫПЕЧКА» и «выпечка » — одна запись. {@code imageId} заложен под будущую
- * {@code media_assets} и пока не заполняется.</p>
- */
+/** Категория блюда; уникальность имени без регистра и пробелов держит БД. */
 @Entity
 @Table(name = "recipe_categories")
 @Getter
@@ -33,14 +26,11 @@ public class RecipeCategory {
     @Column(nullable = false, length = 60)
     private String slug;
 
-    /** Будущая картинка категории (media_assets); NULL = без картинки. */
+    /** id картинки категории в media_assets; {@code null} — без картинки. */
     @Column(name = "image_id")
     private Long imageId;
 
-    /**
-     * Ссылка на картинку категории. {@code null} = картинки нет: клиент показывает
-     * fallback (иконка/подпись), а не битую картинку.
-     */
+    /** Ссылка на картинку категории; {@code null} — клиент показывает fallback. */
     @Column(name = "image_url", length = 512)
     private String imageUrl;
 

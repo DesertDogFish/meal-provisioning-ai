@@ -6,11 +6,7 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 
-/**
- * FIX (P1, аудит Phase 11): поле ingredientId убрано из тела запроса — оно дублировало
- * @PathVariable в PUT /trips/{tripId}/price-overrides/{ingredientId} и требовалось через
- * @NotNull, что давало 400 при корректном запросе клиента, не присылающего id в теле.
- */
+/** Тело PUT: ingredientId приходит только в пути, в теле не требуется. */
 public record TripPriceOverrideRequest(
     @NotNull
     @DecimalMin(value = "0.0", inclusive = true)

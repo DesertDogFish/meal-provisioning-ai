@@ -8,14 +8,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * Множественная категория продукта.
- *
- * <p>Одна строка = «продукт входит в категорию». {@code primary} помечает главную
- * категорию: она одна на продукт (частичный уникальный индекс
- * {@code uniq_ingredient_categories_primary}) и нужна для сортировки в закупке.
- * Второстепенные категории (например, «Заморозка» у овощей) не мешают.</p>
- */
+/** Продукт в категории; {@code primary} — главная категория продукта (она одна на продукт). */
 @Entity
 @Table(name = "ingredient_categories")
 @Getter

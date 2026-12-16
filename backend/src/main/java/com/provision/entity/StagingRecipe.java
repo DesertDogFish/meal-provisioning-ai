@@ -60,7 +60,7 @@ public class StagingRecipe {
     @Column(name = "source_id", length = 64)
     private String sourceId;
 
-    /** Адрес оригинала — обязателен для атрибуции (раздел B задачи). */
+    /** Адрес оригинала — обязателен для атрибуции. */
     @Column(name = "source_url", length = 2048)
     private String sourceUrl;
 
@@ -68,15 +68,11 @@ public class StagingRecipe {
     @Column(name = "source_name", length = 255)
     private String sourceName;
 
-    /** k694: картинка из разметки источника — переезжает в рецепт при approve. */
+    /** Картинка из разметки источника — переезжает в рецепт при approve. */
     @Column(name = "image_url", length = 2048)
     private String imageUrl;
 
-    /**
-     * Стадия: pending (скачано, ждёт разбора) / mapped (ингредиенты сматчены) /
-     * failed (импорт не удался). Отдельно от `status` (там PENDING/APPROVED/
-     * REJECTED — решение админа): это разные оси, и смешивать их нельзя.
-     */
+    /** Стадия импорта: pending → mapped → failed; отдельная ось от status (решение админа). */
     @Column(name = "import_status", nullable = false, length = 20)
     @Builder.Default
     private String importStatus = "pending";
@@ -84,10 +80,7 @@ public class StagingRecipe {
     @Column(name = "imported_at")
     private LocalDateTime importedAt;
 
-    /**
-     * Предупреждения разбора как JSON-массив. Пустой список — не ошибка:
-     * это значит «всё сматчилось». Сами предупреждения показываем админу.
-     */
+    /** Предупреждения разбора; пустой список — всё сматчилось. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "parse_warnings", columnDefinition = "jsonb")
     private List<String> parseWarnings;

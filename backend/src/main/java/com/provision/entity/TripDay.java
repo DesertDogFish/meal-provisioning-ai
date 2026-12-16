@@ -34,12 +34,12 @@ public class TripDay {
     @Column(name = "people_override")
     private Integer peopleOverride;
 
-    // Без cascade: INSERT блюда делает явный tripMealRepository.saveAndFlush
-    // (TripService.addMealsBatch), удаление держит orphanRemoval + FK ON DELETE CASCADE;
-    // merge дня (tripDayRepository.save в updateDay) не должен каскадить в коллекцию.
+    /**
+     * Без cascade: загрузка/удаление идут явными репозиториями; merge дня не должен каскадить в коллекцию.
+     * position NULL идёт в конце (ORDER BY position ASC NULLS LAST, sort_order).
+     */
     @OneToMany(mappedBy = "tripDay", orphanRemoval = true)
-    // Порядок перетаскивания главнее: position NULL (старые строки) идёт в конце
-    // по правилу Postgres ASC NULLS LAST, затем прежний sort_order.
+
     @OrderBy("position ASC, sortOrder ASC")
     @Builder.Default
     private Set<TripMeal> meals = new LinkedHashSet<>();

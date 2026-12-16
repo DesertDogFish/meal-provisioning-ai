@@ -5,19 +5,15 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * Точка цены ЕМИСС в ответе {@code GET /api/v1/admin/emis/products/{code}/prices} (BL-11).
+ * Точка цены ЕМИСС в ответе прайс-листа; имена полей совпадают с {@code EmisPrice}.
  *
- * <p>Поля и их имена совпадают с JPA-сущностью {@code EmisPrice}, включая вычисляемое
- * {@code effectiveFrom} (первый день месяца наблюдения) — формат ответа клиента
- * (график в карточке продукта) менять нельзя.</p>
- *
- * @param id           идентификатор точки
- * @param emisCode     код классификатора ЕМИСС
- * @param regionCode   ОКАТО региона
- * @param periodYear   год наблюдения
- * @param periodMonth  месяц наблюдения (1..12)
- * @param price        цена в рублях за единицу позиции ЕМИСС
- * @param loadedAt     когда ряд был загружен в локальную копию
+ * @param id идентификатор точки
+ * @param emisCode код классификатора ЕМИСС
+ * @param regionCode ОКАТО региона
+ * @param periodYear год наблюдения
+ * @param periodMonth месяц наблюдения (1..12)
+ * @param price цена в рублях за единицу позиции ЕМИСС
+ * @param loadedAt когда ряд загружен в локальную копию
  * @param effectiveFrom первый день месяца наблюдения
  */
 public record EmisPriceDto(Long id,

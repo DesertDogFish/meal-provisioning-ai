@@ -18,6 +18,6 @@ public record StagingRecipeResponse(
     String reviewedByEmail,
     String rejectionReason,
     LocalDateTime createdAt,
-    /** k694: картинка из источника (переезжает в рецепт при approve). */
+    /** Картинка из источника — переезжает в рецепт при approve. */
     String imageUrl
 ) {}

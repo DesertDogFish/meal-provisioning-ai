@@ -5,16 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import java.util.List;
 
-/**
- * Fix-5 / PLAN R2 (шаг 2): контракт исключений закупки с по-дневной областью.
- *
- * PUT /trips/{id}/shopping-exclusions принимает ОБЕ формы (идемпотентная замена
- * всего набора):
- *  - items: [{ingredientId, dayDate|null}] — каноническая форма;
- *  - ingredientIds: [Long] — legacy-форма (все исключения глобальные).
- *
- * GET отдаёт список ExclusionItem (dayDate=null — глобальное).
- */
+/** Контракт исключений закупки: PUT принимает items (канон) и ingredientIds (legacy), полная идемпотентная замена. */
 public final class ShoppingExclusionDtos {
 
     private ShoppingExclusionDtos() {}

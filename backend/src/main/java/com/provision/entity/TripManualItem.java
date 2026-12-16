@@ -6,14 +6,7 @@ import lombok.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-/**
- * Ручная позиция закупки — продукт к дню похода ({@code day != null}) или ко всему
- * походу ({@code day == null}), вне блюд. Количество — абсолют в единицах продукта
- * (не на порцию).
- *
- * <p>Ссылка {@code ingredient} указывает на trip-scoped копию продукта, если она создана
- * для похода, иначе — на глобальный продукт.</p>
- */
+/** Ручная позиция закупки: к дню ({@code day != null}) или ко всему походу; количество — абсолют в единицах продукта. */
 @Entity
 @Table(name = "trip_manual_items")
 @Getter
@@ -55,10 +48,7 @@ public class TripManualItem {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    /**
-     * Явный порядок перетаскивания внутри дня (0..n-1).
-     * {@code null} = «не переставляли» — порядок прежний, по id/created_at.
-     */
+    /** Явный порядок перетаскивания; {@code null} — не переставляли (порядок по id/created_at). */
     @Column(name = "position")
     private Integer position;
 

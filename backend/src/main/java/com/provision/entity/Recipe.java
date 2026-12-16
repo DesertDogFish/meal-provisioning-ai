@@ -28,11 +28,7 @@ public class Recipe {
     @Column(name = "meal_type", nullable = false, length = 20)
     private MealType mealType;
 
-    /**
-     * Легаси-зеркало категории строкой для старого API и офлайн-синка (фильтры
-     * {@code findWithFilters}/{@code findCatalogIdPage} идут по этой колонке); сервис
-     * держит её в синхроне с {@link #recipeCategory}. Источник истины — связь.
-     */
+    /** Легаси-зеркало категории строкой для старого API и офлайн-синка; источник истины — {@link #recipeCategory}. */
     @Column(name = "category", length = 40)
     private String category;
 
@@ -55,13 +51,11 @@ public class Recipe {
     @Column(nullable = false, length = 20)
     private RecipeSource source;
 
-    // Текст рецепта одним блоком, не таблица шагов. Переводы строк значимы:
-    // нумерацию делает UI. NULL = «рецепт не заполнен» (UI показывает заглушку).
+    /** Текст рецепта одним блоком; переводы строк значимы для нумерации, {@code null} — не заполнен. */
     @Column(name = "instructions", columnDefinition = "TEXT")
     private String instructions;
 
-    // Атрибуция импортированного рецепта: ссылка на оригинал и имя источника.
-    // Без неё адрес теряется при approve из тамбура.
+
     @Column(name = "source_url", length = 2048)
     private String sourceUrl;
 
@@ -77,7 +71,7 @@ public class Recipe {
     @JoinColumn(name = "image_asset_id")
     private MediaAsset imageAsset;
 
-    // Короткое описание/заметка к блюду; показывается в карточке.
+
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
@@ -109,10 +103,7 @@ public class Recipe {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
-    /**
-     * Soft-delete: строка остаётся для tombstone в /catalog/changes,
-     * {@link SQLRestriction} скрывает её из JPA.
-     */
+    /** Soft-delete: строка остаётся для tombstone в /catalog/changes; SQLRestriction скрывает её из JPA. */
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 

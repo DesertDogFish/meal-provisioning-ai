@@ -29,28 +29,17 @@ public record ProductRequest(
     @Size(max = 1000)
     String description,
 
-    /**
-     * Код позиции локального справочника ЕМИСС — «откуда брать цену» (V26).
-     * {@code null}/пустая строка = отвязать (цену ведёт человек). Сервис проверяет,
-     * что код есть в локальной копии: опечатка не должна молча ломать синхронизацию.
-     */
+    /** Код позиции ЕМИСС; null/пустая строка — отвязать (цену ведёт человек). Сервис проверяет код по локальной копии. */
     @Size(max = 16)
     String emisCode,
 
-    /**
-     * k968: картинка продукта — только http(s) или пусто. Длина ограничена 2048
-     * (как колонка); {@code null}/пустая строка = без картинки, а не ошибка.
-     */
+    /** Картинка продукта: только http(s) или пусто; длина до 2048. */
     @Size(max = 2048)
     @Pattern(regexp = "^https?://\\S+$|^$",
             message = "imageUrl: только http(s)-ссылка или пусто")
     String imageUrl
 ) {
-    /**
-     * product-nomenclature п.1: «PCS/PACK ⇒ piece_weight_g > 0». Правило то же, что
-     * в IngredientRequest, и не зависит от kcalPer100g: без веса штуки
-     * UnitOfMeasure.gramsPerOne() возвращает null и конвертация шт→граммы ломается молча.
-     */
+    /** PCS/PACK требуют pieceWeightG > 0: иначе конвертация в граммы возвращает null и ломается молча. */
     @AssertTrue(message = "Для единиц PCS и PACK нужен вес штуки (pieceWeightG > 0)")
     public boolean isPieceWeightValid() {
         if (unit != UnitOfMeasure.PCS && unit != UnitOfMeasure.PACK) {

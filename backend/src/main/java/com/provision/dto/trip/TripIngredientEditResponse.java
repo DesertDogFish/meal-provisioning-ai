@@ -9,17 +9,15 @@ public record TripIngredientEditResponse(
     String recipeName,
     Long fromIngredientId,
     String fromIngredientName,
-    Long toIngredientId,        // null = позиция удалена из расчёта в рамках похода
+    Long toIngredientId,
     String toIngredientName,
     BigDecimal ratio,
     BigDecimal amountPerServing,
-    boolean added,              // true = добавлена руками (не из рецепта)
-    boolean removed,            // true = мягко удалена из расчёта
+    boolean added,
+    boolean removed,
     String comment,
     LocalDateTime createdAt,
-    // Fix-6 (п.22/25): единицы измерения from/to — фронту они нужны, чтобы
-    // включать EXTRA/SUBST-позиции в клиентский расчёт закупки/чека
-    // (форматирование количества и сопоставление с ценами за базовую единицу).
+    // Единицы from/to нужны фронту для EXTRA/SUBST-позиций в закупке и чеке.
     String fromUnit,
     String toUnit
 ) {}

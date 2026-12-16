@@ -9,7 +9,7 @@ public record TripMealResponse(
     String recipeName,
     Integer peopleOverride,
     Integer sortOrder,
-    /** k3059 (§7а): явный порядок перетаскивания в дне; null = не переставляли. */
+    /** Явный порядок перетаскивания в дне; null — не переставляли. */
     Integer position,
     /** Состав приёма отличается от рецепта (плашка «изменено» на карточке). */
     Boolean edited

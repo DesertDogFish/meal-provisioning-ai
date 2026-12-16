@@ -6,10 +6,7 @@ import jakarta.validation.constraints.NotNull;
 
 import java.math.BigDecimal;
 
-/**
- * k1681: тело {@code PUT /api/v1/trips/{id}/amount-overrides/{ingredientId}} —
- * количество продукта в единицах продукта (0 разрешён: «не брать»).
- */
+/** Тело PUT оверрайда количества продукта; 0 — «не брать». */
 public record TripAmountOverrideRequest(
         @NotNull
         @DecimalMin(value = "0.0")

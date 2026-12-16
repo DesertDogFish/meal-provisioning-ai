@@ -11,10 +11,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
-/**
- * FORM-meal-composition-spec §4.2: контракт эндпоинтов состава приёма пищи.
- * GET /trips/{t}/meals/{m}/composition и PUT того же пути (атомарный batch-коммит модалки B).
- */
+/** Контракт эндпоинтов состава приёма пищи: GET и атомарный PUT. */
 public final class MealCompositionDtos {
 
     private MealCompositionDtos() {}
@@ -27,26 +24,19 @@ public final class MealCompositionDtos {
             int people,
             int baseServings,
             Long recipeId,
-            /**
-             * Fix-2 (список 26.10, п.7): id блюда в ГЛОБАЛЬНОМ каталоге.
-             * recipeId приёма может указывать на trip-scoped снепшот (V20), которого
-             * нет в GET /recipes — навигация «Изменить блюдо в справочнике»
-             * (/recipes?edit=…) обязана использовать catalogRecipeId.
-             */
+            /** id блюда в глобальном каталоге; recipeId может указывать на trip-scoped снепшот. */
             Long catalogRecipeId,
             String recipeName,
             List<Item> items,
             List<Substitution> substitutions,
             Totals totals,
-            /** Версия агрегата TripMeal — клиент шлёт её в If-Match при PUT (step 4). */
+            /** Версия агрегата TripMeal для If-Match при PUT. */
             Long version
     ) {
         /**
-         * Строка состава. state: RECIPE | SCALED | EXTRA | EXCLUDED.
-         *  - baseAmountPerServing — из рецепта (null для EXTRA);
-         *  - derivedAmount — base/baseServings×people×ratio (null для EXTRA/EXCLUDED);
-         *  - effectiveAmount — итог на приём (0 для EXCLUDED);
-         *  - ratio — только для SCALED; substitutedFrom — имя from-продукта для строки-получателя замены.
+         * Строка состава: state = RECIPE | SCALED | EXTRA | EXCLUDED.
+         * baseAmountPerServing — из рецепта; derivedAmount — расчёт; effectiveAmount — итог (0 для EXCLUDED);
+         * ratio — только для SCALED; substitutedFrom — имя from-продукта для получателя замены.
          */
         public record Item(
                 Long ingredientId,
@@ -77,20 +67,12 @@ public final class MealCompositionDtos {
         public record Totals(BigDecimal kcal, BigDecimal weightGrams, BigDecimal plannedCost) {}
     }
 
-    /**
-     * Step 6: тело PATCH composition — частичные правки по ключам вместо полного
-     * снапшота. {@code version} — версия из последнего GET (If-Match дублируется
-     * в теле, чтобы клиенту не нужно было дублировать значение в заголовке).
-     */
+    /** Тело PATCH composition: частичные правки по ключам; version — версия из GET. */
     public record CompositionPatchRequest(
             @NotNull Long version,
             @NotNull @Size(min = 1, max = 500) List<@Valid Op> ops
     ) {
-        /**
-         * Одна операция. Ключ строки — {@code ingredientId} (позиция/EXTRA/SCALE/
-         * EXCLUDE) либо {@code fromIngredientId} (замена). Для add/update замены
-         * дополнительно требуется {@code toIngredientId}; self-substitution запрещена.
-         */
+        /** Операция: ключ ingredientId или fromIngredientId; для замены нужен toIngredientId, self-замена запрещена. */
         public record Op(
                 @NotNull @Pattern(regexp = "add|update|delete") String op,
                 Long ingredientId,

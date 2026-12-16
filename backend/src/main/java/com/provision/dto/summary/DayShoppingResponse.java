@@ -9,12 +9,12 @@ public record DayShoppingResponse(
     BigDecimal plannedCost,
     BigDecimal actualCost,
     boolean hasMissingPrices,
-    /** k706: в сумме дня есть оценка по средней (см. {@code ShoppingListResponse.estimated}). */
+    /** В сумме дня есть оценка по средней (см. ShoppingListResponse.estimated). */
     boolean estimated,
-    /** k706: плановая сумма дня + оценки по позициям без цены (целые рубли). */
+    /** Плановая сумма дня + оценка по позициям без цены (целые рубли). */
     BigDecimal estimatedTotal
 ) {
-    /** Компактный конструктор прежней формы (k706 — аддитивные поля в конце). */
+    /** Компактный конструктор прежней формы (аддитивные поля в конце). */
     public DayShoppingResponse(String dayDate, List<ShoppingItemResponse> items,
                                BigDecimal plannedCost, BigDecimal actualCost,
                                boolean hasMissingPrices) {

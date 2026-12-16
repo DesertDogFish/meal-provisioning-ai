@@ -8,14 +8,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * Точка цены ЕМИСС: позиция классификатора × регион × год × месяц.
- *
- * <p>Локальная копия рядов выгрузки Росстата. Действующая цена продукта живёт в
- * {@code ingredient_prices}: её перекладывает туда {@link com.provision.service.EmisPriceApplier},
- * чтобы расчёт стоимости похода не знал про ЕМИСС.</p>
- *
- * <p>Хранится два последних года (конфиг {@code integration.rosstat.period-years}); более
- * старые точки удаляются при синхронизации.</p>
+ * Точка цены ЕМИСС: позиция классификатора × регион × период.
+ * Локальная копия рядов Росстата; действующая цена продукта живёт в {@code ingredient_prices}.
  */
 @Entity
 @Table(name = "emis_prices", uniqueConstraints = {

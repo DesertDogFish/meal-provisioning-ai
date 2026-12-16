@@ -51,27 +51,15 @@ public class Trip {
     @Column(columnDefinition = "TEXT")
     private String notes;
 
-    /**
-     * Момент утверждения меню этапа ① ({@code null} = не утверждено).
-     * Toggle-мутация POST /api/v1/trips/{id}/menu-approval, owner-only.
-     */
+    /** Момент утверждения меню; {@code null} — не утверждено. */
     @Column(name = "menu_approved_at")
     private LocalDateTime menuApprovedAt;
 
-    /**
-     * Момент подтверждения закупки этапа ③ ({@code null} = не подтверждена).
-     * Отдельно от меню: утвердить меню не значит согласиться с закупкой.
-     * Toggle-мутация POST /api/v1/trips/{id}/shopping-approval, owner-only.
-     */
+    /** Момент подтверждения закупки; {@code null} — не подтверждена. */
     @Column(name = "shopping_approved_at")
     private LocalDateTime shoppingApprovedAt;
 
-    /**
-     * «Общая сумма чека» (₽) — сохранённый факт похода. Если задана, она ГЛАВНЕЕ
-     * построчных price-overrides (те остаются детализацией и не суммируются с ней);
-     * {@code null} = режима общей суммы нет. PUT/DELETE /api/v1/trips/{id}/checks-grand,
-     * owner-only.
-     */
+    /** «Общая сумма чека» главнее построчных price-overrides; {@code null} — режима нет. */
     @Column(name = "checks_grand_total", precision = 14, scale = 2)
     private BigDecimal checksGrandTotal;
 
