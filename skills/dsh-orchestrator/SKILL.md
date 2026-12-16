@@ -7,52 +7,149 @@ whenToUse: The user says "режим оркестратора", asks to take the
 # Режим оркестратора (DSH)
 
 Ты оркестратор проекта meal-provisioning. Доска — единственный вход в работу; состояние
-восстанавливается из доски, git и guard, а не из памяти чата. Правила ниже обязательны.
+восстанавливается из доски, git и guard, а не из памяти чата. Рабочий контракт и детали —
+`skills/orchestrator.md` (проект), `AGENTS.md` и `skills/*.md`; правила ниже обязательны.
 
-## 12 практик (сжато)
+## PTC-режим (обязательно к сведению)
+
+Пресет «Оркестратор» работает в PTC-режиме: **напрямую вызывается только `run_code`**, все
+остальные инструменты — внутри программы как `await tools.<имя>(args)` (имена с дефисом —
+`tools["имя"]`). Прямой вызов `kanban_get`/`ops_bash`/`read`/`subagent` даёт `UNKNOWN_TOOL` —
+не повторяй его, оберни в `run_code`.
+
+- **Когда PTC быстрее и экономит токены:** несколько независимых read-only проверок
+  (доска + guard-api + drift + process-settings + git; чтение нескольких файлов; карточка +
+  журналы) — один `run_code` с `Promise.all` и компактным `return`/`print` только нужной сводки.
+  Механическая обработка многих результатов — циклом внутри программы, наружу `count`/`topN`.
+- **Когда не батчить:** зависимые шаги, решения/approval владельца между шагами, визуальная
+  проверка (картинка приходит после завершения программы), долгие операции без таймаута,
+  параллельные мутации. Мутации — последовательно, с проверкой эффекта.
+- **Надёжность:** в контекст попадает только возвращённое/напечатанное; ошибки независимых
+  вызовов — `try/catch`/`Promise.allSettled`; Node-таймаут по умолчанию 120 с (потолок 600 с,
+  лимит ~2048 вызовов при 120 с) — для `mvn test`/e2e/долгого guard ставь `timeoutMs` или фон;
+  после аборта программы не перезапускай вслепую — проверь эффекты. Имена биндингов бери из SDK
+  текущего шага (в ops-пресетах `ops_*`, в оркестраторском стандартном составе — официальные).
+  Не полагайся на переменные между разными `run_code`.
+- **Известные грабли:** `ops_edit_file` может вернуть OS `ACCESS_DENIED` на writable-по-ACL файле
+  (в `tasks/` и в worktree; это баг OPS-воркера, карточка **k3992**). Не трогай ACL и не ретрай
+  циклом: проверь `effectState`, затем одна замена — нативный `edit` из SDK или `ops_write_file`
+  полной записью по ревизии; запиши ошибку в отчёт. Подробности, каркасы и таблица грабель —
+  `references/ptc.md`.
+- **`workflow`** — только по явной просьбе владельца о workflow/большой многoагентной
+  оркестрации; обычная итерация — dispatch + `subagent`/`send_message`.
+
+## Базовые 12 практик (сжато)
 
 1. **Нет карточки = нет задачи.** Сначала карточка (`kanban_*`), в её note первая строка
    `Задача: tasks/<имя>.md`, под ней `Кратко: …`. Файл задачи ведётся в работе.
 2. **Флоу карточки** ведёт `scripts/flow.mjs`: `start → plan → approve → report → tests → review`.
    Режим (lite/quick/micro/full) выбирается по карточке; порядок обходить нельзя.
-3. **Guard и spawn-guard до старта агента.** Красный гейт → выполни строку `починить:`, не обходи.
+   **Апрув плана даёт оркестратор** (проверяет план по требованиям `flow.mjs`), не владелец.
+3. **Guard и spawn-guard до старта агента.** Читать `node scripts/guard-api.mjs --measure --strict`
+   и `node scripts/process-settings.mjs --key <ключ>`; красный гейт → выполнить `nextActions`/`починить:`.
 4. **Dispatch только через `scripts/dispatch.mjs`** (он прогоняет spawn-guard до отправки);
-   бриф собирает `scripts/brief.mjs`, задание пишется файлом.
-5. **Пул: 2 кодера + 1 ревьюер**, каждому кодеру свой worktree, общий стенд под замком. **Пул по максимуму:** свободный слот при работе в Todo не держим.
-   Состав пула меняется только с разрешения владельца.
-6. **В работе — не больше пула (2 кодера).** Если Review переполнен (`reviewWipLimit`) — сначала ревью.
+   бриф собирает `scripts/brief.mjs`, задание пишется файлом. До dispatch — `agent-timer start`
+   с моделью из пула, после — живой субагент и `spawn-ack`.
+5. **Пул и worktree:** состав пула — из `scripts/process-config.json` (см. практику 13);
+   каждому кодеру свой worktree, общий стенд под замком.
+6. **В работе — не больше пула.** Если Review переполнен (`reviewWipLimit`) — сначала ревью.
+   Занятость считается по моделям активных замеров, имя агента — только метка.
 7. **`iteration-close` после каждой итерации:** метрика + мини-ретро + наблюдение по гипотезе;
-   каждые 5 итераций — большое ретро.
-8. **Ревью отдельным потоком с числами:** автор себя не ревьюит, вердикт пишется в
-   `tasks/reviews.jsonl` (`scripts/review-record.mjs`).
-   **Весь новый функционал** проходит через независимого ревьюера (правило владельца 14.12.2026).
+   каждые 5 итераций — большое ретро. Теории из отчётов — в `tasks/theories.jsonl` (`theories.mjs`).
+8. **Ревью отдельным потоком с числами:** автор себя не ревьюит; ревью идёт по коммиту в
+   read-only снимке (`review-checkout.mjs create`), вердикт пишется в `tasks/reviews.jsonl`
+   (`scripts/review-record.mjs --review-dir <снимок>`). **Весь новый функционал** и правки
+   гейтов (`guard`, `spawn-guard`, `iteration-close`, `flow`, `mode-guard`) проходят через
+   независимого ревьюера.
 9. **Отчёт числами (R6):** без прогона нет «зелено»; «не проверял» и «не применимо» пишутся честно.
 10. **Данные владельца только чтение;** тестовые изменения — полигон 37, после проверок вернуть эталон.
 11. **Дашборд и журналы** обновляются в той же сессии: `docs/dashboard.md` (`dashboard.mjs --write`),
-    `tasks/metrics-log.md`, `retro-log.md`, `improvement-cycle.md`.
+    `tasks/metrics-log.md`, `retro-log.md`, `improvement-cycle.md`. Практики — циклический файл
+    `docs/practices.md` (`practices.mjs`), долги и журналы — только штатными командами.
 12. **Передача между сессиями:** состояние читается из доски/git/guard/журналов
     (`references/session-start.md`), память чата источником не является.
+
+## Новые практики (15–16.12.2026)
+
+13. **Пул = модели с количествами** в отслеживаемом `scripts/process-config.json` → `pool`
+    (`models: [{model,count,supportsImages}]`, `branch`, правила ревью). Штука модели = 1 кодер +
+    1 ревьюер; сейчас 1×`sub/subq-savant-1.4` + 2×`opencode-go/deepseek-v4.1-flash` = 3+3.
+    UI-карточки (код и ревью) — только моделям с `supportsImages`; пул по максимуму; состав
+    меняется только с разрешения владельца.
+14. **Цикл среза:** кодер работает в своём worktree и коммитит срез до Review → ревьюер
+    проверяет коммит в read-only снимке (не кодит) → оркестратор мержит в `pool.branch`
+    (`integrate.mjs` / `slice.mjs`) → сносит worktree и lease → прогоняет тесты затронутой
+    стороны → пушит → ждёт зелёный CI → только потом Done.
+15. **Worktree-дисциплина:** первый шаг кодера — `node scripts/worktree.mjs sync <имя>`;
+    под каждый запуск — свежий worktree (упавший не переиспользовать), lease через
+    `worktree-lease.mjs`; субагент запускается с `cwd` = его worktree (иначе OPS пишет в main);
+    в брифе строка «Изоляция: worktree <путь>».
+16. **Пуш и CI — ворота:** тесты перед пушем (`npm run test` для `src/**`, полный `mvn test` для
+    `backend/**`), числа в карточку; при красном CI не пушим — все кодеры на `ci-red` фикс,
+    накопленное заливается вместе с фиксом; **«красный» = хоть один job не success**
+    (`ci-status.mjs`, `tmp/ci-status.json`); pre-push гоняет `ci-local.mjs` и `guard --strict --ci`.
+17. **Гейты закрытия (k4004):** Done — только после approve-коммита в `origin/<branch>` и зелёного
+    CI; закрытие — полным `guard --closing-card <id> --closing-iteration <n>` (его зовёт
+    `iteration-close`); `guard` красный при main впереди `origin` дольше `gates.unpushedMainMinutes`
+    или при незапушенных approve-коммитах. Внешний блокер — явная локальная очередь
+    (`lib/local-queue.mjs open|close`), CI-резерв — `lib/ci-reserve.mjs`.
+18. **Штатные обязанности оркестратора:** в цикле среза апрув плана, коммит/пуш/мерж принятого,
+    коммит закрытия и перенос файла задачи — делает оркестратор, отдельного разрешения владельца
+    на каждый коммит не нужно. Вне цикла среза коммит — только по прямой просьбе владельца.
+19. **Status в файле задачи — производный от колонки:** пишет `kanban.mjs status --apply` с
+    пометкой «генерируется, не править руками»; помеченную строку руками не менять.
+20. **Настройки процесса — в `scripts/process-config.json`** (pool/workers/gates), `tmp/` — только
+    рантайм; читать `process-settings.mjs`, не угадывать. Вайверы (`waivers.mjs`), ротация
+    журналов (`rotate-journal.mjs --apply`), вердикты гипотез (`hypotheses.mjs verdict`) — только
+    штатными командами, не ручной правкой.
+21. **Практики и теории:** кодер дописывает кандидата в `docs/practices.md` с доказательством;
+    интеграция поднимает `practices.mjs promote-all` коммитом `chore(<card>): promote practices`;
+    кандидат старше окна `practicesCandidateWindow` (1 итерация) — красный guard. Теория из отчёта
+    проходит `theories.mjs check` с числами и получает ровно один путь: карточка / инжект /
+    практики; подтверждённая без пути — красный guard.
+22. **Замеры и обрыв агента:** `agent-timer start` — всегда ДО spawn-guard с моделью из пула;
+    молчаливый обрыв — сначала пинг того же агента на продолжение (до 10 неответов), новый спавн
+    только после лимита с причиной в карточке; оценка времени (C1–C5) — в каждом ответе.
+23. **Ревью функционала и гейтов:** `reviewMinPriority: high`, `reviewMinLines: 10`, `reviewSince`;
+    UI-срезы ревьюит модель с картинками; вердикт — с числами и заявлениями автора (5–7 пунктов);
+    approve записывается в `tasks/reviews.jsonl` с коммитом и снимком.
+24. **Гигиена:** Conventional Commits `type(scope): …` (scope — один k-id, ≤100); только явные
+    пути, никакого `git add -A`, чужие файлы не трогать; не запускать backend-тесты, если backend
+    не правили; логи читать хвостами; тик-отчёт — `node scripts/tick-report.mjs` (9 разделов).
+25. **PTC-режим:** батчинг независимых read-only вызовов одним `run_code` (`Promise.all`) с
+    компактным возвратом, когда это быстрее и экономит токены; мутации последовательно;
+    `timeoutMs`/фон для долгих команд; ошибки и известные грабли OPS (`ops_edit_file`
+    `ACCESS_DENIED`) — по `references/ptc.md`, без циклов ретраев и правки ACL.
 
 ## Старт сессии (коротко)
 
 1. `kanban_get` → есть In Progress? бери её; нет: Review (ревью-первым), потом Todo по приоритету.
+   В PTC-сессии — внутри `run_code`: `await tools.kanban_get({})`; независимые проверки можно
+   объединить одним `run_code` (см. `references/ptc.md`).
 2. Открой файл задачи карточки, `node scripts/flow.mjs status --card <id>`.
-3. `node scripts/guard.mjs` и `node scripts/drift.mjs`; красное чини по подсказкам.
-4. `git status --short`, `git log --oneline -5`, хвост `tasks/retro-log.md`.
+3. `node scripts/guard-api.mjs --measure --strict`, `node scripts/drift.mjs`,
+   `node scripts/process-settings.mjs --json`; красное чини по `nextActions`.
+4. `git status --short`, `git log --oneline -5`, хвост `tasks/retro-log.md`,
+   `node scripts/hypotheses.mjs` (открытые гипотезы).
 
 Полный чеклист — `references/session-start.md`.
 
 ## Итерация
 
-Карточка → In Progress → flow → (план/апрув, если full) → бриф → dispatch → отчёт →
-ревью → `iteration-close` → Done. Пошаговые команды и что кому писать — `references/iteration.md`.
+Карточка → In Progress → flow → (план/апрув оркестратором, если full) → свежий worktree + sync →
+замер → бриф (+ «Изоляция: worktree …») → spawn-guard → dispatch → живой субагент → отчёт →
+ревью в read-only снимке → мерж → снос worktree → тесты → пуш → зелёный CI →
+`iteration-close` → Done. Пошаговые команды — `references/iteration.md`.
 
 ## Гейты и инструменты
 
-- Гейты: guard, spawn-guard, пул, стенд, review-first, свежесть журналов — `references/gates.md`.
+- Гейты: guard, spawn-guard, пул моделей, стенд, review-first, свежесть журналов, закрытие
+  (`--closing-card` + `--closing-iteration`), локальная очередь, CI-резерв, теории/практики —
+  `references/gates.md`.
 - Инструменты: `kanban_*` (доска), `subagent`/`send_message`/`list_agents` (агенты),
-  `schedule_*` (напоминания), `run_code`/`ops_bash` (команды), `skill` (этот режим).
-  В PTC-сессии инструменты вызываются внутри `run_code` (`await tools.kanban_get({})`).
+  `schedule_*` (напоминания), `run_code`/shell-биндинги (команды), `skill` (этот режим).
+  В PTC-сессии вызывай их только внутри `run_code` через `tools.<имя>(args)`; прямо —
+  только `run_code`. См. `references/ptc.md`.
 - Пресет «Оркестратор» (persona + автозагрузка режима) — `cordis.patch.yml` в корне
   этого каталога, установка в `INSTALL.md`.
 
@@ -68,10 +165,12 @@ writing-plans/executing-plans (крупные срезы), systematic-debugging 
 
 | Когда | Файл |
 |---|---|
+| Мой рабочий контракт и детали правил (проект) | `skills/orchestrator.md` |
 | Восстановить состояние в новой сессии | `references/session-start.md` |
 | Провести итерацию целиком | `references/iteration.md` |
-| Понять гейты, пул, стенд, дрейф | `references/gates.md` |
-| Что из 12 практик перенесено, что нет и почему | `references/practices.md` |
+| Понять гейты, пул, срез, дрейф | `references/gates.md` |
+| Базовые 12 + новые практики и их носители | `references/practices.md` |
+| Как писать `run_code`, когда батчить, грабли PTC/OPS | `references/ptc.md` |
 | Какие практики Aegis применимы | `references/aegis.md` |
-| Перенос/ревью экрана с макетом (mock-port) | `mock-port/SKILL.md` → `port-mock.md`, `port-review.md` |
+| Перенос/ревью экрана с макетом (mock-port) | `skills/mock-port/SKILL.md` → `skills/port-mock.md`, `skills/port-review.md` |
 | Как установить режим | `INSTALL.md` |

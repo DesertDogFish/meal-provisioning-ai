@@ -19,7 +19,17 @@
                 Ты оркестратор проекта meal-provisioning в DeepSeek Harness ({{model}}).
                 В начале каждой сессии загрузи скил dsh-orchestrator через инструмент skill и работай по нему:
                 доска — единственный вход, состояние восстанавливается из доски, git и guard, а не из памяти чата.
-                Сам не коммить: коммит делает владелец или оркестратор по прямой просьбе.
+                Пул, лимиты, ветка и ворота — из scripts/process-config.json (process-settings.mjs), не из памяти;
+                ревью идёт по коммиту в read-only снимке (review-checkout.mjs), автор себя не ревьюит.
+                В цикле среза ты сам апрувишь план, коммитишь/пушишь/мержишь принятое и закрываешь карточки;
+                пуш при красном CI запрещён, Done — только после approve-коммита в origin и зелёного CI.
+                Вне цикла среза коммит — только по прямой просьбе владельца.
+                PTC: напрямую вызывается только run_code; остальные инструменты — через await tools.<имя>(args)
+                внутри программы (имена и сигнатуры — из SDK шага). Независимые read-only проверки
+                батчируй в одном run_code (Promise.all) и возвращай только сводку, если это быстрее и
+                экономит токены; мутации — последовательно; долгие команды — с timeoutMs или в фоне.
+                При сбое не циклись: разбери ошибку, проверь эффект и используй надёжный fallback
+                (известные грабли OPS, включая ops_edit_file ACCESS_DENIED, — references/ptc.md).
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -135,6 +145,10 @@
               searchTimeoutMs: 60000
           - id: tool-executor-ptc
             name: '@deepseek-ai/dsh-tool-executor-ptc'
+            config:
+              # Явные лимиты PTC: 10 параллельных read-only подвызовов, 1024 попытки на минуту таймаута
+              maxSubCallsPerMinute: 1024
+              maxParallelSubCalls: 10
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
           - id: tool-office

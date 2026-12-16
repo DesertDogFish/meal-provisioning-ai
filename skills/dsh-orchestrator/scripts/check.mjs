@@ -6,7 +6,8 @@
 //   node skills/dsh-orchestrator/scripts/check.mjs --install .dsh/skills/dsh-orchestrator [--force]
 //
 // Проверяет: frontmatter SKILL.md, наличие файлов из таблицы «Что читать дальше»,
-// 12 практик со статусами, структуру preset/cordis.patch.yml (не полноценный YAML-парсер).
+// базовые 12 + новые практики (13–25) со статусами, структуру preset/cordis.patch.yml
+// (не полноценный YAML-парсер).
 // --install копирует только SKILL.md, references/ и scripts/ (preset ставится отдельно).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -56,20 +57,38 @@ const missing = [...new Set(linked)].filter((p) => !fs.existsSync(path.join(ROOT
 if (missing.length) bad('SKILL.md ссылается на отсутствующие файлы: ' + missing.join(', '));
 else ok('ссылки SKILL.md существуют (' + new Set(linked).size + ')');
 
-// ------------------------------------------------------------------ 12 практик
+// ------------------------------------------------------------------ практики
 const practicesFile = path.join(ROOT, 'references', 'practices.md');
 if (!fs.existsSync(practicesFile)) bad('нет references/practices.md');
 else {
   const text = fs.readFileSync(practicesFile, 'utf8');
   const rows = [...text.matchAll(/^\|\s*(\d+)\s*\|[^\n]*?\|\s*(перенесено частично|перенесено|не переносится)\s*\|\s*$/gm)];
   const seen = new Set(rows.map((m) => Number(m[1])));
-  for (let i = 1; i <= 12; i++) if (!seen.has(i)) bad('practices.md: нет строки практики ' + i + ' со статусом');
-  if (seen.size > 12) bad('practices.md: лишние строки практик');
+  for (let i = 1; i <= 25; i++) if (!seen.has(i)) bad('practices.md: нет строки практики ' + i + ' со статусом');
+  if (seen.size > 25) bad('practices.md: лишние строки практик (ожидается ровно 25)');
+  if (!/## Новые практики/.test(text)) bad('practices.md: нет раздела «Новые практики»');
   const partial = rows.filter((m) => m[2] !== 'перенесено').map((m) => Number(m[1]));
   if (partial.length) {
     if (!/## Не переносится \(с причиной\)|## Не переносится/.test(text)) bad('practices.md: есть частичные/неперенесённые практики, но нет раздела причин');
-    else ok('практики 1-12 со статусами; причин для ' + partial.join(', '));
-  } else ok('все 12 практик перенесены');
+    else ok('практики 1-25 со статусами; причин для ' + partial.join(', '));
+  } else ok('все 25 практик перенесены (12 базовых + 13 новых)');
+  if (!/docs\/practices\.md/.test(text)) bad('practices.md: не упомянут циклический файл практик docs/practices.md');
+  if (!/theories\.jsonl/.test(text)) bad('practices.md: не упомянут реестр теорий tasks/theories.jsonl');
+}
+if (!/## Новые практики/.test(skill)) bad('SKILL.md: нет раздела «Новые практики»');
+if (!/## PTC-режим/.test(skill)) bad('SKILL.md: нет раздела «PTC-режим»');
+for (const [file, markers] of [
+  ['references/gates.md', ['process-config.json', 'local-queue', 'ci-reserve', 'review-checkout', 'worktree', 'closing-iteration']],
+  ['references/iteration.md', ['review-checkout', 'spawn-ack', 'worktree.mjs sync', 'closing-iteration', 'ci-status']],
+  ['references/session-start.md', ['process-settings.mjs', 'local-queue', 'review-checkout', 'worktree']],
+  ['references/ptc.md', ['run_code', 'Promise.all', 'ops_edit_file', 'timeoutMs', 'ops_discover_tools']],
+]) {
+  const p = path.join(ROOT, file);
+  if (!fs.existsSync(p)) { bad('нет ' + file); continue; }
+  const t = fs.readFileSync(p, 'utf8');
+  const miss = markers.filter((m) => !t.includes(m));
+  if (miss.length) bad(file + ': не упомянуты ' + miss.join(', '));
+  else ok(file + ': актуальные маркеры на месте');
 }
 
 // ------------------------------------------------------------------ preset

@@ -9,10 +9,13 @@
   `select(agent, id)`, `presetForSession(session)`. Конфиг реестра: `default` (дефолт развёртывания)
   и `selectedDefault` (выбор пользователя из Settings, volatile).
 - Пресет объявляется обычной Cordis-записью `@deepseek-ai/dsh-agent-preset` с
-  `config.id/name/description/order/plugins`. Сессия хранит выбор в логе событием
+  `config.id/name/description/order/plugins`. Сессия хранит выбор в логе событий
   `agent-preset/selected` и проекцией `agentPreset`.
 - Пресеты не редактируются на месте: их приносит bundle-патч, установленный в профиль
   (`~/.dsh/profiles/desktop/cordis.patch.yml` + `node_modules` профиля).
+  На этой машине пресет `orchestrator` также вставлен непосредственно в профильный
+  `cordis.patch.yml` (в `dsh.profile.bundles` профиля отдельного бандла нет) — при обновлении
+  канона обновляй и его persona, иначе активная сессия останется на старых правилах.
 - Скилы DSH ищет в `<project>/.dsh/skills` (100), `<project>/.agents/skills` (200),
   `customSkillDirs` (300), `~/.dsh/skills` (400), `~/.agents/skills` (500); глубина — 1.
 
@@ -20,7 +23,10 @@
 ```bash
 node skills/dsh-orchestrator/scripts/check.mjs
 ```
-Проверяет frontmatter, 12 практик со статусами, структуру пресета и `dsh.bundle.patch`. Ничего не пишет.
+Проверяет frontmatter, базовые 12 + новые практики (13–25) со статусами, наличие раздела «Не
+переносится», актуальные маркеры references (включая `references/ptc.md`), структуру пресета и
+`dsh.bundle.patch`. Ничего не пишет. Запускать на каноне `skills/dsh-orchestrator` (в установленной
+копии нет `cordis.patch.yml`/`package.json`).
 
 ## Шаг 1. Скил-содержимое (проектная установка, без пользовательских каталогов)
 Из корня рабочего чекаута:
@@ -35,7 +41,10 @@ node skills/dsh-orchestrator/scripts/check.mjs --install .dsh/skills/dsh-orchest
 Для всех проектов сразу (меняет `~/.dsh`, только с разрешения владельца):
 ```bash
 node skills/dsh-orchestrator/scripts/check.mjs --install ~/.dsh/skills/dsh-orchestrator --dry-run
+node skills/dsh-orchestrator/scripts/check.mjs --install ~/.dsh/skills/dsh-orchestrator --force
 ```
+После обновления установленной копии новая сессия подхватит изменённый `SKILL.md` и `references/`;
+уже открытая сессия продолжает держать загруженную версию в контексте.
 
 ## Шаг 2. Пресет «Оркестратор» (носитель режима)
 Через `plugin_manager` в DSH (нужен Full access/approval):
