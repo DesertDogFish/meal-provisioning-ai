@@ -26,7 +26,7 @@ const nameKey = (value) =>
     .trim();
 
 async function login() {
-  if (!PASSWORD) throw new Error('ADMIN_PASSWORD не задан: запусти с \". ./.env\" или передай в окружении');
+  if (!PASSWORD) throw new Error("ADMIN_PASSWORD не задан: запусти с '. ./.env' или передай в окружении");
   const res = await fetch(BASE + '/auth/login', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
