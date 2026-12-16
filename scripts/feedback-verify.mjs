@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Проверка реестра советов агентов: совет «открыт», а проблема уже исправлена в коде —
-// значит агенты таскают в брифе несуществующую проблему и тратят на неё силы.
+// Проверка реестра советов агентов: совет без окончательного исхода («открыт» или «в карточке»),
+// а проблема уже исправлена в коде, - значит агенты таскают в брифе несуществующую проблему.
 //
 //   node scripts/feedback-verify.mjs            таблица: какие советы устарели, какие реальны
 //   node scripts/feedback-verify.mjs --json     для guard
@@ -13,7 +13,7 @@
 
 import fs from 'node:fs';
 
-import { isOpen, parseFeedback, readRegistry, writeRegistry } from './lib/feedback-registry.mjs';
+import { isInCard, isOpen, parseFeedback, readRegistry, writeRegistry } from './lib/feedback-registry.mjs';
 
 const FILE = 'tasks/agent-feedback.md';
 const argv = process.argv.slice(2);
@@ -102,7 +102,8 @@ if (!text) {
   process.exit(2);
 }
 const rows = parseFeedback(text);
-const open = rows.filter((r) => isOpen(r.status));
+// «В карточке» - тоже не исход: сверяем и такие советы, иначе маршрутизация прячет исправленную проблему.
+const open = rows.filter((r) => isOpen(r.status) || isInCard(r.status));
 
 const checked = [];
 for (const r of open) {
@@ -160,7 +161,7 @@ if (has('apply')) {
 
 if (has('gate')) {
   if (stale.length) {
-    console.log(`ГЕЙТ: устаревших советов ${stale.length} (${stale.map((s) => '#' + s.n).join(', ')}) — код уже исправлен, а совет «открыт»`);
+    console.log(`ГЕЙТ: устаревших советов ${stale.length} (${stale.map((s) => '#' + s.n).join(', ')}) — код уже исправлен, а совет без окончательного исхода`);
     console.log('починить: node scripts/feedback-verify.mjs --apply');
     process.exit(1);
   }
