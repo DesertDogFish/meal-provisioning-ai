@@ -14,7 +14,7 @@ Created: 2026-12-16
 - Не ослаблять: allowlist только docs/practices.md (и, если уже есть, другие процессные журналы).
 
 ## Файлы среза
-файлы: scripts/check-staged-scope.mjs scripts/check-staged-scope.test.mjs scripts/slice.mjs scripts/inject-template.md tasks/practices-always-allowed.md
+файлы: scripts/lib/staged-scope.mjs scripts/check-staged-scope.mjs scripts/check-staged-scope.test.mjs scripts/slice.mjs scripts/inject-template.md tasks/practices-always-allowed.md
 
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts scripts/check-staged-scope.test.mjs
