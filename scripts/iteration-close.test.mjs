@@ -386,15 +386,16 @@ describe('k2501: обязательный минимум метрики и ав�
     dir = null;
   });
 
-  it('неполная метрика: exit 4, все недостающие поля названы, журналы не тронуты', () => {
+  it('неполная метрика: exit 1, одна строка «чего нет и как дать», журналы не тронуты', () => {
     makeProject();
     const before = snapshot();
     const r = run(['--card', 'k2', '--retro', 'ретро', '--observation', 'x', '--dry-run']);
-    expect(r.code).toBe(4);
-    expect(r.out).toMatch(/МЕТРИКА НЕПОЛНАЯ/);
-    for (const field of ['t-code', 't-review', 'files', 'lines', 'rounds', 'gates', 'model', 'kind']) {
-      expect(r.out).toContain(field);
-    }
+    expect(r.code).toBe(1);
+    const errorLines = r.out.split('\n').filter((l) => l.includes('МЕТРИКА НЕПОЛНАЯ'));
+    expect(errorLines).toHaveLength(1);
+    expect(errorLines[0]).toMatch(/--na "<поле>: причина"/);
+    for (const field of ['t-code', 't-review', 'files', 'lines', 'rounds', 'gates', 'kind']) expect(errorLines[0]).toContain(field);
+    expect(r.out).toContain('model=m/x');
     expect(snapshot().retro).toBe(before.retro);
     expect(snapshot().metrics).toBe(before.metrics);
     expect(snapshot().cycle).toBe(before.cycle);
@@ -426,7 +427,7 @@ describe('k2501: обязательный минимум метрики и ав�
     makeProject();
     fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), '', 'utf8');
     const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE_MIN, '--observation', 'x', '--stages-na', 'старый бриф', '--dry-run']);
-    expect(r.code).toBe(4);
+    expect(r.code).toBe(1);
     expect(r.out).toMatch(/ЭТАПЫ НЕ СНЯТЫ/);
   });
 
@@ -507,5 +508,44 @@ describe('k2501: обязательный минимум метрики и ав�
     const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE_MIN, '--review-na', 'и значение есть', '--observation', 'x', '--dry-run']);
     expect(r.code).toBe(4);
     expect(r.out).toMatch(/одновременно/);
+  });
+
+  it('полный замер закрывается без флагов: значения из metrics-raw, reviews и коммита среза', () => {
+    makeProject();
+    write('tasks/metrics-raw.jsonl', [
+      { kind: 'start', ts: '2026-12-13T10:00:00Z', agent: 'a', card: 'k2', role: 'coder', model: 'm/x' },
+      { kind: 'stage', ts: '2026-12-13T10:05:00Z', agent: 'a', name: 'implement', sec: 600 },
+      { kind: 'stage', ts: '2026-12-13T10:20:00Z', agent: 'a', name: 'gates', sec: 120 },
+      { kind: 'finish', ts: '2026-12-13T10:30:00Z', agent: 'a', card: 'k2', role: 'coder', start_ts: '2026-12-13T10:00:00Z', total_min: 20, work_min: 18, task_kind: 'tech' },
+    ].map((x) => JSON.stringify(x)).join('\n') + '\n');
+    write('tasks/reviews.jsonl', [
+      { at: '2026-12-13T10:00:00Z', card: 'k2', verdict: 'block' },
+      { at: '2026-12-13T10:14:00Z', card: 'k2', verdict: 'approve' },
+    ].map((x) => JSON.stringify(x)).join('\n') + '\n');
+    write('scripts/auto-note.txt', 'одна строка\n');
+    execFileSync('bash', ['-lc', 'git add scripts/auto-note.txt && git commit -q -m "k2: правка среза"'], { cwd: dir, encoding: 'utf8' });
+    const later = new Date(Date.now() + 60_000);
+    for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) fs.utimesSync(path.join(dir, f), later, later);
+    write('scripts/guard.mjs', 'process.exit(0);');
+    const r = run(['--card', 'k2', '--retro', 'ретро', '--observation', 'x', '--dry-run']);
+    expect(r.code, r.out).toBe(0);
+    for (const part of ['--t-code 20', '--t-review 14', '--files 1', '--lines 1', '--rounds 2', '--gates 1', '--model m/x', '--kind tech']) expect(r.out).toContain(part);
+    expect(r.out).not.toContain('--na');
+  });
+
+  it('t-code и model берутся от кодера, а не от ревьюера', () => {
+    makeProject();
+    write('tasks/metrics-raw.jsonl', [
+      { kind: 'start', ts: '2026-12-13T10:00:00Z', agent: 'a', card: 'k2', role: 'coder', model: 'm/x' },
+      { kind: 'stage', ts: '2026-12-13T10:05:00Z', agent: 'a', name: 'gates', sec: 60 },
+      { kind: 'finish', ts: '2026-12-13T10:30:00Z', agent: 'a', card: 'k2', role: 'coder', total_min: 30 },
+      { kind: 'start', ts: '2026-12-13T10:40:00Z', agent: 'rev', card: 'k2', role: 'reviewer', model: 'rev/y' },
+      { kind: 'finish', ts: '2026-12-13T10:47:00Z', agent: 'rev', card: 'k2', role: 'reviewer', total_min: 7 },
+    ].map((x) => JSON.stringify(x)).join('\n') + '\n');
+    const r = run(['--card', 'k2', '--retro', 'ретро', '--t-review', '5', '--files', '2', '--lines', '12', '--rounds', '1', '--gates', '1', '--kind', 'tech', '--observation', 'x', '--dry-run']);
+    expect(r.out).toContain('--t-code 30');
+    expect(r.out).toContain('--model m/x');
+    expect(r.out).not.toContain('--t-code 7');
+    expect(r.out).not.toContain('rev/y');
   });
 });

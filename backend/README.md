@@ -132,7 +132,7 @@ Swagger: http://localhost:8080/swagger-ui.html (dev). Health: `GET /api/v1/meta`
 
 ```bash
 JWT_SECRET=<32+ символов> mvn -B test                 # весь сьют
-mvn test -P fast                                      # гейт на PR: без интеграционных
+mvn test -P fast                                      # гейт на PR: без интеграционных (excludedGroups=integration из @ContainerSuite)
 mvn test -Dtest='*IntegrationTest'                    # интеграционные
 mvn test -Dtest=SnapshotIsolationIntegrationTest      # изоляция снепшотов (V20)
 # ЕМИСС (BL-23 + потоковый разбор SDMX): по классам, не всем сьютом (KB-10 — лимит памяти)
@@ -141,14 +141,21 @@ mvn test -Dtest='EmisUnitTest,EmisCatalogServiceTest,EmisControllerTest'
 mvn test -Dtest=EmisSharedCountIntegrationTest        # emisSharedCount на реальной БД
 ```
 
-Замеры (06.11.2026, Windows, Docker поднят; до оптимизации: полный сьют 4:20):
+Замеры (Windows, Docker поднят; быстрый гейт — 16.12.2026, остальные — 06.11.2026; до оптимизации: полный сьют 4:20):
 
 | Прогон | Команда | Время | Тесты |
 |---|---|---|---|
 | полный | `mvn test` | 2:46 | 418 (1 skipped) |
 | полный, параллельно | `mvn test -DforkCount=3` | 1:21 | 418 |
-| быстрый гейт (PR) | `mvn test -P fast` | 1:04 | 319 |
+| быстрый гейт (PR) | `mvn test -P fast` | 11.7–12.5 с (16.12.2026) | 485 (1 skipped) |
 | 3 самых медленных класса | см. заметки ниже | 36 с (было 64 с) | 29 |
+
+- **Профиль `fast` — только по тегу.** `excludedGroups=integration` (как у `mock`): мета-аннотация
+  `@ContainerSuite` и её наследники (`IntegrationTestBase`, `EconomicConsistencyTestBase`) несут
+  `@Tag("integration")`. До 16.12.2026 исключение было по именам `*IntegrationTest/*SmokeTest` и
+  пропускало 25 интеграционных классов (18 своих + 7 `EconomicConsistency*` через базовый класс):
+  `mvn -P fast test` гонял 581 тест за 2:38, в том числе 96 интеграционных; после — 485 тестов за
+  11.7–12.5 с Maven (13–14 с wall), 0 интеграционных классов, паритет с `-P mock`.
 
 - **Один PostgreSQL на сьют, отдельная база на класс.** `@ContainerSuite` + `SharedPostgres`:
   один контейнер `postgres:15-alpine` (`max_connections=400`) на весь JVM, Docker недоступен —

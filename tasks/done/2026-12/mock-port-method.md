@@ -1,6 +1,6 @@
 # Задача: методика переноса макетов — mock-digest, полный DOM-диф и scorecard, скиллы переноса/ревью, тестовое ревью «Блюд»
 
-Status: DONE
+Status: IN_PROGRESS
 Created: 2026-12-15
 Closed:
 
@@ -397,4 +397,45 @@ Closed:
   для перепроверки остальных экранов.
 
 ## Результаты (заполнить при закрытии)
+
+### Срез 3 (16.12.2026): ревью «Блюд» и пилот m-settings
+
+Стенд: бэкенд :8080, фронт :5173 (pilot worktree), фикстура «MOCK PARITY — Ладога 2026» (id 50),
+вход через кэш сессии; stand-lock coder-18; полигон возвращён (`polygon --reset`: чеков 0, куплено 0,
+исключено 0, набор эталона ДА).
+
+**mock-digest (артефакты в tmp/mock-digest/):**
+- `m-recipes`: 14698 B → `digest.md` 7220 B (49.1%), узлов 71, контролов 22, CSS 66/307, скриптов 3.
+- `settings-m`: 6225 B → `digest.md` 4428 B (71.1%), узлов 66, контролов 18, CSS 53/307, скриптов 3.
+
+**Scorecard `full-diff --full-tree --shots` (390 px, mobile):**
+
+| экран / момент | structure | styles | controls | console / broken / scroll | pixel |
+|---|---|---|---|---|---|
+| `m-recipes` (ревью) | matched 10/71, missing 61, extra 8411 | compared 791, mismatched 204 (25.79%) | mock 22 / app 3361; missing 0, extra 3339, text 18, attr 148 | 0 / 0 / нет | 27.53% |
+| `settings-m` (контроль, до пилота) | matched 53/66, missing 13, extra 30 | compared 4155, mismatched 417 (10.04%) | mock 18 / app 22; missing 0, extra 4, text 3, attr 95 | 0 / 0 / нет | 21.02% |
+| `settings-m` (пилот, после) | matched 66/66, missing 0, extra 0 | compared 5141, mismatched 303 (5.89%) | mock 18 / app 18; missing 0, extra 0, text 1, attr 39 | 0 / 0 / нет | 22.86% |
+
+**Ревью «Блюд» (m-recipes):** мобильный экран рисует десктопный Layout вместо `.phone/.topbar/.view`
+(body без `has-phone`, `div.app-frame`, `main.app-main`, `div.page-hero`); отсутствуют 61 из 71
+макетных элементов (`div#cats.seg`, `div#list.view`, `button.row`, `div.row-name/row-meta`,
+`span.row-val`, `input#q.inp`…), приложение использует свои `.rm-*`-контролы (burger, переключатель
+вида, ссылка, фильтр поиска, сердце/«В поход»); данные — 836 блюд против 9 в макете и другие категории.
+Реальные расхождения заведены отдельными карточками: **k4146** (разметка/шапка/контролы) и **k4148**
+(данные каталога), файл `tasks/bugs-recipes-parity.md`; внутри k4008 не чинились.
+
+**Пилот m-settings:** одноразовая ветка `pilot-k4008-s3` от `main` (worktree `wt-pilot-k4008`),
+перенесён с нуля по `skills/port-mock.md` (digest → Skeleton.tsx/CSS → компонент → full-tree):
+`PilotSettingsPage.tsx` + `pilot-m-settings.css` + роут `/settings` без `Layout`; `tsc --noEmit` — 0 ошибок.
+Структура 66/66 (missing/extra 0), контролы 18/18 (missing/extra 0), console 0; стили 303/5141 (5.89%).
+Остаток: 150 ложных `border*Style: none→solid` при нулевой ширине (Tailwind preflight; визуально равно),
+`body` height 1000 vs 1314.5 / `::before` (глобальный фон приложения), 15 `@type`/3 `data-discover`/href
+(React Router и кнопки с `type="button"`), 1 text-мismatch очереди и 39 attr — данные (реальный профиль
+review@provision.app и очередь 0 vs демо-данные макета «Иван Петров»/3 ждут) и адаптация маршрутов;
+данные сдвигают геометрию на ±9–18 px, что даёт остальные `rect.y/width/height`.
+`look_design`/preview без сессии показывает `/login` (как `compare_design`), поэтому визуальный срез —
+`tmp/parity/settings-m/app-top.png` и `pixel-diff.png` из `--full-tree --shots`.
+Пилотная ветка/worktree удалены и не мержились; вывод: методика воспроизвела структуру и контролы 1:1,
+но scorecard шумит на нулевых border-style, глобальных псевдоэлементах и данных — это дефекты методики
+на отдельную задачу (не чинились в срезе 3).
 

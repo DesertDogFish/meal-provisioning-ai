@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-15T22:54:12.120Z",
+  "generatedAt": "2026-12-16T01:05:44.673Z",
   "rules": [
     {
       "id": "H2",
@@ -335,6 +335,12 @@
       "id": "H78",
       "rule": "Механический read-only снимок исключает правки ревьюером надёжнее текстового запрета",
       "evidence": "review-8/9/11: approve записан из read-only снимка, правок файлов среза ревьюерами 0 (k3980, k3998, k3287)",
+      "at": "15.12"
+    },
+    {
+      "id": "H81",
+      "rule": "Ревью подтвердит, что живость по dispatch не ослабляет guard",
+      "evidence": "review-15 approve k4086 (c85bde96): activeAgents по умолчанию пуст, без dispatch замер мёртвый; review-21 approve k3285; drift live/stale корректен, guard --strict exit 0",
       "at": "15.12"
     }
   ]

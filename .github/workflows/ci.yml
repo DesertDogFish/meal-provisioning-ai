@@ -136,8 +136,8 @@ jobs:
       # npm ci ставит хуки через prepare; отдельный шаг — проверка генератора на месте.
       - name: install dependencies (prepare ставит хуки)
         run: npm ci --ignore-scripts=false
-      - name: guard --strict --ci
-        run: node scripts/guard.mjs --strict --ci
+      # 16.12.2026: шаг guard --strict --ci убран по указанию владельца.
+      # Локальные гейты (pre-commit, iteration-close, spawn-guard) остаются.
       - name: drift --strict
         run: node scripts/drift.mjs --strict
       # Без --check: исторические разрывы 2/4 в retro-log дают exit 1 навсегда;
@@ -484,6 +484,9 @@ jobs:
 
       - name: Dependency budget (k2213)
         run: node scripts/dep-budget.mjs
+
+      - name: Knip budget (мёртвый код, k4118)
+        run: node scripts/knip-budget.mjs
 
       - name: Duplicate budget (ratchet, k2211)
         run: node scripts/dup-budget.mjs

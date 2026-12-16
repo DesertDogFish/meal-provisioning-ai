@@ -93,6 +93,15 @@ border-свойств в нём не было. Плюс разметка зам�
 ## 9. Гейт
 - `node scripts/parity/full-diff.mjs --screen <slug> [--width N]` — машинная сверка по
   `scripts/parity/selector-map.json`; вид (web/mobile) берётся из ширины экрана в карте.
+- Разбор макета до кода/замеров: `node scripts/mock-digest.mjs --screen <slug> [--stage <стадия>]
+  [--theme light|dark] [--shots]` → `tmp/mock-digest/<slug>/digest.md` (дерево, замеры, контролы,
+  поведение, CSS). Сырой макет целиком не читать; скелет `Skeleton.tsx` — черновик.
+- Полный DOM-диф всех видимых элементов: `node scripts/parity/full-diff.mjs --screen <slug>
+  --full-tree [--shots]` — scorecard (`structure`, `styles`, `controls`, `console errors`,
+  `broken images/fonts`, `horizontal scroll`, `pixel diff`), `--json` — scorecard в JSON.
+  Отсутствующий элемент макета = FAIL (не шум); перед сбором проверяется достижимость экрана:
+  URL/маркер, не `/login`, не `.page-loader`, иначе `wrong-screen` (exit 2). Сначала добраться
+  до экрана, логин один раз (сессия/`storageState`), при 429/бане — `Retry-After`/стоп.
 - Не-данные расхождения = 0. Шум демо-данных — отдельным списком с именами.
 - Приёмка карточки только с выводом скрипта и таблицей «шаблон / приложение».
 - **Новых проб не писать.** Появился экран — добавь его в `scripts/parity`: запись в
@@ -187,17 +196,18 @@ border-свойств в нём не было. Плюс разметка зам�
 
 ### 11.1. Порядок (5 шагов, не больше)
 
-1. **Замер макета в JSON.** Один probe: открыть макет, `waitForFunction` что лоадер
-   снят (см. 11.2!), снять по карте селекторов `rect` + `getComputedStyle` по списку
-   свойств (padding/margin/gap/border*/radius/background/color/font*/line-height/
-   overflow/z-index). Сохранить в `tmp/<экран>-mock.json`. **Читать таблицей**, а не
-   простынёй JSON: `pwsh`-цикл по ключам, одна строка на элемент.
+1. **Замер макета в JSON: `mock-digest`.** Один скрипт вместо probe:
+   `node scripts/mock-digest.mjs --screen <slug> [--stage <стадия>] [--theme light|dark] [--shots]`
+   → `tmp/mock-digest/<slug>/digest.md` (дерево, замеры одной строкой на элемент, перепись
+   контролов, индекс поведения, состояния, CSS), `digest.json`, `Skeleton.tsx`, `skeleton.css`.
+   **Читать таблицей** из `digest.md`; содержимое не печатать в чат; сырой HTML не открывать.
 2. **Сначала CSS, потом разметка.** Значения из таблицы — в комментарии к правилам
    (`/* замер: pad 28/10/8, gap 12 */`). Классы брать из макета дословно.
 3. **Один блок правок** на все расхождения сразу — не по одному свойству с
    перезамером после каждого (это и есть главный расход времени и токенов).
-4. **Контрольный замер прода** той же картой селекторов + диф таблицей
-   `mock / prod` по строкам. Расхождение > 2 px или другой токен — править.
+4. **Контрольный замер прода:** `node scripts/parity/full-diff.mjs --screen <slug> --full-tree --shots`
+   — scorecard `structure/styles/controls/console errors/broken images/fonts/horizontal scroll`;
+   missing = FAIL, расхождение сверх допуска (±1 px / токен) — править. Плюс старый map-гейт 0/0/0.
 5. **Скриншоты — только в конце**, для визуального прохода (2–3 кадра: верх, низ,
    открытый лист/дропдаун). По пикселям арифметику не гадать (см. 11.3).
 
