@@ -54,6 +54,7 @@ import { reviewPolicy, reviewSettings } from './lib/review-policy.mjs';
 import { scanCommits } from './lib/git-scan.mjs';
 import { CI_RESERVE_FILE, parseReserve, reserveProblems } from './lib/ci-reserve.mjs';
 import { leaseFileIn, readLeases } from './lib/worktree-lease.mjs';
+import { parseWorktrees, pickUpstream, staleWorktreeNotice, withStaleHint, worktreeName } from './lib/worktree-sync.mjs';
 
 const strict = process.argv.includes('--strict');
 const ciMode = process.argv.includes('--ci');
@@ -80,6 +81,31 @@ const ok = [];
 const rawJournal = readMetricsRawJournal();
 
 const add = (rule, text, fix, { cards = [], part = '' } = {}) => problems.push({ rule, text, fix, cards, part });
+
+// k4191: отставший worktree - отдельная диагностика, а не чужой долг. Правила не ослабляются:
+// проблемы остаются, к их «Как починить» добавляется возможная причина.
+const worktreeLag = (() => {
+  if (ciMode) return { behind: 0, name: '' };
+  try {
+    const list = parseWorktrees(execSync('git worktree list --porcelain', { encoding: 'utf8' }));
+    const here = path.resolve(execSync('git rev-parse --show-toplevel', { encoding: 'utf8' }).trim());
+    if (list.length < 2 || path.resolve(list[0].path) === here) return { behind: 0, name: '' };
+    const exists = (ref) => {
+      try { execSync(`git rev-parse --verify --quiet ${ref}`, { stdio: 'ignore' }); return true; } catch { return false; }
+    };
+    const upstream = pickUpstream({ originMain: exists('origin/main'), main: exists('main') });
+    if (!upstream) return { behind: 0, name: '' };
+    const behind = Number(execSync(`git rev-list --count HEAD..${upstream}`, { encoding: 'utf8' }).trim()) || 0;
+    return { behind, name: worktreeName(here) };
+  } catch {
+    return { behind: 0, name: '' };
+  }
+})();
+const notes = [];
+{
+  const notice = staleWorktreeNotice(worktreeLag);
+  if (notice) notes.push(notice);
+}
 
 // k4004: голый --closing-card без --closing-iteration не считается доказательством закрытия.
 if (closingCard && !closingIteration) {
@@ -1520,6 +1546,10 @@ const printPassed = () => {
   console.log(`Проверок пройдено: ${ok.length}.`);
   for (const o of ok) console.log('  ✓ ' + o);
 };
+/** Жёлтая диагностика (k4191): не нарушение, но объясняет чужой долг в отставшем worktree. */
+const printNotes = () => {
+  for (const n of notes) console.log('  ⚠ ' + n);
+};
 
 const { records: waivers, expired: expiredWaivers, invalid: invalidWaivers, duplicates: duplicateWaivers } = loadWaivers();
 if (invalidWaivers.length) add('waivers', `невалидные строки в tasks/waivers.jsonl: ${invalidWaivers.slice(0, 3).join(' | ')}`, 'каждая строка: {"rule","id","reason","owner","until"}');
@@ -1529,6 +1559,12 @@ for (const w of expiredWaivers) {
 }
 const waived = problems.filter((p) => waivedProblem(p, waivers));
 if (waived.length) ok.push(`waivers: ${waived.length} унаследованных нарушений принято до 2027-01-31 — новые блокируются`);
+// Отставший worktree объясняет часть красного (карточки, уже закрытые в main) отдельной строкой;
+// сами правила и их пороги не меняются.
+if (worktreeLag.behind > 0) {
+  const lagged = new Set(['доска', 'WIP', 'ревью', 'итерации', 'агенты', 'гипотезы', 'практики-кандидаты', 'фидбек']);
+  for (const p of problems) if (lagged.has(p.rule)) p.fix = withStaleHint(p.fix || '', worktreeLag);
+}
 const shown = groupByCard(problems.filter((p) => !waivedProblem(p, waivers)));
 const helpCtx = (() => {
   const ctx = { settings: guardSettings };
@@ -1558,6 +1594,7 @@ if (jsonMode) {
     strict,
     problems: withHelp.map((p) => ({ rules: p.rules || [p.rule], text: p.text, fix: p.fix ?? '', help: p.help ?? null })),
     ok,
+    notes,
     counts: { problems: shown.length, ok: ok.length, byRule },
   }));
   process.exit(strict && shown.length ? 1 : 0);
@@ -1565,6 +1602,7 @@ if (jsonMode) {
 if (!shown.length) {
   console.log('Всё в порядке — проблем не найдено.');
   console.log('');
+  printNotes();
   printPassed();
   process.exit(0);
 }
@@ -1575,6 +1613,7 @@ const ruleCounts = [...shown.reduce((m, p) => {
   .map(([rule, n]) => `${rule} ${n}`)
   .join(' · ');
 console.log(`Проблемы: ${shown.length} ${plural(shown.length, 'штука', 'штуки', 'штук')} [${ruleCounts}].`);
+printNotes();
 console.log('');
 for (const p of withHelp) {
   // Текст правила — первым: человек читает условие, а не код.
