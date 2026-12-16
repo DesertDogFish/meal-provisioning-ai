@@ -1,0 +1,25 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "src/main.tsx",
+    "scripts/**/*.mjs",
+    "e2e/**/*.ts"
+  ],
+  "project": [
+    "src/**/*.{ts,tsx}",
+    "scripts/**/*.mjs",
+    "e2e/**/*.ts"
+  ],
+  "ignoreDependencies": [
+    "dependency-cruiser",
+    "tailwindcss"
+  ],
+  "ignoreBinaries": [
+    "netstat",
+    "tasklist"
+  ],
+  "ignoreExportsUsedInFile": true,
+  "exclude": [
+    "duplicates"
+  ]
+}

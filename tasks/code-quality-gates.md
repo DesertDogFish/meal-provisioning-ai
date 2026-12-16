@@ -63,7 +63,7 @@ hex-литералы, запрет импорта mockData/AppContext вне api
 
 ## Подзадачи
 
-- [ ] 1. **Инвентаризация и baseline (первый шаг, числами).** Прогнать и записать в задачу/карточку:
+- [x] 1. **Инвентаризация и baseline (первый шаг, числами).** Прогнать и записать в задачу/карточку:
       `npm run lint`, `node scripts/lint-budget.mjs`, `node scripts/dup-budget.mjs`, `node scripts/dep-budget.mjs`,
       `npm run typecheck:all`, `npm run test:scripts`, `npm run test:coverage`; установить и прогнать `knip` (report);
       выписать: мёртвые файлы/экспорты/зависимости, количество записей в `eslint-suppressions.json`, top-20 файлов
@@ -203,5 +203,37 @@ hex-литералы, запрет импорта mockData/AppContext вне api
 - Решение по приоритету: сначала п.1–2 (измерить и вычистить мёртвое), затем п.3–4 (не пускать новые нарушения паттернов),
   потом п.5–6 (сложность/дубли/тесты), затем п.7–8 (мутации/бэкенд), финал — п.9–10 (дашборд/отчёт).
 
+- [BOARD] 16.12.2026, срез A (coder-19): baseline снят на HEAD 14aebeb6 (= origin/main), worktree wt-coder-19. Ниже - факт прогонов, не пересказ.
+
+| Метрика | Факт 16.12 | Цель (ratchet) | Команда |
+|---|---|---|---|
+| ESLint | 0 errors, 175 warnings, 10.8 с | warnings только вниз (лимит 192) | `npm run lint` |
+| lint-budget | complexity 81 (бюджет 80, долг k3028), max-lines 20 (бюджет 21, долг +1 k3028), no-console 0, no-any 0, todo 0 | бюджеты не поднимать; долг закрыть в срезе 5 | `node scripts/lint-budget.mjs` |
+| Дубли | 3.77% (clones 313, lines 3859) при бюджете 3.8% | ≤ 3.5% в срезе 5 | `node scripts/dup-budget.mjs` |
+| Зависимости | 0 нарушений (no-circular 0, components→api 0, components→pages 0) | 0 | `node scripts/dep-budget.mjs` |
+| Typecheck | зелёный, 8.4 с | держать | `npm run typecheck:all` |
+| Coverage | 313 файлов / 2470 тестов passed; строки 95.51% (4809/5035), statements 93.09%, functions 93.9%, branches 83.84%; 161 файл в отчёте; 9.18 с | не снижать | `npm run test:coverage` |
+| test:scripts | КРАСНЫЙ на базе: 2 файла / 12 тестов упали, 1014 passed, 2 skipped, 183 с (чужой долг - guard/iteration-close тесты) | свои тесты гонять точечно; чужой долг не мой | `npm run test:scripts` |
+| knip | 0 файлов, 99 экспортов, 30 типов (после настройки и удаления 5 мёртвых компонентов) | `scripts/knip-budget.json` только вниз | `node scripts/knip-budget.mjs` |
+| suppressions | 103 файла / 104 записи | только вниз | `eslint-suppressions.json` |
+| .skip / .only | 16 / 0 (все .skip - e2e) | .skip разобрать в срезе 6 | `e2e/**` |
+| Покрытие baseline модулей | components 96.1, pages 100, backend 82.8 | не снижать | `scripts/coverage-baseline.json` |
+| Размер кода | src: 740 файлов (424 прод + 316 тестов), 3952 КБ | - | `ops_glob details` |
+
+- knip-решения: entry - `src/main.tsx`, `scripts/**/*.mjs`, `e2e/**/*.ts`; project - `src/scripts/e2e`; ignoreDependencies - `dependency-cruiser` (вызывается путём из dep-budget) и `tailwindcss` (через @tailwindcss/vite + CSS @import); ignoreBinaries - `netstat/tasklist` (scripts/backend.mjs, Windows); `duplicates` исключены из гейта (named+default - стиль, не мёртвый код).
+- Срез A удалил 5 мёртвых компонентов (knip: 0 ссылок в src/e2e/scripts, кроме собственного файла): `src/components/addMeal/AddMealCategorySelect.tsx`, `src/components/addMeal/AddMealPickList.tsx`, `src/components/AddProductPicker.tsx`, `src/components/ResolutionCard.tsx`, `src/components/ThemeToggle.tsx`.
+- После удаления: ESLint 173 warnings (было 175), 0 errors; typecheck зелёный.
+
 ## Результаты (заполнить при закрытии)
+
+### Срез A (16.12.2026, coder-19): baseline + knip-гейт
+
+- Baseline-таблица - в «Заметках». Числа сняты на HEAD 14aebeb6.
+- knip 6.56.0 подключён: `knip.json`, `scripts/knip-budget.mjs`, `scripts/knip-budget.json` (бюджет: exports 99, types 30), `scripts/knip-budget.test.mjs` (6 тестов), npm-скрипты `knip`/`knip:budget`, CI-шаг в frontend job.
+- Гейт: любой новый тип нарушения считается нулевым и блокируется; бюджет можно только опускать (`--update`).
+- Удалено 5 мёртвых компонентов (список - в «Заметках»).
+- Проверки: `node scripts/knip-budget.mjs` - exit 0, бюджет соблюдён; `vitest knip-budget.test.mjs` - 6/6 passed; `npm run lint` - 0 errors, 173 warnings; `npm run typecheck:all` - зелёный.
+- Не сделано: чистка 99 экспортов / 30 типов (baseline под ratchet, отдельные срезы); TripDayShoppingTab - вне scope (k3954).
+- Чужой долг: `npm run test:scripts` на базе красный (2 файла / 12 тестов) - не мой; мой тест зелёный точечно.
+- файлы: src/components knip.json scripts/knip-budget.* package.json package-lock.json .github/workflows/ci.yml tasks/code-quality-gates.md
 
