@@ -1,6 +1,6 @@
 # Задача: worktree отстаёт от main - ложный красный guard у кодеров
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-16
 Источник: повторялось 4+ раз за сессию 16.12 (k4008, k4118 D, k4178, k4156 S4)
 
