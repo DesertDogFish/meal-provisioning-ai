@@ -204,9 +204,9 @@ jobs:
           fi
           psql --version || true
           ls /usr/lib/postgresql/
-      # Гейт на PR — быстрая полоса: unit + web-слой без интеграционных (их 100 из 418 и
-      # они держат время прогона в 4+ минуты). Полный набор с покрытием запускается на
-      # push в main (см. следующий шаг) и PR не блокирует.
+      # k4389: fast-полоса (unit + web-слой без @Tag("integration"), сейчас 485 тестов)
+      # идёт всегда; полный набор - в backend-integration (2 шарда, 336 тестов), а гейт
+      # покрытия - в backend-coverage (склейка exec, LINE >= 0.70).
       # k3295: число потоков JUnit не выводится само в лог CI — пишем в summary,
       # чтобы «8 потоков» было видно в отчёте прогона, а не только в конфиге.
       - name: Report JUnit parallelism (k3295)
@@ -234,7 +234,7 @@ jobs:
           name: jacoco-exec-fast
           path: backend/target/jacoco.exec
           if-no-files-found: ignore
-      
+
       - name: Upload surefire reports
         if: failure()
         # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
@@ -391,6 +391,7 @@ jobs:
 
       # v4 - официальный релиз download-artifact (в репо он ещё не использовался).
       - name: Download JaCoCo exec artifacts
+        # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
         uses: actions/download-artifact@v4
         with:
           pattern: jacoco-exec-*
@@ -399,7 +400,13 @@ jobs:
       - name: Merge exec files
         run: |
           set -euo pipefail
-          find jacoco-exec -name jacoco.exec | sort
+          execs=$(find jacoco-exec -name jacoco.exec | sort)
+          echo "$execs"
+          count=$(echo "$execs" | grep -c . || true)
+          if [ "$count" -ne 3 ]; then
+            echo "::error::ожидалось 3 exec-файла (fast + 2 шарда), скачано $count"
+            exit 1
+          fi
           mkdir -p backend/target
           find jacoco-exec -name jacoco.exec -print0 | sort -z | xargs -0 cat > backend/target/jacoco.exec
           ls -l backend/target/jacoco.exec

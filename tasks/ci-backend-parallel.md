@@ -28,7 +28,7 @@ Migration Upgrade 1 · Frontend Tests 2 · Process Guard 1 · Conventional Commi
 ## Результат (17.12.2026, вариант A: шардинг integration)
 
 Сделано:
-- `.github/workflows/ci.yml:224` - fast-полоса (`-P fast test`) идёт и на push (убран `if: pull_request`); её `jacoco.exec` - артефакт `jacoco-exec-fast` (:229).
+- `.github/workflows/ci.yml:224` - fast-полоса (`-P fast test`) идёт и на push (убран `if: pull_request`); её `jacoco.exec` - артефакт `jacoco-exec-fast` (:234).
 - `.github/workflows/ci.yml:251` - новый matrix-джоб `backend-integration` (2 шарда, `if: github.event_name != 'pull_request'`: push, но не PR): PostgreSQL 15, раскладка классов round-robin из дерева, `mvn ... test -Dgroups=integration -Dtest="<исключения>" -DfailIfNoSpecifiedTests=false`, guard на 0 тестов, surefire и exec по шарду.
 - `.github/workflows/ci.yml:372` - новый `backend-coverage` (needs fast-полоса + оба шарда): склейка exec и `jacoco:check@coverage-gate` (LINE >= 0.70), summary и отчёт.
 - `-DforkCount=2` и `-T 1C` не делались: отклонены планом (pom.xml:220-236, k3198; проект одномодульный).
@@ -73,3 +73,16 @@ Migration Upgrade 1 · Frontend Tests 2 · Process Guard 1 · Conventional Commi
 - Полигон `--reset`: эталон ДА (0 чеков, 0 куплено, 0 исключено, 1 приём).
 - Не применимо: eslint по изменённым (только .yml/.md), новые regression-тесты CI-конфига (новый файл вне списка карточки).
 - Не проверял: реальный прогон GitHub Actions (ветка кодера вне push-триггера), actions/download-artifact@v4.
+
+## Фикс после ревью review-6 (17.12.2026)
+
+Blocking снят: `.github/workflows/ci.yml:393` - у `actions/download-artifact@v4` добавлен
+`# nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag`
+(как у соседних action-строк); `semgrep scan --config auto --error --quiet .github/workflows/ci.yml` - exit 0, 0 находок.
+Minor:
+- :207-209 - устаревший комментарий приведён к текущей схеме: fast-полоса всегда (485), полный набор - backend-integration (336), гейт покрытия - backend-coverage.
+- :399-405 - перед склейкой exec проверка: ровно 3 файла (fast + 2 шарда), иначе `::error::` и exit 1 - потеря артефакта не ослабит покрытие молча.
+- :237 - висящие пробелы убраны (`git diff --check` по срезу - exit 0).
+- tasks/ci-backend-parallel.md:31 - ссылка `:229` -> `:234` (имя артефакта `jacoco-exec-fast`).
+Вне среза по заданию не трогал: DRY-блок PostgreSQL, дрейф skills/testing.md/ARCHITECTURE.md про порог 0.60.
+Проверки: YAML OK (jobs 12); `scripts/playwright-e2e-config.test.mjs` 7/7 passed; semgrep 0 находок; `guard --strict` - те же 6 замечаний общего долга, не по срезу.
