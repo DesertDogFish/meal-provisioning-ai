@@ -16,7 +16,7 @@ import { groupSettings } from './process-settings.mjs';
 import { isProcessCard, processProductSplit } from './process-card.mjs'; 
 import { ago, formatDateTimeAgo, iterationsAgo } from './dashboard-time.mjs'; // владелец: «сколько минут назад»
 import { parseTheoryLog, pathLabel, summarizeTheories } from './theories.mjs';
-import { ageOf, appliedInIterations, cardIterations, isUnresolved, lastIteration, parseFeedback, waitingFor } from './feedback-registry.mjs';
+import { ageOf, appliedInIterations, cardIterations, isInCard, isOpen, isUnresolved, lastIteration, parseFeedback, waitingFor } from './feedback-registry.mjs';
 
 export const DASHBOARD_MARKER = '<!-- СГЕНЕРИРОВАНО scripts/dashboard.mjs - не править';
 
@@ -944,6 +944,8 @@ export function sectionFeedback(feedbackText, { retroText = '', openMax = null }
   const applied = appliedInIterations(rows, { iterations: windowIterations, cardMap });
   const win = applied.filter((r) => r.inWindow);
   const unresolved = rows.filter((r) => isUnresolved(r.status));
+  const open = rows.filter((r) => isOpen(r.status));
+  const inCard = rows.filter((r) => isInCard(r.status));
   const oldest = unresolved
     .map((r) => ({ ...r, age: ageOf(r, current, cardMap), wait: waitingFor(r.status) }))
     .sort((a, b) => (b.age ?? -1) - (a.age ?? -1) || b.count - a.count);
@@ -951,7 +953,7 @@ export function sectionFeedback(feedbackText, { retroText = '', openMax = null }
 
   out.push(`**Смысл:** советы из отчётов агентов, что из них реально применено и чего ждёт каждый нерешённый. Окно - последние ${windowIterations.length} итераций; привязка по k-id из статуса и карте «карточка → итерация» из ретро-журнала.`);
   out.push('');
-  out.push(`**Применено за последние ${windowIterations.length} итераций: ${win.length}** · применено всего: ${applied.length} · открыто: ${unresolved.length} · советов в реестре: ${rows.length}${openMax == null ? '' : ` · порог открытых: ${openMax}`}`);
+  out.push(`**Применено за последние ${windowIterations.length} итераций: ${win.length}** · применено всего: ${applied.length} · открыто без исхода: ${open.length}${openMax == null ? '' : ` (порог ${openMax})`} · ждут карточки: ${inCard.length} · советов в реестре: ${rows.length}`);
   out.push('');
   out.push('| совет | источники | статус | карточка | итерация | в окне |');
   out.push('|---|---|---|---|---|---|');
@@ -959,7 +961,7 @@ export function sectionFeedback(feedbackText, { retroText = '', openMax = null }
   if (!applied.length) out.push('| — | — | реестр не содержит применённых советов — фидбек теряется |');
   if (oldest.length) {
     out.push('');
-    out.push(`### Открытые советы: триаж (${oldest.length})`);
+    out.push(`### Нерешённые советы: триаж (${oldest.length})`);
     out.push('');
     out.push('| n | совет | повторов | ждёт | возраст | источники |');
     out.push('|---:|---|---:|---|---:|---|');

@@ -30,7 +30,7 @@ Created: 2026-12-15
 - Тесты зелёные, числа в карточке.
 
 ## Файлы среза
-файлы: scripts tasks/feedback-loop-gap.md
+файлы: scripts/ tasks/feedback-loop-gap.md
 
 ## План (coder-2bb, 15.12.2026)
 
