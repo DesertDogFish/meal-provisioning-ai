@@ -5,7 +5,7 @@ import ProductFormModal from '../../components/ProductFormModal';
 import { ScreenStateView } from '../../components/ScreenStateViews';
 import { useOffline } from '../../hooks/useOffline';
 import { groupByDish, dishesLabel } from '../../utils/resolutionView';
-import { productsWord } from '../../utils/text';
+import { namesWord } from '../../utils/text';
 
 import ResolutionTabs from './ResolutionTabs';
 import ResolutionListPanel from './ResolutionListPanel';
@@ -35,7 +35,7 @@ export default function ResolutionWebView({ vm }: { vm: Vm }) {
   const [linkFor, setLinkFor] = useState<ResolutionItem | null>(null);
   const { online } = useOffline();
   const wait = vm.counts.waiting;
-  const sub = wait > 0 ? `${wait} ${productsWord(wait)} ждут решения` : 'Всё разобрано';
+  const sub = wait > 0 ? `${wait} ${namesWord(wait)} ждут решения` : 'Всё разобрано';
   const dishCount = groupByDish(vm.items).length;
 
   return (
@@ -71,6 +71,7 @@ export default function ResolutionWebView({ vm }: { vm: Vm }) {
       >
         <ResolutionListPanel
           items={vm.items}
+          mode={vm.tab === 'linked' ? 'done' : 'wait'}
           onPick={(it, id) => void vm.handlePick(it, id)}
           onCreate={vm.setCreateFor}
           onConfirm={vm.handleConfirm}

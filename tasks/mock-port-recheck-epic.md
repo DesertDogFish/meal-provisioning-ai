@@ -1,6 +1,6 @@
 # Эпик: перепроверить и переписать все переносы моков за 13-14.12
 
-Status: READY
+Status: REVIEW
 Created: 2026-12-15
 Слова владельца (15.12.2026): «все что было накошено на UI (переносы моков) за последние два дня - кусок неработающего говна. все эти задачи из архива поднимай, если нет карточек канбана - создавай, файлы пересоздавай, всю историю к ним подключай и пиши, что проверки что делали кодеры и ревьюеры там говно. куча элементов на страницах отсутствует, чего-то вообще нет. в общем полный провал. чтобы переписывали и думали как проверить иначе.»
 
@@ -28,3 +28,17 @@ Created: 2026-12-15
 ## Приёмка эпика
 - По каждому исходному файлу из истории - либо подтверждение «проверено действием, работает» с таблицей, либо переписанный срез с карточкой.
 - Ни одна карточка не закрыта по unit-тесту без живого прогона экрана.
+
+## Файлы среза S2 (карта паритета и источник макета)
+файлы: scripts/parity/selector-map.json provisions/design-lab/recipes-web.html tasks/mock-port-recheck-epic.md tasks/parity-selector-map-stages.md
+
+## Файлы среза S1 (k3458, «Разбор»)
+файлы: src/pages/resolution/ResolutionWebView.tsx src/pages/resolution/ResolutionWebView.test.tsx src/utils/text.ts scripts/parity/selector-map.json tasks/mock-port-recheck-epic.md
+
+### Результаты S2 (coder-17, 16.12.2026)
+- k3956: селекторы этапов переведены на `data-st`; ложные расхождения и FAIL `stage-menu` ушли (числа — в `tasks/parity-selector-map-stages.md`).
+- Источник макета: `provisions/design-lab/recipes-web.html` восстановлен из истории git (`484b405e^`, blob `7be673c3…`), README снова верен. `full-diff --screen recipes`: до — exit 3 «нет макета», после — 5/5 ролей, пропусков 0, расхождений 0, наложений 0.
+- В карту добавлены `recipe-editor` (web 1440) и `m-recipe-editor` (mobile 390): 11 и 7 ролей, пропусков 0, реальные расхождения 4 + 4 (web: modal h 810→880, head 84→82, body 651→723, save 158→163; mobile: top/foot bg alpha .8→.72, body pad bottom 104→24, save radius 18→12) — не дефекты карты, отдельные срезы.
+- `recipe-view-web.html`/`m-recipe-view.html` в истории design-lab отсутствуют (`git log` пуст) — вне design-pack, отдельных записей карты не заводили; `recipe-editor-web.html`/`m-recipe-editor.html` есть — записи карты добавлены.
+- `tasks/mock-port-recheck-parity.md` не заводился: новой карточки нет, чтобы guard не ловил файл без карточки; результаты здесь и в `k3956`.
+

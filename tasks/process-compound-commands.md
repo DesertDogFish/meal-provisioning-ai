@@ -20,12 +20,13 @@ Created: 2026-12-16
 - Тесты: фикстура с полным замером закрывается без флагов; фикстура без замеров даёт понятную ошибку.
 
 ### S2. card.mjs start / close
-Файлы: scripts/card.mjs (новый), scripts/card.test.mjs, package.json (скрипты).
+Файлы: scripts/card.mjs (новый), scripts/card.test.mjs, package.json (скрипты), tasks/process-compound-commands.md (отметка среза)
 - `node scripts/card.mjs start <k-id>`: карточка в In Progress + agent-timer start + brief.mjs + dispatch.mjs, печатает имя агента и следующий шаг.
 - `node scripts/card.mjs close <k-id>`: проверка ревью (approve в reviews.jsonl для high/UI) -> iteration-close -> файл задачи в tasks/done/<YYYY-MM>/ -> карточка в Done -> коммит журналов и доски.
 - Тонкие обёртки: правила не дублируются, все шаги - вызовы существующих скриптов.
 - **Диагностика (поправка владельца):** каждый шаг печатается (`[1/5] guard --closing-card …`), флаги --dry-run (показать шаги), --from <шаг> (продолжить после починки), --verbose; при падении - имя шага, его команда, stderr и что чинить; повтор после починки идемпотентен (Done/перенос не дублируются).
 - Тесты: успешный прогон на фикстуре, падение на шаге и продолжение с --from, dry-run ничего не меняет.
+- Сделано (coder-20, 16.12): scripts/card.mjs (start/close, --dry-run/--from/--verbose, идемпотентность по состоянию) + scripts/card.test.mjs (9/9). Проверки: vitest 9 passed, eslint 0, node --check OK.
 
 ### S3. Одна точка состояния
 Файлы: scripts/lib/board.mjs (чтение Status из файла), scripts/guard.mjs (правило «колонка ≠ Status»), skills/kanban-workflow.md, AGENTS.md, scripts/lib/flow-state.mjs.

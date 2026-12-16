@@ -80,6 +80,25 @@ describe('k2457: веб-«Разбор»', () => {
     expect(screen.getByText('Каша гречневая')).toBeTruthy();
   });
 
+  it('подпись считает названия, а не продукты', () => {
+    render(<ResolutionWebView vm={vm({ counts: { active: 1, deferred: 0, resolved: 0, autoLinked: 0, auto: 0, waiting: 29, rejected: 0, linked: 0 } })} />);
+    expect(screen.getByText('29 названий ждут решения')).toBeTruthy();
+  });
+
+  it('вкладка «Связано» показывает итог без рабочих подсказок и действий', () => {
+    const linked: ResolutionItem = {
+      ...item,
+      status: 'RESOLVED',
+      suggestedIngredientId: 'p1',
+      suggestedIngredientName: 'Гречка',
+    };
+    render(<ResolutionWebView vm={vm({ tab: 'linked', items: [linked] })} />);
+    expect(screen.getByText('связано с «Гречка»')).toBeTruthy();
+    expect(screen.queryByText('нет однозначного совпадения')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Связать' })).toBeNull();
+    expect(screen.queryByTestId('resolution-menu-крупа гречневая')).toBeNull();
+  });
+
   it('на вебе четыре вкладки, «По вкусу» больше нет', () => {
     render(<ResolutionWebView vm={vm()} />);
     expect(screen.getByTestId('resolution-filter-auto')).toBeTruthy();
