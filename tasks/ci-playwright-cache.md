@@ -23,7 +23,7 @@ e2e-джобы CI каждый прогон делают `npx playwright install
 4. Не менять шардирование, workers, проекты и пороги.
 
 ## Файлы среза
-файлы: .github/workflows/ci.yml tasks/ci-playwright-cache.md
+файлы: .github/workflows/ci.yml .github/workflows/e2e-nightly.yml tasks/ci-playwright-cache.md
 
 ## Проверки
 - `node -e "require('js-yaml')" 2>/dev/null` или `npx yaml-lint`/парс yaml: файл валиден (или `python -c "import yaml,sys;yaml.safe_load(open('.github/workflows/ci.yml',encoding='utf-8'))"`).
