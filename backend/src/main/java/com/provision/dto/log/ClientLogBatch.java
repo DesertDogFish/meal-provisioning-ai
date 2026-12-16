@@ -9,10 +9,7 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Пачка логов фронтенда: не больше 50 записей за запрос, поля ограничены по
- * длине, чтобы открытый клиентский лог не стал каналом для мусора.
- */
+/** Пачка логов фронтенда: не больше 50 записей и ограниченные длины — защита от мусора. */
 public record ClientLogBatch(
     @NotNull
     @Size(max = 50)

@@ -6,14 +6,7 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 
-/**
- * Единый запрос пер-походной правки состава блюда (Фаза 14, N3):
- *  - замена: fromIngredientId + toIngredientId (+ratio);
- *  - добавление руками: fromIngredientId = null, toIngredientId + amountPerServing;
- *  - удаление «в рамках похода»: toIngredientId = null (from обязателен).
- * Хранится в trip_ingredient_substitutions (added/removed флаги), исходный
- * рецепт в каталоге не трогается.
- */
+/** Запрос пер-походной правки состава: замена (from+to), добавление (from=null, to+amount), удаление (to=null). */
 public record TripIngredientEditRequest(
     @NotNull
     Long recipeId,

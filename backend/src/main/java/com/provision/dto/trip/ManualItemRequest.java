@@ -6,10 +6,7 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 
-/**
- * Fix-2 (U40 / PLAN R3): создание ручной позиции закупки.
- * dayId = null — позиция ко всему походу; amount — абсолют в единицах продукта.
- */
+/** Создание ручной позиции: dayId=null — на весь поход; amount — абсолют в единицах продукта. */
 public record ManualItemRequest(
     Long dayId,
 

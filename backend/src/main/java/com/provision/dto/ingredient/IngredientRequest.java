@@ -25,23 +25,12 @@ public record IngredientRequest(
     
     BigDecimal pieceWeightG,
 
-    // Fix-4 (чеклист/чек в real-режиме): фасовка нужна не только в ProductRequest —
-    // ингредиент, созданный через /admin/ingredients, обязан уметь нести pack_size.
+
     BigDecimal packSize,
 
     Boolean roundToPacks
 ) {
-    /**
-     * Задача product-nomenclature (п.1): правило «PCS/PACK ⇒ piece_weight_g».
-     *
-     * Почему это валидация контракта, а не проверка в сервисе: правило относится
-     * к САМОЙ сущности запроса, и ошибка должна приходить как обычный
-     * 400 VALIDATION_ERROR с указанием поля, а не как ручной throw, который
-     * легко забыть в одном из двух путей (create/update).
-     *
-     * Без веса штуки {@code UnitOfMeasure.gramsPerOne()} возвращает null, и
-     * конвертация «шт → граммы» ломается молча: закупка посчитает неверно.
-     */
+    /** PCS/PACK требуют положительный weight: иначе конвертация в граммы вернёт null и сломается молча. */
     @AssertTrue(message = "Для единиц PCS и PACK нужен вес штуки (pieceWeightG > 0)")
     public boolean isPieceWeightValid() {
         if (unit != UnitOfMeasure.PCS && unit != UnitOfMeasure.PACK) {

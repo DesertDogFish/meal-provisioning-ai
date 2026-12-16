@@ -30,11 +30,7 @@ public class RefreshToken {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    /**
-     * Токен отозван: ротирован (заменён новым) или отозван вручную/по reuse-detection.
-     * Не {@code null} = предъявление токена — сигнал кражи (refresh replay), семья
-     * токенов пользователя отзывается.
-     */
+    /** Токен отозван; предъявление отозванного — сигнал кражи, семья токенов отзывается. */
     @Column(name = "revoked_at")
     private LocalDateTime revokedAt;
 

@@ -3,11 +3,7 @@ package com.provision.dto.user;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-/**
- * k884: смена пароля из настроек. Текущий пароль проверяется в сервисе (401 при
- * неверном), новый — тот же контракт длины, что при регистрации (8–100), чтобы
- * правило было одно.
- */
+/** Смена пароля: текущий проверяется в сервисе, новый — 8–100 символов, как при регистрации. */
 public record ChangePasswordRequest(
 
         @NotBlank

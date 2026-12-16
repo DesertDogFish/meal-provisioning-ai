@@ -9,21 +9,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Продукт справочника.
- *
- * <p>Привязка к ЕМИСС — «софт»: {@code emisCode} хранится на самом продукте
- * ({@code ingredients.emis_code}, V26), а {@code priceSyncStatus} отвечает на вопрос админа
- * «цена синхронизирована?» без похода на портал:</p>
- * <ul>
- *   <li>{@link #NOT_LINKED} — источник цены не выбран, цену ведёт человек;</li>
- *   <li>{@link #NO_DATA} — продукт привязан к позиции ЕМИСС, но в локальной копии нет её цен
- *       (или они ещё не применены) — нужна синхронизация;</li>
- *   <li>{@link #SYNCED} — привязан, и действующая цена получена из ЕМИСС.</li>
- * </ul>
- *
- * <p>{@link #emisSharedCount} (KB-8) — сколько ЕЩЁ глобальных продуктов привязано к той же
- * позиции ЕМИСС. Несколько продуктов на одном коде законны, но цена синхронизации придёт
- * одна на всех, поэтому в таблице продуктов у таких строк стоит значок.</p>
+ * Продукт справочника. Привязка к ЕМИСС «софт»: emisCode на продукте, priceSyncStatus
+ * отвечает, синхронизирована ли цена (NOT_LINKED / NO_DATA / SYNCED).
+ * emisSharedCount — сколько ещё глобальных продуктов привязано к той же позиции ЕМИСС.
  */
 public record ProductResponse(
     Long id,
@@ -43,9 +31,9 @@ public record ProductResponse(
     String priceSyncStatus,
     Integer emisSharedCount,
     LocalDateTime updatedAt,
-    /** k968: картинка продукта (http(s)-ссылка; null — нет). */
+    /** Картинка продукта (http(s)-ссылка; null — нет). */
     String imageUrl,
-    /** product-nomenclature п.3: все категории продукта (главная входит в список). */
+    /** Все категории продукта (главная входит в список). */
     List<ProductCategoryDto> categories,
     /** Главная категория продукта для сортировки в закупке; совпадает с {@link #category}. */
     Long primaryCategoryId

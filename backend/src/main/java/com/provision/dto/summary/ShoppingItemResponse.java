@@ -15,23 +15,19 @@ public record ShoppingItemResponse(
     BigDecimal actualCost,
     boolean overridden,
     boolean hasPlannedPrice,
-    // Поля для упаковок
+
     BigDecimal packSize,
     Integer packsToBuy,
     BigDecimal buyAmount,
     BigDecimal leftoverAmount,
-    // Поля для замен
+
     String substitutedFrom,
-    /**
-     * k706: средняя цена за единицу из последних срезов {@code ingredient_prices}
-     * (до 3 самых свежих), если у позиции нет каталоговой цены и нет введённого факта.
-     * null — истории нет, оценить нечем.
-     */
+    /** Средняя цена за единицу по последним трём срезам, если нет каталоговой цены и факта; null — оценить нечем. */
     BigDecimal avgUnitPrice,
-    /** k706: стоимость позиции посчитана ПО СРЕДНЕЙ (введённой цены/каталога нет). */
+    /** Стоимость посчитана по средней цене. */
     boolean estimated
 ) {
-    /** Компактный конструктор прежней формы (k706 — аддитивные поля в конце). */
+    /** Компактный конструктор прежней формы (аддитивные поля в конце). */
     public ShoppingItemResponse(
             Long ingredientId, String ingredientName, UnitOfMeasure unit,
             BigDecimal totalAmount, BigDecimal plannedUnitPrice, BigDecimal actualUnitPrice,

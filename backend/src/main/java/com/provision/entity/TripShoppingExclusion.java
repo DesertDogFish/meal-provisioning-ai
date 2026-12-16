@@ -6,12 +6,7 @@ import lombok.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-/**
- * Мягкое исключение продукта из расчёта закупки похода (без удаления).
- * {@code dayDate == null} — исключение на весь поход; конкретная дата — только на этот
- * день. Уникальность держат partial-индексы, а не {@code @UniqueConstraint}: пара
- * (trip, ingredient) сама по себе не уникальна.
- */
+/** Мягкое исключение продукта из закупки: {@code dayDate == null} — весь поход, иначе конкретный день. */
 @Entity
 @Table(name = "trip_shopping_exclusions")
 @Getter

@@ -27,42 +27,33 @@ public record RecipeRequest(
     @NotNull @Min(1)
     Integer baseServings,
     
-    // CR-1: caloriesPerServing deprecated, считается из продуктов
-    // @Deprecated
+
     Integer caloriesPerServing,
 
-    // Задача recipe-instructions-ui (п.3): короткое описание блюда. null допустим.
+    // Короткое описание блюда; null допустим.
     @Size(max = 2000)
     String description,
 
-    // Текст рецепта одним блоком (не шаги). null допустим — «рецепт не заполнен».
-    // 20000 символов ≈ 60–80 шагов подробного рецепта с запасом; предел защищает
-    // от случайной вставки мегабайта текста в TEXT-колонку.
+    // Текст рецепта одним блоком; null — не заполнен. Предел 20000 — защита от мегабайтного TEXT.
     @Size(max = 20000)
     String instructions,
 
     @NotEmpty @Valid
     List<RecipeIngredientItem> ingredients,
 
-    /**
-     * k698: id категории блюда. Если задан — главнее строкового {@code category};
-     * строка остаётся для обратной совместимости старых клиентов.
-     */
+    /** id категории блюда; если задан — главнее строкового {@code category}. */
     Long categoryId,
 
-    /** k694: картинка блюда (ссылка); null — без картинки. */
+    /** Картинка блюда (ссылка); null — без картинки. */
     String imageUrl,
 
-    /** k2112: сложность 1..10 (в UI не выводится); null - 1. */
+    /** Сложность 1..10 (в UI не выводится); null — 1. */
     Short complexity,
 
-    /** k2112: походное блюдо - в списках подписано «Имя (поход)»; null - false. */
+    /** Походное блюдо: в списках подписано «Имя (поход)»; null — false. */
     Boolean isTrip
 ) {
-    /**
-     * k2112: прежняя каноническая форма (11 полей) — complexity/isTrip по умолчанию.
-     * Нужна старым вызовам (тесты, импортёры) без правки каждого места.
-     */
+    /** Прежняя каноническая форма (11 полей); complexity/isTrip по умолчанию. */
     public RecipeRequest(
             String name,
             com.provision.entity.MealType mealType,
@@ -79,15 +70,7 @@ public record RecipeRequest(
                 description, instructions, ingredients, categoryId, imageUrl, null, null);
     }
 
-    /**
-     * Совместимый конструктор без текста рецепта (V41).
-     *
-     * Поля {@code description}/{@code instructions} добавлены в контракт, но для
-     * большинства существующих вызовов (тесты, seed-скрипты, старые клиенты)
-     * текст не нужен. Компактный конструктор сохраняет прежний вид вызова
-     * {@code new RecipeRequest(name, mealType, ...)} и не заставляет править
-     * десятки мест ради двух необязательных полей.
-     */
+    /** Совместимый конструктор без текста рецепта. */
     public RecipeRequest(
             String name,
             com.provision.entity.MealType mealType,
@@ -100,10 +83,7 @@ public record RecipeRequest(
                 null, null, ingredients, null, null, null, null);
     }
 
-    /**
-     * k698: компактный конструктор прежней канонической формы (9 полей без categoryId) —
-     * чтобы существующие вызовы (тесты, импортёры, сид-скрипты) не переписывать.
-     */
+    /** Совместимый конструктор прежней формы без categoryId. */
     public RecipeRequest(
             String name,
             com.provision.entity.MealType mealType,

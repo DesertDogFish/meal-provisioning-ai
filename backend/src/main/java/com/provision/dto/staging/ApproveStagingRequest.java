@@ -21,11 +21,7 @@ public record ApproveStagingRequest(
     
     Integer caloriesPerServing,
 
-    /**
-     * Шаги рецепта (V46, recipe-import-sources п.9). Необязательное: если админ
-     * не правил текст, берётся `steps` из тамбура — импорт их уже принёс, и
-     * заставлять вводить заново значит терять данные.
-     */
+    /** Шаги рецепта; необязательное — при отсутствии берутся steps из тамбура. */
     String instructions,
 
     @NotEmpty @Valid

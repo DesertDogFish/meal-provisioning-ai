@@ -13,28 +13,16 @@ public record TripResponse(
     LocalDate endDate,
     Integer defaultPeople,
     String notes,
-    /** k1672: тип события; старые походы - HIKE. */
+    /** Тип события; старые походы — HIKE. */
     TripKind kind,
-    /**
-     * trip-workflow-redesign п.2: меню этапа ① утверждено владельцем похода.
-     * Контракт mock↔real (п.3): поле присутствует во всех ответах TripResponse.
-     */
+    /** Меню этапа ① утверждено; поле есть во всех ответах. */
     Boolean menuApproved,
-    /**
-     * B3 (#9): закупка этапа ③ подтверждена владельцем похода отдельно от меню.
-     * Контракт mock↔real: поле присутствует во всех ответах TripResponse.
-     */
+    /** Закупка этапа ③ подтверждена; поле есть во всех ответах. */
     Boolean shoppingApproved,
-    /**
-     * k1679: «общая сумма чека» (₽) — главнее построчных чеков; null = считаем
-     * по позициям. Поле присутствует во всех ответах TripResponse.
-     */
+    /** Общая сумма чека; главнее построчных, null — считаем по позициям. */
     java.math.BigDecimal checksGrandTotal,
     LocalDateTime createdAt,
     List<TripDayResponse> days,
-    /**
-     * План cleanup-п.8 (вариант A): прогресс карточки — заполняется ТОЛЬКО в
-     * списке GET /trips (TripProgressService); в одиночных ответах — null.
-     */
+    /** Прогресс карточки: заполняется только в списке GET /trips, иначе null. */
     TripProgressResponse progress
 ) {}

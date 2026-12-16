@@ -25,10 +25,10 @@ public record TripRequest(
     @Size(max = 2000)
     String notes,
 
-    /** k1672: null = HIKE (обычный поход). */
+    /** Тип события; null — HIKE. */
     TripKind kind
 ) {
-    /** Совместимость: старые вызовы без kind (тесты, внутренние) читаются как HIKE. */
+    /** Совместимость: старые вызовы без kind читаются как HIKE. */
     public TripRequest(String name, LocalDate startDate, LocalDate endDate, Integer defaultPeople, String notes) {
         this(name, startDate, endDate, defaultPeople, notes, null);
     }

@@ -11,12 +11,7 @@ import lombok.Setter;
 
 import java.time.LocalDateTime;
 
-/**
- * Строка {@code recipe_favorites} — «это блюдо у меня в любимых».
- *
- * <p>Собственного id нет: адрес отметки — пара из {@link RecipeFavoriteId}. Поэтому
- * у сущности только составной ключ и время создания.</p>
- */
+/** Отметка «блюдо в любимых»: составной ключ — пользователь + блюдо, плюс время создания. */
 @Entity
 @Table(name = "recipe_favorites")
 @Getter

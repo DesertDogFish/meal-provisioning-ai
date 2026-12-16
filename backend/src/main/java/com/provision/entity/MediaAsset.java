@@ -5,13 +5,7 @@ import lombok.*;
 
 import java.time.LocalDateTime;
 
-/**
- * Картинка блюда как байты в БД.
- *
- * <p>Один ряд на уникальный sha256: повторный URL с тем же содержимым не создаёт копию.
- * {@code sourceUrl} — исходный адрес для диагностики; рендер идёт через
- * {@code GET /api/v1/media/{id}}, а не по этой ссылке.</p>
- */
+/** Картинка блюда: байты в БД, один ряд на sha256; рендер через GET /api/v1/media/{id}. */
 @Entity
 @Table(name = "media_assets")
 @Getter

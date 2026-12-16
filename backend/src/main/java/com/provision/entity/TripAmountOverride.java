@@ -6,11 +6,7 @@ import lombok.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-/**
- * Оверрайд рассчитанного количества продукта в закупке похода («правка количества» в ②).
- * Хранит только то, что человек изменил руками; расчёт остаётся в derived-конвейере
- * клиента. Сброс — удаление строки.
- */
+/** Ручная правка количества продукта в закупке похода; сброс — удаление строки. */
 @Entity
 @Table(name = "trip_amount_overrides", uniqueConstraints = {
     @UniqueConstraint(name = "uq_trip_amount_overrides_trip_ingredient",
