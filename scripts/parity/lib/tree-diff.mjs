@@ -52,6 +52,7 @@ export function sameStyleValue(prop, a, b, tol = TOL) {
 }
 
 const compilePatterns = (patterns) => (patterns || []).map((p) => {
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- паттерны из статического scripts/parity/noise.json (конфиг в репозитории), не из пользовательского ввода; при появлении динамических паттернов аннотацию снять
   try { return new RegExp(p, 'i'); } catch { return null; }
 }).filter(Boolean);
 
