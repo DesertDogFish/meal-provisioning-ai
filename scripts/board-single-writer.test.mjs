@@ -8,7 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-const ROOT = process.cwd();
+import { copyScriptsFixture } from './lib/test-fixtures.mjs';
+
 let dir = null;
 let board = null;
 const extraDirs = [];
@@ -23,10 +24,7 @@ const GOOD = () => ({
 });
 
 function copyScripts(target, withKanban = true) {
-  fs.mkdirSync(path.join(target, 'scripts', 'lib'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(target, 'scripts', 'lib', 'board.mjs'));
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'session-files.mjs'), path.join(target, 'scripts', 'lib', 'session-files.mjs'));
-  if (withKanban) fs.copyFileSync(path.join(ROOT, 'scripts', 'kanban.mjs'), path.join(target, 'scripts', 'kanban.mjs'));
+  copyScriptsFixture(target, withKanban ? ['kanban.mjs'] : []);
 }
 
 function setup(initial = GOOD()) {
