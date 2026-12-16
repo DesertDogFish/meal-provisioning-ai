@@ -532,4 +532,20 @@ describe('k2501: обязательный минимум метрики и ав�
     for (const part of ['--t-code 20', '--t-review 14', '--files 1', '--lines 1', '--rounds 2', '--gates 1', '--model m/x', '--kind tech']) expect(r.out).toContain(part);
     expect(r.out).not.toContain('--na');
   });
+
+  it('t-code и model берутся от кодера, а не от ревьюера', () => {
+    makeProject();
+    write('tasks/metrics-raw.jsonl', [
+      { kind: 'start', ts: '2026-12-13T10:00:00Z', agent: 'a', card: 'k2', role: 'coder', model: 'm/x' },
+      { kind: 'stage', ts: '2026-12-13T10:05:00Z', agent: 'a', name: 'gates', sec: 60 },
+      { kind: 'finish', ts: '2026-12-13T10:30:00Z', agent: 'a', card: 'k2', role: 'coder', total_min: 30 },
+      { kind: 'start', ts: '2026-12-13T10:40:00Z', agent: 'rev', card: 'k2', role: 'reviewer', model: 'rev/y' },
+      { kind: 'finish', ts: '2026-12-13T10:47:00Z', agent: 'rev', card: 'k2', role: 'reviewer', total_min: 7 },
+    ].map((x) => JSON.stringify(x)).join('\n') + '\n');
+    const r = run(['--card', 'k2', '--retro', 'ретро', '--t-review', '5', '--files', '2', '--lines', '12', '--rounds', '1', '--gates', '1', '--kind', 'tech', '--observation', 'x', '--dry-run']);
+    expect(r.out).toContain('--t-code 30');
+    expect(r.out).toContain('--model m/x');
+    expect(r.out).not.toContain('--t-code 7');
+    expect(r.out).not.toContain('rev/y');
+  });
 });

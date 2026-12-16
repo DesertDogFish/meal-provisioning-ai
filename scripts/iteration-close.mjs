@@ -27,7 +27,7 @@ import { duplicateOf, loadRegistry } from './lib/hypothesis-registry.mjs';
 import { scanCommits } from './lib/git-scan.mjs';
 import { metricFields } from './lib/slice-cycle.mjs';
 import { REQUIRED_FIELDS, describeProblem, parseNaSpecs, validateMetricFields } from './lib/metrics-fields.mjs';
-import { lastStartForCard, parseRawRecords, reviewerMinutesForCard, stagesForCard } from './lib/metrics-raw.mjs';
+import { parseRawRecords, reviewerMinutesForCard, stagesForCard } from './lib/metrics-raw.mjs';
 import { parseReviewLog, reviewAutoForCard } from './lib/reviews-log.mjs';
 import { onlyIterationDebt } from './lib/guard-verdict.mjs';
 import { freshnessProblems } from './lib/iteration-freshness.mjs';
@@ -269,12 +269,14 @@ if (!stagesOfCard.length) {
 }
 
 // Автоисточники: те же правила, что у slice.mjs (metricFields), - одна логика на два входа.
-const finish = rawRecords.filter((r) => r && r.kind === 'finish' && r.card === card).at(-1) ?? null;
+// Только замеры кодера: finish/start ревьюера иначе подменяют t-code и model.
+const finish = rawRecords.filter((r) => r && r.kind === 'finish' && r.card === card && (r.role || 'coder') === 'coder').at(-1) ?? null;
+const coderStart = rawRecords.filter((r) => r && r.kind === 'start' && r.card === card && (r.role || 'coder') === 'coder').at(-1) ?? null;
 const metricAuto = metricFields({
   finish,
   stages: stagesOfCard,
   review: reviewAutoForCard(reviewRecords, card),
-  start: lastStartForCard(rawRecords, card),
+  start: coderStart,
 }).values;
 if (!metricAuto['t-review']) {
   const reviewMin = reviewerMinutesForCard(rawRecords, card);
