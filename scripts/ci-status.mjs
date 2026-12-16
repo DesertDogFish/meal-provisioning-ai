@@ -4,11 +4,17 @@
  *   node scripts/ci-status.mjs        записать tmp/ci-status.json
  *
  * Нет токена/сети — файл НЕ пишется, local-гейт остаётся мягким (не парализует работу).
- * Токен: GH_TOKEN или GITHUB_TOKEN; репозиторий: GITHUB_REPOSITORY или git remote origin.
+ * Токен: GH_TOKEN или GITHUB_TOKEN (process env или .env); репозиторий: GITHUB_REPOSITORY или git remote origin.
  */
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { loadEnvFile } from './lib/env-file.mjs';
 
+try {
+  loadEnvFile();
+} catch (e) {
+  console.error('не удалось прочитать .env: ' + (e && e.message ? e.message : String(e)));
+}
 const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
 if (!token) {
   console.error('нет GH_TOKEN/GITHUB_TOKEN — статус CI не записан (локальный гейт остаётся мягким)');
