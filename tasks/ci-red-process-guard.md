@@ -1,6 +1,6 @@
 # Задача: ci-red - Process Guard падает на scripts/mock-digest.test.mjs:115
 
-Status: IN_PROGRESS (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-16
 Источник: CI прогон 49802732783, job Process Guard (board, journals, hypotheses): `scripts/mock-digest.test.mjs:115:53` - expected true, received false.
 
