@@ -3,7 +3,7 @@ import { Search, X } from 'lucide-react';
 import type { RecipeCategory } from '../../types';
 import { dishesWord, humanizeCategory } from '../../utils/text';
 
-import DishGrid, { DISH_SORT_OPTIONS, type DishGridSort } from './DishGrid';
+import DishGrid from './DishGrid';
 import FavoriteFilterButton from './FavoriteFilterButton';
 import RecipeCategoryRail from './RecipeCategoryRail';
 import RecipeCategorySegment from './RecipeCategorySegment';
@@ -16,7 +16,7 @@ import { categorySlug } from './RecipeCategoryArt';
  * «‹ Все категории» назад. Выбора блюд и корзины здесь нет — это следующий срез.
  */
 export default function RecipeCategoryScreen({
-  category, slug, dishes, query, onQuery, sort, onSort, total, loading, error, onRetry, onBack,
+  category, slug, dishes, query, onQuery, total, loading, error, onRetry, onBack,
   isSelected, onToggle, selecting, view = 'tiles', categories = [], totalDishes = 0, returnTo,
   onCreate, favOnly = false, onToggleFav, favoriteCount, onToggleFavorite,
 }: {
@@ -26,8 +26,6 @@ export default function RecipeCategoryScreen({
   dishes: DishCardModel[];
   query: string;
   onQuery: (value: string) => void;
-  sort: DishGridSort;
-  onSort: (value: DishGridSort) => void;
   /** Всего блюд в категории (до поиска) — для подписи заголовка. */
   total: number;
   loading?: boolean;
@@ -77,23 +75,11 @@ export default function RecipeCategoryScreen({
         </button>
       )}
 
-      <div className="rm-label rm-label-row">
+      <div className="rm-label">
         <span>
           {name}
           {!loading && <span className="rm-label-count"> · {total} {dishesWord(total)}</span>}
         </span>
-        <label className="rm-sort">
-          <span className="rm-sr-only">Сортировка блюд</span>
-          <select
-            value={sort}
-            onChange={(e) => onSort(e.target.value as DishGridSort)}
-            data-testid="dish-sort"
-          >
-            {DISH_SORT_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>{option.label}</option>
-            ))}
-          </select>
-        </label>
       </div>
 
       <div className="rm-search">

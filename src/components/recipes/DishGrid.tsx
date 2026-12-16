@@ -1,25 +1,6 @@
 import { RecipeCategoryArt, type RecipeArtKind } from './RecipeCategoryArt';
 import DishCard, { type DishCardModel } from './DishCard';
 
-export type DishGridSort = 'default' | 'name' | 'time' | 'products';
-
-export const DISH_SORT_OPTIONS: { value: DishGridSort; label: string }[] = [
-  { value: 'default', label: 'По умолчанию' },
-  { value: 'name', label: 'По названию' },
-  { value: 'time', label: 'Сначала быстрые' },
-  { value: 'products', label: 'Меньше продуктов' },
-];
-
-/** Порядок блюд по выбранной сортировке; «По умолчанию» — порядок каталога. */
-export function sortDishes<T extends DishCardModel>(dishes: T[], sort: DishGridSort): T[] {
-  if (sort === 'default') return dishes;
-  const list = [...dishes];
-  if (sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
-  else if (sort === 'time') list.sort((a, b) => (a.cookMinutes ?? 0) - (b.cookMinutes ?? 0));
-  else list.sort((a, b) => (a.ingredients?.length ?? 0) - (b.ingredients?.length ?? 0));
-  return list;
-}
-
 /**
  * k1691 (срез 3, шаг 5): сетка карточек блюд (.rm-grid макета) с четырьмя состояниями
  * (skills/ux-ergonomics.md): загрузка / пусто / ошибка / данные.

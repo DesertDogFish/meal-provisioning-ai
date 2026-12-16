@@ -20,6 +20,8 @@ export const daysWord = (count: number): string => pluralize(count, ['день',
 // Release-1.0 (UI-consistency): «1 продукт / 2 продукта / 5 продуктов» — для чипов и подсказок
 export const productsWord = (count: number): string => pluralize(count, ['продукт', 'продукта', 'продуктов']);
 export const namesWord = (count: number): string => pluralize(count, ['название', 'названия', 'названий']);
+/** «в 1 блюде / в 2 блюдах / в 5 блюдах» — предложный падеж после «в». */
+export const dishesInWord = (count: number): string => pluralize(count, ['блюде', 'блюдах', 'блюдах']);
 export const categoriesWord = (count: number): string => pluralize(count, ['категория', 'категории', 'категорий']);
 // bugs-recipes-catalog п.1: подзаголовок витрины блюд — «N блюд · M категорий»
 // («блюдо», а не «рецепт» — словарь владельца; recipesWord остаётся для рецептурных контекстов)

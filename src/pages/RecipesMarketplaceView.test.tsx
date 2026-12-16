@@ -281,11 +281,34 @@ describe('витрина «Блюда»: категории → сетка бл�
     expect(screen.queryByTestId('dish-card-r1')).toBeNull();
   });
 
-  it('сортировка внутри категории переставляет карточки', async () => {
-    renderPage('/recipes?category=kashi&sort=name');
+  it('в категории блюда по алфавиту, селектора сортировки нет', async () => {
+    renderPage('/recipes?category=kashi');
     await screen.findByTestId('dish-grid');
     const ids = screen.getAllByTestId(/^dish-card-r/).map((el) => el.getAttribute('data-testid'));
     expect(ids).toEqual(['dish-card-r2', 'dish-card-r1']);
+    expect(screen.queryByTestId('dish-sort')).toBeNull();
+  });
+
+  it('пустой поиск в категории даёт «Сбросить поиск» и очищает запрос', async () => {
+    renderPage('/recipes?category=kashi&q=zzz-нет-такого');
+    const reset = await screen.findByTestId('dish-grid-empty-reset');
+    expect(reset.textContent).toBe('Сбросить поиск');
+    fireEvent.click(reset);
+    await screen.findByTestId('dish-card-r1');
+  });
+
+  it('пустой общий поиск на витрине даёт «Сбросить поиск»', async () => {
+    renderPage('/recipes?q=zzz-нет-такого');
+    const reset = await screen.findByTestId('dish-grid-empty-reset');
+    expect(reset.textContent).toBe('Сбросить поиск');
+    expect(screen.getByTestId('dish-grid-empty').textContent).toContain('Ничего не найдено');
+  });
+
+  it('пустой поиск в рейке даёт «Сбросить поиск»', async () => {
+    renderPage('/recipes?view=rail&q=zzz-нет-такого');
+    const reset = await screen.findByTestId('dish-grid-empty-reset');
+    expect(reset.textContent).toBe('Сбросить поиск');
+    expect(screen.getByTestId('dish-grid-empty').textContent).toContain('Ничего не найдено');
   });
 
   it('пустая категория: «Пока пусто», а не поломанная сетка', async () => {

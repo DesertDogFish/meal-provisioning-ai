@@ -1,5 +1,4 @@
 import type { DishCardModel } from '../components/recipes/DishCard';
-import { sortDishes, type DishGridSort } from '../components/recipes/DishGrid';
 import type { RecipeArtKind } from '../components/recipes/RecipeCategoryArt';
 import { categoryArt, categorySlug } from '../components/recipes/RecipeCategoryArt';
 import type { Recipe as PageRecipe } from '../pages/useRecipesPage';
@@ -63,7 +62,9 @@ export function categoryDishCount(category: RecipeCategory, dishes: ShowcaseReci
 
 /** Категории витрины: счётчики дозаполнены (серверное число приоритетно). */
 export function categoriesForShowcase(categories: RecipeCategory[], dishes: ShowcaseRecipe[]): RecipeCategory[] {
-  return categories.map((c) => ({ ...c, dishCount: categoryDishCount(c, dishes) }));
+  return categories
+    .map((c) => ({ ...c, dishCount: categoryDishCount(c, dishes) }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
 }
 
 /**
@@ -96,9 +97,11 @@ export function toDishCard(recipe: ShowcaseRecipe): DishCardModel {
   };
 }
 
-/** Карточки категории: поиск внутри → сортировка → модель. */
-export function dishCards(dishes: ShowcaseRecipe[], query: string, sort: DishGridSort): DishCardModel[] {
-  return sortDishes(filterDishes(dishes, query), sort).map(toDishCard);
+/** Карточки категории: поиск внутри → алфавит (ux-rules 8.7) → модель. */
+export function dishCards(dishes: ShowcaseRecipe[], query: string): DishCardModel[] {
+  return [...filterDishes(dishes, query)]
+    .sort((a, b) => a.name.localeCompare(b.name, 'ru'))
+    .map(toDishCard);
 }
 
 /** Иллюстрация-заместитель для карточек категории. */

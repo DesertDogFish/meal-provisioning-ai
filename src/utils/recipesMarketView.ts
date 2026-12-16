@@ -105,14 +105,13 @@ export function dishDetailHref(dishId: string, returnTo?: string | null): string
   return returnTo ? base + '&' + RETURN_PARAM + '=' + encodeURIComponent(returnTo) : base;
 }
 
-/** Адрес витрины для возврата: режим + категория (+ поиск и сортировка, если были). */
+/** Адрес витрины для возврата: режим + категория (+ поиск, если был). */
 export function marketReturnHref(
-  view: MarketView, slug?: string | null, query?: string, sort?: string,
+  view: MarketView, slug?: string | null, query?: string,
 ): string {
   let href = '/recipes?view=' + view;
   if (slug) href += '&category=' + encodeURIComponent(slug);
   if (query) href += '&q=' + encodeURIComponent(query);
-  if (sort && sort !== 'default') href += '&sort=' + sort;
   return href;
 }
 

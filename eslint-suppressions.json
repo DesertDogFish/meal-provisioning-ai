@@ -1196,7 +1196,7 @@
   },
   "src/utils/recipesMarketplace.ts": {
     "boundaries/dependencies": {
-      "count": 5
+      "count": 4
     }
   },
   "src/utils/rowSort.ts": {

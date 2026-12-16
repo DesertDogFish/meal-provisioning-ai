@@ -220,7 +220,7 @@ export default function RecipeCategoriesScreen({
             emptySearch={searching && !favoritesMode}
             emptyFavorites={favoritesMode && !searching}
             onToggleFavorite={onToggleFavorite}
-            onResetSearch={favoritesMode ? () => { onQuery(''); onToggleFav?.(); } : undefined}
+            onResetSearch={favoritesMode ? () => { onQuery(''); onToggleFav?.(); } : () => onQuery('')}
             onCreate={onCreate}
             variant={asList ? 'list' : 'grid'}
           />
