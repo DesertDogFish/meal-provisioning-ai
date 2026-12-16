@@ -6,6 +6,7 @@
  * считается протухшим (упавший агент не держит стенд вечно).
  *
  *   node scripts/stand-lock.mjs acquire --owner coder-1 [--reason e2e] [--timeout 60]
+ *   node scripts/stand-lock.mjs acquire --agent coder-1   # --agent - алиас --owner
  *   node scripts/stand-lock.mjs release --owner coder-1
  *   node scripts/stand-lock.mjs status
  */
@@ -61,7 +62,7 @@ if (isMain) {
     return i >= 0 && argv[i + 1] ? argv[i + 1] : d;
   };
   const cmd = argv[0] || 'status';
-  const owner = arg('owner', process.env.AGENT_NAME || '');
+  const owner = arg('owner', arg('agent', process.env.AGENT_NAME || ''));
   const timeoutSec = Number(arg('timeout', 60));
   const readLock = () => parseLock(fs.existsSync(LOCK_FILE) ? fs.readFileSync(LOCK_FILE, 'utf8') : null);
   const writeLock = (lock) => {
@@ -77,7 +78,7 @@ if (isMain) {
     process.exit(0);
   } else if (cmd === 'acquire') {
     if (!owner) {
-      console.error('нужно --owner <агент>');
+      console.error('нужно --owner <агент> (или --agent) - node scripts/stand-lock.mjs acquire --owner coder-1');
       process.exit(2);
     }
     const started = Date.now();
