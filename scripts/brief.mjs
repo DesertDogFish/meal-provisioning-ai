@@ -25,6 +25,7 @@ import { parseRawRecords } from './lib/metrics-raw.mjs';
 import { parsePractices, selectPractices } from './lib/practices.mjs';
 import { renderTheoryTemplate } from './lib/theories.mjs';
 import { VERDICT_N } from './lib/hypothesis-machine.mjs';
+import { isOpen, loadRegistry } from './lib/hypothesis-registry.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -139,14 +140,20 @@ try {
 } catch {
   /* hypotheses.mjs недоступен — падаем на явный выбор ниже */
 }
-// явное указание оркестратора сильнее автоматики — но номер обязан существовать в реестре:
-// кейс H68 (номер в брифе до регистрации) больше не проезжает.
+// явное указание оркестратора сильнее автоматики — но номер обязан существовать в реестре
+// и быть ОТКРЫТЫМ: H84 (подтверждённая) больше не проезжает, как и H68 (номер до регистрации).
 const explicit = arg('hypothesis');
 if (explicit) {
-  const cycleText = fs.existsSync('tasks/improvement-cycle.md') ? fs.readFileSync('tasks/improvement-cycle.md', 'utf8') : '';
-  const known = new Set([...cycleText.matchAll(/^\|\s*(H\d+)\s*\|/gm)].map((m) => m[1]));
-  if (!known.has(explicit)) {
+  const row = loadRegistry().registry.find((r) => r.id === explicit);
+  if (!row) {
     console.error(`гипотеза ${explicit} нет в реестре tasks/improvement-cycle.md — сначала зарегистрируй: node scripts/hypotheses.mjs add --text "…" --prediction "…"`);
+    process.exit(3);
+  }
+  const statusText = String(row.status ?? '').trim();
+  // isOpen — единая лексика открытых (проверяется / в проверке / ожидает-ci); «новая» — только что заведённая H.
+  if (!isOpen(statusText) && !/^новая/i.test(statusText)) {
+    console.error(`${explicit} не открыта (статус ${statusText || 'не указан'}) - выбери открытую или не передавай флаг, автоматика возьмёт движущуюся`);
+    console.error('  посмотри: node scripts/hypotheses.mjs');
     process.exit(3);
   }
   hypothesis = explicit;
