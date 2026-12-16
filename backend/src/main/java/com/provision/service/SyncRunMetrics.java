@@ -6,11 +6,10 @@ import io.micrometer.core.instrument.Timer;
 import java.time.Duration;
 
 /**
- * Метрики одного запуска синка (R8: вынесено из {@link PriceSyncService}; аудит 29.10.2026,
- * подзадача 18): {@code emis.sync.runs{provider,status}}, {@code emis.sync.duration{provider}},
- * {@code emis.sync.items{provider,outcome}}.
+ * Метрики одного запуска синка: {@code emis.sync.runs{provider,status}},
+ * {@code emis.sync.duration{provider}}, {@code emis.sync.items{provider,outcome}}.
  *
- * <p>Реестр может быть {@code null} в unit-тестах — запись тогда просто пропускается.</p>
+ * <p>Реестр может быть {@code null} в unit-тестах — запись тогда пропускается.
  */
 class SyncRunMetrics {
 

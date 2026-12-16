@@ -18,9 +18,8 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Сборка ответов справочника продуктов (R8: маппинг вынесен из {@link ProductService}).
- *
- * <p>Пакетный путь ({@link #toResponse(Ingredient, IngredientPrice, int, EmisProductDto,
+ * Сборка ответов справочника продуктов.
+ * <p>Пакетный путь ({@link #toResponse(Ingredient, IngredientPrice, int, EmisProductDto
  * boolean, int)}) не делает запросов на элемент страницы — цена, usageCount, описание
  * ЕМИСС и признак синхронизации приходят параметрами. Точечный путь
  * ({@link #toResponse(Ingredient)}) допустим для create/update/get-by-id.</p>
@@ -56,7 +55,7 @@ public class ProductResponseMapper {
     }
 
     /**
-     * Сколько ГЛОБАЛЬНЫХ продуктов привязано к каждому из кодов (KB-8); коды без привязок
+     * Сколько ГЛОБАЛЬНЫХ продуктов привязано к каждому из кодов; коды без привязок
      * в карту не попадают.
      */
     public Map<String, Integer> countByEmisCodes(List<String> emisCodes) {
@@ -71,7 +70,7 @@ public class ProductResponseMapper {
     }
 
     /**
-     * Сколько ЕЩЁ продуктов (кроме этого) привязано к той же позиции ЕМИСС (KB-8):
+     * Сколько ЕЩЁ продуктов (кроме этого) привязано к той же позиции ЕМИСС
      * 0 — позиция только у него, значок в таблице продуктов не показывается.
      */
     public static int emisSharedWithOthers(String emisCode, Map<String, Integer> totalByCode) {
@@ -82,10 +81,10 @@ public class ProductResponseMapper {
     }
 
     /**
-     * @param emis             позиция локального справочника ЕМИСС (null — не привязан или кода
-     *                         нет в копии)
-     * @param synced           есть ли у продукта цена, записанная синхронизацией из ЕМИСС
-     * @param emisSharedCount  сколько ЕЩЁ продуктов привязано к той же позиции (KB-8)
+     * @param emis позиция локального справочника ЕМИСС (null — не привязан или кода
+     * нет в копии)
+     * @param synced есть ли у продукта цена, записанная синхронизацией из ЕМИСС
+     * @param emisSharedCount сколько ЕЩЁ продуктов привязано к той же позиции
      */
     public ProductResponse toResponse(Ingredient ingredient, IngredientPrice currentPrice,
                                       int usageCount, EmisProductDto emis, boolean synced,

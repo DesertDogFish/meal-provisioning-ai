@@ -14,20 +14,12 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * P0-3 (real-режим): публичный read-only список цен для ВСЕХ аутентифицированных
+ * (real-режим): публичный read-only список цен для ВСЕХ аутентифицированных
  * пользователей.
- *
- * <p>Предыстория: фронтенд (TripDetailPage, PriceOverridesTab) грузил цены с
- * GET /admin/prices, которого на бэкенде не существует вовсе; реальный список
- * цен был только на /api/v1/admin/ingredient-prices и только для ADMIN.
- * В real-режиме любая страница похода падала с «Не удалось загрузить данные»,
- * причём даже после починки пути обычный USER получил бы 403.</p>
- *
  * <p>Эндпоинт лежит вне /api/v1/admin/**, поэтому SecurityConfig
- * ("anyRequest().authenticated()") открывает его всем залогиненным без
+ * ("anyRequest.authenticated") открывает его всем залогиненным без
  * дополнительных правок конфигурации безопасности.</p>
- *
- * <p>Логика и транзакция — в {@link UserPriceService} (аудит 2026-12, A3).</p>
+ * <p>Логика и транзакция — в {@link UserPriceService}.</p>
  */
 @RestController
 @RequestMapping("/api/v1/prices")

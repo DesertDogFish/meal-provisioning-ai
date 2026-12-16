@@ -7,7 +7,7 @@ import com.provision.entity.TripMeal;
 
 /**
  * Контекст приёма пищи, загруженный для расчёта/правок состава
- * (подзадача 11: общий тип для {@link MealCompositionService}, {@link CompositionDiffEngine}
+ * (общий тип для {@link MealCompositionService}, {@link CompositionDiffEngine}
  * и {@link TripScopedIdResolver}).
  *
  * @param recipe гидратированный рецепт (с ингредиентами; для похода — trip-снепшот рецепта)

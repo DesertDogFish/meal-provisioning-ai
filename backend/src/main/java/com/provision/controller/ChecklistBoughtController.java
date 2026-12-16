@@ -11,9 +11,8 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * KB-15: серверные отметки «взято» в чеклисте похода.
- *
- * Раньше отметки жили только в localStorage браузера — теперь frontend
+ * Серверные отметки «взято» в чеклисте похода.
+ * <p>Раньше отметки жили только в localStorage браузера — теперь frontend
  * синхронизирует стейдж идемпотентным PUT всего набора.
  */
 @RestController

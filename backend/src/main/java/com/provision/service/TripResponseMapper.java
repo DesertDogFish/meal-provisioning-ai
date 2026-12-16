@@ -7,9 +7,9 @@ import com.provision.repository.TripIngredientSubstitutionRepository;
 import java.util.List;
 
 /**
- * k1687 (R8): сборка ответов похода - вынесено из TripService.java.
+ * Сборка ответов похода.
  *
- * Статические методы без состояния: репозиторий подмен передаётся аргументом,
+ * <p>Статические методы без состояния: репозиторий подмен передаётся аргументом,
  * чтобы не менять конструктор TripService и не ломать тесты.
  */
 final class TripResponseMapper {

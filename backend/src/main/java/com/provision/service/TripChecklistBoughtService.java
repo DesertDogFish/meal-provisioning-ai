@@ -22,9 +22,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * KB-15: серверное хранение отметок «взято» в чеклисте похода (persist-слой).
- *
- * Проверка владения походом — как в {@link TripShoppingExclusionService}: чужой
+ * Серверное хранение отметок «взято» в чеклисте похода (persist-слой).
+ * <p>Проверка владения походом — как в {@link TripShoppingExclusionService}: чужой
  * поход отдаёт 404 (не раскрываем существование чужих походов).
  */
 @Service
@@ -49,8 +48,7 @@ public class TripChecklistBoughtService {
      * Идемпотентная полная замена набора отметок (PUT из UI).
      * Дубликаты пар (ingredientId, neededStamp) схлопываются — иначе падает
      * уникальный индекс uq_tcb_trip_ingredient_stamp.
-     *
-     * Тело запроса не может быть null: контроллер объявляет {@code @RequestBody}
+     * <p>Тело запроса не может быть null: контроллер объявляет {@code @RequestBody}
      * обязательным и {@code @Valid}, а {@code ItemsBody.items} помечен {@code @NotNull}
      * (иначе запрос отсекается на валидации с 400).
      */

@@ -25,25 +25,19 @@ public class PriceResolutionService {
     private final IngredientPriceRepository priceRepository;
     private final TripPriceOverrideRepository overrideRepository;
 
-    /**
-     * Получить плановую цену ингредиента на конкретную дату
-     */
+    /** Получить плановую цену ингредиента на конкретную дату */
     public Optional<BigDecimal> getPlannedPrice(Long ingredientId, LocalDate date) {
         return priceRepository.findEffectivePrice(ingredientId, date)
                 .map(IngredientPrice::getPricePerUnit);
     }
 
-    /**
-     * Получить фактическую цену (оверрайд) ингредиента для похода
-     */
+    /** Получить фактическую цену (оверрайд) ингредиента для похода */
     public Optional<BigDecimal> getActualPrice(Long tripId, Long ingredientId) {
         return overrideRepository.findByTripIdAndIngredientId(tripId, ingredientId)
                 .map(TripPriceOverride::getActualPrice);
     }
 
-    /**
-     * Получить все оверрайды для похода
-     */
+    /** Получить все оверрайды для похода */
     public Map<Long, BigDecimal> getAllOverrides(Long tripId) {
         return overrideRepository.findByTripId(tripId).stream()
                 .collect(Collectors.toMap(
@@ -53,7 +47,7 @@ public class PriceResolutionService {
     }
 
     /**
-     * P1-1: оверрайды сразу для набора походов — один запрос вместо N.
+     * Оверрайды сразу для набора походов — один запрос вместо N.
      * Форма: tripId → (ingredientId → actualPrice).
      */
     public Map<Long, Map<Long, BigDecimal>> getAllOverridesForTrips(java.util.Collection<Long> tripIds) {
@@ -66,9 +60,7 @@ public class PriceResolutionService {
         return result;
     }
 
-    /**
-     * Разрешить цену: фактическая (если есть) или плановая
-     */
+    /** Разрешить цену: фактическая (если есть) или плановая */
     public PriceResolution resolvePrice(Long tripId, Long ingredientId, LocalDate date) {
         Optional<BigDecimal> actualPrice = getActualPrice(tripId, ingredientId);
         Optional<BigDecimal> plannedPrice = getPlannedPrice(ingredientId, date);
@@ -81,9 +73,7 @@ public class PriceResolutionService {
         );
     }
 
-    /**
-     * Результат разрешения цены
-     */
+    /** Результат разрешения цены */
     public record PriceResolution(
             BigDecimal plannedPrice,
             BigDecimal actualPrice,

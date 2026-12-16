@@ -30,9 +30,9 @@ final class ShoppingListAssembler {
         int overriddenCount,
         boolean hasMissingPrices,
         List<String> missingIngredients,
-        /** k706: плановая сумма + оценки по средней (целые рубли). */
+        /** Плановая сумма + оценки по средней (целые рубли). */
         BigDecimal estimatedTotal,
-        /** k706: в сумме есть приблизительные позиции (UI рисует «≈»). */
+        /** В сумме есть приблизительные позиции (UI рисует «≈»). */
         boolean estimated) {}
 
     static PackCalculation calculatePacks(Ingredient ingredient, BigDecimal totalAmount) {
@@ -58,7 +58,7 @@ final class ShoppingListAssembler {
                         .multiply(BigDecimal.valueOf(100)));
     }
 
-    /** Совместимость: без карты средних (k706) — оценок нет. */
+    /** Совместимость: без карты средних — оценок нет. */
     static OverallResult assembleOverall(
         Map<Long, ShoppingAggregation> aggregation,
         Map<LocalDate, Map<Long, ShoppingAggregation>> perDayAggregation,
@@ -157,7 +157,7 @@ final class ShoppingListAssembler {
                 hasMissingPrices);
     }
 
-    /** Совместимость: без карты средних (k706) — оценок в днях нет. */
+    /** Совместимость: без карты средних — оценок в днях нет. */
     static List<DayShoppingResponse> assembleByDays(
         Trip trip,
         TripCalculationContext ctx,
@@ -248,7 +248,7 @@ final class ShoppingListAssembler {
         }).toList();
     }
 
-    /** Совместимость: прежняя форма без k706-полей. */
+    /** Совместимость: прежняя форма без полей плановой суммы и оценки. */
     static ShoppingListResponse assembleShoppingList(
         List<ShoppingItemResponse> items,
         BigDecimal totalPlannedCost,
@@ -278,7 +278,7 @@ final class ShoppingListAssembler {
                 estimated, ShoppingRounding.roundToRub(estimatedTotal));
     }
 
-    /** Совместимость: прежняя форма без k706-полей. */
+    /** Совместимость: прежняя форма без полей плановой суммы и оценки. */
     static DayShoppingResponse assembleDay(
         LocalDate dayDate,
         List<ShoppingItemResponse> items,

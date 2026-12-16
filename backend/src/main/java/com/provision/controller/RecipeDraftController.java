@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * k694: импорт одного рецепта по URL — черновик + отчёт сопоставления состава.
+ * Импорт одного рецепта по URL — черновик + отчёт сопоставления состава.
  *
  * <p>Отличие от {@code POST /api/v1/admin/import/recipes} (пачка URL для робота):
  * здесь синхронный ответ содержит сам черновик — что распознали, что сматчили, что

@@ -27,12 +27,9 @@ public class RecipeController {
     private final RecipeFavoriteService recipeFavoriteService;
 
     /**
-     * Легаси-контракт каталога: без параметра {@code page} — полный список (как раньше),
+     * Легаси-контракт каталога: без параметра {@code page} — полный список (как раньше)
      * его использует текущий фронт. Пагинация включается только явным {@code page}
      * (см. {@link #getRecipesPage}); {@code size} без {@code page} игнорируется.
-     *
-     * <p>k2926: {@code favorite=true} сужает выдачу до любимых ТЕКУЩЕГО пользователя;
-     * поле {@code favorite} в каждой карточке говорит то же про одну строку.</p>
      */
     @GetMapping(value = "/recipes", params = "!page")
     public List<RecipeResponse> getAllRecipes(
@@ -50,7 +47,7 @@ public class RecipeController {
     }
 
     /**
-     * P2-1 (аудит 2026-12): постраничный каталог. {@code size} по умолчанию 50, cap 100.
+     * Постраничный каталог. {@code size} по умолчанию 50, cap 100.
      * Отдельный маппинг по наличию {@code page} — чтобы не менять ответ легаси-вызова
      * (массив вместо страницы) и не ломать текущий фронт.
      */
@@ -77,8 +74,8 @@ public class RecipeController {
     }
 
     /**
-     * k2926: поставить отметку «в любимых». Идемпотентно: повтор — тоже 204.
-     * Отметка личная, поэтому прав не админа не требует; 404 — блюда нет/удалено.
+     * Поставить отметку «в любимых». Идемпотентно: повтор — тоже 204.
+     * Отметка личная, поэтому прав админа не требует; 404 — блюда нет/удалено.
      */
     @PutMapping("/recipes/{id}/favorite")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -86,7 +83,7 @@ public class RecipeController {
         recipeFavoriteService.setFavorite(user.getId(), id, true);
     }
 
-    /** k2926: снять отметку. Идемпотентно: если её не было — тоже 204. */
+    /** Снять отметку. Идемпотентно: если её не было — тоже 204. */
     @DeleteMapping("/recipes/{id}/favorite")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void removeFavorite(@PathVariable Long id, @AuthenticationPrincipal User user) {
@@ -117,7 +114,7 @@ public class RecipeController {
     }
 
     /**
-     * ADR 17 + k1735: роль управляет ТОЛЬКО полем {@code imageUrl}.
+     * ADR 17: роль управляет ТОЛЬКО полем {@code imageUrl}.
      * {@code imageAssetId}/{@code imageReady} сервис отдаёт всем ролям — по ним фронт
      * рисует картинку с публичного {@code /api/v1/media/{id}}.
      */
@@ -125,7 +122,7 @@ public class RecipeController {
         return user != null && user.getRole() == UserRole.ADMIN;
     }
 
-    /** k2926: фильтры каталога одним значением; null-пользователь = аноним (любимых нет). */
+    /** Фильтры каталога одним значением; null-пользователь = аноним (любимых нет). */
     private RecipeCatalogQuery catalogQuery(
             MealType mealType, String category, Long categoryId, Integer cookMinutes,
             String search, Boolean favorite, User user) {

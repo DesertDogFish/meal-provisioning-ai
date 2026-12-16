@@ -14,15 +14,11 @@ import java.util.List;
 
 /**
  * Канонический маршрут пер-походных правок состава блюда (Фаза 14, N3).
- *
- * Фронт (`src/api/tripEdits.ts:42`) и мок зовут `GET/POST /api/v1/trips/{id}/ingredient-edits`
+ * <p>Фронт (`src/api/tripEdits.ts:42`) и мок зовут `GET/POST /api/v1/trips/{id}/ingredient-edits`
  * и `DELETE …/ingredient-edits/{editId}`. Раньше эти методы лежали в
- * {@link SubstitutionController} под `@RequestMapping("/api/v1/trips/{tripId}/substitutions")`,
- * из-за чего реальный вызов получал 404, а `tripLoader` глушил его `.catch(() => [])`:
+ * {@link SubstitutionController} под `@RequestMapping("/api/v1/trips/{tripId}/substitutions")`
+ * из-за чего реальный вызов получал 404, а `tripLoader` глушил его `.catch( => [])`
  * правки состава не доезжали бесшумно. Здесь адрес совпадает с моком и фронтом.
- *
- * Старые адреса `/substitutions/ingredient-edits[/{id}]` остаются рабочими
- * (делегируют сюда) — внешние клиенты не ломаются.
  */
 @RestController
 @RequestMapping("/api/v1/trips/{tripId}")

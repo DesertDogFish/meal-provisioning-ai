@@ -28,7 +28,7 @@ public class TripPriceOverrideService {
     private final TripRepository tripRepository;
     private final IngredientRepository ingredientRepository;
     private final UserRepository userRepository;
-    /** P0 10.12.2026: чек по глобально исключённой позиции не считается — проверяем до записи. */
+    /** Чек по глобально исключённой позиции не считается — проверяем до записи. */
     private final com.provision.repository.TripShoppingExclusionRepository exclusionRepository;
 
     @Transactional(readOnly = true)
@@ -109,11 +109,7 @@ public class TripPriceOverrideService {
         log.info("Deleted price override for trip {} ingredient {}", tripId, ingredientId);
     }
 
-    /**
-     * Глобальное исключение из закупки (dayDate IS NULL) по этой позиции?
-     * Проверяем и trip-scoped копию, и её глобальный продукт: исключения пишутся
-     * тем id, который прислал клиент (новые — копия, legacy — глобальный).
-     */
+    /** Глобальное исключение из закупки (dayDate IS NULL) по этой позиции? */
     private void assertNotExcludedFromShopping(Long tripId, Ingredient ingredient) {
         Long snapshotId = ingredient.getId();
         Long globalId = ingredient.getSnapshotOf() != null ? ingredient.getSnapshotOf() : snapshotId;

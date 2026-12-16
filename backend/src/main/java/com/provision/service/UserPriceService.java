@@ -18,9 +18,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * P0-3 (real-режим): публичный read-only список цен для всех аутентифицированных.
- *
- * <p>Вынесено из {@code UserPriceController} (аудит 2026-12, A3): транзакционная
+ * (real-режим): публичный read-only список цен для всех аутентифицированных.
+ * <p>Вынесено из {@code UserPriceController}: транзакционная
  * граница должна быть в сервисе, контроллер остаётся тонким.</p>
  */
 @Service
@@ -68,11 +67,7 @@ public class UserPriceService {
                 cutoff, relevantIngredientIds));
     }
 
-    /**
-     * P1 (аудит): агрегация «последний срез на ингредиент» перенесена в SQL
-     * (findLatestPricesAsOf*), здесь остаётся только маппинг и стабильная сортировка
-     * по ingredientId (тот же контракт ответа, что был у latestPerIngredient).
-     */
+    /** Агрегация «последний срез на ингредиент» перенесена в SQL */
     private static List<IngredientPriceResponse> toSortedResponses(List<IngredientPrice> latest) {
         return latest.stream()
                 .map(UserPriceService::toResponse)

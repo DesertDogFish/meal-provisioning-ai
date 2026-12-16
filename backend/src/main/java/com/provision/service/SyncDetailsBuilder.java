@@ -7,16 +7,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Сборка {@code SyncLog.details} (jsonb) — «постатейный» отчёт о запуске синхронизации.
- *
- * <p>Fix-15 ввёл детали запуска, потому что журнал показывал голый счётчик «Ошибки: N»
- * без ответа на вопросы «что именно синхронизировалось», «какие цены», «почему ошибка».
- * Fix-16 вынес сборку в отдельный модуль (R9): структура payload'а — самостоятельная
- * ответственность, она обязана совпадать с {@code SyncLogResponse.SyncDetails} и drawer'ом
- * журнала синков, и не должна размываться внутри оркестрации синка цен.</p>
- *
- * <p>Контракт полей (менять только вместе с бэкенд-DTO, mockServer и UI журнала):
- * {@code requestCount}, {@code items[]}, {@code errors[]}, {@code fatalError?},
+ * Сборка {@code SyncLog.details} (jsonb) — «постатейный» отчёт о запуске синхронизации:
+ * что именно синхронизировалось, какие цены, почему ошибка.
+ * <p>Структура payload'а — самостоятельная ответственность: она обязана совпадать с
+ * {@code SyncLogResponse.SyncDetails} и drawer'ом журнала синков и не должна размываться
+ * внутри оркестрации синка цен.</p>
+ * <p>Контракт полей (менять только вместе с бэкенд-DTO, mockServer и UI журнала)
+ * {@code requestCount}, {@code items[]}, {@code errors[]}, {@code fatalError?}
  * {@code mirror?} — итог обновления локальной копии ЕМИСС.</p>
  */
 public final class SyncDetailsBuilder {
@@ -31,8 +28,7 @@ public final class SyncDetailsBuilder {
      * @param priceDate   дата самой свежей ценовой точки провайдера (null, если точек нет)
      * @param oldPrice    цена до синка (null, если цены на эту дату не было)
      * @param newPrice    цена после синка (null для SKIPPED/ERROR)
-     * @param action      CREATED / UPDATED / SKIPPED / ERROR (SKIPPED_MANUAL больше не
-     *                    появляется: Запуск №17 — синхронизация стирает ручные цены привязки)
+     * @param action      CREATED / UPDATED / SKIPPED / ERROR
      * @param reason      пояснение: счётчики записи или текст ошибки
      */
     public record Item(Long productId, String productName, String externalCode,
@@ -64,7 +60,7 @@ public final class SyncDetailsBuilder {
 
     /**
      * Итог обновления локальной копии ЕМИСС: что легло в {@code emis_products}/{@code emis_prices}.
-     * Отдельный блок потому, что это другая единица отчёта — не продукт, а строки копии:
+     * Отдельный блок потому, что это другая единица отчёта — не продукт, а строки копии
      * админу важно видеть «справочник обновлён, точек уложено N, устаревших удалено M».
      */
     public static Map<String, Object> mirror(EmisMirrorService.MirrorOutcome m) {
@@ -73,7 +69,7 @@ public final class SyncDetailsBuilder {
 
     /**
      * То же + отметка, откуда пришёл слепок: {@code "портал"} или имя загруженного файла.
-     * Админ должен видеть в журнале, что запуск был из файла («Загрузить файл выгрузки»),
+     * Админ должен видеть в журнале, что запуск был из файла («Загрузить файл выгрузки»)
      * иначе «синк прошёл» при недоступном портале выглядит чудом.
      */
     public static Map<String, Object> mirror(EmisMirrorService.MirrorOutcome m, String snapshotSource) {
@@ -94,11 +90,10 @@ public final class SyncDetailsBuilder {
 
     /**
      * Итоговый payload {@code SyncLog.details}.
-     *
-     * @param requestCount число реальных обращений к внешнему источнику (drawer:
-     *                     «запросов к источнику: N»; 0 — источник не дёргали вовсе)
-     * @param fatalError   текст фатального сбоя (синк не дошёл до продуктов), иначе null
-     * @param mirror       итог обновления локальной копии либо null (копия не обновлялась)
+     * @param requestCount число реальных обращений к внешнему источнику (drawer
+     * «запросов к источнику: N»; 0 — источник не дёргали вовсе)
+     * @param fatalError текст фатального сбоя (синк не дошёл до продуктов), иначе null
+     * @param mirror итог обновления локальной копии либо null (копия не обновлялась)
      */
     public static Map<String, Object> details(int requestCount,
                                               List<Map<String, Object>> items,

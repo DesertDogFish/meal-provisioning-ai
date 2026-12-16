@@ -23,7 +23,7 @@ public class TripController {
 
     /**
      * Список походов. {@code withProgress=false} — не считать прогресс карточек
-     * (P1-1 аудита 2026-12: экономит batch-запросы прогресса); по умолчанию true,
+     * по умолчанию true
      * чтобы существующий клиент получил прежний ответ.
      */
     @GetMapping
@@ -38,7 +38,7 @@ public class TripController {
         return tripService.getTrip(id, user.getId());
     }
 
-    /** V20: trip-scoped копии блюд похода (меню ссылается на них, а не на справочник). */
+    /** trip-scoped копии блюд похода (меню ссылается на них, а не на справочник). */
     @GetMapping("/{id}/recipes")
     public java.util.List<com.provision.dto.recipe.RecipeResponse> getTripRecipes(
             @PathVariable Long id,
@@ -72,7 +72,7 @@ public class TripController {
     }
 
     /**
-     * B3 (#9): toggle подтверждения закупки этапа ③ (owner-only). Аналог
+     * (#9): toggle подтверждения закупки этапа ③ (owner-only). Аналог
      * menu-approval; до утверждения меню возвращает 409.
      */
     @PostMapping("/{id}/shopping-approval")
@@ -81,7 +81,7 @@ public class TripController {
     }
 
     /**
-     * k1681: «правка количества» в ② — оверрайд рассчитанного количества продукта
+     * «Правка количества» в ②: оверрайд рассчитанного количества продукта
      * в закупке. GET — все правки похода, PUT/DELETE — одна позиция (owner-only).
      */
     @GetMapping("/{id}/amount-overrides")
@@ -108,7 +108,7 @@ public class TripController {
         tripAmountOverrideService.deleteOverride(id, ingredientId, user.getId());
     }
 
-    /** k1679: «общая сумма чека» (₽) — главнее построчных чеков; 204 без тела. */
+    /** «Общая сумма чека» (₽) главнее построчных чеков; 204 без тела. */
     @PutMapping("/{id}/checks-grand")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void setChecksGrandTotal(
@@ -118,7 +118,7 @@ public class TripController {
         tripService.setChecksGrandTotal(id, request.amount(), user.getId());
     }
 
-    /** k1679: снять общую сумму чека — снова считаем по позициям; 204. */
+    /** Снять общую сумму чека — снова считаем по позициям; 204. */
     @DeleteMapping("/{id}/checks-grand")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void clearChecksGrandTotal(@PathVariable Long id, @AuthenticationPrincipal User user) {
@@ -153,7 +153,7 @@ public class TripController {
     }
 
     /**
-     * k1691 (ADR 19): пакетная засылка блюд в приём — один транзакционный запрос
+     * Пакетная засылка блюд в приём (ADR 19): один транзакционный запрос
      * вместо N одиночных POST. Тело {@link TripMealsBatchRequest} (1..20 id),
      * ответ — 201 и список созданных блюд в порядке {@code recipeIds}; любая
      * ошибка откатывает пачку целиком. Идемпотентность — общий
@@ -182,7 +182,7 @@ public class TripController {
     }
 
     /**
-     * k3059 (§7а): перенос/перестановка блюда без delete+create.
+     * Перенос/перестановка блюда без delete+create.
      * Тело {@link MealMoveRequest}: {@code dayId} целевого дня и {@code position}.
      * dayId в пути — исходный день блюда. 404 — чужой/неизвестный поход, день
      * или блюдо; 400 — position &lt; 0; 409 — перенос невозможен из-за связей.

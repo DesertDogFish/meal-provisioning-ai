@@ -10,13 +10,12 @@ import java.math.RoundingMode;
 import java.util.List;
 
 /**
- * Подзадача 12 (план plans/done/2026-10-29-full-audit.md): сводка «на человека» —
- * деление итогов закупки на defaultPeople и на число человеко-приёмов, сборка
- * PersonSummaryResponse/TripSummaryResponse. Расчёт закупки не повторяется:
- * вход — готовый ShoppingComputation из ShoppingListCalculator.
+ * Сводка «на человека»: деление итогов закупки на defaultPeople и на число
+ * человеко-приёмов, сборка PersonSummaryResponse/TripSummaryResponse. Закупка
+ * не пересчитывается: вход — готовый ShoppingComputation из ShoppingListCalculator.
  *
- * <p>Фаза 14: все ИТОГОВЫЕ суммы — целые рубли; промежуточный расчёт (позиции,
- * цены за ед.) остаётся точным. Деление на людей идёт от точного total до округления.
+ * <p>Все ИТОГОВЫЕ суммы — целые рубли; промежуточный расчёт (позиции, цены за ед.)
+ * остаётся точным. Деление на людей идёт от точного total до округления.
  */
 final class PerUserSummaryCalculator {
 

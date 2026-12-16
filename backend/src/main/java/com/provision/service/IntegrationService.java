@@ -23,15 +23,10 @@ import java.util.Map;
 
 /**
  * Карточка интеграции и чтение журнала синхронизаций.
- *
- * <p>Ответственность сужена намеренно: здесь только подключение/отключение провайдера,
+ * <p>Ответственность сужена намеренно: здесь только подключение/отключение провайдера
  * чтение журнала и делегирование запуска синка. Ручной привязки товаров здесь больше нет —
  * продукт связывается с позицией локальной копии ЕМИСС в разделе «Продукты»
  * ({@code ingredients.emis_code}), а сам синк живёт в {@link PriceSyncService}.</p>
- *
- * <p>R8 (декомпозиция 08.12.2026): запуск синка, приём файла выгрузки и граница
- * {@code @Async} вынесены в {@link IntegrationSyncLauncher}; публичные методы ниже —
- * прежний API для контроллера и тестов.</p>
  */
 @Service
 @Slf4j
@@ -128,7 +123,7 @@ public class IntegrationService {
         return syncLauncher.uploadSnapshot(providerCode, userId, payloadFile, sizeBytes, fileName);
     }
 
-    /** Guard «загрузку можно начинать» до чтения тела файла (AU-05) — см. {@link IntegrationSyncLauncher}. */
+    /** Guard «загрузку можно начинать» до чтения тела файла — см. {@link IntegrationSyncLauncher}. */
     public void assertUploadCanStart(String providerCode) {
         syncLauncher.assertUploadCanStart(providerCode);
     }

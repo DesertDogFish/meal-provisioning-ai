@@ -26,7 +26,7 @@ import java.util.Map;
 public class RecipeService {
 
     /**
-     * P2-1 (аудит 2026-12): верхняя граница страницы каталога. Аудит просил cap 100 —
+     * Верхняя граница страницы каталога. Аудит просил cap 100 —
      * меньше, чем 200 у справочника продуктов: страница каталога тянет состав каждого
      * рецепта, JSON тяжёлый.
      */
@@ -36,11 +36,11 @@ public class RecipeService {
     private final com.provision.repository.TripRepository tripRepository;
     private final IngredientRepository ingredientRepository;
     private final TripMealRepository tripMealRepository;
-    /** k698: категория блюда — сущность; строка {@code category} остаётся зеркалом. */
+    /** Категория блюда — сущность; строка {@code category} остаётся зеркалом. */
     private final RecipeCategoryService recipeCategoryService;
     /** ADR 17: ручной URL картинки → байты в media_assets. */
     private final RecipeImageService recipeImageService;
-    /** k2926: персональные отметки «блюдо в любимых» для поля favorite в ответе. */
+    /** Персональные отметки «блюдо в любимых» для поля favorite в ответе. */
     private final RecipeFavoriteService recipeFavoriteService;
 
     @Transactional(readOnly = true)
@@ -56,7 +56,7 @@ public class RecipeService {
     }
 
     /**
-     * k2926: каталог с фильтрами, включая «только любимые». Набор любимых
+     * каталог с фильтрами, включая «только любимые». Набор любимых
      * читается ОДИН раз на запрос и раздаётся карточкам по id.
      */
     @Transactional(readOnly = true)
@@ -77,12 +77,11 @@ public class RecipeService {
     }
 
     /**
-     * P2-1 (аудит 2026-12): страница каталога рецептов.
-     *
+     * Страница каталога рецептов.
      * <p>Фильтры те же, что у {@link #getRecipesWithFilters}. {@code page} зажимается
      * до ≥ 0, {@code size} — до [1, {@value #MAX_PAGE_SIZE}] (без cap {@code ?size=1000000}
      * вытянул бы весь каталог). Запросов на страницу — 4-5 (count, id страницы, состав
-     * одним batch-запросом, пачка категорий через {@code default_batch_fetch_size});
+     * одним batch-запросом, пачка категорий через {@code default_batch_fetch_size})
      * число не зависит от {@code size}, что и держит {@code RecipesPaginationIntegrationTest}.</p>
      */
     @Transactional(readOnly = true)
@@ -131,7 +130,7 @@ public class RecipeService {
     }
 
     /**
-     * k698: фильтр каталога по категории. {@code categoryId} главнее строки; id
+     * фильтр каталога по категории. {@code categoryId} главнее строки; id
      * превращается в имя (фильтры ищут по легаси-колонке {@code recipes.category},
      * которую сервис держит в синхроне со связью). Неизвестный id → 404.
      */
@@ -257,7 +256,7 @@ public class RecipeService {
     }
 
     /**
-     * V20: trip-scoped копии блюд похода (для рендера меню и клиентских расчётов
+     * trip-scoped копии блюд похода (для рендера меню и клиентских расчётов
      * страниц похода: meal.recipeId указывает на копию, которой нет в глобальном
      * каталоге GET /recipes).
      */

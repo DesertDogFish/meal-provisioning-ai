@@ -20,22 +20,17 @@ import static com.provision.service.MealCompositionService.STATE_EXTRA;
 import static com.provision.service.MealCompositionService.STATE_SCALED;
 
 /**
- * Подзадача 11 (план plans/done/2026-10-29-full-audit.md): диф-коммит правок состава —
- * SCALE / EXTRA / EXCLUDE / SUBST (FORM-meal-composition-spec §3).
+ * Диф-коммит правок состава — SCALE / EXTRA / EXCLUDE / SUBST
+ * (FORM-meal-composition-spec §3).
  *
  * <p>Сервер сравнивает желаемое состояние (PUT-тело) с текущими записями правок и
  * удаляет/создаёт/обновляет записи в ОДНОЙ транзакции вызывающего сервиса;
- * повтор того же тела идемпотентен (ничего не меняется).
+ * повтор того же тела идемпотентен.
  *
- * <p>Хранение поверх схемы V19/V20/V21 (без новых таблиц):
- * <ul>
- *   <li>SCALED — «замена на себя»: from=to=X, ratio; derived × ratio;</li>
- *   <li>EXTRA — добавленный продукт: added=true, from=null, to=X; amount_per_serving
- *       хранит АБСОЛЮТ НА ПРИЁМ (V21), SummaryService не масштабирует такие строки;</li>
- *   <li>EXCLUDED — мягкое исключение: to=null, removed=true;</li>
- *   <li>SUBST — замена A→B: from=A, to=B (A≠B), ratio; набор замен ПОЛНОСТЬЮ
- *       заменяется на присланный (устаревшие удаляются).</li>
- * </ul>
+ * <p>Хранение поверх существующей схемы: SCALED — «замена на себя» (from=to=X, ratio);
+ * EXTRA — added=true, from=null, to=X, amount_per_serving хранит АБСОЛЮТ НА ПРИЁМ
+ * (SummaryService такие строки не масштабирует); EXCLUDED — to=null, removed=true;
+ * SUBST — from=A, to=B (A≠B), набор замен ПОЛНОСТЬЮ заменяется на присланный.
  *
  * <p>Входные id уже резолвлены в trip-scope ({@link TripScopedIdResolver}),
  * ингредиенты предзагружены вызывающим.

@@ -26,30 +26,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Фоновая синхронизация ЕМИСС (вынесена из {@link IntegrationService} в Fix-16 по R8/R9 —
- * одна ответственность «провести синк и честно отчитаться»).
- *
- * <h3>Что значит «синхронизировать» теперь</h3>
- * Три шага, все — про нашу БД:
- * <ol>
- *   <li><b>Скачать</b> выгрузку портала ({@link EmisDataSource#downloadSnapshot()}) — вне
- *       транзакции: тяжёлый HTTP не должен держать соединение пула. Если портал недоступен,
- *       админ грузит тот же SDMX-файл сам ({@link #runPriceSyncFromFile}) — конвейер общий;</li>
- *   <li><b>Положить в локальную копию</b> ({@link EmisMirrorService}): справочник целиком
- *       (CodeLists в SDMX-ответе всегда полные) и цены за окно «два последних года»;</li>
- *   <li><b>Применить цены</b> к продуктам с привязкой {@code ingredients.emis_code}
- *       ({@link EmisPriceApplier}) — они попадают в {@code ingredient_prices}, откуда их
- *       читает вся математика стоимости похода.</li>
- * </ol>
- * Ручных маппингов ({@code ingredient_mappings}/{@code external_products}) в этом пути больше
- * нет: привязка declarative и живёт на продукте, а не в отдельной сущности.
- *
- * <h3>Транзакционная модель</h3>
- * Оркестрация НЕ транзакционная; запись — короткие {@code REQUIRES_NEW}-транзакции
- * через {@link #self()} (internal call обошёл бы прокси Spring, и аннотация молча
- * игнорировалась — урок Fix-16). Чтение продуктов и цен локальной копии снимается
- * слепком plain-record'ов, поэтому в фоне нет JPA-проксей и {@code LazyInitializationException}.
- *
+ * Фоновая синхронизация ЕМИСС: одна ответственность «провести синк и честно отчитаться».
  * <p>Исключения наружу не выпрыгивают (метод вызывается из {@code @Async}-потока): результат
  * всегда фиксируется в {@code SyncLog} — счётчики, статус SUCCESS/PARTIAL/FAILED и
  * {@code details} (jsonb) с итогом обновления копии, постатейными строками и текстами ошибок.</p>
@@ -64,10 +41,10 @@ public class PriceSyncService {
     private final EmisPriceApplier priceApplier;
     private final SyncLogRepository syncLogRepository;
     private final IntegrationRepository integrationRepository;
-    /** Сколько последних лет храним в локальной копии (решение владельца: два года). */
+    /** Сколько последних лет храним в локальной копии. */
     private final int periodYears;
     /**
-     * Метрики синка (аудит 29.10.2026, подзадача 18): emis.sync.runs{provider,status},
+     * Метрики синка: emis.sync.runs{provider,status}
      * emis.sync.duration{provider}, emis.sync.items{provider,outcome}. Может быть null
      * в unit-тестах — запись метрик тогда просто пропускается.
      */
@@ -77,7 +54,7 @@ public class PriceSyncService {
     // создания бина и позволяет unit-тестам конструировать сервис с null-провайдером.
     private final ObjectProvider<PriceSyncService> selfProvider;
 
-    /** Конструктор для unit-тестов: без self-провайдера (self() == this, транзакций нет). */
+    /** Конструктор для unit-тестов: без self-провайдера (self == this, транзакций нет). */
     public PriceSyncService(List<EmisDataSource> sourceList,
                             EmisMirrorService mirrorService,
                             EmisCatalogService catalogService,
@@ -114,9 +91,8 @@ public class PriceSyncService {
     /**
      * Оркестрация фонового синка. Вызывается из {@code @Async}-потока
      * ({@link IntegrationSyncLauncher#executePriceSync}); сам НЕ транзакционный и не асинхронный.
-     *
      * @param providerCode код провайдера (= {@code integrations.provider}, например ROSSTAT)
-     * @param syncLogId    id записи журнала в статусе RUNNING (создана в потоке запроса)
+     * @param syncLogId id записи журнала в статусе RUNNING (создана в потоке запроса)
      */
     public void runPriceSync(String providerCode, Long syncLogId) {
         runSync(providerCode, syncLogId, null, null);
@@ -127,16 +103,8 @@ public class PriceSyncService {
      * и загрузил сам («Интеграции → Загрузить файл выгрузки»). Шаг «скачать» заменяется
      * шагом «разобрать файл»; всё остальное (локальная копия → цены привязанных продуктов →
      * журнал) идентично, поэтому путь один и отчётность одна.
-     *
-     * <p>AU-05 (внешний аудит 30.10.2026): файл передаётся {@link Path}, а не {@code byte[]}.
-     * Полная выгрузка ЕМИСС ~65 МБ при лимите 96 МБ, и байты жили в heap всё время фонового
-     * синка (плюс в очереди executor'а), — при heap ~700 МБ несколько одновременных загрузок
-     * давали OOM. Теперь файл остаётся на диске, а в память уходит только потоковый разбор
-     * StAX (KB-1). Временный файл удаляется здесь же в {@code finally}: владеет им этот метод,
-     * а не вызывающий, потому что только он знает, когда разбор завершился.</p>
-     *
      * @param payloadFile путь к файлу SDMX во временном каталоге; удаляется по завершении
-     * @param fileName    исходное имя файла — попадает в {@code details.mirror.snapshotSource}
+     * @param fileName исходное имя файла — попадает в {@code details.mirror.snapshotSource}
      */
     public void runPriceSyncFromFile(String providerCode, Long syncLogId, Path payloadFile, String fileName) {
         try {
@@ -245,7 +213,7 @@ public class PriceSyncService {
     }
 
     /**
-     * Единый контракт статуса синка (аудит 29.10.2026, подзадачи 13/18): errors==0 → SUCCESS;
+     * Единый контракт статуса синка: errors==0 → SUCCESS
      * ошибки есть и ничего не записано → FAILED; ошибки есть, но работа выполнена → PARTIAL
      * (CHECK в БД расширен в V25). Используется и finalizeSyncLog, и метриками.
      */
@@ -256,8 +224,7 @@ public class PriceSyncService {
 
     /**
      * Финализация лога и {@code last_sync_at} в отдельной короткой транзакции (фон без TX).
-     *
-     * <p>Статус ВЫВОДИТСЯ из счётчиков (Fix-15): errors==0 → SUCCESS; errors>0 и ничего не
+     * <p>Статус ВЫВОДИТСЯ из счётчиков: errors==0 → SUCCESS; errors>0 и ничего не
      * записано → FAILED; errors>0, но работа выполнена → PARTIAL (V25 расширяет CHECK).</p>
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)

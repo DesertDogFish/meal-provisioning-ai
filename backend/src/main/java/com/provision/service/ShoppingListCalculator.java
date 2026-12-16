@@ -29,14 +29,13 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Подзадача 12 (план plans/done/2026-10-29-full-audit.md): расчёт закупки похода —
- * общий список + по дням + калории/человеко-приёмы (выделено из SummaryService,
- * логика сохранена дословно). Граф похода и гидратированные составы рецептов
- * передаёт вызывающий (SummaryService.loadCalculationContext — один транзакционный
- * batch-обход); калькулятор лишь дочитывает цены/оверрайды/ручные позиции.
+ * Расчёт закупки похода — общий список + по дням + калории/человеко-приёмы.
+ * Граф похода и гидратированные составы рецептов передаёт вызывающий
+ * (SummaryService.loadCalculationContext — один транзакционный batch-обход);
+ * калькулятор лишь дочитывает цены/оверрайды/ручные позиции.
  *
- * <p>Инварианты (Known Bug #1, Фаза 14): план/факт общего списка = Σ по дням
- * qty_day × цена дня; итоги — целые рубли (roundToRub), позиции и цены за ед. — точные.
+ * <p>Инварианты: план/факт общего списка = Σ по дням qty_day × цена дня; итоги —
+ * целые рубли (roundToRub), позиции и цены за ед. — точные.
  */
 @Component
 public final class ShoppingListCalculator {
@@ -45,14 +44,14 @@ public final class ShoppingListCalculator {
     private final PriceResolutionService priceResolutionService;
     private final TripIngredientEditService tripIngredientEditService;
     /**
-     * k1644 п.4: фактически введённые цены по продуктам (чеки прошлых походов) —
-     * основа «средней цены продукта» для оценки позиций без каталожной цены.
+     * Фактически введённые цены по продуктам (чеки прошлых походов) — основа
+     * «средней цены продукта» для оценки позиций без каталожной цены.
      */
     private final com.provision.repository.TripPriceOverrideRepository overrideRepository;
 
     /**
      * Совместимость с прежними вызовами (unit-тесты калькулятора): без репозитория
-     * чеков оценка идёт только по каталожной истории — ровно поведение k706.
+     * чеков оценка идёт только по каталожной истории.
      */
     ShoppingListCalculator(IngredientPriceRepository priceRepository,
                            PriceResolutionService priceResolutionService,
@@ -72,14 +71,14 @@ public final class ShoppingListCalculator {
     }
 
     /**
-     * k706: сколько последних срезов цен усредняем для оценки позиции без цены.
+     * сколько последних срезов цен усредняем для оценки позиции без цены.
      * Три — компромисс: один срез может быть выбросом (акция/ошибка), а длинная
      * история тянет цену к устаревшей.
      */
     private static final int AVG_PRICE_WINDOW = 3;
 
     /**
-     * P1-1: предзагруженные на весь список походов данные. `null`-поля означают
+     * Предзагруженные на весь список походов данные. `null`-поля означают
      * «грузить как обычно» — одиночный расчёт ведёт себя ровно как раньше.
      */
     record BatchCalcData(
@@ -228,11 +227,7 @@ public final class ShoppingListCalculator {
         return new SummaryService.ShoppingComputation(shoppingList, byDays, totalPersonMeals, totalCalories);
     }
 
-    /**
-     * FIX P1 (аудит): пакетная загрузка последней действующей на date цены для каждого
-     * ингредиента из набора — один DISTINCT ON запрос вместо N вызовов findEffectivePrice.
-     * Возвращает map ingredientId -> IngredientPrice; ингредиенты без цен в мапе отсутствуют.
-     */
+    /** FIX P1: пакетная загрузка последней действующей на date цены для каждого */
     private Map<Long, IngredientPrice> loadLatestPrices(Collection<Long> ingredientIds, LocalDate date,
                                                         BatchCalcData batch) {
         if (ingredientIds == null || ingredientIds.isEmpty()) {
@@ -256,22 +251,7 @@ public final class ShoppingListCalculator {
         return result;
     }
 
-    /**
-     * Средняя цена за единицу для позиций БЕЗ каталоговой цены и БЕЗ введённого
-     * факта (override) — они точные. Нет оценки — позиции нет в карте (сумма
-     * остаётся неполной, как раньше).
-     *
-     * <p>Источники оценки (k1644 п.4, приоритет сверху вниз):</p>
-     * <ol>
-     *   <li>медиана фактически введённых пользователем цен по этому продукту во
-     *       всех его походах — «средняя цена продукта» постепенно корректирует
-     *       базовую цену;</li>
-     *   <li>среднее последних {@value #AVG_PRICE_WINDOW} срезов
-     *       {@code ingredient_prices} — прежнее поведение k706.</li>
-     * </ol>
-     *
-     * <p>Округление — до минорной единицы валюты (2 знака), как у цен в API.</p>
-     */
+    /** Средняя цена за единицу для позиций БЕЗ каталоговой цены и БЕЗ введённого */
     private Map<Long, BigDecimal> loadAverageUnitPrices(Map<Long, ShoppingAggregation> aggregation,
                                                         Map<Long, BigDecimal> overrides,
                                                         Map<Long, IngredientPrice> plannedPrices,
@@ -317,9 +297,9 @@ public final class ShoppingListCalculator {
     }
 
     /**
-     * k1644 п.4: медианы фактически введённых цен по продуктам — из чеков
-     * пользователя во всех его походах. Ключ — id ГЛОБАЛЬНОГО продукта: чек
-     * пишется на trip-scoped копию, поэтому берём {@code snapshot_of}.
+     * Медианы фактически введённых цен по продуктам — из чеков пользователя во всех
+     * его походах. Ключ — id ГЛОБАЛЬНОГО продукта: чек пишется на trip-scoped копию,
+     * поэтому берём {@code snapshot_of}.
      */
     private Map<Long, List<BigDecimal>> loadUserEnteredPrices(Set<Long> unpricedIds,
                                                               Map<Long, ShoppingAggregation> aggregation,
@@ -370,11 +350,7 @@ public final class ShoppingListCalculator {
         return priceRepository.findByIngredientIdInOrderByEffectiveFromDesc(ingredientIds);
     }
 
-    /**
-     * Эффективная цена на dayDate из кэша (без обращения к БД).
-     * basePrice — срез на endDate похода; если он датируется позже dayDate, берём из
-     * ценового ряда series (отсортирован DESC) первый элемент с effectiveFrom <= dayDate.
-     */
+    /** Эффективная цена на dayDate из кэша (без обращения к БД). */
     private Optional<IngredientPrice> effectivePriceFromCache(
             Long ingredientId,
             LocalDate dayDate,
