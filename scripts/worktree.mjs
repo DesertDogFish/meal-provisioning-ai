@@ -118,9 +118,13 @@ function unlinkJunction(dir, log) {
   let target = '';
   try { target = String(fs.readlinkSync(nm)); } catch { /* цель для rmdir не нужна */ }
   try {
-    execFileSync('cmd', ['/c', 'rmdir', nm], { stdio: ['ignore', 'pipe', 'pipe'] });
-  } catch (e) { return { ok: false, reason: 'cmd rmdir не прошёл: ' + firstLine(e) }; }
-  if (fs.existsSync(nm)) return { ok: false, reason: 'junction остался после rmdir' };
+    // Windows: cmd rmdir снимает reparse point, не заходя в цель; POSIX: обычный unlink ссылки.
+    if (process.platform === 'win32') execFileSync('cmd', ['/c', 'rmdir', nm], { stdio: ['ignore', 'pipe', 'pipe'] });
+    else fs.unlinkSync(nm);
+  } catch (e) { return { ok: false, reason: 'ссылка node_modules не снялась: ' + firstLine(e) }; }
+  // lstat, а не existsSync: висячая ссылка на несуществующую цель тоже должна считаться «осталась».
+  const stillThere = (() => { try { fs.lstatSync(nm); return true; } catch { return false; } })();
+  if (stillThere) return { ok: false, reason: 'ссылка node_modules осталась после удаления' };
   log('  junction node_modules снят' + (target ? ' (цель ' + target + ' не тронута)' : ''));
   return { ok: true };
 }
