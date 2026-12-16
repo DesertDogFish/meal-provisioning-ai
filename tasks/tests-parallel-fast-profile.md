@@ -78,6 +78,17 @@ Testcontainers/PostgreSQL вопреки «без интеграционных»
   `-P mock` — 485/0/0/1 (13.693 с), 0 из 66 интеграционных классов в surefire-отчётах;
   `git diff --check` — exit 0; typecheck/eslint/typecheck-scope — не применимо (Java/Maven/MD).
 
+## Тест (фаза тестов, 16.12.2026)
+
+- `scripts/backend-fast-profile.test.mjs` (3 теста, `vitest.scripts.config.ts`): профиль `fast` содержит
+  `<excludedGroups>integration</excludedGroups>` и не содержит именных `<excludes>` для
+  `**/*IntegrationTest.java`/`**/*SmokeTest.java`; `@ContainerSuite` несёт `@Tag("integration")`
+  и `@Inherited`; базы `IntegrationTestBase` и `EconomicConsistencyTestBase` помечены
+  `@ContainerSuite` (наследуют тег).
+- RED: при временном возврате именных `<excludes>` в `backend/pom.xml` — 1 failed / 2 passed (324 мс).
+- GREEN: после возврата `excludedGroups` — 3 passed (176 мс).
+- `node scripts/guard.mjs --strict`: чисто, 37 проверок (после merge main 09e4259a).
+
 ## Заметки
 
 [BOARD] План эпика: tmp/plan-k3285.md, апрув flow k3285. Отчёт: tmp/report-k3285.md.
