@@ -78,7 +78,7 @@ describe('RecipeCategoryScreen — шаг 5: сетка категории', () 
   const props = {
     category: categories[0], slug: 'kashi',
     dishes: [dish('r2', 'Манная каша с джемом', 12, 3), dish('r1', 'Овсянка с сухофруктами', 10, 4), dish('r3', 'Гречневая каша молочная', 20, 3)],
-    query: '', onQuery: vi.fn(), sort: 'default' as const, onSort: vi.fn(), total: 3, onBack: vi.fn(),
+    query: '', onQuery: vi.fn(), total: 3, onBack: vi.fn(),
   };
 
   it('карточки: название, категория, время, продукты; клик ведёт в деталь блюда', () => {
@@ -100,13 +100,12 @@ describe('RecipeCategoryScreen — шаг 5: сетка категории', () 
     expect(screen.getByTestId('dish-card-r9').textContent).toContain('без готовки · 2 продукта');
   });
 
-  it('поиск и сортировка внутри категории отдают значение', () => {
-    const onQuery = vi.fn(); const onSort = vi.fn();
-    render(<MemoryRouter><RecipeCategoryScreen {...props} onQuery={onQuery} onSort={onSort} /></MemoryRouter>);
+  it('поиск внутри категории отдаёт значение, селектора сортировки нет', () => {
+    const onQuery = vi.fn();
+    render(<MemoryRouter><RecipeCategoryScreen {...props} onQuery={onQuery} /></MemoryRouter>);
     fireEvent.change(screen.getByTestId('dish-search'), { target: { value: 'манн' } });
     expect(onQuery).toHaveBeenCalledWith('манн');
-    fireEvent.change(screen.getByTestId('dish-sort'), { target: { value: 'time' } });
-    expect(onSort).toHaveBeenCalledWith('time');
+    expect(screen.queryByTestId('dish-sort')).toBeNull();
   });
 
   it('пустая категория — «Пока пусто», а не сетка-пустышка', () => {
@@ -165,10 +164,9 @@ describe('DishGrid — четыре состояния', () => {
  */
 describe('k2536: пустой поиск в категории не врёт про отсутствие блюд', () => {
   const onQuery = vi.fn();
-  const onSort = vi.fn();
   const onBack = vi.fn();
   const categoryProps = {
-    category: categories[0], slug: 'kashi', sort: 'default' as const, onSort, onBack,
+    category: categories[0], slug: 'kashi', onBack,
   };
 
   it('поиск без совпадений: честный текст и кнопка «Сбросить поиск»', () => {

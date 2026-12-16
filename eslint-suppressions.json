@@ -521,11 +521,6 @@
       "count": 6
     }
   },
-  "src/components/TripDetailComponentsTabs.test.tsx": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
   "src/components/TripForm.home.test.tsx": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 3
@@ -1201,7 +1196,7 @@
   },
   "src/utils/recipesMarketplace.ts": {
     "boundaries/dependencies": {
-      "count": 5
+      "count": 4
     }
   },
   "src/utils/rowSort.ts": {

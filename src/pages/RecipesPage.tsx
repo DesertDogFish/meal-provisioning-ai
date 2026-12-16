@@ -63,7 +63,7 @@ export default function RecipesPage() {
       const nextView = parsed.get('view');
       if (nextView === 'rail' || nextView === 'list') params.set('view', nextView);
       else params.delete('view');
-      for (const key of ['category', 'q', 'sort'] as const) {
+      for (const key of ['category', 'q'] as const) {
         const value = parsed.get(key);
         if (value) params.set(key, value);
         else params.delete(key);

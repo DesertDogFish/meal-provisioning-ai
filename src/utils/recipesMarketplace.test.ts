@@ -50,7 +50,7 @@ describe('recipesMarketplace — выборки витрины (k1691 шаги 4
     expect(findCategoryBySlug(cats, null)).toBeNull();
   });
 
-  it('блюда категории и карточки с сортировкой', () => {
+  it('блюда категории и карточки — только по алфавиту (ux-rules 8.7)', () => {
     const kashi = category(1, 'КАШИ');
     const list = [
       dish('a', 'Ячневая', { cookMinutes: 30 }),
@@ -59,9 +59,8 @@ describe('recipesMarketplace — выборки витрины (k1691 шаги 4
     ];
     const ofCategory = dishesOfCategory(list, kashi);
     expect(ofCategory.map((d) => d.id)).toEqual(['a', 'b']);
-    expect(dishCards(ofCategory, '', 'time').map((d) => d.id)).toEqual(['b', 'a']);
-    expect(dishCards(ofCategory, '', 'name').map((d) => d.id)).toEqual(['b', 'a']);
-    expect(dishCards(ofCategory, 'овсян', 'default').map((d) => d.id)).toEqual(['b']);
+    expect(dishCards(ofCategory, '').map((d) => d.id)).toEqual(['b', 'a']);
+    expect(dishCards(ofCategory, 'овсян').map((d) => d.id)).toEqual(['b']);
   });
 
   it('неизвестная категория — пусто, а не весь каталог (слаг устарел/категорию удалили)', () => {

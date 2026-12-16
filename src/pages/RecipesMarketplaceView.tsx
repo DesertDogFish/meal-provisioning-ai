@@ -20,11 +20,10 @@ import {
   categoriesForShowcase, dishCards, dishesOfCategory, filterDishes, findCategoryBySlug,
   globalDishes, toDishCard,
 } from '../utils/recipesMarketplace';
-import type { DishGridSort } from '../components/recipes/DishGrid';
 import RecipeCategoriesScreen from '../components/recipes/RecipeCategoriesScreen';
 import RecipeCategoryRail from '../components/recipes/RecipeCategoryRail';
 import RecipeCategoryScreen from '../components/recipes/RecipeCategoryScreen';
-import DishGrid, { DISH_SORT_OPTIONS } from '../components/recipes/DishGrid';
+import DishGrid from '../components/recipes/DishGrid';
 import FavoriteFilterButton from '../components/recipes/FavoriteFilterButton';
 import MarketViewSwitch from '../components/recipes/MarketViewSwitch';
 import {
@@ -40,7 +39,7 @@ import '../styles/recipe-favorites.css';
  * k1691: витрина «категории → сетка блюд → отправка в поход».
  *
  * Срез 3 (шаги 4–5): URL — источник правды по экрану: ?category=<slug> открывает
- * категорию, ?q=<поиск> держит запрос, ?sort= — сортировку.
+ * категорию, ?q=<поиск> держит запрос.
  *
  * Срез 4 (шаги 6–8): поверх экрана живёт корзина. Выбор — состояние компонента
  * (useRecipeSelection), а не URL: переход «категория → категория» и возврат из
@@ -84,12 +83,8 @@ export default function RecipesMarketplaceView({
   const { showSuccess, showInfo } = useToast();
   const slugParam = searchParams.get('category');
   const query = searchParams.get('q') ?? '';
-  const sortParam = searchParams.get('sort');
   const view = parseMarketView(searchParams.get('view'));
   const categoryMode = isCategoryView(view);
-  const sort: DishGridSort = sortParam === 'name' || sortParam === 'time' || sortParam === 'products'
-    ? sortParam
-    : 'default';
   const favOnly = searchParams.get('fav') === '1';
 
   const dishes = useMemo(() => globalDishes(recipes), [recipes]);
@@ -113,10 +108,10 @@ export default function RecipesMarketplaceView({
   const selection = useRecipeSelection(dishes);
 
   const returnHref = useMemo(() => {
-    const base = marketReturnHref(view === 'list' ? 'tiles' : view, slugParam, query, sort);
+    const base = marketReturnHref(view === 'list' ? 'tiles' : view, slugParam, query);
     if (!favOnly) return base;
     return `${base}${base.includes('?') ? '&' : '?'}fav=1`;
-  }, [view, slugParam, query, sort, favOnly]);
+  }, [view, slugParam, query, favOnly]);
 
 
   const [targetOpen, setTargetOpen] = useState(false);
@@ -226,7 +221,7 @@ export default function RecipesMarketplaceView({
       names.add(key);
       extra.push({ id: -extra.length - 1, name });
     }
-    return [...list, ...extra];
+    return [...list, ...extra].sort((a, b) => a.name.localeCompare(b.name, 'ru'));
   }, [categories, dishes]);
 
   const activeCategory = useMemo(
@@ -246,10 +241,6 @@ export default function RecipesMarketplaceView({
   }, [setSearchParams]);
 
   const onQuery = useCallback((value: string) => patchParams({ q: value }), [patchParams]);
-  const onSort = useCallback(
-    (value: DishGridSort) => patchParams({ sort: value === 'default' ? null : value }),
-    [patchParams],
-  );
   const onBack = useCallback(() => patchParams({ category: null, q: null }), [patchParams]);
   const onView = useCallback(
     (next: MarketView) => patchParams(viewPatch(next)),
@@ -272,11 +263,9 @@ export default function RecipesMarketplaceView({
         <RecipeCategoryScreen
           category={activeCategory}
           slug={slugParam}
-          dishes={dishCards(categoryDishes, query, sort)}
+          dishes={dishCards(categoryDishes, query)}
           query={query}
           onQuery={onQuery}
-          sort={sort}
-          onSort={onSort}
           total={categoryDishes.length}
           loading={loading}
           error={error}
@@ -333,34 +322,21 @@ export default function RecipesMarketplaceView({
           )}
           <FavoriteFilterButton active={favOnly} count={favoriteCount} onToggle={toggleFavFilter} />
         </div>
-        <div className="rm-label rm-label-row">
-          <span>Блюда</span>
-          <label className="rm-sort">
-            <span className="rm-sr-only">Сортировка блюд</span>
-            <select
-              value={sort}
-              onChange={(e) => onSort(e.target.value as DishGridSort)}
-              data-testid="dish-sort"
-            >
-              {DISH_SORT_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </select>
-          </label>
-        </div>
+        <div className="rm-label">Блюда</div>
         <div className="rm-layout" data-testid="market-rail-layout">
           <RecipeCategoryRail categories={showcaseCategories} activeSlug={null} totalDishes={dishes.length} />
           <div className="rm-rail-body">
             <div className="rm-label">{favOnly ? 'Любимые' : 'Все'} · {visibleDishes.length}</div>
             <DishGrid
-              dishes={dishCards(visibleDishes, query, sort)}
+              dishes={dishCards(visibleDishes, query)}
               loading={loading}
               error={error}
               onRetry={onRetry}
               returnTo={returnHref}
               onToggleFavorite={toggleFavoriteById}
+              emptySearch={query.trim().length > 0 && !favOnly}
               emptyFavorites={favOnly && !query.trim()}
-              onResetSearch={favOnly ? () => { onQuery(''); toggleFavFilter(); } : undefined}
+              onResetSearch={favOnly ? () => { onQuery(''); toggleFavFilter(); } : () => onQuery('')}
               {...selectionProps}
             />
           </div>

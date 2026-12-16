@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { mealsWord, mealsCountLabel, daysCountLabel } from './text';
+import { mealsWord, mealsCountLabel, daysCountLabel, dishesInWord, dishesWord } from './text';
 
 describe('mealsWord — форма слова «приём пищи»', () => {
   it('0 → «приёмов»', () => expect(mealsWord(0)).toBe('приёмов'));
@@ -41,6 +41,18 @@ describe('mealsCountLabel — подпись счётчика приёмов (п
     expect(mealsCountLabel(2, { short: true })).toBe('2 приёма');
     expect(mealsCountLabel(1, { short: true })).toBe('1 приём');
     expect(mealsCountLabel(5, { short: true })).toBe('5 приёмов');
+  });
+});
+
+describe('dishesInWord / dishesWord — «в 1 блюде / в 2 блюдах»', () => {
+  it('предложный падеж после «в»: 1 блюде, 2 и 5 блюдах, 21 блюде', () => {
+    expect(dishesInWord(1)).toBe('блюде');
+    expect(dishesInWord(2)).toBe('блюдах');
+    expect(dishesInWord(5)).toBe('блюдах');
+    expect(dishesInWord(21)).toBe('блюде');
+    expect(dishesWord(1)).toBe('блюдо');
+    expect(dishesWord(2)).toBe('блюда');
+    expect(dishesWord(5)).toBe('блюд');
   });
 });
 

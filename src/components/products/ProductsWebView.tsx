@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Edit2, Share2, Trash2 } from 'lucide-react';
 
-import { categoriesWord, humanizeUnit, productsWord } from '../../utils/text';
+import { categoriesWord, dishesInWord, humanizeUnit, productsWord } from '../../utils/text';
 import { formatDateInput } from '../../utils/dateInput';
 
 import { filterAndSortProducts, type ProductRow } from './productsFilter';
@@ -102,7 +102,7 @@ export default function ProductsWebView(props: ProductsWebViewProps) {
             </div>
             <div className="ptable-use">
               {p.usageRecipes > 0
-                ? <a className="usage-link" href={`/recipes?ingredient=${p.id}`} title={`Используется в ${p.usageRecipes} блюдах`}>{p.usageRecipes}</a>
+                ? <a className="usage-link" href={`/recipes?ingredient=${p.id}`} title={`Используется в ${p.usageRecipes} ${dishesInWord(p.usageRecipes)}`}>{p.usageRecipes}</a>
                 : <span className="ptable-none">—</span>}
             </div>
             <div className="ptable-acts">

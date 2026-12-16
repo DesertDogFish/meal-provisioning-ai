@@ -323,10 +323,10 @@ test('k3454 market web: плитки, категория, поиск, виды, 
   log('market.web.rail', { railItems, railDishes });
   expect(railItems).toBe(tileCount + 1);
 
-  await page.getByTestId('dish-sort').selectOption('name');
-  await expect(page).toHaveURL(/sort=name/);
+  const sortSelects = await page.getByTestId('dish-sort').count();
   const sortDishes = await page.locator('.rm-dish').count();
-  log('market.web.sort', { value: 'name', dishes: sortDishes });
+  log('market.web.sort', { sortSelects, dishes: sortDishes });
+  expect(sortSelects).toBe(0);
 
   await page.getByTestId('market-view-tiles').click();
   await expect(page.locator('.rm-tiles a.rm-cat').first()).toBeVisible();

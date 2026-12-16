@@ -7,7 +7,7 @@ import { useIsMobile } from '../components/FilterSheet'; // BUG-002: hero-шап
 import { api } from '../api/client';
 import type { UnitOfMeasure } from '../types';
 import type { ProductCategory, IngredientPrice } from '../types';
-import { recipesWord, productsWord, categoriesWord } from '../utils/text';
+import { dishesInWord, productsWord, categoriesWord } from '../utils/text';
 import { errorDetail } from '../utils/apiError';
 import { readLocalProducts } from '../offline/localProducts';
 type Product = ProductRow;
@@ -183,7 +183,7 @@ export function useProductsPage() {
 
   const handleDelete = async (product: Product) => {
     if (product.usageRecipes > 0) {
-      showError(`Продукт используется в ${product.usageRecipes} ${recipesWord(product.usageRecipes)} и не может быть удалён`);
+      showError(`Продукт используется в ${product.usageRecipes} ${dishesInWord(product.usageRecipes)} и не может быть удалён`);
       return;
     }
 
@@ -205,7 +205,7 @@ export function useProductsPage() {
 
   const deleteProduct = async (product: Product) => {
     if (product.usageRecipes > 0) {
-      showError(`Продукт используется в ${product.usageRecipes} ${recipesWord(product.usageRecipes)} и не может быть удалён`);
+      showError(`Продукт используется в ${product.usageRecipes} ${dishesInWord(product.usageRecipes)} и не может быть удалён`);
       return;
     }
     try {

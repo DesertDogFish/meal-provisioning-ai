@@ -52,6 +52,26 @@ describe('ProductsWebView: пустые состояния с действием
     expect(screen.getByText('· 01.10')).toBeTruthy();
   });
 
+  it('k3450: продукты всегда по алфавиту (ru), без кнопок сортировки', () => {
+    const products = [
+      { ...product, id: 'p1', name: 'K1735 Гречка' },
+      { ...product, id: 'p2', name: 'Авокадо' },
+      { ...product, id: 'p3', name: 'аджика' },
+    ];
+    render(<ProductsWebView {...props({ products })} />);
+    const names = screen.getAllByTestId('product-row').map((r) => r.querySelector('.ptable-name b')?.textContent);
+    expect(names).toEqual(['Авокадо', 'аджика', 'K1735 Гречка']);
+    expect(screen.queryByTestId('dish-sort')).toBeNull();
+  });
+
+  it('k3454: заголовок использования — «в 1 блюде / в 2 блюдах»', () => {
+    const one = { ...product, id: 'p1', name: 'Соль', usageRecipes: 1 };
+    const two = { ...product, id: 'p2', name: 'Сахар', usageRecipes: 2 };
+    render(<ProductsWebView {...props({ products: [one, two] })} />);
+    expect(screen.getByTitle('Используется в 1 блюде')).toBeTruthy();
+    expect(screen.getByTitle('Используется в 2 блюдах')).toBeTruthy();
+  });
+
   it('есть данные: строка продукта вместо пустого состояния', () => {
     render(<ProductsWebView {...props({ products: [product] })} />);
     expect(screen.getByTestId('product-row')).toBeTruthy();

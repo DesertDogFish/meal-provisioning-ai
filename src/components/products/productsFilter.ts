@@ -143,6 +143,10 @@ export function filterAndSortProducts(
         bVal = b.usageRecipes;
         break;
     }
+    if (typeof aVal === 'string' && typeof bVal === 'string') {
+      const cmp = aVal.localeCompare(bVal, 'ru');
+      return sortDir === 'asc' ? cmp : -cmp;
+    }
     if (aVal < bVal) return sortDir === 'asc' ? -1 : 1;
     if (aVal > bVal) return sortDir === 'asc' ? 1 : -1;
     return 0;
