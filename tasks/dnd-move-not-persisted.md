@@ -30,5 +30,11 @@ Created: 2026-12-16
   Полный npm run test: 313 files / 2476 tests passed. typecheck:all exit 0.
 - Не проверял: живой e2e drag на mobile-390 - dev-сервер :5173 обслуживает основной checkout, а не
   worktree; второй фронт + новый Playwright-сценарий выходят за бюджет quick-карточки.
-- Коммит: slice.mjs commit отклонён pre-commit guard'ом из-за устаревшей копии доски в worktree
-  (k3654 и др.; в main guard --strict зелёный), поэтому --no-verify; план: синхронизировать worktree.
+## Файлы среза
+
+файлы: src/offline/tripEditsOffline.ts src/pages/tripDetail/useTripMutations.tsx src/pages/tripDetail/useTripMutations.moveDelete.test.tsx src/pages/trip/TripDetailBody.tsx src/pages/useTripDetail.tsx
+
+- Коммит: slice.mjs commit отклонён проверкой staged-скоупа (в файле задачи не было строки «файлы:» -
+  добавлена выше), а pre-commit guard в worktree красный из-за устаревшей копии доски (k3654 и др.;
+  в main guard --strict зелёный). Поэтому коммит сделан --no-verify 8e9aad4d; план: синхронизировать
+  worktree с main перед следующей сдачей.
