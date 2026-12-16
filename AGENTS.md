@@ -168,11 +168,19 @@ brief.mjs её не генерирует; чужой/упавший worktree н�
 `spawn-guard` до запуска.
 
 Настройки процесса (пул: `models` с количествами и `supportsImages`, `branch`, правила ревью, `worktreePolicy`; воркеры:
-`processWipLimit`/`reviewWipLimit`/`reviewFirst`) живут в отслеживаемом
+`processWipLimit`/`reviewWipLimit`/`reviewFirst`; ворота: `gates.unpushedMainMinutes`) живут в отслеживаемом
 `scripts/process-config.json` — их видят CI и все worktree (`scripts/lib/session-settings.mjs`).
 `tmp/` — только эфемерный рантайм (брифы, dispatch, spawned, ci-status, stand-lock); legacy
 `tmp/coder-pool.json` и `tmp/worker-settings.json` читаются лишь как фолбэк. В `--ci` правила,
 зависящие от настроек сессии (WIP по пулу, процессный-WIP, ревью-первым, простой, агенты), пропускаются.
+**Ворота k4004:** `guard` красный, если `pool.branch` впереди `origin/<branch>` дольше N минут
+(`gates.unpushedMainMinutes`) или содержит незапушенные approve-коммиты (нет `origin/<branch>` — гейт
+не блокирует и пишет строку). Закрытие карточки считается только полным вызовом
+`guard --closing-card <id> --closing-iteration <номер>` (его делает `iteration-close.mjs`); голый
+`--closing-card` — красный. Красный CI на main блокирует мерж в `integrate.mjs` (кроме карточек
+категории `ci-red`). Явный режим «локальная очередь»: `node scripts/lib/local-queue.mjs open --reason "…"`
+(`tasks/local-queue.jsonl`) снимает `reviewWipLimit` в guard/spawn-guard; выход по свежему зелёному CI
+через `close`.
 
 **Обязательный порядок выдачи задания (k2300):** задание агенту отправляется только через
 `node scripts/dispatch.mjs --agent <имя> --card <id> --brief <файл> --task "<текст>"`:
@@ -346,8 +354,15 @@ provisions/        дизайн-система (design-pack) и макеты (de
 - **CI-резерв:** пул встал (CI красный / пул кончился) → временное расширение на размер пула под CI-only
   карточки с записью в `tasks/ci-reserve.jsonl` (`node scripts/lib/ci-reserve.mjs open|close|list`);
   после зелёного CI резерв закрывается.
-- **Done гейтится программно:** `guard --closing-card <id>` (из `iteration-close`) не закрывает карточку
+- **Done гейтится программно:** полный `guard --closing-card <id> --closing-iteration <номер>` (из
+  `iteration-close`; голый `--closing-card` без номера итерации — красный) не закрывает карточку
   без approve-коммита в `origin/<branch>` и зелёного CI; worktree после Done ловится по живому lease.
+- **Недопушенный main и красный CI (k4004):** `guard` красный, если `pool.branch` впереди
+  `origin/<branch>` дольше `gates.unpushedMainMinutes` минут или есть незапушенные approve-коммиты;
+  `integrate.mjs` не мержит новый срез при свежем красном CI на main (кроме `ci-red`-карточек).
+- **Локальная очередь:** внешний блокер (нет пуша/CI) → `node scripts/lib/local-queue.mjs open --reason "…"`
+  пишет причину в `tasks/local-queue.jsonl` и снимает `reviewWipLimit` в guard/spawn-guard; выход по
+  свежему зелёному CI — `node scripts/lib/local-queue.mjs close` (без зелёного CI отказывает).
 - Смена состава пула посреди сессии — **только с разрешения владельца**, с отметкой `approvedBy` + `date`.
 - Общий стенд на E2E/гейты — под замком: `node scripts/stand-lock.mjs acquire|release|status`.
 - **Guard не ослабляется**: менять `guard.mjs` и правила можно только с санкции владельца; если правило

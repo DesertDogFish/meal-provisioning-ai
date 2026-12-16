@@ -50,3 +50,10 @@ export function workerSettingsConfig() {
   if (legacy != null) return { text: legacy, source: `${sessionFileLabel(LEGACY_WORKER_SETTINGS_FILE)} (legacy tmp)` };
   return { text: null, source: `${PROCESS_CONFIG_FILE} → workers (не задан)` };
 }
+
+/** Текст настроек ворот процесса (gates: unpushedMainMinutes) + подпись источника. */
+export function gateConfig() {
+  const fromConfig = section('gates');
+  if (fromConfig) return fromConfig;
+  return { text: null, source: `${PROCESS_CONFIG_FILE} → gates (не задан)` };
+}
