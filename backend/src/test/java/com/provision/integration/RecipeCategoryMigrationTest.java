@@ -417,4 +417,58 @@ class RecipeCategoryMigrationTest {
                 "SELECT id FROM recipes WHERE category_id IS NOT NULL ORDER BY id", Long.class))
                 .isEqualTo(before);
     }
+
+    /**
+     * k4245: категория с именем из двух U+FFFD и «упы» пришла из битой кодировки сида
+     * (импорт k2112); сам файл сида починен в k2140, но строка в БД осталась. Воспроизводим
+     * её как в бою: отдельная категория + рецепт с битым именем, связью и зеркалом.
+     */
+    private long injectReplacementCharCategory() {
+        String broken = "\uFFFD\uFFFDупы";
+        jdbc.update("INSERT INTO recipe_categories (name, slug, sort_order) VALUES (?, ?, 99)", broken, broken);
+        long brokenId = count("SELECT id FROM recipe_categories WHERE name = ?", broken);
+        assignRecipes(brokenId, broken, "k4245 Походный суп с галетами");
+        return brokenId;
+    }
+
+    /** k4245: миграция V68 - ровно тот файл, что выкатывается. */
+    private static String v68Sql() {
+        return sqlOf("68");
+    }
+
+    @Test
+    @DisplayName("k4245: категория с U+FFFD сливается с «СУПЫ» - в /recipe-categories больше нет битого имени")
+    void replacementCharCategoryIsMerged() {
+        long broken = injectReplacementCharCategory();
+        long soups = count("SELECT id FROM recipe_categories WHERE name = 'СУПЫ'");
+        long recipesBefore = count("SELECT count(*) FROM recipes");
+
+        jdbc.execute(v68Sql());
+
+        assertThat(count("SELECT count(*) FROM recipe_categories WHERE name LIKE '%' || chr(65533) || '%'"))
+                .as("категорий с U+FFFD не осталось").isZero();
+        assertThat(count("SELECT count(*) FROM recipe_categories WHERE id = ?", broken)).isZero();
+        assertThat(jdbc.queryForList("SELECT category_id FROM recipes WHERE name = ?",
+                Long.class, "k4245 Походный суп с галетами")).containsExactly(soups);
+        assertThat(jdbc.queryForList("SELECT category FROM recipes WHERE name = ?",
+                String.class, "k4245 Походный суп с галетами")).containsExactly("СУПЫ");
+        assertThat(count("SELECT count(*) FROM recipes")).isEqualTo(recipesBefore);
+    }
+
+    @Test
+    @DisplayName("k4245: V68 rerun-safe - повторный прогон не меняет ни категорий, ни связей, ни зеркал")
+    void v68IsIdempotent() {
+        injectReplacementCharCategory();
+        String sql = v68Sql();
+        jdbc.execute(sql);
+        String categoriesSql = "SELECT md5(string_agg(id || '|' || name || '|' || slug, ',' ORDER BY id)) FROM recipe_categories";
+        String mirrorsSql = "SELECT md5(string_agg(id || '|' || coalesce(category, '-') || '|' || coalesce(category_id::text, '-'), ',' ORDER BY id)) FROM recipes";
+        String categoriesBefore = jdbc.queryForObject(categoriesSql, String.class);
+        String mirrorsBefore = jdbc.queryForObject(mirrorsSql, String.class);
+
+        jdbc.execute(sql);
+
+        assertThat(jdbc.queryForObject(categoriesSql, String.class)).isEqualTo(categoriesBefore);
+        assertThat(jdbc.queryForObject(mirrorsSql, String.class)).isEqualTo(mirrorsBefore);
+    }
 }
