@@ -178,6 +178,12 @@ const durableState = () =>
     state,
   );
 
+// Кэш - не источник: если артефакты ему противоречат, команда говорит об этом до записи, а не молча.
+const durableNow = durableState();
+if (durableNow.cacheStale) {
+  console.error(`КЭШ ОТСТАЛ: кэш=${state?.phase ?? 'нет'}, артефакты=${durableNow.phase}; фаза карточки - из артефактов, команда меняет только кэш (${FILE})`);
+}
+
 if (cmd === 'start') {
   const agent = arg('agent', 'coder');
   const mode = modeOf(card);
@@ -281,7 +287,7 @@ if (cmd === 'start') {
   console.log(`# ГОТОВО: карточка ${card} прошла план → реализацию → тесты → ревью.\nДальше: доложить владельцу и закоммитить принятое.`);
 } else if (cmd === 'status') {
   // Без кэша фаза реконструируется; с кэшем он уточняет, но не откатывает durable-веху.
-  console.log(JSON.stringify(durableState(), null, 2));
+  console.log(JSON.stringify(durableNow, null, 2));
 } else {
   console.log('использование: start | plan | approve | report | tests | review | status (см. шапку файла)');
 }

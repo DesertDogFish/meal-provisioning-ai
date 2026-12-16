@@ -15,9 +15,11 @@ let board = null;
 function makeBoard(cards = []) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kcli-'));
   fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'scripts', 'rules'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'scripts', 'kanban.mjs'), path.join(dir, 'scripts', 'kanban.mjs'));
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'session-files.mjs'), path.join(dir, 'scripts', 'lib', 'session-files.mjs'));
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'rules', 'task-status.mjs'), path.join(dir, 'scripts', 'rules', 'task-status.mjs'));
   board = path.join(dir, '.dsh-kanban.json');
   fs.writeFileSync(
     board,
@@ -196,5 +198,61 @@ describe('kanban.mjs: чтение', () => {
   it('show несуществующей карточки отвергается', () => {
     makeBoard([CARD('k1')]);
     expect(run(['show', 'k404']).code).not.toBe(0);
+  });
+});
+
+describe('kanban.mjs: status (Status файла = производное доски)', () => {
+  beforeEach(() => {
+    dir = null;
+    board = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+    board = null;
+  });
+
+  const writeTask = (name, body) => {
+    fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tasks', name), body, 'utf8');
+    return 'tasks/' + name;
+  };
+
+  it('--apply помечает Status маркером и выравнивает по колонке, повтор идемпотентен', () => {
+    makeBoard([CARD('k1', 'c2', { note: 'Задача: tasks/t.md' })]);
+    const file = writeTask('t.md', '# Задача\nStatus: READY\n');
+    const dry = run(['status']);
+    expect(dry.code).toBe(0);
+    expect(dry.json.changed).toBe(1);
+    expect(fs.readFileSync(path.join(dir, file), 'utf8')).toMatch(/Status: READY/);
+    const applied = run(['status', '--apply']);
+    expect(applied.code).toBe(0);
+    expect(fs.readFileSync(path.join(dir, file), 'utf8')).toMatch(/Status: IN_PROGRESS \(генерируется, не править руками\)/);
+    const again = run(['status', '--apply']);
+    expect(again.json.changed).toBe(0);
+  });
+
+  it('алиас align работает тем же телом', () => {
+    makeBoard([CARD('k1', 'c1', { note: 'Задача: tasks/t.md' })]);
+    writeTask('t.md', '# Задача\nStatus: READY\n');
+    const r = run(['align', '--apply']);
+    expect(r.code).toBe(0);
+    expect(r.json.command).toBe('status');
+  });
+
+  it('tasks/done/ и Done-без-переноса не трогаются', () => {
+    makeBoard([
+      CARD('k1', 'c4', { note: 'Задача: tasks/t.md' }),
+      CARD('k2', 'c4', { note: 'Задача: tasks/done/2026-12/old.md' }),
+    ]);
+    writeTask('t.md', '# Задача\nStatus: REVIEW\n');
+    fs.mkdirSync(path.join(dir, 'tasks', 'done', '2026-12'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tasks', 'done', '2026-12', 'old.md'), '# История\nStatus: IN_PROGRESS\n', 'utf8');
+    const r = run(['status', '--apply']);
+    expect(r.code).toBe(0);
+    expect(r.json.pendingMove).toBe(1);
+    expect(r.json.skippedDone).toBe(1);
+    expect(fs.readFileSync(path.join(dir, 'tasks', 't.md'), 'utf8')).toMatch(/Status: REVIEW/);
+    expect(fs.readFileSync(path.join(dir, 'tasks', 'done', '2026-12', 'old.md'), 'utf8')).toMatch(/Status: IN_PROGRESS/);
   });
 });

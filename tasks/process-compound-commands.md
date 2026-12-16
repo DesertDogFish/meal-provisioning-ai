@@ -29,11 +29,12 @@ Created: 2026-12-16
 - Сделано (coder-20, 16.12): scripts/card.mjs (start/close, --dry-run/--from/--verbose, идемпотентность по состоянию) + scripts/card.test.mjs (9/9). Проверки: vitest 9 passed, eslint 0, node --check OK.
 
 ### S3. Одна точка состояния
-Файлы: scripts/lib/board.mjs (чтение Status из файла), scripts/guard.mjs (правило «колонка ≠ Status»), skills/kanban-workflow.md, AGENTS.md, scripts/lib/flow-state.mjs.
+Файлы: scripts/rules/task-status.mjs (владелец правила: board.mjs Status не читает), scripts/kanban.mjs (status/align), scripts/guard.mjs (правило «колонка ≠ РУЧНОЙ Status»), skills/kanban-workflow.md, AGENTS.md, scripts/lib/flow-state.mjs, scripts/flow.mjs, scripts/rules/task-status.test.mjs, scripts/kanban.test.mjs, scripts/flow.test.mjs, tasks/process-compound-commands.md (отметка среза).
 - Доска - ведущий источник. При сдаче задачи md-файл создаётся как раньше (история), но `Status:` в нём - производное: генерируется из доски (`kanban.mjs status --apply`) или прямо помечается «(генерируется, не править руками)».
 - guard перестаёт сравнивать колонку с руками написанным Status: сравнивает только если Status помечен как ручной (обратная совместимость на переходный период).
 - flow-состояние: если артефакты противоречат tmp/flow - печатать явное «кэш отстал» и не менять фазу молча (уже частично есть).
 - Тесты: доска ведёт - Status генерируется; ручной Status даёт старое правило.
+- Сделано (coder-31, 16.12): scripts/rules/task-status.mjs (GENERATED_MARK, statusLineFromTaskText/isGeneratedStatusLine/formatStatusLine, производные вне items + счётчики manual/generated/stale), scripts/kanban.mjs (status --apply - единственный писатель Status, align - алиас; без копии правила; пропуск tasks/done/ и Done-без-переноса), scripts/guard.mjs (подсказка и числа, правило не дублируется), scripts/lib/flow-state.mjs (cacheStale), scripts/flow.mjs («КЭШ ОТСТАЛ» перед мутацией), skills/kanban-workflow.md, AGENTS.md. Проверки: vitest 56/56 (3 файла), guard --strict 33 проверки 0 проблем, drift --statuses 0, kanban status changed 31 (manual 31, generated 0 - миграция разовая), eslint 0. Уточнение: board.mjs Status не читает (0 упоминаний) - владелец правила task-status.mjs:61. Переходный период: лимита нет, долг manual=N, выход при 0.
 
 ### S4. Политика ревью
 Файлы: scripts/process-config.json (reviewMinLines), scripts/lib/review-policy.mjs, scripts/lib/process-settings.mjs, scripts/guard.mjs, scripts/spawn-guard.mjs, scripts/review-policy.test.mjs, scripts/lib/cycle-guard.mjs, scripts/lib/cycle-guard.test.mjs, scripts/guard.test.mjs, tasks/process-compound-commands.md (отметка среза).

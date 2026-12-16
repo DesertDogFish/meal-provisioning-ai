@@ -10,7 +10,9 @@
  *   - берётся только строка, начинающаяся с `Status:`, остальное (комментарий в скобках,
  *     «· карточка k1715») отбрасывается;
  *   - регистр и звёздочные пометки не важны: READY / Ready / **IN_PROGRESS** - одно и то же;
- *   - пустое/неизвестное значение = «статуса нет»: расхождением не считаем, спорить не о чем.
+ *   - пустое/неизвестное значение = «статуса нет»: расхождением не считаем, спорить не о чем;
+ *   - строка с пометкой «генерируется» - производная от колонки (её пишет kanban status --apply):
+ *     в расхождения не идёт, доска ведёт; устаревшая производная - это кэш, а не ошибка.
  */
 import fs from 'node:fs';
 
@@ -24,6 +26,9 @@ export const COLUMN_EXPECTED_STATUS = {
 
 /** Человеческие имена колонок для отчёта (совпадают с дефолтной доской). */
 export const COLUMN_NAMES = { c1: 'Todo', c2: 'In Progress', c3: 'Review', c4: 'Done' };
+
+/** Маркер производного Status: строку пишет kanban status --apply, руками не правят. */
+export const GENERATED_MARK = '(генерируется, не править руками)';
 
 /** Ссылка на файл задачи из note карточки: tasks/<имя>.md или tasks/done/<месяц>/<имя>.md. */
 export function taskFileFromNote(note) {
@@ -44,18 +49,35 @@ export function normalizeTaskStatus(raw) {
   return '';
 }
 
+/** Сырая строка Status: из текста файла задачи. null = строки нет. */
+export function statusLineFromTaskText(text) {
+  const m = String(text ?? '').match(/^Status:.*$/m);
+  return m ? m[0] : null;
+}
+
+/** Строка Status помечена как производная от доски (её нельзя править руками). */
+export function isGeneratedStatusLine(line) {
+  return /генерируется/i.test(String(line ?? ''));
+}
+
+/** Канонический вид производной строки Status. */
+export function formatStatusLine(status) {
+  return `Status: ${status} ${GENERATED_MARK}`;
+}
+
 /** Status: из текста файла задачи. null = строки Status: нет. */
 export function statusFromTaskText(text) {
-  const t = String(text ?? '');
-  if (!/^Status:/m.test(t)) return null;
-  const line = t.slice(t.search(/^Status:/m)).split(/\r?\n/)[0].replace(/^Status:\s*/, '');
-  return normalizeTaskStatus(line) || null;
+  const line = statusLineFromTaskText(text);
+  if (line == null) return null;
+  return normalizeTaskStatus(line.replace(/^Status:\s*/, '')) || null;
 }
 
 /**
  * Расхождения доски и файлов задач.
- * @returns {{items: Array, cards: number}}
- *   items: { card, column, columnName, file, fileStatus, cardAhead }
+ * @returns {{items: Array, cards: number, manual: number, generated: number, stale: number}}
+ *   items: только РУЧНЫЕ Status, разошедшиеся с колонкой (старое правило);
+ *   manual - файлов с ручным Status, generated - с производным,
+ *   stale - производные, ещё не переписанные под колонку (кэш, не ошибка);
  *   cardAhead - карточка в Done, а файл ещё не DONE (карточка впереди файла).
  */
 export function boardStatusDrift(board, { readFile = (p) => fs.readFileSync(p, 'utf8') } = {}) {
@@ -66,19 +88,31 @@ export function boardStatusDrift(board, { readFile = (p) => fs.readFileSync(p, '
     byFile.set(ref, [...(byFile.get(ref) || []), c]);
   }
   const items = [];
+  let manual = 0;
+  let generated = 0;
+  let stale = 0;
   for (const [file, cards] of byFile) {
-    if (cards.length > 1) continue; 
-    if (/tasks\/done\//.test(file)) continue; 
+    if (cards.length > 1) continue;
+    if (/tasks\/done\//.test(file)) continue;
     let text;
     try {
       text = readFile(file);
     } catch {
-      continue; 
+      continue;
     }
-    const fileStatus = statusFromTaskText(text);
+    const line = statusLineFromTaskText(text);
+    if (!line) continue;
+    const fileStatus = normalizeTaskStatus(line.replace(/^Status:\s*/, ''));
     if (!fileStatus) continue;
     const allowed = COLUMN_EXPECTED_STATUS[cards[0].columnId] || [];
-    if (!allowed.includes(fileStatus)) {
+    const matches = allowed.includes(fileStatus);
+    if (isGeneratedStatusLine(line)) {
+      generated++;
+      if (!matches) stale++;
+      continue;
+    }
+    manual++;
+    if (!matches) {
       items.push({
         card: cards[0].id,
         column: cards[0].columnId,
@@ -89,5 +123,5 @@ export function boardStatusDrift(board, { readFile = (p) => fs.readFileSync(p, '
       });
     }
   }
-  return { items, cards: (board?.cards || []).length };
+  return { items, cards: (board?.cards || []).length, manual, generated, stale };
 }

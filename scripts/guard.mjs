@@ -1332,7 +1332,8 @@ try {
   }
 } catch { /* нет git */ }
 
-// 7з) колонка доски vs Status в файле задачи (введено 11.12: 13 карточек разошлись с файлами).
+// 7з) колонка доски vs РУЧНОЙ Status в файле задачи (введено 11.12: 13 карточек разошлись с файлами).
+// Производный Status (пометка «генерируется») сюда не попадает: доска ведёт, строка - история.
 // k2914: правило «колонка ↔ Status» живёт в scripts/rules/task-status.mjs, отчёт - в drift.mjs
 // (класс 1). guard только превращает результат в пункт списка: две прежние копии разбора
 // Status уже расходились в нормализации («IN_REVIEW» читалось как IN_PROGRESS).
@@ -1344,11 +1345,11 @@ if (board && boardStatus && !boardStatus.error) {
     const brief = items.slice(0, 5).map((d) => `${d.card}(${d.column}) файл=${d.fileStatus} ${d.file}`);
     add(
       'доска',
-      `колонка расходится со Status файла задачи: ${items.length} (${brief.join('; ')}${items.length > 5 ? ' …' : ''})`,
-      'выровнять: node scripts/kanban.mjs move <id> <c1|c2|c3|c4> или поправить Status в файле; ПРЕДУПРЕЖДЕНИЕ, пока долг не 0',
+      `колонка расходится с РУЧНЫМ Status файла задачи: ${items.length} (${brief.join('; ')}${items.length > 5 ? ' …' : ''})`,
+      'доска ведёт: перенеси карточку (node scripts/kanban.mjs move <id> <c1|c2|c3|c4>) или пометь Status производным (node scripts/kanban.mjs status --apply); непомеченный Status = ручной (переходный период)',
     );
   } else {
-    ok.push('доска: колонки совпадают со Status файлов задач');
+    ok.push(`доска: колонки совпадают с ручными Status файлов задач; Status: генерируется у ${boardStatus.generated ?? 0}, вручную у ${boardStatus.manual ?? 0}${boardStatus.stale ? ` (устарел у ${boardStatus.stale})` : ''}`);
   }
 }
 // 7н) совет агента «открыт», а проблема уже исправлена в коде (scripts/feedback-verify.mjs).

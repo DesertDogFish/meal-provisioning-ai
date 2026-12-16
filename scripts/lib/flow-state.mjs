@@ -111,7 +111,9 @@ export function reconstructFlowState({ card, boardCard = null, reviews = [], tas
 
 /**
  * Кэш уточняет фазу, но не откатывает и не перепрыгивает durable-веху: если кэш старше
- * артефактов - он остаётся в отчёте (cachePhase/note), а фаза берётся из артефактов.
+ * артефактов - он остаётся в отчёте (cachePhase/note/cacheStale), а фаза берётся из артефактов.
+ * cacheStale - кэш противоречит артефактам: вызывающий обязан сказать об этом явно, а не менять
+ * фазу молча.
  * Единственная неоднозначная durable-фаза - plan_approved (карточка In Progress): из артефактов
  * не видно, план ещё пишется, сдан или уже тесты; здесь кэш может уточнить подфазу.
  */
@@ -123,5 +125,5 @@ export function mergeFlowState(durable, cache = null) {
   if (durable.phase === 'plan_approved' && cacheRank >= phaseRank('plan_requested') && cacheRank <= phaseRank('implemented')) {
     return { ...durable, phase: cache.phase, source: 'cache', cachePhase: cache.phase };
   }
-  return { ...durable, cachePhase: cache.phase, note: 'кэш отстал или противоречит артефактам (' + cache.phase + ') - фаза взята из артефактов' };
+  return { ...durable, cacheStale: true, cachePhase: cache.phase, note: 'кэш отстал или противоречит артефактам (' + cache.phase + ') - фаза взята из артефактов' };
 }

@@ -1,7 +1,7 @@
 // Правило «колонка доски ↔ Status: файла задачи»: одна нормализация для guard и drift.
 import { describe, expect, it } from 'vitest';
 
-import { boardStatusDrift, normalizeTaskStatus, statusFromTaskText, taskFileFromNote } from './task-status.mjs';
+import { boardStatusDrift, formatStatusLine, isGeneratedStatusLine, normalizeTaskStatus, statusFromTaskText, taskFileFromNote } from './task-status.mjs';
 
 const CARD = (id, columnId, note) => ({ id, columnId, note });
 
@@ -36,7 +36,7 @@ describe('task-status: расхождения доски и файлов', () =>
 
   it('колонка и Status совпадают - расхождений нет', () => {
     const board = { cards: [CARD('k1', 'c1', 'Задача: tasks/t.md')] };
-    expect(boardStatusDrift(board, { readFile: readFrom({ 'tasks/t.md': 'Status: READY\n' }) })).toEqual({ items: [], cards: 1 });
+    expect(boardStatusDrift(board, { readFile: readFrom({ 'tasks/t.md': 'Status: READY\n' }) })).toEqual({ items: [], cards: 1, manual: 1, generated: 0, stale: 0 });
   });
 
   it('колонка In Progress, а файл READY - расхождение', () => {
@@ -62,5 +62,28 @@ describe('task-status: расхождения доски и файлов', () =>
     const board = { cards: [CARD('k1', 'c1', 'Задача: tasks/t.md'), CARD('k2', 'c1', 'Задача: tasks/u.md')] };
     const { items } = boardStatusDrift(board, { readFile: readFrom({ 'tasks/u.md': '# без статуса\n' }) });
     expect(items).toEqual([]);
+  });
+
+  it('производный Status не спорит с колонкой и считается отдельно', () => {
+    const board = { cards: [CARD('k1', 'c2', 'Задача: tasks/t.md')] };
+    const ok = boardStatusDrift(board, { readFile: readFrom({ 'tasks/t.md': 'Status: IN_PROGRESS (генерируется, не править руками)\n' }) });
+    expect(ok).toEqual({ items: [], cards: 1, manual: 0, generated: 1, stale: 0 });
+    const stale = boardStatusDrift(board, { readFile: readFrom({ 'tasks/t.md': formatStatusLine('READY') + '\n' }) });
+    expect(stale.items).toEqual([]);
+    expect(stale).toMatchObject({ manual: 0, generated: 1, stale: 1 });
+  });
+
+  it('ручной Status даёт старое правило', () => {
+    const board = { cards: [CARD('k1', 'c2', 'Задача: tasks/t.md')] };
+    const r = boardStatusDrift(board, { readFile: readFrom({ 'tasks/t.md': 'Status: READY\n' }) });
+    expect(r.items).toHaveLength(1);
+    expect(r).toMatchObject({ manual: 1, generated: 0 });
+  });
+
+  it('маркер - одна точка: formatStatusLine парсится обратно', () => {
+    const line = formatStatusLine('REVIEW');
+    expect(isGeneratedStatusLine(line)).toBe(true);
+    expect(isGeneratedStatusLine('Status: REVIEW')).toBe(false);
+    expect(statusFromTaskText('# Задача\n' + line)).toBe('REVIEW');
   });
 });

@@ -2,7 +2,7 @@
 // Смысл скрипта в том, что порядок НЕ держится на памяти оркестратора, поэтому проверяем
 // прежде всего ЗАПРЕТЫ: нельзя апрувить без плана, нельзя сдать отчёт без чисел прогонов,
 // у бага нет отдельной фазы тестов, план обязан содержать обязательные разделы.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -271,6 +271,17 @@ describe('k2429: durable-фаза flow (tmp/flow - только кэш)', () => 
     expect(j.phase).toBe('done');
     expect(j.cachePhase).toBe('plan_submitted');
     expect(j.note).toMatch(/кэш отстал/);
+    expect(j.cacheStale).toBe(true);
+  });
+
+  it('противоречие кэша артефактам печатается перед мутацией, а не молча', () => {
+    makeProject({ cards: [{ ...CARD_WORK, columnId: 'c4' }] });
+    fs.mkdirSync(path.join(dir, 'tmp', 'flow'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'flow', 'k20.json'), JSON.stringify({ card: 'k20', phase: 'plan_requested' }), 'utf8');
+    const r = spawnSync('node', ['scripts/flow.mjs', 'plan', '--card', 'k20', '--file', goodPlan()], { cwd: dir, encoding: 'utf8', timeout: 60000 });
+    expect(r.status).toBe(0);
+    expect(r.stderr).toMatch(/КЭШ ОТСТАЛ/);
+    expect(state('k20').phase).toBe('plan_submitted');
   });
 });
 
