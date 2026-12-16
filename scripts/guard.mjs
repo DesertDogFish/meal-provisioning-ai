@@ -42,7 +42,7 @@ import { loadWaivers, waivedProblem } from './lib/waivers.mjs';
 import { BUDGET_FILE, budgetIncreases, budgetProblems, loadProcessBudget, measureProcess, processSettings } from './process-budget.mjs';
 import { candidateAgeProblems, iterationDatesFromMetrics, parsePractices, practicesBudgetProblems } from './lib/practices.mjs';
 import { parseTheoryLog, theoryGateProblems } from './lib/theories.mjs';
-import { cardIterations, currentIteration, gateProblems, isKnownStatus, parseFeedback } from './lib/feedback-registry.mjs';
+import { cardIterations, currentIteration, gateProblems, isInCard, isKnownStatus, parseFeedback, statusRef } from './lib/feedback-registry.mjs';
 import { extractNumber, flattenNumbers, loosenedKeys } from './lib/budget-guard.mjs';
 import { buildDriftReport } from './drift.mjs';
 import { confirmedHypothesisIds, declaredHypothesisIds, injectRevision } from './rules/inject-sync.mjs';
@@ -1370,6 +1370,22 @@ if (fs.existsSync('tasks/agent-feedback.md')) {
   }
   if (unknown.length) {
     ok.push(`фидбек: ${unknown.length} советов без возраста (legacy) → node scripts/feedback.mjs backfill --apply`);
+  }
+  // k3532: «в карточке k####» - исход, только пока карточка жива: совет, чья карточка
+  // закрыта или пропала с доски, иначе висит вечно, и разобрать его никто не обязан.
+  if (board) {
+    const doneColumn = board.completedColumnId ?? 'c4';
+    const columnOf = new Map((board.cards || []).map((c) => [c.id, c.columnId]));
+    const routed = rows.filter((r) => isInCard(r.status) && statusRef(r.status).card);
+    const missing = routed.filter((r) => !columnOf.has(statusRef(r.status).card));
+    const onDone = routed.filter((r) => columnOf.get(statusRef(r.status).card) === doneColumn);
+    const triage = 'node scripts/feedback.mjs triage <n> --apply --card k#### | --close "причина"';
+    if (missing.length) {
+      add('фидбек', `ждут карточки, которой нет на доске: ${[...new Set(missing.map((r) => statusRef(r.status).card))].join(', ')} (${missing.map((r) => '#' + r.n).join(', ')})`, triage);
+    }
+    if (onDone.length) {
+      add('фидбек', `ждут закрытой карточки ${[...new Set(onDone.map((r) => statusRef(r.status).card))].join(', ')}: ${onDone.map((r) => '#' + r.n).join(', ')}`, triage);
+    }
   }
 }
 
