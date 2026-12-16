@@ -377,18 +377,22 @@ if (board) {
 // --ci судит залитое состояние, а не живую работу: dispatch-записи активных агентов пропускаются.
 if (ciMode) ok.push('диспетч: живые dispatch-записи пропущены в --ci');
 else try {
+  // Хвост после ротации Done: dispatch-запись карточки, которой уже нет на доске, - мусор,
+  // а не проблема (k4334). Чистку таких хвостов делает card.mjs close.
+  const orphans = [];
   for (const f of fs.readdirSync('tmp').filter((f) => /^dispatch-.*\.json$/.test(f))) {
     const rec = JSON.parse(fs.readFileSync('tmp/' + f, 'utf8'));
+    if (rec.card && board && !(board.cards || []).some((c) => c.id === rec.card)) {
+      orphans.push(`${f}→${rec.card}`);
+    }
     const briefPath = String(rec.brief || '');
     const briefMtime = briefPath && fs.existsSync(briefPath) ? fs.statSync(briefPath).mtimeMs : 0;
     const at = Date.parse(rec.at) || 0;
     if (briefMtime && at < briefMtime) {
       add('диспетч', `${f}: запись старше брифа ${briefPath} - бриф переписан после отправки (задание ушло в обход spawn-guard)`, 'перезапусти: node scripts/dispatch.mjs --agent <agent> --card <card> --brief <бриф>');
     }
-    if (rec.card && board && !(board.cards || []).some((c) => c.id === rec.card)) {
-      add('диспетч', `${f}: карточки ${rec.card} нет на доске`, 'удали запись или создай карточку');
-    }
   }
+  if (orphans.length) ok.push(`диспетч: ${orphans.length} записей карточек вне доски - хвосты ротации Done, не проблема: ${orphans.slice(0, 5).join(', ')}`);
 } catch { /* нет tmp или битая запись */ }
 if (board) {
   if (ciMode) {
