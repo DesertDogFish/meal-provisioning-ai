@@ -2,13 +2,13 @@ import net from 'node:net';
 
 import { describe, expect, it } from 'vitest';
 
-import { checkFront, frontReadiness, portOpen } from './port-ready.mjs';
+import { checkFront, frontReadiness, portOpen, probeAddresses } from './port-ready.mjs';
 
 /** Поднять сервер на свободном порту и вернуть его вместе с номером. */
-function listen() {
+function listen(host = '127.0.0.1') {
   const server = net.createServer();
   return new Promise((resolve) => {
-    server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }));
+    server.listen(0, host, () => resolve({ server, port: server.address().port }));
   });
 }
 const close = (server) => new Promise((resolve) => server.close(resolve));
@@ -31,6 +31,16 @@ describe('port-ready: готовность фронта только по реа
       const line = await checkFront({ port, timeout: 300 });
       expect(line).toMatch(/готов/);
       expect(line).not.toContain('не поднят');
+    } finally {
+      await close(server);
+    }
+  });
+
+  it('IPv6 первым в списке не глушит IPv4: пробуем все адреса, а не первый', async () => {
+    const { server, port } = await listen('127.0.0.1');
+    try {
+      expect(await probeAddresses(port, ['::1'], 300)).toBe(false);
+      expect(await probeAddresses(port, ['::1', '127.0.0.1'], 300)).toBe(true);
     } finally {
       await close(server);
     }

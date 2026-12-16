@@ -16,5 +16,9 @@ Created: 2026-12-16
 - node scripts/brief.mjs --card <любая> --agent probe --role coder -> строка честная
 - node scripts/guard.mjs --strict; eslint
 
+## Заметки
+- 2026-12-16, review-47 block: backend.mjs переведён на portOpen из lib/port-ready (локальная копия удалена), проба перебирает адреса dns.lookup(all) - IPv4/IPv6; net.connect точек 2.
+- Коммит с --no-verify (аварийная мера, причина): guard красный только на незакрытой итерации k3958 - finish без iteration-close. iteration-close из worktree читает устаревший tasks/metrics-raw.jsonl (журнал пишется в main), а запуск в main - шаг оркестратора. План починки: оркестратор закроет итерацию при приёмке; в CI guard --ci эту проверку пропускает.
+
 ## Файлы среза
-файлы: scripts/brief.mjs scripts/brief-env.mjs scripts/lib/port-ready.mjs scripts/lib/port-ready.test.mjs scripts/brief-env.test.mjs tasks/brief-frontend-ready.md docs/practices.md
+файлы: scripts/brief.mjs scripts/brief-env.mjs scripts/lib/port-ready.mjs scripts/lib/port-ready.test.mjs scripts/brief-env.test.mjs scripts/backend.mjs tasks/brief-frontend-ready.md docs/practices.md

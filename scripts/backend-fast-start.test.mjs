@@ -19,7 +19,8 @@ let dir = null;
  */
 function makeProject({ jars = [], jarAgeMs = 0, sourceAgeMs = 60_000, stampAgeMs = null, stampSize = null } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bfast-'));
-  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'port-ready.mjs'), path.join(dir, 'scripts', 'lib', 'port-ready.mjs'));
   fs.mkdirSync(path.join(dir, 'backend', 'src', 'main', 'resources'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'backend', 'target'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'scripts', 'backend.mjs'), path.join(dir, 'scripts', 'backend.mjs'));
