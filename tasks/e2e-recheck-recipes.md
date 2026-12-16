@@ -21,3 +21,6 @@ Created: 2026-12-17
 ## Ограничения
 - Данные: только полигон 37; походы владельца 1 и 2 - чтение.
 - Не трогать чужие незакоммиченные файлы.
+
+## Файлы среза
+файлы: e2e/recheck-recipes-editor.spec.ts e2e/helpers/recheck-nav.ts tasks/e2e-recheck-recipes.md
