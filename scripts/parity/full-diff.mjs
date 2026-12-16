@@ -2,8 +2,8 @@
 /**
  * Гейт паритета макета и приложения (k1282 → k1317 «v2»).
  *
- *   node scripts/parity/full-diff.mjs [--screen <slug>] [--mode map|text]
- *        [--width 1440] [--json] [--list-screens] [--max-diff N]
+ *   node scripts/parity/full-diff.mjs [--screen <slug>] [--mode map|text|tree] [--full-tree]
+ *        [--shots] [--shots-dir DIR] [--width 1440] [--json] [--list-screens] [--max-diff N]
  *        [--overlap-area N] [--api URL] [--no-proxy-api]
  *
  * Режимы:
@@ -11,6 +11,11 @@
  *          карта есть): элементы ищутся по селекторам, отсутствующий элемент карты —
  *          ПРОВАЛ, шум данных — только из `noise.json`, наложения — по группам.
  *   text — прежняя эвристика по тексту (регресс-страховка для экранов без карты).
+ *   tree — полный DOM-диф всех видимых элементов (--full-tree / --mode tree):
+ *          структура, computed-стили, геометрия, текст, атрибуты, псевдоэлементы,
+ *          перепись контролов, консоль/битые картинки/горизонтальный скролл, scorecard.
+ *          Перед сбором проверяется достижимость целевого экрана; --shots добавляет
+ *          скриншоты mock/app и пиксельный smoke (информационный сигнал).
  *
  * Вид (web/mobile) не флагом: экран задаёт ширину в карте, `--width` переопределяет,
  * метка `view` выводится из ширины (`<= 640` — mobile).
@@ -30,6 +35,11 @@ import {
   API, APP, applyMockStage, firstTripId, makeSession, openContext, sessionPage, waitForStable,
 } from './lib/session.mjs';
 import { buildJsonReport, printReport, printSummary } from './lib/report.mjs';
+import { collectTree } from './lib/tree-collect.mjs';
+import { dropManualItem, dropManualItemsNode, seedManualItem } from './lib/manual-seed.mjs';
+import { compareTrees } from './lib/tree-diff.mjs';
+import { waitForScreenReady } from './lib/reachability.mjs';
+import { captureShots } from './lib/shots.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '../..');
@@ -79,7 +89,7 @@ if (FIXTURE?.name && !PIN_TRIP && !tripArgGiven && !TRIP_ENV_GIVEN) {
   process.env.PARITY_TRIP_NAME = FIXTURE.name;
   if (FIXTURE.id) process.env.PARITY_TRIP_ID = String(FIXTURE.id);
   process.env.PARITY_TRIP_STRICT = '1';
-  console.log(`поход: фикстура «${FIXTURE.name}» (id ${FIXTURE.id || '?'}) — ${path.relative(REPO, MAP_FILE)} → fixtureTrip`);
+  if (!process.argv.includes('--json')) console.log(`поход: фикстура «${FIXTURE.name}» (id ${FIXTURE.id || '?'}) — ${path.relative(REPO, MAP_FILE)} → fixtureTrip`);
 }
 
 /** Экраны прежней эвристики (режим `text` и экраны без карты). */
@@ -129,6 +139,9 @@ const asJson = flag('json');
 const apiRewriteWanted = !flag('no-proxy-api');
 const themeOpt = opt('theme', null); // light|dark: проверить паритет в обеих темах
 const openOpt = opt('open', null); // addmeal|addprod: открыть модалку перед замерами
+const fullTree = flag('full-tree') || modeOpt === 'tree';
+const shotsOpt = flag('shots');
+const shotsDirOpt = opt('shots-dir', null);
 
 /** Открывает нужную модалку и в макете, и в приложении — затем меряем её роли. */
 const OPEN_STEPS = {
@@ -155,113 +168,6 @@ async function openModal(page, side, which) {
 }
 
 /* ---------------------------------------------------- данные для замера */
-
-/**
- * k1687: часть ролей карты data-зависима (например `manual-*` — ручные позиции
- * мобильного меню). Макет нарисован с позициями, а эталонный полигон 37 пуст,
- * поэтому гейт сравнивал «форму с данными» и «форму без данных»
- * (skills/design-parity.md §12) и вечно показывал 5 пропусков, хотя компонент
- * их рисует. Экран со `seedManualItems: true` в карте готовит одну позицию дня
- * через тот же API, что и UI, перед замером и удаляет её после: состояние данных
- * совпадает с макетом, полигон остаётся в эталоне (никаких правок `--reset`).
- */
-async function seedManualItem(page, tripId) {
-  return page.evaluate(async (trip) => {
-    const token = localStorage.getItem('accessToken');
-    const headers = { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) };
-    const get = async (path) => {
-      try {
-        const res = await fetch(path, { headers, signal: AbortSignal.timeout(10000) });
-        return res.ok ? await res.json() : null;
-      } catch { return null; }
-    };
-    const tripData = await get('/api/v1/trips/' + trip);
-    if (String(tripData?.name || '').startsWith('MOCK PARITY')) {
-      return { skipped: 'фикстура: ручные позиции уже в данных' };
-    }
-    if (!String(tripData?.name || '').startsWith('AGENT TEST')) {
-      return { error: 'поход не полигон («AGENT TEST …») — сид не создаю' };
-    }
-    const existing = (await get('/api/v1/trips/' + trip + '/manual-items')) || [];
-    for (const item of Array.isArray(existing) ? existing : []) {
-      await fetch('/api/v1/trips/' + trip + '/manual-items/' + item.id, {
-        method: 'DELETE',
-        headers,
-        signal: AbortSignal.timeout(10000),
-      }).catch(() => {});
-    }
-    const dayId = tripData?.days?.[0]?.id;
-    if (dayId == null) return { error: 'у похода нет дней' };
-    const recipes = await get('/api/v1/trips/' + trip + '/recipes');
-    const recipeId = Array.isArray(recipes) && recipes[0] ? recipes[0].id : null;
-    if (recipeId == null) return { error: 'у похода нет рецептов (нет продукта для позиции)' };
-    const recipe = await get('/api/v1/recipes/' + recipeId);
-    const ingredientId = recipe?.ingredients?.[0]?.ingredientId;
-    if (ingredientId == null) return { error: 'в рецепте нет продуктов' };
-    try {
-      const res = await fetch('/api/v1/trips/' + trip + '/manual-items', {
-        method: 'POST', headers,
-        body: JSON.stringify({ dayId, ingredientId, amount: 0.2 }),
-      });
-      if (!res.ok) return { error: 'POST manual-items → ' + res.status };
-      const body = await res.json().catch(() => null);
-      return body?.id != null ? { id: String(body.id) } : { error: 'ответ без id' };
-    } catch (e) { return { error: String(e && e.message || e) }; }
-  }, tripId);
-}
-
-
-/**
- * Страховочная уборка сида из Node, а не из браузера: в браузере у mock-страницы
- * другой origin и токен может отсутствовать, из-за чего DELETE молча не проходил
- * и позиции копились (наблюдались id 32, 35, 86). Логин — те же PARITY_EMAIL/PASSWORD,
- * что у гейта; удаляются только ручные позиции указанного похода.
- */
-async function dropManualItemsNode(tripId) {
-  try {
-    const api = process.env.PARITY_API || 'http://localhost:8080/api/v1';
-    const login = await fetch(api + '/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: process.env.PARITY_EMAIL || 'review@provision.app',
-        password: process.env.PARITY_PASSWORD || 'review12345',
-      }),
-    });
-    if (!login.ok) return;
-    const token = (await login.json());
-    const auth = { Authorization: 'Bearer ' + (token.accessToken || token.token) };
-    const list = await (await fetch(api + '/trips/' + tripId + '/manual-items', { headers: auth })).json();
-    for (const item of Array.isArray(list) ? list : []) {
-      const del = await fetch(api + '/trips/' + tripId + '/manual-items/' + item.id, { method: 'DELETE', headers: auth });
-      if (del.status >= 400 && del.status !== 404) {
-        console.error('[seed] node-уборка ' + item.id + ' → ' + del.status);
-      }
-    }
-  } catch (e) {
-    console.error('[seed] node-уборка не удалась: ' + (e && e.message || e));
-  }
-}
-
-async function dropManualItem(page, tripId, itemId) {
-  for (let attempt = 1; attempt <= 2; attempt += 1) {
-    try {
-      const status = await page.evaluate(async ({ trip, id }) => {
-        const token = localStorage.getItem('accessToken');
-        const res = await fetch('/api/v1/trips/' + trip + '/manual-items/' + id, {
-          method: 'DELETE',
-          headers: token ? { Authorization: 'Bearer ' + token } : {},
-          signal: AbortSignal.timeout(10000),
-        });
-        return res.status;
-      }, { trip: tripId, id: itemId });
-      if (status === 204 || status === 200 || status === 404) return;
-      console.error('[seed] DELETE manual-items ' + itemId + ' → ' + status + ' (попытка ' + attempt + ')');
-    } catch (e) {
-      console.error('[seed] не удалось убрать ручную позицию ' + itemId + ': ' + (e && e.message || e));
-    }
-  }
-}
 
 if (screenSlug && !LEGACY_SCREENS[screenSlug] && !mapScreens[screenSlug]) {
   console.error(`Неизвестный экран: ${screenSlug}. Доступны: ${allScreens.join(', ')}`);
@@ -290,8 +196,11 @@ async function runScreen(browser, slug, opts) {
   const cfgMap = mapScreens[slug];
   const cfg = { ...(LEGACY_SCREENS[slug] || {}), ...(cfgMap || {}) };
   let roles = rolesFor(slug).filter((r) => openOpt ? (!r.modal || r.modal === openOpt) : !r.modal);
-  console.log(PORT_MEMO);
-  const mode = modeOpt || (roles.length && cfgMap ? 'map' : 'text');
+  if (!asJson) console.log(PORT_MEMO);
+  const mode = fullTree ? 'tree' : (modeOpt || (roles.length && cfgMap ? 'map' : 'text'));
+  const noiseCfg = (NOISE.screens || {})[slug] || {};
+  const treeNoise = Array.isArray(noiseCfg.treeSelectors) ? noiseCfg.treeSelectors : [];
+  const treeNoisePatterns = Array.isArray(noiseCfg.treePatterns) ? noiseCfg.treePatterns : [];
   const width = Number(opts.width || cfg.width || 1440);
   const view = viewOf(width);
   if (!cfg.mock) return { slug, status: 'no-data', exit: 2, mode, width, view, message: 'экран не описан (нет mock)' };
@@ -303,6 +212,9 @@ async function runScreen(browser, slug, opts) {
   let seededItemId = null;
   let seededTripId = null;
   let appPage = null;
+  let consoleErrors = [];
+  let onConsole = null;
+  let onPageError = null;
   const ctx = await openContext(browser, width, rewriteApi, { anonymous: cfg.anonymous });
   const mockPage = await ctx.newPage();
   try {
@@ -324,20 +236,38 @@ async function runScreen(browser, slug, opts) {
       await mockPage.waitForTimeout(250);
     }
 
-    const mockEntries = mode === 'map'
-      ? await mockPage.evaluate(rolesCollector, { roles, side: 'mock' })
-      : await legacyCollect(mockPage);
+    let mockTree = null;
+    let mockEntries = [];
+    if (mode === 'tree') {
+      mockTree = await collectTree(mockPage, { noiseSelectors: treeNoise });
+    } else if (mode === 'map') {
+      mockEntries = await mockPage.evaluate(rolesCollector, { roles, side: 'mock' });
+    } else {
+      mockEntries = await legacyCollect(mockPage);
+    }
 
     let page;
     if (cfg.auth) {
       page = await sessionPage(browser, opts.session, width, rewriteApi);
       if (page.error !== undefined) {
         const detail = page.error ? ` (${page.error})` : '';
-        return { slug, status: 'no-data', exit: 2, mode, width, view, message: `вход не удался${detail}` };
+        const rate = page.rateLimited ? ', рейт-лимитер входа — повторите позже' : '';
+        return { slug, status: 'no-data', exit: 2, mode, width, view, message: `вход не удался${detail}${rate}` };
       }
       appPage = page;
     } else {
       page = await ctx.newPage();
+    }
+    if (mode === 'tree') {
+      onConsole = (msg) => {
+        if (msg.type() !== 'error') return;
+        const text = msg.text();
+        if (/frame-ancestors.*ignored.*<meta>/i.test(text)) return;
+        consoleErrors.push(text.slice(0, 300));
+      };
+      onPageError = (err) => consoleErrors.push(String(err && err.message || err).slice(0, 300));
+      page.on('console', onConsole);
+      page.on('pageerror', onPageError);
     }
 
     let route = cfg.route;
@@ -414,12 +344,45 @@ async function runScreen(browser, slug, opts) {
       }
     }
 
+    if (mode === 'tree') {
+      await waitForStable(page);
+      const ready = await waitForScreenReady(page, { route: cfg.appNavigate || route, waitApp: cfg.waitApp, timeout: 15000 });
+      if (!ready.ok) {
+        return {
+          slug, status: 'wrong-screen', exit: 2, mode, width, view,
+          message: `открыт не тот экран: ${ready.reason} (${ready.url || page.url()})`,
+        };
+      }
+      const appTree = await collectTree(page, { noiseSelectors: treeNoise });
+      const sc = compareTrees(mockTree, appTree, { noisePatterns: treeNoisePatterns, diagnostics: { consoleErrors } });
+      let shots = null;
+      if (shotsOpt) {
+        const shotDir = shotsDirOpt
+          ? path.resolve(shotsDirOpt, screenSlug ? '' : slug)
+          : path.join(REPO, 'tmp/parity', slug);
+        shots = await captureShots({
+          mockPage, appPage: page, outDir: shotDir, slug,
+          maskSelectors: cfg.shotMasks || noiseCfg.treeMasks || [],
+        });
+        sc.pixel = {
+          percent: shots.pixel.percent, diffPixels: shots.pixel.diffPixels,
+          totalPixels: shots.pixel.totalPixels, diffPath: shots.pixel.diffPath, informational: true,
+        };
+      }
+      const failed = sc.totalProblems > opts.maxDiff;
+      return {
+        slug, status: failed ? 'diffs' : 'clean', exit: failed ? 1 : 0, mode, width, view,
+        mockCount: mockTree.counts ? mockTree.counts.elements : mockTree.elements.length,
+        appCount: appTree.counts ? appTree.counts.elements : appTree.elements.length,
+        matched: sc.structure.matched, scorecard: sc, shots,
+      };
+    }
+
     if (process.env.DEBUG_PARITY) {
       const dbg = await page.evaluate(() => ({ href: location.href, htmlLen: document.body.innerHTML.length }));
       console.error('[debug]', JSON.stringify(dbg));
     }
 
-    const noiseCfg = (NOISE.screens || {})[slug] || {};
     if (mode === 'map') {
       const appEntries = await page.evaluate(rolesCollector, { roles, side: 'app' });
       const minArea = opts.overlapArea != null ? Number(opts.overlapArea)
@@ -447,6 +410,8 @@ async function runScreen(browser, slug, opts) {
       matched: pairs.filter(([, a]) => a).length, legacyRows: rows,
     };
   } finally {
+    if (appPage && onConsole) appPage.off('console', onConsole);
+    if (appPage && onPageError) appPage.off('pageerror', onPageError);
     if (seededItemId && appPage) await dropManualItem(appPage, seededTripId, seededItemId);
     if (seededTripId) await dropManualItemsNode(seededTripId);
     await ctx.close();
@@ -455,10 +420,13 @@ async function runScreen(browser, slug, opts) {
 
 /* -------------------------------------------------------------------- main */
 
+const treeAll = fullTree || modeOpt === 'tree';
 const targets = screenSlug ? [screenSlug]
-  : modeOpt === 'text'
-    ? allScreens.filter((s) => LEGACY_SCREENS[s])
-    : allScreens.filter((s) => mapScreens[s] && rolesFor(s).length);
+  : treeAll
+    ? allScreens.filter((s) => { const c = mapScreens[s] || LEGACY_SCREENS[s] || {}; return Boolean(c.mock && c.auth !== false); })
+    : modeOpt === 'text'
+      ? allScreens.filter((s) => LEGACY_SCREENS[s])
+      : allScreens.filter((s) => mapScreens[s] && rolesFor(s).length);
 
 const browser = await chromium.launch();
 const session = makeSession();
