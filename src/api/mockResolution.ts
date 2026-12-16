@@ -53,8 +53,13 @@ export function classifyResolutionStatus(hasTarget: boolean, bestScore: number):
   return 'UNRESOLVED';
 }
 
-/** Кэш ручных решений в памяти мока: нормализованное имя → id продукта. */
-const manualMapping = new Map<string, string>();
+/** Кэш ручных решений в памяти мока: имя → продукт и время решения. */
+interface ManualResolution {
+  ingredientId: string;
+  decidedAt: number;
+}
+
+const manualMapping = new Map<string, ManualResolution>();
 
 /** Решение админа в памяти мока: та же таблица, что ingredient_resolution_decision. */
 export interface MockDecisionRow {
@@ -67,11 +72,6 @@ export interface MockDecisionRow {
 const decisionRows = new Map<string, MockDecisionRow>();
 const decisionKey = (nameNorm: string, decision: ResolutionDecisionKind) =>
   JSON.stringify([nameNorm, decision]);
-
-/** Есть ли решение по названию (мок повторяет серверную таблицу решений). */
-export function hasMockDecision(nameNorm: string, decision: ResolutionDecisionKind): boolean {
-  return decisionRows.has(decisionKey(nameNorm, decision));
-}
 
 /** Сохранить решение — upsert, как PUT /admin/resolution/decisions. */
 export function applyMockDecision(
@@ -315,13 +315,14 @@ export function buildResolutionReport(catalog: Ingredient[] = products as Ingred
     const exact = catalog.find((p) => norm(p.name) === key);
     const demo = DEMO.find((g) => g.key === key);
     const linked = manual
-      ? catalog.find((p) => String(p.id) === manual) ?? null
+      ? catalog.find((p) => String(p.id) === manual.ingredientId) ?? null
       : null;
     const target = linked ?? exact ?? null;
 
     // Отклонённое название не предлагаем снова, как и сервер: карточка остаётся
     // в отчёте вкладкой «Отклонено», без кандидатов и без связи.
-    if (hasMockDecision(key, 'REJECTED')) {
+    const rejectedRow = decisionRows.get(decisionKey(key, 'REJECTED'));
+    if (rejectedRow) {
       rejected += 1;
       items.push({
         nameNorm: key,
@@ -337,6 +338,7 @@ export function buildResolutionReport(catalog: Ingredient[] = products as Ingred
         confidence: 0,
         vagueness: demo?.vagueness ?? 'NONE',
         similar: [],
+        decidedAt: new Date(rejectedRow.updatedAt).toISOString(),
       });
       continue;
     }
@@ -371,6 +373,7 @@ export function buildResolutionReport(catalog: Ingredient[] = products as Ingred
       confidence: target ? 1 : bestScore,
       vagueness: demo?.vagueness ?? 'NONE',
       similar: target ? [] : similar,
+      decidedAt: manual ? new Date(manual.decidedAt).toISOString() : null,
     });
   }
 
@@ -415,7 +418,7 @@ export function applyMockResolution(externalName: string, nameNorm: string, ingr
     });
   }
   const key = nameNorm && nameNorm.trim() ? nameNorm : norm(externalName);
-  manualMapping.set(key, String(product.id));
+  manualMapping.set(key, { ingredientId: String(product.id), decidedAt: Date.now() });
   return { nameNorm: key, ingredientId: String(product.id), ingredientName: product.name };
 }
 

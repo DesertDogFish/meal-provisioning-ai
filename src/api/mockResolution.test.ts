@@ -99,6 +99,31 @@ describe('mockResolution — решения человека', () => {
     expect(buildResolutionReport().summary.rejected).toBe(0);
   });
 
+  it('decidedAt: ручная связь отдаёт время решения, а точное совпадение - без времени', () => {
+    const before = buildResolutionReport();
+    const exact = before.items.find((i) => i.status === 'RESOLVED' && !i.decidedAt);
+    expect(exact, 'точное совпадение без записи решения').toBeTruthy();
+
+    const target = before.items.find((i) => i.status !== 'RESOLVED')!;
+    applyMockResolution(target.displayName, target.nameNorm, String(products[0].id));
+    const after = buildResolutionReport().items.find((i) => i.nameNorm === target.nameNorm)!;
+    expect(after.decidedAt).toBeTruthy();
+    expect(Number.isNaN(Date.parse(after.decidedAt!))).toBe(false);
+  });
+
+  it('decidedAt: отклонение несёт время строки решения, снятие - снова пусто', () => {
+    const target = buildResolutionReport().items.find((i) => i.status !== 'RESOLVED')!;
+    const row = applyMockDecision(target.nameNorm, target.displayName, 'REJECTED');
+
+    const rejected = buildResolutionReport().items.find((i) => i.nameNorm === target.nameNorm)!;
+    expect(rejected.status).toBe('REJECTED');
+    expect(rejected.decidedAt).toBe(new Date(row.updatedAt).toISOString());
+
+    clearMockDecision(target.nameNorm, 'REJECTED');
+    const restored = buildResolutionReport().items.find((i) => i.nameNorm === target.nameNorm)!;
+    expect(restored.decidedAt ?? null).toBeNull();
+  });
+
   it('маршруты: отчёт, apply и решения по названиям', () => {
     expect(tryResolutionRoutes('GET', '/admin/resolution').hit).toBe(true);
     expect(tryResolutionRoutes('POST', '/admin/resolution/run').hit).toBe(true);

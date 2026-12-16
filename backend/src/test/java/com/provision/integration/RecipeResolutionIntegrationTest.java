@@ -120,6 +120,7 @@ class RecipeResolutionIntegrationTest {
         for (JsonNode it : body.get("items")) {
             assertThat(it.has("status")).isTrue();
             assertThat(it.has("confidence")).isTrue();
+            assertThat(it.has("decidedAt")).as("аддитивное поле времени решения").isTrue();
             assertThat(it.get("confidence").asDouble()).isBetween(0.0, 1.0);
             assertThat(java.util.List.of("RESOLVED", "AUTO_LINKED", "SUGGESTED", "UNRESOLVED", "REJECTED"))
                     .contains(it.get("status").asText());
@@ -321,6 +322,7 @@ class RecipeResolutionIntegrationTest {
         }
         assertThat(item).as("строка остаётся в отчёте вкладкой «Отклонено»").isNotNull();
         assertThat(item.get("status").asText()).isEqualTo("REJECTED");
+        assertThat(item.get("decidedAt").asText()).as("отклонение несёт время решения").isNotBlank();
         assertThat(item.get("suggestedIngredientId").isNull()).isTrue();
         assertThat(item.get("similar")).isEmpty();
         assertThat(body.get("summary").get("rejected").asInt()).isGreaterThanOrEqualTo(1);
@@ -421,6 +423,7 @@ class RecipeResolutionIntegrationTest {
         JsonNode before = runAndFind(key);
         assertThat(before).as("карточка есть в отчёте").isNotNull();
         assertThat(before.get("status").asText()).isIn("AUTO_LINKED", "SUGGESTED");
+        assertThat(before.get("decidedAt").isNull()).as("предложение без решения - без времени").isTrue();
 
         mockMvc.perform(post("/api/v1/admin/resolution/apply")
                         .header("Authorization", auth(adminToken))
@@ -434,6 +437,7 @@ class RecipeResolutionIntegrationTest {
         assertThat(after.get("status").asText())
                 .as("подтверждённая связь не должна снова становиться AUTO_LINKED/SUGGESTED")
                 .isEqualTo("RESOLVED");
+        assertThat(after.get("decidedAt").asText()).as("связанное название отдаёт время решения").isNotBlank();
         assertThat(after.get("suggestedIngredientId").asLong()).isEqualTo(nearId);
 
         jdbc.update("insert into ingredient_mapping "

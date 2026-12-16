@@ -115,6 +115,26 @@ describe('k2457: пачка блюд', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
+  it('режим done: .res-when рисуется только у строки с decidedAt', () => {
+    const withTime: ResolutionItem = {
+      ...base,
+      status: 'RESOLVED',
+      suggestedIngredientName: 'Гречка',
+      decidedAt: '2026-12-16T09:02:00',
+    };
+    const withoutTime: ResolutionItem = {
+      ...base,
+      nameNorm: 'соль',
+      displayName: 'Соль',
+      status: 'RESOLVED',
+      decidedAt: null,
+    };
+    render(<ResolutionListPanel items={[withTime, withoutTime]} mode="done" {...actions()} />);
+    const when = document.querySelectorAll('.res-when');
+    expect(when).toHaveLength(1);
+    expect(when[0].textContent).toMatch(/09:02$/);
+  });
+
   it('режим done: итог строкой и «Вернуть» у отклонённого, меню нет', () => {
     const rejected: ResolutionItem = { ...base, status: 'REJECTED' };
     render(<ResolutionListPanel items={[rejected]} mode="done" {...actions()} />);
