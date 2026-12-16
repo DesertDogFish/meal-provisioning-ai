@@ -73,4 +73,5 @@ writing-plans/executing-plans (крупные срезы), systematic-debugging 
 | Понять гейты, пул, стенд, дрейф | `references/gates.md` |
 | Что из 12 практик перенесено, что нет и почему | `references/practices.md` |
 | Какие практики Aegis применимы | `references/aegis.md` |
+| Перенос/ревью экрана с макетом (mock-port) | `mock-port/SKILL.md` → `port-mock.md`, `port-review.md` |
 | Как установить режим | `INSTALL.md` |

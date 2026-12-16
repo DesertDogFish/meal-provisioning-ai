@@ -280,6 +280,7 @@ provisions/        дизайн-система (design-pack) и макеты (de
 | Любая работа: карточка → разработка → ревью → закрытие | `skills/kanban-workflow.md` |
 | Проверить экран на паритет с макетом | `skills/design-parity.md` (гейт — `scripts/parity`, новых проб не писать) |
 | Перенести экран макета на прод | `skills/port-mock.md` — обязательная памятка: пре-флайт, интерактивные проверки, DoD |
+| Ревью переноса экрана | `skills/port-review.md` — снимок, scorecard, отсутствующий элемент макета = FAIL, не кодить |
 | Новая задача / идея «на потом» | `skills/create-task.md` |
 | Чинить баг | `skills/fix-bug.md` |
 | Запустить тесты / проверки | `skills/testing.md` |
