@@ -50,9 +50,18 @@ function classDecl(source) {
 }
 
 function profileBlock(pom, id) {
-  const match = pom.match(new RegExp('<profile>\\s*<id>' + id + '</id>[\\s\\S]*?<\\/profile>'));
-  expect(match, 'в backend/pom.xml есть профиль ' + id).not.toBeNull();
-  return match[0];
+  const OPEN = '<profile>';
+  const CLOSE = '</profile>';
+  const idTag = '<id>' + id + '</id>';
+  let block = null;
+  for (let at = pom.indexOf(OPEN); at !== -1 && block === null; at = pom.indexOf(OPEN, at + OPEN.length)) {
+    const end = pom.indexOf(CLOSE, at);
+    if (end === -1) break;
+    const candidate = pom.slice(at, end + CLOSE.length);
+    if (candidate.slice(OPEN.length).trimStart().startsWith(idTag)) block = candidate;
+  }
+  expect(block, 'в backend/pom.xml есть профиль ' + id).not.toBeNull();
+  return block;
 }
 
 function surefireBlock(pom) {
