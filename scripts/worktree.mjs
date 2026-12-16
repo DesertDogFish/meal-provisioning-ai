@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Изолированный worktree для второго кодера (H25):
-//   node scripts/worktree.mjs add <имя>      git worktree + junction node_modules + копия .env
-//   node scripts/worktree.mjs sync <имя>     fetch + merge origin/main в worktree (k4191)
-//   node scripts/worktree.mjs remove <имя>   удалить worktree и ветку
+//   node scripts/worktree.mjs add <имя> [--card <id>]  git worktree + junction node_modules + копия .env + lease
+//   node scripts/worktree.mjs sync <имя>     fetch + merge origin/<pool.branch> в worktree (k4191)
+//   node scripts/worktree.mjs remove <имя>   удалить worktree, lease и ветку
 //   node scripts/worktree.mjs prune          убрать брошенные wt-*, влитые деревья, старые снимки ревью и tmp (k4413)
 // Зачем: spawn-guard не пускает второго кодера на грязное общее дерево, а в свежем
 // worktree нет node_modules и .env - без обвязки агент не может гонять тесты.
@@ -15,12 +15,13 @@ import { isLeaseLive, leaseFileIn, normalizeWorktree, readLeases } from './lib/w
 import { mainCheckoutRoot } from './lib/session-files.mjs';
 import { poolConfig } from './lib/session-settings.mjs';
 import {
-  ageDays, classifyReviewSnapshot, classifyWorktreeDir, isTimerLive, parseWorktrees, pickUpstream,
+  ageDays, classifyReviewSnapshot, classifyWorktreeDir, isTimerLive, parseWorktrees,
   tmpPrunePlan, worktreeActivity, worktreeName,
 } from './lib/worktree-sync.mjs';
 import { liveTimers } from './rules/timer-journal.mjs';
 
-const [cmd, name] = process.argv.slice(2);
+const argv = process.argv.slice(2);
+const [cmd, name] = argv;
 const root = process.cwd();
 const wt = path.resolve(root, '..', 'wt-' + name);
 // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- dev-скрипт агента: у агента и так есть права на команды; shell нужен для git/powershell обвязки
@@ -129,24 +130,41 @@ function unlinkJunction(dir, log) {
   return { ok: true };
 }
 
+/** Удалить каталог целиком и проверить, что он исчез (junction к этому моменту уже снят). */
+function deleteDir(dir) {
+  if (!fs.existsSync(dir)) return { ok: true };
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { return { ok: false, reason: 'rmSync: ' + firstLine(e) }; }
+  return fs.existsSync(dir) ? { ok: false, reason: 'каталог остался после rmSync' } : { ok: true };
+}
+
+function isRegisteredWorktree(dir) {
+  try { return parseWorktrees(git(['worktree', 'list', '--porcelain'])).some((w) => samePath(w.path, dir)); } catch { return false; }
+}
+
 function removeRegistered(dir, branch) {
   const link = unlinkJunction(dir, console.log);
   if (!link.ok) return link;
-  try {
-    execFileSync('git', ['worktree', 'remove', dir, '--force'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
-  } catch (e) { return { ok: false, reason: 'git worktree remove: ' + firstLine(e) }; }
-  if (fs.existsSync(dir)) return { ok: false, reason: 'каталог остался после git worktree remove' };
+  try { fs.rmSync(path.join(dir, '.env'), { force: true }); } catch (e) { console.log('  .env не удалён: ' + firstLine(e)); }
+  if (fs.existsSync(dir) && isRegisteredWorktree(dir)) {
+    try {
+      execFileSync('git', ['worktree', 'remove', dir, '--force'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (e) { return { ok: false, reason: 'git worktree remove: ' + firstLine(e) }; }
+  }
+  // git worktree remove мог оставить каталог (junction/.env/untracked) - следующий add на этом пути упал бы «уже существует»
+  const deleted = deleteDir(dir);
+  if (!deleted.ok) return deleted;
+  try { git(['worktree', 'prune']); } catch { /* чистить нечего */ }
   const branchGone = gitCode(['branch', '-d', branch]) === 0;
   try { appendRemoval(root, { worktree: dir.replace(/\\/g, '/'), branch }); } catch (e) { console.log('  журнал сносов не записан: ' + firstLine(e)); }
-  console.log('  зарегистрированный worktree удалён · ветка ' + branch + (branchGone ? ' удалена' : ' оставлена (-d отказал)'));
+  console.log('  worktree удалён · ветка ' + branch + (branchGone ? ' удалена' : ' оставлена (-d отказал)'));
   return { ok: true };
 }
 
 function removeOrphan(dir) {
   const link = unlinkJunction(dir, console.log);
   if (!link.ok) return link;
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { return { ok: false, reason: 'rmSync: ' + firstLine(e) }; }
-  if (fs.existsSync(dir)) return { ok: false, reason: 'каталог остался после rmSync' };
+  const deleted = deleteDir(dir);
+  if (!deleted.ok) return deleted;
   try { appendRemoval(root, { worktree: dir.replace(/\\/g, '/'), branch: '' }); } catch (e) { console.log('  журнал сносов не записан: ' + firstLine(e)); }
   return { ok: true };
 }
@@ -286,12 +304,28 @@ function prune(argv) {
   return pruneSummary(ctx, { wt, snap, tmp: pruneTmp(ctx) });
 }
 
+/**
+ * Создать worktree, не падая на уже существующей ветке («a branch named ... already exists»):
+ * влитая в ветку цикла ветка пересоздаётся с чистого листа, невлитая переиспользуется (в ней работа).
+ */
+function addWorktree(dir, branchName) {
+  const exists = gitCode(['rev-parse', '--verify', '--quiet', 'refs/heads/' + branchName]) === 0;
+  const target = exists ? mergeTarget() : '';
+  const merged = Boolean(target) && gitCode(['merge-base', '--is-ancestor', branchName, target]) === 0;
+  if (!exists) run(`git worktree add "${dir}" -b ${branchName}`);
+  else if (merged && gitCode(['branch', '-D', branchName]) === 0) run(`git worktree add "${dir}" -b ${branchName}`);
+  else run(`git worktree add "${dir}" ${branchName}`);
+}
+
 if (!name && cmd !== 'prune') {
-  console.log('использование: node scripts/worktree.mjs add|sync|remove <имя> | prune [--dry-run]');
+  console.log('использование: node scripts/worktree.mjs add <имя> [--card <id>] | sync|remove <имя> | prune [--dry-run]');
   process.exit(cmd ? 1 : 0);
 }
 if (cmd === 'add') {
-  if (!fs.existsSync(wt)) run(`git worktree add "${wt}" -b ${name}`);
+  const cardAt = argv.indexOf('--card');
+  const cardNext = cardAt >= 0 ? argv[cardAt + 1] : '';
+  const card = cardNext && !cardNext.startsWith('--') ? cardNext : '';
+  if (!fs.existsSync(wt)) addWorktree(wt, name);
   const nm = path.join(wt, 'node_modules');
   if (!fs.existsSync(nm)) {
     const target = path.join(root, 'node_modules');
@@ -300,7 +334,12 @@ if (cmd === 'add') {
   const env = path.join(wt, '.env');
   if (!fs.existsSync(env) && fs.existsSync(path.join(root, '.env'))) fs.copyFileSync(path.join(root, '.env'), env);
   run('node scripts/install-hooks.mjs', wt);
-  try { run(`node scripts/worktree-lease.mjs acquire --worktree "${wt}" --owner "${name}"`, root); } catch { /* lease необязателен для старого чекаута */ }
+  // lease с карточкой: dispatch продлевает запись (owner+card), а не упирается в «respawn запрещён».
+  try {
+    run(`node scripts/worktree-lease.mjs acquire --worktree "${wt}" --owner "${name}"${card ? ` --card ${card}` : ''}`, root);
+  } catch (e) {
+    console.warn('lease worktree не захвачен: ' + firstLine(e) + ' - dispatch откажет с «respawn запрещён»; освободи: node scripts/worktree-lease.mjs release --worktree "' + wt + '"');
+  }
   console.log('worktree готов: ' + wt);
   console.log('в бриф добавь строку: Изоляция: worktree ' + wt.replace(/\\/g, '/'));
 } else if (cmd === 'sync') {
@@ -329,18 +368,19 @@ if (cmd === 'add') {
     for (const line of dirty.slice(0, 5)) console.error('  ' + line);
     process.exit(2);
   }
-  // fetch ДО расчёта отставания: устаревший origin/main давал ложное «отставание 0» (k4191, review-40).
+  const branch = poolBranch();
+  // fetch ДО расчёта отставания: устаревший origin/<ветка> давал ложное «отставание 0» (k4191, review-40).
   const hasOrigin = (() => { try { return git('remote').split(/\r?\n/).includes('origin'); } catch { return false; } })();
   if (hasOrigin) {
     try {
       git('fetch origin');
     } catch (e) {
-      console.warn('fetch origin не удался, сравниваю с локальным origin/main: ' + String(e.message).split(/\r?\n/)[0]);
+      console.warn('fetch origin не удался, сравниваю с локальным origin/' + branch + ': ' + String(e.message).split(/\r?\n/)[0]);
     }
   }
-  const upstream = pickUpstream({ originMain: hasRef('origin/main'), main: hasRef('main') });
+  const upstream = ['origin/' + branch, branch].find((ref) => hasRef(ref)) || '';
   if (!upstream) {
-    console.error('нет ни origin/main, ни main - синхронизировать не с чем (сделай git fetch origin)');
+    console.error('нет ни origin/' + branch + ', ни ' + branch + ' - синхронизировать не с чем (сделай git fetch origin)');
     process.exit(2);
   }
   const before = Number(git('rev-list --count HEAD..' + upstream)) || 0;
@@ -360,18 +400,17 @@ if (cmd === 'add') {
   const after = Number(git('rev-list --count HEAD..' + upstream)) || 0;
   console.log('worktree ' + name + ': отставание ' + before + ' -> ' + after);
 } else if (cmd === 'remove') {
-  try { run(`node scripts/worktree-lease.mjs release --worktree "${wt}" --owner "${name}"`, root); } catch { /* нет lease */ }
-  run(`git worktree remove "${wt}" --force`);
-  try { run(`git branch -d ${name}`); } catch { console.log('ветка не удалена (не влита?)'); }
-  try {
-    appendRemoval(root, { worktree: wt.replace(/\\/g, '/'), branch: name });
-  } catch (e) {
-    console.warn('журнал сноса worktree не записан: ' + e.message);
+  // lease снимается без owner: после respawn в дереве мог остаться чужой живой lease, а дерево уходит целиком.
+  try { run(`node scripts/worktree-lease.mjs release --worktree "${wt}"`, root); } catch { /* нет lease */ }
+  const result = removeRegistered(wt, name);
+  if (!result.ok) {
+    console.error('worktree не удалён: ' + result.reason);
+    process.exit(1);
   }
   console.log('worktree удалён: ' + wt);
 } else if (cmd === 'prune') {
   process.exitCode = prune(process.argv.slice(3));
 } else {
-  console.log('использование: node scripts/worktree.mjs add|sync|remove <имя> | prune [--dry-run]');
+  console.log('использование: node scripts/worktree.mjs add <имя> [--card <id>] | sync|remove <имя> | prune [--dry-run]');
   process.exit(1);
 }
