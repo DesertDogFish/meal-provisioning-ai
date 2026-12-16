@@ -33,7 +33,7 @@ import { reviewFirstIssue } from './lib/review-first.mjs';
 import { pushGateProblems, unpushedMainMinutesOf } from './lib/push-gate.mjs';
 import { LOCAL_QUEUE_FILE, readLocalQueue } from './lib/local-queue.mjs';
 import { calibrateCoefficients, estimateMinutes, parseCardEstimate } from './lib/estimate-calibration.mjs';
-import { ciRepairContext, isUiCard, processWipIssue } from './lib/process-card.mjs';
+import { ciRepairContext, processWipIssue } from './lib/process-card.mjs';
 import { duplicateBigRetros, repeatedBigRetroLines, repeatedRetroLines } from './lib/retro-quality.mjs';
 import { countOpenFlakes } from './lib/flakes-counter.mjs';
 import { oldestDoneOverLimit } from './lib/board-done.mjs';
@@ -49,7 +49,9 @@ import { confirmedHypothesisIds, declaredHypothesisIds, injectRevision } from '.
 import { taskFileFromNote } from './rules/task-status.mjs';
 import { liveTimers } from './rules/timer-journal.mjs';
 import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
-import { deliveryProblems, requiredReviewProblems, reviewProblems, worktreeProblems } from './lib/cycle-guard.mjs';
+import { deliveryProblems, reviewProblems, worktreeProblems } from './lib/cycle-guard.mjs';
+import { reviewPolicy, reviewSettings } from './lib/review-policy.mjs';
+import { scanCommits } from './lib/git-scan.mjs';
 import { CI_RESERVE_FILE, parseReserve, reserveProblems } from './lib/ci-reserve.mjs';
 import { leaseFileIn, readLeases } from './lib/worktree-lease.mjs';
 
@@ -94,6 +96,20 @@ const readReviews = () => {
     return fs.readFileSync('tasks/reviews.jsonl', 'utf8').split(/\r?\n/).filter(Boolean)
       .map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
   } catch { return []; }
+};
+
+/** Объём и файлы среза карточки из git: те же коммиты, что у scanCommits, плюс имена файлов. */
+const sliceDiffOf = (id) => {
+  try {
+    const scan = scanCommits((cmd) => execSync(cmd, { encoding: 'utf8' }), id);
+    if (!scan.commits) return { changedLines: null, files: [] };
+    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- id - номер карточки kNNNN
+    const files = execSync(`git log --name-only --format= --grep=${id} -- .`, { encoding: 'utf8' })
+      .split('\n').map((s) => s.trim()).filter(Boolean);
+    return { changedLines: scan.lines, files };
+  } catch {
+    return { changedLines: null, files: [] };
+  }
 };
 
 const driftReport = (() => {
@@ -483,18 +499,25 @@ if (board) {
       }
     } catch { /* нет git или реестра lease - правило не блокирует */ }
   }
-  // Обязательное ревью: UI/вёрстка (reviewRequiredForUi) и критичность от reviewMinPriority.
+  // Обязательное ревью: одна политика (lib/review-policy.mjs) - UI, гейты/деньги/миграции,
+  // критичность и объём среза, а не отдельное правило в каждом скрипте.
   {
     const cyclePool = parsePool(poolConfig().text).pool;
     if (cyclePool.deliverySince) {
       const reviews = readReviews();
-      const rr = requiredReviewProblems({
-        cards: board.cards || [], reviews,
-        reviewRequiredForUi: cyclePool.reviewRequiredForUi, reviewMinPriority: cyclePool.reviewMinPriority,
-        isUiCard, since: cyclePool.deliverySince, completedColumnId: board.completedColumnId ?? 'c4',
-      });
-      for (const p of rr) add(p.rule, p.text, p.fix, { cards: p.cards || [] });
-      if (!rr.length) ok.push('ревью: Done-карточки UI/высокой критичности имеют approve');
+      const policySettings = reviewSettings();
+      const doneCol = board.completedColumnId ?? 'c4';
+      let required = 0;
+      for (const c of (board.cards || []).filter((x) => x && x.columnId === doneCol)) {
+        if (!c.completedAt || String(c.completedAt) < cyclePool.deliverySince) continue;
+        if (reviews.some((r) => r && r.card === c.id && r.verdict === 'approve')) continue;
+        const diff = sliceDiffOf(c.id);
+        const policy = reviewPolicy({ card: c, changedLines: diff.changedLines, files: diff.files, settings: policySettings });
+        if (!policy.required) continue;
+        required++;
+        add('ревью', `${c.id}: ${policy.reasons.join('; ') || 'политика ревью'} - обязателен ревьюер, а approve нет`, `проведи ревью и запиши: node scripts/review-record.mjs --card ${c.id} --reviewer <кто> --verdict approve --commit <sha>`, { cards: [c.id] });
+      }
+      if (!required) ok.push('ревью: Done-карточки проверены политикой (UI/критичность/гейты/объём)');
     }
   }
   const badDone = board.cards.filter((c) => c.columnId !== board.completedColumnId && c.completedAt);

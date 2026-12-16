@@ -29,6 +29,8 @@ import { countOpenFlakes, isFlakeFixCard } from './lib/flakes-counter.mjs';
 import path from 'node:path';
 import { findLiveLease, leaseFileIn, readLeases } from './lib/worktree-lease.mjs';
 import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
+import { scanCommits } from './lib/git-scan.mjs';
+import { reviewPolicy, reviewSettings } from './lib/review-policy.mjs';
 import { liveTimers } from './rules/timer-journal.mjs'; 
 
 const argv = process.argv.slice(2);
@@ -121,7 +123,17 @@ if (board) {
           try { const r = JSON.parse(t); if (r.verdict === 'approve' && r.card === card) approved = true; } catch { /* битая строка не ломает проверку */ }
         }
       } catch { /* нет лога ревью */ }
-      if (!approved) fails.push(`карточка ${card} в Review без approve-ревью - кодер не стартует: node scripts/review-record.mjs --card ${card} --reviewer <кто> --verdict approve --commit <sha>`);
+      if (!approved) {
+        // Одна политика ревью (lib/review-policy.mjs): мелкий не-UI фикс без approve не блокирует,
+        // но только когда объём среза измерен - без чисел освобождать нечего.
+        const scan = scanCommits((cmd) => execSync(cmd, { encoding: 'utf8' }), card);
+        let changedFiles = [];
+        // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- card - id карточки kNNNN
+        try { changedFiles = execSync(`git log --name-only --format= --grep=${card} -- .`, { encoding: 'utf8' }).split('\n').map((s) => s.trim()).filter(Boolean); } catch { /* нет git */ }
+        const policy = reviewPolicy({ card: c, changedLines: scan.commits ? scan.lines : null, files: changedFiles, settings: reviewSettings() });
+        if (scan.commits && !policy.required) console.log(`ревью не обязательно по политике: ${policy.lines} строк < ${policy.minLines}, не UI/гейт - старт без approve разрешён`);
+        else fails.push(`карточка ${card} в Review без approve-ревью - кодер не стартует: node scripts/review-record.mjs --card ${card} --reviewer <кто> --verdict approve --commit <sha>` + (policy.reasons.length ? ` (политика: ${policy.reasons.join('; ')})` : ''));
+      }
     }
   }
   const reviewColumnId = ((board.columns || []).find((col) => /review/i.test(col.title || '')) || { id: 'c3' }).id;
