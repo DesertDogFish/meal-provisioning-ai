@@ -30,3 +30,8 @@ e2e-джобы CI каждый прогон делают `npx playwright install
 - `npx actionlint .github/workflows/ci.yml` (если доступен).
 - Дифф минимальный: только шаги кэша и ветвление install; ничего не удалено.
 - После пуша: в прогоне CI видно `Cache restored` и e2e-джобы зелёные, время установки меньше (числа из лога).
+
+## Результаты
+- Сделано: кэш браузеров Playwright в 5 местах install (ci.yml: шарды и общий стенд; e2e-nightly: 3), ключ с суффиксом набора движков + restore-keys, install только при промахе, install-deps при попадании.
+- Проверено: YAML обоих файлов парсится (python yaml.safe_load); покрыты все 5 мест install; шардирование, workers, проекты и таймауты не тронуты; дифф 2 файла +75/-0 - approve review-58 @b4a2c871.
+- Не проверено: реальный прогон CI (Cache restored, сокращение времени) - нет GH_TOKEN; actionlint недоступен.

@@ -32,3 +32,8 @@ mock-digest.test.mjs не меняются - тест не ослабляетс�
 - npx vitest run --config vitest.scripts.config.ts scripts/mock-digest.test.mjs - зелёный
 - node scripts/guard.mjs --strict; npx eslint по изменённым
 - Прогон в изолированном каталоге с LF и CRLF входом (детерминизм)
+
+## Результаты
+- Сделано: в job Process Guard (.github/workflows/ci.yml) добавлен шаг установки браузеров Playwright (chromium), как в e2e-джобах; mock-digest.mjs и его тест не менялись.
+- Проверено: без браузеров 4 failed | 1 passed (в т.ч. :115:53), с браузерами 5 passed (8.0 s); YAML валиден; дифф +4/-0; blob hashes mock-digest не изменились - approve review-57 @125b96e6.
+- Не проверено: реальный прогон Process Guard на раннере после пуша (в этой сессии нет GH_TOKEN, статус CI машинно не снят).
