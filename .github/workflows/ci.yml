@@ -650,8 +650,9 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
-  # k3295: спеки общего внешнего стенда (stand-serial из k3289: real-mode / offline-real /
-  # offline-fallback) не делят состояние с параллельными: без шардинга, 1 воркер.
+  # k3295/k4071: спеки общего внешнего стенда (playwright.stand.config.ts: real-mode /
+  # offline-real / offline-fallback / recheck-*) не делят состояние с параллельными:
+  # без шардинга, 1 воркер задан конфигом.
   # Без окружения стенда они штатно скипаются (skip внутри спек), реальный прогон — e2e-real.
   e2e-stand:
     name: E2E shared stand (serial, 1 worker)
@@ -677,7 +678,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run e2e shared-stand specs (stand-serial, 1 worker)
-        run: npm run test:e2e -- --project=stand-serial --workers=1
+        run: npm run test:e2e:stand
 
       - name: Upload Playwright report (stand-serial)
         if: always()

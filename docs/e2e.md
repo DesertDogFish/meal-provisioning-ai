@@ -34,7 +34,8 @@ E2E_OFFLINE_DEV=1 npx playwright test e2e/offline-fallback.spec.ts
 ## Параллельный прогон (k3289, 14.12.2026)
 
 ```bash
-npm run test:e2e   # 8 воркеров, fullyParallel: true (chromium, mobile-390, mobile-360)
+npm run test:e2e        # 8 воркеров, fullyParallel: true (chromium, mobile-390, mobile-360)
+npm run test:e2e:stand  # общий стенд: отдельный конфиг, 1 воркер
 ```
 
 - Каждый тест Playwright получает собственный BrowserContext: localStorage, IndexedDB
@@ -42,10 +43,16 @@ npm run test:e2e   # 8 воркеров, fullyParallel: true (chromium, mobile-3
   контекста свои. Активные mock-спеки общего состояния не делят, поэтому идут
   `fullyParallel: true` в 8 воркеров (`playwright.config.ts`).
 - Спеки общего внешнего стенда (`real-mode.spec.ts`, `offline-real.spec.ts`,
-  `offline-fallback.spec.ts`) вынесены в проект `stand-serial`: `fullyParallel: false`,
-  запускать только изолированно, одним воркером:
-  `npx playwright test --project=stand-serial --workers=1` (с переменными
-  `E2E_BASE_URL` / `E2E_BACKEND_URL` / `E2E_OFFLINE_FALLBACK` из разделов ниже).
+  `offline-fallback.spec.ts`, `recheck-nav-states.spec.ts`,
+  `recheck-nav-states-sync.spec.ts`, `recheck-products-catalog.spec.ts`,
+  `recheck-recipes.spec.ts`, `recheck-trips.spec.ts` — 34 теста в 8 файлах) живут в
+  отдельном `playwright.stand.config.ts`: `workers: 1`, `fullyParallel: false`,
+  запуск `npm run test:e2e:stand` (с переменными `E2E_BASE_URL` / `E2E_BACKEND_URL` /
+  `E2E_OFFLINE_FALLBACK` из разделов ниже). Отдельный конфиг, а не проект в общем:
+  `workers` в Playwright - глобальная опция, у проекта её нет, и `--project` без флага
+  брал воркер на каждый файл (проверено: 3 файла - 3 воркера).
+- В worktree нет `.env`, а стендовые спеки читают из него пароли: прогон стенда в
+  worktree - `set -a; . <основной-checkout>/.env; set +a; npm run test:e2e:stand`.
 - Замер 14.12.2026 (HEAD 350858de, worktree coder-3j, 16 vCPU, dev-сервер с
   `VITE_OFFLINE_ENABLED=true`):
   - до (`workers: 1, fullyParallel: false`): 116 тестов — 99 passed / 3 failed /
@@ -53,6 +60,10 @@ npm run test:e2e   # 8 воркеров, fullyParallel: true (chromium, mobile-3
     dev-сервера без `VITE_OFFLINE_ENABLED` (`trip-edits-offline`), не конфиг;
   - после (`workers: 8, fullyParallel: true`): 102 passed / 0 failed / 14 skipped —
     50,2 с и 53,3 с (два прогона подряд), ускорение ≈4,4×.
+  - повтор 16.12.2026 (16 CPU, стенд :8080, worktree без `.env`): chromium 108 тестов —
+    последовательно 163 с (74 passed / 10 failed / 24 skipped), 8 воркеров 42,2 с и
+    44,5 с (73/11/24), ускорение ≈3,9×; 10–11 падений — env-долг (smoke S-4/S-5 и
+    стендовые без `.env`), в обоих режимах одинаково.
 - В параллельном режиме найдена и исправлена гонка теста `mock-persistence.spec.ts`
   (k1646: вставка документа «прошлого релиза» до завершения записи «Отметить всё»).
   Флейк `mobile M-05` под 8 воркерами записан в `e2e/flakes.json` (причина,
