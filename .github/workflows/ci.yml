@@ -485,6 +485,9 @@ jobs:
       - name: Dependency budget (k2213)
         run: node scripts/dep-budget.mjs
 
+      - name: Knip budget (мёртвый код, k4118)
+        run: node scripts/knip-budget.mjs
+
       - name: Duplicate budget (ratchet, k2211)
         run: node scripts/dup-budget.mjs
 

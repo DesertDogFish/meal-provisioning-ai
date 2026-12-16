@@ -89,6 +89,37 @@ export default [
       'max-params': ['error', 5],
     },
   },
+  // k4118: type-aware правила только для src/ - у него есть tsconfig.json.
+  // e2e/ и корневые config-файлы живут в tsconfig.e2e.json / tsconfig.node.json, которые
+  // projectService автоматически не находит; их type-aware линт - отдельным решением.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/no-misused-promises': 'error',
+      '@typescript-eslint/await-thenable': 'error',
+      '@typescript-eslint/switch-exhaustiveness-check': 'error',
+      '@typescript-eslint/consistent-type-imports': 'error',
+      '@typescript-eslint/no-unnecessary-type-assertion': 'error',
+    },
+  },
+
+  // k4118: фикстуры самих type-aware правил. Обычный lint их не наказывает,
+  // scripts/eslint-type-rules.test.mjs включает правила заново через свой конфиг.
+  {
+    files: ['src/test/quality-fixtures/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'off',
+      '@typescript-eslint/no-misused-promises': 'off',
+      '@typescript-eslint/await-thenable': 'off',
+      '@typescript-eslint/switch-exhaustiveness-check': 'off',
+      '@typescript-eslint/consistent-type-imports': 'off',
+      '@typescript-eslint/no-unnecessary-type-assertion': 'off',
+    },
+  },
   {
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/api/**', 'src/data/mockData.ts', 'src/components/ToastProvider.tsx', 'src/components/ErrorBoundary.tsx'],
