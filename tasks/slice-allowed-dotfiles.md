@@ -3,6 +3,7 @@
 Status: IN_PROGRESS
 Created: 2026-12-16
 Источник: замечание review-30 по срезу D k4118
+файлы: scripts/lib/staged-scope.mjs scripts/lib/staged-scope.test.mjs tasks/slice-allowed-dotfiles.md
 
 ## Проблема
 scripts/lib/staged-scope.mjs:13 принимает токен, если он матчит /\.[a-z]{1,10}$/ (или содержит / или *).
@@ -18,3 +19,9 @@ scripts/lib/staged-scope.mjs:13 принимает токен, если он м�
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts (затронутые файлы)
 - node scripts/guard.mjs --strict
+
+## Заметки
+- 2026-12-16 coder-21: `scripts/lib/staged-scope.mjs:13-16` — к старому правилу короткого расширения добавлен
+  dotfile-регекс `^\.[\w.-]+$`; чистая замена отбросила бы голые `AGENTS.md`/`package.json`, которые сегодня
+  принимаются. Тест `scripts/lib/staged-scope.test.mjs` (7 кейсов): RED 2 failed | 5 passed -> GREEN 7 passed.
+  Смежные slice/guard-git тесты: 48 passed, 0 failed; eslint 0; guard --strict: 37 проверок, 0 косяков.
