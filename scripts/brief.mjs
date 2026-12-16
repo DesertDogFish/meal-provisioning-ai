@@ -81,12 +81,9 @@ const label = (card.label || '').toLowerCase();
 const isReviewer = /^review/i.test(role) || /^review/i.test(agent);
 const skills = new Set(['skills/principles.md', 'skills/kanban-workflow.md']);
 if (label.includes('mock-port') || /перенос|макет|паритет/.test(text)) {
-  if (isReviewer) {
-    skills.add('skills/port-review.md');
-  } else {
-    skills.add('skills/port-mock.md');
-    skills.add('skills/design-parity.md');
-  }
+  if (isReviewer) skills.add('skills/port-review.md');
+  skills.add('skills/port-mock.md');
+  skills.add('skills/design-parity.md');
 }
 if (label.includes('bug') || /баг|дефект|не работает|теряется|врёт/.test(text)) skills.add('skills/fix-bug.md');
 if (/миграц|схема бд|flyway|таблиц/.test(text)) skills.add('skills/migrations.md');
