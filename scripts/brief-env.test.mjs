@@ -23,6 +23,15 @@ describe('brief-env: блок «Окружение»', () => {
     expect(noStatus).not.toMatch(/status:/);
   });
 
+  it('готовность фронта - вердикт пробы, а не подразумеваемая готовность', () => {
+    const down = renderEnvironmentBlock({ stand: 'x', front: 'не поднят: подними сам (npm run dev) или проверь стенд (порт 5173 не слушает)' });
+    expect(down).toContain('фронт: ' + FRONT_URL);
+    expect(down).toMatch(/фронт:[^\n]*не поднят/);
+    const up = renderEnvironmentBlock({ stand: 'x', front: 'готов (порт 5173 слушает)' });
+    expect(up).toMatch(/фронт:[^\n]*готов \(порт 5173 слушает\)/);
+    expect(renderEnvironmentBlock({ stand: 'x' })).toContain('не проверено');
+  });
+
   it('режимы среза: дефолт code, список сохраняет порядок, дубли убираются', () => {
     expect(parseModes()).toEqual({ modes: ['code'], unknown: [] });
     expect(parseModes('code,tests,checks').modes).toEqual(['code', 'tests', 'checks']);
