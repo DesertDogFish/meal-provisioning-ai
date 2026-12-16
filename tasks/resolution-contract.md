@@ -1,6 +1,6 @@
 # Задача: Resolution - JSON-схема DTO, таблица контракта null/'' и мок-сид AUTO_LINKED
 
-Status: READY
+Status: READY (генерируется, не править руками)
 Created: 2026-12-16
 Closed:
 

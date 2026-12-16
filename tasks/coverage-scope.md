@@ -1,6 +1,6 @@
 # Задача: Coverage - быстрый замер только нужных файлов
 
-Status: READY
+Status: READY (генерируется, не править руками)
 Created: 2026-12-16
 Closed:
 

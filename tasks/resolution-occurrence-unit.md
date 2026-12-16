@@ -1,6 +1,6 @@
 # Задача: Разбор: единица и блюдо в упоминании Occurrence
 
-Status: READY
+Status: READY (генерируется, не править руками)
 Created: 2026-12-16
 Closed:
 

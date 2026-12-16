@@ -1,6 +1,6 @@
 # Задача: мёртвый TripDayShoppingTab
 
-Status: READY
+Status: READY (генерируется, не править руками)
 Created: 2026-12-15
 Источник: план k3452 (P3), coder-3.
 
