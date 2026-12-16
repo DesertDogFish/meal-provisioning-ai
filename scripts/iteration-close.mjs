@@ -25,8 +25,9 @@ import { guardFailureExcerpt, runIterationTail } from './lib/iteration-tail.mjs'
 import { duplicateOf, loadRegistry } from './lib/hypothesis-registry.mjs';
 
 import { scanCommits } from './lib/git-scan.mjs';
+import { metricFields } from './lib/slice-cycle.mjs';
 import { REQUIRED_FIELDS, describeProblem, parseNaSpecs, validateMetricFields } from './lib/metrics-fields.mjs';
-import { lastStartForCard, parseRawRecords, reviewerMinutesForCard, stagesForCard } from './lib/metrics-raw.mjs';
+import { parseRawRecords, reviewerMinutesForCard, stagesForCard } from './lib/metrics-raw.mjs';
 import { parseReviewLog, reviewAutoForCard } from './lib/reviews-log.mjs';
 import { onlyIterationDebt } from './lib/guard-verdict.mjs';
 import { freshnessProblems } from './lib/iteration-freshness.mjs';
@@ -227,8 +228,8 @@ if (feedbackRows.length) {
 }
 
 // 1) метрика
-// k2501: обязательный минимум полей - проверяется ДО записей. Отказ после записи
-// ничего не значит: журналы уже изменены. Все недостающие поля перечисляются сразу.
+// k2501/k4156: обязательный минимум полей проверяется ДО записей, а значения по умолчанию
+// берутся из журналов (metrics-raw, reviews, git среза): руками вводятся только исключения.
 const stagesNaReason = get('stages-na').trim();
 if (args.includes('--stages-na') && !stagesNaReason) {
   console.error('--stages-na требует причину: --stages-na "<почему этапов нет>" (причина уйдёт в ретро и заметку)');
@@ -252,28 +253,47 @@ if (reviewNa) {
   na.set('t-review', reviewNa);
 }
 
-const auto = args.includes('--auto-scan') ? scanCommits(run, card) : null;
-if (auto) console.error(`[auto-scan] коммитов ${auto.commits}: файлов ${auto.files}, строк ${auto.lines}`);
 let rawRecords = [];
 try { rawRecords = parseRawRecords(fs.readFileSync('tasks/metrics-raw.jsonl', 'utf8')); } catch { /* журнала нет - авто пустое */ }
 let reviewRecords = [];
 try { reviewRecords = parseReviewLog(fs.readFileSync('tasks/reviews.jsonl', 'utf8')); } catch { /* журнала нет - авто пустое */ }
-const reviewAuto = reviewAutoForCard(reviewRecords, card);
 const stagesOfCard = stagesForCard(rawRecords, card);
 let stagesApproval = null;
 if (!stagesOfCard.length) {
-  const approval = findOwnerApproval();
-  stagesApproval = approval;
-  if (!approval) {
-    console.error('ЭТАПЫ НЕ СНЯТЫ: по карточке ' + card + ' нет stage-записей в tasks/metrics-raw.jsonl.');
-    console.error('  запиши этапы: node scripts/agent-timer.mjs start … (если ещё нет) и stage --agent <имя> --name <этап> --mode <режим> --sec <сек>');
-    console.error('  либо с разрешения владельца: --stages-na "<причина>" --owner-ok "<цитата>"');
-    process.exit(4);
+  stagesApproval = findOwnerApproval();
+  if (!stagesApproval) {
+    console.error(`ЭТАПЫ НЕ СНЯТЫ по ${card}: нет stage-записей в tasks/metrics-raw.jsonl - запиши этапы (node scripts/agent-timer.mjs stage …) или --stages-na "<причина>" --owner-ok "<цитата>"`);
+    process.exit(1);
   }
-  console.warn('этапы не сняты по разрешению владельца: ' + approval.quote);
+  console.warn('этапы не сняты по разрешению владельца: ' + stagesApproval.quote);
 }
-const gatesAuto = stagesOfCard.filter((s) => s.name === 'gates').length;
-const modelAuto = lastStartForCard(rawRecords, card)?.model || '';
+
+// Автоисточники: те же правила, что у slice.mjs (metricFields), - одна логика на два входа.
+// Только замеры кодера: finish/start ревьюера иначе подменяют t-code и model.
+const finish = rawRecords.filter((r) => r && r.kind === 'finish' && r.card === card && (r.role || 'coder') === 'coder').at(-1) ?? null;
+const coderStart = rawRecords.filter((r) => r && r.kind === 'start' && r.card === card && (r.role || 'coder') === 'coder').at(-1) ?? null;
+const metricAuto = metricFields({
+  finish,
+  stages: stagesOfCard,
+  review: reviewAutoForCard(reviewRecords, card),
+  start: coderStart,
+}).values;
+if (!metricAuto['t-review']) {
+  const reviewMin = reviewerMinutesForCard(rawRecords, card);
+  if (reviewMin != null) metricAuto['t-review'] = String(reviewMin);
+}
+// files/lines добираются из коммитов среза: при явном --auto-scan или когда поля ещё пусты.
+const filesGiven = Boolean(get('files') || na.has('files'));
+const linesGiven = Boolean(get('lines') || na.has('lines'));
+if (args.includes('--auto-scan') || (!metricAuto.files && !filesGiven) || (!metricAuto.lines && !linesGiven)) {
+  const scanned = scanCommits(run, card);
+  if (args.includes('--auto-scan') || scanned.commits) console.error(`[auto-scan] коммитов ${scanned.commits}: файлов ${scanned.files}, строк ${scanned.lines}`);
+  // 0 коммитов - это не «0 файлов»: ничего не просканировано, поле остаётся незаполненным.
+  if (scanned.commits) {
+    if (!metricAuto.files) metricAuto.files = String(scanned.files);
+    if (!metricAuto.lines) metricAuto.lines = String(scanned.lines);
+  }
+}
 function quarantineCount() {
   try {
     const data = JSON.parse(fs.readFileSync('e2e/flakes.json', 'utf8'));
@@ -283,31 +303,29 @@ function quarantineCount() {
 }
 const flakesAuto = quarantineCount();
 
-// Явный флаг сильнее авто; явная причина сильнее авто, но не явного значения
+// Явный флаг сильнее автоисточника; --na - явный отказ от значения, поэтому сильнее авто
 // (значение и причина одного поля вместе - ошибка, её ловит validateMetricFields).
 const explicit = {
   't-code': get('t-code'), 't-review': get('t-review'), files: get('files'), lines: get('lines'),
   rounds: get('rounds'), gates: get('gates'), model: get('model'), kind: get('kind'),
 };
-const autoValues = {
-  't-review': reviewAuto.tReview || (reviewerMinutesForCard(rawRecords, card) != null ? String(reviewerMinutesForCard(rawRecords, card)) : ''),
-  // 0 коммитов - это не «0 файлов»: ничего не просканировано, поле остаётся незаполненным.
-  files: auto && auto.commits ? String(auto.files) : '',
-  lines: auto && auto.commits ? String(auto.lines) : '',
-  rounds: reviewAuto.rounds || '',
-  gates: gatesAuto ? String(gatesAuto) : '',
-  model: modelAuto,
-};
 const resolved = {};
-for (const { key } of REQUIRED_FIELDS) resolved[key] = na.has(key) ? explicit[key] : explicit[key] || autoValues[key] || '';
-const autoFilled = REQUIRED_FIELDS.filter(({ key }) => !explicit[key] && !na.has(key) && autoValues[key]);
-if (autoFilled.length) console.error('[авто] ' + autoFilled.map(({ key }) => `${key}=${autoValues[key]}`).join(' · '));
+for (const { key } of REQUIRED_FIELDS) {
+  if (explicit[key]) resolved[key] = explicit[key];
+  else if (na.has(key)) resolved[key] = '';
+  else resolved[key] = metricAuto[key] || '';
+}
+const autoFilled = REQUIRED_FIELDS.filter(({ key }) => !explicit[key] && !na.has(key) && metricAuto[key]);
+if (autoFilled.length) console.error('[авто] ' + autoFilled.map(({ key }) => `${key}=${metricAuto[key]}`).join(' · '));
 const metricProblems = validateMetricFields(resolved, { na });
 if (metricProblems.length) {
-  console.error('МЕТРИКА НЕПОЛНАЯ: итерация не закрыта, журналы не тронуты.');
-  for (const p of metricProblems) console.error('  • ' + describeProblem(p));
-  console.error('  автоисточники: files/lines - --auto-scan; t-review/rounds - tasks/reviews.jsonl; gates - stage gates; model - start; flakes - e2e/flakes.json');
-  process.exit(4);
+  const missing = metricProblems.filter((p) => p.code === 'missing').map((p) => p.field);
+  if (missing.length) {
+    const gatesHint = missing.includes('gates') ? ' (гейты: --gates N или stage gates)' : '';
+    console.error(`МЕТРИКА НЕПОЛНАЯ: нет ${missing.join(', ')} - дай замер или --na "<поле>: причина"${gatesHint}`);
+  }
+  for (const p of metricProblems.filter((x) => x.code !== 'missing')) console.error('  • ' + describeProblem(p));
+  process.exit(missing.length ? 1 : 4);
 }
 
 const metricArgv = ['--card', card];
