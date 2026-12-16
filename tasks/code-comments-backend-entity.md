@@ -1,6 +1,6 @@
 # Задача: чистка комментариев - backend: entity + dto
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-15
 Родитель: tasks/code-comments-epic.md
 

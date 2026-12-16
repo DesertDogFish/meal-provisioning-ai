@@ -1,6 +1,6 @@
 # Задача: обсудить ублочный экран «Разобрать» — смысл и работа
 
-Status: IN_PROGRESS
+Status: READY
 Created: 2026-12-04
 Closed:
 
