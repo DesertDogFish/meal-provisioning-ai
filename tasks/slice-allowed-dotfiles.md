@@ -1,6 +1,6 @@
 # Задача: slice.mjs не принимает dotfile с длинным расширением
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-16
 Источник: замечание review-30 по срезу D k4118
 
