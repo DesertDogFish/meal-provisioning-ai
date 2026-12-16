@@ -32,10 +32,10 @@ export async function wireStand(page: Page): Promise<void> {
   await ctx.addInitScript(() => localStorage.setItem('apiMode', 'real'));
 }
 
-export async function login(page: Page): Promise<void> {
+export async function login(page: Page, email = 'review@provision.app', password = 'review12345'): Promise<void> {
   await page.goto(BASE + '/login');
-  await page.getByPlaceholder('ivan@example.com').fill('review@provision.app');
-  await page.getByPlaceholder('••••••••').fill('review12345');
+  await page.getByPlaceholder('ivan@example.com').fill(email);
+  await page.getByPlaceholder('••••••••').fill(password);
   await page.getByRole('button', { name: 'Войти' }).click();
   await expectUrl(page);
 }
