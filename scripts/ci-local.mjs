@@ -84,6 +84,14 @@ function main() {
     process.exit(2);
   }
 
+  // k4373: пуш при красном CI запрещён; пуш, везущий CI-фикс, пропускается (анти-дедлок).
+  // Только если гейт есть в дереве: старые worktree и фикстуры ci-local не ломаются.
+  if (fs.existsSync('scripts/pre-push.mjs')) {
+    console.log('ci-local: pre-push CI-гейт (красный CI без CI-фикса запрещает пуш)');
+    const gate = spawnSync(process.execPath, ['scripts/pre-push.mjs'], { stdio: 'inherit' });
+    if (gate.status !== 0) fail('pre-push', 'красный CI по ветке цикла и в диапазоне нет CI-фикса');
+  }
+
   console.log('ci-local: lint (бюджет ' + budget + ' из package.json)');
   const lint = npmRun(['run', 'lint'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   const lintOut = `${lint.stdout ?? ''}${lint.stderr ?? ''}`;
