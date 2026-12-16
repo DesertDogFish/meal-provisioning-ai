@@ -243,3 +243,4 @@
 {"kind":"stage","ts":"2026-12-16T14:58:39.158Z","agent":"review-55","name":"study","sec":240,"note":"","mode":["code"]}
 {"kind":"stage","ts":"2026-12-16T14:58:39.401Z","agent":"review-55","name":"gates","sec":180,"note":"","mode":["code"]}
 {"kind":"stage","ts":"2026-12-16T14:58:39.642Z","agent":"review-55","name":"report","sec":90,"note":"","mode":["code"]}
+{"kind":"finish","ts":"2026-12-16T15:02:19.984Z","start_ts":"2026-12-16T14:52:37.264Z","card":"k4366","role":"reviewer","branch":"","worktree":"","agent":"review-55","start_lag_min":6.3,"work_min":3.4,"total_min":9.7,"paused_min":0,"stage_min":{"study":4,"gates":3,"report":1.5},"stages":["study","gates","report"],"stage_count":3,"blocked_min":0,"attempts":2,"restart":true,"files":null,"lines":null,"model":"opencode-go/deepseek-v4.1-flash","task_kind":"","brief":"tmp/brief-review-55.md","estimate_min":8,"complexity":1,"delta_min":1.7,"error_pct":21.2,"within30":true,"closed_by":"agent","outcome":""}
