@@ -62,3 +62,14 @@ Migration Upgrade 1 · Frontend Tests 2 · Process Guard 1 · Conventional Commi
 План починки: оркестратор закрывает итерацию k4434 и даёт наблюдение/снимает H (iteration-close
 следующей итерации), после чего обычный `slice.mjs commit` проходит без обхода. Срез k4389 -
 2 файла (ci.yml + этот файл), к этим долгам отношения не имеет; CI process-guard проверяет дерево отдельно.
+
+## Фаза тестов (17.12.2026)
+
+- YAML OK (jobs 12, backend-часть: backend, backend-integration, backend-coverage); раскладка 65 классов -> 33/32, пересечение пустое.
+- Шарды: 166 + 170 = 336 тестов (= полный integration-набор). fast-полоса: 485 тестов, 0 failures, 1 skipped.
+- Покрытие склеенного exec: LINE 83.01 % (6554/7895), `jacoco:check@coverage-gate` - BUILD SUCCESS (порог 0.70).
+- `scripts/playwright-e2e-config.test.mjs` (единственный тест, читающий ci.yml): 7/7 passed.
+- `guard --strict`: exit 1 - те же 6 замечаний общего долга (k4434/lite-coder-3, H86/H88/H89/H90), 33 проверки пройдено; к срезу не относятся.
+- Полигон `--reset`: эталон ДА (0 чеков, 0 куплено, 0 исключено, 1 приём).
+- Не применимо: eslint по изменённым (только .yml/.md), новые regression-тесты CI-конфига (новый файл вне списка карточки).
+- Не проверял: реальный прогон GitHub Actions (ветка кодера вне push-триггера), actions/download-artifact@v4.
