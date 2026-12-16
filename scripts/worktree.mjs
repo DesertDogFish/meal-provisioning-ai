@@ -3,13 +3,22 @@
 //   node scripts/worktree.mjs add <имя>      git worktree + junction node_modules + копия .env
 //   node scripts/worktree.mjs sync <имя>     fetch + merge origin/main в worktree (k4191)
 //   node scripts/worktree.mjs remove <имя>   удалить worktree и ветку
+//   node scripts/worktree.mjs prune          убрать брошенные wt-*, влитые деревья, старые снимки ревью и tmp (k4413)
 // Зачем: spawn-guard не пускает второго кодера на грязное общее дерево, а в свежем
 // worktree нет node_modules и .env - без обвязки агент не может гонять тесты.
 import fs from 'node:fs';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
+import { parsePool } from './coder-pool.mjs';
 import { appendRemoval } from './lib/worktree-journal.mjs';
-import { parseWorktrees, pickUpstream, worktreeName } from './lib/worktree-sync.mjs';
+import { isLeaseLive, leaseFileIn, normalizeWorktree, readLeases } from './lib/worktree-lease.mjs';
+import { mainCheckoutRoot } from './lib/session-files.mjs';
+import { poolConfig } from './lib/session-settings.mjs';
+import {
+  ageDays, classifyReviewSnapshot, classifyWorktreeDir, isTimerLive, parseWorktrees, pickUpstream,
+  tmpPrunePlan, worktreeActivity, worktreeName,
+} from './lib/worktree-sync.mjs';
+import { liveTimers } from './rules/timer-journal.mjs';
 
 const [cmd, name] = process.argv.slice(2);
 const root = process.cwd();
@@ -17,8 +26,264 @@ const wt = path.resolve(root, '..', 'wt-' + name);
 // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- dev-скрипт агента: у агента и так есть права на команды; shell нужен для git/powershell обвязки
 const run = (c, cwd = root) => execSync(c, { stdio: 'inherit', cwd });
 
-if (!name) {
-  console.log('использование: node scripts/worktree.mjs add|sync|remove <имя>');
+/* ---------- k4413: prune - уборка брошенных worktree, снимков ревью и tmp ---------- */
+
+const PRUNE_DEFAULTS = { limit: 20, reviewDays: 3, tmpDays: 3 };
+
+const firstLine = (e) => String(e?.stderr || e?.message || e).trim().split(/\r?\n/)[0];
+const samePath = (a, b) => normalizeWorktree(a) === normalizeWorktree(b);
+const countEntries = (dir) => { try { return fs.readdirSync(dir).length; } catch { return null; } };
+const hasJunction = (dir) => { try { return fs.lstatSync(path.join(dir, 'node_modules')).isSymbolicLink(); } catch { return false; } };
+const mark = (opts) => (opts.dryRun ? '~' : '✗');
+
+/** git без shell: массив аргументов, путь и имена веток не интерполируются в команду. */
+function git(args, cwd = root) {
+  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+}
+function gitCode(args, cwd = root) {
+  try { git(args, cwd); return 0; } catch (e) { return e.status ?? 1; }
+}
+function isDirtyWorktree(dir) {
+  try { return git(['status', '--porcelain=v1'], dir).length > 0; } catch { return true; }
+}
+
+/** Ветка цикла - один источник: scripts/process-config.json → pool.branch (как slice.mjs). */
+function poolBranch() {
+  try {
+    const text = poolConfig().text;
+    return (text && parsePool(text).pool.branch) || 'main';
+  } catch { return 'main'; }
+}
+
+/** Ref для проверки «влита»: origin/<ветка> приоритетнее локальной (устаревший локальный не врёт). */
+function mergeTarget() {
+  const branch = poolBranch();
+  for (const ref of ['origin/' + branch, branch]) if (gitCode(['rev-parse', '--verify', '--quiet', ref]) === 0) return ref;
+  return '';
+}
+
+function parsePruneArgs(argv) {
+  const num = (key, fallback) => {
+    const i = argv.indexOf('--' + key);
+    const n = i >= 0 ? Number(argv[i + 1]) : NaN;
+    return Number.isFinite(n) && n >= 0 ? n : fallback;
+  };
+  return {
+    dryRun: argv.includes('--dry-run'),
+    limit: num('limit', PRUNE_DEFAULTS.limit),
+    reviewDays: num('review-days', PRUNE_DEFAULTS.reviewDays),
+    tmpDays: num('tmp-days', PRUNE_DEFAULTS.tmpDays),
+  };
+}
+
+function leaseFilePath() {
+  return leaseFileIn(path.resolve(root, git(['rev-parse', '--git-common-dir'])));
+}
+
+/** Открытые замеры агентов: liveTimers по журналу главного checkout + время последнего движения. */
+function openTimers(mainRoot) {
+  let records;
+  try {
+    records = fs.readFileSync(path.join(mainRoot, 'tasks', 'metrics-raw.jsonl'), 'utf8').split(/\r?\n/).filter(Boolean).map((line) => {
+      try { return JSON.parse(line); } catch { return null; }
+    }).filter(Boolean);
+  } catch { return []; }
+  const { started, lastMove } = liveTimers(records);
+  return [...started.entries()].map(([agent, start]) => ({
+    agent, worktree: start.worktree || '', ts: start.ts || '', lastMove: lastMove.get(agent) || start.ts || '',
+  }));
+}
+
+/** Соседи главного checkout: рабочие деревья wt-* и снимки ревью wt-review-*. */
+function scanSiblings(parent) {
+  const out = { worktrees: [], snapshots: [] };
+  let entries;
+  try { entries = fs.readdirSync(parent, { withFileTypes: true }); } catch { return out; }
+  for (const e of entries) {
+    if (!e.isDirectory() || !e.name.startsWith('wt-')) continue;
+    (e.name.startsWith('wt-review-') ? out.snapshots : out.worktrees).push(path.join(parent, e.name));
+  }
+  return { worktrees: out.worktrees.sort(), snapshots: out.snapshots.sort() };
+}
+
+/**
+ * Снять junction node_modules ДО удаления каталога: cmd rmdir убирает только ссылку,
+ * затем проверка, что ссылки нет (иначе цель могла бы уйти вместе с деревом).
+ */
+function unlinkJunction(dir, log) {
+  const nm = path.join(dir, 'node_modules');
+  let stat;
+  try { stat = fs.lstatSync(nm); } catch { return { ok: true }; }
+  if (!stat.isSymbolicLink()) return { ok: true, note: 'node_modules не junction - уходит вместе с деревом' };
+  let target = '';
+  try { target = String(fs.readlinkSync(nm)); } catch { /* цель для rmdir не нужна */ }
+  try {
+    execFileSync('cmd', ['/c', 'rmdir', nm], { stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (e) { return { ok: false, reason: 'cmd rmdir не прошёл: ' + firstLine(e) }; }
+  if (fs.existsSync(nm)) return { ok: false, reason: 'junction остался после rmdir' };
+  log('  junction node_modules снят' + (target ? ' (цель ' + target + ' не тронута)' : ''));
+  return { ok: true };
+}
+
+function removeRegistered(dir, branch) {
+  const link = unlinkJunction(dir, console.log);
+  if (!link.ok) return link;
+  try {
+    execFileSync('git', ['worktree', 'remove', dir, '--force'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (e) { return { ok: false, reason: 'git worktree remove: ' + firstLine(e) }; }
+  if (fs.existsSync(dir)) return { ok: false, reason: 'каталог остался после git worktree remove' };
+  const branchGone = gitCode(['branch', '-d', branch]) === 0;
+  try { appendRemoval(root, { worktree: dir.replace(/\\/g, '/'), branch }); } catch (e) { console.log('  журнал сносов не записан: ' + firstLine(e)); }
+  console.log('  зарегистрированный worktree удалён · ветка ' + branch + (branchGone ? ' удалена' : ' оставлена (-d отказал)'));
+  return { ok: true };
+}
+
+function removeOrphan(dir) {
+  const link = unlinkJunction(dir, console.log);
+  if (!link.ok) return link;
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { return { ok: false, reason: 'rmSync: ' + firstLine(e) }; }
+  if (fs.existsSync(dir)) return { ok: false, reason: 'каталог остался после rmSync' };
+  try { appendRemoval(root, { worktree: dir.replace(/\\/g, '/'), branch: '' }); } catch (e) { console.log('  журнал сносов не записан: ' + firstLine(e)); }
+  return { ok: true };
+}
+
+function snapshotAgeDays(dir, now) {
+  try {
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, '.review-manifest.json'), 'utf8'));
+    const age = ageDays(Date.parse(String(manifest.createdAt)), now.getTime());
+    if (age != null) return age;
+  } catch { /* нет манифеста - считаем по mtime каталога */ }
+  try { return ageDays(fs.statSync(dir).mtimeMs, now.getTime()); } catch { return null; }
+}
+
+/** Файлы tmp/, которые нельзя трогать: активные замеры/lease и то, на что ссылается flow карточек. */
+function protectedTmpNames(mainRoot, leases, timers, now) {
+  const names = new Set();
+  for (const t of timers) if (isTimerLive(t, now)) { names.add(`dispatch-${t.agent}.json`); names.add(`brief-${t.agent}.md`); }
+  for (const l of leases) if (isLeaseLive(l, now)) { names.add(`dispatch-${l.owner}.json`); names.add(`brief-${l.owner}.md`); }
+  const flowDir = path.join(mainRoot, 'tmp', 'flow');
+  try {
+    for (const f of fs.readdirSync(flowDir)) {
+      try {
+        const state = JSON.parse(fs.readFileSync(path.join(flowDir, f), 'utf8'));
+        for (const key of ['planFile', 'reportFile', 'testsFile']) if (state?.[key]) names.add(path.basename(String(state[key])));
+      } catch { /* битый flow не мешает уборке */ }
+    }
+  } catch { /* нет flow */ }
+  return [...names];
+}
+
+/** Факты прогона: один раз читаем реестры, дерево и настройки - дальше только решения. */
+function pruneFacts(opts) {
+  const now = new Date();
+  const main = mainCheckoutRoot(root);
+  const leases = readLeases(leaseFilePath());
+  const timers = openTimers(main);
+  const registered = (() => { try { return parseWorktrees(git(['worktree', 'list', '--porcelain'])); } catch { return []; } })();
+  return {
+    opts, now, main, parent: path.dirname(main), leases, timers, registered, mergeTarget: mergeTarget(),
+    dirs: scanSiblings(path.dirname(main)), nmBefore: countEntries(path.join(main, 'node_modules')),
+  };
+}
+
+function pruneWorktrees(ctx) {
+  const { opts, now, main, dirs, leases, timers, registered, mergeTarget: target } = ctx;
+  let budget = opts.limit;
+  let removed = 0;
+  let failed = 0;
+  for (const dir of dirs.worktrees) {
+    const name = worktreeName(dir);
+    if (samePath(dir, main) || samePath(dir, root)) { console.log(`· ${path.basename(dir)}: оставить (текущее дерево)`); continue; }
+    const reg = registered.find((w) => samePath(w.path, dir)) || null;
+    const branch = reg?.branch || '';
+    const verdict = classifyWorktreeDir({
+      registered: Boolean(reg),
+      registeredBranch: branch || null,
+      merged: Boolean(branch && target && gitCode(['merge-base', '--is-ancestor', branch, target]) === 0),
+      dirty: branch ? isDirtyWorktree(dir) : false,
+      activity: worktreeActivity({ dir, name, leases, timers, now }),
+      hasGitFile: fs.existsSync(path.join(dir, '.git')),
+      hasJunction: hasJunction(dir),
+    });
+    if (verdict.action !== 'prune') { console.log(`· ${path.basename(dir)}: оставить (${verdict.reason})`); continue; }
+    if (!budget) { console.log(`· ${path.basename(dir)}: лимит ${opts.limit} исчерпан - следующим прогоном`); continue; }
+    budget--;
+    console.log(`${mark(opts)} ${path.basename(dir)}: ${opts.dryRun ? 'было бы удалено' : 'удаляю'} (${verdict.reason})`);
+    if (opts.dryRun) { removed++; continue; }
+    const result = branch ? removeRegistered(dir, branch) : removeOrphan(dir);
+    if (result.ok) removed++; else { failed++; console.log('  ✗ не удалось: ' + result.reason); }
+  }
+  return { removed, failed, budget };
+}
+
+function pruneSnapshots(ctx, budget) {
+  const { opts, now, dirs, leases, timers } = ctx;
+  let removed = 0;
+  let failed = 0;
+  for (const dir of dirs.snapshots) {
+    const activity = worktreeActivity({ dir, name: worktreeName(dir), leases, timers, now });
+    const verdict = activity.active ? { action: 'keep', reason: activity.reason } : classifyReviewSnapshot({ age: snapshotAgeDays(dir, now), days: opts.reviewDays });
+    if (verdict.action !== 'prune') { console.log(`· ${path.basename(dir)}: оставить (${verdict.reason})`); continue; }
+    if (!budget) { console.log(`· ${path.basename(dir)}: лимит ${opts.limit} исчерпан - следующим прогоном`); continue; }
+    budget--;
+    console.log(`${mark(opts)} ${path.basename(dir)}: ${opts.dryRun ? 'было бы удалено' : 'удаляю снимок ревью'} (${verdict.reason})`);
+    if (opts.dryRun) { removed++; continue; }
+    try {
+      execFileSync(process.execPath, [path.join(root, 'scripts', 'review-checkout.mjs'), 'remove', '--dir', dir], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+      if (fs.existsSync(dir)) throw new Error('каталог остался');
+      removed++;
+    } catch (e) { failed++; console.log('  ✗ не удалось: ' + firstLine(e)); }
+  }
+  return { removed, failed, budget };
+}
+
+function pruneTmp(ctx) {
+  const { opts, now, main, leases, timers } = ctx;
+  const tmpDir = path.join(main, 'tmp');
+  const files = (() => {
+    try {
+      return fs.readdirSync(tmpDir, { withFileTypes: true }).filter((e) => e.isFile())
+        .map((e) => ({ name: e.name, mtimeMs: fs.statSync(path.join(tmpDir, e.name)).mtimeMs }));
+    } catch { return []; }
+  })();
+  const plan = tmpPrunePlan({ files, now: now.getTime(), days: opts.tmpDays, protectedNames: protectedTmpNames(main, leases, timers, now) });
+  for (const f of plan.remove.slice(0, 20)) console.log(`${mark(opts)} tmp/${f.name}: ${opts.dryRun ? 'было бы удалено' : 'удаляю'} (${f.ageDays} дн)`);
+  if (plan.remove.length > 20) console.log(`  … ещё ${plan.remove.length - 20} файлов tmp`);
+  let removed = 0;
+  let failed = 0;
+  for (const f of plan.remove) {
+    if (opts.dryRun) { removed++; continue; }
+    try { fs.rmSync(path.join(tmpDir, f.name), { force: true }); removed++; } catch (e) { failed++; console.log('  ✗ tmp/' + f.name + ': ' + firstLine(e)); }
+  }
+  return { removed, failed, total: files.length };
+}
+
+function pruneSummary(ctx, { wt, snap, tmp }) {
+  const nmAfter = countEntries(path.join(ctx.main, 'node_modules'));
+  const left = `${ctx.dirs.worktrees.length - wt.removed} worktree, ${ctx.dirs.snapshots.length - snap.removed} снимков, ${tmp.total - tmp.removed} tmp-файлов`;
+  console.log(ctx.opts.dryRun
+    ? `[dry-run] было бы удалено ${wt.removed} worktree, ${snap.removed} снимков, ${tmp.removed} tmp-файлов; осталось бы ${left}`
+    : `удалено ${wt.removed} worktree, ${snap.removed} снимков, ${tmp.removed} tmp-файлов; осталось ${left}`);
+  console.log(`main node_modules: ${ctx.nmBefore} до -> ${nmAfter} после` + (ctx.nmBefore !== nmAfter ? ' ❗ число изменилось - разбирать немедленно' : ''));
+  if (ctx.opts.dryRun) console.log('ничего не удалено (dry-run)');
+  const failed = wt.failed + snap.failed + tmp.failed;
+  if (!failed) return 0;
+  console.log(`✗ не удалось удалить: ${failed} - причины выше`);
+  return 1;
+}
+
+/** Уборка: брошенные wt-*, влитые деревья, старые снимки ревью и tmp. Возвращает код выхода. */
+function prune(argv) {
+  const ctx = pruneFacts(parsePruneArgs(argv));
+  console.log(`prune${ctx.opts.dryRun ? ' (dry-run)' : ''}: ${ctx.parent} · лимит ${ctx.opts.limit} · снимки ≥ ${ctx.opts.reviewDays} дн · tmp ≥ ${ctx.opts.tmpDays} дн`);
+  console.log('ветка цикла для «влита»: ' + (ctx.mergeTarget || '(не найдена - зарегистрированные не трогаю)'));
+  const wt = pruneWorktrees(ctx);
+  const snap = pruneSnapshots(ctx, wt.budget);
+  return pruneSummary(ctx, { wt, snap, tmp: pruneTmp(ctx) });
+}
+
+if (!name && cmd !== 'prune') {
+  console.log('использование: node scripts/worktree.mjs add|sync|remove <имя> | prune [--dry-run]');
   process.exit(cmd ? 1 : 0);
 }
 if (cmd === 'add') {
@@ -100,7 +365,9 @@ if (cmd === 'add') {
     console.warn('журнал сноса worktree не записан: ' + e.message);
   }
   console.log('worktree удалён: ' + wt);
+} else if (cmd === 'prune') {
+  process.exitCode = prune(process.argv.slice(3));
 } else {
-  console.log('использование: node scripts/worktree.mjs add|sync|remove <имя>');
+  console.log('использование: node scripts/worktree.mjs add|sync|remove <имя> | prune [--dry-run]');
   process.exit(1);
 }

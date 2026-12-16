@@ -1,6 +1,6 @@
 # Задача: автоматическая уборка отработавших worktree, ревью-снимков и tmp
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-16
 Источник: владелец 16.12.2026 - «почему у нас автоматом это не чистится»; на диске накопилось 88 каталогов wt-* при 2 зарегистрированных деревьях.
 
@@ -32,3 +32,10 @@ Created: 2026-12-16
 
 ## Файлы среза
 файлы: scripts/worktree.mjs scripts/lib/worktree-sync.mjs scripts/worktree.test.mjs skills/orchestrator.md tasks/worktree-prune.md
+
+## Заметки
+
+- 16.12.2026, план (coder-2): `tmp/plan-k4413.md` в worktree wt-coder-2. Число 88 не воспроизводится: на момент плана 5 каталогов `wt-*` при 4 зарегистрированных деревьях (незарегистрированы `wt-coder-42` с junction и `wt-backup-2026-12-14` без него), 2 снимка ревью, в tmp главного checkout 474 файла под шаблоны уборки. Механизм накопления при этом не закрыт - автоматики нет.
+- 16.12.2026, реализация: `worktree.mjs prune [--dry-run] [--limit 20] [--review-days 3] [--tmp-days 3]`; правила решения - в `scripts/lib/worktree-sync.mjs`, строки запуска - в `skills/orchestrator.md` (старт сессии, шаг 5 цикла, пустой пул).
+- Прогон на реальном каталоге: удалено 1 worktree (`wt-coder-42`), 108 tmp-файлов; main `node_modules` 447 до -> 447 после; повторный dry-run - 0 к удалению.
+- Остаток (вне среза, дочерней карточкой): мгновенная уборка снимка/dispatch закрываемой карточки (нужны card.mjs/slice.mjs) и вынос настроек prune в `scripts/process-config.json`.

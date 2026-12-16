@@ -19,7 +19,7 @@ function makeRepo() {
   fs.writeFileSync(path.join(repo, 'node_modules', 'x.js'), 'module.exports = 1;\n', 'utf8');
   fs.writeFileSync(path.join(repo, 'a.txt'), 'x\n', 'utf8');
   fs.writeFileSync(path.join(repo, '.env'), 'JWT_SECRET=t\n', 'utf8');
-  copyScriptsFixture(repo, ['worktree.mjs', 'install-hooks.mjs', 'worktree-lease.mjs']);
+  copyScriptsFixture(repo, ['worktree.mjs', 'install-hooks.mjs', 'worktree-lease.mjs', 'coder-pool.mjs']);
   execFileSync('bash', ['-lc', 'git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m base'], { cwd: repo, encoding: 'utf8' });
   return repo;
 }
