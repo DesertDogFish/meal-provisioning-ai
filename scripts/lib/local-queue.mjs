@@ -5,19 +5,29 @@
  *   { "at": "<ISO>", "event": "open", "reason": "…", "blocker": "push/ci", "author": "…" }
  *   { "at": "<ISO>", "event": "close", "reason": "…", "author": "…" }
  * Пока режим активен, guard и spawn-guard не применяют reviewWipLimit.
- * Выход из режима — по свежему зелёному CI (или явный close, который без него откажет).
+ * Выход из режима - по свежему зелёному CI, либо stale-close: если все карточки
+ * из причины уже закрыты (или их нет на доске), а запись старше N часов, причина
+ * устарела и зелёный CI не нужен.
  *
  * CLI:
  *   node scripts/lib/local-queue.mjs open --reason "…" [--blocker push/ci] [--author <кто>]
- *   node scripts/lib/local-queue.mjs close [--reason "…"] [--branch main]
- *   node scripts/lib/local-queue.mjs list
+ *   node scripts/lib/local-queue.mjs close [--reason "…"] [--branch main] [--stale-hours N] [--board <доска>]
+ *   node scripts/lib/local-queue.mjs list|status [--file <файл>] [--stale-hours N] [--board <доска>]
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { readBoardSafe } from './board.mjs';
 
 export const LOCAL_QUEUE_FILE = 'tasks/local-queue.jsonl';
+/** Сколько часов запись должна провисеть, чтобы устаревшая причина разрешала stale-close. */
+export const DEFAULT_STALE_HOURS = 4;
+/** Колонка Done по умолчанию - то же умолчание, что у board.mjs и guard. */
+const DEFAULT_DONE_COLUMN = 'c4';
+/** Ссылка на карточку доски в тексте причины: k4337. */
+const CARD_REF_RE = /\bk\d{3,}\b/gi;
+const REF_LABEL = { closed: 'закрыта', missing: 'нет на доске', open: 'в работе', unknown: 'доска не прочитана' };
 
 /** Строки журнала: битые строки не роняют guard и не считаются записью режима. */
 export function parseQueue(text = '') {
@@ -49,6 +59,57 @@ export function activeQueue(records = []) {
     }
   }
   return active;
+}
+
+/** Карточки, упомянутые в причине записи: уникальные id в порядке упоминания. */
+export function queueCardRefs(reason = '') {
+  const refs = [];
+  for (const m of String(reason ?? '').matchAll(CARD_REF_RE)) {
+    const id = m[0].toLowerCase();
+    if (!refs.includes(id)) refs.push(id);
+  }
+  return refs;
+}
+
+/** Состояние карточки на доске: closed (Done), open, missing или unknown (доска не прочитана). */
+export function cardRefState(board, id) {
+  if (!board || !Array.isArray(board.cards)) return 'unknown';
+  const card = board.cards.find((c) => c && String(c.id).toLowerCase() === id);
+  if (!card) return 'missing';
+  return card.columnId === (board.completedColumnId || DEFAULT_DONE_COLUMN) ? 'closed' : 'open';
+}
+
+/** Возраст записи в часах или null, если дата не читается. */
+export function queueAgeHours(record, now = new Date()) {
+  const at = Date.parse(String(record?.at || ''));
+  const nowMs = now instanceof Date ? now.getTime() : Number(now);
+  if (!Number.isFinite(at) || !Number.isFinite(nowMs)) return null;
+  return Math.max(0, (nowMs - at) / 3600000);
+}
+
+/**
+ * Устарела ли причина активной записи: все упомянутые карточки закрыты или
+ * отсутствуют на доске, и запись старше staleHours. Нет ссылок или нет доски -
+ * не устарела: доказательства нет, закрытие остаётся строгим (по зелёному CI).
+ */
+export function staleQueueState({ open = null, board = null, now = new Date(), staleHours = DEFAULT_STALE_HOURS } = {}) {
+  const refs = open ? queueCardRefs(open.reason).map((id) => ({ id, state: cardRefState(board, id) })) : [];
+  const ageHours = open ? queueAgeHours(open, now) : null;
+  const refuse = (why) => ({ stale: false, why, refs, ageHours });
+  if (!open) return refuse('нет активной записи');
+  if (!refs.length) return refuse('в причине нет ссылок на карточки');
+  if (refs.some((r) => r.state === 'unknown')) return refuse('доска не прочитана');
+  const live = refs.filter((r) => r.state === 'open');
+  if (live.length) return refuse('карточки ещё в работе: ' + live.map((r) => r.id).join(', '));
+  if (ageHours == null) return refuse('у записи нет читаемой даты');
+  if (ageHours <= staleHours) return refuse(`запись моложе ${staleHours} ч (${ageHours.toFixed(1)} ч)`);
+  const refsText = refs.map((r) => `${r.id}: ${REF_LABEL[r.state]}`).join(', ');
+  return {
+    stale: true,
+    why: `все упомянутые карточки закрыты или отсутствуют (${refsText}), запись старше ${staleHours} ч`,
+    refs,
+    ageHours,
+  };
 }
 
 /** Свежий зелёный CI (тот же порог суток, что и в ci-red.mjs); без sha не доказан. */
@@ -94,33 +155,61 @@ if (isMain) {
   const branch = arg('branch') || 'main';
   let headSha;
   try { headSha = execFileSync('git', ['rev-parse', '--verify', branch], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null; } catch { headSha = null; }
-  const state = localQueueState({ records, ciStatus, now: new Date(), headSha });
+  const now = new Date();
+  const state = localQueueState({ records, ciStatus, now, headSha });
+  const isList = cmd === 'list' || cmd === 'status';
+  const staleHoursArg = arg('stale-hours');
+  const staleHours = staleHoursArg ? Number(staleHoursArg) : DEFAULT_STALE_HOURS;
+  if (!Number.isFinite(staleHours) || staleHours <= 0) {
+    console.error('--stale-hours: нужно положительное число часов');
+    process.exit(2);
+  }
+  const staleOf = (open) => {
+    const info = readBoardSafe(arg('board') || undefined);
+    if (!info.board) console.error('предупреждение: доска не читается (' + info.path + '): ' + info.problems.slice(0, 3).join('; '));
+    return staleQueueState({ open, board: info.board, now, staleHours });
+  };
+  let closeReason = '';
 
   if (cmd === 'open') {
     const reason = arg('reason');
     if (!reason) { console.error('нужно: open --reason "<почему внешний блокер>"'); process.exit(2); }
     if (state.active) { console.error('локальная очередь уже активна: ' + state.reason); process.exit(1); }
-    records.push({ at: new Date().toISOString(), event: 'open', reason, blocker: arg('blocker') || 'push/ci', author });
+    records.push({ at: now.toISOString(), event: 'open', reason, blocker: arg('blocker') || 'push/ci', author });
   } else if (cmd === 'close') {
     if (!state.active && !records.some((r) => r.event === 'open')) {
       console.error('локальная очередь не открыта'); process.exit(2);
     }
-    if (!freshGreenCi({ status: ciStatus, now: new Date(), headSha })) {
+    const green = freshGreenCi({ status: ciStatus, now, headSha });
+    const stale = green ? null : staleOf(state.open);
+    if (!green && !(stale && stale.stale)) {
       console.error('нельзя закрыть локальную очередь: нужен свежий зелёный CI по ' + (headSha ? branch : 'main') + ' (node scripts/ci-status.mjs)');
+      if (stale) console.error('stale-close не сработал: ' + stale.why);
       process.exit(1);
     }
-    records.push({ at: new Date().toISOString(), event: 'close', reason: arg('reason') || 'зелёный CI', author });
-  } else if (cmd !== 'list') {
-    console.error('команды: open --reason "…" [--blocker push/ci] | close [--reason "…"] | list [--file <файл>]');
+    closeReason = arg('reason') || (green ? 'зелёный CI' : 'stale: ' + stale.why);
+    records.push({ at: now.toISOString(), event: 'close', reason: closeReason, author, ...(green ? {} : { stale: true }) });
+  } else if (!isList) {
+    console.error('команды: open --reason "…" [--blocker push/ci] | close [--reason "…"] [--stale-hours N] | list|status [--stale-hours N]');
     process.exit(2);
   }
 
-  if (cmd !== 'list') {
+  if (!isList) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, serializeQueue(records), 'utf8');
-    console.log('локальная очередь: ' + (cmd === 'open' ? 'открыта' : 'закрыта') + ' (' + file + ')');
+    const action = cmd === 'open' ? 'открыта' : 'закрыта' + (closeReason ? ' — ' + closeReason : '');
+    console.log('локальная очередь: ' + action + ' (' + file + ')');
   } else {
     for (const r of records) console.log(`${r.event} ${r.at ?? ''} ${r.reason ?? ''}`);
-    console.log(state.active ? `локальная очередь: активна — ${state.reason}` : `локальная очередь: не активна${state.closedByCi ? ' (зелёный CI)' : ''}`);
+    const openRecord = activeQueue(records);
+    if (!openRecord) {
+      console.log('локальная очередь: не активна');
+    } else {
+      console.log(state.active ? `локальная очередь: активна — ${state.reason}` : 'локальная очередь: не активна (зелёный CI), запись open не закрыта');
+      const stale = staleOf(openRecord);
+      console.log(`  возраст: ${stale.ageHours == null ? '?' : stale.ageHours.toFixed(1) + ' ч'} (stale-порог ${staleHours} ч)`);
+      if (stale.refs.length) console.log('  ссылки: ' + stale.refs.map((r) => `${r.id} — ${REF_LABEL[r.state]}`).join(', '));
+      console.log('  stale-close: ' + (stale.stale ? 'доступен — ' + stale.why : 'недоступен — ' + stale.why));
+    }
   }
 }
