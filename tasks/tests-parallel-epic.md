@@ -27,4 +27,4 @@ Created: 2026-12-14
 - CI зелёный на новых настройках.
 
 ## Файлы среза
-файлы: tasks/tests-parallel-epic.md
+файлы: tasks/tests-parallel-epic.md backend/pom.xml backend/README.md tasks/tests-parallel-fast-profile.md
