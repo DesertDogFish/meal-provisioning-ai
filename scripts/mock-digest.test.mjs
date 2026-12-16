@@ -66,13 +66,14 @@ describe('mock-digest CLI и артефакты', () => {
     const digestFile = path.join(msetDir, 'digest.md');
     const digestBytes = fs.statSync(digestFile).size;
     const sourceBytes = fs.statSync(path.join(MOCK_DIR, 'm-settings.html')).size;
-    // В ТЗ среза 1 одновременно: digest.md 2–8 KB на экран и «цель <=10% исходника».
-    // Для m-settings 10% = 622 B — меньше, чем 7 обязательных разделов + дерево из 66 узлов;
-    // поэтому здесь проверяем бюджет 2–8 KB и «существенно меньше исходника», а <=10% — на trip2.
+    // Решение по порогу зафиксировано в tasks/mock-port-method.md («Решение по порогу digest», ревью-17):
+    // для короткого макета m-settings 10% = 622 B меньше 7 обязательных разделов + дерева из 66 узлов,
+    // поэтому порог здесь — 2–8 KB и <=80% исходника; строгий <=10% действует для большого trip2 (ниже).
+    const M_SETTINGS_MAX_SOURCE_RATIO = 0.8;
     expect(sourceBytes).toBeGreaterThan(5000);
     expect(digestBytes).toBeLessThanOrEqual(8000);
     expect(digestBytes).toBeGreaterThanOrEqual(2000);
-    expect(digestBytes / sourceBytes).toBeLessThanOrEqual(0.8);
+    expect(digestBytes / sourceBytes).toBeLessThanOrEqual(M_SETTINGS_MAX_SOURCE_RATIO);
     const md = fs.readFileSync(digestFile, 'utf8');
     for (const n of [1, 2, 3, 4, 5, 6, 7]) expect(md).toContain('## ' + n + '.');
   });

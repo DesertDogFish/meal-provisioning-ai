@@ -115,6 +115,24 @@ describe('tree-diff: стили считаются по свойствам с д
     assert.match(formatScorecard(sc), /styles: compared \d+ props, mismatched 1 \(/);
   });
 
+  it('сдвиг элемента ловится по rect: 3px — mismatch, сдвиг в пределах ±1px — нет', () => {
+    const mock = tree([el(0, { cls: 'card', rect: { x: 10, y: 20, w: 100, h: 40 } })]);
+    const shifted3 = tree([el(0, { cls: 'card', rect: { x: 13, y: 20, w: 100, h: 40 } })]);
+    const sc3 = compareTrees(mock, shifted3);
+    assert.equal(sc3.styles.mismatched, 1);
+    assert.equal(sc3.styles.rows.length, 1);
+    assert.equal(sc3.styles.rows[0].prop, 'rect.x');
+    assert.equal(sc3.styles.rows[0].mock, '10');
+    assert.equal(sc3.styles.rows[0].app, '13');
+    assert.equal(sc3.totalProblems, 1);
+    const shifted1 = tree([el(0, { cls: 'card', rect: { x: 11, y: 21, w: 99, h: 41 } })]);
+    const sc1 = compareTrees(mock, shifted1);
+    assert.equal(sc1.styles.mismatched, 0);
+    assert.equal(sc1.totalProblems, 0);
+    const movedY = tree([el(0, { cls: 'card', rect: { x: 10, y: 23, w: 100, h: 40 } })]);
+    assert.equal(compareTrees(mock, movedY).styles.rows[0].prop, 'rect.y');
+  });
+
   it('текст (после нормализации пробелов) и атрибуты сравниваются', () => {
     const mock = tree([el(0, { text: 'Иван  Петров', attrs: { 'aria-label': 'Назад', href: 'm-more.html' } })]);
     const app = tree([el(0, { text: 'Иван Петров', attrs: { 'aria-label': 'Назад', href: 'more' } })]);

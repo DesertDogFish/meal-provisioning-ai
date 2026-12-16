@@ -82,6 +82,18 @@ function comparePair(m, a, acc) {
     if (m.styles[prop] === undefined && a.styles[prop] === undefined) continue;
     checkProp(prop, m.styles[prop], a.styles[prop]);
   }
+  // Геометрия элемента (rect в координатах документа) с допуском ±1 px:
+  // сдвиг без изменения computed width/height/margins иначе не ловится.
+  for (const key of ['x', 'y', 'w', 'h']) {
+    const mv = m.rect ? m.rect[key] : undefined;
+    const av = a.rect ? a.rect[key] : undefined;
+    acc.styles.compared += 1;
+    if (mv == null || av == null) {
+      if (mv != null || av != null) addRow('rect.' + key, mv ?? '', av ?? '');
+    } else if (Math.abs(Number(mv) - Number(av)) > TOL) {
+      addRow('rect.' + key, mv, av);
+    }
+  }
   acc.styles.compared += 1;
   if (normCls(m.cls) !== normCls(a.cls)) addRow('@class', normCls(m.cls), normCls(a.cls));
   acc.styles.compared += 1;
