@@ -44,12 +44,29 @@ export function isProductPath(filePath) {
   return PRODUCT_PREFIXES.some((p) => String(filePath).startsWith(p));
 }
 
+/**
+ * Процессные файлы, которые срез коммитит всегда (решение владельца 16.12.2026, k4363):
+ * кандидат в практики дописывается в конце работы, но его может не быть в строке «файлы:» карточки.
+ */
+export const PROCESS_ALWAYS_ALLOWED = ['docs/practices.md'];
+
 export function stagedScopeProblems({ staged = [], allowedPatterns = [], overrideReason = '' } = {}) {
   if (String(overrideReason ?? '').trim()) return { blocked: [], override: String(overrideReason).trim() };
+  const allowed = [...PROCESS_ALWAYS_ALLOWED, ...(allowedPatterns ?? [])];
   const blocked = (staged ?? [])
     .map((f) => String(f).trim())
     .filter(Boolean)
     .filter((f) => isProductPath(f))
-    .filter((f) => !(allowedPatterns ?? []).some((pat) => matchAllowed(pat, f)));
+    .filter((f) => !allowed.some((pat) => matchAllowed(pat, f)));
   return { blocked, override: null };
+}
+
+/**
+ * Файлы, которые стейджит срез: PROCESS_ALWAYS_ALLOWED всегда, остальное - по списку карточки.
+ * Пустой список карточки сохраняет прежнее поведение: стейджатся все изменённые файлы.
+ */
+export function sliceFiles(files = [], allowedPatterns = []) {
+  if (!(allowedPatterns ?? []).length) return [...(files ?? [])];
+  const patterns = [...PROCESS_ALWAYS_ALLOWED, ...allowedPatterns];
+  return (files ?? []).filter((f) => patterns.some((pat) => matchAllowed(pat, f)));
 }

@@ -30,7 +30,7 @@ import { boardPath } from './lib/board.mjs';
 import { parsePool } from './coder-pool.mjs';
 import { poolConfig } from './lib/session-settings.mjs';
 import { mainCheckoutRoot } from './lib/session-files.mjs';
-import { matchAllowed, parseAllowedFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
+import { parseAllowedFiles, sliceFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
 import { commitSubjectProblem } from './lib/hooks.mjs';
 import { lastStartForCard, parseRawRecords, stagesForCard } from './lib/metrics-raw.mjs';
 import { parseReviewLog, reviewAutoForCard } from './lib/reviews-log.mjs';
@@ -155,7 +155,7 @@ function stageSliceFiles(card, wt, dirty) {
   const taskText = readText(path.join(wt, taskRel)) || readText(mainFile(taskRel));
   const allowed = parseAllowedFiles(taskText);
   const files = porcelainPaths(dirty);
-  const inScope = allowed.length ? files.filter((f) => allowed.some((p) => matchAllowed(p, f))) : files;
+  const inScope = sliceFiles(files, allowed);
   const outOfScope = files.filter((f) => !inScope.includes(f));
   if (outOfScope.length) console.log('вне списка карточки (не коммичу): ' + outOfScope.join(', '));
   if (!inScope.length) return { code: fail('все изменённые файлы вне списка карточки - коммитить нечего') };
