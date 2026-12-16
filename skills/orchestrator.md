@@ -73,7 +73,11 @@ scope, с изменением архитектуры или данных вла
 
 ### Запуск кодера: порядок без исключений (14.12.2026, кейс k3172)
 spawn-guard до замера, чужой worktree в брифе и протухший CI-статус = именно так coder-1 получил
-4 запрета подряд. Порядок обратный тому, как выглядит «быстро проверить»:
+4 запрета подряд. Порядок обратный тому, как выглядит «быстро проверить».
+
+Первым шагом кодер в своём worktree синхронизирует его с origin/main:
+`node scripts/worktree.mjs sync <имя>` (fetch + merge, отказ при грязном дереве). Отставшее дерево
+читает чужие журналы и доску, и guard красит его чужим долгом (k4191).
 
 1. **Закоммитить вход.** Файл задачи (`tasks/<файл>.md` из note карточки) и мои правки в main —
    в коммитах. Untracked файл задачи свежее ворктри не виден; грязный код в общем дереве —
@@ -147,7 +151,7 @@ node scripts/theories.mjs gate                    # подтверждённая
 node scripts/iteration-close.mjs --card <id> --t-code <мин> --retro "…" [--observation "…" | --new-hypothesis "…" --prediction "…"] \
   [--auto-scan] [--review-na "причина" | --t-review <мин>] [--stages-na "причина"]   # обязательны files, lines, rounds, gates, model, kind
 node scripts/agent-timer.mjs start|stage|finish|report|diagnose
-node scripts/worktree.mjs add <имя>                # свежий изолированный worktree кодера (каждому свой, пул all-coders)
+node scripts/worktree.mjs add|sync|remove <имя>    # worktree кодера: создать / синхронизировать с origin/main / снести
 node scripts/typecheck-scope.mjs                   # typecheck только своих файлов, не чужих
 node scripts/backend.mjs ensure|doctor|status|up|wait|down
 node scripts/polygon.mjs --reset

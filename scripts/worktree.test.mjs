@@ -24,6 +24,16 @@ function makeRepo() {
   return repo;
 }
 
+/** origin (bare) + main, чтобы sync проверял настоящий fetch/merge, а не локальную ветку. */
+function addOrigin() {
+  const origin = path.join(base, 'origin.git');
+  execFileSync('git', ['init', '--bare', '-q', origin], { cwd: base, encoding: 'utf8' });
+  execFileSync('git', ['branch', '-M', 'main'], { cwd: repo, encoding: 'utf8' });
+  execFileSync('git', ['remote', 'add', 'origin', origin], { cwd: repo, encoding: 'utf8' });
+  execFileSync('git', ['push', '-q', '-u', 'origin', 'main'], { cwd: repo, encoding: 'utf8' });
+  return origin;
+}
+
 function run(args) {
   let out;
   let code = 0;
@@ -78,6 +88,66 @@ describe('worktree.mjs', () => {
     makeRepo();
     expect(run(['add', 'probe']).code).toBe(0);
     expect(run(['add', 'probe']).code).toBe(0);
+  });
+
+  it('sync подтягивает origin/main в worktree', () => {
+    makeRepo();
+    addOrigin();
+    run(['add', 'probe']);
+    const wt = path.join(base, 'wt-probe');
+    fs.writeFileSync(path.join(repo, 'later.txt'), 'later\n', 'utf8');
+    execFileSync('bash', ['-lc', 'git add -A && git commit -q --no-verify -m "main: later" && git push -q --no-verify origin main'], { cwd: repo, encoding: 'utf8' });
+    expect(fs.existsSync(path.join(wt, 'later.txt'))).toBe(false);
+    const r = run(['sync', 'probe']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/отставание 1 -> 0/);
+    expect(fs.existsSync(path.join(wt, 'later.txt'))).toBe(true);
+  });
+
+  it('sync делает fetch до расчёта: устаревший origin/main не даёт ложное «отставание 0»', () => {
+    makeRepo();
+    addOrigin();
+    run(['add', 'probe']);
+    const wt = path.join(base, 'wt-probe');
+    const stale = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: wt, encoding: 'utf8' }).trim();
+    fs.writeFileSync(path.join(repo, 'b.txt'), 'b\n', 'utf8');
+    execFileSync('bash', ['-lc', 'git add -A && git commit -q --no-verify -m "main: b" && git push -q --no-verify origin main'], { cwd: repo, encoding: 'utf8' });
+    // откатываем remote-tracking ref назад: так выглядит worktree, который давно не делал fetch
+    execFileSync('git', ['update-ref', 'refs/remotes/origin/main', stale], { cwd: wt, encoding: 'utf8' });
+    const r = run(['sync', 'probe']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/отставание 1 -> 0/);
+    expect(fs.existsSync(path.join(wt, 'b.txt'))).toBe(true);
+  });
+
+  it('sync отказывает при грязном дереве worktree и не мержит', () => {
+    makeRepo();
+    addOrigin();
+    run(['add', 'probe']);
+    const wt = path.join(base, 'wt-probe');
+    fs.writeFileSync(path.join(wt, 'dirty.txt'), 'x\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'later.txt'), 'later\n', 'utf8');
+    execFileSync('bash', ['-lc', 'git add -A && git commit -q --no-verify -m "main: later" && git push -q --no-verify origin main'], { cwd: repo, encoding: 'utf8' });
+    const r = run(['sync', 'probe']);
+    expect(r.code).toBe(2);
+    expect(r.out).toMatch(/отказ: .*незакоммиченных/);
+    expect(fs.existsSync(path.join(wt, 'later.txt'))).toBe(false);
+  });
+
+  it('sync на актуальном worktree ничего не делает', () => {
+    makeRepo();
+    addOrigin();
+    run(['add', 'probe']);
+    const r = run(['sync', 'probe']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/отставание 0/);
+  });
+
+  it('sync без worktree - понятная ошибка', () => {
+    makeRepo();
+    const r = run(['sync', 'nope']);
+    expect(r.code).toBe(2);
+    expect(r.out).toMatch(/worktree не найден/);
   });
 
   it('без имени печатает использование и не падает с ошибкой', () => {
