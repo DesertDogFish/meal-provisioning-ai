@@ -279,3 +279,6 @@ hex-литералы, запрет импорта mockData/AppContext вне api
 - Фронтовые паттерны не дублируются в Semgrep: один владелец - ESLint (принцип 5).
 - файлы: semgrep/rules/backend.yml semgrep/rules/backend.java .github/workflows/ci.yml skills/coding-rules.md tasks/code-quality-gates.md
 
+- [BOARD] 16.12.2026, фикс по block review-30: auto-скан Semgrep падал на намеренно уязвимой фикстуре `semgrep/rules/backend.java` (4 blocking: `jpa-sqli` и `formatted-sql-string`). Решение - точные `nosemgrep`-аннотации с реальными id auto-правил (после уточнения: `java.lang.security.audit.sqli.jpa-sqli.jpa-sqli`). Проверки: `semgrep scan --config auto --error semgrep/rules/backend.java` -> 0 findings; `semgrep --test --config semgrep/rules semgrep/rules` -> 2/2 passed; скан прода -> 0 находок (288 файлов).
+- Известный долг tooling (P3, завести карточку): `parseAllowedFiles` (scripts/lib/staged-scope.mjs:13) не принимает `.semgrepignore` - расширение 12 букв > 10; поэтому запись в `.semgrepignore` нельзя закоммитить через slice.mjs.
+
