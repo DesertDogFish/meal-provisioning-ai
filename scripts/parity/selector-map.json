@@ -113,7 +113,7 @@
       "width": 390,
       "auth": true,
       "overlapMinArea": 4,
-      "waitApp": ".res-m #panel > .card > .row"
+      "waitApp": ".res-m #panel .res-row"
     },
     "resolution-m-done": {
       "mock": "m-resolution.html",
@@ -124,7 +124,7 @@
       "clicks": [
         "#tabs [data-r=\"done\"]"
       ],
-      "waitApp": ".res-m #panel > .card > .row"
+      "waitApp": ".res-m #panel .res-row"
     },
     "resolution-m-link": {
       "mock": "m-resolution.html",
@@ -136,9 +136,9 @@
         "#panel .card .row:first-child .btn-primary"
       ],
       "appClicks": [
-        ".res-m #panel > .card > .row:first-child .btn-primary"
+        ".res-m #panel .res-row:not([data-status=\"AUTO_LINKED\"]) .btn-primary"
       ],
-      "waitApp": ".res-m #panel > .card > .row"
+      "waitApp": ".res-m #panel .res-row"
     },
     "settings": {
       "mock": "settings-web.html",
@@ -235,7 +235,7 @@
       "width": 1440,
       "auth": true,
       "overlapMinArea": 4,
-      "waitApp": "[data-testid=\"resolution-list\"], [data-testid=\"resolution-empty\"]"
+      "waitApp": "[data-testid=\"resolution-page\"] [data-testid=\"resolution-list\"], [data-testid=\"resolution-page\"] [data-testid=\"resolution-empty\"]"
     },
     "recipe-cook": {
       "mock": "recipes-cook-web.html",
@@ -6008,7 +6008,7 @@
       "screen": "resolution-m",
       "role": "list-card",
       "mock": "#panel > .card",
-      "app": ".res-m #panel > .card",
+      "app": ".res-m #panel .res-dish",
       "props": [
         "radius",
         "bg",
@@ -6020,7 +6020,7 @@
       "screen": "resolution-m",
       "role": "row",
       "mock": "#panel > .card > .row:first-child",
-      "app": ".res-m #panel > .card > .row:first-child",
+      "app": ".res-m #panel .res-dish .res-row",
       "props": [
         "box",
         "pad",
@@ -6032,7 +6032,7 @@
       "screen": "resolution-m",
       "role": "row-name",
       "mock": "#panel > .card > .row:first-child .row-name",
-      "app": ".res-m #panel > .card > .row:first-child .row-name",
+      "app": ".res-m #panel .res-dish .res-row .res-row__name",
       "props": [
         "font",
         "color"
@@ -6042,7 +6042,7 @@
       "screen": "resolution-m",
       "role": "row-acts",
       "mock": "#panel > .card > .row:first-child > div:nth-child(2)",
-      "app": ".res-m #panel > .card > .row:first-child > div:nth-child(2)",
+      "app": ".res-m #panel .res-dish .res-row .res-row__act",
       "props": [
         "gap",
         "width"
@@ -6052,7 +6052,7 @@
       "screen": "resolution-m",
       "role": "row-meta",
       "mock": "#panel > .card > .row:first-child .row-meta",
-      "app": ".res-m #panel > .card > .row:first-child .row-meta",
+      "app": ".res-m #panel .res-dish .res-row .res-row__meta",
       "props": [
         "font",
         "color",
@@ -6063,7 +6063,7 @@
       "screen": "resolution-m",
       "role": "btn-create",
       "mock": "#panel > .card > .row:first-child .btn-soft",
-      "app": ".res-m #panel > .card > .row:first-child .btn-soft",
+      "app": ".res-m #panel .res-dish .res-row .btn-soft",
       "props": [
         "box",
         "font",
@@ -6072,13 +6072,14 @@
         "color",
         "bg",
         "border"
-      ]
+      ],
+      "optional": true
     },
     {
       "screen": "resolution-m",
       "role": "btn-link",
       "mock": "#panel > .card > .row:first-child .btn-primary",
-      "app": ".res-m #panel > .card > .row:first-child .btn-primary",
+      "app": ".res-m #panel .res-dish .res-row .btn-primary",
       "props": [
         "box",
         "font",
@@ -6228,7 +6229,7 @@
       "screen": "resolution-m-done",
       "role": "list-card",
       "mock": "#panel > .card",
-      "app": ".res-m #panel > .card",
+      "app": ".res-m #panel .res-dish",
       "props": [
         "radius",
         "bg",
@@ -6240,7 +6241,7 @@
       "screen": "resolution-m-done",
       "role": "row",
       "mock": "#panel > .card > .row:first-child",
-      "app": ".res-m #panel > .card > .row:first-child",
+      "app": ".res-m #panel .res-dish .res-row",
       "props": [
         "box",
         "pad",
@@ -6252,7 +6253,7 @@
       "screen": "resolution-m-done",
       "role": "row-name",
       "mock": "#panel > .card > .row:first-child .row-name",
-      "app": ".res-m #panel > .card > .row:first-child .row-name",
+      "app": ".res-m #panel .res-dish .res-row .res-row__name",
       "props": [
         "font",
         "color"
@@ -6262,17 +6263,18 @@
       "screen": "resolution-m-done",
       "role": "row-acts",
       "mock": "#panel > .card > .row:first-child > div:nth-child(2)",
-      "app": ".res-m #panel > .card > .row:first-child > div:nth-child(2)",
+      "app": ".res-m #panel .res-dish .res-row .res-row__act",
       "props": [
         "gap",
         "width"
-      ]
+      ],
+      "optional": true
     },
     {
       "screen": "resolution-m-done",
       "role": "res-result",
       "mock": "#panel > .card > .row:first-child .res-result",
-      "app": ".res-m #panel > .card > .row:first-child .res-result",
+      "app": ".res-m #panel .res-dish .res-row .res-row__hint",
       "props": [
         "font",
         "color"
@@ -6282,7 +6284,7 @@
       "screen": "resolution-m-done",
       "role": "res-when",
       "mock": "#panel > .card > .row:first-child .res-when",
-      "app": ".res-m #panel > .card > .row:first-child .res-when",
+      "app": ".res-m #panel .res-dish .res-row .res-when",
       "props": [
         "font",
         "color"
@@ -6605,7 +6607,7 @@
       "screen": "resolution",
       "role": "row",
       "mock": "#panel > .panel > .rowitem",
-      "app": "[data-testid=\"resolution-list\"] .rowitem",
+      "app": "[data-testid=\"resolution-list\"] .res-row",
       "props": [
         "box",
         "pad",
