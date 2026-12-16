@@ -22,9 +22,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Раздел «Интеграции»: карточка провайдера, подключение/отключение, запуск синхронизации,
+ * Раздел «Интеграции»: карточка провайдера, подключение/отключение, запуск синхронизации
  * загрузка выгрузки ЕМИСС файлом и журнал.
- *
  * <p>Ручной привязки товаров здесь больше нет (демонтирована): продукт связывается с позицией
  * локальной копии ЕМИСС в разделе «Продукты» — см. {@link EmisController} и
  * {@code PUT /admin/products/{id}} с полем {@code emisCode}.</p>
@@ -54,7 +53,7 @@ public class IntegrationController {
 
     /**
      * Синхронизация = скачать выгрузку ЕМИСС, положить в локальную копию данные за два
-     * последних года и применить цены к привязанным продуктам. Ответ 202 + logId:
+     * последних года и применить цены к привязанным продуктам. Ответ 202 + logId
      * работа фоновая, прогресс и итог — в {@code GET /admin/integrations/sync-logs}.
      */
     @PostMapping("/{provider}/sync/prices")
@@ -71,24 +70,9 @@ public class IntegrationController {
      * кладёт его в локальную копию. Ответ 202 + logId — работа фоновая, итог виден в
      * {@code GET /admin/integrations/sync-logs} (в деталях запуска будет
      * {@code mirror.snapshotSource = «файл <имя>»}).
-     *
      * <p>Подключение провайдера не требуется: это рабочий путь при недоступном портале.
      * Размер файла ограничен {@code integration.rosstat.max-response-bytes} (проверяет
      * провайдер) и лимитами {@code spring.servlet.multipart}.</p>
-     *
-     * <p><b>AU-05 (внешний аудит 30.10.2026).</b> Два изменения против прежней версии:</p>
-     * <ol>
-     *   <li>guard «провайдер существует и синк не бежит» вызывается ДО чтения тела
-     *       ({@code assertUploadCanStart}). Раньше {@code file.getBytes()} материализовывал
-     *       все 96 МБ в heap и только потом выяснялось, что ответ всё равно 409;</li>
-     *   <li>содержимое копируется во временный файл потоком, а не в {@code byte[]}, и дальше
-     *       по конвейеру идёт {@link Path}. Heap от размера файла больше не зависит —
-     *       разбор SDMX потоковый (StAX, KB-1).</li>
-     * </ol>
-     *
-     * <p>Временный файл удаляет тот, кто им владеет: после успешного старта —
-     * {@code PriceSyncService.runPriceSyncFromFile} в {@code finally}, при отказе старта —
-     * {@code IntegrationService.uploadSnapshot} либо catch ниже.</p>
      */
     @PostMapping("/{provider}/upload")
     public ResponseEntity<Map<String, Long>> uploadSnapshot(

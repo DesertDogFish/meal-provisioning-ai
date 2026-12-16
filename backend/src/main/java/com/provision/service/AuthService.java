@@ -38,17 +38,17 @@ public class AuthService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
-    /** Ключ HMAC для хэширования refresh-токенов (подзадача 3 аудита). */
+    /** Ключ HMAC для хэширования refresh-токенов. */
     private final JwtProperties jwtProperties;
-    /** Brute-force guard (подзадача 19 аудита): 5 неудач на email -> 429 на 15 минут. */
+    /** Brute-force guard: 5 неудач на email -> 429 на 15 минут. */
     private final LoginAttemptService loginAttemptService;
     /**
-     * Метрики refresh-reuse (подзадача 4 аудита 02.11.2026). ObjectProvider —
+     * Метрики refresh-reuse. ObjectProvider —
      * сервис поднимается и в срезах без actuator (как LoginAttemptService).
      */
     private final ObjectProvider<MeterRegistry> meterRegistryProvider;
 
-    /** Метка деривации отдельного HMAC-ключа для хэша refresh-токенов (подзадача 4.3). */
+    /** Метка деривации отдельного HMAC-ключа для хэша refresh-токенов. */
     static final String REFRESH_HASH_KEY_LABEL = "provision-refresh-hash";
 
     /** Имя счётчика предъявлений отозванного refresh-токена (признак кражи). */
@@ -56,7 +56,7 @@ public class AuthService {
 
     /**
      * Фиктивный BCrypt-хэш для выравнивания времени ответа login при неизвестном email
-     * (подзадача 8 аудита): значение не важно — результат matches() отбрасывается,
+     * значение не важно — результат matches отбрасывается
      * важно лишь, что BCrypt-проверка выполняется и в этой ветке тоже.
      */
     private static final String DUMMY_PASSWORD_HASH =
@@ -129,9 +129,9 @@ public class AuthService {
     }
 
     /**
-     * noRollbackFor (подзадача 4.1): отзыв семьи токенов при reuse-detection и
+     * noRollbackFor: отзыв семьи токенов при reuse-detection и
      * ленивая очистка истёкших ДОЛЖНЫ оставаться в БД, хотя метод и завершается
-     * UnauthorizedException — иначе rollback отменял бы саму защиту (регресс,
+     * UnauthorizedException — иначе rollback отменял бы саму защиту (регресс
      * пойманный AuthIntegrationTest AUTH-11). Все ветки с 401 меняют только
      * refresh_tokens (отзыв/удаление), частичного доменного состояния не оставляют.
      */
@@ -207,11 +207,7 @@ public class AuthService {
         return toUserResponse(user);
     }
 
-    /**
-     * Сохранить refresh-токен. ПОДЗАДАЧА 4.2 аудита: TTL больше не хардкод
-     * «7 дней» — берётся из jwt.refresh-token-expiration (JwtProperties,
-     * application.yml), чтобы смена конфига реально меняла expires_at в БД.
-     */
+    /** Сохранить refresh-токен; TTL берётся из jwt.refresh-token-expiration, а не хардкодом. */
     private RefreshToken saveRefreshToken(User user, String refreshToken, LocalDateTime issuedAt) {
         String tokenHash = hashToken(refreshToken);
         RefreshToken token = RefreshToken.builder()
@@ -226,22 +222,7 @@ public class AuthService {
         return UUID.randomUUID().toString();
     }
 
-    /**
-     * Хэш refresh-токена для хранения в БД (колонка refresh_tokens.token_hash).
-     *
-     * FIX (подзадача 3 аудита): раньше — unsalted SHA-256, обратимый по радужным
-     * таблицам при утечке БД → HMAC-SHA256.
-     *
-     * ПОДЗАДАЧА 4.3 аудита 02.11.2026 (key separation): ключ хэширования БОЛЬШЕ
-     * не сам JWT_SECRET — он деривируется: derived = HMAC-SHA256(JWT_SECRET,
-     * "provision-refresh-hash"), хэш = HMAC-SHA256(derived, token). Signing-ключ
-     * access-токенов не переиспользуется напрямую в другой роли (утечка одного
-     * применения не даёт материал другого; ср. NIST SP 800-108 — одна итерация
-     * KDF в counter-mode с фиксированной меткой).
-     * Следствие для деплоя: сохранённые ранее хэши (HMAC от «голого» секрета)
-     * перестанут находиться — пользователи разово перелогинятся (прецедент —
-     * переход SHA-256→HMAC; access-токены не затронуты).
-     */
+    /** Хэш refresh-токена для хранения в БД (колонка refresh_tokens.token_hash). */
     private String hashToken(String token) {
         try {
             byte[] derivedKey = hmacSha256(

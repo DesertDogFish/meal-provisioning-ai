@@ -12,8 +12,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * Проверки «продукт занят» для справочника (R8: вынесено из {@link ProductService}).
- *
+ * Проверки «продукт занят» для справочника.
  * <p>Наружу — только данные и списки для {@code ErrorResponse.usedIn}; решение, бросать
  * конфликт или нет, остаётся за вызывающим сервисом (у update и delete разные сообщения).</p>
  */
@@ -31,7 +30,7 @@ public class ProductUsageChecker {
     }
 
     /**
-     * FIX (P1, аудит Phase 11): один batch-запрос за названиями рецептов по id
+     * FIX: один batch-запрос за названиями рецептов по id
      * (не N+1) и сборка списка для ErrorResponse.usedIn.
      */
     public List<ErrorResponse.UsedInResource> usedInRecipes(List<Long> recipeIds) {
@@ -41,7 +40,7 @@ public class ProductUsageChecker {
     }
 
     /**
-     * R3 (Fix-3): продукт, добавленный вручную в закупку похода (аптечка и т.п.),
+     * Продукт, добавленный вручную в закупку похода (аптечка и т.п.)
      * тоже «занят» — 409 PRODUCT_IN_USE со списком походов.
      */
     public void assertNotUsedAsManualItem(Long ingredientId) {

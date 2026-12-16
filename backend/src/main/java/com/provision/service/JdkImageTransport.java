@@ -11,7 +11,6 @@ import java.net.http.HttpResponse;
 /**
  * Продовый HTTP-транспорт для {@link RecipeImageIngestService}: JDK HttpClient, как и
  * в остальном бэкенде ({@code PoliteFetcher}, {@code JdkEmisTransport}) — новой зависимости нет.
- *
  * <p>Redirect.NEVER принципиален: сервер сам проверяет адрес до запроса, а редирект
  * мог бы увести на приватный IP после проверки. Таймаут 5 c — и на соединение, и на обмен.</p>
  */

@@ -27,8 +27,7 @@ import java.util.Set;
 
 /**
  * Справочник продуктов: чтение (страница/фильтры), запись и soft-delete.
- *
- * <p>R8 (декомпозиция 08.12.2026): сборка ответов вынесена в {@link ProductResponseMapper},
+ * <p>R8: сборка ответов вынесена в {@link ProductResponseMapper}
  * проверки «продукт занят» (рецепты, ручные позиции похода) — в {@link ProductUsageChecker}.
  * Поведение и публичный API не изменились.</p>
  */
@@ -41,22 +40,16 @@ public class ProductService {
     private final ProductCategoryRepository categoryRepository;
     private final IngredientPriceRepository priceRepository;
     private final RecipeIngredientRepository recipeIngredientRepository;
-    /** R8: маппинг ответов — страница (пакетно) и точечные (create/update/get). */
+    /** Маппинг ответов — страница (пакетно) и точечные (create/update/get). */
     private final ProductResponseMapper productMapper;
-    /** R8: проверки «продукт занят» (рецепты, ручные позиции похода). */
+    /** Проверки «продукт занят» (рецепты, ручные позиции похода). */
     private final ProductUsageChecker usageChecker;
-    /** V26: локальная копия ЕМИСС — проверка кода привязки. */
+    /** Локальная копия ЕМИСС — проверка кода привязки. */
     private final EmisCatalogService emisCatalogService;
     /** product-nomenclature п.3: множественные категории продукта (V43). */
     private final IngredientCategoryService ingredientCategoryService;
 
-    /**
-     * Поля, по которым разрешено сортировать справочник продуктов.
-     *
-     * Аудит 2026-12 (P2-3, тот же класс бага, что был в IngredientService):
-     * `Sort.by` на неизвестном поле бросает PropertyReferenceException → 500.
-     * Allowlist превращает это в явный 400 (WebExceptionsHandler).
-     */
+    /** Поля, по которым разрешено сортировать справочник продуктов. */
     private static final Set<String> SORTABLE_FIELDS = Set.of(
             "id", "code", "name", "unit", "category", "kcalPer100g",
             "pieceWeightG", "packSize", "emisCode", "createdAt", "updatedAt");
@@ -260,11 +253,7 @@ public class ProductService {
         log.info("Deleted product: {} (id={})", ingredient.getName(), id);
     }
 
-    /**
-     * Нормализация кода привязки: пусто → null (отвязать), иначе trim.
-     * Код обязан существовать в локальном справочнике — иначе продукт выглядел бы привязанным,
-     * а синхронизация молча не находила бы цен (ровно та боль, что была с id значений фильтра).
-     */
+    /** Нормализация кода привязки: пусто → null (отвязать), иначе trim. */
     private String normalizeEmisCode(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
@@ -279,7 +268,7 @@ public class ProductService {
     }
 
     /**
-     * k968: картинка продукта. Пусто → null (убрать), иначе — только http(s)-ссылка
+     * картинка продукта. Пусто → null (убрать), иначе — только http(s)-ссылка
      * длиной до 2048. Валидация продублирована здесь, а не только в DTO: сервис
      * зовут и из импорта/тестов, и «битая» ссылка не должна попасть в БД в обход API.
      */

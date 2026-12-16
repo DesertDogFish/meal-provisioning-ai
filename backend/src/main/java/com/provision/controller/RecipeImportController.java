@@ -15,9 +15,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Задача recipe-import-sources, подзадача 7: импорт рецептов из CSV.
+ * Импорт рецептов из CSV.
  *
- * POST /api/v1/admin/recipes/import/csv — тело multipart (file) ИЛИ JSON со
+ * <p>POST /api/v1/admin/recipes/import/csv — тело multipart (file) ИЛИ JSON со
  * строкой csv. Два входа не для красоты: e2e и curl удобнее с текстом, а UI —
  * с файлом; дублировать логику под них не нужно, парсинг один.
  */
@@ -49,10 +49,9 @@ public class RecipeImportController {
     }
 
     /**
-     * Разбор CSV: кавычки, экранирование «""», переводы строк внутри ячеек,
+     * Разбор CSV: кавычки, экранирование «""», переводы строк внутри ячеек
      * BOM от Excel и разделитель «;» (Excel по-русски сохраняет его).
-     *
-     * Те же капканы, что и в импорте продуктов (src/utils/csv.ts): название
+     * <p>Те же капканы, что и в импорте продуктов (src/utils/csv.ts): название
      * «Суп, с чесноком» наивный split(',') разорвал бы на колонки.
      */
     static List<RecipeCsvImportService.Row> parse(String text) {

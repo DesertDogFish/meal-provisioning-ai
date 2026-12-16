@@ -14,12 +14,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Получение слепка ЕМИСС для синка (R8: вынесено из {@link PriceSyncService}).
- *
- * <p>Два пути к одному типу: скачать с портала ({@link EmisDataSource#downloadSnapshot()})
+ * Получение слепка ЕМИСС для синка.
+ * <p>Два пути к одному типу: скачать с портала ({@link EmisDataSource#downloadSnapshot})
  * или разобрать файл, который админ загрузил сам ({@link EmisDataSource#parseSnapshot}).
- * Файл читается потоком с диска — в heap он не копируется (AU-05).</p>
- *
+ * Файл читается потоком с диска — в heap он не копируется.</p>
  * <p>Сеть и разбор — вне транзакции БД: тяжёлый HTTP не должен держать соединение пула.</p>
  */
 @Slf4j
@@ -35,10 +33,9 @@ class EmisSnapshotLoader {
 
     /**
      * Слепок для провайдера: файл (если передан) или свежая выгрузка с портала.
-     *
      * @param providerCode код провайдера (= {@code integrations.provider}, например ROSSTAT)
-     * @param payloadFile  путь к файлу выгрузки; {@code null} — скачивать с портала
-     * @param fileName     исходное имя файла (для сообщений и {@code details.mirror})
+     * @param payloadFile путь к файлу выгрузки; {@code null} — скачивать с портала
+     * @param fileName исходное имя файла (для сообщений и {@code details.mirror})
      */
     EmisSnapshot load(String providerCode, Path payloadFile, String fileName) throws IOException {
         EmisDataSource source = sources.get(providerCode);

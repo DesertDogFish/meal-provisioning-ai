@@ -13,7 +13,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 /**
- * k884: профиль текущего пользователя — имя и смена пароля.
+ * Профиль текущего пользователя — имя и смена пароля.
  *
  * <p>Только для владельца токена: id берётся из principal, а не из пути/тела —
  * иначе любой аутентифицированный пользователь мог бы править чужой профиль.</p>

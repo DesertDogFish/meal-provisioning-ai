@@ -86,8 +86,8 @@ public class SyncLogService {
 
     /**
      * Пометить запуск FAILED без изменения {@code last_sync_at} (синк не выполнялся).
-     * Аудит 29.10.2026, подзадача 15: вызывается из IntegrationSyncLauncher.dispatch, когда
-     * пул отклонил фоновую задачу (очередь полна) — журнал не должен оставаться в RUNNING.
+     * Вызывается из IntegrationSyncLauncher.dispatch, когда пул отклонил фоновую задачу
+     * (очередь полна) — журнал не должен оставаться в RUNNING.
      */
     @Transactional
     public void markRejected(Long syncLogId, String reason) {
@@ -101,14 +101,7 @@ public class SyncLogService {
         }, () -> log.warn("markRejected: SyncLog {} not found", syncLogId));
     }
 
-    /**
-     * Fix-12: фильтрация журнала синков через JPA Specification вместо JPQL
-     * «(:param IS NULL OR col = :param)» — тот паттерн на Hibernate 6 +
-     * PostgreSQL ронял оба эндпоинта (/admin/sync-logs и /kpi) в рантайме
-     * (нетипизированные NULL-параметры). Здесь предикаты создаются только для
-     * непустых фильтров — NULL-параметров в SQL не попадает вовсе.
-     * Сортировка: свежие запуски сверху (startedAt DESC).
-     */
+    /** Фильтрация журнала синков через JPA Specification вместо JPQL. */
     private static Specification<SyncLog> filtersSpec(String provider, String type, String status,
                                                       java.time.LocalDateTime from, java.time.LocalDateTime to) {
         return (root, query, cb) -> {

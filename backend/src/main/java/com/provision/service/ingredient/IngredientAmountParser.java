@@ -8,7 +8,6 @@ import java.util.regex.Pattern;
 
 /**
  * Число из строки состава: «3», «3.5», «1,5», «3/4», «1 1/2», «½».
- *
  * <p>Вынесено из {@link IngredientPhraseParser} (R8): парсер фразы отвечает за
  * единицу и название, а разбор количества — отдельная чистая обязанность.</p>
  */
@@ -24,7 +23,6 @@ final class IngredientAmountParser {
 
     /**
      * Строка → число. Поддержаны: «3», «3.5», «1,5», «3/4», «1 1/2», «½».
-     *
      * @return null, если это не число
      */
     static BigDecimal toNumber(String raw) {

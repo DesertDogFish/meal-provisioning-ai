@@ -13,8 +13,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Фаза 14: мягкие исключения продуктов из расчёта закупки похода (persist-слой).
- * Fix-5 / R2 (шаг 2): поддержка по-дневных исключений (dayDate != null). */
+/** Мягкие исключения продуктов из расчёта закупки похода (persist-слой),
+ * включая по-дневные (dayDate != null). */
 @Service
 @RequiredArgsConstructor
 public class TripShoppingExclusionService {
@@ -106,7 +106,7 @@ public class TripShoppingExclusionService {
         if (existed) resetShoppingApproval(trip);
     }
 
-    /** k1681: утверждение закупки перестаёт действовать при изменении её состава. */
+    /** Утверждение закупки перестаёт действовать при изменении её состава. */
     private void resetShoppingApproval(Trip trip) {
         if (trip.getShoppingApprovedAt() != null) {
             tripRepository.clearShoppingApproval(trip.getId());

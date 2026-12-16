@@ -29,8 +29,8 @@ public class TripIngredientEditService {
 
     /**
      * Мягкие исключения продуктов из расчёта закупки похода.
-     * Fix-5 / R2 (шаг 2): строки с dayDate != null — ПО-ДНЕВНЫЕ, в глобальный набор
-     * не входят (иначе исключение одного дня вычёркивало бы продукт на весь поход).
+     * Строки с dayDate != null — ПО-ДНЕВНЫЕ и в глобальный набор не входят
+     * (иначе исключение одного дня вычёркивало бы продукт на весь поход).
      */
     public Set<Long> getExcludedIngredientIds(Long tripId) {
         Set<Long> out = new HashSet<>();
@@ -42,7 +42,7 @@ public class TripIngredientEditService {
         return out;
     }
 
-    /** По-дневные исключения: dayDate → ingredientId (Fix-5 / R2 шаг 2). */
+    /** По-дневные исключения: dayDate → ingredientId. */
     public Map<java.time.LocalDate, Set<Long>> getExcludedByDay(Long tripId) {
         Map<java.time.LocalDate, Set<Long>> out = new HashMap<>();
         for (TripShoppingExclusion e : exclusionRepository.findByTripId(tripId)) {
@@ -54,12 +54,12 @@ public class TripIngredientEditService {
     }
 
     /**
-     * Разворачивает список ингредиентов рецепта с учётом правок похода:
-     *  - removed (to=null): позиция помечается удалённой (исключается из суммы);
-     *  - замена from→to: количество переносится на 'to' × ratio, у источника — zero;
-     *  - added (from=null): новая позиция; amountPerServing хранит АБСОЛЮТ на приём
-     *    (FORM-meal-composition-spec §3, EXTRA) — такие строки помечаются absolute=true
-     *    и НЕ масштабируются людьми/baseServings в SummaryService.
+     * Разворачивает список ингредиентов рецепта с учётом правок похода
+     * removed (to=null): позиция помечается удалённой (исключается из суммы)
+     * замена from→to: количество переносится на 'to' × ratio, у источника — zero
+     * added (from=null): новая позиция; amountPerServing хранит АБСОЛЮТ на приём
+     * (FORM-meal-composition-spec §3, EXTRA) — такие строки помечаются absolute=true
+     * и НЕ масштабируются людьми/baseServings в SummaryService.
      * Возвращает плоский список строк для последующей агрегации.
      */
     public List<EffectiveLine> applyEdits(Long tripId, Recipe recipe, List<RecipeIngredient> baseLines,
@@ -91,10 +91,7 @@ public class TripIngredientEditService {
         return result;
     }
 
-    /**
-     * FORM-meal-composition-spec §3: SCALED — «замена на себя» (from==to, не added/removed):
-     * правка количества рецептурной строки через ratio, новой строки в составе нет.
-     */
+    /** FORM-meal-composition-spec §3: SCALED — «замена на себя» (from==to, не added/removed) */
     private static boolean isScaleInPlace(TripIngredientSubstitution edit) {
         return !edit.isAdded() && !edit.isRemoved()
                 && edit.getFromIngredient() != null && edit.getToIngredient() != null
@@ -107,7 +104,7 @@ public class TripIngredientEditService {
     }
 
     /**
-     * P1-1: бандлы сразу для набора походов — один запрос вместо N
+     * Бандлы сразу для набора походов — один запрос вместо N
      * (прогресс списка походов).
      */
     public Map<Long, TripEditBundle> bundlesForTrips(Collection<Long> tripIds) {
@@ -152,7 +149,7 @@ public class TripIngredientEditService {
 
     /**
      * Итоговая строка состава после применения правок.
-     * absolute=true — amountPerServing хранит АБСОЛЮТ на приём (EXTRA, V21-семантика):
+     * absolute=true — amountPerServing хранит АБСОЛЮТ на приём (EXTRA, V21-семантика)
      * строка не умножается на people и не делится на baseServings.
      */
     public record EffectiveLine(Ingredient ingredient, BigDecimal amountPerServing,

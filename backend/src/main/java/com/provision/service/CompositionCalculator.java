@@ -6,16 +6,12 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 
 /**
- * Подзадача 11 (план plans/done/2026-10-29-full-audit.md): чистая математика состава блюда —
- * вес в граммах, ккал, план-стоимость. Без репозиториев и Spring-зависимостей;
- * конвертация единиц — через {@link UnitOfMeasure} (подзадача 21).
+ * Чистая математика состава блюда: вес в граммах, ккал, план-стоимость.
+ * Без репозиториев и Spring-зависимостей; конвертация единиц — через {@link UnitOfMeasure}.
  *
- * <p>Округление (эталон FORM-meal-composition-spec §4.4):
- * <ul>
- *   <li>ккал строки — scale 6 HALF_UP (суммируем точно, округление до 0,1 — только в ответе);</li>
- *   <li>стоимость — scale 2 HALF_UP (копейки);</li>
- *   <li>вес — без округления (scale 1 только в Totals ответа).</li>
- * </ul>
+ * <p>Округление (эталон FORM-meal-composition-spec §4.4): ккал строки — scale 6 HALF_UP
+ * (суммируем точно, до 0,1 округляем только в ответе); стоимость — scale 2 HALF_UP
+ * (копейки); вес не округляется (scale 1 только в Totals ответа).
  */
 final class CompositionCalculator {
 
@@ -31,7 +27,7 @@ final class CompositionCalculator {
     }
 
     /**
-     * Граммы позиции: конвертация — в {@link UnitOfMeasure#toGrams} (KG/L → ×1000;
+     * Граммы позиции: конвертация — в {@link UnitOfMeasure#toGrams} (KG/L → ×1000
      * PCS/PACK → qty × piece_weight_g). Неизвестная конвертация (PCS/PACK без веса
      * штуки) и null-unit исторически дают 0 — null-unit трактуем как PCS.
      */
@@ -53,9 +49,8 @@ final class CompositionCalculator {
 
     /**
      * План-стоимость позиции: qty × unitPrice, копейки (scale 2 HALF_UP).
-     *
      * @return стоимость либо {@code null}, если цена неизвестна (qty/unitPrice == null) —
-     *         вызывающий НЕ добавляет такую позицию в plannedCost (цена дня не назначена)
+     * вызывающий НЕ добавляет такую позицию в plannedCost (цена дня не назначена)
      */
     static BigDecimal costOf(BigDecimal qty, BigDecimal unitPrice) {
         if (qty == null || unitPrice == null) return null;

@@ -8,9 +8,9 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * Задача recipe-import-sources, подзадача 5: REST импорта рецептов со страниц.
+ * REST импорта рецептов со страниц.
  *
- * Один эндпоинт, а не три из плана задачи: «прогресс» и «очередь» не понадобились —
+ * <p>Один эндпоинт, а не три из плана задачи: «прогресс» и «очередь» не понадобились —
  * импорт синхронный и по одному URL занимает секунды, а очередь тамбура уже
  * отдаёт существующий {@code GET /admin/staging}. Добавлять эндпоинты «на будущее»
  * значит заводить код, который никто не вызывает.
@@ -23,7 +23,7 @@ public class RecipeImportWebController {
 
     private final RecipeImportService importService;
 
-    /** Тело: {"urls": ["https://..."]}. */
+    /** Тело: {"urls": ["https://."]}. */
     public record ImportRequest(List<String> urls) {}
 
     @PostMapping

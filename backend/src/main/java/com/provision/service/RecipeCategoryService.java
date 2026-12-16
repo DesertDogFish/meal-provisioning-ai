@@ -16,16 +16,14 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * k698: справочник категорий блюд.
+ * Справочник категорий блюд.
  *
- * <p>Нормализация входа: категория рецепта ищется по нормализованному ключу БД
- * ({@code lower(btrim(name))} — уникальный индекс {@code uq_recipe_categories_name_norm},
- * k1692), поэтому «Выпечка», «ВЫПЕЧКА» и «выпечка » дают одну запись. Каноническое
- * написание — у существующей записи (первое, которым её завели); при создании
- * сохраняется ввод пользователя (trim). Уже накопленные дубли склеивает миграция V59.</p>
- *
- * <p>Если клиент прислал {@code categoryId} — он главнее строки (строка тогда
- * игнорируется, но продолжает возвращаться в легаси-поле ответа).</p>
+ * <p>Категория ищется по нормализованному ключу БД ({@code lower(btrim(name))},
+ * уникальный индекс {@code uq_recipe_categories_name_norm}), поэтому «Выпечка»,
+ * «ВЫПЕЧКА» и «выпечка » дают одну запись. Каноническое написание — у существующей
+ * записи; при создании сохраняется trim-ввод пользователя. Если клиент прислал
+ * {@code categoryId} — он главнее строки (строка игнорируется, но возвращается
+ * в легаси-поле ответа).
  */
 @Service
 @RequiredArgsConstructor
@@ -44,7 +42,7 @@ public class RecipeCategoryService {
     }
 
     /**
-     * k1691: справочник с картинкой и числом блюд. Счётчики приходят ОДНИМ GROUP BY
+     * справочник с картинкой и числом блюд. Счётчики приходят ОДНИМ GROUP BY
      * ({@code countDishesByCategory}) и раскладываются по id — запроса на каждую
      * категорию нет.
      */
@@ -99,31 +97,25 @@ public class RecipeCategoryService {
     }
 
     /**
-     * k1734: ОДНО определение нормализации имени на три слоя — Java, JS и PostgreSQL:
+     * ОДНО определение нормализации имени на три слоя — Java, JS и PostgreSQL:
      * срезать пробелы по краям, нижний регистр.
      *
      * <ul>
-     *   <li>Java: {@code normalizeKey(name).toLowerCase(Locale.ROOT)} — этот метод;</li>
+     *   <li>Java: {@code normalizeKey(name).toLowerCase(Locale.ROOT)};</li>
      *   <li>JS: {@code recipeCategoryKey} в {@code src/api/recipeCategories.ts};</li>
      *   <li>PostgreSQL: {@code lower(btrim(name))} — ключ индекса
-     *       {@code uq_recipe_categories_name_norm} (V59), склейки V59/V60 и бэкфилла V51.</li>
+     *       {@code uq_recipe_categories_name_norm}.</li>
      * </ul>
      *
-     * <p><b>Граница ключа (осознанно):</b> {@code trim()} в Java/JS срезает ещё табы
-     * ({@code <= U+0020}) и NBSP (U+00A0), а {@code btrim()} в PostgreSQL — только
-     * пробел U+0020. Поэтому имя, пришедшее в сервис, срезается ровно по правилу БД
-     * (только U+0020), а не шире: иначе сервис искал бы категорию, которую индекс
-     * не нашёл бы. «\tВЫПЕЧКА» и «ВЫПЕЧКА» — ДВА ключа во всех трёх слоях, а не один
-     * на клиенте и другой в БД.</p>
+     * <p><b>Граница ключа:</b> {@code trim()} в Java/JS срезает ещё табы и NBSP, а
+     * {@code btrim()} в PostgreSQL — только пробел U+0020. Поэтому имя срезается ровно
+     * по правилу БД (только U+0020): иначе сервис искал бы категорию, которую индекс не
+     * найдёт. «\tВЫПЕЧКА» и «ВЫПЕЧКА» — ДВА ключа во всех трёх слоях.
      *
      * <p><b>Требование к локали БД:</b> {@code lower()} с кириллицей работает только на
      * UTF-8-локали (en_US.utf8/ru_RU.utf8). На C/POSIX {@code lower('ВЫПЕЧКА') = 'ВЫПЕЧКА'},
-     * уникальность и slug рушатся — V60 предупреждает об этом {@code RAISE WARNING},
-     * требование записано в {@code skills/migrations.md}.</p>
-     *
-     * <p>Расширять ключ (срезать табы/NBSP или схлопывать внутренние пробелы) — значит менять
-     * ключ схемы: это ОДНА новая миграция (новый индекс + склейка дублей ДО его создания)
-     * плюс правка обоих методов. Раньше этого ключ не расширяется.</p>
+     * уникальность и slug рушатся. Расширять ключ = новая миграция (индекс + склейка
+     * дублей) плюс правка обоих методов.
      */
     static String normalizeKey(String name) {
         return name.replaceAll("^ +", "").replaceAll(" +$", "");
@@ -131,16 +123,12 @@ public class RecipeCategoryService {
 
     /**
      * Нормализованный ключ категории: lower(trim(name)) — ровно то, что считает
-     * {@code lower(btrim(name))} в БД (индекс {@code uq_recipe_categories_name_norm},
+     * {@code lower(btrim(name))} в БД (индекс {@code uq_recipe_categories_name_norm}
      * склейка V59/V60, бэкфилл V51) и что лежит в колонке {@code slug} (см. {@link #normalizeKey}).
-     *
      * <p>Нормализацию входа делает этот метод, а не JPQL: {@code lower(btrim(:param))}
-     * Hibernate отвергает валидацией («Parameter 1 of function 'lower()' has type
+     * Hibernate отвергает валидацией («Parameter 1 of function 'lower' has type
      * 'STRING', but argument is of type 'java.lang.Object'»). Поиск идёт по
      * {@code lower(btrim(name))} колонки, значение передаётся уже нормализованным.</p>
-     *
-     * <p>Транслитерация кириллицы в ASCII — отдельная задача (media_assets/URL);
-     * для уникальности и поиска достаточно lower(trim(name)).</p>
      */
     static String slugOf(String name) {
         return normalizeKey(name).toLowerCase(Locale.ROOT);

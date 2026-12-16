@@ -13,8 +13,8 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * Fix-2 (список 26.10, U40 / PLAN R3): ручные позиции закупки.
- * Контракт — паритет с mock (`mockServer.ts`) и фронтовым `api/tripManualItems.ts`:
+ * Ручные позиции закупки.
+ * Контракт — паритет с mock ({@code mockServer.ts}) и фронтовым {@code api/tripManualItems.ts}:
  *   GET    /api/v1/trips/{tripId}/manual-items           → ManualItemResponse[]
  *   POST   /api/v1/trips/{tripId}/manual-items           → ManualItemResponse (201)
  *   DELETE /api/v1/trips/{tripId}/manual-items/{itemId}  → 204
@@ -46,7 +46,7 @@ public class TripManualItemController {
     }
 
     /**
-     * k3059 (§7а): перенос/перестановка ручной позиции без delete+create.
+     * Перенос/перестановка ручной позиции без delete+create.
      * Тело {@link com.provision.dto.trip.ManualItemMoveRequest}:
      * {@code tripDayId} (null = на весь поход) и {@code position}.
      * 404 - чужой/неизвестный поход, день или позиция; 400 - position < 0;

@@ -26,16 +26,13 @@ public class SummaryService {
     private final TripIngredientEditService tripIngredientEditService;
 
     /**
-     * R3 (Fix-3): ручные позиции закупки (trip_manual_items, V22).
-     *
-     * Аудит 2026-12 (A4): раньше это была field injection с required=false, и при
-     * отсутствии бина ручные позиции МОЛЧА выпадали из закупки. Теперь зависимость
-     * обязательная: без неё Spring не поднимет контекст.
+     * Ручные позиции закупки (trip_manual_items, V22).
+     * <p>раньше это была field injection с required=false, и при отсутствии бина ручные позиции МОЛЧА выпадали из закупки. Теперь зависимость обязательная: без неё Spring не поднимет контекст.
      */
     private final TripManualItemRepository manualItemRepository;
 
-    // Подзадача 12: калькуляторы — отдельные модули (см. их javadoc). ShoppingListCalculator
-    // теперь Spring-бин (аудит 2026-12, A4): его можно подменить в тесте, не создавая вручную.
+    // Калькуляторы — отдельные модули (см. их javadoc). ShoppingListCalculator
+    // теперь Spring-бин: его можно подменить в тесте, не создавая вручную.
     private final ShoppingListCalculator shoppingListCalculator;
     private final DailySummaryCalculator dailySummaryCalculator = new DailySummaryCalculator();
     private final PerUserSummaryCalculator perUserSummaryCalculator = new PerUserSummaryCalculator();
@@ -58,20 +55,7 @@ public class SummaryService {
         this.shoppingListCalculator = shoppingListCalculator;
     }
 
-    /**
-     * FIX (скрытый N+1 «Initializing proxy» + отдельный
-     * «select ... from product_categories where id=?» на каждую категорию):
-     * ingredient.category — LAZY @ManyToOne. В расчёте закупки категория не нужна,
-     * но любое обращение к прокси Hibernate инициирует её по одному запросу.
-     * Здесь все distinct-неинициализированные прокси категорий собираются в
-     * LinkedHashSet (дедупликация по identity — одна инициализация на прокси) и
-     * инициируются через стабильный публичный API org.hibernate.Hibernate#initialize.
-     * Сами последовательные инициализации схлопываются в пакетные запросы
-     * «where category_id in (?, ...)» настройкой hibernate.default_batch_fetch_size
-     * (см. application.yml) — это надёжный механизм вместо внутреннего SPI
-     * BatchFetchQueue, который не компилируется на текущей версии Hibernate.
-     * Если прокси нет — no-op.
-     */
+    /** FIX (скрытый N+1 «Initializing proxy» + отдельный */
     private void initializeCategoryProxies(java.util.Collection<Recipe> recipes) {
         if (recipes == null || recipes.isEmpty()) {
             return;
@@ -121,12 +105,7 @@ public class SummaryService {
     }
 
 
-    /**
-     * Пакетно подменяет рецепты блюд похода на варианты с загруженным составом
-     * (ingredients + ingredient). Дедупликация Hibernate по id гарантирует: тот же
-     * managed-экземплярRecipe получает заполненную коллекцию, поэтому ссылки
-     * meal.getRecipe() продолжают работать без дополнительных запросов.
-     */
+    /** Пакетно подменяет рецепты блюд похода на варианты с загруженным составом */
     private void ensureIngredientsLoaded(Trip trip, Map<Long, Recipe> recipesById) {
         for (TripDay day : trip.getDays()) {
             for (TripMeal meal : day.getMeals()) {
@@ -181,7 +160,7 @@ public class SummaryService {
      * FIX P1: единственный метод, который читает БД и считает закупку похода целиком
      * (общий список + по дням + калории/приёмы). Помечен @Transactional явно, чтобы
      * весь обход графа (trip→days→meals→recipe→ingredients→ingredient, цены, правки)
-     * выполнялся внутри одной транзакции даже при вызовах через this (self-invocation):
+     * выполнялся внутри одной транзакции даже при вызовах через this (self-invocation)
      * публичные эндпоинт-методы теперь только делегируют сюда, не вызывая друг друга.
      */
     @Transactional(readOnly = true)
@@ -203,7 +182,7 @@ public class SummaryService {
     }
 
     /**
-     * P1-1 (аудит 2026-12): данные, предзагруженные на весь список походов, чтобы
+     * Данные, предзагруженные на весь список походов, чтобы
      * `GET /trips` делал O(1) запросов, а не O(N). Каждая карта ключуется id.
      */
     record ShoppingBatch(
@@ -214,8 +193,8 @@ public class SummaryService {
             Map<Long, List<IngredientPrice>> pricesByIngredient) {}
 
     /**
-     * P1-1: один пакетный запрос на каждый вид данных для набора походов.
-     * Ценовые ряды грузятся целиком по объединению ингредиентов (DESC по effectiveFrom),
+     * Один пакетный запрос на каждый вид данных для набора походов.
+     * Ценовые ряды грузятся целиком по объединению ингредиентов (DESC по effectiveFrom)
      * поэтому резолв «цена на дату» дальше идёт в памяти тем же правилом, что DISTINCT ON.
      */
     @Transactional(readOnly = true)
@@ -288,7 +267,7 @@ public class SummaryService {
                 manualItemsByTrip, pricesByIngredient);
     }
 
-    /** P1-1: расчёт закупки похода на уже предзагруженных данных списка. */
+    /** Расчёт закупки похода на уже предзагруженных данных списка. */
     @Transactional(readOnly = true)
     public ShoppingComputation computeShoppingForTrip(Trip trip, ShoppingBatch batch) {
         ensureIngredientsLoaded(trip, batch.recipesById());

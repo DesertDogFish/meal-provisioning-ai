@@ -22,20 +22,16 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Задача recipe-import-sources, подзадачи 3+4: доставка рецептов из интернета
- * в staging с разбором ингредиентов.
+ * Доставка рецептов из интернета в staging с разбором ингредиентов.
  *
- * Принцип конвейера (раздел C задачи): ничего не попадает в каталог сразу.
- * Импортёр кладёт в тамбур (`staging_recipes`), админ утверждает или отклоняет.
- * Это же снимает вопрос прав: храним структуру и ссылку, а не копию страницы.
+ * <p>Ничего не попадает в каталог сразу: импортёр кладёт в тамбур
+ * ({@code staging_recipes}), админ утверждает или отклоняет. Это же снимает вопрос
+ * прав: храним структуру и ссылку, а не копию страницы.
  *
- * РАЗДЕЛЕНИЕ ДВУХ СТАТУСОВ (важно не путать):
- * <ul>
- *   <li>{@code status} — решение админа: PENDING / APPROVED / REJECTED;</li>
- *   <li>{@code importStatus} — стадия конвейера: pending (скачали, не разбирали),
- *       mapped (ингредиенты сматчены), failed (скачать/разобрать не удалось).</li>
- * </ul>
- * Смешивать их нельзя: утверждённый рецепт не перестаёт быть «сматченным».
+ * <p>Два статуса не путать: {@code status} — решение админа (PENDING / APPROVED /
+ * REJECTED); {@code importStatus} — стадия конвейера (pending — скачали, не разбирали;
+ * mapped — ингредиенты сматчены; failed — скачать/разобрать не удалось). Утверждённый
+ * рецепт не перестаёт быть «сматченным».
  */
 @Service
 @RequiredArgsConstructor
@@ -54,7 +50,6 @@ public class RecipeImportService {
      * Self-провайдер: {@link #store} помечен {@code @Transactional}, а {@link #importUrls}
      * намеренно без транзакции и вызывает его изнутри класса. Через {@code this}
      * прокси обходится и аннотация не работает — вызываем бин из контекста
-     * (тот же приём, что в IntegrationService для @Async).
      */
     private final ObjectProvider<RecipeImportService> selfProvider;
 
@@ -80,14 +75,12 @@ public class RecipeImportService {
 
     /**
      * Скачать и положить в staging набор страниц.
-     *
-     * Один упавший URL не останавливает остальные: владелец присылает пачку,
+     * <p>Один упавший URL не останавливает остальные: владелец присылает пачку
      * и отказ на одной странице не должен обнулять работу по десяти другим.
-     *
-     * Транзакции здесь НЕТ намеренно. Раньше стоял {@code @Transactional}, и
+     * <p>Транзакции здесь НЕТ намеренно. Раньше стоял {@code @Transactional}, и
      * ошибка одного URL помечала всю транзакцию rollback-only — в итоге отчёт
-     * об успешно импортированных терялся вместе с ними (поймано PL-05).
-     * Каждая запись в тамбур коммитится своей транзакцией в {@link #store},
+     * об успешно импортированных терялся вместе с ними.
+     * Каждая запись в тамбур коммитится своей транзакцией в {@link #store}
      * поэтому «частичный успех» — нормальное и наблюдаемое состояние.
      */
     public ImportRun importUrls(List<String> urls) {
@@ -133,10 +126,7 @@ public class RecipeImportService {
         return new ImportRun(queued, duplicates, denied, failed, results);
     }
 
-    /**
-     * Запись в журнал синков. Падение журнала НЕ должно ронять импорт:
-     * данные уже в тамбуре, а запись — учёт. Поэтому ловим и логируем.
-     */
+    /** Запись в журнал синков. Падение журнала НЕ должно ронять импорт */
     private void writeSyncLog(int requested, int created, int errors) {
         try {
             com.provision.entity.SyncLog entry = com.provision.entity.SyncLog.builder()
@@ -204,14 +194,7 @@ public class RecipeImportService {
         return stagingRepository.save(entity);
     }
 
-    /**
-     * Разбор строк состава → записи `{line, ingredientId, name, amount}`.
-     *
-     * Порядок поиска тот же, что в CSV-импорте (и на экране «Разобрать»):
-     * синоним → точное совпадение → SUGGESTED при уверенности ≥ 0.75.
-     * Каждый неточный случай пишется в предупреждения:
-     * `mapped` — это «мы решили», и решение должно быть видно.
-     */
+    /** Разбор строк состава → записи `{line, ingredientId, name, amount}`. */
     private List<Map<String, Object>> mapIngredients(List<String> lines, List<String> warnings,
                                                      List<Map<String, Object>> unresolved) {
         List<Map<String, Object>> out = new ArrayList<>();
@@ -301,7 +284,6 @@ public class RecipeImportService {
 
     /**
      * Ответ {@code POST /admin/recipes/import}: черновик рецепта + отчёт сопоставления.
-     *
      * <p>{@code status}: {@code queued} — новый черновик в тамбуре; {@code duplicate} —
      * этот URL уже импортировали (второй раз страницу не качаем); {@code failed} —
      * страницу не удалось скачать/разобрать (причина в warnings).</p>

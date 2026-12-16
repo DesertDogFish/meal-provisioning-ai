@@ -15,12 +15,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.*;
 
-/**
- * Сборка ответа состава приёма: правки → эффективные количества → замены → итоги.
- *
- * <p>Вынесено из {@link MealCompositionService} (R8): сервис отвечает за загрузку
- * контекста и диф-коммит, а здесь только вычисление ответа.</p>
- */
+/** Сборка ответа состава приёма: правки → эффективные количества → замены → итоги. */
 @Component
 @RequiredArgsConstructor
 @Transactional(readOnly = true)

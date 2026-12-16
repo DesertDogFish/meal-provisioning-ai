@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Приём пачки логов фронтенда (frontend-logging). Эндпоинт аутентифицирован:
+ * Приём пачки логов фронтенда (frontend-logging). Эндпоинт аутентифицирован
  * обычный пользователь шлёт ошибки своего сценария, админский доступ не нужен.
  */
 @RestController

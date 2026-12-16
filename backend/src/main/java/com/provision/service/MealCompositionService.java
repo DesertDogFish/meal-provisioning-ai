@@ -19,26 +19,11 @@ import java.util.*;
 
 /**
  * FORM-meal-composition-spec §3/§4: состав конкретного приёма пищи.
- *
- * Хранение (поверх существующей схемы V19/V20/V21, без новых таблиц):
- *  - RECIPE  — рецептурная строка без правки; derived = amount/baseServings × people;
- *  - SCALED  — правка количества: TripIngredientSubstitution(from=X, to=X, ratio) —
- *              «замена на себя» хранится как ratio-корректировка; derived × ratio;
- *  - EXTRA   — добавленный руками продукт: TripIngredientSubstitution(added=true,
- *              from=null, to=X, amountPerServing). По спеке §3 EXTRA — АБСОЛЮТ НА ПРИЁМ:
- *              в amount_per_serving хранится абсолют (V21), SummaryService не масштабирует
- *              такие строки людьми/baseServings (EffectiveLine.absolute);
- *  - EXCLUDED— мягкое исключение: TripIngredientSubstitution(to=null, removed=true);
- *  - замена  — TripIngredientSubstitution(from=A, to=B, ratio), A≠B: qty(B)+=qty(A)×ratio,
- *              qty(A):=0; SCALE-правки with-продуктов переносятся на B вместе с количеством.
- *
- * V20-привязка: ВСЕ id входящего PUT (items/substitutions) резолвятся в trip-scope
+ * <p>V20-привязка: ВСЕ id входящего PUT (items/substitutions) резолвятся в trip-scope
  * (resolveTripScopedId): строка рецепта → её снепшот; глобальный продукт из справочника →
  * snowshot-копия с замороженной ценой. Благодаря этому правки состава, закупка и цены
  * работают в едином пространстве id похода (иначе SUBST/EXTRA цели висели на глобальном
  * каталоге: цены не заморожены, один продукт двоится в закупке, isolation V20 дырявится).
- *
- * Порядок применения зафиксирован в спеке §3: SCALE → people → EXCLUDE → EXTRA → substitutions.
  */
 @Service
 @RequiredArgsConstructor
@@ -60,7 +45,7 @@ public class MealCompositionService {
     private final CompositionDiffEngine diffEngine;
     private final TripIngredientSubstitutionRepository substitutionRepository;
     private final CompositionResponseBuilder responseBuilder;
-    /** BL-41 (AU-13): нужен для OPTIMISTIC_FORCE_INCREMENT на приёме пищи. */
+    /** Нужен для OPTIMISTIC_FORCE_INCREMENT на приёме пищи. */
     private final EntityManager entityManager;
 
     /** GET /trips/{t}/meals/{m}/composition — сервер считает ВСЁ масштабирование. */
@@ -71,7 +56,7 @@ public class MealCompositionService {
     }
 
     /**
-     * PUT /trips/{t}/meals/{m}/composition — атомарный диф-коммит модалки B:
+     * PUT /trips/{t}/meals/{m}/composition — атомарный диф-коммит модалки B
      * сервер сравнивает желаемое состояние с текущими правками блюда, удаляет/создаёт/
      * обновляет записи в ОДНОЙ транзакции; ответ = новый GET composition.
      * Повтор того же тела идемпотентен (ничего не меняется).
@@ -84,7 +69,7 @@ public class MealCompositionService {
     }
 
     /**
-     * Step 4: PUT с {@code If-Match}. Проверка версии — ДО diffEngine.applyDiff,
+     * Step 4: PUT с {@code If-Match}. Проверка версии — ДО diffEngine.applyDiff
      * поэтому устаревший запрос не меняет ни одной строки.
      */
     @Transactional
@@ -305,7 +290,7 @@ public class MealCompositionService {
     }
 
     /**
-     * k1702: отпечаток фактического состава правок приёма (тип, позиция, ratio,
+     * отпечаток фактического состава правок приёма (тип, позиция, ratio,
      * количество, added/removed). Порядок строк не важен, scale у BigDecimal
      * нормализуется: «1.50» и «1.5» — одно и то же значение.
      */

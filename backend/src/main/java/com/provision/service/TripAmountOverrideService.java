@@ -17,11 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 /**
- * k1681 (10.12.2026): «правка количества» в ② — оверрайд рассчитанного
- * количества продукта в закупке. Сами расчёты остаются на клиенте
- * (`deriveTripView`), сервер хранит только ручные правки: одна строка на
- * (поход, продукт), сброс — DELETE. Владелец — тот же, что у остальных
- * под-ресурсов похода (чужой поход = 404).
+ * «Правка количества» в ②: оверрайд рассчитанного количества продукта в закупке.
+ * Сами расчёты остаются на клиенте ({@code deriveTripView}), сервер хранит только
+ * ручные правки: одна строка на (поход, продукт), сброс — DELETE. Владелец — тот же,
+ * что у остальных под-ресурсов похода (чужой поход = 404).
  */
 @Service
 @RequiredArgsConstructor
@@ -75,7 +74,7 @@ public class TripAmountOverrideService {
         log.info("Amount override cleared for trip {} ingredient {}", tripId, ingredientId);
     }
 
-    /** k1681: любое реальное изменение количества снимает утверждение закупки. */
+    /** Любое реальное изменение количества снимает утверждение закупки. */
     private void resetShoppingApproval(Trip trip) {
         if (trip.getShoppingApprovedAt() != null) {
             tripRepository.clearShoppingApproval(trip.getId());

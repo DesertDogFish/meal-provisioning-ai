@@ -30,13 +30,7 @@ public class IngredientService {
     private final ProductCategoryRepository categoryRepository;
     private final IngredientCategoryService ingredientCategoryService;
 
-    /**
-     * Поля, по которым разрешено сортировать пагинацию.
-     *
-     * Аудит 2026-12 (P2-3): раньше `Sort.by(sortBy)` принимал любое поле и падал
-     * 500 (PropertyReferenceException) на неизвестном. Allowlist превращает это
-     * в явный 400 (WebExceptionsHandler маппит IllegalArgumentException).
-     */
+    /** Поля, по которым разрешено сортировать пагинацию. */
     private static final java.util.Set<String> SORTABLE_FIELDS = java.util.Set.of(
             "id", "code", "name", "unit", "category", "kcalPer100g",
             "pieceWeightG", "packSize", "createdAt", "updatedAt");

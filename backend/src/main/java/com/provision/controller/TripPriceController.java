@@ -15,14 +15,12 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * V20: цены КОНКРЕТНОГО похода — по trip-scoped копиям продуктов (замороженный план).
+ * Цены КОНКРЕТНОГО похода — по trip-scoped копиям продуктов (замороженный план).
  * Формат ответа идентичен GET /api/v1/prices, чтобы вкладки похода (закупки, чеки)
  * могли потреблять его без изменений формы.
- *
  * <p>Fallback: у походов без снепшотов (созданы до V20 / сиды без snow-сервиса)
  * trip-scoped продуктов нет — отдаём глобальный срез, чтобы UI не ломался.</p>
- *
- * <p>Логика и транзакция — в {@link TripPriceService} (аудит 2026-12, A3).</p>
+ * <p>Логика и транзакция — в {@link TripPriceService}.</p>
  */
 @RestController
 @RequestMapping("/api/v1/trips/{tripId}/prices")
