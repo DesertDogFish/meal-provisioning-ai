@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { main, parseArgs } from './card.mjs';
+import { guardCardCheck, main, parseArgs } from './card.mjs';
 
 const YM = new Date().toISOString().slice(0, 7);
 let dir = null;
@@ -122,15 +122,14 @@ describe('card.mjs close', () => {
     const deps = fakeDeps({ 'node scripts/iteration-close.mjs': { code: 3, output: 'boom: нет замера' } });
     const code = main(['close', 'k2', '--retro', 'ретро', ...boardFlag()], { root: dir, deps, log });
     expect(code).toBe(3);
-    expect(text()).toMatch(/шаг 2 не прошёл: закрытие итерации/);
+    expect(text()).toMatch(/шаг 1 не прошёл: закрытие итерации/);
     expect(text()).toMatch(/команда: node scripts\/iteration-close.mjs --card k2 --retro ретро/);
     expect(text()).toMatch(/boom: нет замера/);
-    expect(text()).toMatch(/--from 2/);
-    const guardBefore = deps.calls.filter((c) => c.startsWith('node scripts/guard.mjs')).length;
-    const code2 = main(['close', 'k2', '--retro', 'ретро', '--from', '3', ...boardFlag()], { root: dir, deps, log });
+    expect(text()).toMatch(/--from 1/);
+    const code2 = main(['close', 'k2', '--retro', 'ретро', '--from', '2', ...boardFlag()], { root: dir, deps, log });
     expect(code2).toBe(0);
-    expect(deps.calls.filter((c) => c.startsWith('node scripts/guard.mjs')).length).toBe(guardBefore);
     expect(deps.calls.filter((c) => c.startsWith('node scripts/iteration-close.mjs')).length).toBe(1);
+    expect(deps.calls.some((c) => c.startsWith('node scripts/guard.mjs'))).toBe(true);
     expect(deps.calls.some((c) => c.startsWith('node scripts/kanban.mjs done k2'))).toBe(true);
   });
 
@@ -163,5 +162,23 @@ describe('card.mjs close', () => {
     expect(code).toBe(2);
     expect(text()).toMatch(/--retro/);
     expect(deps.calls).toEqual([]);
+  });
+});
+
+describe('card.mjs: guard-фильтр по карточке', () => {
+  it('чужая проблема не роняет шаг, своя роняет с текстом и починкой', () => {
+    const foreign = { code: 1, output: JSON.stringify({ problems: [{ rule: 'доска', text: 'k9: чужое', cards: ['k9'], fix: 'поправь k9' }] }) };
+    expect(guardCardCheck(foreign, 'k2').code).toBe(0);
+    const own = { code: 1, output: JSON.stringify({ problems: [{ rule: 'ревью', text: 'k2: нет approve', cards: ['k2'], fix: 'запиши ревью' }] }) };
+    const res = guardCardCheck(own, 'k2');
+    expect(res.code).toBe(1);
+    expect(res.output).toMatch(/нет approve/);
+    expect(res.output).toMatch(/запиши ревью/);
+  });
+
+  it('текст перед JSON не мешает разбору; нераспарсенный вывод - ошибка шага', () => {
+    const withText = { code: 1, output: 'Проверок пройдено: 3\n' + JSON.stringify({ problems: [{ text: 'k2: долг', cards: ['k2'] }] }) };
+    expect(guardCardCheck(withText, 'k2').code).toBe(1);
+    expect(guardCardCheck({ code: 1, output: 'не json' }, 'k2').code).toBe(1);
   });
 });
