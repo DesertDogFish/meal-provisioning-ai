@@ -1,5 +1,5 @@
 {
-  "archivedAt": "2026-12-16T22:51:33.033Z",
+  "archivedAt": "2026-12-16T23:01:07.757Z",
   "cards": [
     {
       "id": "k1733",
@@ -7320,6 +7320,42 @@
       "images": [],
       "completedAt": "2026-12-16T22:51:12.587Z",
       "archivedAt": "2026-12-16T22:51:33.033Z"
+    },
+    {
+      "id": "k4373",
+      "columnId": "c4",
+      "title": "pre-push: отказ при красном CI (пропуск только с CI-фиксом)",
+      "note": "Задача: tasks/pre-push-ci-gate.md\nКратко: хук не знает удалённый CI - отказывать при red=true, но пропускать пуш, везущий ci-red фикс (анти-дедлок).\nОценка: C2 · 30 мин",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T14:41:36.810Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": "2026-12-16T23:00:38.983Z",
+      "archivedAt": "2026-12-16T23:01:07.757Z"
+    },
+    {
+      "id": "k4178",
+      "columnId": "c4",
+      "title": "Security: semgrep detect-non-literal-regexp в tree-diff.mjs - CI красный",
+      "note": "Задача: tasks/semgrep-tree-diff-regexp.md\nКратко: auto-скан semgrep находит new RegExp(p,'i') в scripts/parity/lib/tree-diff.mjs:55 - security job красный на main вне зависимости от карточек. Починить или подавить с причиной.\nОценка: C1 · 5 мин",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T04:00:30.637Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4185",
+          "content": "Закрыто: nosemgrep на tree-diff.mjs:55 (a2606bfe, влито в main), итерация 288. Числа: semgrep auto 0 findings (было 1 blocking), parity 67/0, guard зелёный. Ревью не требовалось: 1 строка, не UI (правило владельца).",
+          "source": "agent",
+          "createdAt": "2026-12-16T04:11:25.079Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T23:00:39.000Z",
+      "archivedAt": "2026-12-16T23:01:07.757Z"
     }
   ]
 }
