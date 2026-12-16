@@ -68,7 +68,33 @@ export async function openContext(browser, width, rewriteApi, opts = {}) {
   return ctx;
 }
 
-async function login(page) {
+/** Retry-After в секундах (число или HTTP-дата); null — не разобран. */
+export function parseRetryAfter(value) {
+  const s = String(value ?? '').trim();
+  if (!s) return null;
+  const n = Number(s);
+  if (Number.isFinite(n) && n >= 0) return Math.ceil(n);
+  const date = Date.parse(s);
+  if (Number.isFinite(date)) return Math.max(0, Math.ceil((date - Date.now()) / 1000));
+  return null;
+}
+
+/** Причина отказа входа без утечки пароля; 429/бан классифицируются отдельно. */
+export function classifyLoginFailure(status, bodyText, retryAfterSec) {
+  const text = String(bodyText || '').trim();
+  const limited = status === 429 || /too many|rate limit|попробуйте позже|заблокир/i.test(text);
+  if (limited) {
+    const wait = retryAfterSec != null ? ', повторить через ' + retryAfterSec + ' с' : '';
+    return { ok: false, error: 'рейт-лимитер входа (429' + wait + '): не повторяем подряд', rateLimited: true, retryAfterSec: retryAfterSec ?? null };
+  }
+  if (status === 401 || status === 400) {
+    return { ok: false, error: text || 'неверные учётные данные (HTTP ' + status + ')', rateLimited: false, retryAfterSec: null };
+  }
+  if (status >= 500) return { ok: false, error: 'ошибка входа HTTP ' + status, rateLimited: false, retryAfterSec: null };
+  return { ok: false, error: text || 'вход не выполнен', rateLimited: false, retryAfterSec: null };
+}
+
+export async function login(page) {
   const email = process.env.REVIEW_EMAIL || 'review@provision.app';
   const password = process.env.REVIEW_PASSWORD || 'review12345';
   await page.goto(APP + '/trips', { waitUntil: 'domcontentloaded' }).catch(() => {});
@@ -79,11 +105,28 @@ async function login(page) {
   if (!(await page.$('#login-email'))) return false;
   await page.fill('#login-email', email);
   await page.fill('#login-password', password);
-  await page.click('.auth-submit');
+  // Один логин на прогон: слушаем ответ /auth/login, чтобы не долбить форму при 429/бане.
+  const [response] = await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/auth/login') && r.request().method() === 'POST', { timeout: 25000 }).catch(() => null),
+    page.click('.auth-submit'),
+  ]);
+  if (response && response.status() === 429) {
+    const retry = parseRetryAfter(response.headers()['retry-after']);
+    const body = await response.text().catch(() => '');
+    return classifyLoginFailure(429, body, retry);
+  }
+  if (response && response.status() >= 400) {
+    const body = await response.text().catch(() => '');
+    const retry = parseRetryAfter(response.headers()['retry-after']);
+    const uiErr = await page.evaluate(() => document.querySelector('.auth-error')?.textContent || '').catch(() => '');
+    const failure = classifyLoginFailure(response.status(), body, retry);
+    return { ok: false, error: uiErr || failure.error, rateLimited: failure.rateLimited, retryAfterSec: failure.retryAfterSec };
+  }
   const ok = await page.waitForURL(/\/trips/, { timeout: 25000 }).then(() => true).catch(() => false);
   if (!ok) {
     const err = await page.evaluate(() => document.querySelector('.auth-error')?.textContent || '').catch(() => '');
-    return { ok: false, error: err };
+    const failure = classifyLoginFailure(response ? response.status() : 0, err, response ? parseRetryAfter(response.headers()['retry-after']) : null);
+    return failure.rateLimited ? failure : { ok: false, error: err || failure.error, rateLimited: false, retryAfterSec: failure.retryAfterSec ?? null };
   }
   await page.evaluate(async () => {
     try {
@@ -311,5 +354,9 @@ export async function sessionPage(browser, session, width, rewriteApi) {
   if (!session.promise) session.promise = login(session.page);
   const res = await session.promise;
   const ok = res === true || (res && res.ok);
-  return ok ? session.page : { error: res && res.error };
+  return ok ? session.page : {
+    error: res && res.error,
+    rateLimited: Boolean(res && res.rateLimited),
+    retryAfterSec: res && res.retryAfterSec != null ? res.retryAfterSec : null,
+  };
 }

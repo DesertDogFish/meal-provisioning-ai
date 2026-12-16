@@ -2,11 +2,20 @@
  * k1317: вывод гейта — таблица по экрану, машинный JSON и итоговая строка.
  */
 
+import { formatScorecard as formatScorecardTree } from './tree-diff.mjs';
+
 /** Человекочитаемый отчёт по одному экрану. */
 export function printReport(r) {
   console.log(`\n=== ${r.slug} (${r.mode}, ${r.view}, ${r.width}px) ===`);
   if (r.message) console.log(r.message);
-  if (r.status === 'no-mock' || r.status === 'no-data' || r.status === 'no-map') return;
+  if (r.status === 'no-mock' || r.status === 'no-data' || r.status === 'no-map' || r.status === 'wrong-screen') return;
+  if (r.mode === 'tree' && r.scorecard) {
+    console.log(formatScorecardTree(r.scorecard));
+    if (r.shots && r.shots.files) {
+      console.log(`скриншоты: ${r.shots.files.mockTop}, ${r.shots.files.appTop}, diff ${r.shots.pixel.diffPath}`);
+    }
+    return;
+  }
   console.log(`ролей в карте: ${r.roles ?? '—'}; записей: макет ${r.mockCount}, приложение ${r.appCount}; сопоставлено ${r.matched}`);
   if (r.mode === 'text') {
     const rows = r.legacyRows || [];
@@ -63,7 +72,10 @@ export function buildJsonReport(results, { app, api, exit, mode }) {
       slug: r.slug, status: r.status, exit: r.exit, mode: r.mode, width: r.width, view: r.view,
       roles: r.roles ?? null, mockCount: r.mockCount ?? null, appCount: r.appCount ?? null,
       matched: r.matched ?? null, missing: r.missing ?? null, diffCount: r.diffCount ?? null,
-      rows: r.rows || r.legacyRows || [], overlaps: r.overlaps || [], uncovered: r.uncovered || [],
+      rows: r.rows || r.legacyRows || (r.scorecard ? r.scorecard.rows : []) || [],
+      overlaps: r.overlaps || [], uncovered: r.uncovered || [],
+      scorecard: r.scorecard || null,
+      shots: r.shots || null,
       message: r.message || null,
     })),
   }, null, 1);
