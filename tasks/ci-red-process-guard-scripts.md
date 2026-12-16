@@ -1,6 +1,6 @@
 # Задача: ci-red - Process Guard: 18 scripts-тестов красные на Linux-раннере
 
-Status: READY
+Status: IN_PROGRESS (генерируется, не править руками)
 Created: 2026-12-16
 Источник: CI job «Process Guard (board, journals, hypotheses)» на dev d7d98da6 и main 41519c05: npm run test:scripts - 5 файлов / 18 тестов failed.
 
