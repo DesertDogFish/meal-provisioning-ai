@@ -1,5 +1,5 @@
 {
-  "archivedAt": "2026-12-16T18:00:07.677Z",
+  "archivedAt": "2026-12-16T22:51:33.033Z",
   "cards": [
     {
       "id": "k1733",
@@ -7200,6 +7200,126 @@
       "images": [],
       "completedAt": "2026-12-16T17:55:57.071Z",
       "archivedAt": "2026-12-16T18:00:07.677Z"
+    },
+    {
+      "id": "k4386",
+      "columnId": "c4",
+      "title": "ci-red: покрытие RecipeCategoryScreen.tsx 77.77% < 80%",
+      "note": "Задача: tasks/ci-red-coverage-recipe-category.md\nКратко: Frontend Tests зелёные (313/2475), но coverage per-file 77.77% < 80% - добавить тесты на непокрытые ветки или удалить мёртвое.\nОценка: C2 · 25 мин",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T15:13:47.432Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4445",
+          "content": "Закрыто: срез 5da57b1f (RecipeCategoryScreen.test.tsx +73), ревью review-1 APPROVE (DA:97=1, DA:133=1, обе ветки, LF:9/LH:9, полный набор 315/2485 passed), итерация 314, мерж d7d98da6 в origin/dev. Не проверено: зелёный CI по коммиту - CI красный на Process Guard и E2E stand (унаследовано).",
+          "source": "agent",
+          "createdAt": "2026-12-16T20:00:48.746Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T19:59:58.390Z",
+      "archivedAt": "2026-12-16T22:51:33.033Z"
+    },
+    {
+      "id": "k4413",
+      "columnId": "c4",
+      "title": "Уборка worktree/ревью-снимков/tmp автоматом (prune)",
+      "note": "Задача: tasks/worktree-prune.md\nКратко: 88 брошенных каталогов wt-* при 2 зарегистрированных деревьях; нужна безопасная команда prune (снять junction node_modules, удалить влитые/брошенные деревья и старые снимки) и чистка tmp.\nОценка: C3 · 45 мин",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-16T16:51:30.375Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4447",
+          "content": "Закрыто: коммиты 9c5b5fd5 (реализация) + 5253e86a (тесты), ревью review-2 APPROVE PASS 6/6 (worktree 17/17 + sync 7/7, eslint 0), итерация 315 (большое ретро записано), мерж cf95277e в origin/dev.",
+          "source": "agent",
+          "createdAt": "2026-12-16T20:00:48.761Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T19:59:58.404Z",
+      "archivedAt": "2026-12-16T22:51:33.033Z"
+    },
+    {
+      "id": "k4334",
+      "columnId": "c4",
+      "title": "Закрытие карточки: авто-ротация Done и чистка хвостов одним вызовом",
+      "note": "Задача: tasks/close-cascade.md\nКратко: card.mjs close при лимите Done сам удаляет старейшую карточку и её dispatch-хвосты; guard не считает это потерей.\nОценка: C3 · 40 мин",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T13:18:10.539Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4449",
+          "content": "Закрыто: коммит a0aa8308, ревью review-3 APPROVE PASS 6/6 (card 15/15 + guard-board 3/3, eslint 0), итерация 316, мерж 083926b2 в origin/dev.",
+          "source": "agent",
+          "createdAt": "2026-12-16T20:00:48.775Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T19:59:58.418Z",
+      "archivedAt": "2026-12-16T22:51:33.033Z"
+    },
+    {
+      "id": "k4460",
+      "columnId": "c4",
+      "title": "E2E shared stand: recheck-recipes-editor падает fetch failed (дочерняя k3450)",
+      "note": "Задача: tasks/e2e-recheck-recipes.md\nКратко: 2 спека k3450 в CI E2E shared stand красные (fetch failed, 112-150ms): разобрать причину (стенд/переменные/код) и починить.\nОценка: C3 · 40 мин\nфайлы: e2e/helpers/recheck-nav.ts e2e/recheck-recipes-editor.spec.ts tasks/e2e-recheck-recipes.md",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T22:01:13.688Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": "2026-12-16T22:51:12.539Z",
+      "archivedAt": "2026-12-16T22:51:33.033Z"
+    },
+    {
+      "id": "k4389",
+      "columnId": "c4",
+      "title": "CI: разнести Backend Tests (6 мин) на параллельные джобы",
+      "note": "Задача: tasks/ci-backend-parallel.md\nКратко: самый долгий job - backend 6 мин; разнести unit (fast) и integration по параллельным джобам или forkCount/T, замерить до/после.\nОценка: C2 · 30 мин",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T15:15:57.995Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": "2026-12-16T22:51:12.556Z",
+      "archivedAt": "2026-12-16T22:51:33.033Z"
+    },
+    {
+      "id": "k4451",
+      "columnId": "c4",
+      "title": "ci-red: Process Guard - 18 scripts-тестов красные на Linux",
+      "note": "Задача: tasks/ci-red-process-guard-scripts.md\nКратко: 5 файлов / 18 тестов scripts красные на Linux-раннере (board-фикстуры не копируют scripts/rules, платформенные ожидания); чинить причину, не ослабляя тесты.\nОценка: C3 · 40 мин",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T20:03:18.552Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": "2026-12-16T22:51:12.572Z",
+      "archivedAt": "2026-12-16T22:51:33.033Z"
+    },
+    {
+      "id": "k4434",
+      "columnId": "c4",
+      "title": "ci-red: knip-бюджет мёртвого кода - exports 100 > 99",
+      "note": "Задача: tasks/ci-red-knip-budget.md\nКратко: удалить мёртвые алиасы SyncTimeParts/syncTimeParts в syncTime.ts, вернуть knip-бюджет (exports 99, types 30); Frontend Tests красный на dev и main.\nОценка: C2 · 10 мин",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T19:33:35.565Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": "2026-12-16T22:51:12.587Z",
+      "archivedAt": "2026-12-16T22:51:33.033Z"
     }
   ]
 }
