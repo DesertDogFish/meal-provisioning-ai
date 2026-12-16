@@ -28,3 +28,7 @@ Created: 2026-12-15
 ## Приёмка эпика
 - По каждому исходному файлу из истории - либо подтверждение «проверено действием, работает» с таблицей, либо переписанный срез с карточкой.
 - Ни одна карточка не закрыта по unit-тесту без живого прогона экрана.
+
+## Файлы среза S1 (k3458, «Разбор»)
+файлы: src/pages/resolution/ResolutionWebView.tsx src/pages/resolution/ResolutionWebView.test.tsx src/utils/text.ts scripts/parity/selector-map.json tasks/mock-port-recheck-epic.md
+
