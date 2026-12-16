@@ -204,9 +204,9 @@ jobs:
           fi
           psql --version || true
           ls /usr/lib/postgresql/
-      # Гейт на PR — быстрая полоса: unit + web-слой без интеграционных (их 100 из 418 и
-      # они держат время прогона в 4+ минуты). Полный набор с покрытием запускается на
-      # push в main (см. следующий шаг) и PR не блокирует.
+      # k4389: fast-полоса (unit + web-слой без @Tag("integration"), сейчас 485 тестов)
+      # идёт всегда; полный набор - в backend-integration (2 шарда, 336 тестов), а гейт
+      # покрытия - в backend-coverage (склейка exec, LINE >= 0.70).
       # k3295: число потоков JUnit не выводится само в лог CI — пишем в summary,
       # чтобы «8 потоков» было видно в отчёте прогона, а не только в конфиге.
       - name: Report JUnit parallelism (k3295)
@@ -219,23 +219,204 @@ jobs:
             echo "- surefire: forkCount не задан → 1 форк JVM, потоки JUnit внутри него"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Backend tests (fast lane, PR gate)
-        if: github.event_name == 'pull_request'
+      # k4389: fast-полоса (unit + web-слой без @Tag("integration")) идёт и на push:
+      # её exec-файл склеивается с exec шардов в backend-coverage (гейт покрытия).
+      - name: Backend tests (fast lane)
         working-directory: backend
         env:
           JWT_SECRET: ci-test-secret-key-for-jwt-tokens-must-be-at-least-256-bits-long-hs256-ok
         run: mvn -B -ntp -s maven-settings-ci.xml -P fast test
-      # KB-37 (аудит 02.11.2026): прежний отдельный шаг `jacoco:check@coverage-gate`
-      # не работал — профиль не активировался, id execution не совпадал с селектором,
-      # а threshold=60 при шкале COVEREDRATIO 0.0–1.0 означал 6000 %. Теперь гейт —
-      # часть `verify` в профиле coverage-gate (один шаг вместе с тестами, exec-файл
-      # от prepare-agent уже на месте), порог — <minimum> в долях.
-      - name: Backend tests + coverage gate (JaCoCo LINE >= 0.60)
-        if: github.event_name != 'pull_request'
+      - name: Upload JaCoCo exec (fast lane)
+        if: always()
+        # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+        uses: actions/upload-artifact@v7
+        with:
+          name: jacoco-exec-fast
+          path: backend/target/jacoco.exec
+          if-no-files-found: ignore
+
+      - name: Upload surefire reports
+        if: failure()
+        # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-surefire
+          path: backend/target/surefire-reports/
+
+  # k4389: интеграционная часть - ~90% времени backend-тестов: @ContainerSuite помечен
+  # @Isolated и в одном форке JVM идёт строго последовательно (pom.xml, k3198).
+  # Шардим по классам: у каждого шарда свой раннер, а значит свой JVM, свой PostgreSQL
+  # (Testcontainers / LocalPgFallback) и своя ФС - между шардами нет общего состояния.
+  # Раскладка round-robin по отсортированным именам (33/32 класса, перекос ~7%).
+  backend-integration:
+    name: Backend integration (shard ${{ matrix.shard }}/2)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+
+    steps:
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # Копия блока из backend: интеграционным классам нужен серверный PostgreSQL
+      # для LocalPgFallback, когда Docker-демона нет.
+      - name: Install PostgreSQL 15 (for LocalPgFallback integration tests)
+        run: |
+          set -o pipefail
+          sudo apt-get update -qq
+          if ! apt-cache show postgresql-15 >/dev/null 2>&1; then
+            echo "::notice::postgresql-15 not in distro repos — adding PGDG repository"
+            sudo apt-get install -yq --no-install-recommends curl ca-certificates gnupg
+            sudo install -d -m 0755 /etc/apt/keyrings
+            curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+              | sudo gpg --dearmor -o /etc/apt/keyrings/postgresql-pgdg.gpg
+            echo "deb [signed-by=/etc/apt/keyrings/postgresql-pgdg.gpg] http://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo $VERSION_CODENAME)-pgdg main" \
+              | sudo tee /etc/apt/sources.list.d/pgdg.list
+            sudo apt-get update -qq
+          fi
+          if apt-cache show postgresql-15 >/dev/null 2>&1; then
+            sudo apt-get install -yq --no-install-recommends postgresql-15
+          else
+            echo "::warning::postgresql-15 unavailable on this runner image — installing default server package instead"
+            sudo apt-get install -yq --no-install-recommends postgresql
+          fi
+          psql --version || true
+          ls /usr/lib/postgresql/
+
+      # Классы интеграционной полосы: @ContainerSuite + наследники базовых классов
+      # (@Inherited). Список считается из дерева, а не хардкодится: новый класс попадёт
+      # в раскладку сам. Исключения (!Class) выбраны намеренно: если список ошибётся и
+      # пропустит класс, он уйдёт в ОБА шарда (лишняя работа), а не ни в один (потеря).
+      - name: Compute shard class exclusions
+        run: |
+          set -euo pipefail
+          mapfile -t classes < <(
+            {
+              grep -rlE --include='*.java' '@ContainerSuite' backend/src/test/java || true
+              grep -rlE --include='*.java' 'extends (IntegrationTestBase|EconomicConsistencyTestBase)' backend/src/test/java || true
+            } | sort -u | while IFS= read -r f; do
+                # абстрактные базовые классы JUnit не запускает - они не должны сдвигать раскладку
+                grep -qE '(^|[[:space:]])abstract[[:space:]]+class[[:space:]]' "$f" || basename "$f" .java
+              done | sort -u
+          )
+          total=${{ strategy.job-total }}
+          shard=${{ matrix.shard }}
+          excl=""
+          count=0
+          for i in "${!classes[@]}"; do
+            if (( i % total == shard - 1 )); then
+              count=$((count + 1))
+            else
+              excl+=",!${classes[$i]}"
+            fi
+          done
+          echo "SHARD_EXCLUDE=${excl#,}" >> "$GITHUB_ENV"
+          {
+            echo "### Backend integration, шард $shard/$total"
+            echo ""
+            echo "- классов в пуле: ${#classes[@]}"
+            echo "- классов в этом шарде: $count"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Backend integration tests
         working-directory: backend
         env:
           JWT_SECRET: ci-test-secret-key-for-jwt-tokens-must-be-at-least-256-bits-long-hs256-ok
-        run: mvn -B -ntp -s maven-settings-ci.xml -P coverage-gate verify
+        run: mvn -B -ntp -s maven-settings-ci.xml test -Dgroups=integration -Dtest="${SHARD_EXCLUDE}" -DfailIfNoSpecifiedTests=false
+
+      # Если -Dtest перестанет понимать исключения, шард молча прогонит 0 тестов - ловим это.
+      - name: Shard test count guard
+        if: always()
+        run: |
+          set -euo pipefail
+          n=$(grep -ho 'tests="[0-9]*"' backend/target/surefire-reports/TEST-*.xml 2>/dev/null | sed 's/[^0-9]//g' | awk '{s+=$1} END {print s+0}' || true)
+          n=${n:-0}
+          if [ "$n" -eq 0 ]; then
+            echo "::error::шард ${{ matrix.shard }} прогнал 0 тестов"
+            exit 1
+          fi
+          echo "шард ${{ matrix.shard }}: $n тестов" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload surefire reports (shard ${{ matrix.shard }})
+        if: always()
+        # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-surefire-shard-${{ matrix.shard }}
+          path: backend/target/surefire-reports/
+
+      - name: Upload JaCoCo exec (shard ${{ matrix.shard }})
+        if: always()
+        # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+        uses: actions/upload-artifact@v7
+        with:
+          name: jacoco-exec-integration-${{ matrix.shard }}
+          path: backend/target/jacoco.exec
+          if-no-files-found: ignore
+
+  # k4389: гейт покрытия больше не внутри backend-джоба: exec-файлы fast-полосы и шардов
+  # склеиваются в один и проверяются профилем coverage-gate (порог LINE >= 0.70 в pom.xml).
+  backend-coverage:
+    name: Backend coverage gate (JaCoCo LINE >= 0.70)
+    if: github.event_name != 'pull_request'
+    needs: [backend, backend-integration]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # v4 - официальный релиз download-artifact (в репо он ещё не использовался).
+      - name: Download JaCoCo exec artifacts
+        # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+        uses: actions/download-artifact@v4
+        with:
+          pattern: jacoco-exec-*
+          path: jacoco-exec
+
+      - name: Merge exec files
+        run: |
+          set -euo pipefail
+          execs=$(find jacoco-exec -name jacoco.exec | sort)
+          echo "$execs"
+          count=$(echo "$execs" | grep -c . || true)
+          if [ "$count" -ne 3 ]; then
+            echo "::error::ожидалось 3 exec-файла (fast + 2 шарда), скачано $count"
+            exit 1
+          fi
+          mkdir -p backend/target
+          find jacoco-exec -name jacoco.exec -print0 | sort -z | xargs -0 cat > backend/target/jacoco.exec
+          ls -l backend/target/jacoco.exec
+
+      # Формат exec допускает склейку прогонов; check читает target/jacoco.exec и
+      # target/classes. maven.test.skip - не компилировать тесты и не гонять их заново.
+      - name: Backend coverage gate
+        working-directory: backend
+        run: mvn -B -ntp -s maven-settings-ci.xml -P coverage-gate -Dmaven.test.skip=true test jacoco:check@coverage-gate
+
       - name: Publish coverage to summary
         if: always()
         working-directory: backend
@@ -256,14 +437,6 @@ jobs:
           name: backend-jacoco
           path: backend/target/site/jacoco/
           if-no-files-found: ignore
-      
-      - name: Upload surefire reports
-        if: failure()
-        # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
-        uses: actions/upload-artifact@v7
-        with:
-          name: backend-surefire
-          path: backend/target/surefire-reports/
 
   # AGENTS R6: миграции обязаны поднимать СУЩЕСТВУЮЩУЮ БД, а не только пустую.
   # AU-02 (внешний аудит 30.10.2026): ни один workflow этого не проверял, поэтому сломанный
