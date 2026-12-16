@@ -18,15 +18,15 @@ export const DEMO_CREDS = [
 ];
 
 /**
- * Готовый markdown-блок. stand - уже вынесенный вердикт (поднят/не поднят),
+ * Готовый markdown-блок. stand и front - уже вынесенные вердикты (поднят/не поднят),
  * standStatus - сырая первая строка status, чтобы было видно pid и HTTP.
  */
-export function renderEnvironmentBlock({ stand = 'не определено', standStatus = '', frontUrl = FRONT_URL, logPath = BACKEND_LOG, creds = DEMO_CREDS } = {}) {
+export function renderEnvironmentBlock({ stand = 'не определено', standStatus = '', front = 'не проверено', frontUrl = FRONT_URL, logPath = BACKEND_LOG, creds = DEMO_CREDS } = {}) {
   return [
-    '## Окружение (готовое: не выясняй сам)',
+    '## Окружение (снято машиной: не выясняй сам)',
     '- стенд :8080: ' + stand,
     standStatus ? '  status: ' + standStatus : '',
-    '- фронт: ' + frontUrl + ' (`npm run dev`)',
+    '- фронт: ' + frontUrl + ' (`npm run dev`) - ' + front,
     '- лог бэкенда: `' + logPath + '` (хвост: `tail -n 40 ' + logPath + '`; разбор: `node scripts/backend.mjs doctor`)',
     '- креды (локальный сид): ' + creds.join('; '),
     '- стенд: `node scripts/backend.mjs status | up | wait | doctor | ensure`',

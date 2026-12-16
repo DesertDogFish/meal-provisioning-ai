@@ -26,6 +26,8 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 
+import { portOpen } from './lib/port-ready.mjs';
+
 const ROOT = process.cwd();
 // Порт настраиваемый: тесты и второй стенд не должны цепляться к живому :8080,
 // иначе doctor в изоляции сразу говорит «бэкенд работает» и ничего не проверяет.
@@ -382,21 +384,6 @@ async function wait(limitSec = 120, child = null) {
   console.log(logTail());
   process.exitCode = 1;
   return false;
-}
-
-/** Порт свободен? (чтобы отличить «занят другим» от «никто не слушает») */
-function portOpen(port, host = '127.0.0.1', timeout = 800) {
-  return new Promise((resolve) => {
-    const s = net.connect({ port, host });
-    const done = (v) => {
-      s.destroy();
-      resolve(v);
-    };
-    s.setTimeout(timeout);
-    s.on('connect', () => done(true));
-    s.on('timeout', () => done(false));
-    s.on('error', () => done(false));
-  });
 }
 
 function readEnvFile() {

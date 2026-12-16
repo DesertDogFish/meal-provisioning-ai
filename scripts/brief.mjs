@@ -17,6 +17,7 @@ import { boardPath } from './lib/board.mjs';
 import { execFileSync, execSync } from 'node:child_process';
 import { BLOCKED_REASONS, BLOCKED_REASON_HINTS } from './blocked-reasons.mjs';
 import { parseModes, renderEnvironmentBlock, renderModeBlock } from './brief-env.mjs';
+import { checkFront } from './lib/port-ready.mjs';
 import { renderRulesReportLine, renderSliceRulesBlock } from './lib/slice-rules.mjs';
 import { calibrateCoefficients, estimateMinutes, parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
@@ -225,7 +226,8 @@ const standVerdict = (() => {
     : `поднят (${standText.slice(0, 50)})`;
 })();
 const standStatus = !standQ.ok ? 'состояние не определено' : (standText.split('\n').find((l) => l.trim()) || '').slice(0, 120);
-const envBlock = renderEnvironmentBlock({ stand: standVerdict, standStatus });
+const frontVerdict = await checkFront();
+const envBlock = renderEnvironmentBlock({ stand: standVerdict, standStatus, front: frontVerdict });
 const cardEstimate = parseCardEstimate(card.note);
 const calibratedLine = (() => {
   if (!cardEstimate) return '- оценка: не задана в note карточки (spawn-guard не пропустит старт без оценки)';

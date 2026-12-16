@@ -51,7 +51,8 @@ function childEnv(extra = {}) {
 
 function makeProject({ env = null, yml = null, log = null } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bdoctor-'));
-  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'port-ready.mjs'), path.join(dir, 'scripts', 'lib', 'port-ready.mjs'));
   fs.mkdirSync(path.join(dir, 'backend', 'src', 'main', 'resources'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'scripts', 'backend.mjs'), path.join(dir, 'scripts', 'backend.mjs'));
