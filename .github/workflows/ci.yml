@@ -637,8 +637,23 @@ jobs:
       # k2954: mobile-390 собран на devices['iPhone 12'] → webkit. Без него 14 тестов
       # падают на «Executable doesn't exist ... webkit-2388/pw_run.sh» (CI #419).
       # Ставим оба движка: chromium (остальные проекты и mobile-360) + webkit (mobile-390).
+      # k4383: кэш браузеров; на попадании - только apt-зависимости.
+      # Суффикс набора движков в ключе: кэш стенда (chromium) не подменит шардам webkit.
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+      - uses: actions/cache@v4
+        id: pw-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-chromium-webkit-${{ hashFiles('package-lock.json') }}
+          restore-keys: pw-${{ runner.os }}-chromium-webkit-
+
       - name: Install Playwright browsers
+        if: steps.pw-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium webkit
+
+      - name: Install Playwright system deps
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium webkit
 
       # Только параллельные проекты: stand-serial исключён выбором проектов.
       - name: Run e2e parallel projects (shard ${{ matrix.shard }}/2, ${{ env.PLAYWRIGHT_WORKERS }} workers)
@@ -681,8 +696,23 @@ jobs:
       - run: npm ci
 
       # stand-serial работает только на Desktop Chrome (chromium).
+      # k4383: кэш браузеров; на попадании - только apt-зависимости.
+      # Суффикс -chromium: здесь один движок, общий ключ с шардами нельзя.
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+      - uses: actions/cache@v4
+        id: pw-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-chromium-${{ hashFiles('package-lock.json') }}
+          restore-keys: pw-${{ runner.os }}-chromium-
+
       - name: Install Playwright browsers
+        if: steps.pw-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
+
+      - name: Install Playwright system deps
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
 
       - name: Run e2e shared-stand specs (stand-serial, 1 worker)
         run: npm run test:e2e:stand

@@ -42,8 +42,23 @@ jobs:
 
       # k3269: mobile-390 собран на devices['iPhone 12'] → webkit. Без него
       # mobile-390 падает на launch «Executable doesn't exist ... webkit-2388/pw_run.sh».
+      # k4383: кэш браузеров; на попадании - только apt-зависимости.
+      # Суффикс набора движков в ключе: кэш стенда (chromium) не подменит шардам webkit.
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+      - uses: actions/cache@v4
+        id: pw-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-chromium-webkit-${{ hashFiles('package-lock.json') }}
+          restore-keys: pw-${{ runner.os }}-chromium-webkit-
+
       - name: Install Playwright browsers
+        if: steps.pw-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium webkit
+
+      - name: Install Playwright system deps
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium webkit
 
       - name: Run e2e mock (parallel projects, shard ${{ matrix.shard }}/2, ${{ env.PLAYWRIGHT_WORKERS }} workers)
         continue-on-error: ${{ github.event_name == 'pull_request' }}
@@ -80,8 +95,23 @@ jobs:
 
       - run: npm ci
 
+      # k4383: кэш браузеров; на попадании - только apt-зависимости.
+      # Суффикс -chromium: здесь один движок, общий ключ с шардами нельзя.
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+      - uses: actions/cache@v4
+        id: pw-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-chromium-${{ hashFiles('package-lock.json') }}
+          restore-keys: pw-${{ runner.os }}-chromium-
+
       - name: Install Playwright browsers
+        if: steps.pw-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
+
+      - name: Install Playwright system deps
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
 
       - name: Run e2e mock (shared stand, 1 worker)
         continue-on-error: ${{ github.event_name == 'pull_request' }}
@@ -139,8 +169,23 @@ jobs:
 
       - run: npm ci
 
+      # k4383: кэш браузеров; на попадании - только apt-зависимости.
+      # Суффикс -chromium: здесь один движок, общий ключ с шардами нельзя.
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+      - uses: actions/cache@v4
+        id: pw-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-chromium-${{ hashFiles('package-lock.json') }}
+          restore-keys: pw-${{ runner.os }}-chromium-
+
       - name: Install Playwright browsers
+        if: steps.pw-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
+
+      - name: Install Playwright system deps
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
 
       - name: Run e2e REAL mode (P0-3 regression)
         env:
