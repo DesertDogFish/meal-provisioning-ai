@@ -1,10 +1,6 @@
 # Задача: TripSyncBanner в потоке сдвигает контент на 67 px
 
-<<<<<<< Updated upstream
-Status: READY
-=======
-Status: READY
->>>>>>> Stashed changes
+Status: IN_PROGRESS
 Created: 2026-12-15
 Источник: k3616 (coder-1k): между mousedown и mouseup баннер синхронизации исчезал, контент сдвигался на 67 px, и тап по кнопке терялся у реального пользователя.
 
