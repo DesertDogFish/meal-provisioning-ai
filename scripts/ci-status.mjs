@@ -8,6 +8,7 @@
  */
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { ciRunsUrl, poolBranch } from './lib/ci-status.mjs';
 import { loadEnvFile } from './lib/env-file.mjs';
 
 try {
@@ -32,8 +33,10 @@ if (!repo) {
   console.error('не определён GitHub repository — задай GITHUB_REPOSITORY=owner/repo');
   process.exit(3);
 }
+// k4373: ветка цикла - pool.branch из process-config.json, не хардкод main.
+const branch = poolBranch();
 try {
-  const res = await fetch(`https://api.github.com/repos/${repo}/actions/runs?branch=main&per_page=10`, {
+  const res = await fetch(ciRunsUrl(repo, branch), {
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'process-guard' },
   });
   if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -65,7 +68,7 @@ try {
   };
   fs.mkdirSync('tmp', { recursive: true });
   fs.writeFileSync('tmp/ci-status.json', JSON.stringify(status) + '\n');
-  console.log(`CI: ${status.conclusion} · red=${status.red} · ${status.runUrl}`);
+  console.log(`CI (${branch}): ${status.conclusion} · red=${status.red} · ${status.runUrl}`);
 } catch (e) {
   console.error('не удалось прочитать статус CI: ' + (e && e.message ? e.message : String(e)));
   process.exit(4);
