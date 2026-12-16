@@ -32,6 +32,16 @@ export async function wireStand(page: Page): Promise<void> {
   await ctx.addInitScript(() => localStorage.setItem('apiMode', 'real'));
 }
 
+/** Жив ли общий стенд :8080: без него стендовые спеки штатно скипаются (k4071, k4460). */
+export async function probeStand(): Promise<boolean> {
+  try {
+    const res = await fetch(BACKEND + '/api/v1/meta', { signal: AbortSignal.timeout(3000) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function login(page: Page, email = 'review@provision.app', password = 'review12345'): Promise<void> {
   await page.goto(BASE + '/login');
   await page.getByPlaceholder('ivan@example.com').fill(email);
