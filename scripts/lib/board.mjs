@@ -146,6 +146,9 @@ export function revisionOf(board) {
   return Number.isInteger(n) && n >= 0 ? n : 0;
 }
 
+/** Колонка Done: явная настройка доски или c4 (то же умолчание, что у guard и archive-done). */
+const doneColumnId = (board) => (board && board.completedColumnId) || 'c4';
+
 /**
  * Вердикт записи из панели (k2429): панель держит доску в памяти, поэтому её запись
  * принимается, только если ревизия панели совпадает с ревизией файла. Иначе «перезагрузи панель»:
@@ -310,6 +313,7 @@ export function withBoard(mutator, { file, opKey = '' } = {}) {
       hash: hashPayload(payload),
       contentHash: boardContentHash(before),
       cards: before.cards.map((c) => c.id),
+      doneCards: before.cards.filter((c) => c.columnId === doneColumnId(before)).map((c) => c.id),
       at: new Date().toISOString(),
       pid: process.pid,
     };
@@ -371,7 +375,11 @@ export function detectLoss(file) {
   const txn = readTransaction(p);
   if (txn && Number.isInteger(txn.revision) && txn.revision > 0) {
     const txnIds = new Set(Array.isArray(txn.cards) ? txn.cards : []);
-    const lost = [...txnIds].filter((id) => !curIds.has(id));
+    const lostAll = [...txnIds].filter((id) => !curIds.has(id));
+    // Done - ротируемая история: удаление Done-карточки не потеря. Какие карточки были в Done,
+    // знает транзакция (doneCards); у старых транзакций поля нет - там поведение прежнее.
+    const doneIds = new Set(Array.isArray(txn.doneCards) ? txn.doneCards : []);
+    const lost = lostAll.filter((id) => !doneIds.has(id));
     const added = [...curIds].filter((id) => !txnIds.has(id));
     const sameState = hashPayload(serializeBoard(cur.board)) === txn.hash
       || (typeof txn.contentHash === 'string' && txn.contentHash === boardContentHash(cur.board));
@@ -379,19 +387,23 @@ export function detectLoss(file) {
       return { ok: true, reason: `карточек ${curIds.size}, ревизия ${revFile}, транзакция ${txn.revision}, потерянных нет`, lost: [] };
     }
     const revisionRolledBack = revFile > 0 && revFile < txn.revision;
-    if (lost.length) {
+    if (lostAll.length) {
       const panelDeletion = !revisionRolledBack && revFile > 0 && revFile >= txn.revision && added.length === 0;
       if (panelDeletion) {
         return { ok: true, reason: `карточек ${curIds.size}, ревизия ${revFile}, удаление панелью на актуальной ревизии согласовано, потерянных нет`, lost: [] };
       }
-      const parts = [`потеряны карточки: ${lost.slice(0, 8).join(', ')}${lost.length > 8 ? ' …' : ''} (в транзакции ${txnIds.size}, в файле ${curIds.size})`];
-      if (revisionRolledBack) parts.push(`ревизия откатилась: в файле ${revFile}, в последней согласованной транзакции ${txn.revision} - доску перезаписали устаревшей копией; перезагрузи панель`);
-      return {
-        ok: false,
-        reason: parts.join('; '),
-        lost,
-        ...(revisionRolledBack ? { revision: { file: revFile, snapshot: txn.revision } } : {}),
-      };
+      if (lost.length || revisionRolledBack) {
+        const parts = [];
+        if (lost.length) parts.push(`потеряны карточки: ${lost.slice(0, 8).join(', ')}${lost.length > 8 ? ' …' : ''} (в транзакции ${txnIds.size}, в файле ${curIds.size})`);
+        if (revisionRolledBack) parts.push(`ревизия откатилась: в файле ${revFile}, в последней согласованной транзакции ${txn.revision} - доску перезаписали устаревшей копией; перезагрузи панель`);
+        return {
+          ok: false,
+          reason: parts.join('; '),
+          lost,
+          ...(revisionRolledBack ? { revision: { file: revFile, snapshot: txn.revision } } : {}),
+        };
+      }
+      return { ok: true, reason: `карточек ${curIds.size}, ревизия ${revFile}, транзакция ${txn.revision}: удалены Done-карточки (${lostAll.length}) - ротация истории, потерянных нет`, lost: [] };
     }
     if (revisionRolledBack) {
       return {
@@ -411,12 +423,16 @@ export function detectLoss(file) {
   } catch {
     return { ok: true, reason: 'снимок прошлой версии не читается — сравнивать не с чем', lost: [] };
   }
-  const goodIds = new Set((good.cards || []).map((c) => c.id));
-  const lost = [...goodIds].filter((id) => !curIds.has(id));
+  const goodCards = Array.isArray(good.cards) ? good.cards : [];
+  const goodIds = new Set(goodCards.map((c) => c.id));
+  const lostAll = [...goodIds].filter((id) => !curIds.has(id));
+  // Снимок знает колонки: пропавшая Done-карточка - ротация истории, не потеря.
+  const goodDone = new Set(goodCards.filter((c) => c.columnId === doneColumnId(good)).map((c) => c.id));
+  const lost = lostAll.filter((id) => !goodDone.has(id));
   const added = [...curIds].filter((id) => !goodIds.has(id));
   const revSnapshot = revisionOf(good);
   const revisionRolledBack = revFile > 0 && revSnapshot > revFile;
-  const staleSnapshot = revSnapshot > revFile && lost.length > 0 && lost.length === goodIds.size && added.length > 0;
+  const staleSnapshot = revSnapshot > revFile && lostAll.length > 0 && lostAll.length === goodIds.size && added.length > 0;
   if (staleSnapshot) {
     return { ok: true, reason: `карточек ${curIds.size}, ревизия ${revFile}, снимок устарел (доска ушла вперёд), потерянных нет`, lost: [] };
   }
@@ -430,6 +446,9 @@ export function detectLoss(file) {
       lost,
       ...(revisionRolledBack ? { revision: { file: revFile, snapshot: revSnapshot } } : {}),
     };
+  }
+  if (lostAll.length) {
+    return { ok: true, reason: `карточек ${curIds.size}, ревизия ${revFile}: удалены Done-карточки (${lostAll.length}) - ротация истории, потерянных нет`, lost: [] };
   }
   return { ok: true, reason: `карточек ${curIds.size}, ревизия ${revFile}, потерянных нет`, lost: [] };
 }

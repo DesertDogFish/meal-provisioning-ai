@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { guardCardCheck, main, parseArgs } from './card.mjs';
+import { guardCardCheck, main, parseArgs, planDoneRotation } from './card.mjs';
 
 const YM = new Date().toISOString().slice(0, 7);
 let dir = null;
@@ -100,7 +100,7 @@ describe('card.mjs start', () => {
 });
 
 describe('card.mjs close', () => {
-  it('проходит 5 шагов: guard, iteration-close, перенос файла, Done, коммит', () => {
+  it('проходит шаги: ротация, iteration-close, перенос файла, Done, guard, коммит', () => {
     project();
     const deps = fakeDeps({
       'git mv': (args) => { fs.renameSync(path.join(dir, args[1]), path.join(dir, args[2])); return { code: 0, output: '' }; },
@@ -122,11 +122,11 @@ describe('card.mjs close', () => {
     const deps = fakeDeps({ 'node scripts/iteration-close.mjs': { code: 3, output: 'boom: нет замера' } });
     const code = main(['close', 'k2', '--retro', 'ретро', ...boardFlag()], { root: dir, deps, log });
     expect(code).toBe(3);
-    expect(text()).toMatch(/шаг 1 не прошёл: закрытие итерации/);
+    expect(text()).toMatch(/шаг 2 не прошёл: закрытие итерации/);
     expect(text()).toMatch(/команда: node scripts\/iteration-close.mjs --card k2 --retro ретро/);
     expect(text()).toMatch(/boom: нет замера/);
-    expect(text()).toMatch(/--from 1/);
-    const code2 = main(['close', 'k2', '--retro', 'ретро', '--from', '2', ...boardFlag()], { root: dir, deps, log });
+    expect(text()).toMatch(/--from 2/);
+    const code2 = main(['close', 'k2', '--retro', 'ретро', '--from', '3', ...boardFlag()], { root: dir, deps, log });
     expect(code2).toBe(0);
     expect(deps.calls.filter((c) => c.startsWith('node scripts/iteration-close.mjs')).length).toBe(1);
     expect(deps.calls.some((c) => c.startsWith('node scripts/guard.mjs'))).toBe(true);
@@ -145,13 +145,14 @@ describe('card.mjs close', () => {
     expect(deps.calls.some((c) => c.startsWith('git commit'))).toBe(false);
   });
 
-  it('dry-run close печатает все 5 шагов и меняет только то, что читает', () => {
+  it('dry-run close печатает все 6 шагов и меняет только то, что читает', () => {
     project();
     const deps = fakeDeps({ 'git status': { code: 0, output: ' M tasks/metrics-log.md' } });
     const code = main(['close', 'k2', '--retro', 'ретро', '--dry-run', ...boardFlag()], { root: dir, deps, log });
     expect(code).toBe(0);
     expect(deps.calls.every((c) => c.startsWith('node scripts/iterations.mjs') || c.startsWith('git status'))).toBe(true);
-    for (const n of [1, 2, 3, 4, 5]) expect(text()).toContain(`[dry-run] [${n}/5]`);
+    for (const n of [2, 3, 4, 5, 6]) expect(text()).toContain(`[dry-run] [${n}/6]`);
+    expect(text()).toContain('= [1/6] ротация Done');
     expect(fs.existsSync(path.join(dir, 'tasks', 't.md'))).toBe(true);
   });
 
@@ -182,3 +183,96 @@ describe('card.mjs: guard-фильтр по карточке', () => {
     expect(guardCardCheck({ code: 1, output: 'не json' }, 'k2').code).toBe(1);
   });
 });
+
+describe('card.mjs: ротация Done (k4334)', () => {
+  const doneCard = (id, i) => ({ id, columnId: 'c4', title: id, note: `Задача: tasks/done/${YM}/${id}.md`, completedAt: `2026-12-01T00:${String(i).padStart(2, '0')}:00.000Z`, comments: [] });
+  const boardWithDone = (n) => ({
+    schemaVersion: 6,
+    completedColumnId: 'c4',
+    columns: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }],
+    cards: [
+      { id: 'k2', columnId: 'c2', title: 't', note: 'Задача: tasks/t.md', comments: [] },
+      ...Array.from({ length: n }, (_, i) => doneCard('kD' + String(i).padStart(2, '0'), i)),
+    ],
+  });
+
+  /** Проект с полным Done: k2 в c2, Done-карточки kD00.. (kD00 - старейшая). */
+  function doneProject({ done = 15, limit = null, oldestNote = null } = {}) {
+    project();
+    const board = boardWithDone(done);
+    if (oldestNote) board.cards[1].note = oldestNote;
+    fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify(board), 'utf8');
+    if (limit != null) {
+      fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'scripts', 'process-budget.json'), JSON.stringify({ doneLimit: limit }), 'utf8');
+    }
+    return dir;
+  }
+  const boardCards = () => JSON.parse(fs.readFileSync(path.join(dir, '.dsh-kanban.json'), 'utf8')).cards;
+  const doneIds = () => boardCards().filter((c) => c.columnId === 'c4').map((c) => c.id);
+
+  it('план: Done 15 при лимите 15 - одна старейшая; Done 14 - пусто; закрываемая уже в Done - тоже пусто', () => {
+    const p = planDoneRotation(boardWithDone(15), { limit: 15, closingCard: 'k2' });
+    expect(p.count).toBe(15);
+    expect(p.ids).toEqual(['kD00']);
+    expect(planDoneRotation(boardWithDone(14), { limit: 15, closingCard: 'k2' }).ids).toEqual([]);
+    const closingDone = boardWithDone(14);
+    closingDone.cards[0].columnId = 'c4';
+    expect(planDoneRotation(closingDone, { limit: 15, closingCard: 'k2' }).ids).toEqual([]);
+  });
+
+  it('dry-run печатает план, лимит берётся из scripts/process-budget.json', () => {
+    doneProject({ done: 2, limit: 2 });
+    const deps = fakeDeps();
+    const code = main(['close', 'k2', '--retro', 'р', '--dry-run', ...boardFlag()], { root: dir, deps, log });
+    expect(code).toBe(0);
+    expect(text()).toMatch(/\[dry-run\] \[1\/6\] ротация Done .*удалить kD00/);
+    expect(deps.calls.some((c) => c.startsWith('node scripts/kanban.mjs'))).toBe(false);
+  });
+
+  it('close на полном Done: Done остаётся 15, старейшая и её dispatch/spawned удалены; повтор идемпотентен', () => {
+    doneProject({ done: 15 });
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'dispatch-coder-x.json'), JSON.stringify({ agent: 'coder-x', card: 'kD00', at: new Date().toISOString() }), 'utf8');
+    fs.writeFileSync(path.join(dir, 'tmp', 'spawned-coder-x.json'), JSON.stringify({ agent: 'coder-x', card: 'kD00', session: 'ses_x' }), 'utf8');
+    fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), '## Итерация 5 · k9\n## Итерация 6 · k2\nx\n', 'utf8');
+    const deps = fakeDeps({
+      'node scripts/kanban.mjs delete': (args) => {
+        const board = JSON.parse(fs.readFileSync(path.join(dir, '.dsh-kanban.json'), 'utf8'));
+        board.cards = board.cards.filter((c) => c.id !== args[2]);
+        fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify(board), 'utf8');
+        return { code: 0, output: '' };
+      },
+      'node scripts/kanban.mjs done': () => {
+        const board = JSON.parse(fs.readFileSync(path.join(dir, '.dsh-kanban.json'), 'utf8'));
+        board.cards = board.cards.map((c) => (c.id === 'k2' ? { ...c, columnId: 'c4', completedAt: new Date().toISOString() } : c));
+        fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify(board), 'utf8');
+        return { code: 0, output: '' };
+      },
+      'git mv': (args) => { fs.renameSync(path.join(dir, args[1]), path.join(dir, args[2])); return { code: 0, output: '' }; },
+      'git status': { code: 0, output: '' },
+    });
+    const deleteCalls = () => deps.calls.filter((c) => c.startsWith('node scripts/kanban.mjs delete'));
+    expect(main(['close', 'k2', '--retro', 'р', ...boardFlag()], { root: dir, deps, log })).toBe(0);
+    expect(doneIds().length).toBe(15);
+    expect(doneIds()).not.toContain('kD00');
+    expect(doneIds()).toContain('k2');
+    expect(fs.existsSync(path.join(dir, 'tmp', 'dispatch-coder-x.json'))).toBe(false);
+    expect(fs.existsSync(path.join(dir, 'tmp', 'spawned-coder-x.json'))).toBe(false);
+    expect(deleteCalls()).toEqual(['node scripts/kanban.mjs delete kD00']);
+    expect(main(['close', 'k2', '--retro', 'р', ...boardFlag()], { root: dir, deps, log })).toBe(0);
+    expect(deleteCalls().length).toBe(1);
+    expect(doneIds().length).toBe(15);
+  });
+
+  it('blocked: активный файл задачи покрыт только Done-карточкой - шаг падает и ничего не удаляет', () => {
+    doneProject({ done: 15, oldestNote: 'Задача: tasks/x.md' });
+    fs.writeFileSync(path.join(dir, 'tasks', 'x.md'), '# активная задача\n', 'utf8');
+    const deps = fakeDeps();
+    expect(main(['close', 'k2', '--retro', 'р', ...boardFlag()], { root: dir, deps, log })).toBe(1);
+    expect(text()).toMatch(/удалить нельзя: kD00/);
+    expect(deps.calls.some((c) => c.startsWith('node scripts/kanban.mjs delete'))).toBe(false);
+    expect(doneIds().length).toBe(15);
+  });
+});
+
