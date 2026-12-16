@@ -1,6 +1,6 @@
 # Задача: Playwright E2E в 8 воркеров + изоляция непараллельных
 
-Status: TODO
+Status: REVIEW
 Created: 2026-12-16
 Карточка: k4071
 Родитель: tasks/tests-parallel-epic.md (k3285), дочерний срез 2.
