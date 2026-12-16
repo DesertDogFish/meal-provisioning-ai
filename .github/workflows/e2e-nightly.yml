@@ -60,7 +60,7 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
-  # k3295: stand-serial (real-mode / offline-real / offline-fallback) — без шардинга, 1 воркер.
+  # k3295/k4071: стенд (playwright.stand.config.ts) — без шардинга, 1 воркер из конфига.
   e2e-stand:
     name: Playwright e2e (shared stand, 1 worker)
     runs-on: ubuntu-24.04
@@ -85,7 +85,7 @@ jobs:
 
       - name: Run e2e mock (shared stand, 1 worker)
         continue-on-error: ${{ github.event_name == 'pull_request' }}
-        run: npx playwright test --project=stand-serial --workers=1
+        run: npm run test:e2e:stand
 
       - name: Upload Playwright report (stand-serial)
         if: always()

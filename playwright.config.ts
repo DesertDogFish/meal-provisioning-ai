@@ -18,20 +18,24 @@ import { defineConfig, devices } from '@playwright/test';
    gpu-process) — на обоих проектах и на чистом HEAD, т.е. это ограничение
    среды, а не дефект спеков. Библиотечный `chromium.launch()` в той же
    среде работает — им и проверяли мобильную вёрстку (см. план, «Результаты»). */
-const chromiumLaunchOptions = {
+export const chromiumLaunchOptions = {
   chromiumSandbox: false,
   args: ['--disable-dev-shm-usage', '--no-sandbox', '--disable-setuid-sandbox'],
 };
 
-/* Изоляция и параллельность (k3289, эпик tests-parallel-epic):
+/* Изоляция и параллельность (k3289, k4071, эпик tests-parallel-epic):
    - каждый тест получает собственный BrowserContext: localStorage, IndexedDB
      (ProvisionDB/ProvisionMockDB), service-worker-кэш и offline-флаг у контекста
      свои. Активные mock-спеки общего состояния не делят — fullyParallel, 8 воркеров;
-   - спеки общего внешнего стенда (реальный backend / preview-сборка) вынесены в
-     проект `stand-serial`: fullyParallel: false, запуск изолированно
-     `npx playwright test --project=stand-serial --workers=1`. */
+   - спеки общего внешнего стенда (реальный backend / preview-сборка) в этом конфиге
+     не запускаются: они живут в playwright.stand.config.ts с workers: 1. `workers` в
+     Playwright - глобальная опция конфига, у проекта её нет, поэтому изоляцию стенда
+     держит отдельный конфиг, а не флаг `--workers=1` в команде запуска;
+   - STAND_SPECS перечисляет ВСЕ файлы, которые делят общий стенд: новый стендовый
+     спек добавляется сюда вместе с переносом в стендовый конфиг. */
 const MOBILE_SPECS = /mobile\.spec\.ts/;
-const STAND_SPECS = /(real-mode|offline-real|offline-fallback)\.spec\.ts/;
+/** Спеки общего внешнего стенда: только они идут в playwright.stand.config.ts. */
+export const STAND_SPECS = /(real-mode|offline-real|offline-fallback|recheck-[a-z-]+)\.spec\.ts/;
 
 export default defineConfig({
   testDir: './e2e',
@@ -57,12 +61,6 @@ export default defineConfig({
       name: 'mobile-360',
       use: { ...devices['Pixel 5'], viewport: { width: 360, height: 640 }, trace: 'off', launchOptions: chromiumLaunchOptions },
       testMatch: MOBILE_SPECS,
-    },
-    {
-      name: 'stand-serial',
-      fullyParallel: false,
-      testMatch: STAND_SPECS,
-      use: { ...devices['Desktop Chrome'], launchOptions: chromiumLaunchOptions },
     },
   ],
   webServer: {

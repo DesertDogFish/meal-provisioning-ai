@@ -26,7 +26,7 @@
 | frontend `npm run test` | vitest `pool: vmThreads`, `isolate: true`, локально авто по ядрам, в CI `maxWorkers: 8` (`VITEST_MAX_WORKERS`) | 5.8–6.2 с (было 22.7–24.9 с на forks), 309 файлов / 2416 тестов |
 | frontend `npm run test:coverage` | то же | 9.4 с (было 24.0 с), per-file порог проходит |
 | backend полный набор | JUnit 8 потоков (`backend/src/test/resources/junit-platform.properties`), surefire `forkCount=1 reuseForks=true` (параллельность и `@Isolated` действуют только внутри одной JVM), `spring.test.context.cache.maxSize=16` | 819 тестов ≈ 7:40–7:44; mock-полоса 485 тестов ≈ 12.3 с (тёплый кэш Maven) |
-| e2e `npm run test:e2e` | Playwright `fullyParallel: true`, `workers: 8`; спеки общего стенда — проект `stand-serial` (1 воркер) | 116 тестов 50–53 с (было 225.9 с), 2 чистых прогона |
+| e2e `npm run test:e2e` | Playwright `fullyParallel: true`, `workers: 8`; спеки общего стенда — отдельный `playwright.stand.config.ts` (`workers: 1`), запуск `npm run test:e2e:stand` | 116 тестов 50–53 с (было 225.9 с), 2 чистых прогона; повтор 16.12: 108 тестов chromium 163 с → 42.2/44.5 с (≈3.9×) |
 
 - Не глушить изоляцию ради скорости: vitest `isolate: false` валит 100–111 файлов, `pool: 'threads'` падает с «window is not defined».
 - В CI: backend — строка о числе потоков в step summary; frontend — `VITEST_MAX_WORKERS=8`; e2e — матрица 2 шарда × 4 воркера и job `e2e-stand` (1 воркер).
