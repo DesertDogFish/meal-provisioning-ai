@@ -6,9 +6,12 @@
  * Синтетические закрытия (осиротевший старт или замер вместе с итерацией) итерации не требуют.
  */
 
-/** Карточки из строк журнала метрик. */
+/**
+ * Карточки из строк журнала метрик. Метка lite-замеров - служебная (lite-<агент>), но это
+ * такая же итерация: без неё финиш lite навсегда остаётся «без закрытой итерации».
+ */
 export function metricCards(metricsText) {
-  return new Set([...String(metricsText ?? '').matchAll(/^\|\s*\d{4}-\d{2}-\d{2}\s*\|\s*(k\d+)\b/gm)].map((m) => m[1]));
+  return new Set([...String(metricsText ?? '').matchAll(/^\|\s*\d{4}-\d{2}-\d{2}\s*\|\s*([^\s|]+)/gm)].map((m) => m[1]));
 }
 
 function requiresIteration(finish) {

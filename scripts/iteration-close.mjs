@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import { execFileSync, execSync } from 'node:child_process';
 
 import { guardFailureExcerpt, runIterationTail } from './lib/iteration-tail.mjs';
-import { duplicateOf, loadRegistry } from './lib/hypothesis-registry.mjs';
+import { duplicateOf, isOpen, loadRegistry } from './lib/hypothesis-registry.mjs';
 
 import { scanCommits } from './lib/git-scan.mjs';
 import { metricFields } from './lib/slice-cycle.mjs';
@@ -34,7 +34,7 @@ import { freshnessProblems } from './lib/iteration-freshness.mjs';
 import { analyzeIterations } from './rules/iteration-log.mjs';
 import { analyzeTimerJournal } from './rules/timer-journal.mjs';
 import { confirmedHypothesisIds, missingFromInject, readRuleIds } from './rules/inject-sync.mjs';
-import { VERDICT_N } from './lib/hypothesis-machine.mjs';
+import { OPEN_HYPOTHESES_MAX, VERDICT_N } from './lib/hypothesis-machine.mjs';
 import { hypothesisStatus } from './lib/hypothesis-status.mjs';
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
 import { appliedInIterations, cardIterations, gateProblems, parseFeedback, readRegistry } from './lib/feedback-registry.mjs';
@@ -363,6 +363,9 @@ let addedH = null;
 if (newHypothesis) {
   if (!prediction) {
     console.error('--new-hypothesis требует --prediction "<что предсказываем и по какой метрике>"');
+    process.exitCode = 4;
+  } else if (loadRegistry().rows.filter((r) => isOpen(r.status)).length >= OPEN_HYPOTHESES_MAX) {
+    console.error(`открытых гипотез уже ${OPEN_HYPOTHESES_MAX} (лимит): опиши наблюдение по открытой (--hypothesis H… --observation "…") или дай вердикт: node scripts/hypotheses.mjs verdict …`);
     process.exitCode = 4;
   } else {
     const cycleText = fs.readFileSync(FILES.cycle, 'utf8');

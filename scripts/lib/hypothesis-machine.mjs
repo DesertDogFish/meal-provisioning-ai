@@ -28,6 +28,8 @@ export function duplicateNumbers(ids) {
 
 /** Порог вердикта: наблюдений для вердикта (единый для guard/brief/hypotheses/iteration-close). */
 export const VERDICT_N = 4;
+/** Потолок открытых гипотез: больше - ротация за DEADLINE_ROUNDS не успевает проверить их все. */
+export const OPEN_HYPOTHESES_MAX = 5;
 /** Раундов на вердикт по дедлайну и период большого ретро/ревизии инжекта. */
 export const DEADLINE_ROUNDS = 5;
 /** Старше скольких итераций без наблюдений открытая гипотеза «буксует» (дефолт CLI --stale). */

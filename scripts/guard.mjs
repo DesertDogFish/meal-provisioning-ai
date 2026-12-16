@@ -24,7 +24,7 @@ import { repeatedIdleJustifications, validateIdleJustification } from './lib/idl
 import { buildProblemHelp, renderProblemHelp } from './lib/problem-help.mjs';
 import { dashboardProblems } from './lib/dashboard-sections.mjs';
 import { splitDoneWithoutIteration } from './lib/done-iteration.mjs';
-import { VERDICT_N, duplicateNumbers, observationState } from './lib/hypothesis-machine.mjs';
+import { OPEN_HYPOTHESES_MAX, VERDICT_N, duplicateNumbers, observationState } from './lib/hypothesis-machine.mjs';
 import { REGISTRY_MD, duplicateOf, isOpen, loadRegistry, removedWithNumericObservations, similarHypothesis } from './lib/hypothesis-registry.mjs';
 import { hypothesisStatus } from './lib/hypothesis-status.mjs';
 import { boardPath, detectLoss, readBoardSafe } from './lib/board.mjs';
@@ -643,12 +643,19 @@ for (const x of removedWithNumericObservations(cycRows, cycText)) {
 }
 // Гипотезное состояние - из одного модуля (scripts/lib/hypothesis-status.mjs):
 // guard больше не считает наблюдения и дедлайны своими регэкспами и не зовёт подпроцесс.
+const retroTextForH = (() => { try { return fs.readFileSync('tasks/retro-log.md', 'utf8'); } catch { return ''; } })();
+// Дата последней закрытой итерации, а не «сегодня»: иначе H, заведённая вчера вечером,
+// утром считается старой и итерация 317 краснеет на границе суток (P-25).
+const lastRetroSection = retroTextForH.slice(Math.max(0, retroTextForH.lastIndexOf('## Итерация')));
+const closedOnMatch = lastRetroSection.match(/Снято:\s*(\d{4})-(\d{2})-(\d{2})/);
+const lastIterDate = closedOnMatch ? closedOnMatch[3] + '.' + closedOnMatch[2] : undefined;
 const hypStatus = hypothesisStatus({
   registry: cycRows,
   cycleText: cycText,
-  retroText: (() => { try { return fs.readFileSync('tasks/retro-log.md', 'utf8'); } catch { return ''; } })(),
+  retroText: retroTextForH,
   staleAfter: guardSettings.staleAfter,
   closingIteration,
+  ...(lastIterDate ? { today: lastIterDate } : {}),
 });
 for (const r of hypStatus.rows) {
   if (observationState(r.n, '') === 'over-observed') {
@@ -878,9 +885,14 @@ if (board && fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
   const lastIter = iters.length ? Math.max(...iters) : 0;
   if (lastIter) {
     const hasObservation = new RegExp(`\\(итерация ${lastIter}\\)`).test(cycle);
-    const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(5, 10).split('-').reverse().join('.');
-    const freshH = [...cycle.matchAll(/^\|\s*(H\d+)\s*\|\s*(\d{2}\.\d{2})\s*\|/gm)].filter((m) => m[2] === today).map((m) => m[1]);
     const lastEntry = retro.slice(Math.max(0, retro.lastIndexOf('## Итерация')));
+    // Владелец (16.12.2026): дату H сравниваем с датой итерации, а не с «сегодня» -
+    // иначе итерация, закрытая вчера, краснеет сразу после полуночи.
+    const takenAt = /Снято:\s*(\d{4})-(\d{2})-(\d{2})/.exec(lastEntry);
+    const iterDay = takenAt
+      ? `${takenAt[3]}.${takenAt[2]}`
+      : new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(5, 10).split('-').reverse().join('.');
+    const freshH = [...cycle.matchAll(/^\|\s*(H\d+)\s*\|\s*(\d{2}\.\d{2})\s*\|/gm)].filter((m) => m[2] === iterDay).map((m) => m[1]);
     const noHypothesis = /Без гипотезы:\s*\S/.test(lastEntry);
     const ownerApproved = /Владелец разрешил:\s*\S/.test(lastEntry);
     if (noHypothesis && !ownerApproved) {
@@ -1073,11 +1085,11 @@ if (hypStatus.openIds.length) {
       `ротация нарушена: за последние ${total} итераций ${monopolist.map(([id, n]) => `${id} — ${n} раз`).join(', ')}; не проверялись: ${neverTouched.join(', ') || 'нет'}`,
       'каждый раунд берёт НОВУЮ гипотезу: бриф выбирает автоматически (scripts/brief.mjs), не подставляй --hypothesis в ту же H повторно',
     );
-  } else if (neverTouched.length && total >= ROUNDS) {
+  } else if (neverTouched.length && total >= ROUNDS && openIds.size > OPEN_HYPOTHESES_MAX) {
     add(
       'гипотезы',
-      `за ${total} итераций ни разу не проверялись: ${neverTouched.join(', ')}`,
-      'в следующем раунде бриф возьмёт одну из них автоматически; если нужен вердикт по другой — укажи --hypothesis осознанно',
+      `открытых H ${openIds.size} > лимита ${OPEN_HYPOTHESES_MAX}: за ${total} итераций не проверялись: ${neverTouched.join(', ')}`,
+      `дай вердикты или снять мёртвые (node scripts/hypotheses.mjs verdict …), чтобы открытых стало ≤ ${OPEN_HYPOTHESES_MAX}`,
     );
   } else {
     ok.push(`гипотезы: ротация в порядке (проверено ${touched.size} из ${openIds.size} за ${total} итераций)`);
