@@ -8,8 +8,11 @@ Created: 2026-12-16
 Коммит: d944f8b5.
 
 ## Отложено (решение владельца, 16.12.2026: «пока без машинной фигни»)
-- Машинный гейт `review-record`/guard на approve без чисел тестов - не делать сейчас.
+- ~~Машинный гейт `review-record`/guard на approve без чисел тестов~~ - снято карточкой k4328 (17.12.2026): гейт делается по требованию владельца.
 - Проброс .env/node_modules в снимок ревью - если понадобится.
 
+## Заметки
+- k4328 (17.12.2026): машинный гейт. План: `tmp/plan-k4328.md` (flow). Раннер `scripts/review-tests.mjs` делает writable worktree и гоняет полный набор затронутой стороны (src → `npm run test`, backend → `mvn test`), evidence-формат и строгая валидация - `scripts/lib/review-tests.mjs`; `review-record` не принимает approve без `--tests`. Расширение среза до 8 файлов одобрено оркестратором.
+
 ## Файлы среза
-файлы: skills/orchestrator.md tasks/review-full-tests.md
+файлы: scripts/lib/review-tests.mjs scripts/review-tests.mjs scripts/review-tests.test.mjs scripts/review-record.mjs scripts/review-record.test.mjs skills/orchestrator.md skills/subagent-brief.md tasks/review-full-tests.md
