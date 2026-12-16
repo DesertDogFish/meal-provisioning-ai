@@ -7,7 +7,7 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Optional;
 
-/** k1697: решения админа по названиям разбора. */
+/** решения админа по названиям разбора. */
 @Repository
 public interface ResolutionDecisionRepository extends JpaRepository<ResolutionDecision, Long> {
 

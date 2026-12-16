@@ -17,14 +17,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
-/**
- * Защита от brute-force на /auth/login (аудит 29.10.2026, подзадача 19,
- * plans/done/2026-10-29-full-audit.md).
- *
- * <p>Политика: {@value #MAX_ATTEMPTS} неудачных попыток подряд на один email
+/** <p>Политика: {@value #MAX_ATTEMPTS} неудачных попыток подряд на один email
  * в пределах окна {@value #WINDOW_MINUTES} минут → блокировка на
  * {@value #LOCK_MINUTES} минут (429 + Retry-After). Успешный логин сбрасывает счётчик.</p>
- *
+ * 
  * <p>Хранилище — in-memory (ConcurrentHashMap). В стеке НЕТ Redis, а деплой
  * одноинстансный (docker-compose: один backend), поэтому распределённый стор
  * не нужен; записи чистятся по TTL окна. Ограничение честно фиксируем: при
@@ -33,8 +29,8 @@ import java.util.concurrent.atomic.AtomicLong;
  * за nginx-прокси без доверенного X-Forwarded-For всё равно неточна, а блокировать
  * весь офисный NAT одним неудачным паролем — хуже. Побочный эффект (лок жертвы
  * злоумышленником) ограничен коротким сроком блокировки.</p>
- *
- * <p><b>Потолок памяти (внешний аудит 30.10.2026, AU-04).</b> Ключ создаётся из
+ * 
+ * <p><b>Потолок памяти .</b> Ключ создаётся из
  * произвольного email, а {@code /api/v1/auth/**} открыт анонимно
  * ({@code SecurityConfig}: permitAll), поэтому неаутентифицированный клиент мог
  * раздуть карту до исчерпания heap: запись на каждый новый email, а удаление
@@ -46,8 +42,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * Заблокированные ключи не эвакуируются НИКОГДА — действующая защита важнее учёта
  * новых попыток. Если после эвакуации место не освободилось, новый ключ не
  * создаётся (fail-open для <i>одной</i> попытки с новым email) и растёт счётчик
- * {@code login_attempts_evicted} — по нему в Prometheus видна сама попытка атаки.</p>
- */
+ * {@code login_attempts_evicted} — по нему в Prometheus видна сама попытка атаки.</p> */
 @Service
 @Slf4j
 public class LoginAttemptService {
@@ -56,22 +51,18 @@ public class LoginAttemptService {
     static final int WINDOW_MINUTES = 15;
     static final int LOCK_MINUTES = 15;
 
-    /**
-     * Подзадача 4 аудита 02.11.2026: лимиты /auth/register и /auth/refresh.
-     *
-     * <p><b>register</b> — ключ «register:&lt;email&gt;», тот же потолок {@value #MAX_ATTEMPTS}
-     * (AU-04): считаются КОНФЛИКТЫ (попытка зарегистрировать уже занятый email);
+    /** <p><b>register</b> — ключ «register:&lt;email&gt;», тот же потолок {@value #MAX_ATTEMPTS}
+     * : считаются КОНФЛИКТЫ (попытка зарегистрировать уже занятый email);
      * успешная регистрация сбрасывает счётчик. Массовая регистрация случайными
-     * email этим ключом не ловится — это уровень IP-лимита (BL-38, nginx limit_req).</p>
-     *
+     * email этим ключом не ловится — это уровень IP-лимита .</p>
+     * 
      * <p><b>refresh</b> — ключ один на весь эндпоинт ({@value #REFRESH_GLOBAL_KEY}):
      * у refresh-токена (UUID) нет «владельца-ключа», а считать провалы по IP без
-     * доверенного XFF нельзя (BL-38). Потолок выше логин-ого ({@value #REFRESH_MAX_ATTEMPTS}
+     * доверенного XFF нельзя . Потолок выше логин-ого ({@value #REFRESH_MAX_ATTEMPTS}
      * за окно): перебор UUID-токенов бессмысленен (2^122), цель — ограничить
      * нагрузку на БД от явного злоупотребления и дать сигнал в метриках, не
      * блокируя эндпоинт для легитимных пользователей из-за случайных сбоев
-     * (просроченный токен после недельного отсутствия — не атака).</p>
-     */
+     * (просроченный токен после недельного отсутствия — не атака).</p> */
     public static final String REFRESH_GLOBAL_KEY = "refresh:__global__";
     public static final int REFRESH_MAX_ATTEMPTS = 50;
 
@@ -80,20 +71,16 @@ public class LoginAttemptService {
         return "register:" + key(email);
     }
 
-    /**
-     * Потолок числа отслеживаемых email (AU-04). 50 000 ключей × ~200 байт ≈ 10 МБ —
+    /** Потолок числа отслеживаемых email . 50 000 ключей × ~200 байт ≈ 10 МБ —
      * заметно меньше heap (700 МБ при {@code mem_limit: 1g}) и заведомо больше числа
-     * реальных пользователей, поэтому в штатном режиме эвакуация не срабатывает вообще.
-     */
+     * реальных пользователей, поэтому в штатном режиме эвакуация не срабатывает вообще. */
     static final int MAX_TRACKED_KEYS = 50_000;
 
     private final Map<String, AttemptWindow> attempts = new ConcurrentHashMap<>();
 
-    /**
-     * Действующий потолок. Поле (а не константа) — чтобы тест мог проверить эвакуацию
+    /** Действующий потолок. Поле (а не константа) — чтобы тест мог проверить эвакуацию
      * на маленьком пределе, не создавая 50 000 записей; в проде всегда
-     * {@value #MAX_TRACKED_KEYS}.
-     */
+     * {@value #MAX_TRACKED_KEYS}. */
     private final int maxTrackedKeys;
 
     /** Сколько раз ключ НЕ был создан из-за потолка (индикатор атаки; виден в метриках). */
@@ -102,10 +89,8 @@ public class LoginAttemptService {
     /** Сколько записей удалено эвакуацией (диагностика, без алертов). */
     private final AtomicLong sweptKeys = new AtomicLong();
 
-    /**
-     * Основной конструктор: регистрирует gauge'и, если в контексте есть MeterRegistry.
-     * {@link ObjectProvider} — чтобы сервис поднимался и в срезах без actuator.
-     */
+    /** Основной конструктор: регистрирует gauge'и, если в контексте есть MeterRegistry.
+     * {@link ObjectProvider} — чтобы сервис поднимался и в срезах без actuator. */
     @Autowired
     public LoginAttemptService(ObjectProvider<MeterRegistry> meterRegistryProvider) {
         this(meterRegistryProvider, MAX_TRACKED_KEYS);
@@ -116,10 +101,8 @@ public class LoginAttemptService {
         this(null, MAX_TRACKED_KEYS);
     }
 
-    /**
-     * Тестовый конструктор: потолок меньше боевого, чтобы проверить эвакуацию
-     * за вменяемое время. Package-private — наружу не часть контракта.
-     */
+    /** Тестовый конструктор: потолок меньше боевого, чтобы проверить эвакуацию
+     * за вменяемое время. Package-private — наружу не часть контракта. */
     LoginAttemptService(ObjectProvider<MeterRegistry> meterRegistryProvider, int maxTrackedKeys) {
         if (maxTrackedKeys < MAX_ATTEMPTS) {
             throw new IllegalArgumentException(
@@ -136,7 +119,7 @@ public class LoginAttemptService {
 
     private static final class AttemptWindow {
         final AtomicInteger count = new AtomicInteger();
-        /** Потолок окна: 5 для login/register (AU-04), выше — для scope refresh. */
+        /** Потолок окна: 5 для login/register , выше — для scope refresh. */
         final int maxAttempts;
         volatile Instant windowStartedAt = Instant.now();
         volatile Instant lockedUntil = null;
@@ -146,10 +129,8 @@ public class LoginAttemptService {
         }
     }
 
-    /**
-     * Проверка перед попыткой логина: если email заблокирован — 429 сразу,
-     * без обращения к БД и BCrypt (экономия ресурсов и явный сигнал клиенту).
-     */
+    /** Проверка перед попыткой логина: если email заблокирован — 429 сразу,
+     * без обращения к БД и BCrypt (экономия ресурсов и явный сигнал клиенту). */
     public void assertNotBlocked(String email) {
         AttemptWindow w = attempts.get(key(email));
         if (w == null) {
@@ -167,23 +148,18 @@ public class LoginAttemptService {
         }
     }
 
-    /**
-     * Неудачная попытка: инкремент счётчика; при превышении — блокировка.
-     *
+    /** Неудачная попытка: инкремент счётчика; при превышении — блокировка.
+     * 
      * <p>Существующий ключ обновляется всегда (его защита уже оплачена памятью);
      * потолок применяется только к созданию НОВОГО ключа —
-     * см. {@link #newWindow(String)} (AU-04).</p>
-     */
+     * см. {@link #newWindow(String)} .</p> */
     public void recordFailure(String email) {
         recordFailure(email, MAX_ATTEMPTS);
     }
 
-    /**
-     * Неудачная попытка с явным потолком окна (scope-ключи вроде
-     * {@link #REFRESH_GLOBAL_KEY} — подзадача 4 аудита 02.11.2026).
+    /** Неудачная попытка с явным потолком окна (scope-ключи вроде
      * Потолок существующего окна НЕ меняется: какое окно создано первым,
-     * такой у него и лимит.
-     */
+     * такой у него и лимит. */
     public void recordFailure(String email, int maxAttempts) {
         String k = key(email);
         AttemptWindow w = attempts.get(k);
@@ -218,11 +194,9 @@ public class LoginAttemptService {
         attempts.remove(key(email));
     }
 
-    /**
-     * Создать окно для нового ключа, не превысив потолок (AU-04).
-     *
-     * @return новое окно либо {@code null}, если место освободить не удалось
-     */
+    /** Создать окно для нового ключа, не превысив потолок .
+     * 
+     * @return новое окно либо {@code null}, если место освободить не удалось */
     private AttemptWindow newWindow(String k) {
         return newWindow(k, MAX_ATTEMPTS);
     }
@@ -241,10 +215,8 @@ public class LoginAttemptService {
         return attempts.computeIfAbsent(k, x -> new AttemptWindow(maxAttempts));
     }
 
-    /**
-     * Удалить записи, у которых истекло и окно счёта, и блокировка: они больше ни на что
-     * не влияют (следующая попытка всё равно начала бы чистое окно).
-     */
+    /** Удалить записи, у которых истекло и окно счёта, и блокировка: они больше ни на что
+     * не влияют (следующая попытка всё равно начала бы чистое окно). */
     void sweepExpired() {
         Instant now = Instant.now();
         long removed = 0;
@@ -267,10 +239,8 @@ public class LoginAttemptService {
         }
     }
 
-    /**
-     * Освободить место, жертвуя НЕзаблокированными записями: у них нет активной защиты,
-     * которую можно потерять, — только счётчик попыток. Заблокированные ключи не трогаем.
-     */
+    /** Освободить место, жертвуя НЕзаблокированными записями: у них нет активной защиты,
+     * которую можно потерять, — только счётчик попыток. Заблокированные ключи не трогаем. */
     void evictUnlocked() {
         Instant now = Instant.now();
         long removed = 0;
@@ -297,10 +267,8 @@ public class LoginAttemptService {
         return attempts.size();
     }
 
-    /**
-     * Сколько раз новый ключ НЕ был создан из-за потолка (AU-04). Штатно всегда 0;
-     * рост — признак попытки раздуть guard случайными email.
-     */
+    /** Сколько раз новый ключ НЕ был создан из-за потолка . Штатно всегда 0;
+     * рост — признак попытки раздуть guard случайными email. */
     public long evictedKeys() {
         return evictedKeys.get();
     }

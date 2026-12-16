@@ -2,13 +2,11 @@ package com.provision.util;
 
 import com.provision.exception.VersionConflictException;
 
-/**
- * Step 4/5/6: разбор и проверка заголовка {@code If-Match} для оптимистичных
+/** Step 4/5/6: разбор и проверка заголовка {@code If-Match} для оптимистичных
  * FULL-PUT/PATCH-операций досылки. Заголовок — числовая версия объекта, которую
  * клиент получил в последнем GET (pole version из CompositionResponse / version
  * в DTO чеклиста). Поддерживается также кавычная форма ETag ({@code "3"},
- * {@code W/"3"}), чтобы клиент мог скопировать значение как есть.
- */
+ * {@code W/"3"}), чтобы клиент мог скопировать значение как есть. */
 public final class IfMatchVersion {
 
     private IfMatchVersion() {}

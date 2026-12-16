@@ -7,7 +7,7 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Optional;
 
-/** k1681: оверрайды количества в закупке похода. */
+/** оверрайды количества в закупке похода. */
 @Repository
 public interface TripAmountOverrideRepository extends JpaRepository<TripAmountOverride, Long> {
     List<TripAmountOverride> findByTripId(Long tripId);

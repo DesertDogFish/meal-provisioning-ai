@@ -22,15 +22,13 @@ public interface TripPriceOverrideRepository extends JpaRepository<TripPriceOver
     Optional<TripPriceOverride> findByTripIdAndIngredientId(Long tripId, Long ingredientId);
     void deleteByTripIdAndIngredientId(Long tripId, Long ingredientId);
 
-    /**
-     * k1644 п.4: фактически введённые пользователем цены по продуктам (все его
+    /** п.4: фактически введённые пользователем цены по продуктам (все его
      * походы) — основа «средней цены продукта», которая постепенно корректирует
      * базовую. Строка: [0] id глобального продукта ({@code snapshot_of}, а для
      * override на глобальный id — сам id), [1] цена за единицу.
-     *
+     * 
      * <p>Отдаём только продукты из набора и только походы ЭТОГО пользователя:
-     * чужие чеки в оценку не попадают.</p>
-     */
+     * чужие чеки в оценку не попадают.</p> */
     @Query("""
             SELECT COALESCE(o.ingredient.snapshotOf, o.ingredient.id), o.actualPrice
               FROM TripPriceOverride o

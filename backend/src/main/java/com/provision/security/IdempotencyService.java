@@ -10,16 +10,14 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * k939: хранилище ключей идемпотентности (таблица {@code idempotency_keys}).
- *
+/** хранилище ключей идемпотентности (таблица {@code idempotency_keys}).
+ * 
  * <p>Почему БД, а не in-memory кэш: повтор приходит и после рестарта пода, а
  * уникальный PRIMARY KEY даёт атомарный захват без распределённых блокировок —
  * {@code INSERT ... ON CONFLICT DO NOTHING} выигрывает ровно один запрос.</p>
- *
+ * 
  * <p>Строка живёт TTL (по умолчанию 24 ч); просроченные удаляются лениво при
- * следующем захвате, отдельный планировщик не нужен (таблица маленькая).</p>
- */
+ * следующем захвате, отдельный планировщик не нужен (таблица маленькая).</p> */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -34,10 +32,8 @@ public class IdempotencyService {
         }
     }
 
-    /**
-     * Попытка захватить ключ. true — этот запрос первый и должен выполнить операцию;
-     * false — ключ уже занят (результат или параллельное выполнение).
-     */
+    /** Попытка захватить ключ. true — этот запрос первый и должен выполнить операцию;
+     * false — ключ уже занят (результат или параллельное выполнение). */
     public boolean tryClaim(String key, Long userId, String method, String path, Duration ttl) {
         deleteExpired();
         int inserted = jdbc.update("""
@@ -57,10 +53,8 @@ public class IdempotencyService {
                 """, status, body, contentType, key);
     }
 
-    /**
-     * Снять захват при ошибке (5xx/не-2xx): повтор должен иметь возможность
-     * выполнить операцию заново, иначе одна ошибка «залипнет» на весь TTL.
-     */
+    /** Снять захват при ошибке (5xx/не-2xx): повтор должен иметь возможность
+     * выполнить операцию заново, иначе одна ошибка «залипнет» на весь TTL. */
     public void release(String key) {
         jdbc.update("DELETE FROM idempotency_keys WHERE key = ? AND status IS NULL", key);
     }

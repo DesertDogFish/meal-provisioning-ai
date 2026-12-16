@@ -28,32 +28,26 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
-    /** k939: дедупликация mutation по Idempotency-Key — после аутентификации. */
+    /** дедупликация mutation по Idempotency-Key — после аутентификации. */
     private final com.provision.security.IdempotencyFilter idempotencyFilter;
 
-    /**
-     * Разрешённые origins для прямых запросов с фронтенда (например, vite dev-сервер
+    /** Разрешённые origins для прямых запросов с фронтенда (например, vite dev-сервер
      * на http://localhost:5173 ходит напрямую на http://localhost:8080).
      * В docker-сценарии фронт идёт через nginx same-origin и CORS не нужен.
-     * Переопределяется через CORS_ALLOWED_ORIGINS (список через запятую).
-     */
+     * Переопределяется через CORS_ALLOWED_ORIGINS (список через запятую). */
     @Value("${cors.allowed-origins:http://localhost:5173,http://localhost:3000}")
     private String corsAllowedOrigins;
-    /**
-     * Мобильные origin'ы Capacitor. По умолчанию ВКЛЮЧЕНЫ: собранный APK
+    /** Мобильные origin'ы Capacitor. По умолчанию ВКЛЮЧЕНЫ: собранный APK
      * (androidScheme=https) живёт на `https://localhost` и без них получает 403
      * на preflight. Флаг — только для деплоев, которые мобильное приложение не
-     * поставляют (аудит 2026-12, security #6).
-     */
+     * поставляют (аудит 2026-12, security #6). */
     @Value("${cors.mobile-origins-enabled:true}")
     private boolean mobileOriginsEnabled;
 
-    /**
-     * Публичность swagger/openapi (аудит 29.10.2026, подзадача 10).
+    /** Публичность swagger/openapi .
      * Тот же флаг, что включает/выключает сами эндпоинты springdoc; в prod-деплое
      * задаётся SPRINGDOC_API_DOCS_ENABLED=false — тогда документация уходит за
-     * роль ADMIN (и springdoc её больше не отдаёт). Дефолт true — dev-профиль compose.
-     */
+     * роль ADMIN (и springdoc её больше не отдаёт). Дефолт true — dev-профиль compose. */
     @Value("${springdoc.api-docs.enabled:true}")
     private boolean apiDocsEnabled;
 

@@ -14,30 +14,26 @@ import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadPoolExecutor;
 
-/**
- * FIX (P1, аудит Phase 11): пул потоков для фоновых задач (синхронизация цен).
+/** FIX (P1, аудит Phase 11): пул потоков для фоновых задач (синхронизация цен).
  * Долгие внешние HTTP-вызовы к провайдерам больше не выполняются в потоке Tomcat
  * внутри БД-транзакции. Фактический путь запуска: {@code IntegrationSyncLauncher#executePriceSync}
  * ({@code @Async}-граница) → {@code PriceSyncService#runPriceSync} (одна выгрузка ЕМИСС →
  * локальная копия → цены привязанных продуктов). Прежняя ссылка на
- * {@code IntegrationService#launchPriceSync} вела на несуществующий метод (KB-3 плана
- * {@code plans/done/2026-10-28-price-sync-lazy-session.md}) — исправлено 29.10.2026.
- *
- * FIX (аудит 29.10.2026, подзадача 15, plans/done/2026-10-29-full-audit.md):
+ * 
+ * FIX :
  * <ul>
- *   <li>явная rejection-политика {@code AbortPolicy}: при полном пуле и очереди задача
- *       отклоняется сразу (RejectedExecutionException), а не копится невидимо.
- *       {@code CallerRunsPolicy} НЕ подходит: синк — это минуты внешнего HTTP, выполнять
- *       его в потоке Tomcat значит держать запрос заложником. Отклонение перехватывает
- *       {@code IntegrationService} и превращает в 409 SYNC_QUEUE_FULL + FAILED в журнале;</li>
- *   <li>{@code keepAliveSeconds=60} + {@code allowCoreThreadTimeOut}: ядра пула остывают
- *       между редкими синками — поток не держится вечно;</li>
- *   <li>{@code TaskDecorator} проносит MDC (traceId из {@link TraceIdFilter}) в фоновый
- *       поток — логи синка читаются вместе с запросом, который его запустил (R10);</li>
- *   <li>{@code AsyncUncaughtExceptionHandler}: исключения {@code @Async void}-методов
- *       больше не теряются в дефолтном SimpleAsyncUncaughtExceptionHandler-пути без контекста.</li>
- * </ul>
- */
+ * <li>явная rejection-политика {@code AbortPolicy}: при полном пуле и очереди задача
+ * отклоняется сразу (RejectedExecutionException), а не копится невидимо.
+ * {@code CallerRunsPolicy} НЕ подходит: синк — это минуты внешнего HTTP, выполнять
+ * его в потоке Tomcat значит держать запрос заложником. Отклонение перехватывает
+ * {@code IntegrationService} и превращает в 409 SYNC_QUEUE_FULL + FAILED в журнале;</li>
+ * <li>{@code keepAliveSeconds=60} + {@code allowCoreThreadTimeOut}: ядра пула остывают
+ * между редкими синками — поток не держится вечно;</li>
+ * <li>{@code TaskDecorator} проносит MDC (traceId из {@link TraceIdFilter}) в фоновый
+ * поток — логи синка читаются вместе с запросом, который его запустил (R10);</li>
+ * <li>{@code AsyncUncaughtExceptionHandler}: исключения {@code @Async void}-методов
+ * больше не теряются в дефолтном SimpleAsyncUncaughtExceptionHandler-пути без контекста.</li>
+ * </ul> */
 @Configuration
 @EnableAsync
 @Slf4j

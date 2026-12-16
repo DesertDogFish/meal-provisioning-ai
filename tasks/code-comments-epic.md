@@ -43,4 +43,4 @@ Created: 2026-12-15
 - Ни одно поведение не изменилось (тесты до и после).
 
 ## Файлы среза
-файлы: src backend e2e scripts tasks/code-comments-epic.md
+файлы: src/ backend/src/main/java e2e/ scripts/ tasks/code-comments-epic.md

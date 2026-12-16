@@ -12,18 +12,15 @@ import org.springframework.data.jpa.domain.Specification;
 import java.time.LocalDate;
 import java.util.List;
 
-/**
- * JPA-спецификации для фильтрации справочника продуктов (GET /api/v1/admin/products).
+/** JPA-спецификации для фильтрации справочника продуктов (GET /api/v1/admin/products).
  * Пустой/нулевой параметр => спецификация возвращает null (нейтральный предикат, AND не ограничивает).
- * Семантика фильтров зеркалит клиентский фильтр src/components/ProductTable.tsx.
- */
+ * Семантика фильтров зеркалит клиентский фильтр src/components/ProductTable.tsx. */
 public final class ProductSpecifications {
 
     private ProductSpecifications() {
     }
 
     /** ILIKE %query% по name ИЛИ code. */
-    // V20: справочник продуктов — только глобальные записи (trip_id IS NULL)
     public static Specification<Ingredient> isGlobal() {
         return (root, query, cb) -> cb.isNull(root.get("tripId"));
     }
@@ -33,8 +30,6 @@ public final class ProductSpecifications {
             if (query == null || query.isBlank()) {
                 return null;
             }
-            // Аудит 29.10.2026 (подзадачи 20/30): LIKE параметризован (injection невозможен),
-            // но user-wildcards экранируются — поиск «100%» буквальный, а не «весь каталог».
             String like = "%" + com.provision.util.SearchEscape.like(query.trim().toLowerCase()) + "%";
             return cb.or(
                     cb.like(cb.lower(root.get("name")), like, com.provision.util.SearchEscape.ESCAPE_CHAR),
@@ -85,13 +80,11 @@ public final class ProductSpecifications {
         };
     }
 
-    /**
-     * NOT_LINKED / NO_DATA / SYNCED — статус синхронизации цены (V26).
-     *
+    /** NOT_LINKED / NO_DATA / SYNCED — статус синхронизации цены (V26).
+     * 
      * <p>Считается по привязке {@code ingredients.emis_code} и наличию цены, записанной
      * синхронизацией ({@code ingredient_prices.source='ROSSTAT'}) — те же правила, что и в
-     * {@code ProductService.toProductResponse}, поэтому фильтр и колонка таблицы не расходятся.</p>
-     */
+     * {@code ProductService.toProductResponse}, поэтому фильтр и колонка таблицы не расходятся.</p> */
     public static Specification<Ingredient> hasPriceSyncStatus(String priceSyncStatus) {
         return (root, cq, cb) -> {
             if (priceSyncStatus == null || priceSyncStatus.isBlank()) {

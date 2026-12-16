@@ -17,7 +17,7 @@ public interface TripChecklistBoughtRepository extends JpaRepository<TripCheckli
 
     /** flushAutomatically: bulk-DELETE гарантированно уходит в БД до saveAll,
      * иначе при повторной вставке того же набора возможен конфликт с
-     * uq_tcb_trip_ingredient_stamp (KB-15, сценарий повторного PUT). */
+     * uq_tcb_trip_ingredient_stamp . */
     @Modifying(flushAutomatically = true)
     @Query("DELETE FROM TripChecklistBought b WHERE b.trip.id = :tripId")
     void deleteAllByTripId(@Param("tripId") Long tripId);

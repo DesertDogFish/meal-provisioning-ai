@@ -10,26 +10,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * Единая фабрика тела ошибки (Problem Details). Собирает {@link ErrorResponse} и
+/** Единая фабрика тела ошибки (Problem Details). Собирает {@link ErrorResponse} и
  * автоматически добавляет {@code extensions.traceId}, коррелируя его с MDC/заголовком
  * {@code X-Request-Id} (R10). Все обработчики {@link GlobalExceptionHandler} должны
- * строить ответ только через эту фабрику, чтобы traceId присутствовал во всех ошибках.
- */
+ * строить ответ только через эту фабрику, чтобы traceId присутствовал во всех ошибках. */
 public final class ErrorResponseFactory {
 
     private ErrorResponseFactory() {
     }
 
-    /**
-     * Разрешает traceId запроса: сначала MDC (заполняется {@link TraceIdFilter}),
+    /** Разрешает traceId запроса: сначала MDC (заполняется {@link TraceIdFilter}),
      * затем заголовок {@code X-Request-Id}, иначе генерируется короткий UUID.
-     * Значение кладётся обратно в MDC, чтобы оно попало в логи обработчика.
-     */
+     * Значение кладётся обратно в MDC, чтобы оно попало в логи обработчика. */
     public static String resolveTraceId(HttpServletRequest request) {
         String traceId = null;
-        // Приоритет — заголовок запроса: он и есть источник истины для корреляции,
-        // MDC может содержать устаревшее значение (например, между тестами в одном потоке).
         if (request != null) {
             traceId = TraceIdFilter.sanitize(request.getHeader(TraceIdFilter.REQUEST_ID_HEADER));
         }
