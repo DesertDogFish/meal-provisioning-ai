@@ -22,6 +22,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -93,7 +94,9 @@ public class RecipeResolutionService {
             BigDecimal suggestedAmount,
             double confidence,
             String vagueness,
-            List<SimilarCandidate> similar
+            List<SimilarCandidate> similar,
+            /** Когда принято решение по названию; null - решения ещё нет. */
+            LocalDateTime decidedAt
     ) {}
 
     /**
@@ -130,9 +133,9 @@ public class RecipeResolutionService {
                     : IngredientPhraseParser.normalizeName(ing.getName()));
         }
 
-        Set<String> rejectedNames = new HashSet<>();
+        Map<String, LocalDateTime> rejectedAt = new HashMap<>();
         for (ResolutionDecision d : decisionRepository.findByDecision(ResolutionDecision.Decision.REJECTED)) {
-            rejectedNames.add(d.getNameNorm());
+            rejectedAt.put(d.getNameNorm(), d.getUpdatedAt());
         }
 
         Map<String, List<Occurrence>> byName = new LinkedHashMap<>();
@@ -162,7 +165,7 @@ public class RecipeResolutionService {
             List<Occurrence> occ = e.getValue();
             ParsedPhrase parsed = sample.get(key);
 
-            if (rejectedNames.contains(key)) {
+            if (rejectedAt.containsKey(key)) {
                 rejected++;
                 items.add(new ResolutionItem(
                         key,
@@ -176,7 +179,8 @@ public class RecipeResolutionService {
                         null,
                         0,
                         parsed.vagueness().name(),
-                        List.of()));
+                        List.of(),
+                        rejectedAt.get(key)));
                 continue;
             }
 
@@ -184,9 +188,11 @@ public class RecipeResolutionService {
             if (cached.isEmpty()) {
                 cached = mappingRepository.findBySourceAndNameNorm(IngredientMapping.Source.RECIPE_TEXT, key);
             }
+            LocalDateTime decidedAt = null;
             MatchResult result;
             if (cached.isPresent()) {
                 Ingredient ing = cached.get().getIngredient();
+                decidedAt = cached.get().getCreatedAt();
                 result = new MatchResult(Status.RESOLVED, ing,
                         parsed.amount() == null ? BigDecimal.ZERO : parsed.amount(),
                         cached.get().getConfidence().doubleValue());
@@ -222,7 +228,8 @@ public class RecipeResolutionService {
                     result.amount(),
                     result.confidence(),
                     parsed.vagueness().name(),
-                    similarCandidates(parsed, pool, result)
+                    similarCandidates(parsed, pool, result),
+                    decidedAt
             ));
         }
 

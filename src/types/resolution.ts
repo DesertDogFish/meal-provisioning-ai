@@ -114,6 +114,8 @@ export interface ResolutionItem {
   vagueness: string;
   /** похожие продукты (только для SUGGESTED/DEFERRED/UNRESOLVED) */
   similar?: ResolutionCandidate[];
+  /** Когда принято решение (ISO): отклонено или связано. Нет поля - строка без времени. */
+  decidedAt?: string | null;
 }
 
 export interface ResolutionSummary {

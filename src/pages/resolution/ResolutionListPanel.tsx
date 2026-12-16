@@ -3,6 +3,7 @@ import {
   amountSummary, dishSourcesLabel, groupByDish, similarCandidates,
 } from '../../utils/resolutionView';
 import { productsWord } from '../../utils/text';
+import { formatRelativeDateTimeComma } from '../../utils/relativeDateTime';
 import KebabMenu, { type KebabItem } from '../../components/KebabMenu';
 import { rowHint, rowResult } from '../mobile/resolution/resolutionRows';
 
@@ -145,7 +146,12 @@ export default function ResolutionListPanel({
                       {[amountSummary(item), dishSourcesLabel(item)].filter(Boolean).join(' · ')}
                     </div>
                     {mode === 'done' ? (
-                      <div className="res-row__hint res-row__hint--result">{rowResult(item)}</div>
+                      <div className="res-row__hint res-row__hint--result">
+                        {rowResult(item)}
+                        {item.decidedAt ? (
+                          <> · <span className="res-when">{formatRelativeDateTimeComma(item.decidedAt)}</span></>
+                        ) : null}
+                      </div>
                     ) : hint ? (
                       <div className="res-row__hint">{hint}</div>
                     ) : null}

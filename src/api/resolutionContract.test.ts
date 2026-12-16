@@ -107,7 +107,7 @@ describe('CONTRACT-RESOLUTION: /admin/resolution mock ↔ real', () => {
   });
 
   it('ResolutionItem: клиентский тип покрывает все поля серверного DTO', () => {
-    expect(REAL_ITEM_FIELDS).toEqual(expect.arrayContaining(['nameNorm', 'status', 'confidence']));
+    expect(REAL_ITEM_FIELDS).toEqual(expect.arrayContaining(['nameNorm', 'status', 'confidence', 'decidedAt']));
     expect(REAL_ITEM_FIELDS.filter((f) => !TS_ITEM_FIELDS.includes(f))).toEqual([]);
     expect(TS_ITEM_FIELDS.filter((f) => !REAL_ITEM_FIELDS.includes(f)).sort())
       .toEqual(['variants']);

@@ -234,6 +234,7 @@ export default defineConfig({
         // покрытые тестами); <80% — в scripts/coverage-include-legacy.txt
         // с процентом и причиной.
         'src/utils/fileSize.ts',
+        'src/utils/relativeDateTime.ts',
         'src/utils/itogModel.ts',
         'src/utils/mealOrder.ts',
         'src/utils/recipesMarketplace.ts',

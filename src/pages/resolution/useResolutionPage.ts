@@ -36,6 +36,8 @@ interface ConfirmedLink {
   nameNorm: string;
   ingredientId: string | number;
   ingredientName: string | null;
+  /** Когда связь подтверждена в этой сессии (ISO) - до перечитывания отчёта. */
+  decidedAt: string;
 }
 
 const emptyDecisions = (): LocalDecisionSets => ({
@@ -139,9 +141,13 @@ export function useResolutionPage() {
         similar: rejected ? [] : item.similar,
       };
       const link = byName.get(item.nameNorm);
-      if (!link || mapped.status === 'RESOLVED' || mapped.status === 'REJECTED') return mapped;
+      // Время из отчёта точнее; только что связанное показывает своё, пока отчёт не перечитан.
+      const withDecidedAt = link && !mapped.decidedAt
+        ? { ...mapped, decidedAt: link.decidedAt }
+        : mapped;
+      if (!link || mapped.status === 'RESOLVED' || mapped.status === 'REJECTED') return withDecidedAt;
       return {
-        ...mapped,
+        ...withDecidedAt,
         status: 'RESOLVED',
         suggestedIngredientId: link.ingredientId,
         suggestedIngredientName: link.ingredientName ?? mapped.suggestedIngredientName,
@@ -201,6 +207,7 @@ export function useResolutionPage() {
           nameNorm: item.nameNorm,
           ingredientId,
           ingredientName: productName ?? picked?.name ?? item.suggestedIngredientName ?? null,
+          decidedAt: new Date().toISOString(),
         },
         ...prev.filter((link) => link.nameNorm !== item.nameNorm),
       ]);
