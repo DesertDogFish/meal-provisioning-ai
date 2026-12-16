@@ -42,3 +42,19 @@ Created: 2026-12-15
 - `recipe-view-web.html`/`m-recipe-view.html` в истории design-lab отсутствуют (`git log` пуст) — вне design-pack, отдельных записей карты не заводили; `recipe-editor-web.html`/`m-recipe-editor.html` есть — записи карты добавлены.
 - `tasks/mock-port-recheck-parity.md` не заводился: новой карточки нет, чтобы guard не ловил файл без карточки; результаты здесь и в `k3956`.
 
+## Файлы среза S3 (остатки «Походов»)
+файлы: src/components/TripDayShoppingTab.tsx src/components/TripDetailComponentsTabs.test.tsx e2e/recheck-trips.spec.ts eslint-suppressions.json tasks/mock-port-recheck-epic.md tasks/dead-trip-shopping-tab.md
+
+### Результаты S3 (coder-17, 16.12.2026)
+- Мёртвый `TripDayShoppingTab` удалён (`git rm`), импорт и describe-блоки убраны из `TripDetailComponentsTabs.test.tsx`; живые тесты `TripMealCard` (2) оставлены. Из `eslint-suppressions.json` удалена освободившаяся запись теста (`--prune-suppressions`).
+- Проверки: точечные `TripDetailComponentsTabs.test.tsx` + `useSegThumb.test.tsx` + `ScrollTopButton.test.tsx` — 3 файла / 6 passed; `npm run test` — 313 файлов / 2469 passed, 0 failed; `typecheck:all` exit 0; `npm run lint` exit 0 (0 errors, 181 warnings).
+- `e2e/recheck-trips.spec.ts`: добавлены 2 живых теста (кнопка «наверх», бегунок этапов/подменю); прогон **12/12 passed (49.0s)** на полигоне 37.
+- `seg-thumb-animation` (web): живой замер 5 этапов и 4 подвкладок «Итога»: `deltaLeft` ≤ 0.5 px, `deltaWidth` ≤ 0.47 px, `transition-duration` 0.34s, `opacity` 1, `is-live` true; мобильный `.seg` не менялся (вне k2932).
+- `scroll-top-btn`: на 390×844 `maxScroll` 137 (< порога 420 — штатные данные полигона порог не достигают); на 390×360 `maxScroll` 621 → скролл вниз 621, класс `is-on`, клик → `scrollY` 3 (<5). Работает, данные не менялись.
+- **DnD (дефект, не исправлен):** живой drag на 390 (блюдо id 97, день 112→113) переставил строку в DOM (112: 1→0, 113: 0→1), но сетевых PATCH — **0**, после reload вернулось 112:1 / 113:0. Причина: `src/pages/tripDetail/useTripMutations.tsx:136-152` `handleMoveMeal`/`handleMoveManual` меняют только локальный state, не вызывая PATCH бэкенда (k3059) и не ставя в `syncQueue`. Нужна карточка на сохранение DnD после reload (в S3 не чинил — вне файлов среза; подписи владельца на локальное ограничение нет).
+- Паритет-гейт 8 экранов: m-trip-menu 0/0/0; m-trip-itog 0/0/0; m-trip-checks пропусков 0 / расхождений 1 (`checks-lock-btn` w 95→98); m-trip-shop 0/1 (`shop-checkall` w 184→190); m-trip-sostav 0/0/0; trip-menu 0/4 (`head-actions 244→251`, `share 147→154`, `stages 390→400`, `stage-shopping 77→81`); trip-itog 0/2; trip-checks 0/2; наложений 0. Косметические ширины — записанные отклонения (отдельный срез вёрстки), пропусков ролей нет.
+- `--full-tree` 8 экранов: структура matched/total (missing/extra): m-trip-menu 167/192 (25/38), m-trip-itog 32/58 (26/41), m-trip-checks 88/101 (13/39), m-trip-shop 81/96 (15/40), m-trip-sostav 114/127 (13/38), trip-menu 154/171 (17/77), trip-itog 54/76 (22/63), trip-checks 148/171 (23/97); controls matched: 39/39, 8/8, 15/15, 27/27, 25/25, 53/53, 20/23, 29/32 (3 «этапа» — role/attr, не отсутствие); consoleErrors 0, brokenImages 0, horizontalScroll 0 у всех. Структурные miss/extra — шум оболочек (mock `.phone/.shell/.side` vs app `.app-frame/.app-drawer/.app-shell`), классов/атрибутов и данных фикстуры, не пропавшие контролы; записано списком, не гейт.
+- `tasks/mock-port-recheck-trips-2.md` не заводился: новой карточки нет, чтобы guard не ловил файл без карточки; результаты здесь и в `tasks/dead-trip-shopping-tab.md`.
+- Полигон: `node scripts/polygon.mjs --reset` → «эталон: ДА» (чеки 0 · куплено 0 · исключено 0 · meals=1 · checklist=4 · facts=0 · cost=266.12).
+
+

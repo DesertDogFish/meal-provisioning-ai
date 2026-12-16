@@ -131,6 +131,26 @@ test.describe('поход: mobile 390', () => {
     }
   });
 
+  test('кнопка «наверх»: порог 420 px, возврат наверх', async ({ page }) => {
+    await wireStand(page);
+    await login(page);
+    await openStage(page, 'menu');
+    const btn = page.getByTestId('scroll-top-btn');
+    await expect(btn).toBeVisible();
+    // полигон на 390×844 короче порога (maxScroll 137): проверяем на низком окне, данные не меняем
+    await page.setViewportSize({ width: 390, height: 360 });
+    const metrics = await page.evaluate(() => ({
+      maxScroll: document.documentElement.scrollHeight - window.innerHeight,
+    }));
+    expect(metrics.maxScroll).toBeGreaterThan(420);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(btn).toHaveClass(/is-on/);
+    const scrollY = await page.evaluate(() => window.scrollY);
+    log('scroll-top', { maxScroll: metrics.maxScroll, scrollY });
+    await btn.click();
+    await expect.poll(() => page.evaluate(() => window.scrollY), { timeout: 4000 }).toBeLessThan(5);
+  });
+
   test('меню: число людей дня сохраняется, reload, возврат', async ({ page }) => {
     await wireStand(page);
     await login(page);
@@ -330,6 +350,47 @@ test.describe('поход: web 1280', () => {
       await expect(page.getByTestId('trip-stage-' + st)).toHaveAttribute('aria-selected', 'true');
       log('web-stage', { stage: st, persisted: true });
     }
+  });
+
+  test('бегунок этапов и подменю «Итога» следует за активной кнопкой', async ({ page }) => {
+    await wireStand(page);
+    await login(page);
+    await openStage(page, 'menu');
+    const measure = async (navSel: string) => page.evaluate((sel) => {
+      const nav = document.querySelector(sel);
+      const thumb = nav?.querySelector('.seg-thumb');
+      const active = nav?.querySelector('button[aria-selected="true"]');
+      if (!nav || !thumb || !active) return null;
+      const t = thumb.getBoundingClientRect();
+      const b = active.getBoundingClientRect();
+      const cs = getComputedStyle(thumb);
+      return {
+        dl: Math.abs(t.left - b.left), dw: Math.abs(t.width - b.width),
+        transition: cs.transitionDuration, opacity: cs.opacity,
+      };
+    }, navSel);
+    for (const st of ['menu', 'shopping', 'store', 'checks', 'ready']) {
+      await page.getByTestId('trip-stage-' + st).click();
+      await page.waitForTimeout(450);
+      const m = await measure('nav.stages');
+      if (!m) throw new Error('нет бегунка этапов для ' + st);
+      expect(m.dl).toBeLessThan(1.5);
+      expect(m.dw).toBeLessThan(1.5);
+      expect(m.transition).toContain('0.34s');
+      expect(m.opacity).toBe('1');
+    }
+    const tabs = page.locator('.subtabs [role="tab"]');
+    const n = await tabs.count();
+    expect(n).toBe(4);
+    for (let i = 0; i < n; i++) {
+      await tabs.nth(i).click();
+      await page.waitForTimeout(450);
+      const m = await measure('.subtabs');
+      if (!m) throw new Error('нет бегунка подменю «Итога»');
+      expect(m.dl).toBeLessThan(1.5);
+      expect(m.dw).toBeLessThan(1.5);
+    }
+    log('seg-thumb', { stages: 5, subtabs: n, transition: '0.34s' });
   });
 
   test('итог: 4 таба и суммы против API', async ({ page }) => {

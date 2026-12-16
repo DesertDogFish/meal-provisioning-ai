@@ -521,11 +521,6 @@
       "count": 6
     }
   },
-  "src/components/TripDetailComponentsTabs.test.tsx": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
   "src/components/TripForm.home.test.tsx": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 3
