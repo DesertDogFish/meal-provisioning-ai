@@ -4,6 +4,7 @@ Status: READY (генерируется, не править руками)
 Created: 2026-12-17
 Родитель: k3450 (EPIC: перепроверить переносы моков).
 Карточка: k4460
+файлы: e2e/helpers/recheck-nav.ts e2e/recheck-recipes-editor.spec.ts tasks/e2e-recheck-recipes.md
 
 ## Проблема
 В CI job «E2E shared stand (serial, 1 worker)» падают 2 теста e2e/recheck-recipes-editor.spec.ts:
