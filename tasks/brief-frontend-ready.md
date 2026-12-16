@@ -17,4 +17,4 @@ Created: 2026-12-16
 - node scripts/guard.mjs --strict; eslint
 
 ## Файлы среза
-файлы: scripts/brief.mjs scripts/brief-env.mjs scripts/lib/port-ready.mjs scripts/lib/port-ready.test.mjs scripts/brief-env.test.mjs tasks/brief-frontend-ready.md
+файлы: scripts/brief.mjs scripts/brief-env.mjs scripts/lib/port-ready.mjs scripts/lib/port-ready.test.mjs scripts/brief-env.test.mjs tasks/brief-frontend-ready.md docs/practices.md
