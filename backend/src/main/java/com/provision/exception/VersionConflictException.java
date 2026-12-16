@@ -1,11 +1,9 @@
 package com.provision.exception;
 
-/**
- * Step 4/5/6: клиент прислал If-Match с устаревшей версией объекта.
+/** Step 4/5/6: клиент прислал If-Match с устаревшей версией объекта.
  * Отличается от {@code OptimisticLockingFailureException} (409, физическая гонка
  * между UPDATE): здесь конфликт логический — клиент читал данные раньше и шлёт
- * правку на основе устаревшей версии. Маппится в 412 VERSION_CONFLICT.
- */
+ * правку на основе устаревшей версии. Маппится в 412 VERSION_CONFLICT. */
 public class VersionConflictException extends RuntimeException {
 
     private final long expected;

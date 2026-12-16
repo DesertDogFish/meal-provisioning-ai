@@ -14,16 +14,14 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.UUID;
 
-/**
- * Кладёт traceId в MDC на время запроса (аудит 29.10.2026, подзадачи 15/18, R10).
- *
+/** Кладёт traceId в MDC на время запроса .
+ * 
  * <p>Источник — заголовок {@code X-Correlation-Id} (его шлёт фронтенд на действие/
  * запрос), затем {@code X-Request-Id} (nginx/клиент), иначе генерируется короткий
  * UUID. Значение попадает в паттерн лога ({@code logging.pattern.level} в
  * application.yml) и возвращается ОБОИМИ ответными заголовками — инцидент
  * находится в логах по id из ответа или из ProblemDetail. Фоновые {@code @Async}
- * потоки наследуют MDC через {@link AsyncConfig#mdcTaskDecorator()}.</p>
- */
+ * потоки наследуют MDC через {@link AsyncConfig#mdcTaskDecorator()}.</p> */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class TraceIdFilter extends OncePerRequestFilter {

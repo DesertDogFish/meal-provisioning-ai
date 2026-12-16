@@ -51,11 +51,9 @@ public class WebExceptionsHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
     }
 
-    /**
-     * Step 4/5/6: логический конфликт версии (устаревший If-Match) — 412 с кодом
+    /** Step 4/5/6: логический конфликт версии (устаревший If-Match) — 412 с кодом
      * VERSION_CONFLICT и подсказкой перечитать и повторить. Не смешивается с 409
-     * CONCURRENT_MODIFICATION, который выдаётся физической гонкой UPDATE/@Version.
-     */
+     * CONCURRENT_MODIFICATION, который выдаётся физической гонкой UPDATE/@Version. */
     @ExceptionHandler(VersionConflictException.class)
     public ResponseEntity<ErrorResponse> handleVersionConflict(
             VersionConflictException ex,
@@ -130,10 +128,8 @@ public class WebExceptionsHandler {
                 request);
     }
 
-    /**
-     * k708: явный статус из контроллера (например, 413 «файл больше лимита импорта»)
-     * должен дойти до клиента, а не превратиться в 500 общим обработчиком Exception.
-     */
+    /** явный статус из контроллера (например, 413 «файл больше лимита импорта»)
+     * должен дойти до клиента, а не превратиться в 500 общим обработчиком Exception. */
     @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
     public ResponseEntity<ErrorResponse> handleResponseStatus(
             org.springframework.web.server.ResponseStatusException ex,

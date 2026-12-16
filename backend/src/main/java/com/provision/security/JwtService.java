@@ -17,16 +17,14 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
 
-/**
- * Выпуск и разбор access-токенов (HS256).
- *
- * FIX (аудит 29.10.2026, plans/done/2026-10-29-full-audit.md):
+/** Выпуск и разбор access-токенов (HS256).
+ * 
+ * FIX :
  * - подзадача 5: каждый токен несёт iss/aud/typ=access и header typ=JWT; парсер
- *   требует совпадения issuer/audience и допускает clock skew 60 c;
+ * требует совпадения issuer/audience и допускает clock skew 60 c;
  * - подзадача 6: убран silent-fallback «SHA-256 для короткого секрета» — короткий
- *   ключ теперь fail-fast (JwtProperties.validate() на старте + явная проверка здесь
- *   для конструирования в обход Spring, например в тестах).
- */
+ * ключ теперь fail-fast (JwtProperties.validate() на старте + явная проверка здесь
+ * для конструирования в обход Spring, например в тестах). */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -40,7 +38,7 @@ public class JwtService {
     private static final long CLOCK_SKEW_SECONDS = 60;
 
     private final JwtProperties jwtProperties;
-    /** k917: claims сериализует Jackson 3 — отдельный jjwt-jackson больше не нужен. */
+    /** claims сериализует Jackson 3 — отдельный jjwt-jackson больше не нужен. */
     private final JwtJsonCodec jwtJsonCodec;
 
     public String generateAccessToken(User user) {
@@ -54,11 +52,9 @@ public class JwtService {
         return extractClaim(token, Claims::getSubject);
     }
 
-    /**
-     * Токен валиден, если парсер принял подпись/exp/iss/aud (см. extractAllClaims),
+    /** Токен валиден, если парсер принял подпись/exp/iss/aud (см. extractAllClaims),
      * subject совпадает с email пользователя и typ == access. Ошибки разбора
-     * конвертируются в false — решение об отказе принимает фильтр (логирует причину).
-     */
+     * конвертируются в false — решение об отказе принимает фильтр (логирует причину). */
     public boolean isTokenValid(String token, User user) {
         try {
             Claims claims = extractAllClaims(token);

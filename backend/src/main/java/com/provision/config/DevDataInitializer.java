@@ -14,18 +14,16 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.security.SecureRandom;
 
-/**
- * Сид демо-пользователей: только dev-профиль и только при dev.seed-demo-users=true
+/** Сид демо-пользователей: только dev-профиль и только при dev.seed-demo-users=true
  * (env SEED_DEMO_USERS).
- *
- * FIX (аудит 29.10.2026, plans/done/2026-10-29-full-audit.md подзадача 1, CRITICAL):
+ * 
+ * FIX :
  * прежний статический демо-пароль больше не хардкодится. Пароли читаются из
  * {@link DevProperties} (env ADMIN_PASSWORD / DEMO_USER_PASSWORD); если переменная
  * не задана — при старте генерируется криптографически случайный пароль
  * (SecureRandom, 16 символов) и ВЫВОДИТСЯ В ЛОГ. Лог dev-профиля — локальный
  * инструмент разработчика, поэтому печать сгенерированного пароля допустима
- * и является единственным способом узнать его.
- */
+ * и является единственным способом узнать его. */
 @Configuration
 @Profile("dev")
 @EnableConfigurationProperties(DevProperties.class)
@@ -56,10 +54,8 @@ public class DevDataInitializer {
         };
     }
 
-    /**
-     * Пароль из конфига; если пустой — генерируем случайный и логируем (R10:
-     * по логу старта видно, каким паролем засеян демо-пользователь).
-     */
+    /** Пароль из конфига; если пустой — генерируем случайный и логируем (R10:
+     * по логу старта видно, каким паролем засеян демо-пользователь). */
     private String resolvePassword(String configured, String envName, String email) {
         if (configured != null && !configured.isBlank()) {
             log.info("Demo password for {} taken from {} ", email, envName);

@@ -10,9 +10,9 @@ import java.util.Locale;
 
 /** Ответ портала текстом: страница показателя и прочие не-выгрузки. */
 /** Ответ портала. `contentType` и `location` обязательны для диагностики (R10):
- *  отказ ЕМИСС различается именно по ним — `302` + `Location` означает «набор фильтров
- *  отклонён», а `200` + `text/html` — CSRF-блокировку или перерисованную страницу
- *  показателя. Без них обе ситуации выглядят одинаково («пришёл HTML»). */
+ * отказ ЕМИСС различается именно по ним — `302` + `Location` означает «набор фильтров
+ * отклонён», а `200` + `text/html` — CSRF-блокировку или перерисованную страницу
+ * показателя. Без них обе ситуации выглядят одинаково («пришёл HTML»). */
 record PageResult(int status, String body, String contentType, String location) {
     /** Совместимость с тестовыми фейками, которым заголовки не нужны. */
     public PageResult(int status, String body) {
@@ -20,22 +20,18 @@ record PageResult(int status, String body, String contentType, String location) 
     }
 }
 
-/**
- * Ответ выгрузки, тело которого НЕ материализуется в строку (дефект KB-1): полный ряд
+/** Ответ выгрузки, тело которого НЕ материализуется в строку : полный ряд
  * SDMX — 65 МБ, а {@code String} из них делает ~130 МБ heap ещё до разбора. Для
- * диагностики достаточно начала ответа (несколько КБ, см. RosstatEmisProvider.HEAD_BYTES).
- */
+ * диагностики достаточно начала ответа (несколько КБ, см. RosstatEmisProvider.HEAD_BYTES). */
 record StreamResult(int status, InputStream body, String contentType, String location) {}
 
 interface Session extends AutoCloseable {
     PageResult get(String url) throws IOException;
     PageResult postForm(String url, String formBody) throws IOException;
 
-    /**
-     * POST формы с потоковым телом ответа — путь выгрузки SDMX. Реализация по умолчанию
+    /** POST формы с потоковым телом ответа — путь выгрузки SDMX. Реализация по умолчанию
      * сохраняет совместимость с тестовыми фейками, которые отдают тело строкой;
-     * {@code JdkTransport} переопределяет её настоящим потоком.
-     */
+     * {@code JdkTransport} переопределяет её настоящим потоком. */
     default StreamResult postFormStream(String url, String formBody) throws IOException {
         PageResult result = postForm(url, formBody);
         byte[] bytes = result.body() == null
@@ -51,14 +47,12 @@ interface Transport {
     Session open();
 }
 
-/**
- * Транспорт портала ЕМИСС и диагностика его ответов.
- *
- * <p>Вынесено из {@link RosstatEmisProvider} (BL-15): seam для тестов ({@link Session}/
+/** Транспорт портала ЕМИСС и диагностика его ответов.
+ * 
+ * <p>Вынесено из {@link RosstatEmisProvider} : seam для тестов ({@link Session}/
  * {@link Transport}) и помощники «что именно прислал портал» живут отдельно от протокола
  * выгрузки. Диагностика обязательна (R10): отказ ЕМИСС различается по статусу, Content-Type
- * и началу тела, и без неё в журнале было «истёк CSRF-токен» вместо «CSRF блокировка».</p>
- */
+ * и началу тела, и без неё в журнале было «истёк CSRF-токен» вместо «CSRF блокировка».</p> */
 final class EmisTransport {
 
     private EmisTransport() { }
@@ -70,19 +64,17 @@ final class EmisTransport {
     }
 
     /** Content-Type похож на данные выгрузки. Эталон (fedstatAPIr) принимает
-     *  {@code text/xml} и {@code application/vnd.ms-excel}. Отсутствие заголовка
-     *  не блокирует: тестовые фейки и старые ответы заголовков не несут. */
+     * {@code text/xml} и {@code application/vnd.ms-excel}. Отсутствие заголовка
+     * не блокирует: тестовые фейки и старые ответы заголовков не несут. */
     static boolean looksLikeData(String contentType) {
         if (contentType == null || contentType.isBlank()) return true;
         String ct = contentType.toLowerCase(Locale.ROOT);
         return ct.contains("xml") || ct.contains("excel") || ct.contains("octet-stream");
     }
 
-    /**
-     * Фрагмент ПОТОКОВОГО ответа для сообщения об ошибке (R10):
+    /** Фрагмент ПОТОКОВОГО ответа для сообщения об ошибке (R10):
      * фактический Content-Type и начало тела. Тело не дочитывается, поэтому размер честно
-     * описан как «прочитано начало».
-     */
+     * описан как «прочитано начало». */
     static String describeHead(StreamResult r, String headText, boolean wholeBody) {
         String head = headText.strip().replaceAll("\\s+", " ").strip();
         if (head.length() > 300) {
@@ -94,10 +86,8 @@ final class EmisTransport {
                 + (head.isEmpty() ? "" : ", начало тела: «" + head + "»") + ")";
     }
 
-    /**
-     * Прочитать до {@code size} байт начала потока и вернуть их обратно
-     * ({@link PushbackInputStream#unread}) — разбор продолжится с того же места.
-     */
+    /** Прочитать до {@code size} байт начала потока и вернуть их обратно
+     * ({@link PushbackInputStream#unread}) — разбор продолжится с того же места. */
     static byte[] readHead(PushbackInputStream in, int size) throws IOException {
         byte[] buf = new byte[size];
         int read = 0;

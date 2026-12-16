@@ -14,17 +14,13 @@ import java.util.List;
 import java.util.Map;
 
 /** Состояние разбора SDMX (вынесено из SdmxStreamParser, R8). */
-    /**
-     * Состояние разбора: словари измерений, определённые по ним поля и собранные цены.
-     * Логика совпадает с прежним DOM-вариантом {@code parseSdmx}.
-     */
+    /** Состояние разбора: словари измерений, определённые по ним поля и собранные цены.
+     * Логика совпадает с прежним DOM-вариантом {@code parseSdmx}. */
 final class SdmxState {
 
-/**
- * Сколько рядов допускается встретить ДО словарей измерений. В боевом ответе таких нет;
+/** Сколько рядов допускается встретить ДО словарей измерений. В боевом ответе таких нет;
  * предел нужен, чтобы ответ с изменившейся структурой не съел heap буфером рядов,
- * а завершился внятной ошибкой.
- */
+ * а завершился внятной ошибкой. */
 private static final int MAX_PENDING_SERIES = 10_000;
 
     private final String regionTitle;
@@ -62,18 +58,14 @@ private static final int MAX_PENDING_SERIES = 10_000;
         resolveFields();
     }
 
-    /**
-     * Поля измерений определяются по заголовкам словарей: товары, ОКАТО, «виды показателя».
+    /** Поля измерений определяются по заголовкам словарей: товары, ОКАТО, «виды показателя».
      * Пересчитываются после каждого словаря — к первому ряду они уже известны (CodeLists
-     * в ответе портала идут до DataSet).
-     */
+     * в ответе портала идут до DataSet). */
     private void resolveFields() {
         productField = EmisValues.findFieldByTitle(codeListTitles, "товар", "продукт", "номенклатур");
         regionField = EmisValues.findFieldByTitle(codeListTitles, "окато", "территор");
         typeField = EmisValues.findFieldByTitle(codeListTitles, "виды показателя", "вид показателя");
 
-        // «Виды показателя»: если среди значений есть цены — берём только их
-        // (рядом могут лежать индексы). Если цен нет — не фильтруем.
         typeHasPrices = false;
         if (typeField != null) {
             for (var entry : codeLists.getOrDefault(typeField, new LinkedHashMap<String, String>()).entrySet()) {
@@ -93,7 +85,6 @@ private static final int MAX_PENDING_SERIES = 10_000;
     /** Ряд цен: фильтр по товару/типу показателя/региону, затем точки наблюдений. */
     void series(SdmxXmlNode node) {
         if (productField == null) {
-            // Ряд встретился раньше словарей: запоминаем и разберём в конце (в норме не бывает).
             if (pending.size() >= MAX_PENDING_SERIES) {
                 throw new IntegrationUnavailableException(
                         "ЕМИСС: в SDMX-ответе ряды идут раньше словарей измерений и их уже "
@@ -127,7 +118,6 @@ private static final int MAX_PENDING_SERIES = 10_000;
                 return;
             }
         }
-        // SDMX 1.0 (боевая форма ЕМИСС): месяц — атрибут РЯДА, год — внутри OBS.
         Integer seriesMonth = EmisValues.monthFromRuName(seriesAttribute(node, "PERIOD"));
         for (SdmxXmlNode obs : node.byName("Obs")) {
             BigDecimal price = EmisValues.parseDecimal(obsValue(obs));
@@ -151,14 +141,10 @@ private static final int MAX_PENDING_SERIES = 10_000;
             series(node);
         }
         prices.values().forEach(list -> list.sort(Comparator.comparing(PricePoint::date)));
-        // Код региона (ОКАТО) берём из разобранного словаря: под ним точки ложатся в
-        // emis_prices. Если измерения территорий в ответе нет — null, и EmisMirrorService
-        // подставит код из конфига (integration.rosstat.region-code).
         return new EmisSnapshot(Instant.now(), regionCode,
                 codeLists.getOrDefault(productField, new LinkedHashMap<>()), prices);
     }
 
-    // ---- разбор ряда: те же правила, что и в прежнем DOM-варианте ----
 
     /** Значение атрибута ряда ({@code Attributes/Value}) по имени концепта. */
     private static String seriesAttribute(SdmxXmlNode series, String concept) {
@@ -186,12 +172,10 @@ private static final int MAX_PENDING_SERIES = 10_000;
         return null;
     }
 
-    /**
-     * Дата наблюдения: {@code Obs/Time} + месяц ряда (боевая форма SDMX 1.0), затем
+    /** Дата наблюдения: {@code Obs/Time} + месяц ряда (боевая форма SDMX 1.0), затем
      * {@code Obs/Time} как есть, затем прежний путь SDMX 2.1
      * ({@code ObsDimension}/{@code TimePeriod}/{@code ObsKey}). Годовые ряды без месяца
-     * дают 1 января.
-     */
+     * дают 1 января. */
     private static LocalDate obsDate(SdmxXmlNode obs, Integer seriesMonth) {
         String time = childText(obs, "Time");
         if (time != null) {

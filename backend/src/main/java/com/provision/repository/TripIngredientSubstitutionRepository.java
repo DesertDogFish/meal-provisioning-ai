@@ -11,25 +11,17 @@ import java.util.Optional;
 
 @Repository
 public interface TripIngredientSubstitutionRepository extends JpaRepository<TripIngredientSubstitution, Long> {
-    
     List<TripIngredientSubstitution> findByTripId(Long tripId);
-    
     List<TripIngredientSubstitution> findByTripIdAndRecipeId(Long tripId, Long recipeId);
-    
     Optional<TripIngredientSubstitution> findByTripIdAndRecipeIdAndFromIngredientId(
         Long tripId, Long recipeId, Long fromIngredientId);
-    
     @Query("SELECT s FROM TripIngredientSubstitution s " +
            "JOIN FETCH s.fromIngredient " +
            "JOIN FETCH s.toIngredient " +
            "WHERE s.trip.id = :tripId")
     List<TripIngredientSubstitution> findByTripIdWithIngredients(@Param("tripId") Long tripId);
-    
     void deleteByTripIdAndRecipeIdAndFromIngredientId(Long tripId, Long recipeId, Long fromIngredientId);
 
-    // FIX P1: recipe.ingredients больше не грузим (в агрегации закупки состав берётся
-    // из batch-запроса RecipeRepository.findAllWithIngredientsByIds; дедупликация
-    // сущностей в persistence context гарантирует, что те же рецепты будут с составом).
     @Query("SELECT s FROM TripIngredientSubstitution s " +
            "JOIN FETCH s.recipe r " +
            "LEFT JOIN FETCH s.fromIngredient " +
@@ -45,11 +37,9 @@ public interface TripIngredientSubstitutionRepository extends JpaRepository<Trip
            "WHERE s.trip.id IN :tripIds")
     List<TripIngredientSubstitution> findAllEditsForTrips(@Param("tripIds") java.util.Collection<Long> tripIds);
 
-    /**
-     * FIX P1: правки состава похода вместе с составом затронутых рецептов —
+    /** FIX P1: правки состава похода вместе с составом затронутых рецептов —
      * одним запросом (JOIN FETCH), чтобы при open-in-view:false не получать
-     * LazyInitializationException/N+1 на recipe.getIngredients() вне транзакции.
-     */
+     * LazyInitializationException/N+1 на recipe.getIngredients() вне транзакции. */
     @Query("SELECT s FROM TripIngredientSubstitution s " +
            "JOIN FETCH s.recipe r " +
            "LEFT JOIN FETCH r.ingredients ri " +

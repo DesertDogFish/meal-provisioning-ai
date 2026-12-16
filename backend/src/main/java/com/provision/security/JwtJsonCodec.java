@@ -12,18 +12,16 @@ import java.io.OutputStream;
 import java.io.Reader;
 import java.util.Map;
 
-/**
- * k917: JSON-кодек claims для jjwt на Jackson 3 — вместо {@code jjwt-jackson},
+/** JSON-кодек claims для jjwt на Jackson 3 — вместо {@code jjwt-jackson},
  * который тянул в classpath Jackson 2 ({@code com.fasterxml.jackson.databind}).
- *
+ * 
  * <p>jjwt принимает собственные {@link Serializer}/{@link Deserializer} через
  * {@code serializeToJsonWith}/{@code deserializeJsonWith}, поэтому отдельный
  * Jackson-2-модуль не нужен: JWT-claims — это {@code Map<String,Object>}, и
  * сериализовать их умеет Jackson 3, который в проекте уже основной.</p>
- *
+ * 
  * <p>Формат не меняется: те же поля, тот же компактный JSON — старые access-токены
- * продолжают разбираться (это важно: токены живут 15 минут, но выпущены до деплоя).</p>
- */
+ * продолжают разбираться (это важно: токены живут 15 минут, но выпущены до деплоя).</p> */
 @Component
 public class JwtJsonCodec implements Serializer<Map<String, ?>>, Deserializer<Map<String, ?>> {
 

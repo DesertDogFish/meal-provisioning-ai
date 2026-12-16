@@ -4,17 +4,15 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Нормализованный рецепт от любого импортёра (recipe-import-sources п.3).
- *
+/** Нормализованный рецепт от любого импортёра (recipe-import-sources п.3).
+ * 
  * Единая форма для всех источников: JSON-LD со страницы, CSV, внешний API.
  * Всё, что не удалось разобрать, попадает в {@code warnings}, а НЕ теряется:
  * админ должен видеть, что именно не поняли, а не гадать по пустым полям.
- *
+ * 
  * Ингредиенты сознательно оставлены СТРОКАМИ: маппинг на Ingredient.id — это
  * отдельный шаг (экран «Разобрать»), и делать его внутри скачивания нельзя —
- * иначе повторная разборка после починки матчера потребует перекачки страницы.
- */
+ * иначе повторная разборка после починки матчера потребует перекачки страницы. */
 public record ImportedRecipe(
         /** Название блюда. */
         String name,
@@ -38,13 +36,11 @@ public record ImportedRecipe(
         Map<String, Object> rawPayload,
         /** Что не удалось разобрать. Пустой список — не ошибка. */
         List<String> warnings,
-        /**
-         * k694: картинка блюда из разметки (schema.org image). null — источника без
-         * картинки; это нормально, а не ошибка импорта.
-         */
+        /** картинка блюда из разметки (schema.org image). null — источника без
+         * картинки; это нормально, а не ошибка импорта. */
         String imageUrl
 ) {
-    /** Совместимость: прежняя форма без картинки (k694 добавил поле в конец). */
+    /** Совместимость: прежняя форма без картинки . */
     public ImportedRecipe(
             String name, List<String> ingredientLines, String steps, Integer cookMinutes,
             Integer baseServings, String category, String sourceUrl, String sourceId,

@@ -14,15 +14,12 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
-/**
- * Реализация {@link Transport} на JDK {@code HttpClient}: cookie-сессия, разные политики
+/** Реализация {@link Transport} на JDK {@code HttpClient}: cookie-сессия, разные политики
  * редиректов для GET и POST, потоковое тело выгрузки.
- *
+ * 
  * <p>GET идёт с {@code Redirect.NORMAL} (главная и страница показателя могут отдаваться через
  * 301/302 — это нормальный путь), POST — с {@code Redirect.NEVER}: 302 на POST означает ОТКАЗ
- * портала выдать данные, а не перенаправление (дефект №3 плана
- * {@code plans/done/2026-10-28-emis-download-csrf-and-volume.md}).</p>
- */
+ * портала выдать данные, а не перенаправление (дефект №3 плана */
 class JdkEmisTransport implements Transport {
 
     private static final Logger log = LoggerFactory.getLogger(JdkEmisTransport.class);
@@ -38,22 +35,14 @@ class JdkEmisTransport implements Transport {
     @Override
     public Session open() {
         CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
-        // GET — с редиректами (как httr::GET в эталоне): главная страница и страница
-        // показателя могут отдаваться через 301/302, и это нормальный путь.
         HttpClient getter = baseBuilder(cookies)
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .build();
-        // FIX (дефект №3 плана 2026-10-28-emis-download-csrf-and-volume): POST —
-        // БЕЗ следования редиректам, как httr::config(followlocation = FALSE) в эталоне.
-        // ЕМИСС отвечает 302 + Location: /indicator/<id>.do, когда ОТКЛОНЯЕТ выгрузку
-        // (комбинация фильтров не даёт данных / неизвестные id значений / слишком
-        // широкий или узкий запрос). С Redirect.NORMAL мы уходили по Location,
-        // получали 200 + HTML страницы показателя и сообщали «истёк CSRF-токен».
         HttpClient poster = baseBuilder(cookies)
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
         JdkSession session = new JdkSession(getter, poster);
-        session.warmUp(); // best-effort: cookie-сессия до первого целевого GET
+        session.warmUp();
         return session;
     }
 
@@ -74,9 +63,8 @@ class JdkEmisTransport implements Transport {
         }
 
         /** Прогрев сессии: GET главной страницы портала (JSESSIONID и пр.).
-         *  Живая отладка Fix-13: страница показателя без прогретой сессии может
-         *  отдаваться без формы выгрузки/токена. Ошибки проглатываем —
-         *  целевой запрос сам сообщит о проблеме. */
+         * отдаваться без формы выгрузки/токена. Ошибки проглатываем —
+         * целевой запрос сам сообщит о проблеме. */
         void warmUp() {
             if (warmedUp) return;
             warmedUp = true;
@@ -104,19 +92,14 @@ class JdkEmisTransport implements Transport {
             return send(poster, buildPost(url, formBody));
         }
 
-        /**
-         * Выгрузка SDMX читается ПОТОКОМ (KB-1): 65 МБ ответа не превращаются в
+        /** Выгрузка SDMX читается ПОТОКОМ : 65 МБ ответа не превращаются в
          * {@code String} (~130 МБ heap) и не разбираются DOM-ом — тело уходит в
-         * StAX-парсер по мере чтения.
-         */
+         * StAX-парсер по мере чтения. */
         @Override
         public StreamResult postFormStream(String url, String formBody) throws IOException {
             try {
                 HttpResponse<InputStream> res = poster.send(buildPost(url, formBody),
                         HttpResponse.BodyHandlers.ofInputStream());
-                // FIX (дефект №4): заголовки обязательны для диагностики — по Content-Type
-                // отличаем SDMX от HTML-заглушки, по Location показываем, куда портал
-                // отправил бы нас при отказе 302.
                 return new StreamResult(res.statusCode(), res.body(),
                         res.headers().firstValue("content-type").orElse(null),
                         res.headers().firstValue("location").orElse(null));
@@ -128,8 +111,6 @@ class JdkEmisTransport implements Transport {
 
         private HttpRequest buildPost(String url, String formBody) {
             return HttpRequest.newBuilder(URI.create(url))
-                    // SDMX всей матрицы может выгружаться минутами — щедрый таймаут;
-                    // выполняется только в фоновой синхронизации, UI не блокирует.
                     .timeout(Duration.ofSeconds(300))
                     .header("User-Agent", userAgent)
                     .header("Content-Type", "application/x-www-form-urlencoded")
@@ -143,9 +124,6 @@ class JdkEmisTransport implements Transport {
             try {
                 HttpResponse<String> res = httpClient.send(req,
                         HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-                // FIX (дефект №4): заголовки обязательны для диагностики — по
-                // Content-Type отличаем SDMX от HTML-заглушки, по Location показываем,
-                // куда портал отправил бы нас при отказе 302.
                 return new PageResult(res.statusCode(), res.body(),
                         res.headers().firstValue("content-type").orElse(null),
                         res.headers().firstValue("location").orElse(null));
@@ -157,7 +135,6 @@ class JdkEmisTransport implements Transport {
 
         @Override
         public void close() {
-            // HttpClient закрывается сборщиком мусора; явного close нет до Java 21
         }
     }
 }

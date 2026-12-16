@@ -10,16 +10,12 @@ import org.springframework.stereotype.Repository;
 import java.util.Collection;
 import java.util.List;
 
-/**
- * Локальный справочник ЕМИСС (V26). Поиск идёт по нашей БД — портал для привязки продукта
- * не дёргается (боль запусков №16–17: поиск зависел от доступности fedstat.ru).
- */
+/** Локальный справочник ЕМИСС (V26). Поиск идёт по нашей БД — портал для привязки продукта
+ * не дёргается (боль запусков №16–17: поиск зависел от доступности fedstat.ru). */
 @Repository
 public interface EmisProductRepository extends JpaRepository<EmisProduct, String> {
 
     /** Подстрока в названии (без учёта регистра), сортировка по названию, лимит — Pageable. */
-    // LIKE-параметр экранируется вызывающим кодом (EmisCatalogService -> SearchEscape.like),
-    // ESCAPE '\' делает поиск буквальным (аудит 29.10.2026, подзадачи 20/30).
     @Query("SELECT p FROM EmisProduct p WHERE lower(p.name) LIKE lower(concat('%', :query, '%')) ESCAPE '!' "
             + "ORDER BY p.name")
     List<EmisProduct> searchByName(@Param("query") String query, Pageable pageable);

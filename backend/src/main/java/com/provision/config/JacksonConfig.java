@@ -7,10 +7,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.ser.std.ToStringSerializer;
 
-/**
- * Контрактный фикс P0 (аудит Frontend<->Backend): все Long ID сериализуются в JSON как строки.
- * ...
- */
+/** Контрактный фикс P0 (аудит Frontend<->Backend): все Long ID сериализуются в JSON как строки. ... */
 @Configuration
 public class JacksonConfig {
 
