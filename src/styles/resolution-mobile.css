@@ -425,7 +425,16 @@
 
   .res-m .res-row__name { font-size: 15px; }
 
-  .res-m .res-row__act > .btn:not(.kebab-trigger) { flex: 1 1 auto; }
+  /* замер m-resolution.html: .row-meta weight 600, margin-top 2 */
+  .res-m .res-row__meta {
+    margin-top: 2px;
+    font-weight: 600;
+  }
+
+  .res-m .res-row__hint--result { font-size: 15px; }
+
+  /* замер m-resolution.html: «Связать» 74 px по тексту, не на всю строку */
+  .res-m .res-row__act > .btn:not(.kebab-trigger) { flex: 0 0 auto; }
 
   .res-m .kebab-trigger {
     min-width: 44px;

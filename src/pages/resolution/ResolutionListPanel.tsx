@@ -145,7 +145,7 @@ export default function ResolutionListPanel({
                       {[amountSummary(item), dishSourcesLabel(item)].filter(Boolean).join(' · ')}
                     </div>
                     {mode === 'done' ? (
-                      <div className="res-row__hint">{rowResult(item)}</div>
+                      <div className="res-row__hint res-row__hint--result">{rowResult(item)}</div>
                     ) : hint ? (
                       <div className="res-row__hint">{hint}</div>
                     ) : null}
