@@ -1,6 +1,6 @@
 # Задача: semgrep блокирует main - detect-non-literal-regexp в tree-diff.mjs
 
-Status: IN_PROGRESS
+Status: REVIEW
 Created: 2026-12-16
 Источник: замечание review-33 по срезу D k4118
 
