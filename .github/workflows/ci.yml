@@ -732,7 +732,9 @@ jobs:
       - name: Semgrep (blocking)
         run: |
           pip install semgrep
+          semgrep --test --config semgrep/rules semgrep/rules
           semgrep scan --config auto --error
+          semgrep scan --config semgrep/rules --error backend/src/main/java
       
       - name: Dependency Review
         # k2826: action сравнивает зависимости base..head у PR (dependency graph diff).

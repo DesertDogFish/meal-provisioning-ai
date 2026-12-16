@@ -261,6 +261,8 @@ hex-литералы, запрет импорта mockData/AppContext вне api
 - .toFixed: 6 в 3 файлах (mockEmis 3, NumberField 2, RecipeCookMobile 1), все вне JSX-текста - правило не применимо, не включено.
 - Фикстуры: scripts/eslint-pattern-rules.test.mjs - 5 tests passed; scripts/eslint-type-rules.test.mjs - 1 passed.
 
+- [BOARD] 16.12.2026, срез D (coder-19): Semgrep custom rules. `semgrep/rules/backend.yml` - 2 правила (`new Date()` в прод-коде; конкатенация SQL/JPQL), фикстуры `semgrep/rules/backend.java` (2/2 tests passed), скан по репо: 0 findings, exit 0. CI security job: `semgrep --test` своих правил + `scan` рядом с `--config auto` (auto не отключён). скан своих правил - по `backend/src/main/java` (фикстуры и бэкенд-тесты вне цели). Бэкенд-тесты исключены из правил: 11 находок в тестовых SQL-хелперах - легитимная тест-инфраструктура.
+
 ### Срез C (16.12.2026, coder-19): паттерн-правила ESLint
 
 - `eslint.config.js`: новые запреты и ужесточение boundaries; фикстуры и тестовые файлы исключены из синтаксических правил.
@@ -268,4 +270,12 @@ hex-литералы, запрет импорта mockData/AppContext вне api
 - Проверки: `npm run lint` - 0 errors, 182 warnings, 27 с; `npm run typecheck:all` - зелёный; `npm run test` - 313 файлов / 2470 тестов; `node scripts/knip-budget.mjs` - бюджет 99/30 соблюдён.
 - Semgrep custom rules (вторая половина п.4) - не в этом срезе.
 - файлы: eslint.config.js scripts/eslint-pattern-rules.test.mjs src/pages/PrintDocumentView.test.tsx src/styles/brand-mark.contrast.test.ts skills/coding-rules.md tasks/code-quality-gates.md
+
+### Срез D (16.12.2026, coder-19): Semgrep custom rules
+
+- `semgrep/rules/backend.yml`: `provision.backend.no-bare-new-date` (0 находок), `provision.backend.no-native-sql-concat` (0 находок после исключения тестов).
+- Фикстуры: `semgrep/rules/backend.java` - 2/2 tests passed (Docker `semgrep/semgrep` 1.188.0).
+- CI security job: `--test` своих правил + `scan` рядом с `--config auto`.
+- Фронтовые паттерны не дублируются в Semgrep: один владелец - ESLint (принцип 5).
+- файлы: semgrep/rules/backend.yml semgrep/rules/backend.java .github/workflows/ci.yml skills/coding-rules.md tasks/code-quality-gates.md
 
