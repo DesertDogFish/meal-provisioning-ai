@@ -24,6 +24,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { boardPath, detectLoss, readBoardSafe, repairBoard, unchanged, withBoard } from './lib/board.mjs';
+import { COLUMN_EXPECTED_STATUS, formatStatusLine, isGeneratedStatusLine, normalizeTaskStatus, statusLineFromTaskText } from './rules/task-status.mjs';
 
 const COLUMN_IDS = ['c1', 'c2', 'c3', 'c4'];
 const DONE_COLUMN = 'c4';
@@ -405,7 +406,6 @@ async function cmdNote(positional, flags) {
 async function cmdAlign(flags) {
   const apply = flags.apply === true || flags.apply === 'true';
   const board = readBoardSync();
-  const WANT = { c1: 'READY', c2: 'IN_PROGRESS', c3: 'REVIEW', c4: 'DONE' };
   const byFile = new Map();
   for (const card of board.cards) {
     const m = (card.note || '').match(/tasks\/((?:done\/[0-9-]+\/)?[A-Za-z0-9_.-]+\.md)/);
@@ -413,22 +413,36 @@ async function cmdAlign(flags) {
     byFile.set(m[0], [...(byFile.get(m[0]) || []), card]);
   }
   const changes = [];
+  let manual = 0;
+  let generated = 0;
+  let stale = 0;
+  let skippedDone = 0;
+  let pendingMove = 0;
   for (const [path, cards] of byFile) {
     if (cards.length > 1) continue; 
-    const want = WANT[cards[0].columnId];
+    if (/tasks\/done\//.test(path)) { skippedDone++; continue; } // история заморожена
+    const want = (COLUMN_EXPECTED_STATUS[cards[0].columnId] || [])[0];
     if (!want || !fs.existsSync(path)) continue;
     const text = fs.readFileSync(path, 'utf8');
-    const line = (text.match(/^Status:.*$/m) || [])[0];
-    if (!line) continue;
-    const cur = line.replace(/^Status:\s*/, '').toUpperCase().replace(/[^A-Z]+/g, '_').replace(/^_|_$/g, '');
-    const curHead = cur.startsWith('IN_PROGRESS') ? 'IN_PROGRESS' : cur.startsWith('IN_REVIEW') || cur.startsWith('REVIEW') ? 'REVIEW' : cur.startsWith('DONE') ? 'DONE' : cur.startsWith('READY') ? 'READY' : cur;
-    if (curHead === want) continue;
-    changes.push(`${cards[0].id}(${cards[0].columnId}) ${path}: ${curHead || 'нет'} → ${want}`);
-    if (apply) fs.writeFileSync(path, text.replace(/^Status:.*$/m, 'Status: ' + want), 'utf8');
+    const line = statusLineFromTaskText(text);
+    if (!line) continue; // строку Status не выдумываем: файл задачи создаётся как раньше
+    const cur = normalizeTaskStatus(line.replace(/^Status:\s*/, ''));
+    const marked = isGeneratedStatusLine(line);
+    if (marked) generated++; else manual++;
+    if (cards[0].columnId === (board.completedColumnId || 'c4')) {
+      // перенос файла в done/ - часть закрытия; DONE в tasks/ красит guard «не перенесён»
+      pendingMove++;
+      changes.push(`${cards[0].id}(c4) ${path}: перенеси файл в tasks/done/`);
+      continue;
+    }
+    if (cur === want && marked) continue;
+    if (marked && cur !== want) stale++;
+    changes.push(`${cards[0].id}(${cards[0].columnId}) ${path}: ${cur || 'нет'}${marked ? ' (производный)' : ''} → ${want}${marked ? '' : ' + маркер'}`);
+    if (apply) fs.writeFileSync(path, text.replace(/^Status:.*$/m, formatStatusLine(want)), 'utf8');
   }
   return {
-    command: 'align', apply, changed: changes.length, changes,
-    scanned: byFile.size,
+    command: 'status', apply, changed: changes.length, changes,
+    scanned: byFile.size, manual, generated, stale, skippedDone, pendingMove,
     sample: [...byFile.entries()].slice(0, 4).map(([p, cs]) => p + ' [' + cs.map((c) => c.id + ':' + c.columnId).join(',') + ']'),
 
   };
@@ -511,6 +525,8 @@ function usage() {
     '  comment <id> --text "..." [--author X]   добавить комментарий',
     '  done <id> [--text "..."] [--author X]    комментарий + перенос в c4 + completedAt',
     '  note <id> --note "..." | --note @file     обновить note карточки (после переноса файла в done/)',
+    '  status [--apply]                        Status файлов задач = колонка доски (--apply пишет; маркер «генерируется»)',
+    '  align                                   алиас status (старое имя)',
   '  normalize                                привести доску к схеме плагина (source human|agent, id, поля)',
   '  new --title "..." [--note @file] [--key K] создать тикет в c1, вывести id (--key — идемпотентный повтор)',
   '  verify                                   проверить доску: схема, потеря карточек против снимка, битые id',
@@ -556,6 +572,7 @@ async function main(argv) {
       return await cmdNormalize();
     case 'note':
       return await cmdNote(positional, flags);
+    case 'status':
     case 'align':
       return await cmdAlign(flags);
     case 'summarize':
