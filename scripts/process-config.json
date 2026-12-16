@@ -30,7 +30,8 @@
     "note": "15.12.2026: пул задан моделями с количествами (штука модели = 1 кодер + 1 ревьюер), а не списком слотов. 2 × sub/subq-savant-1.4 (без картинок) + 1 × opencode-go/deepseek-v4.1-flash (картинки) = 3 кодера и 3 ревьюера. UI-карточки идут только моделям с картинками; reviewMinPriority - с какой критичности обязателен ревьюер. branch - ветка цикла (мерж/пуш/CI). deliverySince - с какой даты Done требует доказанный пуш и зелёный CI (карточки, закрытые в день введения, не судим задним числом). worktree всем кодерам; guard при красном блокирует старт",
     "reviewRequiredForUi": true,
     "uiCardsOnlyForImageModels": true,
-    "reviewMinPriority": "high"
+    "reviewMinPriority": "high",
+    "reviewMinLines": 10
   },
   "workers": {
     "reviewWipLimit": 3,

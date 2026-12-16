@@ -33,7 +33,7 @@ import { reviewFirstIssue } from './lib/review-first.mjs';
 import { pushGateProblems, unpushedMainMinutesOf } from './lib/push-gate.mjs';
 import { LOCAL_QUEUE_FILE, readLocalQueue } from './lib/local-queue.mjs';
 import { calibrateCoefficients, estimateMinutes, parseCardEstimate } from './lib/estimate-calibration.mjs';
-import { ciRepairContext, isUiCard, processWipIssue } from './lib/process-card.mjs';
+import { ciRepairContext, processWipIssue } from './lib/process-card.mjs';
 import { duplicateBigRetros, repeatedBigRetroLines, repeatedRetroLines } from './lib/retro-quality.mjs';
 import { countOpenFlakes } from './lib/flakes-counter.mjs';
 import { oldestDoneOverLimit } from './lib/board-done.mjs';
@@ -49,7 +49,8 @@ import { confirmedHypothesisIds, declaredHypothesisIds, injectRevision } from '.
 import { taskFileFromNote } from './rules/task-status.mjs';
 import { liveTimers } from './rules/timer-journal.mjs';
 import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
-import { deliveryProblems, requiredReviewProblems, reviewProblems, worktreeProblems } from './lib/cycle-guard.mjs';
+import { deliveryProblems, reviewProblems, worktreeProblems } from './lib/cycle-guard.mjs';
+import { reviewPolicy, reviewSettings } from './lib/review-policy.mjs';
 import { CI_RESERVE_FILE, parseReserve, reserveProblems } from './lib/ci-reserve.mjs';
 import { leaseFileIn, readLeases } from './lib/worktree-lease.mjs';
 
@@ -483,18 +484,22 @@ if (board) {
       }
     } catch { /* нет git или реестра lease - правило не блокирует */ }
   }
-  // Обязательное ревью: UI/вёрстка (reviewRequiredForUi) и критичность от reviewMinPriority.
+  // Обязательное ревью: одна политика (lib/review-policy.mjs) - UI, гейты/деньги/миграции,
+  // критичность и объём среза, а не отдельное правило в каждом скрипте.
   {
     const cyclePool = parsePool(poolConfig().text).pool;
     if (cyclePool.deliverySince) {
       const reviews = readReviews();
-      const rr = requiredReviewProblems({
-        cards: board.cards || [], reviews,
-        reviewRequiredForUi: cyclePool.reviewRequiredForUi, reviewMinPriority: cyclePool.reviewMinPriority,
-        isUiCard, since: cyclePool.deliverySince, completedColumnId: board.completedColumnId ?? 'c4',
-      });
-      for (const p of rr) add(p.rule, p.text, p.fix, { cards: p.cards || [] });
-      if (!rr.length) ok.push('ревью: Done-карточки UI/высокой критичности имеют approve');
+      const policySettings = reviewSettings();
+      const doneCol = board.completedColumnId ?? 'c4';
+      for (const c of (board.cards || []).filter((x) => x && x.columnId === doneCol)) {
+        if (!c.completedAt || String(c.completedAt) < cyclePool.deliverySince) continue;
+        if (reviews.some((r) => r && r.card === c.id && r.verdict === 'approve')) continue;
+        const policy = reviewPolicy({ card: c, settings: policySettings });
+        if (!policy.required) continue;
+        add('ревью', `${c.id}: ${policy.reasons.join('; ') || 'политика ревью'} - обязателен ревьюер, а approve нет`, `проведи ревью и запиши: node scripts/review-record.mjs --card ${c.id} --reviewer <кто> --verdict approve --commit <sha>`, { cards: [c.id] });
+      }
+      ok.push('ревью: Done-карточки проверены политикой (UI/критичность/гейты/объём)');
     }
   }
   const badDone = board.cards.filter((c) => c.columnId !== board.completedColumnId && c.completedAt);
