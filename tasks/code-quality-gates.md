@@ -254,3 +254,18 @@ hex-литералы, запрет импорта mockData/AppContext вне api
 - Проверки: `npm run lint` - 0 errors, 182 warnings (лимит 192), 27.4 с; `npm run typecheck:all` - зелёный; `node scripts/knip-budget.mjs` - бюджет соблюдён (99/30).
 - файлы: eslint.config.js eslint-suppressions.json scripts/eslint.fixtures.config.mjs scripts/eslint-type-rules.test.mjs src/test/quality-fixtures tasks/code-quality-gates.md
 
+- [BOARD] 16.12.2026, срез C (coder-19): паттерн-правила ESLint. Включено: HTTP только src/api (fetch/XMLHttpRequest/axios); mockServer/mockPersistence/mockData/AppContext только src/api; XSS (dangerouslySetInnerHTML/innerHTML/eval/new Function); хранилище не из UI; глубокие относительные импорты 4+; страницы не импортируют страницы (boundaries). Нарушений новых правил после включения: 0 (lint 0 errors, 182 warnings).
+- Исключения с причиной: хранилище - AuthProvider.tsx (8), LoginPage.tsx (4), useSyncQueuePage.ts (2) - текущий долг, вынос в слой отдельной карточкой; XSS - BrandMark.tsx (2) и RecipeCategoryArt.tsx (1) - статичный SVG без входа пользователя.
+- Границы: из policy pages убрано pages (0 нарушений). Сужение components→api отклонено: 25 существующих нарушений, политику не менял - отдельная карточка.
+- Глубокие импорты: 22 в 10 файлах (ровно 3 уровня, src/pages/mobile/**) остаются - в проекте нет alias; правило банит 4+ уровня. Alias - отдельная карточка.
+- .toFixed: 6 в 3 файлах (mockEmis 3, NumberField 2, RecipeCookMobile 1), все вне JSX-текста - правило не применимо, не включено.
+- Фикстуры: scripts/eslint-pattern-rules.test.mjs - 5 tests passed; scripts/eslint-type-rules.test.mjs - 1 passed.
+
+### Срез C (16.12.2026, coder-19): паттерн-правила ESLint
+
+- `eslint.config.js`: новые запреты и ужесточение boundaries; фикстуры и тестовые файлы исключены из синтаксических правил.
+- Нарушения новых правил: 0. Отложено с числами: storage в UI 14 реальных в 3 файлах (исключены), XSS 3 (исключены), глубокие импорты 3 уровня 22 в 10 файлах (разрешены до alias), `components → api` 25 (политика не сужена).
+- Проверки: `npm run lint` - 0 errors, 182 warnings, 27 с; `npm run typecheck:all` - зелёный; `npm run test` - 313 файлов / 2470 тестов; `node scripts/knip-budget.mjs` - бюджет 99/30 соблюдён.
+- Semgrep custom rules (вторая половина п.4) - не в этом срезе.
+- файлы: eslint.config.js scripts/eslint-pattern-rules.test.mjs src/pages/PrintDocumentView.test.tsx src/styles/brand-mark.contrast.test.ts skills/coding-rules.md tasks/code-quality-gates.md
+

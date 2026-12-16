@@ -1,5 +1,4 @@
 /// <reference types="vitest/globals" />
-/* eslint-disable no-restricted-syntax -- тест печатного документа: фиксированные цвета для PDF */
 /**
  * k1721: печатный документ (PDF-отчёт).
  *
