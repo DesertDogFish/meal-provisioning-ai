@@ -813,7 +813,9 @@
   display: flex;
   align-items: flex-start;
   gap: var(--sp-3, 12px);
-  padding: var(--sp-3, 12px) var(--sp-4, 16px);
+  /* замер макета resolution-web.html: pad 12/20, кегль строки 14 */
+  padding: var(--sp-3, 12px) var(--sp-5, 20px);
+  font-size: 14px;
   border-bottom: 1px solid var(--line);
   min-width: 0;
 }
@@ -851,6 +853,12 @@
   line-height: 1.4;
   color: var(--text-3);
   overflow-wrap: anywhere;
+}
+
+/* Итог решённой строки (макет m-resolution.html, .res-result): заметнее подсказки. */
+.res-row__hint--result {
+  font-size: 14px;
+  color: var(--text-1);
 }
 
 .res-row__act {

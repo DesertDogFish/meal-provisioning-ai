@@ -13,12 +13,13 @@ import fs from 'node:fs';
 
 import { BUDGET_FILE, loadProcessBudget, processSettings } from '../process-budget.mjs';
 import { MAX_POOL, POOL_FILE, parsePool, poolUnits } from '../coder-pool.mjs';
-import { gateConfig, poolConfig, workerSettingsConfig } from './session-settings.mjs';
+import { gateConfig, loadProcessConfig, poolConfig, workerSettingsConfig } from './session-settings.mjs';
 import { unpushedMainMinutesOf } from './push-gate.mjs';
 import { DEADLINE_ROUNDS, HYPOTHESIS_STALE_AFTER, VERDICT_N } from './hypothesis-machine.mjs';
 import { PRACTICES_MAX_ACTIVE, PRACTICES_MAX_KB } from './practices.mjs';
 import { DEFAULT_PROCESS_WIP_LIMIT } from './process-card.mjs';
 import { reviewSettingsOf } from './review-first.mjs';
+import { DEFAULT_REVIEW_MIN_LINES } from './review-policy.mjs';
 import { FLAKE_MAX, FLAKE_WINDOW } from './flakes-counter.mjs';
 // Значения бандла передаёт вызывающий (bundle-size.mjs — CLI-модуль верхнего уровня,
 // либа его не импортирует: иначе фикстуры без bundle-size.mjs падают на импорте).
@@ -53,6 +54,7 @@ export function buildSettingsRows({
   poolInfo = null, workerSettings = null, workerSettingsPresent = false,
   poolSource = POOL_FILE, workerSource = WORKER_SETTINGS_FILE,
   gateSettings = null, gateSource = 'scripts/process-config.json → gates',
+  reviewMinLines = null,
   lintBudgets = {}, depBudgets = {}, dupBudget = {}, coverageModules = {},
   jacocoMinimum = null, vitestLines = null, bundleBaseline = null, bundleLimitFactor = 1.05,
 } = {}) {
@@ -98,6 +100,7 @@ export function buildSettingsRows({
     push(pg, 'pool.reviewRequiredForUi', pool.reviewRequiredForUi === false ? 'выкл' : 'вкл', ps, 'ревью обязательно для UI/вёрстки (по умолчанию вкл)');
     push(pg, 'pool.uiCardsOnlyForImageModels', pool.uiCardsOnlyForImageModels === false ? 'выкл' : 'вкл', ps, 'UI-карточки при кодинге и ревью - только моделям с картинками (если такие в пуле есть)');
     push(pg, 'pool.reviewMinPriority', pool.reviewMinPriority || 'high', ps, 'с этой критичности карточка обязательно идёт через ревьюера');
+    push(pg, 'pool.reviewMinLines', reviewMinLines ?? DEFAULT_REVIEW_MIN_LINES, reviewMinLines != null ? ps : 'дефолт review-policy.mjs', 'мелкий не-UI фикс короче N строк ревью не требует (кроме гейтов/денег/миграций)');
     push(pg, 'pool.worktreePolicy', pool.worktreePolicy || '—', ps, 'изоляция правок кодеров');
     push(pg, 'pool.midSessionChange', pool.midSessionChange?.allowed ? 'можно с апрувом ' + (pool.midSessionChange.requiresApproval || 'owner') : 'нельзя', ps, 'смена состава пула посреди сессии');
     push(pg, 'pool.maxSize', MAX_POOL, 'константа coder-pool.mjs', 'потолок платформы: больше кодеров нельзя');
@@ -167,6 +170,8 @@ export function collectSettings({ baseBudget = null, bundleBaseline = null, bund
   const vitestText = fs.existsSync('vitest.config.ts') ? fs.readFileSync('vitest.config.ts', 'utf8') : '';
   const jacocoMinimum = Number(pomText.match(/<minimum>([\d.]+)<\/minimum>/)?.[1] ?? NaN);
   const vitestLines = Number(vitestText.match(/thresholds:\s*\{[^}]*lines:\s*(\d+)/s)?.[1] ?? NaN);
+  const minLinesRaw = loadProcessConfig()?.pool?.reviewMinLines;
+  const reviewMinLines = minLinesRaw == null || !Number.isFinite(Number(minLinesRaw)) ? null : Number(minLinesRaw);
   return buildSettingsRows({
     budget,
     budgetPresent,
@@ -177,6 +182,7 @@ export function collectSettings({ baseBudget = null, bundleBaseline = null, bund
     workerSource: workerCfg.source,
     gateSettings: gateText != null ? (() => { try { return JSON.parse(gateText); } catch { return null; } })() : null,
     gateSource: gateCfg.source,
+    reviewMinLines,
     lintBudgets: readJson('scripts/lint-budget.json')?.budgets ?? {},
     depBudgets: readJson('scripts/dep-budget.json') ?? {},
     dupBudget: readJson('scripts/dup-budget.json') ?? {},

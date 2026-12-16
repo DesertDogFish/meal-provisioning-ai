@@ -749,7 +749,8 @@ describe('dashboard-sections: P0/P1/P2 отчёта владельца (k3321)',
       ...Array.from({ length: 7 }, (_, i) => `| ${i + 1} | совет ${i + 1} | ${i % 3} | src | открыт |`),
     ].join('\n');
     const fb = sectionFeedback(feedback, []);
-    expect(fb).toContain('### Открытые советы: триаж (7)');
+    expect(fb).toContain('### Нерешённые советы: триаж (7)');
+    expect(fb).toContain('открыто без исхода: 7 · ждут карточки: 0');
     expect(fb).not.toContain('топ по повторениям');
     for (let i = 1; i <= 7; i += 1) expect(fb).toContain('совет ' + i);
   });

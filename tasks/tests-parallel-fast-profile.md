@@ -1,6 +1,6 @@
 # Задача: backend fast-профиль по тегу integration (срез 2 k3285)
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-16
 Родитель: k3285 (эпик параллельных тестов), срез 2
 Исполнитель: coder-16 (ветка coder-16, worktree wt-coder-16)

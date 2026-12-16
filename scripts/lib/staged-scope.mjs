@@ -10,7 +10,10 @@ export function parseAllowedFiles(taskText) {
     for (const token of m[1].split(/[\s,]+/)) {
       const clean = token.replace(/^[([>]+/, '').replace(/[)\].,]+$/, '');
       if (!clean || /[<>]/.test(clean)) continue;
-      if (/^[\w./*-]+$/.test(clean) && (clean.includes('/') || clean.includes('*') || /\.[a-z]{1,10}$/i.test(clean))) {
+      // обычное имя - короткое расширение; dotfile может быть длиннее (.semgrepignore)
+      const hasExtension = /\.[a-z]{1,10}$/i.test(clean);
+      const isDotfile = /^\.[\w.-]+$/.test(clean);
+      if (/^[\w./*-]+$/.test(clean) && (clean.includes('/') || clean.includes('*') || hasExtension || isDotfile)) {
         out.add(clean.replace(/^\.\//, ''));
       }
     }

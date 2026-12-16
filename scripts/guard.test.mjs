@@ -452,6 +452,28 @@ describe('guard.mjs: задачи и фидбек', () => {
     const r = guard();
     expect(r.out).toMatch(/не отсортирован по частоте/);
   });
+
+  it('фидбек: маршрут в закрытую карточку → косяк', () => {
+    const fb = [
+      '| n | совет | совпадений | источники | статус | итерация |',
+      '|---|---|---:|---|---|---|',
+      '| 1 | совет | 1 | a (k2) | в карточке k2 | 6 |',
+    ].join('\n');
+    makeProject({ cards: [CARD('k1', 'c1'), CARD('k2', 'c4')], taskFiles: { 't.md': 'Status: READY\n' }, feedback: fb });
+    const r = guard();
+    expect(r.out).toMatch(/ждут закрытой карточки k2/);
+  });
+
+  it('фидбек: маршрут в карточку, которой нет на доске → косяк', () => {
+    const fb = [
+      '| n | совет | совпадений | источники | статус | итерация |',
+      '|---|---|---:|---|---|---|',
+      '| 1 | совет | 1 | a (k9) | в карточке k9 | 6 |',
+    ].join('\n');
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' }, feedback: fb });
+    const r = guard();
+    expect(r.out).toMatch(/которой нет на доске: k9/);
+  });
 });
 
 describe('guard.mjs: этапы в метрике закрываемой итерации (k1893)', () => {
@@ -697,6 +719,34 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     fs.writeFileSync(path.join(dir, 'e2e', 'flakes.json'), JSON.stringify({ quarantine: [{ test: 'M-05', reason: 'флейк', date: 'не-дата' }] }), 'utf8');
     expect(guard([]).out).toMatch(/невалидная дата/);
   });
+describe('guard.mjs: политика ревью на реальных путях (k4156)', () => {
+  beforeEach(() => { dir = null; });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('Done-карточка без approve, срез трогал src/utils/itogModel.ts → ревью обязательно', () => {
+    makeProject({
+      cards: [CARD('k1', 'c4', 'Задача: tasks/t.md\nОценка: C2 · 10 мин', { completedAt: '2026-12-16T09:00:00Z', priority: 'low' })],
+      taskFiles: { 't.md': 'Status: DONE\n' },
+    });
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'coder-pool.json'), JSON.stringify({
+      size: 1, members: ['coder-1'], reviewer: 1, approvedBy: 'owner', date: '2026-12-15',
+      worktreePolicy: 'all-coders', deliverySince: '2026-12-16',
+    }), 'utf8');
+    fs.mkdirSync(path.join(dir, 'src', 'utils'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'src', 'utils', 'itogModel.ts'), 'export const moneyTotals = () => 0;\n', 'utf8');
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    // фикстура: хук проекта в temp-проекте не проверяем
+    execFileSync('git', ['commit', '-q', '-m', 'k1: деньги', '--no-verify'], { cwd: dir });
+    const r = guard();
+    expect(r.out).toMatch(/k1: гейты\/деньги\/миграции/);
+    expect(r.out).toMatch(/обязателен ревьюер/);
+  });
+});
+
 
   it('k2167: дата в будущем не считается свежей', () => {
     makeProject();

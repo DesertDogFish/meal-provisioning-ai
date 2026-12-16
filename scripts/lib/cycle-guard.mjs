@@ -10,7 +10,6 @@
  * поэтому правила тестируются без реального репозитория и сети.
  */
 import { isLeaseLive } from './worktree-lease.mjs';
-import { priorityRank } from './process-card.mjs';
 
 const problem = (rule, text, fix, card = null) => ({ rule, text, fix, ...(card ? { cards: [card] } : {}) });
 
@@ -88,29 +87,6 @@ export function deliveryProblems({
     }
   }
   return { problems, skipped: null };
-}
-
-/**
- * Обязательное ревью: UI/вёрстка (reviewRequiredForUi) и карточки от reviewMinPriority и выше
- * не закрываются без approve-ревьюера. Правило смотрит только Done и только карточки после since.
- */
-export function requiredReviewProblems({
-  cards = [], reviews = [], reviewRequiredForUi = true, reviewMinPriority = 'high',
-  isUiCard = () => false, since = null, completedColumnId = 'c4',
-} = {}) {
-  const problems = [];
-  const minRank = priorityRank(reviewMinPriority);
-  for (const c of cards) {
-    if (!c || c.columnId !== completedColumnId) continue;
-    if (since && (!c.completedAt || String(c.completedAt) < since)) continue; // без даты закрытия не судим задним числом
-    const ui = reviewRequiredForUi && isUiCard(c);
-    const prio = minRank >= 0 && priorityRank(c.priority) >= minRank;
-    if (!ui && !prio) continue;
-    if (reviews.some((r) => r && r.card === c.id && r.verdict === 'approve')) continue;
-    const why = ui ? 'UI/вёрстка' : 'критичность ' + (c.priority ?? '?');
-    problems.push(problem('ревью', `${c.id}: ${why} - обязателен ревьюер, а approve нет`, `проведи ревью и запиши: node scripts/review-record.mjs --card ${c.id} --reviewer <кто> --verdict approve --commit <sha>`, c.id));
-  }
-  return problems;
 }
 
 /** Worktree после мержа: карточка в Done, а lease всё ещё живой - worktree не снесён. */

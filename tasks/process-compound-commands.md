@@ -1,6 +1,6 @@
 # Задача: цельные операции процесса - card.mjs, авто-iteration-close, одна точка состояния
 
-Status: IN_PROGRESS
+Status: READY
 Created: 2026-12-16
 Источник: прямое указание владельца 16.12.2026 («хочется чтобы это работало гораздо проще», «делай задачу») с поправками:
 - доска остаётся ведущей, но при сдаче задачи md-файл создаётся как раньше - для истории;
@@ -20,12 +20,13 @@ Created: 2026-12-16
 - Тесты: фикстура с полным замером закрывается без флагов; фикстура без замеров даёт понятную ошибку.
 
 ### S2. card.mjs start / close
-Файлы: scripts/card.mjs (новый), scripts/card.test.mjs, package.json (скрипты).
+Файлы: scripts/card.mjs (новый), scripts/card.test.mjs, package.json (скрипты), tasks/process-compound-commands.md (отметка среза)
 - `node scripts/card.mjs start <k-id>`: карточка в In Progress + agent-timer start + brief.mjs + dispatch.mjs, печатает имя агента и следующий шаг.
 - `node scripts/card.mjs close <k-id>`: проверка ревью (approve в reviews.jsonl для high/UI) -> iteration-close -> файл задачи в tasks/done/<YYYY-MM>/ -> карточка в Done -> коммит журналов и доски.
 - Тонкие обёртки: правила не дублируются, все шаги - вызовы существующих скриптов.
 - **Диагностика (поправка владельца):** каждый шаг печатается (`[1/5] guard --closing-card …`), флаги --dry-run (показать шаги), --from <шаг> (продолжить после починки), --verbose; при падении - имя шага, его команда, stderr и что чинить; повтор после починки идемпотентен (Done/перенос не дублируются).
 - Тесты: успешный прогон на фикстуре, падение на шаге и продолжение с --from, dry-run ничего не меняет.
+- Сделано (coder-20, 16.12): scripts/card.mjs (start/close, --dry-run/--from/--verbose, идемпотентность по состоянию) + scripts/card.test.mjs (9/9). Проверки: vitest 9 passed, eslint 0, node --check OK.
 
 ### S3. Одна точка состояния
 Файлы: scripts/lib/board.mjs (чтение Status из файла), scripts/guard.mjs (правило «колонка ≠ Status»), skills/kanban-workflow.md, AGENTS.md, scripts/lib/flow-state.mjs.
@@ -35,11 +36,12 @@ Created: 2026-12-16
 - Тесты: доска ведёт - Status генерируется; ручной Status даёт старое правило.
 
 ### S4. Политика ревью
-Файлы: scripts/process-config.json (reviewMinLines), scripts/lib/review-policy.mjs / session-settings, guard.mjs, spawn-guard.mjs, тесты.
+Файлы: scripts/process-config.json (reviewMinLines), scripts/lib/review-policy.mjs, scripts/lib/process-settings.mjs, scripts/guard.mjs, scripts/spawn-guard.mjs, scripts/review-policy.test.mjs, scripts/lib/cycle-guard.mjs, scripts/lib/cycle-guard.test.mjs, scripts/guard.test.mjs, tasks/process-compound-commands.md (отметка среза).
 - Сохранить: UI (reviewRequiredForUi), гейты/деньги/миграции/guard-скрипты - ревью обязательно.
 - Разрешить без ревью: фиксы, где изменено < 10 строк кода (reviewMinLines: 10), если это не UI и не гейт.
 - Один владелец правила (общая функция), guard и spawn-guard читают её же.
 - Тесты: 9 строк - без ревью; 10 - ревью; UI 3 строки - ревью; guard.mjs 1 строка - ревью.
+- Сделано (coder-20, 16.12): review-policy.mjs - одна политика (UI/гейты/деньги/миграции/критичность/объём), guard и spawn-guard читают её; reviewMinLines 10 в process-config; тесты 8/8 + guard 76/76 + spawn-guard 36/36.
 
 ## Порядок
 S1 -> S4 -> S2 -> S3 (S3 последним: затрагивает привычки и документы).
