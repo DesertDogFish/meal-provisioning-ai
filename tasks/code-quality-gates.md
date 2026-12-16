@@ -76,7 +76,7 @@ hex-литералы, запрет импорта mockData/AppContext вне api
       Файлы: `package.json`, `package-lock.json`, `knip.json`/`knip.ts`, `.github/workflows/ci.yml`, удаляемые файлы,
       tests/импорты. Приёмка: `knip` показывает 0 новых проблем (или allowlist с причиной), удалённое не ломает
       `npm run typecheck:all`, `npm run test`, `npm run build`, `npm run test:scripts`; числа удалённого — в отчёт.
-- [ ] 3. **Type-aware ESLint.** В `eslint.config.js` включить `parserOptions.projectService: true` (или project) и правила
+- [x] 3. **Type-aware ESLint.** В `eslint.config.js` включить `parserOptions.projectService: true` (или project) и правила
       `@typescript-eslint`: `no-floating-promises` (error для нового кода), `no-misused-promises`, `await-thenable`,
       `switch-exhaustiveness-check`, `consistent-type-imports`, `no-unnecessary-type-assertion`; `no-unsafe-*` и
       `no-unnecessary-condition` — сначала warn/бюджет. Зафиксировать baseline (suppressions/budget), проверить время
@@ -224,6 +224,14 @@ hex-литералы, запрет импорта mockData/AppContext вне api
 - Срез A удалил 5 мёртвых компонентов (knip: 0 ссылок в src/e2e/scripts, кроме собственного файла): `src/components/addMeal/AddMealCategorySelect.tsx`, `src/components/addMeal/AddMealPickList.tsx`, `src/components/AddProductPicker.tsx`, `src/components/ResolutionCard.tsx`, `src/components/ThemeToggle.tsx`.
 - После удаления: ESLint 173 warnings (было 175), 0 errors; typecheck зелёный.
 
+- [BOARD] 16.12.2026, срез B (coder-19): type-aware ESLint включён для `src/` (`projectService`, `tsconfigRootDir`). Шесть правил в error: `no-floating-promises`, `no-misused-promises`, `await-thenable`, `switch-exhaustiveness-check`, `consistent-type-imports`, `no-unnecessary-type-assertion`.
+- Baseline через bulk suppressions (ESLint 10): подавлено 387 новых нарушений; `eslint-suppressions.json` 104 записи / 103 файла → 276 записей / 222 файла. Ratchet дальше только вниз.
+- Нарушения по правилам: no-unnecessary-type-assertion 246 (84 файла), no-misused-promises 69 (38), consistent-type-imports 33 (27), no-floating-promises 29 (17), await-thenable 5 (2), switch-exhaustiveness-check 5 (4).
+- Не включены: `no-unsafe-*` (member-access 824, assignment 353, call 108, return 93, argument 65) и `no-unnecessary-condition` 513 - всего 1956; для warn нет запаса max-warnings (182 при лимите 192), нужен отдельный бюджет/burn-down срез.
+- `e2e/` и корневые config-файлы вне type-aware: projectService не находит `tsconfig.e2e.json`/`tsconfig.node.json` автоматически (ошибка «was not found by the project service»); они линтятся как раньше, без типов. Расширение - отдельным решением через allowDefaultProject.
+- Фикстуры: `src/test/quality-fixtures/{floating,misused,allowed}.ts` + `scripts/eslint.fixtures.config.mjs`; тест `scripts/eslint-type-rules.test.mjs` (1 passed, 2.3 с) доказывает RED на floating/misused и GREEN на allowed.
+- Время lint: 27.4 с (было 10.8 с) - в лимите CI 15 мин. Warnings 182 (после merge origin/main), лимит 192.
+
 ## Результаты (заполнить при закрытии)
 
 ### Срез A (16.12.2026, coder-19): baseline + knip-гейт
@@ -236,4 +244,13 @@ hex-литералы, запрет импорта mockData/AppContext вне api
 - Не сделано: чистка 99 экспортов / 30 типов (baseline под ratchet, отдельные срезы); TripDayShoppingTab - вне scope (k3954).
 - Чужой долг: `npm run test:scripts` на базе красный (2 файла / 12 тестов) - не мой; мой тест зелёный точечно.
 - файлы: src/components knip.json scripts/knip-budget.* package.json package-lock.json .github/workflows/ci.yml tasks/code-quality-gates.md
+
+### Срез B (16.12.2026, coder-19): type-aware ESLint
+
+- `eslint.config.js`: `projectService` для `src/**`; шесть правил error; фикстуры исключены из обычного линта (правила off только для них).
+- Baseline: 387 нарушений подавлено (276 записей / 222 файла в `eslint-suppressions.json`). Дальше - только вниз.
+- `no-unsafe-*`/`no-unnecessary-condition`: 1956 нарушений, не включены - отдельный бюджетный срез (числа в «Заметках»).
+- Фикстура: `scripts/eslint-type-rules.test.mjs` - 1 passed (`no-floating-promises`, `no-misused-promises` ловятся; `allowed` чист).
+- Проверки: `npm run lint` - 0 errors, 182 warnings (лимит 192), 27.4 с; `npm run typecheck:all` - зелёный; `node scripts/knip-budget.mjs` - бюджет соблюдён (99/30).
+- файлы: eslint.config.js eslint-suppressions.json scripts/eslint.fixtures.config.mjs scripts/eslint-type-rules.test.mjs src/test/quality-fixtures tasks/code-quality-gates.md
 

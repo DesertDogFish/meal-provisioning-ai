@@ -1,4 +1,14 @@
 {
+  "src/App.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 2
+    }
+  },
+  "src/api/authInterceptor.test.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
   "src/api/catalogImport.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 3
@@ -9,19 +19,43 @@
       "count": 1
     }
   },
+  "src/api/checklist.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
   "src/api/checklistActual.mockParity.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
   },
+  "src/api/checklistActual.test.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/api/checklistActual.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
   "src/api/client.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
     "@typescript-eslint/no-explicit-any": {
       "count": 2
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 3
     }
   },
   "src/api/clientModule.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 3
     }
   },
   "src/api/contractAuth.test.ts": {
@@ -52,10 +86,16 @@
   "src/api/freeTextProductFlow.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 11
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
     }
   },
   "src/api/mealCompositionContract.test.ts": {
     "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 5
     }
   },
@@ -92,6 +132,9 @@
   "src/api/mockIntegrations.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 3
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
     }
   },
   "src/api/mockOwnership.test.ts": {
@@ -104,9 +147,22 @@
       "count": 4
     }
   },
+  "src/api/mockProductRoutes.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
   "src/api/mockRecipesCrud.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 15
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/api/mockResolution.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 6
     }
   },
   "src/api/mockServer.test.ts": {
@@ -122,6 +178,14 @@
   "src/api/mockSnapshot.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 14
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/api/mockSnapshot.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 4
     }
   },
   "src/api/mockStaging.ts": {
@@ -134,14 +198,37 @@
       "count": 1
     }
   },
+  "src/api/mockStateSnapshot.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 4
+    }
+  },
   "src/api/mockSync.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 10
     }
   },
+  "src/api/mockTripProgress.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 4
+    }
+  },
+  "src/api/mockTripsPart2.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 4
+    }
+  },
+  "src/api/mockTripsPart3.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    }
+  },
   "src/api/mockTripsUpdate.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 36
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
     }
   },
   "src/api/mode.test.ts": {
@@ -154,12 +241,20 @@
       "count": 1
     }
   },
+  "src/api/modeResolver.test.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
   "src/api/modeResolver.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
   },
   "src/api/modeStateMachine.test.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
     "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
@@ -172,6 +267,11 @@
   "src/api/recipes.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
+    }
+  },
+  "src/api/refresh.test.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
     }
   },
   "src/api/shoppingExclusions.test.ts": {
@@ -190,13 +290,37 @@
     }
   },
   "src/api/tripListProgress.test.ts": {
+    "@typescript-eslint/await-thenable": {
+      "count": 4
+    },
     "@typescript-eslint/no-explicit-any": {
       "count": 5
     }
   },
+  "src/api/watchdog.ts": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    },
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
   "src/components/AddMealModal.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    },
     "boundaries/dependencies": {
       "count": 2
+    }
+  },
+  "src/components/AmountInput.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 5
+    }
+  },
+  "src/components/AuthProvider.catalogSync.test.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 3
     }
   },
   "src/components/AuthProvider.offline.test.tsx": {
@@ -214,8 +338,49 @@
       "count": 3
     }
   },
+  "src/components/AuthProvider.unmount.test.tsx": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 2
+    }
+  },
+  "src/components/CustomSelect.tsx": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    }
+  },
+  "src/components/EmisLinkPicker.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/components/ErrorBoundary.tsx": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 2
+    },
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/components/FreeAmountInput.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
   "src/components/FreeProductCreate.tsx": {
     "boundaries/dependencies": {
+      "count": 1
+    }
+  },
+  "src/components/InfoTip.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 4
+    }
+  },
+  "src/components/Layout.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
     }
   },
@@ -229,14 +394,34 @@
       "count": 1
     }
   },
+  "src/components/ManualItemsModal.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
   "src/components/ManualItemsModal.tsx": {
     "boundaries/dependencies": {
       "count": 1
     }
   },
+  "src/components/MealCompositionModalView.tsx": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    }
+  },
+  "src/components/Modal.focus.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    }
+  },
   "src/components/NetworkStatus.tsx": {
     "boundaries/dependencies": {
       "count": 1
+    }
+  },
+  "src/components/NumberField.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
     }
   },
   "src/components/OfflineReadinessBanner.test.tsx": {
@@ -245,8 +430,24 @@
     }
   },
   "src/components/OfflineReadinessBanner.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 2
+    },
     "boundaries/dependencies": {
       "count": 1
+    }
+  },
+  "src/components/ProblemDetailAlert.test.tsx": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    }
+  },
+  "src/components/ProblemDetailAlert.tsx": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 2
     }
   },
   "src/components/ProductFormModal.test.tsx": {
@@ -257,11 +458,37 @@
   "src/components/ProductFormModal.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
+    },
+    "@typescript-eslint/no-misused-promises": {
+      "count": 2
+    }
+  },
+  "src/components/RecipeEditorModal.image.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 3
+    }
+  },
+  "src/components/RecipeEditorModal.instructions.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 3
     }
   },
   "src/components/RecipeEditorModal.test.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 6
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 6
+    }
+  },
+  "src/components/RecipeViewSheet.recipe.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 3
+    }
+  },
+  "src/components/StageTabBar.tsx": {
+    "@typescript-eslint/switch-exhaustiveness-check": {
+      "count": 1
     }
   },
   "src/components/SyncLogsTab.test.tsx": {
@@ -269,14 +496,122 @@
       "count": 2
     }
   },
+  "src/components/ToastProvider.tsx": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 2
+    }
+  },
+  "src/components/TripActions.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 4
+    }
+  },
+  "src/components/TripChecksWeb.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 4
+    }
+  },
+  "src/components/TripDayPeoplePopover.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 3
+    }
+  },
+  "src/components/TripDetailComponents.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 6
+    }
+  },
+  "src/components/TripDetailComponentsTabs.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/components/TripForm.home.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 3
+    }
+  },
+  "src/components/TripItogWeb.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/components/TripItogWeb.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/components/TripMenuMobile.manualItems.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
   "src/components/TripSyncBanner.tsx": {
     "boundaries/dependencies": {
       "count": 2
     }
   },
+  "src/components/mealCompositionModel.test.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 19
+    }
+  },
+  "src/components/mealCompositionModel.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
   "src/components/mealCompositionOffline.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
     "boundaries/dependencies": {
       "count": 6
+    }
+  },
+  "src/components/mobile/TripChecksMobile.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 7
+    }
+  },
+  "src/components/mobile/TripChecksMobile.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/components/mobile/TripSostavMobile.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 5
+    }
+  },
+  "src/components/recipeEditor/useRecipeForm.ts": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "src/components/recipes/RecipeBasketTarget.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 3
+    }
+  },
+  "src/components/recipes/RecipeOfflineA11y.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/components/recipes/RecipeToMenuSheet.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "src/components/recipes/RecipesMarketplace.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/components/recipes/sendRecipesToMeal.test.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
     }
   },
   "src/components/recipes/sendRecipesToMeal.ts": {
@@ -284,17 +619,75 @@
       "count": 1
     }
   },
+  "src/components/useMealCompositionModal.offline.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 5
+    }
+  },
   "src/components/useMealCompositionModal.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 5
+    },
     "boundaries/dependencies": {
+      "count": 1
+    }
+  },
+  "src/db/indexedDb.migration.test.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
     }
   },
   "src/db/indexedDb.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
     "boundaries/dependencies": {
       "count": 1
     }
   },
+  "src/db/resolutionDecisions.test.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/hooks/useMenuDrag.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/offline/catalogSync.auth.test.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 4
+    }
+  },
+  "src/offline/catalogSyncFixtures.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/offline/tripEditRollback.test.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 2
+    }
+  },
+  "src/offline/tripEditRollback.ts": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 2
+    },
+    "@typescript-eslint/switch-exhaustiveness-check": {
+      "count": 2
+    }
+  },
   "src/pages/IntegrationsPage.connect.test.tsx": {
+    "@typescript-eslint/await-thenable": {
+      "count": 1
+    },
     "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
@@ -305,18 +698,68 @@
     }
   },
   "src/pages/LoginPage.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 2
+    },
+    "@typescript-eslint/no-misused-promises": {
+      "count": 2
+    },
     "boundaries/dependencies": {
       "count": 1
     }
   },
+  "src/pages/MorePage.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
   "src/pages/MorePage.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    },
     "boundaries/dependencies": {
       "count": 1
+    }
+  },
+  "src/pages/NotFoundPage.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "src/pages/ProductsPage.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 3
+    }
+  },
+  "src/pages/RecipeCookPage.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 2
+    },
+    "@typescript-eslint/no-misused-promises": {
+      "count": 3
+    }
+  },
+  "src/pages/RecipesMarketplaceView.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 6
     }
   },
   "src/pages/RecipesPage.editIngredient.test.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 3
+    }
+  },
+  "src/pages/RecipesPage.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    },
+    "@typescript-eslint/no-misused-promises": {
+      "count": 6
+    }
+  },
+  "src/pages/SyncPage.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
     }
   },
   "src/pages/TripDetailPage.backgroundReload.test.tsx": {
@@ -330,7 +773,77 @@
     }
   },
   "src/pages/TripDetailPage.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
     "boundaries/dependencies": {
+      "count": 1
+    }
+  },
+  "src/pages/TripsPage.progressCard.test.tsx": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/pages/TripsPage.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 4
+    },
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/pages/mobile/IntegrationsMobile.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/pages/mobile/ProductFormSheet.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/pages/mobile/ProductsMobile.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/pages/mobile/ResolutionMobile.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/pages/mobile/SettingsMobile.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/pages/mobile/SyncMobile.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/pages/mobile/SyncMobile.tsx": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/pages/mobile/TripFormSheet.home.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    }
+  },
+  "src/pages/mobile/settings/PasswordSheet.tsx": {
+    "@typescript-eslint/no-misused-promises": {
       "count": 1
     }
   },
@@ -339,14 +852,52 @@
       "count": 1
     }
   },
+  "src/pages/notFound/NotFoundMobile.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/pages/notFound/NotFoundWeb.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/pages/resolution/ResolutionWebView.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
   "src/pages/resolution/useResolutionPage.ts": {
     "boundaries/dependencies": {
       "count": 1
     }
   },
+  "src/pages/settings/SettingsPasswordModal.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/pages/settingsTestHarness.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/pages/sync/SyncContent.tsx": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    }
+  },
   "src/pages/sync/syncQueueModel.ts": {
+    "@typescript-eslint/switch-exhaustiveness-check": {
+      "count": 1
+    },
     "boundaries/dependencies": {
       "count": 3
+    }
+  },
+  "src/pages/sync/useSyncQueuePage.test.tsx": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
     }
   },
   "src/pages/sync/useSyncQueuePage.ts": {
@@ -354,14 +905,72 @@
       "count": 6
     }
   },
+  "src/pages/trip/TripDetailBody.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 5
+    }
+  },
+  "src/pages/trip/TripDetailModals.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    },
+    "@typescript-eslint/no-misused-promises": {
+      "count": 2
+    }
+  },
+  "src/pages/tripDetail/useTripMutations.moveDelete.test.tsx": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 2
+    }
+  },
+  "src/pages/tripDetail/useTripMutations.tsx": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    }
+  },
+  "src/pages/useProductsPage.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
   "src/pages/useRecipesPage.tsx": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
     "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
+    "@typescript-eslint/no-floating-promises": {
       "count": 1
     }
   },
   "src/pages/useSettingsPage.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    },
     "boundaries/dependencies": {
       "count": 3
+    }
+  },
+  "src/pages/useTripDetail.stage.test.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 3
+    }
+  },
+  "src/pages/useTripDetail.tsx": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    }
+  },
+  "src/pwa/swStrategies.test.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 10
     }
   },
   "src/repositories/ChecklistStore.ts": {
@@ -404,8 +1013,56 @@
       "count": 1
     }
   },
+  "src/sync/NetworkMonitor.ts": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "src/sync/SyncManager.deviceConflict.test.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 3
+    }
+  },
+  "src/sync/SyncManager.meal.test.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 6
+    }
+  },
+  "src/sync/SyncManager.merge.test.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 10
+    }
+  },
+  "src/sync/SyncManager.move.test.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/sync/SyncManager.retryPolicy.test.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 7
+    }
+  },
+  "src/sync/SyncManager.status.test.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 7
+    }
+  },
   "src/sync/SyncManager.test.ts": {
     "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/sync/SyncManager.urls.test.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 4
+    }
+  },
+  "src/sync/compositionOfflineSync.test.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
     }
   },
@@ -414,18 +1071,49 @@
       "count": 2
     }
   },
+  "src/sync/productDrafts.test.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    }
+  },
   "src/sync/replayChecklist.ts": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 3
+    },
     "boundaries/dependencies": {
+      "count": 1
+    }
+  },
+  "src/sync/replayMeal.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/sync/syncJournal.test.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 5
+    }
+  },
+  "src/sync/syncSettings.test.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
     }
   },
   "src/test/contract.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 20
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
     }
   },
   "src/utils/calc.test.ts": {
     "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/utils/calc.ts": {
+    "@typescript-eslint/consistent-type-imports": {
       "count": 1
     }
   },
@@ -440,6 +1128,12 @@
     }
   },
   "src/utils/calculations.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 4
+    },
     "boundaries/dependencies": {
       "count": 1
     },
@@ -452,6 +1146,24 @@
       "count": 2
     }
   },
+  "src/utils/errorHandler.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/utils/errors.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    }
+  },
+  "src/utils/format.ts": {
+    "@typescript-eslint/switch-exhaustiveness-check": {
+      "count": 1
+    }
+  },
   "src/utils/manualItems.ts": {
     "boundaries/dependencies": {
       "count": 1
@@ -459,6 +1171,11 @@
   },
   "src/utils/mediaUrl.ts": {
     "boundaries/dependencies": {
+      "count": 1
+    }
+  },
+  "src/utils/menuOverlay.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
     }
   },
@@ -487,17 +1204,36 @@
       "count": 5
     }
   },
+  "src/utils/rowSort.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 4
+    }
+  },
   "src/utils/tripDerived.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 5
     }
   },
   "src/utils/tripDerived.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 9
+    },
     "boundaries/dependencies": {
       "count": 3
     }
   },
+  "src/utils/tripLoader.test.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
   "src/utils/tripLoader.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
     "boundaries/dependencies": {
       "count": 7
     }
@@ -507,9 +1243,27 @@
       "count": 1
     }
   },
+  "src/utils/tripStaging.merge.test.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    }
+  },
+  "src/utils/tripStaging.server.test.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    }
+  },
   "src/utils/tripStaging.ts": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 5
+    },
     "boundaries/dependencies": {
       "count": 11
+    }
+  },
+  "src/utils/validation.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
     }
   },
   "vitest.config.ts": {
