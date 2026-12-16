@@ -237,6 +237,28 @@
       "overlapMinArea": 4,
       "waitApp": "[data-testid=\"resolution-page\"] [data-testid=\"resolution-list\"], [data-testid=\"resolution-page\"] [data-testid=\"resolution-empty\"]"
     },
+    "recipe-editor": {
+      "mock": "recipe-editor-web.html",
+      "route": "/recipes",
+      "width": 1440,
+      "auth": true,
+      "overlapMinArea": 4,
+      "waitApp": "[data-testid=\"recipes-page-head\"]",
+      "appClicks": [
+        "[data-testid=\"recipes-page-head\"] .head-actions .btn-primary"
+      ]
+    },
+    "m-recipe-editor": {
+      "mock": "m-recipe-editor.html",
+      "route": "/recipes",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4,
+      "waitApp": "[data-testid=\"recipes-page-head\"]",
+      "appClicks": [
+        "[data-testid=\"recipes-new\"]"
+      ]
+    },
     "recipe-cook": {
       "mock": "recipes-cook-web.html",
       "route": "/recipes/184/cook",
@@ -1764,7 +1786,7 @@
     {
       "screen": "trip-menu",
       "role": "stage-menu",
-      "mock": "nav.stages button:nth-child(1)",
+      "mock": "nav.stages button[data-st=\"menu\"]",
       "app": "[data-testid=trip-stage-menu]",
       "props": [
         "box",
@@ -1779,7 +1801,7 @@
     {
       "screen": "trip-menu",
       "role": "stage-shopping",
-      "mock": "nav.stages button:nth-child(2)",
+      "mock": "nav.stages button[data-st=\"sostav\"]",
       "app": "[data-testid=trip-stage-shopping]",
       "props": [
         "box",
@@ -1794,7 +1816,7 @@
     {
       "screen": "trip-menu",
       "role": "stage-store",
-      "mock": "nav.stages button:nth-child(3)",
+      "mock": "nav.stages button[data-st=\"shop\"]",
       "app": "[data-testid=trip-stage-store]",
       "props": [
         "box",
@@ -1809,7 +1831,7 @@
     {
       "screen": "trip-menu",
       "role": "stage-checks",
-      "mock": "nav.stages button:nth-child(4)",
+      "mock": "nav.stages button[data-st=\"checks\"]",
       "app": "[data-testid=trip-stage-checks]",
       "props": [
         "box",
@@ -1824,7 +1846,7 @@
     {
       "screen": "trip-menu",
       "role": "stage-ready",
-      "mock": "nav.stages button:nth-child(5)",
+      "mock": "nav.stages button[data-st=\"ready\"]",
       "app": "[data-testid=trip-stage-ready]",
       "props": [
         "box",
@@ -2098,7 +2120,7 @@
     {
       "screen": "trip-checks",
       "role": "stage-checks",
-      "mock": "nav.stages button:nth-child(4)",
+      "mock": "nav.stages button[data-st=\"checks\"]",
       "app": "[data-testid=trip-stage-checks]",
       "props": [
         "box",
@@ -6868,7 +6890,7 @@
     {
       "screen": "trip-itog",
       "role": "stage-ready",
-      "mock": "nav.stages button:nth-child(5)",
+      "mock": "nav.stages button[data-st=\"ready\"]",
       "app": "[data-testid=trip-stage-ready]",
       "props": [
         "box",
@@ -7375,6 +7397,218 @@
         "box",
         "font",
         "color"
+      ]
+    },
+    {
+      "screen": "recipe-editor",
+      "role": "modal",
+      "mock": ".modal.re",
+      "app": "#recipe-editor",
+      "props": [
+        "box",
+        "radius",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "recipe-editor",
+      "role": "head",
+      "mock": ".modal.re .modal-head",
+      "app": "#recipe-editor .modal-head",
+      "props": [
+        "box",
+        "pad",
+        "border"
+      ]
+    },
+    {
+      "screen": "recipe-editor",
+      "role": "title",
+      "mock": ".modal.re .modal-title",
+      "app": "#recipe-editor .modal-title",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "recipe-editor",
+      "role": "sub",
+      "mock": ".modal.re .modal-sub",
+      "app": "#recipe-editor .modal-sub",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "recipe-editor",
+      "role": "close",
+      "mock": ".modal.re .modal-head .btn-icon",
+      "app": "#recipe-editor .modal-head .btn-icon",
+      "props": [
+        "box",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "recipe-editor",
+      "role": "body",
+      "mock": ".modal.re .re-body",
+      "app": "#recipe-editor .re-body",
+      "props": [
+        "box",
+        "pad",
+        "gap"
+      ]
+    },
+    {
+      "screen": "recipe-editor",
+      "role": "col-info",
+      "mock": ".re-col--info",
+      "app": "#recipe-editor .re-col--info",
+      "props": [
+        "width",
+        "pad",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "recipe-editor",
+      "role": "col-content",
+      "mock": ".re-col--content",
+      "app": "#recipe-editor .re-col--content",
+      "props": [
+        "width",
+        "pad"
+      ]
+    },
+    {
+      "screen": "recipe-editor",
+      "role": "foot",
+      "mock": ".modal.re .modal-foot",
+      "app": "#recipe-editor .modal-foot",
+      "props": [
+        "box",
+        "pad",
+        "border"
+      ]
+    },
+    {
+      "screen": "recipe-editor",
+      "role": "cancel",
+      "mock": ".re-foot-actions .btn-soft",
+      "app": "#recipe-editor .re-foot-actions .btn-soft",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "recipe-editor",
+      "role": "save",
+      "mock": ".re-foot-actions .btn-primary",
+      "app": "#recipe-editor .re-foot-actions .btn-primary",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-recipe-editor",
+      "role": "screen",
+      "mock": ".phone",
+      "app": "[data-recipe-editor]",
+      "props": [
+        "width"
+      ]
+    },
+    {
+      "screen": "m-recipe-editor",
+      "role": "top",
+      "mock": ".re-top",
+      "app": "[data-recipe-editor] .re-top",
+      "props": [
+        "box",
+        "pad",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-recipe-editor",
+      "role": "back",
+      "mock": ".re-top .re-close",
+      "app": "[data-recipe-editor] .re-top .re-close",
+      "props": [
+        "box",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "m-recipe-editor",
+      "role": "title",
+      "mock": ".re-top h1",
+      "app": "[data-recipe-editor] .re-top .re-title",
+      "props": [
+        "box",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-recipe-editor",
+      "role": "body",
+      "mock": ".re-body",
+      "app": "[data-recipe-editor] .re-body",
+      "props": [
+        "width",
+        "pad",
+        "gap"
+      ]
+    },
+    {
+      "screen": "m-recipe-editor",
+      "role": "foot",
+      "mock": ".re-foot",
+      "app": "[data-recipe-editor] .re-foot",
+      "props": [
+        "box",
+        "pad",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-recipe-editor",
+      "role": "save",
+      "mock": ".re-foot .btn-primary",
+      "app": "[data-recipe-editor] .re-foot .btn-primary",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
       ]
     }
   ],

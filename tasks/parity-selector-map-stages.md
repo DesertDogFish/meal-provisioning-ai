@@ -14,6 +14,11 @@ scripts/parity/selector-map.json:1767 и далее задаёт nav.stages butt
 ## Приёмка
 - stage-menu не FAIL по ложной причине; реальные расхождения остаются видимыми.
 
+## Результаты S2 (coder-17, 16.12.2026)
+- `nav.stages button:nth-child(N)` заменены на `nav.stages button[data-st="menu"|"sostav"|"shop"|"checks"|"ready"]` (mock `trip-web.html:331-338`): роли stage-* в `trip-menu`, `trip-checks`, `trip-itog`.
+- Гейты до/после: `trip-menu` пропусков 1 → 0, расхождений 6 → 4; `trip-itog` 0 → 0, 3 → 2; `trip-checks` 0 → 0, 3 → 2; наложений 0.
+- Ушли ложные: FAIL `stage-menu: НЕТ В МАКЕТЕ`, цветовые расхождения `stage-shopping`/`stage-store`/`stage-ready`/`stage-checks`. Остались реальные ширины: `head-actions 244→251`, `share 147→154`, `stages 390→400`, `stage-shopping 77→81`.
+
 ## Файлы среза
 файлы: scripts/parity tasks/parity-selector-map-stages.md
 Оценка: C2 · 20 мин
