@@ -628,3 +628,10 @@ k4763: settings к O.6 - review.wipLimit, release.pushBy owner|orchestrator|auto
 k4763: settings к O.6 - review.wipLimit, release.pushBy owner|orchestrator|auto, pool.slotSemantics, agents.stalePingMin, automation.leadCanChangeSettings и errorBudget*, prev.waitRemindMin, рычаги §15, storage.eventsDays/measurementDays, experiments.calibrationWindow, maxDbBytes с потолком, flow.types.needsImages, release.checks.when; experiments.flag_key в схеме и репозитории; effective-settings бросает TypeError без flagKey; arm = hash(cardId+expId)%2 без cardType. Числа: targeted 109 passed (store 66 + experiments 43), полный фронт 2493, eslint 0, typecheck 0, guard 38/39. Урок: тихий пропуск эксперимента хуже явной ошибки. цикл бьёт по study: 10 мин разбора O.6; implement: 5.5 мин на 126 строк; tests: 5 мин
 
 - Фидбек: применено за итерацию 382: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 383 · k4765
+Снято: 2026-12-17T20:01:38.915Z
+
+k4765: flow к O.3/O.7 - канонические колонки (pre_release, testing), события и checks O.3/O.4, attention auto + applyManualMode, возврат тестера в coding, flow.types + effective settings, checks исполняются со свежестью, cards.status/blocked_reason, manual_move и восстановление по колонке, actor вместо agent, receipt-идемпотентность, валидация колонок/checks/транзиций. Числа: flow 85 passed, guard 39; полный scripts 1695 passed /153 failed - все падения bash-среда без Git-bash. Урок: O.3 может противоречить себе (standard слабее lite) - наследование проверок решает. цикл бьёт по study: 12 мин разбора O.3/O.7; implement: 12 мин; tests: 8 мин
+
+- Фидбек: применено за итерацию 383: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
