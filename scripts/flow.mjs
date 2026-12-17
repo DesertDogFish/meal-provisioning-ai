@@ -15,7 +15,7 @@ import path from 'node:path';
 
 import { boardPath } from './lib/board.mjs';
 import { modeOfCard } from './lib/flow-mode.mjs';
-import { mergeFlowState, parseReviews, reconstructFlowState } from './lib/flow-state.mjs';
+import { mergeFlowState, parseReviews, phaseRank, reconstructFlowState } from './lib/flow-state.mjs';
 
 /**
  * Режим работы по карточке (решение владельца 11.12.2026):
@@ -148,7 +148,7 @@ const TEST_RULES = `Реализация принята.
 5. Тесты не должны писать в походы владельца: только полигон 37 или свой временный поход, который удаляется в finally.
 6. Прогоны с числами: точечные файлы, полный npm run test, typecheck:all. В конце полигон в эталон.`;
 
-const state = readState();
+let state = readState();
 
 const readJson = (p) => {
   try {
@@ -174,16 +174,23 @@ const reviewsText = () => {
     return '';
   }
 };
-const durableState = () =>
-  mergeFlowState(
-    reconstructFlowState({ card, boardCard: boardCard(), reviews: parseReviews(reviewsText()), taskText: taskText() }),
-    state,
-  );
-
 // Кэш - не источник: если артефакты ему противоречат, команда говорит об этом до записи, а не молча.
-const durableNow = durableState();
-if (durableNow.cacheStale) {
-  console.error(`КЭШ ОТСТАЛ: кэш=${state?.phase ?? 'нет'}, артефакты=${durableNow.phase}; фаза карточки - из артефактов, команда меняет только кэш (${FILE})`);
+const durableRaw = reconstructFlowState({ card, boardCard: boardCard(), reviews: parseReviews(reviewsText()), taskText: taskText() });
+const durableNow = mergeFlowState(durableRaw, state);
+// P-5 (k4553): кэш - производное от артефактов, поэтому перед командой он синхронизируется.
+// start/plan не трогаем: durable plan_approved неотличим от «план ещё пишется»
+// (mergeFlowState, flow-state.mjs:117-118), и синхронизация запретила бы сдачу плана.
+// Синхронизация - только вперёд и только по неоднозначным фазам In Progress:
+// review/done решает кэш точнее (approve может не сходиться по коммиту), start/plan - как выше.
+const AUTO_SYNC_PHASES = new Set(['plan_approved', 'implemented']);
+const forward = phaseRank(durableRaw.phase) > phaseRank(state?.phase);
+if (forward && AUTO_SYNC_PHASES.has(durableRaw.phase) && !['start', 'plan'].includes(cmd)) {
+  const before = state?.phase ?? 'нет';
+  state = { ...(state ?? {}), card, phase: durableRaw.phase, updatedAt: now() };
+  writeState(state);
+  console.error(`кэш синхронизирован: ${before} → ${durableRaw.phase} (артефакты: ${(durableRaw.evidence ?? []).join(', ') || durableRaw.phase})`);
+} else if (durableNow.cacheStale) {
+  console.error(`КЭШ ОТСТАЛ: кэш=${state?.phase ?? 'нет'}, артефакты=${durableNow.phase}; фаза карточки - из артефактов, синхронизировать вручную: node scripts/flow.mjs status --sync (${FILE})`);
 }
 
 if (cmd === 'start') {
@@ -289,6 +296,12 @@ if (cmd === 'start') {
   console.log(`# ГОТОВО: карточка ${card} прошла план → реализацию → тесты → ревью.\nДальше: доложить владельцу и закоммитить принятое.`);
 } else if (cmd === 'status') {
   // Без кэша фаза реконструируется; с кэшем он уточняет, но не откатывает durable-веху.
+  // --sync: явная запись кэша из артефактов (когда автосинхронизация неуместна).
+  if (argv.includes('--sync')) {
+    const before = state?.phase ?? 'нет';
+    writeState({ ...(state ?? {}), card, phase: durableRaw.phase, updatedAt: now() });
+    console.log(`кэш синхронизирован: ${before} → ${durableRaw.phase}`);
+  }
   console.log(JSON.stringify(durableNow, null, 2));
 } else {
   console.log('использование: start | plan | approve | report | tests | review | status (см. шапку файла)');

@@ -53,13 +53,16 @@ export function findLiveLease(leases, worktree, now = new Date(), ttlMin = LEASE
 export function acquireLease({ file, worktree, owner, card = '', now = new Date(), ttlMin = LEASE_TTL_MIN, forceReason = '' }) {
   const leases = readLeases(file);
   const live = findLiveLease(leases, worktree, now, ttlMin);
-  if (live && !(live.owner === owner && (live.card || '') === (card || '')) && !String(forceReason ?? '').trim()) {
+  // k4553: тот же владелец продлевает lease, а не конфликтует с собой; карточка - метаданные
+  // и при пустой новой сохраняется (lite dispatch не передаёт карточку).
+  const sameOwner = Boolean(live && live.owner === owner);
+  if (live && !sameOwner && !String(forceReason ?? '').trim()) {
     return { ok: false, conflict: live };
   }
   const entry = {
     worktree: normalizeWorktree(worktree),
     owner,
-    card: card || '',
+    card: card || (sameOwner ? (live.card || '') : ''),
     heartbeat: new Date(now).toISOString(),
     ...(String(forceReason ?? '').trim() ? { forced: String(forceReason).trim() } : {}),
   };

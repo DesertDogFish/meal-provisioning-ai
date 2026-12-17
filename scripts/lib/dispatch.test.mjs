@@ -1,7 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 
-import { composeMessage, dispatchDecision } from './dispatch.mjs';
+import { composeMessage, dispatchDecision, leaseArgs } from './dispatch.mjs';
 
 test('красный: spawn-guard не пропустил - отправка запрещена', () => {
   const d = dispatchDecision({ guardCode: 1, guardOut: '✗ нет брифа', card: 'k1', agent: 'coder-x' });
@@ -20,4 +20,16 @@ test('сообщение = инжект + задание', () => {
 
 test('пустые части не оставляют лишних строк', () => {
   assert.equal(composeMessage({ inject: '', task: 'Сделай X' }), 'Сделай X');
+});
+
+test('k4553: lease берёт сам dispatch, карточка передаётся и для lite', () => {
+  assert.deepEqual(
+    leaseArgs({ worktree: 'D:/wt/x', agent: 'coder-3', card: 'k4553' }),
+    ['scripts/worktree-lease.mjs', 'acquire', '--worktree', 'D:/wt/x', '--owner', 'coder-3', '--card', 'k4553'],
+  );
+  assert.equal(leaseArgs({ worktree: '', agent: 'coder-3', card: 'k4553' }), null);
+  assert.deepEqual(
+    leaseArgs({ worktree: 'D:/wt/x', agent: 'coder-3', forceReason: 'владелец разрешил' }).slice(-2),
+    ['--force-reason', 'владелец разрешил'],
+  );
 });
