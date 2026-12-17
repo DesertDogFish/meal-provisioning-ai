@@ -1512,3 +1512,10 @@ k4703: Соул ролей - role.soul и role.insertions в settings, composeBr
 k4711: фоновый тик без LLM - reconcile доски и замеров, TTL агентов событием, хвост пуша, напоминания suspended/release-block, изоляция проверок → tick_error, rules_version в payload. Числа: tick 36 passed, полный фронт 2493, typecheck 0, eslint 0, guard 39. Урок: статус карточки читается из журнала, если его нет в таблице. цикл бьёт по study: 14 мин разбора store; implement: 7 мин на 261 строку
 
 - Фидбек: применено за итерацию 370: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 371 · k4709
+Снято: 2026-12-17T17:20:10.111Z
+
+k4709: инструменты карточки поверх store (find/get/create/update/comment/move/status/epicChildren/epicStack), 9 отсутствующих полей хранятся снимком в events с actor и rules_version, update.settings под единым свитчем, move в Done и release-block с confirm. Числа: 32 passed, lint 0 errors, typecheck 0, jscpd 0 клонов, guard 39 проверок. Урок: инструмент не должен требовать поля, которых нет в схеме - снимок в событии сохраняет контракт. цикл бьёт по implement: 8 мин на 902 строки; tests: 16 мин на 32 теста; study: 18 мин
+
+- Фидбек: применено за итерацию 371: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
