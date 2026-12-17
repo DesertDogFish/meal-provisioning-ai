@@ -126,7 +126,7 @@ export async function waitForCi(check, { timeoutMs = 10 * 60_000, intervalMs = 5
   const limit = Math.max(0, Number(timeoutMs) || 0);
   const step = Math.max(1, Number(intervalMs) || 1);
   const deadline = now() + limit;
-  let last = unknownCi('CI не проверен');
+  let last;
   for (;;) {
     try {
       last = await check();
