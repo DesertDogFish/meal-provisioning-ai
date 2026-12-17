@@ -593,3 +593,17 @@ k4739: экспериментальная петля - queries 8 метрик SQ
 k4755: D2 drawer - табы, явный Save описания с точкой у таба и confirm при закрытии, ack обязательных (3/3) и «прочитано N/M», композер 2000 + тумблер, история с подгрузкой, вложения drop/лимиты 10×5 МБ/удаление/lightbox, кнопки этапа, темы, «наезд» 720. Числа: check_design 0 проблем на 1440×900 (5 состояний, светлая и тёмная), Playwright 29/29 PASS, 0 ошибок консоли, guard 40 проверок. Урок: противоречия в самой спеке (новые сверху vs прокрутка вверх) надо помечать в задаче, а не выбирать молча. цикл бьёт по implement: 9 мин на 1565 строк; study: 7 мин; gates: 5 мин
 
 - Фидбек: применено за итерацию 377: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 378 · k4757
+Снято: 2026-12-17T19:19:26.560Z
+
+k4757: сервисы B - chooseForStage по O.5 (стоп, not_found, колонка роли, статус, prev Pre-release или manual_override, WIP ревью, бюджет ошибок 30%/20, слоты exclusive/pair, картинки, переиспользование в TTL), назначение одной транзакцией с spawn_assigned и spawn_idle; integrateSlice с dirty/files/ci и конфликтом последнему работавшему; live-status из lease heartbeat, журнала и runtime-сессий. Числа: services 29 passed, eslint 0, guard 38. Граница: store.agents.recordLive нет - нужен отдельный store-срез. Урок: отсутствующий метод лучше явной ошибкой, чем тихим пропуском. цикл бьёт по implement: 8 мин на 1129 строк; study: 12 мин
+
+- Фидбек: применено за итерацию 378: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 379 · k4749
+Снято: 2026-12-17T19:19:54.726Z
+
+k4749: store core - events пишут и читают model/actor/exp_id/arm/rules_version с валидацией и фильтрами, receipts в фасаде, withTransaction с SAVEPOINT, measurements stages_source + complexity INTEGER + open-фильтр в SQL, schema.sql к O.1 (CHECK, UNIQUE(parent_id,order_no), индексы, FK, rules_version без DEFAULT). Числа: 193 passed (store 65, tick 36, experiments 41, tools 32, soul 19), guard 0; 8 файлов вне среза падают средой на bash-гит. Waiver'ы: nullable-колонки v2 и experiments.flag_key (k4763). Урок: атрибуция события - это колонки, а не payload. цикл бьёт по study: 11 мин разбора спеки и схемы O.1; implement: 15 мин на 393 строки; gates: 15 мин
+
+- Фидбек: применено за итерацию 379: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
