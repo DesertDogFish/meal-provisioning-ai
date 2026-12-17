@@ -9,12 +9,17 @@
  *   node scripts/polygon.mjs                 # проверить и показать состояние
  *   node scripts/polygon.mjs --reset         # привести к эталону
  *   node scripts/polygon.mjs --reset --json  # то же, но вывод в JSON
+ *   node scripts/polygon.mjs --mock          # проверить инвариант без стенда (эталонная фикстура)
+ *
+ * Когда стенд не отвечает, скрипт печатает причину «стенд не поднят» и код 2 с командой
+ * подъёма, а не стектрейс fetch. --mock (или POLYGON_MODE=mock) в сеть не ходит;
+ * --reset в mock-режиме запрещён: сброс меняет данные только через API.
  *
  * Аккаунт и поход — из tasks/agent-test-trip.md (по умолчанию 37, review@provision.app).
  * Походы владельца скрипт не трогает: id жёстко задан, чужие id не принимаются.
  */
 
-import { invariantDiff, polygonTripId } from './polygon-invariant.mjs';
+import { ETALON_SNAPSHOT, invariantDiff, polygonTripId, standDownMessage } from './polygon-invariant.mjs';
 
 const API = process.env.POLYGON_API || 'http://localhost:8080/api/v1';
 const EMAIL = process.env.POLYGON_EMAIL || 'review@provision.app';
@@ -30,6 +35,7 @@ try {
 const args = process.argv.slice(2);
 const RESET = args.includes('--reset');
 const JSON_OUT = args.includes('--json');
+const MOCK = args.includes('--mock') || process.env.POLYGON_MODE === 'mock';
 
 async function token() {
   const r = await fetch(`${API}/auth/login`, {
@@ -76,7 +82,25 @@ async function resetMeals(H) {
   return { removed: removed.length, failed };
 }
 
+/** Проверка инварианта без сети: эталонная фикстура; --reset запрещён - он меняет данные через API. */
+function mockCheck() {
+  if (RESET) {
+    console.error('--reset в mock-режиме не работает: сброс меняет данные через API. Убери --mock и подними стенд: node scripts/backend.mjs up');
+    process.exit(2);
+  }
+  const deviations = invariantDiff(ETALON_SNAPSHOT);
+  const ok = deviations.length === 0;
+  if (JSON_OUT) {
+    console.log(JSON.stringify({ mode: 'mock', trip: TRIP, deviations, etalonOk: ok }, null, 2));
+  } else {
+    console.log(`полигон ${TRIP}: mock-режим (без сети) · расхождений ${deviations.length}`);
+    console.log(ok ? 'эталон: ДА' : 'эталон: НЕТ (' + deviations.length + '):\n  - ' + deviations.join('\n  - '));
+  }
+  if (!ok) process.exitCode = 1;
+}
+
 async function main() {
+  if (MOCK) return mockCheck();
   const t = await token();
   const H = { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' };
   const state = {};
@@ -163,6 +187,6 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error('полигон недоступен:', e.message);
+  console.error(standDownMessage(API, e) || 'полигон недоступен: ' + e.message);
   process.exit(2);
 });
