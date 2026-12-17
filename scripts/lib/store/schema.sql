@@ -1,37 +1,64 @@
--- Схема БД оркестратора (k4636, k4721). Применяется целиком из db.mjs при user_version < SCHEMA_VERSION.
--- Время - ISO-8601 строкой UTC: лексикографический порядок совпадает с хронологическим.
--- Таблицы создаются IF NOT EXISTS: повторное применение файла безопасно.
--- v3 (k4721): семантические id колонок, поля карточки/релиза/эпика, receipts идемпотентности,
--- вложения, релизы, версии Соула и эксперименты. Существующие БД добирают колонки ALTER TABLE в db.mjs.
+-- Схема БД оркестратора (k4636, k4721, k4749). Канон формы таблиц - Приложение O.1
+-- (tasks/orchestrator-plugin-epic.md, v4.1): расхождение кода с O.1 = баг кода или правка O.1.
+-- Применяется целиком из db.mjs при user_version < SCHEMA_VERSION. Таблицы IF NOT EXISTS:
+-- повторное применение безопасно, старые БД добирают колонки ALTER TABLE в db.mjs.
+-- Время - ISO-8601 UTC строкой: лексикографический порядок совпадает с хронологическим.
+--
+-- Waiver-отклонения от O.1 (k4749; причина и follow-up, подробно - tasks/revise-v41.md):
+--  1) measurements.model/agent/stages_json nullable (O.1: NOT NULL): v2-строки содержат NULL,
+--     миграция обязана их сохранить без потерь (db.mjs вне среза k4749).
+--  2) agents.base_name/model nullable (O.1: NOT NULL): agents.register вне среза допускает null.
+--  3) experiments.flag_key пока нет: колонку O.1 добавляет отдельная карточка k4763 вместе с
+--     createExperimentsRepository (в этом срезе settings.mjs не трогается).
+-- events.payload_json хранит JSON 'null', когда payload нет: колонка NOT NULL, а контракт
+-- events.append по-прежнему отдаёт null (не строку "null").
+-- PRAGMA foreign_keys здесь не ставится: это настройка соединения, её включает openDatabase;
+-- файл схемы описывает только форму таблиц (иначе сырые потребители schemaSql получают чужой режим).
 
 CREATE TABLE IF NOT EXISTS columns (
   id        TEXT PRIMARY KEY,
   title     TEXT NOT NULL,
-  position  INTEGER NOT NULL,
+  position  INTEGER NOT NULL UNIQUE,
   wip_limit INTEGER
 );
 
--- cards: column_id - семантический id (triage|todo|in_progress|review|testing|pre_release|done|archive),
--- легаси c1..c4 мапятся миграцией (db.mjs). status_reason: manual|release_block|prev|stop.
--- order_no - позиция внутри эпика: UNIQUE(parent_id, order_no) держит репозиторий, не схема:
--- старая БД не получает табличную константу через ALTER TABLE.
+CREATE TABLE IF NOT EXISTS releases (
+  id              TEXT PRIMARY KEY,
+  name            TEXT NOT NULL,
+  source_branch   TEXT NOT NULL,
+  release_branch  TEXT NOT NULL,
+  target_branch   TEXT NOT NULL,
+  status          TEXT NOT NULL DEFAULT 'preparing'
+                  CHECK (status IN ('preparing','running','blocked','pushing','done','cancelled')),
+  blocked         INTEGER NOT NULL DEFAULT 0 CHECK (blocked IN (0,1)),
+  block_reason    TEXT,
+  scope_locked_at TEXT,
+  pr_url          TEXT,
+  created_at      TEXT NOT NULL,
+  pushed_at       TEXT,
+  CHECK (release_branch <> target_branch)
+);
+
+-- cards: column_id - семантический id (triage|todo|in_progress|review|testing|pre_release|done|archive).
+-- Легаси c1..c4 мапятся миграцией (db.mjs). status_reason: manual|release_block|prev|stop.
 CREATE TABLE IF NOT EXISTS cards (
   id             TEXT PRIMARY KEY,
   column_id      TEXT NOT NULL REFERENCES columns(id),
   title          TEXT NOT NULL,
   type           TEXT NOT NULL DEFAULT 'feat',
   priority       TEXT NOT NULL DEFAULT 'P2',
-  status         TEXT NOT NULL DEFAULT 'waiting',
-  status_reason  TEXT,
+  status         TEXT NOT NULL DEFAULT 'waiting'
+                 CHECK (status IN ('running','suspended','blocked','waiting','done','failed')),
+  status_reason  TEXT CHECK (status_reason IS NULL OR status_reason IN ('manual','release_block','prev','stop')),
   blocked_reason TEXT,
-  complexity     INTEGER,
-  estimate_min   INTEGER,
+  complexity     INTEGER CHECK (complexity IS NULL OR complexity BETWEEN 1 AND 5),
+  estimate_min   INTEGER CHECK (estimate_min IS NULL OR estimate_min > 0),
   due_at         TEXT,
   release_id     TEXT REFERENCES releases(id),
   parent_id      TEXT REFERENCES cards(id),
   prev_id        TEXT REFERENCES cards(id),
-  order_no       INTEGER,
-  needs_images   INTEGER NOT NULL DEFAULT 0,
+  order_no       INTEGER CHECK (order_no IS NULL OR order_no >= 1),
+  needs_images   INTEGER NOT NULL DEFAULT 0 CHECK (needs_images IN (0,1)),
   tags_json      TEXT NOT NULL DEFAULT '[]',
   note           TEXT NOT NULL DEFAULT '',
   current_agent  TEXT,
@@ -42,25 +69,27 @@ CREATE TABLE IF NOT EXISTS cards (
   created_at     TEXT NOT NULL,
   updated_at     TEXT NOT NULL,
   done_at        TEXT,
-  CHECK (parent_id IS NULL OR parent_id <> id)
+  CHECK (parent_id IS NULL OR parent_id <> id),
+  CHECK (prev_id IS NULL OR prev_id <> id)
 );
+CREATE UNIQUE INDEX IF NOT EXISTS idx_cards_epic_order ON cards(parent_id, order_no)
+  WHERE parent_id IS NOT NULL AND order_no IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_cards_column ON cards(column_id);
 CREATE INDEX IF NOT EXISTS idx_cards_parent ON cards(parent_id, order_no);
 CREATE INDEX IF NOT EXISTS idx_cards_release ON cards(release_id);
 CREATE INDEX IF NOT EXISTS idx_cards_status ON cards(status);
+CREATE INDEX IF NOT EXISTS idx_cards_prev ON cards(prev_id);
 
--- v3: id TEXT (v2 был INTEGER AUTOINCREMENT) - старую таблицу db.mjs пересобирает при миграции.
--- requires_ack: комментарий требует подтверждения агентом (card_comment_acks).
 CREATE TABLE IF NOT EXISTS card_comments (
   id           TEXT PRIMARY KEY,
   card_id      TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
   author       TEXT NOT NULL,
-  source       TEXT NOT NULL CHECK (source IN ('human', 'agent')),
+  source       TEXT NOT NULL CHECK (source IN ('human','agent')),
   text         TEXT NOT NULL,
-  requires_ack INTEGER NOT NULL DEFAULT 0,
+  requires_ack INTEGER NOT NULL DEFAULT 0 CHECK (requires_ack IN (0,1)),
   created_at   TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_card_comments_card ON card_comments(card_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_comments_card ON card_comments(card_id, created_at);
 
 CREATE TABLE IF NOT EXISTS card_comment_acks (
   comment_id TEXT NOT NULL REFERENCES card_comments(id) ON DELETE CASCADE,
@@ -69,70 +98,41 @@ CREATE TABLE IF NOT EXISTS card_comment_acks (
   PRIMARY KEY (comment_id, agent)
 );
 
--- Вложения: файлы лежат вне БД (.dsh/attachments/<card>/<id>-<name>), наружу отдаётся id, не путь.
+-- Вложения: файлы вне БД (.dsh/attachments/<card>/<id>-<name>), наружу отдаётся id, не путь.
 CREATE TABLE IF NOT EXISTS attachments (
   id       TEXT PRIMARY KEY,
   card_id  TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
   name     TEXT NOT NULL,
-  mime     TEXT NOT NULL,
-  size     INTEGER NOT NULL,
-  rel_path TEXT NOT NULL,
+  mime     TEXT NOT NULL CHECK (mime IN ('image/png','image/jpeg','image/webp','image/gif')),
+  size     INTEGER NOT NULL CHECK (size > 0 AND size <= 5242880),
+  rel_path TEXT NOT NULL UNIQUE,
   added_by TEXT NOT NULL,
   added_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_attachments_card ON attachments(card_id);
 
-CREATE TABLE IF NOT EXISTS releases (
-  id              TEXT PRIMARY KEY,
-  name            TEXT NOT NULL,
-  source_branch   TEXT NOT NULL,
-  release_branch  TEXT NOT NULL,
-  target_branch   TEXT NOT NULL,
-  status          TEXT NOT NULL DEFAULT 'preparing',
-  blocked         INTEGER NOT NULL DEFAULT 0,
-  block_reason    TEXT,
-  scope_locked_at TEXT,
-  pr_url          TEXT,
-  created_at      TEXT NOT NULL,
-  pushed_at       TEXT,
-  CHECK (release_branch <> target_branch)
-);
-
-CREATE TABLE IF NOT EXISTS release_check_runs (
-  id           INTEGER PRIMARY KEY AUTOINCREMENT,
-  release_id   TEXT NOT NULL REFERENCES releases(id),
-  name         TEXT NOT NULL,
-  ok           INTEGER NOT NULL,
-  numbers_json TEXT NOT NULL DEFAULT '{}',
-  duration_sec INTEGER,
-  ts           TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_release_check_runs_release ON release_check_runs(release_id, ts);
-
--- kind свободный (CHECK нет намеренно: старые БД не переписать без rebuild): started/stage/
--- ready_for_accept/blocked/done, переходы колонок column_enter/column_leave (payload {from, to, reason}).
--- rules_version - хэш эффективных правил на момент события; у старых строк пустая строка.
 CREATE TABLE IF NOT EXISTS events (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   ts            TEXT NOT NULL,
   kind          TEXT NOT NULL,
-  card_id       TEXT,
+  card_id       TEXT REFERENCES cards(id),
   agent         TEXT,
   model         TEXT,
-  actor         TEXT,
+  actor         TEXT NOT NULL DEFAULT 'system',
   exp_id        TEXT,
-  arm           INTEGER,
-  rules_version TEXT NOT NULL DEFAULT '',
-  payload_json  TEXT
+  arm           INTEGER CHECK (arm IS NULL OR arm IN (0,1)),
+  rules_version TEXT NOT NULL,
+  payload_json  TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS idx_events_card ON events(card_id, ts);
 CREATE INDEX IF NOT EXISTS idx_events_kind ON events(kind, ts);
+CREATE INDEX IF NOT EXISTS idx_events_exp ON events(exp_id, arm, ts) WHERE exp_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS agents (
   name              TEXT PRIMARY KEY,
   base_name         TEXT,
   model             TEXT,
-  status            TEXT NOT NULL DEFAULT 'idle',
+  status            TEXT NOT NULL DEFAULT 'idle' CHECK (status IN ('running','idle','retired')),
   slot              TEXT,
   last_seen_at      TEXT,
   last_action_at    TEXT,
@@ -141,27 +141,35 @@ CREATE TABLE IF NOT EXISTS agents (
   retired_at        TEXT
 );
 
--- Счётчики прогона (k4678): NULL значит «не мерили». complexity в v3 INTEGER (старые C1..C5
--- конвертируются миграцией, нечисловые -> NULL с событием migration).
 CREATE TABLE IF NOT EXISTS measurements (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
-  card_id       TEXT,
+  card_id       TEXT REFERENCES cards(id),
   agent         TEXT,
   model         TEXT,
   start_ts      TEXT NOT NULL,
   finish_ts     TEXT,
   estimate_min  INTEGER,
-  complexity    INTEGER,
+  complexity    INTEGER CHECK (complexity IS NULL OR complexity BETWEEN 1 AND 5),
   stages_json   TEXT,
-  stages_source TEXT NOT NULL DEFAULT 'agent',
-  tokens_in     INTEGER,
-  tokens_out    INTEGER,
-  tool_calls    INTEGER,
-  retries       INTEGER,
-  rounds        INTEGER
+  stages_source TEXT NOT NULL DEFAULT 'agent' CHECK (stages_source IN ('agent','hooks','mixed')),
+  tokens_in     INTEGER CHECK (tokens_in IS NULL OR tokens_in >= 0),
+  tokens_out    INTEGER CHECK (tokens_out IS NULL OR tokens_out >= 0),
+  tool_calls    INTEGER CHECK (tool_calls IS NULL OR tool_calls >= 0),
+  retries       INTEGER CHECK (retries IS NULL OR retries >= 0),
+  rounds        INTEGER CHECK (rounds IS NULL OR rounds >= 0)
 );
 CREATE INDEX IF NOT EXISTS idx_measurements_card ON measurements(card_id, start_ts);
-CREATE INDEX IF NOT EXISTS idx_measurements_agent ON measurements(agent, finish_ts);
+CREATE INDEX IF NOT EXISTS idx_measurements_open ON measurements(finish_ts) WHERE finish_ts IS NULL;
+
+CREATE TABLE IF NOT EXISTS release_check_runs (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  release_id   TEXT NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+  name         TEXT NOT NULL,
+  ok           INTEGER NOT NULL CHECK (ok IN (0,1)),
+  numbers_json TEXT NOT NULL DEFAULT '{}',
+  duration_sec INTEGER,
+  ts           TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS settings (
   key        TEXT PRIMARY KEY,
@@ -184,11 +192,12 @@ CREATE TABLE IF NOT EXISTS experiments (
   lever_id           TEXT NOT NULL,
   title              TEXT NOT NULL,
   metric             TEXT NOT NULL,
-  direction          TEXT NOT NULL,
+  direction          TEXT NOT NULL CHECK (direction IN ('up','down')),
   threshold_pct      REAL NOT NULL,
   n_stop_cards       INTEGER NOT NULL,
   n_stop_events      INTEGER NOT NULL,
-  status             TEXT NOT NULL DEFAULT 'running',
+  status             TEXT NOT NULL DEFAULT 'running'
+                     CHECK (status IN ('running','adopted','reverted','extended','set_aside')),
   priors_json        TEXT NOT NULL DEFAULT '{}',
   decision_rule_json TEXT NOT NULL DEFAULT '{}',
   result_json        TEXT,

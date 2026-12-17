@@ -76,7 +76,7 @@ const REQUIRED_COLUMNS = Object.freeze({
   }),
   measurements: Object.freeze({
     model: 'TEXT',
-    complexity: 'TEXT',
+    complexity: 'INTEGER',
     stages_source: "TEXT NOT NULL DEFAULT 'agent'",
     tokens_in: 'INTEGER',
     tokens_out: 'INTEGER',
@@ -264,10 +264,8 @@ function migrateComplexity(db) {
     else converted += 1;
   }
   if (converted || nulled) {
-    db.prepare('INSERT INTO events (ts, kind, payload_json, rules_version) VALUES (?, ?, ?, ?)').run(
-      nowIso(), 'migration',
-      JSON.stringify({ table: 'measurements', complexityConverted: converted, complexityNulled: nulled }), '',
-    );
+    // Отчёт миграции - лог, не событие: kind 'migration' не из реестра O.2.
+    console.log('миграция measurements.complexity: конвертировано ' + converted + ', обнулено ' + nulled);
   }
   return { complexityConverted: converted, complexityNulled: nulled };
 }
@@ -328,15 +326,38 @@ export function openDatabase({ file = '', root, busyTimeoutMs = DEFAULT_BUSY_TIM
   return db;
 }
 
+/** Глубина транзакции на соединение: внешняя - BEGIN, вложенные - SAVEPOINT (§7.3). */
+const transactionDepth = new WeakMap();
+
 /**
- * Одна транзакция на вызов. Вложенность не поддерживается намеренно: репозитории сами её не
- * открывают, а обернуть несколько их вызовов можно снаружи один раз.
+ * Одна транзакция на вызов; вложенность - через SAVEPOINT (§7.3): репозиторий внутри
+ * чужой транзакции не открывает вторую BEGIN, а ставит точку сохранения. Внешняя
+ * транзакция коммитится один раз, при ошибке внутренней откатывается только её часть.
  */
 export function withTransaction(db, fn) {
+  const depth = transactionDepth.get(db) ?? 0;
+  if (depth > 0) {
+    const savepoint = 'sp_' + depth;
+    db.exec('SAVEPOINT ' + savepoint);
+    transactionDepth.set(db, depth + 1);
+    try {
+      const result = fn();
+      db.exec('RELEASE ' + savepoint);
+      transactionDepth.set(db, depth);
+      return result;
+    } catch (error) {
+      db.exec('ROLLBACK TO ' + savepoint);
+      db.exec('RELEASE ' + savepoint);
+      transactionDepth.set(db, depth);
+      throw error;
+    }
+  }
   db.exec('BEGIN IMMEDIATE');
+  transactionDepth.set(db, 1);
   try {
     const result = fn();
     db.exec('COMMIT');
+    transactionDepth.set(db, 0);
     return result;
   } catch (error) {
     try {
@@ -344,6 +365,7 @@ export function withTransaction(db, fn) {
     } catch {
       // COMMIT уже завершил транзакцию - откатывать нечего, исходная ошибка важнее
     }
+    transactionDepth.set(db, 0);
     throw error;
   }
 }
