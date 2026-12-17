@@ -202,8 +202,16 @@ if (board) {
   const targetInReview = c?.columnId === reviewColumnId;
   if (localQueue.active) console.log(`локальная очередь: активна (${localQueue.reason}) — reviewWipLimit ${reviewWipLimit} не применяется`);
   else if (localQueue.closedByCi) console.log('локальная очередь погашена зелёным CI — закрой запись: node scripts/lib/local-queue.mjs close');
+  // k3952: repairOnly снимает и review-first (владелец 15.12.2026: одновременный спавн кодеров и
+  // ревьюеров на починке CI/гейтов). Это inline-копия правила, а НЕ reviewFirstIssue из lib:
+  // здесь старт блокируется и при пустом c2 (k2277), а в lib правило требует работу в WIP - слияние
+  // изменило бы поведение. Copy осознанная: две разные семантики одного лимита.
   if (reviewFirst && !localQueue.active && reviewCards.length > reviewWipLimit && !targetInReview && !/^review/i.test(agent)) {
-    fails.push(`в Review ${reviewCards.length} карточки > лимита ${reviewWipLimit}: новый код не стартует - возьми ревью: ${pickReviewHint(reviewCards, agent)} (или подними reviewWipLimit в scripts/process-config.json → workers)`);
+    if (repairBypass) {
+      console.log(`Review ${reviewCards.length} > лимита ${reviewWipLimit}: CI/гейт-карточка ${card}, review-first не применяется (в работе только починка CI/гейтов: ${repairInWork})`);
+    } else {
+      fails.push(`в Review ${reviewCards.length} карточки > лимита ${reviewWipLimit}: новый код не стартует - возьми ревью: ${pickReviewHint(reviewCards, agent)} (или подними reviewWipLimit в scripts/process-config.json → workers)`);
+    }
   }
 
   const wip = board.cards.filter((x) => x.columnId === 'c2' && x.id !== card);

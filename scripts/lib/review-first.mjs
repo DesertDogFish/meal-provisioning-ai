@@ -32,13 +32,19 @@ export function pickReviewHint(cards, agent) {
   return (foreign ?? list[0]).id;
 }
 
-/** Замечание guard по правилу или null: Review переполнен и есть работа в WIP. */
-export function reviewFirstIssue({ reviewCards, working, settings, agent, localQueueActive = false }) {
+/**
+ * Замечание guard по правилу или null: Review переполнен и есть работа в WIP.
+ * k3952: repairOnly (в работе только починка CI/гейтов) снимает правило - владелец разрешил
+ * одновременный спавн кодеров и ревьюеров. Тогда возвращается замечание с bypassed: true,
+ * чтобы вызывающий написал, почему старт разрешён. Решение о repairOnly принимает вызывающий.
+ */
+export function reviewFirstIssue({ reviewCards, working, settings, agent, localQueueActive = false, repairOnly = false }) {
   const { limit, enabled } = reviewSettingsOf(settings);
   if (!enabled || localQueueActive || reviewCards.length <= limit || !working.length) return null;
-  return {
+  const issue = {
     limit,
     working: working.map((c) => c.id),
     hint: pickReviewHint(reviewCards, agent),
   };
+  return repairOnly ? { ...issue, bypassed: true } : issue;
 }

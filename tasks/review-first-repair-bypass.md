@@ -21,5 +21,13 @@ k3576 добавила repairOnly-обход для флейк-гейта, пр�
 - Продуктовый старт по-прежнему блокируется.
 
 ## Файлы среза
-файлы: scripts skills tasks/review-first-repair-bypass.md
+файлы: scripts/lib/review-first.mjs scripts/guard.mjs scripts/spawn-guard.mjs scripts/spawn-guard.test.mjs scripts/review-first.test.mjs skills/orchestrator.md tasks/review-first-repair-bypass.md
 Оценка: C3 · 30 мин
+
+## Результаты
+
+- Сделано: repairOnly снимает и review-first.
+- scripts/lib/review-first.mjs:41-49 - reviewFirstIssue({ …, repairOnly }) возвращает замечание с bypassed: true; scripts/guard.mjs:416-418 передаёт repair.repairOnly и пишет ok-строку «лимит N не применяется (k3576/k3952)».
+- scripts/spawn-guard.mjs:205-214 - при repairBypass старт разрешён с логом «review-first не применяется»; inline-копия правила оставлена намеренно (в lib правило требует работу в WIP, здесь блокирует и при пустом c2 - k2277).
+- skills/orchestrator.md:56 - review-first добавлен в список снимаемых при починке CI/гейтов лимитов.
+- Тесты (17.12.2026): review-first.test.mjs + spawn-guard.test.mjs - 57 passed / 0 failed (Git-bash в PATH); полный test:scripts - 1189 passed | 2 skipped (101 файл); npm run test 315/2485; typecheck:all 0; eslint 0; guard --strict 0 проблем; polygon --reset - эталон ДА.
