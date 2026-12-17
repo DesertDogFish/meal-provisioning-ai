@@ -663,3 +663,10 @@ k4796: agents.recordLive - объектная сигнатура, валидац
 k4798: release-сервис - репозиторий релизов (create/get/list/update, setStatus, block/unblock, addCards с отказом чужому релизу, checks/addCheckRun, scopeLocked, active) и инструменты release_create/scope/checks/push/block/show с правами (агент - всегда отказ, оркестратор-пуш по release.pushBy, владелец - всегда), confirm на push, блокировкой второго активного релиза и событиями release_*/push/pr_*/gate_*/ci_red. Числа: 25/25 своих, 172/172 вместе с cards/store/provider, вся scripts 1874 passed / 2 skipped, eslint 0, guard 39. Урок: репозиторий релизов внедряется снаружи, чтобы SQL остался у одного владельца. цикл бьёт по study: 20 мин разбора §12 и D; implement: 13 мин; tests: 4 мин
 
 - Фидбек: применено за итерацию 387: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 388 · k4810
+Снято: 2026-12-17T21:04:59.024Z
+
+k4810: role-soul к §17.2 - канонический свитч automation.agentCannotChangeSettings с дефолтом true (legacy не читается), акторы из EVENT_ACTORS (owner удалён, неизвестный - TypeError), права по слоям одной checkMutation (user всегда; lead - вставки воркеров без инструкции, в Соул оркестратора с ownerInstruction; agent/system по свитчу), soul_versions - снапшот при setSoul, list, restore новой версией. Числа: role-soul 30 passed (+11), brief 17, guard 40 проверок. Урок: права решаются слоем и актором до свитча, иначе один актор смешивает роли. цикл бьёт по study: 10.7 мин разбора §17.2 и store.settings.souls; implement: 5.3 мин; tests: 4 мин
+
+- Фидбек: применено за итерацию 388: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
