@@ -21,7 +21,8 @@ import { loadProcessConfig, poolConfig, workerSettingsConfig } from './lib/sessi
 import { freshnessProblems } from './lib/iteration-freshness.mjs'; 
 import { DEFAULT_REVIEW_WIP_LIMIT, pickReviewHint, reviewSettingsOf } from './lib/review-first.mjs'; 
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
-import { cardCategory, ciRepairContext, isCiGateRepairCard, isProcessCard, isUiCard, processWipIssue } from './lib/process-card.mjs'; 
+import { cardCategory, categorySource, ciRepairContext, isCiGateRepairCard, isProcessCard, isUiCard, processWipIssue } from './lib/process-card.mjs';
+import { CI_RESERVE_FILE, poolOverflow } from './lib/ci-reserve.mjs'; 
 import { ciRedDecision } from './lib/ci-red.mjs'; 
 import { LOCAL_QUEUE_FILE, readLocalQueue } from './lib/local-queue.mjs';
 import { parseCardEstimate } from './lib/estimate-calibration.mjs';
@@ -115,6 +116,8 @@ if (board) {
   const repair = ciRepairContext(board.cards || [], { exceptId: card });
   const repairBypass = Boolean(c) && isCiGateRepairCard(c) && repair.repairOnly;
   const repairInWork = repair.ids.length ? repair.ids.join(', ') : 'продуктовых карточек в работе нет';
+  // k3964: обход лимитов виден в выводе вместе с источником категории (явная разметка или legacy-эвристика).
+  if (repairBypass) console.log(`обход лимитов: ${card} - починка CI/гейтов, категория: ${categorySource(c)}`);
   // P2: красный CI блокирует продуктовую карточку, но не починку контура и не ci-fix
   // (карточка бюджетных гейтов dep/lint/dup — категория ci-red: блокировать саму
   // починку красного гейта нельзя, кейс k3172 14.12.2026). Статус не от текущего
@@ -206,8 +209,13 @@ if (board) {
   const wip = board.cards.filter((x) => x.columnId === 'c2' && x.id !== card);
   // Ревьюер - третий слот (2 кодера + ревьюер), его запуск лимит кодеров не блокирует.
   if (wip.length >= poolInfo.pool.size && !/^review/i.test(agent)) {
-    if (repairBypass) {
-      console.log(`в работе ${wip.length} карточка(и) (${wip.map((x) => x.id).join(', ')}): CI/гейт-карточка ${card}, лимит ${poolInfo.pool.size} кодера не применяется (в работе только починка CI/гейтов: ${repairInWork})`);
+    // k3964: тот же потолок, что у guard: сверх пула не больше pool.size (CI-резерв).
+    // Карточка войдёт в c2 после старта, поэтому считаем wip.length + 1.
+    const cap = poolOverflow({ inProgress: wip.length + 1, poolSize: poolInfo.pool.size });
+    if (repairBypass && !cap.over) {
+      console.log(`в работе ${wip.length} карточка(и) (${wip.map((x) => x.id).join(', ')}): CI/гейт-карточка ${card}, лимит ${poolInfo.pool.size} кодера не применяется (в работе только починка CI/гейтов: ${repairInWork}), сверх пула ${cap.excess}/${cap.reserveMax} (CI-резерв)`);
+    } else if (repairBypass) {
+      fails.push(`в работе ${wip.length} карточка(и) (${wip.map((x) => x.id).join(', ')}): сверх пула ${cap.excess} > CI-резерва ${cap.reserveMax} - больше пула+резерва кодеров не поднять (журнал: ${CI_RESERVE_FILE})`);
     } else {
       fails.push(`в работе уже ${wip.length} карточка(и): ${wip.map((x) => x.id).join(', ')} — лимит ${poolInfo.pool.size} кодера (пул)`);
     }

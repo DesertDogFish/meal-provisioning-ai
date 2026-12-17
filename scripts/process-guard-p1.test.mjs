@@ -7,7 +7,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { duplicateOf, normalizeHypothesis } from './lib/hypothesis-registry.mjs';
-import { cardCategory, ciRepairContext, isCiGateRepairCard, isProcessCard, processProductSplit, processWipIssue } from './lib/process-card.mjs';
+import { cardCategory, ciRepairContext, explicitCategory, isCiGateRepairCard, isProcessCard, processProductSplit, processWipIssue } from './lib/process-card.mjs';
 import { cleanInjectLine, injectDeadIds } from './lib/inject-hygiene.mjs';
 import { repeatedRetroLines } from './lib/retro-quality.mjs';
 import { coverageWaiver, staleSummary } from './coverage-gate.mjs';
@@ -219,6 +219,20 @@ describe('process-14.12: добор пунктов', () => {
     expect(cardCategory({ title: 'components → api: 16 рёбер → 0 (границы слоёв)', note: 'Задача: tasks/dep-components-to-api.md\nОценка: C5 · 120 мин', label: 'tech' })).toBe('ci-red');
     expect(cardCategory({ title: 'lint: complexity 94 → 80', note: 'Задача: tasks/lint-complexity-80.md', label: 'tech' })).toBe('ci-red');
     expect(cardCategory({ title: 'новая фича экрана', note: 'Задача: tasks/feature.md', label: 'feat' })).toBe('product');
+  });
+
+  it('k3964: явная категория карточки выигрывает у текстовой эвристики', () => {
+    expect(explicitCategory({ note: 'Категория: product' })).toBe('product');
+    expect(explicitCategory({ category: 'ci-red' })).toBe('ci-red');
+    expect(explicitCategory({ note: 'Категория: что-то' })).toBeNull();
+    // продуктовая карточка с «CI»/«guard» в тексте и явной product-категорией не идёт в починку CI
+    const productWithCi = { title: 'Журнал питания', note: 'Категория: product\nCI: зелёный, guard не нужен', label: 'user' };
+    expect(cardCategory(productWithCi)).toBe('product');
+    expect(isProcessCard(productWithCi)).toBe(false);
+    expect(isCiGateRepairCard(productWithCi)).toBe(false);
+    // явная починка process/ci-red по-прежнему считается обходом
+    expect(isCiGateRepairCard({ note: 'Категория: process' })).toBe(true);
+    expect(cardCategory({ note: 'Категория: ci-red' })).toBe('ci-red');
   });
 
   it('k3576: пул починки CI/гейтов — только пока в работе нет продуктовой карточки', () => {

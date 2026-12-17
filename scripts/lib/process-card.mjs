@@ -3,7 +3,27 @@
  * Используют spawn-guard (обход блокировки долгом итераций) и дашборд
  * (метрика process/product) — чтобы правило не расползлось по двум копиям.
  */
+export const CARD_CATEGORIES = ['ci-red', 'process', 'product'];
+
+/**
+ * k3964: явная категория карточки - поле category или строка «Категория: <...>» в note.
+ * null - разметки нет, решает legacy-эвристика по тексту.
+ */
+export function explicitCategory(card) {
+  const direct = String(card?.category ?? '').trim().toLowerCase();
+  if (CARD_CATEGORIES.includes(direct)) return direct;
+  const m = String(card?.note ?? '').match(/^\s*Категория:\s*(ci-red|process|product)\s*$/mi);
+  return m ? m[1].toLowerCase() : null;
+}
+
+/** Источник категории для вывода: явная разметка или legacy-эвристика. */
+export function categorySource(card) {
+  return explicitCategory(card) ? 'явная категория' : 'legacy-эвристика по тексту';
+}
+
 export function isProcessCard(card) {
+  const explicit = explicitCategory(card);
+  if (explicit) return explicit !== 'product';
   const text = [card?.title, card?.note, card?.label].join(' ');
   return /process[- ]?guard|процесс|гипотез|журнал|guard|\bci\b|борд|доск/i.test(text)
     || /tasks\/(process|guard|hypothesis|ci|board|improve)/i.test(String(card?.note || ''));
@@ -18,6 +38,8 @@ export function isProcessCard(card) {
  * process — починка контура; остальное — продукт.
  */
 export function cardCategory(card) {
+  const explicit = explicitCategory(card);
+  if (explicit) return explicit;
   const text = [card?.title, card?.note, card?.label].join(' ');
   if (/(?:^|\s)ci[: ]|ci[- ]?red|красн.*\bci\b|\bci\b.*красн|workflows\/ci|security scans|semgrep|lint[- ]?budget|dep[- ]?budget|dup[- ]?budget|components[- ]?(?:not[- ]to[- ]api|→\s*api)|границы слоёв|coverage.*красн|красн.*coverage|tasks\/(?:dep|lint|dup|ci)-/i.test(text)) return 'ci-red';
   if (isProcessCard(card)) return 'process';

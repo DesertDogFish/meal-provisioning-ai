@@ -18,7 +18,7 @@ Created: 2026-12-15
 - Продуктовая карточка с «CI» в тексте не получает обход.
 
 ## Файлы среза
-файлы: scripts tasks/spawn-guard-repair-cap.md
+файлы: scripts/ tasks/spawn-guard-repair-cap.md
 Оценка: C3 · 30 мин
 
 ## Заметки

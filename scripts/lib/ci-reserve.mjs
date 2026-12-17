@@ -38,6 +38,21 @@ export function reserveLimit(pool = {}) {
   return Number.isFinite(size) && size > 0 ? Math.floor(size) : 0;
 }
 
+/**
+ * k3964: потолок «сверх пула» - одна точка правила для guard (уже случившееся)
+ * и spawn-guard (старт до этого). Сверх пула можно взять ровно reserveMax карточек:
+ * excess > reserveMax - превышение.
+ */
+export function poolOverflow({ inProgress = 0, poolSize = 0 } = {}) {
+  const size = Number(poolSize);
+  const total = Number(inProgress);
+  const base = Number.isFinite(size) && size > 0 ? size : 0;
+  const count = Number.isFinite(total) && total > 0 ? total : 0;
+  const excess = Math.max(0, count - base);
+  const reserveMax = reserveLimit({ size: base });
+  return { excess, reserveMax, over: excess > reserveMax };
+}
+
 /** Открытые резервы: запись без releasedAt. */
 export function activeReserve(records = []) {
   return (records ?? []).filter((r) => r && r.card && !r.releasedAt);
