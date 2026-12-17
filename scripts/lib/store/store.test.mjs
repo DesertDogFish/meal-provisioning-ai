@@ -610,7 +610,7 @@ describe('events: журнал', () => {
 describe('agents: реестр', () => {
   it('регистрация, обновление модели, retire/revive', () => {
     const agent = store.agents.register({ name: 'coder-1h', baseName: 'coder-1', model: 'subq-savant-1.4' });
-    expect(agent).toMatchObject({ name: 'coder-1h', baseName: 'coder-1', model: 'subq-savant-1.4', retiredAt: null });
+    expect(agent).toMatchObject({ name: 'coder-1h', baseName: 'coder-1', model: 'subq-savant-1.4', retiredAt: null, status: 'idle' });
 
     store.agents.register({ name: 'coder-1h', baseName: 'coder-1', model: 'other-model' });
     expect(store.agents.list()).toHaveLength(1);
@@ -622,6 +622,89 @@ describe('agents: реестр', () => {
 
     expect(store.agents.revive('coder-1h').retiredAt).toBeNull();
     expect(store.agents.listActive().map((item) => item.name)).toEqual(['coder-1h']);
+  });
+});
+
+describe('agents: живой статус (k4796)', () => {
+  const T = (min) => new Date(Date.parse('2026-12-17T12:00:00.000Z') - min * 60000).toISOString();
+
+  it('recordLive пишет статус, времена и метку действия', () => {
+    store.agents.register({ name: 'coder-1h', baseName: 'coder-1', model: 'm' });
+    const live = store.agents.recordLive({
+      name: 'coder-1h', status: 'running', lastSeenAt: T(1), lastActionAt: T(2), lastActionLabel: 'stage:implement',
+    });
+    expect(live).toMatchObject({
+      name: 'coder-1h', status: 'running', lastSeenAt: T(1), lastActionAt: T(2), lastActionLabel: 'stage:implement', retiredAt: null,
+    });
+    expect(store.agents.get('coder-1h')).toEqual(live);
+    expect(store.agents.byStatus('running').map((agent) => agent.name)).toEqual(['coder-1h']);
+  });
+
+  it('recordLive без времени не стирает прошлые значения', () => {
+    store.agents.register({ name: 'a' });
+    store.agents.recordLive({ name: 'a', status: 'running', lastActionAt: T(5), lastActionLabel: 'tool:bash' });
+    expect(store.agents.recordLive({ name: 'a', status: 'idle' }))
+      .toMatchObject({ status: 'idle', lastActionAt: T(5), lastActionLabel: 'tool:bash' });
+  });
+
+  it('dead уходит в retired по O.1, поздняя запись не воскрешает строку', () => {
+    store.agents.register({ name: 'a' });
+    const dead = store.agents.recordLive({ name: 'a', status: 'dead', lastSeenAt: T(90) });
+    expect(dead.status).toBe('retired');
+    expect(dead.retiredAt).toBeTruthy();
+    expect(store.agents.listActive()).toEqual([]);
+    expect(store.agents.recordLive({ name: 'a', status: 'running', lastActionAt: T(1) }))
+      .toMatchObject({ status: 'retired', retiredAt: dead.retiredAt, lastActionAt: null });
+  });
+
+  it('мусор отклоняется до SQL: имя, статус, время', () => {
+    store.agents.register({ name: 'a' });
+    expect(() => store.agents.recordLive({ status: 'running' })).toThrow(/agents\.name/);
+    expect(() => store.agents.recordLive({ name: ' ', status: 'running' })).toThrow(/agents\.name/);
+    expect(() => store.agents.recordLive({ name: 'a', status: 'busy' })).toThrow(/agents\.status/);
+    expect(() => store.agents.recordLive({ name: 'a' })).toThrow(/agents\.status/);
+    expect(() => store.agents.recordLive({ name: 'a', status: 'running', lastSeenAt: 'вчера' })).toThrow(/lastSeenAt/);
+    expect(() => store.agents.recordLive({ name: 'a', status: 'running', lastActionAt: '2026-12-17' })).toThrow(/lastActionAt/);
+    expect(() => store.agents.recordLive({ name: 'a', status: 'running', lastActionAt: 5 })).toThrow(/lastActionAt/);
+    expect(store.agents.get('a')).toMatchObject({ status: 'idle', lastSeenAt: null, lastActionAt: null });
+  });
+
+  it('неизвестное имя не создаёт строку: null, как у get/retire', () => {
+    expect(store.agents.recordLive({ name: 'нет-такого', status: 'idle' })).toBeNull();
+    expect(store.agents.get('нет-такого')).toBeNull();
+    expect(store.agents.byStatus('idle')).toEqual([]);
+  });
+
+  it('byStatus фильтрует по живому статусу; мусор отклоняется', () => {
+    for (const name of ['a', 'b', 'c']) store.agents.register({ name });
+    store.agents.recordLive({ name: 'a', status: 'running' });
+    store.agents.recordLive({ name: 'b', status: 'idle' });
+    store.agents.recordLive({ name: 'c', status: 'dead' });
+    expect(store.agents.byStatus('running').map((agent) => agent.name)).toEqual(['a']);
+    expect(store.agents.byStatus('idle').map((agent) => agent.name)).toEqual(['b']);
+    expect(store.agents.byStatus('dead').map((agent) => agent.name)).toEqual(['c']);
+    expect(() => store.agents.byStatus('busy')).toThrow(/agents\.status/);
+  });
+
+  it('stale(olderThanMin) отбирает живых без активности дольше порога', () => {
+    for (const name of ['old', 'fresh', 'gone']) store.agents.register({ name });
+    store.agents.recordLive({ name: 'old', status: 'running', lastSeenAt: T(5), lastActionAt: T(120) });
+    store.agents.recordLive({ name: 'fresh', status: 'running', lastActionAt: T(10) });
+    store.agents.recordLive({ name: 'gone', status: 'dead', lastActionAt: T(180) });
+    expect(store.agents.stale(10, { now: T(0) }).map((agent) => agent.name)).toEqual(['old']);
+    expect(store.agents.stale(130, { now: T(0) })).toEqual([]);
+    expect(store.agents.stale(1, { now: T(0) }).map((agent) => agent.name)).toEqual(['old', 'fresh']);
+    expect(() => store.agents.stale(0)).toThrow(/agents\.stale/);
+    expect(() => store.agents.stale(Number.NaN)).toThrow(/agents\.stale/);
+  });
+
+  it('retire помечает retired, revive возвращает в idle', () => {
+    store.agents.register({ name: 'a' });
+    store.agents.recordLive({ name: 'a', status: 'running' });
+    expect(store.agents.retire('a').status).toBe('retired');
+    expect(store.agents.byStatus('dead').map((agent) => agent.name)).toEqual(['a']);
+    expect(store.agents.revive('a')).toMatchObject({ status: 'idle', retiredAt: null });
+    expect(store.agents.byStatus('idle').map((agent) => agent.name)).toEqual(['a']);
   });
 });
 

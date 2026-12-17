@@ -355,7 +355,9 @@ describe('live-status: статус из инфраструктуры (§13.6)',
   });
 
   it('без writer-порта запись статуса падает явно, а не молчит', () => {
-    expect(() => applyLiveStatus({ store, report: { agents: [], pings: [], failures: [] } })).toThrow(/recordLive/);
+    // k4796: порт теперь есть в store.agents - отсутствие проверяем на хранилище без него.
+    const withoutPort = { ...store, agents: { ...store.agents, recordLive: undefined } };
+    expect(() => applyLiveStatus({ store: withoutPort, report: { agents: [], pings: [], failures: [] } })).toThrow(/recordLive/);
   });
 
   it('классификация и формат пинга проверяются без модели', () => {
