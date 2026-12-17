@@ -1008,6 +1008,33 @@ describe('k2429: простой ревьюера при Review>0 - красно�
   });
 });
 
+describe('k4530: пуш-правило не в pre-commit; заморозка H', () => {
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('--pre-commit снимает пуш-проблему, обычный прогон её видит, --ci не менялся', () => {
+    makeProject();
+    const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
+    git('branch', '-M', 'main');
+    git('update-ref', 'refs/remotes/origin/main', git('rev-parse', 'HEAD'));
+    fs.writeFileSync(path.join(dir, 'src', 'b.ts'), 'export const b = 2;\n', 'utf8');
+    git('add', '-A');
+    git('commit', '-q', '--no-verify', '-m', 'k2: approve');
+    const approve = git('rev-parse', 'HEAD');
+    fs.appendFileSync(path.join(dir, 'tasks', 'reviews.jsonl'), JSON.stringify({ card: 'k2', reviewer: 'lead', verdict: 'approve', commit: approve }) + '\n');
+
+    expect(guard().out).toMatch(/незапушенные approve-коммиты/);
+    expect(guard(['--pre-commit']).out).not.toMatch(/незапушенные approve-коммиты/);
+    expect(guard(['--ci']).out).not.toMatch(/незапушенные approve-коммиты/);
+  });
+});
+
+
 describe('k3748: guard из worktree читает файлы задач через главный checkout', () => {
   let wt = null;
   beforeEach(() => {

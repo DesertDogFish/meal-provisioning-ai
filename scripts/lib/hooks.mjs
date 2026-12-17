@@ -45,7 +45,7 @@ node scripts/check-staged-scope.mjs || {
   echo "staged вне scope карточки - коммит запрещён (см. подсказку выше)."
   exit 1
 }
-node scripts/guard.mjs --strict || {
+node scripts/guard.mjs --strict --pre-commit || {
   echo ""
   echo "guard НЕ чист - коммит запрещён. Разберись с замечаниями выше."
   echo "--no-verify не является разрешённым обходом: причина и план починки обязаны быть в файле задачи, а CI всё равно поймает."
