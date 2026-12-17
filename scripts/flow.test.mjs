@@ -294,6 +294,27 @@ describe('k2429: durable-фаза flow (tmp/flow - только кэш)', () => 
     expect(r.stderr).toMatch(/КЭШ ОТСТАЛ/);
     expect(state('k20').phase).toBe('plan_submitted');
   });
+
+  it('P-5: устаревший кэш синхронизируется перед отчётом, а не блокирует', () => {
+    makeProject({ cards: [CARD_WORK] });
+    writeTask('# Задача\n\nStatus: IN_PROGRESS\n');
+    fs.mkdirSync(path.join(dir, 'tmp', 'flow'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'flow', 'k20.json'), JSON.stringify({ card: 'k20', phase: 'plan_requested' }), 'utf8');
+    const r = spawnSync('node', ['scripts/flow.mjs', 'report', '--card', 'k20', '--file', goodReport()], { cwd: dir, encoding: 'utf8', timeout: 60000 });
+    expect(r.status).toBe(0);
+    expect(r.stderr).toMatch(/кэш синхронизирован: plan_requested → plan_approved/);
+    expect(state('k20').phase).toBe('implemented');
+  });
+
+  it('P-5: status --sync записывает кэш из артефактов, когда автосинхронизация неуместна', () => {
+    makeProject({ cards: [{ ...CARD_WORK, columnId: 'c4' }] });
+    fs.mkdirSync(path.join(dir, 'tmp', 'flow'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'flow', 'k20.json'), JSON.stringify({ card: 'k20', phase: 'plan_approved' }), 'utf8');
+    const r = spawnSync('node', ['scripts/flow.mjs', 'status', '--card', 'k20', '--sync'], { cwd: dir, encoding: 'utf8', timeout: 60000 });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toMatch(/кэш синхронизирован: plan_approved → done/);
+    expect(state('k20').phase).toBe('done');
+  });
 });
 
 const CARD_HIGH = { id: 'k13', columnId: 'c1', title: 'сложная функция', note: 'Задача: tasks/t.md', priority: 'high' };

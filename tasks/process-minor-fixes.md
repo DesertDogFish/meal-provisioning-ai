@@ -21,9 +21,13 @@ C1-путь владельца: без плана и отдельного рев
 - Критерий: ack с реальным sessionID; ошибка, если его нет.
 
 ## Файлы среза
-файлы: scripts/flow.mjs scripts/lib/dispatch.mjs scripts/spawn-ack.mjs tasks/process-minor-fixes.md
+файлы: scripts/flow.mjs scripts/flow.test.mjs scripts/dispatch.mjs scripts/dispatch.test.mjs scripts/lib/dispatch.mjs scripts/lib/dispatch.test.mjs scripts/lib/worktree-lease.mjs scripts/lib/worktree-lease.test.mjs scripts/spawn-ack.mjs scripts/process-guard-p1.test.mjs tasks/process-minor-fixes.md
 
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts scripts/flow.test.mjs scripts/dispatch.test.mjs (Git-bash в PATH)
 - node scripts/guard.mjs --strict
 - Ручная проба: flow plan → approve без ручного sync; dispatch --lite при lease той же карточки
+
+## Заметки
+- k4553 (17.12.2026, ветка coder-3): P-5 - flow синхронизирует кэш из артефактов вперёд (только фазы In Progress plan_approved/implemented; start/plan не трогает, потому что durable plan_approved неотличим от «план ещё пишется»), плюс явный `status --sync`. P-24 - `leaseArgs` в lib/dispatch (карточка передаётся и для lite), `acquireLease` продлевает lease тому же владельцу и сохраняет карточку. P-10 - spawn-ack сверяет sessionID с runtime-хранилищем DSH (`$DSH_HOME/sessions`), текстом больше не верит.
+- Тесты: flow.test.mjs (P-5 ×2), dispatch.test.mjs (P-24 lite при lease + leaseArgs), lib/worktree-lease.test.mjs (новый), process-guard-p1.test.mjs (P-10).

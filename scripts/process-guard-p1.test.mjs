@@ -23,6 +23,7 @@ import { countFlakeyIterations, countOpenFlakes, isFlakeFixCard } from './lib/fl
 import { oldestDoneOverLimit } from './lib/board-done.mjs';
 import { reviewerMinutesForCard } from './lib/metrics-raw.mjs';
 import { collectConfirmedRules } from './rules-sync.mjs';
+import { knownSessionIds } from './spawn-ack.mjs';
 import { matchAllowed, parseAllowedFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
 import { finishedWithoutMetric } from './lib/journal-freshness.mjs';
 import { parsePractices, promoteCandidate, selectPractices } from './lib/practices.mjs';
@@ -289,21 +290,27 @@ describe('process-14.12: добор пунктов', () => {
     expect(dispatchEligible({ next: null, card: 'k1' }).ok).toBe(false);
   });
 
-  it('spawn-ack без sessionID из tools.subagent не принимается', () => {
+  it('spawn-ack: sessionID сверяется с runtime-хранилищем DSH, а не принимается текстом', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ack-'));
+    const home = path.join(dir, 'dsh-home');
+    const real = '750133f1-9d4d-457e-8a60-b08b8d6f95c4';
+    fs.mkdirSync(path.join(home, 'sessions', '--ws--', 'session-' + real), { recursive: true });
     fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
     fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
     copyScriptsFixture(dir, ['spawn-ack.mjs']);
     const run = (args) => {
       try {
-        execFileSync('node', ['scripts/spawn-ack.mjs', ...args], { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+        execFileSync('node', ['scripts/spawn-ack.mjs', ...args], { cwd: dir, encoding: 'utf8', stdio: 'pipe', env: { ...process.env, DSH_HOME: home } });
         return 0;
       } catch (e) { return e.status ?? 1; }
     };
     expect(run(['--agent', 'coder-1', '--card', 'k1'])).toBe(2);
-    expect(run(['--agent', 'coder-1', '--card', 'k1', '--session', 'ses_abc'])).toBe(0);
+    expect(run(['--agent', 'coder-1', '--card', 'k1', '--session', 'ses_abc'])).toBe(1);
+    expect(run(['--agent', 'coder-1', '--card', 'k1', '--session', 'session-' + real])).toBe(0);
     const ack = JSON.parse(fs.readFileSync(path.join(dir, 'tmp', 'spawned-coder-1.json'), 'utf8'));
-    expect(ack.session).toBe('ses_abc');
+    expect(ack.session).toBe('session-' + real);
+    expect(knownSessionIds({ root: path.join(home, 'sessions') }).has(real)).toBe(true);
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 
   it('даты: дата-время по Москве и точные минуты назад', () => {

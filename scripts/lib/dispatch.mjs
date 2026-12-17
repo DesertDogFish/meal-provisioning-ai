@@ -14,6 +14,19 @@ export function dispatchDecision({ guardCode = 1, guardOut = '', card = '', agen
   return { allowed: false, reason: `spawn-guard не пропустил ${agent}${target}${tail ? ': ' + tail : ''} - задание не отправлено` };
 }
 
+/**
+ * k4553 (P-24): аргументы захвата lease - dispatch берёт его сам, в т.ч. для lite.
+ * Карточка передаётся, когда известна: иначе заранее взятый lease той же карточки
+ * выглядит чужим. Пустой worktree - захватывать нечего (null).
+ */
+export function leaseArgs({ worktree = '', agent = '', card = '', forceReason = '' } = {}) {
+  if (!worktree) return null;
+  const args = ['scripts/worktree-lease.mjs', 'acquire', '--worktree', worktree, '--owner', agent];
+  if (card) args.push('--card', card);
+  if (String(forceReason ?? '').trim()) args.push('--force-reason', String(forceReason).trim());
+  return args;
+}
+
 /** Сообщение агенту: бриф с инжектом (гипотеза цикла + маркеры правил) + задание одной строкой. */
 export function composeMessage({ inject = '', task = '' } = {}) {
   const head = String(inject).trim();

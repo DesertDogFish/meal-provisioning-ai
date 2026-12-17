@@ -5,6 +5,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { copyScriptsFixture } from './lib/test-fixtures.mjs';
+
 const DISPATCH = join(process.cwd(), 'scripts', 'dispatch.mjs');
 
 const setup = (guardBody) => {
@@ -100,4 +102,26 @@ test('k4550: карточка в Todo - прежний отказ без --manua
   const r = runDispatchNoManual(dir);
   assert.equal(r.code, 3);
   assert.match(r.out, /нет --manual/);
+});
+
+test('k4553: lite dispatch проходит при заранее взятом lease той же карточки', () => {
+  const dir = setup('process.exit(0);');
+  copyScriptsFixture(dir, ['worktree-lease.mjs']);
+  execFileSync('git', ['init', '-q'], { cwd: dir });
+  const wt = join(dir, 'wt');
+  mkdirSync(wt, { recursive: true });
+  execFileSync('node', ['scripts/worktree-lease.mjs', 'acquire', '--worktree', wt, '--owner', 'coder-x', '--card', 'k4553'], { cwd: dir, encoding: 'utf8' });
+  let code = 0;
+  let out;
+  try {
+    out = execFileSync('node', [DISPATCH, '--lite', '--agent', 'coder-x', '--brief', 'brief.md', '--task-text', 'починить падающий парсер дат в отчёте', '--worktree', wt], { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+  } catch (e) {
+    code = e.status ?? 1;
+    out = String((e.stdout || '') + (e.stderr || ''));
+  }
+  assert.equal(code, 0, out);
+  const leases = JSON.parse(readFileSync(join(dir, '.git', 'worktree-leases.json'), 'utf8')).leases;
+  assert.equal(leases.length, 1);
+  assert.equal(leases[0].owner, 'coder-x');
+  assert.equal(leases[0].card, 'k4553');
 });

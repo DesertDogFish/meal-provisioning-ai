@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 
 import { boardPath } from './lib/board.mjs';
-import { IN_PROGRESS_COLUMN, composeMessage, dispatchDecision } from './lib/dispatch.mjs';
+import { IN_PROGRESS_COLUMN, composeMessage, dispatchDecision, leaseArgs } from './lib/dispatch.mjs';
 
 /**
  * process-14.12: machine-очередь - штатный вход, ручной выбор - с явной причиной.
@@ -98,13 +98,8 @@ if (isMain) {
   if (!/^review/i.test(agent)) {
     try {
       const wt = (arg('worktree') && arg('worktree') !== 'true') ? arg('worktree') : (briefText.match(/Изоляция:\s*worktree\s+(\S+)/i)?.[1] || '');
-      if (wt) {
-        const leaseArgs = ['scripts/worktree-lease.mjs', 'acquire', '--worktree', wt, '--owner', agent];
-        if (!lite && card) leaseArgs.push('--card', card);
-        const force = arg('lease-force', '');
-        if (force) leaseArgs.push('--force-reason', force);
-        execFileSync('node', leaseArgs, { encoding: 'utf8', stdio: 'pipe' });
-      }
+      const lease = leaseArgs({ worktree: wt, agent, card, forceReason: arg('lease-force', '') });
+      if (lease) execFileSync('node', lease, { encoding: 'utf8', stdio: 'pipe' });
     } catch (e) {
       console.error('lease worktree не захвачен: ' + String((e.stdout || '') + (e.stderr || e.message || '')).trim());
       process.exit(1);
