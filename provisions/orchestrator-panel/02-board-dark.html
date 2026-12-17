@@ -245,7 +245,8 @@
           <button class="filter-reset" type="button">Сброс</button>
         </div>
 
-        <div class="board-scroll" aria-label="Колонки доски, прокрутка по горизонтали">
+        <div class="board-viewport">
+        <div class="board-scroll" id="board-scroll" aria-label="Колонки доски, прокрутка по горизонтали">
                   <input class="col-toggle" type="checkbox" id="col-triage" aria-label="Показывать колонку Triage">
                   <input class="col-toggle" type="checkbox" id="col-todo" checked aria-label="Показывать колонку Todo">
                   <input class="col-toggle" type="checkbox" id="col-inprogress" checked aria-label="Показывать колонку In Progress">
@@ -305,9 +306,9 @@
                         <label class="col-fold" for="col-inprogress" title="Свернуть колонку In Progress" aria-label="Свернуть колонку In Progress"><i class="i i-chev-left" aria-hidden="true"></i></label>
                       </div>
                       <div class="col-body">
-                        <c-task-card href="03-card-drawer-dark.html" id="k4687" type="feat" priority="P1" size="C3" status="running" agent="coder-1m" time="~21 мин" epic="mint" unread="2 непрочитанных" title="Флоу + store: событие двигает карточку"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4687" type="feat" priority="P1" size="C3" status="running" agent="coder-1m" time="~21 мин" epic="mint" epicRole="child" unread="2 непрочитанных" title="Флоу + store: событие двигает карточку"></c-task-card>
                         <c-task-card href="03-card-drawer-dark.html" id="k4657" type="process" priority="P0" size="C2" status="blocked" agent="coder-2j" time="~35 мин" reason="blocked — 3 сбоя провайдера подряд" title="Ретраи и сбои провайдера"></c-task-card>
-                        <c-task-card href="03-card-drawer-dark.html" id="k4691" type="tech" priority="P2" size="C1" status="waiting" agent="coder-2l" time="~12 мин" epic="mint" title="Pool: убрать MAX_POOL"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4691" type="tech" priority="P2" size="C1" status="waiting" agent="coder-2l" time="~12 мин" epic="mint" epicRole="child" title="Pool: убрать MAX_POOL"></c-task-card>
                       </div>
                     </section>
                     <label class="col-collapsed" data-col="inprogress" for="col-inprogress" title="Развернуть колонку In Progress" aria-label="Развернуть In Progress, 3 карточек">
@@ -347,7 +348,7 @@
                       <div class="col-body">
                         <c-task-card href="03-card-drawer-dark.html" id="k4697" type="ci" priority="P1" size="C3" status="running" agent="coder-2l" time="~26 мин" title="E2E: сценарий эпика"></c-task-card>
                         <c-task-card href="03-card-drawer-dark.html" id="k4698" type="process" priority="P2" size="C2" status="done" agent="coder-3o" time="~12 мин" title="Проверка ретраев на стенде"></c-task-card>
-                        <c-task-card href="03-card-drawer-dark.html" id="k4701" type="ci" priority="P2" size="C2" status="running" agent="coder-2j" time="~19 мин" epic="mint" title="E2E: пустой Triage"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4701" type="ci" priority="P2" size="C2" status="running" agent="coder-2j" time="~19 мин" epic="mint" epicRole="child" title="E2E: пустой Triage"></c-task-card>
                       </div>
                     </section>
                     <label class="col-collapsed" data-col="testing" for="col-testing" title="Развернуть колонку Testing" aria-label="Развернуть Testing, 3 карточек">
@@ -367,7 +368,7 @@
                       <div class="pre-actions" role="group" aria-label="Действия релиза в Pre-release">
                         <button class="btn btn-secondary btn-sm" type="button" disabled title="Доступно после фиксации скоупа"><i class="i i-check" aria-hidden="true"></i>Проверить</button>
                         <button class="btn btn-secondary btn-sm" type="button" disabled title="Доступно после зелёных проверок"><i class="i i-arrow-up" aria-hidden="true"></i>Залить</button>
-                        <button class="btn btn-secondary btn-sm" type="button"><i class="i i-lock" aria-hidden="true"></i>Заблокировать мержи</button>
+                        <button class="btn btn-secondary btn-sm" type="button" aria-pressed="false"><i class="i i-lock" aria-hidden="true"></i>Заблокировать мержи</button>
                       </div>
                       <div class="col-body">
                         <c-task-card href="03-card-drawer-dark.html" id="k4700" type="feat" priority="P1" size="C4" status="done" agent="lead" time="~30 мин" title="Релиз 1.4: выкладка панели"></c-task-card>
@@ -437,6 +438,9 @@
                     </label>
                   </div>
                 </div>
+                <button class="board-arrow board-arrow--prev" type="button" aria-label="Прокрутить доску влево" title="Влево" aria-controls="board-scroll" disabled><i class="i i-chev-left" aria-hidden="true"></i></button>
+                <button class="board-arrow board-arrow--next" type="button" aria-label="Прокрутить доску вправо" title="Вправо" aria-controls="board-scroll"><i class="i i-chev-right" aria-hidden="true"></i></button>
+              </div>
 
         <footer class="panel-footer">
           <div class="footer-meta">
@@ -455,5 +459,6 @@
       </section>
     </main>
   </div>
+  <script src="ui.js"></script>
 </body>
 </html>

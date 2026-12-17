@@ -1554,6 +1554,71 @@ table {
   scrollbar-color: var(--border-strong) transparent;
 }
 
+.board-viewport {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.board-viewport .board-scroll {
+  min-width: 0;
+  padding-right: 52px;
+  padding-left: 52px;
+}
+
+.board-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  color: var(--text);
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.board-arrow--prev {
+  left: 10px;
+}
+
+.board-arrow--next {
+  right: 10px;
+}
+
+.board-arrow .i {
+  --sz: 18px;
+}
+
+.board-arrow:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--surface);
+}
+
+.board-arrow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.board-arrow:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+
+.board-arrow[hidden] {
+  display: none;
+}
+
 .columns {
   display: flex;
   align-items: stretch;
@@ -2811,6 +2876,16 @@ table {
   }
 }
 
+@keyframes tc-blocked-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 8%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 15px color-mix(in srgb, var(--danger) 18%, transparent);
+  }
+}
+
 .task-card[data-status="running"] .task-card__surface::after {
   content: "";
   position: absolute;
@@ -2833,6 +2908,52 @@ table {
   filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 55%, transparent));
   pointer-events: none;
   animation: tc-border-run 2.6s linear infinite;
+}
+
+.pre-actions .btn[aria-pressed="true"] {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.pre-actions .btn[aria-pressed="true"] .i {
+  color: inherit;
+}
+
+.journal-live.is-paused .live-dot {
+  animation: none;
+  background: var(--text-muted);
+}
+
+.journal-live.is-paused .live-status {
+  color: var(--text-muted);
+}
+
+.ui-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 10000;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--text);
+  color: var(--surface);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 8px);
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.ui-toast.is-on {
+  opacity: 1;
+  transform: translate(-50%, 0);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3189,23 +3310,46 @@ table {
   .task-card[data-type="tech"] {
     --strip: var(--type-tech-strip);
   }
+  .task-card[data-epic] .task-card__surface {
+    padding-right: 6px;
+    border-width: 4px;
+  }
   .task-card[data-epic="mint"] .task-card__surface {
-    box-shadow: inset 0 0 0 2px var(--epic-mint);
+    border-color: var(--epic-mint);
   }
   .task-card[data-epic="blue"] .task-card__surface {
-    box-shadow: inset 0 0 0 2px var(--epic-blue);
+    border-color: var(--epic-blue);
   }
   .task-card[data-epic="yellow"] .task-card__surface {
-    box-shadow: inset 0 0 0 2px var(--epic-yellow);
+    border-color: var(--epic-yellow);
   }
   .task-card[data-epic="pink"] .task-card__surface {
-    box-shadow: inset 0 0 0 2px var(--epic-pink);
+    border-color: var(--epic-pink);
   }
   .task-card[data-epic="violet"] .task-card__surface {
-    box-shadow: inset 0 0 0 2px var(--epic-violet);
+    border-color: var(--epic-violet);
   }
   .task-card[data-epic="orange"] .task-card__surface {
-    box-shadow: inset 0 0 0 2px var(--epic-orange);
+    border-color: var(--epic-orange);
+  }
+  .task-card[data-epic][data-epic-role="child"] .task-card__surface {
+    border-width: 3px;
+    border-style: dashed;
+    box-shadow: none;
+  }
+  .task-card[data-status="running"] .task-card__surface {
+    background: color-mix(in srgb, var(--success) 4%, var(--surface));
+  }
+  .task-card[data-status="blocked"] .task-card__surface {
+    border-color: color-mix(in srgb, var(--danger) 12%, var(--border));
+    background: color-mix(in srgb, var(--danger) 6%, var(--surface));
+    box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 8%, transparent);
+    animation: tc-blocked-glow 2.4s ease-in-out infinite;
+  }
+  .task-card[data-status="blocked"] .tc-id,
+  .task-card[data-status="blocked"] .tc-time,
+  .task-card[data-status="blocked"] .tc-c {
+    color: var(--text-dim);
   }
   .task-card[data-epic="mint"] .tc-layer {
     border-color: var(--epic-mint);
