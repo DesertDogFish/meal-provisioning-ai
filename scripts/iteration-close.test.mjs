@@ -16,11 +16,23 @@ const POOL_MODEL = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'proces
 
 const REGISTRY = '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n';
 
-function makeProject({ cycle = REGISTRY + '| H1 | 12.12 | база | p | проверяется |\n- Наблюдение по H1 (итерация 3): x\n', cycleJson = null, retro = '## Итерация 5 · k1\nx\n', inject = null } = {}) {
+/**
+ * Мастер-выключатель обходов (k4599) в копии process-config: по умолчанию включён,
+ * чтобы тесты проверяли своё поведение, а не настройку репозитория.
+ */
+function setOwnerApprovals(dir, enabled) {
+  const file = path.join(dir, 'scripts', 'process-config.json');
+  const cfg = JSON.parse(fs.readFileSync(file, 'utf8'));
+  cfg.ownerApprovals = { ...(cfg.ownerApprovals || {}), enabled };
+  fs.writeFileSync(file, JSON.stringify(cfg, null, 2), 'utf8');
+}
+
+function makeProject({ cycle = REGISTRY + '| H1 | 12.12 | база | p | проверяется |\n- Наблюдение по H1 (итерация 3): x\n', cycleJson = null, retro = '## Итерация 5 · k1\nx\n', inject = null, ownerApprovals = true } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'iclose-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
+  setOwnerApprovals(dir, ownerApprovals);
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), cycle, 'utf8');
   if (cycleJson !== null) fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.json'), cycleJson, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), retro, 'utf8');
@@ -337,6 +349,25 @@ describe('k2230: пул гипотез исчерпан - явный режим'
     expect(r.out).not.toMatch(/чужая карточка/);
   });
 
+  it('ownerApprovals.enabled=false: --owner-ok отклоняется с причиной', () => {
+    makeProject({ cycle: REGISTRY, ownerApprovals: false });
+    const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--no-hypothesis', 'пул исчерпан', '--owner-ok', 'владелец: можно без H', '--dry-run']);
+    expect(r.code).toBe(4);
+    expect(r.out).toMatch(/обходы выключены настройкой ownerApprovals/);
+    expect(r.out).not.toMatch(/Владелец разрешил/);
+  });
+
+  it('ownerApprovals.enabled=false: tmp-запись отклоняется с причиной', () => {
+    makeProject({ cycle: REGISTRY, ownerApprovals: false });
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'owner-approvals.json'), JSON.stringify([
+      { card: 'k2', at: '2026-12-13T11:00:00Z', quote: 'разрешаю закрыть без гипотезы' },
+    ]), 'utf8');
+    const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--no-hypothesis', 'пул исчерпан', '--dry-run']);
+    expect(r.code).toBe(4);
+    expect(r.out).toMatch(/обходы выключены настройкой ownerApprovals/);
+  });
+
   it('запись разрешения на другую карточку не считается', () => {
     makeProject({ cycle: REGISTRY });
     fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
@@ -354,7 +385,7 @@ describe('k2230: пул гипотез исчерпан - явный режим'
   });
 });
 
-function makeCleanProject() {
+function makeCleanProject({ ownerApprovals = true } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clean-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks', 'done', '2026-12'), { recursive: true });
@@ -362,6 +393,7 @@ function makeCleanProject() {
   fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
+  setOwnerApprovals(dir, ownerApprovals);
 
   const now = new Date().toISOString();
   const board = {
@@ -415,6 +447,14 @@ describe('k2230: закрытие своей итерации при чужом 
     const r = run(['--card', 'k2', '--retro', 'ретро k2230', ...BASE, '--observation', 'x', '--stages-na', 'таймер не запускался', '--owner-ok', 'владелец: этапы не применимы']);
     expect(r.code).toBe(0);
     expect(r.out).toMatch(/guard --strict чист/);
+  });
+
+  it('ownerApprovals.enabled=false: --stages-na с --owner-ok отклоняется с причиной', () => {
+    makeCleanProject({ ownerApprovals: false });
+    const r = run(['--card', 'k2', '--retro', 'ретро k4599', ...BASE, '--observation', 'x', '--stages-na', 'таймер не запускался', '--owner-ok', 'владелец: этапы не применимы']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/обходы выключены настройкой ownerApprovals/);
+    expect(r.out).toMatch(/ЭТАПЫ НЕ СНЯТЫ/);
   });
 
   it('--no-hypothesis с разрешением владельца: итерация закрыта, обе строки в ретро', () => {

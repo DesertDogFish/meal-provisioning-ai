@@ -209,14 +209,19 @@ const ownerOk = get('owner-ok').trim();
 // k4541: нулевой/docs-срез (hypothesisExempt) не требует ни H, ни разрешения владельца.
 const findOwnerApproval = () => findOwnerApprovalIn({ card, cliQuote: ownerOk });
 const ownerApproval = noHypothesis && !hypothesisExempt ? findOwnerApproval() : null;
-if (noHypothesis && !hypothesisExempt && !ownerApproval) {
+// k4599: мастер-выключатель ownerApprovals.enabled=false гасит и --owner-ok, и tmp-записи.
+if (ownerApproval?.ok === false) {
+  console.error('  ' + ownerApproval.reason + ': включи scripts/process-config.json → ownerApprovals.enabled;');
+  console.error('  пока выключатель выключен, не действуют ни --owner-ok, ни tmp-записи owner-approve.');
+}
+if (noHypothesis && !hypothesisExempt && !ownerApproval?.ok) {
   console.error('--no-hypothesis без прямого разрешения владельца запрещён: сначала спроси владельца.');
   console.error('  передай цитату: --owner-ok "<цитата разрешения>"');
   console.error(`  или запиши: node scripts/owner-approve.mjs add --card ${card} --quote "<цитата>" [--hours N]`);
   console.error('  или включи глобальную настройку: scripts/process-config.json → ownerApprovals');
   process.exit(4);
 }
-const ownerQuote = ownerApproval ? ownerApproval.quote.replace(/\s+/g, ' ').trim() : '';
+const ownerQuote = ownerApproval?.ok ? ownerApproval.quote.replace(/\s+/g, ' ').trim() : '';
 if (!get('new-hypothesis') && !get('observation') && !noHypothesis && !hypothesisExempt) {
   console.error('ИТЕРАЦИЯ НЕ ЗАКРЫТА: нужна новая гипотеза или наблюдение (правило владельца 12.12.2026).');
   const source = reportSource();
@@ -326,7 +331,8 @@ const stagesOfCard = stagesForCard(rawRecords, card);
 let stagesApproval = null;
 if (!stagesOfCard.length) {
   stagesApproval = findOwnerApproval();
-  if (!stagesApproval) {
+  if (!stagesApproval?.ok) {
+    if (stagesApproval?.ok === false) console.error('  ' + stagesApproval.reason + ': включи scripts/process-config.json → ownerApprovals.enabled.');
     console.error(`ЭТАПЫ НЕ СНЯТЫ по ${card}: нет stage-записей в tasks/metrics-raw.jsonl - запиши этапы (node scripts/agent-timer.mjs stage …) или --stages-na "<причина>" --owner-ok "<цитата>"`);
     process.exit(1);
   }

@@ -16,7 +16,8 @@ Created: 2026-12-17
 5. Не ослаблять: при enabled:true поведение прежнее; прочие гейты не трогать.
 
 ## Файлы среза
-файлы: scripts/lib/owner-approval.mjs scripts/owner-approve.test.mjs scripts/iteration-close.mjs scripts/spawn-guard.mjs tasks/bypass-master-switch.md
+файлы: scripts/lib/owner-approval.mjs scripts/owner-approve.test.mjs scripts/iteration-close.mjs scripts/spawn-guard.mjs scripts/iteration-close.test.mjs tasks/bypass-master-switch.md
+- Кодер: scripts/iteration-close.test.mjs добавлен в срез, потому что фикстуры копируют scripts/process-config.json (enabled:false) и без правки старые тесты с --owner-ok перестали бы проверять своё поведение.
 
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts scripts/owner-approve.test.mjs scripts/iteration-close.test.mjs (Git-bash в PATH)

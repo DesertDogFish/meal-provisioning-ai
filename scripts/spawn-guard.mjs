@@ -312,7 +312,12 @@ if (agent && !/^review/i.test(agent)) {
         // настройка одна не годится - разрешение должно быть привязано к карточке.
         const approval = force ? findOwnerApproval({ card, allowGlobal: false }) : null;
         if (!force) fails.push(`worktree занят писателем ${live.owner} (карточка ${live.card || '-'}, heartbeat ${live.heartbeat}): сначала list_agents и release, respawn в тот же worktree запрещён`);
-        else if (!approval) fails.push(`lease-force для ${card} без одобрения владельца: node scripts/owner-approve.mjs add --card ${card} --quote "<цитата>"`);
+        else if (!approval?.ok) {
+          // k4599: при выключенном мастер-выключателе не действует и точечная запись.
+          fails.push(approval?.ok === false
+            ? `lease-force для ${card}: ${approval.reason} - включи scripts/process-config.json → ownerApprovals.enabled`
+            : `lease-force для ${card} без одобрения владельца: node scripts/owner-approve.mjs add --card ${card} --quote "<цитата>"`);
+        }
       }
     }
   } catch { /* lease недоступен — не блокируем живые проверки */ }
