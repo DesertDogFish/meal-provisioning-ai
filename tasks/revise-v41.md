@@ -45,6 +45,15 @@ Created: 2026-12-17
 - [ ] нет `card_ack`.
 
 ## Аудит 2 (17.12): не покрыто ни одной карточкой
+**Статус 17.12 (что уже назначено карточками):**
+- store core (events-колонки, receipts, SAVEPOINT, stages_source, schema O.1) → **k4749** (в Review)
+- settings к O.6 + experiments flag_key/arm → **k4763** (в Review)
+- flow-engine/runner к O.3/O.7 → **k4765** (в Review)
+- events schema/validate/acceptance к O.2 → **k4767** (в Review)
+- tools/cards.mjs → **k4806**
+- tick.mjs → **k4808**
+- role-soul.mjs → **k4810**
+- agents.recordLive → **k4796** (в работе)
 **store/events.mjs**
 - [ ] `insertStmt` вставляет только ts,kind,card_id,agent,payload_json; `toEvent/list` не знают и не фильтруют `model, actor, exp_id, arm, rules_version`.
 - [ ] Колонки v3 есть в схеме (k4721), но через store-API в них никто не пишет → §7.2/O.2/§15.5 сломаны; `queries.mjs`/`effective-settings` читают exp_id/arm и видят пустоту.
@@ -80,8 +89,9 @@ Created: 2026-12-17
 - [ ] `stages_source` не пишется и не читается (add/toMeasurement не знают).
 - [ ] Комментарий tick.mjs:53 «открытые всегда в начале» ложный: list сортирует по start_ts DESC и режет limit ДО JS-фильтра finishTs === null.
 
-## Файлы среза
-файлы: scripts/lib/store/schema.sql scripts/lib/store/db.mjs scripts/lib/store/cards.mjs scripts/lib/store/events.mjs scripts/lib/store/measurements.mjs scripts/lib/store/settings.mjs scripts/lib/store/index.mjs scripts/lib/flow-engine/engine.mjs scripts/lib/flow-engine/presets.mjs scripts/lib/flow-runner.mjs scripts/lib/events/schema.mjs scripts/lib/experiments/effective-settings.mjs scripts/lib/git-provider/factory.mjs scripts/lib/tools/cards.mjs scripts/lib/tick.mjs scripts/lib/role-soul.mjs tasks/revise-v41.md scripts/lib/store/store.test.mjs scripts/lib/tick.test.mjs scripts/lib/experiments/experiments.test.mjs
+## Фактический срез k4749 (store core)
+файлы: scripts/lib/store/schema.sql scripts/lib/store/db.mjs scripts/lib/store/cards.mjs scripts/lib/store/events.mjs scripts/lib/store/measurements.mjs scripts/lib/store/index.mjs scripts/lib/tick.mjs tasks/revise-v41.md
+Примечание: остальные файлы из расширенного списка разнесены по k4806 (tools), k4808 (tick), k4810 (soul), k4763 (settings/experiments), k4765 (flow), k4767 (events schema). scripts/lib/store/store.test.mjs scripts/lib/tick.test.mjs scripts/lib/experiments/experiments.test.mjs
 
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts (Git-bash в PATH)
