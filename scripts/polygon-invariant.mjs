@@ -13,6 +13,17 @@ export const POLYGON_DAYS = ['112', '113', '114'];
 export const ETALON_MEALS = { '112': ['97'] };
 export const ETALON_PROGRESS = { stage: 'shopping', meals: 1, checklistTotal: 4, facts: 0, totalCost: 266.12 };
 
+/** Эталонное состояние полигона целиком (фикстура mock-проверки без стенда): 0 чеков, 0 отметок, 1 приём пищи в день 112. */
+export const ETALON_SNAPSHOT = {
+  overrides: 0,
+  bought: 0,
+  exclusions: 0,
+  manualItems: 0,
+  checksGrandTotal: null,
+  progress: { ...ETALON_PROGRESS },
+  days: POLYGON_DAYS.map((id) => ({ id, meals: (ETALON_MEALS[id] || []).map((mealId) => ({ id: Number(mealId) })) })),
+};
+
 /** id похода полигона: только 37; походы владельца и любые чужие запрещены. */
 export function polygonTripId(value) {
   const id = String(value ?? POLYGON_TRIP_ID).trim();
@@ -21,6 +32,26 @@ export function polygonTripId(value) {
   }
   if (id !== POLYGON_TRIP_ID) throw new Error('не полигон: ' + id + ' (разрешён только ' + POLYGON_TRIP_ID + ')');
   return id;
+}
+
+/** Коды сетевого отказа, при которых стенд заведомо не отвечает. */
+const NETWORK_CODES = ['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT'];
+
+/** Код сетевой ошибки или null: любая другая ошибка не про недоступный стенд. */
+export function standDownCode(error) {
+  const code = error?.cause?.code || error?.code;
+  if (NETWORK_CODES.includes(code)) return code;
+  return /fetch failed/i.test(String(error?.message || '')) ? 'fetch failed' : null;
+}
+
+/**
+ * Причина «стенд не поднят» вместо стектрейса fetch: адрес, код отказа и команда подъёма.
+ * null - ошибка не сетевая (её не прячем и показываем как есть).
+ */
+export function standDownMessage(api, error) {
+  const code = standDownCode(error);
+  if (!code) return null;
+  return `стенд не поднят (${api}: ${code}): подними бэкенд - node scripts/backend.mjs up; проверь - node scripts/backend.mjs status`;
 }
 
 /**
