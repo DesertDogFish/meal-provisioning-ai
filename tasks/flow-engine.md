@@ -22,3 +22,17 @@ Created: 2026-12-17
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts scripts/lib/flow-engine/flow-engine.test.mjs (Git-bash в PATH)
 - node scripts/guard.mjs --strict
+## Заметки
+
+Реализовано 17.12 (coder-3n, ветка coder-3), ядро рядом с `scripts/flow.mjs` - сам `flow.mjs` не тронут:
+- `scripts/lib/flow-engine/engine.mjs` - типы этапа/флоу/состояния в JSDoc (отдельного `types.mjs` нет: файл не входит в срез), `nextState`, `needsOwner`.
+- `scripts/lib/flow-engine/validate.mjs` - `validateFlow(flow) -> { ok, errors }`, все ошибки сразу строками «где: что не так».
+- `scripts/lib/flow-engine/presets.mjs` - `preset(name)` + `PRESET_NAMES`: lite/standard/full, standard extends lite, full extends standard.
+- `scripts/lib/flow-engine/flow-engine.test.mjs` - 31 тест: переходы пресетов, attention, onFail, extends-мерж, плохие схемы.
+
+Решения движка (контракт будущего плагина):
+- `transitions` - таблица «событие → этап». `default` действует, когда событие не передано; неизвестное событие состояние НЕ двигает (опечатка в имени не ведёт флоу дальше).
+- `fail` - событие провала проверок, разбирается полем `onFail`: `back` - на предыдущий этап из history (или `start`), `block` - остаёмся на этапе с пометкой `blocked`.
+- `final: true` - финальный этап: переход по умолчанию не обязателен. У нефинального этапа `default` обязателен, иначе схема красная.
+- `checks` - только id проверок: движок их не исполняет, провал приходит событием `fail`.
+- Мерж пресетов на уровне этапа: указанные поля заменяют родительские, `transitions` заменяется целиком (половинчатая таблица опаснее отсутствующей), остальные поля наследуются.
