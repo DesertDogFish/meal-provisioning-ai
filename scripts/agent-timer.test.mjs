@@ -223,6 +223,25 @@ describe('agent-timer: C и минуты из карточки, идемпоте
     expect(again).toContain('уже закрыт');
   });
 
+  it('секунды этапа: отрицательные, нулевые и больше 24 ч - отказ без записи (#22)', () => {
+    makeProject();
+    const stage = (sec) => spawnSync('node', ['scripts/agent-timer.mjs', 'stage', '--agent', 'c1', '--name', 'study', '--sec', String(sec)], { cwd: dir, encoding: 'utf8' });
+    const journal = path.join(dir, 'tasks', 'metrics-raw.jsonl');
+
+    const negative = stage(-10320);
+    expect(negative.status).toBe(2);
+    expect(negative.stderr).toMatch(/sec должен быть положительным числом/);
+    expect(negative.stderr).toMatch(/\[DateTimeOffset\]::Parse\(\.\.\.\)\.ToUnixTimeSeconds\(\)/);
+    expect(fs.existsSync(journal)).toBe(false);
+
+    expect(stage(0).status).toBe(2);
+    expect(stage(90000).stderr).toMatch(/24 ч/);
+    expect(fs.existsSync(journal)).toBe(false);
+
+    run(['stage', '--agent', 'c1', '--name', 'study', '--sec', '90']);
+    expect(records()[0]).toMatchObject({ kind: 'stage', name: 'study', sec: 90 });
+  });
+
   it('finish переносит доп признаки: тип, этапы, простой, попытки, перезапуск', () => {
     makeProject();
     run(['start', '--card', 'k1', '--agent', 'c1', '--estimate', '20', '--complexity', '3', '--kind', 'bug']);

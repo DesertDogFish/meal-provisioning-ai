@@ -50,6 +50,12 @@ describe('parseStageBreakdown (#12)', () => {
     expect(stages).toEqual([]);
     expect(problems.join(' ')).toMatch(/0 секунд/);
   });
+
+  it('больше 24 ч - проблема, этап пропущен, остальные пишутся (#22)', () => {
+    const { stages, problems } = parseStageBreakdown('study 2000 мин\nimplement 5 мин');
+    expect(stages).toEqual([{ name: 'implement', sec: 300 }]);
+    expect(problems.join(' ')).toMatch(/больше 24 ч/);
+  });
 });
 
 describe('stageRecords (#12)', () => {
@@ -57,6 +63,12 @@ describe('stageRecords (#12)', () => {
     const records = stageRecords({ stages: [{ name: 'study', sec: 60 }], agent: 'c1', mode: ['code'], note: 'из отчёта' });
     expect(records).toHaveLength(1);
     expect(records[0]).toMatchObject({ kind: 'stage', name: 'study', sec: 60, agent: 'c1', mode: ['code'], note: 'из отчёта' });
+  });
+
+  it('невалидные секунды - исключение до записи, а не отрицательный этап (#22)', () => {
+    expect(() => stageRecords({ stages: [{ name: 'study', sec: -10320 }] })).toThrow(/положительным/);
+    expect(() => stageRecords({ stages: [{ name: 'study', sec: 0 }] })).toThrow(/положительным/);
+    expect(() => stageRecords({ stages: [{ name: 'study', sec: 90000 }] })).toThrow(/24 ч/);
   });
 });
 

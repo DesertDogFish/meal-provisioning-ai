@@ -5,7 +5,7 @@
  *   node scripts/rotate-journal.mjs --file tasks/retro-log.md --keep 60 --apply       перенести
  *   node scripts/rotate-journal.mjs --json                                           машиночитаемый план
  *
- * Поддерживаются tasks/retro-log.md, tasks/metrics-log.md и tasks/metrics-raw.jsonl.
+ * Поддерживаются tasks/retro-log.md, tasks/metrics-log.md, tasks/metrics-raw.jsonl и tasks/improvement-cycle.md.
  * Архив — tasks/archive/<YYYY-MM>/. Открытые замеры metrics-raw (start без finish) остаются в живом файле.
  * Живой md-журнал теряет только перенесённые записи и получает строку-указатель; номера итераций
  * не сдвигаются (iterations.mjs читает максимум), guard и iteration-close продолжают работать.
@@ -33,9 +33,11 @@ const asJson = flag('json');
 
 const rotation = rotationFor(file);
 if (!rotation) {
-  console.error(`✗ ${file}: ротация поддерживается только для tasks/retro-log.md, tasks/metrics-log.md и tasks/metrics-raw.jsonl`);
+  console.error(`✗ ${file}: ротация поддерживается только для tasks/retro-log.md, tasks/metrics-log.md, tasks/metrics-raw.jsonl и tasks/improvement-cycle.md`);
   process.exit(2);
 }
+/** Журналы, у которых окно и диапазон считаются в итерациях, а не в строках. */
+const byIterations = rotation.kind === 'retro' || rotation.kind === 'improvement';
 if (!fs.existsSync(file)) {
   console.error(`✗ ${file} не найден`);
   process.exit(2);
@@ -51,10 +53,10 @@ const stem = path.basename(file, ext);
 const probe = rotation.plan(text, { keep, date: now.toISOString().slice(0, 10), archiveRel: '' });
 if (!probe.changed) {
   if (asJson) console.log(JSON.stringify({ file, keep, changed: false, entries: probe.moved.count }));
-  else console.log(`${file}: ротация не нужна — ${rotation.kind === 'retro' ? 'итераций не больше ' + keep : 'переносить нечего (окно ' + keep + ' и открытые замеры)'}`);
+  else console.log(`${file}: ротация не нужна — ${byIterations ? 'итераций не больше ' + keep : 'переносить нечего (окно ' + keep + ' и открытые замеры)'}`);
   process.exit(0);
 }
-const range = rotation.kind === 'retro' ? `${probe.moved.first}-${probe.moved.last}` : `${probe.moved.first}_${probe.moved.last}`;
+const range = byIterations ? `${probe.moved.first}-${probe.moved.last}` : `${probe.moved.first}_${probe.moved.last}`;
 let archiveRel = `tasks/archive/${month}/${stem}-rotated-${range}${ext}`;
 let n = 2;
 while (fs.existsSync(archiveRel)) archiveRel = `tasks/archive/${month}/${stem}-rotated-${range}-${n++}${ext}`;
@@ -72,10 +74,10 @@ if (asJson) {
 
 if (!apply) {
   console.log(`план ротации ${file}`);
-  console.log(`  перенести: ${plan.moved.count} ${rotation.kind === 'retro' ? 'итераций (' + plan.moved.first + '–' + plan.moved.last + ')' : 'строк (' + plan.moved.first + '–' + plan.moved.last + ')'}`);
+  console.log(`  перенести: ${plan.moved.count} ${byIterations ? 'итераций (' + plan.moved.first + '–' + plan.moved.last + ')' : 'строк (' + plan.moved.first + '–' + plan.moved.last + ')'}`);
   console.log(`  архив: ${archiveRel} (${Math.round(Buffer.byteLength(plan.archive) / 1024)} КБ)`);
   console.log(`  живой файл: ${Math.round(Buffer.byteLength(plan.live) / 1024)} КБ (было ${Math.round(Buffer.byteLength(text) / 1024)} КБ)`);
-  if (rotation.kind === 'retro') console.log(`  последняя итерация: было ${plan.lastBefore}, станет ${plan.lastAfter} (номер не сдвигается)`);
+  if (byIterations) console.log(`  последняя итерация: было ${plan.lastBefore}, станет ${plan.lastAfter} (номер не сдвигается)`);
   console.log('\nприменить: та же команда с --apply');
   process.exit(0);
 }
@@ -88,8 +90,8 @@ if (rotation.kind === 'raw') {
   const header = [
     `# Архив ротации: ${file}`,
     '',
-    `> Перенесено ${now.toISOString().slice(0, 10)} из \`${file}\` (живой файл хранит последние ${keep} ${rotation.kind === 'retro' ? 'итераций' : 'строк'}).`,
-    rotation.kind === 'retro' ? `> Диапазон: итерации ${plan.moved.first}–${plan.moved.last} (${plan.moved.count}).` : `> Диапазон: ${plan.moved.first}–${plan.moved.last} (${plan.moved.count} строк).`,
+    `> Перенесено ${now.toISOString().slice(0, 10)} из \`${file}\` (живой файл хранит последние ${keep} ${byIterations ? 'итераций' : 'строк'}).`,
+    byIterations ? `> Диапазон: итерации ${plan.moved.first}–${plan.moved.last} (${plan.moved.count}).` : `> Диапазон: ${plan.moved.first}–${plan.moved.last} (${plan.moved.count} строк).`,
     '',
   ].join('\n');
   fs.writeFileSync(archiveRel, header + '\n' + plan.archive + '\n', 'utf8');
