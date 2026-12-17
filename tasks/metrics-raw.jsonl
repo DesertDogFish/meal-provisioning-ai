@@ -370,3 +370,4 @@
 {"kind":"stage","ts":"2026-12-17T00:20:39.725Z","agent":"coder-3","name":"implement","sec":900,"note":"","mode":["code"]}
 {"kind":"stage","ts":"2026-12-17T00:20:39.812Z","agent":"coder-3","name":"gates","sec":360,"note":"","mode":["code"]}
 {"kind":"stage","ts":"2026-12-17T00:27:09.764Z","agent":"coder-3","name":"report","sec":240,"note":"","mode":["code"]}
+{"kind":"finish","ts":"2026-12-17T00:32:15.864Z","start_ts":"2026-12-16T23:49:33.798Z","card":"k3964","role":"coder","branch":"","worktree":"","agent":"coder-3","start_lag_min":null,"work_min":null,"total_min":42.7,"paused_min":0,"stage_min":{"study":10,"implement":15,"gates":6,"report":4},"stages":["study","implement","gates","report"],"stage_count":4,"blocked_min":0,"attempts":1,"restart":false,"files":0,"lines":0,"model":"sub/subq-savant-1.4","task_kind":"","brief":"tmp/brief-coder-3.md","estimate_min":30,"complexity":3,"delta_min":12.7,"error_pct":42.3,"within30":false,"closed_by":"agent","outcome":""}
