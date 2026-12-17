@@ -10,7 +10,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 
 import { boardPath } from './lib/board.mjs';
-import { IN_PROGRESS_COLUMN, composeMessage, dispatchDecision, leaseArgs } from './lib/dispatch.mjs';
+import { IN_PROGRESS_COLUMN, composeMessage, dispatchDecision, leaseArgs, timerStartArgs, timerStartNeeded } from './lib/dispatch.mjs';
+import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
 
 /**
  * process-14.12: machine-очередь - штатный вход, ручной выбор - с явной причиной.
@@ -65,6 +66,27 @@ if (isMain) {
     if (!eligible.ok) {
       console.error(eligible.reason + ': сначала node scripts/next-card.mjs, либо --manual "<почему взяли не её>"');
       process.exit(3);
+    }
+  }
+
+  // k4579: замер открывается здесь же, если его забыли открыть: guard «In Progress без замера»
+  // больше не превращается в простой. Нет agent-timer (тесты, старые worktree) - прежний путь.
+  if (!lite && agent && card && fs.existsSync('scripts/agent-timer.mjs')) {
+    let records = [];
+    try { records = readMetricsRawJournal().records; } catch { /* журнала нет - старт нужен */ }
+    if (timerStartNeeded({ records, agent, card })) {
+      const model = arg('model');
+      if (!model) console.error('предупреждение: --model не передан - в замере не будет модели, spawn-guard откажет');
+      const wt = (arg('worktree') && arg('worktree') !== 'true') ? arg('worktree') : '';
+      const role = arg('role') || (/^review/i.test(agent) ? 'reviewer' : 'coder');
+      const args = timerStartArgs({ agent, card, model, brief, role, worktree: wt, branch: arg('branch') });
+      try {
+        execFileSync('node', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+        console.error(`замер открыт: ${role} ${agent} на ${card}`);
+      } catch (e) {
+        console.error('авто-замер не открылся: ' + String((e.stdout || '') + (e.stderr || e.message || '')).trim());
+        process.exit(1);
+      }
     }
   }
 

@@ -1,4 +1,5 @@
 /** k2300: единая точка старта задания - spawn-guard ДО отправки сообщения агенту. */
+import { liveTimers } from '../rules/timer-journal.mjs';
 
 /** Колонка In Progress: карточка уже в работе - --manual не нужен (k4550). */
 export const IN_PROGRESS_COLUMN = 'c2';
@@ -24,6 +25,26 @@ export function leaseArgs({ worktree = '', agent = '', card = '', forceReason = 
   const args = ['scripts/worktree-lease.mjs', 'acquire', '--worktree', worktree, '--owner', agent];
   if (card) args.push('--card', card);
   if (String(forceReason ?? '').trim()) args.push('--force-reason', String(forceReason).trim());
+  return args;
+}
+
+/**
+ * k4579: нужен ли авто-старт замера перед dispatch - открытого замера ЭТОГО агента
+ * на ЭТУ карточку нет. Повторный dispatch по той же карточке старт не плодит.
+ */
+export function timerStartNeeded({ records = [], agent = '', card = '' } = {}) {
+  if (!agent || !card) return false;
+  const mine = liveTimers(records).started.get(agent);
+  return !mine || mine.card !== card;
+}
+
+/** k4579: аргументы agent-timer start - одни для dispatch и spawn-slice. */
+export function timerStartArgs({ agent = '', card = '', model = '', brief = '', role = 'coder', worktree = '', branch = '' } = {}) {
+  const args = ['scripts/agent-timer.mjs', 'start', '--agent', agent, '--card', card, '--role', role];
+  if (model) args.push('--model', model);
+  if (brief) args.push('--brief', brief);
+  if (worktree) args.push('--worktree', worktree);
+  if (branch) args.push('--branch', branch);
   return args;
 }
 

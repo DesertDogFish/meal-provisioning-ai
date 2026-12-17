@@ -11,6 +11,8 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
+import { applyGitBashPath } from './git-bash-path.mjs';
+
 export const PACKAGE_JSON = 'package.json';
 export const VITEST_WORKERS = '8';
 
@@ -76,6 +78,12 @@ function main() {
     console.error('ci-local: нет node_modules - сначала npm ci');
     process.exit(2);
   }
+
+  // k4579: на Windows Git-bash первым в PATH - вложенные bash-шаги (scripts-тесты, хуки)
+  // не уходят в WSL-заглушку. Не Windows / нет Git - поведение прежнее.
+  const gitBash = applyGitBashPath();
+  if (gitBash) console.log('ci-local: Git-bash первым в PATH: ' + gitBash);
+
   let budget;
   try {
     budget = lintBudget(JSON.parse(fs.readFileSync(PACKAGE_JSON, 'utf8')));
