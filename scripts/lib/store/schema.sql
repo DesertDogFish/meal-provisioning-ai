@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS card_comments (
 );
 CREATE INDEX IF NOT EXISTS idx_card_comments_card ON card_comments(card_id, created_at);
 
+-- kind свободный (CHECK нет намеренно: старые БД не переписать без rebuild): started/stage/
+-- ready_for_accept/blocked/done, переходы колонок column_enter/column_leave (payload {from, to, reason}).
 CREATE TABLE IF NOT EXISTS events (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   ts           TEXT NOT NULL,
@@ -51,6 +53,8 @@ CREATE TABLE IF NOT EXISTS agents (
   retired_at TEXT
 );
 
+-- Счётчики прогона (k4678): NULL значит «не мерили». Старые БД получают эти колонки
+-- ALTER TABLE из db.mjs (ensureColumns) - CREATE TABLE IF NOT EXISTS их не добавит.
 CREATE TABLE IF NOT EXISTS measurements (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   card_id      TEXT,
@@ -60,7 +64,12 @@ CREATE TABLE IF NOT EXISTS measurements (
   finish_ts    TEXT,
   estimate_min INTEGER,
   complexity   TEXT,
-  stages_json  TEXT
+  stages_json  TEXT,
+  tokens_in    INTEGER,
+  tokens_out   INTEGER,
+  tool_calls   INTEGER,
+  retries      INTEGER,
+  rounds       INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_measurements_card ON measurements(card_id, start_ts);
 CREATE INDEX IF NOT EXISTS idx_measurements_agent ON measurements(agent, finish_ts);
