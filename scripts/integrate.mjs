@@ -3,18 +3,24 @@
  * process-14.12: интеграция среза — МЕРЖ ветки кодера, а не копирование файлов.
  * Копирование из грязного ворктри тащило незакоммиченное полу-состояние (ретро H83).
  *   node scripts/integrate.mjs --card kXXXX --from coder-1 [--force-reason "…"]
- * Проверки: diff ветки ⊆ «файлы:» карточки (продуктовые пути); живой lease чужого
- * владельца на исходном ворктри блокирует без причины и одобрения.
+ *
+ * k4886: проверки dirty/files/ci/конфликта и сам мерж живут в сервисе
+ * scripts/lib/services/integrate.mjs; он же пишет integrate_attempt / integrate_ok /
+ * integrate_refusal в store. Здесь остаются аргументы, контекст карточки, lease,
+ * решение по свежести CI и печать: коды выхода и текст для человека прежние.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 import { boardPath } from './lib/board.mjs';
-import { matchAllowed, parseAllowedFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
+import { parseAllowedFiles } from './lib/staged-scope.mjs';
 import { findLiveLease, leaseFileIn, readLeases } from './lib/worktree-lease.mjs';
 import { cardCategory } from './lib/process-card.mjs';
 import { ciRedDecision } from './lib/ci-red.mjs';
+import { openStore } from './lib/store/index.mjs';
+import { integrateSlice } from './lib/services/integrate.mjs';
+import { planBoard } from './migrate-to-store.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -25,9 +31,6 @@ const run = (args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 const runOr = (args, fallback) => {
   try { return run(args); } catch { return fallback; }
 };
-/** Чистый список файлов ветки: используется тестами и проверкой ниже. */ export function changedFiles(base, branch) {
-  return runOr(['diff', '--name-only', base + '...' + branch], '').split(/\r?\n/).filter(Boolean);
-}
 
 const card = arg('card');
 const from = arg('from');
@@ -36,37 +39,20 @@ if (!card || !from) {
   console.error('нужно --card kXXXX --from <ветка кодера>');
   process.exit(2);
 }
-const dirty = runOr(['status', '--porcelain=v1'], '');
-if (dirty) {
-  console.error('текущее дерево грязное — интеграция запрещена, сначала закоммить своё:');
-  console.error(dirty);
-  process.exit(1);
-}
-let allowed = [];
+
+// Контекст карточки: доска пока источник списка файлов и категории.
+let board = null;
 let cardRecord = null;
+let allowed = [];
+const boardFile = boardPath();
 try {
-  const board = JSON.parse(fs.readFileSync(boardPath(), 'utf8'));
-  const found = (board.cards ?? []).find((c) => c.id === card);
-  cardRecord = found ?? null;
-  const file = String(found?.note ?? '').match(/tasks\/[A-Za-z0-9_./-]+\.md/)?.[0];
+  board = JSON.parse(fs.readFileSync(boardFile, 'utf8'));
+  cardRecord = (board.cards ?? []).find((c) => c.id === card) ?? null;
+  const file = String(cardRecord?.note ?? '').match(/tasks\/[A-Za-z0-9_./-]+\.md/)?.[0];
   if (file && fs.existsSync(file)) allowed = parseAllowedFiles(fs.readFileSync(file, 'utf8'));
 } catch { /* доска недоступна */ }
 
-const changed = changedFiles('HEAD', from);
-// H93 (k4645 #20): список «файлы:» карточки может отставать от фактического среза -
-// дополняем его диффом ветки и говорим об этом, вместо отказа «файлы вне списка».
-const autoFiles = changed.filter((f) => !allowed.some((pat) => matchAllowed(pat, f)));
-if (autoFiles.length) {
-  console.log('список карточки ' + card + ' дополнен из git diff ' + from + ': ' + autoFiles.join(', '));
-  allowed = [...allowed, ...autoFiles];
-}
-const { blocked } = stagedScopeProblems({ staged: changed, allowedPatterns: allowed, overrideReason: forceReason });
-if (blocked.length) {
-  console.error('ветка ' + from + ' меняет файлы вне списка карточки ' + card + ':');
-  for (const f of blocked) console.error('  ' + f);
-  console.error('Интеграция запрещена. Осознанный override: --force-reason "<причина>"');
-  process.exit(1);
-}
+// Живой чужой lease на исходном ворктри блокирует без причины и одобрения.
 try {
   const common = run(['rev-parse', '--git-common-dir']);
   const srcWt = runOr(['worktree', 'list', '--porcelain'], '').split('\n')
@@ -86,22 +72,93 @@ try {
 } catch (e) {
   if (e && e.status) throw e;
 }
-// k4004: свежий красный CI на main блокирует мерж нового среза (кроме починки CI — ci-red).
-let ciStatus;
-try { ciStatus = JSON.parse(fs.readFileSync('tmp/ci-status.json', 'utf8')); } catch { ciStatus = null; }
+
+// Свежесть и sha статуса CI решает общее правило ci-red.mjs; сервису уходит только
+// блокирующий статус, иначе он блокировал бы и устаревший красный (поведение менялось бы).
+let ciStatus = null;
+try { ciStatus = JSON.parse(fs.readFileSync('tmp/ci-status.json', 'utf8')); } catch { /* нет статуса - проверка мягкая */ }
 const headSha = runOr(['rev-parse', '--verify', 'HEAD'], '');
-const ci = ciRedDecision({
-  status: ciStatus,
-  processCard: Boolean(cardRecord && cardCategory(cardRecord) === 'ci-red'),
-  now: new Date(),
-  currentSha: headSha || null,
-});
-if (ci.block) {
-  console.error('мерж запрещён: ' + ci.reason + ' — почини CI на main и освежи статус: node scripts/ci-status.mjs');
+const ciRedCard = Boolean(cardRecord && cardCategory(cardRecord) === 'ci-red');
+const ci = ciRedDecision({ status: ciStatus, processCard: ciRedCard, now: new Date(), currentSha: headSha || null });
+if (!ci.block && ci.reason !== 'CI зелёный') console.error('предупреждение CI: ' + ci.reason);
+
+ensureRuntimeIgnored();
+
+// Хранилище событий: .dsh/orchestrator.db главного checkout (правило store/db.mjs).
+let store;
+try {
+  store = openStore({});
+} catch (error) {
+  console.error('хранилище событий не открылось: ' + (error?.message ?? error));
   process.exit(1);
 }
-if (ci.reason !== 'CI зелёный') console.error('предупреждение CI: ' + ci.reason);
-run(['merge', '--no-ff', '-m', `chore(${card}): merge ${from}`, from]);
+const sourceBranch = runOr(['symbolic-ref', '--short', 'HEAD'], '');
+let result = null;
+let failure = null;
+let augmented = [];
+try {
+  ensureStoreCard(store, { cardId: card, board, boardFile });
+  const lastEventId = store.events.list({ cardId: card, limit: 1 })[0]?.id ?? 0;
+  result = integrateSlice({
+    store,
+    cardId: card,
+    branch: from,
+    repo: process.cwd(),
+    sourceBranch,
+    expectedFiles: allowed,
+    preCheck: true,
+    ciStatus: ci.block ? ciStatus : null,
+    ciRedCard,
+    mergeMessage: `chore(${card}): merge ${from}`,
+  });
+  augmented = store.events.list({ cardId: card, kind: 'integrate_files_augmented', limit: 100 })
+    .filter((event) => event.id > lastEventId)
+    .sort((a, b) => a.id - b.id);
+} catch (error) {
+  failure = error;
+} finally {
+  store.close();
+}
+if (failure) {
+  console.error('интеграция не выполнена: ' + (failure?.message ?? failure));
+  process.exit(1);
+}
+
+for (const event of augmented) {
+  const files = Array.isArray(event.payload?.files) ? event.payload.files : [];
+  console.log('список карточки ' + card + ' дополнен из git diff ' + from + ': ' + files.join(', '));
+}
+
+/** Текст отказа для человека: прежние сообщения CLI, данные - из refusal сервиса. */
+function printRefusal(refusal) {
+  const reason = refusal?.reason;
+  const detail = String(refusal?.detail ?? '');
+  if (reason === 'dirty') {
+    console.error('текущее дерево грязное — интеграция запрещена, сначала закоммить своё:');
+    const listing = detail.replace(/^грязное дерево:\n?/, '');
+    if (listing) console.error(listing);
+    return;
+  }
+  if (reason === 'files') {
+    console.error('ветка ' + from + ' меняет файлы вне списка карточки ' + card + ':');
+    for (const file of detail.replace(/^вне списка карточки:\s*/, '').split(/,\s*/).filter(Boolean)) {
+      console.error('  ' + file);
+    }
+    console.error('Интеграция запрещена. Осознанный override: --force-reason "<причина>"');
+    return;
+  }
+  if (reason === 'ci') {
+    const why = ci.block ? ci.reason : detail;
+    console.error('мерж запрещён: ' + why + ' — почини CI на main и освежи статус: node scripts/ci-status.mjs');
+    return;
+  }
+  console.error('мерж не прошёл (' + reason + '): ' + detail);
+}
+
+if (!result.ok) {
+  printRefusal(result.refusal);
+  process.exit(1);
+}
 
 // Кандидаты практик не должны переживать интеграцию: поднимаем всех и коммитим отдельно.
 let promoteOut = '';
@@ -140,3 +197,53 @@ if (fs.existsSync('package.json')) {
   }
 }
 console.log(`интегрировано: ${from} -> ${run(['branch', '--show-current'])}`);
+
+/**
+ * k4886: integrate_* события пишутся в store, и cards там - внешний ключ события.
+ * Карточки ещё живут в .dsh-kanban.json, поэтому на свежей БД вставка события падала бы
+ * FOREIGN KEY. Недостающая карточка досоздаётся по доске тем же маппером, что
+ * migrate-to-store (planBoard), идемпотентно: миграция потом её пропустит (exists).
+ */
+function ensureStoreCard(store, { cardId, board, boardFile }) {
+  if (store.cards.get(cardId)) return;
+  const plan = board ? planBoard(board, { boardFile }) : null;
+  const entry = plan?.cards.find((item) => item.input.id === cardId) ?? null;
+  // order_no - порядок доски, а не журнала: у досозданной карточки его нет.
+  const input = entry
+    ? { ...entry.input, orderNo: null }
+    : { id: cardId, columnId: 'triage', title: cardId, createdAt: new Date().toISOString() };
+  if (entry) {
+    const column = plan.columns.find((item) => item.id === input.columnId);
+    if (column && !store.columns.get(column.id)) {
+      store.columns.save({ id: column.id, title: column.title, position: column.position, wipLimit: column.wipLimit });
+    }
+  } else if (!store.columns.get(input.columnId)) {
+    const position = store.columns.list().reduce((max, column) => Math.max(max, column.position), -1) + 1;
+    store.columns.save({ id: input.columnId, title: 'Triage', position });
+  }
+  // Внешние ключи, которых ещё нет в store, не должны мешать записи события.
+  if (input.parentId && !store.cards.get(input.parentId)) input.parentId = null;
+  if (input.prevId && !store.cards.get(input.prevId)) input.prevId = null;
+  if (input.releaseId && !store.releases?.get?.(input.releaseId)) input.releaseId = null;
+  store.cards.create(input);
+}
+
+/**
+ * Store - рантайм в .dsh/ рабочего дерева, и он не должен попадать в git status:
+ * в проекте каталог закрыт .gitignore. Если правила нет (фикстура, чужой репозиторий),
+ * дописываем .dsh/ в локальный .git/info/exclude - отслеживаемые файлы не меняются,
+ * а проверка «дерево грязное» видит только настоящие правки.
+ */
+function ensureRuntimeIgnored() {
+  try {
+    execFileSync('git', ['check-ignore', '-q', '.dsh/orchestrator.db'], { stdio: 'ignore' });
+    return;
+  } catch { /* правила нет - добавляем */ }
+  try {
+    const info = path.join(path.resolve(run(['rev-parse', '--git-common-dir'])), 'info');
+    fs.mkdirSync(info, { recursive: true });
+    fs.appendFileSync(path.join(info, 'exclude'), '\n# рантайм оркестратора (store)\n.dsh/\n', 'utf8');
+  } catch (error) {
+    console.error('предупреждение: .dsh/ не игнорируется git, exclude не дописан: ' + (error?.message ?? error));
+  }
+}

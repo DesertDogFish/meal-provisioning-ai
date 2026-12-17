@@ -17,3 +17,12 @@ Created: 2026-12-18
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts scripts/integrate.test.mjs (Git-bash в PATH)
 - node scripts/guard.mjs --strict
+
+## Результат (coder-2aa)
+
+- `scripts/integrate.mjs` - оболочка: аргументы, контекст карточки, lease, решение по свежести CI и печать. Проверки dirty/files/ci/конфликта, мерж и события `integrate_attempt`/`integrate_ok`/`integrate_refusal` пишет `integrateSlice` из `scripts/lib/services/integrate.mjs`.
+- `scripts/lib/services/integrate.mjs` - отказ `dirty` в detail отдаёт построчный список дерева: текст CLI для человека не меняется.
+- `scripts/integrate.test.mjs` - 8 тестов на фикстурном репо: успех, dirty, files (автосписок), ci (свежий блок / устаревший мерж), конфликт, пустое хранилище.
+- Числа: integrate 8/8, services 43/43, practices-promote 5/5 (56 passed / 0 failed), eslint по 3 файлам 0, typecheck-scope - не применимо (нет изменённых .ts), guard --strict - 39 проверок, 1 проблема до коммита (этот файл ещё не закоммичен).
+- Store: `integrate.mjs` открывает `.dsh/orchestrator.db`; недостающая карточка досоздаётся по доске (`planBoard`), иначе `events.card_id` падает по внешнему ключу. Если `.dsh/` не в `.gitignore`, CLI дописывает его в локальный `.git/info/exclude`, чтобы собственный рантайм не делал дерево грязным.
+- Не проверял: detached HEAD (сервис требует именованную ветку), живой lease (код прежний, тестом не покрыт).

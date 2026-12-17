@@ -171,7 +171,8 @@ export function integrateSlice(options = {}) {
 
   const dirty = tryGit(repo, ['status', '--porcelain=v1']).out;
   if (dirty) {
-    return refuse(store, { cardId, reason: 'dirty', detail: 'грязное дерево: ' + dirty.split(/\r?\n/).slice(0, 10).join('; '), at });
+    // Строки дерева - как их печатал CLI: заголовок и список отдельными строками.
+    return refuse(store, { cardId, reason: 'dirty', detail: 'грязное дерево:\n' + dirty.split(/\r?\n/).filter(Boolean).join('\n'), at });
   }
 
   const files = filesCheck({ store, cardId, repo, branch, sourceBranch, expectedFiles, preCheck, at });
