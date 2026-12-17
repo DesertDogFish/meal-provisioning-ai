@@ -1,18 +1,19 @@
 /**
- * k4711: фоновый тик оркестратора - обслуживание состояния без участия модели.
+ * k4711, k4808: фоновый тик оркестратора - обслуживание состояния без участия модели.
  *
  * tick({ store, now, config }) проходит фиксированный список проверок:
  *  - доска: карточка в In Progress без открытого замера возвращается в Todo;
  *  - замеры: открытый замер без карточки закрывается;
- *  - TTL агентов: агент живёт дольше agents.maxSessionMinutes - событие agent_ttl
+ *  - TTL агентов: от первого start-замера дольше agents.maxSessionMinutes - agent_ttl
  *    (пересоздание делает спавн, а не тик);
  *  - хвост пуша: ветка цикла впереди origin дольше gates.unpushedMainMinutes - push_overdue;
- *  - напоминания: suspended manual дольше suspended.remindMin - suspended_long,
- *    release-block дольше release.blockRemindMin - release_block_long.
+ *  - напоминания: suspended(manual) дольше suspended.remindMin (120),
+ *    suspended(release_block) дольше release.blockRemindMin (60).
  *
+ * Виды событий - только из канонического реестра O.2: своих kind тик не вводит.
  * Каждая проверка изолирована: её ошибка становится событием tick_error с текстом,
  * остальные проверки продолжаются. Каждое событие пишется в журнал events
- * (kind, payload вместе с rules_version) и возвращается вызывающему.
+ * (kind, payload; actor и rules_version - колонки события, не payload) и возвращается вызывающему.
  *
  * Идемпотентность по окну: пока окно напоминания не истекло, то же событие по тому же
  * предмету не пишется второй раз. Окно - порог проверки (TTL, хвост пуша, remindMin);
@@ -24,33 +25,28 @@
 import { maxSessionMinutes, shouldRecreate } from './agent-lifecycle.mjs';
 import { pushGateProblems, unpushedMainMinutesOf } from './push-gate.mjs';
 
-/** Виды событий тика: по ним панель строит уведомления, а журнал - метрики. */
+/** Виды событий тика из канонического реестра O.2 (Приложение O.2 спеки). */
 export const TICK_KINDS = Object.freeze({
-  cardReconcile: 'card_reconcile',
-  measureReconcile: 'measure_reconcile',
+  boardRollback: 'board_rollback',
+  statusChange: 'status_change',
   agentTtl: 'agent_ttl',
   pushOverdue: 'push_overdue',
-  suspendedLong: 'suspended_long',
-  releaseBlockLong: 'release_block_long',
   tickError: 'tick_error',
 });
 
-/**
- * Статус карточки живёт событием: последнее card_status на карточку - её текущий статус,
- * payload { status: 'running'|'suspended', reason: 'manual'|'release-block'|null }.
- * Так напоминания работают без отдельной колонки статуса в текущей схеме.
- */
-export const CARD_STATUS_EVENT = 'card_status';
-export const SUSPEND_REASONS = Object.freeze(['manual', 'release-block']);
-
-/** Версия набора правил в payload каждого события (для A/B и атрибуции метрик). */
+/** Версия набора правил в колонке events.rules_version (для A/B и атрибуции метрик). */
 export const DEFAULT_RULES_VERSION = 'v1';
-export const DEFAULT_SUSPENDED_REMIND_MIN = 30;
-export const DEFAULT_RELEASE_BLOCK_REMIND_MIN = 30;
+/** Дефолты O.6: release.blockRemindMin = 60, suspended.remindMin = 120. */
+export const DEFAULT_SUSPENDED_REMIND_MIN = 120;
+export const DEFAULT_RELEASE_BLOCK_REMIND_MIN = 60;
 
-/** Страховка запроса к журналу: окна напоминаний короткие, событий в них мало. */
+/** Страховка запроса к журналу событий: окна напоминаний короткие, событий в них мало. */
 const JOURNAL_SCAN_LIMIT = 1000;
-/** Замеры отдаются свежими первыми, открытые всегда в начале - лимит не отрежет их. */
+/**
+ * Страница журнала замеров. Для open-фильтра лимит безопасен: условие finish_ts IS NULL
+ * применяется в SQL до LIMIT. Для первого start-замера лимит - запас: одна строка на
+ * заход агента, 1000 перекрывает жизнь агента с большим запасом.
+ */
 const MEASUREMENTS_SCAN_LIMIT = 1000;
 /** Пол нулевого окна: иначе порог 0 напоминал бы на каждый тик. */
 const DEDUPE_FLOOR_MIN = 1;
@@ -94,7 +90,7 @@ const releaseBlockRemindMinOf = (config) => positiveOr(config?.release?.blockRem
 /** Открытые замеры (без finish); cardId фильтрует по карточке. */
 function openMeasurements(store, cardId) {
   const filter = cardId === undefined ? {} : { cardId };
-  return store.measurements.list({ ...filter, limit: MEASUREMENTS_SCAN_LIMIT }).filter((m) => m.finishTs === null);
+  return store.measurements.list({ ...filter, open: true });
 }
 
 /** Контекст одного тика: время, конфиг, общий журнал записей и дедупликация по окну. */
@@ -107,7 +103,7 @@ function createContext({ store, now, config }) {
   const emitted = [];
 
   const emit = ({ kind, cardId = null, agent = null, payload = {} }) => {
-    const event = store.events.append({ kind, ts, cardId, agent, payload: { ...payload, rules_version: rulesVersion } });
+    const event = store.events.append({ kind, ts, cardId, agent, actor: 'system', rulesVersion, payload });
     emitted.push(event);
     return event;
   };
@@ -121,7 +117,7 @@ function createContext({ store, now, config }) {
   return { store, nowMs, ts, config, emitted, emit, hasRecent };
 }
 
-/** Карточка в In Progress без открытого замера - вернуть в Todo и записать событие. */
+/** Карточка в In Progress без открытого замера - вернуть в Todo и записать board_rollback. */
 function reconcileBoard({ store, emit }) {
   const inProgress = findColumn(store, 'inProgress');
   if (!inProgress) return;
@@ -132,47 +128,69 @@ function reconcileBoard({ store, emit }) {
     store.transaction(() => {
       store.cards.move(card.id, todo.id);
       emit({
-        kind: TICK_KINDS.cardReconcile,
+        kind: TICK_KINDS.boardRollback,
         cardId: card.id,
-        payload: { action: 'return_to_todo', from: inProgress.id, to: todo.id, reason: 'нет открытого замера' },
+        payload: {
+          source: 'tick',
+          detail: 'карточка ' + card.id + ' возвращена в ' + todo.id + ': в ' + inProgress.id + ' нет открытого замера',
+          from: inProgress.id,
+          to: todo.id,
+        },
       });
     });
   }
 }
 
-/** Открытый замер без карточки - закрыть его и записать событие. */
+/** Открытый замер без карточки - закрыть его и записать board_rollback. */
 function reconcileMeasurements({ store, ts, emit }) {
   for (const measurement of openMeasurements(store)) {
-    const card = measurement.cardId === null ? null : store.cards.get(measurement.cardId);
-    if (card) continue;
+    if (measurement.cardId !== null && store.cards.get(measurement.cardId)) continue;
     const reason = measurement.cardId === null ? 'у замера нет карточки' : 'карточки ' + measurement.cardId + ' нет на доске';
     store.transaction(() => {
       store.measurements.finish(measurement.id, { finishTs: ts });
       emit({
-        kind: TICK_KINDS.measureReconcile,
+        kind: TICK_KINDS.boardRollback,
         // Карточки уже нет: FK events.card_id обязывает null, id остаётся в payload.
-        cardId: card ? measurement.cardId : null,
+        cardId: null,
         agent: measurement.agent,
-        payload: { measurementId: measurement.id, action: 'close', startTs: measurement.startTs, reason },
+        payload: {
+          source: 'tick',
+          detail: 'закрыт замер ' + measurement.id + ': ' + reason,
+          measurementId: measurement.id,
+          action: 'close',
+          startTs: measurement.startTs,
+          finishTs: ts,
+          reason,
+        },
       });
     });
   }
 }
 
 /**
- * TTL агента: возраст от регистрации в реестре (created_at - прямой факт жизни агента;
- * первый start-замер из спеки §13.2 был прокси в мире без реестра). Пересоздание - не здесь.
+ * Возраст агента в минутах от ПЕРВОГО start-замера (§13.2), а не от регистрации в реестре.
+ * Нет start-замеров - возраст от created_at: агент без замеров ещё не работал
+ * (то же правило в spawn-сервисе). Пересоздание - не здесь.
  */
+function agentAgeMin(store, agent, nowMs) {
+  const starts = store.measurements
+    .list({ agent: agent.name, limit: MEASUREMENTS_SCAN_LIMIT })
+    .map((measurement) => Date.parse(measurement.startTs))
+    .filter(Number.isFinite);
+  const since = starts.length ? new Date(Math.min(...starts)).toISOString() : agent.createdAt;
+  return minutesSince(since, nowMs);
+}
+
 function checkAgentTtl({ store, nowMs, config, emit, hasRecent }) {
   const maxMinutes = maxSessionMinutes(config);
   for (const agent of store.agents.listActive()) {
-    const ageMin = minutesSince(agent.createdAt, nowMs);
+    const ageMin = agentAgeMin(store, agent, nowMs);
     if (!shouldRecreate({ ageMin, maxMinutes })) continue;
     if (hasRecent(TICK_KINDS.agentTtl, maxMinutes, (event) => event.agent === agent.name)) continue;
     emit({
       kind: TICK_KINDS.agentTtl,
       agent: agent.name,
-      payload: { agent: agent.name, model: agent.model, ageMin, maxMinutes },
+      payload: { agent: agent.name, model: agent.model, ageMin, reason: 'time', maxMinutes },
     });
   }
 }
@@ -203,35 +221,55 @@ function checkPushTail({ config, nowMs, emit, hasRecent }) {
   });
 }
 
-/** Напоминания по подвешенным карточкам: manual и release-block живут по своим порогам. */
+/**
+ * Когда карточка вошла в текущий статус: последнее status_change с to = cards.status.
+ * Статус - факт колонки cards.status; событие нужно только для времени. Нет события
+ * (миграция, прямая запись) - updated_at карточки как честное приближение.
+ */
+function statusSince(store, card) {
+  const [entry] = store.events
+    .list({ cardId: card.id, kind: TICK_KINDS.statusChange, limit: JOURNAL_SCAN_LIMIT })
+    .filter((event) => event.payload?.reminder !== true && event.payload?.to === card.status);
+  return entry?.ts ?? card.updatedAt;
+}
+
+/**
+ * Напоминания по подвешенным карточкам: suspended(manual) и suspended(release_block)
+ * живут по своим порогам. Статус и причина - из cards.status/status_reason.
+ * Отдельного reminder-kind в O.2 нет, поэтому напоминание - status_change без смены
+ * статуса (from = to) с признаком reminder: панель строит уведомление по нему.
+ */
 function checkSuspendedReminders({ store, nowMs, config, emit, hasRecent }) {
   const remindMin = suspendedRemindMinOf(config);
   const blockRemindMin = releaseBlockRemindMinOf(config);
   for (const card of store.cards.list()) {
-    if (card.doneAt) continue;
-    const [last] = store.events.list({ cardId: card.id, kind: CARD_STATUS_EVENT, limit: 1 });
-    if (last?.payload?.status !== 'suspended') continue;
-    const reason = last.payload.reason === 'release-block' ? 'release-block' : 'manual';
-    const suspendedMin = minutesSince(last.ts, nowMs);
+    if (card.doneAt || card.status !== 'suspended') continue;
+    const reason = card.statusReason === 'manual' ? 'manual' : card.statusReason === 'release_block' ? 'release-block' : null;
+    if (!reason) continue;
+    const suspendedMin = minutesSince(statusSince(store, card), nowMs);
     if (suspendedMin === null) continue;
     const threshold = reason === 'manual' ? remindMin : blockRemindMin;
     if (suspendedMin < threshold) continue;
-    const kind = reason === 'manual' ? TICK_KINDS.suspendedLong : TICK_KINDS.releaseBlockLong;
-    if (hasRecent(kind, threshold, (event) => event.cardId === card.id)) continue;
+    if (hasRecent(TICK_KINDS.statusChange, threshold, (event) => event.cardId === card.id && event.payload?.reminder === true)) continue;
     emit({
-      kind,
+      kind: TICK_KINDS.statusChange,
       cardId: card.id,
-      payload: reason === 'manual'
-        ? { reason, since: last.ts, suspendedMin, remindMin }
-        : { reason, since: last.ts, blockedMin: suspendedMin, remindMin: blockRemindMin },
+      payload: {
+        from: card.status,
+        to: card.status,
+        reason: card.statusReason,
+        reminder: true,
+        suspendedMin,
+        remindMin: threshold,
+      },
     });
   }
 }
 
 /** Проверки тика в порядке событий: имя нужно для tick_error. */
 export const TICK_CHECKS = Object.freeze([
-  ['board_reconcile', reconcileBoard],
-  ['measure_reconcile', reconcileMeasurements],
+  ['reconcile_board', reconcileBoard],
+  ['reconcile_measurements', reconcileMeasurements],
   ['agent_ttl', checkAgentTtl],
   ['push_tail', checkPushTail],
   ['suspended_remind', checkSuspendedReminders],
@@ -254,7 +292,7 @@ export function tick({ store, now = new Date(), config = {} } = {}) {
     } catch (error) {
       ctx.emit({
         kind: TICK_KINDS.tickError,
-        payload: { check: name, error: error instanceof Error ? error.message : String(error) },
+        payload: { step: name, message: error instanceof Error ? error.message : String(error) },
       });
     }
   }
