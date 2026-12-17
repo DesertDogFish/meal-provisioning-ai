@@ -740,3 +740,10 @@ k4855: board_export/import - read-only дамп всех таблиц (секр�
 k4851: тесты App H - 35 новых тестов по пробелам (flow-runner отказы checks, services переиспользование/TTL/контракты, sandbox потолки логов, experiments кривые входы, provider ошибки/createPr, receipts) плюс починка дрейфа releases.pushBy: было pushBy==='agent' (10 красных из 25), стало owner|orchestrator|auto по O.6 (25/25). Числа: срез 469 passed / 0 failed, полный scripts 1835 passed / 153 failed (все - среда без Git-bash), guard 40. Урок: тест на HEAD красный - сначала выясни, чей это баг. цикл бьёт по study: 6 мин разбора пробелов App H и дрейфа прав; implement: 8 мин на 35 тестов; other: 12 мин синка worktree
 
 - Фидбек: применено за итерацию 398: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 399 · k4859
+Снято: 2026-12-17T22:41:57.223Z
+
+k4859: вложения-бэкенд - store-сервис add/list/get/remove с реальными файлами в .dsh/attachments/<cardId>/, mime png|jpeg|webp|gif, лимиты 10×5 МБ, наружу без пути на диске; card_attach с событием attachment_added в одной транзакции (откат при сбое) и card_detach; hard delete строки и файла (soft-delete в O.1 нет); attachment_added отсутствует в реестре O.2 - реестр правит владелец. Числа: 12 passed, смежные 162 passed / 10 failed (предсуществующие releases.pushBy, воспроизводятся без среза), eslint 0, guard 39. Урок: если реестр не имеет kind - не выдумывай, зафиксируй владельцу. цикл бьёт по study: 5.3 мин проверки существующего store; implement: 2.8 мин; report: 3.7 мин
+
+- Фидбек: применено за итерацию 399: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
