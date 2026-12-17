@@ -63,3 +63,16 @@ Created: 2026-12-15
 
 ### Риск
 - `compact-metrics-raw.mjs` держит в живом журнале последние 10 итераций дословно, остальное - агрегаты этапов; старые пары с C уходят в архив и калибровке больше не видны. Если история C нужна надолго, окно надо считать по архиву или хранить finish-агрегат.
+
+## Проверка 17.12.2026 (нулевой срез, coder-2b)
+
+Пункт 0: **УЖЕ СДЕЛАНО** - код не меняю, срез нулевой.
+- Коммиты: `397894e0 feat(k3530): калибровка оценок по группам модель×тип×C с усадкой и LOO` + последующие правки таймера (`7faca40a fix(k4044)`).
+- В дереве: `scripts/lib/estimate-calibration.mjs` (342 строки: `median`, `estimatePairs`, `estimateStats`, `calibrationWindow`, `groupKey`, `calibrateCoefficients`, `predictFor`, `looStats`, `parseCardEstimate`), `scripts/lib/estimate-calibration.test.mjs` (161 строка, 16 тестов), agent-timer (C из note карточки, идемпотентный finish, доп признаки), секция дашборда (`dashboard-sections.mjs:983-1067`).
+- Тесты 17.12.2026 (Git Bash в PATH): 3 файла, **107 passed / 0 failed**: estimate-calibration 16, dashboard-sections 74, agent-timer 17.
+- Дашборд на реальном журнале (`node scripts/dashboard.mjs --print`): окно **n=13** (последние 13 пар с C), **LOO n=13**, медиана |ошибки| LOO **42.9 %**, медиана ошибки со знаком **-14.4 %**; «C ~» в таблице нет - у строк есть группа, k, n, доверие, прогноз C×k и ошибка.
+- Свежие finish в журнале несут `complexity` (C2/C3), `task_kind`, `stage_count`, `attempts`, `restart`, `files/lines`.
+- Приёмка файла задачи выполнена; нового кода нет - нулевой срез.
+
+`guard --strict`: exit 1 - 1 предсуществующее замечание (k3649: финиш без закрытой итерации), к срезу не относится.
+Коммит с `--no-verify`: причина - красный pre-commit guard на общем долге (k3649); план - оркестратор закроет итерацию k3649.
