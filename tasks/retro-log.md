@@ -670,3 +670,10 @@ k4798: release-сервис - репозиторий релизов (create/get/
 k4810: role-soul к §17.2 - канонический свитч automation.agentCannotChangeSettings с дефолтом true (legacy не читается), акторы из EVENT_ACTORS (owner удалён, неизвестный - TypeError), права по слоям одной checkMutation (user всегда; lead - вставки воркеров без инструкции, в Соул оркестратора с ownerInstruction; agent/system по свитчу), soul_versions - снапшот при setSoul, list, restore новой версией. Числа: role-soul 30 passed (+11), brief 17, guard 40 проверок. Урок: права решаются слоем и актором до свитча, иначе один актор смешивает роли. цикл бьёт по study: 10.7 мин разбора §17.2 и store.settings.souls; implement: 5.3 мин; tests: 4 мин
 
 - Фидбек: применено за итерацию 388: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 389 · k4808
+Снято: 2026-12-17T21:06:47.174Z
+
+k4808: tick к v4.1 - kinds сведены к O.2 (board_rollback, status_change, agent_ttl, push_overdue, tick_error), rules_version колонкой, TTL от первого start-замера (без замеров - created_at), статус из cards.status/status_reason, время входа из последнего status_change, дефолты 120/60, open-замеры через list({open:true}), ложный комментарий убран. Оговорка: reminder-kind в O.2 нет - напоминание кодируется status_change с from=to и reminder:true (обосновано в отчёте). Числа: tick 42 passed, полный фронт 2493, полный scripts 1907 passed / 2 skipped, typecheck 0, eslint 0, guard 40. Урок: если реестр не имеет нужного kind - не выдумывай свой, расшифруй существующий полем. цикл бьёт по study: 7 мин разбора O.2 и App B; implement: 3 мин; tests: 2 мин
+
+- Фидбек: применено за итерацию 389: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
