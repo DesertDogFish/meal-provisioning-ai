@@ -23,4 +23,12 @@ Created: 2026-12-15
 - Тесты и доки зелёные.
 
 ## Файлы среза
-файлы: scripts skills AGENTS.md docs tasks/triage-process.md
+файлы: scripts/guard.mjs scripts/guard.test.mjs scripts/rules/task-status.mjs scripts/rules/task-status.test.mjs skills/kanban-workflow.md skills/orchestrator.md AGENTS.md tasks/triage-process.md
+
+## Результаты (17.12.2026, coder-1, минимальный срез)
+
+- scripts/rules/task-status.mjs: c3467 = Triage (TRIAGE_COLUMN), COLUMN_EXPECTED_STATUS[Triage] = ['TRIAGE'], COLUMN_NAMES, normalizeTaskStatus('TRIAGE') - Status файла теперь выравнивается по Triage-колонке.
+- scripts/guard.mjs: карточка в Triage без «Оценка: C# · N мин» в note - замечание с командой разбора; с оценкой - ok-строка (сейчас 7 карточек в Triage, все с оценкой).
+- skills/kanban-workflow.md, skills/orchestrator.md, AGENTS.md: жизненный цикл Triage → Todo → In Progress → Review → Done; Triage → Todo только после разбора и оценки; дети декомпозиции в Triage; кодер может вернуть в Triage с обязательным комментарием; вопрос владельцу - исчерпывающий комментарий.
+- Числа: фильтрованный прогон task-status.test + guard.test (-t Triage) - 2 passed / 91 skipped / 0 failed (3.8 с); eslint по изменённым - 0; node scripts/guard.mjs --strict - 0 проблем.
+- Не в этом срезе (следующие шаги): spawn-guard запрет старта без оценки, проверка «Разбор:» при переходе Triage → Todo, отдельная CLI-команда возврата в Triage.

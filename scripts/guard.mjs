@@ -46,7 +46,7 @@ import { cardIterations, currentIteration, gateProblems, isInCard, isKnownStatus
 import { extractNumber, flattenNumbers, loosenedKeys } from './lib/budget-guard.mjs';
 import { buildDriftReport } from './drift.mjs';
 import { confirmedHypothesisIds, declaredHypothesisIds, injectRevision } from './rules/inject-sync.mjs';
-import { taskFileFromNote } from './rules/task-status.mjs';
+import { TRIAGE_COLUMN, taskFileFromNote } from './rules/task-status.mjs';
 import { liveTimers } from './rules/timer-journal.mjs';
 import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
 import { deliveryProblems, reviewProblems, worktreeProblems } from './lib/cycle-guard.mjs';
@@ -493,6 +493,14 @@ if (board) {
   const missing = [...taskFiles].filter((f) => !covered.has(f) && !docs.has(f));
   if (missing.length) {
     add('доска', `файлов задач без карточки: ${missing.length} (${missing.slice(0, 3).join(', ')})`, 'node scripts/rebuild-board.mjs (или добавить карточку вручную)');
+  }
+  // k3541: карточка в Triage ещё не разобрана - без оценки её нельзя переводить в Todo и стартовать.
+  const triage = board.cards.filter((c) => c.columnId === TRIAGE_COLUMN);
+  const unestimated = triage.filter((c) => !/Оценка:\s*C[1-5]\s*·\s*\d+\s*мин/i.test(String(c.note || '')));
+  if (unestimated.length) {
+    add('доска', `карточек в Triage без оценки: ${unestimated.length} (${unestimated.map((c) => c.id).join(', ')})`, 'прочитай задачу, разбери и запиши «Оценка: C# · N мин» в note; после разбора Triage → Todo');
+  } else if (triage.length) {
+    ok.push(`доска: в Triage ${triage.length} карточек, у всех есть оценка (разбор до старта)`);
   }
   const inProgress = board.cards.filter((c) => c.columnId === 'c2');
   if (!ciMode) {

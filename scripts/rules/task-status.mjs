@@ -16,8 +16,12 @@
  */
 import fs from 'node:fs';
 
+/** Первая колонка доски - Triage (k3541): новая карточка ждёт разбора и оценки. */
+export const TRIAGE_COLUMN = 'c3467';
+
 /** Колонка доски → какие Status: файла задачи для неё законны. */
 export const COLUMN_EXPECTED_STATUS = {
+  [TRIAGE_COLUMN]: ['TRIAGE'],
   c1: ['READY'],
   c2: ['IN_PROGRESS'],
   c3: ['REVIEW'],
@@ -25,7 +29,7 @@ export const COLUMN_EXPECTED_STATUS = {
 };
 
 /** Человеческие имена колонок для отчёта (совпадают с дефолтной доской). */
-export const COLUMN_NAMES = { c1: 'Todo', c2: 'In Progress', c3: 'Review', c4: 'Done' };
+export const COLUMN_NAMES = { [TRIAGE_COLUMN]: 'Triage', c1: 'Todo', c2: 'In Progress', c3: 'Review', c4: 'Done' };
 
 /** Маркер производного Status: строку пишет kanban status --apply, руками не правят. */
 export const GENERATED_MARK = '(генерируется, не править руками)';
@@ -46,6 +50,7 @@ export function normalizeTaskStatus(raw) {
   if (head === 'IN_REVIEW' || head === 'REVIEW') return 'REVIEW';
   if (head === 'DONE' || head === 'CLOSED' || head === 'COMPLETE') return 'DONE';
   if (head === 'READY') return 'READY';
+  if (head === 'TRIAGE') return 'TRIAGE';
   return '';
 }
 
