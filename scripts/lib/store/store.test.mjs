@@ -1,4 +1,4 @@
-// k4636, k4721: слой хранилища оркестратора - схема v3, миграции и репозитории на временной БД.
+// k4636, k4721, k4831: слой хранилища оркестратора - схема v4, миграции и репозитории на временной БД.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,7 +16,7 @@ import {
   isEncryptedSecret, isLoopbackAddress, settingWarnings,
 } from './settings.mjs';
 
-const V3_TABLES = [
+const SCHEMA_TABLES = [
   'agents', 'attachments', 'card_comment_acks', 'card_comments', 'cards', 'columns',
   'command_receipts', 'events', 'experiments', 'measurements', 'release_check_runs',
   'releases', 'settings', 'soul_versions',
@@ -181,6 +181,37 @@ function readV2Snapshot(dbFile) {
   return snapshot;
 }
 
+// Схема v3 (k4796): agents.status CHECK (running|idle|retired) - фикстура миграции v3 -> v4.
+const V3_AGENTS_SCHEMA = `
+CREATE TABLE agents (
+  name              TEXT PRIMARY KEY,
+  base_name         TEXT,
+  model             TEXT,
+  status            TEXT NOT NULL DEFAULT 'idle' CHECK (status IN ('running','idle','retired')),
+  slot              TEXT,
+  last_seen_at      TEXT,
+  last_action_at    TEXT,
+  last_action_label TEXT,
+  created_at        TEXT NOT NULL,
+  retired_at        TEXT
+);
+`;
+
+/** БД v3: agents со старым CHECK, строки всех трёх статусов и user_version = 3. */
+function createV3Database(dbFile) {
+  const db = new DatabaseSync(dbFile);
+  db.exec(V3_AGENTS_SCHEMA);
+  const agent = db.prepare(
+    'INSERT INTO agents (name, base_name, model, status, slot, last_seen_at, last_action_at, last_action_label, created_at, retired_at)'
+    + ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  );
+  agent.run('live', 'coder', 'm1', 'running', 's1', '2026-01-01T00:00:00.000Z', '2026-01-01T00:01:00.000Z', 'tool:bash', '2026-01-01T00:00:00.000Z', null);
+  agent.run('waiting', 'reviewer', 'm2', 'idle', null, null, null, null, '2026-01-02T00:00:00.000Z', null);
+  agent.run('gone', 'coder', 'm1', 'retired', null, '2026-01-03T00:00:00.000Z', null, null, '2026-01-03T00:00:00.000Z', '2026-01-03T00:00:00.000Z');
+  db.exec('PRAGMA user_version = 3');
+  db.close();
+}
+
 let dir;
 let file;
 let store;
@@ -230,12 +261,12 @@ describe('db: путь и открытие', () => {
   });
 });
 
-describe('db: миграция v3', () => {
-  it('с нуля создаёт все таблицы v3 и не делает backup', () => {
+describe('db: миграция схемы', () => {
+  it('с нуля создаёт все таблицы схемы и не делает backup', () => {
     const db = openDatabase({ file: path.join(dir, 'fresh.db') });
     try {
       const names = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((row) => row.name);
-      expect(names).toEqual(expect.arrayContaining(V3_TABLES));
+      expect(names).toEqual(expect.arrayContaining(SCHEMA_TABLES));
       expect(schemaVersion(db)).toBe(SCHEMA_VERSION);
       const columns = db.prepare('PRAGMA table_info(measurements)').all().map((row) => row.name);
       expect(columns).toEqual(expect.arrayContaining(['model', 'complexity', 'stages_source', ...METRIC_COLUMNS]));
@@ -289,7 +320,7 @@ describe('db: миграция v3', () => {
     }
   });
 
-  it('v2 -> v3: семантические колонки, новые таблицы, данные без потерь', () => {
+  it('v2 -> текущая: семантические колонки, новые таблицы, данные без потерь', () => {
     const v2File = path.join(dir, 'v2.db');
     createV2Database(v2File);
     const before = readV2Snapshot(v2File);
@@ -358,6 +389,31 @@ describe('db: миграция v3', () => {
       } finally {
         backup.close();
       }
+    } finally {
+      db.close();
+    }
+  });
+
+  it('v3 -> v4: agents пересобрана под пять статусов, строки перенесены', () => {
+    const v3File = path.join(dir, 'v3.db');
+    createV3Database(v3File);
+    const raw = new DatabaseSync(v3File);
+    const before = raw.prepare('SELECT * FROM agents ORDER BY name').all().map((row) => ({ ...row }));
+    raw.close();
+
+    const db = openDatabase({ file: v3File });
+    try {
+      expect(schemaVersion(db)).toBe(SCHEMA_VERSION);
+      expect(db.prepare('SELECT * FROM agents ORDER BY name').all().map((row) => ({ ...row }))).toEqual(before);
+
+      // новый CHECK принимает stale/dead: на старом эти значения падали
+      db.prepare("UPDATE agents SET status = 'stale' WHERE name = 'live'").run();
+      db.prepare("UPDATE agents SET status = 'dead' WHERE name = 'waiting'").run();
+      expect(db.prepare('SELECT name, status FROM agents ORDER BY name').all().map((row) => [row.name, row.status]))
+        .toEqual([['gone', 'retired'], ['live', 'stale'], ['waiting', 'dead']]);
+      expect(() => db.prepare("UPDATE agents SET status = 'busy' WHERE name = 'live'").run()).toThrow(/CHECK/);
+
+      expect(migrate(db)).toEqual({ applied: false, version: SCHEMA_VERSION });
     } finally {
       db.close();
     }
@@ -647,14 +703,16 @@ describe('agents: живой статус (k4796)', () => {
       .toMatchObject({ status: 'idle', lastActionAt: T(5), lastActionLabel: 'tool:bash' });
   });
 
-  it('dead уходит в retired по O.1, поздняя запись не воскрешает строку', () => {
+  it('dead пишется как есть (без проекции), retired терминален для recordLive', () => {
     store.agents.register({ name: 'a' });
     const dead = store.agents.recordLive({ name: 'a', status: 'dead', lastSeenAt: T(90) });
-    expect(dead.status).toBe('retired');
-    expect(dead.retiredAt).toBeTruthy();
-    expect(store.agents.listActive()).toEqual([]);
+    expect(dead).toMatchObject({ status: 'dead', retiredAt: null, lastSeenAt: T(90) });
+    expect(store.agents.byStatus('dead').map((agent) => agent.name)).toEqual(['a']);
+    expect(store.agents.listActive().map((agent) => agent.name)).toEqual(['a']);
+
+    store.agents.retire('a', T(0));
     expect(store.agents.recordLive({ name: 'a', status: 'running', lastActionAt: T(1) }))
-      .toMatchObject({ status: 'retired', retiredAt: dead.retiredAt, lastActionAt: null });
+      .toMatchObject({ status: 'retired', retiredAt: T(0), lastActionAt: null });
   });
 
   it('мусор отклоняется до SQL: имя, статус, время', () => {
@@ -686,11 +744,25 @@ describe('agents: живой статус (k4796)', () => {
     expect(() => store.agents.byStatus('busy')).toThrow(/agents\.status/);
   });
 
+  it('все пять статусов хранятся как есть: четыре живых через recordLive, retired через retire', () => {
+    const byStatus = { running: 'r', idle: 'i', stale: 's', dead: 'd', retired: 'x' };
+    for (const name of Object.values(byStatus)) store.agents.register({ name });
+    for (const status of ['running', 'idle', 'stale', 'dead']) {
+      expect(store.agents.recordLive({ name: byStatus[status], status }).status).toBe(status);
+    }
+    expect(store.agents.retire(byStatus.retired, T(0))).toMatchObject({ status: 'retired', retiredAt: T(0) });
+    for (const [status, name] of Object.entries(byStatus)) {
+      expect(store.agents.byStatus(status).map((agent) => agent.name)).toEqual([name]);
+    }
+  });
+
   it('stale(olderThanMin) отбирает живых без активности дольше порога', () => {
     for (const name of ['old', 'fresh', 'gone']) store.agents.register({ name });
     store.agents.recordLive({ name: 'old', status: 'running', lastSeenAt: T(5), lastActionAt: T(120) });
     store.agents.recordLive({ name: 'fresh', status: 'running', lastActionAt: T(10) });
     store.agents.recordLive({ name: 'gone', status: 'dead', lastActionAt: T(180) });
+    // dead - живой факт, терминальный retired ставит applyLiveStatus по failure; здесь то же retire().
+    store.agents.retire('gone', T(0));
     expect(store.agents.stale(10, { now: T(0) }).map((agent) => agent.name)).toEqual(['old']);
     expect(store.agents.stale(130, { now: T(0) })).toEqual([]);
     expect(store.agents.stale(1, { now: T(0) }).map((agent) => agent.name)).toEqual(['old', 'fresh']);
@@ -702,7 +774,7 @@ describe('agents: живой статус (k4796)', () => {
     store.agents.register({ name: 'a' });
     store.agents.recordLive({ name: 'a', status: 'running' });
     expect(store.agents.retire('a').status).toBe('retired');
-    expect(store.agents.byStatus('dead').map((agent) => agent.name)).toEqual(['a']);
+    expect(store.agents.byStatus('retired').map((agent) => agent.name)).toEqual(['a']);
     expect(store.agents.revive('a')).toMatchObject({ status: 'idle', retiredAt: null });
     expect(store.agents.byStatus('idle').map((agent) => agent.name)).toEqual(['a']);
   });
@@ -1100,7 +1172,7 @@ describe('transaction', () => {
   });
 });
 
-describe('schema v3: ограничения O.1 на свежей БД', () => {
+describe('schema v4: ограничения схемы на свежей БД', () => {
   // Репозитории валидируют входящее раньше и мягче, чем схема; здесь проверяем сам DDL O.1
   // (k4749): прямой SQL в отдельное файло-хранилище, без store-обёрток.
   let db;
@@ -1174,7 +1246,9 @@ describe('schema v3: ограничения O.1 на свежей БД', () => {
   it('measurements и agents: CHECK счётчиков и статуса', () => {
     expect(() => db.prepare('INSERT INTO measurements (agent, start_ts, retries) VALUES (?, ?, ?)').run('a', ts, -1)).toThrow(/CHECK/);
     expect(() => db.prepare('INSERT INTO measurements (agent, start_ts, complexity) VALUES (?, ?, ?)').run('a', ts, 6)).toThrow(/CHECK/);
-    expect(() => db.prepare('INSERT INTO agents (name, status, created_at) VALUES (?, ?, ?)').run('a', 'dead', ts)).toThrow(/CHECK/);
+    const agent = db.prepare('INSERT INTO agents (name, status, created_at) VALUES (?, ?, ?)');
+    for (const status of ['running', 'idle', 'stale', 'dead', 'retired']) agent.run('a-' + status, status, ts);
+    expect(() => agent.run('a-busy', 'busy', ts)).toThrow(/CHECK/);
   });
 
   it('experiments: flag_key обязателен, CHECK направления и статуса', () => {
