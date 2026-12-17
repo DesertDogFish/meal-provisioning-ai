@@ -1,4 +1,4 @@
-// Замеры работы агентов (k4636): старт/финиш, оценка, сложность и этапы с секундами.
+// Замеры работы агентов (k4636, k4678): старт/финиш, оценка, сложность, этапы и счётчики прогона.
 import { nowIso, withTransaction } from './db.mjs';
 
 const toMeasurement = (row) => (row
@@ -12,6 +12,12 @@ const toMeasurement = (row) => (row
     estimateMin: row.estimate_min,
     complexity: row.complexity,
     stages: row.stages_json === null ? [] : JSON.parse(row.stages_json),
+    // У строк, записанных до миграции k4678, новых полей нет: null значит «не мерили», а не ноль.
+    tokensIn: row.tokens_in,
+    tokensOut: row.tokens_out,
+    toolCalls: row.tool_calls,
+    retries: row.retries,
+    rounds: row.rounds,
   }
   : null);
 
@@ -20,10 +26,18 @@ const stagesJson = (stages) => {
   return JSON.stringify(stages);
 };
 
+/** Счётчик метрики: null/undefined - не мерили; иначе целое >= 0. */
+const counter = (value, name) => {
+  if (value === null || value === undefined) return null;
+  if (!Number.isInteger(value) || value < 0) throw new TypeError(name + ': целое число >= 0 или null');
+  return value;
+};
+
 export function createMeasurementsRepository(db) {
   const getStmt = db.prepare('SELECT * FROM measurements WHERE id = ?');
   const insertStmt = db.prepare(
-    'INSERT INTO measurements (card_id, agent, model, start_ts, finish_ts, estimate_min, complexity, stages_json) VALUES (?, ?, ?, ?, NULL, ?, ?, ?)',
+    'INSERT INTO measurements (card_id, agent, model, start_ts, finish_ts, estimate_min, complexity, stages_json, tokens_in, tokens_out, tool_calls, retries, rounds)'
+    + ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   );
   const finishStmt = db.prepare('UPDATE measurements SET finish_ts = ?, stages_json = COALESCE(?, stages_json) WHERE id = ?');
   const stagesStmt = db.prepare('UPDATE measurements SET stages_json = ? WHERE id = ?');
@@ -32,8 +46,17 @@ export function createMeasurementsRepository(db) {
   );
 
   return {
-    start({ cardId = null, agent = null, model = null, startTs = nowIso(), estimateMin = null, complexity = null, stages = [] }) {
-      const result = insertStmt.run(cardId, agent, model, startTs, estimateMin, complexity, stagesJson(stages));
+    /** Запись замера: finishTs не передан - замер открыт (таймер идёт), метрики необязательны. */
+    add({
+      cardId = null, agent = null, model = null, startTs = nowIso(), finishTs = null, estimateMin = null,
+      complexity = null, stages = [], tokensIn = null, tokensOut = null, toolCalls = null, retries = null, rounds = null,
+    } = {}) {
+      const result = insertStmt.run(
+        cardId, agent, model, startTs, finishTs, estimateMin, complexity, stagesJson(stages),
+        counter(tokensIn, 'measurements.tokensIn'), counter(tokensOut, 'measurements.tokensOut'),
+        counter(toolCalls, 'measurements.toolCalls'), counter(retries, 'measurements.retries'),
+        counter(rounds, 'measurements.rounds'),
+      );
       return toMeasurement(getStmt.get(result.lastInsertRowid));
     },
     /** Финиш закрывает замер; stages не передан - этапы остаются как были. */
@@ -54,7 +77,8 @@ export function createMeasurementsRepository(db) {
     /** Незакрытый замер агента (таймер) или null. */
     activeFor: (agent) => toMeasurement(activeStmt.get(agent)),
     get: (id) => toMeasurement(getStmt.get(id)),
-    list({ cardId, agent, limit = 100 } = {}) {
+    /** Свежие замеры первыми; фильтры - данные, а не режимы. since/until - по start_ts (ISO-8601). */
+    list({ cardId, agent, model, since, until, limit = 100 } = {}) {
       const where = [];
       const values = [];
       if (cardId !== undefined) {
@@ -64,6 +88,18 @@ export function createMeasurementsRepository(db) {
       if (agent !== undefined) {
         where.push('agent = ?');
         values.push(agent);
+      }
+      if (model !== undefined) {
+        where.push('model = ?');
+        values.push(model);
+      }
+      if (since !== undefined) {
+        where.push('start_ts >= ?');
+        values.push(since);
+      }
+      if (until !== undefined) {
+        where.push('start_ts <= ?');
+        values.push(until);
       }
       const max = Number.isInteger(limit) && limit > 0 ? limit : 100;
       const sql = 'SELECT * FROM measurements'

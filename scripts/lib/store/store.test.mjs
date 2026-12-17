@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -11,6 +12,44 @@ import {
 import { openStore } from './index.mjs';
 
 const TABLES = ['agents', 'card_comments', 'cards', 'columns', 'events', 'measurements', 'settings'];
+const METRIC_COLUMNS = ['tokens_in', 'tokens_out', 'tool_calls', 'retries', 'rounds'];
+
+// Схема v1 (k4636) как её видят старые БД: measurements без счётчиков метрик.
+const V1_SCHEMA = `
+CREATE TABLE measurements (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  card_id      TEXT,
+  agent        TEXT,
+  model        TEXT,
+  start_ts     TEXT NOT NULL,
+  finish_ts    TEXT,
+  estimate_min INTEGER,
+  complexity   TEXT,
+  stages_json  TEXT
+);
+CREATE TABLE events (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts           TEXT NOT NULL,
+  kind         TEXT NOT NULL,
+  card_id      TEXT,
+  agent        TEXT,
+  payload_json TEXT
+);
+`;
+
+/** БД старой версии: схема v1, живые данные и user_version = 1. */
+function createV1Database(dbFile) {
+  const db = new DatabaseSync(dbFile);
+  db.exec(V1_SCHEMA);
+  db.prepare(
+    'INSERT INTO measurements (card_id, agent, model, start_ts, finish_ts, estimate_min, complexity, stages_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  ).run('k1', 'coder-1', 'subq-savant-1.4', '2026-01-01T00:00:00.000Z', '2026-01-01T00:10:00.000Z', 30, 'C2', JSON.stringify([{ name: 'study', sec: 5 }]));
+  db.prepare(
+    "INSERT INTO events (ts, kind, card_id, agent, payload_json) VALUES ('2026-01-01T00:00:00.000Z', 'started', 'k1', 'coder-1', '{\"round\":1}')",
+  ).run();
+  db.exec('PRAGMA user_version = 1');
+  db.close();
+}
 
 let dir;
 let file;
@@ -68,6 +107,10 @@ describe('db: миграция', () => {
       const names = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((row) => row.name);
       expect(names).toEqual(expect.arrayContaining(TABLES));
       expect(db.prepare('PRAGMA user_version').get().user_version).toBe(SCHEMA_VERSION);
+      const columns = db.prepare('PRAGMA table_info(measurements)').all().map((row) => row.name);
+      expect(columns).toEqual(expect.arrayContaining(['model', 'complexity', ...METRIC_COLUMNS]));
+      const indexes = db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map((row) => row.name);
+      expect(indexes).toEqual(expect.arrayContaining(['idx_events_card', 'idx_events_kind', 'idx_measurements_card']));
     } finally {
       db.close();
     }
@@ -83,6 +126,40 @@ describe('db: миграция', () => {
       expect(db.prepare('SELECT title FROM cards WHERE id = ?').get('k4636').title).toBe('Схема');
     } finally {
       db.close();
+    }
+  });
+
+  it('поверх старой схемы v1: колонки добавлены, данные не потеряны', () => {
+    const oldFile = path.join(dir, 'old.db');
+    createV1Database(oldFile);
+    const db = openDatabase({ file: oldFile });
+    try {
+      expect(db.prepare('PRAGMA user_version').get().user_version).toBe(SCHEMA_VERSION);
+      const columns = db.prepare('PRAGMA table_info(measurements)').all().map((row) => row.name);
+      expect(columns).toEqual(expect.arrayContaining(METRIC_COLUMNS));
+      const row = db.prepare('SELECT * FROM measurements WHERE card_id = ?').get('k1');
+      expect(row).toMatchObject({ estimate_min: 30, complexity: 'C2', stages_json: JSON.stringify([{ name: 'study', sec: 5 }]) });
+      for (const column of METRIC_COLUMNS) expect(row[column]).toBeNull();
+      const indexes = db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map((item) => item.name);
+      expect(indexes).toEqual(expect.arrayContaining(['idx_events_card', 'idx_events_kind', 'idx_measurements_card']));
+      expect(db.prepare('SELECT kind FROM events').get().kind).toBe('started');
+      expect(migrate(db)).toEqual({ applied: false, version: SCHEMA_VERSION });
+    } finally {
+      db.close();
+    }
+  });
+
+  it('openStore на старой БД не падает, старые строки читаются с null', () => {
+    const oldFile = path.join(dir, 'old-store.db');
+    createV1Database(oldFile);
+    const old = openStore({ file: oldFile });
+    try {
+      const [measurement] = old.measurements.list({ cardId: 'k1' });
+      expect(measurement).toMatchObject({ cardId: 'k1', tokensIn: null, tokensOut: null, toolCalls: null, retries: null, rounds: null });
+      expect(measurement.stages).toEqual([{ name: 'study', sec: 5 }]);
+      expect(old.events.list({ cardId: 'k1' })[0].payload).toEqual({ round: 1 });
+    } finally {
+      old.close();
     }
   });
 });
@@ -156,6 +233,29 @@ describe('events: журнал', () => {
     expect(store.events.list({ limit: 1 })).toHaveLength(1);
   });
 
+  it('columnMove пишет column_leave и column_enter с общим временем и payload', () => {
+    const ts = '2026-12-17T10:00:00.000Z';
+    const [leave, enter] = store.events.columnMove({ cardId: 'k4678', from: 'c1', to: 'c2', reason: 'план одобрен', agent: 'coder-2k', ts });
+    expect(leave).toMatchObject({ kind: 'column_leave', cardId: 'k4678', agent: 'coder-2k', ts, payload: { from: 'c1', to: 'c2', reason: 'план одобрен' } });
+    expect(enter).toMatchObject({ kind: 'column_enter', payload: { from: 'c1', to: 'c2', reason: 'план одобрен' } });
+    expect(store.events.list({ cardId: 'k4678' }).map((event) => event.kind)).toEqual(['column_enter', 'column_leave']);
+    expect(store.events.list({ kind: 'column_enter' })).toHaveLength(1);
+  });
+
+  it('columnMove: карточка и колонки обязательны, reason - строка или null', () => {
+    expect(() => store.events.columnMove({ cardId: '', from: 'c1', to: 'c2' })).toThrow(/cardId/);
+    expect(() => store.events.columnMove({ cardId: 'k1', from: '', to: 'c2' })).toThrow(/from/);
+    expect(() => store.events.columnMove({ cardId: 'k1', from: 'c1', to: 'c2', reason: 5 })).toThrow(/reason/);
+    expect(store.events.list()).toHaveLength(0);
+  });
+
+  it('фильтр по диапазону времени', () => {
+    store.events.append({ kind: 'started', ts: '2026-01-01T00:00:00.000Z' });
+    store.events.append({ kind: 'done', ts: '2026-01-02T00:00:00.000Z' });
+    expect(store.events.list({ since: '2026-01-02T00:00:00.000Z' }).map((event) => event.kind)).toEqual(['done']);
+    expect(store.events.list({ until: '2026-01-01T00:00:00.000Z' }).map((event) => event.kind)).toEqual(['started']);
+  });
+
   it('без payload поле null, а не строка "null"', () => {
     const event = store.events.append({ kind: 'stage' });
     expect(event.payload).toBeNull();
@@ -187,7 +287,7 @@ describe('agents: реестр', () => {
 
 describe('measurements: замеры', () => {
   it('старт, этапы, финиш и активный замер агента', () => {
-    const measurement = store.measurements.start({
+    const measurement = store.measurements.add({
       cardId: 'k4636',
       agent: 'coder-1h',
       model: 'subq-savant-1.4',
@@ -212,8 +312,34 @@ describe('measurements: замеры', () => {
   });
 
   it('финиш без stages сохраняет уже записанные этапы', () => {
-    const measurement = store.measurements.start({ agent: 'a', stages: [{ name: 'study', sec: 10 }] });
+    const measurement = store.measurements.add({ agent: 'a', stages: [{ name: 'study', sec: 10 }] });
     expect(store.measurements.finish(measurement.id).stages).toEqual([{ name: 'study', sec: 10 }]);
+  });
+
+  it('поля метрик пишутся и читаются; не переданные - null', () => {
+    const measurement = store.measurements.add({
+      cardId: 'k4678', agent: 'coder-2k', model: 'subq-savant-1.4',
+      tokensIn: 1200, tokensOut: 340, toolCalls: 7, retries: 2, rounds: 3,
+    });
+    expect(measurement).toMatchObject({
+      cardId: 'k4678', model: 'subq-savant-1.4', tokensIn: 1200, tokensOut: 340, toolCalls: 7, retries: 2, rounds: 3, finishTs: null,
+    });
+    expect(store.measurements.get(measurement.id)).toEqual(measurement);
+    expect(store.measurements.add({ agent: 'a' }))
+      .toMatchObject({ tokensIn: null, tokensOut: null, toolCalls: null, retries: null, rounds: null });
+  });
+
+  it('счётчики метрик - целые >= 0 или null', () => {
+    expect(() => store.measurements.add({ retries: -1 })).toThrow(/measurements.retries/);
+    expect(() => store.measurements.add({ rounds: 1.5 })).toThrow(/measurements.rounds/);
+  });
+
+  it('фильтры чтения: модель и диапазон start_ts', () => {
+    store.measurements.add({ agent: 'a', model: 'm1', startTs: '2026-01-01T00:00:00.000Z' });
+    store.measurements.add({ agent: 'a', model: 'm2', startTs: '2026-01-02T00:00:00.000Z' });
+    expect(store.measurements.list({ model: 'm2' })).toHaveLength(1);
+    expect(store.measurements.list({ since: '2026-01-02T00:00:00.000Z' }).map((item) => item.model)).toEqual(['m2']);
+    expect(store.measurements.list({ until: '2026-01-01T00:00:00.000Z' }).map((item) => item.model)).toEqual(['m1']);
   });
 });
 
