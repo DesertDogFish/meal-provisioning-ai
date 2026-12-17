@@ -37,7 +37,7 @@ const state = (card) => JSON.parse(fs.readFileSync(path.join(dir, 'tmp', 'flow',
 /** Полноценный план: файлы, шаги, риски, проверки. */
 function goodPlan() {
   const f = path.join(dir, 'plan.md');
-  fs.writeFileSync(f, 'План\n\nПроблема: наблюдается падение на экране, причина в старом коде (src/a.ts:10)\nФайлы: src/a.ts\nШаги: 1) поправить 2) проверить\nРиски: чужие экраны\nПроверки: npm run typecheck, eslint\nКак убедишься: сценарий до/после, реальный экран\n', 'utf8');
+  fs.writeFileSync(f, '0. Вердикт: уже сделано? Сверил с кодом и тестами - не сделано.\nПлан\n\nПроблема: наблюдается падение на экране, причина в старом коде (src/a.ts:10)\nФайлы: src/a.ts\nШаги: 1) поправить 2) проверить\nРиски: чужие экраны\nПроверки: npm run typecheck, eslint\nКак убедишься: сценарий до/после, реальный экран\n', 'utf8');
   return f;
 }
 
@@ -77,6 +77,7 @@ describe('flow.mjs: флоу и запреты', () => {
     expect(r.code).toBe(0);
     expect(state('k10').phase).toBe('plan_requested');
     expect(r.out).toMatch(/Требования к плану/);
+    expect(r.out).toMatch(/0\. Вердикт: УЖЕ СДЕЛАНО\?/);
   });
 
   it('план без --file не принимается', () => {
@@ -95,6 +96,16 @@ describe('flow.mjs: флоу и запреты', () => {
     const r = run(['plan', '--card', 'k10', '--file', f]);
     expect(r.code).toBe(1);
     expect(r.out).toMatch(/слишком короткий/);
+  });
+
+  it('план без пункта 0 «вердикт: уже сделано?» отвергается', () => {
+    makeProject({ cards: [CARD_FEATURE] });
+    run(['start', '--card', 'k10']);
+    const f = path.join(dir, 'no0.md');
+    fs.writeFileSync(f, 'План\n\nПроблема: наблюдается падение (src/a.ts:10), причина в старом коде\nФайлы: src/a.ts\nШаги: 1) поправить 2) проверить\nРиски: чужие экраны\nПроверки: npm run typecheck, eslint\nКак убедишься: сценарий до/после\n', 'utf8');
+    const r = run(['plan', '--card', 'k10', '--file', f]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/пункт 0/);
   });
 
   it('план без обязательных разделов отвергается с перечнем', () => {

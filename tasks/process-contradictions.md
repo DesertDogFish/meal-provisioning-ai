@@ -21,10 +21,20 @@ Created: 2026-12-17
 - Критерий: flow start печатает требование, а план без пункта 0 отклоняется validatePlan.
 
 ## Файлы среза
-файлы: scripts/guard.mjs scripts/flow.mjs scripts/lib/hypothesis-status.mjs scripts/guard.test.mjs tasks/process-contradictions.md
+файлы: scripts/guard.mjs scripts/flow.mjs scripts/guard.test.mjs scripts/flow.test.mjs scripts/lib/hooks.mjs scripts/lib/hooks.test.mjs tasks/process-contradictions.md
 
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts scripts/guard.test.mjs (или профильные)
 - node scripts/guard.mjs --strict
 - Ручная проба: незапушенный коммит → git commit проходит, git push - блокируется
 - node scripts/flow.mjs start --card <тестовая> → в выводе требование пункта 0
+
+## Результаты
+
+Сделано в k4530 (coder-1, 17.12.2026), все три пункта:
+
+1. **Пуш-гейт и pre-commit.** scripts/guard.mjs - флаг `--pre-commit`: блок пуш-гейта не применяется (в `--ci` поведение не менялось). scripts/lib/hooks.mjs:48 - pre-commit хук передаёт `--pre-commit`. Правило не удалено: обычный guard по-прежнему видит недопушенные approve-коммиты. Почему не `if (ciMode)`: pre-push хук тоже гоняет guard --ci, и гейт заблокировал бы сам `git push` (его fix советует git push).
+2. **Заморозка H.** Обход НЕ возвращался: k2042 (1191ae0e) осознанно удалил «цикл заморожен» и закрепил тестом scripts/guard.test.mjs:333 («строка ... больше не отключает правило мёртвых H»). Поэтому обещание удалено из подсказок guard.mjs:1101, :1113, :1116 - остаётся вердикт `hypotheses.mjs verdict`. Guard не ослаблен.
+3. **Пункт 0 плана.** scripts/flow.mjs - PLAN_RULES печатает «0. Вердикт: УЖЕ СДЕЛАНО?», validatePlan требует пункт 0; план без него отклоняется («в плане нет: пункт 0...»).
+
+Прогоны: scripts/guard.test.mjs + flow.test.mjs + lib/hooks.test.mjs + lib/hypothesis-status.test.mjs - **127 passed / 2 skipped / 0 failed** (203 с); eslint по изменённым - exit 0; `node scripts/polygon.mjs --reset` - «эталон: ДА». guard --strict на момент отчёта: 1 чужая проблема (k3952 Done без итерации - закрывает оркестратор).

@@ -58,6 +58,8 @@ import { parseWorktrees, pickUpstream, staleWorktreeNotice, withStaleHint, workt
 
 const strict = process.argv.includes('--strict');
 const ciMode = process.argv.includes('--ci');
+// k4530: pre-commit хук передаёт флаг - пуш-правило к локальному коммиту не применяется.
+const preCommit = process.argv.includes('--pre-commit');
 const jsonMode = process.argv.includes('--json');
 const closingCard = (() => {
   const i = process.argv.indexOf('--closing-card');
@@ -186,7 +188,9 @@ if (!ciMode && fs.existsSync('tmp/ci-status.json')) {
 
 // k4004: гейт недопушенного main — ветка цикла не должна висеть впереди origin
 // дольше gates.unpushedMainMinutes и не должна содержать незапушенные approve-коммиты.
-if (!ciMode) {
+// k4530: в pre-commit не применяется (дедлок «ревью → Done»: нельзя закоммитить журналы,
+// пока approve-коммит не запушен, а пуш требует чистого дерева). В --ci поведение прежнее.
+if (!ciMode && !preCommit) {
   try {
     const branch = parsePool(poolConfig().text).pool.branch || 'main';
     const localRef = 'refs/heads/' + branch;
@@ -1098,7 +1102,7 @@ if (hypStatus.openIds.length) {
 // 7и) открытые гипотезы обязаны ДВИГАТЬСЯ, а не только существовать (скрипт scripts/hypotheses.mjs).
 // Формальный порог «у всех открытых есть наблюдения» пропускал застой: к итерации 48 из шести
 // открытых двигалась одна (H25), четыре стояли 9–12 итераций, H24 не получила ни одного наблюдения.
-// Не блокирует: косяк снимается строкой в последнем ретро «цикл заморожен: <причина>».
+// Обход «цикл заморожен» удалён в k2042 (и закреплён тестом): остаётся вердикт hypotheses.mjs.
 if (hypStatus.overdue.length) {
   add(
     'гипотезы',
@@ -1110,10 +1114,10 @@ if (hypStatus.extended.length) {
   ok.push(`гипотезы: дедлайн продлён явно: ${hypStatus.extended.map((x) => `${x.id} (n=${x.n}, заявлено ${x.declared})`).join(', ')}`);
 }
 if (hypStatus.dead.length) {
-  add('гипотезы', `мёртвые открытые гипотезы (нет наблюдений): ${hypStatus.dead.join(', ')}`, 'записать наблюдение или снять гипотезу в реестре; либо строка «цикл заморожен: <причина>» в последнем ретро');
+  add('гипотезы', `мёртвые открытые гипотезы (нет наблюдений): ${hypStatus.dead.join(', ')}`, 'записать наблюдение или снять гипотезу: node scripts/hypotheses.mjs verdict <H> --status подтверждена|опровергнута|снята --evidence "…"');
 }
 if (hypStatus.stuck.length) {
-  add('гипотезы', `буксуют без движения ${hypStatus.staleAfter}+ итераций: ${hypStatus.stuck.join(', ')}`, 'node scripts/hypotheses.mjs — покажет, что мешает; дать наблюдение или вердикт, либо «цикл заморожен: <причина>»');
+  add('гипотезы', `буксуют без движения ${hypStatus.staleAfter}+ итераций: ${hypStatus.stuck.join(', ')}`, 'node scripts/hypotheses.mjs — покажет, что мешает; дать наблюдение или вердикт hypotheses.mjs verdict');
 }
 if (hypStatus.dead.length === 0 && hypStatus.stuck.length === 0 && hypStatus.moving.length) {
   ok.push(`гипотезы: движется ${hypStatus.moving.length}, мёртвых 0, буксует 0`);
