@@ -9,6 +9,9 @@
  * Срок жизни действует, только если он задан (maxAgeHours в записи или в настройке):
  * старые записи без срока ведут себя как раньше. Без цитаты, с чужой/пустой карточкой
  * или с истёкшим сроком разрешения нет.
+ *
+ * k4599: `ownerApprovals.enabled === false` - мастер-выключатель: обходы не работают
+ * вовсе, ни --owner-ok, ни tmp-записи (глобальная настройка гасит все источники).
  */
 import fs from 'node:fs';
 
@@ -16,6 +19,18 @@ import { loadProcessConfig } from './session-settings.mjs';
 
 export const OWNER_APPROVALS_FILE = 'tmp/owner-approvals.json';
 export const OWNER_APPROVALS_SOURCE = 'scripts/process-config.json → ownerApprovals';
+
+/** Причина отказа, когда обходы выключены настройкой (k4599). */
+export const OWNER_APPROVALS_DISABLED = 'обходы выключены настройкой ownerApprovals';
+
+/**
+ * Мастер-выключатель обходов (k4599): enabled === false гасит ВСЕ источники.
+ * Отсутствие настройки или enabled:true - прежнее поведение.
+ */
+export function ownerApprovalsDisabled(config) {
+  const c = config?.ownerApprovals;
+  return Boolean(c && typeof c === 'object' && c.enabled === false);
+}
 
 /** Часы срока: только положительное число; мусор/0/пусто → null (= срок не задан). */
 export function positiveHours(value) {
@@ -89,7 +104,8 @@ export function isExpired(rec, now = new Date()) {
  * @param {string} [opts.cliQuote]  цитата из --owner-ok (высший приоритет)
  * @param {object} [opts.config]    process-config (по умолчанию читается с диска)
  * @param {boolean}[opts.allowGlobal] учитывать глобальную настройку (по умолчанию да)
- * @returns {{quote: string, source: string, expiresAt: Date|null}|null}
+ * @returns {{ok: true, quote: string, source: string, expiresAt: Date|null}|{ok: false, reason: string}|null}
+ *   null - разрешения нет; {ok:false, reason} - обходы выключены мастер-выключателем.
  */
 export function findOwnerApproval({
   card = '',
@@ -100,9 +116,14 @@ export function findOwnerApproval({
   config,
   allowGlobal = true,
 } = {}) {
+  const cfg = config ?? loadProcessConfig();
+  // k4599: выключатель проверяется ДО источников - при enabled:false не действуют
+  // ни --owner-ok, ни tmp-запись, ни глобальная цитата.
+  if (ownerApprovalsDisabled(cfg)) return { ok: false, reason: OWNER_APPROVALS_DISABLED };
+
   const nowDate = now instanceof Date ? now : new Date(now);
   const quote = String(cliQuote || '').trim();
-  if (quote) return { quote, source: '--owner-ok', expiresAt: null };
+  if (quote) return { ok: true, quote, source: '--owner-ok', expiresAt: null };
 
   const cardId = String(card || '').trim();
   if (!cardId) return null;
@@ -112,12 +133,12 @@ export function findOwnerApproval({
     .filter((r) => r.card === cardId)
     .sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0))
     .find((r) => !isExpired(r, nowDate));
-  if (mine) return { quote: mine.quote, source: file, expiresAt: expiresAtOf(mine) };
+  if (mine) return { ok: true, quote: mine.quote, source: file, expiresAt: expiresAtOf(mine) };
 
   if (!allowGlobal) return null;
-  const global = ownerApprovalFromConfig(config ?? loadProcessConfig());
+  const global = ownerApprovalFromConfig(cfg);
   if (global && !isExpired(global, nowDate)) {
-    return { quote: global.quote, source: OWNER_APPROVALS_SOURCE, expiresAt: expiresAtOf(global) };
+    return { ok: true, quote: global.quote, source: OWNER_APPROVALS_SOURCE, expiresAt: expiresAtOf(global) };
   }
   return null;
 }
@@ -125,6 +146,7 @@ export function findOwnerApproval({
 /** Человеческая строка для подсказок: цитата, источник и сколько жить. */
 export function describeOwnerApproval(res) {
   if (!res) return 'разрешения владельца нет';
+  if (res.ok === false) return res.reason;
   const until = res.expiresAt ? `действует до ${res.expiresAt.toISOString()}` : 'срок не задан';
   return `${res.quote} (источник: ${res.source}; ${until})`;
 }

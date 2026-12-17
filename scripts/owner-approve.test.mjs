@@ -88,7 +88,44 @@ describe('owner-approval: срок жизни', () => {
   it('выключенная настройка не даёт разрешения', () => {
     expect(
       findOwnerApproval({ card: 'k1', approvals: [], config: { ownerApprovals: { enabled: false, quote: 'ок' } }, now: NOW }),
-    ).toBeNull();
+    ).toMatchObject({ ok: false, reason: 'обходы выключены настройкой ownerApprovals' });
+  });
+});
+
+describe('owner-approval: мастер-выключатель (k4599)', () => {
+  const approvals = parseOwnerApprovals([{ card: 'k1', at: '2026-12-17T09:00:00Z', quote: 'из tmp' }]);
+  const DISABLED = { ownerApprovals: { enabled: false, quote: 'ок' } };
+
+  it('enabled:false + --owner-ok → отказ с причиной', () => {
+    expect(findOwnerApproval({ card: 'k1', approvals, cliQuote: 'из CLI', config: DISABLED, now: NOW }))
+      .toEqual({ ok: false, reason: 'обходы выключены настройкой ownerApprovals' });
+  });
+
+  it('enabled:false + tmp-запись → отказ с причиной', () => {
+    expect(findOwnerApproval({ card: 'k1', approvals, config: DISABLED, now: NOW }))
+      .toEqual({ ok: false, reason: 'обходы выключены настройкой ownerApprovals' });
+  });
+
+  it('enabled:false + глобальная цитата → отказ', () => {
+    expect(findOwnerApproval({ card: 'k1', approvals: [], config: DISABLED, now: NOW }))
+      .toMatchObject({ ok: false });
+  });
+
+  it('enabled:true + --owner-ok → проходит', () => {
+    expect(findOwnerApproval({ card: 'k1', approvals, cliQuote: 'из CLI', config: GLOBAL, now: NOW }))
+      .toMatchObject({ ok: true, quote: 'из CLI', source: '--owner-ok' });
+  });
+
+  it('enabled:true + tmp-запись → проходит', () => {
+    expect(findOwnerApproval({ card: 'k1', approvals, config: GLOBAL, now: NOW }))
+      .toMatchObject({ ok: true, quote: 'из tmp', source: 'tmp/owner-approvals.json' });
+  });
+
+  it('enabled:true: приоритет источников прежний (--owner-ok > tmp > настройка)', () => {
+    expect(findOwnerApproval({ card: 'k1', approvals, cliQuote: 'из CLI', config: GLOBAL, now: NOW }).source).toBe('--owner-ok');
+    expect(findOwnerApproval({ card: 'k1', approvals, config: GLOBAL, now: NOW }).source).toBe('tmp/owner-approvals.json');
+    expect(findOwnerApproval({ card: 'k2', approvals, config: GLOBAL, now: NOW }).source)
+      .toBe('scripts/process-config.json → ownerApprovals');
   });
 });
 
