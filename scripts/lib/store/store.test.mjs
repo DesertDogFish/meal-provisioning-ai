@@ -323,11 +323,10 @@ describe('db: миграция v3', () => {
         .toEqual(before.comments.map((row) => ({ ...row, id: String(row.id) })));
       expect(db.prepare('PRAGMA table_info(card_comments)').all().find((row) => row.name === 'id').type).toBe('TEXT');
 
-      // журнал: старые события те же, плюс одно событие миграции сложности
-      const events = db.prepare('SELECT ts, kind, card_id, agent, payload_json FROM events ORDER BY id LIMIT ?').all(before.events.length);
+      // журнал: старые события те же, событие 'migration' не пишется (его kind нет в O.2)
+      const events = db.prepare('SELECT ts, kind, card_id, agent, payload_json FROM events ORDER BY id').all();
       expect(events).toEqual(before.events);
-      const migrationEvent = db.prepare("SELECT * FROM events WHERE kind = 'migration'").get();
-      expect(JSON.parse(migrationEvent.payload_json)).toEqual({ table: 'measurements', complexityConverted: 1, complexityNulled: 1 });
+      expect(db.prepare("SELECT COUNT(*) AS n FROM events WHERE kind = 'migration'").get().n).toBe(0);
 
       // агенты и метрики замеров: старые значения сохранены
       expect(db.prepare('SELECT name, base_name, model, created_at, retired_at FROM agents ORDER BY name').all()).toEqual(before.agents);
@@ -532,6 +531,8 @@ describe('cards: доска', () => {
 
 describe('events: журнал', () => {
   it('payload туда-обратно и фильтры по карточке и виду', () => {
+    store.columns.save({ id: 'todo', title: 'Todo', position: 1 });
+    for (const id of ['k1', 'k2']) store.cards.create({ id, columnId: 'todo', title: id });
     const first = store.events.append({ kind: 'started', cardId: 'k1', agent: 'coder-1', payload: { model: 'm', round: 1 } });
     store.events.append({ kind: 'done', cardId: 'k2' });
     store.events.append({ kind: 'started', cardId: 'k2' });
@@ -547,6 +548,8 @@ describe('events: журнал', () => {
   });
 
   it('columnMove пишет column_leave и column_enter с общим временем и payload', () => {
+    store.columns.save({ id: 'todo', title: 'Todo', position: 1 });
+    store.cards.create({ id: 'k4678', columnId: 'todo', title: 'x' });
     const ts = '2026-12-17T10:00:00.000Z';
     const [leave, enter] = store.events.columnMove({ cardId: 'k4678', from: 'c1', to: 'c2', reason: 'план одобрен', agent: 'coder-2k', ts });
     expect(leave).toMatchObject({ kind: 'column_leave', cardId: 'k4678', agent: 'coder-2k', ts, payload: { from: 'c1', to: 'c2', reason: 'план одобрен' } });
@@ -569,14 +572,38 @@ describe('events: журнал', () => {
     expect(store.events.list({ until: '2026-01-01T00:00:00.000Z' }).map((event) => event.kind)).toEqual(['started']);
   });
 
-  it('без payload поле null, а не строка "null"', () => {
+  it('без payload поле null, а не строка "null" (в колонке - JSON-литерал null)', () => {
     const event = store.events.append({ kind: 'stage' });
     expect(event.payload).toBeNull();
     expect(event.cardId).toBeNull();
+    const raw = new DatabaseSync(file);
+    try {
+      expect(raw.prepare('SELECT payload_json FROM events WHERE id = ?').get(event.id).payload_json).toBe('null');
+    } finally {
+      raw.close();
+    }
   });
 
   it('непустой kind обязателен', () => {
     expect(() => store.events.append({ kind: ' ' })).toThrow(/events.kind/);
+  });
+
+  it('атрибуция A/B: actor, model, exp_id, arm и rules_version пишутся и фильтруются (§7.2, §15.5)', () => {
+    const event = store.events.append({
+      kind: 'stage', agent: 'coder-1', model: 'subq-savant-1.4', actor: 'lead',
+      expId: 'e1', arm: 1, rulesVersion: 'v7', payload: { stage: 'study' },
+    });
+    expect(event).toMatchObject({
+      actor: 'lead', model: 'subq-savant-1.4', expId: 'e1', arm: 1, rulesVersion: 'v7',
+    });
+    expect(store.events.list({ actor: 'lead' })).toHaveLength(1);
+    expect(store.events.list({ expId: 'e1', arm: 1 })).toHaveLength(1);
+    expect(store.events.list({ expId: 'e1', arm: 0 })).toEqual([]);
+    expect(store.events.list({ model: 'subq-savant-1.4' })).toHaveLength(1);
+    expect(store.events.list({ agent: 'coder-1' })).toHaveLength(1);
+    expect(() => store.events.append({ kind: 'stage', actor: 'root' })).toThrow(/actor/);
+    expect(() => store.events.append({ kind: 'stage', arm: 2 })).toThrow(/arm/);
+    expect(() => store.events.list({ arm: 2 })).toThrow(/arm/);
   });
 });
 
@@ -600,6 +627,8 @@ describe('agents: реестр', () => {
 
 describe('measurements: замеры', () => {
   it('старт, этапы, финиш и активный замер агента', () => {
+    store.columns.save({ id: 'todo', title: 'Todo', position: 1 });
+    store.cards.create({ id: 'k4636', columnId: 'todo', title: 'x' });
     const measurement = store.measurements.add({
       cardId: 'k4636',
       agent: 'coder-1h',
@@ -608,7 +637,7 @@ describe('measurements: замеры', () => {
       complexity: 'C3',
       stages: [{ name: 'implement', sec: 60 }],
     });
-    expect(measurement).toMatchObject({ cardId: 'k4636', agent: 'coder-1h', estimateMin: 40, complexity: 'C3', finishTs: null });
+    expect(measurement).toMatchObject({ cardId: 'k4636', agent: 'coder-1h', estimateMin: 40, complexity: 3, stagesSource: 'agent', finishTs: null });
     expect(measurement.stages).toEqual([{ name: 'implement', sec: 60 }]);
     expect(store.measurements.activeFor('coder-1h').id).toBe(measurement.id);
 
@@ -630,6 +659,8 @@ describe('measurements: замеры', () => {
   });
 
   it('поля метрик пишутся и читаются; не переданные - null', () => {
+    store.columns.save({ id: 'todo', title: 'Todo', position: 1 });
+    store.cards.create({ id: 'k4678', columnId: 'todo', title: 'x' });
     const measurement = store.measurements.add({
       cardId: 'k4678', agent: 'coder-2k', model: 'subq-savant-1.4',
       tokensIn: 1200, tokensOut: 340, toolCalls: 7, retries: 2, rounds: 3,
@@ -642,9 +673,23 @@ describe('measurements: замеры', () => {
       .toMatchObject({ tokensIn: null, tokensOut: null, toolCalls: null, retries: null, rounds: null });
   });
 
+  it('stages_source: agent|hooks|mixed, мусор отклоняется (§10.4)', () => {
+    expect(store.measurements.add({ agent: 'a', stagesSource: 'hooks' }).stagesSource).toBe('hooks');
+    expect(store.measurements.add({ agent: 'a' }).stagesSource).toBe('agent');
+    expect(() => store.measurements.add({ agent: 'a', stagesSource: 'manual' })).toThrow(/stagesSource/);
+  });
+
   it('счётчики метрик - целые >= 0 или null', () => {
     expect(() => store.measurements.add({ retries: -1 })).toThrow(/measurements.retries/);
     expect(() => store.measurements.add({ rounds: 1.5 })).toThrow(/measurements.rounds/);
+  });
+
+  it('open-фильтр отдаёт только незакрытые замеры: лимит не режет их после JS-фильтра', () => {
+    const open = store.measurements.add({ agent: 'a', startTs: '2026-01-01T00:00:00.000Z' });
+    store.measurements.add({ agent: 'b', startTs: '2026-01-02T00:00:00.000Z', finishTs: '2026-01-02T00:10:00.000Z' });
+    store.measurements.add({ agent: 'c', startTs: '2026-01-03T00:00:00.000Z', finishTs: '2026-01-03T00:10:00.000Z' });
+    expect(store.measurements.list({ open: true, limit: 1 }).map((item) => item.id)).toEqual([open.id]);
+    expect(store.measurements.list({ open: false }).map((item) => item.agent)).toEqual(['c', 'b']);
   });
 
   it('фильтры чтения: модель и диапазон start_ts', () => {
@@ -896,6 +941,26 @@ describe('transaction', () => {
     expect(store.settings.get('board.mode')).toBe('kanban');
   });
 
+  it('вложенная транзакция - SAVEPOINT: откат внутренней не откатывает внешнюю (§7.3)', () => {
+    store.settings.set('board.mode', 'kanban');
+    store.transaction(() => {
+      store.settings.set('board.theme', 'dark');
+      expect(() => store.transaction(() => {
+        store.settings.set('board.density', 'compact');
+        throw new Error('внутренняя');
+      })).toThrow('внутренняя');
+    });
+    expect(store.settings.get('board.theme')).toBe('dark');
+    expect(store.settings.get('board.density')).toBeNull();
+
+    // Неперехваченная внутренняя ошибка откатывает и внешнюю транзакцию целиком.
+    expect(() => store.transaction(() => {
+      store.settings.set('board.density', 'compact');
+      store.transaction(() => { throw new Error('наружу'); });
+    })).toThrow('наружу');
+    expect(store.settings.get('board.density')).toBeNull();
+  });
+
   it('withTransaction возвращает результат функции', () => {
     const db = openDatabase({ file: path.join(dir, 'tx.db') });
     try {
@@ -905,3 +970,98 @@ describe('transaction', () => {
     }
   });
 });
+
+describe('schema v3: ограничения O.1 на свежей БД', () => {
+  // Репозитории валидируют входящее раньше и мягче, чем схема; здесь проверяем сам DDL O.1
+  // (k4749): прямой SQL в отдельное файло-хранилище, без store-обёрток.
+  let db;
+  const ts = '2026-12-17T00:00:00.000Z';
+  const insertCard = (values = {}) => db.prepare(
+    'INSERT INTO cards (id, column_id, title, status, complexity, estimate_min, prev_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  ).run(
+    values.id ?? 'k1', values.columnId ?? 'todo', 'Карточка', values.status ?? 'waiting',
+    values.complexity ?? null, values.estimateMin ?? null, values.prevId ?? null, ts, ts,
+  );
+
+  beforeEach(() => {
+    db = openDatabase({ file: path.join(dir, 'o1.db') });
+    db.prepare('INSERT INTO columns (id, title, position) VALUES (?, ?, ?)').run('todo', 'Todo', 1);
+  });
+  afterEach(() => {
+    db?.close();
+    db = null;
+  });
+
+  it('columns.position уникален', () => {
+    expect(() => db.prepare('INSERT INTO columns (id, title, position) VALUES (?, ?, ?)').run('other', 'Другая', 1))
+      .toThrow(/UNIQUE/);
+  });
+
+  it('cards: CHECK статуса, сложности, оценки и prev не равен id', () => {
+    insertCard();
+    expect(() => insertCard({ id: 'k2', status: 'летит' })).toThrow(/CHECK/);
+    expect(() => insertCard({ id: 'k3', complexity: 6 })).toThrow(/CHECK/);
+    expect(() => insertCard({ id: 'k4', estimateMin: 0 })).toThrow(/CHECK/);
+    expect(() => insertCard({ id: 'k5', prevId: 'k5' })).toThrow(/CHECK/);
+  });
+
+  it('cards: order_no уникален внутри эпика', () => {
+    db.prepare('INSERT INTO cards (id, column_id, title, order_no, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run('epic', 'todo', 'Эпик', null, ts, ts);
+    const child = (id, orderNo) => db.prepare(
+      'INSERT INTO cards (id, column_id, title, parent_id, order_no, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).run(id, 'todo', 'Дитя', 'epic', orderNo, ts, ts);
+    child('c1', 1);
+    expect(() => child('c2', 1)).toThrow(/UNIQUE/);
+  });
+
+  it('attachments: mime и rel_path ограничены схемой', () => {
+    insertCard();
+    const insert = (id, mime, relPath, size = 10) => db.prepare(
+      'INSERT INTO attachments (id, card_id, name, mime, size, rel_path, added_by, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    ).run(id, 'k1', 'f', mime, size, relPath, 'lead', ts);
+    insert('a1', 'image/png', '.dsh/attachments/k1/a1.png');
+    expect(() => insert('a2', 'application/pdf', '.dsh/attachments/k1/a2.pdf')).toThrow(/CHECK/);
+    expect(() => insert('a3', 'image/png', '.dsh/attachments/k1/a1.png')).toThrow(/UNIQUE/);
+    expect(() => insert('a4', 'image/png', '.dsh/attachments/k1/a4.png', 6 * 1024 * 1024)).toThrow(/CHECK/);
+  });
+
+  it('releases: CHECK статуса и разных веток', () => {
+    const insert = (id, status, releaseBranch = 'release-1', targetBranch = 'main') => db.prepare(
+      'INSERT INTO releases (id, name, source_branch, release_branch, target_branch, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).run(id, 'R', 'dev', releaseBranch, targetBranch, status, ts);
+    insert('r1', 'running');
+    expect(() => insert('r2', 'летит')).toThrow(/CHECK/);
+    expect(() => insert('r3', 'running', 'main', 'main')).toThrow(/CHECK/);
+  });
+
+  it('events: rules_version обязателен, actor по умолчанию system, arm только 0/1', () => {
+    expect(() => db.prepare('INSERT INTO events (ts, kind) VALUES (?, ?)').run(ts, 'tick')).toThrow(/rules_version/);
+    db.prepare('INSERT INTO events (ts, kind, rules_version) VALUES (?, ?, ?)').run(ts, 'tick', 'v1');
+    expect(db.prepare('SELECT actor, payload_json FROM events').get()).toEqual({ actor: 'system', payload_json: '{}' });
+    expect(() => db.prepare('INSERT INTO events (ts, kind, rules_version, arm) VALUES (?, ?, ?, ?)').run(ts, 'tick', 'v1', 2)).toThrow(/CHECK/);
+  });
+
+  it('measurements и agents: CHECK счётчиков и статуса', () => {
+    expect(() => db.prepare('INSERT INTO measurements (agent, start_ts, retries) VALUES (?, ?, ?)').run('a', ts, -1)).toThrow(/CHECK/);
+    expect(() => db.prepare('INSERT INTO measurements (agent, start_ts, complexity) VALUES (?, ?, ?)').run('a', ts, 6)).toThrow(/CHECK/);
+    expect(() => db.prepare('INSERT INTO agents (name, status, created_at) VALUES (?, ?, ?)').run('a', 'dead', ts)).toThrow(/CHECK/);
+  });
+
+  it('experiments: CHECK направления и статуса', () => {
+    const insert = (id, direction, status) => db.prepare(
+      'INSERT INTO experiments (id, lever_id, title, metric, direction, threshold_pct, n_stop_cards, n_stop_events, status, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    ).run(id, 'l1', 'T', 'minutes', direction, 10, 5, 20, status, ts);
+    insert('e1', 'down', 'running');
+    expect(() => insert('e2', 'sideways', 'running')).toThrow(/CHECK/);
+    expect(() => insert('e3', 'up', 'летит')).toThrow(/CHECK/);
+  });
+
+  it('индексы O.1 на месте', () => {
+    const indexes = db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map((row) => row.name);
+    expect(indexes).toEqual(expect.arrayContaining([
+      'idx_cards_epic_order', 'idx_cards_prev', 'idx_events_exp', 'idx_measurements_open', 'idx_comments_card',
+    ]));
+  });
+});
+

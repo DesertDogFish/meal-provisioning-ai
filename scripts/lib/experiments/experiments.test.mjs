@@ -18,7 +18,8 @@ const TS = '2026-12-10T10:00:00.000Z';
 
 /** Боевая схема v3 в памяти: тест не изобретает таблицы, а проверяет на реальных. */
 function createDb() {
-  const db = new DatabaseSync(':memory:');
+  // Строки cards в тесте не создаются: карточка - только id, поэтому FK выключен явно.
+  const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false });
   db.exec(schemaSql());
   return db;
 }

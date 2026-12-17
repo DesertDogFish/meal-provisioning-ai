@@ -1,5 +1,5 @@
 // Замеры работы агентов (k4636, k4678): старт/финиш, оценка, сложность, этапы и счётчики прогона.
-import { nowIso, withTransaction } from './db.mjs';
+import { nowIso, parseComplexity, withTransaction } from './db.mjs';
 
 const toMeasurement = (row) => (row
   ? {
@@ -12,6 +12,7 @@ const toMeasurement = (row) => (row
     estimateMin: row.estimate_min,
     complexity: row.complexity,
     stages: row.stages_json === null ? [] : JSON.parse(row.stages_json),
+    stagesSource: row.stages_source,
     // У строк, записанных до миграции k4678, новых полей нет: null значит «не мерили», а не ноль.
     tokensIn: row.tokens_in,
     tokensOut: row.tokens_out,
@@ -20,6 +21,16 @@ const toMeasurement = (row) => (row
     rounds: row.rounds,
   }
   : null);
+
+export const STAGES_SOURCES = Object.freeze(['agent', 'hooks', 'mixed']);
+
+/** Сложность в v3 - INTEGER 1..5: «C3» и 3 означают одно, мусор отклоняется, а не хранится текстом. */
+const complexityValue = (value) => {
+  if (value === null || value === undefined) return null;
+  const parsed = parseComplexity(value);
+  if (parsed === null) throw new TypeError('measurements.complexity: C1..C5, 1..5 или null');
+  return parsed;
+};
 
 const stagesJson = (stages) => {
   if (!Array.isArray(stages)) throw new TypeError('measurements.stages: массив обязателен');
@@ -36,8 +47,8 @@ const counter = (value, name) => {
 export function createMeasurementsRepository(db) {
   const getStmt = db.prepare('SELECT * FROM measurements WHERE id = ?');
   const insertStmt = db.prepare(
-    'INSERT INTO measurements (card_id, agent, model, start_ts, finish_ts, estimate_min, complexity, stages_json, tokens_in, tokens_out, tool_calls, retries, rounds)'
-    + ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO measurements (card_id, agent, model, start_ts, finish_ts, estimate_min, complexity, stages_json, stages_source, tokens_in, tokens_out, tool_calls, retries, rounds)'
+    + ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   );
   const finishStmt = db.prepare('UPDATE measurements SET finish_ts = ?, stages_json = COALESCE(?, stages_json) WHERE id = ?');
   const stagesStmt = db.prepare('UPDATE measurements SET stages_json = ? WHERE id = ?');
@@ -49,10 +60,14 @@ export function createMeasurementsRepository(db) {
     /** Запись замера: finishTs не передан - замер открыт (таймер идёт), метрики необязательны. */
     add({
       cardId = null, agent = null, model = null, startTs = nowIso(), finishTs = null, estimateMin = null,
-      complexity = null, stages = [], tokensIn = null, tokensOut = null, toolCalls = null, retries = null, rounds = null,
+      complexity = null, stages = [], stagesSource = 'agent', tokensIn = null, tokensOut = null,
+      toolCalls = null, retries = null, rounds = null,
     } = {}) {
+      if (!STAGES_SOURCES.includes(stagesSource)) {
+        throw new TypeError('measurements.stagesSource: одно из ' + STAGES_SOURCES.join('|'));
+      }
       const result = insertStmt.run(
-        cardId, agent, model, startTs, finishTs, estimateMin, complexity, stagesJson(stages),
+        cardId, agent, model, startTs, finishTs, estimateMin, complexityValue(complexity), stagesJson(stages), stagesSource,
         counter(tokensIn, 'measurements.tokensIn'), counter(tokensOut, 'measurements.tokensOut'),
         counter(toolCalls, 'measurements.toolCalls'), counter(retries, 'measurements.retries'),
         counter(rounds, 'measurements.rounds'),
@@ -77,8 +92,13 @@ export function createMeasurementsRepository(db) {
     /** Незакрытый замер агента (таймер) или null. */
     activeFor: (agent) => toMeasurement(activeStmt.get(agent)),
     get: (id) => toMeasurement(getStmt.get(id)),
-    /** Свежие замеры первыми; фильтры - данные, а не режимы. since/until - по start_ts (ISO-8601). */
-    list({ cardId, agent, model, since, until, limit = 100 } = {}) {
+    /**
+     * Свежие замеры первыми; фильтры - данные, а не режимы. since/until - по start_ts (ISO-8601).
+     * Открытые замеры (finish_ts IS NULL) выбираются явно open: true: сортировка идёт по
+     * start_ts, и лимит режет выборку ДО фильтра в JavaScript - иначе открытый замер
+     * старого агента молча теряется.
+     */
+    list({ cardId, agent, model, since, until, open, limit = 100 } = {}) {
       const where = [];
       const values = [];
       if (cardId !== undefined) {
@@ -100,6 +120,9 @@ export function createMeasurementsRepository(db) {
       if (until !== undefined) {
         where.push('start_ts <= ?');
         values.push(until);
+      }
+      if (open !== undefined) {
+        where.push(open ? 'finish_ts IS NULL' : 'finish_ts IS NOT NULL');
       }
       const max = Number.isInteger(limit) && limit > 0 ? limit : 100;
       const sql = 'SELECT * FROM measurements'

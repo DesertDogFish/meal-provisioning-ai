@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { openStore } from './store/index.mjs';
@@ -40,6 +41,19 @@ const suspend = (cardId, reason, min) => store.events.append({
   cardId,
   payload: { status: 'suspended', reason },
 });
+// Легаси-строка без карточки: FK на measurements.card_id не даёт создать её через store -
+// такие строки остаются от БД до миграции, поэтому фикстура пишет их сырым соединением.
+const legacyMeasurement = (cardId, min) => {
+  // FK выключен: легаси-строки существовали до включения FK, проверяем их разбор тиком.
+  const raw = new DatabaseSync(path.join(dir, 'orchestrator.db'), { enableForeignKeyConstraints: false });
+  try {
+    const result = raw.prepare('INSERT INTO measurements (card_id, agent, start_ts) VALUES (?, ?, ?)')
+      .run(cardId, 'coder-1', ago(min));
+    return Number(result.lastInsertRowid);
+  } finally {
+    raw.close();
+  }
+};
 
 describe('tick: пустой тик и правила', () => {
   it('на пустом хранилище не пишет ничего', () => {
@@ -95,7 +109,7 @@ describe('tick: reconcile доски', () => {
   });
 
   it('колонки ищутся и по id, если заголовки другие', () => {
-    store.columns.save({ id: 'in_progress', title: 'Работа', position: 2 });
+    store.columns.save({ id: 'in_progress', title: 'Работа', position: 4 });
     cardIn('k1', 'in_progress');
     expect(kinds(run())).toEqual([TICK_KINDS.cardReconcile]);
     expect(store.cards.get('k1').columnId).toBe('c1');
@@ -114,12 +128,13 @@ describe('tick: reconcile доски', () => {
 
 describe('tick: reconcile замеров', () => {
   it('открытый замер без карточки закрывается с событием', () => {
-    const measurement = store.measurements.add({ cardId: 'k404', agent: 'coder-1', startTs: ago(30) });
+    const measurementId = legacyMeasurement('k404', 30);
     const events = run();
     expect(kinds(events)).toEqual([TICK_KINDS.measureReconcile]);
-    expect(store.measurements.get(measurement.id).finishTs).toBe(NOW.toISOString());
-    expect(events[0].payload).toMatchObject({ measurementId: measurement.id, action: 'close' });
-    expect(events[0].cardId).toBe('k404');
+    expect(store.measurements.get(measurementId).finishTs).toBe(NOW.toISOString());
+    expect(events[0].payload).toMatchObject({ measurementId, action: 'close' });
+    expect(events[0].cardId).toBeNull();
+    expect(events[0].payload.reason).toMatch(/k404/);
     expect(events[0].agent).toBe('coder-1');
   });
 
@@ -137,7 +152,7 @@ describe('tick: reconcile замеров', () => {
   });
 
   it('повторный тик не дублирует: замер уже закрыт', () => {
-    store.measurements.add({ cardId: 'k404', agent: 'coder-1', startTs: ago(30) });
+    legacyMeasurement('k404', 30);
     expect(kinds(run())).toEqual([TICK_KINDS.measureReconcile]);
     expect(run()).toEqual([]);
   });

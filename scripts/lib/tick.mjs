@@ -150,7 +150,8 @@ function reconcileMeasurements({ store, ts, emit }) {
       store.measurements.finish(measurement.id, { finishTs: ts });
       emit({
         kind: TICK_KINDS.measureReconcile,
-        cardId: measurement.cardId,
+        // Карточки уже нет: FK events.card_id обязывает null, id остаётся в payload.
+        cardId: card ? measurement.cardId : null,
         agent: measurement.agent,
         payload: { measurementId: measurement.id, action: 'close', startTs: measurement.startTs, reason },
       });

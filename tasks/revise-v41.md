@@ -81,7 +81,7 @@ Created: 2026-12-17
 - [ ] Комментарий tick.mjs:53 «открытые всегда в начале» ложный: list сортирует по start_ts DESC и режет limit ДО JS-фильтра finishTs === null.
 
 ## Файлы среза
-файлы: scripts/lib/store/schema.sql scripts/lib/store/db.mjs scripts/lib/store/cards.mjs scripts/lib/store/events.mjs scripts/lib/store/measurements.mjs scripts/lib/store/settings.mjs scripts/lib/store/index.mjs scripts/lib/flow-engine/engine.mjs scripts/lib/flow-engine/presets.mjs scripts/lib/flow-runner.mjs scripts/lib/events/schema.mjs scripts/lib/experiments/effective-settings.mjs scripts/lib/git-provider/factory.mjs scripts/lib/tools/cards.mjs scripts/lib/tick.mjs scripts/lib/role-soul.mjs tasks/revise-v41.md
+файлы: scripts/lib/store/schema.sql scripts/lib/store/db.mjs scripts/lib/store/cards.mjs scripts/lib/store/events.mjs scripts/lib/store/measurements.mjs scripts/lib/store/settings.mjs scripts/lib/store/index.mjs scripts/lib/flow-engine/engine.mjs scripts/lib/flow-engine/presets.mjs scripts/lib/flow-runner.mjs scripts/lib/events/schema.mjs scripts/lib/experiments/effective-settings.mjs scripts/lib/git-provider/factory.mjs scripts/lib/tools/cards.mjs scripts/lib/tick.mjs scripts/lib/role-soul.mjs tasks/revise-v41.md scripts/lib/store/store.test.mjs scripts/lib/tick.test.mjs scripts/lib/experiments/experiments.test.mjs
 
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts (Git-bash в PATH)
