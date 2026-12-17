@@ -24,7 +24,7 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 import { splitDone } from './archive-done.mjs';
-import { boardPath, readBoardSafe } from './lib/board.mjs';
+import { boardPath, readBoardSafe, warnPanelWriter } from './lib/board.mjs';
 import { oldestDoneOverLimit } from './lib/board-done.mjs';
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
 import { analyzeIterations } from './rules/iteration-log.mjs';
@@ -32,7 +32,7 @@ import { taskFileFromNote } from './rules/task-status.mjs';
 
 const DONE_COLUMN = 'c4';
 const IN_PROGRESS = 'c2';
-const FORWARDED = ['observation', 'new-hypothesis', 'prediction', 'hypothesis', 'no-hypothesis', 'owner-ok', 'big-retro', 'stages-na', 'review-na'];
+const FORWARDED = ['observation', 'new-hypothesis', 'prediction', 'hypothesis', 'no-hypothesis', 'owner-ok', 'big-retro', 'stages-na', 'review-na', 'report'];
 
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
 
@@ -89,8 +89,10 @@ export function stepCommand(step) {
  * from - начать с шага N (--from), dryRun - только напечатать, verbose - показать вывод шага.
  * Остановка на первом падении: имя шага, команда, хвост stderr и подсказка --from.
  */
-export function executeSteps(steps, { from = 1, dryRun = false, verbose = false, deps, log = console.log, retryHint = '' } = {}) {
+export function executeSteps(steps, { from = 1, dryRun = false, verbose = false, deps, log = console.log, warn = () => {}, retryHint = '' } = {}) {
   const results = [];
+  // k4586: предупреждение о панели - один раз за прогон и только если доска реально изменилась.
+  let warnedBoard = false;
   for (const step of steps) {
     const label = `[${step.id}/${steps.length}] ${step.title}`;
     const skipped = step.skip ? step.skip() : null;
@@ -112,6 +114,7 @@ export function executeSteps(steps, { from = 1, dryRun = false, verbose = false,
       return { code: checked.code || 1, failedStep: step.id, results };
     }
     results.push({ id: step.id, status: 'done', command });
+    if (step.board && !warnedBoard) { warn(); warnedBoard = true; }
   }
   return { code: 0, results };
 }
@@ -153,7 +156,7 @@ export function startSteps({ card, flags = {}, boardFile }) {
   const task = str(flags.task);
   const pairs = (list) => list.flatMap(([k, v]) => (v ? [k, String(v)] : []));
   return [
-    { id: 1, title: 'карточка в In Progress', args: () => ['scripts/kanban.mjs', 'move', card, IN_PROGRESS], skip: () => (data.columnId === IN_PROGRESS ? 'карточка уже в In Progress' : null) },
+    { id: 1, title: 'карточка в In Progress', board: true, args: () => ['scripts/kanban.mjs', 'move', card, IN_PROGRESS], skip: () => (data.columnId === IN_PROGRESS ? 'карточка уже в In Progress' : null) },
     {
       id: 2,
       title: 'старт замера агента',
@@ -243,6 +246,7 @@ function moveStep(ctx) {
   return {
     id: 3,
     title: 'файл задачи в tasks/done/<месяц>/',
+    board: true,
     describe: () => (ctx.taskRel ? `git mv ${ctx.taskRel} ${ctx.doneRel} + Status: DONE + note карточки` : 'нет пути файла задачи в note'),
     action: move,
     skip: () => (ctx.taskRel && ctx.taskRel.startsWith('tasks/done/') ? 'файл уже в tasks/done/' : null),
@@ -328,6 +332,7 @@ function rotationStep(ctx) {
   return {
     id: 1,
     title: 'ротация Done (старейшие + dispatch-хвосты)',
+    board: true,
     describe,
     action: rotate,
     skip: () => {
@@ -342,6 +347,7 @@ function doneStep(ctx) {
   return {
     id: 4,
     title: 'карточка в Done + комментарий-доказательство',
+    board: true,
     args: () => ['scripts/kanban.mjs', 'done', ctx.card, '--text', `Закрыто card.mjs: итерация ${ctx.closingIteration ?? '?'} записана, файл задачи ${ctx.doneRel || 'перенесён'}; проверки: ${evidence}`],
     skip: () => (ctx.data.columnId === ctx.doneColumn ? 'карточка уже в Done' : null),
   };
@@ -406,7 +412,7 @@ export function closeSteps(opts) {
 
 /* ---------- CLI ---------- */
 
-export function main(argv = process.argv.slice(2), { root = process.cwd(), deps = defaultDeps({ cwd: root }), log = console.log } = {}) {
+export function main(argv = process.argv.slice(2), { root = process.cwd(), deps = defaultDeps({ cwd: root }), log = console.log, warn = warnPanelWriter } = {}) {
   const { command, card, flags, na } = parseArgs(argv);
   if (!command || !card) { log('использование: node scripts/card.mjs start|close <k-id> [флаги] (--help для подробностей)'); return 2; }
   if (flags.help) { log('см. шапку scripts/card.mjs: start/close, --dry-run, --from, --verbose'); return 0; }
@@ -421,7 +427,7 @@ export function main(argv = process.argv.slice(2), { root = process.cwd(), deps 
   if (!steps) { log('неизвестная команда: ' + command + ' (start|close)'); return 2; }
   const from = Number(str(flags.from)) || 1;
   const retryHint = 'node scripts/card.mjs ' + command + ' ' + card + (command === 'close' ? ' --retro "…"' : '');
-  const result = executeSteps(steps, { from, dryRun: flags['dry-run'] === true, verbose: flags.verbose === true, deps, log, retryHint });
+  const result = executeSteps(steps, { from, dryRun: flags['dry-run'] === true, verbose: flags.verbose === true, deps, log, warn, retryHint });
   if (result.code) return result.code;
   if (command === 'start') log('дальше: агент читает бриф и dispatch-файл; при падении повтори с --from <шаг>');
   else log(flags.push === true || flags.push === 'true' ? 'дальше: пуш сделан, дождись зелёного CI' : 'дальше: проверь дифф и запушь (--push)');

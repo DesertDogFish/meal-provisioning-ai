@@ -6,6 +6,7 @@
 // фидбек (сортировка, статусы). Git-правила (журналы, дерево, коммит) — в отдельном файле.
 import { execFileSync } from 'node:child_process';
 import { UPDATED_PREFIX, contentHash, markerWithHash } from './lib/dashboard-sections.mjs';
+import { withBoard } from './lib/board.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1163,6 +1164,29 @@ describe('k3872: закрытие итерации не делает H «бук�
     const r = guard(['--closing-card', 'k1', '--closing-iteration', '9']);
     expect(r.out).not.toMatch(PROBLEM);
     expect(r.out).toMatch(/движется 1/);
+  });
+});
+
+describe('k4586: подсказка guard «доска записана CLI»', () => {
+  beforeEach(() => { dir = null; });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  const jsonOf = (r) => JSON.parse(r.out.trim().split('\n').at(-1));
+
+  it('после CLI-записи подсказывает перезагрузить панель, после записи панели - молчит', () => {
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' } });
+    const boardFile = path.join(dir, '.dsh-kanban.json');
+    withBoard((b) => { b.cards[0].title = 'записано CLI'; }, { file: boardFile });
+    expect(jsonOf(guard(['--json'])).notes.join(' ')).toMatch(/доска записана CLI/);
+
+    // панель пишет своей копией из памяти и транзакцию не обновляет: подсказка снимается
+    const board = JSON.parse(fs.readFileSync(boardFile, 'utf8'));
+    board.cards[0].title = 'записано панелью';
+    fs.writeFileSync(boardFile, JSON.stringify(board), 'utf8');
+    expect(jsonOf(guard(['--json'])).notes.join(' ')).not.toMatch(/доска записана CLI/);
   });
 });
 

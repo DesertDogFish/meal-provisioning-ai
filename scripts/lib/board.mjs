@@ -61,6 +61,14 @@ export const PANEL_WRITER_WARNING =
   'ПРЕДУПРЕЖДЕНИЕ: панель доски - единственный писатель (skills/kanban-workflow.md, правило 7). ' +
   'Если панель открыта, после этой CLI-записи перезагрузи её: иначе она откатит изменения своей копией из памяти.';
 
+/**
+ * k4586: единственная точка вывода предупреждения. Пишем в stderr: stdout CLI доски -
+ * машинный контракт (JSON), и предупреждение не должно его ломать.
+ */
+export function warnPanelWriter(out = process.stderr) {
+  out.write(PANEL_WRITER_WARNING + '\n');
+}
+
 const sleepSync = (ms) => {
   const until = Date.now() + ms;
   while (Date.now() < until) continue;
@@ -284,6 +292,23 @@ export function readTransaction(file) {
   } catch {
     return null;
   }
+}
+
+/**
+ * k4586: последняя запись доски была из CLI. Признак - содержимое доски совпадает с
+ * последней транзакцией withBoard: панель, записавшая после CLI, меняет содержимое
+ * (и ревизию) своей копией, и подсказка «перезагрузи панель» снимается сама.
+ * null - транзакции нет или доска с тех пор изменилась.
+ */
+export function lastWriteWasCli(file) {
+  const p = boardPath(file);
+  const cur = readBoardSafe(p);
+  if (!cur.board) return null;
+  const txn = readTransaction(p);
+  if (!txn || !Number.isInteger(txn.revision) || txn.revision <= 0) return null;
+  const same = hashPayload(serializeBoard(cur.board)) === txn.hash
+    || (typeof txn.contentHash === 'string' && txn.contentHash === boardContentHash(cur.board));
+  return same ? { revision: txn.revision, at: txn.at ?? null, pid: txn.pid ?? null } : null;
 }
 
 /**

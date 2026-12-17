@@ -276,3 +276,26 @@ describe('card.mjs: ротация Done (k4334)', () => {
   });
 });
 
+describe('card.mjs: предупреждение о панели доски (k4586)', () => {
+  it('board-шаг предупреждает один раз, stdout-вывод не меняется', () => {
+    project({ column: 'c1' });
+    const deps = fakeDeps();
+    const warns = [];
+    const code = main(['start', 'k2', '--agent', 'coder-20', ...boardFlag()], { root: dir, deps, log, warn: () => warns.push('panel') });
+    expect(code).toBe(0);
+    expect(warns).toEqual(['panel']);
+    expect(text()).not.toMatch(/панель доски/);
+  });
+
+  it('dry-run и прогон без board-шагов не предупреждают', () => {
+    project({ column: 'c2' });
+    const deps = fakeDeps();
+    const warns = [];
+    const warn = () => warns.push('panel');
+    expect(main(['start', 'k2', '--agent', 'coder-20', ...boardFlag()], { root: dir, deps, log, warn })).toBe(0);
+    expect(warns).toEqual([]);
+    expect(main(['start', 'k2', '--agent', 'coder-20', '--dry-run', ...boardFlag()], { root: dir, deps, log, warn })).toBe(0);
+    expect(warns).toEqual([]);
+  });
+});
+

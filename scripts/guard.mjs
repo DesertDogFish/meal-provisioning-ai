@@ -27,7 +27,7 @@ import { splitDoneWithoutIteration } from './lib/done-iteration.mjs';
 import { OPEN_HYPOTHESES_MAX, VERDICT_N, duplicateNumbers, observationState } from './lib/hypothesis-machine.mjs';
 import { REGISTRY_MD, duplicateOf, isOpen, loadRegistry, removedWithNumericObservations, similarHypothesis } from './lib/hypothesis-registry.mjs';
 import { hypothesisStatus } from './lib/hypothesis-status.mjs';
-import { boardPath, detectLoss, readBoardSafe } from './lib/board.mjs';
+import { boardPath, detectLoss, lastWriteWasCli, readBoardSafe } from './lib/board.mjs';
 import { dashboardOkLine } from './lib/iteration-tail.mjs';
 import { reviewFirstIssue } from './lib/review-first.mjs';
 import { pushGateProblems, unpushedMainMinutesOf } from './lib/push-gate.mjs';
@@ -587,6 +587,15 @@ if (board) {
     }
   } catch {
     /* снимок недоступен - пропускаем */
+  }
+  // k4586: доска записана CLI, а не панелью - напоминаем перезагрузить панель до следующей правки.
+  try {
+    const cliWrite = lastWriteWasCli();
+    if (cliWrite) {
+      notes.push(`доска записана CLI (ревизия ${cliWrite.revision}${cliWrite.at ? ', ' + cliWrite.at : ''}): если панель открыта, перезагрузи её до следующей правки - иначе она откатит изменения своей копией из памяти`);
+    }
+  } catch {
+    /* журнала транзакции нет - подсказка не нужна */
   }
   if (!problems.some((p) => p.rule === 'доска')) ok.push(`доска: ${board.cards.length} карточек, все с файлами задач, In Progress ${inProgress.length}`);
 }
