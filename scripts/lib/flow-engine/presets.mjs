@@ -1,5 +1,5 @@
 /**
- * k4682: пресеты флоу - lite / standard / full, с наследованием через extends.
+ * k4682/k4765: пресеты флоу по O.3 - lite / standard / full, с наследованием через extends.
  *
  * Пресет - обычный flow { id, start, stages } (см. engine.mjs). Пресет может
  * наследовать другой: этапы родителя наследуются, одноимённые - переопределяются,
@@ -7,9 +7,22 @@
  * (transitions заменяется целиком - половинчатая таблица переходов опаснее
  * отсутствующей), остальные остаются от родителя.
  *
- *   lite     todo → coding(owner) → release(owner) → done
- *   standard lite + review(owner):      coding → review → release
- *   full     standard + testing(owner):  review → testing → release
+ * Колонки этапов - семантические id доски (§6.2): todo, in_progress, review,
+ * testing, pre_release, done. attention в базовых пресетах всегда 'auto':
+ * ручной режим (§8.3) - чистая трансформация applyManualMode, а не вторая таблица.
+ *
+ *   lite     todo → coding → pre_release → done
+ *   standard lite + review:            coding → review → pre_release
+ *   full     standard + testing:       review → testing → pre_release
+ *
+ * События флоу (O.3): start, submit, approve, pass, complete, return, block.
+ * block - не переход этапа: его разбирает runner (status=blocked), ключ в
+ * transitions документационный.
+ *
+ * O.3 для standard пишет «pre_release.checks: [ci-green-dev] // без изменений».
+ * Здесь пресет наследует четыре проверки lite: пометка «без изменений» и §O.4
+ * требуют release-checks/ci-green-pr/pr-merged на всех уровнях, буквальный
+ * список из одной проверки ослабил бы standard против lite.
  */
 
 const PRESET_DEFS = Object.freeze({
@@ -17,19 +30,19 @@ const PRESET_DEFS = Object.freeze({
     start: 'todo',
     stages: {
       todo: {
-        id: 'todo', column: 'c1', attention: 'auto', checks: [], onFail: 'block',
+        column: 'todo', attention: 'auto', checks: [], onFail: 'block',
         transitions: { start: 'coding', default: 'coding' },
       },
       coding: {
-        id: 'coding', column: 'c2', attention: 'owner', checks: ['report-numbers'], onFail: 'block',
-        transitions: { submit: 'release', default: 'release' },
+        column: 'in_progress', attention: 'auto', checks: ['report-numbers'], onFail: 'block',
+        transitions: { submit: 'pre_release', accept: 'pre_release', return: 'coding', block: 'coding', default: 'pre_release' },
       },
-      release: {
-        id: 'release', column: 'c3', attention: 'owner', checks: ['review-approve', 'ci-green'], onFail: 'back',
-        transitions: { done: 'done', default: 'done' },
+      pre_release: {
+        column: 'pre_release', attention: 'auto', checks: ['release-checks', 'ci-green-dev', 'ci-green-pr', 'pr-merged'], onFail: 'back',
+        transitions: { complete: 'done', accept: 'done', return: 'coding', default: 'done' },
       },
       done: {
-        id: 'done', column: 'c4', attention: 'auto', checks: [], onFail: 'block', final: true,
+        column: 'done', attention: 'auto', checks: [], onFail: 'block', final: true,
         transitions: {},
       },
     },
@@ -38,28 +51,29 @@ const PRESET_DEFS = Object.freeze({
     extends: 'lite',
     stages: {
       // только переходы: остальные поля coding наследуются от lite (мерж, не с нуля)
-      coding: { transitions: { submit: 'review', default: 'review' } },
+      coding: { transitions: { submit: 'review', accept: 'review', return: 'coding', block: 'coding', default: 'review' } },
       review: {
-        id: 'review', column: 'c3', attention: 'owner', checks: ['review-approve'], onFail: 'back',
-        transitions: { approve: 'release', default: 'release' },
+        column: 'review', attention: 'auto', checks: ['review-approve'], onFail: 'back',
+        transitions: { approve: 'pre_release', accept: 'pre_release', return: 'coding', default: 'pre_release' },
       },
-      // approve теперь проверяет review, у release остаётся только CI
-      release: { checks: ['ci-green'] },
     },
   },
   full: {
     extends: 'standard',
     stages: {
-      review: { transitions: { approve: 'testing', default: 'testing' } },
+      review: { transitions: { approve: 'testing', accept: 'testing', return: 'coding', default: 'testing' } },
       testing: {
-        id: 'testing', column: 'c2', attention: 'owner', checks: ['tests-pass'], onFail: 'back',
-        transitions: { pass: 'release', default: 'release' },
+        column: 'testing', attention: 'auto', checks: ['tests-pass'], onFail: 'back',
+        transitions: { pass: 'pre_release', accept: 'pre_release', return: 'coding', default: 'pre_release' },
       },
     },
   },
 });
 
 export const PRESET_NAMES = Object.freeze(Object.keys(PRESET_DEFS));
+
+/** Этапы, которые ручной режим переводит на owner; todo/done остаются auto (§8.3). */
+export const OWNER_STAGES = Object.freeze(['coding', 'review', 'testing', 'pre_release']);
 
 /** Разрешение наследования: этапы родителя + переопределения пресета. */
 function resolve(name, chain) {
@@ -73,6 +87,8 @@ function resolve(name, chain) {
   for (const [id, stage] of Object.entries(def.stages ?? {})) {
     stages[id] = { ...(stages[id] ?? {}), ...stage };
   }
+  // id этапа - его ключ: в определениях он не дублируется, но контракт Stage его требует.
+  for (const [id, stage] of Object.entries(stages)) stages[id] = { ...stage, id };
   // Копия: правка результата не должна портить определения следующих вызовов.
   return structuredClone({ id: name, start: def.start ?? parent?.start, stages });
 }
@@ -80,4 +96,17 @@ function resolve(name, chain) {
 /** Разрешённый пресет по имени; наследование и мерж этапов уже применены. */
 export function preset(name) {
   return resolve(name, []);
+}
+
+/**
+ * Ручной режим (§8.3, O.3): coding/review/testing/pre_release получают
+ * attention 'owner', todo/done остаются 'auto'. Чистая: вход не меняется.
+ */
+export function applyManualMode(flow, manualMode) {
+  if (!manualMode) return flow;
+  const stages = {};
+  for (const [id, stage] of Object.entries(flow?.stages ?? {})) {
+    stages[id] = OWNER_STAGES.includes(id) ? { ...stage, attention: 'owner' } : stage;
+  }
+  return { ...flow, stages };
 }
