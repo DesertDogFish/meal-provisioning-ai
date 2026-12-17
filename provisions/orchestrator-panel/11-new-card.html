@@ -42,7 +42,7 @@
     }
 
     .nc-grid--epic {
-      grid-template-columns: 1.4fr 0.6fr;
+      grid-template-columns: 1.2fr 0.4fr 0.6fr;
     }
 
     .type-picker,
@@ -163,8 +163,8 @@
             <span class="field-label" id="new-card-prio-label">Критичность</span>
             <div class="prio-picker" role="radiogroup" aria-labelledby="new-card-prio-label">
               <label class="prio-option"><input type="radio" name="new-card-prio" value="P0"><span class="prio-chip"><i class="crit-dot" data-priority="P0" aria-hidden="true"></i>P0</span></label>
-              <label class="prio-option"><input type="radio" name="new-card-prio" value="P1" checked><span class="prio-chip"><i class="crit-dot" data-priority="P1" aria-hidden="true"></i>P1</span></label>
-              <label class="prio-option"><input type="radio" name="new-card-prio" value="P2"><span class="prio-chip"><i class="crit-dot" data-priority="P2" aria-hidden="true"></i>P2</span></label>
+              <label class="prio-option"><input type="radio" name="new-card-prio" value="P1"><span class="prio-chip"><i class="crit-dot" data-priority="P1" aria-hidden="true"></i>P1</span></label>
+              <label class="prio-option"><input type="radio" name="new-card-prio" value="P2" checked><span class="prio-chip"><i class="crit-dot" data-priority="P2" aria-hidden="true"></i>P2</span></label>
               <label class="prio-option"><input type="radio" name="new-card-prio" value="P3"><span class="prio-chip"><i class="crit-dot" data-priority="P3" aria-hidden="true"></i>P3</span></label>
             </div>
           </div>
@@ -237,6 +237,11 @@
               </select>
               <i class="i i-chev-down" aria-hidden="true"></i>
             </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="new-card-order">№ в эпике</label>
+            <input class="input" id="new-card-order" type="number" min="1" placeholder="—">
           </div>
 
           <div class="field">

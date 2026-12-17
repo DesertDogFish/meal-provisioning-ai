@@ -40,6 +40,29 @@
       border-bottom: 1px solid var(--border);
     }
 
+    .sb-head-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .sb-release {
+      display: inline-flex;
+      align-items: center;
+      flex: none;
+      height: 22px;
+      padding: 0 6px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-chip);
+      background: var(--surface-2);
+      color: var(--text-dim);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
     .sb-pool {
       display: flex;
       align-items: center;
@@ -270,6 +293,16 @@
       color: var(--text-muted);
     }
 
+    .sb-levers .btn-icon.is-danger {
+      background: var(--danger-soft);
+      color: var(--danger-ink);
+    }
+
+    .sb-levers .btn-icon.is-danger:hover {
+      background: var(--danger-soft);
+      color: var(--danger-ink);
+    }
+
     .sb-scrim {
       position: absolute;
       inset: 0;
@@ -446,16 +479,19 @@
   <main class="stage sb-stage">
     <aside class="sidebar" aria-label="Оркестратор — боковая панель">
       <header class="sb-head">
-        <div class="sb-pool" aria-label="Пул: занято 2 из 3">
-          <span class="sb-pool-label">Пул 2/3</span>
-          <span class="sb-pool-group tip" data-tip="Flash 4.1 — занято 2 из 2">
-            <span class="sb-pool-name">Flash</span>
-            <span class="pdots" aria-hidden="true"><i class="pd on"></i><i class="pd on"></i></span>
-          </span>
-          <span class="sb-pool-group tip" data-tip="Savant 1.4 — занято 0 из 1">
-            <span class="sb-pool-name">Savant</span>
-            <span class="pdots" aria-hidden="true"><i class="pd"></i></span>
-          </span>
+        <div class="sb-head-left">
+          <div class="sb-pool" aria-label="Пул: занято 2 из 3">
+            <span class="sb-pool-label">Пул 2/3</span>
+            <span class="sb-pool-group tip" data-tip="Flash 4.1 — занято 2 из 2">
+              <span class="sb-pool-name">Flash</span>
+              <span class="pdots" aria-hidden="true"><i class="pd on"></i><i class="pd on"></i></span>
+            </span>
+            <span class="sb-pool-group tip" data-tip="Savant 1.4 — занято 0 из 1">
+              <span class="sb-pool-name">Savant</span>
+              <span class="pdots" aria-hidden="true"><i class="pd"></i></span>
+            </span>
+          </div>
+          <span class="sb-release tip" data-tip="Активный релиз: rel-17.12">rel-17.12</span>
         </div>
         <a class="btn btn-ghost sb-open" href="02-board.html"><i class="i i-expand" aria-hidden="true"></i>Открыть полную</a>
       </header>
@@ -601,6 +637,8 @@
         <div class="sb-levers">
           <button class="btn-icon tip is-on" type="button" data-tip="Режим: Канбан" aria-label="Режим: Канбан"><i class="i i-board" aria-hidden="true"></i></button>
           <button class="btn-icon tip is-on" type="button" data-tip="Приём из Triage: открыт" aria-label="Приём из Triage: открыт"><i class="i i-inbox" aria-hidden="true"></i></button>
+          <button class="btn-icon tip is-off" type="button" data-tip="Ручной режим: выключен" aria-label="Ручной режим: выключен"><i class="i i-user" aria-hidden="true"></i></button>
+          <button class="btn-icon tip is-danger" type="button" data-tip="Стоп: этапы не берут новые карточки" aria-label="Стоп: этапы не берут новые карточки"><i class="i i-stop" aria-hidden="true"></i></button>
         </div>
       </footer>
     </aside>

@@ -34,9 +34,12 @@
       <div class="drawer-meta">
         <div class="meta-item">
           <span class="meta-label">Агент</span>
-          <span class="meta-value">
-            <span class="av-ring is-running" aria-hidden="true"><span class="av">1m</span></span>
-            <span class="truncate">coder-1m</span>
+          <span class="meta-value meta-value--stack">
+            <span class="agent-identity">
+              <span class="av-ring is-running" aria-hidden="true"><span class="av">1m</span></span>
+              <span class="truncate">coder-1m</span>
+            </span>
+            <span class="agent-live"><span class="agent-live-dot" aria-hidden="true"></span>running · edit · 12 мин назад</span>
           </span>
         </div>
         <div class="meta-item">
@@ -56,10 +59,21 @@
           <span class="meta-value">~21 мин <span class="muted">· k 10.2</span></span>
         </div>
         <div class="meta-item">
+          <span class="meta-label">Дедлайн</span>
+          <span class="meta-value"><time datetime="2026-12-19">19.12.2026</time></span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Ссылки</span>
+          <span class="meta-value meta-links">
+            <a class="link" href="#commit"><i class="i i-commit" aria-hidden="true"></i><span class="mono">a1f3c2e</span></a>
+            <a class="link" href="#pr"><i class="i i-link" aria-hidden="true"></i>ПР #4821</a>
+          </span>
+        </div>
+        <div class="meta-item">
           <span class="meta-label">Соседние</span>
           <span class="meta-value">
             <span class="nav-pair">
-              <a class="btn-icon" href="?state=description" aria-label="Предыдущая карточка"><i class="i i-arrow-left" aria-hidden="true"></i></a>
+              <span class="btn-icon is-disabled" role="img" title="Предыдущая карточка недоступна: не в Pre-release" aria-label="Предыдущая карточка недоступна"><i class="i i-lock" aria-hidden="true"></i></span>
               <a class="btn-icon" href="?state=description" aria-label="Следующая карточка"><i class="i i-arrow-right" aria-hidden="true"></i></a>
             </span>
           </span>
@@ -90,6 +104,7 @@
             <button class="md-btn" type="button" aria-label="Список"><i class="i i-journal" aria-hidden="true"></i></button>
             <button class="md-btn" type="button" aria-label="Ссылка"><i class="i i-link" aria-hidden="true"></i></button>
             <span class="md-hint">Markdown · 9 строк</span>
+            <button class="md-reset" type="button"><i class="i i-refresh" aria-hidden="true"></i>Сбросить</button>
           </div>
           <textarea class="md-area" aria-label="Описание карточки" spellcheck="false">## Что меняем
 - `card.moved` двигает карточку между колонками
@@ -289,7 +304,6 @@
     <footer class="drawer-foot">
       <div class="drawer-foot-group">
         <button class="btn btn-secondary" type="button"><i class="i i-arrow-left" aria-hidden="true"></i> Вернуть</button>
-        <a class="btn btn-ghost btn-ghost-danger" href="02-board-dark.html">Отменить</a>
       </div>
       <div class="drawer-foot-group">
         <a class="btn btn-primary" href="02-board-dark.html"><i class="i i-check" aria-hidden="true"></i> Принять</a>
