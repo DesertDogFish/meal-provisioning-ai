@@ -15,7 +15,9 @@ import java.util.List;
 @Repository
 public interface EmisProductRepository extends JpaRepository<EmisProduct, String> {
 
-    /** Подстрока в названии (без учёта регистра), сортировка по названию, лимит — Pageable. */
+    /** Подстрока в названии (без учёта регистра), сортировка по названию, лимит — Pageable.
+     * LIKE-параметр экранирует вызывающий код ({@code EmisCatalogService -> SearchEscape.like}),
+     * поэтому {@code ESCAPE '!'} делает поиск буквальным: {@code %} и {@code _} не шаблоны. */
     @Query("SELECT p FROM EmisProduct p WHERE lower(p.name) LIKE lower(concat('%', :query, '%')) ESCAPE '!' "
             + "ORDER BY p.name")
     List<EmisProduct> searchByName(@Param("query") String query, Pageable pageable);
