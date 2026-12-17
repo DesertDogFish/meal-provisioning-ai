@@ -20,17 +20,14 @@ import type {
  */
 
 /**
- * Вкладка экрана.
+ * Экран «Разбора».
  *
- * k1697: рабочие вкладки веба — `auto` (предложено автоматически), `waiting`
- * (ждут решения), `rejected` (отклонено), `linked` (связано). Старые
- * `active`/`deferred`/`all` остаются: на них опираются мобильный экран
- * и отчёт, а `all` нужен тестам и пустому состоянию. Вкладки «по вкусу» нет
- * (k2484): продукт с количеством 0 живёт в общем списке.
+ * k2928 (решение владельца 17.12.2026): экранов ровно два — матчинг (`match`)
+ * и история (`history`). Отдельных списков «предложено автоматически»,
+ * «отклонено», «связано» больше нет: предложение автомата живёт в матчинге
+ * (его подтверждают), а всё решённое и отклонённое — в истории.
  */
-export type ResolutionTab =
-  | 'auto' | 'waiting' | 'rejected' | 'linked'
-  | 'active' | 'deferred' | 'all';
+export type ResolutionTab = 'match' | 'history';
 
 /** Сколько разных написаний показывать в карточке (по решению: 3–5). */
 export const MAX_VARIANTS = 5;
@@ -112,7 +109,7 @@ export function totalMeals(item: ResolutionItem): number {
  * надо связать со справочником. Поэтому строка с нулём ничем не исключается.
  */
 export function isActionable(item: ResolutionItem): boolean {
-  return item.status !== 'RESOLVED' && item.status !== 'DEFERRED' && item.status !== 'REJECTED';
+  return item.status !== 'RESOLVED' && item.status !== 'REJECTED';
 }
 
 /** Счётчики вкладок: одна и та же разметка для бейджей и для фильтрации. */
@@ -148,40 +145,16 @@ export function countResolution(report: ResolutionReport | null): ResolutionCoun
  * список показывает 2» не разъезжалось.
  */
 export function countForTab(counts: ResolutionCounts, tab: ResolutionTab): number {
-  switch (tab) {
-    case 'auto': return counts.auto;
-    case 'waiting': return counts.waiting;
-    case 'rejected': return counts.rejected;
-    case 'linked': return counts.linked;
-    case 'active': return counts.active;
-    case 'deferred': return counts.deferred;
-    case 'all':
-    default: return counts.auto + counts.waiting + counts.rejected + counts.linked;
-  }
+  return tab === 'history'
+    ? counts.linked + counts.rejected
+    : counts.waiting + counts.auto;
 }
 
-/** Строки вкладки. */
+/** Строки экрана: матчинг - всё, что ждёт человека; история - что уже решено. */
 export function itemsForTab(report: ResolutionReport | null, tab: ResolutionTab): ResolutionItem[] {
   const items = report?.items ?? [];
-  switch (tab) {
-    case 'auto':
-      return items.filter((i) => i.status === 'AUTO_LINKED');
-    case 'waiting':
-      return items.filter(
-        (i) => i.status !== 'RESOLVED' && i.status !== 'AUTO_LINKED' && i.status !== 'REJECTED',
-      );
-    case 'rejected':
-      return items.filter((i) => i.status === 'REJECTED');
-    case 'linked':
-      return items.filter((i) => i.status === 'RESOLVED');
-    case 'active':
-      return items.filter(isActionable);
-    case 'deferred':
-      return items.filter((i) => i.status === 'DEFERRED');
-    case 'all':
-    default:
-      return items;
-  }
+  const decided = (i: ResolutionItem) => i.status === 'RESOLVED' || i.status === 'REJECTED';
+  return items.filter((i) => (tab === 'history' ? decided(i) : !decided(i)));
 }
 
 /** Строки, которые сервер применил сам (точное совпадение) — для отчёта пустого экрана. */

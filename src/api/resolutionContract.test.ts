@@ -247,7 +247,7 @@ describe('CONTRACT-RESOLUTION: мок-сид даёт AUTO_LINKED (совет #1
     expect(item.suggestedIngredientId).not.toBeNull();
     expect(item.similar?.some((c) => String(c.id) === String(item.suggestedIngredientId))).toBe(true);
     expect(countResolution(report).auto).toBe(auto.length);
-    expect(itemsForTab(report, 'auto')).toEqual(auto);
+    expect(itemsForTab(report, 'match').filter((i) => i.status === 'AUTO_LINKED')).toEqual(auto);
     expect(report.summary.autoLinked).toBe(auto.length);
   });
 

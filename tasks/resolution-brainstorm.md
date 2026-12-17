@@ -42,6 +42,9 @@ Closed:
    - ошибка загрузки: причина + повтор, без пустого экрана;
    - всё на одном языке, без тупиков: из любого состояния есть действие.
 
+## Файлы среза (17.12.2026: два экрана, срез coder-1g)
+файлы: ARCHITECTURE.md src/utils/resolutionView.ts src/utils/resolutionView.test.ts src/pages/resolution/ResolutionTabs.tsx src/pages/resolution/ResolutionWebView.tsx src/pages/resolution/ResolutionWebView.test.tsx src/pages/resolution/ResolutionListPanel.tsx src/pages/resolution/ResolutionListPanel.test.tsx src/pages/resolution/ResolutionEmpty.tsx src/pages/resolution/useResolutionPage.ts src/pages/resolution/useResolutionPage.confirm.test.ts src/pages/mobile/ResolutionMobile.tsx src/api/resolutionContract.test.ts tasks/resolution-brainstorm.md
+
 ## Заметки
 Решение получено; код можно писать по пунктам выше.
 

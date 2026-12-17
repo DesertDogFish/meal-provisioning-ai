@@ -126,13 +126,13 @@ describe('k2447 BUG-1: «Подтвердить» на авто-предложе
   });
 });
 
-describe('k2447 BUG-2: подтверждённое видно в «Связано»', () => {
-  it('после confirm запись появляется во вкладке «Связано» и стоит первой (новое сверху)', async () => {
+describe('k2447 BUG-2: подтверждённое видно в истории', () => {
+  it('после confirm запись появляется в истории и стоит первой (новое сверху)', async () => {
     getReport.mockResolvedValue(reportOf([linkedItem, autoItem]));
     const { result } = renderHook(() => useResolutionPage());
     await waitFor(() => expect(result.current.allItems).toHaveLength(2));
 
-    act(() => result.current.setTab('linked'));
+    act(() => result.current.setTab('history'));
     expect(result.current.items.map((i) => i.nameNorm)).toEqual(['соль']);
 
     await act(async () => {
@@ -144,10 +144,10 @@ describe('k2447 BUG-2: подтверждённое видно в «Связан
     );
   });
 
-  it('после confirm запись уходит из «Предложено автоматически» и появляется в «Связано»', async () => {
+  it('после confirm запись уходит из матчинга и появляется в истории', async () => {
     const { result } = renderHook(() => useResolutionPage());
     await waitFor(() => expect(result.current.allItems).toHaveLength(1));
-    act(() => result.current.setTab('auto'));
+    act(() => result.current.setTab('match'));
     expect(result.current.items.map((i) => i.nameNorm)).toEqual(['тушенка говяжья']);
 
     await act(async () => {
@@ -155,7 +155,7 @@ describe('k2447 BUG-2: подтверждённое видно в «Связан
     });
 
     await waitFor(() => expect(result.current.items).toEqual([]));
-    act(() => result.current.setTab('linked'));
+    act(() => result.current.setTab('history'));
     await waitFor(() => expect(result.current.items.map((i) => i.nameNorm)).toEqual(['тушенка говяжья']));
   });
 });

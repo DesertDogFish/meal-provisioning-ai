@@ -35,8 +35,6 @@ const actions = (over: Partial<ResolutionListActions> = {}): ResolutionListActio
   onConfirm: vi.fn(),
   onReject: vi.fn(),
   onUndoReject: vi.fn(),
-  onToggleDefer: vi.fn(),
-  isDeferred: () => false,
   onOpenLink: vi.fn(),
   ...over,
 });
@@ -80,8 +78,8 @@ describe('k2457: пачка блюд', () => {
     expect(screen.queryByText('Создать продукт')).toBeNull();
     fireEvent.click(screen.getByTestId('resolution-menu-крупа гречневая'));
     expect(screen.getByText('Создать продукт')).toBeTruthy();
-    expect(screen.getByText('Отложить')).toBeTruthy();
     expect(screen.getByText('Связать с «Пшено»')).toBeTruthy();
+    expect(screen.queryByText('Отложить')).toBeNull();
   });
 
   it('главная «Связать» открывает поиск продукта', () => {

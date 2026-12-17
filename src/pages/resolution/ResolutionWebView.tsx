@@ -15,12 +15,10 @@ import type { useResolutionPage } from './useResolutionPage';
 
 type Vm = ReturnType<typeof useResolutionPage>;
 
-/** Подпись списка под вкладками (k1697: рабочие списки; k2457: без «по вкусу»). */
+/** Подпись списка под вкладками (k2928: два экрана — матчинг и история). */
 const SECTION_LABEL: Record<string, string> = {
-  auto: 'Предложено автоматически',
-  waiting: 'Ждут решения',
-  rejected: 'Отклонено',
-  linked: 'Связано',
+  match: 'Требуют решения',
+  history: 'Решённые',
 };
 
 /**
@@ -34,9 +32,12 @@ const SECTION_LABEL: Record<string, string> = {
 export default function ResolutionWebView({ vm }: { vm: Vm }) {
   const [linkFor, setLinkFor] = useState<ResolutionItem | null>(null);
   const { online } = useOffline();
-  const wait = vm.counts.waiting;
+  // Очередь матчинга = ждут решения + предложения автомата (их подтверждают).
+  const wait = vm.counts.waiting + vm.counts.auto;
   const sub = wait > 0 ? `${wait} ${namesWord(wait)} ждут решения` : 'Всё разобрано';
-  const dishCount = groupByDish(vm.items).length;
+  const countLabel = vm.tab === 'match'
+    ? dishesLabel(groupByDish(vm.items).length)
+    : `${vm.items.length} ${namesWord(vm.items.length)}`;
 
   return (
     <div className="resolution-page" data-testid="resolution-page">
@@ -56,8 +57,8 @@ export default function ResolutionWebView({ vm }: { vm: Vm }) {
       <ResolutionTabs tab={vm.tab} counts={vm.counts} onTab={(t) => vm.setTab(t)} />
 
       <div className="section-label">
-        {SECTION_LABEL[vm.tab] ?? 'Ждут решения'}
-        {dishCount > 0 ? ` · ${dishesLabel(dishCount)}` : ''}
+        {SECTION_LABEL[vm.tab] ?? SECTION_LABEL.match}
+        {vm.items.length > 0 ? ` · ${countLabel}` : ''}
       </div>
 
       <ScreenStateView
@@ -66,19 +67,17 @@ export default function ResolutionWebView({ vm }: { vm: Vm }) {
         errorText={vm.error ?? undefined}
         onRetry={vm.reload}
         empty={vm.items.length === 0}
-        emptyNode={<ResolutionEmpty mode={vm.tab} />}
+        emptyNode={<ResolutionEmpty screen={vm.tab} counts={vm.counts} onOpenHistory={() => vm.setTab('history')} />}
         skeletonRows={4}
       >
         <ResolutionListPanel
           items={vm.items}
-          mode={vm.tab === 'linked' ? 'done' : 'wait'}
+          mode={vm.tab === 'history' ? 'done' : 'wait'}
           onPick={(it, id) => void vm.handlePick(it, id)}
           onCreate={vm.setCreateFor}
           onConfirm={vm.handleConfirm}
           onReject={vm.handleReject}
           onUndoReject={(it) => void vm.handleUndoReject(it)}
-          onToggleDefer={vm.handleToggleDefer}
-          isDeferred={(n) => vm.decisionSets.DEFERRED.has(n)}
           onOpenLink={setLinkFor}
         />
       </ScreenStateView>
