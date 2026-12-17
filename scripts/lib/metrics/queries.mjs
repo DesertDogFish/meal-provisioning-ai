@@ -48,6 +48,18 @@ export function percentile(sorted, q) {
   return lower === upper ? sorted[lower] : sorted[lower] + (sorted[upper] - sorted[lower]) * (position - lower);
 }
 
+/**
+ * Перцентиль методом ближайшего ранга: элемент с индексом floor(n*q), зажатым в границы.
+ * Значение всегда из выборки, в отличие от интерполированного percentile выше. Нужен
+ * потребителям, которые уже печатали такое p90 (отчёт метрик, k4903): подмена на
+ * интерполяцию меняет числа отчёта.
+ */
+export function nearestRankPercentile(sorted, q) {
+  if (!sorted.length) return null;
+  const index = Math.min(sorted.length - 1, Math.floor(sorted.length * Math.min(1, Math.max(0, q))));
+  return sorted[index];
+}
+
 const STATISTICS = Object.freeze({ mean, median });
 const aggregate = (values, statistic) => STATISTICS[statistic](values);
 
