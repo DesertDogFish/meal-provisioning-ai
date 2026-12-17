@@ -72,7 +72,7 @@
 
     .j-row {
       display: grid;
-      grid-template-columns: 28px minmax(0, 1fr) 76px 112px 44px;
+      grid-template-columns: 28px minmax(0, 1fr) 76px 68px 104px 44px;
       align-items: center;
       gap: 10px;
       padding: 10px 2px;
@@ -137,6 +137,16 @@
       text-underline-offset: 2px;
     }
 
+    .j-actor {
+      min-width: 0;
+      overflow: hidden;
+      color: var(--text-dim);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
     .j-agent {
       min-width: 0;
       overflow: hidden;
@@ -178,7 +188,7 @@
       }
 
       .j-row {
-        grid-template-columns: 28px minmax(0, 1fr) 68px 96px 40px;
+        grid-template-columns: 28px minmax(0, 1fr) 68px 58px 84px 40px;
         gap: 8px;
       }
     }
@@ -270,56 +280,56 @@
               <span class="j-icon is-success" aria-hidden="true"><i class="i i-check"></i></span>
               <p class="j-text">CI: прогон <span class="mono">#4821</span> зелёный</p>
               <a class="j-card" href="03-card-drawer.html">k4687</a>
-              <span class="j-agent">ci</span>
+              <span class="j-actor">система</span><span class="j-agent">ci</span>
               <time class="j-time" datetime="14:32">14:32</time>
             </li>
             <li class="j-row">
               <span class="j-icon is-accent" aria-hidden="true"><i class="i i-commit"></i></span>
               <p class="j-text">Коммит <span class="code">a1f3c2e</span> — «store: card.moved»</p>
               <a class="j-card" href="03-card-drawer.html">k4687</a>
-              <span class="j-agent">coder-1m</span>
+              <span class="j-actor">агент</span><span class="j-agent">coder-1m</span>
               <time class="j-time" datetime="14:28">14:28</time>
             </li>
             <li class="j-row">
               <span class="j-icon is-accent" aria-hidden="true"><i class="i i-arrow-right"></i></span>
               <p class="j-text">Переход Todo → In Progress</p>
               <a class="j-card" href="03-card-drawer.html">k4687</a>
-              <span class="j-agent">coder-1m</span>
+              <span class="j-actor">агент</span><span class="j-agent">coder-1m</span>
               <time class="j-time" datetime="14:12">14:12</time>
             </li>
             <li class="j-row">
               <span class="j-icon" aria-hidden="true"><i class="i i-clock"></i></span>
               <p class="j-text">Замер t_code — 22 мин</p>
               <a class="j-card" href="03-card-drawer.html">k4687</a>
-              <span class="j-agent">lead</span>
+              <span class="j-actor">lead</span><span class="j-agent">lead</span>
               <time class="j-time" datetime="13:55">13:55</time>
             </li>
             <li class="j-row">
               <span class="j-icon is-warning" aria-hidden="true"><i class="i i-message"></i></span>
               <p class="j-text">Комментарий: «В Review не мержим до зелёного CI»</p>
               <a class="j-card" href="03-card-drawer.html">k4687</a>
-              <span class="j-agent">lead</span>
+              <span class="j-actor">lead</span><span class="j-agent">lead</span>
               <time class="j-time" datetime="13:40">13:40</time>
             </li>
             <li class="j-row">
               <span class="j-icon is-accent" aria-hidden="true"><i class="i i-plus"></i></span>
               <p class="j-text">Карточка создана из эпика k4618</p>
               <a class="j-card" href="03-card-drawer.html">k4687</a>
-              <span class="j-agent">lead</span>
+              <span class="j-actor">lead</span><span class="j-agent">lead</span>
               <time class="j-time" datetime="13:32">13:32</time>
             </li>
             <li class="j-row">
               <span class="j-icon is-danger" aria-hidden="true"><i class="i i-alert"></i></span>
               <p class="j-text">CI на ПР <span class="mono">#4819</span> красный: 2 упавших теста</p>
               <a class="j-card" href="02-board.html">k4657</a>
-              <span class="j-agent">ci</span>
+              <span class="j-actor">система</span><span class="j-agent">ci</span>
               <time class="j-time" datetime="12:04">12:04</time>
             </li>
             <li class="j-row">
               <span class="j-icon is-accent" aria-hidden="true"><i class="i i-arrow-right"></i></span>
               <p class="j-text">Переход In Progress → Review</p>
               <a class="j-card" href="02-board.html">k4694</a>
-              <span class="j-agent">coder-3o</span>
+              <span class="j-actor">агент</span><span class="j-agent">coder-3o</span>
               <time class="j-time" datetime="11:50">11:50</time>
             </li>
           </ol>
@@ -334,28 +344,28 @@
               <span class="j-icon is-success" aria-hidden="true"><i class="i i-check"></i></span>
               <p class="j-text">Переход Review → Done</p>
               <a class="j-card" href="02-board.html">k4690</a>
-              <span class="j-agent">lead</span>
+              <span class="j-actor">lead</span><span class="j-agent">lead</span>
               <time class="j-time" datetime="18:20">18:20</time>
             </li>
             <li class="j-row">
               <span class="j-icon is-accent" aria-hidden="true"><i class="i i-commit"></i></span>
               <p class="j-text">Коммит <span class="code">7d0c9a1</span> — «test fixtures»</p>
               <a class="j-card" href="02-board.html">k4694</a>
-              <span class="j-agent">coder-3o</span>
+              <span class="j-actor">агент</span><span class="j-agent">coder-3o</span>
               <time class="j-time" datetime="17:05">17:05</time>
             </li>
             <li class="j-row">
               <span class="j-icon is-accent" aria-hidden="true"><i class="i i-arrow-right"></i></span>
               <p class="j-text">Переход Triage → Todo</p>
               <a class="j-card" href="03-card-drawer.html">k4691</a>
-              <span class="j-agent">lead</span>
+              <span class="j-actor">lead</span><span class="j-agent">lead</span>
               <time class="j-time" datetime="15:48">15:48</time>
             </li>
             <li class="j-row">
               <span class="j-icon" aria-hidden="true"><i class="i i-clock"></i></span>
               <p class="j-text">Замер t_review — 3 мин</p>
               <a class="j-card" href="02-board.html">k4694</a>
-              <span class="j-agent">lead</span>
+              <span class="j-actor">lead</span><span class="j-agent">lead</span>
               <time class="j-time" datetime="11:15">11:15</time>
             </li>
           </ol>

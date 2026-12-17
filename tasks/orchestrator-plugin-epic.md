@@ -1,7 +1,7 @@
 Status: READY (генерируется, не править руками)
 # SPEC: оркестратор как плагин DSH со своим режимом
 
-Created: 2026-12-17 · версия 4.0 (полная переработка по PROCESS-NOTES, UI-SPEC, UI-DATA-MODEL; консолидация решений владельца 1–25)
+Created: 2026-12-17 · версия 4.1 (переработка по PROCESS-NOTES, UI-SPEC, UI-DATA-MODEL; решения владельца 1–25 и Q1–Q18; Приложение O — кодовые контракты)
 Карточка: k4618 · C5 (срезом не берётся, только дочерние C2-C3)
 Источники: `D:/Study/Code/meal-provisioning-notes/PROCESS-NOTES.md` (видение и ответы владельца 1–25), `UI-SPEC.md`, `UI-DATA-MODEL.md`; `docs/grill-research.md`, `docs/recursive-improvement.md`, `docs/worker-distribution.md`; AGENTS.md и skills проекта; фактический Cordis-профиль `~/.dsh/profiles/desktop` (cordis.patch.yml, пакеты плагинов).
 
@@ -35,7 +35,7 @@ Created: 2026-12-17 · версия 4.0 (полная переработка п�
 20. Риски и оставшиеся заглушки
 21. Реестр решений (консолидация ответов владельца)
 22. Открытые вопросы владельцу
-Приложения: A Спавн v2 · B Тик v2 · C Sequence · D Релизы v2 · E Доска/DnD v2 · F Примеры инструментов · G Уведомления · H Тест-стратегия · I План внедрения · J Действия UI · K Канонический список инструментов · L Интеграция с DSH API · M Миграция и бэкфилл · N Ресурсы: tmp, worktree, waivers, без git
+Приложения: A Спавн v2 · B Тик v2 · C Sequence · D Релизы v2 · E Доска/DnD v2 · F Примеры инструментов · G Уведомления · H Тест-стратегия · I План внедрения · J Действия UI · K Канонический список инструментов · L Интеграция с DSH API · M Миграция и бэкфилл · N Ресурсы: tmp, worktree, waivers, без git · O Кодовые контракты (DDL, события, пресеты, chooseForStage, валидация, replay)
 
 ---
 
@@ -52,7 +52,7 @@ Created: 2026-12-17 · версия 4.0 (полная переработка п�
 - Плагин **глобальный** (устанавливается в профиль DSH один раз), доска и состояние — **на каждый проект**; папка состояния в проекте, по умолчанию git-ignore, настройка [РЕШЕНО, ответы 1/2–3].
 - Плагин работает **в пустой папке без git**: предупреждение, без пуш-гейтов (§N.4) [РЕШЕНО, ответ 10 Q8].
 - Не заменять Git/GitHub Actions: вызывать и читать статусы через адаптер.
-- Не продуктовое приложение meal-provisioning: правила проекта — конфигом и настройками БД проекта (§5.4), скиллы проекта подключаются, а не вшиты [РЕШЕНО, notes:113-114].
+- Не продуктовое приложение meal-provisioning: правила проекта — конфигом и настройками БД проекта (§5.6, §6.7), скиллы проекта подключаются, а не вшиты [РЕШЕНО, notes:113-114].
 - Дизайн-интеграции — отдельная поздняя подсистема «Интеграции» после ядра; сначала переносим свои скиллы переноса в плагин как справочные практики, потом смотрим на дизайн-плагины [РЕШЕНО, notes:54-60, 76].
 - Удалённый доступ к панели в v1 не строим: используем существующий механизм DSH (LAN-плагин на loopback + launch-token cookie, `ds-harness-remote` в профиле — Приложение L.8); для собственного data-интерфейса token-авторизация закладывается сразу (§6.8) [РЕШЕНО, ответы 5/4, 6/4].
 - H-машину, theories.jsonl, waivers как целевые механизмы НЕ переносим: целевые — экспериментальная петля (§15) и чистый guard без исключений (§N.3) [РЕШЕНО, notes:179, 584].
@@ -95,7 +95,7 @@ Created: 2026-12-17 · версия 4.0 (полная переработка п�
 | Срез | Один законченный кусок работы кодера в своём worktree |
 | Поток | Запущенный агент (сабагент DSH), работающий над карточкой |
 | Пул | Набор моделей с количествами: `count` (слоты модели) и `maxWorkers` (потолок одновременных кодеров модели) |
-| Слот | Единица мощности модели; семантика — §13.1 (открытый вопрос Q1) |
+| Слот | Единица мощности модели; семантика exclusive (кодер ИЛИ ревьюер) — §13.1, Q1 |
 | Замер | Запись времени работы агента по карточке с этапами и источниками таймингов |
 | Итерация | Закрытый цикл с метрикой; в новом мире — производная журнала, не отдельный ручной шаг |
 | Pre-release | Колонка-отстойник релиза: всё смержено, финальные проверки перед пушем |
@@ -120,7 +120,7 @@ Created: 2026-12-17 · версия 4.0 (полная переработка п�
 # 4. Роли участников
 
 ## 4.1 Владелец (DesertDogFish)
-Ставит цели и правила, принимает продуктовые решения, нажимает финальные кнопки (пуш/мерж ПР в ручном режиме), меняет настройки и состав пула — только он меняет настройки при включённом свитче (§6.7). Не отвлекается на рутину: Triage-разбор и оценку делает оркестратор [РЕШЕНО, ответ 13/1].
+Ставит цели и правила, принимает продуктовые решения, нажимает финальные кнопки (пуш/мерж ПР в ручном режиме), меняет настройки и состав пула. Права на настройки (§6.7): владелец — всегда, любые ключи (UI или чат); оркестратор — те же ключи по явной команде владельца из чата с `ownerInstruction`; воркеры — только предлагают. Не отвлекается на рутину: Triage-разбор и оценку делает оркестратор [РЕШЕНО, ответ 13/1].
 
 ## 4.2 Оркестратор (lead — агент в пресете «Оркестратор»)
 - Разбирает Triage: оценка C, декомпозиция эпиков на дочерние с нумерованным ордером, контракт эпика (цель — параллельность дочерних, prev/next только где реально последовательно) [РЕШЕНО, ответы 24, 15/1].
@@ -129,6 +129,7 @@ Created: 2026-12-17 · версия 4.0 (полная переработка п�
 - Просит спавн («нужен поток на k…»), но решение принимает сервис (§13.3, P5). Не видит свой контекст — поэтому и не решает сам.
 - Готовит релиз: собирает скоуп, гонит проверки, отчитывается; технический пуш/ПР — кнопка владельца или автомат по настройке [РЕШЕНО, ответ 9/5].
 - Отчитывается в чат: что происходит, что решил, числа. Статус потоков берёт из панели/инструментов, не из памяти.
+- Работает **только инструментами режима** (§16, App K): доска, карточки, пул, настройки, релиз — через `card_*`, `flow_event`, `setting_*`, `pool_*`, `release_*`; настройки меняет **теми же ключами, что владелец в UI**, по явной команде владельца из чата (`ownerInstruction`), без shell/файлов (§16.4). Соул оркестратора читает `soul_show(role=orchestrator)` при старте и по команде «обнови Соул» (§5.2, §17.2).
 
 ## 4.3 Кодер (worker)
 Пишет код в своём worktree, коммитит в свою ветку, сдаёт `ready_for_accept` с числами и артефактами. Сам себя не ревьюит. На full-флоу тесты НЕ пишет (пишет тестировщик) [РЕШЕНО, ответ 13/6]; на lite/standard тесты пишет сам в рамках среза.
@@ -137,7 +138,7 @@ Created: 2026-12-17 · версия 4.0 (полная переработка п�
 Смотрит код: дифф, архитектуру, риск, читаемость. Тесты не пишет и тесты не гоняет как свою функцию (evidence даёт кодер/гейты). Вердикт — `review_verdict` событием (§10.3): approve или reject с замечаниями числом. «Ревьюер — половина тестера» в смысле зоны ответственности [РЕШЕНО, ответ 11].
 
 ## 4.5 Тестировщик (worker, только full)
-Проверяет спеку против реализации: матрица/попарное, достаточность автотестов, список проверок, при необходимости A/B, RED-GREEN-проверка, нагрузка. Пишет недостающие тесты. Решает ок/не ок; при «не ок» возвращает **кодеру** (не ревьюеру) [РЕШЕНО, ответ 13/6]. Дорогой этап (оценка 10–30k токенов на C3) — поэтому только в full и на C3+ по умолчанию [РЕШЕНО, notes:433-436].
+Проверяет спеку против реализации: матрица/попарное, достаточность автотестов, список проверок, при необходимости A/B, RED-GREEN-проверка, нагрузка. Пишет недостающие тесты. Решает ок/не ок; при «не ок» возвращает **кодеру** (не ревьюеру) [РЕШЕНО, ответ 13/6]. Дорогой этап (оценка 10–30k токенов на C3) — поэтому только в full и **только C3+** [РЕШЕНО владельцем 17.12, Q14]; full-карточка C1–C2 идёт фактически без тестировщика (гейты кодера).
 
 ## 4.6 Сервисы плагина (хост, не модель)
 Исполняют механику без LLM: тик и reconcile, guard-проверки как сервис, спавн-решения, интеграция срезов, релизные проверки и CI-наблюдение, TTL/пересоздание, prunes, уведомления, метрики и петля. Контракты — §5, §9, §12–13, Приложения A/B/D/L.
@@ -173,12 +174,28 @@ Created: 2026-12-17 · версия 4.0 (полная переработка п�
 Подробно — Приложение L. Кратко:
 - Один npm-пакет плагина (имя рабочее `@local/dsh-orchestrator`, версия semver): `index.js` (хост: `name`, `inject=['tools', …]`, `apply(ctx)` регистрирует инструменты и сервисы), клиентский бандл `client.js` (экспорт `./client`, `dsh.client.platform='web'`), `cordis.patch.yml` (строка плагина в профиль), локали, иконка. По образцу `@local/dsh-lan-access` и `@alpacachen/dsh-kanban` в профиле владельца.
 - Установка/обновление — через `plugin_manager` (`install_bundle` по пути/пакету), совместимость объявляется `engines.dsh` и `dsh.compatibility` в package.json (паттерн kanban).
-- Пресет: отдельная запись `@deepseek-ai/dsh-agent-preset` с id `orchestrator` (уже существует в cordis.patch.yml профиля, строки 430–593) — v4 добавляет в его `plugins` наш плагин и обновляет persona-текст под инструменты плагина. Делегирование (spawn/fork сабагенты, workflow-ptc), jobs и schedule уже включены в пресете — плагин ими пользуется, а не дублирует.
+- Пресет: отдельная запись `@deepseek-ai/dsh-agent-preset` с id `orchestrator` (уже существует в cordis.patch.yml профиля, строки 430–593) — переделка в срезе E (§18; детали §5.2 ниже и Приложение L):
+  - **Добавить** наш плагин (host) в `plugins` пресета — инструменты режима появляются у оркестратора сразу при выборе пресета, без ручной установки в сессии; клиентская панель приходит бандлом профиля (L.1) и видна в режиме оркестратора.
+  - **Persona v2** (заменяет нынешний текст про скилл/скрипты): тонкий bootstrap — «ты оркестратор, работаешь только инструментами плагина (card_*, flow_event, setting_*, pool_*, release_*); доску/пул/настройки не трогаешь shell-ом и файлами; спавн просишь через spawn_request, решение принимает сервис; настройки меняешь только по явной команде владельца из чата с ownerInstruction; Соул и вставки прочитай через soul_show(role=orchestrator) в начале работы и по команде «обнови Соул»; shell оставляй для кода проекта, тестов и git вне доски». Старые отсылки (process-config.json как источник пула, review-checkout, ручные CLI-цепочки) из persona удаляются — это и есть переделка режима со «скриптов+скилла» на «инструменты плагина».
+  - **Оставить как есть**: делегирование (spawn/fork сабагенты, workflow-ptc — механизм исполнения решений спавна §13.3), jobs/schedule, skill (скиллы проекта — справочные инструкции, не источник состояния), plan-mode/compaction isolate-группы, PTC-исполнитель (батчи через run_code — §L.2), plugin-manager tools.
+  - **Соул оркестратора**: текст владельца из БД (`role.soul.orchestrator`, §17.2) — авторитетный; persona пресета его не дублирует, а велит прочитать через `soul_show` при старте и после владельческой правки по команде «обнови Соул». Так правка Соула в UI применяется без пересборки пресета. Вставки оркестратора в собственную роль — только записи о принятых решениях сессии, по команде владельца (авто-вставки себе запрещены: автор Соула — владелец).
 - Режим «без плагина» в сессии: ничего не ломается, CLI-скрипты проекта продолжают работать как тонкие клиенты store (§7) — переходный период §18/F.
 
 ## 5.3 Потоки данных
 
-**Цикл карточки:** Triage (разбор оркестратором) → Todo (перенос вручную/по запросу —§11.2) → сервис по данным выбирает карточку+слот и спавнит поток (Приложение A) → агент пишет события потока и stage-тайминги → `ready_for_accept` → flow-runner: auto-этап двигается по checks сам, owner-этап ждёт decision → Review (ревьюер) → Testing (тестировщик, только full) → при возврате — кодеру с комментарием → Pre-release → при закреплённом скоупе релизные проверки → пуш → dev-CI → ПР → main-CI → мерж → Done → Archive по лимиту.
+**Цикл карточки по шагам** (кто действует → что пишет):
+1. **Создание** (владелец UI / оркестратор из чата): карточка в Triage, событие `card_created`.
+2. **Разбор** (оркестратор в Triage): тип, C, приоритет, оценка, декомпозиция эпика с orderNo, needs_images; комментарий-разбор; события `card_updated`/`comment_added`.
+3. **Todo** (владелец вручную или оркестратор по запросу, §11.2): `manual_move` + `flow_transition(start)` при старте этапа.
+4. **Назначение** (spawn-сервис при тике/запросе): `chooseForStage` (O.5) → `spawn_assigned`, карточка todo→in_progress, статус running, бриф собран (Соул→вставки→инжект→задание→карточка+pendingAck), замер открыт, lease взят.
+5. **Работа** (агент): `started{readAck}` → `stage`-события/хуки → коммиты в свою ветку → `ready_for_accept{numbers,artifacts,commitRef}` или `blocked{reason}`.
+6. **Интеграция** (integrate-сервис): мерж среза в source → `integrate_ok` или `integrate_refusal{причина}` кодеру на доработку (карточка остаётся в coding).
+7. **Приёмка этапа** (intake+runner, §9.5): auto — переход по checks сам; owner — ожидание decision оркестратора; возврат — тому же кодеру с комментарием (pendingAck на замечания).
+8. **Review** (ревьюер ≠ автор): `review_verdict`; approve → дальше, reject → coding с замечаниями.
+9. **Testing** (только full и C3+, Q14): `test_verdict`; fail → coding, ok → дальше. На lite/standard этап отсутствует, тесты — ответственность кодера внутри среза.
+10. **Pre-release**: карточка в отстойнике релиза; когда скоуп релиза закреплён (§12.3) — release-worktree, проверки хостом (`gate_run`).
+11. **Релиз**: push release-ветки → dev-CI → ПР → main-CI → merge (§12.6); красный CI/проверка → фиксер-карточки в тот же релиз, цикл проверок повторяется.
+12. **Done → Archive**: `complete` при всех условиях; тик переносит сверх лимита Done в Archive. Каждое событие несёт карточку, агента, модель, rules_version и руку эксперимента (§14–15 — метрики и петля считаются из этого журнала).
 
 **Обратная связь:** каждое событие — с карточкой, агентом, моделью, версией правил и рукой эксперимента → метрики и петля считаются из журнала, не из пересказа (§14–15).
 
@@ -197,162 +214,60 @@ Triage → Todo → In Progress → Review → Testing → Pre-release → Done 
 
 Основа — UI-DATA-MODEL §2 (сущности, enum, связи), SQL-эскиз уточнён до DDL. Существующая БД v2 (k4636/k4678) мигрирует на v3 одной транзакцией (§6.3).
 
-## 6.1 Таблицы
+## 6.1 Таблицы (карта сущностей; канонический DDL — Приложение O.1)
 
-```sql
-CREATE TABLE columns (
-  id TEXT PRIMARY KEY,            -- семантический: triage|todo|in_progress|review|testing|pre_release|done|archive
-  title TEXT NOT NULL, position INTEGER NOT NULL, wip_limit INTEGER,
-  UNIQUE(position)
-);
+Полный DDL с CHECK-ограничениями, индексами и seed — **Приложение O.1** (единственный источник формы таблиц для C0; расхождение кода с ним = баг). Здесь — карта сущностей:
 
-CREATE TABLE cards (
-  id TEXT PRIMARY KEY,            -- 'k4687'
-  column_id TEXT NOT NULL REFERENCES columns(id),
-  title TEXT NOT NULL,
-  type TEXT NOT NULL DEFAULT 'feat',
-  priority TEXT NOT NULL DEFAULT 'P2',          -- P0..P3
-  status TEXT NOT NULL DEFAULT 'waiting',       -- running|suspended|blocked|waiting|done|failed
-  status_reason TEXT,                            -- manual|release_block|prev|stop
-  blocked_reason TEXT,                           -- свободный текст причины blocked
-  complexity INTEGER,                            -- 1..5 (C)
-  estimate_min INTEGER,
-  due_at TEXT,                                   -- дедлайн (ISO date/datetime)
-  release_id TEXT REFERENCES releases(id),
-  parent_id TEXT REFERENCES cards(id),
-  prev_id TEXT REFERENCES cards(id),
-  order_no INTEGER,                              -- 1..N внутри эпика; UNIQUE(parent_id, order_no) где parent задан
-  needs_images INTEGER NOT NULL DEFAULT 0,       -- UI-карточка: модель с картинками, если есть в пуле
-  tags_json TEXT NOT NULL DEFAULT '[]',
-  note TEXT NOT NULL DEFAULT '',                 -- описание (markdown)
-  current_agent TEXT, current_model TEXT,        -- текущий назначенный поток (пишет spawn-сервис)
-  pr_url TEXT, commit_ref TEXT,                  -- ссылки последнего ПР/коммита среза
-  legacy_source TEXT,                            -- источник импорта (старая доска/файл задачи), §M
-  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, done_at TEXT,
-  CHECK (parent_id IS NULL OR parent_id <> id)
-);
-CREATE INDEX idx_cards_column ON cards(column_id);
-CREATE INDEX idx_cards_parent ON cards(parent_id, order_no);
-CREATE INDEX idx_cards_release ON cards(release_id);
-CREATE INDEX idx_cards_status ON cards(status);
+| Таблица | Назначение | Кто пишет |
+|---|---|---|
+| `columns` | 8 семантических колонок доски (id, title, position, wip_limit — мягкий) | сид/UI настроек |
+| `cards` | карточки: column_id, type, priority, status(+reason/blocked_reason), C, estimate_min, due_at, release_id, parent_id/prev_id/order_no, needs_images, tags, note, current_agent/model, pr_url/commit_ref, legacy_source | tools/сервисы |
+| `card_comments`, `card_comment_acks` | комментарии и подтверждения прочтения (requires_ack) | tools · агенты (ack) |
+| `attachments` | метаданные вложений (файлы — `.dsh/attachments/`, §6.5) | tools/UI |
+| `releases`, `release_check_runs` | релизы (ветки/статус/блокировка/scope_locked_at/pr_url) и прогоны проверок | release-сервис |
+| `events` | журнал: ts, kind, card_id, agent, model, actor, exp_id, arm, rules_version, payload_json — реестр §10.1/O.2 | все сервисы/tools |
+| `agents` | агенты: base_name, model, status(live), slot, last_seen/last_action, retired_at | spawn/live-status тик |
+| `measurements` | замеры: этапы, stages_source, estimate/complexity, tokens/tool_calls/retries/rounds | timer/тик |
+| `settings`, `soul_versions` | настройки (реестр §O.6) и снапшоты Соула для отката | settings/soul-сервис |
+| `experiments` | A/B-петля: lever_id, flag_key, метрика/направление/порог, n_stop, priors, decision_rule, result | эксперимент-сервис |
+| `command_receipts` | идемпотентность мутаций (§6.4) | tools/сервисы |
 
-CREATE TABLE card_comments (
-  id TEXT PRIMARY KEY, card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
-  author TEXT NOT NULL, source TEXT NOT NULL CHECK (source IN ('human','agent')),
-  text TEXT NOT NULL, requires_ack INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL
-);
-CREATE TABLE card_comment_acks (
-  comment_id TEXT NOT NULL REFERENCES card_comments(id) ON DELETE CASCADE,
-  agent TEXT NOT NULL, acked_at TEXT NOT NULL, PRIMARY KEY (comment_id, agent)
-);
-
-CREATE TABLE attachments (
-  id TEXT PRIMARY KEY, card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
-  name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL,
-  rel_path TEXT NOT NULL,           -- .dsh/attachments/<card>/<id>-<name>; наружу путь не отдаётся (§6.5)
-  added_by TEXT NOT NULL, added_at TEXT NOT NULL
-);
-
-CREATE TABLE releases (
-  id TEXT PRIMARY KEY, name TEXT NOT NULL,
-  source_branch TEXT NOT NULL, release_branch TEXT NOT NULL, target_branch TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'preparing',     -- preparing|running|blocked|pushing|done|cancelled
-  blocked INTEGER NOT NULL DEFAULT 0, block_reason TEXT,
-  scope_locked_at TEXT,
-  pr_url TEXT, created_at TEXT NOT NULL, pushed_at TEXT,
-  CHECK (release_branch <> target_branch)
-);
-CREATE TABLE release_check_runs (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, release_id TEXT NOT NULL REFERENCES releases(id),
-  name TEXT NOT NULL, ok INTEGER NOT NULL, numbers_json TEXT NOT NULL DEFAULT '{}',
-  duration_sec INTEGER, ts TEXT NOT NULL
-);
-
-CREATE TABLE events (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  ts TEXT NOT NULL, kind TEXT NOT NULL,          -- реестр kind: §10.1 / UI-DATA-MODEL §2.3
-  card_id TEXT, agent TEXT, model TEXT,
-  actor TEXT,                                    -- user|lead|agent|system (тик/сервис)
-  exp_id TEXT, arm INTEGER,                      -- рука эксперимента, если событие в эксперименте
-  rules_version TEXT NOT NULL,                   -- хэш эффективных правил на момент события
-  payload_json TEXT NOT NULL DEFAULT '{}'
-);
-CREATE INDEX idx_events_card ON events(card_id, ts);
-CREATE INDEX idx_events_kind ON events(kind, ts);
-
-CREATE TABLE agents (
-  name TEXT PRIMARY KEY, base_name TEXT NOT NULL, model TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'idle',           -- running|idle|retired (пишет live-status тик, §13.6)
-  slot TEXT,                                     -- 'savant#1'
-  last_seen_at TEXT, last_action_at TEXT, last_action_label TEXT,
-  created_at TEXT NOT NULL, retired_at TEXT
-);
-
-CREATE TABLE measurements (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  card_id TEXT,                                  -- null допустим (lite-итерация без карточки)
-  agent TEXT NOT NULL, model TEXT NOT NULL,
-  start_ts TEXT NOT NULL, finish_ts TEXT,
-  estimate_min INTEGER, complexity INTEGER,      -- INTEGER (исправлено с TEXT в v2)
-  stages_json TEXT NOT NULL DEFAULT '{}',        -- минуты по этапам
-  stages_source TEXT NOT NULL DEFAULT 'agent',   -- agent|hooks|mixed (§10.4)
-  tokens_in INTEGER, tokens_out INTEGER, tool_calls INTEGER, retries INTEGER, rounds INTEGER
-);
-CREATE INDEX idx_measurements_card ON measurements(card_id, start_ts);
-
-CREATE TABLE settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at TEXT NOT NULL);
-
-CREATE TABLE soul_versions (                     -- снапшоты Соула: откат обязателен (§17.3)
-  role TEXT NOT NULL, version INTEGER NOT NULL,
-  soul_text TEXT NOT NULL, changed_by TEXT NOT NULL, changed_at TEXT NOT NULL,
-  PRIMARY KEY (role, version)
-);
-
-CREATE TABLE experiments (
-  id TEXT PRIMARY KEY, lever_id TEXT NOT NULL, title TEXT NOT NULL,
-  metric TEXT NOT NULL, direction TEXT NOT NULL, threshold_pct REAL NOT NULL,
-  n_stop_cards INTEGER NOT NULL, n_stop_events INTEGER NOT NULL,
-  status TEXT NOT NULL DEFAULT 'running',        -- running|adopted|reverted|extended|set_aside
-  priors_json TEXT NOT NULL DEFAULT '{}',        -- априоры бандита по рычагу
-  decision_rule_json TEXT NOT NULL DEFAULT '{}', -- пре-регистрация: метрика/порог/кто чинит
-  result_json TEXT, started_at TEXT NOT NULL, stopped_at TEXT
-);
-
-CREATE TABLE command_receipts (                  -- идемпотентность мутаций (P18)
-  receipt_key TEXT PRIMARY KEY,                  -- hash(инструмент+аргументы+actor+ключ вызова)
-  tool TEXT NOT NULL, result_json TEXT NOT NULL, created_at TEXT NOT NULL
-);
-```
+Правила данных:
+- Время — ISO-8601 UTC строкой; лексикографический порядок = хронологический.
+- `events.kind` — только из реестра O.2; `actor` ∈ user|lead|agent|system; `rules_version` обязателен.
+- FK: `cards.parent_id/prev_id` на cards; комментарии/вложения/acks — ON DELETE CASCADE; карточки не удаляются hard (только Archive, §7.1).
+- Уникальность: `(parent_id, order_no)` где parent задан; `columns.position`; `releases.id`; `command_receipts.receipt_key`.
 
 ## 6.2 Колонки: семантические id [МОЁ]
-Канонические id — `triage, todo, in_progress, review, testing, pre_release, done, archive` (UI-DATA-MODEL §1). Легаси доски мапятся при импорте: `c3467→triage, c1→todo, c2→in_progress, c3→review, c4→done`; `c5/c6` в живой доске нет — создаются сидом. Владелец может переопределить выбор (вопрос Q2) — стоимость выбора после миграции высока, поэтому фиксируем сейчас. Настройки `board.columns[]` в settings **нет**: единственный владелец колонок — таблица `columns` (см. снятое противоречие v3). Пресеты флоу ссылаются на семантические id; валидация флоу проверяет существование колонки.
+Канонические id — `triage, todo, in_progress, review, testing, pre_release, done, archive` (UI-DATA-MODEL §1). Легаси доски мапятся при импорте: `c3467→triage, c1→todo, c2→in_progress, c3→review, c4→done`; `c5/c6` в живой доске нет — создаются сидом. [РЕШЕНО владельцем 17.12, Q2] — стоимость выбора после миграции высока, поэтому фиксируем сейчас. Настройки `board.columns[]` в settings **нет**: единственный владелец колонок — таблица `columns` (см. снятое противоречие v3). Пресеты флоу ссылаются на семантические id; валидация флоу проверяет существование колонки.
 
 ## 6.3 Миграции
 - `PRAGMA user_version`; v3 — одна транзакция (ALTER TABLE ADD COLUMN для отсутствующих — существующий механизм db.mjs, применённый теперь ко всем таблицам, не только measurements).
 - **Downgrade запрещён молча**: если версия БД > поддерживаемой кодом — стартовать с явной ошибкой «БД новее кода: обнови плагин или откати backup», а не работать вслепую (исправление поведения v2).
 - Перед миграцией — автоматический backup (§6.6) в `.dsh/backups/`.
-- Старые строки: новые поля null/дефолт; `complexity` TEXT→INTEGER с конвертацией нечисловых в null + событие `tick_error`/лог миграции с числом строк.
+- Старые строки: новые поля null/дефолт; `complexity` TEXT→INTEGER с конвертацией нечисловых в null + запись числа таких строк в отчёт миграции (лог, не событие тика — миграция идёт до старта тика).
 
 ## 6.4 Идемпотентность
 Мутирующие инструменты принимают `idemKey` (или вычисляют из аргументов): запись в `command_receipts` в той же транзакции, что и мутация; повтор с тем же ключом возвращает сохранённый результат без второго события. Паттерн — донор `wf_command_receipts` из dsh-kanban (Приложение L.6).
 
-## 6.5 Вложения [МОЁ, вопрос Q3]
+## 6.5 Вложения [РЕШЕНО владельцем 17.12, Q3]
 Файлы (не BLOB): `.dsh/attachments/<cardId>/<attachmentId>-<sanitizedName>`, метаданные — таблица attachments, наружу отдаётся только id и URL инструмента плагина (без пути на диске — принцип «никаких путей снаружи интерфейса», notes:722). Лимиты: ≤10 файлов на карточку, ≤5 МБ каждый, mime png/jpeg/webp/gif [РЕШЕНО по UI, notes:525]. Учёт в объёме хранилища — размер считается вместе с БД для порогов §6.6 (файлы отдельно, но бюджет общий).
 
 ## 6.6 Хранение, prune, backup
 - **Жёсткий лимит суммарного хранилища 1 ГБ** [РЕШЕНО, ответ 6/3] (БД + attachments): warn ≥700 МБ, prune триггерится ≥900 МБ, цель prune — урезать до ≤700 МБ; размер БД — `PRAGMA page_count × page_size` (notes:719).
 - Retention по времени: events 180 дней, measurements 365 дней; prune по объёму — самые старые события сначала (агрегаты метрик за окно 30 дней не трогаем). Prune — сервис тика (§B) + ручной инструмент с confirm; архив — JSONL в `.dsh/archive/<YYYY-MM>/` [РЕШЕНО дефолты, ответ 5/3].
-- **Backup до каждой миграции** и по расписанию (предложение: ежедневный, хранить 7, вопрос Q12): копия файла БД + attachments-индекс в `.dsh/backups/<ts>/`; restore — штатная команда с подтверждением и проверкой после (открыть БД, прогнать reconcile тика). Восстановление после потери `.dsh/.secret` см. §6.8.
+- **Backup до каждой миграции** и по расписанию: **ежедневно, храним 7 копий** [РЕШЕНО владельцем 17.12, Q12]: копия файла БД + attachments-индекс в `.dsh/backups/<ts>/`; restore — штатная команда с подтверждением и проверкой после (открыть БД, прогнать reconcile тика). Восстановление после потери `.dsh/.secret` см. §6.8.
 
 ## 6.7 Настройки: реестр, свитч, валидация
-Ключи — как в v3 §6.6 (группы М/Д/К/Ф/Р/А/У/Э/Х/Т/С из UI-DATA-MODEL §2.7) с правками: лимиты хранилища §6.6; `orchestration.singleOrchestrator=true` фиксирован [РЕШЕНО, ответ 22/2] (значение false — предупреждение «не поддерживается в v1», не молчаливое поведение); `sandboxWrite: full|confirm|readonly` [РЕШЕНО переключатель, ответ 22/6; readonly — моё расширение, Q9].
+Ключи — реестр валидации **Приложение O.6** (группы М/Д/К/Ф/Р/А/У/Э/Х/Т/С как UI-DATA-MODEL §2.7) с правками: лимиты хранилища §6.6; `orchestration.singleOrchestrator=true` фиксирован [РЕШЕНО, ответ 22/2] (значение false — предупреждение «не поддерживается в v1», не молчаливое поведение); `automation.sandboxWrite: full|confirm|readonly` [РЕШЕНО переключатель, ответ 22/6; readonly — моё расширение, Q9].
 - **Валидация при set**: реестр схем по ключу (тип, диапазон, enum, непустые строки, форма pool.models, форма checks) — невалидное отклоняется с текстом, как требует UI-DATA-MODEL §5.3. `settings.set` в store без валидатора больше не существует: валидация — в сервисном слое настроек, store остаётся тупым.
-- **Свитч `agentCannotChangeSettings` (default true)** [РЕШЕНО]: агент (actor=agent) settings не меняет, только предлагает (`setting_propose` → событие + предложение владельцу в чат/панель); оркестратор (actor=lead) меняет только при выключенном свитче; владелец — всегда. Идентичность актора — §16.1 (exec-контекст инструмента DSH / сессия панели).
-- Пул в settings БД проекта — владелец по умолчанию; `scripts/process-config.json` в переходный период читается как источник при первом импорте настроек, дальше не пишется плагином (§M).
+- **Права на настройки по акторам** [РЕШЕНО владельцем 17.12 вечером, уточнение к Q4/Q17]: владелец (actor=user, UI или чат) — всегда, любые ключи. Оркестратор (actor=lead) — **те же ключи, что владелец в UI, простой командой из чата**, но только по явной инструкции владельца в этом чате: инструмент требует `ownerInstruction` (цитата/пересказ команды владельца), без него — отказ `NEEDS_OWNER_INSTRUCTION`; каждое изменение — событие с актором, инструкцией и старым→новым значением. Воркеры (actor=agent) — никогда: только `setting_propose`. Два переключателя в UI «Автоматизация»: `agentCannotChangeSettings=true` (воркеры не меняют; выкл — разрешить воркерам, не рекомендуется) и `leadCanChangeSettings=true` (оркестратор меняет по команде; выкл — оркестратор понижен до propose, как воркер). Идентичность актора — §16.1 (exec-контекст инструмента DSH / сессия панели).
+- Пул в settings БД проекта: владелец — всегда; оркестратор — с ownerInstruction (§16.4);
+  `scripts/process-config.json` в переходный период читается как источник при первом импорте настроек, дальше не пишется плагином (§M).
+- Пресеты флоу и типы карточек редактируют **владелец и оркестратор по команде владельца из чата** (правила §6.7 выше; агент — propose) [РЕШЕНО владельцем 17.12, Q17 с уточнением вечера]; каждое изменение — с событием, актором и инструкцией.
 
 ## 6.8 Секреты и токен-авторизация
-- Секреты (git-токен): ключи `secret.*`, значение шифруется AES-GCM; ключ — из переменной окружения профиля (`DSH_SECRET_KEY`/`ORCH_SECRET_KEY`), иначе генерируется `.dsh/.secret` (32 байта, git-ignore) при первом запуске; без ключа — открытый текст + предупреждение в панель/лог [РЕШЕНО, ответ 6/2]. Формат значения: `enc:v1:<salt>:<iv>:<cipher>`; ротация ключа — процедура в инструменте (перешифровать все secret.* новым ключом, старый сохранить зашифрованным-key-backup до подтверждения) [МОЁ]. Потеря ключа = токены не восстановить, вводится заново в панели — это и есть процедура восстановления, она же documented в UI.
+- Секреты (git-токен): ключи `secret.*`, значение шифруется AES-GCM; ключ — из переменной окружения профиля (`DSH_SECRET_KEY`/`ORCH_SECRET_KEY`), иначе генерируется `.dsh/.secret` (32 байта, git-ignore) при первом запуске; без ключа — открытый текст + предупреждение в панель/лог [РЕШЕНО, ответ 6/2]. Формат значения: `enc:v1:<salt>:<iv>:<cipher>`; ротация ключа — процедура в инструменте (перешифровать все secret.* новым ключом, старый сохранить зашифрованным-key-backup до подтверждения) [МОЁ]. Потеря ключа = токены не восстановить, вводится заново в панели — это и есть процедура восстановления (описана в UI настроек «Доступ»).
 - **Token-авторизация data-интерфейса** [РЕШЕНО, ответ 6/4, чеклист notes:720]: интерфейс данных (будущие HTTP/MCP поверх store) принимает токен сразу в контракте: заголовок `X-Orchestrator-Token`; по умолчанию слушаем только loopback без токена; при bind не-loopback или включённой настройке `access.dataAuth=true` — токен обязателен, хранится хэшем в settings (`access.tokenHash`), тест «без токена с чужого адреса нельзя» — обязательный (Приложение H). Панель в v1 ходит через DSH-сессию (cookie), а не этим токеном (§L.8).
 
 ---
@@ -362,15 +277,15 @@ CREATE TABLE command_receipts (                  -- идемпотентност
 Контракты поверх SQLite; наружу — только этот API (никакого SQL). Расширения против v3 — по сущностям §6.
 
 ## 7.1 cards (расширено)
-`list({columnId?, releaseId?, parentId?, status?, type?, text?, agent?, model?, limit?, overdueOnly?})`, `get`, `create`, `update` (разрешённые поля — §16), `move(id, columnId, {reason, actor})`, `setStatus(id, status, {reason})`, `complete`, комментарии + `ackComment` + `pendingAck(cardId, agent)`, `children(parentId)`, вложения (`addAttachment`, `listAttachments`, `removeAttachment`), `search(text)` — поиск также по комментариям (UI §7 фильтры/поиск). Ошибки: CardNotFound, InvalidPatch, CycleInParent, OrderConflict, NotInEpic.
+`list({columnId?, releaseId?, parentId?, status?, type?, text?, agent?, model?, limit?, overdueOnly?})`, `get`, `create`, `update` (разрешённые поля — O.1; `id`/`created_at` неизменяемы), `move(id, columnId, {reason, actor})`, `setStatus(id, status, {reason})`, `complete`, комментарии + `ackComment` + `pendingAck(cardId, agent)`, `children(parentId)`, вложения (`addAttachment`, `listAttachments`, `removeAttachment`), `search(text)` — поиск также по комментариям (UI §7 фильтры/поиск). Ошибки: CardNotFound, InvalidPatch, CycleInParent, OrderConflict, NotInEpic. Hard-delete карточки в v3 нет (только Archive): события/комментарии не должны осиротить FK.
 
 ## 7.2 releases / events / agents / measurements / settings / experiments / soul
 - releases: `create, get, list, update(status/blocked), addCards` (префикс эпика — проверка в сервисе, §12), `checkRuns(releaseId)`, `appendCheckRun`.
-- events: `append({kind, cardId?, agent?, model?, actor, expId?, arm?, rulesVersion, payload})` — rulesVersion обязателен (store или сервис подставляет текущий хэш эффективных правил, §15.5); `columnMove` — как раньше, одной транзакцией; `list` расширен фильтрами actor/arm/expId.
+- events: `append({kind, cardId?, agent?, model?, actor, expId?, arm?, rulesVersion, payload})` — rulesVersion обязателен (сервис подставляет хэш эффективных правил, §15.5); `columnMove` — одна транзакция, пишет `column_leave`+`column_enter` с общим ts и payload `{from,to,reason}` (O.2); `list` расширен фильтрами actor/arm/expId.
 - agents: `upsert, retire, all, byBaseName`, `recordLive({name, status, lastActionAt, lastActionLabel})` — пишет тик live-status (§13.6), `ageMinutes(name)` от первого start-замера.
-- measurements: как раньше + stages_source; валидация счётчиков целое ≥0 или null.
+- measurements: add/list/summarize по v2 + поле stages_source (agent|hooks|mixed, §10.4); валидация счётчиков целое ≥0 или null.
 - settings: `get/set(with validation)/all` через реестр схем §6.7; `getSecret/setSecret` с шифрованием §6.8.
-- experiments: `create, get, list, setStatus, recordResult`; include snapshot per card arm counts считаются из events (arm поле), не хранятся дублирующе.
+- experiments: `create, get, list, setStatus, recordResult`; счётчики рук (карточки/события на arm) считаются из `events` по полю arm, не хранятся дублирующе.
 - soul: `getSoul(role)`, `getInsertions(role)`, `addInsertion/removeInsertion`, `setSoul(role, text, by)` — пишет `soul_versions` снапшот, `listVersions(role)`, `restoreVersion(role, version)`.
 
 ## 7.3 Транзакции
@@ -403,12 +318,24 @@ CREATE TABLE command_receipts (                  -- идемпотентност
 | `tests-pass` | вердикт тестировщика (`test_verdict`) или зелёный тестовый гейт среза | тестировщик / команда кодера | `test_verdict` / `gate_run` |
 | `ci-green-dev` | CI ветки источника зелёный на pushed sha | CI-адаптер (§12.5) | `ci_green`/`ci_red` |
 | `ci-green-pr` | CI на ПР зелёный | CI-адаптер | то же |
+| `release-checks` | все обязательные release.checks зелёные после scope lock | checks-сервис (хост) | `gate_run` по каждому check |
+| `pr-merged` | ПР релиза смержен в target | GitHub-адаптер | `pr_merged` с prUrl релиза |
 | `guard-clean` | guard приложения/процесса чист | команда проекта (release.checks база) | `gate_run` |
 
 Правило движка: на auto-этапе переход разрешён только если все checks этапа имеют свежий зелёный результат (свежесть — по тому же sha/коммиту или окну настройки, дефолт: результат не старше текущего этапа). На owner-этапе checks показываются оркестратору в брифе решения; decision=false всегда разрешён. Провал checks на auto — `onFail`: `back` (этап назад по таблице, не по history) или `block` (status=blocked, причина — имя упавшей проверки). Исторический `history`-механизм v2-движка для back не используем: возврат всегда по таблице переходов — предсказуемо при ручных переносах.
 
-## 8.5 Валидация (расширено)
-Как v3 §8.4 (пустой id, неизвестный этап в transition, этап без default/transitions у нефинального, цикл без выхода с путём, дубликат id) + v4: колонка этапа существует в `columns`; check id есть в каталоге §8.4; для extends — цикл наследования; финальный этап без transitions; недостижимый этап (нет входящих и не start) — warning-ошибка загрузки пресета.
+## 8.5 Валидация (полный перечень, ошибки загрузки пресета)
+`validateFlow(flow, columns)` возвращает список ошибок; непустой список = пресет не загружается, карточкам этого типа флоу не назначается (fallback: стандартный пресет + событие `tick_error` с текстом). Проверки:
+1. `flow.id` непустой; `flow.start` существует в stages.
+2. У каждого этапа: `id` непустой и равен ключу в stages; нет дубликатов id.
+3. `stage.column` существует в таблице `columns` (семантический id §6.2).
+4. Каждый `checks[]` id есть в каталоге §8.4/O.4.
+5. Каждый target в transitions существует; у нефинального этапа есть transitions и `default`; у финального transitions пуст или отсутствует.
+6. Нет цикла без выхода: из каждого этапа достижим финальный по transitions (обход графа; ошибка сообщает путь цикла, напр. «coding→review→coding»).
+7. Недостижимый этап (нет входящих переходов и не start) — ошибка загрузки (не warning: мёртвый этап = опечатка).
+8. Для extends: родитель существует, цепочка без циклов; переопределение этапа не удаляет обязательные поля родителя молча (недостающие поля наследуются — это фича §8.1, но transitions заменяется целиком).
+9. `attention` ∈ {owner, auto}; `onFail` ∈ {back, block}.
+Поведение при ошибке в UI: редактор флоу показывает список с этапом и причиной; Save отключается до исправления (как валидация настроек §O.6).
 
 ---
 
@@ -427,7 +354,7 @@ CREATE TABLE command_receipts (                  -- идемпотентност
 7. Идемпотентность: receipt по ключу (§6.4) + сверка с последним `flow_transition` (карточка, from, event, decision) **при отсутствии intervening manual_move** (исправление хрупкости v3: accept→return→accept легален и не должен глушиться).
 
 ## 9.3 Ручные переносы (reconcile) [МОЁ]
-Владелец DnD может всё; оркестратор DnD — только по флоу (App E). Любой ручной перенос пишет `manual_move` + `flow_transition` с `event:'manual_move'`, payload `{from,to,reason,actor}`: реплей применяет его как смену состояния. Done-гейт: перенос в `done` вне релизного пути — с confirm, и если условия §12.6 не выполнены — запись `manual_override` (владелец может, но журнал честен) [МОЁ, вопрос Q10].
+Владелец DnD может всё; оркестратор DnD — только по флоу (App E). Любой ручной перенос пишет `manual_move` + `flow_transition` с `event:'manual_move'`, payload `{from,to,reason,actor}`: реплей применяет его как смену состояния. Done-гейт: перенос в `done` вне релизного пути — с confirm, и если условия §12.6 не выполнены — запись `manual_override` (владелец может, но журнал честен) [РЕШЕНО владельцем 17.12, Q10].
 
 ## 9.4 Кто пишет status (таблица владельцев)
 | Статус | Пишет | Когда |
@@ -438,6 +365,19 @@ CREATE TABLE command_receipts (                  -- идемпотентност
 | suspended(release-block) | релиз-сервис | карточка в скоупе заблокированного релиза на входе в Pre-release; снятие — только разблокировкой |
 | blocked(prev/stop) | spawn/runner | prev не в Pre-release / стоп на этапе взятия |
 | failed | live-status тик | агент мёртв и задание пересоздано не удалось / исчерпаны ретраи |
+| done | release-сервис (runner по complete) | условия §12.6 выполнены; либо manual_move владельца в Done (§9.3) |
+
+## 9.5 Приём событий потоков (intake)
+Агентские события не двигают карточку сами по себе: их применяет intake — часть runner/тика, отображающая событие потока в flow-событие и вызывающая `applyEvent`:
+| Событие потока | Flow event | Условие |
+|---|---|---|
+| ready_for_accept (принято правилами §10.3) | submit | после integrate_ok; до integrate — карточка остаётся, событие в журнале |
+| review_verdict=approve | approve | commitRef совпадает с последним ready_for_accept |
+| review_verdict=reject | return | то же; замечания уходят кодеру комментарием (pendingAck) |
+| test_verdict=ok | pass | этап testing, C3+ |
+| test_verdict=fail | return | этап testing → coding (§8.2) |
+| blocked | block | всегда (status=blocked, причина из payload) |
+На owner-этапах intake не применяет переход сам: событие потока становится ожидающим решением (статус waiting, бриф решения оркестратору), переход — только после его decision. На auto-этапах intake применяет сразу, если checks §O.4 пройдены; иначе событие лежит в журнале, карточка ждёт (повторная попытка при следующем тике).
 
 Колонка и status обновляются в одной транзакции runner/spawn — двух писателей на пару (column,status) нет.
 
@@ -446,7 +386,7 @@ CREATE TABLE command_receipts (                  -- идемпотентност
 # 10. События и сообщения потоков
 
 ## 10.1 Реестр kind
-Канонический перечень — UI-DATA-MODEL §2.3 (36 видов). В эпике фиксируем правило: новый kind добавляется только записью в реестре + payload-контрактом в этом разделе; `events.kind` свободного текста без реестра запрещён ревизией. Ключевые payload-контракты:
+Канонический реестр с payload-контрактами — Приложение O.2 (UI-DATA-MODEL §2.3 — производный список видов для UI, при расхождении прав Приложение O.2). Правило: новый kind добавляется только записью в O.2 + тестом валидатора; `events.kind` свободного текста без реестра сервисом записи отклоняется. Ключевые payload-контракты:
 
 | kind | Обязательные payload | Пишет |
 |---|---|---|
@@ -467,7 +407,7 @@ CREATE TABLE command_receipts (                  -- идемпотентност
 | board_rollback | что откатилось, источник | reconcile тика |
 | test_run | passed/failed/время | гейты |
 
-## 10.2 Формат сообщения потока (как v3, +readAck)
+## 10.2 Формат сообщения потока (+readAck, commitRef)
 Схема `scripts/lib/events/schema.mjs` дополняется: `readAck` обязателен в первом событии агента по карточке с обязательными комментариями; `commitRef` в ready_for_accept/review_verdict.
 
 ## 10.3 Правила приёмки
@@ -475,14 +415,14 @@ CREATE TABLE command_receipts (                  -- идемпотентност
 - return: нет numbers / failed>0 / artifacts пуст / verdict reject.
 - escalate: blocked без reason, неизвестный kind, нет readAck при pendingAck.
 
-## 10.4 Источник stage-времени [МОЁ, по проблеме №19 notes:692]
+## 10.4 Источник stage-времени [РЕШЕНО владельцем 17.12, Q8; проблема №19 notes:692]
 Двойной источник, приоритет у инфраструктурного:
 1. **Хуки/session-события DSH** (turn/step/tool-call тайминги — донор: `projectStageTrace` в workflow dsh-kanban, Приложение L.5): плагин или агентная обёртка выводит этапы из таймингов вызовов инструментов; `stages_source='hooks'`.
 2. **Self-report агента** (`sec` в stage-событии, валидация 0<sec≤86400): остаётся fallback и для lite.
 Пишется `stages_source` в замер; калибровка (§14) умеет фильтровать по источнику. Если спайк §L покажет недоступность session-таймингов для сабагентов — остаётся self-report, и это честно фиксируется в §20 как остаточный риск, а не надежда.
 
 ## 10.5 Обязательные комментарии (requires_ack) [РЕШЕНО, notes:532]
-Комментарий с флагом; агент получает pendingAck в брифе; первое событие агента (`started.readAck`) подтверждает чтение; без ack spawn следующего этапа не пускает (проверка в spawn-сервисе, не во внешнем guard). Бейдж «N непрочитанных» в UI; кто не прочитал — видно в панели (acks из card_comment_acks).
+Комментарий с флагом; агент получает pendingAck в брифе при спавне (§O.5 шаг 7); первое событие агента (`started.readAck`) подтверждает чтение по списку из брифа; без полного readAck intake отклоняет его ready_for_accept/verdict как escalate (гейт — runner, не спавн и не внешний guard). Бейдж «N непрочитанных» в UI; кто не прочитал — видно в панели (acks из card_comment_acks).
 
 ## 10.6 Хранение
 Все события потоков — строки events в SQLite, не текст в чате [РЕШЕНО, ответ 3/2]. Чат — только человекочитаемая строка-резюме для оркестратора (инструмент возвращает готовый для отчёта текст, Приложение K).
@@ -492,7 +432,7 @@ CREATE TABLE command_receipts (                  -- идемпотентност
 # 11. Доска
 
 ## 11.1 Колонки
-Восемь семантических (§6.2), порядок в таблице `columns`. Фиксированы в v1, но код читает из БД.
+Восемь семантических (§6.2), порядок в таблице `columns`. Фиксированы в v1, но код читает из БД. `wip_limit` колонки — **мягкий** лимит: UI показывает предупреждение о превышении, spawn/DnD не блокирует (жёсткий предел — пул §13 и лимит Done §11.7).
 
 ## 11.2 Triage и «Приём из Triage» [РЕШЕНО, ответы 15/5, 16/5, 17/1]
 - Triage — общий бэклог на все релизы [РЕШЕНО, ответ 22/4].
@@ -505,7 +445,21 @@ CREATE TABLE command_receipts (                  -- идемпотентност
 - Режим — свойство доски (settings `board.mode`), переключает владелец или оркестратор по просьбе; переключение пишется в журнал (`settings_change`) [РЕШЕНО, ответы 17/3, 17/4].
 
 ## 11.4 Статусы и метка
-Как v3 §11.4 + таблица писателей §9.4. Метка кликабельна: running↔suspended(manual) — кликом, кроме release-block [РЕШЕНО, ответ 23/1].
+Полный словарь статусов (колонка — отдельное измерение, §9.4 — кто пишет):
+
+| Статус | Значение | UI-индикатор | Снимается |
+|---|---|---|---|
+| running | поток назначен и работает над этапом | пульсирующая точка + кольцо вокруг аватара | сдачей этапа (→waiting) или сменой потока |
+| suspended(manual) | владелец/стоп приостановил | пауза, гаснущая до 60% | кликом по метке или снятием стопа |
+| suspended(release-block) | релиз заблокирован для этого входа в Pre-release | пауза + замок-подсказка «ждёт релиз» | только снятием блокировки релиза |
+| suspended(stop) | нажата стоп-кнопка доски | пауза + красная точка стопа | снятием стопа |
+| blocked(prev) | ждёт предыдущую карточку эпика в Pre-release | замок покачивающийся | автоматически, когда prev уходит в Pre-release |
+| blocked(stop) | этап не берёт новые карточки при стопе | замок | снятием стопа |
+| waiting | этап завершён, ждёт ревью/CI/решения | «дышащие» часы | следующим переходом runner |
+| done | карточка в колонке done | галочка | только manual_move владельца из Done |
+| failed | поток мёртв, пересоздание не удалось | вздрагивающий крест (1 раз) | reassign оркестратором/владельцем |
+
+Метка кликабельна: running↔suspended(manual) — кликом, кроме release-block [РЕШЕНО, ответ 23/1]. При просрочке дедлайна (`due_at < сегодня` и колонка не done/archive) карточка получает красную точку дедлайна рядом со статусом (не сменяя статус).
 
 ## 11.5 Стоп-кнопка [РЕШЕНО, ответы 22/2, 25/4 — действует последнее]
 - Этапы не берут новые карточки; running-агент доделывает текущий этап и передаёт дальше, после чего карточка встаёт `suspended(stop)` и не продвигается следующим этапом.
@@ -514,7 +468,7 @@ CREATE TABLE command_receipts (                  -- идемпотентност
 ## 11.6 prev/next и ордер [РЕШЕНО, ответы 25/2, 15/1]
 - Дочерняя стартует только когда prev в **Pre-release** (финальное решение; варианты «конец кодинга»/«Done» отменены — §21).
 - В релиз берётся связный префикс эпика (1, 1–2, весь) — с хвоста нельзя; проверка в `release.addCards`.
-- Override: владелец может перетащить вручную (событие `manual_override`, §9.3); оркестратор — только по запросу. Напоминание тика, если карточка ждёт prev дольше `prevWaitRemindMin` (дефолт 120, [МОЁ]) — закрывает шероховатость notes:507 без таймаута-автомата.
+- Override: владелец перетаскивает вручную; оркестратор — **по текстовому запросу владельца** [РЕШЕНО владельцем 17.12, Q6]; оба — событием `manual_override` (§9.3). Напоминание тика, если карточка ждёт prev дольше `prev.waitRemindMin` (дефолт 120, O.6) [МОЁ] — закрывает шероховатость notes:507 без таймаута-автомата.
 
 ## 11.7 Done и Archive
 - Done = пуш в dev + зелёный dev-CI + смерженный ПР в main + зелёный main-CI на ПР [РЕШЕНО, ответ 25/6]. Ручной перенос в Done — confirm + `manual_override` при невыполненных условиях (§9.3, Q10).
@@ -530,11 +484,11 @@ CREATE TABLE command_receipts (                  -- идемпотентност
 ## 12.1 Модель
 Сущности §6.1 (releases + release_check_runs). Поле `release_id` на карточке есть в модели, в UI списка не показывается — релизный вид доски фильтрует [РЕШЕНО, ответ 21/2].
 
-## 12.2 Ветки и топология [МОЁ v2, вопрос Q11]
+## 12.2 Ветки и топология [РЕШЕНО владельцем 17.12, Q11]
 Настройки со свободным вводом: `sourceBranch` (интеграционная, сюда мержит integrate-сервис; в этом проекте dev), `releaseBranchPattern`, `targetBranch` (здесь main). Поток:
 1. Релиз создаётся (status preparing), карточки набираются из Triage/Todo (префикс эпика).
 2. Кодеры мержжат срезы в sourceBranch через integrate-сервис (§13.5) — независимо от релиза.
-3. При фиксации скоупа (§12.3) релизная ветка **нарезается от sourceBranch** (`release-{date}` или заданное имя; нет ветки — создать только с подтверждением) и дальше живёт отдельно: проверки и пуш идут по ней. Карточки, закодившиеся после нарезки, в этот релиз не попадают (следующий релиз или cherry-pick решением оркестратора с событием).
+3. При фиксации скоупа (§12.3) релизная ветка **нарезается от sourceBranch** (`release-{date}` или заданное имя; нет ветки — создать только с подтверждением) и дальше живёт отдельно: проверки и пуш идут по ней. Для проверок release-сервис создаёт отдельный worktree `.dsh/worktrees/release-<releaseId>` от release-ветки; при нормальном завершении релиза сервис снимает его сам, при отмене ветку и worktree удаляет только владелец (§12.7). Карточки, закодившиеся после нарезки, в этот релиз не попадают (следующий релиз или cherry-pick решением оркестратора с событием).
 Это снимает противоречие v3 «ветка создана в начале, а код идёт в dev».
 
 ## 12.3 Скоуп, блокировки, два релиза
@@ -543,7 +497,7 @@ CREATE TABLE command_receipts (                  -- идемпотентност
 - «Стоп релиза»: запрещает новые мержи в Pre-release (стабилизация), не кодинг.
 
 ## 12.4 Релизные проверки
-`release.checks: [{name, command, required, timeoutMin, when}]` [РЕШЕНО, ответ 9/4]. База всегда: тесты проекта + guard. Исполнитель — **хост плагина** (child_process с таймаутом, cwd проекта, env из .env-проекта, вывод усекается, числа — exit code + duration + распарсенные passed/failed если команда отдала). НЕ через PTC-песочницу. Каждая проверка — `gate_run` с числами; упала обязательная — фиксер-карточка в тот же релиз (можно несколько параллельно), повтор проверок после фикса [РЕШЕНО, ответ 11]. Редактирование списка — владелец; оркестратор предлагает (свитч §6.7) [МОЁ, вопрос Q4].
+`release.checks: [{name, command, required, timeoutMin, when?}]` [РЕШЕНО, ответ 9/4]; `when` опционально: `pre-push` (дефолт — до пуша релиза) | `post-merge` (после мержа, информативно) [определение v4]. База всегда: тесты проекта + guard. Исполнитель — **хост плагина** (child_process с таймаутом, cwd проекта, env из .env-проекта, вывод усекается, числа — exit code + duration + распарсенные passed/failed если команда отдала). НЕ через PTC-песочницу. Каждая проверка — `gate_run` с числами; упала обязательная — фиксер-карточка в тот же релиз (можно несколько параллельно), повтор проверок после фикса [РЕШЕНО, ответ 11]. Редактирование списка — **владелец и оркестратор по команде владельца из чата** (§6.7, Q4 с уточнением вечера 17.12); каждое изменение — событием с актором и инструкцией; агент — только propose (§6.7).
 
 ## 12.5 CI-адаптер (интерфейс)
 ```
@@ -552,11 +506,11 @@ GitProvider: getBranchCi(branch) -> {status: green|red|pending|unknown, sha, job
              createPr({from,to,title,body}) -> {url}
              mergePr(prUrl) -> {merged}
 ```
-Реализации: `github` (API, токен из settings secret.*, §6.8), `manual` (статус/URL вводит владелец или оркестратор, плагин только таймаутит ожидание). Деградация без токена/без git: `unknown` + честная строка «CI не проверен» в панель и события не пишется зелёным (грабля P-3). Два этапа с таймаутом `release.ciTimeoutMin` (дефолт 10 на каждый) [РЕШЕНО, ответы 21/3, 19/1].
+Реализации: `github` (API, токен из settings secret.*, §6.8), `manual` (статус/URL вводит владелец или оркестратор, плагин только таймаутит ожидание). **Дефолт: github при наличии токена, иначе manual** [РЕШЕНО владельцем 17.12, Q18]; выбор — настройка `release.gitProvider: auto|github|manual`. Деградация без токена/без git: `unknown` + честная строка «CI не проверен» в панель и события не пишется зелёным (грабля P-3). Два этапа с таймаутом `release.ciTimeoutMin` (дефолт 10 на каждый) [РЕШЕНО, ответы 21/3, 19/1].
 
 ## 12.6 Пуш и ПР
-1. Проверки §12.4 зелёные → push source→(нарезанная release ветка уже от source; пушим releaseBranch) в ручном режиме — кнопка владельца, в авто — оркестратор автоматом по `release.autoPush` [РЕШЕНО, ответы 17/2, 20/3].
-2. dev-CI зелёный (таймаут; красный → `ci_red`, чинит оркестратор/кодер) → создать **один ПР на партию релиза** (нужен ПР на карточку — она одна в релизе) [РЕШЕНО, ответ 17/2].
+1. Проверки §12.4 зелёные → push нарезанной release-ветки в origin в ручном режиме — кнопка владельца, в авто — оркестратор автоматом по `release.autoPush` [РЕШЕНО, ответы 17/2, 20/3].
+2. dev-CI зелёный (термин владельца; в v4 при отдельной release-ветке это CI после пуша release-ветки — проверка ветки, нарезанной от dev; таймаут; красный → `ci_red`, чинит оркестратор/кодер) → создать **один ПР на партию релиза** (нужен ПР на карточку — она одна в релизе) [РЕШЕНО, ответ 17/2].
 3. main-CI на ПР зелёный → мерж: вручную владелец, авто — оркестратор [РЕШЕНО, ответы 20/3, 16/2]. Красный из-за конфликта с main — решает оркестратор [РЕШЕНО, ответ 20/4].
 4. Done всем карточкам релиза [РЕШЕНО, ответ 8/5 по смыслу + 25/6].
 Конфликты при мерже: последний работавший с кодом; при мерже релиза — оркестратор [РЕШЕНО, ответы 19/3, 14/5].
@@ -570,16 +524,16 @@ GitProvider: getBranchCi(branch) -> {status: green|red|pending|unknown, sha, job
 
 ## 13.1 Пул
 `pool.models[] {model, count, maxWorkers, supportsImages}`, `pool.branch`.
-- Предел кодеров = **сумма maxWorkers**; MAX_POOL отменён [РЕШЕНО, ответы 25/1, 13]; сумма 0/пусто → дефолт 1 слот; большая сумма → предупреждение `agents.maxWorkersWarn=12`, не запрет.
+- Предел кодеров = **сумма maxWorkers**; MAX_POOL отменён [РЕШЕНО, ответы 25/1, 13]; если сумма maxWorkers=0 при непустом составе — эффективный потолок кодеров 1 (дефолт владельца, ответ 13) + предупреждение в UI; пустой pool.models — предупреждение «добавь модель» и спавн idle(no_slots) (каталог моделей профиля — §13.7); большая сумма → предупреждение `agents.maxWorkersWarn=12`, не запрет.
 - Занятость считается по моделям (имена — метки) [ПРАКТИКА k3670].
-- **Семантика count**: источники противоречат (P-16 «кодер ИЛИ ревьюер» vs «пара кодер+ревьюер»). В v4 закладываем настройку `pool.slotSemantics: 'pair'|'exclusive'` с дефолтом `pair` (штука = кодер+ревьюер, maxWorkers ограничивает кодеров) и выносим в Q1 — код спавна обязан читаться из этой настройки, а не из константы, чтобы переключение было одной строкой. UI-карточки — модели с `supportsImages`, если есть в пуле, иначе любая [РЕШЕНО, ответы 5/5, 4/2].
+- **Семантика count** [РЕШЕНО владельцем 17.12, Q1]: штука = **кодер ИЛИ ревьюер** (exclusive) — пока кодер модели работает, ревьюер той же модели не стартует; `count` — число одновременных потоков модели, `maxWorkers` — потолок именно кодеров внутри него. Настройка `pool.slotSemantics` остаётся (`exclusive` дефолт; `pair` — запасной вариант одной строкой конфига), но все формулы, UI-счётчики и тесты v4 считаются по exclusive. UI-карточки — модели с `supportsImages`, если есть в пуле, иначе любая [РЕШЕНО, ответы 5/5, 4/2].
 
 ## 13.2 TTL и пересоздание
 `agents.maxSessionMinutes=60`, `agents.maxContextTokens=0` (выкл, пока runtime не отдаёт usage) [РЕШЕНО, notes:183-187]; пересоздание новым именем в том же worktree: release lease → acquire → sync; возраст — от первого start-замера; при пересоздании замер не закрываем молча — пишем `agent_respawn` и пинок «продолжи с места» новому потоку.
 
-## 13.3 Спавн решает сервис (полный алгоритм — Приложение A v2)
+## 13.3 Спавн решает сервис (полный алгоритм — Приложение O.5, сводка — Приложение A)
 Вход — только данные БД + настройки: очередь Todo по релизу/доске, статусы, prev, pendingAck, свободные слоты по моделям с учётом slotSemantics, TTL-возрасты, **бюджет ошибок** (если за последние N карточек доля красных событий выше порога — спавнятся только ci-red/процессные, остальные ждут; числа — Q7), стоп-кнопка, режим доски. На выходе: `{card, model, role, agentName, worktree}` или `{idle, reason}` — причина простоя пишется событием (`spawn_idle` с причиной) [ПРАКТИКА: простой без причины — проблема guard].
-Роли: coding — кодер; accept после coding — ревьюер (другой агент, при needs_images — с картинками); testing (full) — тестировщик. Обобщение v3 `chooseNext` — `chooseForStage(card, stageRole, pool, store, now)`.
+Роли: coding — кодер; accept после coding — ревьюер (другой агент, при needs_images — с картинками); testing (full) — тестировщик. Канонический контракт — `chooseForStage({cardId, role, store, settings, now})` (Приложение O.5); роль = coder|reviewer|tester.
 Интерфейс к DSH: сервис спавна вызывает сабагентный API хоста (Приложение L.4: провайдер spawn инструмента `subagent`, modelSelection/modelDiscovery включены в пресете) — если прямой программный вызов из сервиса недоступен, fallback: сервис пишет задание (`spawn_request` событие + бриф), оркестратор поднимает поток по этому решению одной командой (решение — данные, рука оркестратора — только вызов). Граница проверяется спайком §L.
 
 ## 13.4 Ретраи и сбои провайдера [РЕШЕНО, notes:274-282]
@@ -589,17 +543,60 @@ classify: 429→rate_limit, 401/403→auth, 5xx/408/timeout→server. Повто
 Отдельный сервис плагина (логика портается из проектного `integrate.mjs`, ядро не зависит от проекта): берёт готовый срез кодера (ветка+worktree), проверяет список файлов по git diff автоматически (грабля №20), мержит в sourceBranch, пишет `integrate_ok`/`integrate_refusal` с причиной enum (dirty|files|ci|conflict) и временем до успеха — это топливо боли №1 в §15. Конфликт разрешает последний работавший с кодом; непонятно — оркестратор [РЕШЕНО, ответ 14/5]. Без этого сервиса события integrate_* некому писать, а петля §15 слепа — поэтому сервис явный, а не «оркестратор сам».
 
 ## 13.6 Живой статус агента [РЕШЕНО, notes:284-300]
-Тик опрашивает инфраструктуру (не агента!): runtime-статус сессий сабагентов, если API доступен (спайк L.4); иначе — lease heartbeat worktree + время последней записи в журнал событий/замер. Пишет в agents: status, last_seen_at, last_action_at/label. Завис (нет действий > `agents.stalePingMin`, дефолт 10 [МОЁ]) → пинг заготовленным шаблоном; формат ответа агента проверяется регуляркой без модели. В панель — чип «идёт/висит/ждёт/упал + последний инструмент + время».
+Тик опрашивает инфраструктуру (не агента!): runtime-статус сессий сабагентов, если API доступен (спайк L.4); иначе — lease heartbeat worktree + время последней записи в журнал событий/замер. Начальное `running` пишет spawn-сервис при назначении (§O.5); дальше статус ведёт только live-status тик (idle — этап сдан/сессия жива без действий, retired — сессия мертва или TTL-пересоздана). Пишет в agents: status, last_seen_at, last_action_at/label. Завис (нет действий > `agents.stalePingMin`, дефолт 10 [МОЁ]) → пинг заготовленным шаблоном; формат ответа агента проверяется регуляркой без модели. В панель — чип «идёт/висит/ждёт/упал + последний инструмент + время».
+
+## 13.7 Добавление модели в пул: строка в UI ≠ регистрация в профиле DSH [МОЁ]
+Проблема: ввести строку `provider/model-id` в настройках пула недостаточно — спавн DSH увидит модель, только если она зарегистрирована в профиле: (а) в конфигурации провайдера (`llm-pi-ai` в cordis.patch.yml профиля: id, contextWindow, maxTokens, input[]) и (б) в `subagent-model-selection-settings.allowedModels` (в пресете оркестратора modelSelection/modelDiscovery включены, но список разрешённых — профиль). Поток добавления — честный, без иллюзии «строка всё решила»:
+1. **Ввод** (UI-мастер S6 «Модели и лимиты» или чат: «добавь модель X count 1»): провайдер и id; supportsImages — из каталога профиля, если runtime его отдаёт (спайк L.9 п.8), иначе чекбокс вручную; count/maxWorkers.
+2. **Проверка каталога** (плагин читает профиль read-only: cordis.patch.yml + runtime-список, если API отдаёт): модель есть в allowedModels → шаг 4. Нет провайдера или модели в конфиге провайдера → плагин формирует **готовый сниппет** для cordis.patch.yml (запись провайдера с полями мастера + строка allowedModels) и показывает его в UI/чате с кнопками «Скопировать»/«Открыть файл». **Плагин файл профиля сам не правит** [МОЁ]: профиль — территория владельца и plugin_manager; автоматическая правка чужого конфига без его рук — риск сломать загрузку DSH.
+3. **Статус в пуле**: модель добавляется в `pool.models` сразу, но со статусом `unregistered` (в UI — плашка «неактивна: нет в профиле DSH», в chooseForStage не участвует). Тик раз в минуту (настройка не нужна) перепроверяет каталог; после правки конфига и перезапуска/перезагрузки профиля модель найдена → статус `active`, событие `model_registered`, слот доступен спавну — владелец ничего повторно не вводит.
+4. **Активация**: `pool_change`/`setting_change(pool.models)` завершается только с честным ответом: `{registered:true}` или `{registered:false, reason, snippet}` — инструмент не делает вида, что модель заработала.
+5. **Удаление** из пула — только запись пула БД; запись профиля не трогается (модель остаётся доступной другим пресетам/сессиям).
+Краевой случай: модель в allowedModels есть, а записи провайдера нет (битый профиль) — статус `broken` с текстом, чего именно не хватает; спавн её не берёт, тик валится предупреждением в панель, а не падением.
 
 ---
 
 # 14. Метрики
 
 ## 14.1 Что собираем
-Таблица этапов из v3 §14.1 сохраняется (запуск/кодирование/сдача/итерация/ревью/CI/доска/пул/гипотезы/экономика) + источники из notes:605-617 (`board_rollback`, `test_run`, `guard_hit` с минутами починки, `review_return`, `integrate_refusal`). Все метрики считаются из events+measurements; stage-минуты — с учётом `stages_source` (§10.4). Токены — только если runtime отдаёт usage, иначе null честно виден [РЕШЕНО, notes:489].
+Все метрики считаются из events+measurements (не из пересказа); stage-минуты — с учётом `stages_source` (§10.4); токены — только если runtime отдаёт usage, иначе null честно виден [РЕШЕНО, notes:489]. Окно всех агрегатов по умолчанию — 30 дней, настраивается в запросах метрик.
+
+| Этап | Метрики | Источник |
+|---|---|---|
+| Запуск потока | start_lag (от решения спавна до первого `stage`), время сборки брифа, размер брифа (строки; токены если есть), модель, C, оценка, возраст агента, число назначений на агента | events `spawn_assigned`→первый stage; measurements |
+| Кодирование | минуты study/implement/tests/gates/report/blocked/other, файлы и строки среза, tool_calls, tokens_in/out, прогоны тестов (passed/failed/время), red→green циклы, retries, падения | measurements + `test_run` |
+| Сдача и интеграция | коммит→integrate время, integrate_refusal по причинам (dirty/files/ci/conflict) и время до успеха, время мержа в source, конфликты | `integrate_*` |
+| Итерация | факт vs оценка, ошибка % и знак, k по подгруппам, rounds, gates, размер ретро | measurements + `iteration_closed` |
+| Ревью | ожидание в review, время ревью, вердикт, замечаний числом, возвраты, evidence passed/failed | `review_verdict`, column_enter/leave |
+| CI и пуш | время прогона, зелёный/красный, упавший job, время до зелёного (MTTR), время до пуша, размер пуша (коммиты) | `ci_red/green`, `push` |
+| Доска | время в каждой колонке, lead/cycle, WIP по колонкам, простой слотов и причины (`spawn_idle`), откаты (`board_rollback`) | column_enter/leave, tick |
+| Пул | слоты занято/свободно по моделям, простой по причинам, очередь Todo, blocked по причинам | spawn/tick snapshots |
+| Гипотезы/теории (переходный период) | открытые, наблюдения, вердикты, путь подтверждённой, возраст без вердикта | до cutover — JSON-журналы; после — experiments §15 |
+| Долги/гейты | guard_hit по правилам и минуты починки, waivers до cutover (§N.3), флейки, бюджет журналов/хранилища | `guard_hit` |
+| Экономика | токены/минуты на карточку, размер БД и attachments, CPU/диск фоновых процессов (тик пишет в `tick_report` payload) | measurements + tick |
 
 ## 14.2 Лучшие практики
-Как v3 §14.2 (flow efficiency, lead/cycle p50/p85/p95, WIP-aging, handoff, rework, escaped defects, DORA CFR/MTTR, throughput, queue per stage, review depth, test signal, churn, context growth). Применение: эстимация (k по C×модель×тип×роль; замеры с разгоном исключаются; уровень доверия печатается) — калибровка существует (k4595), в плагине — переиспользуем её логику как сервис, а не переписываем; регулирование WIP — по queue/flow efficiency; выбор рычагов — только §15.1.
+Производные метрики (формулы; окно — параметр запроса, дефолт 30 дней):
+
+| Метрика | Формула | Что даёт |
+|---|---|---|
+| Flow efficiency | Σ активных stage-минут / время карточки in_progress→done | Сколько карточка просто ждёт |
+| Lead time p50/p85/p95 | перцентили created_at→done_at по Done-карточкам окна | Честный прогноз и хвост |
+| Cycle time stability | IQR или CV cycle time (in_progress→done) | Предсказуемость |
+| WIP-aging | возраст текущих карточек по колонкам, топ-3 | Застрявшие до красного guard |
+| Handoff count | число смен current_agent по карточке | Цена передачи между агентами |
+| Rework rate | доля срезов с возвратом (review_return/test fail) / все ready_for_accept | Качество на входе, эффект grill |
+| Escaped defects | красный CI/откат/баг после Done за окно | Качество проверок после мержа |
+| Change failure rate | пуши с ci_red или откатом / все пуши | Стабильность доставки (DORA) |
+| MTTR | ci_red→ci_green по ветке, медиана | Скорость восстановления (DORA) |
+| Throughput | карточек в Done за день/неделю | Пропускная способность |
+| Queue time per stage | Σ времени в review/testing/pre_release по колонкам | Бутылочное горло |
+| Review depth | замечаний на 100 строк среза; время до первого review_verdict | Ревью не формальное |
+| Test signal quality | доля test_run fail→pass циклов, поймавших регрессию (мутации — позже, когда n хватит) | Тесты ловят регрессии |
+| Agent churn | agent_fail+respawn+TTL на 10 карточек | Качество брифа/среды |
+| Context growth | tokens по замерам карточки к концу (если usage есть) | Когда пересоздавать агента |
+
+Применение: эстимация (k по C×модель×тип×роль; замеры с разгоном помечаются и не входят в k; иерархия доверия группа→C×модель×тип→C×модель→C→глобальный; прогноз печатает уровень) — калибровка существует (k4595), в плагине переиспользуем её логику как сервис; регулирование потоков — WIP по queue time/flow efficiency/WIP-aging; выбор рычагов петли — только атрибутируемые метрики §15.1.
 
 ## 14.3 Бэкфилл
 Метрики за старые периоды — из бэкфилла JSON-журналов (§M.2), иначе петля и калибровка стартуют с пустого окна, а не с 150+ карточек истории [РЕШЕНО, notes:265]. Двойной учёт на переходный период запрещён: источник правды на момент среза указывается в результате запроса (pre/post cutover).
@@ -633,41 +630,67 @@ classify: 429→rate_limit, 401/403→auth, 5xx/408/timeout→server. Повто
 Каждый эксперимент: пре-регистрация в `experiments.decision_rule_json` (метрика, направление, порог, n_stop ≥15 карточек или ≥50 событий на руку, кто чинит при провале); рука — `hash(cardId+expId)%2`; события несут `exp_id`, `arm`, `rules_version`.
 
 ## 15.4 Выходы и алгоритм
-Выходы ровно четыре: **adopt** (95% CI эффекта не пересекает 0 в нужную сторону → флаг принят + один путь §15.6), **revert** (CI пересекает 0/эффект наоборот → флаг откачен, дисперсия в априор), **extend** (n < n_stop — собираем дальше), **set-aside** (нет данных/рычага). Шаги: триггер (каждые 5 итераций или кнопка) → метрики окна → боль → кандидат (Thompson по P(эффект>0)×E|эффект|/стоимость; одновременно ≤2 экспериментов) → пре-регистрация → прогон (рука per-card, §15.5) → кластерный bootstrap по карточкам при n_stop → решение → запись + доклад в панель/ретро. Пример с числами — v3 §15.5 в PROCESS-NOTES (integrate_refusal −24%, CI [−41%,−6%] → adopt).
+Выходы ровно четыре: **adopt** (95% CI эффекта не пересекает 0 в нужную сторону → флаг принят + один путь §15.6), **revert** (CI пересекает 0/эффект наоборот → флаг откачен, дисперсия в априор), **extend** (n < n_stop — собираем дальше), **set-aside** (нет данных/рычага). Шаги: триггер (каждые 5 итераций или кнопка) → метрики окна → боль → кандидат (Thompson по P(эффект>0)×E|эффект|/стоимость; одновременно ≤2 экспериментов) → пре-регистрация → прогон (рука per-card, §15.5) → кластерный bootstrap по карточкам при n_stop → решение → запись + доклад в панель/ретро. **Петля запускает эксперименты сама по расписанию** в пределах maxConcurrent и бюджета ошибок [РЕШЕНО владельцем 17.12, Q15]; владелец видит идущие в панели и может остановить любой вручную. Пример с числами — v3 §15.5 в PROCESS-NOTES (integrate_refusal −24%, CI [−41%,−6%] → adopt).
 
 ## 15.5 Эффективные правила per-card [МОЁ — ключевой механизм v4]
 Настройка глобальна, рука эксперимента — per-card. Поэтому сервисы НЕ читают settings напрямую в местах, зависящих от рычага: `effectiveSettings(cardId, key)` = если есть running experiment по ключу и hash(cardId+expId)%2 == armB → значение руки B, иначе глобальное. `rules_version` события = хэш именно эффективных значений на момент события. Точки применения: spawn (choosing model/slot/TTL/reuse), brief (injectLimit), integrate (preCheck), runner (stages.required), release (pushBy), board (done.limit архивация). Без этого слоя A/B невозможен — в v3 он отсутствовал.
 
 ## 15.6 Путь подтверждённого улучшения (три пути)
-**Карточка** (нужен код/настройка) / **инжект** (одна строка ≤200 симв.: «правило: что делать (число, карточка-источник)», пишет оркестратор из отчёта, не агент; лимит 10 строк, вытеснение с записью) / **практика** (`docs/practices.md`). Подтверждённая теория без пути — красный guard (существующее правило проекта, сохраняем).
+**Карточка** (нужен код/настройка) / **инжект** (одна строка ≤200 симв.: «правило: что делать (число, карточка-источник)», пишет **оркестратор сам**, подтверждения владельца не требует [РЕШЕНО владельцем 17.12, Q16]; лимит 10 строк, вытеснение с записью; владелец видит список в панели и может убрать) / **практика** (`docs/practices.md`). Подтверждённая теория без пути — красный guard (существующее правило проекта, сохраняем).
 
 ## 15.7 Где видно
-БД experiments + секция панели «Эксперименты» (§17.2): идущие (с CI), принятые (с эффектом), откаченные, бэклог по ожидаемой ценности информации, бюджет ошибок. Экспорт в JSONL — только по запросу (не второй источник правды).
+БД experiments + секция панели «Эксперименты» (UI-SPEC S6 «Эксперименты» и блок S4): идущие (с CI), принятые (с эффектом), откаченные, бэклог по ожидаемой ценности информации, бюджет ошибок. Экспорт в JSONL — только по запросу (не второй источник правды).
 
 ---
 
 # 16. Инструменты оркестратора
 
 ## 16.1 Канонический контракт и актор
-Канон — Приложение K (подчёркивания: `card_find`, `flow_event`, …): эти имена совпадают со стилем DSH-инструментов (`kanban_get`, `subagent`), точки из v3 §16.1 отменены. Форма инструмента DSH (Приложение L.2): `{name, description, parameters( JSON Schema), output{schema, render}, execute(args, exec)}`; `exec` даёт актора: наличие `exec.agent.session` = агент, отсутствие = пользователь/оркестратор-сессия; workspace определяется из exec-контекста (паттерн kanban `workspaceOfExec`). Сервис акторов: `actorKind(exec) -> user|lead|agent` + имя агента для source/ack. Мутации пишут событие с actor и rulesVersion; опасные требуют `confirm:true`; все мутации — через command receipts (§6.4).
+Канон — Приложение K (подчёркивания: `card_find`, `flow_event`, …): эти имена совпадают со стилем DSH-инструментов (`kanban_get`, `subagent`), точки из v3 §16.1 отменены. Форма инструмента DSH (Приложение L.2): `{name, description, parameters(JSON Schema), output{schema, render}, execute(args, exec)}`; workspace определяется из exec-контекста (паттерн kanban `workspaceOfExec`). Сервис акторов: `actorKind(exec) -> user|lead|agent`:
+- `exec.agent.session` отсутствует (вызов из UI панели или роутов плагина) → `user`;
+- `exec.agent.session` есть и это главная сессия пресета «Оркестратор» → `lead`;
+- `exec.agent.session` есть и это дочерняя сессия сабагента (поток) → `agent` (имя — из spawn_assigned).
+Как отличить главную от дочерней: спайк S0 ищет признак в runtime (parent-ссылка сессии); фолбэк — реестр sessionId: spawn пишет sessionId потока в agents при назначении, сессия-оркестратор регистрируется при загрузке пресета; незарегистрированная агентная сессия = `agent` (deny by default для lead-прав: без явной регистрации lead-инструмент работает только как предложение). Мутации пишут событие с actor и rulesVersion; опасные требуют `confirm:true`; все мутации — через command receipts (§6.4).
 
 ## 16.2 Группы (полный список — Приложение K)
-Доска/карточки (`card_*`, `epic_*`), флоу и релизы (`flow_event`, `release_*`), пул (`pool_*`, `spawn_request`, `agent_status`), спавн/потоки (`stage_report`, `agent_ping`), настройки (`setting_*`, `setting_propose`), метрики/петля (`metric_*`, `experiment_*`), Соул (`soul_*`), проверки/CI (`check_run`, `ci_status`), обслуживание (`tick_report`, `log_tail`, `backup_*`, `prune_run`, `board_import`, `notification_ack`). Агентские инструменты (`stage_report`, `review_verdict`…) разрешены только актору-агенту своей роли по своей карточке; агент не двигает карточки и не меняет настройки (§16.4).
+Доска/карточки (`card_*`, `epic_*`), флоу и релизы (`flow_event`, `release_*`), пул (`pool_*`, `spawn_request`, `agent_status`), спавн/потоки (`stage_report`, `agent_ping`), настройки (`setting_*`, `setting_propose`), метрики/петля (`metric_*`, `experiment_*`), Соул (`soul_*`), проверки/CI (`check_run`, `ci_status`), обслуживание (`tick_report`, `log_tail`, `backup_*`, `prune_run`, `board_import`, `notification_ack`). Агентские инструменты (`stage_report`, `review_verdict`…) разрешены только актору-агенту своей роли по своей карточке; агент не двигает карточки и не меняет настройки (§6.7, §16.4).
 
-## 16.3 Правила (как v3 §16.4 + App K)
+## 16.3 Правила инструментов
 Ответ — для отчёта (поля + числа + ссылка); ошибки с подсказкой («k9999 не найдена. Похожие: …»); идемпотентность повторов; никаких `exec/sql/edit_file` инструментов; опасное без confirm не делается.
+
+## 16.4 Паритет «чат = UI» и команды владельца из чата [РЕШЕНО владельцем 17.12 вечером]
+Требование: всё, что владелец делает в UI панели, оркестратор может сделать **той же командой из чата** — и наоборот (действие оркестратора сразу видно в UI, потому что путь один). Механика паритета:
+- UI не ходит в store мимо инструментов (App J): каждое действие UI = тот же инструмент, что зовёт оркестратор из чата. Разные пути записи запрещены.
+- Настройки: любой ключ UI-разделов меняется из чата `setting_change{key,value,ownerInstruction}` (актор lead при `leadCanChangeSettings=true`, §6.7) — с той же валидацией (§O.6), тем же событием `settings_change` (payload: key, old, new, actor, ownerInstruction) и теми же побочными эффектами без рестарта: `board.stop` — статусы (§11.5), `flow.manualMode` — следующий же applyEvent, `pool.*` — следующий chooseForStage, `release.*` — следующий релизный шаг, `storage.*` — следующий тик prune. Кнопка Save в UI и команда в чате неотличимы в журнале, кроме актора.
+- Рычаги доски из чата: «режим Релиз» = setting_change(board.mode), «закрой приём» = board.intakeOpen=false, «ручной режим» = flow.manualMode=true, «стоп» = board.stop=true — всё с ownerInstruction; UI-тумблеры отражают результат.
+- Пул из чата: «добавь 1 flash» = pool_change/setting_change(pool.models) с ownerInstruction; UI показывает тот же состав. Добавление новой (не зарегистрированной в профиле) модели из чата — тот же поток §13.7: инструмент возвращает `{registered:false, snippet}` с готовым фрагментом cordis.patch.yml и строкой allowedModels; после вашей правки профиля и перезагрузки DSH тик активирует модель сам (событие `model_registered`), в чат приходит уведомление «модель X активна».
+- Примеры владельческих команд → вызовы: «включи авто-пуш» → setting_change(release.autoPush=true); «TTL кодеров 45» → agents.maxSessionMinutes=45; «покажи пул» → pool_show (read-only, инструкция не нужна); «останови эксперимент X» → experiment_stop(+ownerInstruction, если останавливает не петля).
+- Отказы: lead без ownerInstruction → `NEEDS_OWNER_INSTRUCTION` с подсказкой «повтори по моей явной команде»; lead при `leadCanChangeSettings=false` → как агент (только propose); воркер — всегда только propose. Владелец в UI/чате от своего имени (actor=user) инструкцию не прикладывает.
 
 ---
 
 # 17. UI
 
-Полная спека вида — UI-SPEC.md (S1–S10) в notes; модель данных UI — UI-DATA-MODEL. Экраны: полная панель (Доска·Метрики·Журнал·Настройки), боковая (компактная, полный функционал, Triage/Done-Archive выезжают, guard не отсвечивает), drawer карточки «наезд», тосты + центр уведомлений. Цвета/анимации — UI-SPEC §2–§6 как есть.
+Полная спека вида — UI-SPEC.md (S1–S10) в notes; модель данных UI — UI-DATA-MODEL. Экраны: полная панель (Доска·Метрики·Журнал·Настройки), боковая (компактная, полный функционал, Triage/Done-Archive выезжают, guard не отсвечивает), drawer карточки «наезд», тосты + центр уведомлений. Цвета/анимации — UI-SPEC §2–§6 как есть. **Поведение экранов** (краткая синхронизация с UI-SPEC; при расхождении прав UI-SPEC по виду и UI-DATA-MODEL по данным):
 
-## 17.1 UI-SPEC/UI-DATA-MODEL v1.1: дыры закрыты правкой спек (17.12)
-По сверке v3→v4 в UI-SPEC 1.1 и UI-DATA-MODEL 1.1 внесено: релизный свитчер и статус-строка скоупа (S2), тумблер «Ручной режим» + стоп-кнопка (S2 тулбар, S7 иконки), действия Pre-release в шапке колонки (S2), разделы «Флоу и типы» и «Эксперименты» в S6 + блок экспериментов в S4, retention-поля и лимит 1 ГБ + backup/restore в «Данных» (S6), свитчи автоматизации (`agentCannotChangeSettings`, `sandboxWrite`, тик, бюджет ошибок) в S6, drawer-поля (дедлайн, причина blocked, коммит/ПР, живой чип агента) в S3, история версий Соула со снапшотами и restore в S6.8; модель данных дополнена полями blockedReason/dueAt/needsImages/prUrl/commitRef, actor/expId/arm события, lastSeen/lastAction агента, stagesSource, scopeLockedAt, права backup/prune и release.checks. Осталось мокапам в `provisions/orchestrator-panel/` отставание от 1.1 — обновляются в срезе D, не правкой спек.
+| Экран | Назначение | Ключевые взаимодействия | Источник данных |
+|---|---|---|---|
+| S1 каркас | навигация по вкладкам, селект workspace | табы Доска/Метрики/Журнал/Настройки; колокол уведомлений | сессии DSH |
+| S2 доска (полная) | оперативный контроль потока и релиза | рычаги тулбара, релизный свитчер, DnD, стопка эпика с замками, действия Pre-release по состояниям, поиск/фильтры | tools: card_find, card_move, setting_change, release_* |
+| S3 drawer | полное чтение и правка карточки | описание с явным Save, комментарии+ack, история-таймлайн, вложения drop/preview, кнопки этапа | card_show/update/comment/ack/attach, flow_event |
+| S4 метрики | KPI, графики, калибровка, эксперименты | период 7/30/90 дней, hover-тултипы значений, пустые состояния по блокам | metric_show |
+| S5 журнал | лента событий с фильтрами | live-режим (пауза кнопкой), подгрузка older по курсору, клик по карточке открывает drawer | log_tail (since) |
+| S6 настройки | все ключи §O.6 по разделам + Соул + мастер модели (§13.7) | inline-валидация блокирует Save, несохранённые правки предупреждают при закрытии модалки | setting_show/change, model_catalog, pool_change |
+| S7 боковая | компактный контроль без ухода из чата | тот же функционал S2 в стеке колонок + выезжающие Triage/Done, рычаги иконками внизу | те же tools |
+| S8 уведомления | тосты, чат-строки, центр | действия Открыть/Скрыть, прочитанное точкой, звук только после жеста пользователя (политика браузера) | notification-события тика |
+| S9 стек эпика | дети эпика с ордером | раскрытие spring-анимацией, недоступные по prev приглушены с замком | epic_stack |
+| S10 состояния | загрузка/пусто/ошибка/offline | скелетоны; offline — полоса + запрет мутаций до связи | клиент |
+
+## 17.1 Синхронизация UI-SPEC/UI-DATA-MODEL (v1.2, сверка 17.12)
+По сверке v3→v4 и v4.1 в UI-SPEC 1.2 и UI-DATA-MODEL 1.2 внесено: релизный свитчер и статус-строка скоупа (S2), тумблер «Ручной режим» + стоп-кнопка (S2 тулбар, S7 иконки), действия Pre-release в шапке колонки по состояниям (S2), разделы «Флоу и типы» и «Эксперименты» в S6 + блок экспериментов в S4, retention-поля и лимит 1 ГБ + backup/restore в «Данных» (S6), свитчи автоматизации (`agentCannotChangeSettings`, `leadCanChangeSettings`, `sandboxWrite`, тик, бюджет ошибок) в S6, drawer-поля (дедлайн, причина blocked, коммит/ПР, живой чип агента) в S3, история версий Соула со снапшотами и restore в S6.8, мастер добавления модели (каталог профиля, сниппет, статус unregistered→active) в S6 «Модели и лимиты», поведение экранов (явный Save описания, live-пауза журнала, локальные ошибки метрик, offline S10), поле `when` у release.checks, права на checks/пресеты (владелец и оркестратор по команде из чата); модель данных дополнена полями blockedReason/dueAt/needsImages/prUrl/commitRef, actor/expId/arm события, lastSeen/lastAction агента, stagesSource, scopeLockedAt, status модели пула и DshModelCatalog, контракт курсора realtime, права backup/prune и release.checks. Осталось мокапам в `provisions/orchestrator-panel/` отставание от 1.2 — обновляются в срезе D, не правкой спек.
 
 ## 17.2 Соул ролей [РЕШЕНО, notes:827-834 → §17.1 UI-SPEC S6.8]
-Роли coder/reviewer/tester/orchestrator; Соул владельца (`soul_versions` снапшоты, §6.1) + вставки оркестратора отдельным слоем; сборка брифа `Соул → вставки → инжект → задание → карточка`; агент Соул не меняет (предлагает вставкой только оркестратор, текст владельца — только владелец). Частично заменяет инжект: продублированное в Соуле правило инжектом не дублируется (проверка при сборке — [МОЁ] по хэшу нормализованного текста строки).
+Роли coder/reviewer/tester/orchestrator; Соул владельца (`soul_versions` снапшоты, §6.1) + вставки оркестратора отдельным слоем; сборка брифа `Соул → вставки → инжект → задание → карточка`; агент Соул не меняет. Права по слоям: текст владельца (`soul_set`) меняет только владелец; вставки оркестратора в роли воркеров — его собственная зона (без ownerInstruction, по notes:829); в собственный Соул оркестратора вставки — только по команде владельца (§5.2). Частично заменяет инжект: продублированное в Соуле правило инжектом не дублируется (проверка при сборке — [МОЁ] по хэшу нормализованного текста строки).
 
 ## 17.3 Вложения, уведомления, realtime
 Вложения: UI сразу (drag&drop, превью, лимиты §6.5), бэк — таблица+файлы §6.5 в этом же срезе D (не «потом» — поле в модели уже в §6). Уведомления: по умолчанию только требующие действия; строка в чат + тост + звук по матрице настроек (App G). Realtime: клиент получает события через роуты/подписки плагина (Приложение L.3) — конкретный транспорт (polling vs push) фиксирует спайк; оптимистичный UI с откатом при ошибке (App J).
@@ -683,14 +706,14 @@ classify: 429→rate_limit, 401/403→auth, 5xx/408/timeout→server. Повто
 | **S0 DSH-спайк** (C2) | Проверки по Приложению L.9: регистрация tools+актор, таймер/хуки, спавн из сервиса или fallback, session-тайминги сабагентов, клиент-роуты, plugin_manager install/uninstall чернового пакета | Отчёт-таблица «возможность → факт API/фолбэк»; скелет пакета ставится и снимается без следов; таймер пишет tick в пробную БД; решения по §20 TBD закрыты или честно переведены в фолбэки |
 | **C0 schema v3** (C3) | §6 целиком: семантические колонки, receipts, downgrade-запрет, валидация settings, шифрование, token-контракт | Миграция v2→v3 на фикстуре без потерь; downgrade падает с ошибкой; backup перед миграцией создан; store-тесты зелёные |
 | **A инструменты** (C3) | Приложение K поверх store+сервисов (без UI): актор, confirm, receipts, propose-свитч | Контрактные тесты на каждый инструмент (temp-БД); агент не может settings.set и двигать карточки; повтор мутации идемпотентен |
-| **B сервисы** (C3) | Тик v2 (App B), guard-сервисом, spawn v2 (App A), integrate-сервис, live-status, tmp-лифайкл | Тик без LLM; chooseNext на фикстурах по всем веткам (стоп/бюджет/prev/slotSemantics); integrate пишет refusal-причины; TTL-пересоздание автоматически |
+| **B сервисы** (C3) | Тик v2 (App B), guard-сервисом, spawn v2 (O.5), integrate-сервис, live-status, tmp-лифайкл | Тик без LLM; `chooseForStage` на фикстурах по всем веткам (стоп/бюджет/prev/review_wip/slotSemantics); integrate пишет refusal-причины; TTL-пересоздание автоматически |
 | **B2 релиз/CI** (C3) | Releases §12: топология веток, GitProvider (github+manual), проверки хостом, ПР-цикл | На фикстурном репо/фейковом провайдере: scope lock → checks → push → PR → CI green/red → Done; manual-режим без токена работает |
 | **B3 петля** (C3) | queries.mjs, боль, Thompson, bootstrap, effective settings (§15.5) | Сквозной тест: событие→рука→bootstrap→adopt/revert на синтетике; провал A/B откатывает флаг |
 | **D1 панель-каркас+доска** (C3) | S1/S2/S7: тулбар со всеми рычагами, релизный свитчер, 8 колонок, DnD с валидацией, стопка эпика | Все экраны по чек-листу UI-SPEC S1/S2/S7; DnD владельца/оркестратора по App E; тёмная+светлая |
-| **D2 карточка** (C3) | S3 drawer: описание, комментарии+ack, история, вложения, поля §17.1/7 | Комментарий requires_ack проходит круг ack; вложения дропятся/удаляются в пределах лимитов |
-| **D3 настройки+Соул** (C3) | S6 все разделы incl Эксперименты/редактор типов, S6.8 Соул с историей версий | Валидация ключей запрещает невалидное; свитч агента виден и работает; откат Соула по версии |
+| **D2 карточка** (C3) | S3 drawer: описание, комментарии+ack, история, вложения, поля §17.1 | Комментарий requires_ack проходит круг ack; вложения дропятся/удаляются в пределах лимитов |
+| **D3 настройки+Соул** (C3) | S6 все разделы incl Эксперименты/редактор типов, мастер добавления модели §13.7, S6.8 Соул с историей версий | Валидация ключей запрещает невалидное; свитчи (воркеры/оркестратор) видны и работают; откат Соула по версии; модель unregistered показывает сниппет и активируется тиком |
 | **D4 метрики/журнал/уведомления** (C3) | S4 (incl секция экспериментов), S5 журнал, S8 тосты/центр/звук | Метрики считаются из событий; уведомления только по матрице; realtime или poll — как решил S0 |
-| **E preset+упаковка** (C2) | Пресет дополнен плагином, persona v2, bundle в профиль, README плагина, версия/совместимость | В новой сессии с пресетом инструменты доступны, актор определяется, mode подписан |
+| **E preset+упаковка** (C2) | Пресет переделан (§5.2): плагин в plugins, persona v2, bundle в профиль, README, версия/совместимость | В новой сессии с пресетом: инструменты доступны, актор lead/user/agent определяется; **паритет-чек из чата**: «включи авто-пуш», «TTL 45», «режим Релиз», «стоп» исполняются setting_change с ownerInstruction и видны в UI тем же событием; без инструкции — отказ; воркер setting_change отклоняется |
 | **F миграция** (C3) | Приложение M: импорт доски+вложений, бэкфилл журналов, настройки из process-config, waivers retirement (§N.3), панель старой доски отключена, JSON только import/export | Нет второго писателя; история импортирована с числами сверки (карточек/комментов/замеров N→N); guard чист; rollback-план = backup §6.6 |
 
 ## 18.1 Что убрано из v3-декомпозиции
@@ -710,7 +733,7 @@ classify: 429→rate_limit, 401/403→auth, 5xx/408/timeout→server. Повто
 | 4 | Пул и имена честны (TTL k4603, нормализация #15) | TTL влито; нормализация — k4614 |
 | 5 | Ускорители живут 5 итераций без ручных обходов | Измеряется после #12–#17; счётчик — задача на скрипт-подсчёт строк «обход/owner-ok/stages-na/force-reason/no-verify» в журналах [МОЁ: отдельная C1-карточка] |
 | 6 | Guard-правила стабильны между итерациями | Наблюдается |
-| ✓ | БД: node:sqlite есть, схема согласована (v3 §6), слой-интерфейс описан | Да (k4636 + этот раздел) |
+| ✓ | БД: node:sqlite есть, схема согласована (§6/O.1), слой-интерфейс описан | Да (k4636 + этот раздел) |
 | ✓ | Формат событий потоков согласован и записан в схему | Да (k4638 + §10.2) |
 | ✓ | Типы карточек и флоу определены | Да (§8, ответы 4/1–2) |
 | ✓ | Свитч настроек: где хранится | БД проекта (§6.7) [РЕШЕНО ответ 4/3] |
@@ -730,7 +753,7 @@ classify: 429→rate_limit, 401/403→auth, 5xx/408/timeout→server. Повто
 
 | Риск | Смягчение в v4 |
 |---|---|
-| DSH API отличается от предположений Приложения L | S0-спайк с фолбэками по каждой возможности (таблица L.2); ядро (store/engine/runner) не зависит от DSH |
+| DSH API отличается от предположений Приложения L | S0-спайк по чеклисту §L.9 с фолбэками (по каждой возможности — свой фолбэк в L.1–L.8); ядро (store/engine/runner) не зависит от DSH |
 | Два писателя на переходе | Панель старой доски не используется после F; до F store — сайдкар, живой писатель один (старый) |
 | Потеря истории при миграции | §M сверка N→N + backup §6.6 + rollback |
 | Расползание ядра проектной логикой | `release.checks`/команды — в настройках проекта; тест «в ядре нет проектных путей» в App H |
@@ -749,13 +772,38 @@ classify: 429→rate_limit, 401/403→auth, 5xx/408/timeout→server. Повто
 
 Действующие решения (источник → где в спеке): плагин глобальный/состояние на проект (1/2→§1.3); SQLite+WAL, интерфейс-абстракция под HTTP/MCP (2/1–2→§5,§7); папка состояния git-ignore (2/3→§6); свитч в БД, агент только предлагает (4/3, 2/5→§6.7); секреты шифровать, fallback открытый текст+предупреждение (6/2→§6.8); **БД ≤1 ГБ, prune по объёму** (6/3→§6.6); token-авторизация сразу (6/4→§6.8); PTC честный код в песочнице, переключатель write full/confirm (6/1, 22/6→§6.4,L.7); сообщения потоков в БД, явные правила приёмки (3/2→§10); типы дефолт feat/bug с Testing, расширяемо (4/1→§8); attention owner/auto, карточка едет сама (4/2, 11→§8–9); UI-карточки моделям с картинками, иначе любым (4/2, 5/5→§13.1); MAX_POOL отменён, предел = сумма maxWorkers (13, 25/1→§13.1); **один оркестратор на все релизы** (22/2→§6.7); пул между релизами пополам в идеале (22/3→App A); **prev/next ждёт Pre-release** (25/2→§11.6); пресеты без owner по умолчанию (25/3→§8.3); стоп = Suspended, этап не берёт (25/4→§11.5); Testing после Review (25/5→§8.2); Done = dev push+dev-CI+PR merged+PR-CI (25/6→§11.7); ветки свободным вводом, создание с подтверждением (25/7→§12.2); «горшочек» переименован в «Приём из Triage», блокирует только приём, ставит владелец/оркестратор по просьбе (17/1→§11.2); режимы Канбан/Релиз — всей доски (17/2→§11.3); второй релиз кодит, не релизится (14/2→§12.3); ПР на партию, 1 карточка=1 релиз для поштучного ПР (17/2→§12.6); CI-таймауты 10 мин на этап (21/3→§12.5); продукт на паузе до плагина — временное операционное правило, не часть плагина (notes:321).
 
-**Отменённые варианты (не действуют):** prev ждёт конец кодинга (24) и Done (старые шероховатости) — отменены 25/2; лимит БД 2 ГБ в v3/UI-SPEC — отменён 1 ГБ; пресеты с owner по умолчанию (v3 таблицы) — отменены 25/3; Testing возвращает в review (v3) — отменено 13/6 (возврат кодеру); автоматический Triage→Todo сервисом (v3 §5.2) — отменён 15/5+16/5; MAX_POOL cap — отменён 13/25; failover-модель по умолчанию — выключен (ответы 13/7, UI-4/5).
+**Отменённые варианты (не действуют):** prev ждёт конец кодинга (24) и Done (старые шероховатости) — отменены 25/2; лимит БД 2 ГБ в v3/UI-SPEC — отменён 1 ГБ; пресеты с owner по умолчанию (v3 таблицы) — отменены 25/3; Testing возвращает в review (v3) — отменено 13/6 (возврат кодеру); автоматический Triage→Todo сервисом (v3 §5.2) — отменён 15/5+16/5; MAX_POOL cap — отменён 13/25; failover-модель по умолчанию — выключен (ответы 13/7, UI-4/5). Дополнено 17.12 ответами Q1–Q13 (§22): exclusive-слот, семантические колонки, бюджет ошибок 30%/20, release.checks у владельца и оркестратора.
 
 ---
 
-# 22. Открытые вопросы владельцу
+# 22. Вопросы владельцу — закрыты 17.12 (ответы Q1–Q18)
 
-Каждый: моё предложение в спеке уже заложено (код от этого не встанет), ответ меняет одну настройку/правило. Обсуждаем по порядку после приёмки v4.
+Опрошены по одному, ответы внесены в нормы выше; здесь — журнал ответов (источник для §21 при будущих спорах).
+
+| # | Вопрос | Ответ владельца | Где отражено |
+|---|---|---|---|
+| Q1 | Слот пула | **Кодep ИЛИ ревьюер** (exclusive) | §13.1: `slotSemantics` дефолт exclusive |
+| Q2 | Column-id | Семантические, легаси маппится при импорте | §6.2 |
+| Q3 | Вложения | Файлы в `.dsh/attachments/`, не BLOB | §6.5 |
+| Q4 | Кто редактирует release.checks | **Владелец и оркестратор по команде из чата** (уточнение вечера 17.12, §16.4) | §12.4 |
+| Q5 | «Приём из Triage» открыт | Только разрешает перенос вручную/по запросу; авто-переноса нет | §11.2 |
+| Q6 | prev/next override | **Владелец и оркестратор по запросу владельца** | §11.6 |
+| Q7 | Бюджет ошибок спавна | ≥30% красных за последние 20 карточек → только ci-red/процессные | §13.3, App A |
+| Q8 | Stage-тайминги | Хуки DSH приоритетны, self-report — фолбэк | §10.4 |
+| Q9 | sandboxWrite дефолт | Full для обычных данных, confirm для настроек | §6.7 |
+| Q10 | Ручной Done мимо условий | Разрешён владельцу с confirm + `manual_override` | §9.3, §11.7 |
+| Q11 | Топология веток | Release-ветка нарезается при фиксации скоупа | §12.2 |
+| Q12 | Backup | Ежедневно, храним 7 копий | §6.6 |
+| Q13 | Деление пула между релизами | По приоритету этапов, без квот | §13.3, App A |
+| Q14 | Тестировщик только на C3+ | Только C3+ (full C1–C2 — без тестировщика) | §4.5 |
+| Q15 | Запуск A/B экспериментов | Петля сама по расписанию; владелец может остановить любой | §15.4 |
+| Q16 | Одобрение строк инжекта | Оркестратор сам (лимит 10, владелец может убрать из панели) | §15.6 |
+| Q17 | Редактирование пресетов/типов | Владелец и оркестратор по команде из чата (уточнение вечера 17.12; агент — propose) | §6.7 |
+| Q18 | GitProvider по умолчанию | GitHub при токене, иначе manual | §12.5 |
+
+Открытых вопросов владельческого уровня не осталось. Остаются только факты спайка S0 (Приложение L.9) — проверяются кодом, не мнением.
+
+Ниже — исходный список вопросов (архив формулировок):
 
 - **Q1. Семантика слота пула.** Предложение: `slotSemantics` с дефолтом `pair` (кодер+ревьюер на штуку, `maxWorkers` ограничивает кодеров). Альтернатива P-16: `exclusive` (кодер ИЛИ ревьюер). Какая верна?
 - **Q2. Column-id.** Предложение: семантические (`triage|todo|…`), легаси маппится при импорте. Ок?
@@ -773,42 +821,22 @@ classify: 429→rate_limit, 401/403→auth, 5xx/408/timeout→server. Повто
 
 ---
 
-# Приложение A. Спавн v2: алгоритм выбора по данным
+# Приложение A. Спавн v2: сводка (канонический алгоритм — Приложение O.5)
 
-```
-function chooseForStage(card, role, {store, pool, settings, now}) {
-  // 0) глобальные ворота
-  if (settings.board.stop)            return idle('стоп-кнопка нажата')
-  if (errorBudgetExceeded(store))     return onlyCiRedOrProcess()   // Q7
-  // 1) карточку можно брать?
-  card = fresh(store, card.id)
-  if (card.status in [suspended, blocked, done, failed]) return idle(card.status)
-  if (prevId && columnOf(prev) != 'pre_release' && !manualOverride(card.id))
-                                        return idle('prev ждёт Pre-release')
-  if (pendingAck(card.id, agentFor(role))) return idle('нет ack обязательных комментариев')
-  // 2) слоты по моделям с учётом slotSemantics и maxWorkers
-  free = pool.models.map(m => ({model, images: m.supportsImages,
-     freeCoders: m.maxWorkers - busyCoders(m.model),
-     freeSlots:  slotSemantics==='pair' ? m.count - busy(m.model)
-                                        : m.maxWorkers - busyCoders(m.model)}))
-     .filter(m => role==='coder' ? m.freeCoders>0 : m.freeSlots>0)
-  // 3) модель под роль и картинки
-  slot = free.find(m => !card.needs_images || m.images) ?? free[0]
-  if (!slot) return idle('нет свободного слота под роль/картинки')
-  // 4) агент: переиспользовать того же (та же карточка+роль, не старше TTL) или новый
-  agent = reusableAgent(card, role, slot.model, settings) ?? newAgentName(role, slot.model)
-  return {card, model: slot.model, role, agent, worktree: leaseFor(agent, store)}
-}
-```
-Правила: приоритет очереди — ci-red, process, product; внутри — P0..P3, orderNo эпика, старшая раньше. Между релизами слоты делятся по приоритету этапов (Q13). Возраст/TTL — §13.2. Причина idle пишется событием `spawn_idle`. Выбор следующей карточки из Todo — тот же ранкер по списку eligible (не заблокированные, без открытого потока).
+Кодовый алгоритм `chooseForStage` — только в O.5 (псевдокод со всеми ветками, enum причин и ключами настроек O.6). Здесь — чтение без погружения:
+- Ворота: `board.stop`; бюджет ошибок (Q7: ≥30% красных за 20 карточек → только ci-red/process); статус карточки; prev в Pre-release (или manual_override); WIP ревью (`review.wipLimit`) для роли reviewer.
+- Слоты: exclusive по умолчанию (Q1): потоки модели ≤ count, кодеры ≤ maxWorkers; UI-карточке (needs_images) приоритет модели с картинками; если модели с картинками в пуле нет — любая модель [РЕШЕНО, ответ 5/5].
+- Агент: тот же на той же карточке+роли в пределах TTL/контекста, иначе новое имя в том же worktree; pendingAck идёт в бриф (гейт — на runner, §10.5); назначение одной транзакцией: `spawn_assigned` + todo→in_progress + текущий агент/статус.
+- Ранжирование очереди: ci-red → process → product; внутри P0..P3 → orderNo эпика → старшая раньше; между релизами — по приоритету этапов без квот (Q13).
+- Исход каждого решения — событие `spawn_assigned` или `spawn_idle{reason}` с причиной из enum O.5.
 
 # Приложение B. Тик v2 (сервис без LLM, 60 с настраивается)
 1. reconcile: In Progress без открытого замера → событие + вернуть в Todo; открытый замер без карточки → закрыть с причиной; расхождение column↔flow-состояния → `board_rollback` + сверка с журналом.
-2. Live-status агентов (§13.6): опрос инфраструктуры → agents.status/last_action; завис → шаблонный пинг; мёртв → `agent_fail` + пересоздание задания.
+2. Live-status агентов (§13.6): опрос инфраструктуры → agents.status/last_action; завис → шаблонный пинг; мёртв → событие `agent_fail` (пересоздание задания выполняет spawn-сервис по событию, не тик).
 3. TTL/контекст: старше порогов → `agent_ttl` (пересоздаёт spawn, не тик).
 4. CI: ветка источника и активный ПР; красный → `ci_red` (+пометка карточек скоупа), зелёный после красного → `ci_green` + MTTR. Таймауты этапов → `pr_ci_timeout`.
 5. Хвост пуша: source впереди origin дольше порога → `push_overdue`.
-6. Релизы: скоуп закреплён → статусы checks; упала обязательная → `gate_failed`; второй активный релиз — reminder по `release.blockRemindMin`; карточки ждут prev дольше `prevWaitRemindMin` → reminder.
+6. Релизы: скоуп закреплён → статусы checks; упала обязательная → `gate_failed`; второй активный релиз — reminder по `release.blockRemindMin`; карточки ждут prev дольше `prev.waitRemindMin` → reminder.
 7. Напоминания: suspended(manual) дольше `suspended.remindMin`; release-block дольше `release.blockRemindMin`.
 8. Ресурсы (App N): tmp старше TTL/больше бюджета → почистить с журналом; worktree без живой карточки → событие (не снос без владельца); Done сверх лимита → Archive.
 9. Хранилище (§6.6): размер >900 МБ → prune до ≤700 МБ + архив; backup по расписанию.
@@ -816,16 +844,88 @@ function chooseForStage(card, role, {store, pool, settings, now}) {
 Каждая проверка изолирована (ошибка → `tick_error`, тик продолжается); повторы идемпотентны по окну (receipt/ключ окна в payload). Тик никогда не зовёт модель и не спавнит сам — спавн делает spawn-сервис по событию тика/запросу.
 
 # Приложение C. Sequence: путь карточки
-Владелец создаёт в Triage → оркестратор разбирает (оценка, дети, ордер, контракт) → перенос в Todo вручную/по запросу → тик/запрос → `chooseForStage` → spawn (бриф: Соул роли → вставки → инжект → задание → карточка+pendingAck; замер открыт) → агент: started(readAck) → stage-события → коммит в свою ветку → ready_for_accept → integrate-сервис (ok/refusal) → runner (auto по checks / owner decision) → Review: ревьюер `review_verdict` → Testing (full): тестировщик `test_verdict`, возврат — кодеру → Pre-release → scope lock → release checks → push → dev-CI → PR → main-CI → merge → Done → Archive (тик по лимиту). Каждый шаг — событие; владелец в любой момент: карточка, стоп, блокировки, настройки.
+Шаги (каждый — событие в журнале; актор в скобках):
+1. Создание в Triage (владелец/оркестратор) → `card_created`.
+2. Разбор (оркестратор): тип/C/приоритет/оценка, декомпозиция эпика с orderNo и контрактом параллельности, needs_images → `card_updated`, `comment_added` (разбор).
+3. Перенос Triage→Todo (владелец вручную или оркестратор по запросу; при закрытом приёме — отклонено) → `manual_move`.
+4. Назначение (тик/запрос → spawn-сервис): `chooseForStage` (O.5) → `spawn_assigned`, todo→in_progress, running, lease+worktree, замер открыт, бриф собран (Соул→вставки→инжект→задание→карточка+pendingAck).
+5. Работа (кодер): `started{readAck}` (без полного readAck intake отклонит сдачу) → `stage` (хуки/self-report) → коммиты в свою ветку → `ready_for_accept{numbers,artifacts,commitRef}` или `blocked{reason}`.
+6. Интеграция (integrate-сервис): ok → `integrate_ok`, дальше шаг 7; отказ → `integrate_refusal{причина}` кодеру (карточка остаётся в coding, новый круг с шага 5), время до успеха — в боль §15.
+7. Приёмка coding (intake+runner): auto — по checks §O.4 сам; owner (ручной режим) — ждёт decision оркестратора; return → кодеру с комментарием-замечание (pendingAck).
+8. Review (ревьюер ≠ автор): `review_verdict`; approve → шаг 9/10, reject → coding с замечаниями (шаг 7 return-ветка).
+9. Testing (только full+C3+): `test_verdict`; ok → шаг 10, fail → coding (не review).
+10. Pre-release: карточка в отстойнике; при scope lock релиза — нарезка release-ветки + release-worktree, checks хостом (`gate_run`); упала обязательная → фиксер-карточки в релиз (шаги 4–9 для них), повтор проверок.
+11. Релиз: push release-ветки (кнопка/авто) → dev-CI (10 мин; красный → `ci_red`, чинит оркестратор/кодер, повтор) → ПР → main-CI (10 мин; конфликт с main решает оркестратор) → merge (владелец/авто) → `complete` всем карточкам релиза.
+12. Done→Archive: тик переносит сверх лимита Done в Archive.
+Ветвления сбоев в любой момент: provider_error → ретраи §13.4 (замер не закрывается); agent_fail → пересоздание тем же заданием новым именем (шаг 4, worktree тот же); стоп-кнопка → текущий этап доделывается, следующий не берётся (suspended stop); владелец в любой момент: карточка/стоп/блокировки/настройки — всё через инструменты §16 с событиями.
 
 # Приложение D. Релиз v2 (алгоритм)
-create(настройки веток) → addCards (только Triage/Todo этого скоупа; эпик — префикс; занятая другим релизом недоступна) → кодинг мержится integrate в sourceBranch → все карточки релиза в Pre-release ⇒ scopeLocked (per-release) → нарезать releaseBranch от source (confirm если нет) → checks хостом (`gate_run`) → упала обязательная ⇒ фиксер-карточки в релиз, повтор → push releaseBranch (owner/авто) → dev-CI (10 мин) → PR release→target (авто оркестратор/кнопка) → main-CI (10 мин) → merge (owner/авто; конфликт — оркестратор) → Done всем. Отмена — §12.7. Детали и адаптер — §12.5.
+create(настройки веток) → addCards (только Triage/Todo этого скоупа; эпик — префикс; занятая другим релизом недоступна) → кодинг мержится integrate в sourceBranch → все карточки релиза в Pre-release ⇒ scopeLocked (per-release) → нарезать releaseBranch от source (confirm если нет) + release-worktree → checks хостом (`gate_run`) → упала обязательная ⇒ фиксер-карточки в релиз, повтор → push releaseBranch (owner/авто) → CI release-ветки (dev-CI по терминологии владельца, 10 мин) → PR release→target (авто оркестратор/кнопка) → main-CI (10 мин) → merge (owner/авто; конфликт — оркестратор) → Done всем. Отмена — §12.7. Детали и адаптер — §12.5.
 
 # Приложение E. Доска: переходы и DnD v2
 Кто двигает: сервис (runner) — только переходы флоу; оркестратор — owner-этапы и переходы по флоу; владелец — любые колонки DnD (с `manual_move`; в Done — confirm+override §9.3); агент карточки не двигает. `canDrop(card,target,actor)`: user→ok(manual_move); lead→ok если переход по флоу или owner-шаг, иначе тост-причина; agent→запрещено. Внутри колонки — position; внутри эпика — orderNo (перетаскивание пересчитывает prev). События доски — как в реестре §10.1.
 
+# Приложение F. Примеры вызовов инструментов
+
+Формат ответа инструмента: `{ok:true, ...поля, event?: id, message: человекочитаемая строка для чата}` или `{ok:false, code, message, hint?}`. Ошибки с подсказкой обязательны.
+
+```
+card_find({query:"ретраи", status:"running"})
+→ {ok:true, cards:[{id:"k4657", title:"Ретраи и сбои провайдера", column:"review", status:"waiting", agent:"coder-2j", complexity:2}], message:"Найдена 1 карточка: k4657 (review, waiting)"}
+
+card_show({id:"k4657"})
+→ {ok:true, card:{...все поля §O.1...}, comments:[...], children:[], events:[{kind:"ready_for_accept", payload:{passed:19,failed:0}}]}
+
+card_create({title:"Починить флейк X", type:"ci", priority:"P1"})
+→ {ok:true, card:{id:"k4712", column:"triage", ...}, event:441, message:"Создана k4712 в Triage"}
+
+card_comment({id:"k4657", text:"Модель не подменять без failoverModels", requiresAck:true})
+→ {ok:true, commentId:"c17", event:442}
+
+card_move({id:"k4657", column:"testing", reason:"нужен тестировщик"})
+→ {ok:true, from:"review", to:"testing", event:443}
+card_move({id:"k9999", column:"review"}) → {ok:false, code:"CARD_NOT_FOUND", message:"k9999 не найдена", hint:"Похожие: k9998, k9996 — попробуй card_find({query:'k999'})"}
+
+flow_event({card:"k4687", event:"accept"})              // auto-этап, checks зелёные
+→ {ok:true, from:"coding", to:"review", event:444}
+flow_event({card:"k4687", event:"accept"})              // owner-этап без decision
+→ {ok:false, code:"NEEDS_DECISION", state:"coding", checks:[{id:"report-numbers", ok:true}], message:"Нужно решение оркестратора: flow_event({decision:true}) принимает, false возвращает"}
+flow_event({card:"k4687", event:"accept", decision:true}) → {ok:true, from:"coding", to:"review", event:445}
+
+spawn_request({card:"k4700", role:"coder"})             // решает сервис, не модель
+→ {ok:true, assigned:{agent:"coder-2k", model:"sub/subq-savant-1.4", worktree:"wt-coder-2k", slot:"savant#1"}, message:"Поднят coder-2k на k4700 (слот 1/1)"}
+spawn_request({card:"k4701", role:"coder"})
+→ {ok:true, assigned:null, idle:{reason:"no_slots"}, message:"Слот занят: очередь 2, поднято 3/3"}   // ok:true — запрос обработан, решение «ждать» тоже ответ
+
+setting_change({key:"release.autoPush", value:true})    // lead без инструкции владельца
+→ {ok:false, code:"NEEDS_OWNER_INSTRUCTION", hint:"Приложи команду владельца: setting_change({..., ownerInstruction:'включи авто-пуш'})"}
+setting_change({key:"release.autoPush", value:true, ownerInstruction:"включи авто-пуш"})
+→ {ok:true, key:"release.autoPush", old:false, new:true, event:446, message:"Авто-пуш включён (было выключено)"}
+
+release_create({sourceBranch:"dev", targetBranch:"main"})
+release_scope({release:"rel-17.12", cards:["k4657","k4687"]})
+release_checks({release:"rel-17.12"})   → [{name:"tests", ok:true, numbers:{passed:1200,failed:0}}, ...]
+release_push({release:"rel-17.12", confirm:true})       → {ok:true, pushed:true, prUrl:"https://github.com/.../pull/12"}
+
+experiment_start({ruleId:"agents.maxSessionMinutes", note:"TTL 60→45, метрика total_min"})
+→ {ok:true, experiment:{id:"exp17", status:"running", nStopCards:15}, message:"Эксперимент exp17 запущен: рука B на половине карточек"}
+```
+
 # Приложение G. Уведомления
-По умолчанию включены только требующие действия (нужно решение, красный CI, релиз готов к пушу, provider_error исчерпал повторы, agent_fail) — чат-строка «⚠ …» (не будит оркестратора без нужды) + тост 360px до 2 действий, 6 с + звук по настройке (click/uwu/none, громкость). Остальные — настройками (матрица событие×канал). Дедупликация (карточка+событие, 10 мин — обновить, не плодить). Центр уведомлений — колокол с бейджем.
+Матрица по умолчанию (настраивается владельцем в UI-SPEC S6 «Уведомления», событие×канал):
+
+| Событие | Чат-строка | Тост | Звук |
+|---|---|---|---|
+| нужно решение оркестратора (owner-этап, нет decision) | да | да | да (click) |
+| ci_red / pr_ci_red | да | да | да |
+| релиз готов к пушу (checks зелёные, scope locked) | да | да | да |
+| provider_error исчерпал повторы / поток встал | да | да | нет |
+| agent_fail (пересоздание не удалось) | да | да | нет |
+| gate_failed релизной проверки | да | да | нет |
+| карточка завершена / переход стадии | нет | нет | нет |
+| integrate_refusal / guard_hit | нет | нет | нет |
+
+Форматы: чат — одна лаконичная строка с иконкой и цветом («⚠ нужно решение: k4618 · Pre-release»), оркестратора не будит, если ему не нужно действовать; тост — правый низ 360px, иконка+заголовок+текст 2 строки+до 2 действий (Открыть/Скрыть), авто-скрытие 6 с; звук — click/uwu/none + громкость (браузерное ограничение: звук только после первого жеста пользователя в UI — превью звука в настройках этот жест и даёт). Центр уведомлений — колокол с бейджем числа непрочитанных, список, «Прочитать все». Дедупликация: одно событие — одно уведомление; повтор (карточка+kind) в течение 10 мин обновляет существующее (счётчик повторов в тосте), не плодит новое.
 
 # Приложение H. Тест-стратегия
 unit: store-репозитории, движок, runner, песочница (побег constructor/import, лимиты, write-семантика §L.7), тик, chooseForStage, effective settings. Контракт: каждый инструмент App K — аргументы/ответы/события/актор/идемпотентность. Интеграция: событие→runner→store; integrate refusal; релизный цикл на фейковом GitProvider. Миграция: v2→v3 и старая доска→SQLite на фикстурах с N→N сверкой; downgrade падает. Безопасность: песочница; token-auth («без токена с чужого адреса нельзя»); агент не меняет настройки; секрет не попадает в экспорт/логи. Эксплуатация: backup→restore drill на копии; prune с порогами 700/900; tmp-TTL. Процесс: guard --strict, dispatch/lease/worktree (существующие сюиты). UI: мокапы по UI-SPEC + визуальная проверка владельцем. Правило: тест на каждое поведение спеки, где есть код.
@@ -834,7 +934,35 @@ unit: store-репозитории, движок, runner, песочница (п
 Фаза 0 (стабилизация §19): #12–#17, 5 итераций без обходов (счётчик — отдельная C1). Фаза 1: S0 спайк → C0 schema v3 → A инструменты. Фаза 2: B сервисы (тик, spawn, integrate, live-status) + B2 релиз/CI-адаптер. Фаза 2.5: B3 петля (когда события текут). Фаза 3: D1→D4 панель. Фаза 4: E preset+упаковка (параллельно D допустимо). Фаза 5: F миграция (App M) + waivers retirement. Внутри фаз срезы параллелятся по worktree; зависимости S0→C0→A→B→D→F.
 
 # Приложение J. Действия UI и их обработка
-Общая схема: клик/драг → оптимистично → инструмент → ok: событие+подтверждение; err: откат + тост с причиной. Действия v3 (22 шт.: DnD, статус-клик, тумблеры режим/приём/ручной/авто-пуш/стоп, релиз: создать/добавить/проверить/залить/заблокировать, карточка CRUD+комментарии+ack+вложения, эпик дети/порядок, настройки, Соул+вставки, фильтр/поиск) дополнены v4: **23. Переключить релиз** (свитчер S2) → `board_release_switch` (локально UI, событие не пишется — вид, не данные); **24. Кнопка «Проверить релиз»** в шапке Pre-release → `release_checks`; **25. Стоп-кнопка** → `board_stop` (status stop всем активным). Опасные (залить, заблокировать, Done, prune, restore) — confirm с числами («в релизе 5 карточек, пуш отправит N коммитов»).
+Общая схема любого действия: клик/драг → оптимистичное обновление → вызов инструмента → ok: событие в журнал + подтверждение; err: откат оптимистичного + тост с причиной из ответа инструмента. Опасные действия (помечены †) — confirm-модалка с числами до вызова. Полный список:
+
+| # | Действие | Валидация | Инструмент → событие |
+|---|---|---|---|
+| 1 | DnD карточки в колонку/внутри | canDrop App E; Done — §9.3 | card_move → manual_move/flow_transition |
+| 2 | Клик по статус-метке | release-block кликом не снимается | card_status → status_change |
+| 3 | Тумблер «Режим: Канбан/Релиз» | владелец/оркестратор по просьбе | setting_change(board.mode) |
+| 4 | Тумблер «Приём из Triage» | то же; закрыт → перенос отклоняется | setting_change(board.intakeOpen) |
+| 5 | Тумблер «Ручной режим» | то же | setting_change(flow.manualMode) |
+| 6 | Стоп-кнопка †(вкл) | то же | board_stop → status suspended(stop) активным |
+| 7 | Переключатель активного релиза | релиз существует | локально UI (вид, не данные); в БД не пишется |
+| 8 | «Создать релиз» (модалка) | ветки непустые; создание ветки — confirm | release_create → release_created |
+| 9 | Добавить карточку в релиз (drag в релиз-зону) | префикс эпика; не в другом релизе | release_scope → release_add |
+| 10 | «Проверить релиз» | scopeLocked (§12.3) | release_checks → gate_run ×N |
+| 11 | Главная кнопка релиза по состоянию † | checks зелёные для push; PR создан для merge | release_push → push/pr_created/pr_merged |
+| 12 | «Заблокировать мержи» † | — | release_block → release_block |
+| 13 | Создать карточку («+») | title 3..120 | card_create → card_created |
+| 14 | Редактировать поле (drawer) | по типу поля; settings-поля — свитч §6.7 | card_update/setting_change → card_updated/settings_change |
+| 15 | Комментарий (+тумблер requiresAck) | текст 1..2000 | card_comment → comment_added |
+| 16 | Прочитать обязательный комментарий | агент — своим именем | card_ack → comment_ack |
+| 17 | Вложение (drop) | ≤10 файлов, ≤5 МБ, mime из §6.5 | card_attach → attachment_added |
+| 18 | Эпик: создать дочерние / перетащить порядок | orderNo уникален в эпике | epic_children/epic_reorder → children_added/order_changed |
+| 19 | Сохранить настройки (модалка) | реестр валидации §O.6; невалидное блокирует Save | setting_change → settings_change |
+| 20 | Сохранить Соул / добавить вставку / восстановить версию | Соул — владелец; вставка — оркестратор | soul_set/soul_insert/soul_restore → soul_saved/soul_inserted |
+| 21 | Фильтр/поиск доски | — | локально UI, события нет |
+| 22 | Принять/Вернуть (drawer, owner-этап) | checks показаны в брифе решения | flow_event → flow_transition |
+| 23 | Backup / Prune / Restore † | только владелец | backup_create/prune_run/backup_restore → backup_created/prune_run |
+| 24 | Экспорт (JSON) | — | board_export (read-only дамп store); импорт — board_import с отчётом сверки |
+| 25 | Уведомление: открыть/скрыть/proчитать все | — | notification_ack (локальный read-флаг UI-плагина) |
 
 # Приложение K. Канонический список инструментов (underscore)
 | Инструмент | Аргументы → ответ | Кто |
@@ -850,14 +978,16 @@ unit: store-репозитории, движок, runner, песочница (п
 | agent_status | agent?/card? → живой статус §13.6 | все |
 | agent_ping | agent → {sent шаблон} | сервис/оркестратор |
 | release_create / release_scope / release_show / release_checks / release_push(confirm) / release_block / release_cancel(confirm) | → Release/проверки/ПР | владелец/оркестратор по настройкам |
-| pool_show / pool_change | → пул (change: свитч) | владелец |
+| pool_show | → [{model, count, maxWorkers, supportsImages, status: active\|unregistered\|broken, busy, free}] | все |
+| pool_change | model, count?, maxWorkers?, ownerInstruction → {ok, registered: true} ИЛИ {ok:false|true, registered:false, reason, snippet} (§13.7) | владелец; оркестратор — с ownerInstruction |
 | setting_show / setting_change / setting_propose | ключ→значение; change по свитчу | владелец/оркестратор; агент только propose |
 | metric_show | from?,to?,metrics? → числа | все |
 | experiment_list / experiment_start / experiment_stop | → Experiment | оркестратор/владелец |
 | soul_show / soul_insert / soul_set(владелец) / soul_restore | → RoleSoul/версии | владелец/оркестратор |
 | check_run | stage/card или release → результаты | система/оркестратор |
 | ci_status | branch/pr? → статус адаптера | все |
-| tick_report / log_tail | → отчёт/события | оркестратор/владелец |
+| tick_report / log_tail | log_tail: kind?,card?,since?,limit? → события | оркестратор/владелец |
+| model_catalog | provider? → [{provider, models:[{id, inAllowedModels, supportsImages}]}] (read-only каталог профиля DSH, §13.7) | все |
 | backup_create / backup_restore(confirm) / prune_run(confirm) | → результат с числами | владелец |
 | board_import | источник → отчёт сверки N→N | владелец |
 | notification_ack | id → ok | владелец/оркестратор |
@@ -870,7 +1000,7 @@ unit: store-репозитории, движок, runner, песочница (п
 `package.json`: name, version, `type:module`, engines.dsh, exports `{'.': './index.js', './client': './client.js', './cordis.patch.yml'}`, `dsh.bundle.patch`, `dsh.client {platform:'web', inject:[…ui-пакеты как у kanban]}`, `dsh.compatibility`. `index.js`: `export const name`, `export const inject=['tools','webServer'?]` — webServer нужен только если поднимаем свои роуты (§L.3), конфиг плагина валидируется по образцу lan-access (неизвестный ключ → ошибка со списком допустимых). Клиент: регистрация слотов (sidebar/full панель, drawer overlay, settings.section подразделы, тосты) через client-инжекты kanban-образца (dsh-client-ui-* пакеты в peer/injects).
 
 ## L.2 Инструменты и актор (факт из kanban)
-Регистрация: `ctx.tools.register({name, description, parameters: JSONSchema, output:{schema, render}, execute(args, exec)})`. `exec` несёт агента/сессию и workspace (`workspaceOfExec` паттерн): актор для §6.7/§16.1 выводится оттуда; workspace определяет проект→БД (`.dsh/orchestrator.db` в корне workspace, правило главного checkout из db.mjs для worktree). Усиление: инструменты становятся нативным языком чата (оркестратор не зовёт shell) + PTC-батчинг через `run_code` (уже в пресете: только run_code напрямую, остальные через `tools.<имя>` внутри программы, Promise.all для read-only) — плагин обязан отдавать сводки для батчей без воды.
+Регистрация: `ctx.tools.register({name, description, parameters: JSONSchema, output:{schema, render}, execute(args, exec)})`. `exec` несёт агента/сессию и workspace (`workspaceOfExec` паттерн): актор для §6.7/§16.1 выводится оттуда; workspace определяет проект→БД (`.dsh/orchestrator.db` в корне workspace, правило главного checkout из db.mjs для worktree). Усиление: инструменты становятся нативным языком чата (оркестратор не зовёт shell) + PTC-батчинг через `run_code` (уже в пресете: только run_code напрямую, остальные через `tools.<имя>` внутри программы, Promise.all для read-only) — плагин обязан отдавать сводки для батчей без воды. Паритет чата (§16.4): те же инструменты зовёт и клиент панели, и оркестратор из чата пресета — разница только в акторе exec (user в UI, lead в чате оркестратора), поэтому любая настройка из UI доступна командой из чата с ownerInstruction, а результат виден в панели тем же событием.
 
 ## L.3 Клиентские роуты и realtime
 Донор kanban: `ctx.inject(['connection'], c => c.connection.fetch.register({...}))` — HTTP-роуты плагина для клиента. Наш клиент ходит только сюда (и в tools), токен/сессия — DSH-сессия (cookie), для LAN — существующий lan-access плагин (§L.8). Realtime: если connection даёт подписку — push событий; иначе клиент поллит `log_tail?since=` раз в несколько секунд + тосты из тика. Фиксирует S0; UI спроектирован под оба (оптимистик+откат).
@@ -879,7 +1009,7 @@ unit: store-репозитории, движок, runner, песочница (п
 Пресет: `dsh-tool-subagent` provider=spawn (`subagent`), fork, `subagent-model-selection-settings.allowedModels` (в профиле: savant+flash), `modelSelection/modelDiscovery=true`, `subagent-control` (interrupt в пресете выкл — S0 проверит, нужен ли нам). Плагиновое использование:
 - Спавн-сервис вызывает spawn API хоста программно, если S0 найдёт; иначе fallback §13.3 (`spawn_request` + бриф; оркестратор поднимает одной командой). Решение — всегда сервис.
 - Статусы: list/infra-опрос runtime сессий (§13.6) вместо heartbeat агента; deadline/пинг шаблоном (`send_message`-эквивалент из сервиса или оркестратором по событию тика).
-- Модели пула обязаны быть подмножеством allowedModels профиля: настройка пула валидируется против него (тик-warn при расхождении) — иначе спавн упадёт в DSH, а не в нашем коде. supportsImages модели берём из конфигурации провайдеров профиля (`input: [text,image]` у flash, у savant не указан → ручная настройка пула приоритетнее).
+- Модели пула обязаны быть подмножеством allowedModels профиля: настройка пула валидируется против него (тик-warn при расхождении) — иначе спавн упадёт в DSH, а не в нашем коде. Полный поток добавления/регистрации модели (мастер, сниппет для cordis.patch.yml, статус unregistered→active по перепроверке тика) — §13.7. supportsImages модели берём из конфигурации провайдеров профиля (`input: [text,image]` у flash, у savant не указан → ручная настройка пула приоритетнее).
 
 ## L.5 Хуки и session-события: stage-тайминги и авто-stage
 Донор: workflow dsh-kanban проецирует из журнала сессии события `turn/start, step/start, tool/call, tool/result, assistant/message` в stage-trace с таймингами инструментов. S0 проверяет: можно ли плагину подписаться на те же события для сабагент-сессий или читать журнал постфактум. Если да — stages_source='hooks' (§10.4) и авто-stage без токенов; если нет — self-report. Хуки на свои инструменты (before/after) — guard-проверки и открытие замеров из exec-контекста, без участия модели (notes:65).
@@ -888,7 +1018,7 @@ unit: store-репозитории, движок, runner, песочница (п
 Старая доска остаётся как источник импорта, но её workflow-модель (SQLite: wf_workflows/versions/tasks/stage_visits/attempts/artifacts/reviews/execution_slots/command_receipts/task_events) — проверенный словарь: stage_visits → queue-метрики (§14), attempts → measurements, execution_slots → пул (§13), command_receipts → §6.4, artifacts → вложения/отчёты в карточку. Своя доска — по решению владельца (notes:21 «код можно частично перенять»): не зависим от kanban в рантайме, но не изобретаем то, что уже работает.
 
 ## L.7 PTC и песочница
-Пресет уже даёт run_code + workflow-ptc (параллельные сабагенты в программах). Наш `runProgram` (песочница §6/v3, k4675) — второй слой: программы агента над store для батч-чтений; запись — только через `db.write` с транзакцией и откатом, режим по `sandboxWrite` (full|confirm|readonly, §6.7/Q9). Исполнитель PTC DSH не используем для store-доступа (там живут инструменты, там и актор).
+Пресет уже даёт run_code + workflow-ptc (параллельные сабагенты в программах). Наш `runProgram` (песочница k4675) — второй слой: программы агента над store для батч-чтений; запись — только через `db.write` с транзакцией и откатом, режим по `sandboxWrite` (full|confirm|readonly, §6.7/Q9). Исполнитель PTC DSH не используем для store-доступа (там живут инструменты, там и актор).
 
 ## L.8 plugin_manager, версии, удалённый доступ
 Установка: `plugin_manager install_bundle <путь>` (lan-access образец), удаление — снятием строки из cordis.patch.yml/бандла. Обновление — версией пакета + `dsh.compatibility` (kanban образец: engines.dsh, карта совместимых релизов); миграции БД — §6.3 до включения новой версии. Удалённый доступ: готовые `ds-harness-remote` + `@local/dsh-lan-access` в профиле (loopback GUI + LAN-листенер с launch-token→cookie) — панель оркестратора доступна с телефона без нашего кода; свой токен (§6.8) нужен только будущему прямому data-API.
@@ -902,11 +1032,12 @@ unit: store-репозитории, движок, runner, песочница (п
 6. plugin_manager: install/uninstall скелета bundle, откат.
 7. Хуки на вызов инструментов: before/after перехват своих tools.
 8. Usage контекста сабагента: отдаёт ли runtime tokens (для TTL §13.2).
+9. Каталог моделей профиля: отдаёт ли runtime список провайдеров/моделей и input[] (для §13.7 supportsImages/available без ручного чтения yaml); если нет — плагин парсит cordis.patch.yml read-only.
 Результат спайка — таблица в файл задачи S0; находки правят §5/§13.3/§16.1 точечно, ядро не зависит.
 
 # Приложение M. Миграция и бэкфилл
 ## M.1 Доска
-Источник: `.dsh-kanban.json` (колонки c1… как в §6.2 маппинге). Переносим **все активные карточки** (ответ 8/4; продуктовые остаются актуальны и в приоритете) + Done/Archive последним срезом по лимиту. Маппинг полей: label→tags[0], dueDate→due_at, images[]→attachments (файлы копируются в `.dsh/attachments/<card>/`, id=mapping sha как у kanban), completedAt→done_at, comments (source human/agent как есть; content→text не обрезая 2000-лимитом старой доски), priority как есть (включая null→P2). Файлы `tasks/*.md` после cutover не источник правды; в карточку пишется `legacy_source='tasks/<имя>.md'`, файлы архивируются в `tasks/archive/` при F (не удаляются молча). Сверка: счётчики карточек/комментов/вложений источник→БД в отчёте импорта, расхождение = красный стоп.
+Источник: `.dsh-kanban.json` (колонки c1… как в §6.2 маппинге). Переносим **все активные карточки** (ответ 8/4; продуктовые остаются актуальны и в приоритете) + Done/Archive последним срезом по лимиту. Маппинг полей: label→tags[0], dueDate→due_at, images[]→attachments (файлы копируются в `.dsh/attachments/<card>/`, id = sha256 содержимого как у kanban), completedAt→done_at, comments (source human/agent как есть; content→text не обрезая 2000-лимитом старой доски), priority как есть (включая null→P2). Файлы `tasks/*.md` после cutover не источник правды; в карточку пишется `legacy_source='tasks/<имя>.md'`, файлы архивируются в `tasks/archive/` при F (не удаляются молча). Сверка: счётчики карточек/комментов/вложений источник→БД в отчёте импорта, расхождение = красный стоп.
 ## M.2 Журналы и настройки
 `metrics-raw.jsonl`→measurements+events(started/stage/finish/provider), `reviews.jsonl`→events review_verdict, `metrics-log/retro-log`→events iteration_closed (агрегат, без stage), hypotheses/theories→экспорт-архив (не действующие сущности, §1.3). Настройки пула/ветки из `scripts/process-config.json`→settings БД (один раз, с событием). Двойной учёт: cutover-дата в settings; запросы метрик за период до cutover читают бэкфилл, после — живые события; интерфейс метрик не смешивает (флаг источника в результате).
 ## M.3 Rollback
@@ -921,3 +1052,380 @@ TTL tmp-проекта: старше 24 ч или сверх бюджета (н�
 На новом флоу исключений нет [РЕШЕНО, notes:179]: при cutover F все строки `tasks/waivers.jsonl` закрываются с причиной «cutover: новый флоу без waivers», нарушения либо исправлены, либо заведены карточками; guard плагина waivers не читает.
 ## N.4 Режим без git
 Нет репозитория/status не git → плагин работает (доска/тик/метрики), пуш-гейты и релизные ветки отключены с предупреждением в панели, `GitProvider=manual` недоступен — честный статус в UI (ответ 10 Q8).
+
+---
+
+# Приложение O. Кодовые контракты (детализация v4.1)
+
+Этот приложение — источник для срезов C0/A/B: здесь финальные формы, по которым пишется код без додумывания. Расхождение кода с приложением = баг кода или правка приложения до коммита.
+
+## O.1 Финальный DDL v3 (schema.sql для C0)
+
+```sql
+-- orchestrator.db, PRAGMA user_version = 3. Время — ISO-8601 UTC строкой.
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS columns (
+  id TEXT PRIMARY KEY, title TEXT NOT NULL, position INTEGER NOT NULL UNIQUE, wip_limit INTEGER
+);
+CREATE TABLE IF NOT EXISTS releases (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL,
+  source_branch TEXT NOT NULL, release_branch TEXT NOT NULL, target_branch TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'preparing' CHECK (status IN ('preparing','running','blocked','pushing','done','cancelled')),
+  blocked INTEGER NOT NULL DEFAULT 0 CHECK (blocked IN (0,1)), block_reason TEXT, scope_locked_at TEXT,
+  pr_url TEXT, created_at TEXT NOT NULL, pushed_at TEXT, CHECK (release_branch <> target_branch)
+);
+CREATE TABLE IF NOT EXISTS cards (
+  id TEXT PRIMARY KEY, column_id TEXT NOT NULL REFERENCES columns(id), title TEXT NOT NULL,
+  type TEXT NOT NULL DEFAULT 'feat', priority TEXT NOT NULL DEFAULT 'P2',
+  status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('running','suspended','blocked','waiting','done','failed')),
+  status_reason TEXT CHECK (status_reason IS NULL OR status_reason IN ('manual','release_block','prev','stop')),
+  blocked_reason TEXT, complexity INTEGER CHECK (complexity IS NULL OR complexity BETWEEN 1 AND 5),
+  estimate_min INTEGER CHECK (estimate_min IS NULL OR estimate_min > 0), due_at TEXT,
+  release_id TEXT REFERENCES releases(id),
+  parent_id TEXT REFERENCES cards(id), prev_id TEXT REFERENCES cards(id),
+  order_no INTEGER CHECK (order_no IS NULL OR order_no >= 1),
+  needs_images INTEGER NOT NULL DEFAULT 0 CHECK (needs_images IN (0,1)),
+  tags_json TEXT NOT NULL DEFAULT '[]', note TEXT NOT NULL DEFAULT '',
+  current_agent TEXT, current_model TEXT, pr_url TEXT, commit_ref TEXT, legacy_source TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, done_at TEXT,
+  CHECK (parent_id IS NULL OR parent_id <> id), CHECK (prev_id IS NULL OR prev_id <> id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_cards_epic_order ON cards(parent_id, order_no) WHERE parent_id IS NOT NULL AND order_no IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_cards_column ON cards(column_id);
+CREATE INDEX IF NOT EXISTS idx_cards_parent ON cards(parent_id, order_no);
+CREATE INDEX IF NOT EXISTS idx_cards_release ON cards(release_id);
+CREATE INDEX IF NOT EXISTS idx_cards_status ON cards(status);
+CREATE INDEX IF NOT EXISTS idx_cards_prev ON cards(prev_id);
+
+CREATE TABLE IF NOT EXISTS card_comments (
+  id TEXT PRIMARY KEY, card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  author TEXT NOT NULL, source TEXT NOT NULL CHECK (source IN ('human','agent')),
+  text TEXT NOT NULL, requires_ack INTEGER NOT NULL DEFAULT 0 CHECK (requires_ack IN (0,1)), created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_comments_card ON card_comments(card_id, created_at);
+CREATE TABLE IF NOT EXISTS card_comment_acks (
+  comment_id TEXT NOT NULL REFERENCES card_comments(id) ON DELETE CASCADE,
+  agent TEXT NOT NULL, acked_at TEXT NOT NULL, PRIMARY KEY (comment_id, agent)
+);
+CREATE TABLE IF NOT EXISTS attachments (
+  id TEXT PRIMARY KEY, card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, mime TEXT NOT NULL CHECK (mime IN ('image/png','image/jpeg','image/webp','image/gif')),
+  size INTEGER NOT NULL CHECK (size > 0 AND size <= 5242880), rel_path TEXT NOT NULL UNIQUE,
+  added_by TEXT NOT NULL, added_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_attachments_card ON attachments(card_id);
+
+CREATE TABLE IF NOT EXISTS events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, kind TEXT NOT NULL,
+  card_id TEXT REFERENCES cards(id), agent TEXT, model TEXT, actor TEXT NOT NULL DEFAULT 'system',
+  exp_id TEXT, arm INTEGER CHECK (arm IS NULL OR arm IN (0,1)),
+  rules_version TEXT NOT NULL, payload_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_events_card ON events(card_id, ts);
+CREATE INDEX IF NOT EXISTS idx_events_kind ON events(kind, ts);
+CREATE INDEX IF NOT EXISTS idx_events_exp ON events(exp_id, arm, ts) WHERE exp_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS agents (
+  name TEXT PRIMARY KEY, base_name TEXT NOT NULL, model TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'idle' CHECK (status IN ('running','idle','retired')),
+  slot TEXT, last_seen_at TEXT, last_action_at TEXT, last_action_label TEXT,
+  created_at TEXT NOT NULL, retired_at TEXT
+);
+CREATE TABLE IF NOT EXISTS measurements (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, card_id TEXT REFERENCES cards(id),
+  agent TEXT NOT NULL, model TEXT NOT NULL, start_ts TEXT NOT NULL, finish_ts TEXT,
+  estimate_min INTEGER, complexity INTEGER CHECK (complexity IS NULL OR complexity BETWEEN 1 AND 5),
+  stages_json TEXT NOT NULL DEFAULT '{}',
+  stages_source TEXT NOT NULL DEFAULT 'agent' CHECK (stages_source IN ('agent','hooks','mixed')),
+  tokens_in INTEGER CHECK (tokens_in IS NULL OR tokens_in >= 0),
+  tokens_out INTEGER CHECK (tokens_out IS NULL OR tokens_out >= 0),
+  tool_calls INTEGER CHECK (tool_calls IS NULL OR tool_calls >= 0),
+  retries INTEGER CHECK (retries IS NULL OR retries >= 0),
+  rounds INTEGER CHECK (rounds IS NULL OR rounds >= 0)
+);
+CREATE INDEX IF NOT EXISTS idx_measurements_card ON measurements(card_id, start_ts);
+CREATE INDEX IF NOT EXISTS idx_measurements_open ON measurements(finish_ts) WHERE finish_ts IS NULL;
+
+CREATE TABLE IF NOT EXISTS release_check_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, release_id TEXT NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, ok INTEGER NOT NULL CHECK (ok IN (0,1)), numbers_json TEXT NOT NULL DEFAULT '{}',
+  duration_sec INTEGER, ts TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS soul_versions (
+  role TEXT NOT NULL, version INTEGER NOT NULL, soul_text TEXT NOT NULL,
+  changed_by TEXT NOT NULL, changed_at TEXT NOT NULL, PRIMARY KEY (role, version)
+);
+CREATE TABLE IF NOT EXISTS experiments (
+  id TEXT PRIMARY KEY, lever_id TEXT NOT NULL, title TEXT NOT NULL, flag_key TEXT NOT NULL,
+  metric TEXT NOT NULL, direction TEXT NOT NULL CHECK (direction IN ('up','down')),
+  threshold_pct REAL NOT NULL, n_stop_cards INTEGER NOT NULL, n_stop_events INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'running' CHECK (status IN ('running','adopted','reverted','extended','set_aside')),
+  priors_json TEXT NOT NULL DEFAULT '{}', decision_rule_json TEXT NOT NULL DEFAULT '{}', result_json TEXT,
+  started_at TEXT NOT NULL, stopped_at TEXT
+);
+CREATE TABLE IF NOT EXISTS command_receipts (
+  receipt_key TEXT PRIMARY KEY, tool TEXT NOT NULL, result_json TEXT NOT NULL, created_at TEXT NOT NULL
+);
+```
+
+### Миграция v2→v3 (одна транзакция, backup до неё)
+1. Backup (§6.6) → `.dsh/backups/pre-v3-<ts>/` (БД + attachments-индекс).
+2. `PRAGMA foreign_keys=OFF` **до** `BEGIN` (внутри транзакции pragma не действует) на время переноса id колонок (SQLite не умеет ON UPDATE CASCADE для PK у нас), затем одна транзакция; после COMMIT — `PRAGMA foreign_keys=ON` и `PRAGMA foreign_key_check` (пусто — иначе откат к backup):
+   - колонки: `INSERT` 8 канонических (seed ниже), затем по маппингу `UPDATE cards SET column_id=:new` для каждого легаси id (`c3467→triage, c1→todo, c2→in_progress, c3→review, c4→done`; неизвестный id → triage + лог-счётчик в `migration_report`), затем `DELETE` легаси-колонок, не входящих в канон.
+   - Seed (если колонки пусты): `(triage,Triage,0),(todo,Todo,1),(in_progress,In Progress,2),(review,Review,3),(testing,Testing,4),(pre_release,Pre-release,5),(done,Done,6),(archive,Archive,7)`, wip_limit null.
+   - `ALTER TABLE cards ADD COLUMN` для всех отсутствующих полей §6.1; `measurements.complexity TEXT→INTEGER`: новая колонка `complexity_int`, `UPDATE … CAST` только для строк, где `complexity GLOB '[1-5]'`, остальные null + счётчик в отчёт; затем rebuild таблицы rename-способом (SQLite: create new, copy, drop, rename) уже внутри транзакции.
+   - Новые таблицы `IF NOT EXISTS`; индексы; `PRAGMA user_version=3`.
+3. `foreign_key_check` чист; сверка отчёта: число карточек до=после, колонок стало 8, нечисловых complexity — N (лог).
+4. Downgrade: `user_version > 3` → ошибка старта (§6.3).
+
+## O.2 Payload-контракты событий (все kind)
+
+Общее для всех: `ts` ISO UTC; `card_id` обязателен, кроме системных (`ci_*` по ветке без карточки, `tick_error`, `settings_change`, `push_overdue` — card_id скоупа или null по контракту ниже); `rules_version` всегда; `actor` всегда. Необязательные поля можно не писать; обязательные ниже — валидатор events отклоняет событие без них (сервисная запись, не агентская валидация — агентские kind §10.2 валидирует schema.mjs).
+
+| kind | Обязательные payload-поля (тип) | card_id | Пишет |
+|---|---|---|---|
+| started | agent, readAck?: string[] | да | агент |
+| stage | stage: enum, sec?: number>0, at?: ISO (hook) | да | агент/хуки |
+| ready_for_accept | commitRef: string, numbers:{passed:int≥0,failed:int≥0}, artifacts: string[] не пуст, summary?: string | да | кодер |
+| review_verdict | verdict: 'approve'\|'reject', commitRef: string, remarksCount?: int≥0, notes?: string | да | ревьюер |
+| test_verdict | verdict: 'ok'\|'fail', commitRef: string, checksRef?: string (артефакт матрицы), numbers?: {} | да | тестировщик |
+| blocked | reason: непустая строка | да | агент |
+| done | — | да | агент |
+| flow_transition | from: stageId, to: stageId, event: string, decision?: boolean, actor | да | runner |
+| column_leave / column_enter | from: columnId, to: columnId, reason?: string | да | store.columnMove |
+| manual_move | from, to, reason?: string | да | UI/tools |
+| manual_override | from, to, what: string (какое условие обойдено) | да | UI/tools |
+| status_change | from: status, to: status, reason?: statusReason | да | runner/spawn/тик |
+| comment_added | commentId: string, requiresAck: bool | да | tools/UI |
+| comment_ack | commentId, agent | да | агент/UI |
+| card_created / card_updated / card_archived | changes?: object (patch-ключи) | да | tools/UI |
+| gate_run / gate_failed | name: string, ok: bool, numbers: object, durationSec?: int, commitRef?: string | релиз: null или карта | checks-сервис |
+| integrate_attempt / integrate_ok | branch: string, commitRef: string | да | integrate |
+| integrate_refusal | reason: 'dirty'\|'files'\|'ci'\|'conflict', detail?: string, retryAfterSec?: int | да | integrate |
+| review_return | verdict: 'reject', remarksCount | да | runner (производное от review_verdict) |
+| guard_hit | rule: string, fixedMin?: number (дозапись тика) | null допустим | guard-сервис |
+| ci_red | branch: string, sha: string, failedJobs?: string[], runUrl?: string, releaseId?: string | null | CI-адаптер/тик |
+| ci_green | branch, sha, mttrSec?: int | null | CI-адаптер/тик |
+| pr_created | prUrl, fromBranch, toBranch | null | release-сервис |
+| pr_merged | prUrl, mergedBy: actor | null | release-сервис |
+| pr_ci_red / pr_ci_timeout | prUrl, sha, timeoutMin | null | CI-адаптер/тик |
+| push / push_overdue | branch, aheadCommits?: int, overdueMin?: int | null | release/тик |
+| provider_error / provider_recovered | cls: 'rate_limit'\|'auth'\|'server'\|'unknown', model, durationSec?: int, retries?: int | да (если поток) | retry-слой |
+| agent_fail | reason: 'crashed'\|'unavailable'\|'timeout', agent, worktree? | да | spawn/live-status |
+| agent_ttl | agent, ageMin: number, reason: 'time'\|'context' | null допустим | spawn |
+| agent_respawn | oldAgent, newAgent, worktree | да | spawn |
+| spawn_idle | reason: enum (§O.4), detail?: string | null | spawn |
+| spawn_assigned | agent, model, role, worktree, slot | да | spawn |
+| board_rollback | source: 'panel'\|'tick'\|'unknown', detail: string | null допустим | reconcile тика |
+| test_run | passed:int, failed:int, durationSec:int, cmd?: string | да/null | гейты |
+| release_created / release_add / release_block / release_cancelled | releaseId, cards?: string[], reason?: string | null (release_add — по карточке отдельно не пишется) | release-сервис |
+| settings_change | key: string, old: any, new: any, ownerInstruction?: string | null | settings-сервис |
+| setting_proposed | key, value?, byAgent: string | null | агент (предложение) |
+| soul_saved / soul_inserted | role, version?: int | null | UI/tools |
+| tick_error | step: string, message: string | null | тик |
+| backup_created / prune_run | sizeBytesBefore/After, removedRows?: int, path?: string (только в лог, не в UI-ответ) | null | backup-сервис |
+| iteration_closed | totalMin, estimateMin?, errorPct? | да/null (lite) | итерация-сервис |
+| attachment_added | attachmentId, name, mime, size | да | tools/UI |
+| children_added | parentId, childIds: string[] | да (parentId) | tools/UI |
+| order_changed | parentId, order: [{id, orderNo}] | да (parentId) | tools/UI |
+| board_stop | stop: bool | null | tools/UI (рычаг) |
+| model_registered | model: string, provider: string | null | тик/spawn-сервис (§13.7) |
+
+Валидация: неизвестный kind — событие отклоняется сервисом записи (не пишется «как есть»); kind из реестра без обязательных полей — отклоняется с ошибкой валидации в ответе инструмента/тика (`tick_error` только для ошибок самих проверок тика, не для записи событий). Агентские события дополнительно проходят schema.mjs (§10.2) до записи.
+
+## O.3 Финальные пресеты (JSON для flow-engine)
+
+Базовые пресеты хранятся **без owner** (auto); `manualMode` применяется трансформацией §8.3. Имена событий флоу: `start, submit, approve, pass, complete, return, block`. `push` и `done` — НЕ события флоу: `push` — запись в журнал, `complete` — переход в done, который применяет release-сервис после всех условий релиза (или оркестратор decision=accept в ручном режиме).
+
+```json
+lite: {
+  start: "todo",
+  stages: {
+    todo:        {column:"todo",        attention:"auto", checks:[],                 onFail:"block", transitions:{start:"coding", default:"coding"}},
+    coding:      {column:"in_progress", attention:"auto", checks:["report-numbers"],onFail:"block", transitions:{submit:"pre_release", accept:"pre_release", return:"coding", block:"coding", default:"pre_release"}},
+    pre_release: {column:"pre_release", attention:"auto", checks:["release-checks","ci-green-dev","ci-green-pr","pr-merged"], onFail:"back", transitions:{complete:"done", accept:"done", return:"coding", default:"done"}},
+    done:        {column:"done",        attention:"auto", checks:[],                 onFail:"block", final:true, transitions:{}}
+  }
+}
+standard = lite с заменами:
+  coding.transitions: {submit:"review", accept:"review", return:"coding", block:"coding", default:"review"}
+  review:       {column:"review", attention:"auto", checks:["review-approve"], onFail:"back", transitions:{approve:"pre_release", accept:"pre_release", return:"coding", default:"pre_release"}}
+  pre_release.checks: ["ci-green-dev"]  // без изменений
+full = standard с заменами:
+  review.transitions: {approve:"testing", accept:"testing", return:"coding", default:"testing"}
+  testing:      {column:"testing", attention:"auto", checks:["tests-pass"], onFail:"back", transitions:{pass:"pre_release", accept:"pre_release", return:"coding", default:"pre_release"}}
+```
+Замечания кодового уровня:
+- `block` — не переход этапа: runner по событию block всегда ставит status=blocked (blocked_reason = payload.reason) на текущем этапе, колонка не меняется, пишется status_change. Ключ `block` в transitions у coding — документационный; у остальных этапов он не требуется (поведение одинаково).
+- `done` финальный: любые события, кроме manual_move владельца, отклоняются («карточка завершена»).
+- Testing существует только в full; тип карточки с пресетом lite/standard этап testing не получает, даже если включён `flow.types[].testing` — решает пресет × тип: эффективный флоу = пресет типа, и если `testing=false` у типа, full для него деградирует до standard при загрузке (валидатор предупреждает, не падает).
+- `transitions.default` обязателен у всех нефинальных этапов (валидатор §8.5).
+- Pre-release не двигается на push/PR: карточка остаётся в `pre_release` сквозь проверки→push→CI→PR→merge; переход `complete→done` применяет release-сервис после всех четырёх checks (или оркестратор decision=accept в ручном режиме). События `push` в переходах этапа нет намеренно.
+- C1–C2 на full: этап testing не поднимает тестировщика (Q14); runner на входе в testing сразу применяет pass auto-pass (flow_transition testing→pre_release с payload.autoPass=true); тесты в срезе пишет кодер (report-numbers).
+
+### Трансформация manualMode (точная)
+```
+function applyManualMode(flow, manualMode) {
+  if (!manualMode) return flow;
+  stages = mapValues(flow.stages, (s, id) =>
+    ['coding','review','testing','pre_release'].includes(id) ? {...s, attention:'owner'} : s);
+  return {...flow, stages};
+}
+```
+todo/done остаются auto всегда. Тест: manualMode=true на full → coding/review/testing/pre_release owner, todo/done auto; false → все auto, как в пресете.
+
+## O.4 Каталог checks: свежесть и источники
+
+| check id | Источник истины (событие) | Свежесть (чек пройден, если…) | Кто запускает |
+|---|---|---|---|
+| report-numbers | последнее `ready_for_accept` по карточке | `numbers.failed===0`, artifacts не пуст, commitRef равен текущему срезу (если commit_ref карточки задан — равен ему), событие после входа в этап | код (правила §10.3) |
+| review-approve | последнее `review_verdict` | verdict=approve И commitRef совпадает с ready_for_accept, автор ≠ автор среза | ревьюер-агент |
+| tests-pass | последнее `test_verdict` ok или `gate_run` name из release.checks по карточке | verdict ok + commitRef совпадает; на full-карточках C1–C2 тестировщик не поднимается (Q14): этап testing auto-pass (O.3) | тестировщик / гейт |
+| ci-green-dev | `ci_green` по sourceBranch | sha в событии равен sha, на который сделан push релиза (payload.sha), событие после push | CI-адаптер/тик |
+| ci-green-pr | `ci_green` по ПР (kind ci_green с payload.prUrl) | prUrl равен release.pr_url, sha равен HEAD ПР на момент проверки | CI-адаптер/тик |
+| guard-clean | `gate_run` name='guard' | ok=true, не старше входа в этап pre_release | checks-сервис (хост) |
+| release-checks | все `gate_run` релиза с required=true | все ok, записаны после scopeLockedAt релиза; sha проверки = HEAD release-ветки на момент lock | release-сервис (хост) |
+| pr-merged | `pr_merged` | payload.prUrl === release.pr_url, событие после ci-green-pr | GitHub-адаптер |
+
+Общее правило свежести: результат проверки засчитывается только если он был записан **после** последнего входа карточки в текущий этап (timestamp события ≥ timestamp последнего `column_enter` в эту колонку) И относится к тому же commitRef/sha, где применимо. Устаревший результат = проверка не пройдена (auto-этап не двигается, owner видит «проверка устарела» в брифе решения). Это закрывает граблю «зелёное от прошлого коммита двигает карточку сейчас».
+
+## O.5 `chooseForStage` — финальный алгоритм (кодовый уровень)
+
+Вход: `{cardId, role: 'coder'|'reviewer'|'tester', store, settings, now}`. Выход — ровно один из:
+`{assigned:{cardId, agent, model, role, worktree, slot}}` | `{idle:{reason, detail?}}` где reason ∈ enum ниже. Каждая ветка пишется событием (`spawn_assigned` или `spawn_idle`).
+
+```
+1. s = effectiveSettings(cardId)  // §15.5: карта эффективных значений по ключам O.6 (с учётом руки эксперимента)
+2. if s['board.stop']                           -> idle('stop')
+3. card = store.cards.get(cardId); if (!card)   -> idle('not_found')
+4. if not allowedFor(role, card.column_id)      -> idle('wrong_column')   // coder: todo (старт) или in_progress (доработка); reviewer: review; tester: testing
+5. if card.status in ('suspended','blocked','done','failed') -> idle(card.status)
+6. if card.prev_id:
+     prev = store.cards.get(card.prev_id)
+     if prev.column_id != 'pre_release' and not store.events.has(cardId,'manual_override',since=lastEnter)
+                                                  -> idle('prev_wait')
+7. pendingAck для БРИФА (не гейт спавна): новый агент получает в брифе все requires_ack без его ack,
+   переиспользуемый — свои непокрытые. Гейт — на стороне runner (§10.5): started обязан содержать
+   readAck по этому списку, иначе intake отклоняет его ready/verdict (escalate, не idle спавна).
+8. if role=='reviewer':
+     inReview = count(cards where column_id='review' and status != 'done')
+     if inReview >= s['review.wipLimit']            -> idle('review_wip')
+   budget = errorBudget(store, window=s['automation.errorBudgetWindowCards'] ?? 20)
+   if budget.redPct >= (s['automation.errorBudgetMaxRedPct'] ?? 30)
+      and category(card) not in ('ci-red','process')  -> idle('error_budget')
+   // redPct: события ci_red|guard_hit|integrate_refusal|agent_fail за окно / карточек окна (distinct card_id)
+   // category: 'ci-red' = тег 'ci-red' (фикс красного CI); 'process' = type in (process, ci, docs); иначе 'product'
+9. slots = pool.models.map(m => {
+     busyCoders    = count(agents where model=m.model and status='running' and base_name like 'coder-%')
+     busyReviewers = count(agents where model=m.model and status='running' and base_name like 'review-%')
+     busyTesters   = count(agents where model=m.model and status='running' and base_name like 'test-%')
+     freeCoders    = m.maxWorkers - busyCoders
+     // exclusive [Q1, дефолт]: count — потолок одновременных потоков модели любого типа
+     // pair (запасной режим): count — число пар (кодер+ревьюер), кодеры ограничены ещё и maxWorkers
+     freeAll = s['pool.slotSemantics']=='exclusive'
+        ? m.count - (busyCoders + busyReviewers + busyTesters)
+        : m.count - busyReviewers - busyTesters        // coder в pair-режиме идёт через freeCoders
+     return {model:m.model, images:m.supportsImages, freeCoders, freeAll}
+   })
+   candidates = slots.filter(s => role=='coder' ? s.freeCoders>0 : s.freeAll>0)
+   if (!candidates.length)                        -> idle('no_slots')
+10. slot = candidates.find(s => !card.needs_images || s.images) ?? candidates[0]
+    // needs_images — приоритет, не требование: если модели с картинками в пуле нет, берём любую [РЕШЕНО 17.12]
+    if (!slot)                                     -> idle('no_slots')  // candidates пуст — уже отсечён шагом 9, страхует от races
+11. агент:
+    reuse = card.current_agent ? agents.get(card.current_agent) : null
+    if reuse && reuse.model==slot.model && baseRole(reuse.base_name)==role
+            && reuse.status in ('running','idle')
+            && ageMinutes(reuse) <= s['agents.maxSessionMinutes']
+            && (s['agents.maxContextTokens']==0 || reuse.contextTokens<=s['agents.maxContextTokens'])
+                                                  -> assigned(reuse)  // тот же поток на той же карточке+роли
+    name = nextAgentName(role, slot.model, store)  // префиксы: coder-/review-/test- + номер слота + жизнь: coder-2d -> coder-2d-2
+    worktree = leaseAcquire(name, cardId)          // release старого lease -> acquire новому -> sync; транзакционно с записью spawn_assigned
+    applyAssignment(tx):                            // в одной транзакции с spawn_assigned:
+       if card.column_id=='todo' and role=='coder': move card -> in_progress (column_enter; flow_transition start)
+       cards.current_agent=name, current_model=slot.model; card.status='running'; agent.status='running'
+    -> assigned({agent:name, ...})
+```
+Правила ранжирования очереди (`chooseNextCard(role)` для тика): eligible = карточки в `todo` (coder) / `review` без вердикта (reviewer) / `testing` (tester, только C3+), прошедшие шаги 4–8; сортировка: категория (ci-red < process < product) → приоритет P0..P3 → orderNo эпика → created_at. Idle-причины: `stop, not_found, wrong_column, suspended, blocked, done, failed, prev_wait, review_wip, error_budget, no_slots, empty_queue`.
+
+## O.6 Реестр валидации settings (фрагмент, полный — в коде C0)
+
+| Ключ | Тип/диапазон | Дефолт |
+|---|---|---|
+| pool.models | массив {model: непустая строка вида provider/id, count: int 0..64, maxWorkers: int 0..64, supportsImages: bool}; непустой состав с суммой maxWorkers=0 → эффективный потолок кодеров 1 + предупреждение; пустой состав → idle(no_slots) | 1×savant + 2×flash (из текущего пула проекта при импорте) |
+| pool.slotSemantics | enum exclusive\|pair | exclusive [Q1] |
+| pool.branch | непустая строка | dev |
+| agents.maxSessionMinutes | int 5..480 | 60 |
+| agents.maxContextTokens | int ≥0 (0=выкл) | 0 |
+| agents.maxWorkersWarn | int 1..128 | 12 |
+| agents.stalePingMin | int 1..120 | 10 |
+| board.mode | kanban\|release | kanban |
+| board.intakeOpen / board.stop / flow.manualMode | bool | true / false / false |
+| board.doneLimit | int 1..200 | 15 |
+| board.archiveAfterDays | int 1..365 | 30 |
+| release.gitProvider | auto\|github\|manual | auto [Q18] |
+| release.ciTimeoutMin | int 1..120 | 10 |
+| release.blockRemindMin | int 1..10080 | 60 |
+| suspended.remindMin | int 1..10080 | 120 |
+| prev.waitRemindMin | int 1..10080 | 120 |
+| release.sourceBranch | непустая строка | dev |
+| release.branchPattern | непустая строка (шаблон имени release-ветки) | release-{date} |
+| release.targetBranch | непустая строка | main |
+| release.autoPush / release.autoMergePr | bool | false / false |
+| release.pushBy | owner\|orchestrator\|auto | owner |
+| board.theme / board.density | light\|dark\|system / comfortable\|compact | system / comfortable |
+| flow.presets[] | структура флоу; валидируется validateFlow §8.5 | lite, standard, full |
+| flow.types[] | {name, color #RRGGBB, preset ∈ flow.presets, testing bool, needsImages bool} | feat, bug, process, docs, ci (testing=true у feat/bug) |
+| notifications.events | объект kind→{chat:bool,toast:bool,sound:bool}; дефолты — матрица App G | по App G |
+| notifications.sound / notifications.volume | click\|uwu\|none / число 0..1 | click / 0.6 |
+| experiments.calibrationWindow | int 7..180 (дней) | 30 |
+| release.checks[] | {name непуст, command непуст, required bool, timeoutMin 1..180, when?: pre-push\|post-merge} | база проекта при импорте |
+| automation.failoverModels / autoRetry | bool | false / true |
+| automation.sandboxWrite | full\|confirm\|readonly | full (confirm для настроек — правило §6.7, не значение) |
+| automation.agentCannotChangeSettings | bool (воркеры) | true |
+| automation.leadCanChangeSettings | bool (оркестратор по команде владельца из чата, §16.4) | true |
+| automation.errorBudgetWindowCards / errorBudgetMaxRedPct | int 5..200 / 1..100 | 20 / 30 [Q7] |
+| tick.intervalSec | int 10..3600 | 60 |
+| experiments.painWeights | объект metric→вес 0..10 | {integrate_refusal_rate:1.0, rework_rate:1.0, guard_hits:1.0, ci_red:0.8, agent_churn:0.8, start_lag:0.6, queue_time:0.6, provider_errors:0.5, board_rollback_rate:0.5, test_run_failure_rate:0.5} |
+| experiments.maxConcurrent / nStopCards / nStopEvents | int 1..10 / 5..200 / 10..1000 | 2 / 15 / 50 |
+| experiments.killCriterion | число 0..1 | 0.4 |
+| storage.maxDbBytes | int 268435456..1073741824 (256 МБ..1 ГБ — жёсткий лимит владельца) | 1073741824 (1 ГБ) |
+| storage.eventsDays / measurementDays | int 1..3650 | 180 / 365 |
+| storage.pruneToMb | int 64..1024, < maxDbBytes/МБ | 700 |
+| access.dataAuth | bool | false (loopback без токена) |
+| orchestration.singleOrchestrator | bool; false = предупреждение «не поддерживается в v1», не второе поведение | true [РЕШЕНО, ответ 22/2] |
+| review.wipLimit | int 1..10 (гейт спавна ревьюера, §O.5 шаг 8; рычаг §15 №3) | 3 |
+| stages.required | bool (рычаг §15 №1) | true |
+| slice.maxFiles | int 1..20 (рычаг №4) | 5 |
+| retry.backoff | enum '10/30/60' \| '30/60/120' (рычаг №5) | '10/30/60' |
+| brief.injectLimit | enum 'ids' \| 'full' (рычаг №6: номера H / с текстом) | 'ids' |
+| integrate.preCheck | bool авто-список файлов по git diff (рычаг №7) | true |
+| worktree.syncBeforeCommit | bool (рычаг №8) | true |
+| agent.reuse | bool переиспользовать агента на той же роли (рычаг №11) | true |
+
+Общее правило: неизвестный ключ в `set` — отклоняется (реестр закрыт); `get` неизвестного — null. Секретные ключи (`secret.*`, `access.tokenHash`) никогда не отдаются в UI-ответах целиком (только `*Set: boolean`). Ключи `notifications.events`/`flow.*` меняются владельцем или оркестратором с ownerInstruction (§6.7); `status` модели пула (active|unregistered|broken) — вычисляемый сервисом из каталога профиля DSH (§13.7), в settings не хранится; не-active модель не участвует в chooseForStage; `storage.pruneToMb` валидируется как < storage.maxDbBytes/1MiB.
+
+## O.7 Replay состояния и runner (точный алгоритм)
+
+```
+restoreState(store, cardId, flow):
+  state = flow.start
+  for ev in events where card_id=cardId and kind='flow_transition' order by id:
+     if ev.payload.event == 'manual_move':
+        state = stageByColumn(flow, ev.payload.to) ?? state   // ручной перенос — новая база реплея
+     else if next = flow.stages[state].transitions[ev.payload.event] or default:
+        state = next
+  if no flow_transition events:
+     state = stageByColumn(flow, card.column_id) ?? flow.start   // mid-flow миграция §M
+  return state
+```
+Идемпотентность applyEvent: ключ receipt = hash(`flow_event|cardId|event|decision|lastTransitionId`); повтор с тем же ключом возвращает сохранённый `{ok,state}` без записей. Смена lastTransitionId (был manual_move/новый переход) делает ключ новым — легальный повторный accept после return не глушится.
+
+## O.8 Ключевые JSON-схемы инструментов (фрагмент)
+
+- `card_create`: required title(3..120); optional column(enum семантических, дефолт triage), type(из flow.types), priority(P0..P3, дефолт P2), note(≤65536), parent+orderNo(только вместе, проверка эпика), prevId(только внутри эпика). Ответ: card + event id.
+- `flow_event`: required card, event(enum из transitions этапа); decision обязателен на owner-этапе, запрещён «игнорировать» на auto (auto сам по checks; принудительный decision на auto — только manual_override актора user/lead). Ответ: `{ok, from, to, eventId}` или `{ok:false, reason, state, checks:[{id,ok,detail}]}`.
+- `release_create`: optional name, sourceBranch/releaseBranch/targetBranch (дефолты из settings); подтверждение создания ветки — `confirmBranch:true`. `release_push`: required confirm:true.
+- Мутации с receipt: если клиент прислал `idemKey` — ключ receipt = hash(tool|idemKey|actor); без него — hash(tool|args|actor|minuteBucket) только для естественных повторов (noop move в ту же колонку).

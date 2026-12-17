@@ -344,6 +344,91 @@
       line-height: var(--lh-small);
     }
 
+    .access-card {
+      max-width: 560px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      background: var(--surface);
+    }
+
+    .access-card + .access-card {
+      margin-top: 12px;
+    }
+
+    .access-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .access-card-head .option-desc {
+      margin-top: 2px;
+    }
+
+    .access-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .access-flag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 24px;
+      color: var(--success-ink);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .access-storage {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 34px;
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .access-token-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      max-width: 360px;
+      margin-top: 12px;
+    }
+
+    .access-token-row .field-label {
+      margin: 0;
+    }
+
+    .access-card .access-check {
+      margin-top: 12px;
+    }
+
+    .access-card .field-hint {
+      margin-top: 8px;
+    }
+
+    .hint-lock {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 8px;
+    }
+
+    .hint-lock .i {
+      --sz: 12px;
+      flex: none;
+    }
+
     .status-dot {
       width: 6px;
       height: 6px;
@@ -370,7 +455,7 @@
     .checks-head,
     .check-row {
       display: grid;
-      grid-template-columns: 36px 116px minmax(0, 1fr) 84px 28px;
+      grid-template-columns: 36px 104px minmax(0, 1fr) 78px 104px 28px;
       gap: 8px;
       align-items: center;
     }
@@ -409,6 +494,11 @@
 
     .checks-add {
       margin-top: 12px;
+    }
+
+    .release-provider {
+      max-width: 360px;
+      margin-top: 16px;
     }
 
     .release-extra {
@@ -950,6 +1040,79 @@
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
+
+    .exp-prereg {
+      margin-top: 10px;
+    }
+
+    .exp-prereg summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 36px;
+      padding: 0 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      background: var(--surface);
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 600;
+      cursor: pointer;
+      list-style: none;
+    }
+
+    .exp-prereg summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .exp-prereg-hint {
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-weight: 400;
+    }
+
+    .exp-prereg-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 16px;
+      margin: 0;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-top: 0;
+      border-radius: 0 0 var(--r-card) var(--r-card);
+      background: var(--bg);
+    }
+
+    .exp-prereg-grid > div {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .exp-prereg-grid dt {
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+
+    .exp-prereg-grid dd {
+      margin: 0;
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      overflow-wrap: anywhere;
+    }
+
+    .exp-prereg-grid code {
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
   </style>
 </head>
 <body>
@@ -1035,32 +1198,57 @@
         <section class="set-pane" data-pane="access" aria-label="Доступ">
           <div class="set-head">
             <h2>Доступ</h2>
-            <p>Git-токен для чтения и записи репозитория. Он не попадает в журнал и экспорт.</p>
+            <p>Git-токен и доступ к данным. В UI показываются только флаги и источник секрета.</p>
           </div>
 
-          <div class="field access-field">
-            <label class="field-label" for="git-token">Git-токен</label>
-            <div class="password-field">
-              <input class="input" id="git-token" type="password" value="ghp_demo_token_7f3a" autocomplete="off" spellcheck="false">
-              <button class="btn-icon password-eye" type="button" aria-label="Показать токен"><i class="i i-eye" aria-hidden="true"></i></button>
+          <div class="access-card">
+            <div class="access-card-head">
+              <div>
+                <div class="option-title">Git-токен</div>
+                <p class="option-desc">Чтение и запись репозитория.</p>
+              </div>
+              <span class="access-flag"><span class="status-dot" aria-hidden="true"></span>установлен</span>
             </div>
-            <span class="field-hint">Хранится локально, в профиле DSH.</span>
-          </div>
 
-          <div class="access-encrypt">
-            <div>
-              <div class="option-title">Зашифровать</div>
-              <p class="option-desc">Шифровать токен при хранении в профиле DSH.</p>
+            <div class="access-grid">
+              <div class="field">
+                <span class="field-label">Источник секрета</span>
+                <div class="seg" role="group" aria-label="Источник Git-токена">
+                  <button type="button" class="is-active" aria-pressed="true">env</button>
+                  <button type="button" aria-pressed="false">файл</button>
+                  <button type="button" aria-pressed="false">не задан</button>
+                </div>
+              </div>
+              <div class="field">
+                <span class="field-label">Хранение</span>
+                <div class="access-storage">
+                  <span>Зашифровать</span>
+                  <label class="switch"><input type="checkbox" checked aria-label="Зашифровать Git-токен"><span class="switch-track"></span></label>
+                </div>
+              </div>
             </div>
-            <label class="switch">
-              <input type="checkbox" checked aria-label="Зашифровать токен">
-              <span class="switch-track"></span>
-            </label>
+
+            <div class="access-check">
+              <button class="btn btn-secondary" type="button"><i class="i i-refresh" aria-hidden="true"></i>Проверить</button>
+              <span class="access-status"><span class="status-dot" aria-hidden="true"></span>Токен действителен · доступ к репозиторию есть</span>
+            </div>
+
+            <p class="field-hint">Значение токена и его хэш не отдаются в UI — только флаг и источник.</p>
           </div>
 
-          <div class="access-check">
-            <button class="btn btn-secondary" type="button"><i class="i i-refresh" aria-hidden="true"></i>Проверить</button>
-            <span class="access-status"><span class="status-dot" aria-hidden="true"></span>Токен действителен · доступ к репозиторию есть</span>
+          <div class="access-card">
+            <div class="access-card-head">
+              <div>
+                <div class="option-title">Доступ к данным</div>
+                <p class="option-desc">Авторизация для API плагина.</p>
+              </div>
+              <label class="switch"><input type="checkbox" checked aria-label="dataAuth: доступ к данным"><span class="switch-track"></span></label>
+            </div>
+
+            <div class="access-token-row">
+              <span class="field-label">tokenSet</span>
+              <span class="access-flag"><span class="status-dot" aria-hidden="true"></span>задан</span>
+            </div>
           </div>
         </section>
 
@@ -1304,6 +1492,7 @@
           <div class="set-head">
             <h2>Релиз и проверки</h2>
             <p>Проверки, которые должны пройти до перехода карточки в Pre-release.</p>
+            <p class="field-hint hint-lock"><i class="i i-lock" aria-hidden="true"></i>Проверки меняет владелец и оркестратор по явной команде из чата; агент — только предлагает.</p>
           </div>
 
           <div class="checks-head" aria-hidden="true">
@@ -1311,6 +1500,7 @@
             <span>Проверка</span>
             <span>Команда</span>
             <span>Таймаут</span>
+            <span>when</span>
             <span></span>
           </div>
 
@@ -1319,6 +1509,13 @@
             <input class="input dense" type="text" value="lint" aria-label="Название проверки lint">
             <input class="input dense cmd-input" type="text" value="npm run lint" aria-label="Команда проверки lint" spellcheck="false">
             <div class="unit-input"><input class="input dense num" type="number" min="1" value="5" aria-label="Таймаут проверки lint в минутах"><span>мин</span></div>
+            <div class="select-wrap">
+              <select class="select dense" aria-label="when для проверки lint">
+                <option selected>pre-push</option>
+                <option>post-merge</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
             <button class="btn-icon" type="button" aria-label="Удалить проверку lint"><i class="i i-trash" aria-hidden="true"></i></button>
           </div>
 
@@ -1327,6 +1524,13 @@
             <input class="input dense" type="text" value="frontend-tests" aria-label="Название проверки frontend-tests">
             <input class="input dense cmd-input" type="text" value="npm test -- --run" aria-label="Команда проверки frontend-tests" spellcheck="false">
             <div class="unit-input"><input class="input dense num" type="number" min="1" value="10" aria-label="Таймаут проверки frontend-tests в минутах"><span>мин</span></div>
+            <div class="select-wrap">
+              <select class="select dense" aria-label="when для проверки frontend-tests">
+                <option selected>pre-push</option>
+                <option>post-merge</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
             <button class="btn-icon" type="button" aria-label="Удалить проверку frontend-tests"><i class="i i-trash" aria-hidden="true"></i></button>
           </div>
 
@@ -1335,6 +1539,13 @@
             <input class="input dense" type="text" value="guard" aria-label="Название проверки guard">
             <input class="input dense cmd-input" type="text" value="node scripts/guard.mjs --strict" aria-label="Команда проверки guard" spellcheck="false">
             <div class="unit-input"><input class="input dense num" type="number" min="1" value="3" aria-label="Таймаут проверки guard в минутах"><span>мин</span></div>
+            <div class="select-wrap">
+              <select class="select dense" aria-label="when для проверки guard">
+                <option selected>pre-push</option>
+                <option>post-merge</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
             <button class="btn-icon" type="button" aria-label="Удалить проверку guard"><i class="i i-trash" aria-hidden="true"></i></button>
           </div>
 
@@ -1343,11 +1554,30 @@
             <input class="input dense" type="text" value="e2e" aria-label="Название проверки e2e">
             <input class="input dense cmd-input" type="text" value="npx playwright test" aria-label="Команда проверки e2e" spellcheck="false">
             <div class="unit-input"><input class="input dense num" type="number" min="1" value="20" aria-label="Таймаут проверки e2e в минутах"><span>мин</span></div>
+            <div class="select-wrap">
+              <select class="select dense" aria-label="when для проверки e2e">
+                <option>pre-push</option>
+                <option selected>post-merge</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
             <button class="btn-icon" type="button" aria-label="Удалить проверку e2e"><i class="i i-trash" aria-hidden="true"></i></button>
           </div>
 
           <div class="checks-add">
             <button class="btn btn-secondary btn-sm" type="button"><i class="i i-plus" aria-hidden="true"></i>Добавить</button>
+          </div>
+
+          <div class="field release-provider">
+            <label class="field-label" for="release-provider">Провайдер</label>
+            <div class="select-wrap">
+              <select class="select" id="release-provider">
+                <option selected>Авто: GitHub при токене</option>
+                <option>manual</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
+            <span class="field-hint">Авто выбирает GitHub, если токен задан; иначе manual.</span>
           </div>
 
           <div class="release-extra">
@@ -1410,9 +1640,16 @@
             <div class="option-row">
               <div>
                 <div class="option-title">Агент не меняет настройки</div>
-                <p class="option-desc">Агент может только предложить изменение.</p>
+                <p class="option-desc">Воркеры могут только предложить изменение.</p>
               </div>
               <label class="switch"><input type="checkbox" checked aria-label="Агент не меняет настройки"><span class="switch-track"></span></label>
+            </div>
+            <div class="option-row">
+              <div>
+                <div class="option-title">Оркестратор меняет настройки по моей команде</div>
+                <p class="option-desc">Только по явной команде из чата; выключено — оркестратор тоже только предлагает.</p>
+              </div>
+              <label class="switch"><input type="checkbox" checked aria-label="Оркестратор меняет настройки по моей команде"><span class="switch-track"></span></label>
             </div>
           </div>
 
@@ -1618,6 +1855,31 @@
               </tbody>
             </table>
           </div>
+
+          <details class="exp-prereg">
+            <summary>
+              <span>Предрегистрация E-12</span>
+              <span class="exp-prereg-hint">flagKey · priors · decisionRule</span>
+            </summary>
+            <dl class="exp-prereg-grid">
+              <div>
+                <dt>ruleId</dt>
+                <dd><code>max-session-minutes</code></dd>
+              </div>
+              <div>
+                <dt>flagKey</dt>
+                <dd><code>agents.maxSessionMinutes</code></dd>
+              </div>
+              <div>
+                <dt>priors</dt>
+                <dd>baseline 30 · ожидаем −15%</dd>
+              </div>
+              <div>
+                <dt>decisionRule</dt>
+                <dd>nStopCards 12 · nStopEvents 40 · kill 10%</dd>
+              </div>
+            </dl>
+          </details>
         </section>
 
         <section class="set-pane" data-pane="data" aria-label="Данные">
@@ -1667,6 +1929,7 @@
             <button class="btn btn-secondary" type="button"><i class="i i-database" aria-hidden="true"></i>Backup сейчас</button>
             <button class="btn btn-secondary" type="button"><i class="i i-refresh" aria-hidden="true"></i>Восстановить…</button>
           </div>
+          <p class="field-hint hint-lock"><i class="i i-lock" aria-hidden="true"></i>Backup, Prune и восстановление — только владелец.</p>
           <div class="notice notice--warning data-note">
             <i class="i i-alert" aria-hidden="true"></i>
             <div>Prune удалит 12 архивных карточек старше 180 дней и освободит ~160 МБ. Действие необратимо.</div>

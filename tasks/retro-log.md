@@ -1519,3 +1519,10 @@ k4711: фоновый тик без LLM - reconcile доски и замеров
 k4709: инструменты карточки поверх store (find/get/create/update/comment/move/status/epicChildren/epicStack), 9 отсутствующих полей хранятся снимком в events с actor и rules_version, update.settings под единым свитчем, move в Done и release-block с confirm. Числа: 32 passed, lint 0 errors, typecheck 0, jscpd 0 клонов, guard 39 проверок. Урок: инструмент не должен требовать поля, которых нет в схеме - снимок в событии сохраняет контракт. цикл бьёт по implement: 8 мин на 902 строки; tests: 16 мин на 32 теста; study: 18 мин
 
 - Фидбек: применено за итерацию 371: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 372 · k4719
+Снято: 2026-12-17T17:22:20.297Z
+
+k4719: S0 DSH-спайк - 8/8 возможностей подтверждены по исходникам профиля с точными файлами и строками (register tools и актор, таймер через effect, startActivation из сервиса, session-события сабагентов и subagentTiming, client rpc-host и WebSocket mux, plugin_manager actions, хуки tools pre/post-execute, usage через tokenMeter). Остаточный TBD один: видимость live session/event дочерней сессии (fallback subagentTiming+sessionQuery). Числа: guard 39 проверок; эмпирические пробы не гонялись - профиль не мутировался. Урок: API проверяется по исходникам, а не по памяти - 8 из 8 оказались доступны. цикл бьёт по study: 25 мин чтения исходников DSH; implement 0 - только отчёт
+
+- Фидбек: применено за итерацию 372: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
