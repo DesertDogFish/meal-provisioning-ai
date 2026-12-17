@@ -789,3 +789,10 @@ k4886: CLI integrate на integrateSlice - сервис пишет integrate_att
 k4883: эстимация из queries - estimateFor по C×модель с деградацией к C и глобальному, отсев замеров с разгоном (bootstrap/other > 50%), n ≥ 5, median/percentile из metrics/queries; agent-timer берёт прогноз из БД, без БД - старый путь, ошибка открытия - предупреждение. Числа: 15 passed, связанные 53 passed, полный scripts 2058 passed / 2 skipped, eslint 0, guard 39. Урок: прогноз должен читать те же метрики, что и отчёт, иначе два источника правды. цикл бьёт по study: 10 мин разбора queries и калибровки; tests: 5 мин; report: 4 мин
 
 - Фидбек: применено за итерацию 405: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 406 · k4892
+Снято: 2026-12-17T23:43:13.754Z
+
+k4892: сверка путей «файлы:» с диском - task-paths, closestPath по git ls-files, формат проблем с исправлением; в spawn-guard предупреждение и --strict exit 1, в брифе снимок фактов. Числа: 13 passed, spawn-guard+brief 67 passed, eslint 0, guard 39; самопроверка 6 проверено 0 не найдено. Урок: путь среза - проверяемый факт. цикл бьёт по study: 7 мин разбора staged-scope; tests: 8 мин на 16 тестов; blocked: 1.5 мин
+
+- Фидбек: применено за итерацию 406: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
