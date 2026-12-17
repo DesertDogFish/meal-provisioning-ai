@@ -52,7 +52,7 @@ import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
 import { deliveryProblems, reviewProblems, worktreeProblems } from './lib/cycle-guard.mjs';
 import { reviewPolicy, reviewSettings } from './lib/review-policy.mjs';
 import { scanCommits } from './lib/git-scan.mjs';
-import { CI_RESERVE_FILE, parseReserve, reserveProblems } from './lib/ci-reserve.mjs';
+import { CI_RESERVE_FILE, parseReserve, poolOverflow, reserveProblems } from './lib/ci-reserve.mjs';
 import { leaseFileIn, readLeases } from './lib/worktree-lease.mjs';
 import { parseWorktrees, pickUpstream, staleWorktreeNotice, withStaleHint, worktreeName } from './lib/worktree-sync.mjs';
 
@@ -493,15 +493,12 @@ if (board) {
     const wipPool = parsePool(poolConfig().text);
     if (inProgress.length > wipPool.pool.size) {
       const wipRepair = ciRepairContext(board.cards || []);
-      if (wipRepair.repairOnly) {
-        // CI-резерв: сверх пула можно взять не больше, чем размер пула (временное расширение под CI-only).
-        const excess = inProgress.length - wipPool.pool.size;
-        const reserveMax = wipPool.pool.size;
-        if (excess > reserveMax) {
-          add('WIP', `карточек In Progress ${inProgress.length}: сверх пула ${excess} > CI-резерва ${reserveMax}`, `дождись мержа/пуша или закрой лишние CI-карточки: журнал — ${CI_RESERVE_FILE}`);
-        } else {
-          ok.push(`WIP: карточек In Progress ${inProgress.length} > пула ${wipPool.pool.size} (${inProgress.map((c) => c.id).join(', ')}), но в работе только починка CI/гейтов — лимит пула не применяется, сверх пула ${excess}/${reserveMax} (CI-резерв, k3576)`);
-        }
+      // k3964: потолок сверх пула - один владелец (ci-reserve.poolOverflow), числа прежние.
+      const cap = poolOverflow({ inProgress: inProgress.length, poolSize: wipPool.pool.size });
+      if (wipRepair.repairOnly && !cap.over) {
+        ok.push(`WIP: карточек In Progress ${inProgress.length} > пула ${wipPool.pool.size} (${inProgress.map((c) => c.id).join(', ')}), но в работе только починка CI/гейтов — лимит пула не применяется, сверх пула ${cap.excess}/${cap.reserveMax} (CI-резерв, k3576)`);
+      } else if (wipRepair.repairOnly) {
+        add('WIP', `карточек In Progress ${inProgress.length}: сверх пула ${cap.excess} > CI-резерва ${cap.reserveMax}`, `дождись мержа/пуша или закрой лишние CI-карточки: журнал — ${CI_RESERVE_FILE}`);
       } else {
         add('WIP', `карточек In Progress: ${inProgress.length} (${inProgress.map((c) => c.id).join(', ')})`, `оставить ${wipPool.pool.size}: лимит пула (${POOL_SRC} size=${wipPool.pool.size})`);
       }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { activeReserve, parseReserve, reserveLimit, reserveProblems, serializeReserve } from './ci-reserve.mjs';
+import { activeReserve, parseReserve, poolOverflow, reserveLimit, reserveProblems, serializeReserve } from './ci-reserve.mjs';
 
 const CI = (id = 'k1', extra = {}) => ({ id, columnId: 'c2', title: 'CI: красный job lint', note: 'Задача: tasks/ci.md', ...extra });
 const PRODUCT = (id = 'k2') => ({ id, columnId: 'c2', title: 'Новая фича', note: 'Задача: tasks/feature.md' });
@@ -17,6 +17,14 @@ describe('ci-reserve: журнал временного расширения п�
     expect(reserveLimit({ size: 3 })).toBe(3);
     expect(reserveLimit({})).toBe(0);
     expect(activeReserve([rec('k1'), rec('k2', { releasedAt: 'x' })])).toEqual([rec('k1')]);
+  });
+
+  it('k3964: потолок сверх пула = размер пула (одна точка для guard и spawn-guard)', () => {
+    expect(poolOverflow({ inProgress: 2, poolSize: 3 })).toEqual({ excess: 0, reserveMax: 3, over: false });
+    expect(poolOverflow({ inProgress: 6, poolSize: 3 })).toEqual({ excess: 3, reserveMax: 3, over: false });
+    expect(poolOverflow({ inProgress: 7, poolSize: 3 })).toEqual({ excess: 4, reserveMax: 3, over: true });
+    expect(poolOverflow({ inProgress: 2, poolSize: 0 })).toEqual({ excess: 2, reserveMax: 0, over: true });
+    expect(poolOverflow()).toEqual({ excess: 0, reserveMax: 0, over: false });
   });
 
   it('журнал сериализуется построчно и читается обратно', () => {

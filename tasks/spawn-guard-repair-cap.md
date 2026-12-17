@@ -18,5 +18,10 @@ Created: 2026-12-15
 - Продуктовая карточка с «CI» в тексте не получает обход.
 
 ## Файлы среза
-файлы: scripts tasks/spawn-guard-repair-cap.md
+файлы: scripts/ tasks/spawn-guard-repair-cap.md
 Оценка: C3 · 30 мин
+
+## Заметки
+- k3964 (17.12.2026, ветка coder-3): потолок CI-резерва вынесен в `poolOverflow` (scripts/lib/ci-reserve.mjs:41-54), guard.mjs:491-508 и spawn-guard.mjs:209-222 используют его; числа guard не изменились (scripts/guard.test.mjs 79/79 до и после, `guard --strict` - те же 36 проверок и тот же единственный чужой problem k3670).
+- Явная категория (`explicitCategory`, scripts/lib/process-card.mjs:12-17): поле `category` или строка «Категория: ci-red|process|product» в note выигрывает у эвристики; legacy-fallback сохранён. Классификация всех 48 карточек доски старым и новым кодом - 0 отличий, 12 открытых карточек починки CI/гейтов те же.
+- Тесты: scripts/lib/ci-reserve.test.mjs + scripts/process-guard-p1.test.mjs + scripts/spawn-guard.test.mjs - 90/90 passed (до фикса RED: 5 failed из 90). Полный `npm run test:scripts` с Git-bash в PATH - 101 файл / 1185 passed, exit 0.

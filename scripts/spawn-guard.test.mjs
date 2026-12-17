@@ -579,3 +579,52 @@ describe('k4400: lite-поток без карточки', () => {
     expect(r.out).toContain('skills/');
   });
 });
+
+describe('k3964: потолок CI-резерва при repairBypass и явная категория', () => {
+  const repair = (id, columnId) => ({
+    id,
+    columnId,
+    title: 'CI: починить красный гейт',
+    note: 'Задача: tasks/ci-red.md\nОценка: C2 · 20 мин\nКатегория: process',
+  });
+  const POOL_1 = { size: 1, members: ['coder-x'], reviewer: 1, approvedBy: 'owner', date: '2026-12-17', worktreePolicy: '' };
+
+  it('в пределах пула+резерва: repairBypass разрешает старт и печатает числа', () => {
+    makeProject({ cards: [repair('k1', 'c1'), repair('k2', 'c2')] });
+    writePool(POOL_1);
+    startTimer('coder-x', 'k1');
+    startTimer('coder-y', 'k2');
+    const r = run({ card: 'k1', brief: writeBrief(GOOD_BRIEF), extraArgs: ['--worktree', 'D:/wt/x'] });
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/сверх пула 1\/1/);
+  });
+
+  it('сверх потолка (пул+резерв): отказ с числами', () => {
+    makeProject({ cards: [repair('k1', 'c1'), repair('k2', 'c2'), repair('k3', 'c2'), repair('k4', 'c2')] });
+    writePool(POOL_1);
+    startTimer('coder-x', 'k1');
+    startTimer('coder-y', 'k2');
+    startTimer('coder-z', 'k3');
+    startTimer('coder-w', 'k4');
+    const r = run({ card: 'k1', brief: writeBrief(GOOD_BRIEF), extraArgs: ['--worktree', 'D:/wt/x'] });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/сверх пула 3 > CI-резерва 1/);
+  });
+
+  it('явная product-категория перебивает текст ci-red: обхода нет, красный CI блокирует', () => {
+    const product = {
+      id: 'k1',
+      columnId: 'c1',
+      title: 'CI: красный Frontend Tests',
+      note: 'Задача: tasks/feature.md\nОценка: C2 · 20 мин\nКатегория: product',
+    };
+    makeProject({ cards: [product] });
+    const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'ci-status.json'), JSON.stringify({ red: true, jobs: ['Frontend Tests'], sha: head, at: new Date().toISOString() }), 'utf8');
+    startTimer('coder-x', 'k1');
+    const r = run({ card: 'k1', brief: writeBrief(GOOD_BRIEF), extraArgs: ['--worktree', 'D:/wt/x'] });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/продуктовая карточка не стартует/);
+  });
+});
