@@ -357,6 +357,19 @@ describe('effective settings: рука на карточку поверх гло
   it('без cardId - ошибка', () => {
     expect(() => effectiveSettings({ settings, experiments: [experiment] })).toThrow(/cardId/);
   });
+
+  it('кривые входы отклоняются, decisionRule строкой разбирается, пустые эксперименты пропускаются', () => {
+    expect(() => effectiveSettings({ settings: 'нет', cardId: 'k1' })).toThrow(/settings/);
+    expect(() => effectiveSettings({ settings: {}, experiments: 'нет', cardId: 'k1' })).toThrow(/experiments/);
+    expect(() => effectiveSetting('  ', { settings, cardId: 'k1' })).toThrow(/key/);
+
+    const ruleAsString = { ...experiment, decisionRule: JSON.stringify({ armValues: { A: 'ids', B: 'full' } }) };
+    expect(effectiveSetting('brief.injectLimit', { settings, experiments: [ruleAsString], cardId: cardIn(ARM_B) })).toBe('full');
+
+    const withoutId = { flagKey: 'brief.injectLimit', status: 'running', decisionRule: { armValues: { B: 'full' } } };
+    const onlyA = { ...experiment, id: 'exp9', decisionRule: { armValues: { A: 'ids' } } };
+    expect(effectiveSettings({ settings, experiments: [withoutId, onlyA], cardId: cardIn(ARM_B) })['brief.injectLimit']).toBe('ids');
+  });
 });
 
 describe('pain: value x weight x (1 + uncertainty)', () => {
@@ -375,6 +388,14 @@ describe('pain: value x weight x (1 + uncertainty)', () => {
     expect(weights.integrate_refusal_rate).toBe(1);
     expect(weightFor('guard_hits[commit-msg]', weights)).toBe(1);
     expect(weightFor('custom_metric', weights)).toBe(1);
+  });
+
+  it('валидация: нет данных - единица неопределённости, отрицательный вес - отказ', () => {
+    expect(uncertaintyOf({ value: Number.NaN, ci: [0, 1] })).toBe(1);
+    expect(uncertaintyOf({ value: 1 })).toBe(1);
+    expect(() => painOf({ value: 1, ci: [0, 2] }, -1)).toThrow(/weight/);
+    const fromRepo = painWeights({ get: (key, fallback) => (key === 'experiments.painWeights' ? { rework_rate: 5 } : fallback) });
+    expect(fromRepo.rework_rate).toBe(5);
   });
 
   it('rankPain: по убыванию боли, метрики без данных выброшены', () => {
@@ -431,6 +452,15 @@ describe('bandit: Thompson sampling и maxConcurrent', () => {
     const bandit = createBandit();
     expect(() => bandit.observe('a', { effect: Number.NaN })).toThrow(/effect/);
     expect(() => createBandit({ priors: { sigma: 0 } })).toThrow(/sigma/);
+  });
+
+  it('валидация: rng, приор mu, id рычага и maxConcurrent', () => {
+    expect(() => createBandit({ rng: 1 })).toThrow(/rng/);
+    expect(() => createBandit({ priors: { mu: Number.NaN } })).toThrow(/mu/);
+    const bandit = createBandit();
+    expect(() => bandit.observe('', { effect: 1 })).toThrow(/leverId/);
+    expect(() => bandit.choose({ maxConcurrent: 0 })).toThrow(/maxConcurrent/);
+    expect(bandit.choose({ maxConcurrent: 2 })).toEqual([]);
   });
 });
 

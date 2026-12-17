@@ -9,9 +9,9 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { openStore } from '../store/index.mjs';
-import { integrateSlice, matchesExpected } from './integrate.mjs';
+import { integrateSlice, lastWorker, matchesExpected } from './integrate.mjs';
 import { applyLiveStatus, classifyLive, collectAgentStatus, parsePingReply, pingMessage } from './live-status.mjs';
-import { chooseForStage, errorBudget, pendingAckFor, poolSlots } from './spawn.mjs';
+import { chooseForStage, errorBudget, pendingAckFor, poolSlots, spawnCategory } from './spawn.mjs';
 
 const COLUMNS = ['triage', 'todo', 'in_progress', 'review', 'testing', 'pre_release', 'done'];
 const NOW = new Date('2026-12-17T12:00:00.000Z');
@@ -183,6 +183,76 @@ describe('spawn: chooseForStage (O.5)', () => {
     const slots = poolSlots({ pool: [{ model: MODEL, count: 2, maxWorkers: 0 }], busy: [], semantics: 'exclusive' });
     expect(slots[0].freeCoders).toBe(1);
   });
+
+  it('переиспользование отклоняется: отставленный агент', () => {
+    store.agents.register({ name: 'coder-1m', baseName: 'coder-1m', model: MODEL, createdAt: minutesAgo(5) });
+    makeCard({ id: 'k1', columnId: 'in_progress', currentAgent: 'coder-1m', status: 'waiting' });
+    const opts = { store, settings: settings({ 'pool.models': [{ model: MODEL, count: 1, maxWorkers: 1 }] }), now: NOW };
+    expect(chooseForStage(store.cards.get('k1'), 'coder', opts).assigned).toMatchObject({ agent: 'coder-1m', reused: true });
+
+    store.agents.retire('coder-1m');
+    expect(chooseForStage(store.cards.get('k1'), 'coder', opts).assigned).toMatchObject({ reused: false });
+  });
+
+  it('переиспользование отклоняется: другая роль агента', () => {
+    store.agents.register({ name: 'review-1m', baseName: 'review-1m', model: MODEL, createdAt: minutesAgo(5) });
+    makeCard({ id: 'k1', columnId: 'in_progress', currentAgent: 'review-1m', status: 'waiting' });
+    const assigned = chooseForStage(store.cards.get('k1'), 'coder', {
+      store, settings: settings({ 'pool.models': [{ model: MODEL, count: 1, maxWorkers: 1 }] }), now: NOW,
+    }).assigned;
+    expect(assigned).toBeTruthy();
+    expect(assigned.reused).toBe(false);
+  });
+
+  it('переиспользование отклоняется: возраст сверх maxSessionMinutes', () => {
+    store.agents.register({ name: 'coder-2m', baseName: 'coder-2m', model: MODEL, createdAt: minutesAgo(90) });
+    makeCard({ id: 'k1', columnId: 'in_progress', currentAgent: 'coder-2m', status: 'waiting' });
+    const opts = { store, settings: settings({ 'pool.models': [{ model: MODEL, count: 1, maxWorkers: 1 }] }), now: NOW };
+    expect(chooseForStage(store.cards.get('k1'), 'coder', opts).assigned).toMatchObject({ reused: false });
+
+    store.cards.update('k1', { currentAgent: 'coder-2m', status: 'waiting' });
+    expect(chooseForStage(store.cards.get('k1'), 'coder', {
+      ...opts, settings: settings({ 'pool.models': [{ model: MODEL, count: 1, maxWorkers: 1 }], 'agents.maxSessionMinutes': 120 }),
+    }).assigned).toMatchObject({ agent: 'coder-2m', reused: true });
+  });
+
+  it('переиспользование отклоняется: контекст агента больше лимита', () => {
+    store.agents.register({ name: 'coder-1m', baseName: 'coder-1m', model: MODEL, createdAt: minutesAgo(5) });
+    makeCard({ id: 'k1', columnId: 'in_progress', currentAgent: 'coder-1m', status: 'waiting' });
+    const opts = {
+      store,
+      settings: settings({ 'pool.models': [{ model: MODEL, count: 1, maxWorkers: 1 }], 'agents.maxContextTokens': 100 }),
+      now: NOW,
+      contextTokens: { 'coder-1m': 250 },
+    };
+    expect(chooseForStage(store.cards.get('k1'), 'coder', opts).assigned).toMatchObject({ reused: false });
+
+    store.cards.update('k1', { currentAgent: 'coder-1m', status: 'waiting' });
+    expect(chooseForStage(store.cards.get('k1'), 'coder', { ...opts, contextTokens: () => 50 }).assigned)
+      .toMatchObject({ agent: 'coder-1m', reused: true });
+  });
+
+  it('контракт пула: битые модели отклоняются, пустой пул - простой с причиной', () => {
+    makeCard();
+    const run = (pool) => chooseForStage(store.cards.get('k1'), 'coder', { store, settings: settings({ 'pool.models': pool }), now: NOW });
+    expect(() => run([{ model: '', count: 1 }])).toThrow(/pool\.models\[0\]\.model/);
+    expect(() => run([{ model: MODEL, count: -1 }])).toThrow(/count/);
+    expect(() => run([{ model: MODEL, count: 1, maxWorkers: -1 }])).toThrow(/maxWorkers/);
+    expect(run([]).idle).toEqual({ reason: 'no_slots', detail: 'пул моделей пуст' });
+  });
+
+  it('контракт chooseForStage: роль и хранилище обязательны', () => {
+    expect(() => chooseForStage(null, 'owner', { store })).toThrow(/role/);
+    expect(() => chooseForStage(null, 'coder', {})).toThrow(/store/);
+  });
+
+  it('spawnCategory: тег ci-red, процессные типы и продукт', () => {
+    expect(spawnCategory({ tags: ['ci-red'], type: 'feat' })).toBe('ci-red');
+    expect(spawnCategory({ type: 'process' })).toBe('process');
+    expect(spawnCategory({ type: 'docs' })).toBe('process');
+    expect(spawnCategory({ type: 'feat' })).toBe('product');
+    expect(spawnCategory(null)).toBe('product');
+  });
 });
 
 // --- интеграция среза -------------------------------------------------------
@@ -289,6 +359,36 @@ describe('integrate: мерж среза и refusal-причины', () => {
     expect(matchesExpected('scripts/lib/b.mjs', ['scripts/**/*.mjs'])).toBe(true);
     expect(matchesExpected('src/b.ts', ['scripts/**/*.mjs'])).toBe(false);
   });
+
+  it('lastWorker: текущий агент, затем замер, событие и автор коммита ветки', () => {
+    const repo = makeRepo();
+    makeCard();
+    expect(lastWorker({ store, cardId: 'k1', branch: 'dev', repo })).toBe('test');
+
+    store.events.append({ kind: 'spawn_assigned', cardId: 'k1', agent: 'coder-event' });
+    expect(lastWorker({ store, cardId: 'k1', branch: 'dev', repo })).toBe('coder-event');
+
+    store.measurements.add({ cardId: 'k1', agent: 'coder-measured', model: MODEL, startTs: NOW.toISOString() });
+    expect(lastWorker({ store, cardId: 'k1', branch: 'dev', repo })).toBe('coder-measured');
+
+    store.cards.update('k1', { currentAgent: 'coder-current' });
+    expect(lastWorker({ store, cardId: 'k1', branch: 'dev', repo })).toBe('coder-current');
+  });
+
+  it('preflight: неизвестная ветка и чужая текущая ветка - честные ошибки', () => {
+    const repo = makeRepo();
+    makeCard();
+    expect(() => integrateSlice({ store, cardId: 'k1', branch: 'no-such', repo })).toThrow(/не найдена/);
+    git(repo, ['checkout', '-q', '-b', 'other']);
+    expect(() => integrateSlice({ store, cardId: 'k1', branch: 'dev', repo })).toThrow(/только в sourceBranch/);
+  });
+
+  it('контракт integrateSlice: обязательные параметры', () => {
+    expect(() => integrateSlice({})).toThrow(/integrateSlice\.store/);
+    expect(() => integrateSlice({ store })).toThrow(/cardId/);
+    expect(() => integrateSlice({ store, cardId: 'k1' })).toThrow(/branch/);
+    expect(() => integrateSlice({ store, cardId: 'k1', branch: 'b' })).toThrow(/repo/);
+  });
 });
 
 // --- живой статус ----------------------------------------------------------
@@ -367,5 +467,37 @@ describe('live-status: статус из инфраструктуры (§13.6)',
     expect(parsePingReply('status=running next=пишу тесты')).toEqual({ ok: true, status: 'running', next: 'пишу тесты' });
     expect(parsePingReply('ок')).toEqual({ ok: false });
     expect(pingMessage({ agent: 'coder-1m', minutes: 12 })).toMatch(/^\[live-status\] coder-1m: нет действий 12 мин/);
+  });
+
+  it('недоступная сессия - dead(unavailable), а не timeout', () => {
+    liveAgent();
+    const report = collectAgentStatus({
+      store, now: NOW, sessions: { 'coder-1m': { status: 'unavailable', lastSeenAt: minutesAgo(1) } },
+    });
+    expect(report.failures[0]).toMatchObject({ agent: 'coder-1m', reason: 'unavailable' });
+  });
+
+  it('метка последнего действия: инструмент из события', () => {
+    liveAgent();
+    store.events.append({ kind: 'tool_call', cardId: 'k1', agent: 'coder-1m', ts: minutesAgo(1), payload: { tool: 'bash' } });
+    expect(collectAgentStatus({ store, now: NOW }).agents[0].lastActionLabel).toBe('tool:bash');
+  });
+
+  it('пинги доставляются хостом: sendPing зовётся, имена возвращаются', () => {
+    liveAgent();
+    store.events.append({ kind: 'stage', cardId: 'k1', agent: 'coder-1m', ts: minutesAgo(15), payload: { stage: 'tests' } });
+    const report = collectAgentStatus({
+      store, now: NOW, leases: [{ owner: 'coder-1m', heartbeat: minutesAgo(1) }], stalePingMin: 10,
+    });
+    const sent = [];
+    const result = applyLiveStatus({ store, report, now: NOW, sendPing: (ping) => sent.push(ping) });
+    expect(result.pinged).toEqual(['coder-1m']);
+    expect(sent[0].message).toMatch(/нет действий 15 мин/);
+  });
+
+  it('контракт applyLiveStatus: хранилище и отчёт обязательны', () => {
+    expect(() => applyLiveStatus({})).toThrow(/store/);
+    expect(() => applyLiveStatus({ store })).toThrow(/report/);
+    expect(() => applyLiveStatus({ store, report: { agents: 'нет' } })).toThrow(/report/);
   });
 });

@@ -104,9 +104,12 @@ export function createReleaseTools({
     if (actor === 'agent') {
       fail(ERROR_CODES.RELEASE_FORBIDDEN, 'release_' + action + ': агент потока не управляет релизами - это оркестратор или владелец');
     }
-    if (!push || actor !== 'lead') return;
+    // O.6: release.pushBy = owner|orchestrator|auto. Владелец пушит всегда; оркестратор - когда
+    // настройка ему это разрешает; owner - только владелец. Прежнее значение 'agent' не принимается.
+    if (!push || actor === 'user') return;
     const pushBy = store.settings.get(PUSH_BY_SETTING, 'owner');
-    if (pushBy !== 'agent') {
+    const orchestratorAllowed = pushBy === 'orchestrator' || pushBy === 'auto';
+    if (!orchestratorAllowed) {
       fail(ERROR_CODES.RELEASE_FORBIDDEN, 'release_push: ' + PUSH_BY_SETTING + '=' + pushBy + ' - пуш и мерж делает владелец');
     }
   };

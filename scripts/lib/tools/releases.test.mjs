@@ -268,8 +268,8 @@ describe('release_checks', () => {
 describe('release_push', () => {
   beforeEach(() => {
     seedChecks();
-    // Пуш оркестратора разрешён настройкой; тест прав выставляет release.pushBy сам.
-    store.settings.set('release.pushBy', 'agent');
+    // Пуш оркестратора разрешён настройкой (auto); тест прав выставляет release.pushBy сам.
+    store.settings.set('release.pushBy', 'auto');
   });
 
   it('confirm обязателен', async () => {
@@ -335,20 +335,29 @@ describe('release_push', () => {
     expect(eventKinds()).toContain('release_block');
   });
 
-  it('release.pushBy: оркестратор пушит только при agent, владелец - всегда', async () => {
+  it('release.pushBy: владелец пушит всегда, оркестратор - при orchestrator|auto, owner - только владелец', async () => {
     readyRelease({ id: 'rel-1', releaseBranch: 'release-1', cardIds: ['k1'] });
     store.settings.set('release.pushBy', 'owner');
+    await tools.checks({ release: 'rel-1' });
     await expect(tools.push({ release: 'rel-1', confirm: true })).rejects.toMatchObject({ code: ERROR_CODES.RELEASE_FORBIDDEN });
 
-    await tools.checks({ release: 'rel-1' });
     const userTools = makeTools({ actor: 'user' });
     expect(await userTools.push({ release: 'rel-1', confirm: true })).toMatchObject({ ok: true, pushed: true });
     releases.setStatus('rel-1', 'done');
 
     readyRelease({ id: 'rel-2', releaseBranch: 'release-2', cardIds: ['k2'] });
     await tools.checks({ release: 'rel-2' });
-    store.settings.set('release.pushBy', 'agent');
+    store.settings.set('release.pushBy', 'orchestrator');
     expect(await tools.push({ release: 'rel-2', confirm: true })).toMatchObject({ ok: true, pushed: true });
+    releases.setStatus('rel-2', 'done');
+
+    readyRelease({ id: 'rel-3', releaseBranch: 'release-3', cardIds: ['k3'] });
+    await tools.checks({ release: 'rel-3' });
+    store.settings.set('release.pushBy', 'auto');
+    expect(await tools.push({ release: 'rel-3', confirm: true })).toMatchObject({ ok: true, pushed: true });
+
+    // 'agent' - прежнее значение вне реестра O.6: настройка его не принимает.
+    expect(() => store.settings.set('release.pushBy', 'agent')).toThrow(/release\.pushBy/);
   });
 
   it('красный CI ветки не создаёт ПР', async () => {
@@ -399,7 +408,7 @@ describe('release_block и release_show', () => {
 
   it('отдаёт карточки, прогоны проверок, скоуп и активность', async () => {
     seedChecks();
-    store.settings.set('release.pushBy', 'agent');
+    store.settings.set('release.pushBy', 'auto');
     readyRelease();
     await tools.checks({ release: RELEASE_ID });
 
