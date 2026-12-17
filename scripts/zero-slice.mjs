@@ -76,9 +76,11 @@ if (!evidence) {
 }
 
 const doneRel = doneRelFor(taskRel);
+// k4694: evidence считается по git и меняется от прогона к прогону (iteration-close коммитит
+// журналы), поэтому идемпотентность повтора проверяем по самим результатам, без доказательств.
 const already = cardData.columnId === doneColumnId(board)
   && taskRel.startsWith('tasks/done/')
-  && appendResults(readText(taskRel), results, evidence).changed === false;
+  && appendResults(readText(taskRel), results).changed === false;
 if (already) {
   console.log('= уже закрыто: карточка в Done, файл ' + taskRel + ', результаты на месте - повтор ничего не меняет');
   process.exit(0);
