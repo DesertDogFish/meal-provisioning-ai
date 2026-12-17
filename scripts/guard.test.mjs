@@ -1008,6 +1008,30 @@ describe('k2429: простой ревьюера при Review>0 - красно�
   });
 });
 
+describe('k3541: Triage - разбор и оценка до старта', () => {
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('карточка в Triage без оценки - замечание, с оценкой - нет', () => {
+    makeProject({ taskFiles: { 't.md': 'Status: TRIAGE\n' } });
+    const writeBoard = (note) => fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({
+      schemaVersion: 6, completedColumnId: 'c4',
+      columns: [{ id: 'c3467' }, { id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }],
+      labels: [{ name: 'bug' }],
+      cards: [{ id: 'k1', columnId: 'c3467', title: 't', note, comments: [] }],
+    }), 'utf8');
+    writeBoard('Задача: tasks/t.md');
+    expect(guard().out).toMatch(/Triage без оценки/);
+    writeBoard('Задача: tasks/t.md\nОценка: C2 · 10 мин');
+    expect(guard().out).not.toMatch(/Triage без оценки/);
+  });
+});
+
 describe('k4530: пуш-правило не в pre-commit; заморозка H', () => {
   beforeEach(() => {
     dir = null;

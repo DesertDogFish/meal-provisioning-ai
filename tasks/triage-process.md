@@ -23,7 +23,7 @@ Created: 2026-12-15
 - Тесты и доки зелёные.
 
 ## Файлы среза
-файлы: scripts skills AGENTS.md docs tasks/triage-process.md
+файлы: scripts/guard.mjs scripts/guard.test.mjs scripts/rules/task-status.mjs scripts/rules/task-status.test.mjs skills/kanban-workflow.md skills/orchestrator.md AGENTS.md tasks/triage-process.md
 
 ## Результаты (17.12.2026, coder-1, минимальный срез)
 
