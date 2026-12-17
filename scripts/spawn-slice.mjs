@@ -15,8 +15,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
+import { agentAgeMinutes, maxSessionMinutes, nextAgentName, shouldRecreate } from './lib/agent-lifecycle.mjs';
 import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
+import { loadProcessConfig } from './lib/session-settings.mjs';
 import { timerStartArgs, timerStartNeeded } from './lib/dispatch.mjs';
+import { worktreeName } from './lib/worktree-sync.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -24,7 +27,7 @@ const arg = (n, d = '') => {
   return i >= 0 && argv[i + 1] ? argv[i + 1] : d;
 };
 
-const agent = arg('agent');
+let agent = arg('agent');
 const card = arg('card');
 const model = arg('model');
 const worktree = arg('worktree', '');
@@ -51,6 +54,35 @@ function runNode(args) {
   }
 }
 
+// 0) TTL (k4603): старая жизнь агента не переезжает в новую карточку.
+// Возраст - от первого start-замера в журнале: он переживает рестарты, dispatch-файл нет.
+let records = [];
+try { records = readMetricsRawJournal().records; } catch { /* журнала нет - агент молодой */ }
+const maxMinutes = maxSessionMinutes(loadProcessConfig());
+const ageMin = agentAgeMinutes({ agent, records });
+let recreatedFrom = null;
+if (shouldRecreate({ ageMin, maxMinutes })) {
+  if (!worktree) {
+    process.stderr.write(`spawn-slice: агент ${agent} живёт ${ageMin} мин ≥ ${maxMinutes} → пересоздание, но --worktree не задан: работаю как обычно\n`);
+  } else {
+    const newAgent = nextAgentName(agent, records.map((r) => r.agent).filter(Boolean));
+    process.stderr.write(`spawn-slice: агент ${agent} живёт ${ageMin} мин ≥ ${maxMinutes} → пересоздание: ${newAgent}\n`);
+    // Свой lease освобождаем; чужой acquire ниже не тронет и откажет с причиной.
+    const released = runNode(['scripts/worktree-lease.mjs', 'release', '--worktree', worktree, '--owner', agent]);
+    if (released.code !== 0) { process.stderr.write(released.out); process.exit(released.code); }
+    const acquired = runNode(['scripts/worktree-lease.mjs', 'acquire', '--worktree', worktree, '--owner', newAgent, '--card', card]);
+    if (acquired.code !== 0) {
+      process.stderr.write(acquired.out);
+      process.stderr.write(`spawn-slice: lease занят - чужой не снимаю, пересоздание ${agent} отменено\n`);
+      process.exit(acquired.code);
+    }
+    const synced = runNode(['scripts/worktree.mjs', 'sync', worktreeName(worktree)]);
+    if (synced.code !== 0) { process.stderr.write(synced.out); process.exit(synced.code); }
+    recreatedFrom = agent;
+    agent = newAgent;
+  }
+}
+
 const briefPath = path.join('tmp', `brief-${agent}.md`);
 fs.mkdirSync('tmp', { recursive: true });
 
@@ -73,8 +105,6 @@ if (worktree) fs.appendFileSync(briefPath, `\nИзоляция: worktree ${workt
 const branch = arg('branch') || (() => {
   try { return execFileSync('git', ['branch', '--show-current'], { encoding: 'utf8' }).trim(); } catch { return ''; }
 })();
-let records = [];
-try { records = readMetricsRawJournal().records; } catch { /* журнала нет - старт нужен */ }
 let timer = 'already-open';
 if (timerStartNeeded({ records, agent, card })) {
   const started = runNode(timerStartArgs({ agent, card, model, brief: briefPath, role, worktree, branch }));
@@ -116,6 +146,7 @@ if (dispatched.code !== 0) {
 if (asJson) {
   console.log(JSON.stringify({
     agent, card, role, model, worktree, branch,
+    recreatedFrom, ageMin, maxMinutes,
     brief: briefPath,
     task: taskPath,
     timer,

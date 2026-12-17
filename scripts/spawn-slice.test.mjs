@@ -1,5 +1,5 @@
 // k4579: spawn-slice - один запуск потока: бриф с изоляцией → замер → spawn-guard → dispatch.
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -39,16 +39,22 @@ fs.mkdirSync('tmp', { recursive: true });
 fs.writeFileSync('tmp/dispatch-' + get('agent') + '.json', JSON.stringify({ agent: get('agent'), card: get('card'), brief: get('brief') }));
 console.log('PROMPT для ' + get('agent'));
 `);
+  writeStub('worktree-lease.mjs', `import fs from 'node:fs';
+const argv = process.argv.slice(2);
+fs.mkdirSync('tmp', { recursive: true });
+fs.appendFileSync('tmp/lease-calls.log', argv.join(' ') + ${NL});
+`);
+  writeStub('worktree.mjs', `import fs from 'node:fs';
+const argv = process.argv.slice(2);
+fs.mkdirSync('tmp', { recursive: true });
+fs.appendFileSync('tmp/worktree-calls.log', argv.join(' ') + ${NL});
+`);
   return dir;
 }
 
 const run = (args, dirOverride = dir) => {
-  try {
-    const out = execFileSync(process.execPath, [SPAWN, ...args], { cwd: dirOverride, encoding: 'utf8', stdio: 'pipe' });
-    return { code: 0, out };
-  } catch (e) {
-    return { code: e.status ?? 1, out: String((e.stdout || '') + (e.stderr || '')) };
-  }
+  const r = spawnSync(process.execPath, [SPAWN, ...args], { cwd: dirOverride, encoding: 'utf8' });
+  return { code: r.status ?? 1, out: String(r.stdout || ''), err: String(r.stderr || '') };
 };
 
 const baseArgs = ['--agent', 'coder-x', '--card', 'k1', '--model', 'test/model', '--worktree', 'D:/wt/x'];
@@ -85,8 +91,37 @@ describe('spawn-slice.mjs', () => {
     makeProject({ guardCode: 1, guardText: '✗ нет открытого замера для coder-x' });
     const r = run(baseArgs);
     expect(r.code).toBe(1);
-    expect(r.out).toContain('✗ нет открытого замера для coder-x');
+    expect(r.out + r.err).toContain('✗ нет открытого замера для coder-x');
     expect(fs.existsSync(path.join(dir, 'tmp', 'dispatch-coder-x.json'))).toBe(false);
+  });
+
+  it('старый агент: пересоздание в том же worktree - новый замер, dispatch и lease', () => {
+    makeProject();
+    fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+    const old = new Date(Date.now() - 90 * 60000).toISOString();
+    fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), JSON.stringify({ kind: 'start', agent: 'coder-x', card: 'k0', ts: old }) + '\n');
+    fs.writeFileSync(path.join(dir, 'scripts', 'process-config.json'), JSON.stringify({ agents: { maxSessionMinutes: 60 } }));
+    const r = run(baseArgs);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain('пересоздание');
+    expect(r.out).toContain('PROMPT для coder-x-2');
+    const started = starts();
+    expect(started).toHaveLength(2);
+    expect(started[1]).toMatchObject({ kind: 'start', agent: 'coder-x-2', card: 'k1' });
+    expect(fs.existsSync(path.join(dir, 'tmp', 'dispatch-coder-x-2.json'))).toBe(true);
+    expect(fs.existsSync(path.join(dir, 'tmp', 'dispatch-coder-x.json'))).toBe(false);
+    expect(fs.readFileSync(path.join(dir, 'tmp', 'lease-calls.log'), 'utf8')).toContain('acquire --worktree D:/wt/x --owner coder-x-2 --card k1');
+    expect(fs.readFileSync(path.join(dir, 'tmp', 'worktree-calls.log'), 'utf8').trim()).toBe('sync x');
+  });
+
+  it('молодой агент: имя не меняется и lease не трогается', () => {
+    makeProject();
+    fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), JSON.stringify({ kind: 'start', agent: 'coder-x', card: 'k0', ts: new Date(Date.now() - 30 * 60000).toISOString() }) + '\n');
+    const r = run(baseArgs);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('PROMPT для coder-x');
+    expect(fs.existsSync(path.join(dir, 'tmp', 'lease-calls.log'))).toBe(false);
   });
 
   it('--json отдаёт пути артефактов и prompt', () => {
@@ -108,6 +143,6 @@ describe('spawn-slice.mjs', () => {
     makeProject();
     const r = run(['--agent', 'coder-x', '--card', 'k1']);
     expect(r.code).toBe(2);
-    expect(r.out).toContain('--model');
+    expect(r.out + r.err).toContain('--model');
   });
 });
