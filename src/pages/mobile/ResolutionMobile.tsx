@@ -135,8 +135,6 @@ export default function ResolutionMobile({ vm }: { vm: Vm }) {
                 onConfirm={vm.handleConfirm}
                 onReject={vm.handleReject}
                 onUndoReject={(it) => void vm.handleUndoReject(it)}
-                onToggleDefer={vm.handleToggleDefer}
-                isDeferred={(n) => vm.decisionSets.DEFERRED.has(n)}
                 onOpenLink={setLinkFor}
               />
             </ScreenStateView>
