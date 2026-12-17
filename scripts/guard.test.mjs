@@ -95,6 +95,70 @@ describe('guard.mjs: API-режим --json', () => {
   });
 });
 
+describe('guard.mjs: --worktree - чужой долг не блокирует (k4645 #18)', () => {
+  let wtParent = null;
+  const addLinked = () => {
+    wtParent = fs.mkdtempSync(path.join(os.tmpdir(), 'wtx-'));
+    const wt = path.join(wtParent, 'wt-x');
+    execFileSync('git', ['worktree', 'add', '-q', wt, '-b', 'coder-x'], { cwd: dir, encoding: 'utf8' });
+    return wt;
+  };
+  const acquire = (wt, card) => execFileSync('node', ['scripts/worktree-lease.mjs', 'acquire', '--worktree', wt, '--owner', 'coder-x', '--card', card], { cwd: dir, encoding: 'utf8' });
+  const lastJson = (out) => JSON.parse(out.trim().split('\n').at(-1));
+  afterEach(() => {
+    if (wtParent && fs.existsSync(wtParent)) fs.rmSync(wtParent, { recursive: true, force: true });
+    wtParent = null;
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('своя карточка (lease) блокирует, чужая - предупреждение', () => {
+    makeProject({
+      cards: [CARD('k1', 'c2', 'Задача: tasks/k1.md\nОценка: C2 · 10 мин'), CARD('k2', 'c2', 'Задача: tasks/k2.md\nОценка: C2 · 10 мин')],
+      taskFiles: { 'k1.md': 'Status: IN_PROGRESS\n', 'k2.md': 'Status: IN_PROGRESS\n' },
+    });
+    const wt = addLinked();
+    acquire(wt, 'k1');
+    const r = guard(['--worktree', wt, '--json'], wt);
+    const j = lastJson(r.out);
+    const own = j.problems.map((p) => p.text).join('\n');
+    const foreign = j.foreign.map((p) => p.text).join('\n');
+    expect(own).toMatch(/k1/);
+    expect(own).not.toMatch(/k2/);
+    expect(foreign).toMatch(/k2/);
+    expect(foreign).not.toMatch(/k1/);
+    // в linked worktree режим включается сам, без флага
+    const auto = lastJson(guard(['--json'], wt).out);
+    expect(auto.foreign.map((p) => p.text).join('\n')).toMatch(/k2/);
+    // в главном checkout (вне worktree) чужой долг по-прежнему блокирует
+    const off = lastJson(guard(['--json'], dir).out);
+    expect(off.problems.map((p) => p.text).join('\n')).toMatch(/k2/);
+  });
+
+  it('только чужой долг - --strict выходит 0', () => {
+    makeProject({
+      cards: [CARD('k1', 'c2', 'Задача: tasks/k1.md\nОценка: C2 · 10 мин'), CARD('k2', 'c2', 'Задача: tasks/k2.md\nОценка: C2 · 10 мин')],
+      taskFiles: { 'k1.md': 'Status: IN_PROGRESS\n', 'k2.md': 'Status: IN_PROGRESS\n' },
+    });
+    const wt = addLinked();
+    // конфиг пишем в само дерево: untracked файл главного checkout в linked worktree не виден
+    fs.writeFileSync(path.join(wt, 'scripts', 'process-config.json'), JSON.stringify({
+      pool: { size: 2, members: ['coder-x', 'coder-y'], reviewer: 1, models: [{ model: 'm/1', count: 2 }], branch: 'dev', worktreePolicy: 'all-coders', approvedBy: 'owner', date: '2026-12-17' },
+    }), 'utf8');
+    acquire(wt, 'k1');
+    fs.appendFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), JSON.stringify({
+      kind: 'start', ts: new Date().toISOString(), card: 'k1', agent: 'coder-x', role: 'coder',
+      model: 'm/1', brief: 'tmp/brief-coder-x.md', estimate_min: 10, complexity: 2, worktree: wt.replace(/\\/g, '/'),
+    }) + '\n');
+    const r = guard(['--worktree', wt, '--json', '--strict'], wt);
+    const j = lastJson(r.out);
+    expect(j.counts.foreign).toBeGreaterThan(0);
+    expect(j.foreign.map((p) => p.text).join('\n')).toMatch(/k2/);
+    expect(j.problems).toEqual([]);
+    expect(r.code).toBe(0);
+  });
+});
+
 describe('guard.mjs: доска и WIP', () => {
   beforeEach(() => {
     dir = null;

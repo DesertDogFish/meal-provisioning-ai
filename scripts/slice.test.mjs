@@ -24,7 +24,7 @@ function writeCard({ files = 'scripts/a.mjs', note } = {}) {
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({
     schemaVersion: 6, completedColumnId: 'c4',
-    columns: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }],
+    columns: [{ id: 'c1', title: 'Todo' }, { id: 'c2', title: 'In Progress' }, { id: 'c3', title: 'Review' }, { id: 'c4', title: 'Done' }],
     labels: [], cards: [{ id: 'k1', columnId: 'c2', title: 'тест среза', note: note ?? 'Задача: tasks/k1.md', comments: [], images: [] }],
   }), 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'k1.md'), `Status: IN_PROGRESS\nфайлы: ${files}\n`, 'utf8');
@@ -125,6 +125,32 @@ describe('slice commit', () => {
     expect(r.code).toBe(1);
     expect(r.out).toMatch(/fast-forward не прошёл/);
     expect(fs.readFileSync(path.join(dir, 'scripts', 'a.mjs'), 'utf8')).toContain('// ещё правка');
+  });
+});
+
+describe('slice handoff (k4645 #17)', () => {
+  it('переводит карточку в Review по коммиту среза и идемпотентен', () => {
+    writeCard();
+    copyScriptsFixture(dir, ['kanban.mjs']);
+    git(['commit', '--allow-empty', '-q', '-m', 'feat(k1): срез']);
+    const first = run(['handoff', '--card', 'k1', '--agent', 'coder-1']);
+    expect(first.code).toBe(0);
+    expect(first.out).toMatch(/→ Review/);
+    expect(first.out).toMatch(/замер не закрыт/);
+    const board = JSON.parse(fs.readFileSync(path.join(dir, '.dsh-kanban.json'), 'utf8'));
+    expect(board.cards[0].columnId).toBe('c3');
+    const second = run(['handoff', '--card', 'k1']);
+    expect(second.code).toBe(0);
+    expect(second.out).toMatch(/уже в Review/);
+  });
+
+  it('без коммита среза - отказ, карточка не двигается', () => {
+    writeCard();
+    const r = run(['handoff', '--card', 'k1']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/нет коммита среза/);
+    const board = JSON.parse(fs.readFileSync(path.join(dir, '.dsh-kanban.json'), 'utf8'));
+    expect(board.cards[0].columnId).toBe('c2');
   });
 });
 
