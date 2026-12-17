@@ -17,7 +17,7 @@ Created: 2026-12-18
 Отчёт: таблица «пункт App H → тест есть / добавлен / не применимо».
 
 ## Файлы среза
-файлы: scripts/lib/**/*.test.mjs scripts/lib/tools/releases.mjs scripts/lib/tools/releases.test.mjs tasks/tests-app-h.md
+файлы: scripts/lib/**/*.test.mjs scripts/lib/flow-runner.test.mjs scripts/lib/tools/releases.mjs scripts/lib/tools/releases.test.mjs tasks/tests-app-h.md
 
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts (Git-bash в PATH)
