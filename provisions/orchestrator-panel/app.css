@@ -267,9 +267,10 @@ table {
 }
 
 .status-i[data-status="running"] {
-  --icon: var(--ic-run);
+  --icon: var(--ic-refresh);
   color: var(--st-running);
-  animation: st-pulse var(--dur-pulse) ease-in-out infinite;
+  animation: st-spin 1.4s linear infinite;
+  transform-origin: center;
 }
 
 .status-i[data-status="suspended"] {
@@ -298,6 +299,10 @@ table {
   --icon: var(--ic-x);
   color: var(--st-failed);
   animation: st-shake 320ms ease-out 1;
+}
+
+@keyframes st-spin {
+  to { transform: rotate(360deg); }
 }
 
 @keyframes st-pulse {
