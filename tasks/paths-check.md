@@ -12,7 +12,7 @@ Created: 2026-12-18
 4. Тесты: путь есть → тишина; путь с опечаткой → предупреждение с кандидатом; --strict → exit 1.
 
 ## Файлы среза
-файлы: scripts/lib/task-paths.mjs scripts/lib/task-paths.test.mjs scripts/spawn-guard.mjs tasks/paths-check.md
+файлы: scripts/lib/task-paths.mjs scripts/lib/task-paths.test.mjs scripts/spawn-guard.mjs scripts/spawn-guard.test.mjs scripts/brief.mjs tasks/paths-check.md
 
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts scripts/lib/task-paths.test.mjs (Git-bash в PATH)

@@ -34,6 +34,7 @@ import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
 import { scanCommits } from './lib/git-scan.mjs';
 import { reviewPolicy, reviewSettings } from './lib/review-policy.mjs';
 import { liveTimers } from './rules/timer-journal.mjs'; 
+import { checkTaskPaths } from './lib/task-paths.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -227,6 +228,32 @@ if (board) {
       fails.push(`в работе ${wip.length} карточка(и) (${wip.map((x) => x.id).join(', ')}): сверх пула ${cap.excess} > CI-резерва ${cap.reserveMax} - больше пула+резерва кодеров не поднять (журнал: ${CI_RESERVE_FILE})`);
     } else {
       fails.push(`в работе уже ${wip.length} карточка(и): ${wip.map((x) => x.id).join(', ')} — лимит ${poolInfo.pool.size} кодера (пул)`);
+    }
+  }
+}
+
+// 1б) k4892: пути из «файлы:» файла задачи сверяются с диском до старта потока.
+// Опечатка в списке (dsh-orchestrator/ вместо skills/dsh-orchestrator/) иначе всплывает у кодера.
+// По умолчанию - предупреждение, с --strict - отказ запуска.
+if (!lite && board) {
+  const cardRec = board.cards.find((x) => x.id === card);
+  const taskRel = String(cardRec?.note ?? '').match(/tasks\/[A-Za-z0-9_./-]+\.md/)?.[0];
+  if (taskRel && fs.existsSync(taskRel)) {
+    try {
+      const { problems } = checkTaskPaths(fs.readFileSync(taskRel, 'utf8'));
+      if (problems.length && argv.includes('--strict')) {
+        for (const p of problems) {
+          fails.push(`путь из «файлы:» не существует: ${p.path}${p.suggestion ? ` (похоже на ${p.suggestion})` : ''} (${taskRel}:${p.line}) - исправь список в файле задачи`);
+        }
+      } else if (problems.length) {
+        console.error(`предупреждение: в «файлы:» ${problems.length} путь(ей) нет на диске (с --strict старт запрещён):`);
+        for (const p of problems) {
+          console.error(`  ${p.path}${p.suggestion ? ` — похоже на ${p.suggestion}` : ''} (${taskRel}:${p.line})`);
+          if (p.fixedLine) console.error(`    исправленная строка: ${p.fixedLine}`);
+        }
+      }
+    } catch (e) {
+      console.error('предупреждение: сверка путей «файлы:» не выполнена: ' + (e?.message ?? e));
     }
   }
 }
