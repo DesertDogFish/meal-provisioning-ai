@@ -677,3 +677,10 @@ k4810: role-soul к §17.2 - канонический свитч automation.agen
 k4808: tick к v4.1 - kinds сведены к O.2 (board_rollback, status_change, agent_ttl, push_overdue, tick_error), rules_version колонкой, TTL от первого start-замера (без замеров - created_at), статус из cards.status/status_reason, время входа из последнего status_change, дефолты 120/60, open-замеры через list({open:true}), ложный комментарий убран. Оговорка: reminder-kind в O.2 нет - напоминание кодируется status_change с from=to и reminder:true (обосновано в отчёте). Числа: tick 42 passed, полный фронт 2493, полный scripts 1907 passed / 2 skipped, typecheck 0, eslint 0, guard 40. Урок: если реестр не имеет нужного kind - не выдумывай свой, расшифруй существующий полем. цикл бьёт по study: 7 мин разбора O.2 и App B; implement: 3 мин; tests: 2 мин
 
 - Фидбек: применено за итерацию 389: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 390 · k4806
+Снято: 2026-12-17T21:19:34.103Z
+
+k4806: tools/cards.mjs к v4.1 - колонки store вместо снимка state, ACTORS user|lead|agent|system, kinds из O.2, actor/rules_version в колонки, move пишет manual_move+flow_transition, release_block, settingChange со свитчами, requires_ack в card_comments, card_ack. Числа: 44 passed (+12), полный scripts 1798 passed, фронт 2493, eslint 0, guard 39. Урок: снимок payload - техдолг, колонки - единственный источник. цикл бьёт по study: 12 мин разбора O.2; implement: 5 мин; tests: 4 мин
+
+- Фидбек: применено за итерацию 390: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
