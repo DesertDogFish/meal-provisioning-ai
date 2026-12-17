@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Изолированный worktree для второго кодера (H25):
 //   node scripts/worktree.mjs add <имя> [--card <id>]  git worktree + junction node_modules + копия .env + lease
-//   node scripts/worktree.mjs sync <имя>     fetch + merge origin/<pool.branch> в worktree (k4191)
+//   node scripts/worktree.mjs sync <имя> [--keep-untracked]  fetch + merge origin/<pool.branch> в worktree (k4191);
+//                                            untracked паркуются в tmp/parked/, с --keep-untracked остаются на месте
 //   node scripts/worktree.mjs remove <имя>   удалить worktree, lease и ветку
 //   node scripts/worktree.mjs prune          убрать брошенные wt-*, влитые деревья, старые снимки ревью и tmp (k4413)
 // Зачем: spawn-guard не пускает второго кодера на грязное общее дерево, а в свежем
@@ -318,7 +319,7 @@ function addWorktree(dir, branchName) {
 }
 
 if (!name && cmd !== 'prune') {
-  console.log('использование: node scripts/worktree.mjs add <имя> [--card <id>] | sync|remove <имя> | prune [--dry-run]');
+  console.log('использование: node scripts/worktree.mjs add <имя> [--card <id>] | sync <имя> [--keep-untracked] | remove <имя> | prune [--dry-run]');
   process.exit(cmd ? 1 : 0);
 }
 if (cmd === 'add') {
@@ -356,17 +357,37 @@ if (cmd === 'add') {
   }
   const git = (args) => execSync('git ' + args, { cwd: dir, encoding: 'utf8' }).trim();
   const hasRef = (ref) => { try { git('rev-parse --verify --quiet ' + ref); return true; } catch { return false; } };
-  let dirty;
+  // k4645 #16: чужой untracked-файл не теряем и не даём ему блокировать sync - паркуем в tmp/parked/.
+  // -z: имена не квотируются и не ломаются на пробелах/кириллице. Tracked-правки по-прежнему отказ.
+  let entries;
   try {
-    dirty = git('status --porcelain=v1').split(/\r?\n/).filter(Boolean);
+    entries = execFileSync('git', ['status', '--porcelain=v1', '-z'], { cwd: dir, encoding: 'utf8' }).split('\0').filter(Boolean);
   } catch (e) {
     console.error('не git-worktree: ' + dir + ' (' + String(e.message).split(/\r?\n/)[0] + ')');
     process.exit(2);
   }
-  if (dirty.length) {
-    console.error('отказ: в worktree ' + name + ' ' + dirty.length + ' незакоммиченных изменений - сначала закоммить или спрячь:');
-    for (const line of dirty.slice(0, 5)) console.error('  ' + line);
+  const untracked = entries.filter((line) => line.startsWith('?? ')).map((line) => line.slice(3));
+  const tracked = entries.filter((line) => !line.startsWith('?? '));
+  if (tracked.length) {
+    console.error('отказ: в worktree ' + name + ' ' + tracked.length + ' незакоммиченных изменений - сначала закоммить или спрячь:');
+    for (const line of tracked.slice(0, 5)) console.error('  ' + line.replace(/\0/g, ' '));
     process.exit(2);
+  }
+  if (untracked.length) {
+    if (argv.includes('--keep-untracked')) {
+      console.log('untracked оставлены на месте (--keep-untracked): ' + untracked.length);
+    } else {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const parkRoot = path.join(dir, 'tmp', 'parked', stamp);
+      for (const rel of untracked) {
+        const src = path.join(dir, rel);
+        const dest = path.join(parkRoot, rel);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.renameSync(src, dest);
+        console.log('  untracked запаркован: ' + rel + ' -> ' + path.relative(dir, dest).replace(/\\/g, '/'));
+      }
+      console.log('untracked не потеряны: верни из tmp/parked/' + stamp + ' после sync (mv обратно).');
+    }
   }
   const branch = poolBranch();
   // fetch ДО расчёта отставания: устаревший origin/<ветка> давал ложное «отставание 0» (k4191, review-40).
@@ -411,6 +432,6 @@ if (cmd === 'add') {
 } else if (cmd === 'prune') {
   process.exitCode = prune(process.argv.slice(3));
 } else {
-  console.log('использование: node scripts/worktree.mjs add <имя> [--card <id>] | sync|remove <имя> | prune [--dry-run]');
+  console.log('использование: node scripts/worktree.mjs add <имя> [--card <id>] | sync <имя> [--keep-untracked] | remove <имя> | prune [--dry-run]');
   process.exit(1);
 }

@@ -9,6 +9,7 @@
  *   node scripts/slice.mjs review   --card k3946 --reviewer <имя> [--brief <файл>]
  *   node scripts/slice.mjs review   --card k3946 --reviewer <имя> --verdict approve|block --notes "..." [--commit <sha>]
  *   node scripts/slice.mjs merge    --card k3946 --from coder-4 [--no-push] [--wait-ci <сек>]
+ *   node scripts/slice.mjs handoff  --card k3946 [--agent coder-4] [--worktree <путь>] [--commit <sha>]
  *   node scripts/slice.mjs done     --card k3946 --retro "..." [--observation "..."] [--move]
  *   node scripts/slice.mjs run      --card k3946 --agent coder-4 --reviewer <имя> --retro "..." [--until <шаг>] [--wait-review <мин>] [--wait-ci <сек>]
  *
@@ -180,7 +181,7 @@ function stageSliceFiles(card, wt, dirty) {
   const files = porcelainPaths(dirty);
   const inScope = sliceFiles(files, allowed);
   const outOfScope = files.filter((f) => !inScope.includes(f));
-  if (outOfScope.length) console.log('вне списка карточки (не коммичу): ' + outOfScope.join(', '));
+  if (outOfScope.length) console.log('вне списка карточки (не коммичу): ' + outOfScope.join(', ') + ' - допиши их в «файлы:» задачи, иначе integrate дополнит список из git diff (H93)');
   if (!inScope.length) return { code: fail('все изменённые файлы вне списка карточки - коммитить нечего') };
   const staged = git(['-C', wt, 'diff', '--cached', '--name-only'], { cwd: wt }).out.split(/\r?\n/).filter(Boolean);
   const foreignStaged = staged.filter((f) => !inScope.includes(f));
@@ -318,6 +319,31 @@ function finishFlowReview(card, commit) {
     }
   } catch { /* флоу не начат - шаг не наш */ }
   return ok(`approve записан по ${shortSha(commit)}`);
+}
+
+/**
+ * k4645 #17: сдача среза одной командой - карточка в Review, напоминание о замере.
+ * Замер НЕ закрываю: его закрывает оркестратор (старт/финиш живут в главном checkout).
+ */
+function cmdHandoff() {
+  const cardId = get('card');
+  if (!cardId) return fail('нужен --card <id>');
+  const commit = sliceCommitOf(cardId);
+  if (!commit) return fail(`нет коммита среза по ${cardId} - сначала node scripts/slice.mjs commit --card ${cardId} --agent <имя>`);
+  const b = board();
+  const card = cardOf(cardId);
+  if (!b || !card) return fail('карточки нет на доске: ' + cardId);
+  if (card.columnId === b.completedColumnId) return fail(`карточка ${cardId} уже в Done - сдавать нечего`);
+  const review = (b.columns ?? []).find((c) => /^review$/i.test(String(c.title ?? '').trim()));
+  if (!review) return fail('на доске нет колонки Review');
+  const agent = get('agent');
+  const reminder = 'замер не закрыт: его закрывает оркестратор'
+    + (agent ? ` - node scripts/agent-timer.mjs finish --agent ${agent} --card ${cardId} --outcome PASS` : ' (agent-timer finish)');
+  if (card.columnId === review.id) return ok(`${cardId} уже в Review (${review.id}) · ${reminder}`);
+  const r = node(['scripts/kanban.mjs', 'move', cardId, review.id], { cwd: MAIN, allowFail: true });
+  console.log(r.out);
+  if (r.code) return fail('карточка не переведена в Review: ' + r.out);
+  return ok(`${cardId} → Review (${review.id}) по ${shortSha(commit)} · ${reminder}`);
 }
 
 function checkCi() {
@@ -485,10 +511,10 @@ function cmdRun() {
   return 0;
 }
 
-const COMMANDS = { ...STEP, status: cmdStatus, run: cmdRun };
+const COMMANDS = { ...STEP, handoff: cmdHandoff, status: cmdStatus, run: cmdRun };
 const fn = COMMANDS[cmd];
 if (!fn) {
-  console.error('использование: status | commit | finish | snapshot | review | merge | done | run (см. шапку файла)');
+  console.error('использование: status | commit | finish | handoff | snapshot | review | merge | done | run (см. шапку файла)');
   process.exitCode = 2;
 } else {
   process.exitCode = fn();

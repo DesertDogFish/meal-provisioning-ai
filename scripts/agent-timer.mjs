@@ -4,6 +4,8 @@
 //   node scripts/agent-timer.mjs stage  --agent coder-manual --name bootstrap --sec 120
 //   node scripts/agent-timer.mjs stage  --agent coder-manual --name gates --sec 240 --note "m-trip-menu ×2"
 //   node scripts/agent-timer.mjs stage  --agent coder-manual --name implement --sec 600 --mode code,tests
+//   node scripts/agent-timer.mjs stage  --agent coder-manual --name implement --start
+//     (старт этапа: секунды посчитает завершение по таймстемпам, --sec самооценкой не нужен)
 //   node scripts/agent-timer.mjs stage  --agent coder-manual --name blocked --reason docker --sec 300 --note "pg не поднялся"
 //   node scripts/agent-timer.mjs finish --agent coder-manual --outcome PASS
 //   node scripts/agent-timer.mjs finish --agent coder-manual --stages-from tmp/report-k4612.md
@@ -113,6 +115,26 @@ const minutes = (a, b) => Math.round(((b - a) / 60000) * 10) / 10;
 
 const append = (rec) => fs.appendFileSync(RAW, JSON.stringify(rec) + '\n');
 
+/**
+ * Секунды этапа: по таймстемпам (start_ts → ts), если они есть, иначе — записанный --sec.
+ * Старые записи без start_ts читаются как раньше.
+ */
+export function stageSeconds(rec) {
+  const s = Date.parse(rec?.start_ts ?? '');
+  const e = Date.parse(rec?.ts ?? '');
+  if (Number.isFinite(s) && Number.isFinite(e) && e >= s) return Math.round((e - s) / 1000);
+  return Number(rec?.sec) || 0;
+}
+
+/** Незакрытый stage-start того же агента и этапа: последний маркер после последнего завершения. */
+function openStageStart(all, agent, name) {
+  const last = (kind) => [...all].reverse().find((r) => r.kind === kind && (r.agent || '') === agent && r.name === name);
+  const started = last('stage-start');
+  if (!started) return null;
+  const done = last('stage');
+  return done && Date.parse(done.ts) > Date.parse(started.ts) ? null : started;
+}
+
 function readAll() {
   if (!fs.existsSync(RAW)) return [];
   return fs
@@ -180,7 +202,8 @@ function buildFinishRecord(all, started, { outcome = '', closedBy = 'agent' } = 
   const volume = started.role === 'reviewer' ? { files: null, lines: null } : diffVolume();
   const attempts = all.filter((r) => r.kind === 'start' && r.card === started.card && Date.parse(r.ts) <= startMs).length;
   const restart = all.some((r) => r.kind === 'finish' && r.card === started.card && Date.parse(r.ts) < startMs);
-  const blockedMin = Math.round((stages.filter((s) => s.name === 'blocked').reduce((a, s) => a + (Number(s.sec) || 0), 0) / 60) * 10) / 10;
+  // #19 (k4645): секунды этапов - из таймстемпов start_ts/ts, --sec только для старых записей.
+  const blockedMin = Math.round((stages.filter((s) => s.name === 'blocked').reduce((a, s) => a + stageSeconds(s), 0) / 60) * 10) / 10;
   const beats = all.filter((r) => r.kind === 'heartbeat' && r.agent === startedAgent && within(r.ts));
   const pausedMin = pausedMinutes([started.ts, ...stages.map((s) => s.ts), ...beats.map((b) => b.ts), end.toISOString()]);
   const rawTotal = minutes(new Date(started.ts), end);
@@ -197,7 +220,7 @@ function buildFinishRecord(all, started, { outcome = '', closedBy = 'agent' } = 
     work_min: first ? minutes(new Date(first), end) : null,
     total_min: Math.round((rawTotal - pausedMin) * 10) / 10,
     paused_min: pausedMin,
-    stage_min: Object.fromEntries(stages.map((s) => [s.name, Math.round(((s.sec || 0) / 60) * 10) / 10])),
+    stage_min: Object.fromEntries(stages.map((s) => [s.name, Math.round((stageSeconds(s) / 60) * 10) / 10])),
     stages: [...new Set(stages.map((s) => s.name))],
     stage_count: stages.length,
     blocked_min: blockedMin,
@@ -321,14 +344,16 @@ if (cmd === 'start') {
   }
 } else if (cmd === 'stage') {
   const name = get('name');
-  const sec = Number(get('sec') || 0);
+  // #19 (k4645): --start открывает этап, завершение считает секунды по таймстемпам, а не по --sec.
+  const isStart = args.includes('--start');
+  const secArg = Number(get('sec') || 0);
   const reason = (get('reason') || '').trim();
   if (!STAGES.includes(name)) {
     console.error('неизвестный этап. допустимые: ' + STAGES.join(', '));
     process.exit(2);
   }
-  if (!sec) {
-    console.error('нужно --sec <секунды>');
+  if (isStart && secArg) {
+    console.error('--start открывает этап: секунды не нужны, их посчитает завершение по таймстемпам');
     process.exit(2);
   }
   // blocked без причины бесполезен: метрика не ответит, ЧТО блокировало и сколько.
@@ -347,20 +372,37 @@ if (cmd === 'start') {
   }
   const mode = (get('mode') || '').split(',').map((m) => m.trim()).filter(Boolean);
   const stageAgent = get('agent') || '';
-  if (!mode.length && name !== 'blocked' && stageAgent) {
+  if (!isStart && !mode.length && name !== 'blocked' && stageAgent) {
     const started = [...readAll()].reverse().find((r) => r.kind === 'start' && r.agent === stageAgent);
     const declared = Array.isArray(started?.modes) ? started.modes : [];
     if (declared.length) {
       console.error(`этап «${name}» без --mode, а бриф${started.brief ? ' ' + started.brief : ''} объявил режимы среза (${declared.join(', ')}): без режима итерацию не закрыть.`);
-      console.error(`  повтори: node scripts/agent-timer.mjs stage --agent ${stageAgent} --name ${name} --mode ${declared.join(',')} --sec ${sec}`);
+      console.error(`  повтори: node scripts/agent-timer.mjs stage --agent ${stageAgent} --name ${name} --mode ${declared.join(',')} --sec ${secArg}`);
       process.exit(2);
     }
   }
-  const rec = { kind: 'stage', ts: now().toISOString(), agent: get('agent') || '', name, sec, note: get('note') || '', ...(mode.length ? { mode } : {}) };
-  if (name === 'blocked') rec.reason = reason;
-  append(rec);
-  touchMyLeases(get('agent') || '');
-  console.log(`этап ${name}: ${Math.round((sec / 60) * 10) / 10} мин${reason ? ' · причина ' + reason : ''}${get('note') ? ' — ' + get('note') : ''}`);
+  if (isStart) {
+    const rec = { kind: 'stage-start', ts: now().toISOString(), agent: stageAgent, name, ...(mode.length ? { mode } : {}) };
+    if (name === 'blocked') rec.reason = reason;
+    if (get('note')) rec.note = get('note');
+    const prev = openStageStart(readAll(), stageAgent, name);
+    append(rec);
+    touchMyLeases(stageAgent);
+    console.log(`этап ${name}: старт ${rec.ts}${prev ? ' (предыдущий незакрытый старт перекрыт)' : ''} - заверши этап без --sec`);
+  } else {
+    const open = openStageStart(readAll(), stageAgent, name);
+    if (!open && !secArg) {
+      console.error('нужно --sec <секунды> или --start: без таймстемпов секунды брать не откуда');
+      process.exit(2);
+    }
+    const sec = open ? Math.max(1, Math.round((Date.now() - Date.parse(open.ts)) / 1000)) : secArg;
+    if (open && secArg) console.log(`  --sec ${secArg} игнорирован: этап открыт --start ${open.ts}, секунды из таймстемпов`);
+    const rec = { kind: 'stage', ts: now().toISOString(), agent: stageAgent, name, sec, note: get('note') || '', ...(mode.length ? { mode } : {}), ...(open ? { start_ts: open.ts } : {}) };
+    if (name === 'blocked') rec.reason = reason;
+    append(rec);
+    touchMyLeases(stageAgent);
+    console.log(`этап ${name}: ${Math.round((sec / 60) * 10) / 10} мин${open ? ' (по таймстемпам)' : ''}${reason ? ' · причина ' + reason : ''}${get('note') ? ' — ' + get('note') : ''}`);
+  }
 } else if (cmd === 'estimate') {
   // Оценка до старта и сверка с фактом после: без этого «сколько займёт» остаётся ощущением.
   // k2099: прогноз по истории режимов вместо ручной оценки.

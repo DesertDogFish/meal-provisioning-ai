@@ -2,6 +2,10 @@
 //
 //   node scripts/guard.mjs           # список нарушений (для вставки в отчёт)
 //   node scripts/guard.mjs --strict  # exit 1, если есть нарушения
+//   node scripts/guard.mjs --strict --worktree [<путь>]  # режим изолированного worktree (в linked worktree
+//     включается сам, флаг - принудительно):
+//     чужой долг (карточки/итерации/журналы других потоков) - предупреждение, своё - по-прежнему exit 1.
+//     Своё = карточка lease этого дерева, dispatch его владельца или открытого замера с этим worktree.
 //
 // Что проверяет (то, что я реально забывал в этой сессии):
 //   1. Доска (файл .dsh-kanban.json): схема, карточки без файла задачи, файлы задач без карточки,
@@ -54,7 +58,7 @@ import { deliveryProblems, reviewProblems, worktreeProblems } from './lib/cycle-
 import { reviewPolicy, reviewSettings } from './lib/review-policy.mjs';
 import { scanCommits } from './lib/git-scan.mjs';
 import { CI_RESERVE_FILE, parseReserve, poolOverflow, reserveProblems } from './lib/ci-reserve.mjs';
-import { leaseFileIn, readLeases } from './lib/worktree-lease.mjs';
+import { leaseFileIn, normalizeWorktree, readLeases } from './lib/worktree-lease.mjs';
 import { parseWorktrees, pickUpstream, staleWorktreeNotice, withStaleHint, worktreeName } from './lib/worktree-sync.mjs';
 
 const strict = process.argv.includes('--strict');
@@ -62,6 +66,25 @@ const ciMode = process.argv.includes('--ci');
 // k4530: pre-commit хук передаёт флаг - пуш-правило к локальному коммиту не применяется.
 const preCommit = process.argv.includes('--pre-commit');
 const jsonMode = process.argv.includes('--json');
+// k4645 #18: --worktree - guard гоняют в изолированном дереве кодера. Чужой долг
+// (карточка/журнал другого потока) там предупреждает, своё блокирует как раньше.
+const linkedWorktree = (() => {
+  try {
+    const list = parseWorktrees(execSync('git worktree list --porcelain', { encoding: 'utf8' }));
+    const here = path.resolve(execSync('git rev-parse --show-toplevel', { encoding: 'utf8' }).trim());
+    return list.length > 1 && path.resolve(list[0].path) !== here ? here : null;
+  } catch { return null; }
+})();
+const worktreeMode = (() => {
+  const i = process.argv.indexOf('--worktree');
+  if (i >= 0) {
+    const v = process.argv[i + 1];
+    return path.resolve(v && !v.startsWith('--') ? v : process.cwd());
+  }
+  // В linked worktree режим включается сам: guard читает доску и журналы главного checkout,
+  // и чужой долг не должен блокировать коммит кодера (k4645 #18).
+  return linkedWorktree;
+})();
 const closingCard = (() => {
   const i = process.argv.indexOf('--closing-card');
   return i >= 0 ? process.argv[i + 1] || '' : '';
@@ -85,21 +108,76 @@ const rawJournal = readMetricsRawJournal();
 
 const add = (rule, text, fix, { cards = [], part = '' } = {}) => problems.push({ rule, text, fix, cards, part });
 
+/* ---------- k4645 #18: чужой долг в worktree ---------- */
+/**
+ * Своё в этом worktree: карточки lease, dispatch владельца и открытых замеров с этим worktree.
+ * Больше ничего не считаем своим: проблема без атрибуции остаётся блокирующей (guard не ослабляем).
+ */
+function ownWorktreeContext(wt) {
+  const mine = new Set();
+  const cardOfAgent = new Map();
+  const target = normalizeWorktree(wt);
+  try {
+    const common = execSync('git rev-parse --git-common-dir', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    for (const l of readLeases(leaseFileIn(path.resolve(common)))) {
+      if (normalizeWorktree(l.worktree) !== target) continue;
+      if (l.card) mine.add(String(l.card));
+      if (l.owner) cardOfAgent.set(String(l.owner), String(l.card || ''));
+    }
+  } catch { /* не git-репозиторий - своих карточек нет */ }
+  try {
+    for (const [agent, st] of liveTimers(rawJournal).started) {
+      if (!st.worktree || normalizeWorktree(st.worktree) !== target) continue;
+      if (st.card) mine.add(String(st.card));
+      cardOfAgent.set(agent, String(st.card || cardOfAgent.get(agent) || ''));
+    }
+  } catch { /* журнала замеров нет */ }
+  for (const agent of [...cardOfAgent.keys()]) {
+    try {
+      const d = JSON.parse(fs.readFileSync(path.join(mainCheckoutRoot(), 'tmp', `dispatch-${agent}.json`), 'utf8'));
+      if (d.card) { mine.add(String(d.card)); cardOfAgent.set(agent, String(d.card)); }
+    } catch { /* dispatch мог не сохраниться */ }
+  }
+  return { mine, cardOfAgent };
+}
+
+/** Карточки, агенты и файлы задач, на которые ссылается проблема: по ним решается «моё или чужое». */
+function attributedTo(p) {
+  const text = `${p.text ?? ''}\n${p.fix ?? ''}`;
+  const cards = new Set((p.cards ?? []).map(String));
+  for (const m of text.matchAll(/(?<![\w.-])k\d{3,}(?![\w.-])/gi)) cards.add(m[0].toLowerCase());
+  const taskRefs = [...new Set([...text.matchAll(/tasks\/[A-Za-z0-9_./-]+\.md/g)].map((m) => m[0]))];
+  return { text, cards, taskRefs };
+}
+
+/**
+ * Чужой ли долг: атрибуция есть и она целиком не про мои карточки. Без атрибуции - своё.
+ * Ссылка только на файлы задач, которых нет в этом worktree, тоже признак чужого (устаревшая копия).
+ */
+function isForeignProblem(p, ctx, wt) {
+  const { text, cards, taskRefs } = attributedTo(p);
+  for (const [agent, card] of ctx.cardOfAgent) {
+    if (!card || !agent) continue;
+    const boundary = new RegExp(`(?<![\\w.-])${agent.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w.-])`);
+    if (boundary.test(text)) cards.add(card);
+  }
+  if (cards.size) return ![...cards].some((c) => ctx.mine.has(c));
+  if (taskRefs.length && taskRefs.every((rel) => !fs.existsSync(path.join(wt, rel)))) return true;
+  return false;
+}
+
 // k4191: отставший worktree - отдельная диагностика, а не чужой долг. Правила не ослабляются:
 // проблемы остаются, к их «Как починить» добавляется возможная причина.
 const worktreeLag = (() => {
-  if (ciMode) return { behind: 0, name: '' };
+  if (ciMode || !linkedWorktree) return { behind: 0, name: '' };
   try {
-    const list = parseWorktrees(execSync('git worktree list --porcelain', { encoding: 'utf8' }));
-    const here = path.resolve(execSync('git rev-parse --show-toplevel', { encoding: 'utf8' }).trim());
-    if (list.length < 2 || path.resolve(list[0].path) === here) return { behind: 0, name: '' };
     const exists = (ref) => {
       try { execSync(`git rev-parse --verify --quiet ${ref}`, { stdio: 'ignore' }); return true; } catch { return false; }
     };
     const upstream = pickUpstream({ originMain: exists('origin/main'), main: exists('main') });
-    if (!upstream) return { behind: 0, name: '' };
+    if (!upstream) return { behind: 0, name: worktreeName(linkedWorktree) };
     const behind = Number(execSync(`git rev-list --count HEAD..${upstream}`, { encoding: 'utf8' }).trim()) || 0;
-    return { behind, name: worktreeName(here) };
+    return { behind, name: worktreeName(linkedWorktree) };
   } catch {
     return { behind: 0, name: '' };
   }
@@ -1604,7 +1682,26 @@ if (worktreeLag.behind > 0) {
   const lagged = new Set(['доска', 'WIP', 'ревью', 'итерации', 'агенты', 'гипотезы', 'практики-кандидаты', 'фидбек']);
   for (const p of problems) if (lagged.has(p.rule)) p.fix = withStaleHint(p.fix || '', worktreeLag);
 }
-const shown = groupByCard(problems.filter((p) => !waivedProblem(p, waivers)));
+let ownProblems = problems.filter((p) => !waivedProblem(p, waivers));
+const foreignProblems = [];
+if (worktreeMode) {
+  const ctx = ownWorktreeContext(worktreeMode);
+  if (!ctx.mine.size) {
+    notes.push(`worktree-режим: своих карточек не нашёл в ${worktreeMode} (lease/dispatch/замер) - ничего не понижаю`);
+  } else {
+    const own = [];
+    for (const p of ownProblems) (isForeignProblem(p, ctx, worktreeMode) ? foreignProblems : own).push(p);
+    ownProblems = own;
+  }
+}
+const shown = groupByCard(ownProblems);
+/** Чужой долг - отдельной жёлтой секцией: в --worktree он не блокирует. */
+const printForeign = () => {
+  if (!foreignProblems.length) return;
+  console.log('');
+  console.log(`Чужой долг (не блокирует в --worktree): ${foreignProblems.length}`);
+  for (const p of foreignProblems) console.log('  ⚠ ' + p.text);
+};
 const helpCtx = (() => {
   const ctx = { settings: guardSettings };
   try {
@@ -1631,15 +1728,18 @@ if (jsonMode) {
   console.log(JSON.stringify({
     ci: ciMode,
     strict,
+    worktree: worktreeMode,
     problems: withHelp.map((p) => ({ rules: p.rules || [p.rule], text: p.text, fix: p.fix ?? '', help: p.help ?? null })),
+    foreign: foreignProblems.map((p) => ({ rules: p.rules || [p.rule], text: p.text, fix: p.fix ?? '' })),
     ok,
     notes,
-    counts: { problems: shown.length, ok: ok.length, byRule },
+    counts: { problems: shown.length, foreign: foreignProblems.length, ok: ok.length, byRule },
   }));
   process.exit(strict && shown.length ? 1 : 0);
 }
 if (!shown.length) {
   console.log('Всё в порядке — проблем не найдено.');
+  printForeign();
   console.log('');
   printNotes();
   printPassed();
@@ -1661,6 +1761,7 @@ for (const p of withHelp) {
   for (const line of renderProblemHelp(p.help)) console.log('    ' + line);
   console.log(`    Правило: ${(p.rules || [p.rule]).join(' · ')}`);
 }
+printForeign();
 if (ok.length) {
   console.log('');
   printPassed();

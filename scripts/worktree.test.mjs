@@ -120,18 +120,51 @@ describe('worktree.mjs', () => {
     expect(fs.existsSync(path.join(wt, 'b.txt'))).toBe(true);
   });
 
-  it('sync отказывает при грязном дереве worktree и не мержит', () => {
+  it('sync отказывает при грязном tracked-файле worktree и не мержит', () => {
     makeRepo();
     addOrigin();
     run(['add', 'probe']);
     const wt = path.join(base, 'wt-probe');
-    fs.writeFileSync(path.join(wt, 'dirty.txt'), 'x\n', 'utf8');
+    fs.appendFileSync(path.join(wt, 'a.txt'), 'dirty\n', 'utf8');
     fs.writeFileSync(path.join(repo, 'later.txt'), 'later\n', 'utf8');
     execFileSync('bash', ['-lc', 'git add -A && git commit -q --no-verify -m "main: later" && git push -q --no-verify origin main'], { cwd: repo, encoding: 'utf8' });
     const r = run(['sync', 'probe']);
     expect(r.code).toBe(2);
     expect(r.out).toMatch(/отказ: .*незакоммиченных/);
     expect(fs.existsSync(path.join(wt, 'later.txt'))).toBe(false);
+  });
+
+  it('k4645 #16: sync паркует untracked в tmp/parked вместо отказа и мержит', () => {
+    makeRepo();
+    addOrigin();
+    run(['add', 'probe']);
+    const wt = path.join(base, 'wt-probe');
+    fs.writeFileSync(path.join(wt, 'черновик отчёта.txt'), 'keep me\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'later.txt'), 'later\n', 'utf8');
+    execFileSync('bash', ['-lc', 'git add -A && git commit -q --no-verify -m "main: later" && git push -q --no-verify origin main'], { cwd: repo, encoding: 'utf8' });
+    const r = run(['sync', 'probe']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/запаркован: черновик отчёта\.txt/);
+    expect(fs.existsSync(path.join(wt, 'черновик отчёта.txt'))).toBe(false);
+    expect(fs.existsSync(path.join(wt, 'later.txt'))).toBe(true);
+    const parkedRoot = path.join(wt, 'tmp', 'parked');
+    const stamp = fs.readdirSync(parkedRoot)[0];
+    expect(fs.readFileSync(path.join(parkedRoot, stamp, 'черновик отчёта.txt'), 'utf8')).toBe('keep me\n');
+  });
+
+  it('k4645 #16: sync --keep-untracked оставляет untracked на месте и мержит', () => {
+    makeRepo();
+    addOrigin();
+    run(['add', 'probe']);
+    const wt = path.join(base, 'wt-probe');
+    fs.writeFileSync(path.join(wt, 'kept.txt'), 'kept\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'later.txt'), 'later\n', 'utf8');
+    execFileSync('bash', ['-lc', 'git add -A && git commit -q --no-verify -m "main: later" && git push -q --no-verify origin main'], { cwd: repo, encoding: 'utf8' });
+    const r = run(['sync', 'probe', '--keep-untracked']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/оставлены на месте/);
+    expect(fs.existsSync(path.join(wt, 'kept.txt'))).toBe(true);
+    expect(fs.existsSync(path.join(wt, 'later.txt'))).toBe(true);
   });
 
   it('sync на актуальном worktree ничего не делает', () => {

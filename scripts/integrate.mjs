@@ -11,7 +11,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 import { boardPath } from './lib/board.mjs';
-import { parseAllowedFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
+import { matchAllowed, parseAllowedFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
 import { findLiveLease, leaseFileIn, readLeases } from './lib/worktree-lease.mjs';
 import { cardCategory } from './lib/process-card.mjs';
 import { ciRedDecision } from './lib/ci-red.mjs';
@@ -53,6 +53,13 @@ try {
 } catch { /* доска недоступна */ }
 
 const changed = changedFiles('HEAD', from);
+// H93 (k4645 #20): список «файлы:» карточки может отставать от фактического среза -
+// дополняем его диффом ветки и говорим об этом, вместо отказа «файлы вне списка».
+const autoFiles = changed.filter((f) => !allowed.some((pat) => matchAllowed(pat, f)));
+if (autoFiles.length) {
+  console.log('список карточки ' + card + ' дополнен из git diff ' + from + ': ' + autoFiles.join(', '));
+  allowed = [...allowed, ...autoFiles];
+}
 const { blocked } = stagedScopeProblems({ staged: changed, allowedPatterns: allowed, overrideReason: forceReason });
 if (blocked.length) {
   console.error('ветка ' + from + ' меняет файлы вне списка карточки ' + card + ':');

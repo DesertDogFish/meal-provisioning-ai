@@ -141,6 +141,43 @@ describe('agent-timer: калибровка оценок по факту (k2503)
   });
 });
 
+describe('agent-timer: stage по таймстемпам (#19, k4645)', () => {
+  const isoAgo = (min) => new Date(Date.now() - min * 60000).toISOString();
+  const writeJournal = (all) => fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), all.map((r) => JSON.stringify(r)).join('\n') + '\n');
+
+  it('--start пишет маркер, завершение считает секунды по таймстемпам и игнорирует --sec', () => {
+    makeProject();
+    run(['start', '--card', 'k1', '--agent', 'c1', '--complexity', '2']);
+    run(['stage', '--agent', 'c1', '--name', 'implement', '--start']);
+    const marker = records().find((r) => r.kind === 'stage-start');
+    expect(marker).toMatchObject({ agent: 'c1', name: 'implement' });
+    const all = records();
+    for (const r of all) if (r.kind === 'stage-start') r.ts = isoAgo(2);
+    writeJournal(all);
+    const out = run(['stage', '--agent', 'c1', '--name', 'implement', '--sec', '5']);
+    expect(out).toContain('--sec 5 игнорирован');
+    const done = records().find((r) => r.kind === 'stage');
+    expect(done.start_ts).toBe(all.find((r) => r.kind === 'stage-start').ts);
+    expect(done.sec).toBeGreaterThanOrEqual(119);
+    expect(done.sec).toBeLessThanOrEqual(121);
+  });
+
+  it('finish считает stage_min из таймстемпов, старые записи без start_ts - из sec', () => {
+    makeProject();
+    writeJournal([
+      { kind: 'start', ts: isoAgo(10), card: 'k1', agent: 'c1', role: 'coder', complexity: 2, estimate_min: 10, model: 'm/1' },
+      { kind: 'stage-start', ts: isoAgo(5), agent: 'c1', name: 'implement' },
+      { kind: 'stage', ts: isoAgo(6), agent: 'c1', name: 'study', sec: 90 },
+    ]);
+    run(['stage', '--agent', 'c1', '--name', 'implement']);
+    run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
+    const finish = records().find((r) => r.kind === 'finish');
+    expect(finish.stage_min.implement).toBeGreaterThanOrEqual(4.9);
+    expect(finish.stage_min.implement).toBeLessThanOrEqual(5.1);
+    expect(finish.stage_min.study).toBe(1.5);
+  });
+});
+
 describe('agent-timer: C и минуты из карточки, идемпотентный finish (k3530)', () => {
   const board = (note) => fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards: [{ id: 'k1', note }] }));
 
