@@ -607,3 +607,24 @@ k4757: сервисы B - chooseForStage по O.5 (стоп, not_found, коло
 k4749: store core - events пишут и читают model/actor/exp_id/arm/rules_version с валидацией и фильтрами, receipts в фасаде, withTransaction с SAVEPOINT, measurements stages_source + complexity INTEGER + open-фильтр в SQL, schema.sql к O.1 (CHECK, UNIQUE(parent_id,order_no), индексы, FK, rules_version без DEFAULT). Числа: 193 passed (store 65, tick 36, experiments 41, tools 32, soul 19), guard 0; 8 файлов вне среза падают средой на bash-гит. Waiver'ы: nullable-колонки v2 и experiments.flag_key (k4763). Урок: атрибуция события - это колонки, а не payload. цикл бьёт по study: 11 мин разбора спеки и схемы O.1; implement: 15 мин на 393 строки; gates: 15 мин
 
 - Фидбек: применено за итерацию 379: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 380 · k4767
+Снято: 2026-12-17T19:43:46.502Z
+
+k4767: events к O.2 - readAck в started, commitRef в ready_for_accept и вердиктах, kinds review_verdict/test_verdict, VERDICTS_BY_KIND, JSON-схема и allOf из реестра, validate sec 0<sec≤86400 и проверки полей, acceptanceOf с pendingAck эскалирует started/ready_for_accept/вердикты, reject/fail → return. Числа: events 86 passed, полный scripts-набор exit 0, eslint 0, guard 39. Урок: реестр kind - единственный источник схемы и валидации. цикл бьёт по study: 5 мин чтения реестра и O.2; implement: 4 мин на 228 строк; tests: 6 мин на 86 тестов
+
+- Фидбек: применено за итерацию 380: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 381 · k4763
+Снято: 2026-12-17T19:44:33.104Z
+
+k4763: settings к O.6 - review.wipLimit, release.pushBy owner|orchestrator|auto, pool.slotSemantics, agents.stalePingMin, automation.leadCanChangeSettings и errorBudget*, prev.waitRemindMin, рычаги §15, storage.eventsDays/measurementDays, experiments.calibrationWindow, maxDbBytes с потолком, flow.types.needsImages, release.checks.when; experiments.flag_key в схеме и репозитории; effective-settings бросает TypeError без flagKey; arm = hash(cardId+expId)%2 без cardType. Числа: targeted 109 passed (store 66 + experiments 43), полный фронт 2493, eslint 0, typecheck 0, guard 38/39. Урок: тихий пропуск эксперимента хуже явной ошибки. цикл бьёт по study: разбор O.6; implement: 330 с на 126 строк; tests: 300 с
+
+- Фидбек: применено за итерацию 381: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 382 · k4763
+Снято: 2026-12-17T19:46:31.192Z
+
+k4763: settings к O.6 - review.wipLimit, release.pushBy owner|orchestrator|auto, pool.slotSemantics, agents.stalePingMin, automation.leadCanChangeSettings и errorBudget*, prev.waitRemindMin, рычаги §15, storage.eventsDays/measurementDays, experiments.calibrationWindow, maxDbBytes с потолком, flow.types.needsImages, release.checks.when; experiments.flag_key в схеме и репозитории; effective-settings бросает TypeError без flagKey; arm = hash(cardId+expId)%2 без cardType. Числа: targeted 109 passed (store 66 + experiments 43), полный фронт 2493, eslint 0, typecheck 0, guard 38/39. Урок: тихий пропуск эксперимента хуже явной ошибки. цикл бьёт по study: 10 мин разбора O.6; implement: 5.5 мин на 126 строк; tests: 5 мин
+
+- Фидбек: применено за итерацию 382: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
