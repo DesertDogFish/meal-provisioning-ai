@@ -25,6 +25,7 @@ import { cardCategory, categorySource, ciRepairContext, isCiGateRepairCard, isPr
 import { CI_RESERVE_FILE, poolOverflow } from './lib/ci-reserve.mjs'; 
 import { ciRedDecision } from './lib/ci-red.mjs'; 
 import { LOCAL_QUEUE_FILE, readLocalQueue } from './lib/local-queue.mjs';
+import { findOwnerApproval } from './lib/owner-approval.mjs';
 import { parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { countOpenFlakes, isFlakeFixCard } from './lib/flakes-counter.mjs';
 import path from 'node:path';
@@ -307,16 +308,11 @@ if (agent && !/^review/i.test(agent)) {
       const live = findLiveLease(readLeases(leaseFileIn(path.resolve(common))), targetWt);
       if (live && live.owner !== agent) {
         const force = String(arg('lease-force', '')).trim();
-        let approved = false;
-        if (force) {
-          try {
-            const raw = JSON.parse(fs.readFileSync('tmp/owner-approvals.json', 'utf8'));
-            const list = Array.isArray(raw) ? raw : Array.isArray(raw?.approvals) ? raw.approvals : [];
-            approved = list.some((r) => r && r.card === card && typeof r.quote === 'string' && r.quote.trim());
-          } catch { /* нет файла */ }
-        }
+        // k4537: то же чтение разрешения, что у iteration-close; для lease-force глобальная
+        // настройка одна не годится - разрешение должно быть привязано к карточке.
+        const approval = force ? findOwnerApproval({ card, allowGlobal: false }) : null;
         if (!force) fails.push(`worktree занят писателем ${live.owner} (карточка ${live.card || '-'}, heartbeat ${live.heartbeat}): сначала list_agents и release, respawn в тот же worktree запрещён`);
-        else if (!approved) fails.push(`lease-force для ${card} без одобрения владельца в tmp/owner-approvals.json`);
+        else if (!approval) fails.push(`lease-force для ${card} без одобрения владельца: node scripts/owner-approve.mjs add --card ${card} --quote "<цитата>"`);
       }
     }
   } catch { /* lease недоступен — не блокируем живые проверки */ }
