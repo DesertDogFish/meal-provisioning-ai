@@ -17,7 +17,10 @@ Created: 2026-12-17
    - `settings(key, value_json, updated_at)` - пул, ветка, лимиты, свитч.
 3. Интерфейс-слой `scripts/lib/store/` (repository API): `cards`, `events`, `agents`, `measurements`, `settings` - только через него, без прямого SQL наружу (чтобы потом заменить на HTTP/MCP).
 4. Путь к БД: `.dsh/orchestrator.db` в проекте (git-ignore), WAL, busy_timeout.
-5. Тесты на слой (temp-файл БД): вставка/выборка/транзакция, миграция с нуля, идемпотентность.
+5. **Слой програмного доступа для агентов (PTC, владелец 17.12: «честный слой через код»)**: поверх repository - `run(program)`, где program - JS-код агента, исполняемый в **песочнице** (node:vm с белым списком: только объект `db` с методами repository, без require/fs/process/сети, лимит времени и памяти). Оркестратор пишет одну программу и получает все данные за раз.
+6. **Готовность к удалённому доступу**: слой не знает, локальный он или сетевой - никаких путей к файлу БД снаружи, только интерфейс (потом тот же interface ляжет на HTTP/MCP).
+7. **Ретенция**: настройки `retention` (дни/строки) для events и measurements + команда `prune`, архив старых строк в файл (как rotate-journal).
+8. Тесты на слой (temp-файл БД): вставка/выборка/транзакция, миграция с нуля, идемпотентность, пакетная программа, prune.
 
 ## Файлы среза
 файлы: scripts/lib/store/db.mjs scripts/lib/store/cards.mjs scripts/lib/store/events.mjs scripts/lib/store/agents.mjs scripts/lib/store/settings.mjs scripts/lib/store/store.test.mjs scripts/lib/store/schema.sql tasks/plugin-db-layer.md
