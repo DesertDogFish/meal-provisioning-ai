@@ -20,7 +20,7 @@ Created: 2026-12-17
 - **#17. iteration-close коммитит журналы сразу**: после записи метрики и ретро делать коммит журналов (или integrate это делает автоматически), иначе worktree читает устаревшую копию и получает ложный красный guard.
 
 ## Файлы среза
-файлы: scripts/agent-timer.mjs scripts/lib/stages.mjs scripts/install-hooks.mjs scripts/guard.mjs scripts/stages.test.mjs tasks/speedup-stages-guard.md
+файлы: scripts/agent-timer.mjs scripts/lib/stages.mjs scripts/lib/hooks.mjs scripts/install-hooks.mjs scripts/guard.mjs scripts/dispatch.mjs scripts/iteration-close.mjs scripts/stages.test.mjs scripts/agent-timer.test.mjs tasks/speedup-stages-guard.md
 
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts scripts/stages.test.mjs (Git-bash в PATH)

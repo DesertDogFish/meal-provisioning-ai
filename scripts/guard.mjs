@@ -29,6 +29,7 @@ import { REGISTRY_MD, duplicateOf, isOpen, loadRegistry, removedWithNumericObser
 import { hypothesisStatus } from './lib/hypothesis-status.mjs';
 import { boardPath, detectLoss, lastWriteWasCli, readBoardSafe } from './lib/board.mjs';
 import { dashboardOkLine } from './lib/iteration-tail.mjs';
+import { hookBodyProblem } from './lib/hooks.mjs';
 import { reviewFirstIssue } from './lib/review-first.mjs';
 import { pushGateProblems, unpushedMainMinutesOf } from './lib/push-gate.mjs';
 import { LOCAL_QUEUE_FILE, readLocalQueue } from './lib/local-queue.mjs';
@@ -164,8 +165,9 @@ if (ciMode) {
     const p = path.join(hookDir, name);
     let body = '';
     try { body = fs.readFileSync(p, 'utf8'); } catch { body = ''; }
-    if (!body.includes('scripts/install-hooks.mjs')) {
-      add('хуки', `git-хук ${name} не установлен или не от генератора`, 'выполни: node scripts/install-hooks.mjs (он ставится и через npm ci / worktree add)');
+    const hookProblem = hookBodyProblem(name, body);
+    if (hookProblem) {
+      add('хуки', `git-хук ${name}: ${hookProblem}`, 'выполни: node scripts/install-hooks.mjs (он ставится и через npm ci / worktree add)');
     }
   }
   if (!problems.some((p) => p.rule === 'хуки')) ok.push('хуки: pre-commit и commit-msg стоят от генератора');

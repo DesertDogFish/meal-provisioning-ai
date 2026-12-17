@@ -6,6 +6,8 @@
 //   node scripts/agent-timer.mjs stage  --agent coder-manual --name implement --sec 600 --mode code,tests
 //   node scripts/agent-timer.mjs stage  --agent coder-manual --name blocked --reason docker --sec 300 --note "pg не поднялся"
 //   node scripts/agent-timer.mjs finish --agent coder-manual --outcome PASS
+//   node scripts/agent-timer.mjs finish --agent coder-manual --stages-from tmp/report-k4612.md
+//     (без --stages-from берётся tmp/report-<card>.md, иначе один этап other: этапы появятся у замера всегда)
 //   node scripts/agent-timer.mjs report [--last 20] [--card k1693]
 //
 // Этапы (единые для кодера и ревьюера, чтобы можно было сравнивать):
@@ -28,6 +30,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { BLOCKED_REASONS, blockedReasonsHelp, isValidBlockedReason } from './blocked-reasons.mjs';
 import { declaredModes } from './mode-guard.mjs';
+import { STAGE_NAMES, parseStageBreakdown, stageRecords } from './lib/stages.mjs';
 import { leaseFileIn, touchLeases } from './lib/worktree-lease.mjs';
 import { mainCheckoutRoot } from './lib/session-files.mjs';
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
@@ -43,7 +46,7 @@ function touchMyLeases(agent) {
 
 /** k2529: замеры пишутся в журнал ОСНОВНОГО checkout, даже если агент работает в worktree. */
 const RAW = path.join(mainCheckoutRoot(process.cwd()), 'tasks', 'metrics-raw.jsonl');
-const STAGES = ['bootstrap', 'study', 'data', 'implement', 'tests', 'gates', 'interactive', 'report', 'blocked', 'other'];
+const STAGES = STAGE_NAMES;
 
 /** Карточка доски: в worktree доска лежит в главном checkout (resolveSessionFile). */
 function boardCard(cardId) {
@@ -215,6 +218,41 @@ function buildFinishRecord(all, started, { outcome = '', closedBy = 'agent' } = 
   };
 }
 
+/**
+ * k4612 (#12): stage-записи до закрытия замера.
+ * Источники по порядку: --stages-from <отчёт>, tmp/report-<card>.md, иначе один этап other
+ * на весь замер. Этапы, уже записанные после старта, не дублируются.
+ */
+function ensureStages(all, started) {
+  const startMs = Date.parse(started.ts);
+  const already = all.filter((r) => r.kind === 'stage' && r.agent === started.agent && Date.parse(r.ts) >= startMs);
+  if (already.length) return [];
+  const explicit = get('stages-from');
+  if (explicit && !fs.existsSync(explicit)) {
+    console.error(`--stages-from: файла нет: ${explicit}`);
+    process.exit(2);
+  }
+  const autoFile = started.card ? `tmp/report-${started.card}.md` : '';
+  const source = explicit || (autoFile && fs.existsSync(autoFile) ? autoFile : '');
+  let parsed = { stages: [], problems: [] };
+  if (source) {
+    parsed = parseStageBreakdown(fs.readFileSync(source, 'utf8'));
+    for (const p of parsed.problems) console.warn('  этапы из отчёта: ' + p);
+  }
+  if (!parsed.stages.length) {
+    const sec = Math.max(1, Math.round((Date.now() - startMs) / 1000));
+    parsed = { stages: [{ name: 'other', sec }], problems: [] };
+    console.log(`  этапы не отмечались и разбивки нет - пишу other ${Math.round((sec / 60) * 10) / 10} мин`);
+  }
+  const mode = Array.isArray(started.modes) ? started.modes : [];
+  const note = source ? `из отчёта ${source}` : 'авто: этапы не отмечались';
+  const records = stageRecords({ stages: parsed.stages, agent: started.agent, mode, note });
+  for (const r of records) append(r);
+  all.push(...records);
+  console.log('  этапы записаны: ' + parsed.stages.map((s) => `${s.name} ${Math.round((s.sec / 60) * 10) / 10} мин`).join(' · '));
+  return records;
+}
+
 if (cmd === 'start') {
   // Модель и бриф обязательны: без них метрика не отвечает на вопрос «кто и с какими инструкциями работал».
   const brief = get('brief');
@@ -380,6 +418,12 @@ if (cmd === 'start') {
   touchMyLeases(hbAgent);
   console.log('heartbeat ' + hbAgent + ' в ' + now().toISOString());
 } else if (cmd === 'finish') {
+  if (args.includes('--help')) {
+    console.log('finish: закрыть замер. --agent <имя> | --card <k…> | --start-ts <ts> [--outcome PASS]');
+    console.log('  #12: --stages-from <отчёт> пишет stage-записи из разбивки до закрытия;');
+    console.log('       без флага читается tmp/report-<card>.md, иначе один этап other на весь замер.');
+    process.exit(0);
+  }
   const all = readAll();
   const agent = get('agent');
   const card = get('card');
@@ -440,6 +484,8 @@ if (cmd === 'start') {
       process.exit(2);
     }
   }
+  // k4612 (#12): этапы до закрытия - finish не отдаёт замер без stage-записей.
+  ensureStages(all, started);
   const orphanSet = new Set(journal.orphanedStarts);
   const rec = buildFinishRecord(all, started, {
     outcome: get('outcome') || '',
