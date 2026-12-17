@@ -1,0 +1,171 @@
+/**
+ * k4868: инструменты настроек - setting_show / setting_change (App K, §6.7, §O.6).
+ *
+ * Слой не пишет SQL: чтение и запись - репозиторий store.settings (реестр §O.6,
+ * шифрование секретов §6.8), журнал - store.events. Права акторов:
+ *   - владелец (user) меняет всегда;
+ *   - оркестратор (lead) - по явной инструкции владельца и при automation.leadCanChangeSettings;
+ *     без свитча он понижен до предложения, как воркер (§16.4);
+ *   - агент потока (agent) не меняет: при automation.agentCannotChangeSettings - отказ,
+ *     иначе предложение (событие setting_proposed), не запись.
+ * Секреты (secret.*, git.token, access.tokenHash) наружу не отдаются: только «задан/не задан».
+ */
+import { isSecretSetting, settingSchema, validateSetting } from '../store/settings.mjs';
+
+export const RULES_VERSION = '1';
+/** Акторы инструмента (§16.1): три роли, которые различают права настроек. */
+export const ACTORS = Object.freeze(['user', 'lead', 'agent']);
+export const AGENT_CANNOT_CHANGE_SETTINGS = 'automation.agentCannotChangeSettings';
+export const LEAD_CAN_CHANGE_SETTINGS = 'automation.leadCanChangeSettings';
+/** Значение секрета в ответе и в журнале: сам секрет наружу не уходит (§6.8). */
+export const REDACTED = '<redacted>';
+
+export const ERROR_CODES = Object.freeze({
+  SETTINGS_FORBIDDEN: 'SETTINGS_FORBIDDEN',
+  NEEDS_OWNER_INSTRUCTION: 'NEEDS_OWNER_INSTRUCTION',
+  INVALID_SETTING: 'INVALID_SETTING',
+});
+
+export class SettingToolError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = 'SettingToolError';
+    this.code = code;
+  }
+}
+
+const fail = (code, message) => {
+  throw new SettingToolError(code, message);
+};
+
+const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+const requireText = (value, name) => {
+  if (typeof value !== 'string' || !value.trim()) throw new TypeError(name + ': непустая строка обязательна');
+  return value;
+};
+
+const optionalText = (value, name) => (value === null || value === undefined ? null : requireText(value, name));
+
+/** Ключ, значение которого нельзя отдавать наружу: секреты §6.8 и хэш data-токена (§O.6). */
+export const isSensitiveSetting = (key) => isSecretSetting(key) || key === 'access.tokenHash';
+
+/**
+ * Дерево из плоских ключей: 'board.mode' -> { board: { mode } }.
+ * Конфликт «ключ - и значение, и группа» - ошибка, а не тихая потеря одного из них.
+ */
+function toTree(entries) {
+  const root = {};
+  const leaves = new Set();
+  for (const [key, value] of entries) {
+    const parts = key.split('.');
+    for (let i = 1; i < parts.length; i += 1) {
+      const prefix = parts.slice(0, i).join('.');
+      if (leaves.has(prefix)) throw new TypeError('settings: ключ «' + prefix + '» - и значение, и группа');
+    }
+    let node = root;
+    for (let i = 0; i < parts.length - 1; i += 1) {
+      if (node[parts[i]] === undefined) node[parts[i]] = {};
+      node = node[parts[i]];
+    }
+    const leaf = parts[parts.length - 1];
+    if (isPlainObject(node[leaf])) throw new TypeError('settings: ключ «' + key + '» конфликтует с группой того же имени');
+    node[leaf] = value;
+    leaves.add(key);
+  }
+  return root;
+}
+
+/**
+ * Инструменты настроек над одним хранилищем.
+ *
+ * @param {{store: object, actor?: 'user'|'lead'|'agent', rulesVersion?: string, agent?: string|null}} params
+ *   store - результат openStore; actor - кто вызывает (§16.1); rulesVersion - версия правил
+ *   для колонки events.rules_version; agent - имя агента-исполнителя для actor=agent (обязательно).
+ */
+export function createSettingTools({ store, actor = 'lead', rulesVersion = RULES_VERSION, agent = null } = {}) {
+  if (!store || typeof store.settings?.get !== 'function' || typeof store.settings?.set !== 'function'
+    || typeof store.settings?.all !== 'function' || typeof store.events?.append !== 'function') {
+    throw new TypeError('createSettingTools.store: нужен открытый store (settings, events)');
+  }
+  if (!ACTORS.includes(actor)) throw new TypeError('createSettingTools.actor: один из ' + ACTORS.join(', '));
+  requireText(rulesVersion, 'createSettingTools.rulesVersion');
+  if (agent !== null) requireText(agent, 'createSettingTools.agent');
+  if (actor === 'agent' && agent === null) {
+    throw new TypeError('createSettingTools.agent: для actor=agent имя агента обязательно');
+  }
+
+  const append = (kind, payload) => store.events.append({ kind, cardId: null, agent, actor, rulesVersion, payload });
+
+  /** Один ключ или дерево всех настроек; секреты - только {set}, значение не возвращается никогда. */
+  const settingShow = ({ key } = {}) => {
+    if (key === undefined || key === null) {
+      const entries = Object.entries(store.settings.all())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([name, value]) => [name, isSensitiveSetting(name) ? { set: Boolean(value) } : value]);
+      return toTree(entries);
+    }
+    requireText(key, 'setting_show.key');
+    // Закрытый реестр §O.6: get неизвестного ключа - null, без угадывания.
+    if (settingSchema(key) === null) return null;
+    if (isSensitiveSetting(key)) return { key, secret: true, set: Boolean(store.settings.get(key, null)) };
+    return { key, value: store.settings.get(key, null) };
+  };
+
+  /** Валидация по реестру §O.6 до прав и записи: невалидное не доходит ни до журнала, ни до SQL. */
+  const assertRegistryValue = (key, value) => {
+    if (value === undefined) fail(ERROR_CODES.INVALID_SETTING, 'setting_change.value: значение обязательно');
+    if (settingSchema(key) === null) fail(ERROR_CODES.INVALID_SETTING, 'ключ «' + key + '» вне реестра §O.6');
+    try {
+      validateSetting(key, value);
+    } catch (error) {
+      fail(ERROR_CODES.INVALID_SETTING, error.message);
+    }
+  };
+
+  const applyChange = (key, value, instruction) => {
+    const sensitive = isSensitiveSetting(key);
+    const shown = (item) => (sensitive ? REDACTED : item);
+    return store.transaction(() => {
+      const old = store.settings.get(key, null);
+      const next = store.settings.set(key, value);
+      const event = append('settings_change', { key, old: shown(old), new: shown(next), ownerInstruction: instruction });
+      return {
+        ok: true, changed: true, key, old: shown(old), new: shown(next), ownerInstruction: instruction, eventId: event.id,
+      };
+    });
+  };
+
+  const proposeChange = (key, value, byAgent) => {
+    const shown = isSensitiveSetting(key) ? REDACTED : value;
+    const event = append('setting_proposed', { key, value: shown, byAgent: byAgent ?? null });
+    return {
+      ok: true, changed: false, proposed: true, key, value: shown, byAgent: byAgent ?? null, eventId: event.id,
+    };
+  };
+
+  /**
+   * setting_change: владелец всегда; оркестратор - с ownerInstruction при свитче; агент - только
+   * предложение. Повтор с тем же значением пишет обычное событие: идемпотентность - дело receipt
+   * уровня плагина (§6.4), а здесь журнал обязан показать каждый вызов.
+   */
+  const settingChange = ({ key, value, ownerInstruction = null } = {}) => {
+    requireText(key, 'setting_change.key');
+    const instruction = optionalText(ownerInstruction, 'setting_change.ownerInstruction');
+    assertRegistryValue(key, value);
+    if (actor === 'user') return applyChange(key, value, instruction);
+    if (actor === 'lead') {
+      if (store.settings.get(LEAD_CAN_CHANGE_SETTINGS, true) === false) return proposeChange(key, value, null);
+      if (!instruction) {
+        fail(ERROR_CODES.NEEDS_OWNER_INSTRUCTION, 'setting_change: нужна явная команда владельца - повтори с ownerInstruction (цитата или пересказ)');
+      }
+      return applyChange(key, value, instruction);
+    }
+    if (store.settings.get(AGENT_CANNOT_CHANGE_SETTINGS, true) !== false) {
+      fail(ERROR_CODES.SETTINGS_FORBIDDEN, 'setting_change: агент потока не меняет настройки (automation.agentCannotChangeSettings=true) - только setting_propose');
+    }
+    return proposeChange(key, value, agent);
+  };
+
+  return Object.freeze({ settingShow, settingChange });
+}
