@@ -167,11 +167,66 @@ export function planMetricsRawRotation(text, { keep = 60 } = {}) {
   };
 }
 
+/** k4650 (#23): запись истории цикла улучшений - «### Большое ретро после итерации N» и всё до следующей. */
+const IMPROVEMENT_ENTRY = /^###\s+Большое ретро после итерации\s+(\d+)/i;
+
+/**
+ * k4650 (#23): план ротации improvement-cycle.md - живой файл держит последние keep итераций истории.
+ * Шапка и реестр гипотез (всё до «## История») не трогаются: это источник правды hypothesis-registry.
+ * Запись - блок большого ретро вместе с наблюдениями после него; границы только по целым
+ * записям (как в retro-log), середина блока в архив не уезжает.
+ *
+ * Окно в итерациях, а не в записях: одно большое ретро покрывает 5 итераций, поэтому
+ * keep=60 записей означало бы 300 итераций истории - ротация не наступала бы раньше бюджета,
+ * и журнал рос бы до любого потолка journalKb. keep в итерациях совпадает по смыслу с
+ * journalKeepIterations у retro-log.
+ */
+export function planImprovementRotation(text, { keep = 60, date = new Date().toISOString().slice(0, 10), archiveRel = '' } = {}) {
+  const { lines, eol } = splitKeepEol(text);
+  const historyIdx = lines.findIndex((line) => /^##\s+История\s*$/i.test(line));
+  const unchanged = (lastBefore) => ({ changed: false, live: text, archive: '', moved: { count: 0, first: null, last: null }, lastBefore, lastAfter: lastBefore });
+  if (historyIdx < 0) return unchanged(0);
+  const entries = [];
+  lines.forEach((line, i) => {
+    if (i <= historyIdx) return;
+    const m = line.match(IMPROVEMENT_ENTRY);
+    if (m) entries.push({ i, number: Number(m[1]) });
+  });
+  if (!entries.length) return unchanged(0);
+  const lastBefore = Math.max(...entries.map((e) => e.number));
+  const window = Math.max(1, Math.floor(Number(keep) || 1));
+  const firstKept = entries.findIndex((e) => e.number > lastBefore - window);
+  if (firstKept <= 0) return unchanged(lastBefore);
+
+  const splitAt = entries[firstKept].i;
+  const startAt = entries[0].i;
+  const prefix = lines.slice(0, startAt);
+  const moved = lines.slice(startAt, splitAt);
+  const kept = lines.slice(splitAt);
+  const movedHeads = entries.slice(0, firstKept);
+  const movedFirst = movedHeads[0].number;
+  const movedLast = movedHeads[movedHeads.length - 1].number;
+  const pointer = archiveRel
+    ? [`> Ротация ${date}: большие ретро ${movedFirst}–${movedLast} перенесены в \`${archiveRel}\` (полная история там).`, '']
+    : [`> Ротация ${date}: большие ретро ${movedFirst}–${movedLast} перенесены в архив.`, ''];
+  const live = [...prefix, ...pointer, ...kept].join(eol);
+  const lastAfter = Math.max(...kept.map((l) => Number((l.match(IMPROVEMENT_ENTRY) || [])[1] || 0)), 0);
+  return {
+    changed: true,
+    live,
+    archive: moved.join(eol),
+    moved: { count: movedHeads.length, first: movedFirst, last: movedLast },
+    lastBefore,
+    lastAfter,
+  };
+}
+
 /** Какой журнал и как резать — по имени файла. Неизвестный файл = ошибка, а не «резка наугад». */
 export function rotationFor(file) {
   const base = String(file).replace(/\\/g, '/').split('/').pop();
   if (base === 'retro-log.md') return { kind: 'retro', plan: planRetroRotation };
   if (base === 'metrics-log.md') return { kind: 'metrics', plan: planMetricsRotation };
   if (base === 'metrics-raw.jsonl') return { kind: 'raw', plan: planMetricsRawRotation };
+  if (base === 'improvement-cycle.md') return { kind: 'improvement', plan: planImprovementRotation };
   return null;
 }

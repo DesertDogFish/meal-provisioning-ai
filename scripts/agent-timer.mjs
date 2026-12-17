@@ -33,7 +33,7 @@ import { execSync } from 'node:child_process';
 import { BLOCKED_REASONS, blockedReasonsHelp, isValidBlockedReason } from './blocked-reasons.mjs';
 import { PROVIDER_ERROR_TYPES, failoverModelsEnabled, kickMessage, openProviderError, providerErrorRecord, providerRecoveredRecord, summarizeProviderEvents } from './lib/provider-errors.mjs';
 import { declaredModes } from './mode-guard.mjs';
-import { STAGE_NAMES, parseStageBreakdown, stageRecords } from './lib/stages.mjs';
+import { STAGE_NAMES, parseStageBreakdown, stageRecords, validateStageSec } from './lib/stages.mjs';
 import { leaseFileIn, touchLeases } from './lib/worktree-lease.mjs';
 import { mainCheckoutRoot } from './lib/session-files.mjs';
 import { loadProcessConfig } from './lib/session-settings.mjs';
@@ -348,7 +348,8 @@ if (cmd === 'start') {
   const name = get('name');
   // #19 (k4645): --start открывает этап, завершение считает секунды по таймстемпам, а не по --sec.
   const isStart = args.includes('--start');
-  const secArg = Number(get('sec') || 0);
+  const secRaw = get('sec');
+  const secArg = Number(secRaw || 0);
   const reason = (get('reason') || '').trim();
   if (!STAGES.includes(name)) {
     console.error('неизвестный этап. допустимые: ' + STAGES.join(', '));
@@ -357,6 +358,14 @@ if (cmd === 'start') {
   if (isStart && secArg) {
     console.error('--start открывает этап: секунды не нужны, их посчитает завершение по таймстемпам');
     process.exit(2);
+  }
+  // k4650 (#22): отрицательные, нулевые и сверхсуточные секунды - отказ до записи: замер с sec <= 0 врёт.
+  if (secRaw !== '') {
+    const secCheck = validateStageSec(secRaw);
+    if (!secCheck.ok) {
+      console.error(secCheck.error);
+      process.exit(2);
+    }
   }
   // blocked без причины бесполезен: метрика не ответит, ЧТО блокировало и сколько.
   if (name === 'blocked') {
