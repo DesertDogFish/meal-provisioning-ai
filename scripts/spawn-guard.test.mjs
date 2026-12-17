@@ -628,3 +628,44 @@ describe('k3964: потолок CI-резерва при repairBypass и явн�
     expect(r.out).toMatch(/продуктовая карточка не стартует/);
   });
 });
+
+describe('k3952: repairOnly снимает review-first', () => {
+  const inReview = (n) => Array.from({ length: n }, (_, i) => ({ ...BOARD_CARD, id: `r${i + 1}`, columnId: 'c3' }));
+  const writeSettings = (limit) => {
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'worker-settings.json'), JSON.stringify({ reviewWipLimit: limit, reviewFirst: true, approvedBy: 'owner', date: '2026-12-13' }), 'utf8');
+  };
+  const CI_CARD = { id: 'k3295', columnId: 'c1', title: 'CI: починить красный Frontend Tests', note: 'Задача: tasks/ci-red.md\nОценка: C3 · 40 мин' };
+  const PRODUCT_CARD = { id: 'k3296', columnId: 'c1', title: 'новая фича экрана', note: 'Задача: tasks/feature.md\nОценка: C3 · 40 мин' };
+
+  it('ci-red стартует при Review=3 > лимита 2 - правило не применяется', () => {
+    makeProject({ cards: [CI_CARD, ...inReview(3)] });
+    writeSettings(2);
+    startTimer('coder-x', 'k3295');
+    const r = run({ card: 'k3295', brief: writeBrief(GOOD_BRIEF) });
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/review-first не применяется/);
+  });
+
+  it('продуктовая карточка при Review=3 > лимита 2 по-прежнему запрещена', () => {
+    makeProject({ cards: [PRODUCT_CARD, ...inReview(3)] });
+    writeSettings(2);
+    startTimer('coder-x', 'k3296');
+    const r = run({ card: 'k3296', brief: writeBrief(GOOD_BRIEF) });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/возьми ревью/);
+    expect(r.out).not.toMatch(/review-first не применяется/);
+  });
+
+  it('смешанный случай: продуктовая в работе - ci-red старт блокируется', () => {
+    makeProject({ cards: [CI_CARD, { ...PRODUCT_CARD, id: 'k3297', columnId: 'c2' }, ...inReview(3)] });
+    writeSettings(2);
+    startTimer('coder-y', 'k3297');
+    startTimer('coder-x', 'k3295');
+    const r = run({ card: 'k3295', brief: writeBrief(GOOD_BRIEF) });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/возьми ревью/);
+    expect(r.out).not.toMatch(/review-first не применяется/);
+  });
+});
+

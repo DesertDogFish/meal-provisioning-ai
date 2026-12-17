@@ -55,4 +55,9 @@ describe('reviewFirstIssue', () => {
     expect(reviewFirstIssue({ ...base, working: [], settings: { reviewWipLimit: 2 } })).toBeNull();
     expect(reviewFirstIssue({ ...base, reviewCards: [{ id: 'k1' }], settings: { reviewWipLimit: 2 } })).toBeNull();
   });
+
+  it('k3952: repairOnly снимает замечание и помечает причину', () => {
+    expect(reviewFirstIssue({ ...base, settings: { reviewWipLimit: 2 }, repairOnly: true })).toMatchObject({ limit: 2, working: ['k4'], bypassed: true });
+    expect(reviewFirstIssue({ ...base, settings: { reviewWipLimit: 2 } }).bypassed).toBeUndefined();
+  });
 });

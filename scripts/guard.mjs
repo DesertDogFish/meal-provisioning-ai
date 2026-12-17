@@ -413,8 +413,10 @@ if (board) {
       try { qHeadSha = execFileSync('git', ['rev-parse', '--verify', qBranch], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null; } catch { qHeadSha = null; }
       localQueue = readLocalQueue({ file: LOCAL_QUEUE_FILE, ciStatus, now: new Date(), headSha: qHeadSha });
     } catch { /* журнал очереди недоступен — режим не активен */ }
-    const issue = reviewFirstIssue({ reviewCards, working, settings, agent: process.env.AGENT_NAME ?? '', localQueueActive: localQueue.active });
-    if (issue) {
+    const issue = reviewFirstIssue({ reviewCards, working, settings, agent: process.env.AGENT_NAME ?? '', localQueueActive: localQueue.active, repairOnly: repair.repairOnly });
+    if (issue?.bypassed) {
+      ok.push(`ревью-первым: в работе только починка CI/гейтов (${issue.working.join(', ')}), лимит ${issue.limit} не применяется (k3576/k3952)`);
+    } else if (issue) {
       add('ревью-первым', `в Review ${reviewCards.length} > лимита ${issue.limit}, а в работе ${issue.working.join(', ')}`, `сначала ревью: возьми карточку из Review (${issue.hint}) или подними reviewWipLimit в ${WORKERS_SRC}`);
     } else if (localQueue.active) {
       ok.push(`ревью-первым: лимит снят режимом «локальная очередь»: ${localQueue.reason} (${LOCAL_QUEUE_FILE})`);
