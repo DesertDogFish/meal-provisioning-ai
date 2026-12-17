@@ -21,11 +21,21 @@ export type PreStage = 'idle' | 'checks-running' | 'checks-green' | 'pushed' | '
 export type AutoKey = 'push' | 'merge' | 'retries' | 'failover';
 export type ToastKind = 'accent' | 'success' | 'warning' | 'danger';
 
+export interface ToastAction {
+  label: string;
+  href?: string;
+  /** клик открывает drawer этой карточки */
+  cardId?: string;
+}
+
 export interface Toast {
   id: number;
   kind: ToastKind;
   title: string;
   text?: string;
+  cardId?: string;
+  /** до 2 действий в тосте; без них выводится «Открыть» (если есть карточка) и «Скрыть» */
+  actions?: ToastAction[];
 }
 
 export type ModalState =
@@ -86,9 +96,11 @@ type Action =
   | { type: 'close-modal' }
   | { type: 'confirm-yes' }
   | { type: 'confirm-no' }
-  | { type: 'toast'; kind: ToastKind; title: string; text?: string }
+  | { type: 'toast'; kind: ToastKind; title: string; text?: string; cardId?: string; actions?: ToastAction[] }
   | { type: 'dismiss-toast'; id: number }
-  | { type: 'read-notifications' };
+  | { type: 'read-notifications' }
+  | { type: 'read-notification'; id: string }
+  | { type: 'notify'; notification: PanelNotification };
 
 function initState(): PanelState {
   const collapsed: Record<string, boolean> = {};
@@ -117,8 +129,14 @@ function initState(): PanelState {
   };
 }
 
-function withToast(state: PanelState, kind: ToastKind, title: string, text?: string): PanelState {
-  const toast: Toast = { id: state.nextToast, kind, title, text };
+function withToast(
+  state: PanelState,
+  kind: ToastKind,
+  title: string,
+  text?: string,
+  extra: Pick<Toast, 'cardId' | 'actions'> = {},
+): PanelState {
+  const toast: Toast = { id: state.nextToast, kind, title, text, ...extra };
   return { ...state, nextToast: state.nextToast + 1, toasts: [...state.toasts, toast].slice(-4) };
 }
 
@@ -310,11 +328,15 @@ function reducer(state: PanelState, action: Action): PanelState {
       );
     }
     case 'toast':
-      return withToast(state, action.kind, action.title, action.text);
+      return withToast(state, action.kind, action.title, action.text, { cardId: action.cardId, actions: action.actions });
     case 'dismiss-toast':
       return { ...state, toasts: state.toasts.filter((t) => t.id !== action.id) };
     case 'read-notifications':
       return { ...state, notifications: state.notifications.map((n) => ({ ...n, read: true })) };
+    case 'read-notification':
+      return { ...state, notifications: state.notifications.map((n) => (n.id === action.id ? { ...n, read: true } : n)) };
+    case 'notify':
+      return { ...state, notifications: [action.notification, ...state.notifications].slice(0, 50) };
     default:
       return state;
   }
@@ -345,9 +367,11 @@ export interface PanelApi {
   closeModal: () => void;
   confirmYes: () => void;
   confirmNo: () => void;
-  toast: (kind: ToastKind, title: string, text?: string) => void;
+  toast: (kind: ToastKind, title: string, text?: string, extra?: Pick<Toast, 'cardId' | 'actions'>) => void;
   dismissToast: (id: number) => void;
   readNotifications: () => void;
+  readNotification: (id: string) => void;
+  notify: (notification: PanelNotification) => void;
 }
 
 const PanelCtx = createContext<PanelApi | null>(null);
@@ -387,9 +411,11 @@ export function PanelProvider({ children }: { children: ReactNode }) {
       closeModal: () => dispatch({ type: 'close-modal' }),
       confirmYes: () => dispatch({ type: 'confirm-yes' }),
       confirmNo: () => dispatch({ type: 'confirm-no' }),
-      toast: (kind, title, text) => dispatch({ type: 'toast', kind, title, text }),
+      toast: (kind, title, text, extra) => dispatch({ type: 'toast', kind, title, text, ...extra }),
       dismissToast: (id) => dispatch({ type: 'dismiss-toast', id }),
       readNotifications: () => dispatch({ type: 'read-notifications' }),
+      readNotification: (id) => dispatch({ type: 'read-notification', id }),
+      notify: (notification) => dispatch({ type: 'notify', notification }),
     }),
     [state],
   );
@@ -414,3 +440,4 @@ export function epicChildLock(children: EpicChild[], index: number, cards: Panel
 }
 
 export { nextCardId };
+export type { PanelNotification } from './panelData';

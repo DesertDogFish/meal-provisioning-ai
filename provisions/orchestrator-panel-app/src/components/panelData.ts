@@ -68,6 +68,8 @@ export interface PanelNotification {
   text: string;
   time: string;
   read: boolean;
+  /** карточка, к которой ведёт уведомление */
+  cardId?: string;
 }
 
 export interface PoolModel {
@@ -174,10 +176,10 @@ export const INITIAL_EPIC_CHILDREN: Record<string, EpicChild[]> = {
 };
 
 export const INITIAL_NOTIFICATIONS: PanelNotification[] = [
-  { id: 'n1', kind: 'danger', text: 'CI на ПР красный — k4687', time: '2 мин назад', read: false },
-  { id: 'n2', kind: 'warning', text: 'Нужно решение: k4618', time: '9 мин назад', read: false },
-  { id: 'n3', kind: 'success', text: 'k4694 завершена', time: '43 мин назад', read: false },
-  { id: 'n4', kind: 'accent', text: 'k4687 перешла в Review', time: '1 ч назад', read: true },
+  { id: 'n1', kind: 'danger', text: 'CI на ПР красный — k4687', time: '2 мин назад', read: false, cardId: 'k4687' },
+  { id: 'n2', kind: 'warning', text: 'Нужно решение: k4618', time: '9 мин назад', read: false, cardId: 'k4618' },
+  { id: 'n3', kind: 'success', text: 'k4694 завершена', time: '43 мин назад', read: false, cardId: 'k4694' },
+  { id: 'n4', kind: 'accent', text: 'k4687 перешла в Review', time: '1 ч назад', read: true, cardId: 'k4687' },
   { id: 'n5', kind: 'accent', text: 'Пул: Flash 4.1 освободился', time: '2 ч назад', read: true },
 ];
 
