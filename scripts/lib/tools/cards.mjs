@@ -1,28 +1,49 @@
 /**
- * k4709: инструменты оркестратора для карточки поверх store.
+ * k4709, k4806: инструменты оркестратора для карточки поверх store.
  *
  * Слой не пишет SQL: только репозитории store (cards, columns, events, settings, agents).
- * Чего в схеме store пока нет (теги, сложность, агент, релиз, prev/order, статус, parent),
- * инструмент хранит событиями: каждая мутация пишет в журнал снимок наложенных полей
- * (`state`) вместе с actor и rules_version, а чтение складывает строку карточки с последним
- * снимком. Когда store получит эти колонки, снимок станет не нужен, контракт инструмента
- * не изменится.
+ * Поля карточки живут в колонках cards (k4749), поэтому инструмент не держит свой снимок
+ * состояния в payload события. Виды событий - только имена реестра O.2; actor и rules_version -
+ * атрибуты события в колонках events, agent - имя агента-исполнителя, а не актор
+ * (у lead/user/system агента нет).
  */
-export const ACTORS = Object.freeze(['lead', 'user']);
+import { isSecretSetting } from '../store/settings.mjs';
+
+/** Акторы записи (O.2): владелец, оркестратор, агент потока, система. */
+export const ACTORS = Object.freeze(['user', 'lead', 'agent', 'system']);
 export const CARD_STATUSES = Object.freeze(['running', 'suspended', 'blocked', 'waiting', 'done', 'failed']);
+/** Причины бокового статуса - значения колонки cards.status_reason (O.1). */
+export const STATUS_REASONS = Object.freeze(['manual', 'release_block', 'prev', 'stop']);
 export const RULES_VERSION = '1';
-export const SETTINGS_PATCH_KEY = 'settings';
-export const AGENT_CANNOT_CHANGE_SETTINGS = 'agentCannotChangeSettings';
+export const AGENT_CANNOT_CHANGE_SETTINGS = 'automation.agentCannotChangeSettings';
+export const LEAD_CAN_CHANGE_SETTINGS = 'automation.leadCanChangeSettings';
+/** Значение секрета в ответе и в журнале: сам секрет наружу не уходит (§6.8). */
+export const REDACTED = '<redacted>';
 
 export const ERROR_CODES = Object.freeze({
   CARD_NOT_FOUND: 'CARD_NOT_FOUND',
+  COMMENT_NOT_FOUND: 'COMMENT_NOT_FOUND',
   INVALID_PATCH: 'INVALID_PATCH',
+  INVALID_SETTING: 'INVALID_SETTING',
   ORDER_CONFLICT: 'ORDER_CONFLICT',
   PARENT_CYCLE: 'PARENT_CYCLE',
   CONFIRM_REQUIRED: 'CONFIRM_REQUIRED',
   SETTINGS_FORBIDDEN: 'SETTINGS_FORBIDDEN',
+  NEEDS_OWNER_INSTRUCTION: 'NEEDS_OWNER_INSTRUCTION',
   UNKNOWN_COLUMN: 'UNKNOWN_COLUMN',
   INVALID_STATUS: 'INVALID_STATUS',
+});
+
+/** Виды событий этого слоя: только имена реестра O.2 (Payload-контракты событий). */
+export const EVENT_KIND = Object.freeze({
+  cardCreated: 'card_created',
+  cardUpdated: 'card_updated',
+  commentAdded: 'comment_added',
+  commentAck: 'comment_ack',
+  statusChange: 'status_change',
+  manualMove: 'manual_move',
+  flowTransition: 'flow_transition',
+  settingsChange: 'settings_change',
 });
 
 export class CardToolError extends Error {
@@ -33,38 +54,21 @@ export class CardToolError extends Error {
   }
 }
 
-export const OVERLAY_FIELDS = Object.freeze([
+const BASE_PATCH_FIELDS = Object.freeze(['title', 'type', 'priority', 'note']);
+/** Поля карточки сверх базовых: имя инструмента, cardPatch переводит его в колонку cards. */
+const CARD_PATCH_FIELDS = Object.freeze([
   'parent', 'orderNo', 'tags', 'complexity', 'agent', 'release', 'prev', 'status', 'statusReason',
 ]);
-
-const OVERLAY_DEFAULTS = Object.freeze({
-  parent: null,
-  orderNo: null,
-  tags: Object.freeze([]),
-  complexity: null,
-  agent: null,
-  release: null,
-  prev: null,
-  status: 'waiting',
-  statusReason: null,
-});
-
-const BASE_PATCH_FIELDS = Object.freeze(['title', 'type', 'priority', 'note']);
+const PATCH_FIELDS = Object.freeze([...BASE_PATCH_FIELDS, ...CARD_PATCH_FIELDS]);
 const FIND_FILTERS = Object.freeze([
   'query', 'column', 'status', 'agent', 'model', 'type', 'parent', 'tag', 'release', 'limit',
 ]);
-const EVENT_KIND = Object.freeze({
-  create: 'card_create',
-  update: 'card_update',
-  comment: 'card_comment',
-  status: 'card_status',
-});
-const MOVE_EVENT = Object.freeze({ leave: 'column_leave', enter: 'column_enter' });
 
 const FIND_DEFAULT_LIMIT = 50;
-const EVENTS_LIMIT = 100000;
 const CARD_EVENTS_LIMIT = 1000;
 const DONE_TITLE = 'done';
+/** update.settings больше не канал настроек: поле ловится, чтобы отказ был внятным. */
+const SETTINGS_PATCH_KEY = 'settings';
 
 const fail = (code, message) => {
   throw new CardToolError(code, message);
@@ -104,70 +108,57 @@ const normalizeComplexity = (value) => {
   return number;
 };
 
+/** Причина статуса: канон O.1 - release_block; v3-написание через дефис принимается как алиас. */
+const normalizeStatusReason = (value) => {
+  if (value === null || value === undefined) return null;
+  const text = requireText(value, 'statusReason');
+  const canonical = text === 'release-block' ? 'release_block' : text;
+  if (!STATUS_REASONS.includes(canonical)) {
+    fail(ERROR_CODES.INVALID_PATCH, 'statusReason «' + text + '» неизвестен (есть: ' + STATUS_REASONS.join(', ') + ')');
+  }
+  return canonical;
+};
+
 const assertStatus = (value) => {
   if (!CARD_STATUSES.includes(value)) {
-    fail(ERROR_CODES.INVALID_STATUS, `status «${value}» неизвестен (есть: ${CARD_STATUSES.join(', ')})`);
+    fail(ERROR_CODES.INVALID_STATUS, 'status «' + value + '» неизвестен (есть: ' + CARD_STATUSES.join(', ') + ')');
   }
   return value;
 };
 
-const normalizeState = (raw) => ({
-  ...OVERLAY_DEFAULTS,
-  ...(isPlainObject(raw) ? raw : {}),
-  tags: Array.isArray(raw?.tags) ? [...raw.tags] : [],
-});
-
 const payloadOf = (event) => (isPlainObject(event?.payload) ? event.payload : null);
 
-const stateOfEvent = (event) => {
-  const state = payloadOf(event)?.state;
-  return isPlainObject(state) ? normalizeState(state) : null;
-};
-
 const compareOrder = (a, b) => (a.orderNo ?? Number.MAX_SAFE_INTEGER) - (b.orderNo ?? Number.MAX_SAFE_INTEGER);
+
+/** Ключ, значение которого нельзя класть в журнал и ответ: secret.* и хэш data-токена (§6.8). */
+const isSensitiveSetting = (key) => isSecretSetting(key) || key === 'access.tokenHash';
 
 /**
  * Инструменты карточки над одним хранилищем.
  *
- * @param {{store: object, actor?: 'lead'|'user', rulesVersion?: string}} params
- *   store - результат openStore; actor - кто вызывает (в события и в источник комментария);
- *   rulesVersion - версия набора правил, с которой сделана мутация.
+ * @param {{store: object, actor?: 'user'|'lead'|'agent'|'system', rulesVersion?: string, agent?: string|null}} params
+ *   store - результат openStore; actor - кто вызывает (пишется в колонку events.actor);
+ *   rulesVersion - версия набора правил мутации (колонка events.rules_version);
+ *   agent - имя агента-исполнителя для колонки events.agent (обязательно при actor='agent').
  */
-export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VERSION } = {}) {
+export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VERSION, agent = null } = {}) {
   if (!store || typeof store.cards?.get !== 'function' || typeof store.events?.append !== 'function'
     || typeof store.settings?.get !== 'function' || typeof store.columns?.list !== 'function') {
     throw new TypeError('createCardTools.store: нужен открытый store (openStore)');
   }
-  if (!ACTORS.includes(actor)) throw new TypeError(`createCardTools.actor: один из ${ACTORS.join(', ')}`);
+  if (!ACTORS.includes(actor)) throw new TypeError('createCardTools.actor: один из ' + ACTORS.join(', '));
   requireText(rulesVersion, 'createCardTools.rulesVersion');
+  if (agent !== null) requireText(agent, 'createCardTools.agent');
+  if (actor === 'agent' && agent === null) {
+    throw new TypeError('createCardTools.agent: для actor=agent имя агента обязательно');
+  }
 
   /* ---------- чтение ---------- */
-
-  const latestState = (events) => {
-    for (const event of events) {
-      const state = stateOfEvent(event);
-      if (state) return state;
-    }
-    return normalizeState(null);
-  };
-
-  const stateFor = (id) => latestState(store.events.list({ cardId: id, limit: EVENTS_LIMIT }));
-
-  /** Последний снимок на карточку: журнал отдаётся новыми первыми, поэтому первый снимок - свежий. */
-  const statesByCard = () => {
-    const states = new Map();
-    for (const event of store.events.list({ limit: EVENTS_LIMIT })) {
-      if (!event.cardId || states.has(event.cardId)) continue;
-      const state = stateOfEvent(event);
-      if (state) states.set(event.cardId, state);
-    }
-    return states;
-  };
 
   const requireCard = (id) => {
     requireText(id, 'id');
     const card = store.cards.get(id);
-    if (!card) fail(ERROR_CODES.CARD_NOT_FOUND, `карточка «${id}» не найдена`);
+    if (!card) fail(ERROR_CODES.CARD_NOT_FOUND, 'карточка «' + id + '» не найдена');
     return card;
   };
 
@@ -181,14 +172,16 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
     const lower = text.toLowerCase();
     const byTitle = columns.filter((column) => column.title.toLowerCase() === lower);
     if (byTitle.length === 1) return byTitle[0];
-    fail(ERROR_CODES.UNKNOWN_COLUMN, `колонка «${text}» не найдена (есть: ${columns.map((c) => c.id + ' ' + c.title).join(', ')})`);
+    fail(ERROR_CODES.UNKNOWN_COLUMN, 'колонка «' + text + '» не найдена (есть: '
+      + columns.map((c) => c.id + ' ' + c.title).join(', ') + ')');
   };
 
   const isDoneColumn = (column) => column.title.trim().toLowerCase() === DONE_TITLE;
 
-  const modelOf = (agent) => (agent ? store.agents.get(agent)?.model ?? null : null);
+  const modelOf = (name) => (name ? store.agents.get(name)?.model ?? null : null);
 
-  const toCard = (card, state) => {
+  /** Строка карточки store в контракте инструмента: имена ответа прежние, значения - из колонок. */
+  const toCard = (card) => {
     const column = store.columns.get(card.columnId);
     return {
       id: card.id,
@@ -198,16 +191,16 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
       type: card.type,
       priority: card.priority,
       note: card.note,
-      status: state.status,
-      statusReason: state.statusReason,
-      tags: [...state.tags],
-      complexity: state.complexity,
-      agent: state.agent,
-      model: modelOf(state.agent),
-      release: state.release,
-      parent: state.parent,
-      orderNo: state.orderNo,
-      prev: state.prev,
+      status: card.status,
+      statusReason: card.statusReason,
+      tags: [...card.tags],
+      complexity: card.complexity,
+      agent: card.currentAgent,
+      model: modelOf(card.currentAgent),
+      release: card.releaseId,
+      parent: card.parentId,
+      orderNo: card.orderNo,
+      prev: card.prevId,
       createdAt: card.createdAt,
       updatedAt: card.updatedAt,
       doneAt: card.doneAt,
@@ -218,35 +211,39 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
     'id', 'title', 'columnId', 'column', 'type', 'priority', 'status', 'statusReason',
     'tags', 'complexity', 'agent', 'model', 'release', 'parent', 'orderNo',
   ]);
-  const toBrief = (card, state) => {
-    const full = toCard(card, state);
+  const toBrief = (card) => {
+    const full = toCard(card);
     return Object.fromEntries(BRIEF_FIELDS.map((key) => [key, full[key]]));
   };
 
-  const eventSummary = (event) => ({
-    id: event.id,
-    ts: event.ts,
-    kind: event.kind,
-    agent: event.agent,
-    action: payloadOf(event)?.action ?? null,
-    reason: payloadOf(event)?.reason ?? payloadOf(event)?.statusReason ?? null,
-  });
-
-  /** Все карточки с их текущим наложенным состоянием - общая база выборок. */
-  const entries = () => {
-    const states = statesByCard();
-    return store.cards.list().map((card) => ({ card, state: states.get(card.id) ?? normalizeState(null) }));
+  const eventSummary = (event) => {
+    const payload = payloadOf(event);
+    return {
+      id: event.id,
+      ts: event.ts,
+      kind: event.kind,
+      actor: event.actor,
+      agent: event.agent,
+      rulesVersion: event.rulesVersion,
+      reason: payload?.reason ?? null,
+    };
   };
 
-  const siblingsOf = (parentId) => entries().filter(({ state }) => state.parent === parentId);
+  const siblingsOf = (parentId) => (parentId === null || parentId === undefined
+    ? []
+    : store.cards.listChildren(parentId));
 
   /* ---------- запись ---------- */
 
-  const append = (kind, cardId, payload) => store.events.append({
+  /** Событие по реестру O.2: actor/rules_version - колонки, agent - имя агента (не актор). */
+  const append = (kind, cardId, payload, { agentName = agent, ts } = {}) => store.events.append({
     kind,
     cardId,
-    agent: actor,
-    payload: { actor, rules_version: rulesVersion, ...payload },
+    agent: agentName,
+    actor,
+    rulesVersion,
+    payload,
+    ...(ts ? { ts } : {}),
   });
 
   const nextCardId = () => {
@@ -264,14 +261,13 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
   };
 
   const assertNoParentCycle = (id, parentId) => {
-    const states = statesByCard();
     const seen = new Set();
     let current = parentId;
     while (current) {
-      if (current === id) fail(ERROR_CODES.PARENT_CYCLE, `parent «${parentId}» - потомок карточки «${id}»`);
-      if (seen.has(current)) fail(ERROR_CODES.PARENT_CYCLE, `цикл родителей у карточки «${current}»`);
+      if (current === id) fail(ERROR_CODES.PARENT_CYCLE, 'parent «' + parentId + '» - потомок карточки «' + id + '»');
+      if (seen.has(current)) fail(ERROR_CODES.PARENT_CYCLE, 'цикл родителей у карточки «' + current + '»');
       seen.add(current);
-      current = (states.get(current) ?? normalizeState(null)).parent;
+      current = store.cards.get(current)?.parentId ?? null;
     }
   };
 
@@ -281,42 +277,38 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
     const { title, column, type = null, priority = null, note = null, parent = null, orderNo = null } = params;
     requireText(title, 'create.title');
     const target = resolveColumn(column);
-    const state = normalizeState(null);
+    let order = null;
     if (parent !== null) {
       requireCard(parent);
-      const used = siblingsOf(parent).map(({ state: sibling }) => sibling.orderNo);
-      const order = orderNo === null ? nextOrder(used) : requirePositiveInteger(orderNo, 'create.orderNo');
-      if (used.includes(order)) fail(ERROR_CODES.ORDER_CONFLICT, `ордер ${order} у эпика «${parent}» уже занят`);
-      state.parent = parent;
-      state.orderNo = order;
+      const used = siblingsOf(parent).map((item) => item.orderNo).filter((value) => Number.isInteger(value));
+      order = orderNo === null ? nextOrder(used) : requirePositiveInteger(orderNo, 'create.orderNo');
+      if (used.includes(order)) fail(ERROR_CODES.ORDER_CONFLICT, 'ордер ' + order + ' у эпика «' + parent + '» уже занят');
     } else if (orderNo !== null) {
-      state.orderNo = requirePositiveInteger(orderNo, 'create.orderNo');
+      order = requirePositiveInteger(orderNo, 'create.orderNo');
     }
     const id = nextCardId();
-    store.cards.create({ id, columnId: target.id, title, type, priority, note });
-    append(EVENT_KIND.create, id, { action: 'create', state });
+    const card = store.cards.create({
+      id, columnId: target.id, title, type, priority, note, parentId: parent, orderNo: order,
+    });
+    const changes = { title: card.title, columnId: card.columnId };
+    if (type !== null) changes.type = card.type;
+    if (priority !== null) changes.priority = card.priority;
+    if (note !== null) changes.note = card.note;
+    if (parent !== null) changes.parentId = card.parentId;
+    if (order !== null) changes.orderNo = card.orderNo;
+    append(EVENT_KIND.cardCreated, id, { changes });
     return id;
   };
 
   const get = (id) => {
     const card = requireCard(id);
-    const state = stateFor(id);
-    const events = store.events.list({ cardId: id, limit: CARD_EVENTS_LIMIT });
-    const requiresAck = new Map();
-    for (const event of events) {
-      const payload = payloadOf(event);
-      if (payload && payload.commentId !== undefined) requiresAck.set(payload.commentId, payload.requiresAck === true);
-    }
     return {
-      ...toCard(card, state),
-      comments: store.cards.listComments(id).map((comment) => ({
-        ...comment,
-        requiresAck: requiresAck.get(comment.id) ?? false,
-      })),
+      ...toCard(card),
+      comments: store.cards.listComments(id),
       children: siblingsOf(id)
-        .sort((a, b) => compareOrder(a.state, b.state))
-        .map(({ card: child, state: childState }) => toBrief(child, childState)),
-      events: events.map(eventSummary),
+        .sort((a, b) => compareOrder(a, b) || a.id.localeCompare(b.id))
+        .map((child) => toBrief(child)),
+      events: store.events.list({ cardId: id, limit: CARD_EVENTS_LIMIT }).map(eventSummary),
     };
   };
 
@@ -332,8 +324,8 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
     const query = filters.query === undefined ? null : filters.query.trim().toLowerCase();
     const tag = filters.tag === undefined ? null : String(filters.tag).toLowerCase();
     const positions = new Map(store.columns.list().map((item) => [item.id, item.position]));
-    return entries()
-      .map((entry) => ({ ...entry, view: toCard(entry.card, entry.state) }))
+    return store.cards.list()
+      .map((card) => ({ card, view: toCard(card) }))
       .filter(({ card, view }) => {
         if (column && view.columnId !== column.id) return false;
         if (filters.status !== undefined && view.status !== filters.status) return false;
@@ -353,22 +345,68 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
         || a.card.createdAt.localeCompare(b.card.createdAt)
         || a.view.id.localeCompare(b.view.id))
       .slice(0, limit)
-      .map(({ card, state }) => toBrief(card, state));
+      .map(({ card }) => toBrief(card));
   };
 
   const create = (params) => store.transaction(() => get(createInTx(params)));
 
-  const switchOn = () => store.settings.get(AGENT_CANNOT_CHANGE_SETTINGS, false) === true;
+  const canChange = (key, fallback) => store.settings.get(key, fallback) !== false;
 
-  /** Наложенные поля патча: валидация и новый снимок. База карточки сюда не входит. */
-  const overlayPatch = (id, state, patch, { confirm = false } = {}) => {
-    const next = { ...state, tags: [...state.tags] };
+  /** Права на настройки (§6.7): владелец всегда, lead - по инструкции владельца, агент - по свитчу. */
+  const assertCanChangeSettings = (ownerInstruction) => {
+    if (actor === 'user' || actor === 'system') return;
+    if (actor === 'lead') {
+      if (!canChange(LEAD_CAN_CHANGE_SETTINGS, true)) {
+        fail(ERROR_CODES.SETTINGS_FORBIDDEN, 'оркестратор не меняет настройки: automation.leadCanChangeSettings=false (только setting_propose)');
+      }
+      if (!ownerInstruction) {
+        fail(ERROR_CODES.NEEDS_OWNER_INSTRUCTION, 'нужна явная команда владельца: повтори с ownerInstruction (цитата или пересказ команды)');
+      }
+      return;
+    }
+    if (!canChange(AGENT_CANNOT_CHANGE_SETTINGS, true)) return;
+    fail(ERROR_CODES.SETTINGS_FORBIDDEN, 'агент не меняет настройки: предложи изменение владельцу (automation.agentCannotChangeSettings=true)');
+  };
+
+  /** Единственный канал настроек: событие settings_change, а не поле патча карточки. */
+  const settingChange = ({ key, value, ownerInstruction = null } = {}) => {
+    requireText(key, 'settingChange.key');
+    const instruction = ownerInstruction === null || ownerInstruction === undefined
+      ? null
+      : requireText(ownerInstruction, 'settingChange.ownerInstruction');
+    assertCanChangeSettings(instruction);
+    return store.transaction(() => {
+      const old = store.settings.get(key, null);
+      let next;
+      try {
+        next = store.settings.set(key, value);
+      } catch (error) {
+        throw new CardToolError(ERROR_CODES.INVALID_SETTING, error.message);
+      }
+      const sensitive = isSensitiveSetting(key);
+      append(EVENT_KIND.settingsChange, null, {
+        key,
+        old: sensitive ? REDACTED : old,
+        new: sensitive ? REDACTED : next,
+        ownerInstruction: instruction,
+      });
+      return { key, old: sensitive ? REDACTED : old, new: sensitive ? REDACTED : next, ownerInstruction: instruction };
+    });
+  };
+
+  /** Патч карточки в колонки store: валидация полей и новые значения, без снимка всего состояния. */
+  const cardPatch = (card, patch, options) => {
+    const next = {};
+    if (patch.title !== undefined) next.title = requireText(patch.title, 'update.title');
+    if (patch.type !== undefined) next.type = patch.type;
+    if (patch.priority !== undefined) next.priority = patch.priority;
+    if (patch.note !== undefined) next.note = patch.note;
     if (patch.parent !== undefined) {
-      if (patch.parent === null) next.parent = null;
+      if (patch.parent === null) next.parentId = null;
       else {
         requireCard(patch.parent);
-        assertNoParentCycle(id, patch.parent);
-        next.parent = patch.parent;
+        assertNoParentCycle(card.id, patch.parent);
+        next.parentId = patch.parent;
       }
     }
     if (patch.orderNo !== undefined) {
@@ -376,65 +414,60 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
     }
     if (patch.tags !== undefined) next.tags = normalizeTags(patch.tags);
     if (patch.complexity !== undefined) next.complexity = normalizeComplexity(patch.complexity);
-    if (patch.agent !== undefined) next.agent = patch.agent === null ? null : requireText(patch.agent, 'update.agent');
-    if (patch.release !== undefined) next.release = patch.release === null ? null : requireText(patch.release, 'update.release');
+    if (patch.agent !== undefined) next.currentAgent = patch.agent === null ? null : requireText(patch.agent, 'update.agent');
+    if (patch.release !== undefined) next.releaseId = patch.release === null ? null : requireText(patch.release, 'update.release');
     if (patch.prev !== undefined) {
-      if (patch.prev === null) next.prev = null;
+      if (patch.prev === null) next.prevId = null;
       else {
         requireCard(patch.prev);
-        if (patch.prev === id) fail(ERROR_CODES.ORDER_CONFLICT, 'prev не может быть самой карточкой');
-        next.prev = patch.prev;
+        if (patch.prev === card.id) fail(ERROR_CODES.ORDER_CONFLICT, 'prev не может быть самой карточкой');
+        next.prevId = patch.prev;
       }
     }
     if (patch.status !== undefined) next.status = assertStatus(patch.status);
-    if (patch.statusReason !== undefined) {
-      next.statusReason = patch.statusReason === null ? null : requireText(patch.statusReason, 'update.statusReason');
-    }
-    if (next.prev && next.parent) {
-      const prevState = stateFor(next.prev);
-      if (prevState.parent !== next.parent) {
-        fail(ERROR_CODES.ORDER_CONFLICT, `prev «${next.prev}» не из эпика «${next.parent}»`);
+    if (patch.statusReason !== undefined) next.statusReason = normalizeStatusReason(patch.statusReason);
+
+    const effectiveParent = next.parentId !== undefined ? next.parentId : card.parentId;
+    const effectivePrev = next.prevId !== undefined ? next.prevId : card.prevId;
+    if (effectivePrev && effectiveParent) {
+      const prevCard = requireCard(effectivePrev);
+      if (prevCard.parentId !== effectiveParent) {
+        fail(ERROR_CODES.ORDER_CONFLICT, 'prev «' + effectivePrev + '» не из эпика «' + effectiveParent + '»');
       }
     }
-    if ((patch.parent !== undefined || patch.orderNo !== undefined) && next.parent !== null && Number.isInteger(next.orderNo)) {
-      const clash = siblingsOf(next.parent)
-        .find(({ card, state: sibling }) => card.id !== id && sibling.orderNo === next.orderNo);
-      if (clash) fail(ERROR_CODES.ORDER_CONFLICT, `ордер ${next.orderNo} у эпика «${next.parent}» занят карточкой «${clash.card.id}»`);
+    const effectiveOrder = next.orderNo !== undefined ? next.orderNo : card.orderNo;
+    if ((next.parentId !== undefined || next.orderNo !== undefined)
+      && effectiveParent !== null && Number.isInteger(effectiveOrder)) {
+      const clash = siblingsOf(effectiveParent)
+        .find((item) => item.id !== card.id && item.orderNo === effectiveOrder);
+      if (clash) {
+        fail(ERROR_CODES.ORDER_CONFLICT, 'ордер ' + effectiveOrder + ' у эпика «' + effectiveParent + '» занят карточкой «' + clash.id + '»');
+      }
     }
-    const dangerous = patch.statusReason === 'release-block'
-      || (patch.status !== undefined && next.statusReason === 'release-block');
-    if (dangerous && !confirm) {
-      fail(ERROR_CODES.CONFIRM_REQUIRED, `release-block требует confirm: true (карточка «${id}»)`);
+    const effectiveReason = next.statusReason !== undefined ? next.statusReason : card.statusReason;
+    const dangerous = next.statusReason === 'release_block'
+      || (next.status !== undefined && effectiveReason === 'release_block');
+    if (dangerous && options?.confirm !== true) {
+      fail(ERROR_CODES.CONFIRM_REQUIRED, 'release_block требует confirm: true (карточка «' + card.id + '»)');
     }
     return next;
   };
 
   const update = (id, patch = {}, options = {}) => {
-    requireCard(id);
+    const card = requireCard(id);
     if (!isPlainObject(patch)) fail(ERROR_CODES.INVALID_PATCH, 'update.patch: объект обязателен');
     const keys = Object.keys(patch);
     if (!keys.length) fail(ERROR_CODES.INVALID_PATCH, 'update.patch: пустой патч');
-    if (keys.includes(SETTINGS_PATCH_KEY) && switchOn()) {
-      fail(ERROR_CODES.SETTINGS_FORBIDDEN, 'агент не меняет настройки: предложи изменение владельцу (свитч agentCannotChangeSettings включён)');
+    if (keys.includes(SETTINGS_PATCH_KEY)) {
+      fail(ERROR_CODES.INVALID_PATCH, 'update.settings убран: настройки меняет settingChange (setting_change) по свитчам automation.*');
     }
-    const unknown = keys.filter((key) => !BASE_PATCH_FIELDS.includes(key)
-      && !OVERLAY_FIELDS.includes(key) && key !== SETTINGS_PATCH_KEY);
+    const unknown = keys.filter((key) => !PATCH_FIELDS.includes(key));
     if (unknown.length) fail(ERROR_CODES.INVALID_PATCH, 'update.patch: неизвестные поля: ' + unknown.join(', '));
-    if (patch.title !== undefined) requireText(patch.title, 'update.title');
-    if (patch.settings !== undefined && !isPlainObject(patch.settings)) {
-      fail(ERROR_CODES.INVALID_PATCH, 'update.settings: объект «ключ → значение» обязателен');
-    }
-    const confirm = options?.confirm === true;
-    const basePatch = Object.fromEntries(
-      BASE_PATCH_FIELDS.filter((key) => patch[key] !== undefined).map((key) => [key, patch[key]]),
-    );
+    const storePatch = cardPatch(card, patch, options);
+    if (!Object.keys(storePatch).length) fail(ERROR_CODES.INVALID_PATCH, 'update.patch: нет изменяемых полей');
     return store.transaction(() => {
-      if (Object.keys(basePatch).length) store.cards.update(id, basePatch);
-      if (patch.settings !== undefined) {
-        for (const [key, value] of Object.entries(patch.settings)) store.settings.set(key, value);
-      }
-      const state = overlayPatch(id, stateFor(id), patch, { confirm });
-      append(EVENT_KIND.update, id, { action: 'update', patch: JSON.parse(JSON.stringify(patch)), state });
+      store.cards.update(id, storePatch);
+      append(EVENT_KIND.cardUpdated, id, { changes: storePatch });
       return get(id);
     });
   };
@@ -447,14 +480,28 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
     return store.transaction(() => {
       const created = store.cards.addComment({
         cardId: id,
-        author: actor,
+        author: agent ?? actor,
         source: actor === 'user' ? 'human' : 'agent',
         text,
+        requiresAck,
       });
-      append(EVENT_KIND.comment, id, {
-        action: 'comment', commentId: created.id, requiresAck, state: stateFor(id),
-      });
-      return { ...created, requiresAck };
+      // requires_ack - колонка card_comments (источник правды); поле payload - контракт O.2.
+      append(EVENT_KIND.commentAdded, id, { commentId: created.id, requiresAck });
+      return created;
+    });
+  };
+
+  const ack = (id, commentId, options = {}) => {
+    requireCard(id);
+    requireText(commentId, 'ack.commentId');
+    const target = store.cards.listComments(id).find((item) => item.id === commentId);
+    if (!target) fail(ERROR_CODES.COMMENT_NOT_FOUND, 'комментарий «' + commentId + '» у карточки «' + id + '» не найден');
+    const agentName = requireText(options?.agent ?? agent ?? actor, 'ack.agent');
+    return store.transaction(() => {
+      const before = store.cards.listAcks(commentId).length;
+      const acks = store.cards.ackComment(commentId, agentName);
+      if (acks.length > before) append(EVENT_KIND.commentAck, id, { commentId, agent: agentName }, { agentName });
+      return { commentId, agent: agentName, acks };
     });
   };
 
@@ -463,32 +510,34 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
     const target = resolveColumn(column);
     const text = requireText(reason, 'move.reason');
     if (isDoneColumn(target) && options?.confirm !== true) {
-      fail(ERROR_CODES.CONFIRM_REQUIRED, `перемещение в Done требует confirm: true (карточка «${id}»)`);
+      fail(ERROR_CODES.CONFIRM_REQUIRED, 'перемещение в Done требует confirm: true (карточка «' + id + '»)');
     }
     if (card.columnId === target.id) return get(id);
     return store.transaction(() => {
-      store.cards.move(id, target.id);
-      const state = stateFor(id);
-      const payload = {
-        from: card.columnId, to: target.id, reason: text, actor, rules_version: rulesVersion, state,
-      };
       const ts = new Date().toISOString();
-      store.events.append({ kind: MOVE_EVENT.leave, ts, cardId: id, agent: actor, payload });
-      store.events.append({ kind: MOVE_EVENT.enter, ts, cardId: id, agent: actor, payload });
+      store.cards.move(id, target.id);
+      store.events.columnMove({
+        cardId: id, from: card.columnId, to: target.id, reason: text, agent, actor, rulesVersion, ts,
+      });
+      append(EVENT_KIND.manualMove, id, { from: card.columnId, to: target.id, reason: text, actor }, { ts });
+      // Реплей (§O.7) видит ручной перенос как flow_transition с event=manual_move и to=колонка.
+      append(EVENT_KIND.flowTransition, id, {
+        from: card.columnId, to: target.id, event: 'manual_move', reason: text, actor,
+      }, { ts });
       return get(id);
     });
   };
 
   const status = (id, value, reason = null, options = {}) => {
-    requireCard(id);
+    const card = requireCard(id);
     assertStatus(value);
-    const text = reason === null || reason === undefined ? null : requireText(reason, 'status.reason');
-    if (text === 'release-block' && options?.confirm !== true) {
-      fail(ERROR_CODES.CONFIRM_REQUIRED, `release-block требует confirm: true (карточка «${id}»)`);
+    const text = reason === null || reason === undefined ? null : normalizeStatusReason(reason);
+    if (text === 'release_block' && options?.confirm !== true) {
+      fail(ERROR_CODES.CONFIRM_REQUIRED, 'release_block требует confirm: true (карточка «' + id + '»)');
     }
     return store.transaction(() => {
-      const state = { ...stateFor(id), status: value, statusReason: text };
-      append(EVENT_KIND.status, id, { action: 'status', status: value, reason: text, state });
+      store.cards.setStatus(id, value, text);
+      append(EVENT_KIND.statusChange, id, { from: card.status, to: value, reason: text });
       return get(id);
     });
   };
@@ -499,14 +548,14 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
       throw new TypeError('epicChildren.children: непустой массив [{ title, orderNo? }] обязателен');
     }
     return store.transaction(() => {
-      const used = siblingsOf(parent).map(({ state }) => state.orderNo).filter((value) => Number.isInteger(value));
+      const used = siblingsOf(parent).map((item) => item.orderNo).filter((value) => Number.isInteger(value));
       let next = used.length ? Math.max(...used) : 0;
       const ids = [];
       for (const child of children) {
         if (!isPlainObject(child)) throw new TypeError('epicChildren.children[]: объект { title, orderNo? } обязателен');
         requireText(child.title, 'epicChildren.children[].title');
         const order = child.orderNo === undefined ? next + 1 : requirePositiveInteger(child.orderNo, 'epicChildren.children[].orderNo');
-        if (used.includes(order)) fail(ERROR_CODES.ORDER_CONFLICT, `ордер ${order} у эпика «${parent}» уже занят`);
+        if (used.includes(order)) fail(ERROR_CODES.ORDER_CONFLICT, 'ордер ' + order + ' у эпика «' + parent + '» уже занят');
         used.push(order);
         next = Math.max(next, order);
         ids.push(createInTx({ title: child.title, parent, orderNo: order }));
@@ -517,13 +566,12 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
 
   const epicStack = (parent) => {
     requireCard(parent);
-    return entries()
-      .filter(({ state }) => state.parent === parent)
-      .sort((a, b) => compareOrder(a.state, b.state) || a.card.id.localeCompare(b.card.id))
-      .map(({ card, state }) => toBrief(card, state));
+    return siblingsOf(parent)
+      .sort((a, b) => compareOrder(a, b) || a.id.localeCompare(b.id))
+      .map((card) => toBrief(card));
   };
 
   return Object.freeze({
-    find, get, create, update, comment, move, status, epicChildren, epicStack,
+    find, get, create, update, comment, ack, move, status, settingChange, epicChildren, epicStack,
   });
 }
