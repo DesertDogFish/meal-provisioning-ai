@@ -30,6 +30,7 @@ import { isOpen, loadRegistry } from './lib/hypothesis-registry.mjs';
 import { ROLES, composeBrief, getInsertions, getSoul } from './lib/role-soul.mjs';
 import { resolveDbPath } from './lib/store/db.mjs';
 import { openStore } from './lib/store/index.mjs';
+import { checkTaskPaths, formatTaskPathProblems } from './lib/task-paths.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -295,6 +296,21 @@ if (injectOnly) {
 
 const taskFile = (card.note || '').match(/Задача:\s*(tasks\/[A-Za-z0-9_./-]+\.md)/)?.[1] || 'tasks/<файл>.md';
 
+// k4892: пути из «файлы:» задачи сверяются с диском до запуска потока - опечатку
+// (dsh-orchestrator/ вместо skills/dsh-orchestrator/) видно в брифе, а не у кодера.
+const taskPathLine = (() => {
+  const taskRel = taskFile.startsWith('tasks/') && !taskFile.includes('<') ? taskFile : '';
+  if (!taskRel) return '- пути «файлы:»: не проверялись (у карточки нет пути к файлу задачи)';
+  if (!fs.existsSync(taskRel)) return `- пути «файлы:»: файла задачи нет на диске (${taskRel})`;
+  try {
+    const { checked, problems } = checkTaskPaths(fs.readFileSync(taskRel, 'utf8'));
+    if (!problems.length) return `- пути «файлы:»: ${checked.length} на месте`;
+    return [`- пути «файлы:»: НЕ на диске ${problems.length} из ${checked.length}:`, ...formatTaskPathProblems(problems, { taskFile: taskRel }).map((l) => '  ' + l)].join('\n');
+  } catch (e) {
+    return `- пути «файлы:»: не проверены (${e?.message ?? e})`;
+  }
+})();
+
 // ---- снимок фактов на момент сборки брифа (H16/H20): воркер не должен выяснять это сам.
 // Историческая ошибка: бриф утверждал «3 файла / 329 KB», реально было «8 / 358», и воркер
 // потратил лишний прогон coverage на выяснение. Снимок снимается машиной здесь и сейчас.
@@ -387,6 +403,7 @@ ${card.note ? '\n' + card.note.split('\n').slice(1).join('\n').trim() : ''}
 - последний коммит кода: ${lastCommit}
 - дерево: ${treeVerdict}
 ${calibratedLine}
+${taskPathLine}
 
 ${envBlock}
 

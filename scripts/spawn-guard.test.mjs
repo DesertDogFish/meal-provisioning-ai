@@ -5,7 +5,7 @@
 //  - стенд в брифе не готов → запрет (совет #38)
 //  - грязное дерево без изоляции → запрет, с «Изоляция: worktree» → пропуск
 //  - ревьюер не блокируется изоляцией
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -68,15 +68,9 @@ function run({ agent = 'coder-x', card = 'k1', brief, extraArgs = [], lite = fal
   else if (card) args.push('--card', card);
   if (brief) args.push('--brief', brief);
   args.push(...extraArgs);
-  let out;
-  let code = 0;
-  try {
-    out = execFileSync('node', args, { cwd: dir, encoding: 'utf8', timeout: 60000 });
-  } catch (e) {
-    code = e.status ?? 1;
-    out = `${e.stdout || ''}${e.stderr || ''}`;
-  }
-  return { code, out };
+  // spawnSync, а не execFileSync: нужны и предупреждения в stderr при exit 0.
+  const r = spawnSync('node', args, { cwd: dir, encoding: 'utf8', timeout: 60000 });
+  return { code: r.status ?? 1, out: `${r.stdout || ''}${r.stderr || ''}` };
 }
 
 function writePool(data) {
@@ -626,6 +620,38 @@ describe('k3964: потолок CI-резерва при repairBypass и явн�
     const r = run({ card: 'k1', brief: writeBrief(GOOD_BRIEF), extraArgs: ['--worktree', 'D:/wt/x'] });
     expect(r.code).not.toBe(0);
     expect(r.out).toMatch(/продуктовая карточка не стартует/);
+  });
+});
+
+describe('k4892: сверка путей «файлы:» с диском', () => {
+  const writeTask = (filesLine) => fs.writeFileSync(path.join(dir, 'tasks', 't.md'), `# Задача\n\nФайлы среза\nфайлы: ${filesLine}\n`, 'utf8');
+
+  it('путь на диске есть → тишина, --strict старт не блокирует', () => {
+    makeProject();
+    startTimer('coder-x');
+    writeTask('scripts/spawn-guard.mjs');
+    const r = run({ brief: writeBrief(GOOD_BRIEF), extraArgs: ['--strict'] });
+    expect(r.code).toBe(0);
+    expect(r.out).not.toMatch(/путь из «файлы:»/);
+  });
+
+  it('опечатка → предупреждение с кандидатом, без --strict старт разрешён', () => {
+    makeProject();
+    startTimer('coder-x');
+    writeTask('scripts/spawn-guard.mj');
+    const r = run({ brief: writeBrief(GOOD_BRIEF) });
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/предупреждение: в «файлы:»/);
+    expect(r.out).toMatch(/похоже на scripts\/spawn-guard\.mjs/);
+  });
+
+  it('--strict: несуществующий путь → exit 1', () => {
+    makeProject();
+    startTimer('coder-x');
+    writeTask('scripts/spawn-guard.mj');
+    const r = run({ brief: writeBrief(GOOD_BRIEF), extraArgs: ['--strict'] });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/путь из «файлы:» не существует: scripts\/spawn-guard\.mj/);
   });
 });
 
