@@ -83,6 +83,29 @@ function poolBranch() {
     return (text && parsePool(text).pool.branch) || 'main';
   } catch { return 'main'; }
 }
+/**
+ * P-22 (k4541): перед guard подтянуть ветку цикла в worktree - guard читает журналы
+ * дерева, и в устаревшей копии чужой закрытый долг выглядит красным.
+ * Только fast-forward: незакоммиченные правки не теряются; при расхождении веток
+ * или конфликте правок - понятный отказ с ручной командой.
+ */
+function syncPoolBranch(wt) {
+  const pool = poolBranch();
+  const ref = git(['-C', wt, 'rev-parse', '--verify', 'refs/heads/' + pool], { cwd: wt, allowFail: true });
+  if (ref.code) {
+    console.log(`P-22: ветки ${pool} нет в этом дереве - подтягивание пропущено`);
+    return 0;
+  }
+  const behind = Number(git(['-C', wt, 'rev-list', '--count', 'HEAD..' + pool], { cwd: wt, allowFail: true }).out || 0);
+  if (!behind) return 0;
+  const r = git(['-C', wt, 'merge', '--ff-only', pool], { cwd: wt, allowFail: true });
+  if (r.code) {
+    return fail(`worktree отстаёт от ${pool} на ${behind} коммит(ов), fast-forward не прошёл (расхождение веток или правки конфликтуют). Разберись вручную: git -C "${wt}" merge ${pool} (или rebase), затем повтори commit\n${r.out}`);
+  }
+  console.log(`P-22: подтянул ${pool} в worktree (${behind} коммит(ов), fast-forward)`);
+  return 0;
+}
+
 function isMainCheckout(cwd = ROOT) {
   const top = git(['rev-parse', '--show-toplevel'], { cwd, allowFail: true }).out;
   const norm = (p) => path.resolve(p).toLowerCase();
@@ -185,6 +208,8 @@ function cmdCommit() {
     if (subject.includes(card)) return ok(`уже закоммичено: ${shortSha(head)} (${subject})`);
     return ok('нечего коммитить: дерево чистое');
   }
+  const synced = syncPoolBranch(wt);
+  if (synced) return synced;
   const staged = stageSliceFiles(card, wt, dirty);
   if (staged.code) return staged.code;
   const summary = get('summary') || staged.cardData?.title || staged.taskText.match(/^#\s*Задача:\s*(.+)$/m)?.[1] || '';

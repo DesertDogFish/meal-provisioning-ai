@@ -207,6 +207,22 @@ describe('hypotheses.mjs', () => {
     expect(j.open).toEqual([]);
   });
 
+  it('A-5: текстовый список печатает открытые и мёртвые H без исключения', () => {
+    makeProject({
+      rows: [
+        { id: 'H1', status: 'проверяется', date: '01.01' },
+        { id: 'H2', status: 'проверяется' },
+      ],
+      retro: ITER(5),
+      observations: [OBS('H2', 5)],
+    });
+    const r = run([]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('H1');
+    expect(r.out).toContain('H2');
+    expect(r.out).toMatch(/мёртвые/);
+  });
+
   it('пустой ретро: нет отрицательного «без движения», состояние «нет данных»', () => {
     makeProject({ rows: [{ id: 'H1', status: 'проверяется' }], retro: '', observations: [OBS('H1', 3)] });
     const j = JSON.parse(run().out);

@@ -131,6 +131,29 @@ if (needBig && !bigRetro) {
   process.exit(1);
 }
 
+// P-18 (k4541): H и owner-ok не нужны, если срез нулевой (в коммитах карточки только .md)
+// или в ретро уже есть числа замера. Пустой срез (0 коммитов) нулевым НЕ считается:
+// доказательства «только документация» нет, и правило остаётся прежним.
+function sliceShape() {
+  try {
+    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- card - id карточки kNNNN из аргументов
+    const out = run(`git log --name-only --format=%H --grep=${card} -- .`);
+    const lines = out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    const commits = lines.filter((l) => /^[0-9a-f]{40}$/i.test(l));
+    const files = lines.filter((l) => !/^[0-9a-f]{40}$/i.test(l));
+    return { commits: commits.length, files: files.length, codeFiles: files.filter((f) => !/\.md$/i.test(f)).length };
+  } catch {
+    return { commits: 0, files: 0, codeFiles: 0 };
+  }
+}
+const MEASURED_RETRO_RE = /(\d+\s*(?:мин|сек|мс|ч|файл|строк|тест|passed|failed|прогон)|\d+\s*\/\s*\d+|\d+\s*%)/i;
+const shape = sliceShape();
+const zeroSlice = shape.commits > 0 && shape.codeFiles === 0;
+const measuredRetro = MEASURED_RETRO_RE.test(retro);
+const hypothesisExempt = zeroSlice || measuredRetro;
+const exemptReason = zeroSlice ? 'срез нулевой: в коммитах карточки только .md' : measuredRetro ? 'в ретро есть числа замера' : '';
+if (hypothesisExempt) console.log('H не требуется: ' + exemptReason);
+
 const noHypothesis = get('no-hypothesis');
 if (flag('no-hypothesis') && !noHypothesis) {
   console.error('--no-hypothesis требует причину: --no-hypothesis "почему проверять нечего" (причина попадёт в ретро)');
@@ -154,15 +177,15 @@ function findOwnerApproval() {
     return null;
   }
 }
-const ownerApproval = noHypothesis ? findOwnerApproval() : null;
-if (noHypothesis && !ownerApproval) {
+const ownerApproval = noHypothesis && !hypothesisExempt ? findOwnerApproval() : null;
+if (noHypothesis && !hypothesisExempt && !ownerApproval) {
   console.error('--no-hypothesis без прямого разрешения владельца запрещён: сначала спроси владельца.');
   console.error('  передай цитату: --owner-ok "<цитата разрешения>"');
   console.error('  или запись: tmp/owner-approvals.json [{"card":"k…","at":"…","quote":"…"}]');
   process.exit(4);
 }
 const ownerQuote = ownerApproval ? ownerApproval.quote.replace(/\s+/g, ' ').trim() : '';
-if (!get('new-hypothesis') && !get('observation') && !noHypothesis) {
+if (!get('new-hypothesis') && !get('observation') && !noHypothesis && !hypothesisExempt) {
   console.error('ИТЕРАЦИЯ НЕ ЗАКРЫТА: нужна новая гипотеза или наблюдение (правило владельца 12.12.2026).');
   console.error('  new H:    --new-hypothesis "…" --prediction "…"');
   console.error('  проверка: --observation "…"   (гипотеза выберется сама — та, что давно не проверялась)');
@@ -343,7 +366,7 @@ else execFileSync('node', ['scripts/metric.mjs', ...metricArgv], { encoding: 'ut
 // 2) мини-ретро
 // k2498: без разрешения владельца итерация без гипотезы не закрывается - цитата идёт рядом с причиной.
 const noHypothesisLines = noHypothesis
-  ? `\n- Без гипотезы: ${noHypothesis.trim()}\n- Владелец разрешил: ${ownerQuote}\n`
+  ? `\n- Без гипотезы: ${noHypothesis.trim()}\n` + (ownerApproval ? `- Владелец разрешил: ${ownerQuote}\n` : `- H не требуется: ${exemptReason}\n`)
   : '';
 const stagesNaLines = stagesNaReason
   ? `\n- Этапы не сняты: ${stagesNaReason}${stagesApproval ? ` (разрешение владельца: ${stagesApproval.quote})` : ''}\n`
@@ -422,7 +445,7 @@ if (observation && hypothesis) {
 
 // Главное правило уже проверено в шаге 0 (до записей); здесь только финальное напоминание.
 // k2230: наблюдение без записанной гипотезы - формальное, оно НЕ засчитывает итерацию.
-if (!addedH && !(observation && hypothesis) && !noHypothesis) {
+if (!addedH && !(observation && hypothesis) && !noHypothesis && !hypothesisExempt) {
   console.error('ИТЕРАЦИЯ НЕ ЗАКРЫТА: нужна новая гипотеза или наблюдение (правило владельца 12.12.2026).');
   process.exitCode = 6;
 }
@@ -431,7 +454,7 @@ if (observation && !hypothesis && !addedH) {
   process.exitCode = 6;
 }
 if (noHypothesis) {
-  console.warn('итерация закрывается без гипотезы, причина записана в ретро: ' + noHypothesis.trim() + ` (разрешение: ${ownerApproval.source})`);
+  console.warn('итерация закрывается без гипотезы, причина записана в ретро: ' + noHypothesis.trim() + (ownerApproval ? ` (разрешение: ${ownerApproval.source})` : ` (H не требуется: ${exemptReason})`));
 }
 if (needBig) {
   const block = `\n### Большое ретро после итерации ${iteration} (${new Date().toISOString().slice(0, 10)})\n\n${bigRetro.trim()}\n`;

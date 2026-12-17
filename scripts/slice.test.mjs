@@ -90,6 +90,42 @@ describe('slice commit', () => {
     expect(r.out).toMatch(/Conventional Commits/);
     expect(commitCount()).toBe(before);
   });
+
+  it('P-22: перед коммитом сам подтягивает ветку пула (fast-forward)', () => {
+    writeCard({ files: 'scripts/a.mjs' });
+    fs.writeFileSync(path.join(dir, 'scripts', 'process-config.json'), JSON.stringify({ pool: { branch: 'dev' } }), 'utf8');
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', 'chore: config']);
+    git(['checkout', '-q', '-b', 'dev']);
+    fs.writeFileSync(path.join(dir, 'tasks', 'journal.md'), 'fresh\n', 'utf8');
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', 'chore: journal']);
+    git(['checkout', '-q', '-b', 'coder-1', 'HEAD~1']);
+    fs.appendFileSync(path.join(dir, 'scripts', 'a.mjs'), '// правка\n');
+    const r = run(['commit', '--card', 'k1', '--agent', 'coder-1', '--summary', 'срез']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/P-22: подтянул dev/);
+    expect(() => git(['merge-base', '--is-ancestor', 'dev', 'HEAD'])).not.toThrow();
+  });
+
+  it('P-22: при расхождении с веткой пула - отказ, правки целы', () => {
+    writeCard({ files: 'scripts/a.mjs' });
+    fs.writeFileSync(path.join(dir, 'scripts', 'process-config.json'), JSON.stringify({ pool: { branch: 'dev' } }), 'utf8');
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', 'chore: config']);
+    git(['checkout', '-q', '-b', 'dev']);
+    fs.writeFileSync(path.join(dir, 'tasks', 'journal.md'), 'fresh\n', 'utf8');
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', 'chore: journal']);
+    git(['checkout', '-q', '-b', 'coder-1', 'HEAD~1']);
+    fs.appendFileSync(path.join(dir, 'scripts', 'a.mjs'), '// свой коммит\n');
+    git(['commit', '-q', '-am', 'feat: свой коммит']);
+    fs.appendFileSync(path.join(dir, 'scripts', 'a.mjs'), '// ещё правка\n');
+    const r = run(['commit', '--card', 'k1', '--agent', 'coder-1']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/fast-forward не прошёл/);
+    expect(fs.readFileSync(path.join(dir, 'scripts', 'a.mjs'), 'utf8')).toContain('// ещё правка');
+  });
 });
 
 describe('slice finish', () => {

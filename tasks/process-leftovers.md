@@ -21,9 +21,12 @@ Created: 2026-12-17
 - Критерий: node scripts/hypotheses.mjs выводит открытые и мёртвые H без исключения.
 
 ## Файлы среза
-файлы: scripts/iteration-close.mjs scripts/slice.mjs scripts/hypotheses.mjs scripts/hypotheses.test.mjs tasks/process-leftovers.md
+файлы: scripts/iteration-close.mjs scripts/iteration-close.test.mjs scripts/slice.mjs scripts/slice.test.mjs scripts/hypotheses.mjs scripts/hypotheses.test.mjs tasks/process-leftovers.md
 
 ## Проверки
-- npx vitest run --config vitest.scripts.config.ts scripts/iteration-close.test.mjs scripts/hypotheses.test.mjs
+- npx vitest run --config vitest.scripts.config.ts scripts/iteration-close.test.mjs scripts/slice.test.mjs scripts/hypotheses.test.mjs
 - node scripts/hypotheses.mjs (без падения)
 - node scripts/guard.mjs --strict
+
+## Заметки
+- k4541 (17.12.2026, ветка coder-3): P-18 - в iteration-close H/owner-ok не требуются, если в коммитах карточки только .md или в ретро есть числа замера; пустой срез (0 коммитов) нулевым не считается - правило прежнее. P-22 - slice commit перед guard делает fast-forward merge pool.branch в worktree; при расхождении веток - отказ с ручной командой, правки целы. A-5 - fmt в hypotheses.mjs разрешает id-строки в строки реестра и печатает безопасные значения. Тесты: iteration-close.test.mjs (P-18 ×3), slice.test.mjs (P-22 ×2), hypotheses.test.mjs (A-5 ×1).
