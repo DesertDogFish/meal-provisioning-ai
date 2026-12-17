@@ -148,14 +148,20 @@ describe('metrics: SQL по events + кластерный bootstrap', () => {
   });
 });
 
-describe('arm: hash(cardId+expId+cardType) % 2', () => {
+describe('arm: hash(cardId+expId) % 2', () => {
   it('детерминирована и всегда A или B', () => {
-    const context = { cardId: 'k4739', expId: 'exp1', cardType: 'feat' };
+    const context = { cardId: 'k4739', expId: 'exp1' };
     expect(armOf(context)).toBe(armOf(context));
     expect([ARM_A, ARM_B]).toContain(armOf(context));
   });
 
-  it('стратификация: внутри типа руки сбалансированы', () => {
+  it('cardType не входит в назначение: тип карточки руку не меняет', () => {
+    const base = { cardId: 'k4739', expId: 'exp1' };
+    expect(armOf({ ...base, cardType: 'bug' })).toBe(armOf(base));
+    expect(armOf({ ...base, cardType: 'feat' })).toBe(armOf(base));
+  });
+
+  it('armBalance: перекос рук по типам - диагностика', () => {
     const assignments = [
       ...Array.from({ length: 200 }, (_, index) => ({ cardId: 'k' + index, expId: 'exp1', cardType: 'feat' })),
       ...Array.from({ length: 200 }, (_, index) => ({ cardId: 'b' + index, expId: 'exp1', cardType: 'bug' })),
@@ -278,10 +284,10 @@ describe('effective settings: рука на карточку поверх гло
     decisionRule: { armValues: { A: 'ids', B: 'full' } },
   };
   const settings = { 'brief.injectLimit': 'ids' };
-  const cardIn = (arm, cardType = null) => {
+  const cardIn = (arm) => {
     for (let index = 1; index <= 500; index += 1) {
       const cardId = 'k' + index;
-      if (armOf({ cardId, expId: 'exp1', cardType }) === arm) return cardId;
+      if (armOf({ cardId, expId: 'exp1' }) === arm) return cardId;
     }
     throw new Error('не нашлась карточка руки ' + arm);
   };
@@ -317,11 +323,23 @@ describe('effective settings: рука на карточку поверх гло
     expect(effective['slice.maxFiles']).toBeUndefined();
   });
 
-  it('страта cardType входит в назначение руки', () => {
-    const cardId = cardIn(ARM_A, null);
-    const withType = armOf({ cardId, expId: 'exp1', cardType: 'bug' });
-    const effective = effectiveSettings({ settings, experiments: [experiment], cardId, cardType: 'bug' });
-    expect(effective['brief.injectLimit']).toBe(withType === ARM_B ? 'full' : 'ids');
+  it('эксперимент из репозитория (snake_case) применяется по flag_key', () => {
+    const fromDb = {
+      id: 'exp1',
+      flag_key: 'brief.injectLimit',
+      status: 'running',
+      decision_rule_json: JSON.stringify({ arm_values: { A: 'ids', B: 'full' } }),
+    };
+    expect(effectiveSetting('brief.injectLimit', { settings, experiments: [fromDb], cardId: cardIn(ARM_B) })).toBe('full');
+    expect(effectiveSetting('brief.injectLimit', { settings, experiments: [fromDb], cardId: cardIn(ARM_A) })).toBe('ids');
+  });
+
+  it('running-эксперимент без flagKey - ошибка, а не тихий пропуск', () => {
+    expect(() => effectiveSettings({
+      settings,
+      experiments: [{ id: 'exp1', status: 'running', decisionRule: { armValues: { B: 'full' } } }],
+      cardId: 'k1',
+    })).toThrow(/flagKey/);
   });
 
   it('armValues читаются и из snake_case JSON-строки БД', () => {
@@ -424,7 +442,7 @@ describe('сквозной сценарий: событие -> рука -> boots
     // 30 карточек на руку: в A возврат у половины, в B - у десятой части (B лучше).
     for (let index = 1; index <= 60; index += 1) {
       const cardId = 'k' + index;
-      const arm = armOf({ cardId, expId, cardType: index % 2 ? 'feat' : 'bug' });
+      const arm = armOf({ cardId, expId });
       addEvent(db, { kind: 'ready_for_accept', cardId, expId, arm });
       const returnRate = arm === ARM_A ? 0.5 : 0.1;
       if ((index % 10) / 10 < returnRate) addEvent(db, { kind: 'review_return', cardId, expId, arm });

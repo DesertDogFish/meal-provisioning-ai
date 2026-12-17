@@ -8,8 +8,6 @@
 --  1) measurements.model/agent/stages_json nullable (O.1: NOT NULL): v2-строки содержат NULL,
 --     миграция обязана их сохранить без потерь (db.mjs вне среза k4749).
 --  2) agents.base_name/model nullable (O.1: NOT NULL): agents.register вне среза допускает null.
---  3) experiments.flag_key пока нет: колонку O.1 добавляет отдельная карточка k4763 вместе с
---     createExperimentsRepository (в этом срезе settings.mjs не трогается).
 -- events.payload_json хранит JSON 'null', когда payload нет: колонка NOT NULL, а контракт
 -- events.append по-прежнему отдаёт null (не строку "null").
 -- PRAGMA foreign_keys здесь не ставится: это настройка соединения, её включает openDatabase;
@@ -191,6 +189,7 @@ CREATE TABLE IF NOT EXISTS experiments (
   id                 TEXT PRIMARY KEY,
   lever_id           TEXT NOT NULL,
   title              TEXT NOT NULL,
+  flag_key           TEXT NOT NULL,
   metric             TEXT NOT NULL,
   direction          TEXT NOT NULL CHECK (direction IN ('up','down')),
   threshold_pct      REAL NOT NULL,
