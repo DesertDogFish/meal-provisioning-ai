@@ -104,23 +104,31 @@
   .task-card[data-type="tech"] {
     --strip: var(--type-tech-strip);
   }
+  .task-card[data-epic] .task-card__surface {
+    padding-right: 6px;
+    border-width: 4px;
+  }
   .task-card[data-epic="mint"] .task-card__surface {
-    box-shadow: inset 0 0 0 2px var(--epic-mint);
+    border-color: var(--epic-mint);
   }
   .task-card[data-epic="blue"] .task-card__surface {
-    box-shadow: inset 0 0 0 2px var(--epic-blue);
+    border-color: var(--epic-blue);
   }
   .task-card[data-epic="yellow"] .task-card__surface {
-    box-shadow: inset 0 0 0 2px var(--epic-yellow);
+    border-color: var(--epic-yellow);
   }
   .task-card[data-epic="pink"] .task-card__surface {
-    box-shadow: inset 0 0 0 2px var(--epic-pink);
+    border-color: var(--epic-pink);
   }
   .task-card[data-epic="violet"] .task-card__surface {
-    box-shadow: inset 0 0 0 2px var(--epic-violet);
+    border-color: var(--epic-violet);
   }
   .task-card[data-epic="orange"] .task-card__surface {
-    box-shadow: inset 0 0 0 2px var(--epic-orange);
+    border-color: var(--epic-orange);
+  }
+  .task-card[data-status="blocked"] .task-card__surface {
+    border-color: color-mix(in srgb, var(--danger) 16%, var(--border));
+    box-shadow: 0 0 9px color-mix(in srgb, var(--danger) 10%, transparent);
   }
   .task-card[data-epic="mint"] .tc-layer {
     border-color: var(--epic-mint);
