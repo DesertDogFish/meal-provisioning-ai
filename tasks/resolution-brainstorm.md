@@ -45,4 +45,7 @@ Closed:
 ## Заметки
 Решение получено; код можно писать по пунктам выше.
 
+## Файлы среза (фактические, после первого среза k2928)
+файлы: src/api/resolutionContract.test.ts src/pages/mobile/ResolutionMobile.tsx src/pages/resolution/ResolutionEmpty.tsx src/pages/resolution/ResolutionListPanel.test.tsx src/pages/resolution/ResolutionListPanel.tsx src/pages/resolution/ResolutionTabs.tsx src/pages/resolution/ResolutionWebView.test.tsx src/pages/resolution/ResolutionWebView.tsx src/pages/resolution/useResolutionPage.confirm.test.ts src/pages/resolution/useResolutionPage.ts src/utils/resolutionView.test.ts src/utils/resolutionView.ts
+
 ## Результаты (заполнить при закрытии)
