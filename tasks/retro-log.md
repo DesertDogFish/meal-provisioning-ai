@@ -684,3 +684,10 @@ k4808: tick к v4.1 - kinds сведены к O.2 (board_rollback, status_change
 k4806: tools/cards.mjs к v4.1 - колонки store вместо снимка state, ACTORS user|lead|agent|system, kinds из O.2, actor/rules_version в колонки, move пишет manual_move+flow_transition, release_block, settingChange со свитчами, requires_ack в card_comments, card_ack. Числа: 44 passed (+12), полный scripts 1798 passed, фронт 2493, eslint 0, guard 39. Урок: снимок payload - техдолг, колонки - единственный источник. цикл бьёт по study: 12 мин разбора O.2; implement: 5 мин; tests: 4 мин
 
 - Фидбек: применено за итерацию 390: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 391 · k4804
+Снято: 2026-12-17T21:42:13.472Z
+
+k4804: D5 слой данных панели - типы по UI-DATA-MODEL §2, контракты 25 инструментов App K с конвертом ответа, тонкая обёртка tools.ts, ошибки и HTTP-транспорт с офлайн-детектом, состояния loading/empty/error/offline с сохранением последнего снимка, realtime с курсором и дедупом, оптимистичные действия с откатом, хуки, фейковый транспорт с инъекцией ошибок. Аддитивно, экраны владельца не тронуты. Числа: build exit 0 (81 модуль), vitest 79 passed (9 файлов), guard 40 проверок. Урок: слой данных отделяется от экранов, тогда перенос владельца и работа плагина не конфликтуют. цикл бьёт по implement: 8 мин на 3614 строк; study: 11 мин; tests: 5 мин
+
+- Фидбек: применено за итерацию 391: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
