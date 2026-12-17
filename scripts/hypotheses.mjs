@@ -188,8 +188,16 @@ if (has('json')) {
 
 const { open, moving, stuck, dead, fresh } = status;
 console.log(`итерация ${status.lastIter} · открытых ${open.length}: движется ${moving.length}, буксует ${stuck.length}, мёртвых ${dead.length}, новых ${fresh.length}`);
-const fmt = (r) =>
-  `  ${r.id.padEnd(4)} n=${String(r.n).padEnd(2)} последнее=${String(r.lastObs ?? '—').padEnd(3)} без движения=${String(r.idle ?? '—').padEnd(3)} дедлайн=${r.deadline}${r.overdue ? ' ПРОСРОЧЕН' : ''}${r.extension !== null ? ' продлён(n=' + r.extension + ')' : ''} ${r.text}`;
+// A-5 (k4541): moving/stuck/dead/fresh приходят id-строками (hypothesis-status.mjs:136-140),
+// а fmt писался под строку реестра - r.id у строки undefined и padEnd падал.
+// Разрешаем id в строку реестра, недостающие поля - безопасными значениями.
+const rowById = new Map(status.rows.map((r) => [r.id, r]));
+const fmt = (r) => {
+  const row = typeof r === 'string' ? rowById.get(r) : r;
+  if (!row) return `  ${String(r)}`;
+  const extension = row.extension;
+  return `  ${String(row.id ?? '?').padEnd(4)} n=${String(row.n ?? 0).padEnd(2)} последнее=${String(row.lastObs ?? '—').padEnd(3)} без движения=${String(row.idle ?? '—').padEnd(3)} дедлайн=${row.deadline ?? '—'}${row.overdue ? ' ПРОСРОЧЕН' : ''}${extension != null ? ' продлён(n=' + extension + ')' : ''} ${row.text ?? ''}`;
+};
 if (moving.length) {
   console.log(`движутся (n<${VERDICT_N} — идут к вердикту):`);
   for (const r of moving) console.log(fmt(r));

@@ -82,6 +82,31 @@ describe('iteration-close.mjs: правило гипотез', () => {
     expect(r.out).toMatch(/--prediction/);
   });
 
+  it('P-18: docs-срез (в коммитах карточки только .md) без H закрывается', () => {
+    makeProject();
+    fs.writeFileSync(path.join(dir, 'tasks', 'notes.md'), 'x\n', 'utf8');
+    execFileSync('bash', ['-lc', 'git add -A && git commit -q -m "k2: docs"'], { cwd: dir, encoding: 'utf8' });
+    const r = run(['--card', 'k2', '--retro', 'обновил документацию', ...BASE, '--dry-run']);
+    expect(r.code).not.toBe(6);
+    expect(r.out).toMatch(/H не требуется: срез нулевой/);
+  });
+
+  it('P-18: ретро с числами замера закрывает без H', () => {
+    makeProject();
+    const r = run(['--card', 'k2', '--retro', 'срез 2 файла, 12 строк; тесты 90/90 passed, 15 мин', ...BASE, '--dry-run']);
+    expect(r.code).not.toBe(6);
+    expect(r.out).toMatch(/H не требуется: в ретро есть числа замера/);
+  });
+
+  it('P-18: кодовый срез без H и без чисел - прежний отказ', () => {
+    makeProject();
+    fs.writeFileSync(path.join(dir, 'scripts', 'extra.mjs'), 'export const x = 1;\n', 'utf8');
+    execFileSync('bash', ['-lc', 'git add -A && git commit -q -m "k2: code"'], { cwd: dir, encoding: 'utf8' });
+    const r = run(['--card', 'k2', '--retro', 'ретро без чисел', ...BASE, '--dry-run']);
+    expect(r.code).toBe(6);
+    expect(r.out).toMatch(/ИТЕРАЦИЯ НЕ ЗАКРЫТА/);
+  });
+
   it('новая гипотеза вставляется в реестр с номером = максимум + 1', () => {
     makeProject();
     const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--new-hypothesis', 'дробим срезы', '--prediction', 'implement −20 %', '--dry-run']);
