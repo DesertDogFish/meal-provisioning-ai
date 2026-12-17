@@ -6,8 +6,16 @@
  * судьбу; перечни они берут отсюда, а не копируют.
  */
 
-/** Виды события: старт, этап, сдача на приёмку, блокер, финал. */
-export const EVENT_KINDS = Object.freeze(['started', 'stage', 'ready_for_accept', 'blocked', 'done']);
+/** Виды события по реестру O.2: старт, этап, сдача, вердикты, блокер, финал. */
+export const EVENT_KINDS = Object.freeze([
+  'started',
+  'stage',
+  'ready_for_accept',
+  'review_verdict',
+  'test_verdict',
+  'blocked',
+  'done',
+]);
 
 /** Этапы работы агента (те же имена, что у замеров agent-timer). */
 export const EVENT_STAGES = Object.freeze(['study', 'implement', 'tests', 'gates', 'report', 'other']);
@@ -15,14 +23,25 @@ export const EVENT_STAGES = Object.freeze(['study', 'implement', 'tests', 'gates
 /** Обязательные поля любого события. */
 export const BASE_FIELDS = Object.freeze(['ts', 'kind', 'card', 'agent']);
 
-/** Дополнительные обязательные поля по виду события. */
+/** Дополнительные обязательные поля по виду события (O.2). */
 export const REQUIRED_BY_KIND = Object.freeze({
   started: Object.freeze([]),
   stage: Object.freeze(['stage', 'sec']),
-  ready_for_accept: Object.freeze(['numbers', 'artifacts']),
+  ready_for_accept: Object.freeze(['numbers', 'artifacts', 'commitRef']),
+  review_verdict: Object.freeze(['verdict', 'commitRef']),
+  test_verdict: Object.freeze(['verdict', 'commitRef']),
   blocked: Object.freeze(['reason']),
   done: Object.freeze([]),
 });
+
+/** Допустимые вердикты по виду события: approve|reject у ревью, ok|fail у тестов. */
+export const VERDICTS_BY_KIND = Object.freeze({
+  review_verdict: Object.freeze(['approve', 'reject']),
+  test_verdict: Object.freeze(['ok', 'fail']),
+});
+
+/** Потолок длительности этапа - сутки (§10.4: 0 < sec ≤ 86400). */
+export const MAX_STAGE_SEC = 86400;
 
 /** id карточки: строчная k и номер (k4638). */
 export const CARD_PATTERN = '^k\\d+$';
@@ -30,6 +49,18 @@ export const CARD_PATTERN = '^k\\d+$';
 /** Известен ли вид события: неизвестный не угадывается, а эскалируется. */
 export function isKnownKind(kind) {
   return EVENT_KINDS.includes(kind);
+}
+
+/** Правило схемы на вид события: обязательные поля и допустимые вердикты. */
+function kindRule(kind, fields) {
+  const verdicts = VERDICTS_BY_KIND[kind];
+  return {
+    if: { properties: { kind: { const: kind } } },
+    then: {
+      required: [...fields],
+      ...(verdicts ? { properties: { verdict: { enum: [...verdicts] } } } : {}),
+    },
+  };
 }
 
 /**
@@ -51,8 +82,18 @@ export const EVENT_SCHEMA = Object.freeze({
     card: { type: 'string', pattern: CARD_PATTERN, description: 'id карточки доски' },
     agent: { type: 'string', minLength: 1 },
     stage: { type: 'string', enum: [...EVENT_STAGES] },
-    sec: { type: 'number', minimum: 0, description: 'длительность этапа, секунды' },
+    sec: { type: 'number', exclusiveMinimum: 0, maximum: MAX_STAGE_SEC, description: 'длительность этапа, секунды (0 < sec ≤ 86400)' },
     summary: { type: 'string', minLength: 1 },
+    readAck: {
+      type: 'array',
+      items: { type: 'string', minLength: 1 },
+      description: 'id обязательных комментариев, прочитанных агентом (started, §10.5)',
+    },
+    commitRef: { type: 'string', minLength: 1, description: 'коммит среза, к которому относится событие' },
+    verdict: { type: 'string', minLength: 1, description: 'review_verdict: approve|reject; test_verdict: ok|fail' },
+    remarksCount: { type: 'integer', minimum: 0, description: 'число замечаний ревью' },
+    notes: { type: 'string', minLength: 1 },
+    checksRef: { type: 'string', minLength: 1, description: 'артефакт матрицы проверок тестировщика' },
     numbers: {
       type: 'object',
       required: ['passed', 'failed'],
@@ -66,8 +107,5 @@ export const EVENT_SCHEMA = Object.freeze({
   },
   allOf: Object.entries(REQUIRED_BY_KIND)
     .filter(([, fields]) => fields.length > 0)
-    .map(([kind, fields]) => ({
-      if: { properties: { kind: { const: kind } } },
-      then: { required: [...fields] },
-    })),
+    .map(([kind, fields]) => kindRule(kind, fields)),
 });

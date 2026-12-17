@@ -1,16 +1,28 @@
 import { describe, expect, it } from 'vitest';
 
 import { acceptanceOf } from './acceptance.mjs';
-import { BASE_FIELDS, CARD_PATTERN, EVENT_KINDS, EVENT_SCHEMA, EVENT_STAGES, REQUIRED_BY_KIND } from './schema.mjs';
+import {
+  BASE_FIELDS,
+  CARD_PATTERN,
+  EVENT_KINDS,
+  EVENT_SCHEMA,
+  EVENT_STAGES,
+  MAX_STAGE_SEC,
+  REQUIRED_BY_KIND,
+  VERDICTS_BY_KIND,
+} from './schema.mjs';
 import { validateEvent } from './validate.mjs';
 
 const BASE = Object.freeze({ ts: '2026-12-17T10:35:48+03:00', card: 'k4638', agent: 'coder-2g' });
+const COMMIT = 'a1b2c3d';
 
 /** Фикстура на каждый kind: минимально полное корректное событие. */
 const FIXTURES = Object.freeze({
   started: { ...BASE, kind: 'started', summary: 'взял карточку k4638' },
   stage: { ...BASE, kind: 'stage', stage: 'implement', sec: 123, summary: 'пишу формат события' },
-  ready_for_accept: { ...BASE, kind: 'ready_for_accept', summary: 'срез готов', numbers: { passed: 12, failed: 0 }, artifacts: ['tmp/report-k4638.md'] },
+  ready_for_accept: { ...BASE, kind: 'ready_for_accept', summary: 'срез готов', numbers: { passed: 12, failed: 0 }, artifacts: ['tmp/report-k4638.md'], commitRef: COMMIT },
+  review_verdict: { ...BASE, kind: 'review_verdict', verdict: 'approve', commitRef: COMMIT, remarksCount: 0 },
+  test_verdict: { ...BASE, kind: 'test_verdict', verdict: 'ok', commitRef: COMMIT, checksRef: 'tmp/matrix-k4638.json' },
   blocked: { ...BASE, kind: 'blocked', summary: 'стенд не отвечает', reason: 'env: стенд :8080 не отвечает' },
   done: { ...BASE, kind: 'done', summary: 'сдано', numbers: { passed: 12, failed: 0 }, artifacts: ['tmp/report-k4638.md'] },
 });
@@ -18,6 +30,13 @@ const FIXTURES = Object.freeze({
 const ready = (patch = {}) => ({ ...FIXTURES.ready_for_accept, ...patch });
 const errorsOf = (event) => validateEvent(event).errors;
 const hasError = (event, prefix) => errorsOf(event).some((e) => e.startsWith(prefix));
+
+/** Копия фикстуры без поля - «обязательное» проверяется отсутствием ключа, а не undefined. */
+const without = (event, field) => {
+  const copy = { ...event };
+  delete copy[field];
+  return copy;
+};
 
 describe('schema: формат события - один источник правды', () => {
   it('на каждый kind есть фикстура, схема и правило обязательных полей', () => {
@@ -34,6 +53,13 @@ describe('schema: формат события - один источник пра
     for (const [kind, fields] of withRequired) {
       const rule = EVENT_SCHEMA.allOf.find((r) => r.if.properties.kind.const === kind);
       expect(rule?.then.required).toEqual([...fields]);
+    }
+  });
+
+  it('вердикты закреплены за видом события и в схеме', () => {
+    for (const [kind, verdicts] of Object.entries(VERDICTS_BY_KIND)) {
+      const rule = EVENT_SCHEMA.allOf.find((r) => r.if.properties.kind.const === kind);
+      expect(rule?.then.properties.verdict.enum).toEqual([...verdicts]);
     }
   });
 
@@ -93,6 +119,13 @@ describe('validateEvent: форма и общие поля', () => {
   it('summary: пустая строка отклоняется', () => {
     expect(hasError({ ...FIXTURES.started, summary: ' ' }, 'summary:')).toBe(true);
   });
+
+  it('readAck: массив непустых id комментариев', () => {
+    expect(validateEvent({ ...FIXTURES.started, readAck: ['c-1', 'c-2'] }).ok).toBe(true);
+    expect(hasError({ ...FIXTURES.started, readAck: 'c-1' }, 'readAck:')).toBe(true);
+    expect(hasError({ ...FIXTURES.started, readAck: [''] }, 'readAck[0]:')).toBe(true);
+    expect(hasError({ ...FIXTURES.started, readAck: [42] }, 'readAck[0]:')).toBe(true);
+  });
 });
 
 describe('validateEvent: обязательные поля по kind', () => {
@@ -108,8 +141,32 @@ describe('validateEvent: обязательные поля по kind', () => {
     expect(errors.some((e) => e.startsWith('sec:'))).toBe(true);
   });
 
-  it('stage: sec = 0 допустим', () => {
-    expect(validateEvent({ ...FIXTURES.stage, sec: 0 }).ok).toBe(true);
+  it('stage: sec > 0 и не больше суток', () => {
+    expect(hasError({ ...FIXTURES.stage, sec: 0 }, 'sec:')).toBe(true);
+    expect(hasError({ ...FIXTURES.stage, sec: MAX_STAGE_SEC + 1 }, 'sec:')).toBe(true);
+    expect(validateEvent({ ...FIXTURES.stage, sec: MAX_STAGE_SEC }).ok).toBe(true);
+    expect(validateEvent({ ...FIXTURES.stage, sec: 1 }).ok).toBe(true);
+  });
+
+  it('commitRef: обязателен в сдаче и вердиктах, пустой отклоняется', () => {
+    for (const kind of ['ready_for_accept', 'review_verdict', 'test_verdict']) {
+      expect(errorsOf(without(FIXTURES[kind], 'commitRef'))).toContain('commitRef: обязательное для kind=' + kind);
+      expect(hasError({ ...FIXTURES[kind], commitRef: '  ' }, 'commitRef:')).toBe(true);
+    }
+    expect(validateEvent({ ...FIXTURES.started, commitRef: COMMIT }).ok).toBe(true);
+  });
+
+  it('verdict: значения закреплены за видом события', () => {
+    expect(hasError({ ...FIXTURES.review_verdict, verdict: 'ok' }, 'verdict:')).toBe(true);
+    expect(hasError({ ...FIXTURES.test_verdict, verdict: 'approve' }, 'verdict:')).toBe(true);
+    expect(hasError({ ...FIXTURES.review_verdict, verdict: '' }, 'verdict:')).toBe(true);
+  });
+
+  it('remarksCount: целое ≥ 0, notes - непустая строка', () => {
+    expect(validateEvent({ ...FIXTURES.review_verdict, remarksCount: 3, notes: 'замечания в карточке' }).ok).toBe(true);
+    expect(hasError({ ...FIXTURES.review_verdict, remarksCount: -1 }, 'remarksCount:')).toBe(true);
+    expect(hasError({ ...FIXTURES.review_verdict, remarksCount: 1.5 }, 'remarksCount:')).toBe(true);
+    expect(hasError({ ...FIXTURES.review_verdict, notes: ' ' }, 'notes:')).toBe(true);
   });
 
   it('ready_for_accept: без numbers и artifacts - оба обязательны', () => {
@@ -142,6 +199,12 @@ describe('validateEvent: numbers и artifacts', () => {
     expect(validateEvent(ready({ numbers: { passed: 1, failed: 0, skipped: 2 } })).ok).toBe(true);
   });
 
+  it('test_verdict: numbers свободной формы, но объект и счётчики - числа', () => {
+    expect(validateEvent({ ...FIXTURES.test_verdict, numbers: { checks: 4, failed: 0 } }).ok).toBe(true);
+    expect(hasError({ ...FIXTURES.test_verdict, numbers: 'ok' }, 'numbers:')).toBe(true);
+    expect(hasError({ ...FIXTURES.test_verdict, numbers: { passed: '4' } }, 'numbers.passed:')).toBe(true);
+  });
+
   it('artifacts: массив непустых путей', () => {
     expect(hasError(ready({ artifacts: 'tmp/report.md' }), 'artifacts:')).toBe(true);
     expect(hasError(ready({ artifacts: [''] }), 'artifacts[0]:')).toBe(true);
@@ -157,7 +220,15 @@ describe('validateEvent: numbers и artifacts', () => {
 });
 
 describe('acceptanceOf: правила приёмки', () => {
-  it.each(Object.entries({ started: 'accept', stage: 'accept', ready_for_accept: 'accept', blocked: 'accept', done: 'accept' }))(
+  it.each(Object.entries({
+    started: 'accept',
+    stage: 'accept',
+    ready_for_accept: 'accept',
+    review_verdict: 'accept',
+    test_verdict: 'accept',
+    blocked: 'accept',
+    done: 'accept',
+  }))(
     '%s с корректными данными - %s',
     (kind, verdict) => {
       expect(acceptanceOf(FIXTURES[kind])).toBe(verdict);
@@ -207,5 +278,37 @@ describe('acceptanceOf: правила приёмки', () => {
 
   it.each(['started', 'stage', 'done'])('%s без numbers - accept: numbers там не обязательны', (kind) => {
     expect(acceptanceOf(FIXTURES[kind])).toBe('accept');
+  });
+
+  it('started: pendingAck без полного readAck - escalate', () => {
+    const pendingAck = ['c-1', 'c-2'];
+    expect(acceptanceOf(FIXTURES.started, { pendingAck })).toBe('escalate');
+    expect(acceptanceOf({ ...FIXTURES.started, readAck: ['c-1'] }, { pendingAck })).toBe('escalate');
+    expect(acceptanceOf({ ...FIXTURES.started, readAck: ['c-1', 'c-2'] }, { pendingAck })).toBe('accept');
+    expect(acceptanceOf({ ...FIXTURES.started, readAck: ['c-1', 'c-2', 'c-3'] }, { pendingAck })).toBe('accept');
+  });
+
+  it('ready_for_accept и вердикты при pendingAck - escalate', () => {
+    for (const kind of ['ready_for_accept', 'review_verdict', 'test_verdict']) {
+      expect(acceptanceOf(FIXTURES[kind], { pendingAck: ['c-1'] })).toBe('escalate');
+    }
+    expect(acceptanceOf(FIXTURES.stage, { pendingAck: ['c-1'] })).toBe('accept');
+  });
+
+  it.each([
+    ['review_verdict', 'approve', 'accept'],
+    ['review_verdict', 'reject', 'return'],
+    ['test_verdict', 'ok', 'accept'],
+    ['test_verdict', 'fail', 'return'],
+  ])('%s: verdict %s - %s', (kind, verdict, expected) => {
+    expect(acceptanceOf({ ...FIXTURES[kind], verdict })).toBe(expected);
+  });
+
+  it.each([
+    ['review_verdict', 'ok'],
+    ['test_verdict', 'approve'],
+    ['review_verdict', undefined],
+  ])('%s: неизвестный verdict %s - escalate', (kind, verdict) => {
+    expect(acceptanceOf({ ...FIXTURES[kind], verdict })).toBe('escalate');
   });
 });
