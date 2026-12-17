@@ -635,3 +635,17 @@ k4763: settings к O.6 - review.wipLimit, release.pushBy owner|orchestrator|auto
 k4765: flow к O.3/O.7 - канонические колонки (pre_release, testing), события и checks O.3/O.4, attention auto + applyManualMode, возврат тестера в coding, flow.types + effective settings, checks исполняются со свежестью, cards.status/blocked_reason, manual_move и восстановление по колонке, actor вместо agent, receipt-идемпотентность, валидация колонок/checks/транзиций. Числа: flow 85 passed, guard 39; полный scripts 1695 passed /153 failed - все падения bash-среда без Git-bash. Урок: O.3 может противоречить себе (standard слабее lite) - наследование проверок решает. цикл бьёт по study: 12 мин разбора O.3/O.7; implement: 12 мин; tests: 8 мин
 
 - Фидбек: применено за итерацию 383: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 384 · k4771
+Снято: 2026-12-17T20:33:08.871Z
+
+k4771: S0-2 - каталог моделей профиля (cordis.patch.yml providers.models + allowedModels, чтение через ctx.llm.listProviders/listModels/describe, supportsImages = inputModalities, пустой каталог ≠ нет моделей при MISSING_CREDENTIAL) и живой session/event дочерней сессии (emit в append-пути, scope-ключ контекста, плагин пресета видит детей; слушатель в scope агента - нет; фолбэк sessionQuery/subagentTiming). Итог L.9: 9/9 ДА. Числа: guard 39 проверок, профиль не мутировался (только чтение). Урок: API проверяется по исходникам профиля, а не по памяти. цикл бьёт по study: 15 мин чтения исходников DSH; implement: 5 мин на 55 строк; report: 2 мин
+
+- Фидбек: применено за итерацию 384: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 385 · k4771
+Снято: 2026-12-17T20:34:20.407Z
+
+k4771: S0-2 - каталог моделей профиля (чтение через ctx.llm, supportsImages = inputModalities, пустой каталог ≠ нет моделей) и живой session/event дочерней сессии (emit в append-пути, scope-ключ контекста, фолбэк sessionQuery/subagentTiming). Итог L.9: 9/9 ДА. Числа: guard 39 проверок, профиль не мутировался. Урок: API проверяется по исходникам профиля. цикл бьёт по study: 15 мин чтения исходников DSH; implement: 5 мин на 55 строк; report: 2 мин
+
+- Фидбек: применено за итерацию 385: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)

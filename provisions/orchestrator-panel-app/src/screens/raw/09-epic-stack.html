@@ -1,0 +1,54 @@
+<main class="epic-page">
+    <div class="epic-spec">
+      <div class="epic-copy">
+        <span class="eyebrow">S9 · стек эпика</span>
+        <h1>Раскрытый стек</h1>
+        <p>Карточка-стопка в колонке Todo. Три слоя со смещением 4 px; по клику стек раскрывается вниз, дочерние карточки идут по ордеру.</p>
+
+        <ul class="order-legend">
+          <li>
+            <span class="order-badge is-static" aria-hidden="true">1</span>
+            <div><strong>k4687 · доступна</strong><span class="legend-note">первая в ордере</span></div>
+          </li>
+          <li>
+            <span class="order-badge is-static" aria-hidden="true">2</span>
+            <div><strong>k4691 · доступна</strong><span class="legend-note">предыдущая в работе</span></div>
+          </li>
+          <li class="legend-locked">
+            <span class="order-badge is-static is-locked" aria-hidden="true"><i class="i i-lock" style="--sz: 12px"></i></span>
+            <div><strong>k4701 · закрыта</strong><span class="legend-note">k4691 ещё не в Pre-release</span></div>
+          </li>
+        </ul>
+      </div>
+
+      <section class="column col-standard epic-column" aria-label="Todo">
+        <div class="col-head">
+          <span class="col-name">Todo</span>
+          <span class="count-chip">3</span>
+          <span class="col-wip">3 / 6</span>
+          <a class="col-add" href="/11-new-card" aria-label="Добавить карточку в Todo"><i class="i i-plus" aria-hidden="true"></i></a>
+        </div>
+        <div class="col-body epic-col-body">
+          <div class="epic-stack">
+            <c-task-card id="k4618" type="feat" priority="P1" size="C5" status="suspended" agent="lead" time="~40 мин" title="EPIC: оркестратор как плагин" epic="mint" stack="3"></c-task-card>
+
+            <div class="stack-children">
+              <div class="stack-child">
+                <span class="order-badge" aria-hidden="true">1</span>
+                <c-task-card id="k4687" type="feat" priority="P1" size="C3" status="running" agent="coder-1m" time="~21 мин" title="Флоу + store: событие двигает карточку" epic="mint" epicRole="child"></c-task-card>
+              </div>
+              <div class="stack-child">
+                <span class="order-badge" aria-hidden="true">2</span>
+                <c-task-card id="k4691" type="tech" priority="P2" size="C1" status="waiting" agent="coder-2l" time="~12 мин" title="Pool: убрать MAX_POOL" epic="mint" epicRole="child"></c-task-card>
+              </div>
+              <div class="stack-child is-locked">
+                <span class="order-badge is-locked" aria-hidden="true">3</span>
+                <c-task-card id="k4701" type="feat" priority="P1" size="C2" status="waiting" agent="coder-3o" time="~12 мин" title="Drawer: мета и prev/next" epic="mint" epicRole="child"></c-task-card>
+                <span class="lock-mark" title="Доступно после перехода k4691 в Pre-release" aria-hidden="true"><i class="i i-lock"></i></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>

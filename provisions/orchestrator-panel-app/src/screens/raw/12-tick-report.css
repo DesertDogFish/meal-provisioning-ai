@@ -1,0 +1,192 @@
+.tr-modal {
+      width: 660px;
+    }
+
+    .tr-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 20px 24px 24px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+
+    .tr-summary {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      background: var(--bg);
+    }
+
+    .tr-fact {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .tr-kicker {
+      color: var(--text-dim);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .tr-fact strong {
+      color: var(--text);
+      font-size: var(--fs-h2);
+      line-height: var(--lh-h2);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tr-fact:last-child strong {
+      font-size: var(--fs-body);
+      line-height: var(--lh-h2);
+    }
+
+    .tr-chips {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+
+    .tr-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 28px;
+      padding: 0 8px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-chip);
+      background: var(--surface);
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .tr-chip .i {
+      --sz: 13px;
+    }
+
+    .tr-chip.is-ok {
+      border-color: transparent;
+      background: var(--success-soft);
+      color: var(--success-ink);
+    }
+
+    .tr-section {
+      margin-top: 18px;
+    }
+
+    .tr-section-title {
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 600;
+    }
+
+    .tr-events {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      margin-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    .tr-event {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tr-event-icon {
+      display: grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      flex: none;
+      border-radius: var(--r-icon);
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+
+    .tr-event-icon .i {
+      --sz: 13px;
+    }
+
+    .tr-event-icon.is-ok {
+      background: var(--success-soft);
+      color: var(--success-ink);
+    }
+
+    .tr-event-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .tr-event-main {
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .tr-event-meta {
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tr-cols {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 20px;
+    }
+
+    .tr-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .tr-check {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .tr-check .i {
+      --sz: 14px;
+      color: var(--success);
+    }
+
+    .tr-next {
+      margin-top: 8px;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .tr-foot-hint {
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
