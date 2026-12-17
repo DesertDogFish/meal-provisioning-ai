@@ -53,6 +53,14 @@ const TRANSIENT_CODES = new Set(['EBUSY', 'EAGAIN', 'EACCES', 'EPERM', 'EMFILE',
 export const NO_CHANGE = Symbol.for('dsh.board.noChange');
 export const unchanged = (value) => ({ [NO_CHANGE]: true, value });
 
+/**
+ * k4576: панель доски - единственный писатель. CLI предупреждает в stderr, что при живой
+ * панели запись по файлу будет откачена её копией из памяти до перезагрузки.
+ */
+export const PANEL_WRITER_WARNING =
+  'ПРЕДУПРЕЖДЕНИЕ: панель доски - единственный писатель (skills/kanban-workflow.md, правило 7). ' +
+  'Если панель открыта, после этой CLI-записи перезагрузи её: иначе она откатит изменения своей копией из памяти.';
+
 const sleepSync = (ms) => {
   const until = Date.now() + ms;
   while (Date.now() < until) continue;

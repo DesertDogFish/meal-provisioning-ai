@@ -1,5 +1,6 @@
 // Тесты scripts/archive-done.mjs (k2615): Done уходят в архив, открытые не трогаются,
 // ревизия растёт, .last-good согласован, активные файлы задач не остаются без карточки.
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -108,5 +109,28 @@ describe('archive-done: active task files', () => {
 
   it('дефолтное имя архива зависит от месяца', () => {
     expect(defaultArchiveFile('tasks', new Date(2026, 11, 14))).toMatch(/board-archive-2026-12\.json$/);
+  });
+});
+
+describe('archive-done: CLI предупреждает о панели (k4576)', () => {
+  beforeEach(() => { dir = null; });
+  afterEach(() => { if (dir) fs.rmSync(dir, { recursive: true, force: true }); dir = null; });
+
+  const cli = (...extra) =>
+    spawnSync(process.execPath, ['scripts/archive-done.mjs', '--board', board, '--archive', archive, '--tasks', tasks, ...extra], {
+      cwd: process.cwd(),
+      encoding: 'utf8',
+      timeout: 60000,
+    });
+
+  it('запись предупреждает в stderr, --dry-run молчит', () => {
+    setup([card('k1', 'c4')], { doneFiles: ['old.md'] });
+    const dry = cli('--dry-run');
+    expect(dry.status).toBe(0);
+    expect(dry.stderr).toBe('');
+    const write = cli();
+    expect(write.status).toBe(0);
+    expect(write.stderr).toMatch(/панель доски - единственный писатель/);
+    expect(JSON.parse(write.stdout).archived).toBe(1);
   });
 });
