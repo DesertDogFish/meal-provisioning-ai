@@ -16,3 +16,8 @@ Created: 2026-12-17
 ## Проверки
 - node scripts/guard.mjs --strict
 - каждый пункт с вердиктом и доказательством
+
+## Заметки
+- 17.12.2026, coder-1u: п.9 L.9 (каталог моделей) — ДА: `ctx.llm.listProviders()/listModels()/listConfigurableProviders()/resolveModelInfo()`, `supportsImages` из `inputModalities` (оговорка: default `['text']`); `allowedModels` — `ctx.settings.describe()` или событие `subagent/model-selection-policy`.
+- Живой `session/event` дочерней сессии — ДА из scope поколения пресета/корня профиля (синхронный emit), из scope самого агента — нет; фолбэк `sessionQuery` + `subagentTiming`.
+- Подробно: docs/spike-s0.md раздел S0-2; отчёт tmp/report-k4771.md. Профиль не мутировался.
