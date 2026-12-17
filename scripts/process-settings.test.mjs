@@ -1,5 +1,6 @@
 // Тесты реестра настроек процесса (scripts/lib/process-settings.mjs).
 // k4576: заметка пула не хранится руками, а генерируется из pool.models.
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
@@ -64,5 +65,26 @@ describe('реестр настроек: pool.note', () => {
   it('конфиг пула не хранит заметку руками (только факты)', () => {
     const cfg = JSON.parse(fs.readFileSync('scripts/process-config.json', 'utf8'));
     expect(cfg.pool).not.toHaveProperty('note');
+  });
+});
+
+// k4699: pool.size - сумма maxWorkers, потолок задаёт владелец, а не константа платформы.
+describe('реестр настроек: pool.size без потолка платформы', () => {
+  const realRows = () => {
+    const cfg = JSON.parse(fs.readFileSync('scripts/process-config.json', 'utf8'));
+    return buildSettingsRows({ poolInfo: parsePool(JSON.stringify(cfg.pool)) });
+  };
+
+  it('CLI --key pool.size печатает новое описание и значение 3', () => {
+    const out = execFileSync(process.execPath, ['scripts/process-settings.mjs', '--key', 'pool.size'], { encoding: 'utf8' });
+    expect(out).toContain('pool.size = 3');
+    expect(out).toContain('сумма maxWorkers по моделям (предел задаёт владелец настройкой, потолка платформы нет)');
+    expect(out).not.toContain('MAX_POOL');
+  });
+
+  it('pool.maxSize убран: сумму уже показывает pool.maxWorkers', () => {
+    const rows = realRows();
+    expect(settingByKey(rows, 'pool.maxSize')).toBeNull();
+    expect(settingByKey(rows, 'pool.maxWorkers').value).toBe(3);
   });
 });

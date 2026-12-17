@@ -12,7 +12,7 @@ Created: 2026-12-17
 4. Тест: `node scripts/process-settings.mjs --key pool.size` печатает новое описание и значение 3 при текущем конфиге.
 
 ## Файлы среза
-файлы: scripts/process-settings.mjs scripts/process-settings.test.mjs tasks/pool-settings-desc.md
+файлы: scripts/process-settings.mjs scripts/lib/process-settings.mjs scripts/process-settings.test.mjs scripts/coder-pool.mjs docs/worker-distribution.md tasks/pool-settings-desc.md
 
 ## Проверки
 - node scripts/process-settings.mjs --key pool.size

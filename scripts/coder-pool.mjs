@@ -54,15 +54,6 @@ export function poolSlotForAgent(agent, members = []) {
   }
   return null;
 }
-/**
- * k4691 (17.12.2026): MAX_POOL отменён владельцем - «MAX_POOL отменён, у нас будет
- * модель-кол-во, из этих пар макс пул и посчитаем». Предел одновременных кодеров задают
- * числа в конфиге (pool.models[].maxWorkers), а не константа в коде. Константа больше
- * ничего не ограничивает: она осталась только для строки pool.maxSize в
- * process-settings.mjs (вне среза карточки) и удаляется вместе с ней.
- */
-export const MAX_POOL = 3;
-
 /** Дефолт порога предупреждения о большой сумме maxWorkers (agents.maxWorkersWarn). */
 export const MAX_WORKERS_WARN = 12;
 
@@ -87,7 +78,7 @@ export function maxWorkersOf(unit = {}) {
 }
 
 /**
- * k4691: WIP кодеров - просто сумма maxWorkers, без min(MAX_POOL, …). Модель с
+ * k4691: WIP кодеров - просто сумма maxWorkers (потолка в коде нет). Модель с
  * maxWorkers 0 в сумму не входит: она только ревьюит. Пустой состав или сумма 0 -
  * безопасный дефолт 1, чтобы пул не был нулевым.
  */
@@ -140,7 +131,7 @@ export function parsePool(text, { maxWorkersWarn } = {}) {
     const total = modelUnits.reduce((n, u) => n + u.count, 0);
     const workers = modelUnits.reduce((n, u) => n + maxWorkersOf(u), 0);
     if (!total) problems.push('models: ни одной штуки модели');
-    // k4691: MAX_POOL больше не предел - большую сумму владельца только предупреждаем
+    // k4691: потолка нет - большую сумму владельца только предупреждаем
     // (ресурсы машины), конфиг не отклоняем: предел задают числа, а не код.
     if (workers > warnAt) warnings.push(`models: сумма maxWorkers ${workers} > ${warnAt} - проверь ресурсы машины (agents.maxWorkersWarn)`);
     // k4670: WIP кодеров - сумма maxWorkers (правило k4662), а не сумма count:
