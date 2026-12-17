@@ -1,0 +1,101 @@
+/* D3 · дополнения к дизайн-системе для общего каркаса панели.
+   Базовые стили - в styles/app.css, tokens.css, components.css; здесь только новое. */
+
+/* Сырой экран дизайна встраивается прозрачно: атрибут data-state остаётся
+   в DOM для CSS-селекторов, но не ломает флекс-раскладку каркаса. */
+.raw-host,
+.raw-host > div {
+  display: contents;
+}
+
+/* Карточка в колонке доски */
+.board-card {
+  display: flex;
+  flex-direction: column;
+}
+.board-card .task-card {
+  width: 100%;
+}
+
+/* Ордер детей эпика */
+.epic-order-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: 4px;
+}
+.epic-order-actions .btn-icon {
+  width: 22px;
+  height: 22px;
+}
+.epic-order-actions .btn-icon .i {
+  --sz: 12px;
+}
+.epic-add {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+.d1-epic-child-card {
+  cursor: pointer;
+}
+.d1-epic-child-card:hover {
+  border-color: var(--border-strong);
+}
+
+/* Drawer «наезд» при открытии из доски */
+.drawer-host .drawer {
+  animation: d3-drawer-in var(--dur-drawer) var(--ease-drawer);
+}
+.drawer-host .backdrop {
+  animation: d3-fade var(--dur-backdrop) var(--ease-out);
+}
+@keyframes d3-drawer-in {
+  from { transform: translateX(100%); }
+  to { transform: none; }
+}
+@keyframes d3-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Таблицы сырых экранов: не выпускать содержимое за скролл-бокс -
+   при узком вьюпорте (1024) nowrap-ячейки иначе перекрывают соседей и sticky-шапку. */
+.raw-host .table-scroll {
+  overflow-x: auto;
+}
+
+/* Модалки на React */
+.nc-modal.release-modal {
+  height: auto;
+  max-height: 90vh;
+}
+.nc-modal.confirm-modal {
+  width: 460px;
+  height: auto;
+  max-height: 80vh;
+}
+.nc-modal .modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nc-modal .modal-sub {
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+.modal-head-left {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.release-id-preview {
+  display: inline-block;
+  padding: 6px 10px;
+  border: 1px dashed var(--border);
+  border-radius: var(--r-chip);
+  background: var(--bg);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+}

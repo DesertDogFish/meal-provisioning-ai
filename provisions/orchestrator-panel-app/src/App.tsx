@@ -1,4 +1,23 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
+import { BoardView } from './components/BoardView';
+import {
+  EpicStackView,
+  JournalView,
+  MetricsView,
+  ModelWizardView,
+  NewCardView,
+  NotificationsView,
+  SettingsView,
+  ShellDesignView,
+  SidebarView,
+  SoulHistoryView,
+  SoulView,
+  StatesView,
+  TickReportView,
+} from './components/PanelViews';
+import { ShellLayout } from './components/ShellLayout';
+import { PanelProvider } from './components/panelStore';
+import { ThemeProvider } from './components/ThemeProvider';
 import { Screen } from './components/Screen';
 import { staticScreens } from './screens/registry';
 import LegacyIndex from './legacy/LegacyIndex';
@@ -6,13 +25,38 @@ import LegacyCard from './legacy/LegacyCard';
 
 export default function App() {
   return (
-    <Routes>
-      {Object.entries(staticScreens).map(([key, screen]) => (
-        <Route key={key} path={screen.route} element={<Screen screen={screen} />} />
-      ))}
-      <Route path="/" element={<LegacyIndex />} />
-      <Route path="/card" element={<LegacyCard />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <ThemeProvider>
+      <PanelProvider>
+        <Routes>
+          <Route path="/" element={<ShellLayout />}>
+            <Route index element={<Navigate to="/board" replace />} />
+            <Route path="board" element={<BoardView />} />
+            <Route path="metrics" element={<MetricsView />} />
+            <Route path="journal" element={<JournalView />} />
+            <Route path="settings" element={<SettingsView />} />
+            <Route path="settings/soul" element={<SoulView />} />
+            <Route path="settings/soul/history" element={<SoulHistoryView />} />
+            <Route path="notifications" element={<NotificationsView />} />
+            <Route path="sidebar" element={<SidebarView />} />
+            <Route path="states" element={<StatesView />} />
+            <Route path="tick-report" element={<TickReportView />} />
+            <Route path="model-wizard" element={<ModelWizardView />} />
+            <Route path="epic" element={<EpicStackView />} />
+            <Route path="new-card" element={<NewCardView />} />
+            <Route path="shell" element={<ShellDesignView />} />
+          </Route>
+
+          {/* экраны дизайна 1:1 остаются доступны по старым маршрутам */}
+          {Object.entries(staticScreens).map(([key, screen]) => (
+            <Route key={key} path={screen.route} element={<Screen screen={screen} />} />
+          ))}
+
+          {/* legacy-прототипы D1/D2 */}
+          <Route path="/legacy" element={<LegacyIndex />} />
+          <Route path="/card" element={<LegacyCard />} />
+          <Route path="*" element={<Navigate to="/board" replace />} />
+        </Routes>
+      </PanelProvider>
+    </ThemeProvider>
   );
 }
