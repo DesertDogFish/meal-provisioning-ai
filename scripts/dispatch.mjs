@@ -9,10 +9,15 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 
-import { composeMessage, dispatchDecision } from './lib/dispatch.mjs';
+import { boardPath } from './lib/board.mjs';
+import { IN_PROGRESS_COLUMN, composeMessage, dispatchDecision } from './lib/dispatch.mjs';
 
-/** process-14.12: machine-очередь обязательна, ручной выбор — только с явной причиной. */
-export function dispatchEligible({ next = null, card = '', manual = '', now = Date.now() } = {}) {
+/**
+ * process-14.12: machine-очередь - штатный вход, ручной выбор - с явной причиной.
+ * k4550: карточка уже в In Progress (её назначил оркестратор) идёт без --manual.
+ */
+export function dispatchEligible({ next = null, card = '', manual = '', columnId = '', now = Date.now() } = {}) {
+  if (columnId === IN_PROGRESS_COLUMN) return { ok: true, reason: 'карточка уже в In Progress' };
   const fresh = Boolean(next && Array.isArray(next.cards) && now - Date.parse(String(next.at || '')) < 30 * 60000);
   if (fresh && next.cards.includes(card)) return { ok: true, reason: 'из machine-очереди' };
   if (manual.trim()) return { ok: true, reason: 'ручной выбор: ' + manual.trim() };
@@ -51,7 +56,12 @@ if (isMain) {
   if (!lite) {
     let next = null;
     try { next = JSON.parse(fs.readFileSync('tmp/next-card.json', 'utf8')); } catch { /* нет снимка */ }
-    const eligible = dispatchEligible({ next, card, manual });
+    let columnId = '';
+    try {
+      const board = JSON.parse(fs.readFileSync(boardPath(), 'utf8'));
+      columnId = (board.cards ?? []).find((c) => c.id === card)?.columnId ?? '';
+    } catch { /* нет доски - решает очередь/--manual */ }
+    const eligible = dispatchEligible({ next, card, manual, columnId });
     if (!eligible.ok) {
       console.error(eligible.reason + ': сначала node scripts/next-card.mjs, либо --manual "<почему взяли не её>"');
       process.exit(3);

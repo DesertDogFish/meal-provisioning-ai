@@ -102,8 +102,8 @@ try {
   promoteOut = execFileSync('node', ['scripts/practices.mjs', 'promote-all'], { encoding: 'utf8' }).trim();
 } catch (e) {
   const msg = `${e.stdout || ''}${e.stderr || ''}`.trim() || (e && e.message) || String(e);
-  console.error('срез слит, но подъём практик не выполнился: ' + msg);
-  process.exit(1);
+  // k4550: мерж уже состоялся - хвост предупреждает, но не отменяет успешный эффект.
+  console.error('предупреждение: срез слит, но подъём практик не выполнился: ' + msg);
 }
 const promoPaths = ['docs/practices.md'];
 if (fs.existsSync('tasks/archive/practices-evicted.md')) promoPaths.push('tasks/archive/practices-evicted.md');
@@ -114,8 +114,8 @@ if (promoChanged) {
     run(['commit', '-m', `chore(${card}): promote practices`]);
   } catch (e) {
     const msg = `${e.stdout || ''}${e.stderr || ''}`.trim() || (e && e.message) || String(e);
-    console.error('практики подняты в дереве, но коммит не прошёл: ' + msg + ' — закоммить docs/practices.md и архив вручную');
-    process.exit(1);
+    // k4550: мерж состоялся; некоммитнутые практики - предупреждение с ручным шагом.
+    console.error('предупреждение: практики подняты в дереве, но коммит не прошёл: ' + msg + ' — закоммить docs/practices.md и архив вручную');
   }
   console.log('практики: ' + promoteOut.replace(/\r?\n/g, ' · '));
 } else {
@@ -128,8 +128,8 @@ if (fs.existsSync('package.json')) {
   try {
     execFileSync('node', ['scripts/ci-local.mjs'], { stdio: 'inherit' });
   } catch {
-    console.error('ci-local после мержа красный - срез слит, но состояние не проходит CI: починить и повторить');
-    process.exit(1);
+    // k4550: успешный эффект (мерж) не отменяется красным хвостом - код 1 только у самого мержа.
+    console.error('предупреждение: ci-local после мержа красный - срез слит, но состояние не проходит CI: починить и повторить');
   }
 }
 console.log(`интегрировано: ${from} -> ${run(['branch', '--show-current'])}`);

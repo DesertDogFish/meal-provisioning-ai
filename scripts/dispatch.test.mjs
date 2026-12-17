@@ -76,3 +76,28 @@ test('lite без --task-text: отказ до spawn-guard', () => {
   assert.equal(code, 2);
   assert.match(out, /task-text/);
 });
+
+const runDispatchNoManual = (dir) => {
+  try {
+    const out = execFileSync('node', [DISPATCH, '--agent', 'coder-x', '--card', 'k1', '--brief', 'brief.md', '--task', 'task.md'], { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+    return { code: 0, out };
+  } catch (e) {
+    return { code: e.status ?? 1, out: String((e.stdout || '') + (e.stderr || '')) };
+  }
+};
+
+test('k4550: карточка уже в In Progress - --manual не нужен', () => {
+  const dir = setup("process.exit(0);");
+  writeFileSync(join(dir, '.dsh-kanban.json'), JSON.stringify({ cards: [{ id: 'k1', columnId: 'c2' }] }), 'utf8');
+  const r = runDispatchNoManual(dir);
+  assert.equal(r.code, 0);
+  assert.equal(existsSync(join(dir, 'tmp', 'dispatch-coder-x.json')), true);
+});
+
+test('k4550: карточка в Todo - прежний отказ без --manual', () => {
+  const dir = setup("process.exit(0);");
+  writeFileSync(join(dir, '.dsh-kanban.json'), JSON.stringify({ cards: [{ id: 'k1', columnId: 'c1' }] }), 'utf8');
+  const r = runDispatchNoManual(dir);
+  assert.equal(r.code, 3);
+  assert.match(r.out, /нет --manual/);
+});
