@@ -1,5 +1,6 @@
-// k4711: фоновый тик - reconcile доски и замеров, TTL агентов, хвост пуша, напоминания,
-// изоляция ошибок проверок и идемпотентность повторного тика на временной БД.
+// k4711, k4808: фоновый тик - reconcile доски и замеров, TTL агентов от первого start-замера,
+// хвост пуша, напоминания по cards.status, изоляция ошибок проверок и идемпотентность
+// повторного тика на временной БД.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { openStore } from './store/index.mjs';
-import { CARD_STATUS_EVENT, TICK_KINDS, tick } from './tick.mjs';
+import { TICK_KINDS, tick } from './tick.mjs';
 
 const NOW = new Date('2026-12-17T12:00:00.000Z');
 const ago = (min) => new Date(NOW.getTime() - min * 60000).toISOString();
@@ -35,12 +36,18 @@ const run = (config = {}, now = NOW) => tick({ store, now, config });
 const kinds = (events) => events.map((event) => event.kind);
 const journal = () => store.events.list({ limit: 1000 }).reverse();
 const cardIn = (id, columnId = 'c2') => store.cards.create({ id, columnId, title: 'Карточка ' + id });
-const suspend = (cardId, reason, min) => store.events.append({
-  kind: CARD_STATUS_EVENT,
-  ts: ago(min),
-  cardId,
-  payload: { status: 'suspended', reason },
-});
+const start = (agent, min, cardId) => store.measurements.add({ cardId, agent, startTs: ago(min) });
+// Статус карточки - в колонке cards.status, журнал лишь хранит момент входа в него.
+const suspend = (cardId, reason, min) => {
+  const statusReason = reason === 'release-block' ? 'release_block' : reason;
+  store.cards.setStatus(cardId, 'suspended', statusReason);
+  return store.events.append({
+    kind: TICK_KINDS.statusChange,
+    ts: ago(min),
+    cardId,
+    payload: { from: 'running', to: 'suspended', reason: statusReason },
+  });
+};
 // Легаси-строка без карточки: FK на measurements.card_id не даёт создать её через store -
 // такие строки остаются от БД до миграции, поэтому фикстура пишет их сырым соединением.
 const legacyMeasurement = (cardId, min) => {
@@ -54,6 +61,22 @@ const legacyMeasurement = (cardId, min) => {
     raw.close();
   }
 };
+// Пачка закрытых замеров новее открытого: старый лимит до JS-фильтра прятал открытую строку.
+const seedClosedMeasurements = (cardId, count) => {
+  const raw = new DatabaseSync(path.join(dir, 'orchestrator.db'));
+  try {
+    raw.prepare(
+      `WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < ?)
+       INSERT INTO measurements (card_id, agent, model, start_ts, finish_ts)
+       SELECT ?, 'coder-1', 'm1',
+              strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+' || n || ' seconds'),
+              strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+       FROM seq`,
+    ).run(count, cardId);
+  } finally {
+    raw.close();
+  }
+};
 
 describe('tick: пустой тик и правила', () => {
   it('на пустом хранилище не пишет ничего', () => {
@@ -61,16 +84,17 @@ describe('tick: пустой тик и правила', () => {
     expect(journal()).toEqual([]);
   });
 
-  it('каждое событие несёт rules_version', () => {
+  it('rules_version - колонка события, не payload', () => {
     cardIn('k1');
     const events = run({ rulesVersion: 'rules-7' });
-    expect(events[0].payload.rules_version).toBe('rules-7');
-    expect(store.events.list({ kind: TICK_KINDS.cardReconcile })[0].payload.rules_version).toBe('rules-7');
+    expect(events[0].rulesVersion).toBe('rules-7');
+    expect(events[0].payload).not.toHaveProperty('rules_version');
+    expect(store.events.list({ kind: TICK_KINDS.boardRollback })[0].rulesVersion).toBe('rules-7');
   });
 
   it('без настройки версия правил - v1', () => {
     cardIn('k1');
-    expect(run()[0].payload.rules_version).toBe('v1');
+    expect(run()[0].rulesVersion).toBe('v1');
   });
 
   it('без хранилища и с неразборчивым now - TypeError', () => {
@@ -83,15 +107,16 @@ describe('tick: reconcile доски', () => {
   it('карточка в In Progress без открытого замера возвращается в Todo', () => {
     cardIn('k1');
     const events = run();
-    expect(kinds(events)).toEqual([TICK_KINDS.cardReconcile]);
+    expect(kinds(events)).toEqual([TICK_KINDS.boardRollback]);
     expect(store.cards.get('k1').columnId).toBe('c1');
     expect(events[0]).toMatchObject({ cardId: 'k1' });
-    expect(events[0].payload).toMatchObject({ action: 'return_to_todo', from: 'c2', to: 'c1' });
+    expect(events[0].payload).toMatchObject({ source: 'tick', from: 'c2', to: 'c1' });
+    expect(events[0].payload.detail).toMatch(/нет открытого замера/);
   });
 
   it('открытый замер держит карточку в In Progress', () => {
     cardIn('k1');
-    store.measurements.add({ cardId: 'k1', agent: 'coder-1', startTs: ago(5) });
+    start('coder-1', 5, 'k1');
     expect(run()).toEqual([]);
     expect(store.cards.get('k1').columnId).toBe('c2');
   });
@@ -99,7 +124,15 @@ describe('tick: reconcile доски', () => {
   it('закрытый замер не считается открытым', () => {
     cardIn('k1');
     store.measurements.add({ cardId: 'k1', agent: 'coder-1', startTs: ago(20), finishTs: ago(10) });
-    expect(kinds(run())).toEqual([TICK_KINDS.cardReconcile]);
+    expect(kinds(run())).toEqual([TICK_KINDS.boardRollback]);
+  });
+
+  it('открытый замер не теряется за лимитом закрытых', () => {
+    cardIn('k1');
+    start('coder-1', 5, 'k1');
+    seedClosedMeasurements('k1', 1000);
+    expect(run()).toEqual([]);
+    expect(store.cards.get('k1').columnId).toBe('c2');
   });
 
   it('карточку в Todo не трогает', () => {
@@ -111,7 +144,7 @@ describe('tick: reconcile доски', () => {
   it('колонки ищутся и по id, если заголовки другие', () => {
     store.columns.save({ id: 'in_progress', title: 'Работа', position: 4 });
     cardIn('k1', 'in_progress');
-    expect(kinds(run())).toEqual([TICK_KINDS.cardReconcile]);
+    expect(kinds(run())).toEqual([TICK_KINDS.boardRollback]);
     expect(store.cards.get('k1').columnId).toBe('c1');
   });
 
@@ -120,8 +153,8 @@ describe('tick: reconcile доски', () => {
     cardIn('k1');
     const events = run();
     expect(kinds(events)).toEqual([TICK_KINDS.tickError]);
-    expect(events[0].payload).toMatchObject({ check: 'board_reconcile' });
-    expect(events[0].payload.error).toMatch(/Todo/);
+    expect(events[0].payload).toMatchObject({ step: 'reconcile_board' });
+    expect(events[0].payload.message).toMatch(/Todo/);
     expect(store.cards.get('k1').columnId).toBe('c2');
   });
 });
@@ -130,9 +163,9 @@ describe('tick: reconcile замеров', () => {
   it('открытый замер без карточки закрывается с событием', () => {
     const measurementId = legacyMeasurement('k404', 30);
     const events = run();
-    expect(kinds(events)).toEqual([TICK_KINDS.measureReconcile]);
+    expect(kinds(events)).toEqual([TICK_KINDS.boardRollback]);
     expect(store.measurements.get(measurementId).finishTs).toBe(NOW.toISOString());
-    expect(events[0].payload).toMatchObject({ measurementId, action: 'close' });
+    expect(events[0].payload).toMatchObject({ source: 'tick', measurementId, action: 'close' });
     expect(events[0].cardId).toBeNull();
     expect(events[0].payload.reason).toMatch(/k404/);
     expect(events[0].agent).toBe('coder-1');
@@ -140,8 +173,9 @@ describe('tick: reconcile замеров', () => {
 
   it('замер без cardId тоже закрывается', () => {
     const measurement = store.measurements.add({ agent: 'coder-2', startTs: ago(10) });
-    expect(kinds(run())).toEqual([TICK_KINDS.measureReconcile]);
+    expect(kinds(run())).toEqual([TICK_KINDS.boardRollback]);
     expect(store.measurements.get(measurement.id).finishTs).toBe(NOW.toISOString());
+    expect(run()).toEqual([]);
   });
 
   it('замер живой карточки не трогается', () => {
@@ -153,19 +187,33 @@ describe('tick: reconcile замеров', () => {
 
   it('повторный тик не дублирует: замер уже закрыт', () => {
     legacyMeasurement('k404', 30);
-    expect(kinds(run())).toEqual([TICK_KINDS.measureReconcile]);
+    expect(kinds(run())).toEqual([TICK_KINDS.boardRollback]);
     expect(run()).toEqual([]);
   });
 });
 
 describe('tick: TTL агентов', () => {
-  it('агент старше порога даёт agent_ttl, но не отставляется', () => {
-    store.agents.register({ name: 'coder-1', model: 'm1', createdAt: ago(61) });
+  it('возраст - от первого start-замера, а не от регистрации', () => {
+    cardIn('k1');
+    store.agents.register({ name: 'coder-1', model: 'm1', createdAt: ago(5) });
+    start('coder-1', 61, 'k1');
+    start('coder-1', 10, 'k1');
     const events = run({ agents: { maxSessionMinutes: 60 } });
     expect(kinds(events)).toEqual([TICK_KINDS.agentTtl]);
     expect(events[0].agent).toBe('coder-1');
-    expect(events[0].payload).toMatchObject({ agent: 'coder-1', ageMin: 61, maxMinutes: 60 });
-    expect(store.agents.get('coder-1').retiredAt).toBeNull();
+    expect(events[0].payload).toMatchObject({ agent: 'coder-1', ageMin: 61, maxMinutes: 60, reason: 'time' });
+  });
+
+  it('давняя регистрация не старит агента со свежим первым замером', () => {
+    cardIn('k1');
+    store.agents.register({ name: 'coder-1', createdAt: ago(120) });
+    start('coder-1', 10, 'k1');
+    expect(run({ agents: { maxSessionMinutes: 60 } })).toEqual([]);
+  });
+
+  it('нет start-замеров - возраст от регистрации', () => {
+    store.agents.register({ name: 'coder-1', createdAt: ago(61) });
+    expect(kinds(run({ agents: { maxSessionMinutes: 60 } }))).toEqual([TICK_KINDS.agentTtl]);
   });
 
   it('молодой агент молчит', () => {
@@ -179,7 +227,9 @@ describe('tick: TTL агентов', () => {
   });
 
   it('свой порог из конфига', () => {
-    store.agents.register({ name: 'coder-1', createdAt: ago(31) });
+    cardIn('k1');
+    store.agents.register({ name: 'coder-1' });
+    start('coder-1', 31, 'k1');
     expect(kinds(run({ agents: { maxSessionMinutes: 30 } }))).toEqual([TICK_KINDS.agentTtl]);
   });
 
@@ -190,7 +240,9 @@ describe('tick: TTL агентов', () => {
   });
 
   it('идемпотентность по окну: повтор в окне молчит, после окна - снова напоминание', () => {
-    store.agents.register({ name: 'coder-1', createdAt: ago(61) });
+    cardIn('k1');
+    store.agents.register({ name: 'coder-1' });
+    start('coder-1', 61, 'k1');
     const config = { agents: { maxSessionMinutes: 60 } };
     expect(kinds(run(config))).toEqual([TICK_KINDS.agentTtl]);
     expect(run(config)).toEqual([]);
@@ -240,40 +292,67 @@ describe('tick: хвост пуша', () => {
   });
 });
 
-describe('tick: напоминания suspended и release-block', () => {
-  it('manual дольше remindMin - suspended_long', () => {
+describe('tick: напоминания по cards.status', () => {
+  it('manual дольше дефолта 120 - напоминание', () => {
     cardIn('k1', 'c3');
+    suspend('k1', 'manual', 121);
+    const events = run();
+    expect(kinds(events)).toEqual([TICK_KINDS.statusChange]);
+    expect(events[0].payload).toMatchObject({
+      from: 'suspended', to: 'suspended', reason: 'manual', reminder: true, suspendedMin: 121, remindMin: 120,
+    });
+  });
+
+  it('manual в пределах дефолта молчит', () => {
+    cardIn('k1', 'c3');
+    suspend('k1', 'manual', 119);
+    expect(run()).toEqual([]);
+  });
+
+  it('release-block дольше дефолта 60 - напоминание', () => {
+    cardIn('k1', 'c3');
+    suspend('k1', 'release-block', 61);
+    const events = run();
+    expect(kinds(events)).toEqual([TICK_KINDS.statusChange]);
+    expect(events[0].payload).toMatchObject({ reason: 'release_block', reminder: true, suspendedMin: 61, remindMin: 60 });
+  });
+
+  it('release-block в пределах дефолта молчит', () => {
+    cardIn('k1', 'c3');
+    suspend('k1', 'release-block', 59);
+    expect(run()).toEqual([]);
+  });
+
+  it('свои пороги из конфига', () => {
+    cardIn('k1', 'c3');
+    cardIn('k2', 'c3');
     suspend('k1', 'manual', 20);
-    const events = run({ suspended: { remindMin: 15 } });
-    expect(kinds(events)).toEqual([TICK_KINDS.suspendedLong]);
-    expect(events[0].payload).toMatchObject({ reason: 'manual', suspendedMin: 20, remindMin: 15 });
+    suspend('k2', 'release-block', 20);
+    const events = run({ suspended: { remindMin: 15 }, release: { blockRemindMin: 15 } });
+    expect(kinds(events)).toEqual([TICK_KINDS.statusChange, TICK_KINDS.statusChange]);
+    expect(events.map((event) => event.payload.remindMin)).toEqual([15, 15]);
   });
 
-  it('manual в пределах порога молчит', () => {
+  it('статус - из карточки: последнее событие с другим статусом не напоминает', () => {
     cardIn('k1', 'c3');
-    suspend('k1', 'manual', 10);
-    expect(run({ suspended: { remindMin: 15 } })).toEqual([]);
+    suspend('k1', 'manual', 200);
+    store.cards.setStatus('k1', 'running', null);
+    expect(run()).toEqual([]);
   });
 
-  it('release-block живёт по своему порогу', () => {
+  it('нет status_change - время от updated_at карточки', () => {
     cardIn('k1', 'c3');
-    suspend('k1', 'release-block', 40);
-    const events = run({ suspended: { remindMin: 15 }, release: { blockRemindMin: 30 } });
-    expect(kinds(events)).toEqual([TICK_KINDS.releaseBlockLong]);
-    expect(events[0].payload).toMatchObject({ reason: 'release-block', blockedMin: 40, remindMin: 30 });
+    const card = store.cards.setStatus('k1', 'suspended', 'manual');
+    const events = run({}, new Date(Date.parse(card.updatedAt) + 121 * 60000));
+    expect(kinds(events)).toEqual([TICK_KINDS.statusChange]);
   });
 
-  it('release-block в пределах порога молчит', () => {
+  it('suspended(stop) и suspended(prev) не напоминают', () => {
     cardIn('k1', 'c3');
-    suspend('k1', 'release-block', 20);
-    expect(run({ release: { blockRemindMin: 30 } })).toEqual([]);
-  });
-
-  it('снятый суспенд не напоминает', () => {
-    cardIn('k1', 'c3');
-    suspend('k1', 'manual', 60);
-    store.events.append({ kind: CARD_STATUS_EVENT, ts: ago(5), cardId: 'k1', payload: { status: 'running', reason: null } });
-    expect(run({ suspended: { remindMin: 15 } })).toEqual([]);
+    cardIn('k2', 'c3');
+    store.cards.setStatus('k1', 'suspended', 'stop');
+    store.cards.setStatus('k2', 'suspended', 'prev');
+    expect(run()).toEqual([]);
   });
 
   it('завершённая карточка не напоминает', () => {
@@ -287,9 +366,9 @@ describe('tick: напоминания suspended и release-block', () => {
     cardIn('k1', 'c3');
     suspend('k1', 'manual', 20);
     const config = { suspended: { remindMin: 15 } };
-    expect(kinds(run(config))).toEqual([TICK_KINDS.suspendedLong]);
+    expect(kinds(run(config))).toEqual([TICK_KINDS.statusChange]);
     expect(run(config)).toEqual([]);
-    expect(kinds(run(config, later(16)))).toEqual([TICK_KINDS.suspendedLong]);
+    expect(kinds(run(config, later(16)))).toEqual([TICK_KINDS.statusChange]);
   });
 });
 
@@ -300,16 +379,18 @@ describe('tick: изоляция проверок', () => {
     store.agents.register({ name: 'coder-1', createdAt: ago(61) });
     const events = run({ agents: { maxSessionMinutes: 60 } });
     expect(kinds(events)).toEqual([TICK_KINDS.tickError, TICK_KINDS.agentTtl]);
-    expect(events[0].payload).toMatchObject({ check: 'board_reconcile' });
-    expect(events[0].payload.error).toMatch(/Todo/);
+    expect(events[0].payload).toMatchObject({ step: 'reconcile_board' });
+    expect(events[0].payload.message).toMatch(/Todo/);
   });
 
-  it('tick_error тоже в журнале и с rules_version', () => {
+  it('tick_error по O.2: step/message и rules_version колонкой', () => {
     store.columns.remove('c1');
     cardIn('k1');
     run();
     const [saved] = store.events.list({ kind: TICK_KINDS.tickError });
-    expect(saved.payload.rules_version).toBe('v1');
+    expect(saved.rulesVersion).toBe('v1');
+    expect(saved.payload).toMatchObject({ step: 'reconcile_board' });
+    expect(saved.payload.message).toMatch(/Todo/);
   });
 
   it('возвращённые события - ровно записанные', () => {
