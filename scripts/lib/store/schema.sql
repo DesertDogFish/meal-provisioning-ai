@@ -8,6 +8,8 @@
 --  1) measurements.model/agent/stages_json nullable (O.1: NOT NULL): v2-строки содержат NULL,
 --     миграция обязана их сохранить без потерь (db.mjs вне среза k4749).
 --  2) agents.base_name/model nullable (O.1: NOT NULL): agents.register вне среза допускает null.
+--  3) agents.status: O.1 v4.1 перечисляет running|idle|retired, а live-status (§13.6) различает
+--     stale/dead: схема v4 принимает пять статусов (k4831). O.1 правит владелец, не код.
 -- events.payload_json хранит JSON 'null', когда payload нет: колонка NOT NULL, а контракт
 -- events.append по-прежнему отдаёт null (не строку "null").
 -- PRAGMA foreign_keys здесь не ставится: это настройка соединения, её включает openDatabase;
@@ -130,7 +132,8 @@ CREATE TABLE IF NOT EXISTS agents (
   name              TEXT PRIMARY KEY,
   base_name         TEXT,
   model             TEXT,
-  status            TEXT NOT NULL DEFAULT 'idle' CHECK (status IN ('running','idle','retired')),
+  status            TEXT NOT NULL DEFAULT 'idle'
+                    CHECK (status IN ('running','idle','stale','dead','retired')),
   slot              TEXT,
   last_seen_at      TEXT,
   last_action_at    TEXT,

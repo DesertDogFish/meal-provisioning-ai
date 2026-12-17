@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mainCheckoutRoot } from '../session-files.mjs';
 
 /** Версия схемы, которую понимает этот код. БД с большей версией не открывается (downgrade запрещён). */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 export const DEFAULT_DB_RELATIVE_PATH = path.join('.dsh', 'orchestrator.db');
 export const DEFAULT_BUSY_TIMEOUT_MS = 5000;
 /** Сколько backup-копий БД держим перед миграциями (§6.6). */
@@ -139,7 +139,7 @@ function ensureColumns(db, table, columns) {
   }
 }
 
-/** Добрать колонки v3 старым таблицам: schema.sql их в существующую таблицу не добавит. */
+/** Добрать колонки текущей схемы старым таблицам: schema.sql их в существующую таблицу не добавит. */
 function applyMissingColumns(db) {
   for (const [table, columns] of Object.entries(REQUIRED_COLUMNS)) ensureColumns(db, table, columns);
 }
@@ -225,6 +225,28 @@ function rebuildMeasurements(db) {
   db.exec('DROP TABLE measurements_v2');
   return true;
 }
+
+/**
+ * v3 agents.status CHECK (running|idle|retired) не вмещает stale/dead из live-status (§13.6):
+ * таблица пересобирается по schema.sql v4 с переносом строк (k4831). Старые значения входят
+ * в новый набор, поэтому перенос прямой; потеря строк проверяется счётчиком.
+ */
+function rebuildAgents(db) {
+  if (!tableExists(db, 'agents')) return false;
+  const sql = String(db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'agents'").get()?.sql ?? '');
+  if (sql.includes("'stale'") && sql.includes("'dead'")) return false;
+  const count = () => Number(db.prepare('SELECT COUNT(*) AS n FROM agents').get().n);
+  const before = count();
+  db.exec('ALTER TABLE agents RENAME TO agents_v3');
+  db.exec(schemaSql());
+  db.exec(`INSERT INTO agents (name, base_name, model, status, slot, last_seen_at, last_action_at, last_action_label, created_at, retired_at)
+    SELECT name, base_name, model, status, slot, last_seen_at, last_action_at, last_action_label, created_at, retired_at
+    FROM agents_v3`);
+  if (count() !== before) throw new Error('миграция agents потеряла строки: ' + before + ' -> ' + count());
+  db.exec('DROP TABLE agents_v3');
+  return true;
+}
+
 /** Легаси-колонки доски -> семантические: карточки переносятся, старые записи колонок убираются. */
 function migrateColumnIds(db) {
   let mapped = 0;
@@ -298,8 +320,9 @@ export function migrate(db) {
       const columns = migrateColumnIds(db);
       const complexity = migrateComplexity(db);
       const measurementsRebuilt = rebuildMeasurements(db);
+      const agentsRebuilt = rebuildAgents(db);
       db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
-      return { commentsRebuilt, measurementsRebuilt, ...columns, ...complexity };
+      return { commentsRebuilt, measurementsRebuilt, agentsRebuilt, ...columns, ...complexity };
     });
     return { applied: true, version: SCHEMA_VERSION, backup, ...summary };
   } finally {

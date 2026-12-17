@@ -18,3 +18,7 @@ Created: 2026-12-17
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts scripts/lib/store/store.test.mjs (Git-bash в PATH)
 - node scripts/guard.mjs --strict
+
+## Заметки
+- 2026-12-18, coder-1w: **расхождение с O.1 зафиксировано**. O.1 v4.1 (`tasks/orchestrator-plugin-epic.md`, таблица `agents`) объявляет `CHECK (status IN ('running','idle','retired'))`, а §13.6 и сервис live-status различают running|idle|stale|dead. Спека **НЕ правилась** (её правит владелец, п. 3). Реализована схема v4: CHECK `(running|idle|stale|dead|retired)`, `SCHEMA_VERSION = 4`, миграция v3→v4 пересборкой `agents` с переносом строк, `recordLive` пишет статус как есть (проекция dead→retired убрана), `stale()` остался точным временным фильтром по минутам. Тот же абзац - комментарием в карточке k4831.
+- Результат: `store.test.mjs` 76/76; полный scripts-набор 1925 passed / 2 skipped / 10 failed - все 10 в `scripts/lib/tools/releases.test.mjs` (`settings.release.pushBy` enum) и воспроизводятся на чистом origin/dev, к срезу не относятся; frontend 2493/2493; `typecheck:all`, `eslint` изменённых файлов, `guard --strict` (39 проверок) - зелёные.
