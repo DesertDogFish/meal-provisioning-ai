@@ -662,7 +662,7 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     startAgent();
     const r = guard();
     expect(r.out).toMatch(/пул не объявлен/);
-    expect(r.out).toMatch(/< пул 2/);
+    expect(r.out).toMatch(/< WIP 2/);
   });
 
   it('объявленный пул 1 и один активный кодер → нехватки нет', () => {
@@ -670,7 +670,7 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     writePool({ ...POOL, size: 1, members: ['coder-x'] });
     startAgent();
     const r = guard();
-    expect(r.out).not.toMatch(/< пул 1/);
+    expect(r.out).not.toMatch(/< WIP 1/);
     expect(r.out).toMatch(/пул: пул 1/);
   });
 
@@ -683,7 +683,7 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     writePool(POOL);
     startAgent();
     const r = guard();
-    expect(r.out).not.toMatch(/< пул 2/);
+    expect(r.out).not.toMatch(/< WIP 2/);
     expect(r.out).toMatch(/простой обоснован/);
   });
 
@@ -869,7 +869,7 @@ describe('k2153: простой из пула и живых агентов', () 
     writePool2();
     const r = guard();
     expect(has(r.out, 'простой'), 'OUT_LOW: ' + r.out.replace(/\n/g, ' | ')).toBe(true);
-    expect(r.out).toMatch(/< пул 2/);
+    expect(r.out).toMatch(/< WIP 2/);
   });
 });
 
@@ -898,7 +898,7 @@ describe('k2529: пул по максимуму - Todo и свободный с�
     startAgent2('coder-1', 'k1');
     const r = guard();
     expect(has(r.out, 'простой'), 'OUT_1: ' + r.out.replace(/\n/g, ' | ')).toBe(true);
-    expect(r.out).toMatch(/< пул 2/);
+    expect(r.out).toMatch(/< WIP 2/);
   });
 
   it('Todo и 2 кодера - зелёное', () => {
@@ -907,7 +907,7 @@ describe('k2529: пул по максимуму - Todo и свободный с�
     startAgent2('coder-1', 'k1');
     startAgent2('coder-2', 'k2');
     const r = guard();
-    expect(r.out, 'OUT_2: ' + r.out.replace(/\n/g, ' | ')).not.toMatch(/< пул 2/);
+    expect(r.out, 'OUT_2: ' + r.out.replace(/\n/g, ' | ')).not.toMatch(/< WIP 2/);
   });
 
   it('обоснование «нет подходящей» с причиной и сроком - зелёное (пересечение называет карточку в Review)', () => {
@@ -919,7 +919,7 @@ describe('k2529: пул по максимуму - Todo и свободный с�
     writePool2();
     startAgent2('coder-1', 'k1');
     const r = guard();
-    expect(r.out, 'OUT_J: ' + r.out.replace(/\n/g, ' | ')).not.toMatch(/< пул 2/);
+    expect(r.out, 'OUT_J: ' + r.out.replace(/\n/g, ' | ')).not.toMatch(/< WIP 2/);
     expect(r.out).toMatch(/простой обоснован/);
   });
 });
@@ -967,7 +967,7 @@ describe('k3670: смесь моделей пула — занятость по 
     startAgent('coder-2bb', 'k2', SAVANT);
     const r = guard();
     expect(has(r.out, 'простой')).toBe(true);
-    expect(r.out).toMatch(/< пул 3/);
+    expect(r.out).toMatch(/< WIP 3/);
     expect(r.out).toMatch(/свободен слот на opencode-go\/deepseek-v4\.1-flash/);
     expect(r.out).not.toMatch(/не объявлена в пуле/);
   });
@@ -990,7 +990,7 @@ describe('k3670: смесь моделей пула — занятость по 
     startAgent('coder-2bb', 'k2', SAVANT);
     startAgent('coder-2cc', 'k3', DEEPSEEK);
     const r = guard();
-    expect(r.out).not.toMatch(/< пул 3/);
+    expect(r.out).not.toMatch(/< WIP 3/);
     expect(r.out).not.toMatch(/занята .* сверх объявленной смеси/);
   });
 
