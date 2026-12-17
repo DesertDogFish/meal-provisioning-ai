@@ -14,8 +14,6 @@
  * Повтор идемпотентен: approve по этому коммиту уже записан, итерация карточки закрыта -
  * команда ничего не делает.
  */
-import fs from 'node:fs';
-
 import { defaultDeps, executeSteps } from './card.mjs';
 import { sameCommit } from './lib/slice-cycle.mjs';
 import {

@@ -88,7 +88,7 @@ function project({
 }
 
 function run(script, args, { env = {} } = {}) {
-  let out = '';
+  let out;
   let code = 0;
   try {
     out = execFileSync('node', ['scripts/' + script, ...args], {
