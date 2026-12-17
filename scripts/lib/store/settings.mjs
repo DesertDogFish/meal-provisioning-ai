@@ -1,5 +1,298 @@
-// Настройки оркестратора (k4636): пул, ветка, лимиты, свитчи - JSON-значения по ключу.
-import { nowIso } from './db.mjs';
+// Настройки оркестратора (k4636, k4721): реестр схем §6.6, шифрование секретов §6.8,
+// token-контракт data-интерфейса, версии Соула и эксперименты.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { databaseFile, nowIso } from './db.mjs';
+
+export const SECRET_KEY_ENV_VARS = Object.freeze(['DSH_SECRET_KEY', 'ORCH_SECRET_KEY']);
+export const SECRET_FILE_NAME = '.secret';
+export const SECRET_KEY_BYTES = 32;
+export const ENCRYPTED_SECRET_PREFIX = 'enc:v1:';
+export const DATA_TOKEN_HEADER = 'X-Orchestrator-Token';
+
+// --- схемы значений -------------------------------------------------------
+
+const int = (min = 0, max = Number.MAX_SAFE_INTEGER) => ({ kind: 'integer', min, max });
+const num = (min = 0, max = 1) => ({ kind: 'number', min, max });
+const bool = () => ({ kind: 'boolean' });
+const str = ({ nonEmpty = true } = {}) => ({ kind: 'string', nonEmpty });
+const oneOf = (...values) => ({ kind: 'enum', values });
+const any = () => ({ kind: 'any' });
+const list = (item, { min = 0, max = 1000 } = {}) => ({ kind: 'array', item, min, max });
+const obj = (shape = null, { required = [] } = {}) => ({ kind: 'object', shape, required });
+const secret = (schema = str()) => ({ ...schema, secret: true });
+const tokenHash = () => ({ kind: 'tokenHash' });
+
+const modelEntry = () => obj(
+  { model: str(), count: int(1, 32), maxWorkers: int(1, 64), supportsImages: bool() },
+  { required: ['model', 'count'] },
+);
+
+/**
+ * Реестр ключей settings (§6.6). board.columns[] здесь нет намеренно: единственный владелец
+ * колонок - таблица columns (§6.2). access.* - токен data-интерфейса (§6.8).
+ */
+const SETTING_SCHEMAS = new Map([
+  ['pool.models', list(modelEntry(), { min: 1, max: 8 })],
+  ['pool.branch', str()],
+  ['pool.reviewWipLimit', int(0, 32)],
+  ['agents.maxSessionMinutes', int(1, 1440)],
+  ['agents.maxContextTokens', int(0)],
+  ['agents.maxWorkersWarn', int(1, 64)],
+  ['git.token', secret()],
+  ['secretKeySource', oneOf('env', '.dsh/.secret')],
+  ['board.mode', oneOf('kanban', 'release')],
+  ['board.intakeOpen', bool()],
+  ['board.doneLimit', int(0, 1000)],
+  ['board.archiveAfterDays', int(0, 3650)],
+  ['board.theme', oneOf('system', 'light', 'dark')],
+  ['board.density', oneOf('comfortable', 'compact')],
+  ['flow.presets', list(obj({ name: str(), stages: list(any()) }), { min: 1 })],
+  ['flow.types', list(obj({ name: str(), color: str({ nonEmpty: false }), preset: str(), testing: bool() }), { min: 1 })],
+  ['flow.manualMode', bool()],
+  ['release.sourceBranch', str()],
+  ['release.branchPattern', str()],
+  ['release.targetBranch', str()],
+  ['release.checks', list(obj({ name: str(), command: str(), required: bool(), timeoutMin: int(1, 120) }), { max: 50 })],
+  ['release.ciTimeoutMin', int(1, 240)],
+  ['release.pushBy', oneOf('owner', 'agent')],
+  ['release.autoPush', bool()],
+  ['release.autoMergePr', bool()],
+  ['release.blockRemindMin', int(0, 1440)],
+  ['automation.autoRetry', bool()],
+  ['automation.failoverModels', bool()],
+  ['automation.sandboxWrite', oneOf('full', 'confirm', 'readonly')],
+  ['automation.agentCannotChangeSettings', bool()],
+  ['notifications.events', obj()],
+  ['notifications.sound', str()],
+  ['notifications.volume', num(0, 1)],
+  ['experiments.painWeights', obj()],
+  ['experiments.maxConcurrent', int(1, 16)],
+  ['experiments.nStopCards', int(1, 1000)],
+  ['experiments.nStopEvents', int(1, 10000)],
+  ['experiments.killCriterion', num(0, 1)],
+  ['storage.maxDbBytes', int(256 * 1024 * 1024)],
+  ['retention.eventsDays', int(0, 3650)],
+  ['retention.measurementDays', int(0, 3650)],
+  ['storage.pruneToMb', int(0)],
+  ['tick.intervalSec', int(1, 3600)],
+  ['suspended.remindMin', int(0, 1440)],
+  ['metrics.calibrationWindow', int(1, 365)],
+  ['orchestration.singleOrchestrator', bool()],
+  ['access.dataAuth', bool()],
+  ['access.tokenHash', tokenHash()],
+  // легаси-алиас единого свитча: его читает scripts/lib/role-soul.mjs до перехода на automation.*
+  ['agentCannotChangeSettings', bool()],
+]);
+
+/** Ключи с пространством имён: роль Соула, вставки, секреты secret.*. */
+const SETTING_PATTERNS = Object.freeze([
+  { pattern: /^role\.soul\.[a-z][a-z0-9_-]*$/, schema: str({ nonEmpty: false }) },
+  { pattern: /^role\.insertions\.[a-z][a-z0-9_-]*$/, schema: list(any()) },
+  { pattern: /^secret\.[a-z0-9_.-]+$/i, schema: secret() },
+]);
+
+const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+function validateAgainst(schema, value, at) {
+  switch (schema.kind) {
+    case 'any':
+      return;
+    case 'integer':
+      if (!Number.isInteger(value)) throw new TypeError(at + ': целое число обязательно');
+      if (value < schema.min || value > schema.max) throw new RangeError(at + ': целое ' + schema.min + '..' + schema.max + ', получено ' + value);
+      return;
+    case 'number':
+      if (typeof value !== 'number' || !Number.isFinite(value)) throw new TypeError(at + ': число обязательно');
+      if (value < schema.min || value > schema.max) throw new RangeError(at + ': число ' + schema.min + '..' + schema.max + ', получено ' + value);
+      return;
+    case 'boolean':
+      if (typeof value !== 'boolean') throw new TypeError(at + ': true или false обязательно');
+      return;
+    case 'string':
+      if (typeof value !== 'string') throw new TypeError(at + ': строка обязательна');
+      if (schema.nonEmpty && !value.trim()) throw new TypeError(at + ': непустая строка обязательна');
+      return;
+    case 'enum':
+      if (!schema.values.includes(value)) throw new TypeError(at + ': одно из ' + schema.values.join('|') + ', получено «' + value + '»');
+      return;
+    case 'tokenHash':
+      if (value !== '' && !(typeof value === 'string' && /^[a-f0-9]{64}$/.test(value))) {
+        throw new TypeError(at + ': sha256-хэш токена (64 hex) или пустая строка');
+      }
+      return;
+    case 'array':
+      if (!Array.isArray(value)) throw new TypeError(at + ': массив обязателен');
+      if (value.length < schema.min || value.length > schema.max) throw new RangeError(at + ': элементов ' + schema.min + '..' + schema.max + ', получено ' + value.length);
+      for (let i = 0; i < value.length; i += 1) validateAgainst(schema.item, value[i], at + '[' + i + ']');
+      return;
+    case 'object':
+      if (!isPlainObject(value)) throw new TypeError(at + ': объект обязателен');
+      for (const key of schema.required) if (!(key in value)) throw new TypeError(at + '.' + key + ': обязательное поле');
+      if (schema.shape) {
+        for (const [key, child] of Object.entries(schema.shape)) {
+          if (value[key] !== undefined) validateAgainst(child, value[key], at + '.' + key);
+        }
+      }
+      return;
+    default:
+      throw new TypeError(at + ': неизвестная схема валидации ' + schema.kind);
+  }
+}
+
+/** Схема ключа: точное совпадение или пространство имён; null - ключа нет в реестре. */
+export function settingSchema(key) {
+  if (typeof key !== 'string' || !key.trim()) throw new TypeError('settings.key: непустая строка обязательна');
+  const exact = SETTING_SCHEMAS.get(key);
+  if (exact) return exact;
+  return SETTING_PATTERNS.find((rule) => rule.pattern.test(key))?.schema ?? null;
+}
+
+/** Секретное ли значение: такие ключи шифруются при записи (§6.8). */
+export function isSecretSetting(key) {
+  return settingSchema(key)?.secret === true;
+}
+
+/** Проверить значение по реестру; невалидное - исключение с путём ключа. */
+export function validateSetting(key, value) {
+  const schema = settingSchema(key);
+  if (!schema) throw new TypeError('settings.key: неизвестный ключ «' + key + '» (реестр §6.6)');
+  validateAgainst(schema, value, 'settings.' + key);
+  return value;
+}
+
+/** Не блокирующие замечания: значение принято, но панель должна предупредить. */
+export function settingWarnings(key, value) {
+  const warnings = [];
+  if (key === 'orchestration.singleOrchestrator' && value === false) {
+    warnings.push('orchestration.singleOrchestrator=false не поддерживается в v1');
+  }
+  return warnings;
+}
+
+// --- секреты (§6.8) -------------------------------------------------------
+
+export const isEncryptedSecret = (value) => typeof value === 'string' && value.startsWith(ENCRYPTED_SECRET_PREFIX);
+
+const keyMaterial = (material) => {
+  if (Buffer.isBuffer(material) && material.length) return material;
+  if (typeof material === 'string' && material.trim()) return Buffer.from(material, 'utf8');
+  throw new TypeError('secret: материал ключа обязателен (DSH_SECRET_KEY или .dsh/.secret)');
+};
+
+/** AES-GCM: enc:v1:<salt>:<iv>:<cipher+tag>, ключ выводится scrypt из материала и соли. */
+export function encryptSecret(plaintext, material) {
+  if (typeof plaintext !== 'string') throw new TypeError('secret: значение - строка');
+  const salt = crypto.randomBytes(16);
+  const iv = crypto.randomBytes(12);
+  const key = crypto.scryptSync(keyMaterial(material), salt, 32);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+  return ENCRYPTED_SECRET_PREFIX + [salt, iv, Buffer.concat([encrypted, cipher.getAuthTag()])]
+    .map((part) => part.toString('base64')).join(':');
+}
+
+/** Обратное к encryptSecret; открытый текст возвращается как есть. */
+export function decryptSecret(value, material) {
+  if (!isEncryptedSecret(value)) return value;
+  const parts = value.slice(ENCRYPTED_SECRET_PREFIX.length).split(':');
+  if (parts.length !== 3) throw new TypeError('secret: повреждённый формат enc:v1 (нужно salt:iv:cipher)');
+  const [salt, iv, payload] = parts;
+  const data = Buffer.from(payload, 'base64');
+  if (data.length <= 16) throw new TypeError('secret: повреждённое значение enc:v1');
+  const key = crypto.scryptSync(keyMaterial(material), Buffer.from(salt, 'base64'), 32);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64'));
+  decipher.setAuthTag(data.subarray(data.length - 16));
+  return Buffer.concat([decipher.update(data.subarray(0, data.length - 16)), decipher.final()]).toString('utf8');
+}
+
+/** .secret лежит рядом с БД (.dsh/.secret) и не должен попасть в git: свой .gitignore каталога. */
+function ensureSecretIgnored(dir) {
+  const ignoreFile = path.join(dir, '.gitignore');
+  if (!fs.existsSync(ignoreFile)) {
+    fs.writeFileSync(ignoreFile, SECRET_FILE_NAME + '\n');
+    return;
+  }
+  const lines = fs.readFileSync(ignoreFile, 'utf8').split(/\r?\n/).map((line) => line.trim());
+  if (!lines.includes(SECRET_FILE_NAME)) {
+    fs.appendFileSync(ignoreFile, '\n# ключ шифрования секретов оркестратора (создан автоматически)\n' + SECRET_FILE_NAME + '\n');
+  }
+}
+
+/**
+ * Материал ключа: переменные профиля DSH_SECRET_KEY/ORCH_SECRET_KEY, иначе .dsh/.secret.
+ * create=true - сгенерировать .secret (первый запуск); false - только прочитать существующий.
+ */
+export function resolveSecretKey({ dbFile = '', env = process.env, create = false } = {}) {
+  for (const name of SECRET_KEY_ENV_VARS) {
+    const value = env?.[name];
+    if (typeof value === 'string' && value.trim()) return Buffer.from(value, 'utf8');
+  }
+  if (!dbFile) return null;
+  const dir = path.dirname(dbFile);
+  const file = path.join(dir, SECRET_FILE_NAME);
+  if (fs.existsSync(file)) {
+    const material = fs.readFileSync(file);
+    return material.length ? material : null;
+  }
+  if (!create) return null;
+  fs.mkdirSync(dir, { recursive: true });
+  const material = crypto.randomBytes(SECRET_KEY_BYTES);
+  fs.writeFileSync(file, material, { mode: 0o600 });
+  ensureSecretIgnored(dir);
+  return material;
+}
+
+// --- token-контракт data-интерфейса (§6.8) --------------------------------
+
+/** Loopback по умолчанию слушается без токена; всё остальное - только с токеном. */
+export function isLoopbackAddress(address) {
+  const value = String(address ?? '').trim().toLowerCase();
+  if (!value) return false;
+  if (value === 'localhost' || value === '::1' || value === '127.0.0.1') return true;
+  if (value.startsWith('::ffff:')) return value.slice('::ffff:'.length) === '127.0.0.1';
+  return /^127\./.test(value);
+}
+
+export function hashDataToken(token) {
+  if (typeof token !== 'string' || !token) throw new TypeError('token: непустая строка обязательна');
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+function timingSafeHexEqual(left, right) {
+  const a = Buffer.from(String(left), 'utf8');
+  const b = Buffer.from(String(right), 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+/**
+ * Решение по запросу к data-интерфейсу: заголовок X-Orchestrator-Token обязателен,
+ * если адрес не loopback или включён access.dataAuth. Сам токен не хранится - только sha256.
+ */
+export function authorizeDataRequest({ token = '', remoteAddress = '', tokenHash = '', requireToken = false } = {}) {
+  if (isLoopbackAddress(remoteAddress) && !requireToken) return { allowed: true, reason: 'loopback' };
+  if (typeof tokenHash !== 'string' || !tokenHash) return { allowed: false, reason: 'access.tokenHash не настроен' };
+  if (!token) return { allowed: false, reason: 'нужен заголовок ' + DATA_TOKEN_HEADER };
+  if (!timingSafeHexEqual(hashDataToken(token), tokenHash)) return { allowed: false, reason: 'неверный токен' };
+  return { allowed: true, reason: 'token' };
+}
+
+/** Настройки авторизации data-интерфейса из store: свитч и хэш токена. */
+export function dataAuthFromSettings(settings) {
+  return {
+    requireToken: settings.get('access.dataAuth', false) === true,
+    tokenHash: settings.get('access.tokenHash', ''),
+  };
+}
+
+// --- репозитории ----------------------------------------------------------
+
+const requireText = (value, name) => {
+  if (typeof value !== 'string' || !value.trim()) throw new TypeError(name + ': непустая строка обязательна');
+  return value;
+};
 
 export function createSettingsRepository(db) {
   const getStmt = db.prepare('SELECT * FROM settings WHERE key = ?');
@@ -9,22 +302,161 @@ export function createSettingsRepository(db) {
     + 'ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at',
   );
   const removeStmt = db.prepare('DELETE FROM settings WHERE key = ?');
+  const dbFile = databaseFile(db);
+  const warned = new Set();
+  const warnOnce = (message) => {
+    if (warned.has(message)) return;
+    warned.add(message);
+    console.warn(message);
+  };
+  const material = (create) => resolveSecretKey({ dbFile, env: process.env, create });
+
+  /** Чтение значения: секреты расшифровываются, без ключа - fallback с предупреждением. */
+  const readValue = (key, row, fallback) => {
+    let value;
+    try {
+      value = JSON.parse(row.value_json);
+    } catch {
+      return fallback;
+    }
+    if (!isSecretSetting(key) || !isEncryptedSecret(value)) return value;
+    const keyMaterial = material(false);
+    if (!keyMaterial) {
+      warnOnce('settings.' + key + ': секрет зашифрован, а ключ (' + SECRET_KEY_ENV_VARS.join('/') + ' или .dsh/.secret) не найден - значение недоступно');
+      return fallback;
+    }
+    try {
+      return decryptSecret(value, keyMaterial);
+    } catch {
+      warnOnce('settings.' + key + ': секрет не расшифровывается текущим ключом - введи токен заново');
+      return fallback;
+    }
+  };
 
   return {
     /** Значение любого JSON-типа; отсутствующий ключ даёт fallback. */
     get(key, fallback = null) {
       const row = getStmt.get(key);
-      return row ? JSON.parse(row.value_json) : fallback;
+      return row ? readValue(key, row, fallback) : fallback;
     },
     has: (key) => Boolean(getStmt.get(key)),
+    /**
+     * Запись с валидацией по реестру §6.6: невалидное отклоняется до SQL.
+     * Секреты шифруются (§6.8); без ключа - открытый текст с предупреждением.
+     * Возвращается логическое (открытое) значение, не сохранённое представление.
+     */
     set(key, value, updatedAt = nowIso()) {
-      if (typeof key !== 'string' || !key.trim()) throw new TypeError('settings.key: непустая строка обязательна');
+      validateSetting(key, value);
       const json = JSON.stringify(value);
       if (json === undefined) throw new TypeError('settings.value: значение должно быть сериализуемо в JSON');
-      upsertStmt.run(key, json, updatedAt);
+      let stored = value;
+      if (isSecretSetting(key) && typeof value === 'string' && value !== '') {
+        const keyMaterial = material(true);
+        if (keyMaterial) stored = encryptSecret(value, keyMaterial);
+        else warnOnce('settings.' + key + ': ключ шифрования недоступен - секрет сохранён открытым текстом');
+      }
+      upsertStmt.run(key, JSON.stringify(stored), updatedAt);
       return JSON.parse(json);
     },
-    all: () => Object.fromEntries(allStmt.all().map((row) => [row.key, JSON.parse(row.value_json)])),
+    /** Все настройки объектом; нерасшифровываемые секреты пропускаются. */
+    all() {
+      const result = {};
+      for (const row of allStmt.all()) {
+        const value = readValue(row.key, row, undefined);
+        if (value !== undefined) result[row.key] = value;
+      }
+      return result;
+    },
     remove: (key) => removeStmt.run(key).changes > 0,
+    /** Версии Соула: история и откат (§17.3). */
+    souls: createSoulVersionsRepository(db),
+    /** Эксперименты: пре-регистрация и результат. */
+    experiments: createExperimentsRepository(db),
+  };
+}
+
+const toSoul = (row) => (row
+  ? { role: row.role, version: row.version, soulText: row.soul_text, changedBy: row.changed_by, changedAt: row.changed_at }
+  : null);
+
+/** Версии Соула: add пишет следующую версию, старые не перезаписываются. */
+export function createSoulVersionsRepository(db) {
+  const getStmt = db.prepare('SELECT * FROM soul_versions WHERE role = ? AND version = ?');
+  const listStmt = db.prepare('SELECT * FROM soul_versions WHERE role = ? ORDER BY version DESC');
+  const nextStmt = db.prepare('SELECT COALESCE(MAX(version), 0) + 1 AS n FROM soul_versions WHERE role = ?');
+  const insertStmt = db.prepare('INSERT INTO soul_versions (role, version, soul_text, changed_by, changed_at) VALUES (?, ?, ?, ?, ?)');
+  return {
+    add({ role, soulText, changedBy = 'owner', changedAt = nowIso() }) {
+      requireText(role, 'soul_versions.role');
+      requireText(changedBy, 'soul_versions.changedBy');
+      if (typeof soulText !== 'string') throw new TypeError('soul_versions.soulText: строка обязательна');
+      const version = Number(nextStmt.get(role).n);
+      insertStmt.run(role, version, soulText, changedBy, changedAt);
+      return toSoul(getStmt.get(role, version));
+    },
+    get: (role, version) => toSoul(getStmt.get(role, version)),
+    latest: (role) => toSoul(listStmt.get(role)) ?? null,
+    list: (role) => listStmt.all(role).map(toSoul),
+  };
+}
+
+const toExperiment = (row) => (row
+  ? {
+    id: row.id,
+    leverId: row.lever_id,
+    title: row.title,
+    metric: row.metric,
+    direction: row.direction,
+    thresholdPct: row.threshold_pct,
+    nStopCards: row.n_stop_cards,
+    nStopEvents: row.n_stop_events,
+    status: row.status,
+    priors: JSON.parse(row.priors_json),
+    decisionRule: JSON.parse(row.decision_rule_json),
+    result: row.result_json === null ? null : JSON.parse(row.result_json),
+    startedAt: row.started_at,
+    stoppedAt: row.stopped_at,
+  }
+  : null);
+
+/** Эксперименты: пре-регистрация (decision_rule_json) пишется до старта и не меняется. */
+export function createExperimentsRepository(db) {
+  const getStmt = db.prepare('SELECT * FROM experiments WHERE id = ?');
+  const listStmt = db.prepare('SELECT * FROM experiments ORDER BY started_at, id');
+  const insertStmt = db.prepare(
+    'INSERT INTO experiments (id, lever_id, title, metric, direction, threshold_pct, n_stop_cards, n_stop_events, '
+    + 'status, priors_json, decision_rule_json, result_json, started_at, stopped_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  );
+  return {
+    create({
+      id, leverId, title, metric, direction, thresholdPct, nStopCards, nStopEvents,
+      status = 'running', priors = {}, decisionRule = {}, result = null, startedAt = nowIso(), stoppedAt = null,
+    }) {
+      requireText(id, 'experiments.id');
+      requireText(leverId, 'experiments.leverId');
+      requireText(title, 'experiments.title');
+      requireText(metric, 'experiments.metric');
+      if (!['up', 'down'].includes(direction)) throw new TypeError('experiments.direction: up или down');
+      const values = [thresholdPct, nStopCards, nStopEvents].every((value) => Number.isFinite(value));
+      if (!values) throw new TypeError('experiments: thresholdPct, nStopCards и nStopEvents - числа');
+      insertStmt.run(
+        id, leverId, title, metric, direction, thresholdPct, nStopCards, nStopEvents, status,
+        JSON.stringify(priors ?? {}), JSON.stringify(decisionRule ?? {}),
+        result === null ? null : JSON.stringify(result), startedAt, stoppedAt,
+      );
+      return toExperiment(getStmt.get(id));
+    },
+    get: (id) => toExperiment(getStmt.get(id)),
+    list: () => listStmt.all().map(toExperiment),
+    /** Меняются только статус и результат: пре-регистрация после старта неприкосновенна. */
+    update(id, { status, result, stoppedAt } = {}) {
+      const row = getStmt.get(id);
+      if (!row) return null;
+      const statuses = ['running', 'adopted', 'reverted', 'extended', 'set_aside'];
+      if (status !== undefined && !statuses.includes(status)) throw new TypeError('experiments.status: одно из ' + statuses.join('|'));
+      db.prepare('UPDATE experiments SET status = COALESCE(?, status), result_json = COALESCE(?, result_json), stopped_at = COALESCE(?, stopped_at) WHERE id = ?')
+        .run(status ?? null, result === undefined ? null : JSON.stringify(result), stoppedAt ?? null, id);
+      return toExperiment(getStmt.get(id));
+    },
   };
 }
