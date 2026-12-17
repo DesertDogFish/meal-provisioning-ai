@@ -2,7 +2,7 @@
 //
 // Настройка глобальна, а рука эксперимента - per-card. Поэтому сервисы, зависящие от
 // рычага, читают не settings напрямую, а effectiveSettings(cardId): если по ключу идёт
-// running-эксперимент и hash(cardId+expId+cardType) == B, значение берётся из руки B,
+// running-эксперимент и hash(cardId+expId) == B, значение берётся из руки B,
 // иначе остаётся глобальным. После adopt глобальная настройка становится B, после
 // revert эксперимент больше не running - и флаг автоматически возвращается к A.
 //
@@ -50,14 +50,17 @@ export function experimentArmValues(experiment) {
  * Эффективная карта настроек для карточки: копия глобальных значений плюс значения
  * руки B всех running-экспериментов, в которые карточка попала.
  */
-export function effectiveSettings({ settings = {}, experiments = [], cardId, cardType = null } = {}) {
+export function effectiveSettings({ settings = {}, experiments = [], cardId } = {}) {
   if (typeof cardId !== 'string' || !cardId.trim()) throw new TypeError('effectiveSettings.cardId: непустая строка обязательна');
   const result = { ...settingsMap(settings) };
   for (const experiment of runningExperiments(experimentList(experiments))) {
     const id = field(experiment, 'id', 'id');
+    if (!id) continue;
     const flagKey = field(experiment, 'flagKey', 'flag_key');
-    if (!id || !flagKey) continue;
-    if (armOf({ cardId, expId: String(id), cardType }) !== ARM_B) continue;
+    if (typeof flagKey !== 'string' || !flagKey.trim()) {
+      throw new TypeError('effectiveSettings: у running-эксперимента ' + id + ' нет flagKey (flag_key)');
+    }
+    if (armOf({ cardId, expId: String(id) }) !== ARM_B) continue;
     const { A, B } = experimentArmValues(experiment);
     const value = B ?? A;
     if (value === null || value === undefined) continue;

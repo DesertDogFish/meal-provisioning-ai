@@ -1,9 +1,8 @@
 // k4739: рука A/B эксперимента (§15.3/§15.5) - hash(cardId + expId) % 2.
 //
-// Стратификация: тип карточки добавляется солью к тому же хэшу, поэтому внутри каждого
-// типа руки в ожидании сбалансированы, а назначение остаётся детерминированным и
-// независимым от того, какие ещё карточки сейчас в эксперименте (карточку нельзя
-// перекинуть в другую руку появлением соседа).
+// Тип карточки в назначение руки не входит (§15.3: hash(cardId+expId)%2): назначение
+// детерминировано и не зависит от того, какие ещё карточки сейчас в эксперименте
+// (карточку нельзя перекинуть в другую руку появлением соседа).
 import crypto from 'node:crypto';
 
 export const ARM_A = 0;
@@ -20,12 +19,9 @@ function hashToUint32(material) {
   return crypto.createHash('sha256').update(material, 'utf8').digest().readUInt32BE(0);
 }
 
-/**
- * Рука карточки: hash(cardId + expId + cardType) % 2.
- * cardType - страта (тип карточки); без него формула совпадает со спекой §15.3.
- */
-export function armOf({ cardId, expId, cardType = '' } = {}) {
-  const material = requireText(cardId, 'cardId') + requireText(expId, 'expId') + (cardType ?? '');
+/** Рука карточки: hash(cardId + expId) % 2 (§15.3). */
+export function armOf({ cardId, expId } = {}) {
+  const material = requireText(cardId, 'cardId') + requireText(expId, 'expId');
   return hashToUint32(material) % 2;
 }
 
@@ -34,7 +30,7 @@ export function isArmB(context) {
   return armOf(context) === ARM_B;
 }
 
-/** Баланс рук по стратам: сколько карточек в A/B и максимальный перекос (для панели и тестов). */
+/** Баланс рук: сколько карточек в A/B и максимальный перекос по типам - диагностика панели и тестов. */
 export function armBalance(assignments = []) {
   const byType = {};
   let total = 0;

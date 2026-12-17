@@ -822,6 +822,46 @@ describe('settings: настройки и реестр', () => {
     expect(store.settings.all()).toEqual({});
   });
 
+  it('реестр O.6 v4.1: канонические ключи принимаются, прежние имена отклоняются', () => {
+    const accepted = [
+      ['review.wipLimit', 3],
+      ['release.pushBy', 'orchestrator'],
+      ['pool.slotSemantics', 'pair'],
+      ['agents.stalePingMin', 10],
+      ['automation.leadCanChangeSettings', true],
+      ['automation.errorBudgetWindowCards', 20],
+      ['automation.errorBudgetMaxRedPct', 30],
+      ['prev.waitRemindMin', 120],
+      ['stages.required', false],
+      ['slice.maxFiles', 5],
+      ['retry.backoff', '30/60/120'],
+      ['brief.injectLimit', 'full'],
+      ['integrate.preCheck', true],
+      ['worktree.syncBeforeCommit', true],
+      ['agent.reuse', false],
+      ['storage.eventsDays', 180],
+      ['storage.measurementDays', 365],
+      ['experiments.calibrationWindow', 30],
+      ['flow.types', [{ name: 'feat', color: '#123456', preset: 'standard', testing: true, needsImages: true }]],
+      ['release.checks', [{ name: 'tests', command: 'npm test', required: true, timeoutMin: 10, when: 'pre-push' }]],
+    ];
+    for (const [key, value] of accepted) store.settings.set(key, value);
+    expect(store.settings.get('review.wipLimit')).toBe(3);
+    expect(store.settings.get('release.pushBy')).toBe('orchestrator');
+    expect(store.settings.get('experiments.calibrationWindow')).toBe(30);
+
+    const rejected = [
+      ['pool.reviewWipLimit', 3],
+      ['retention.eventsDays', 180],
+      ['metrics.calibrationWindow', 30],
+      ['release.pushBy', 'agent'],
+      ['storage.maxDbBytes', 2 * 1024 * 1024 * 1024],
+    ];
+    for (const [key, value] of rejected) {
+      expect(() => store.settings.set(key, value), key + '=' + JSON.stringify(value)).toThrow();
+    }
+  });
+
   it('role.* и легаси-алиас свитча принимаются: пространство имён из реестра', () => {
     store.settings.set('role.soul.coder', '');
     store.settings.set('role.insertions.coder', [{ author: 'lead', text: 'x', ts: 't' }, null]);
@@ -997,11 +1037,17 @@ describe('soul_versions и experiments', () => {
 
   it('эксперимент: пре-регистрация, результат и статус', () => {
     const experiment = store.settings.experiments.create({
-      id: 'e1', leverId: 'l1', title: 'Правила', metric: 'minutes', direction: 'down', thresholdPct: 10,
+      id: 'e1', leverId: 'l1', title: 'Правила', flagKey: 'brief.injectLimit',
+      metric: 'minutes', direction: 'down', thresholdPct: 10,
       nStopCards: 15, nStopEvents: 50, decisionRule: { fixOwner: 'lead' },
     });
-    expect(experiment).toMatchObject({ id: 'e1', status: 'running', result: null, decisionRule: { fixOwner: 'lead' } });
+    expect(experiment).toMatchObject({ id: 'e1', flagKey: 'brief.injectLimit', status: 'running', result: null, decisionRule: { fixOwner: 'lead' } });
+    expect(store.settings.experiments.get('e1').flagKey).toBe('brief.injectLimit');
     expect(store.settings.experiments.list()).toHaveLength(1);
+    expect(() => store.settings.experiments.create({
+      id: 'e2', leverId: 'l1', title: 'Без флага', metric: 'minutes', direction: 'down', thresholdPct: 10,
+      nStopCards: 15, nStopEvents: 50,
+    })).toThrow(/flagKey/);
     expect(store.settings.experiments.update('e1', { status: 'adopted', result: { delta: -12 }, stoppedAt: '2026-01-01T00:00:00.000Z' }))
       .toMatchObject({ status: 'adopted', result: { delta: -12 } });
     expect(() => store.settings.experiments.update('e1', { status: 'nope' })).toThrow(/status/);
@@ -1131,13 +1177,16 @@ describe('schema v3: ограничения O.1 на свежей БД', () => {
     expect(() => db.prepare('INSERT INTO agents (name, status, created_at) VALUES (?, ?, ?)').run('a', 'dead', ts)).toThrow(/CHECK/);
   });
 
-  it('experiments: CHECK направления и статуса', () => {
+  it('experiments: flag_key обязателен, CHECK направления и статуса', () => {
     const insert = (id, direction, status) => db.prepare(
-      'INSERT INTO experiments (id, lever_id, title, metric, direction, threshold_pct, n_stop_cards, n_stop_events, status, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    ).run(id, 'l1', 'T', 'minutes', direction, 10, 5, 20, status, ts);
+      'INSERT INTO experiments (id, lever_id, title, flag_key, metric, direction, threshold_pct, n_stop_cards, n_stop_events, status, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    ).run(id, 'l1', 'T', 'brief.injectLimit', 'minutes', direction, 10, 5, 20, status, ts);
     insert('e1', 'down', 'running');
     expect(() => insert('e2', 'sideways', 'running')).toThrow(/CHECK/);
     expect(() => insert('e3', 'up', 'летит')).toThrow(/CHECK/);
+    expect(() => db.prepare(
+      'INSERT INTO experiments (id, lever_id, title, metric, direction, threshold_pct, n_stop_cards, n_stop_events, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    ).run('e4', 'l1', 'T', 'minutes', 'up', 10, 5, 20, ts)).toThrow(/NOT NULL/);
   });
 
   it('индексы O.1 на месте', () => {

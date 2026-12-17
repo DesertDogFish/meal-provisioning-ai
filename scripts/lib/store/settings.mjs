@@ -37,10 +37,12 @@ const modelEntry = () => obj(
 const SETTING_SCHEMAS = new Map([
   ['pool.models', list(modelEntry(), { min: 1, max: 8 })],
   ['pool.branch', str()],
-  ['pool.reviewWipLimit', int(0, 32)],
+  ['pool.slotSemantics', oneOf('exclusive', 'pair')],
+  ['review.wipLimit', int(1, 10)],
   ['agents.maxSessionMinutes', int(1, 1440)],
   ['agents.maxContextTokens', int(0)],
   ['agents.maxWorkersWarn', int(1, 64)],
+  ['agents.stalePingMin', int(1, 120)],
   ['git.token', secret()],
   ['secretKeySource', oneOf('env', '.dsh/.secret')],
   ['board.mode', oneOf('kanban', 'release')],
@@ -50,14 +52,14 @@ const SETTING_SCHEMAS = new Map([
   ['board.theme', oneOf('system', 'light', 'dark')],
   ['board.density', oneOf('comfortable', 'compact')],
   ['flow.presets', list(obj({ name: str(), stages: list(any()) }), { min: 1 })],
-  ['flow.types', list(obj({ name: str(), color: str({ nonEmpty: false }), preset: str(), testing: bool() }), { min: 1 })],
+  ['flow.types', list(obj({ name: str(), color: str({ nonEmpty: false }), preset: str(), testing: bool(), needsImages: bool() }), { min: 1 })],
   ['flow.manualMode', bool()],
   ['release.sourceBranch', str()],
   ['release.branchPattern', str()],
   ['release.targetBranch', str()],
-  ['release.checks', list(obj({ name: str(), command: str(), required: bool(), timeoutMin: int(1, 120) }), { max: 50 })],
+  ['release.checks', list(obj({ name: str(), command: str(), required: bool(), timeoutMin: int(1, 120), when: oneOf('pre-push', 'post-merge') }), { max: 50 })],
   ['release.ciTimeoutMin', int(1, 240)],
-  ['release.pushBy', oneOf('owner', 'agent')],
+  ['release.pushBy', oneOf('owner', 'orchestrator', 'auto')],
   ['release.autoPush', bool()],
   ['release.autoMergePr', bool()],
   ['release.blockRemindMin', int(0, 1440)],
@@ -65,6 +67,9 @@ const SETTING_SCHEMAS = new Map([
   ['automation.failoverModels', bool()],
   ['automation.sandboxWrite', oneOf('full', 'confirm', 'readonly')],
   ['automation.agentCannotChangeSettings', bool()],
+  ['automation.leadCanChangeSettings', bool()],
+  ['automation.errorBudgetWindowCards', int(5, 200)],
+  ['automation.errorBudgetMaxRedPct', int(1, 100)],
   ['notifications.events', obj()],
   ['notifications.sound', str()],
   ['notifications.volume', num(0, 1)],
@@ -73,13 +78,22 @@ const SETTING_SCHEMAS = new Map([
   ['experiments.nStopCards', int(1, 1000)],
   ['experiments.nStopEvents', int(1, 10000)],
   ['experiments.killCriterion', num(0, 1)],
-  ['storage.maxDbBytes', int(256 * 1024 * 1024)],
-  ['retention.eventsDays', int(0, 3650)],
-  ['retention.measurementDays', int(0, 3650)],
+  ['experiments.calibrationWindow', int(7, 180)],
+  // рычаги петли §15: значения рук A/B живут в decision_rule_json эксперимента
+  ['stages.required', bool()],
+  ['slice.maxFiles', int(1, 20)],
+  ['retry.backoff', oneOf('10/30/60', '30/60/120')],
+  ['brief.injectLimit', oneOf('ids', 'full')],
+  ['integrate.preCheck', bool()],
+  ['worktree.syncBeforeCommit', bool()],
+  ['agent.reuse', bool()],
+  ['storage.maxDbBytes', int(256 * 1024 * 1024, 1024 * 1024 * 1024)],
+  ['storage.eventsDays', int(1, 3650)],
+  ['storage.measurementDays', int(1, 3650)],
   ['storage.pruneToMb', int(0)],
   ['tick.intervalSec', int(1, 3600)],
   ['suspended.remindMin', int(0, 1440)],
-  ['metrics.calibrationWindow', int(1, 365)],
+  ['prev.waitRemindMin', int(1, 10080)],
   ['orchestration.singleOrchestrator', bool()],
   ['access.dataAuth', bool()],
   ['access.tokenHash', tokenHash()],
@@ -405,6 +419,7 @@ const toExperiment = (row) => (row
     id: row.id,
     leverId: row.lever_id,
     title: row.title,
+    flagKey: row.flag_key,
     metric: row.metric,
     direction: row.direction,
     thresholdPct: row.threshold_pct,
@@ -424,23 +439,24 @@ export function createExperimentsRepository(db) {
   const getStmt = db.prepare('SELECT * FROM experiments WHERE id = ?');
   const listStmt = db.prepare('SELECT * FROM experiments ORDER BY started_at, id');
   const insertStmt = db.prepare(
-    'INSERT INTO experiments (id, lever_id, title, metric, direction, threshold_pct, n_stop_cards, n_stop_events, '
-    + 'status, priors_json, decision_rule_json, result_json, started_at, stopped_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO experiments (id, lever_id, title, flag_key, metric, direction, threshold_pct, n_stop_cards, n_stop_events, '
+    + 'status, priors_json, decision_rule_json, result_json, started_at, stopped_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   );
   return {
     create({
-      id, leverId, title, metric, direction, thresholdPct, nStopCards, nStopEvents,
+      id, leverId, title, flagKey, metric, direction, thresholdPct, nStopCards, nStopEvents,
       status = 'running', priors = {}, decisionRule = {}, result = null, startedAt = nowIso(), stoppedAt = null,
     }) {
       requireText(id, 'experiments.id');
       requireText(leverId, 'experiments.leverId');
       requireText(title, 'experiments.title');
+      requireText(flagKey, 'experiments.flagKey');
       requireText(metric, 'experiments.metric');
       if (!['up', 'down'].includes(direction)) throw new TypeError('experiments.direction: up или down');
       const values = [thresholdPct, nStopCards, nStopEvents].every((value) => Number.isFinite(value));
       if (!values) throw new TypeError('experiments: thresholdPct, nStopCards и nStopEvents - числа');
       insertStmt.run(
-        id, leverId, title, metric, direction, thresholdPct, nStopCards, nStopEvents, status,
+        id, leverId, title, flagKey, metric, direction, thresholdPct, nStopCards, nStopEvents, status,
         JSON.stringify(priors ?? {}), JSON.stringify(decisionRule ?? {}),
         result === null ? null : JSON.stringify(result), startedAt, stoppedAt,
       );
