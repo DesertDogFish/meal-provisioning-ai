@@ -74,6 +74,12 @@ describe('coder-pool: пул кодеров как файл сессии', () =>
     expect(poolSlotForAgent('review-1', ['coder-1'])).toBeNull();
   });
 
+  it('k4614 #15: числовой суффикс TTL-пересоздания не выбивает агента из пула', () => {
+    expect(poolSlotForAgent('coder-2d-2', ['coder-1', 'coder-2', 'coder-3'])).toBe('coder-2');
+    expect(poolSlotForAgent('coder-2d-2', ['coder-2d'])).toBe('coder-2d');
+    expect(poolSlotForAgent('coder-1-2', ['coder-1'])).toBe('coder-1');
+  });
+
   it('k3670: смесь моделей пула и занятость по факту модели, а не по имени агента', () => {
     const pool = parsePool(JSON.stringify({
       size: 3, members: ['coder-1', 'coder-2', 'coder-3'],

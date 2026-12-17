@@ -81,10 +81,24 @@ describe('reviewer-readonly: снимок ревью - read-only и без пр�
     expect(verifyReviewDir(dir, { card: 'k1', commit: 'f'.repeat(40) }).ok).toBe(false);
   });
 
+  it('k4614 #13: снимок по коммиту, который не HEAD, при грязном главном checkout', () => {
+    const { root, repo, commit } = makeRepo();
+    fs.writeFileSync(path.join(repo, 'next.txt'), 'second\n');
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-qm', 'second']);
+    fs.writeFileSync(path.join(repo, 'dirty.txt'), 'not committed\n');
+    const dir = path.join(root, 'snap');
+    create({ repo, commit, dir });
+    expect(verifyReviewDir(dir, { card: 'k1', commit })).toMatchObject({ ok: true });
+    expect(fs.existsSync(path.join(dir, 'next.txt'))).toBe(false);
+  });
+
   it('create отказывается от грязного worktree кодера: ревьюировать нечего', () => {
     const { root, repo, commit } = makeRepo();
-    fs.writeFileSync(path.join(repo, 'dirty.txt'), 'not committed\n');
-    expect(() => create({ repo, commit, dir: path.join(root, 'snap') })).toThrow();
+    const wt = path.join(root, 'wt-coder');
+    git(repo, ['worktree', 'add', '--detach', wt, commit]);
+    fs.writeFileSync(path.join(wt, 'dirty.txt'), 'not committed\n');
+    expect(() => create({ repo: wt, commit, dir: path.join(root, 'snap') })).toThrow();
   });
 
   it('remove снимает защиту и удаляет снимок', () => {

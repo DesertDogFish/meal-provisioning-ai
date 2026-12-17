@@ -37,15 +37,18 @@ function mixRows(members = [], models = {}) {
 
 /**
  * process-14.12: слот пула для фактического агента. Имена расходятся суффиксами
- * (coder-3b, coder-1p — новые запуски тех же слотов): точное имя или имя без
- * последней буквы, если такое имя объявлено членом пула.
+ * (coder-3b, coder-1p - новые запуски тех же слотов, coder-2d-2 - TTL-пересоздание):
+ * слот - первое объявленное имя, которое получается снятием этих суффиксов.
  */
 export function poolSlotForAgent(agent, members = []) {
-  const name = String(agent ?? '');
-  if ((members ?? []).includes(name)) return name;
-  if (name.length > 1 && /[a-zA-Z]$/.test(name)) {
-    const base = name.slice(0, -1);
-    if ((members ?? []).includes(base)) return base;
+  const list = members ?? [];
+  let name = String(agent ?? '');
+  while (name) {
+    if (list.includes(name)) return name;
+    const noNumber = name.replace(/-\d+$/, '');
+    if (noNumber !== name) name = noNumber;
+    else if (name.length > 1 && /[a-zA-Z]$/.test(name)) name = name.slice(0, -1);
+    else return null;
   }
   return null;
 }
