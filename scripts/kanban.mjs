@@ -3,6 +3,7 @@
  * kanban.mjs — CLI доски задач для субагентов.
  *
  * У главного агента (оркестратора) есть MCP-tool kanban_*, у субагентов его нет — они ходят сюда.
+ * k4576: панель доски - единственный писатель; CLI допустим только headless и предупреждает об этом в stderr.
  * Доска: .dsh-kanban.json (schemaVersion 6), колонки c1..c4 = Todo / In Progress / Review / Done.
  * Без новых зависимостей, Node >= 22.
  *
@@ -23,7 +24,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { boardPath, detectLoss, readBoardSafe, repairBoard, unchanged, withBoard } from './lib/board.mjs';
+import { PANEL_WRITER_WARNING, boardPath, detectLoss, readBoardSafe, repairBoard, unchanged, withBoard } from './lib/board.mjs';
 import { COLUMN_EXPECTED_STATUS, formatStatusLine, isGeneratedStatusLine, normalizeTaskStatus, statusLineFromTaskText } from './rules/task-status.mjs';
 
 const COLUMN_IDS = ['c1', 'c2', 'c3', 'c4'];
@@ -560,6 +561,18 @@ function cmdRepair(flags) {
   return { command: 'repair', file: boardPath(), ...r };
 }
 
+/** k4576: команды, которые пишут доску - только для них предупреждаем о панели. */
+const WRITE_COMMANDS = new Set(['new', 'move', 'comment', 'delete', 'done', 'note', 'normalize']);
+
+/** Писала ли команда доску (status/summarize - только с --apply, repair - только при починке). */
+function wroteBoard(result) {
+  if (!result) return false;
+  if (WRITE_COMMANDS.has(result.command)) return true;
+  if (result.command === 'status' || result.command === 'summarize') return result.apply === true;
+  if (result.command === 'repair') return result.repaired === true;
+  return false;
+}
+
 async function main(argv) {
   const [command, ...rest] = argv;
   const { positional, flags } = parseArgs(rest);
@@ -605,6 +618,7 @@ async function main(argv) {
 main(process.argv.slice(2))
   .then((result) => {
     if (result) process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+    if (wroteBoard(result)) process.stderr.write(PANEL_WRITER_WARNING + '\n');
     process.exitCode = 0;
   })
   .catch((err) => {

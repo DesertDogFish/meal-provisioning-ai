@@ -7,6 +7,7 @@
 //   node scripts/archive-done.mjs --board <файл> --archive <файл> --tasks <каталог>
 //
 // Правила:
+//   • k4576: панель доски - единственный писатель; CLI допустим только headless и предупреждает об этом в stderr;
 //   • доска меняется ТОЛЬКО через scripts/lib/board.mjs (блокировка, схема, .bak, .last-good, ревизия);
 //   • сначала архив (атомарно), потом удаление с доски: сбой посредине не теряет карточки;
 //   • Done-карточка, на файл задачи которой до сих пор ссылается только она (файл активен),
@@ -16,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { boardPath, readBoardSafe, revisionOf, withBoard } from './lib/board.mjs';
+import { PANEL_WRITER_WARNING, boardPath, readBoardSafe, revisionOf, withBoard } from './lib/board.mjs';
 
 const DEFAULT_TASKS = 'tasks';
 
@@ -165,7 +166,9 @@ function parseArgs(argv) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    console.log(JSON.stringify(archiveDone(parseArgs(process.argv.slice(2))), null, 2));
+    const opts = parseArgs(process.argv.slice(2));
+    if (!opts.dryRun) console.error(PANEL_WRITER_WARNING);
+    console.log(JSON.stringify(archiveDone(opts), null, 2));
   } catch (e) {
     console.error('archive-done: ' + (e && e.message ? e.message : e));
     process.exitCode = 1;

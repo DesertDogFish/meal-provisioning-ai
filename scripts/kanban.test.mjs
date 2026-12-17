@@ -2,7 +2,7 @@
 // Доска подменяется через KANBAN_BOARD_FILE, поэтому реальный .dsh-kanban.json не трогается.
 // Проверяем главное для источника правды: переходы с completedAt, комментарии, отказы на
 // неверных входах (не молчаливое пропускание) и то, что блокировка снимается.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -254,5 +254,50 @@ describe('kanban.mjs: status (Status файла = производное дос�
     expect(r.json.skippedDone).toBe(1);
     expect(fs.readFileSync(path.join(dir, 'tasks', 't.md'), 'utf8')).toMatch(/Status: REVIEW/);
     expect(fs.readFileSync(path.join(dir, 'tasks', 'done', '2026-12', 'old.md'), 'utf8')).toMatch(/Status: IN_PROGRESS/);
+  });
+});
+
+describe('kanban.mjs: предупреждение о панели (k4576)', () => {
+  beforeEach(() => {
+    dir = null;
+    board = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+    board = null;
+  });
+
+  const captured = (args) => {
+    const r = spawnSync(process.execPath, ['scripts/kanban.mjs', ...args], {
+      cwd: dir,
+      encoding: 'utf8',
+      timeout: 60000,
+      env: { ...process.env, KANBAN_BOARD_FILE: board },
+    });
+    return { code: r.status, stdout: r.stdout, stderr: r.stderr };
+  };
+
+  it('пишущая команда предупреждает в stderr, stdout остаётся JSON', () => {
+    makeBoard([CARD('k1')]);
+    const r = captured(['move', 'k1', 'c2']);
+    expect(r.code).toBe(0);
+    expect(r.stderr).toMatch(/панель доски - единственный писатель/);
+    expect(JSON.parse(r.stdout).to).toBe('c2');
+  });
+
+  it('чтение не предупреждает', () => {
+    makeBoard([CARD('k1')]);
+    const r = captured(['list']);
+    expect(r.code).toBe(0);
+    expect(r.stderr).toBe('');
+  });
+
+  it('status без --apply не предупреждает, с --apply предупреждает', () => {
+    makeBoard([CARD('k1', 'c2', { note: 'Задача: tasks/t.md' })]);
+    fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tasks', 't.md'), '# Задача\nStatus: READY\n', 'utf8');
+    expect(captured(['status']).stderr).toBe('');
+    expect(captured(['status', '--apply']).stderr).toMatch(/панель доски - единственный писатель/);
   });
 });

@@ -26,6 +26,26 @@ import { FLAKE_MAX, FLAKE_WINDOW } from './flakes-counter.mjs';
 
 export const WORKER_SETTINGS_FILE = 'tmp/worker-settings.json';
 
+/** Русская форма числа: 1 кодер, 2 кодера, 5 кодеров. */
+const plural = (n, one, few, many) => {
+  const m10 = n % 10; const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
+};
+
+/**
+ * k4576: заметка пула не хранится в конфиге руками, а выводится из pool.models -
+ * смена модели или количества сразу меняет текст. Штука модели = 1 кодер + 1 ревьюер.
+ */
+export function poolNote(pool = null) {
+  const units = poolUnits(pool ?? {});
+  if (!units.length) return 'пул не объявлен: models пуст (scripts/process-config.json → pool.models)';
+  const total = units.reduce((n, u) => n + u.count, 0);
+  const parts = units.map((u) => `${u.count} × ${u.model} (${u.supportsImages ? 'картинки' : 'без картинок'})`);
+  return `пул: ${parts.join(' + ')} = ${total} ${plural(total, 'кодер', 'кодера', 'кодеров')} и ${total} ${plural(total, 'ревьюер', 'ревьюера', 'ревьюеров')}`;
+}
+
 const GUARD_SETTING_META = [
   ['doneLimit', 'потолок карточек в Done (история, не очередь)'],
   ['staleMin', 'минут без движения — замер считается зависшим, слот свободен'],
@@ -97,6 +117,7 @@ export function buildSettingsRows({
         push(pg, 'pool.models:' + slot, model, ps, 'модель слота: смесь пула считается по моделям, имя агента — только метка');
       }
     }
+    push(pg, 'pool.note', poolNote(pool), 'генерируется из scripts/process-config.json → pool.models', 'состав пула словами: считается из моделей и количеств, руками в конфиге не хранится');
     if (pool.deliverySince) push(pg, 'pool.deliverySince', pool.deliverySince, ps, 'с этой даты Done требует доказанный пуш и зелёный CI');
     push(pg, 'pool.reviewRequiredForUi', pool.reviewRequiredForUi === false ? 'выкл' : 'вкл', ps, 'ревью обязательно для UI/вёрстки (по умолчанию вкл)');
     push(pg, 'pool.uiCardsOnlyForImageModels', pool.uiCardsOnlyForImageModels === false ? 'выкл' : 'вкл', ps, 'UI-карточки при кодинге и ревью - только моделям с картинками (если такие в пуле есть)');
