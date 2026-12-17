@@ -217,7 +217,7 @@ export function sectionSummary({
   iteration = null, lastMetricAt = null, inProgressCount = 0, poolSize = DEFAULT_POOL.size,
   guardProblems = null, guardList = [], budgetsOver = null, budgetsDebt = 0,
   flakeRuns = null, flakesMax = FLAKE_MAX, flakesWindow = FLAKE_WINDOW,
-  practices = null, hypothesesOpen = null, readyTodo = [], reviewDebt = [], now = new Date(),
+  practices = null, hypothesesOpen = null, readyTodo = [], reviewDebt = [], signals = null, now = new Date(),
 } = {}) {
   const ready = Array.isArray(readyTodo) ? readyTodo : [];
   const underWithReady = inProgressCount < poolSize && ready.length > 0;
@@ -259,7 +259,158 @@ export function sectionSummary({
   } else {
     lines.push('', 'долг ревью: нет');
   }
+  const problems = summaryProblems(signals ?? {});
+  lines.push('', '### Проблемы: ' + problems.length, '', 'Период: эта генерация · источник: guard, доска, журналы, пул, CI');
+  if (!problems.length) lines.push('', 'нет проблем');
+  for (const p of problems) lines.push('- ⚠ ' + p.text + (p.command ? ' - ' + p.command : ''));
   return lines.join('\n');
+}
+
+/**
+ * k4606: строки проблем сводки. Каждая группа появляется только при своём условии,
+ * пусто - пустой список («нет проблем»). Вход - уже собранные факты: guard-проблемы
+ * приходят готовыми, остальное - счётчики и списки из dashboard.mjs.
+ */
+const problemLine = (group, text, command = '') => ({ group, text, command });
+
+/** Длительность в минутах человеческим языком: 45 мин · 2 ч · 3 дн. */
+export function minutesLabel(minutes) {
+  if (minutes == null || !Number.isFinite(Number(minutes))) return null;
+  const m = Math.max(0, Math.round(Number(minutes)));
+  if (m < 90) return m + ' мин';
+  const hours = Math.round(m / 60);
+  if (hours < 36) return hours + ' ч';
+  return Math.round(hours / 24) + ' дн.';
+}
+
+function guardLines(guard = {}) {
+  if (guard.error) return [problemLine('guard', 'guard: не запускался - ' + guard.error, 'node scripts/guard.mjs')];
+  if (!guard.problems) return [];
+  const rules = Object.entries(guard.byRule ?? {}).sort((a, b) => b[1] - a[1]).map(([rule, n]) => rule + ' ' + n).join(' · ');
+  return [problemLine('guard', 'guard: ' + guard.problems + ' ' + pluralRu(guard.problems, 'проблема', 'проблемы', 'проблем') + (rules ? ' [' + rules + ']' : ''), guard.command || 'node scripts/guard.mjs')];
+}
+
+function flowLines({ iteration = null, journalsStale = false } = {}) {
+  const out = [];
+  const age = iteration?.ageMin;
+  if (iteration?.label && age != null && age > (iteration.staleAfterMin ?? 1440)) {
+    out.push(problemLine('iteration', 'итерация: последняя ' + iteration.label + ', метрика ' + minutesLabel(age) + ' назад - журнал не дописан', 'node scripts/iteration-close.mjs --card <id> --retro "…"'));
+  }
+  if (journalsStale) out.push(problemLine('iteration', 'журналы старше кода: метрики/ретро не дописаны после последнего коммита', 'node scripts/guard.mjs'));
+  return out;
+}
+
+function poolLines(pool = null) {
+  if (!pool || pool.size == null) return [];
+  const free = Math.max(0, pool.size - (pool.busy ?? 0));
+  if (!free || !(pool.todo > 0)) return [];
+  const mix = (pool.models ?? []).map((m) => m.model + ' ' + (m.busy ?? 0) + '/' + (m.declared ?? 0)).join(' · ');
+  return [problemLine('pool', 'пул недогружен: ' + free + ' свободных ' + pluralRu(free, 'слот', 'слота', 'слотов') + ' при ' + pool.todo + ' ' + pluralRu(pool.todo, 'карточке', 'карточках', 'карточках') + ' Todo' + (mix ? ' (' + mix + ')' : ''), 'node scripts/next-card.mjs')];
+}
+
+function timerLines(timers = {}) {
+  const out = [];
+  const open = timers.openWithoutCard ?? [];
+  const missing = timers.inProgressWithoutTimer ?? [];
+  if (open.length) out.push(problemLine('timers', 'замеры: ' + open.length + ' открытых без карточки (' + open.slice(0, 3).join(', ') + ')', 'node scripts/agent-timer.mjs diagnose'));
+  if (missing.length) out.push(problemLine('timers', 'In Progress без замера: ' + missing.length + ' (' + missing.slice(0, 3).join(', ') + ')', 'node scripts/agent-timer.mjs start --card <id> --agent <имя> --model <модель>'));
+  return out;
+}
+
+function agentLines(agents = {}) {
+  const stale = (agents.stale ?? []).filter((a) => Number(a.minutes) > 60);
+  if (!stale.length) return [];
+  return [problemLine('agents', 'агенты: ' + (agents.active ?? stale.length) + ' активных, старше 60 мин: ' + stale.map((a) => a.agent + ' (' + a.minutes + ' мин)').join(', ') + ' - пересоздать', 'node scripts/agent-timer.mjs finish --agent <имя> --outcome FAIL')];
+}
+
+function ciLines({ ci = null, push = null } = {}) {
+  const out = [];
+  if (ci?.red) {
+    out.push(problemLine('ci', 'CI: красный (' + (ci.branch || 'ветка пула') + ', ' + String(ci.sha || '').slice(0, 7) + (ci.jobs?.length ? ', упало: ' + ci.jobs.join(', ') : '') + ')', 'node scripts/ci-status.mjs'));
+  }
+  if (push && push.ahead > 0) {
+    out.push(problemLine('push', 'пуш: ' + push.branch + ' впереди origin на ' + push.ahead + ' ' + pluralRu(push.ahead, 'коммит', 'коммита', 'коммитов') + (push.minutes != null ? ' / ' + push.minutes + ' мин' : ''), 'git push origin ' + push.branch));
+  }
+  return out;
+}
+
+function boardLines(board = {}) {
+  const out = [];
+  const triage = board.triageNoEstimate ?? [];
+  if (triage.length) out.push(problemLine('board', 'доска: ' + triage.length + ' в Triage без разбора (нет оценки): ' + triage.slice(0, 5).join(', '), 'разбери и добавь «Оценка: C… · N мин» в note карточки'));
+  if (board.done != null && board.doneLimit != null && board.done > board.doneLimit) out.push(problemLine('board', 'Done сверх лимита: ' + board.done + ' из ' + board.doneLimit, 'node scripts/card.mjs close --card <id> … (ротация Done)'));
+  if (board.filesOutsideBoard > 0) out.push(problemLine('board', 'файлы задач не из доски: ' + board.filesOutsideBoard, 'node scripts/guard.mjs'));
+  return out;
+}
+
+function theoryLines({ hypotheses = null, theories = null } = {}) {
+  const out = [];
+  if (hypotheses && (hypotheses.withoutObservations ?? 0) > 0) {
+    out.push(problemLine('hypotheses', 'гипотезы: ' + hypotheses.open + ' открыто, ' + hypotheses.withoutObservations + ' без наблюдений', 'node scripts/hypotheses.mjs add --observation "…"'));
+  }
+  const noPath = theories?.confirmedWithoutPath ?? [];
+  if (noPath.length) out.push(problemLine('theories', 'теории: ' + noPath.length + ' подтверждённых без пути (' + noPath.slice(0, 5).join(', ') + ')', 'node scripts/theories.mjs gate'));
+  return out;
+}
+
+function debtLines(debts = {}) {
+  const out = [];
+  const waivers = debts.waiversExpiring ?? [];
+  if (waivers.length) out.push(problemLine('debts', 'долги: ' + waivers.length + ' ' + pluralRu(waivers.length, 'waiver истекает', 'waiver истекают', 'waiver истекают') + ' в 14 дн (' + waivers.slice(0, 3).map((w) => w.id + ' до ' + w.until).join(', ') + ')', 'node scripts/waivers.mjs list --expiring 14'));
+  if (debts.flakesOpen != null && debts.flakesOpen > (debts.flakesMax ?? Infinity)) out.push(problemLine('debts', 'флейки: ' + debts.flakesOpen + ' открытых (лимит ' + debts.flakesMax + ')', 'e2e/flakes.json: почини или сними запись'));
+  if ((debts.quarantine ?? 0) > 0) out.push(problemLine('debts', 'карантин: ' + debts.quarantine + ' ' + pluralRu(debts.quarantine, 'тест', 'теста', 'тестов'), 'e2e/flakes.json'));
+  return out;
+}
+
+export function summaryProblems(facts = {}) {
+  return [
+    ...guardLines(facts.guard ?? {}),
+    ...flowLines({ iteration: facts.iteration ?? null, journalsStale: facts.journalsStale === true }),
+    ...poolLines(facts.pool ?? null),
+    ...timerLines(facts.timers ?? {}),
+    ...agentLines(facts.agents ?? {}),
+    ...ciLines({ ci: facts.ci ?? null, push: facts.push ?? null }),
+    ...boardLines(facts.board ?? {}),
+    ...theoryLines({ hypotheses: facts.hypotheses ?? null, theories: facts.theories ?? null }),
+    ...debtLines(facts.debts ?? {}),
+  ];
+}
+
+/** Статусы гипотез в таблице tasks/improvement-cycle.md. */
+const HYPOTHESIS_STATUSES = ['проверяется', 'в проверке', 'ожидает-ci', 'подтверждена', 'опровергнута', 'снята'];
+const OPEN_HYPOTHESIS_STATUSES = ['проверяется', 'в проверке', 'ожидает-ci'];
+
+/**
+ * Строки реестра гипотез: ячейки таблицы и настоящий статус.
+ * Статус ищется по значению, а не по номеру колонки: строка с пропущенной колонкой
+ * иначе читала бы «ожидает-ci» из доказательства как открытую гипотезу (k4606).
+ */
+export function parseHypothesisRows(text = '') {
+  return String(text ?? '')
+    .split(/\r?\n/)
+    .filter((line) => /^\|\s*H\d+\s*\|/.test(line))
+    .map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()))
+    .map((cells) => {
+      const statusAt = cells.findIndex((cell) => HYPOTHESIS_STATUSES.includes(cell));
+      const status = statusAt >= 0 ? cells[statusAt] : null;
+      return {
+        id: cells[0], cells, status,
+        open: OPEN_HYPOTHESIS_STATUSES.includes(status),
+        evidence: statusAt >= 0 ? cells.slice(statusAt + 1).join(' ') : '',
+      };
+    });
+}
+
+/** Открытые гипотезы и из них без наблюдений (в доказательстве нет n= или «наблюдени»). */
+export function hypothesisSignals(text = '') {
+  const rows = parseHypothesisRows(text);
+  const open = rows.filter((r) => r.open);
+  return {
+    total: rows.length,
+    open: open.length,
+    withoutObservations: open.filter((r) => !/n=\d+|наблюдени/i.test(r.evidence)).length,
+    rows: open,
+  };
 }
 
 /** Секция 1: срез сейчас - итерация, свежесть журнала, что в работе. */
