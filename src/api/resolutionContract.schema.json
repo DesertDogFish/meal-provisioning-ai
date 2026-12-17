@@ -1,0 +1,521 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "resolutionContract.schema.json",
+  "title": "ResolutionReport",
+  "description": "Контракт экрана «Разобрать» (/admin/resolution): форма ответа разбора и семантика null/''. Форма снята один раз с серверных DTO (RecipeResolutionService.ResolutionReport/ResolutionItem/ResolutionSummary/Occurrence/SimilarCandidate/DecisionView, IngredientMatcher.Status, ResolutionController.ApplyRequest/DecisionRequest). Тест resolutionContract.test.ts читает ЭТУ схему, а не Java-исходники: при изменении DTO схема обновляется в том же коммите, и тест красный при расхождении поля или статуса.",
+  "type": "object",
+  "required": [
+    "summary",
+    "items"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "summary": {
+      "$ref": "#/$defs/summary"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/item"
+      }
+    }
+  },
+  "x-autoLinkThreshold": 0.95,
+  "x-autoLinkThresholdSource": "IngredientMatcher @Value(provision.resolution.auto-link-threshold, default 0.95) - значение записано сюда руками, тест сверяет с ним мок.",
+  "x-clientExtensions": {
+    "description": "Клиентские расширения (TS-типы и мок): сервер этих полей не отдаёт. Схема описывает общий контракт, поэтому поля есть здесь, но помечены.",
+    "statuses": [
+      "DEFERRED"
+    ],
+    "fields": {
+      "ResolutionItem": [
+        "variants"
+      ],
+      "ResolutionSummary": [
+        "deferred"
+      ],
+      "ResolutionOccurrence": [
+        "unit",
+        "mealType",
+        "mealCount"
+      ],
+      "ResolutionCandidate": [
+        "grams",
+        "unitLabel",
+        "usedInRecipes"
+      ]
+    }
+  },
+  "x-nullSemantics": [
+    {
+      "field": "ResolutionItem.nameNorm",
+      "null": "запрещено: ключ группировки",
+      "empty": "запрещено: пустые названия сервер пропускает",
+      "absent": "запрещено: поле всегда в DTO"
+    },
+    {
+      "field": "ResolutionItem.displayName",
+      "null": "запрещено",
+      "empty": "запрещено",
+      "absent": "запрещено"
+    },
+    {
+      "field": "ResolutionItem.status",
+      "null": "запрещено",
+      "empty": "запрещено: статус - значение enum",
+      "absent": "запрещено"
+    },
+    {
+      "field": "ResolutionItem.suggestedIngredientId",
+      "null": "нет продукта: экран не применяет связь сам",
+      "empty": "запрещено: id - число или строка id",
+      "absent": "запрещено"
+    },
+    {
+      "field": "ResolutionItem.suggestedIngredientName",
+      "null": "имя продукта неизвестно",
+      "empty": "запрещено",
+      "absent": "запрещено"
+    },
+    {
+      "field": "ResolutionItem.suggestedUnit",
+      "null": "единица неизвестна",
+      "empty": "запрещено",
+      "absent": "запрещено"
+    },
+    {
+      "field": "ResolutionItem.suggestedAmount",
+      "null": "количество не посчитано",
+      "empty": "запрещено: 0 значит «по вкусу», а не пусто",
+      "absent": "запрещено"
+    },
+    {
+      "field": "ResolutionItem.decidedAt",
+      "null": "решения ещё нет",
+      "empty": "запрещено",
+      "absent": "разрешено: читается как «нет времени»"
+    },
+    {
+      "field": "ResolutionItem.similar",
+      "null": "запрещено: пустой список - это []",
+      "empty": "кандидатов нет",
+      "absent": "разрешено: читается как []"
+    },
+    {
+      "field": "ResolutionItem.variants",
+      "null": "запрещено: нет списка - поле отсутствует",
+      "empty": "вариантов нет: экран берёт occurrences",
+      "absent": "разрешено: экран берёт occurrences"
+    },
+    {
+      "field": "ResolutionOccurrence.amount",
+      "null": "количество не посчитано",
+      "empty": "запрещено: 0 значит «по вкусу»",
+      "absent": "запрещено"
+    },
+    {
+      "field": "ResolutionOccurrence.unit",
+      "null": "единица неизвестна",
+      "empty": "запрещено",
+      "absent": "разрешено: клиентское необязательное поле"
+    },
+    {
+      "field": "ResolutionOccurrence.mealCount",
+      "null": "число приёмов неизвестно",
+      "empty": "запрещено",
+      "absent": "разрешено: считается 1"
+    },
+    {
+      "field": "ResolutionOccurrence.mealType",
+      "null": "тип приёма неизвестен",
+      "empty": "запрещено",
+      "absent": "разрешено: клиентское необязательное поле"
+    },
+    {
+      "field": "ResolutionCandidate.id",
+      "null": "продукта нет: предложение завести новый",
+      "empty": "запрещено",
+      "absent": "запрещено"
+    },
+    {
+      "field": "ResolutionCandidate.unit",
+      "null": "единица неизвестна",
+      "empty": "запрещено",
+      "absent": "запрещено"
+    },
+    {
+      "field": "ResolutionCandidate.grams",
+      "null": "граммы не посчитаны",
+      "empty": "запрещено",
+      "absent": "запрещено"
+    },
+    {
+      "field": "ResolutionCandidate.unitLabel",
+      "null": "подпись единицы неизвестна",
+      "empty": "запрещено",
+      "absent": "разрешено: клиентское необязательное поле"
+    },
+    {
+      "field": "ResolutionCandidate.usedInRecipes",
+      "null": "использование неизвестно",
+      "empty": "запрещено",
+      "absent": "разрешено: клиентское необязательное поле"
+    },
+    {
+      "field": "ResolutionSummary.autoLinked",
+      "null": "запрещено",
+      "empty": "запрещено",
+      "absent": "разрешено: старый сервер не считал, читается 0"
+    },
+    {
+      "field": "ResolutionSummary.rejected",
+      "null": "запрещено",
+      "empty": "запрещено",
+      "absent": "разрешено: старый сервер, читается 0"
+    },
+    {
+      "field": "ResolutionSummary.deferred",
+      "null": "запрещено",
+      "empty": "запрещено",
+      "absent": "разрешено: сервер отложенные не считает"
+    },
+    {
+      "field": "ResolutionDecisionDto.updatedAt",
+      "null": "время неизвестно",
+      "empty": "запрещено",
+      "absent": "разрешено: поле опционально"
+    },
+    {
+      "field": "ApplyRequest.externalName",
+      "null": "запрещено: 400: @NotBlank",
+      "empty": "запрещено: 400: @NotBlank",
+      "absent": "запрещено: 400: @NotBlank"
+    },
+    {
+      "field": "ApplyRequest.nameNorm",
+      "null": "вычислить из externalName",
+      "empty": "вычислить из externalName",
+      "absent": "вычислить из externalName"
+    },
+    {
+      "field": "ApplyRequest.ingredientId",
+      "null": "запрещено: 400: @NotNull",
+      "empty": "запрещено: 400: @NotNull",
+      "absent": "запрещено: 400: @NotNull"
+    },
+    {
+      "field": "DecisionRequest.externalName",
+      "null": "запрещено: 400: @NotBlank",
+      "empty": "запрещено: 400: @NotBlank",
+      "absent": "запрещено: 400: @NotBlank"
+    },
+    {
+      "field": "DecisionRequest.nameNorm",
+      "null": "вычислить из externalName",
+      "empty": "вычислить из externalName",
+      "absent": "вычислить из externalName"
+    },
+    {
+      "field": "DecisionRequest.decision",
+      "null": "запрещено: 400: @Pattern(REJECTED|DEFERRED)",
+      "empty": "запрещено: 400: @Pattern",
+      "absent": "запрещено: 400: @NotBlank"
+    }
+  ],
+  "$defs": {
+    "status": {
+      "description": "Статус карточки. Серверные значения - IngredientMatcher.Status; DEFERRED - только клиент (см. x-clientExtensions.statuses).",
+      "type": "string",
+      "enum": [
+        "RESOLVED",
+        "AUTO_LINKED",
+        "SUGGESTED",
+        "UNRESOLVED",
+        "REJECTED",
+        "DEFERRED"
+      ]
+    },
+    "occurrence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "recipeId",
+        "recipeName",
+        "raw",
+        "amount"
+      ],
+      "properties": {
+        "recipeId": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "description": "Long на сервере, строка id в моке"
+        },
+        "recipeName": {
+          "type": "string"
+        },
+        "raw": {
+          "type": "string"
+        },
+        "amount": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "BigDecimal: null - количество не посчитано, 0 - «по вкусу»"
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mealType": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mealCount": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "unit",
+        "confidence",
+        "isNew"
+      ],
+      "properties": {
+        "id": {
+          "type": [
+            "integer",
+            "string",
+            "null"
+          ],
+          "description": "null - продукта ещё нет, предложение завести"
+        },
+        "name": {
+          "type": "string"
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "isNew": {
+          "type": "boolean"
+        },
+        "grams": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "unitLabel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "usedInRecipes": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nameNorm",
+        "displayName",
+        "occurrences",
+        "usageCount",
+        "status",
+        "suggestedIngredientId",
+        "suggestedIngredientName",
+        "suggestedUnit",
+        "suggestedAmount",
+        "confidence",
+        "vagueness",
+        "similar",
+        "decidedAt"
+      ],
+      "properties": {
+        "nameNorm": {
+          "type": "string",
+          "minLength": 1
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "variants": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "occurrences": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/occurrence"
+          }
+        },
+        "usageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "suggestedIngredientId": {
+          "type": [
+            "integer",
+            "string",
+            "null"
+          ]
+        },
+        "suggestedIngredientName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "suggestedUnit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "suggestedAmount": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "vagueness": {
+          "type": "string",
+          "enum": [
+            "NONE",
+            "FOR_PURPOSE",
+            "RANGE"
+          ]
+        },
+        "similar": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/candidate"
+          }
+        },
+        "decidedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "total",
+        "resolved",
+        "suggested",
+        "unresolved",
+        "percentResolved"
+      ],
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "resolved": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "suggested": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "включает AUTO_LINKED (аддитивность: total = resolved + suggested + unresolved)"
+        },
+        "unresolved": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rejected": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "percentResolved": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "autoLinked": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "deferred": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nameNorm",
+        "externalName",
+        "decision"
+      ],
+      "properties": {
+        "nameNorm": {
+          "type": "string"
+        },
+        "externalName": {
+          "type": "string"
+        },
+        "decision": {
+          "type": "string",
+          "enum": [
+            "REJECTED",
+            "DEFERRED"
+          ]
+        },
+        "updatedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

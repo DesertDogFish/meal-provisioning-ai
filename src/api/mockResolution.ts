@@ -35,6 +35,38 @@ import { recipes, products } from './mockState';
 const norm = (s: string): string =>
   s.toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9\s-]/gi, ' ').replace(/\s+/g, ' ').trim();
 
+/**
+ * Обязательное текстовое поле тела запроса: null/''/пробелы - 400, как
+ * @NotBlank на серверных ApplyRequest/DecisionRequest. Без этого мок принимал
+ * пустое имя и заводил решение с ключом '', а сервер отвечал 400.
+ */
+function requiredText(value: string | null | undefined, field: string): string {
+  const text = (value ?? '').trim();
+  if (!text) {
+    throw mockError({
+      status: 400,
+      title: 'Validation Error',
+      message: `${field} is required`,
+      detail: `Ожидается непустой ${field}`,
+    });
+  }
+  return text;
+}
+
+/** Обязательный id: null/''/отсутствие - 400, как @NotNull на серверном DTO. */
+function requiredId(value: string | number | null | undefined): string {
+  const id = value == null ? '' : String(value).trim();
+  if (!id) {
+    throw mockError({
+      status: 400,
+      title: 'Validation Error',
+      message: 'ingredientId is required',
+      detail: 'Ожидается ingredientId',
+    });
+  }
+  return id;
+}
+
 /** Порог нечёткого совпадения — как provision.resolution.fuzzy-threshold по умолчанию. */
 const FUZZY_THRESHOLD = 0.75;
 
@@ -66,7 +98,8 @@ export interface MockDecisionRow {
   nameNorm: string;
   externalName: string;
   decision: ResolutionDecisionKind;
-  updatedAt: number;
+  /** ISO-строка, как LocalDateTime в серверном DecisionView (клиент делает Date.parse). */
+  updatedAt: string;
 }
 
 const decisionRows = new Map<string, MockDecisionRow>();
@@ -75,12 +108,14 @@ const decisionKey = (nameNorm: string, decision: ResolutionDecisionKind) =>
 
 /** Сохранить решение — upsert, как PUT /admin/resolution/decisions. */
 export function applyMockDecision(
-  nameNorm: string,
-  externalName: string,
+  nameNorm: string | null | undefined,
+  externalName: string | null | undefined,
   decision: ResolutionDecisionKind,
 ): MockDecisionRow {
-  const row: MockDecisionRow = { nameNorm, externalName, decision, updatedAt: Date.now() };
-  decisionRows.set(decisionKey(nameNorm, decision), row);
+  const name = requiredText(externalName, 'externalName');
+  const key = nameNorm && nameNorm.trim() ? nameNorm : norm(name);
+  const row: MockDecisionRow = { nameNorm: key, externalName: name, decision, updatedAt: new Date().toISOString() };
+  decisionRows.set(decisionKey(key, decision), row);
   return row;
 }
 
@@ -91,7 +126,7 @@ export function clearMockDecision(nameNorm: string, decision: ResolutionDecision
 
 /** Все решения в форме серверного DecisionView, свежие первыми. */
 export function mockDecisions(): MockDecisionRow[] {
-  return [...decisionRows.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+  return [...decisionRows.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
 /** Сброс состояния мока между тестами. */
@@ -197,6 +232,18 @@ const DEMO: DemoGroup[] = [
     meals: [2],
     recipes: ['Сырный суп'],
   },
+  {
+    // Пара почти-дублей для живой проверки AUTO_LINKED (совет #12): справочник
+    // знает «…2,5% 1 л» с пробелом, рецепт пишет «…2,5% 1л» без него. Сходство
+    // 0.97 выше порога автосвязывания, но не точное совпадение.
+    key: 'молоко ультрапастеризованное 2 5 1л',
+    display: 'Молоко ультрапастеризованное 2,5% 1л',
+    raws: ['Молоко ультрапастеризованное 2,5% 1л', 'молоко ультрапаст. 2,5% 1 л'],
+    amount: 500,
+    unit: 'мл',
+    meals: [2, 1],
+    recipes: ['Блины', 'Сырники'],
+  },
 ];
 
 /** Сходство 1 − Левенштейн/длина — копия семантики IngredientMatcher.similarity. */
@@ -233,6 +280,7 @@ function candidatesFor(key: string, catalog: Ingredient[] = products as Ingredie
         grams: null,
         unitLabel: p.unit,
         usedInRecipes: null,
+        isNew: false,
       });
     }
   }
@@ -338,7 +386,7 @@ export function buildResolutionReport(catalog: Ingredient[] = products as Ingred
         confidence: 0,
         vagueness: demo?.vagueness ?? 'NONE',
         similar: [],
-        decidedAt: new Date(rejectedRow.updatedAt).toISOString(),
+        decidedAt: rejectedRow.updatedAt,
       });
       continue;
     }
@@ -407,8 +455,14 @@ export function buildResolutionReport(catalog: Ingredient[] = products as Ingred
 }
 
 /** Ручное связывание имени с продуктом (действие «связать» / «создать»). */
-export function applyMockResolution(externalName: string, nameNorm: string, ingredientId: string) {
-  const product = (products as Ingredient[]).find((p) => String(p.id) === String(ingredientId));
+export function applyMockResolution(
+  externalName: string | null | undefined,
+  nameNorm: string | null | undefined,
+  ingredientId: string | number | null | undefined,
+) {
+  const raw = requiredText(externalName, 'externalName');
+  const id = requiredId(ingredientId);
+  const product = (products as Ingredient[]).find((p) => String(p.id) === id);
   if (!product) {
     throw mockError({
       status: 404,
@@ -417,7 +471,7 @@ export function applyMockResolution(externalName: string, nameNorm: string, ingr
       detail: `Ingredient ${ingredientId} not found`,
     });
   }
-  const key = nameNorm && nameNorm.trim() ? nameNorm : norm(externalName);
+  const key = nameNorm && nameNorm.trim() ? nameNorm : norm(raw);
   manualMapping.set(key, { ingredientId: String(product.id), decidedAt: Date.now() });
   return { nameNorm: key, ingredientId: String(product.id), ingredientName: product.name };
 }
@@ -449,20 +503,18 @@ export function tryResolutionRoutes(
   // Ручное связывание раньше не было в моке: экран в демо-режиме не мог связать.
   if (method === 'POST' && pathname === '/admin/resolution/apply') {
     const b = (body ?? {}) as {
-      externalName?: string; nameNorm?: string; ingredientId?: string | number;
+      externalName?: string | null; nameNorm?: string | null; ingredientId?: string | number | null;
     };
     return {
       hit: true,
-      result: applyMockResolution(
-        b.externalName ?? '', b.nameNorm ?? '', String(b.ingredientId ?? ''),
-      ),
+      result: applyMockResolution(b.externalName, b.nameNorm, b.ingredientId),
     };
   }
   if (pathname === '/admin/resolution/decisions') {
     if (method === 'GET') return { hit: true, result: mockDecisions() };
     if (method === 'PUT') {
       const b = (body ?? {}) as {
-        nameNorm?: string; externalName?: string; decision?: ResolutionDecisionKind;
+        nameNorm?: string | null; externalName?: string | null; decision?: ResolutionDecisionKind | null;
       };
       if (!b.decision) {
         throw mockError({
@@ -472,10 +524,9 @@ export function tryResolutionRoutes(
           detail: 'Ожидается REJECTED | DEFERRED',
         });
       }
-      const nameNorm = b.nameNorm?.trim() ? b.nameNorm : norm(b.externalName ?? '');
       return {
         hit: true,
-        result: applyMockDecision(nameNorm, b.externalName ?? nameNorm, b.decision),
+        result: applyMockDecision(b.nameNorm, b.externalName, b.decision),
       };
     }
     if (method === 'DELETE') {
