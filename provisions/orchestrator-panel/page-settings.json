@@ -83,6 +83,12 @@
         "kind": "web",
         "size": "1280x800"
       }
+    },
+    "13-model-wizard.html": {
+      "original": {
+        "kind": "web",
+        "size": "1280x800"
+      }
     }
   },
   "devices": [

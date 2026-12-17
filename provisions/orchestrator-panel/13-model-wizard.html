@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light" data-state="model">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="dsh-design" content="web">
+  <meta name="color-scheme" content="light">
+  <meta name="dsh-states" content="model:Шаг 1 — Модель, check:Шаг 2 — Проверка профиля, slots:Шаг 3 — Слоты">
+  <title>Добавить модель в пул · Оркестратор</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+  <style>
+    .mzw-modal {
+      width: 720px;
+    }
+
+    .mzw-body {
+      flex: 1;
+      flex-direction: column;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      padding: 20px 24px 24px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+
+    .mzw-steps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .mzw-step {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      min-height: 40px;
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      background: var(--bg);
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 500;
+      text-decoration: none;
+    }
+
+    .mzw-step:hover {
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+
+    .mzw-num {
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      flex: none;
+      border: 1px solid var(--border);
+      border-radius: 50%;
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      line-height: 1;
+    }
+
+    [data-state="model"] .mzw-step[data-step="model"],
+    [data-state="check"] .mzw-step[data-step="check"],
+    [data-state="slots"] .mzw-step[data-step="slots"] {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+
+    [data-state="model"] .mzw-step[data-step="model"] .mzw-num,
+    [data-state="check"] .mzw-step[data-step="check"] .mzw-num,
+    [data-state="slots"] .mzw-step[data-step="slots"] .mzw-num {
+      border-color: transparent;
+      background: var(--accent);
+      color: var(--accent-contrast);
+    }
+
+    [data-state="check"] .mzw-step[data-step="model"] .mzw-num,
+    [data-state="slots"] .mzw-step[data-step="model"] .mzw-num,
+    [data-state="slots"] .mzw-step[data-step="check"] .mzw-num {
+      border-color: transparent;
+      background: var(--success-soft);
+      color: var(--success-ink);
+    }
+
+    .mzw-content {
+      display: none;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    [data-state="model"] .mzw-content[data-step="model"],
+    [data-state="check"] .mzw-content[data-step="check"],
+    [data-state="slots"] .mzw-content[data-step="slots"] {
+      display: flex;
+    }
+
+    .mzw-lead {
+      max-width: 64ch;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .mzw-content > .field-hint {
+      max-width: 64ch;
+    }
+
+    .mzw-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .mzw-check {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 28px;
+      align-self: flex-start;
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      cursor: pointer;
+    }
+
+    .mzw-check input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    .mzw-check-box {
+      width: 16px;
+      height: 16px;
+      flex: none;
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      background: var(--surface);
+    }
+
+    .mzw-check input:checked + .mzw-check-box {
+      border-color: var(--accent);
+      background: var(--accent);
+    }
+
+    .mzw-check input:focus-visible + .mzw-check-box {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .mzw-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      background: var(--bg);
+    }
+
+    .mzw-summary-main {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .mzw-summary-label {
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+
+    .mzw-summary-model {
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      overflow-wrap: anywhere;
+    }
+
+    .mzw-banner {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 12px;
+      border: 1px solid var(--warning);
+      border-left-width: 4px;
+      border-radius: var(--r-card);
+      background: var(--warning-soft);
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .mzw-banner .i {
+      --sz: 16px;
+      flex: none;
+      color: var(--warning);
+    }
+
+    .mzw-banner strong {
+      display: block;
+      margin-bottom: 2px;
+      font-weight: 600;
+    }
+
+    .mzw-code-card {
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      background: var(--bg);
+    }
+
+    .mzw-code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+
+    .mzw-code {
+      margin: 0;
+      padding: 12px;
+      overflow-x: auto;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      line-height: 1.6;
+      white-space: pre;
+    }
+
+    .mzw-code-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .mzw-status {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      max-width: 420px;
+      padding: 8px 0;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .mzw-preview {
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      background: var(--surface);
+    }
+
+    .mzw-preview-head,
+    .mzw-preview-row,
+    .mzw-preview-total {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 12px;
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .mzw-preview-head {
+      border-bottom: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+
+    .mzw-preview-row {
+      border-bottom: 1px solid var(--border);
+    }
+
+    .mzw-preview-row .mono {
+      overflow-wrap: anywhere;
+    }
+
+    .mzw-preview-row .count {
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mzw-preview-total {
+      background: var(--bg);
+      color: var(--text);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mzw-foot {
+      display: none;
+    }
+
+    [data-state="model"] .mzw-foot[data-foot="model"],
+    [data-state="check"] .mzw-foot[data-foot="check"],
+    [data-state="slots"] .mzw-foot[data-foot="slots"] {
+      display: flex;
+    }
+
+    .mzw-foot-hint {
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+  </style>
+</head>
+<body>
+  <div class="page-under" aria-hidden="true" inert>
+    <iframe class="under-frame" src="06-settings.html?state=models" title="Настройки под мастером добавления модели" tabindex="-1"></iframe>
+  </div>
+  <div class="modal-backdrop" aria-hidden="true"></div>
+
+  <div class="modal mzw-modal" role="dialog" aria-modal="true" aria-labelledby="mzw-title">
+    <div class="modal-head">
+      <h1 class="modal-title" id="mzw-title">Добавить модель в пул</h1>
+      <a class="btn-icon" href="06-settings.html?state=models" aria-label="Закрыть мастер"><i class="i i-x" aria-hidden="true"></i></a>
+    </div>
+
+    <div class="modal-body mzw-body">
+      <nav class="mzw-steps" aria-label="Шаги мастера">
+        <a class="mzw-step" data-step="model" href="?state=model"><span class="mzw-num" aria-hidden="true">1</span>Модель</a>
+        <a class="mzw-step" data-step="check" href="?state=check"><span class="mzw-num" aria-hidden="true">2</span>Проверка</a>
+        <a class="mzw-step" data-step="slots" href="?state=slots"><span class="mzw-num" aria-hidden="true">3</span>Слоты</a>
+      </nav>
+
+      <section class="mzw-content" data-step="model" aria-label="Шаг 1. Модель">
+        <p class="mzw-lead">Выбери провайдера из профиля DSH и модель из его каталога. Если каталог не отдан runtime, можно ввести <span class="mono">provider/model-id</span> вручную.</p>
+
+        <div class="mzw-grid">
+          <div class="field">
+            <label class="field-label" for="mzw-provider">Провайдер</label>
+            <div class="select-wrap">
+              <select class="select" id="mzw-provider">
+                <option selected>opencode-go</option>
+                <option>subq</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="mzw-model">id модели</label>
+            <div class="select-wrap">
+              <select class="select" id="mzw-model">
+                <option selected>deepseek-v4.1-pro</option>
+                <option>deepseek-v4.1-flash</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
+          </div>
+        </div>
+
+        <label class="mzw-check">
+          <input type="checkbox" checked aria-label="Модель понимает картинки">
+          <span class="mzw-check-box" aria-hidden="true"></span>
+          <span>понимает картинки</span>
+        </label>
+
+        <p class="field-hint">Если модель уже в <span class="mono">allowedModels</span> профиля, мастер после проверки сразу перейдёт к шагу «Слоты».</p>
+      </section>
+
+      <section class="mzw-content" data-step="check" aria-label="Шаг 2. Проверка профиля DSH">
+        <div class="mzw-summary">
+          <div class="mzw-summary-main">
+            <span class="mzw-summary-label">Выбранная модель</span>
+            <span class="mzw-summary-model">opencode-go/deepseek-v4.1-pro</span>
+          </div>
+          <span class="tag">нет в allowedModels</span>
+        </div>
+
+        <div class="mzw-banner">
+          <i class="i i-alert" aria-hidden="true"></i>
+          <div><strong>Модель не зарегистрирована в профиле DSH: спавн её не увидит.</strong>Добавь запись провайдера и строку в allowedModels. Плагин сам файл профиля не правит.</div>
+        </div>
+
+        <div class="mzw-code-card">
+          <div class="mzw-code-head"><span>cordis.patch.yml</span><span>сниппет</span></div>
+          <pre class="mzw-code">providers:
+  opencode-go:
+    id: opencode-go
+    contextWindow: 200000
+    maxTokens: 8192
+    input: [text, image]
+allowedModels:
+  - opencode-go/deepseek-v4.1-pro</pre>
+        </div>
+
+        <div class="mzw-code-actions">
+          <button class="btn btn-secondary" type="button"><i class="i i-copy" aria-hidden="true"></i>Скопировать сниппет</button>
+          <button class="btn btn-ghost" type="button"><i class="i i-expand" aria-hidden="true"></i>Открыть файл профиля</button>
+        </div>
+
+        <div class="mzw-status">
+          <span class="field-label">Статус в пуле</span>
+          <span class="tag">неактивна: нет в профиле</span>
+        </div>
+
+        <p class="field-hint">Можно добавить в пул сразу — статус unregistered. Тик раз в минуту перепроверит каталог после правки конфига и перезапуска DSH; когда модель появится, она станет active без повторных действий.</p>
+      </section>
+
+      <section class="mzw-content" data-step="slots" aria-label="Шаг 3. Слоты">
+        <div class="mzw-summary">
+          <div class="mzw-summary-main">
+            <span class="mzw-summary-label">Модель</span>
+            <span class="mzw-summary-model">opencode-go/deepseek-v4.1-pro</span>
+          </div>
+          <span class="tag">unregistered</span>
+        </div>
+
+        <div class="mzw-grid">
+          <div class="field">
+            <label class="field-label" for="mzw-count">count</label>
+            <input class="input" id="mzw-count" type="number" min="1" max="8" value="1">
+          </div>
+          <div class="field">
+            <label class="field-label" for="mzw-maxworkers">maxWorkers</label>
+            <input class="input" id="mzw-maxworkers" type="number" min="1" max="8" value="1">
+          </div>
+        </div>
+
+        <div class="mzw-preview">
+          <div class="mzw-preview-head"><span>Итоговый пул</span><span>WIP</span></div>
+          <div class="mzw-preview-row"><span class="mono">deepseek-v4.1-flash</span><span class="count">× 2 · 2</span></div>
+          <div class="mzw-preview-row"><span class="mono">savant-1.4</span><span class="count">× 1 · 1</span></div>
+          <div class="mzw-preview-row"><span class="mono">deepseek-v4.1-pro</span><span class="count">× 1 · 1</span></div>
+          <div class="mzw-preview-total"><span>Слотов 4 · сумма WIP 4</span><span>порог 3</span></div>
+        </div>
+
+        <div class="notice notice--warning">
+          <i class="i i-alert" aria-hidden="true"></i>
+          <div>Сумма WIP 4 выше порога 3 — оркестратор будет предупреждать, но не блокировать работу.</div>
+        </div>
+
+        <p class="field-hint">Модель добавится как unregistered; удаление из пула модель из профиля DSH не удаляет.</p>
+      </section>
+    </div>
+
+    <div class="modal-foot mzw-foot" data-foot="model">
+      <span class="mzw-foot-hint">Шаг 1 из 3 · профиль DSH</span>
+      <div class="modal-actions">
+        <a class="btn btn-secondary" href="06-settings.html?state=models">Отмена</a>
+        <a class="btn btn-primary" href="?state=check">Проверить</a>
+      </div>
+    </div>
+
+    <div class="modal-foot mzw-foot" data-foot="check">
+      <span class="mzw-foot-hint">Шаг 2 из 3 · проверка каталога</span>
+      <div class="modal-actions">
+        <a class="btn btn-secondary" href="?state=model">Назад</a>
+        <a class="btn btn-primary" href="?state=slots">Далее</a>
+      </div>
+    </div>
+
+    <div class="modal-foot mzw-foot" data-foot="slots">
+      <span class="mzw-foot-hint">Шаг 3 из 3 · слоты</span>
+      <div class="modal-actions">
+        <a class="btn btn-secondary" href="?state=check">Назад</a>
+        <a class="btn btn-primary" href="06-settings.html?state=models">Добавить в пул</a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

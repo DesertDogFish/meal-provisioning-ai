@@ -19,7 +19,7 @@
 
   <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
     <div class="drawer-head">
-      <a class="btn-icon drawer-close" href="02-board.html" aria-label="Закрыть карточку"><i class="i i-x" aria-hidden="true"></i></a>
+      <a class="btn-icon drawer-close" href="02-board.html" aria-label="Закрыть карточку" title="Есть несохранённые правки — при закрытии спросит подтверждение"><i class="i i-x" aria-hidden="true"></i></a>
 
       <div class="drawer-top">
         <span class="drawer-id">k4687</span>
@@ -87,7 +87,7 @@
       </div>
 
       <nav class="drawer-tabs" aria-label="Разделы карточки">
-        <a class="drawer-tab" data-tab="description" href="?state=description">Описание</a>
+        <a class="drawer-tab" data-tab="description" href="?state=description">Описание<span class="tab-dirty" role="img" aria-label="Есть несохранённые правки"></span></a>
         <a class="drawer-tab" data-tab="comments" href="?state=comments">Комментарии</a>
         <a class="drawer-tab" data-tab="history" href="?state=history">История</a>
         <a class="drawer-tab" data-tab="attachments" href="?state=attachments">Вложения</a>
@@ -105,6 +105,7 @@
             <button class="md-btn" type="button" aria-label="Ссылка"><i class="i i-link" aria-hidden="true"></i></button>
             <span class="md-hint">Markdown · 9 строк</span>
             <button class="md-reset" type="button"><i class="i i-refresh" aria-hidden="true"></i>Сбросить</button>
+            <a class="btn btn-primary btn-sm md-save" href="?state=description"><i class="i i-check" aria-hidden="true"></i>Сохранить описание</a>
           </div>
           <textarea class="md-area" aria-label="Описание карточки" spellcheck="false">## Что меняем
 - `card.moved` двигает карточку между колонками
@@ -160,14 +161,15 @@
 
         <div class="composer">
           <label class="composer-label" for="comment-new">Новый комментарий</label>
-          <textarea class="composer-area" id="comment-new" placeholder="Написать комментарий…"></textarea>
+          <textarea class="composer-area" id="comment-new" placeholder="Написать комментарий…" maxlength="2000"></textarea>
           <div class="composer-row">
             <label class="switch">
               <input type="checkbox" checked>
               <span class="switch-track"></span>
               <span>Требует прочтения</span>
             </label>
-            <button class="btn btn-secondary btn-sm" type="button">Отправить</button>
+            <span class="composer-count">0/2000</span>
+            <button class="btn btn-secondary btn-sm" type="button" disabled>Отправить</button>
           </div>
         </div>
       </section>

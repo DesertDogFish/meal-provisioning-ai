@@ -35,6 +35,45 @@
       min-width: 200px;
     }
 
+    .journal-live {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: none;
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .live-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .live-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--success);
+    }
+
+    .j-new {
+      margin-left: auto;
+      min-height: 24px;
+      height: 24px;
+      padding: 0 7px;
+      border-radius: var(--r-chip);
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-weight: 600;
+    }
+
     .journal-scroll {
       flex: 1;
       min-height: 0;
@@ -182,6 +221,12 @@
       font-variant-numeric: tabular-nums;
     }
 
+    .feed-hint {
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
     @media (max-width: 1100px) {
       .journal-filters .field {
         width: 140px;
@@ -267,6 +312,12 @@
               <button class="search-clear" type="button" aria-label="Очистить поиск"><i class="i i-x" aria-hidden="true"></i></button>
             </div>
           </div>
+        </div>
+
+        <div class="journal-live" aria-label="Живая лента">
+          <span class="live-status"><span class="live-dot" aria-hidden="true"></span>live</span>
+          <button class="btn btn-secondary btn-sm" type="button"><i class="i i-pause" aria-hidden="true"></i>Пауза</button>
+          <button class="btn btn-ghost btn-sm j-new" type="button">+3 новых</button>
         </div>
 
         <div class="journal-scroll" aria-label="Лента событий">
@@ -371,7 +422,7 @@
           </ol>
 
           <div class="feed-more">
-            <button class="btn btn-secondary btn-sm" type="button">Показать ещё 20</button>
+            <span class="feed-hint">Прокрутите вверх, чтобы загрузить старые</span>
             <span class="feed-count">Показано 12 из 128</span>
           </div>
         </div>

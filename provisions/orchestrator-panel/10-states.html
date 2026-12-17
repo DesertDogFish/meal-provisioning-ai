@@ -43,7 +43,7 @@
 
     .states-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 16px;
       flex: 1;
       min-height: 0;
@@ -320,6 +320,81 @@
     .inline-copy .btn {
       margin-top: 6px;
     }
+
+    /* Нет связи с плагином */
+
+    .offline-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .offline-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 10px 12px;
+      border: 1px solid var(--warning);
+      border-left-width: 4px;
+      border-radius: var(--r-card);
+      background: var(--warning-soft);
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .offline-bar > .i {
+      --sz: 16px;
+      flex: none;
+      color: var(--warning);
+    }
+
+    .offline-bar span {
+      flex: 1 1 150px;
+      min-width: 0;
+    }
+
+    .offline-bar .btn {
+      flex: none;
+    }
+
+    .offline-snapshot {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .offline-col {
+      min-width: 0;
+      padding: 8px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      background: var(--bg);
+    }
+
+    .offline-col-title {
+      display: block;
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-weight: 600;
+    }
+
+    .offline-card {
+      display: block;
+      height: 34px;
+      margin-top: 6px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+    }
+
+    .offline-note {
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
   </style>
 </head>
 <body>
@@ -327,7 +402,7 @@
     <header class="states-head">
       <span class="eyebrow">S10 · служебные состояния</span>
       <h1>Служебные состояния</h1>
-      <p>Загрузка, пусто и ошибка для доски, Triage и метрик.</p>
+      <p>Загрузка, пусто, ошибка и нет связи с плагином для доски, Triage и метрик.</p>
     </header>
 
     <div class="states-grid">
@@ -407,6 +482,30 @@
           <div class="error-actions">
             <button class="btn btn-primary" type="button"><i class="i i-refresh" aria-hidden="true"></i>Повторить</button>
             <button class="btn btn-secondary" type="button">Показать лог</button>
+          </div>
+        </div>
+      </section>
+      <section class="state-panel" aria-label="Нет связи">
+        <div class="state-label">Нет связи</div>
+        <div class="state-body">
+          <div class="offline-wrap">
+            <div class="offline-bar" role="status">
+              <i class="i i-alert" aria-hidden="true"></i>
+              <span>Нет связи с плагином — данные могли устареть</span>
+              <button class="btn btn-secondary btn-sm" type="button"><i class="i i-refresh" aria-hidden="true"></i>Повторить</button>
+            </div>
+            <div class="offline-snapshot" aria-hidden="true">
+              <div class="offline-col">
+                <span class="offline-col-title">In Progress</span>
+                <span class="offline-card"></span>
+                <span class="offline-card"></span>
+              </div>
+              <div class="offline-col">
+                <span class="offline-col-title">Review</span>
+                <span class="offline-card"></span>
+              </div>
+            </div>
+            <p class="offline-note">Доска остаётся по последнему снимку; изменения недоступны до восстановления связи.</p>
           </div>
         </div>
       </section>

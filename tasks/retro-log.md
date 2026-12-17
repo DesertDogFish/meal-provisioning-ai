@@ -1526,3 +1526,10 @@ k4709: инструменты карточки поверх store (find/get/crea
 k4719: S0 DSH-спайк - 8/8 возможностей подтверждены по исходникам профиля с точными файлами и строками (register tools и актор, таймер через effect, startActivation из сервиса, session-события сабагентов и subagentTiming, client rpc-host и WebSocket mux, plugin_manager actions, хуки tools pre/post-execute, usage через tokenMeter). Остаточный TBD один: видимость live session/event дочерней сессии (fallback subagentTiming+sessionQuery). Числа: guard 39 проверок; эмпирические пробы не гонялись - профиль не мутировался. Урок: API проверяется по исходникам, а не по памяти - 8 из 8 оказались доступны. цикл бьёт по study: 25 мин чтения исходников DSH; implement 0 - только отчёт
 
 - Фидбек: применено за итерацию 372: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 373 · k4721
+Снято: 2026-12-17T17:53:40.910Z
+
+k4721: schema v3 - DDL всех таблиц v3, миграция по user_version с backup VACUUM INTO (окно 7), запрет downgrade, semantic column ids, complexity TEXT→INTEGER, receipts, валидация settings, AES-GCM для секретов, token-контракт, soul_versions, experiments. Числа: store 52 passed, потребители 126, итого 178, eslint 0, typecheck 0, guard 39. 10 отклонений от §6.1 записаны в отчёте. Урок: схема мигрирует одной транзакцией с backup. цикл бьёт по implement: 19 мин на 1838 строк; study: 17 мин чтения §6; tests: 7 мин
+
+- Фидбек: применено за итерацию 373: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)

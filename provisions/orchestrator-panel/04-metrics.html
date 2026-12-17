@@ -1,10 +1,11 @@
 <!DOCTYPE html>
-<html lang="ru" data-theme="light">
+<html lang="ru" data-theme="light" data-state="default">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="dsh-design" content="web">
   <meta name="color-scheme" content="light">
+  <meta name="dsh-states" content="default:Метрики, error:Локальная ошибка блока">
   <title>Метрики · Оркестратор</title>
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="app.css">
@@ -363,6 +364,21 @@
       color: var(--text-muted);
     }
 
+    .iter-id {
+      display: inline-flex;
+      align-items: center;
+      min-height: 24px;
+      color: var(--accent-ink);
+      font-family: var(--font-mono);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .iter-id:hover {
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
     .delta-bad { color: var(--danger-ink); font-weight: 500; }
     .delta-good { color: var(--success-ink); font-weight: 500; }
     .delta-flat { color: var(--text-muted); }
@@ -518,6 +534,53 @@
       font-size: var(--fs-small);
       line-height: var(--lh-small);
       font-variant-numeric: tabular-nums;
+    }
+
+    .calib-error {
+      display: none;
+      align-items: flex-start;
+      gap: 10px;
+      margin-top: 4px;
+    }
+
+    .calib-error > .i {
+      --sz: 16px;
+      flex: none;
+      margin-top: 1px;
+      color: var(--danger);
+    }
+
+    .calib-error-copy {
+      min-width: 0;
+    }
+
+    .calib-error strong {
+      display: block;
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 600;
+    }
+
+    .calib-error p {
+      margin-top: 2px;
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+
+    .calib-error .btn {
+      flex: none;
+      margin-left: auto;
+    }
+
+    [data-state="error"] .calib-table,
+    [data-state="error"] .calib-foot {
+      display: none;
+    }
+
+    [data-state="error"] .calib-error {
+      display: flex;
     }
 
     .exp-section {
@@ -738,6 +801,11 @@
               <h1>Метрики</h1>
               <p class="dash-sub">meal-provisioning · последние 20 итераций · обновлено 14:32</p>
             </div>
+            <div class="seg" role="group" aria-label="Период метрик">
+              <button type="button" class="is-active" aria-pressed="true">7 дней</button>
+              <button type="button" aria-pressed="false">30 дней</button>
+              <button type="button" aria-pressed="false">90 дней</button>
+            </div>
           </div>
 
           <div class="kpi-grid">
@@ -851,26 +919,26 @@
                     </tr>
                   </thead>
                   <tbody>
-                    <tr><td class="mono">k4694</td><td>C2</td><td class="ta-r">14</td><td class="ta-r">11</td><td class="ta-r delta-good">−21%</td><td class="model">Flash 4.1</td></tr>
-                    <tr><td class="mono">k4691</td><td>C1</td><td class="ta-r">16</td><td class="ta-r">18</td><td class="ta-r delta-bad">+13%</td><td class="model">Flash 4.1</td></tr>
-                    <tr><td class="mono">k4657</td><td>C2</td><td class="ta-r">12</td><td class="ta-r">19</td><td class="ta-r delta-bad">+58%</td><td class="model">Savant 1.4</td></tr>
-                    <tr><td class="mono">k4687</td><td>C3</td><td class="ta-r">21</td><td class="ta-r">24</td><td class="ta-r delta-bad">+14%</td><td class="model">Flash 4.1</td></tr>
-                    <tr><td class="mono">k4688</td><td>C2</td><td class="ta-r">24</td><td class="ta-r">22</td><td class="ta-r delta-good">−8%</td><td class="model">Flash 4.1</td></tr>
-                    <tr><td class="mono">k4690</td><td>C2</td><td class="ta-r">9</td><td class="ta-r">9</td><td class="ta-r delta-flat">0%</td><td class="model">Savant 1.4</td></tr>
-                    <tr><td class="mono">k4692</td><td>C3</td><td class="ta-r">30</td><td class="ta-r">34</td><td class="ta-r delta-bad">+13%</td><td class="model">Flash 4.1</td></tr>
-                    <tr><td class="mono">k4678</td><td>C1</td><td class="ta-r">8</td><td class="ta-r">7</td><td class="ta-r delta-good">−13%</td><td class="model">Savant 1.4</td></tr>
-                    <tr><td class="mono">k4671</td><td>C4</td><td class="ta-r">28</td><td class="ta-r">26</td><td class="ta-r delta-good">−7%</td><td class="model">Flash 4.1</td></tr>
-                    <tr><td class="mono">k4664</td><td>C2</td><td class="ta-r">15</td><td class="ta-r">17</td><td class="ta-r delta-bad">+13%</td><td class="model">Flash 4.1</td></tr>
-                    <tr><td class="mono">k4650</td><td>C5</td><td class="ta-r">40</td><td class="ta-r">44</td><td class="ta-r delta-bad">+10%</td><td class="model">Savant 1.4</td></tr>
-                    <tr><td class="mono">k4638</td><td>C3</td><td class="ta-r">20</td><td class="ta-r">18</td><td class="ta-r delta-good">−10%</td><td class="model">Flash 4.1</td></tr>
-                    <tr><td class="mono">k4631</td><td>C1</td><td class="ta-r">10</td><td class="ta-r">12</td><td class="ta-r delta-bad">+20%</td><td class="model">Savant 1.4</td></tr>
-                    <tr><td class="mono">k4627</td><td>C2</td><td class="ta-r">13</td><td class="ta-r">13</td><td class="ta-r delta-flat">0%</td><td class="model">Flash 4.1</td></tr>
-                    <tr><td class="mono">k4620</td><td>C4</td><td class="ta-r">26</td><td class="ta-r">31</td><td class="ta-r delta-bad">+19%</td><td class="model">Flash 4.1</td></tr>
-                    <tr><td class="mono">k4618</td><td>C5</td><td class="ta-r">35</td><td class="ta-r">33</td><td class="ta-r delta-good">−6%</td><td class="model">Savant 1.4</td></tr>
-                    <tr><td class="mono">k4611</td><td>C2</td><td class="ta-r">11</td><td class="ta-r">14</td><td class="ta-r delta-bad">+27%</td><td class="model">Flash 4.1</td></tr>
-                    <tr><td class="mono">k4605</td><td>C3</td><td class="ta-r">22</td><td class="ta-r">21</td><td class="ta-r delta-good">−5%</td><td class="model">Flash 4.1</td></tr>
-                    <tr><td class="mono">k4598</td><td>C1</td><td class="ta-r">9</td><td class="ta-r">8</td><td class="ta-r delta-good">−11%</td><td class="model">Savant 1.4</td></tr>
-                    <tr><td class="mono">k4590</td><td>C2</td><td class="ta-r">16</td><td class="ta-r">15</td><td class="ta-r delta-good">−6%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="03-card-drawer.html">k4694</a></td><td>C2</td><td class="ta-r">14</td><td class="ta-r">11</td><td class="ta-r delta-good">−21%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="03-card-drawer.html">k4691</a></td><td>C1</td><td class="ta-r">16</td><td class="ta-r">18</td><td class="ta-r delta-bad">+13%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="03-card-drawer.html">k4657</a></td><td>C2</td><td class="ta-r">12</td><td class="ta-r">19</td><td class="ta-r delta-bad">+58%</td><td class="model">Savant 1.4</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="03-card-drawer.html">k4687</a></td><td>C3</td><td class="ta-r">21</td><td class="ta-r">24</td><td class="ta-r delta-bad">+14%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="03-card-drawer.html">k4688</a></td><td>C2</td><td class="ta-r">24</td><td class="ta-r">22</td><td class="ta-r delta-good">−8%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="03-card-drawer.html">k4690</a></td><td>C2</td><td class="ta-r">9</td><td class="ta-r">9</td><td class="ta-r delta-flat">0%</td><td class="model">Savant 1.4</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="03-card-drawer.html">k4692</a></td><td>C3</td><td class="ta-r">30</td><td class="ta-r">34</td><td class="ta-r delta-bad">+13%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="03-card-drawer.html">k4678</a></td><td>C1</td><td class="ta-r">8</td><td class="ta-r">7</td><td class="ta-r delta-good">−13%</td><td class="model">Savant 1.4</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="03-card-drawer.html">k4671</a></td><td>C4</td><td class="ta-r">28</td><td class="ta-r">26</td><td class="ta-r delta-good">−7%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="03-card-drawer.html">k4664</a></td><td>C2</td><td class="ta-r">15</td><td class="ta-r">17</td><td class="ta-r delta-bad">+13%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="03-card-drawer.html">k4650</a></td><td>C5</td><td class="ta-r">40</td><td class="ta-r">44</td><td class="ta-r delta-bad">+10%</td><td class="model">Savant 1.4</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="03-card-drawer.html">k4638</a></td><td>C3</td><td class="ta-r">20</td><td class="ta-r">18</td><td class="ta-r delta-good">−10%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="03-card-drawer.html">k4631</a></td><td>C1</td><td class="ta-r">10</td><td class="ta-r">12</td><td class="ta-r delta-bad">+20%</td><td class="model">Savant 1.4</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="03-card-drawer.html">k4627</a></td><td>C2</td><td class="ta-r">13</td><td class="ta-r">13</td><td class="ta-r delta-flat">0%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="03-card-drawer.html">k4620</a></td><td>C4</td><td class="ta-r">26</td><td class="ta-r">31</td><td class="ta-r delta-bad">+19%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="03-card-drawer.html">k4618</a></td><td>C5</td><td class="ta-r">35</td><td class="ta-r">33</td><td class="ta-r delta-good">−6%</td><td class="model">Savant 1.4</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="03-card-drawer.html">k4611</a></td><td>C2</td><td class="ta-r">11</td><td class="ta-r">14</td><td class="ta-r delta-bad">+27%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="03-card-drawer.html">k4605</a></td><td>C3</td><td class="ta-r">22</td><td class="ta-r">21</td><td class="ta-r delta-good">−5%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="03-card-drawer.html">k4598</a></td><td>C1</td><td class="ta-r">9</td><td class="ta-r">8</td><td class="ta-r delta-good">−11%</td><td class="model">Savant 1.4</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="03-card-drawer.html">k4590</a></td><td>C2</td><td class="ta-r">16</td><td class="ta-r">15</td><td class="ta-r delta-good">−6%</td><td class="model">Flash 4.1</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -935,6 +1003,14 @@
                   </tbody>
                 </table>
                 <div class="calib-foot">глобальный k — 10.2 · доверие 71%</div>
+                <div class="calib-error" role="alert">
+                  <i class="i i-alert" aria-hidden="true"></i>
+                  <div class="calib-error-copy">
+                    <strong>Калибровка недоступна</strong>
+                    <p>Сервис метрик не ответил. Остальные блоки продолжают работать.</p>
+                  </div>
+                  <button class="btn btn-secondary btn-sm" type="button"><i class="i i-refresh" aria-hidden="true"></i>Повторить</button>
+                </div>
               </article>
             </div>
           </div>

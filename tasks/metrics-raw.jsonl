@@ -364,3 +364,16 @@
 {"kind":"stage","ts":"2026-12-17T17:50:00.157Z","agent":"coder-3q","name":"implement","sec":1140,"note":"из отчёта tmp/report-k4721.md","mode":["code"]}
 {"kind":"stage","ts":"2026-12-17T17:50:00.157Z","agent":"coder-3q","name":"tests","sec":420,"note":"из отчёта tmp/report-k4721.md","mode":["code"]}
 {"kind":"finish","ts":"2026-12-17T17:50:00.159Z","start_ts":"2026-12-17T17:48:11.153Z","card":"k4721","role":"coder","branch":"","worktree":"","agent":"coder-3q","start_lag_min":1.2,"work_min":0.6,"total_min":1.8,"paused_min":0,"stage_min":{"study":17,"implement":19,"tests":7},"stages":["study","implement","tests"],"stage_count":3,"blocked_min":0,"attempts":2,"restart":true,"files":14,"lines":1685,"model":"sub/subq-savant-1.4","task_kind":"","brief":"tmp/brief-coder-3q.md","estimate_min":45,"complexity":3,"delta_min":-43.2,"error_pct":-96,"within30":false,"closed_by":"agent","outcome":""}
+{"kind":"stage","ts":"2026-12-17T17:53:48.985Z","agent":"coder-2p","name":"study","sec":660,"note":"","mode":["code"]}
+{"kind":"stage","ts":"2026-12-17T17:59:36.179Z","agent":"coder-1p","name":"study","sec":660,"note":"","mode":["code"]}
+{"kind":"start","ts":"2026-12-17T18:02:39.324Z","card":"k4739","role":"coder","agent":"coder-3r","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-3r.md","brief_lines":110,"brief_bytes":14880,"estimate_min":45,"complexity":3,"task_kind":"","modes":["code"],"note":"","branch":"","worktree":""}
+{"kind":"stage","ts":"2026-12-17T18:07:42.319Z","agent":"coder-1p","name":"implement","sec":330,"note":"","mode":["code"]}
+{"kind":"stage","ts":"2026-12-17T18:07:42.418Z","agent":"coder-1p","name":"tests","sec":180,"note":"","mode":["code"]}
+{"kind":"stage","ts":"2026-12-17T18:11:38.720Z","agent":"coder-3r","name":"study","sec":600,"note":"бриф, задача, epic §14/§15/O.6/O.2, store-модули","mode":["code"]}
+{"kind":"stage","ts":"2026-12-17T18:13:57.152Z","agent":"coder-1p","name":"gates","sec":120,"note":"","mode":["code"]}
+{"kind":"stage","ts":"2026-12-17T18:14:20.350Z","agent":"coder-2p","name":"implement","sec":1560,"note":"","mode":["code"]}
+{"kind":"stage","ts":"2026-12-17T18:14:20.458Z","agent":"coder-2p","name":"interactive","sec":620,"note":"","mode":["code"]}
+{"kind":"stage","ts":"2026-12-17T18:14:41.436Z","agent":"coder-2p","name":"gates","sec":240,"note":"","mode":["code"]}
+{"kind":"stage","ts":"2026-12-17T18:17:46.216Z","agent":"coder-2p","name":"report","sec":300,"note":"","mode":["code"]}
+{"kind":"stage","ts":"2026-12-17T18:18:52.841Z","agent":"coder-1p","name":"report","sec":120,"note":"","mode":["code"]}
+{"kind":"finish","ts":"2026-12-17T18:19:14.192Z","start_ts":"2026-12-17T17:47:38.971Z","card":"k4734","role":"coder","branch":"","worktree":"","agent":"coder-2p","start_lag_min":4,"work_min":27.6,"total_min":31.6,"paused_min":0,"stage_min":{"study":11,"implement":26,"interactive":10.3,"gates":4,"report":5},"stages":["study","implement","interactive","gates","report"],"stage_count":5,"blocked_min":0,"attempts":1,"restart":false,"files":19,"lines":1277,"model":"opencode-go/deepseek-v4.1-flash","task_kind":"","brief":"tmp/brief-coder-2p.md","estimate_min":45,"complexity":3,"delta_min":-13.4,"error_pct":-29.8,"within30":true,"closed_by":"agent","outcome":""}

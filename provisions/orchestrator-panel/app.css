@@ -2144,6 +2144,7 @@ table {
 .drawer-tab {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   height: 40px;
   margin-bottom: -1px;
   border-bottom: 2px solid transparent;
@@ -2154,6 +2155,14 @@ table {
   transition:
     color var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out);
+}
+
+.tab-dirty {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--warning);
 }
 
 .drawer-tab:hover {
@@ -2364,6 +2373,18 @@ table {
   --sz: 13px;
 }
 
+.md-save {
+  margin-left: 6px;
+  height: 28px;
+  padding: 0 9px;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.md-save .i {
+  --sz: 12px;
+}
+
 .md-area {
   display: block;
   width: 100%;
@@ -2497,6 +2518,14 @@ table {
   gap: 8px;
   flex-wrap: wrap;
   margin-top: 8px;
+}
+
+.composer-count {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-variant-numeric: tabular-nums;
 }
 
 /* История */
@@ -2768,6 +2797,42 @@ table {
 .divider {
   height: 1px;
   background: var(--border);
+}
+
+@property --tc-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes tc-border-run {
+  to {
+    --tc-angle: 360deg;
+  }
+}
+
+.task-card[data-status="running"] .task-card__surface::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  z-index: 2;
+  padding: 2px;
+  border-radius: calc(var(--r-card) + 2px);
+  background: conic-gradient(
+    from var(--tc-angle),
+    transparent 0deg,
+    transparent 300deg,
+    color-mix(in srgb, var(--accent) 35%, transparent) 322deg,
+    var(--accent) 342deg,
+    transparent 358deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 55%, transparent));
+  pointer-events: none;
+  animation: tc-border-run 2.6s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
