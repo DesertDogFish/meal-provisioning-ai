@@ -55,6 +55,17 @@ export function poolSlotForAgent(agent, members = []) {
 /** Лимит платформы: не больше 3 сабагентов-кодеров одновременно; ревьюер - отдельно. */
 export const MAX_POOL = 3;
 
+/**
+ * k4670: сколько кодеров модель пускает одновременно. maxWorkers - необязательный
+ * кап на модель (0 = модель только для ревью); дефолт - count: штука модели = 1 кодер.
+ */
+export function maxWorkersOf(unit = {}) {
+  const n = Number(unit?.maxWorkers);
+  if (Number.isInteger(n) && n >= 0) return Math.min(n, MAX_POOL);
+  const count = Number(unit?.count);
+  return Number.isInteger(count) && count > 0 ? Math.min(count, MAX_POOL) : 0;
+}
+
 /** Разбор файла пула: null/пусто -> дефолт 2 и «не объявлен»; кривой JSON - тоже дефолт с причиной. */
 export function parsePool(text) {
   if (text == null || !String(text).trim()) return { pool: { ...DEFAULT_POOL }, declared: false, problems: [] };
@@ -79,19 +90,32 @@ export function parsePool(text) {
       const count = Number(u?.count);
       if (!model) { problems.push(`models[${i}]: нужна модель (model)`); continue; }
       if (!Number.isInteger(count) || count < 1) { problems.push(`models[${i}] (${model}): count - целое >= 1`); continue; }
+      // k4670: maxWorkers - кап кодеров на модель; дефолт count, 0 = только ревью.
+      let maxWorkers = count;
+      if (u?.maxWorkers != null) {
+        const mw = Number(u.maxWorkers);
+        if (!Number.isInteger(mw) || mw < 0 || mw > MAX_POOL) problems.push(`models[${i}] (${model}): maxWorkers - целое 0..${MAX_POOL}`);
+        else maxWorkers = mw;
+      }
       const row = modelUnits.find((x) => x.model === model);
-      if (row) { row.count += count; row.supportsImages = row.supportsImages || u?.supportsImages === true; }
-      else modelUnits.push({ model, count, supportsImages: u?.supportsImages === true });
+      if (row) { row.count += count; row.maxWorkers += maxWorkers; row.supportsImages = row.supportsImages || u?.supportsImages === true; }
+      else modelUnits.push({ model, count, maxWorkers, supportsImages: u?.supportsImages === true });
     }
     const total = modelUnits.reduce((n, u) => n + u.count, 0);
+    const workers = modelUnits.reduce((n, u) => n + maxWorkersOf(u), 0);
     if (!total) problems.push('models: ни одной штуки модели');
     if (total > MAX_POOL) problems.push(`models: суммарно ${total} штук > лимита платформы ${MAX_POOL} (кодеров)`);
-    size = total ? Math.min(total, MAX_POOL) : DEFAULT_POOL.size;
+    if (workers > MAX_POOL) problems.push(`models: сумма maxWorkers ${workers} > лимита платформы ${MAX_POOL} (кодеров) - WIP считается по maxWorkers`);
+    // k4670: WIP кодеров - сумма maxWorkers (правило k4662), а не сумма count:
+    // count считает штуки модели вместе с ревьюерами и завышал бы предел одновременных.
+    size = total ? Math.min(workers, MAX_POOL) : DEFAULT_POOL.size;
     reviewer = total; // каждая штука модели даёт одного ревьюера
+    // Слоты-имена - по штукам модели (total), а не по WIP: maxWorkers режет одновременность,
+    // но имя для каждого кодера остаётся.
     if (!members.length) {
-      for (let i = 0; i < size; i++) members.push('coder-' + (i + 1));
-    } else if (members.length < size) {
-      problems.push(`members: ${members.length} имён на ${size} слотов пула`);
+      for (let i = 0; i < total; i++) members.push('coder-' + (i + 1));
+    } else if (members.length < total) {
+      problems.push(`members: ${members.length} имён на ${total} слотов пула`);
     }
     let idx = 0;
     for (const u of modelUnits) {
@@ -134,9 +158,11 @@ export function parsePool(text) {
   if (msc && msc.requiresApproval && msc.requiresApproval !== 'owner') {
     problems.push('midSessionChange: requiresApproval может быть только owner (сейчас ' + msc.requiresApproval + ')');
   }
+  // В формате models[] maxWorkers может быть 0 у всех моделей (только ревью) - WIP 0 легален.
+  const sizeFloor = modelsForm === 'units' ? 0 : 1;
   return {
     pool: {
-      size: Number.isInteger(size) && size >= 1 ? Math.min(size, MAX_POOL) : DEFAULT_POOL.size,
+      size: Number.isInteger(size) && size >= sizeFloor ? Math.min(size, MAX_POOL) : DEFAULT_POOL.size,
       members,
       models,
       modelUnits,
@@ -207,7 +233,10 @@ export function shortfallJustification(retroText = '', now = new Date()) {
   return { justified: parsed.ok, reason, deadline, category: parsed.id, problem: parsed.problem };
 }
 
-/** Не хватает кодеров до пула? Обоснование из ретро снимает замечание только по правилам k2529. */
+/**
+ * Не хватает кодеров до WIP? Обоснование из ретро снимает замечание только по правилам k2529.
+ * k4670: pool.size - уже WIP (сумма maxWorkers, правило k4662), поэтому лимит читается здесь.
+ */
 export function poolShortfall({ pool = DEFAULT_POOL, activeCoders = 0, retroText = '', now = new Date() } = {}) {
   const just = shortfallJustification(retroText, now);
   return {
@@ -244,8 +273,10 @@ export function poolLoad({ pool = DEFAULT_POOL, active = [] } = {}) {
     else outside.push(name);
   }
   const busy = declared ? busySlots.size : Math.min(busySlots.size, pool.size);
+  // size - это WIP (сумма maxWorkers), а имён слотов может быть больше: свободных
+  // показываем ровно на остаток WIP, иначе дашборд предложит слот, которого нет.
   const free = declared
-    ? members.filter((m) => !busySlots.has(m))
+    ? members.filter((m) => !busySlots.has(m)).slice(0, Math.max(0, pool.size - busy))
     : Array.from({ length: Math.max(0, pool.size - busy) }, (_, i) => 'слот ' + (i + 1));
   return {
     busy,
@@ -271,9 +302,12 @@ export function poolUnits(pool = DEFAULT_POOL) {
   return poolModelMix(pool).map((r) => ({ model: r.model, count: r.declared }));
 }
 
-/** Модели пула с поддержкой картинок: UI-карточки идут только им (если такие в пуле есть). */
+/**
+ * Модели пула с поддержкой картинок: UI-карточки идут только им (если такие в пуле есть).
+ * k4670: модель с maxWorkers 0 - только для ревью, кодеру на ней места нет.
+ */
 export function poolImageModels(pool = DEFAULT_POOL) {
-  return poolUnits(pool).filter((u) => u?.supportsImages === true).map((u) => u.model);
+  return poolUnits(pool).filter((u) => u?.supportsImages === true && maxWorkersOf(u) > 0).map((u) => u.model);
 }
 
 /**
@@ -281,7 +315,14 @@ export function poolImageModels(pool = DEFAULT_POOL) {
  * слот определяется моделью его замера (role reviewer слоты не занимает).
  */
 export function poolModelLoad({ pool = DEFAULT_POOL, active = [] } = {}) {
-  const rows = poolModelMix(pool).map((r) => ({ ...r, busy: 0, free: r.declared }));
+  // k4670: declared - это maxWorkers (сколько кодеров модель держит), а не count:
+  // count считает и ревьюеров, поэтому WIP по нему был бы завышен.
+  const mix = poolModelMix(pool);
+  const rows = poolUnits(pool).map((u) => {
+    const row = mix.find((r) => r.model === u.model);
+    const declared = maxWorkersOf(u);
+    return { model: u.model, count: u.count, slots: row?.slots ?? [], declared, busy: 0, free: declared };
+  });
   const byModel = new Map(rows.map((r) => [r.model, r]));
   const undeclared = [];
   for (const rec of active ?? []) {
@@ -316,6 +357,7 @@ export function poolLine({ pool = DEFAULT_POOL, declared = false } = {}) {
   const mid = pool.midSessionChange?.allowed ? ' · смена состава: ' + (pool.midSessionChange.requiresApproval || 'owner') : '';
   const mix = declared ? poolUnits(pool) : [];
   const mixLine = mix.length ? ' · смесь: ' + mix.map((r) => r.model + ' ×' + r.count).join(', ') : '';
+  const slots = declared && pool.members.length !== pool.size ? ' · слотов: ' + pool.members.length : '';
   const branch = pool.branch ? ' · ветка: ' + pool.branch : '';
-  return 'пул ' + pool.size + (declared ? ' (' + who + ')' + rev + wt + mid + branch + mixLine : ' по умолчанию (не объявлен: ' + POOL_FILE + ')');
+  return 'пул ' + pool.size + (declared ? ' (' + who + ')' + rev + wt + mid + branch + mixLine + slots : ' по умолчанию (не объявлен: ' + POOL_FILE + ')');
 }

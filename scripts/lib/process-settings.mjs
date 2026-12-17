@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 
 import { BUDGET_FILE, loadProcessBudget, processSettings } from '../process-budget.mjs';
-import { MAX_POOL, POOL_FILE, parsePool, poolUnits } from '../coder-pool.mjs';
+import { MAX_POOL, POOL_FILE, maxWorkersOf, parsePool, poolUnits } from '../coder-pool.mjs';
 import { gateConfig, loadProcessConfig, poolConfig, workerSettingsConfig } from './session-settings.mjs';
 import { unpushedMainMinutesOf } from './push-gate.mjs';
 import { DEADLINE_ROUNDS, HYPOTHESIS_STALE_AFTER, VERDICT_N } from './hypothesis-machine.mjs';
@@ -42,8 +42,14 @@ export function poolNote(pool = null) {
   const units = poolUnits(pool ?? {});
   if (!units.length) return 'пул не объявлен: models пуст (scripts/process-config.json → pool.models)';
   const total = units.reduce((n, u) => n + u.count, 0);
-  const parts = units.map((u) => `${u.count} × ${u.model} (${u.supportsImages ? 'картинки' : 'без картинок'})`);
-  return `пул: ${parts.join(' + ')} = ${total} ${plural(total, 'кодер', 'кодера', 'кодеров')} и ${total} ${plural(total, 'ревьюер', 'ревьюера', 'ревьюеров')}`;
+  // size пула - это WIP по maxWorkers (k4662/k4670), а не число слотов.
+  const wip = Number.isInteger(pool?.size) ? pool.size : total;
+  const parts = units.map((u) => {
+    const mw = maxWorkersOf(u);
+    return `${u.count} × ${u.model} (${u.supportsImages ? 'картинки' : 'без картинок'}${mw !== u.count ? `, кодеров ${mw}` : ''})`;
+  });
+  const wipNote = wip !== total ? ` · WIP кодеров: ${wip}` : '';
+  return `пул: ${parts.join(' + ')} = ${total} ${plural(total, 'кодер', 'кодера', 'кодеров')} и ${total} ${plural(total, 'ревьюер', 'ревьюера', 'ревьюеров')}${wipNote}`;
 }
 
 const GUARD_SETTING_META = [
@@ -104,13 +110,15 @@ export function buildSettingsRows({
   const pool = poolInfo?.pool ?? null;
   if (pool) {
     const ps = poolInfo.declared ? poolSource : poolSource + ' (не объявлен — дефолт coder-pool.mjs)';
-    push(pg, 'pool.size', pool.size, ps, 'сколько кодеров одновременно (лимит WIP и spawn)');
+    push(pg, 'pool.size', pool.size, ps, 'WIP кодеров: min(MAX_POOL, сумма maxWorkers) - сколько кодеров одновременно (лимит WIP и spawn)');
     push(pg, 'pool.reviewer', pool.reviewer, ps, 'ревьюеров: одна штука модели = 1 кодер + 1 ревьюер');
+    push(pg, 'pool.maxWorkers', poolUnits(pool).reduce((n, u) => n + maxWorkersOf(u), 0), ps, 'сумма maxWorkers по моделям: потолок кодеров каждой модели (0 - модель только для ревью; дефолт = count)');
     push(pg, 'pool.branch', pool.branch || 'main', ps, 'ветка цикла: сюда мерж, пуш и CI');
     push(pg, 'pool.members', pool.members.join(', ') || '—', ps, 'слоты пула по именам');
     if (pool.modelsForm === 'units') {
       for (const u of poolUnits(pool)) {
-        push(pg, 'pool.models:' + u.model, '×' + u.count + (u.supportsImages ? ' · картинки' : ' · без картинок'), ps, 'штук модели: каждая штука = 1 кодер + 1 ревьюер');
+        const mw = maxWorkersOf(u);
+        push(pg, 'pool.models:' + u.model, '×' + u.count + (mw !== u.count ? ' · maxWorkers ' + mw : '') + (u.supportsImages ? ' · картинки' : ' · без картинок'), ps, 'штук модели: каждая штука = 1 кодер + 1 ревьюер, maxWorkers - предел одновременных кодеров');
       }
     } else {
       for (const [slot, model] of Object.entries(pool.models ?? {})) {

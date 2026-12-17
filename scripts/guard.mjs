@@ -60,6 +60,7 @@ import { scanCommits } from './lib/git-scan.mjs';
 import { CI_RESERVE_FILE, parseReserve, poolOverflow, reserveProblems } from './lib/ci-reserve.mjs';
 import { leaseFileIn, normalizeWorktree, readLeases } from './lib/worktree-lease.mjs';
 import { parseWorktrees, pickUpstream, staleWorktreeNotice, withStaleHint, worktreeName } from './lib/worktree-sync.mjs';
+import { tmpHygiene } from './tmp-clean.mjs';
 
 const strict = process.argv.includes('--strict');
 const ciMode = process.argv.includes('--ci');
@@ -914,7 +915,7 @@ if (rawJournal.mtime) {
       const why = idleError || just.problem;
       const rejected = just.reason ? `; обоснование «${just.reason.slice(0, 100)}» не принято: ${why}` : '';
       const freeHint = modelLoad.freeModels.length ? ` — ${modelLoad.freeLine}` : '';
-      add('простой', `в Todo ${todoCount} карточек, а кодеров запущено ${activeCoders} (< пул ${poolInfo.pool.size})${freeHint}${rejected}`, 'запусти кодера (пул: ' + POOL_SRC + ') или обоснуй в ретро строкой «простой обоснован до <ISO>: нет подходящей карточки (<нет файла|заблокирована: k####|пересечение файлов: k####>: причина)» — «заблокирована» обязана называть реально заблокированную карточку');
+      add('простой', `в Todo ${todoCount} карточек, а кодеров запущено ${activeCoders} (< WIP ${just.size})${freeHint}${rejected}`, 'запусти кодера (пул: ' + POOL_SRC + ') или обоснуй в ретро строкой «простой обоснован до <ISO>: нет подходящей карточки (<нет файла|заблокирована: k####|пересечение файлов: k####>: причина)» — «заблокирована» обязана называть реально заблокированную карточку');
     }
     if (effectivelyJustified) ok.push(`агенты: простой обоснован: ${just.reason.slice(0, 160)}`);
     if (reviewCount > 0 && activeReviewers < 1) {
@@ -1605,6 +1606,12 @@ try {
 } catch {
   add('dashboard-missing', 'docs/dashboard.md отсутствует или генератор не запустился', 'node scripts/dashboard.mjs --write');
 }
+
+// ------------------------------------------------------- гигиена tmp (k4670)
+// Не нарушение, а предупреждение: tmp растёт мусором от старых прогонов и логов.
+// Чистит tmp-clean (TTL 24 ч, живое не трогает), поэтому guard только называет факт и команду.
+const tmpState = tmpHygiene({ dir: 'tmp', now: Date.now() });
+if (tmpState.note) notes.push(tmpState.note);
 
 // ---------------------------------------------------------------- вывод
 //

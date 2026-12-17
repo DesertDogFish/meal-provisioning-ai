@@ -109,6 +109,11 @@ if (shouldRecreate({ ageMin, maxMinutes })) {
 const briefPath = path.join('tmp', `brief-${agent}.md`);
 fs.mkdirSync('tmp', { recursive: true });
 
+// 0б) гигиена tmp (k4670): TTL-очистка до нового запуска; живой dispatch/замер не трогает.
+// Сбой очистки не отменяет запуск - это гигиена, а не гейт.
+const cleaned = runNode(['scripts/tmp-clean.mjs']);
+if (cleaned.out.trim()) process.stderr.write(cleaned.out.trim() + '\n');
+
 // 1) бриф - тот же генератор, что у ручного пути: сам добавляет снимок фактов, правила, гипотезу.
 const briefArgs = ['scripts/brief.mjs', '--card', card, '--agent', agent, '--out', briefPath];
 if (role) briefArgs.push('--role', role);
