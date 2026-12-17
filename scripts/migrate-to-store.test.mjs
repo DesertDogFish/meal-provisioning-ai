@@ -1,0 +1,349 @@
+// k4847: F миграция доски и журналов в store - сверка чисел, идемпотентность, dry-run без записи.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { openStore } from './lib/store/index.mjs';
+import {
+  buildPlan, complexityFromNote, mapPriority, orderParentsFirst, parentFromNote, parseArgs,
+  parseRetroLog, requiresAck, runMigration, taskFileFromNote, typeFromLabel,
+} from './migrate-to-store.mjs';
+
+// 1x1 PNG: store проверяет mime и размер, но файл должен существовать.
+const PNG_1X1 = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  'base64',
+);
+
+const boardCard = (id, extra = {}) => ({
+  id,
+  columnId: 'c1',
+  title: 'карточка ' + id,
+  note: 'Задача: tasks/' + id + '.md',
+  priority: 'medium',
+  createdAt: '2026-12-01T10:00:00.000Z',
+  createdBy: 'agent',
+  comments: [],
+  images: [],
+  ...extra,
+});
+
+function boardFixture() {
+  return {
+    schemaVersion: 6,
+    completedColumnId: 'c4',
+    columns: [
+      { id: 'c3467', title: 'Triage' },
+      { id: 'c1', title: 'Todo' },
+      { id: 'c2', title: 'In Progress' },
+      { id: 'c3', title: 'Review' },
+      { id: 'c4', title: 'Done' },
+      { id: 'c9', title: 'Legacy' },
+    ],
+    labels: [{ name: 'bug', color: '#f87171' }, { name: 'tech', color: '#38bdf8' }],
+    cards: [
+      boardCard('k1', {
+        label: 'bug',
+        priority: 'high',
+        dueDate: '2026-12-20',
+        note: 'Задача: tasks/k1.md\nОценка: C3 · 30 мин',
+        comments: [
+          { id: 'm1', content: 'обязательный отчёт: тесты 3/3', source: 'agent', createdAt: '2026-12-01T11:00:00.000Z' },
+          { id: 'm2', content: 'вопрос владельцу', source: 'human', createdAt: '2026-12-01T12:00:00.000Z' },
+        ],
+        images: [{ attachmentId: 'att-1', path: 'img/shot.png' }],
+      }),
+      boardCard('k2', {
+        columnId: 'c3467',
+        priority: null,
+        comments: [{ id: 'm3', content: 'длинный: ' + 'x'.repeat(2500), source: 'agent', createdAt: '2026-12-02T11:00:00.000Z' }],
+      }),
+      boardCard('k3', { columnId: 'c4', priority: 'low', completedAt: '2026-12-04T10:00:00.000Z' }),
+      boardCard('k4', { columnId: 'c3', note: 'Задача: tasks/k4.md\nРодитель: k1 (tasks/k1.md)' }),
+      boardCard('k5', { columnId: 'c9', priority: 'urgent', note: 'без файла задачи' }),
+    ],
+  };
+}
+
+const METRICS = [
+  { kind: 'start', ts: '2026-12-10T09:00:00.000Z', card: 'k1', role: 'coder', agent: 'coder-t', model: 'm/x', estimate_min: 45, complexity: 3 },
+  { kind: 'stage', ts: '2026-12-10T09:10:00.000Z', agent: 'coder-t', name: 'study', sec: 600 },
+  { kind: 'stage', ts: '2026-12-10T09:20:00.000Z', agent: 'coder-t', name: 'implement', sec: 300, mode: ['code'] },
+  { kind: 'finish', ts: '2026-12-10T09:45:00.000Z', start_ts: '2026-12-10T09:00:00.000Z', card: 'k1', agent: 'coder-t', work_min: 40, total_min: 45 },
+  { kind: 'start', ts: '2026-12-10T10:00:00.000Z', card: 'k-orphan', agent: 'coder-z', model: 'm/y' },
+];
+
+const RETRO = [
+  '# Журнал улучшений',
+  '',
+  '## Итерация 401 · k1',
+  'Снято: 2026-12-10T12:00:00.000Z',
+  '',
+  'k1: сделано. Урок: один.',
+  '',
+  '## Итерация 402 · k2',
+  'Снято: 2026-12-10T13:00:00.000Z',
+  '',
+  'k2: сделано. итого 30 мин.',
+  '',
+].join('\n');
+
+const CONFIG = {
+  pool: { models: [{ model: 'sub/x', count: 1, maxWorkers: 1, supportsImages: false }], branch: 'dev' },
+  workers: { reviewWipLimit: 2 },
+  agents: { maxSessionMinutes: 60 },
+};
+
+let dir;
+let boardFile;
+let metricsFile;
+let retroFile;
+let configFile;
+let dbFile;
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'migrate-to-store-'));
+  boardFile = path.join(dir, '.dsh-kanban.json');
+  metricsFile = path.join(dir, 'tasks', 'metrics-raw.jsonl');
+  retroFile = path.join(dir, 'tasks', 'retro-log.md');
+  configFile = path.join(dir, 'scripts', 'process-config.json');
+  dbFile = path.join(dir, '.dsh', 'orchestrator.db');
+  fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'img'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'img', 'shot.png'), PNG_1X1);
+  fs.writeFileSync(boardFile, JSON.stringify(boardFixture()));
+  fs.writeFileSync(metricsFile, METRICS.map((record) => JSON.stringify(record)).join('\n') + '\n');
+  fs.writeFileSync(retroFile, RETRO);
+  fs.writeFileSync(configFile, JSON.stringify(CONFIG));
+});
+
+afterEach(() => {
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const run = (overrides = {}) => runMigration({
+  root: dir,
+  dbFile,
+  boardFile,
+  metricsFile,
+  retroFile,
+  processConfigFile: configFile,
+  ...overrides,
+});
+
+function dbCounts() {
+  const db = new DatabaseSync(dbFile);
+  try {
+    const one = (sql) => Number(db.prepare(sql).get().n);
+    return {
+      cards: one('SELECT COUNT(*) AS n FROM cards'),
+      comments: one('SELECT COUNT(*) AS n FROM card_comments'),
+      attachments: one('SELECT COUNT(*) AS n FROM attachments'),
+      measurements: one('SELECT COUNT(*) AS n FROM measurements'),
+      settings: one('SELECT COUNT(*) AS n FROM settings'),
+      events: one('SELECT COUNT(*) AS n FROM events'),
+      receipts: one('SELECT COUNT(*) AS n FROM command_receipts'),
+    };
+  } finally {
+    db.close();
+  }
+}
+
+describe('преобразования источника', () => {
+  it('приоритет доски: high→P0, medium→P1, low→P2, пусто и незнакомое→P2', () => {
+    expect(mapPriority('high')).toBe('P0');
+    expect(mapPriority('medium')).toBe('P1');
+    expect(mapPriority('low')).toBe('P2');
+    expect(mapPriority(null)).toBe('P2');
+    expect(mapPriority('urgent')).toBe('P2');
+  });
+
+  it('C, родитель и файл задачи берутся из note', () => {
+    expect(complexityFromNote('Задача: tasks/k1.md\nОценка: C3 · 30 мин')).toBe(3);
+    expect(complexityFromNote('без оценки')).toBeNull();
+    expect(parentFromNote('Родитель: k2928 (tasks/x.md)')).toBe('k2928');
+    expect(parentFromNote('нет родителя')).toBeNull();
+    expect(taskFileFromNote('Задача: tasks/k1.md\nКратко: x')).toBe('tasks/k1.md');
+    expect(taskFileFromNote('без файла')).toBeNull();
+  });
+
+  it('requires_ack - по слову «обязательный», тип - bug по метке', () => {
+    expect(requiresAck('обязательный отчёт')).toBe(true);
+    expect(requiresAck('ОБЯЗАТЕЛЬНЫЙ шаг')).toBe(true);
+    expect(requiresAck('обычный комментарий')).toBe(false);
+    expect(typeFromLabel('bug')).toBe('bug');
+    expect(typeFromLabel('tech')).toBe('feat');
+    expect(typeFromLabel(null)).toBe('feat');
+  });
+
+  it('родитель встаёт раньше ребёнка, цикл ломается снятием parent_id', () => {
+    const card = (id, parentId) => ({ input: { id, parentId, orderNo: parentId ? 1 : null } });
+    const ordered = orderParentsFirst([card('child', 'parent'), card('parent', null)]);
+    expect(ordered.cards.map((item) => item.input.id)).toEqual(['parent', 'child']);
+    expect(ordered.conflicts).toEqual([]);
+    const cycle = orderParentsFirst([card('a', 'b'), card('b', 'a')]);
+    expect(cycle.conflicts).toEqual(['a']);
+    expect(cycle.cards.find((item) => item.input.id === 'a').input.parentId).toBeNull();
+  });
+});
+
+describe('план из источников', () => {
+  const plan = () => buildPlan({
+    board: boardFixture(),
+    boardFile,
+    metricsRecords: METRICS,
+    retroText: RETRO,
+    processConfig: CONFIG,
+  });
+
+  it('собирает карточки, комментарии, вложения, замеры, события и настройки', () => {
+    const p = plan();
+    expect(p.cards).toHaveLength(5);
+    expect(p.comments).toHaveLength(3);
+    expect(p.attachments).toHaveLength(1);
+    expect(p.measurements).toHaveLength(2);
+    expect(p.settings.map((setting) => setting.key)).toEqual(['pool.models', 'pool.branch', 'review.wipLimit', 'agents.maxSessionMinutes']);
+    // 3 comment_added + 2 started + 2 stage + 2 iteration_closed; settings_change пишется при импорте настройки.
+    expect(p.events).toHaveLength(9);
+    expect(parseRetroLog(RETRO)).toHaveLength(2);
+    expect(parseRetroLog(RETRO)[1].totalMin).toBe(30);
+  });
+
+  it('карточка: семантическая колонка, priority, C, тип, метка в tags, done_at', () => {
+    const p = plan();
+    const byId = (id) => p.cards.find((card) => card.input.id === id).input;
+    expect(byId('k1')).toMatchObject({
+      columnId: 'todo', priority: 'P0', complexity: 3, type: 'bug', tags: ['bug'],
+      status: 'waiting', legacySource: 'tasks/k1.md', dueAt: '2026-12-20',
+    });
+    expect(byId('k2').columnId).toBe('triage');
+    expect(byId('k3')).toMatchObject({ columnId: 'done', status: 'done', doneAt: '2026-12-04T10:00:00.000Z' });
+    expect(byId('k4')).toMatchObject({ columnId: 'review', parentId: 'k1', orderNo: 1 });
+    expect(byId('k5')).toMatchObject({ columnId: 'triage', priority: 'P2', legacySource: null });
+  });
+
+  it('комментарий: author/source, requires_ack, текст не обрезан 2000-лимитом', () => {
+    const p = plan();
+    const comment = (id) => p.comments.find((row) => row.input.id === id).input;
+    expect(comment('m1')).toMatchObject({ source: 'agent', author: 'agent', requiresAck: true });
+    expect(comment('m2')).toMatchObject({ source: 'human', author: 'owner', requiresAck: false });
+    expect(comment('m3').text.length).toBeGreaterThan(2000);
+  });
+
+  it('замер: stage-записи в stages, finish закрывает замер, сирота остаётся без card_id', () => {
+    const p = plan();
+    const measured = p.measurements.find((row) => row.input.agent === 'coder-t').input;
+    expect(measured.cardId).toBe('k1');
+    expect(measured.stages.map((stage) => stage.name)).toEqual(['study', 'implement']);
+    expect(measured.finishTs).toBe('2026-12-10T09:45:00.000Z');
+    expect(measured.estimateMin).toBe(45);
+    expect(measured.complexity).toBe(3);
+    expect(p.measurements.find((row) => row.input.agent === 'coder-z').input.cardId).toBeNull();
+    expect(p.warnings.some((warning) => warning.includes('нет на доске'))).toBe(true);
+  });
+
+  it('CLI: --apply и значения ключей разбираются, неизвестный аргумент - ошибка', () => {
+    expect(parseArgs(['--apply', '--db', 'x.db', '--json'])).toMatchObject({ apply: true, dbFile: 'x.db', json: true });
+    expect(parseArgs([]).apply).toBe(false);
+    expect(() => parseArgs(['--wat'])).toThrow(/неизвестный аргумент/);
+    expect(() => parseArgs(['--db'])).toThrow(/нужно значение/);
+  });
+});
+
+describe('dry-run', () => {
+  it('по умолчанию ничего не пишет и не создаёт БД', () => {
+    const report = run();
+    expect(report.mode).toBe('dry-run');
+    expect(fs.existsSync(dbFile)).toBe(false);
+    expect(report.exitCode).toBe(0);
+    expect(report.reconciliation.map((row) => [row.name, row.source, row.db, row.planned])).toEqual([
+      ['карточки', 5, 0, 5],
+      ['комментарии', 3, 0, 3],
+      ['вложения', 1, 0, 1],
+      ['замеры', 2, 0, 2],
+      ['настройки', 4, 0, 4],
+    ]);
+  });
+
+  it('на существующей БД показывает уже перенесённое и не меняет чисел', () => {
+    expect(run({ apply: true }).exitCode).toBe(0);
+    const before = dbCounts();
+    const report = run();
+    expect(report.db).toEqual({ cards: 5, comments: 3, attachments: 1, measurements: 2, settings: 4 });
+    expect(report.reconciliation.every((row) => row.planned === 0)).toBe(true);
+    expect(dbCounts()).toEqual(before);
+  });
+});
+
+describe('--apply', () => {
+  it('переносит всё со сверкой N→N и снимает снапшот БД', () => {
+    const boardBefore = fs.readFileSync(boardFile, 'utf8');
+    const report = run({ apply: true });
+    expect(report.exitCode).toBe(0);
+    expect(report.problems).toEqual([]);
+    expect(report.reconciliation.every((row) => row.ok)).toBe(true);
+    expect(report.db).toEqual({ cards: 5, comments: 3, attachments: 1, measurements: 2, settings: 4 });
+    expect(report.snapshot && fs.existsSync(report.snapshot)).toBe(true);
+    expect(report.snapshot.startsWith(path.join(dir, '.dsh', 'backups'))).toBe(true);
+    // Доска не второй писатель: файл не изменился.
+    expect(fs.readFileSync(boardFile, 'utf8')).toBe(boardBefore);
+
+    const store = openStore({ file: dbFile });
+    try {
+      expect(store.cards.list()).toHaveLength(5);
+      expect(store.cards.listByColumn('triage').map((card) => card.id).sort()).toEqual(['k2', 'k5']);
+      expect(store.cards.get('k3').status).toBe('done');
+      expect(store.cards.listComments('k1')).toHaveLength(2);
+      const [attachment] = store.cards.listAttachments('k1');
+      expect(fs.existsSync(path.join(dir, attachment.relPath))).toBe(true);
+      expect(store.settings.get('pool.branch')).toBe('dev');
+      expect(store.measurements.list()).toHaveLength(2);
+      expect(store.columns.list()).toHaveLength(8);
+      expect(store.events.list({ limit: 100 })).toHaveLength(13);
+    } finally {
+      store.close();
+    }
+  });
+
+  it('повторный запуск не дублирует: created=0, числа те же, receipts не растут', () => {
+    expect(run({ apply: true }).exitCode).toBe(0);
+    const first = dbCounts();
+    const second = run({ apply: true });
+    expect(second.exitCode).toBe(0);
+    expect(second.applied.cards).toMatchObject({ created: 0, existing: 5 });
+    expect(second.applied.comments).toMatchObject({ created: 0, existing: 3 });
+    expect(second.applied.measurements).toMatchObject({ created: 0, existing: 2 });
+    expect(second.applied.events.created).toBe(0);
+    expect(second.applied.settingsEvents).toBe(0);
+    expect(dbCounts()).toEqual(first);
+  });
+
+  it('уже заданную настройку не перезаписывает', () => {
+    expect(run({ apply: true }).exitCode).toBe(0);
+    const store = openStore({ file: dbFile });
+    try {
+      store.settings.set('pool.branch', 'owner-branch');
+    } finally {
+      store.close();
+    }
+    const report = run({ apply: true });
+    expect(report.applied.skippedSettings).toContain('pool.branch');
+    const again = openStore({ file: dbFile });
+    try {
+      expect(again.settings.get('pool.branch')).toBe('owner-branch');
+    } finally {
+      again.close();
+    }
+  });
+
+  it('отсутствующий файл вложения - красный стоп без создания БД', () => {
+    fs.rmSync(path.join(dir, 'img', 'shot.png'));
+    const report = run({ apply: true });
+    expect(report.exitCode).toBe(1);
+    expect(report.problems.join(' ')).toMatch(/вложение shot\.png: файла нет/);
+    expect(fs.existsSync(dbFile)).toBe(false);
+  });
+});
