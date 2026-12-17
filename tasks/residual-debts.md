@@ -16,9 +16,17 @@ Created: 2026-12-17
 - После починки: вернуть бюджет improvement-cycle к 80 КБ и снять waiver.
 
 ## Файлы среза
-файлы: scripts/agent-timer.mjs scripts/lib/stages.mjs scripts/rotate-journal.mjs scripts/process-budget.json tasks/residual-debts.md
+файлы: scripts/agent-timer.mjs scripts/lib/stages.mjs scripts/lib/journal-rotation.mjs scripts/rotate-journal.mjs scripts/process-budget.json scripts/agent-timer.test.mjs scripts/stages.test.mjs scripts/rotate-journal.test.mjs tasks/waivers.jsonl tasks/improvement-cycle.md tasks/archive/2026-12/improvement-cycle-rotated-235-295.md tasks/residual-debts.md
 
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts scripts/agent-timer.test.mjs scripts/stages.test.mjs scripts/rotate-journal.test.mjs (Git-bash в PATH)
 - node scripts/rotate-journal.mjs --file tasks/improvement-cycle.md --keep 60 (dry-run)
 - node scripts/guard.mjs --strict
+
+## Заметки кодера (coder-3k, 17.12.2026)
+- #22 сделано: `validateStageSec` в `scripts/lib/stages.mjs` - sec строго > 0 и ≤ 24 ч, текст с подсказкой `[DateTimeOffset]::Parse(...).ToUnixTimeSeconds()`; `agent-timer stage` отказывает до записи, `stageRecords` бросает, `parseStageBreakdown` пропускает строку > 24 ч с проблемой.
+- #23 сделано: `planImprovementRotation` + `rotationFor('tasks/improvement-cycle.md')`. Шапка и реестр гипотез не трогаются; запись - блок «### Большое ретро после итерации N» вместе с наблюдениями до следующей; окно `keep` в итерациях (одно ретро = 5 итераций, иначе keep=60 не наступал бы раньше бюджета journalKb).
+- Dry-run на живом журнале: перенести 12 итераций (235–290), живой файл 79.2 → 55.4 КБ, последняя итерация 350 → 350.
+- `--apply` проверен на копии реального журнала: реестр 53 строки до/после, наблюдений 35/35 (0 потеряно), архив 24.2 КБ.
+- Бюджет improvement-cycle возвращён 90 → 80 КБ; waiver `process-budget:journalKb:tasks/improvement-cycle.md` снят штатно (`waivers.mjs resolve`).
+- Ротацию живого журнала делает оркестратор в main (журнал - общее состояние, worktree устаревает): до неё guard красный на process-budget 81.2 > 80. Проверки: 51 тест в 3 файлах зелёный; guard --strict красный только на чужом k4645 («финиши без закрытой итерации»).

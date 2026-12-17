@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { planMetricsRawRotation, planMetricsRotation, planRetroRotation, rotationFor } from './lib/journal-rotation.mjs';
+import { planImprovementRotation, planMetricsRawRotation, planMetricsRotation, planRetroRotation, rotationFor } from './lib/journal-rotation.mjs';
 import { analyzeIterations } from './rules/iteration-log.mjs';
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
 
@@ -55,6 +55,37 @@ const METRICS = [
   '',
 ].join('\n');
 
+
+const IMPROVEMENT = [
+  '# Цикл улучшений: теории → проба → метрики → анализ → новый цикл',
+  '',
+  'шапка с правилами',
+  '',
+  '## Реестр гипотез',
+  '',
+  '| # | дата | гипотеза | предсказание | метрика | статус | доказательство |',
+  '|---|---|---|---|---|---|---|',
+  '| H1 | 10.12 | база | p | m | проверяется | — |',
+  '',
+  '## История',
+  '',
+  '- Ротация 14.12.2026: старые ретро в архиве.',
+  '',
+  '### Большое ретро после итерации 100 (2026-12-12)',
+  '',
+  'текст 100',
+  '',
+  '- Наблюдение по H1 (итерация 101): x',
+  '',
+  '### Большое ретро после итерации 110 (2026-12-14)',
+  '',
+  'текст 110',
+  '',
+  '### Большое ретро после итерации 120 (2026-12-16)',
+  '',
+  'текст 120',
+  '',
+].join('\n');
 
 const RAW_AT = (m) => `2026-12-14T10:${String(m).padStart(2, '0')}:00.000Z`;
 const RAW = [
@@ -148,14 +179,41 @@ describe('journal-rotation: чистая логика', () => {
     expect(second.archive).toBe('');
   });
 
-  it('rotationFor: metrics-raw.jsonl поддержан', () => {
+  it('improvement: режет старые большие ретро целыми блоками, реестр и шапка остаются (#23)', () => {
+    const plan = planImprovementRotation(IMPROVEMENT, { keep: 5, date: '2026-12-17', archiveRel: 'tasks/archive/2026-12/improvement-cycle-rotated-100-110.md' });
+    expect(plan.changed).toBe(true);
+    expect(plan.moved).toEqual({ count: 2, first: 100, last: 110 });
+    expect(plan.archive).toContain('### Большое ретро после итерации 100');
+    expect(plan.archive).toContain('- Наблюдение по H1 (итерация 101): x');
+    expect(plan.archive).toContain('### Большое ретро после итерации 110');
+    expect(plan.archive).not.toContain('после итерации 120');
+    expect(plan.live).toContain('# Цикл улучшений');
+    expect(plan.live).toContain('## Реестр гипотез');
+    expect(plan.live).toContain('| H1 | 10.12 | база');
+    expect(plan.live).toContain('- Ротация 14.12.2026: старые ретро в архиве.');
+    expect(plan.live).toContain('Ротация 2026-12-17: большие ретро 100–110');
+    expect(plan.live).not.toContain('после итерации 110');
+    expect(plan.live).not.toContain('итерация 101');
+    expect(plan.live).toContain('### Большое ретро после итерации 120');
+    expect(plan.lastBefore).toBe(120);
+    expect(plan.lastAfter).toBe(120);
+  });
+
+  it('improvement: окно keep в итерациях - записи внутри окна не двигаются', () => {
+    const plan = planImprovementRotation(IMPROVEMENT, { keep: 60 });
+    expect(plan.changed).toBe(false);
+    expect(plan.live).toBe(IMPROVEMENT);
+  });
+
+  it('rotationFor: metrics-raw.jsonl и improvement-cycle.md поддержаны', () => {
     expect(rotationFor('tasks/metrics-raw.jsonl').kind).toBe('raw');
+    expect(rotationFor('tasks/improvement-cycle.md').kind).toBe('improvement');
   });
 
   it('rotationFor: поддерживает только журналы, не режет файлы наугад', () => {
     expect(rotationFor('tasks/retro-log.md').kind).toBe('retro');
     expect(rotationFor('tasks/metrics-log.md').kind).toBe('metrics');
-    expect(rotationFor('tasks/improvement-cycle.md')).toBeNull();
+    expect(rotationFor('tasks/residual-debts.md')).toBeNull();
   });
 });
 
@@ -185,6 +243,39 @@ describe('rotate-journal.mjs: CLI', () => {
     expect(archiveText).not.toContain('## Итерация 4');
 
     const again = run(['--keep', '2']);
+    expect(again).toMatch(/ротация не нужна/);
+  });
+
+  it('improvement: dry-run не пишет, --apply создаёт архив и укорачивает живой файл (#23)', () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rotate-improvement-'));
+    fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+    copyScriptsFixture(dir, ['rotate-journal.mjs', 'process-budget.mjs']);
+    fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), IMPROVEMENT, 'utf8');
+    const run = (args) => execFileSync('node', ['scripts/rotate-journal.mjs', '--file', 'tasks/improvement-cycle.md', ...args], { cwd: dir, encoding: 'utf8' });
+    const archivesOf = () => {
+      const root = path.join(dir, 'tasks', 'archive');
+      return fs.existsSync(root) ? fs.readdirSync(root, { recursive: true }).map(String).filter((f) => f.endsWith('.md')) : [];
+    };
+
+    const dry = run(['--keep', '5']);
+    expect(dry).toMatch(/план ротации/);
+    expect(dry).toMatch(/итераций \(100–110\)/);
+    expect(fs.readFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), 'utf8')).toBe(IMPROVEMENT);
+    expect(archivesOf()).toHaveLength(0);
+
+    const applied = run(['--keep', '5', '--apply']);
+    expect(applied).toMatch(/✓ ротация/);
+    const live = fs.readFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), 'utf8');
+    expect(live).not.toContain('после итерации 110');
+    expect(live).toContain('после итерации 120');
+    expect(live).toContain('## Реестр гипотез');
+    expect(archivesOf()).toHaveLength(1);
+    const archiveText = fs.readFileSync(path.join(dir, 'tasks', 'archive', archivesOf()[0]), 'utf8');
+    expect(archiveText).toContain('после итерации 100');
+    expect(archiveText).toContain('после итерации 110');
+    expect(archiveText).not.toContain('после итерации 120');
+
+    const again = run(['--keep', '5']);
     expect(again).toMatch(/ротация не нужна/);
   });
 

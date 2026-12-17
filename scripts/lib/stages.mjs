@@ -17,6 +17,23 @@ export const STAGE_NAMES = ['bootstrap', 'study', 'data', 'implement', 'tests', 
 /** Единицы в секундах: без единицы - минуты, --sec в командной форме - секунды. */
 const UNIT_SEC = { '': 60, 'м': 60, 'мин': 60, 'минута': 60, 'минут': 60, 'min': 60, 'm': 60, 'с': 1, 'сек': 1, 'sec': 1, 's': 1 };
 
+/** k4650 (#22): сутки - разумный верхний предел этапа: больше обычно означает миллисекунды или двойное смещение. */
+export const MAX_STAGE_SEC = 24 * 60 * 60;
+
+/**
+ * k4650 (#22): секунды этапа - строго положительное число не больше суток.
+ * Отрицательные приходили из PowerShell: `[datetime]'…Z'` даёт локальное время и двойное
+ * смещение, и замер молча получал study = -10320 с. Возвращает { ok: true, sec } или
+ * { ok: false, error }; решение (exit или throw) остаётся за вызывающим.
+ */
+export function validateStageSec(value) {
+  const sec = Number(value);
+  const utcHint = 'из PowerShell бери UTC: [DateTimeOffset]::Parse(...).ToUnixTimeSeconds()';
+  if (!Number.isFinite(sec) || sec <= 0) return { ok: false, error: `sec должен быть положительным числом; ${utcHint}` };
+  if (sec > MAX_STAGE_SEC) return { ok: false, error: `sec ${sec} больше ${MAX_STAGE_SEC} (24 ч) - проверь единицы (секунды, не миллисекунды); ${utcHint}` };
+  return { ok: true, sec };
+}
+
 /**
  * Разбор разбивки этапов из текста отчёта.
  * Возвращает { stages: [{name, sec}], problems }: повтор этапа складывается (finish хранит
@@ -45,6 +62,10 @@ export function parseStageBreakdown(text) {
       problems.push(`строка ${i + 1}: «${line}» - 0 секунд, этап пропущен`);
       continue;
     }
+    if (!validateStageSec(sec).ok) {
+      problems.push(`строка ${i + 1}: «${line}» - ${sec} с больше 24 ч, этап пропущен`);
+      continue;
+    }
     const prev = byName.get(name) || 0;
     if (prev) problems.push(`строка ${i + 1}: этап ${name} повторяется - секунды складываются`);
     byName.set(name, prev + sec);
@@ -52,17 +73,24 @@ export function parseStageBreakdown(text) {
   return { stages: [...byName].map(([name, sec]) => ({ name, sec })), problems };
 }
 
-/** Записи stage в формате журнала: один ts на всю разбивку, mode - объявленные в брифе режимы. */
+/**
+ * Записи stage в формате журнала: один ts на всю разбивку, mode - объявленные в брифе режимы.
+ * k4650 (#22): невалидные секунды - исключение до записи, а не строка с отрицательным sec.
+ */
 export function stageRecords({ stages = [], agent = '', mode = [], note = '', ts = new Date().toISOString() } = {}) {
-  return stages.map(({ name, sec }) => ({
-    kind: 'stage',
-    ts,
-    agent,
-    name,
-    sec,
-    ...(note ? { note } : {}),
-    ...(mode.length ? { mode } : {}),
-  }));
+  return stages.map(({ name, sec }) => {
+    const check = validateStageSec(sec);
+    if (!check.ok) throw new Error(`этап ${name}: ${check.error}`);
+    return {
+      kind: 'stage',
+      ts,
+      agent,
+      name,
+      sec: check.sec,
+      ...(note ? { note } : {}),
+      ...(mode.length ? { mode } : {}),
+    };
+  });
 }
 
 /** k4612 (#17): журналы итерации, которые коммитятся сразу после записей - их пишет iteration-close. */
