@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 
 import { BUDGET_FILE, loadProcessBudget, processSettings } from '../process-budget.mjs';
-import { MAX_POOL, POOL_FILE, maxWorkersOf, parsePool, poolUnits } from '../coder-pool.mjs';
+import { POOL_FILE, maxWorkersOf, parsePool, poolUnits } from '../coder-pool.mjs';
 import { gateConfig, loadProcessConfig, poolConfig, workerSettingsConfig } from './session-settings.mjs';
 import { unpushedMainMinutesOf } from './push-gate.mjs';
 import { DEADLINE_ROUNDS, HYPOTHESIS_STALE_AFTER, VERDICT_N } from './hypothesis-machine.mjs';
@@ -110,7 +110,7 @@ export function buildSettingsRows({
   const pool = poolInfo?.pool ?? null;
   if (pool) {
     const ps = poolInfo.declared ? poolSource : poolSource + ' (не объявлен — дефолт coder-pool.mjs)';
-    push(pg, 'pool.size', pool.size, ps, 'WIP кодеров: min(MAX_POOL, сумма maxWorkers) - сколько кодеров одновременно (лимит WIP и spawn)');
+    push(pg, 'pool.size', pool.size, ps, 'сумма maxWorkers по моделям (предел задаёт владелец настройкой, потолка платформы нет)');
     push(pg, 'pool.reviewer', pool.reviewer, ps, 'ревьюеров: одна штука модели = 1 кодер + 1 ревьюер');
     push(pg, 'pool.maxWorkers', poolUnits(pool).reduce((n, u) => n + maxWorkersOf(u), 0), ps, 'сумма maxWorkers по моделям: потолок кодеров каждой модели (0 - модель только для ревью; дефолт = count)');
     push(pg, 'pool.branch', pool.branch || 'main', ps, 'ветка цикла: сюда мерж, пуш и CI');
@@ -133,7 +133,6 @@ export function buildSettingsRows({
     push(pg, 'pool.reviewMinLines', reviewMinLines ?? DEFAULT_REVIEW_MIN_LINES, reviewMinLines != null ? ps : 'дефолт review-policy.mjs', 'мелкий не-UI фикс короче N строк ревью не требует (кроме гейтов/денег/миграций)');
     push(pg, 'pool.worktreePolicy', pool.worktreePolicy || '—', ps, 'изоляция правок кодеров');
     push(pg, 'pool.midSessionChange', pool.midSessionChange?.allowed ? 'можно с апрувом ' + (pool.midSessionChange.requiresApproval || 'owner') : 'нельзя', ps, 'смена состава пула посреди сессии');
-    push(pg, 'pool.maxSize', MAX_POOL, 'константа coder-pool.mjs', 'потолок платформы: больше кодеров нельзя');
   }
 
   const wg = 'Воркеры сессии';
