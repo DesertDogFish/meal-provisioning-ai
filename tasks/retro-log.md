@@ -712,3 +712,10 @@ k4802: D3 панель - единый каркас ShellLayout/ShellHeader с т
 k4844: preset E - persona v2 (работа только инструментами плагина, запрет shell для доски/пула/настроек, spawn_request, ownerInstruction, soul_show в начале и по «обнови Соул», shell только для кода/тестов/git вне доски), запись orchestrator-mode в config.plugins, package 2.0.0 с engines.dsh и dsh.compatibility, README с установкой через plugin_manager. Профиль не мутировался (0 правок). Числа: валидатор PASS (+1 запись плагина, 0 изменённых кроме persona, persona 878 < 1209), check.mjs 10 ok, guard 40. Урок: пути среза должны сверяться с диском до старта - dsh-orchestrator/ реально skills/dsh-orchestrator/. цикл бьёт по study: 5 мин; gates: 2 мин валидации
 
 - Фидбек: применено за итерацию 394: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 395 · k4841
+Снято: 2026-12-17T22:10:15.219Z
+
+k4841: D4 панель - S4 метрики, S5 журнал, S8 уведомления (дедуп 10 мин, центр, матрица каналов, звук после жеста), аддитивно. Числа: vitest панели 102 passed, tsc 0, vite build 104, guard 39. Урок: конфиг среды теста - часть среза. цикл бьёт по implement: 6 мин на 640 строк; study: 9 мин; tests: 2.5 мин
+
+- Фидбек: применено за итерацию 395: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
