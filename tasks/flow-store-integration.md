@@ -22,3 +22,11 @@ Created: 2026-12-17
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts scripts/lib/flow-runner.test.mjs (Git-bash в PATH)
 - node scripts/guard.mjs --strict
+
+## Заметки
+
+Реализовано 17.12 (coder-1m, ветка coder-1):
+- `scripts/lib/flow-runner.mjs` - `applyEvent({ store, cardId, event, decision, actor })`, чистый `advance(flow, state, {event, decision})` и `flowForCard(card)` (type карточки - имя пресета lite/standard/full, иначе standard). Состояние флоу восстанавливается реплеем журнала `flow_transition` от `flow.start`; карточка без журнала считается на start (перенос mid-flow карточек - вопрос интеграции).
+- `scripts/lib/flow-runner.test.mjs` - 17 тестов: auto-этап без decision, owner-этап без decision, accept/return/block, запись column_leave/column_enter и flow_transition, идемпотентность повтора, неизвестное событие, откат транзакции при сбое журнала.
+- Отклонения от текста задачи (store API): `store.cards.updateColumn` нет - используется `store.cards.move(id, columnId)`; `store.events.columnMove` открывает свою транзакцию, а `withTransaction` не поддерживает вложенность («cannot start a transaction within a transaction»), поэтому пара column_leave/column_enter пишется в общей транзакции с тем же контрактом (общий ts, payload {from, to, reason}). Предложение: savepoint-вложенность в db.mjs или transactionless вариант columnMove.
+- Проверки: flow-runner 17/17 passed; flow-engine 31/31 passed; store 51/51 passed; guard --strict - 1 проблема (незакоммиченный файл задачи), после коммита среза проверяется повторно.
