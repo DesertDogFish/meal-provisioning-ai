@@ -16,7 +16,7 @@ Created: 2026-12-17
 - После починки: вернуть бюджет improvement-cycle к 80 КБ и снять waiver.
 
 ## Файлы среза
-файлы: scripts/agent-timer.mjs scripts/lib/stages.mjs scripts/lib/journal-rotation.mjs scripts/rotate-journal.mjs scripts/process-budget.json scripts/agent-timer.test.mjs scripts/stages.test.mjs scripts/rotate-journal.test.mjs tasks/waivers.jsonl tasks/improvement-cycle.md tasks/archive/2026-12/improvement-cycle-rotated-235-295.md tasks/residual-debts.md
+файлы: scripts/agent-timer.mjs scripts/lib/stages.mjs scripts/lib/journal-rotation.mjs scripts/rotate-journal.mjs scripts/process-budget.json scripts/agent-timer.test.mjs scripts/stages.test.mjs scripts/rotate-journal.test.mjs tasks/waivers.jsonl tasks/improvement-cycle.md tasks/archive/2026-12/improvement-cycle-rotated-235-295.md docs/practices.md tasks/residual-debts.md
 
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts scripts/agent-timer.test.mjs scripts/stages.test.mjs scripts/rotate-journal.test.mjs (Git-bash в PATH)
