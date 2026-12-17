@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="dsh-design" content="web">
+  <meta name="color-scheme" content="light">
+  <title>Журнал · Оркестратор</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+  <style>
+    .journal {
+      flex: 1;
+      min-height: 0;
+    }
+
+    .journal-filters {
+      display: flex;
+      align-items: flex-end;
+      gap: 12px;
+      flex: none;
+      flex-wrap: wrap;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .journal-filters .field {
+      width: 150px;
+    }
+
+    .journal-filters .field-search {
+      flex: 1 1 220px;
+      width: auto;
+      min-width: 200px;
+    }
+
+    .journal-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      padding: 0 14px 16px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+
+    .day-head {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      padding: 12px 2px 8px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .day-head h2 {
+      color: var(--text);
+      font-size: var(--fs-h2);
+      line-height: var(--lh-h2);
+      font-weight: 600;
+    }
+
+    .day-head span {
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .j-row {
+      display: grid;
+      grid-template-columns: 28px minmax(0, 1fr) 76px 112px 44px;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 2px;
+      border-bottom: 1px solid var(--border);
+      transition: background var(--dur-fast) var(--ease-out);
+    }
+
+    .j-row:hover {
+      background: var(--bg);
+    }
+
+    .j-icon {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--surface-2);
+      color: var(--text-muted);
+    }
+
+    .j-icon .i {
+      --sz: 14px;
+    }
+
+    .j-icon.is-success { background: var(--success-soft); color: var(--success); }
+    .j-icon.is-accent { background: var(--accent-soft); color: var(--accent-ink); }
+    .j-icon.is-warning { background: var(--warning-soft); color: var(--warning); }
+    .j-icon.is-danger { background: var(--danger-soft); color: var(--danger); }
+
+    .j-text {
+      min-width: 0;
+      color: var(--text);
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+      overflow-wrap: anywhere;
+    }
+
+    .j-text .code {
+      font-size: var(--fs-small);
+    }
+
+    .j-text .mono {
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .j-card {
+      display: inline-flex;
+      align-items: center;
+      min-height: 24px;
+      color: var(--accent-ink);
+      font-family: var(--font-mono);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .j-card:hover {
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .j-agent {
+      min-width: 0;
+      overflow: hidden;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .j-time {
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .feed-more {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 14px 2px 0;
+    }
+
+    .feed-count {
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (max-width: 1100px) {
+      .journal-filters .field {
+        width: 140px;
+      }
+
+      .j-row {
+        grid-template-columns: 28px minmax(0, 1fr) 68px 96px 40px;
+        gap: 8px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="panel-full">
+    <c-app-header active="journal"></c-app-header>
+
+    <main class="content-wrap">
+      <section class="surface-panel journal" aria-label="Журнал событий оркестратора">
+        <div class="journal-filters">
+          <div class="field">
+            <label class="field-label" for="j-type">Тип события</label>
+            <div class="select-wrap">
+              <select class="select" id="j-type">
+                <option>Все типы</option>
+                <option>Переход</option>
+                <option>Замер</option>
+                <option>Коммит</option>
+                <option>CI</option>
+                <option>Комментарий</option>
+                <option>Создание</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="j-card">Карточка</label>
+            <div class="select-wrap">
+              <select class="select" id="j-card">
+                <option>Все карточки</option>
+                <option>k4687</option>
+                <option>k4694</option>
+                <option>k4657</option>
+                <option>k4618</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="j-agent">Агент</label>
+            <div class="select-wrap">
+              <select class="select" id="j-agent">
+                <option>Все агенты</option>
+                <option>lead</option>
+                <option>coder-1m</option>
+                <option>coder-3o</option>
+                <option>coder-2l</option>
+                <option>ci</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="j-period">Период</label>
+            <div class="select-wrap">
+              <select class="select" id="j-period">
+                <option>За 2 дня</option>
+                <option>Сегодня</option>
+                <option>7 дней</option>
+                <option>30 дней</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
+          </div>
+
+          <div class="field field-search">
+            <label class="field-label" for="j-search">Поиск</label>
+            <div class="search">
+              <i class="i i-search" aria-hidden="true"></i>
+              <input class="input" type="search" id="j-search" placeholder="Поиск по id, тексту, агенту…">
+              <button class="search-clear" type="button" aria-label="Очистить поиск"><i class="i i-x" aria-hidden="true"></i></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="journal-scroll" aria-label="Лента событий">
+          <div class="day-head">
+            <h2>Сегодня</h2>
+            <span>17 декабря · 8 событий</span>
+          </div>
+
+          <ol class="journal-list">
+            <li class="j-row">
+              <span class="j-icon is-success" aria-hidden="true"><i class="i i-check"></i></span>
+              <p class="j-text">CI: прогон <span class="mono">#4821</span> зелёный</p>
+              <a class="j-card" href="03-card-drawer.html">k4687</a>
+              <span class="j-agent">ci</span>
+              <time class="j-time" datetime="14:32">14:32</time>
+            </li>
+            <li class="j-row">
+              <span class="j-icon is-accent" aria-hidden="true"><i class="i i-commit"></i></span>
+              <p class="j-text">Коммит <span class="code">a1f3c2e</span> — «store: card.moved»</p>
+              <a class="j-card" href="03-card-drawer.html">k4687</a>
+              <span class="j-agent">coder-1m</span>
+              <time class="j-time" datetime="14:28">14:28</time>
+            </li>
+            <li class="j-row">
+              <span class="j-icon is-accent" aria-hidden="true"><i class="i i-arrow-right"></i></span>
+              <p class="j-text">Переход Todo → In Progress</p>
+              <a class="j-card" href="03-card-drawer.html">k4687</a>
+              <span class="j-agent">coder-1m</span>
+              <time class="j-time" datetime="14:12">14:12</time>
+            </li>
+            <li class="j-row">
+              <span class="j-icon" aria-hidden="true"><i class="i i-clock"></i></span>
+              <p class="j-text">Замер t_code — 22 мин</p>
+              <a class="j-card" href="03-card-drawer.html">k4687</a>
+              <span class="j-agent">lead</span>
+              <time class="j-time" datetime="13:55">13:55</time>
+            </li>
+            <li class="j-row">
+              <span class="j-icon is-warning" aria-hidden="true"><i class="i i-message"></i></span>
+              <p class="j-text">Комментарий: «В Review не мержим до зелёного CI»</p>
+              <a class="j-card" href="03-card-drawer.html">k4687</a>
+              <span class="j-agent">lead</span>
+              <time class="j-time" datetime="13:40">13:40</time>
+            </li>
+            <li class="j-row">
+              <span class="j-icon is-accent" aria-hidden="true"><i class="i i-plus"></i></span>
+              <p class="j-text">Карточка создана из эпика k4618</p>
+              <a class="j-card" href="03-card-drawer.html">k4687</a>
+              <span class="j-agent">lead</span>
+              <time class="j-time" datetime="13:32">13:32</time>
+            </li>
+            <li class="j-row">
+              <span class="j-icon is-danger" aria-hidden="true"><i class="i i-alert"></i></span>
+              <p class="j-text">CI на ПР <span class="mono">#4819</span> красный: 2 упавших теста</p>
+              <a class="j-card" href="02-board.html">k4657</a>
+              <span class="j-agent">ci</span>
+              <time class="j-time" datetime="12:04">12:04</time>
+            </li>
+            <li class="j-row">
+              <span class="j-icon is-accent" aria-hidden="true"><i class="i i-arrow-right"></i></span>
+              <p class="j-text">Переход In Progress → Review</p>
+              <a class="j-card" href="02-board.html">k4694</a>
+              <span class="j-agent">coder-3o</span>
+              <time class="j-time" datetime="11:50">11:50</time>
+            </li>
+          </ol>
+
+          <div class="day-head">
+            <h2>Вчера</h2>
+            <span>16 декабря · 4 события</span>
+          </div>
+
+          <ol class="journal-list">
+            <li class="j-row">
+              <span class="j-icon is-success" aria-hidden="true"><i class="i i-check"></i></span>
+              <p class="j-text">Переход Review → Done</p>
+              <a class="j-card" href="02-board.html">k4690</a>
+              <span class="j-agent">lead</span>
+              <time class="j-time" datetime="18:20">18:20</time>
+            </li>
+            <li class="j-row">
+              <span class="j-icon is-accent" aria-hidden="true"><i class="i i-commit"></i></span>
+              <p class="j-text">Коммит <span class="code">7d0c9a1</span> — «test fixtures»</p>
+              <a class="j-card" href="02-board.html">k4694</a>
+              <span class="j-agent">coder-3o</span>
+              <time class="j-time" datetime="17:05">17:05</time>
+            </li>
+            <li class="j-row">
+              <span class="j-icon is-accent" aria-hidden="true"><i class="i i-arrow-right"></i></span>
+              <p class="j-text">Переход Triage → Todo</p>
+              <a class="j-card" href="03-card-drawer.html">k4691</a>
+              <span class="j-agent">lead</span>
+              <time class="j-time" datetime="15:48">15:48</time>
+            </li>
+            <li class="j-row">
+              <span class="j-icon" aria-hidden="true"><i class="i i-clock"></i></span>
+              <p class="j-text">Замер t_review — 3 мин</p>
+              <a class="j-card" href="02-board.html">k4694</a>
+              <span class="j-agent">lead</span>
+              <time class="j-time" datetime="11:15">11:15</time>
+            </li>
+          </ol>
+
+          <div class="feed-more">
+            <button class="btn btn-secondary btn-sm" type="button">Показать ещё 20</button>
+            <span class="feed-count">Показано 12 из 128</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

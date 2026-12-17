@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="dsh-design" content="web">
+  <meta name="color-scheme" content="light">
+  <title>Стек эпика · Оркестратор</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+  <style>
+    .epic-page {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 32px 24px;
+      background: var(--surface-2);
+    }
+
+    .epic-spec {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 280px;
+      align-items: center;
+      gap: 64px;
+      width: 100%;
+      max-width: 980px;
+    }
+
+    .epic-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .epic-copy h1 {
+      color: var(--text);
+      font-size: var(--fs-h1);
+      line-height: var(--lh-h1);
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .epic-copy p {
+      max-width: 48ch;
+      color: var(--text-dim);
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+    }
+
+    .order-legend {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    .order-legend li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .order-legend strong {
+      display: block;
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 600;
+    }
+
+    .order-legend .legend-note {
+      display: block;
+      color: var(--text-dim);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .order-legend .legend-locked strong {
+      color: var(--text-dim);
+    }
+
+    .epic-column {
+      justify-self: end;
+    }
+
+    .epic-col-body {
+      flex: none;
+      height: auto;
+      overflow: visible;
+    }
+
+    .epic-stack {
+      display: flex;
+      flex-direction: column;
+      max-height: 420px;
+      overflow-x: hidden;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+
+    .stack-children {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 8px;
+      padding-left: 18px;
+    }
+
+    .stack-children::before {
+      content: "";
+      position: absolute;
+      top: -6px;
+      bottom: 26px;
+      left: 9px;
+      width: 1px;
+      background: var(--border);
+    }
+
+    .stack-child {
+      position: relative;
+    }
+
+    .order-badge {
+      position: absolute;
+      top: 8px;
+      left: 0;
+      z-index: 2;
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      border: 2px solid var(--surface);
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+      font-size: var(--fs-small);
+      line-height: 1;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .order-badge.is-static {
+      position: static;
+      flex: none;
+    }
+
+    .order-badge.is-locked {
+      background: var(--surface-2);
+      color: var(--text-dim);
+    }
+
+    .lock-mark {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      z-index: 3;
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      border: 1px solid var(--border);
+      border-radius: 50%;
+      background: var(--surface);
+      color: var(--warning);
+    }
+
+    .lock-mark .i {
+      --sz: 12px;
+    }
+
+    .stack-child.is-locked > a {
+      --text: var(--text-dim);
+      --text-muted: var(--text-dim);
+      --surface: var(--bg);
+      --surface-2: var(--bg);
+      pointer-events: none;
+    }
+
+    .stack-child.is-locked .status-i {
+      animation: none;
+    }
+
+    @media (max-width: 900px) {
+      .epic-spec {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 24px;
+      }
+
+      .epic-column {
+        justify-self: start;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="epic-page">
+    <div class="epic-spec">
+      <div class="epic-copy">
+        <span class="eyebrow">S9 · стек эпика</span>
+        <h1>Раскрытый стек</h1>
+        <p>Карточка-стопка в колонке Todo. Три слоя со смещением 4 px; по клику стек раскрывается вниз, дочерние карточки идут по ордеру.</p>
+
+        <ul class="order-legend">
+          <li>
+            <span class="order-badge is-static" aria-hidden="true">1</span>
+            <div><strong>k4687 · доступна</strong><span class="legend-note">первая в ордере</span></div>
+          </li>
+          <li>
+            <span class="order-badge is-static" aria-hidden="true">2</span>
+            <div><strong>k4691 · доступна</strong><span class="legend-note">предыдущая в работе</span></div>
+          </li>
+          <li class="legend-locked">
+            <span class="order-badge is-static is-locked" aria-hidden="true"><i class="i i-lock" style="--sz: 12px"></i></span>
+            <div><strong>k4701 · закрыта</strong><span class="legend-note">k4691 ещё не в Pre-release</span></div>
+          </li>
+        </ul>
+      </div>
+
+      <section class="column col-standard epic-column" aria-label="Todo">
+        <div class="col-head">
+          <span class="col-name">Todo</span>
+          <span class="count-chip">3</span>
+          <span class="col-wip">3 / 6</span>
+          <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в Todo"><i class="i i-plus" aria-hidden="true"></i></a>
+        </div>
+        <div class="col-body epic-col-body">
+          <div class="epic-stack">
+            <c-task-card id="k4618" type="feat" priority="P1" size="C5" status="suspended" agent="lead" time="~40 мин" title="EPIC: оркестратор как плагин" epic="mint" stack="3"></c-task-card>
+
+            <div class="stack-children">
+              <div class="stack-child">
+                <span class="order-badge" aria-hidden="true">1</span>
+                <c-task-card id="k4687" type="feat" priority="P1" size="C3" status="running" agent="coder-1m" time="~21 мин" title="Флоу + store: событие двигает карточку" epic="mint"></c-task-card>
+              </div>
+              <div class="stack-child">
+                <span class="order-badge" aria-hidden="true">2</span>
+                <c-task-card id="k4691" type="tech" priority="P2" size="C1" status="waiting" agent="coder-2l" time="~12 мин" title="Pool: убрать MAX_POOL" epic="mint"></c-task-card>
+              </div>
+              <div class="stack-child is-locked">
+                <span class="order-badge is-locked" aria-hidden="true">3</span>
+                <c-task-card id="k4701" type="feat" priority="P1" size="C2" status="waiting" agent="coder-3o" time="~12 мин" title="Drawer: мета и prev/next" epic="mint"></c-task-card>
+                <span class="lock-mark" title="Доступно после перехода k4691 в Pre-release" aria-hidden="true"><i class="i i-lock"></i></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

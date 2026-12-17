@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="dsh-design" content="web">
+  <meta name="color-scheme" content="light">
+  <title>Боковая панель · Оркестратор</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+  <style>
+    .sb-stage {
+      padding: 0 24px;
+      background: var(--surface-2);
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      width: 380px;
+      max-width: 100%;
+      height: 900px;
+      max-height: 100vh;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: var(--r-panel);
+      background: var(--surface);
+      box-shadow: var(--shadow-md);
+    }
+
+    .sb-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex: none;
+      height: 48px;
+      padding: 0 10px 0 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sb-pool {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .sb-pool-label {
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 600;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sb-pool-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      cursor: default;
+    }
+
+    .sb-pool-name {
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      white-space: nowrap;
+    }
+
+    .pdots {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .pd {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      flex: none;
+      border: 1px solid var(--border-strong);
+      border-radius: 50%;
+      background: transparent;
+    }
+
+    .pd.on {
+      border-color: var(--accent);
+      background: var(--accent);
+    }
+
+    .sb-open {
+      flex: none;
+      height: 28px;
+      padding: 0 8px;
+      color: var(--accent-ink);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .sb-open:hover {
+      color: var(--accent-ink);
+    }
+
+    .sb-main {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      gap: 8px;
+      padding: 8px 10px;
+    }
+
+    .sb-board {
+      flex: 1;
+      min-width: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      padding-right: 2px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+
+    .sb-strip {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      flex: none;
+      width: 28px;
+      padding: 10px 0;
+      border: 1px solid var(--border);
+      border-radius: var(--r-icon);
+      background: var(--bg);
+      color: var(--text-muted);
+      transition:
+        background var(--dur-fast) var(--ease-out),
+        border-color var(--dur-fast) var(--ease-out),
+        color var(--dur-fast) var(--ease-out);
+    }
+
+    .sb-strip:hover {
+      border-color: var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text);
+    }
+
+    .sb-strip-left {
+      align-self: stretch;
+    }
+
+    .sb-strip-n {
+      display: inline-grid;
+      place-items: center;
+      min-width: 22px;
+      height: 20px;
+      padding: 0 4px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-chip);
+      background: var(--surface);
+      color: var(--text);
+      font-size: var(--fs-micro);
+      line-height: 20px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sb-strip-label {
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      writing-mode: vertical-rl;
+    }
+
+    .sb-strips-right {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: none;
+      width: 28px;
+    }
+
+    .sb-strips-right .sb-strip {
+      flex: 1;
+      height: auto;
+    }
+
+    .sb-group + .sb-group {
+      margin-top: 10px;
+    }
+
+    .sb-group-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 32px;
+      padding: 0 2px 6px;
+    }
+
+    .sb-group-name {
+      color: var(--text);
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .sb-group-wip {
+      color: var(--text-dim);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .sb-cards {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sb-foot {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 8px;
+      flex: none;
+      height: 48px;
+      padding: 0 10px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .sb-levers {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .sb-levers .btn-icon {
+      width: 28px;
+      height: 28px;
+    }
+
+    .sb-levers .btn-icon.is-on {
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+
+    .sb-levers .btn-icon.is-on:hover {
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+
+    .sb-levers .btn-icon.is-off {
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <main class="stage sb-stage">
+    <aside class="sidebar" aria-label="Оркестратор — боковая панель">
+      <header class="sb-head">
+        <div class="sb-pool" aria-label="Пул: занято 2 из 3">
+          <span class="sb-pool-label">Пул 2/3</span>
+          <span class="sb-pool-group tip" data-tip="Flash 4.1 — занято 2 из 2">
+            <span class="sb-pool-name">Flash</span>
+            <span class="pdots" aria-hidden="true"><i class="pd on"></i><i class="pd on"></i></span>
+          </span>
+          <span class="sb-pool-group tip" data-tip="Savant 1.4 — занято 0 из 1">
+            <span class="sb-pool-name">Savant</span>
+            <span class="pdots" aria-hidden="true"><i class="pd"></i></span>
+          </span>
+        </div>
+        <a class="btn btn-ghost sb-open" href="02-board.html"><i class="i i-expand" aria-hidden="true"></i>Открыть полную</a>
+      </header>
+
+      <div class="sb-main">
+        <button class="sb-strip sb-strip-left tip" type="button" data-tip="Triage — 5 карточек" aria-label="Открыть Triage, 5 карточек">
+          <span class="sb-strip-n">5</span>
+          <span class="sb-strip-label">Triage</span>
+        </button>
+
+        <div class="sb-board" aria-label="Центральные колонки доски">
+          <section class="sb-group" aria-label="In Progress">
+            <div class="sb-group-head">
+              <span class="sb-group-name">In Progress</span>
+              <span class="count-chip">3</span>
+              <span class="sb-group-wip">3 / 3</span>
+              <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в In Progress"><i class="i i-plus" aria-hidden="true"></i></a>
+            </div>
+            <div class="sb-cards">
+              <c-task-card id="k4687" type="feat" priority="P1" size="C3" status="running" agent="coder-1m" time="~21 мин" title="Флоу + store: событие двигает карточку" epic="mint"></c-task-card>
+              <c-task-card id="k4657" type="process" priority="P0" size="C2" status="blocked" agent="coder-2j" time="~35 мин" title="Ретраи и сбои провайдера"></c-task-card>
+              <c-task-card id="k4691" type="tech" priority="P2" size="C1" status="waiting" agent="coder-2l" time="~12 мин" title="Pool: убрать MAX_POOL" epic="mint"></c-task-card>
+            </div>
+          </section>
+
+          <section class="sb-group" aria-label="Review">
+            <div class="sb-group-head">
+              <span class="sb-group-name">Review</span>
+              <span class="count-chip">3</span>
+              <span class="sb-group-wip">3 / 4</span>
+              <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в Review"><i class="i i-plus" aria-hidden="true"></i></a>
+            </div>
+            <div class="sb-cards">
+              <c-task-card id="k4694" type="process" priority="P2" size="C2" status="done" agent="coder-3o" time="~18 мин" title="Тестовые фикстуры: 30 падений"></c-task-card>
+            </div>
+          </section>
+
+          <section class="sb-group" aria-label="Testing">
+            <div class="sb-group-head">
+              <span class="sb-group-name">Testing</span>
+              <span class="count-chip">3</span>
+              <span class="sb-group-wip">3 / 4</span>
+              <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в Testing"><i class="i i-plus" aria-hidden="true"></i></a>
+            </div>
+            <div class="sb-cards">
+              <c-task-card id="k4697" type="ci" priority="P1" size="C3" status="running" agent="coder-2l" time="~26 мин" title="E2E: сценарий эпика"></c-task-card>
+            </div>
+          </section>
+
+          <section class="sb-group" aria-label="Pre-release">
+            <div class="sb-group-head">
+              <span class="sb-group-name">Pre-release</span>
+              <span class="count-chip">1</span>
+              <span class="sb-group-wip">1 / 2</span>
+              <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в Pre-release"><i class="i i-plus" aria-hidden="true"></i></a>
+            </div>
+            <div class="sb-cards">
+              <c-task-card id="k4700" type="feat" priority="P1" size="C4" status="done" agent="lead" time="~30 мин" title="Релиз 1.4: выкладка панели"></c-task-card>
+            </div>
+          </section>
+        </div>
+
+        <div class="sb-strips-right">
+          <button class="sb-strip tip" type="button" data-tip="Done — 10 карточек" aria-label="Открыть Done, 10 карточек">
+            <span class="sb-strip-n">10</span>
+            <span class="sb-strip-label">Done</span>
+          </button>
+          <button class="sb-strip tip" type="button" data-tip="Archive — 14 карточек" aria-label="Открыть Archive, 14 карточек">
+            <span class="sb-strip-n">14</span>
+            <span class="sb-strip-label">Archive</span>
+          </button>
+        </div>
+      </div>
+
+      <footer class="sb-foot">
+        <div class="sb-levers">
+          <button class="btn-icon tip is-on" type="button" data-tip="Режим: Канбан" aria-label="Режим: Канбан"><i class="i i-board" aria-hidden="true"></i></button>
+          <button class="btn-icon tip is-on" type="button" data-tip="Приём из Triage: открыт" aria-label="Приём из Triage: открыт"><i class="i i-inbox" aria-hidden="true"></i></button>
+        </div>
+      </footer>
+    </aside>
+  </main>
+</body>
+</html>

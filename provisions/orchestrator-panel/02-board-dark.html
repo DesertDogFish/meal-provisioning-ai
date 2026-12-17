@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="dsh-design" content="web">
+  <meta name="color-scheme" content="dark">
+  <title>Доска — тёмная тема · Оркестратор</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div class="panel-full">
+    <c-app-header active="board"></c-app-header>
+
+    <main class="content-wrap">
+      <section class="surface-panel board" aria-label="Доска оркестратора">
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <div class="lever">
+              <span class="lever-label">Режим</span>
+              <div class="seg" role="group" aria-label="Режим работы">
+                <button type="button" class="is-active" aria-pressed="true">Канбан</button>
+                <button type="button" aria-pressed="false">Релиз</button>
+              </div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" checked aria-label="Приём из Triage открыт">
+              <span class="switch-track"></span>
+              <span>Приём из Triage</span>
+            </label>
+          </div>
+
+          <div class="toolbar-right">
+            <button class="tool-chip is-on" type="button" aria-pressed="true"><span class="dot"></span>Авто-пуш</button>
+            <button class="tool-chip is-on" type="button" aria-pressed="true"><span class="dot"></span>Авто-мерж ПР</button>
+            <button class="tool-chip is-on" type="button" aria-pressed="true"><span class="dot"></span>Авто-ретраи</button>
+            <button class="tool-chip" type="button" aria-pressed="false"><span class="dot"></span>Failover модели</button>
+
+            <div class="search toolbar-search">
+              <i class="i i-search" aria-hidden="true"></i>
+              <input class="input" type="search" placeholder="Поиск по id, тексту, агенту…" aria-label="Поиск по карточкам">
+              <button class="search-clear" type="button" aria-label="Очистить поиск"><i class="i i-x" aria-hidden="true"></i></button>
+            </div>
+
+            <button class="btn btn-secondary filter-btn" type="button">
+              <i class="i i-filter" aria-hidden="true"></i>
+              Фильтры
+              <span class="filter-count">2</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="filters-bar" aria-label="Активные фильтры">
+          <span class="filter-chip">Спринт: 1.4 <button type="button" aria-label="Убрать фильтр «Спринт: 1.4»"><i class="i i-x" aria-hidden="true"></i></button></span>
+          <span class="filter-chip">Период: 7 дней <button type="button" aria-label="Убрать фильтр «Период: 7 дней»"><i class="i i-x" aria-hidden="true"></i></button></span>
+          <button class="filter-reset" type="button">Сброс</button>
+        </div>
+
+        <div class="board-scroll" aria-label="Колонки доски, прокрутка по горизонтали">
+          <div class="columns">
+            <section class="column col-triage" aria-label="Triage">
+              <div class="col-head">
+                <span class="col-name">Triage</span>
+                <span class="count-chip">5</span>
+                <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в Triage"><i class="i i-plus" aria-hidden="true"></i></a>
+              </div>
+              <div class="col-body">
+                <c-task-card href="03-card-drawer-dark.html" id="k4702" type="bug" priority="P2" size="C2" status="waiting" agent="coder-3o" time="~8 мин" title="Поиск: падает на пустом запросе"></c-task-card>
+                <c-task-card href="03-card-drawer-dark.html" id="k4705" type="docs" priority="P3" size="C1" status="waiting" agent="lead" time="~5 мин" title="README: описать флоу карточки"></c-task-card>
+              </div>
+            </section>
+
+            <section class="column col-standard" aria-label="Todo">
+              <div class="col-head">
+                <span class="col-name">Todo</span>
+                <span class="count-chip">3</span>
+                <span class="col-wip">3 / 6</span>
+                <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в Todo"><i class="i i-plus" aria-hidden="true"></i></a>
+              </div>
+              <div class="col-body">
+                <c-task-card href="03-card-drawer-dark.html" id="k4618" type="feat" priority="P1" size="C5" status="suspended" agent="lead" time="~40 мин" title="EPIC: оркестратор как плагин" epic="mint" stack="3"></c-task-card>
+                <c-task-card href="03-card-drawer-dark.html" id="k4688" type="feat" priority="P2" size="C2" status="waiting" agent="coder-1m" time="~14 мин" title="Колонка Done: свёрнутый режим"></c-task-card>
+              </div>
+            </section>
+
+            <section class="column col-standard" aria-label="In Progress">
+              <div class="col-head">
+                <span class="col-name">In Progress</span>
+                <span class="count-chip">3</span>
+                <span class="col-wip">3 / 3</span>
+                <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в In Progress"><i class="i i-plus" aria-hidden="true"></i></a>
+              </div>
+              <div class="col-body">
+                <c-task-card href="03-card-drawer-dark.html" id="k4687" type="feat" priority="P1" size="C3" status="running" agent="coder-1m" time="~21 мин" title="Флоу + store: событие двигает карточку" epic="mint" unread="2 непрочитанных"></c-task-card>
+                <c-task-card href="03-card-drawer-dark.html" id="k4657" type="process" priority="P0" size="C2" status="blocked" agent="coder-2j" time="~35 мин" title="Ретраи и сбои провайдера"></c-task-card>
+                <c-task-card href="03-card-drawer-dark.html" id="k4691" type="tech" priority="P2" size="C1" status="waiting" agent="coder-2l" time="~12 мин" title="Pool: убрать MAX_POOL" epic="mint"></c-task-card>
+              </div>
+            </section>
+
+            <section class="column col-standard" aria-label="Review">
+              <div class="col-head">
+                <span class="col-name">Review</span>
+                <span class="count-chip">3</span>
+                <span class="col-wip">3 / 4</span>
+                <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в Review"><i class="i i-plus" aria-hidden="true"></i></a>
+              </div>
+              <div class="col-body">
+                <c-task-card href="03-card-drawer-dark.html" id="k4694" type="process" priority="P2" size="C2" status="done" agent="coder-3o" time="~18 мин" title="Тестовые фикстуры: 30 падений"></c-task-card>
+                <c-task-card href="03-card-drawer-dark.html" id="k4696" type="docs" priority="P2" size="C1" status="done" agent="coder-1m" time="~9 мин" title="ADR: владелец стека эпика"></c-task-card>
+              </div>
+            </section>
+
+            <section class="column col-standard" aria-label="Testing">
+              <div class="col-head">
+                <span class="col-name">Testing</span>
+                <span class="count-chip">3</span>
+                <span class="col-wip">3 / 4</span>
+                <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в Testing"><i class="i i-plus" aria-hidden="true"></i></a>
+              </div>
+              <div class="col-body">
+                <c-task-card href="03-card-drawer-dark.html" id="k4697" type="ci" priority="P1" size="C3" status="running" agent="coder-2l" time="~26 мин" title="E2E: сценарий эпика"></c-task-card>
+                <c-task-card href="03-card-drawer-dark.html" id="k4698" type="process" priority="P2" size="C2" status="done" agent="coder-3o" time="~12 мин" title="Проверка ретраев на стенде"></c-task-card>
+              </div>
+            </section>
+
+            <section class="column col-standard" aria-label="Pre-release">
+              <div class="col-head">
+                <span class="col-name">Pre-release</span>
+                <span class="count-chip">1</span>
+                <span class="col-wip">1 / 2</span>
+                <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в Pre-release"><i class="i i-plus" aria-hidden="true"></i></a>
+              </div>
+              <div class="col-body">
+                <c-task-card href="03-card-drawer-dark.html" id="k4700" type="feat" priority="P1" size="C4" status="done" agent="lead" time="~30 мин" title="Релиз 1.4: выкладка панели"></c-task-card>
+              </div>
+            </section>
+
+            <button class="col-collapsed" type="button" aria-label="Развернуть Done, 10 карточек">
+              <span class="col-collapsed-n">10</span>
+              <span class="col-collapsed-label">Done</span>
+            </button>
+
+            <button class="col-collapsed" type="button" aria-label="Развернуть Archive, 14 карточек">
+              <span class="col-collapsed-n">14</span>
+              <span class="col-collapsed-label">Archive</span>
+            </button>
+          </div>
+        </div>
+
+        <footer class="panel-footer">
+          <div class="footer-meta">
+            <span>карточек 42</span><span class="sep">·</span>
+            <span>в работе 3</span><span class="sep">·</span>
+            <span>пул 2/3</span><span class="sep">·</span>
+            <span>guard ok</span>
+          </div>
+          <button class="btn btn-secondary btn-sm" type="button">
+            <i class="i i-activity" aria-hidden="true"></i>
+            Отчёт тика
+          </button>
+        </footer>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

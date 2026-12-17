@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="dsh-design" content="web">
+  <meta name="color-scheme" content="light">
+  <title>Новая карточка · Оркестратор</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+  <style>
+    .nc-modal {
+      width: 640px;
+    }
+
+    .nc-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 20px 24px 24px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+
+    .nc-form {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .nc-grid {
+      display: grid;
+      gap: 12px;
+    }
+
+    .nc-grid--2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .nc-grid--3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .nc-grid--epic {
+      grid-template-columns: 1.4fr 0.6fr;
+    }
+
+    .type-picker,
+    .prio-picker {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      min-height: 32px;
+    }
+
+    .type-option,
+    .prio-option {
+      position: relative;
+      display: inline-flex;
+      cursor: pointer;
+    }
+
+    .type-option input,
+    .prio-option input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    .type-option .type-chip {
+      display: inline-flex;
+      align-items: center;
+      height: 28px;
+      padding: 0 10px;
+      border: 1px solid transparent;
+      font-size: var(--fs-micro);
+      pointer-events: none;
+    }
+
+    .type-option input:checked + .type-chip,
+    .prio-option input:checked + .prio-chip {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .type-option input:focus-visible + .type-chip,
+    .prio-option input:focus-visible + .prio-chip {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .prio-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 28px;
+      padding: 0 8px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-icon);
+      background: var(--surface);
+      color: var(--text);
+      font-size: var(--fs-micro);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
+    }
+
+    .prio-option input:checked + .prio-chip {
+      border-color: transparent;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+
+    .nc-editor .md-area {
+      height: 124px;
+    }
+
+    .nc-foot-hint {
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+  </style>
+</head>
+<body>
+  <div class="page-under" aria-hidden="true" inert>
+    <iframe class="under-frame" src="02-board.html" title="Доска под формой создания карточки" tabindex="-1"></iframe>
+  </div>
+  <div class="modal-backdrop" aria-hidden="true"></div>
+
+  <div class="modal nc-modal" role="dialog" aria-modal="true" aria-labelledby="nc-modal-title">
+    <div class="modal-head">
+      <h1 class="modal-title" id="nc-modal-title">Новая карточка</h1>
+      <a class="btn-icon" href="02-board.html" aria-label="Закрыть форму"><i class="i i-x" aria-hidden="true"></i></a>
+    </div>
+
+    <div class="nc-body">
+      <form class="nc-form" id="new-card-form">
+        <div class="field">
+          <label class="field-label" for="new-card-title">Заголовок</label>
+          <input class="input" id="new-card-title" type="text" value="Фильтр по агенту в журнале" required>
+        </div>
+
+        <div class="field">
+          <span class="field-label" id="new-card-type-label">Тип</span>
+          <div class="type-picker" role="radiogroup" aria-labelledby="new-card-type-label">
+            <label class="type-option"><input type="radio" name="new-card-type" value="feat" checked><span class="type-chip" data-type="feat">feat</span></label>
+            <label class="type-option"><input type="radio" name="new-card-type" value="bug"><span class="type-chip" data-type="bug">bug</span></label>
+            <label class="type-option"><input type="radio" name="new-card-type" value="process"><span class="type-chip" data-type="process">process</span></label>
+            <label class="type-option"><input type="radio" name="new-card-type" value="ci"><span class="type-chip" data-type="ci">ci</span></label>
+            <label class="type-option"><input type="radio" name="new-card-type" value="docs"><span class="type-chip" data-type="docs">docs</span></label>
+            <label class="type-option"><input type="radio" name="new-card-type" value="tech"><span class="type-chip" data-type="tech">tech</span></label>
+          </div>
+        </div>
+
+        <div class="nc-grid nc-grid--2">
+          <div class="field">
+            <span class="field-label" id="new-card-prio-label">Критичность</span>
+            <div class="prio-picker" role="radiogroup" aria-labelledby="new-card-prio-label">
+              <label class="prio-option"><input type="radio" name="new-card-prio" value="P0"><span class="prio-chip"><i class="crit-dot" data-priority="P0" aria-hidden="true"></i>P0</span></label>
+              <label class="prio-option"><input type="radio" name="new-card-prio" value="P1" checked><span class="prio-chip"><i class="crit-dot" data-priority="P1" aria-hidden="true"></i>P1</span></label>
+              <label class="prio-option"><input type="radio" name="new-card-prio" value="P2"><span class="prio-chip"><i class="crit-dot" data-priority="P2" aria-hidden="true"></i>P2</span></label>
+              <label class="prio-option"><input type="radio" name="new-card-prio" value="P3"><span class="prio-chip"><i class="crit-dot" data-priority="P3" aria-hidden="true"></i>P3</span></label>
+            </div>
+          </div>
+
+          <div class="field">
+            <span class="field-label" id="new-card-size-label">Сложность</span>
+            <div class="seg" role="group" aria-labelledby="new-card-size-label">
+              <button type="button" aria-pressed="false">C1</button>
+              <button type="button" class="is-active" aria-pressed="true">C2</button>
+              <button type="button" aria-pressed="false">C3</button>
+              <button type="button" aria-pressed="false">C4</button>
+              <button type="button" aria-pressed="false">C5</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="nc-grid nc-grid--3">
+          <div class="field">
+            <label class="field-label" for="new-card-column">Колонка</label>
+            <div class="select-wrap">
+              <select class="select" id="new-card-column">
+                <option selected>Triage</option>
+                <option>Todo</option>
+                <option>In Progress</option>
+                <option>Review</option>
+                <option>Testing</option>
+                <option>Pre-release</option>
+                <option>Done</option>
+                <option>Archive</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="new-card-agent">Агент</label>
+            <div class="select-wrap">
+              <select class="select" id="new-card-agent">
+                <option selected>Авто (по пулу)</option>
+                <option>lead</option>
+                <option>coder-1m</option>
+                <option>coder-3o</option>
+                <option>coder-2l</option>
+                <option>coder-2j</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="new-card-model">Модель</label>
+            <div class="select-wrap">
+              <select class="select" id="new-card-model">
+                <option selected>DeepSeek Flash 4.1</option>
+                <option>Savant 1.4</option>
+                <option>Авто</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
+          </div>
+        </div>
+
+        <div class="nc-grid nc-grid--epic">
+          <div class="field">
+            <label class="field-label" for="new-card-epic">Эпик</label>
+            <div class="select-wrap">
+              <select class="select" id="new-card-epic">
+                <option selected>Без эпика</option>
+                <option>k4618 · оркестратор как плагин</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="new-card-release">Релиз</label>
+            <input class="input" id="new-card-release" type="text" value="1.4.0">
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="new-card-tags">Теги</label>
+          <input class="input" id="new-card-tags" type="text" value="ui, journal" placeholder="через запятую">
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="new-card-desc">Описание</label>
+          <div class="md-editor nc-editor">
+            <div class="md-toolbar" role="toolbar" aria-label="Форматирование описания">
+              <button class="md-btn" type="button" aria-label="Жирный">B</button>
+              <button class="md-btn" type="button" aria-label="Список"><i class="i i-journal" aria-hidden="true"></i></button>
+              <button class="md-btn" type="button" aria-label="Код">&lt;/&gt;</button>
+              <button class="md-btn" type="button" aria-label="Предпросмотр"><i class="i i-eye" aria-hidden="true"></i></button>
+            </div>
+            <textarea class="md-area" id="new-card-desc" aria-label="Описание карточки" spellcheck="false">## Что нужно
+Добавить в журнал фильтр по агенту.
+
+Проверка: выбрать coder-1m — остаются только его события; сброс возвращает всю ленту.</textarea>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <div class="modal-foot">
+      <span class="nc-foot-hint">Карточка получит id и появится на доске.</span>
+      <div class="modal-actions">
+        <a class="btn btn-secondary" href="02-board.html">Отмена</a>
+        <button class="btn btn-primary" type="button"><i class="i i-plus" aria-hidden="true"></i>Создать карточку</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
