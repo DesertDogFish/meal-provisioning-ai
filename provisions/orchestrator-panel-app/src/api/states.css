@@ -1,0 +1,101 @@
+/* Состояния экрана S10: те же токены, что у экрана 10-states дизайна.
+   Только то, что использует StateView (скелетоны, пусто, ошибка, офлайн). */
+
+.state-stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+.state-skeleton { display: flex; flex-direction: column; gap: 8px; padding: 8px; min-width: 0; }
+.state-skeleton.is-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+.state-skeleton.is-lines { padding: 16px; }
+
+.sk {
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  animation: sk-pulse 1.6s ease-in-out infinite;
+}
+.sk-line { width: 100%; }
+.sk-title { width: 86%; height: 10px; }
+.sk-title.short { width: 58%; }
+.sk-id { width: 34px; height: 10px; }
+.sk-chip { width: 24px; height: 18px; border-radius: var(--r-chip); }
+.sk-pill { width: 26px; height: 16px; border-radius: var(--r-chip); }
+.sk-w20 { width: 20%; }
+.sk-w30 { width: 30%; }
+.sk-w40 { width: 40%; }
+.sk-w60 { width: 60%; }
+.sk-w70 { width: 70%; }
+.sk-w80 { width: 80%; }
+
+.sk-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--bg);
+}
+.sk-col-head { display: flex; align-items: center; gap: 6px; height: 28px; }
+.sk-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 84px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+.sk-top { display: flex; align-items: center; gap: 6px; height: 18px; }
+.sk-top .sk-pill { margin-left: auto; }
+.sk-meta { display: flex; align-items: center; gap: 6px; margin-top: auto; }
+.sk-av { width: 14px; height: 14px; flex: none; border-radius: 50%; }
+.sk-card:nth-child(2) .sk { animation-delay: 0.15s; }
+.sk-card:nth-child(3) .sk { animation-delay: 0.3s; }
+
+@keyframes sk-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+.state-body { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 16px; }
+.state-body.is-center { align-items: center; justify-content: center; text-align: center; }
+.state-title { color: var(--text); font-size: var(--fs-h2); line-height: var(--lh-h2); font-weight: 600; text-wrap: balance; }
+.state-text { max-width: 36ch; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); text-wrap: pretty; }
+.state-hint { color: var(--text-dim); }
+.state-note { padding: 12px 16px; color: var(--text-muted); font-size: var(--fs-small); }
+
+.error-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.error-icon.is-empty { background: var(--surface-2); color: var(--text-muted); }
+.error-icon .i { --sz: 22px; }
+.error-actions { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+
+.offline-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px solid var(--warning);
+  border-left-width: 4px;
+  border-radius: var(--r-card);
+  background: var(--warning-soft);
+  color: var(--text);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+.offline-bar.is-error { border-color: var(--danger); background: var(--danger-soft); }
+.offline-bar > .i { --sz: 16px; flex: none; color: var(--warning); }
+.offline-bar.is-error > .i { color: var(--danger); }
+.offline-bar span { flex: 1 1 150px; min-width: 0; }
+.offline-bar .btn { flex: none; }
