@@ -1,24 +1,83 @@
-// SQLite-хранилище оркестратора (k4636): одна точка открытия БД, миграций и транзакций.
+// SQLite-хранилище оркестратора (k4636, k4721): одна точка открытия БД, миграций и транзакций.
 // Репозитории слоя получают соединение отсюда, а наружу соединение отдаёт только index.mjs:
 // прямой SQL за пределами scripts/lib/store/ не нужен.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 import { mainCheckoutRoot } from '../session-files.mjs';
 
-export const SCHEMA_VERSION = 2;
+/** Версия схемы, которую понимает этот код. БД с большей версией не открывается (downgrade запрещён). */
+export const SCHEMA_VERSION = 3;
 export const DEFAULT_DB_RELATIVE_PATH = path.join('.dsh', 'orchestrator.db');
 export const DEFAULT_BUSY_TIMEOUT_MS = 5000;
+/** Сколько backup-копий БД держим перед миграциями (§6.6). */
+export const BACKUP_KEEP = 7;
+export const BACKUP_DIR_NAME = 'backups';
+
+/** Канонические семантические id колонок доски (§6.2). */
+export const SEMANTIC_COLUMN_IDS = Object.freeze([
+  'triage', 'todo', 'in_progress', 'review', 'testing', 'pre_release', 'done', 'archive',
+]);
+/** Легаси id доски -> семантический (§6.2): c5/c6 в живой доске нет, они создаются сидом. */
+export const LEGACY_COLUMN_IDS = Object.freeze({
+  c3467: 'triage', c1: 'todo', c2: 'in_progress', c3: 'review', c4: 'done',
+});
+
+/** БД новее кода: работать вслепую нельзя - это откат схемы, который теряет данные. */
+export class SchemaDowngradeError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'SchemaDowngradeError';
+  }
+}
 
 /**
  * Колонки, которые миграция обязана иметь в таблицах: новые БД получают их из schema.sql,
  * старые - ALTER TABLE. CREATE TABLE IF NOT EXISTS существующую таблицу не меняет.
+ * NOT NULL-колонки идут с DEFAULT: у старых строк значения уже есть, а старый код,
+ * который вставляет NULL явно, не должен падать на новой схеме.
  */
 const REQUIRED_COLUMNS = Object.freeze({
+  cards: Object.freeze({
+    status: "TEXT NOT NULL DEFAULT 'waiting'",
+    status_reason: 'TEXT',
+    blocked_reason: 'TEXT',
+    complexity: 'INTEGER',
+    estimate_min: 'INTEGER',
+    due_at: 'TEXT',
+    release_id: 'TEXT',
+    parent_id: 'TEXT',
+    prev_id: 'TEXT',
+    order_no: 'INTEGER',
+    needs_images: 'INTEGER NOT NULL DEFAULT 0',
+    tags_json: "TEXT NOT NULL DEFAULT '[]'",
+    current_agent: 'TEXT',
+    current_model: 'TEXT',
+    pr_url: 'TEXT',
+    commit_ref: 'TEXT',
+    legacy_source: 'TEXT',
+  }),
+  card_comments: Object.freeze({ requires_ack: 'INTEGER NOT NULL DEFAULT 0' }),
+  events: Object.freeze({
+    model: 'TEXT',
+    actor: 'TEXT',
+    exp_id: 'TEXT',
+    arm: 'INTEGER',
+    rules_version: "TEXT NOT NULL DEFAULT ''",
+  }),
+  agents: Object.freeze({
+    status: "TEXT NOT NULL DEFAULT 'idle'",
+    slot: 'TEXT',
+    last_seen_at: 'TEXT',
+    last_action_at: 'TEXT',
+    last_action_label: 'TEXT',
+  }),
   measurements: Object.freeze({
     model: 'TEXT',
     complexity: 'TEXT',
+    stages_source: "TEXT NOT NULL DEFAULT 'agent'",
     tokens_in: 'INTEGER',
     tokens_out: 'INTEGER',
     tool_calls: 'INTEGER',
@@ -45,32 +104,209 @@ export function resolveDbPath({ root, file = '' } = {}) {
   return path.resolve(root ?? mainCheckoutRoot(process.cwd()), DEFAULT_DB_RELATIVE_PATH);
 }
 
+/** Версия схемы файла: единственный маркер, по которому решается, нужна ли миграция. */
+export function schemaVersion(db) {
+  return Number(db.prepare('PRAGMA user_version').get().user_version ?? 0);
+}
+
+/** Путь открытого файла БД или '' для in-memory: от него зависит backup и .dsh/.secret. */
+export function databaseFile(db) {
+  const row = db.prepare('PRAGMA database_list').get();
+  return typeof row?.file === 'string' ? row.file : '';
+}
+
+export function tableExists(db, table) {
+  return Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table));
+}
+
 /** Имена колонок таблицы: по ним решается, нужен ли ALTER TABLE. */
 function columnNames(db, table) {
   return new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((row) => row.name));
 }
 
+/** Объявленный тип колонки ('' у выражений и отсутствующей колонки). */
+function columnType(db, table, column) {
+  const info = db.prepare(`PRAGMA table_info(${table})`).all().find((row) => row.name === column);
+  return info ? String(info.type ?? '') : '';
+}
+
 /** Идемпотентно: колонка добавляется, только если её нет; существующие строки не переписываются. */
 function ensureColumns(db, table, columns) {
+  if (!tableExists(db, table)) return;
   const existing = columnNames(db, table);
   for (const [name, type] of Object.entries(columns)) {
     if (!existing.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
   }
 }
 
+/** Добрать колонки v3 старым таблицам: schema.sql их в существующую таблицу не добавит. */
+function applyMissingColumns(db) {
+  for (const [table, columns] of Object.entries(REQUIRED_COLUMNS)) ensureColumns(db, table, columns);
+}
+
+/** Каталог backup-копий рядом с БД: .dsh/backups/. */
+export function backupsDir(file) {
+  return path.join(path.dirname(file), BACKUP_DIR_NAME);
+}
+
+/** Оставить BACKUP_KEEP самых свежих копий: имена - ISO-время, поэтому сортируются хронологически. */
+export function pruneBackups(dir, keep = BACKUP_KEEP) {
+  const names = fs.readdirSync(dir).filter((name) => name.endsWith('.db')).sort().reverse();
+  const removed = names.slice(keep);
+  for (const name of removed) fs.rmSync(path.join(dir, name), { force: true });
+  return { kept: names.length - removed.length, removed: removed.length };
+}
+
 /**
- * Применить schema.sql, если версия схемы в файле отстаёт, и добрать колонки старым таблицам.
- * Повторный вызов ничего не делает; миграция целиком в транзакции - при сбое БД остаётся прежней.
+ * Копия БД перед миграцией: VACUUM INTO даёт консистентный снимок и учитывает WAL,
+ * в отличие от копирования файла на живой БД. Окно копий - BACKUP_KEEP.
+ */
+export function backupDatabase(db, file) {
+  const dir = backupsDir(file);
+  fs.mkdirSync(dir, { recursive: true });
+  const target = path.join(dir, `${nowIso().replace(/[:.]/g, '-')}.db`);
+  db.prepare('VACUUM INTO ?').run(target);
+  pruneBackups(dir);
+  return target;
+}
+
+/**
+ * Сложность из старой записи: целые 1..5 и C1..C5 сохраняются, остальное - null.
+ * TEXT->INTEGER иначе не выполнить: SQLite не пересчитывает значения при ALTER TABLE.
+ */
+export function parseComplexity(value) {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'number') return Number.isInteger(value) && value >= 1 && value <= 5 ? value : null;
+  const match = /^C?\s*([1-5])$/i.exec(String(value).trim());
+  return match ? Number(match[1]) : null;
+}
+
+/** v2 card_comments.id был INTEGER AUTOINCREMENT, v3 - TEXT: таблица пересобирается без потерь. */
+function rebuildCardComments(db) {
+  if (!tableExists(db, 'card_comments')) return false;
+  if (String(columnType(db, 'card_comments', 'id')).toUpperCase() !== 'INTEGER') return false;
+  const count = () => Number(db.prepare('SELECT COUNT(*) AS n FROM card_comments').get().n);
+  const before = count();
+  db.exec('DROP INDEX IF EXISTS idx_card_comments_card');
+  db.exec('ALTER TABLE card_comments RENAME TO card_comments_v2');
+  db.exec(`CREATE TABLE card_comments (
+    id TEXT PRIMARY KEY,
+    card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+    author TEXT NOT NULL,
+    source TEXT NOT NULL CHECK (source IN ('human', 'agent')),
+    text TEXT NOT NULL,
+    requires_ack INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  )`);
+  db.exec(`INSERT INTO card_comments (id, card_id, author, source, text, requires_ack, created_at)
+    SELECT CAST(id AS TEXT), card_id, author, source, text, requires_ack, created_at FROM card_comments_v2`);
+  if (count() !== before) throw new Error(`миграция card_comments потеряла строки: ${before} -> ${count()}`);
+  db.exec('DROP TABLE card_comments_v2');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_card_comments_card ON card_comments(card_id, created_at)');
+  return true;
+}
+
+/** measurements.complexity в v2 - TEXT: INTEGER-тип v3 достигается пересборкой таблицы. */
+function rebuildMeasurements(db) {
+  if (!tableExists(db, 'measurements')) return false;
+  if (String(columnType(db, 'measurements', 'complexity')).toUpperCase() === 'INTEGER') return false;
+  const count = () => Number(db.prepare('SELECT COUNT(*) AS n FROM measurements').get().n);
+  const before = count();
+  db.exec('DROP INDEX IF EXISTS idx_measurements_card');
+  db.exec('DROP INDEX IF EXISTS idx_measurements_agent');
+  db.exec('ALTER TABLE measurements RENAME TO measurements_v2');
+  db.exec(schemaSql());
+  db.exec(`INSERT INTO measurements (id, card_id, agent, model, start_ts, finish_ts, estimate_min, complexity,
+      stages_json, stages_source, tokens_in, tokens_out, tool_calls, retries, rounds)
+    SELECT id, card_id, agent, model, start_ts, finish_ts, estimate_min, CAST(complexity AS INTEGER),
+      stages_json, COALESCE(stages_source, 'agent'), tokens_in, tokens_out, tool_calls, retries, rounds
+    FROM measurements_v2`);
+  if (count() !== before) throw new Error('миграция measurements потеряла строки: ' + before + ' -> ' + count());
+  db.exec('DROP TABLE measurements_v2');
+  return true;
+}
+/** Легаси-колонки доски -> семантические: карточки переносятся, старые записи колонок убираются. */
+function migrateColumnIds(db) {
+  let mapped = 0;
+  for (const [legacy, semantic] of Object.entries(LEGACY_COLUMN_IDS)) {
+    const legacyColumn = tableExists(db, 'columns') && db.prepare('SELECT 1 FROM columns WHERE id = ?').get(legacy);
+    const legacyCards = tableExists(db, 'cards') && db.prepare('SELECT 1 FROM cards WHERE column_id = ? LIMIT 1').get(legacy);
+    if (!legacyColumn && !legacyCards) continue;
+    if (tableExists(db, 'cards')) db.prepare('UPDATE cards SET column_id = ? WHERE column_id = ?').run(semantic, legacy);
+    if (legacyColumn) {
+      const target = db.prepare('SELECT 1 FROM columns WHERE id = ?').get(semantic);
+      if (target) db.prepare('DELETE FROM columns WHERE id = ?').run(legacy);
+      else db.prepare('UPDATE columns SET id = ? WHERE id = ?').run(semantic, legacy);
+    }
+    mapped += 1;
+  }
+  const canonical = new Set(SEMANTIC_COLUMN_IDS);
+  const unmapped = tableExists(db, 'columns')
+    ? db.prepare('SELECT id FROM columns ORDER BY position, id').all().map((row) => row.id).filter((id) => !canonical.has(id))
+    : [];
+  return { legacyColumnsMapped: mapped, unmappedColumns: unmapped };
+}
+
+/** complexity TEXT -> INTEGER с событием migration: сколько сконвертировано и сколько обнулено. */
+function migrateComplexity(db) {
+  if (!tableExists(db, 'measurements')) return { complexityConverted: 0, complexityNulled: 0 };
+  const rows = db.prepare('SELECT id, complexity FROM measurements').all();
+  const update = db.prepare('UPDATE measurements SET complexity = ? WHERE id = ?');
+  let converted = 0;
+  let nulled = 0;
+  for (const row of rows) {
+    const next = parseComplexity(row.complexity);
+    const unchanged = next === row.complexity
+      || (next !== null && row.complexity !== null && String(next) === String(row.complexity));
+    if (unchanged) continue;
+    update.run(next, row.id);
+    if (next === null) nulled += 1;
+    else converted += 1;
+  }
+  if (converted || nulled) {
+    db.prepare('INSERT INTO events (ts, kind, payload_json, rules_version) VALUES (?, ?, ?, ?)').run(
+      nowIso(), 'migration',
+      JSON.stringify({ table: 'measurements', complexityConverted: converted, complexityNulled: nulled }), '',
+    );
+  }
+  return { complexityConverted: converted, complexityNulled: nulled };
+}
+
+/**
+ * Применить schema.sql, если версия схемы в файле отстаёт: одной транзакцией, с backup до неё.
+ * Повторный вызов ничего не делает; при сбое БД остаётся прежней (транзакция откатывается).
+ * БД новее кода - SchemaDowngradeError, а не молчаливая работа (исправление поведения v2).
  */
 export function migrate(db) {
-  const version = Number(db.prepare('PRAGMA user_version').get().user_version ?? 0);
-  if (version >= SCHEMA_VERSION) return { applied: false, version };
-  withTransaction(db, () => {
-    db.exec(schemaSql());
-    for (const [table, columns] of Object.entries(REQUIRED_COLUMNS)) ensureColumns(db, table, columns);
-    db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
-  });
-  return { applied: true, version: SCHEMA_VERSION };
+  const version = schemaVersion(db);
+  if (version > SCHEMA_VERSION) {
+    throw new SchemaDowngradeError(
+      `БД новее кода: схема v${version}, код поддерживает v${SCHEMA_VERSION}. Обнови плагин или откати backup.`,
+    );
+  }
+  if (version === SCHEMA_VERSION) return { applied: false, version };
+
+  const file = databaseFile(db);
+  const backup = version > 0 && file ? backupDatabase(db, file) : null;
+  const foreignKeys = Number(db.prepare('PRAGMA foreign_keys').get().foreign_keys) === 1;
+  // Перекладывание колонок и пересборка card_comments идут без FK-проверок: старые ключи
+  // не знают новых семантических id, а целостность строк проверяется по счётчикам.
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    const summary = withTransaction(db, () => {
+      applyMissingColumns(db);
+      db.exec(schemaSql());
+      const commentsRebuilt = rebuildCardComments(db);
+      const columns = migrateColumnIds(db);
+      const complexity = migrateComplexity(db);
+      const measurementsRebuilt = rebuildMeasurements(db);
+      db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+      return { commentsRebuilt, measurementsRebuilt, ...columns, ...complexity };
+    });
+    return { applied: true, version: SCHEMA_VERSION, backup, ...summary };
+  } finally {
+    db.exec(`PRAGMA foreign_keys = ${foreignKeys ? 'ON' : 'OFF'}`);
+  }
 }
 
 /** Открыть (или создать) БД: WAL для параллельных читателей, busy_timeout вместо мгновенного SQLITE_BUSY. */
@@ -82,7 +318,13 @@ export function openDatabase({ file = '', root, busyTimeoutMs = DEFAULT_BUSY_TIM
   db.exec('PRAGMA journal_mode = WAL');
   db.exec(`PRAGMA busy_timeout = ${timeout}`);
   db.exec('PRAGMA foreign_keys = ON');
-  migrate(db);
+  try {
+    migrate(db);
+  } catch (error) {
+    // Открытое соединение не течёт: БД новее кода - ошибка открытия, а не полуоткрытый store.
+    db.close();
+    throw error;
+  }
   return db;
 }
 
@@ -104,4 +346,51 @@ export function withTransaction(db, fn) {
     }
     throw error;
   }
+}
+
+/** Стабильная JSON-сериализация: порядок ключей объекта не меняет ключ идемпотентности. */
+export function stableStringify(value) {
+  if (Array.isArray(value)) return '[' + value.map((item) => stableStringify(item)).join(',') + ']';
+  if (value !== null && typeof value === 'object') {
+    return '{' + Object.keys(value).sort()
+      .map((key) => JSON.stringify(key) + ':' + stableStringify(value[key]))
+      .join(',') + '}';
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
+/** Ключ идемпотентности: хэш инструмента, аргументов, актора и ключа вызова (§6.4). */
+export function receiptKey({ tool, args = null, actor = '', idemKey = '' } = {}) {
+  if (typeof tool !== 'string' || !tool.trim()) throw new TypeError('receipts.tool: непустая строка обязательна');
+  const material = stableStringify({ tool, args: args ?? null, actor: actor ?? '', idemKey: idemKey ?? '' });
+  return crypto.createHash('sha256').update(material).digest('hex');
+}
+
+/**
+ * Receipts мутаций (P18): результат пишется в той же транзакции, что и мутация, повтор
+ * с тем же ключом возвращает сохранённый результат без второго выполнения.
+ * execute не должен открывать собственную транзакцию - она уже открыта здесь.
+ */
+export function createReceiptsRepository(db) {
+  const getStmt = db.prepare('SELECT * FROM command_receipts WHERE receipt_key = ?');
+  const insertStmt = db.prepare('INSERT INTO command_receipts (receipt_key, tool, result_json, created_at) VALUES (?, ?, ?, ?)');
+  const toReceipt = (row) => (row
+    ? { key: row.receipt_key, tool: row.tool, result: JSON.parse(row.result_json), createdAt: row.created_at }
+    : null);
+
+  return {
+    key: receiptKey,
+    get: (key) => toReceipt(getStmt.get(key)),
+    once({ tool, args = null, actor = '', idemKey = '', execute } = {}) {
+      if (typeof execute !== 'function') throw new TypeError('receipts.execute: функция мутации обязательна');
+      const key = receiptKey({ tool, args, actor, idemKey });
+      return withTransaction(db, () => {
+        const existing = getStmt.get(key);
+        if (existing) return { replayed: true, receipt: toReceipt(existing) };
+        const result = execute();
+        insertStmt.run(key, tool, JSON.stringify(result ?? null), nowIso());
+        return { replayed: false, receipt: toReceipt(getStmt.get(key)) };
+      });
+    },
+  };
 }
