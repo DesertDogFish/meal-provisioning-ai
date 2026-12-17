@@ -27,6 +27,9 @@ import { parsePractices, selectPractices } from './lib/practices.mjs';
 import { renderTheoryTemplate } from './lib/theories.mjs';
 import { VERDICT_N } from './lib/hypothesis-machine.mjs';
 import { isOpen, loadRegistry } from './lib/hypothesis-registry.mjs';
+import { ROLES, composeBrief, getInsertions, getSoul } from './lib/role-soul.mjs';
+import { resolveDbPath } from './lib/store/db.mjs';
+import { openStore } from './lib/store/index.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -223,6 +226,45 @@ if (!hypothesis) {
 const inject = fs.readFileSync('scripts/inject-template.md', 'utf8');
 const markers = [...inject.split('\n').filter((l) => /^\[[a-zа-я-]+\]/.test(l))];
 
+/** Роль для Соула: явный --role сильнее, иначе по имени агента (coder-2n → coder). */
+function soulRoleOf(agentName, explicitRole) {
+  const explicit = String(explicitRole || '').trim().toLowerCase();
+  if (ROLES.includes(explicit)) return explicit;
+  const name = String(agentName || '').trim().toLowerCase();
+  const match = [['coder', 'coder'], ['review', 'reviewer'], ['test', 'tester'], ['lead', 'orchestrator'], ['orch', 'orchestrator']]
+    .find(([prefix]) => name.startsWith(prefix));
+  return match ? match[1] : '';
+}
+
+/**
+ * Соул владельца и вставки оркестратора из хранилища. БД ещё нет (свежий checkout) -
+ * пусто: бриф не должен падать из-за настроек, которых не существует.
+ */
+function readRolePrompt(roleName) {
+  if (!roleName) return { soul: '', insertions: [] };
+  const file = resolveDbPath();
+  if (!fs.existsSync(file)) return { soul: '', insertions: [] };
+  let store;
+  try {
+    store = openStore({ file });
+    return { soul: getSoul(store, roleName), insertions: getInsertions(store, roleName) };
+  } catch (e) {
+    console.error(`Соул роли ${roleName} не прочитан (${file}): ${e?.message ?? e}`);
+    return { soul: '', insertions: [] };
+  } finally {
+    store?.close();
+  }
+}
+
+// Порядок в брифе задаёт composeBrief: Соул → вставки → инжект. Пустой Соул
+// возвращает ровно прежний блок инжекта - вывод брифа не меняется.
+const rolePrompt = readRolePrompt(soulRoleOf(agent, role));
+const injectBlock = composeBrief({
+  soul: rolePrompt.soul,
+  insertions: rolePrompt.insertions,
+  inject: `## Правила (обязательный инжект)\n${markers.map((m) => m.trim()).join('\n')}`,
+});
+
 const practiceLines = (() => {
   try {
     if (!fs.existsSync('docs/practices.md')) return ['- (docs/practices.md нет — практик не инжектится)'];
@@ -352,8 +394,7 @@ ${modeBlock}
 
 ${sliceBlock}
 
-## Правила (обязательный инжект)
-${markers.map((m) => m.trim()).join('\n')}
+${injectBlock}
 
 ## Практики (docs/practices.md, выборка под карточку)
 ${practiceLines.join('\n')}
