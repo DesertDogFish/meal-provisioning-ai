@@ -30,7 +30,21 @@
       <i class="i i-bell" aria-hidden="true"></i>
       <span class="app-bell-count" aria-hidden="true">3</span>
     </a>
-    <button class="app-avatar" type="button" aria-label="Профиль">DD</button>
+    <details class="app-profile">
+      <summary class="app-avatar" aria-label="Профиль — DD">DD</summary>
+      <div class="app-profile-menu">
+        <div class="app-profile-id">
+          <span class="app-avatar" aria-hidden="true">DD</span>
+          <span class="app-profile-meta">
+            <strong>Владелец</strong>
+            <span>DD · meal-provisioning</span>
+          </span>
+        </div>
+        <a class="app-profile-link" href="06-settings.html"><i class="i i-sliders" aria-hidden="true"></i>Настройки оркестратора</a>
+        <a class="app-profile-link" href="08-notifications.html"><i class="i i-bell" aria-hidden="true"></i>Уведомления</a>
+        <p class="app-profile-foot">Версия 1.0 · локальный режим</p>
+      </div>
+    </details>
   </div>
 </header>
 <style>
@@ -204,6 +218,92 @@
   }
   .app-header .app-avatar:hover {
     border-color: var(--border-strong);
+  }
+  .app-header .app-profile {
+    position: relative;
+  }
+  .app-header .app-profile > summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  .app-header .app-profile > summary::-webkit-details-marker {
+    display: none;
+  }
+  .app-header .app-profile[open] > summary {
+    border-color: var(--border-strong);
+    box-shadow: var(--focus-ring);
+  }
+  .app-header .app-profile-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 248px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-card);
+    background: var(--surface);
+    box-shadow: var(--shadow-lg);
+  }
+  .app-header .app-profile:not([open]) .app-profile-menu {
+    display: none;
+  }
+  .app-header .app-profile-id {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+    padding: 2px 4px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .app-header .app-profile-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .app-header .app-profile-meta strong {
+    color: var(--text);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+    font-weight: 600;
+  }
+  .app-header .app-profile-meta span {
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .app-header .app-profile-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 0 8px;
+    border-radius: var(--r-icon);
+    color: var(--text);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+  }
+  .app-header .app-profile-link:hover {
+    background: var(--surface-2);
+  }
+  .app-header .app-profile-link .i {
+    --sz: 16px;
+    color: var(--text-muted);
+  }
+  .app-header .app-profile-foot {
+    margin-top: 4px;
+    padding: 8px 8px 2px;
+    border-top: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
   }
 
 </style>

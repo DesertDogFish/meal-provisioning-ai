@@ -520,6 +520,191 @@
       font-variant-numeric: tabular-nums;
     }
 
+    .exp-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .exp-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .exp-head h2 {
+      color: var(--text);
+      font-size: var(--fs-h2);
+      line-height: var(--lh-h2);
+      font-weight: 600;
+    }
+
+    .exp-sub {
+      margin-top: 2px;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .exp-count {
+      display: inline-flex;
+      align-items: center;
+      height: 20px;
+      padding: 0 7px;
+      border-radius: var(--r-chip);
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .exp-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    .exp-card {
+      gap: 8px;
+    }
+
+    .exp-status {
+      display: inline-flex;
+      align-items: center;
+      height: 20px;
+      padding: 0 6px;
+      border-radius: var(--r-chip);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .exp-status.is-running {
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+
+    .exp-arms {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .exp-arm {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 4px;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .exp-arm strong {
+      color: var(--text);
+      font-size: var(--fs-h2);
+      line-height: var(--lh-h2);
+      font-weight: 600;
+    }
+
+    .exp-effect {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 2px;
+    }
+
+    .exp-effect-value {
+      color: var(--success-ink);
+      font-size: var(--fs-h1);
+      line-height: var(--lh-h1);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .exp-ci {
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .exp-meta {
+      margin-top: auto;
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+
+    .exp-budget {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      margin-top: 2px;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .exp-budget strong {
+      color: var(--danger-ink);
+      font-size: var(--fs-h1);
+      line-height: var(--lh-h1);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .exp-bar {
+      height: 6px;
+      overflow: hidden;
+      border-radius: var(--r-pill);
+      background: var(--surface-2);
+    }
+
+    .exp-bar i {
+      display: block;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--danger);
+    }
+
+    .exp-decisions {
+      display: flex;
+      align-items: center;
+      gap: 8px 16px;
+      flex-wrap: wrap;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      background: var(--surface);
+    }
+
+    .exp-decision {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .exp-decision .i {
+      --sz: 13px;
+      color: var(--success);
+    }
+
+    .exp-decision.is-reverted .i {
+      color: var(--danger);
+    }
+
     @media (max-width: 1200px) {
       .kpi-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -533,6 +718,10 @@
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         align-items: start;
+      }
+
+      .exp-grid {
+        grid-template-columns: minmax(0, 1fr);
       }
     }
   </style>
@@ -749,6 +938,65 @@
               </article>
             </div>
           </div>
+
+          <section class="exp-section" aria-label="Эксперименты">
+            <div class="exp-head">
+              <div>
+                <h2>Эксперименты</h2>
+                <p class="exp-sub">Идущие, последние решения и бюджет ошибок</p>
+              </div>
+              <span class="exp-count">2 идут</span>
+            </div>
+
+            <div class="exp-grid">
+              <article class="metric-card exp-card">
+                <div class="metric-head">
+                  <h3>maxSessionMinutes</h3>
+                  <span class="exp-status is-running">идёт</span>
+                </div>
+                <div class="exp-arms">
+                  <span class="exp-arm">A <strong>6</strong></span>
+                  <span class="exp-arm">B <strong>7</strong></span>
+                </div>
+                <div class="exp-effect">
+                  <span class="exp-effect-value">−24%</span>
+                  <span class="exp-ci">CI [−41%, −6%]</span>
+                </div>
+                <p class="exp-meta">вместо 30 мин · с 12.12</p>
+              </article>
+
+              <article class="metric-card exp-card">
+                <div class="metric-head">
+                  <h3>tickIntervalSec</h3>
+                  <span class="exp-status is-running">идёт</span>
+                </div>
+                <div class="exp-arms">
+                  <span class="exp-arm">A <strong>5</strong></span>
+                  <span class="exp-arm">B <strong>6</strong></span>
+                </div>
+                <div class="exp-effect">
+                  <span class="exp-effect-value">−8%</span>
+                  <span class="exp-ci">CI [−19%, +4%]</span>
+                </div>
+                <p class="exp-meta">вместо 15 с · с 15.12</p>
+              </article>
+
+              <article class="metric-card exp-card">
+                <div class="metric-head">
+                  <h3>Бюджет ошибок</h3>
+                  <span class="metric-sub">красные / окно</span>
+                </div>
+                <div class="exp-budget"><strong>4</strong><span>/ 3 · за 20 карточек</span></div>
+                <div class="exp-bar" role="img" aria-label="Бюджет ошибок превышен: 4 красных события при пороге 3"><i style="width: 100%"></i></div>
+                <p class="exp-meta">порог 3 · 4 красных события</p>
+              </article>
+            </div>
+
+            <div class="exp-decisions" aria-label="Последние решения по экспериментам">
+              <span class="exp-decision"><i class="i i-check" aria-hidden="true"></i>maxContextTokens — принят 14.12</span>
+              <span class="exp-decision is-reverted"><i class="i i-x" aria-hidden="true"></i>reviewWipLimit — откачен 12.12</span>
+            </div>
+          </section>
         </div>
       </section>
     </main>

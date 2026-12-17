@@ -38,7 +38,7 @@
   --danger-contrast: #FFFFFF;
 
   /* Статусы (иконка, не фон) */
-  --st-running: var(--accent);
+  --st-running: var(--success);
   --st-suspended: var(--text-muted);
   --st-blocked: var(--warning);
   --st-waiting: var(--text-muted);
@@ -170,7 +170,7 @@
   --danger-fill-hover: #B91C1C;
   --danger-contrast: #FFFFFF;
 
-  --st-running: var(--accent);
+  --st-running: var(--success);
   --st-suspended: var(--text-muted);
   --st-blocked: var(--warning);
   --st-waiting: var(--text-muted);

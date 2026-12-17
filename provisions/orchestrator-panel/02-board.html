@@ -17,6 +17,17 @@
       <section class="surface-panel board" aria-label="Доска оркестратора">
         <div class="toolbar">
           <div class="toolbar-left">
+            <label class="lever release-lever">
+              <span class="lever-label">Релиз</span>
+              <span class="select-wrap">
+                <select class="select" aria-label="Активный релиз">
+                  <option selected>rel-17.12</option>
+                  <option>rel-17.05</option>
+                  <option>Без релиза</option>
+                </select>
+                <i class="i i-chev-down" aria-hidden="true"></i>
+              </span>
+            </label>
             <div class="lever">
               <span class="lever-label">Режим</span>
               <div class="seg" role="group" aria-label="Режим работы">
@@ -29,6 +40,15 @@
               <span class="switch-track"></span>
               <span>Приём из Triage</span>
             </label>
+            <label class="switch">
+              <input type="checkbox" aria-label="Ручной режим">
+              <span class="switch-track"></span>
+              <span>Ручной режим</span>
+            </label>
+            <button class="btn btn-secondary btn-sm stop-btn is-active" type="button" aria-pressed="true" title="Этапы не берут новые карточки">
+              <i class="i i-stop" aria-hidden="true"></i>
+              Стоп
+            </button>
           </div>
 
           <div class="toolbar-right">
@@ -55,81 +75,153 @@
                   <span class="filter-panel-note">Активно: 2</span>
                 </div>
                 <p class="filter-panel-hint">Показываются карточки, подходящие под все условия.</p>
-                <div class="filter-grid">
-                  <div class="field">
-                    <label class="field-label" for="flt-sprint">Спринт</label>
-                    <div class="select-wrap">
-                      <select class="select" id="flt-sprint">
-                        <option>Все</option>
-                        <option selected>1.4</option>
-                        <option>1.3</option>
-                      </select>
-                      <i class="i i-chev-down" aria-hidden="true"></i>
-                    </div>
-                  </div>
-                  <div class="field">
-                    <label class="field-label" for="flt-period">Период</label>
-                    <div class="select-wrap">
-                      <select class="select" id="flt-period">
-                        <option selected>7 дней</option>
-                        <option>30 дней</option>
-                        <option>Всё время</option>
-                      </select>
-                      <i class="i i-chev-down" aria-hidden="true"></i>
-                    </div>
-                  </div>
-                  <div class="field">
-                    <label class="field-label" for="flt-agent">Агент</label>
-                    <div class="select-wrap">
-                      <select class="select" id="flt-agent">
-                        <option selected>Все агенты</option>
-                        <option>lead</option>
-                        <option>coder-1m</option>
-                        <option>coder-3o</option>
-                        <option>coder-2l</option>
-                        <option>coder-2j</option>
-                      </select>
-                      <i class="i i-chev-down" aria-hidden="true"></i>
-                    </div>
-                  </div>
-                  <div class="field">
-                    <label class="field-label" for="flt-type">Тип</label>
-                    <div class="select-wrap">
-                      <select class="select" id="flt-type">
-                        <option selected>Все типы</option>
-                        <option>feat</option>
-                        <option>bug</option>
-                        <option>process</option>
-                        <option>ci</option>
-                        <option>docs</option>
-                        <option>tech</option>
-                      </select>
-                      <i class="i i-chev-down" aria-hidden="true"></i>
-                    </div>
-                  </div>
-                  <div class="field">
-                    <label class="field-label" for="flt-priority">Критичность</label>
-                    <div class="select-wrap">
-                      <select class="select" id="flt-priority">
-                        <option selected>Любая</option>
-                        <option>P0</option>
-                        <option>P1</option>
-                        <option>P2</option>
-                        <option>P3</option>
-                      </select>
-                      <i class="i i-chev-down" aria-hidden="true"></i>
-                    </div>
-                  </div>
-                  <div class="field">
-                    <label class="field-label" for="flt-epic">Эпик</label>
-                    <div class="select-wrap">
-                      <select class="select" id="flt-epic">
-                        <option selected>Все эпики</option>
-                        <option>k4618 · оркестратор как плагин</option>
-                      </select>
-                      <i class="i i-chev-down" aria-hidden="true"></i>
-                    </div>
-                  </div>
+                                <div class="filter-grid">
+                                  <div class="field">
+                                    <label class="field-label" for="flt-column">Колонка</label>
+                                    <div class="select-wrap">
+                                      <select class="select" id="flt-column">
+                                        <option selected>Все</option>
+                                        <option>Triage</option>
+                                        <option>Todo</option>
+                                        <option>In Progress</option>
+                                        <option>Review</option>
+                                        <option>Testing</option>
+                                        <option>Pre-release</option>
+                                        <option>Done</option>
+                                        <option>Archive</option>
+                                      </select>
+                                      <i class="i i-chev-down" aria-hidden="true"></i>
+                                    </div>
+                                  </div>
+                                  <div class="field">
+                                    <label class="field-label" for="flt-status">Статус</label>
+                                    <div class="select-wrap">
+                                      <select class="select" id="flt-status">
+                                        <option selected>Любой</option>
+                                        <option>running</option>
+                                        <option>suspended</option>
+                                        <option>blocked</option>
+                                        <option>waiting</option>
+                                        <option>done</option>
+                                        <option>failed</option>
+                                      </select>
+                                      <i class="i i-chev-down" aria-hidden="true"></i>
+                                    </div>
+                                  </div>
+                                  <div class="field">
+                                    <label class="field-label" for="flt-type">Тип</label>
+                                    <div class="select-wrap">
+                                      <select class="select" id="flt-type">
+                                        <option selected>Все типы</option>
+                                        <option>feat</option>
+                                        <option>bug</option>
+                                        <option>process</option>
+                                        <option>ci</option>
+                                        <option>docs</option>
+                                        <option>tech</option>
+                                      </select>
+                                      <i class="i i-chev-down" aria-hidden="true"></i>
+                                    </div>
+                                  </div>
+                                  <div class="field">
+                                    <label class="field-label" for="flt-priority">Приоритет</label>
+                                    <div class="select-wrap">
+                                      <select class="select" id="flt-priority">
+                                        <option selected>Любой</option>
+                                        <option>P0</option>
+                                        <option>P1</option>
+                                        <option>P2</option>
+                                        <option>P3</option>
+                                      </select>
+                                      <i class="i i-chev-down" aria-hidden="true"></i>
+                                    </div>
+                                  </div>
+                                  <div class="field">
+                                    <label class="field-label" for="flt-complexity">Сложность</label>
+                                    <div class="select-wrap">
+                                      <select class="select" id="flt-complexity">
+                                        <option selected>Любая</option>
+                                        <option>C1</option>
+                                        <option>C2</option>
+                                        <option>C3</option>
+                                        <option>C4</option>
+                                        <option>C5</option>
+                                      </select>
+                                      <i class="i i-chev-down" aria-hidden="true"></i>
+                                    </div>
+                                  </div>
+                                  <div class="field">
+                                    <label class="field-label" for="flt-agent">Агент</label>
+                                    <div class="select-wrap">
+                                      <select class="select" id="flt-agent">
+                                        <option selected>Все агенты</option>
+                                        <option>lead</option>
+                                        <option>coder-1m</option>
+                                        <option>coder-3o</option>
+                                        <option>coder-2l</option>
+                                        <option>coder-2j</option>
+                                      </select>
+                                      <i class="i i-chev-down" aria-hidden="true"></i>
+                                    </div>
+                                  </div>
+                                  <div class="field">
+                                    <label class="field-label" for="flt-model">Модель</label>
+                                    <div class="select-wrap">
+                                      <select class="select" id="flt-model">
+                                        <option selected>Все модели</option>
+                                        <option>DeepSeek Flash 4.1</option>
+                                        <option>Savant 1.4</option>
+                                      </select>
+                                      <i class="i i-chev-down" aria-hidden="true"></i>
+                                    </div>
+                                  </div>
+                                  <div class="field">
+                                    <label class="field-label" for="flt-release">Релиз</label>
+                                    <div class="select-wrap">
+                                      <select class="select" id="flt-release">
+                                        <option>Все релизы</option>
+                                        <option selected>rel-17.12</option>
+                                        <option>rel-17.05</option>
+                                      </select>
+                                      <i class="i i-chev-down" aria-hidden="true"></i>
+                                    </div>
+                                  </div>
+                                  <div class="field">
+                                    <label class="field-label" for="flt-tag">Тег</label>
+                                    <div class="select-wrap">
+                                      <select class="select" id="flt-tag">
+                                        <option selected>Все теги</option>
+                                        <option>ui</option>
+                                        <option>store</option>
+                                        <option>flow</option>
+                                        <option>journal</option>
+                                      </select>
+                                      <i class="i i-chev-down" aria-hidden="true"></i>
+                                    </div>
+                                  </div>
+                                  <div class="field">
+                                    <label class="field-label" for="flt-parent">Родитель</label>
+                                    <div class="select-wrap">
+                                      <select class="select" id="flt-parent">
+                                        <option selected>Все</option>
+                                        <option>k4618 · оркестратор как плагин</option>
+                                      </select>
+                                      <i class="i i-chev-down" aria-hidden="true"></i>
+                                    </div>
+                                  </div>
+                                  <div class="field filter-field--wide">
+                                    <span class="field-label" id="flt-period-label">Период</span>
+                                    <div class="filter-range" role="group" aria-labelledby="flt-period-label">
+                                      <input class="input" type="date" value="2026-12-11" aria-label="Период с">
+                                      <span class="filter-range-sep">—</span>
+                                      <input class="input" type="date" value="2026-12-17" aria-label="Период по">
+                                    </div>
+                                  </div>
+                                </div>
+                                <div class="filter-switches" aria-label="Дополнительные условия">
+                  <label class="switch filter-switch"><input type="checkbox" aria-label="Есть непрочитанные комментарии"><span class="switch-track"></span><span>Есть непрочитанные</span></label>
+                  <label class="switch filter-switch"><input type="checkbox" aria-label="Есть вложения"><span class="switch-track"></span><span>С вложениями</span></label>
+                  <label class="switch filter-switch"><input type="checkbox" aria-label="Дедлайн прошёл"><span class="switch-track"></span><span>Просрочено</span></label>
                 </div>
                 <div class="filter-panel-actions">
                   <button class="btn btn-secondary btn-sm" type="button">Сбросить всё</button>
@@ -140,9 +232,16 @@
           </div>
         </div>
 
+        <div class="scope-line" aria-label="Статус релиза">
+          <span class="scope-dot" aria-hidden="true"></span>
+          <span>rel-17.12</span><span class="sep">·</span>
+          <span>скоуп не закреплён (в Pre-release 1/2)</span><span class="sep">·</span>
+          <span>проверки не запускались</span>
+        </div>
+
         <div class="filters-bar" aria-label="Активные фильтры">
-          <span class="filter-chip">Спринт: 1.4 <button type="button" aria-label="Убрать фильтр «Спринт: 1.4»"><i class="i i-x" aria-hidden="true"></i></button></span>
-          <span class="filter-chip">Период: 7 дней <button type="button" aria-label="Убрать фильтр «Период: 7 дней»"><i class="i i-x" aria-hidden="true"></i></button></span>
+          <span class="filter-chip">Релиз: rel-17.12 <button type="button" aria-label="Убрать фильтр «Релиз: rel-17.12»"><i class="i i-x" aria-hidden="true"></i></button></span>
+          <span class="filter-chip">Период: 11.12–17.12 <button type="button" aria-label="Убрать фильтр «Период: 11.12–17.12»"><i class="i i-x" aria-hidden="true"></i></button></span>
           <button class="filter-reset" type="button">Сброс</button>
         </div>
 
@@ -265,6 +364,11 @@
                         <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в Pre-release"><i class="i i-plus" aria-hidden="true"></i></a>
                         <label class="col-fold" for="col-prerelease" title="Свернуть колонку Pre-release" aria-label="Свернуть колонку Pre-release"><i class="i i-chev-left" aria-hidden="true"></i></label>
                       </div>
+                      <div class="pre-actions" role="group" aria-label="Действия релиза в Pre-release">
+                        <button class="btn btn-secondary btn-sm" type="button"><i class="i i-check" aria-hidden="true"></i>Проверить</button>
+                        <button class="btn btn-secondary btn-sm" type="button" disabled title="Доступно после зелёных проверок"><i class="i i-arrow-up" aria-hidden="true"></i>Залить</button>
+                        <button class="btn btn-secondary btn-sm" type="button"><i class="i i-lock" aria-hidden="true"></i>Заблокировать мержи</button>
+                      </div>
                       <div class="col-body">
                         <c-task-card id="k4700" type="feat" priority="P1" size="C4" status="done" agent="lead" time="~30 мин" title="Релиз 1.4: выкладка панели"></c-task-card>
                       </div>
@@ -340,11 +444,13 @@
             <span>в работе 3</span><span class="sep">·</span>
             <span>пул 2/3</span><span class="sep">·</span>
             <span class="footer-guard"><i class="i i-shield" aria-hidden="true"></i>guard ok</span>
+            <span class="sep footer-agents-sep">·</span>
+            <span class="footer-agents">агенты: coder-1m идёт (edit, сейчас) · coder-2j висит 12 мин</span>
           </div>
-          <button class="btn btn-secondary btn-sm" type="button">
+          <a class="btn btn-secondary btn-sm" href="12-tick-report.html">
             <i class="i i-activity" aria-hidden="true"></i>
             Отчёт тика
-          </button>
+          </a>
         </footer>
       </section>
     </main>

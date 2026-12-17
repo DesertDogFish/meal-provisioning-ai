@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="dsh-design" content="web">
   <meta name="color-scheme" content="light">
-  <meta name="dsh-states" content="models:Модели и лимиты, access:Доступ, board:Доска, release:Релиз и проверки, automation:Автоматизация, notifications:Уведомления, data:Данные">
+  <meta name="dsh-states" content="models:Модели и лимиты, access:Доступ, board:Доска, flow:Флоу и типы, release:Релиз и проверки, automation:Автоматизация, notifications:Уведомления, experiments:Эксперименты, data:Данные">
   <title>Настройки · Оркестратор</title>
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="app.css">
@@ -70,9 +70,11 @@
     [data-state="models"] .set-nav-item[data-nav="models"],
     [data-state="access"] .set-nav-item[data-nav="access"],
     [data-state="board"] .set-nav-item[data-nav="board"],
+    [data-state="flow"] .set-nav-item[data-nav="flow"],
     [data-state="release"] .set-nav-item[data-nav="release"],
     [data-state="automation"] .set-nav-item[data-nav="automation"],
     [data-state="notifications"] .set-nav-item[data-nav="notifications"],
+    [data-state="experiments"] .set-nav-item[data-nav="experiments"],
     [data-state="data"] .set-nav-item[data-nav="data"] {
       background: var(--accent-soft);
       color: var(--accent-ink);
@@ -82,9 +84,11 @@
     [data-state="models"] .set-nav-item[data-nav="models"] .i,
     [data-state="access"] .set-nav-item[data-nav="access"] .i,
     [data-state="board"] .set-nav-item[data-nav="board"] .i,
+    [data-state="flow"] .set-nav-item[data-nav="flow"] .i,
     [data-state="release"] .set-nav-item[data-nav="release"] .i,
     [data-state="automation"] .set-nav-item[data-nav="automation"] .i,
     [data-state="notifications"] .set-nav-item[data-nav="notifications"] .i,
+    [data-state="experiments"] .set-nav-item[data-nav="experiments"] .i,
     [data-state="data"] .set-nav-item[data-nav="data"] .i {
       color: currentColor;
     }
@@ -106,9 +110,11 @@
     [data-state="models"] .set-pane[data-pane="models"],
     [data-state="access"] .set-pane[data-pane="access"],
     [data-state="board"] .set-pane[data-pane="board"],
+    [data-state="flow"] .set-pane[data-pane="flow"],
     [data-state="release"] .set-pane[data-pane="release"],
     [data-state="automation"] .set-pane[data-pane="automation"],
     [data-state="notifications"] .set-pane[data-pane="notifications"],
+    [data-state="experiments"] .set-pane[data-pane="experiments"],
     [data-state="data"] .set-pane[data-pane="data"] {
       display: block;
     }
@@ -612,14 +618,69 @@
 
     .storage-bar > i {
       display: block;
-      width: 60%;
+      width: 83%;
       height: 100%;
       border-radius: inherit;
-      background: var(--accent);
+      background: var(--warning);
+    }
+
+    .retention-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      max-width: 560px;
+      margin-top: 16px;
     }
 
     .storage-hint {
       margin-top: 6px;
+    }
+
+    .col-settings {
+      max-width: 560px;
+      margin-top: 18px;
+    }
+
+    .col-settings-head,
+    .col-settings-row {
+      display: grid;
+      grid-template-columns: 150px 150px minmax(0, 1fr);
+      gap: 12px;
+      align-items: center;
+    }
+
+    .col-settings-head {
+      padding-bottom: 5px;
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+
+    .col-settings-row {
+      padding: 5px 0;
+      border-top: 1px solid var(--border);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .col-settings-row .col-id {
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+    }
+
+    .col-settings-row .input {
+      height: 28px;
+      font-size: var(--fs-small);
+    }
+
+    .sandbox-field {
+      max-width: 460px;
+      margin-top: 16px;
+    }
+
+    .automation-row {
+      margin-top: 16px;
     }
 
     .data-actions {
@@ -647,6 +708,248 @@
       gap: 8px;
       flex-wrap: wrap;
     }
+
+    .flow-presets {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 16px;
+      align-items: start;
+    }
+
+    .flow-preset {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      background: var(--bg);
+    }
+
+    .flow-preset-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .flow-preset-title {
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 600;
+    }
+
+    .flow-preset .tag {
+      height: 18px;
+      padding: 0 5px;
+      font-size: var(--fs-micro);
+      line-height: 18px;
+    }
+
+    .flow-stages {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .flow-stage {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+      color: var(--text);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+
+    .flow-stage strong {
+      font-weight: 600;
+    }
+
+    .flow-stage-arrow {
+      color: var(--text-muted);
+    }
+
+    .flow-stage-meta {
+      color: var(--text-muted);
+    }
+
+    .flow-subhead {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 4px 0 6px;
+    }
+
+    .flow-subhead h3 {
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 600;
+    }
+
+    .flow-subhead span {
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+
+    .type-head,
+    .type-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 52px 124px 64px 72px 28px;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .type-head {
+      padding-bottom: 5px;
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+
+    .type-head span:nth-child(2),
+    .type-head span:nth-child(4),
+    .type-head span:nth-child(5) {
+      text-align: center;
+    }
+
+    .type-row {
+      padding: 6px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .type-row .input,
+    .type-row .select {
+      height: 28px;
+      font-size: var(--fs-small);
+    }
+
+    .type-color {
+      width: 32px;
+      height: 28px;
+      padding: 2px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      cursor: pointer;
+    }
+
+    .type-row .switch {
+      justify-self: center;
+    }
+
+    .flow-actions {
+      margin-top: 12px;
+    }
+
+    .exp-weights,
+    .exp-fields {
+      display: grid;
+      gap: 12px;
+    }
+
+    .exp-weights {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .exp-fields {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      margin-top: 14px;
+    }
+
+    .exp-block-title {
+      margin-top: 16px;
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 600;
+    }
+
+    .exp-table-wrap {
+      margin-top: 8px;
+      overflow-x: auto;
+    }
+
+    .exp-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .exp-table th {
+      padding: 0 6px 6px 0;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-weight: 500;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    .exp-table td {
+      padding: 7px 6px 7px 0;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    .exp-table td.exp-id,
+    .exp-table td.exp-lever {
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      color: var(--text-muted);
+    }
+
+    .exp-table td.exp-dates {
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      white-space: nowrap;
+    }
+
+    .exp-state {
+      display: inline-flex;
+      align-items: center;
+      height: 20px;
+      padding: 0 6px;
+      border-radius: var(--r-chip);
+      background: var(--surface-2);
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .exp-state.is-running {
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+
+    .exp-state.is-adopted {
+      background: var(--success-soft);
+      color: var(--success-ink);
+    }
+
+    .exp-state.is-reverted {
+      background: var(--danger-soft);
+      color: var(--danger-ink);
+    }
+
+    .exp-ci {
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
   </style>
 </head>
 <body>
@@ -671,9 +974,11 @@
           <a class="set-nav-item" data-nav="models" href="?state=models"><i class="i i-cpu" aria-hidden="true"></i>Модели и лимиты</a>
           <a class="set-nav-item" data-nav="access" href="?state=access"><i class="i i-key" aria-hidden="true"></i>Доступ</a>
           <a class="set-nav-item" data-nav="board" href="?state=board"><i class="i i-board" aria-hidden="true"></i>Доска</a>
+          <a class="set-nav-item" data-nav="flow" href="?state=flow"><i class="i i-layers" aria-hidden="true"></i>Флоу и типы</a>
           <a class="set-nav-item" data-nav="release" href="?state=release"><i class="i i-flag" aria-hidden="true"></i>Релиз и проверки</a>
           <a class="set-nav-item" data-nav="automation" href="?state=automation"><i class="i i-bolt" aria-hidden="true"></i>Автоматизация</a>
           <a class="set-nav-item" data-nav="notifications" href="?state=notifications"><i class="i i-bell" aria-hidden="true"></i>Уведомления</a>
+          <a class="set-nav-item" data-nav="experiments" href="?state=experiments"><i class="i i-activity" aria-hidden="true"></i>Эксперименты</a>
           <a class="set-nav-item" data-nav="data" href="?state=data"><i class="i i-database" aria-hidden="true"></i>Данные</a>
           <a class="set-nav-item" data-nav="roles" href="06b-roles-soul.html"><i class="i i-user" aria-hidden="true"></i>Роли и Соул</a>
         </div>
@@ -724,11 +1029,6 @@
             <span class="models-summary-label">Слотов в пуле</span>
             <span class="models-summary-value">3</span>
             <span class="models-summary-note">порог WIP 3</span>
-          </div>
-
-          <div class="notice notice--warning models-warning">
-            <i class="i i-alert" aria-hidden="true"></i>
-            <div><strong>Сумма WIP 4 превышает порог 3.</strong> Одновременно сможет работать не больше 3 воркеров; лишние слоты встанут в очередь.</div>
           </div>
         </section>
 
@@ -800,6 +1100,204 @@
               </div>
             </div>
           </div>
+
+          <div class="col-settings">
+            <div class="col-settings-head" aria-hidden="true">
+              <span>Колонка</span>
+              <span>id</span>
+              <span>WIP-лимит</span>
+            </div>
+            <div class="col-settings-row">
+              <span>Triage</span><span class="col-id">triage</span>
+              <input class="input" type="number" min="0" value="6" aria-label="WIP-лимит колонки Triage">
+            </div>
+            <div class="col-settings-row">
+              <span>Todo</span><span class="col-id">todo</span>
+              <input class="input" type="number" min="0" value="6" aria-label="WIP-лимит колонки Todo">
+            </div>
+            <div class="col-settings-row">
+              <span>In Progress</span><span class="col-id">in_progress</span>
+              <input class="input" type="number" min="0" value="3" aria-label="WIP-лимит колонки In Progress">
+            </div>
+            <div class="col-settings-row">
+              <span>Review</span><span class="col-id">review</span>
+              <input class="input" type="number" min="0" value="4" aria-label="WIP-лимит колонки Review">
+            </div>
+            <div class="col-settings-row">
+              <span>Testing</span><span class="col-id">testing</span>
+              <input class="input" type="number" min="0" value="4" aria-label="WIP-лимит колонки Testing">
+            </div>
+            <div class="col-settings-row">
+              <span>Pre-release</span><span class="col-id">pre_release</span>
+              <input class="input" type="number" min="0" value="2" aria-label="WIP-лимит колонки Pre-release">
+            </div>
+            <div class="col-settings-row">
+              <span>Done</span><span class="col-id">done</span>
+              <input class="input" type="number" min="0" value="20" aria-label="WIP-лимит колонки Done">
+            </div>
+            <div class="col-settings-row">
+              <span>Archive</span><span class="col-id">archive</span>
+              <input class="input" type="number" min="0" value="0" aria-label="WIP-лимит колонки Archive">
+            </div>
+          </div>
+        </section>
+
+        <section class="set-pane" data-pane="flow" aria-label="Флоу и типы">
+          <div class="set-head">
+            <h2>Флоу и типы</h2>
+            <p>Пресеты этапов и редактор типов карточек.</p>
+          </div>
+
+          <div class="flow-presets">
+            <article class="flow-preset">
+              <div class="flow-preset-head">
+                <span class="flow-preset-title">lite</span>
+                <span class="tag">read-only</span>
+              </div>
+              <div class="flow-stages">
+                <div class="flow-stage"><strong>implement</strong><span class="flow-stage-arrow">→</span><span>In Progress</span><span class="flow-stage-meta">код</span></div>
+                <div class="flow-stage"><strong>report</strong><span class="flow-stage-arrow">→</span><span>Review</span><span class="flow-stage-meta">отчёт</span></div>
+              </div>
+            </article>
+            <article class="flow-preset">
+              <div class="flow-preset-head">
+                <span class="flow-preset-title">standard</span>
+                <span class="tag">read-only</span>
+              </div>
+              <div class="flow-stages">
+                <div class="flow-stage"><strong>implement</strong><span class="flow-stage-arrow">→</span><span>In Progress</span><span class="flow-stage-meta">код</span></div>
+                <div class="flow-stage"><strong>tests</strong><span class="flow-stage-arrow">→</span><span>Testing</span><span class="flow-stage-meta">проверки</span></div>
+                <div class="flow-stage"><strong>report</strong><span class="flow-stage-arrow">→</span><span>Review</span><span class="flow-stage-meta">отчёт</span></div>
+              </div>
+            </article>
+            <article class="flow-preset">
+              <div class="flow-preset-head">
+                <span class="flow-preset-title">full</span>
+                <span class="tag">read-only</span>
+              </div>
+              <div class="flow-stages">
+                <div class="flow-stage"><strong>plan</strong><span class="flow-stage-arrow">→</span><span>Todo</span><span class="flow-stage-meta">апрув</span></div>
+                <div class="flow-stage"><strong>implement</strong><span class="flow-stage-arrow">→</span><span>In Progress</span><span class="flow-stage-meta">код</span></div>
+                <div class="flow-stage"><strong>tests</strong><span class="flow-stage-arrow">→</span><span>Testing</span><span class="flow-stage-meta">проверки</span></div>
+                <div class="flow-stage"><strong>gates</strong><span class="flow-stage-arrow">→</span><span>Pre-release</span><span class="flow-stage-meta">гейт</span></div>
+                <div class="flow-stage"><strong>report</strong><span class="flow-stage-arrow">→</span><span>Review</span><span class="flow-stage-meta">отчёт</span></div>
+              </div>
+            </article>
+          </div>
+
+          <div class="flow-subhead">
+            <h3>Типы карточек</h3>
+            <span>цвет, пресет, Testing и картинки</span>
+          </div>
+
+          <div class="type-head" aria-hidden="true">
+            <span>Тип</span>
+            <span>Цвет</span>
+            <span>Пресет</span>
+            <span>Testing</span>
+            <span>Картинки</span>
+            <span></span>
+          </div>
+
+          <div class="type-row">
+            <input class="input" type="text" value="feat" aria-label="Имя типа feat">
+            <input class="type-color" type="color" value="#86EFAC" aria-label="Цвет типа feat">
+            <div class="select-wrap">
+              <select class="select" aria-label="Пресет флоу для типа feat">
+                <option>lite</option>
+                <option>standard</option>
+                <option selected>full</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
+            <label class="switch"><input type="checkbox" checked aria-label="Testing для типа feat"><span class="switch-track"></span></label>
+            <label class="switch"><input type="checkbox" checked aria-label="Картинки для типа feat"><span class="switch-track"></span></label>
+            <button class="btn-icon" type="button" aria-label="Удалить тип feat"><i class="i i-trash" aria-hidden="true"></i></button>
+          </div>
+
+          <div class="type-row">
+            <input class="input" type="text" value="bug" aria-label="Имя типа bug">
+            <input class="type-color" type="color" value="#FCA5A5" aria-label="Цвет типа bug">
+            <div class="select-wrap">
+              <select class="select" aria-label="Пресет флоу для типа bug">
+                <option>lite</option>
+                <option selected>standard</option>
+                <option>full</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
+            <label class="switch"><input type="checkbox" checked aria-label="Testing для типа bug"><span class="switch-track"></span></label>
+            <label class="switch"><input type="checkbox" aria-label="Картинки для типа bug"><span class="switch-track"></span></label>
+            <button class="btn-icon" type="button" aria-label="Удалить тип bug"><i class="i i-trash" aria-hidden="true"></i></button>
+          </div>
+
+          <div class="type-row">
+            <input class="input" type="text" value="process" aria-label="Имя типа process">
+            <input class="type-color" type="color" value="#93C5FD" aria-label="Цвет типа process">
+            <div class="select-wrap">
+              <select class="select" aria-label="Пресет флоу для типа process">
+                <option>lite</option>
+                <option selected>standard</option>
+                <option>full</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
+            <label class="switch"><input type="checkbox" aria-label="Testing для типа process"><span class="switch-track"></span></label>
+            <label class="switch"><input type="checkbox" aria-label="Картинки для типа process"><span class="switch-track"></span></label>
+            <button class="btn-icon" type="button" aria-label="Удалить тип process"><i class="i i-trash" aria-hidden="true"></i></button>
+          </div>
+
+          <div class="type-row">
+            <input class="input" type="text" value="ci" aria-label="Имя типа ci">
+            <input class="type-color" type="color" value="#FDBA74" aria-label="Цвет типа ci">
+            <div class="select-wrap">
+              <select class="select" aria-label="Пресет флоу для типа ci">
+                <option selected>lite</option>
+                <option>standard</option>
+                <option>full</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
+            <label class="switch"><input type="checkbox" aria-label="Testing для типа ci"><span class="switch-track"></span></label>
+            <label class="switch"><input type="checkbox" aria-label="Картинки для типа ci"><span class="switch-track"></span></label>
+            <button class="btn-icon" type="button" aria-label="Удалить тип ci"><i class="i i-trash" aria-hidden="true"></i></button>
+          </div>
+
+          <div class="type-row">
+            <input class="input" type="text" value="docs" aria-label="Имя типа docs">
+            <input class="type-color" type="color" value="#D1D5DB" aria-label="Цвет типа docs">
+            <div class="select-wrap">
+              <select class="select" aria-label="Пресет флоу для типа docs">
+                <option selected>lite</option>
+                <option>standard</option>
+                <option>full</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
+            <label class="switch"><input type="checkbox" aria-label="Testing для типа docs"><span class="switch-track"></span></label>
+            <label class="switch"><input type="checkbox" aria-label="Картинки для типа docs"><span class="switch-track"></span></label>
+            <button class="btn-icon" type="button" aria-label="Удалить тип docs"><i class="i i-trash" aria-hidden="true"></i></button>
+          </div>
+
+          <div class="type-row">
+            <input class="input" type="text" value="tech" aria-label="Имя типа tech">
+            <input class="type-color" type="color" value="#A78BFA" aria-label="Цвет типа tech">
+            <div class="select-wrap">
+              <select class="select" aria-label="Пресет флоу для типа tech">
+                <option>lite</option>
+                <option selected>standard</option>
+                <option>full</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
+            <label class="switch"><input type="checkbox" checked aria-label="Testing для типа tech"><span class="switch-track"></span></label>
+            <label class="switch"><input type="checkbox" aria-label="Картинки для типа tech"><span class="switch-track"></span></label>
+            <button class="btn-icon" type="button" aria-label="Удалить тип tech"><i class="i i-trash" aria-hidden="true"></i></button>
+          </div>
+
+          <div class="flow-actions">
+            <button class="btn btn-secondary btn-sm" type="button"><i class="i i-plus" aria-hidden="true"></i>Добавить тип</button>
+          </div>
         </section>
 
         <section class="set-pane" data-pane="release" aria-label="Релиз и проверки">
@@ -865,6 +1363,20 @@
               <div class="unit-input"><input class="input" id="ci-timeout" type="number" min="1" value="25"><span>мин</span></div>
             </div>
           </div>
+
+          <div class="release-extra">
+            <div class="option-row no-line align-center">
+              <div>
+                <div class="option-title">Авто-мерж ПР</div>
+                <p class="option-desc">Мержить ПР после зелёного CI и approve.</p>
+              </div>
+              <label class="switch"><input type="checkbox" checked aria-label="Авто-мерж ПР"><span class="switch-track"></span></label>
+            </div>
+            <div class="field">
+              <label class="field-label" for="block-remind">Напоминание блокировки, мин</label>
+              <div class="unit-input"><input class="input" id="block-remind" type="number" min="1" value="15"><span>мин</span></div>
+            </div>
+          </div>
         </section>
 
         <section class="set-pane" data-pane="automation" aria-label="Автоматизация">
@@ -895,12 +1407,57 @@
               </div>
               <label class="switch"><input type="checkbox" aria-label="Failover моделей"><span class="switch-track"></span></label>
             </div>
+            <div class="option-row">
+              <div>
+                <div class="option-title">Агент не меняет настройки</div>
+                <p class="option-desc">Агент может только предложить изменение.</p>
+              </div>
+              <label class="switch"><input type="checkbox" checked aria-label="Агент не меняет настройки"><span class="switch-track"></span></label>
+            </div>
           </div>
 
-          <div class="field session-field">
-            <label class="field-label" for="session-minutes">Максимальная сессия, мин</label>
-            <input class="input" id="session-minutes" type="number" min="1" value="45">
-            <span class="field-hint">maxSessionMinutes. После лимита сессия закрывается, карточка возвращается в очередь.</span>
+          <div class="field sandbox-field">
+            <span class="field-label">sandboxWrite</span>
+            <div class="seg" role="group" aria-label="sandboxWrite">
+              <button type="button" aria-pressed="false">Полный доступ</button>
+              <button type="button" class="is-active" aria-pressed="true">С подтверждением</button>
+              <button type="button" aria-pressed="false">Только чтение</button>
+            </div>
+          </div>
+
+          <div class="form-row automation-row">
+            <div class="field">
+              <label class="field-label" for="session-minutes">Максимальная сессия, мин</label>
+              <input class="input" id="session-minutes" type="number" min="1" value="45">
+              <span class="field-hint">maxSessionMinutes. После лимита сессия закрывается.</span>
+            </div>
+            <div class="field">
+              <label class="field-label" for="context-tokens">Контекст, токенов</label>
+              <input class="input" id="context-tokens" type="number" min="1" value="32000">
+              <span class="field-hint">maxContextTokens.</span>
+            </div>
+          </div>
+
+          <div class="form-row automation-row">
+            <div class="field">
+              <label class="field-label" for="tick-interval">Интервал тика, сек</label>
+              <input class="input" id="tick-interval" type="number" min="1" value="15">
+            </div>
+            <div class="field">
+              <label class="field-label" for="suspended-remind">Напоминание suspended, мин</label>
+              <input class="input" id="suspended-remind" type="number" min="1" value="20">
+            </div>
+          </div>
+
+          <div class="form-row automation-row">
+            <div class="field">
+              <label class="field-label" for="error-budget-pct">Бюджет ошибок, % красных</label>
+              <input class="input" id="error-budget-pct" type="number" min="0" max="100" value="5">
+            </div>
+            <div class="field">
+              <label class="field-label" for="error-budget-window">Окно ошибок, карточек</label>
+              <input class="input" id="error-budget-window" type="number" min="1" value="20">
+            </div>
           </div>
         </section>
 
@@ -961,6 +1518,108 @@
           <p class="matrix-hint field-hint">Звук играет, только если для события включён канал «Звук».</p>
         </section>
 
+        <section class="set-pane" data-pane="experiments" aria-label="Эксперименты">
+          <div class="set-head">
+            <h2>Эксперименты</h2>
+            <p>Веса боли, параметры запуска и журнал экспериментов.</p>
+          </div>
+
+          <div class="exp-block-title">Веса боли</div>
+          <div class="exp-weights">
+            <div class="field">
+              <label class="field-label" for="exp-w-tcode">t_code</label>
+              <input class="input" id="exp-w-tcode" type="number" step="0.1" value="1.0">
+            </div>
+            <div class="field">
+              <label class="field-label" for="exp-w-treview">t_review</label>
+              <input class="input" id="exp-w-treview" type="number" step="0.1" value="0.6">
+            </div>
+            <div class="field">
+              <label class="field-label" for="exp-w-error">ошибка</label>
+              <input class="input" id="exp-w-error" type="number" step="0.1" value="0.8">
+            </div>
+            <div class="field">
+              <label class="field-label" for="exp-w-flow">flow efficiency</label>
+              <input class="input" id="exp-w-flow" type="number" step="0.1" value="0.4">
+            </div>
+          </div>
+
+          <div class="exp-block-title">Параметры</div>
+          <div class="exp-fields">
+            <div class="field">
+              <label class="field-label" for="exp-concurrent">maxConcurrent</label>
+              <input class="input" id="exp-concurrent" type="number" min="1" value="2">
+            </div>
+            <div class="field">
+              <label class="field-label" for="exp-stop-cards">nStop карточек</label>
+              <input class="input" id="exp-stop-cards" type="number" min="1" value="12">
+            </div>
+            <div class="field">
+              <label class="field-label" for="exp-stop-events">nStop событий</label>
+              <input class="input" id="exp-stop-events" type="number" min="1" value="40">
+            </div>
+            <div class="field">
+              <label class="field-label" for="exp-kill">kill-критерий</label>
+              <div class="unit-input">
+                <input class="input" id="exp-kill" type="number" min="0" max="100" value="10">
+                <span>%</span>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="exp-calibration">окно калибровки</label>
+              <div class="unit-input">
+                <input class="input" id="exp-calibration" type="number" min="1" value="20">
+                <span>карточек</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="exp-block-title">Журнал экспериментов</div>
+          <div class="exp-table-wrap">
+            <table class="exp-table" aria-label="Журнал экспериментов">
+              <thead>
+                <tr>
+                  <th scope="col">id</th>
+                  <th scope="col">рычаг</th>
+                  <th scope="col">статус</th>
+                  <th scope="col">эффект, CI</th>
+                  <th scope="col">даты</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="exp-id">E-12</td>
+                  <td class="exp-lever">maxSessionMinutes</td>
+                  <td><span class="exp-state is-running">идёт</span></td>
+                  <td>−24% <span class="exp-ci">[−41%, −6%]</span></td>
+                  <td class="exp-dates">12.12.2026 →</td>
+                </tr>
+                <tr>
+                  <td class="exp-id">E-11</td>
+                  <td class="exp-lever">tickIntervalSec</td>
+                  <td><span class="exp-state is-running">идёт</span></td>
+                  <td>−8% <span class="exp-ci">[−19%, +4%]</span></td>
+                  <td class="exp-dates">15.12.2026 →</td>
+                </tr>
+                <tr>
+                  <td class="exp-id">E-10</td>
+                  <td class="exp-lever">maxContextTokens</td>
+                  <td><span class="exp-state is-adopted">принят</span></td>
+                  <td>−6% <span class="exp-ci">[−12%, −1%]</span></td>
+                  <td class="exp-dates">04.12–14.12</td>
+                </tr>
+                <tr>
+                  <td class="exp-id">E-09</td>
+                  <td class="exp-lever">reviewWipLimit</td>
+                  <td><span class="exp-state is-reverted">откачен</span></td>
+                  <td>+3% <span class="exp-ci">[−4%, +10%]</span></td>
+                  <td class="exp-dates">01.12–12.12</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
         <section class="set-pane" data-pane="data" aria-label="Данные">
           <div class="set-head">
             <h2>Данные</h2>
@@ -978,19 +1637,39 @@
           <div class="storage">
             <div class="storage-head">
               <span class="field-label">Размер базы</span>
-              <span class="storage-size">1,2 ГБ из 2 ГБ</span>
+              <span class="storage-size">0,83 ГБ из 1 ГБ</span>
             </div>
-            <div class="storage-bar" role="img" aria-label="Занято 1,2 гигабайта из 2, 60 процентов"><i></i></div>
-            <p class="storage-hint field-hint">Занято 60% · свободно 0,8 ГБ</p>
+            <div class="storage-bar" role="img" aria-label="Занято 0,83 гигабайта из 1, 83 процента"><i></i></div>
+            <p class="storage-hint field-hint">Занято 83% · warn 700 МБ · prune 900 МБ</p>
+          </div>
+
+          <div class="retention-row">
+            <div class="field">
+              <label class="field-label" for="retention-events">События, дней</label>
+              <input class="input" id="retention-events" type="number" min="1" value="180">
+            </div>
+            <div class="field">
+              <label class="field-label" for="retention-measurements">Замеры, дней</label>
+              <input class="input" id="retention-measurements" type="number" min="1" value="365">
+            </div>
+            <div class="field">
+              <label class="field-label" for="retention-prune-to">Prune до, МБ</label>
+              <div class="unit-input">
+                <input class="input" id="retention-prune-to" type="number" min="1" value="600">
+                <span>МБ</span>
+              </div>
+            </div>
           </div>
 
           <div class="data-actions">
             <button class="btn btn-secondary" type="button"><i class="i i-arrow-down" aria-hidden="true"></i>Экспорт</button>
-            <button class="btn btn-danger" type="button"><i class="i i-trash" aria-hidden="true"></i>Prune</button>
+            <button class="btn btn-danger" type="button"><i class="i i-trash" aria-hidden="true"></i>Prune…</button>
+            <button class="btn btn-secondary" type="button"><i class="i i-database" aria-hidden="true"></i>Backup сейчас</button>
+            <button class="btn btn-secondary" type="button"><i class="i i-refresh" aria-hidden="true"></i>Восстановить…</button>
           </div>
           <div class="notice notice--warning data-note">
             <i class="i i-alert" aria-hidden="true"></i>
-            <div>Prune удалит архивные карточки старше порога без возможности восстановления.</div>
+            <div>Prune удалит 12 архивных карточек старше 180 дней и освободит ~160 МБ. Действие необратимо.</div>
           </div>
         </section>
       </div>

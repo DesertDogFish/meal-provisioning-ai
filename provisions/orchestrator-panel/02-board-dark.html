@@ -17,6 +17,17 @@
       <section class="surface-panel board" aria-label="Доска оркестратора">
         <div class="toolbar">
           <div class="toolbar-left">
+            <label class="lever release-lever">
+              <span class="lever-label">Релиз</span>
+              <span class="select-wrap">
+                <select class="select" aria-label="Активный релиз">
+                  <option selected>rel-17.12</option>
+                  <option>rel-17.05</option>
+                  <option>Без релиза</option>
+                </select>
+                <i class="i i-chev-down" aria-hidden="true"></i>
+              </span>
+            </label>
             <div class="lever">
               <span class="lever-label">Режим</span>
               <div class="seg" role="group" aria-label="Режим работы">
@@ -29,6 +40,15 @@
               <span class="switch-track"></span>
               <span>Приём из Triage</span>
             </label>
+            <label class="switch">
+              <input type="checkbox" aria-label="Ручной режим">
+              <span class="switch-track"></span>
+              <span>Ручной режим</span>
+            </label>
+            <button class="btn btn-secondary btn-sm stop-btn is-active" type="button" aria-pressed="true" title="Этапы не берут новые карточки">
+              <i class="i i-stop" aria-hidden="true"></i>
+              Стоп
+            </button>
           </div>
 
           <div class="toolbar-right">
@@ -43,122 +63,394 @@
               <button class="search-clear" type="button" aria-label="Очистить поиск"><i class="i i-x" aria-hidden="true"></i></button>
             </div>
 
-            <button class="btn btn-secondary filter-btn" type="button">
-              <i class="i i-filter" aria-hidden="true"></i>
-              Фильтры
-              <span class="filter-count">2</span>
-            </button>
+            <details class="filter-pop">
+              <summary class="btn btn-secondary filter-btn">
+                <i class="i i-filter" aria-hidden="true"></i>
+                Фильтры
+                <span class="filter-count">2</span>
+              </summary>
+              <div class="filter-panel" role="group" aria-label="Фильтры доски">
+                <div class="filter-panel-head">
+                  <h2 class="filter-panel-title">Фильтры</h2>
+                  <span class="filter-panel-note">Активно: 2</span>
+                </div>
+                <p class="filter-panel-hint">Показываются карточки, подходящие под все условия.</p>
+                                <div class="filter-grid">
+                                  <div class="field">
+                                    <label class="field-label" for="flt-column">Колонка</label>
+                                    <div class="select-wrap">
+                                      <select class="select" id="flt-column">
+                                        <option selected>Все</option>
+                                        <option>Triage</option>
+                                        <option>Todo</option>
+                                        <option>In Progress</option>
+                                        <option>Review</option>
+                                        <option>Testing</option>
+                                        <option>Pre-release</option>
+                                        <option>Done</option>
+                                        <option>Archive</option>
+                                      </select>
+                                      <i class="i i-chev-down" aria-hidden="true"></i>
+                                    </div>
+                                  </div>
+                                  <div class="field">
+                                    <label class="field-label" for="flt-status">Статус</label>
+                                    <div class="select-wrap">
+                                      <select class="select" id="flt-status">
+                                        <option selected>Любой</option>
+                                        <option>running</option>
+                                        <option>suspended</option>
+                                        <option>blocked</option>
+                                        <option>waiting</option>
+                                        <option>done</option>
+                                        <option>failed</option>
+                                      </select>
+                                      <i class="i i-chev-down" aria-hidden="true"></i>
+                                    </div>
+                                  </div>
+                                  <div class="field">
+                                    <label class="field-label" for="flt-type">Тип</label>
+                                    <div class="select-wrap">
+                                      <select class="select" id="flt-type">
+                                        <option selected>Все типы</option>
+                                        <option>feat</option>
+                                        <option>bug</option>
+                                        <option>process</option>
+                                        <option>ci</option>
+                                        <option>docs</option>
+                                        <option>tech</option>
+                                      </select>
+                                      <i class="i i-chev-down" aria-hidden="true"></i>
+                                    </div>
+                                  </div>
+                                  <div class="field">
+                                    <label class="field-label" for="flt-priority">Приоритет</label>
+                                    <div class="select-wrap">
+                                      <select class="select" id="flt-priority">
+                                        <option selected>Любой</option>
+                                        <option>P0</option>
+                                        <option>P1</option>
+                                        <option>P2</option>
+                                        <option>P3</option>
+                                      </select>
+                                      <i class="i i-chev-down" aria-hidden="true"></i>
+                                    </div>
+                                  </div>
+                                  <div class="field">
+                                    <label class="field-label" for="flt-complexity">Сложность</label>
+                                    <div class="select-wrap">
+                                      <select class="select" id="flt-complexity">
+                                        <option selected>Любая</option>
+                                        <option>C1</option>
+                                        <option>C2</option>
+                                        <option>C3</option>
+                                        <option>C4</option>
+                                        <option>C5</option>
+                                      </select>
+                                      <i class="i i-chev-down" aria-hidden="true"></i>
+                                    </div>
+                                  </div>
+                                  <div class="field">
+                                    <label class="field-label" for="flt-agent">Агент</label>
+                                    <div class="select-wrap">
+                                      <select class="select" id="flt-agent">
+                                        <option selected>Все агенты</option>
+                                        <option>lead</option>
+                                        <option>coder-1m</option>
+                                        <option>coder-3o</option>
+                                        <option>coder-2l</option>
+                                        <option>coder-2j</option>
+                                      </select>
+                                      <i class="i i-chev-down" aria-hidden="true"></i>
+                                    </div>
+                                  </div>
+                                  <div class="field">
+                                    <label class="field-label" for="flt-model">Модель</label>
+                                    <div class="select-wrap">
+                                      <select class="select" id="flt-model">
+                                        <option selected>Все модели</option>
+                                        <option>DeepSeek Flash 4.1</option>
+                                        <option>Savant 1.4</option>
+                                      </select>
+                                      <i class="i i-chev-down" aria-hidden="true"></i>
+                                    </div>
+                                  </div>
+                                  <div class="field">
+                                    <label class="field-label" for="flt-release">Релиз</label>
+                                    <div class="select-wrap">
+                                      <select class="select" id="flt-release">
+                                        <option>Все релизы</option>
+                                        <option selected>rel-17.12</option>
+                                        <option>rel-17.05</option>
+                                      </select>
+                                      <i class="i i-chev-down" aria-hidden="true"></i>
+                                    </div>
+                                  </div>
+                                  <div class="field">
+                                    <label class="field-label" for="flt-tag">Тег</label>
+                                    <div class="select-wrap">
+                                      <select class="select" id="flt-tag">
+                                        <option selected>Все теги</option>
+                                        <option>ui</option>
+                                        <option>store</option>
+                                        <option>flow</option>
+                                        <option>journal</option>
+                                      </select>
+                                      <i class="i i-chev-down" aria-hidden="true"></i>
+                                    </div>
+                                  </div>
+                                  <div class="field">
+                                    <label class="field-label" for="flt-parent">Родитель</label>
+                                    <div class="select-wrap">
+                                      <select class="select" id="flt-parent">
+                                        <option selected>Все</option>
+                                        <option>k4618 · оркестратор как плагин</option>
+                                      </select>
+                                      <i class="i i-chev-down" aria-hidden="true"></i>
+                                    </div>
+                                  </div>
+                                  <div class="field filter-field--wide">
+                                    <span class="field-label" id="flt-period-label">Период</span>
+                                    <div class="filter-range" role="group" aria-labelledby="flt-period-label">
+                                      <input class="input" type="date" value="2026-12-11" aria-label="Период с">
+                                      <span class="filter-range-sep">—</span>
+                                      <input class="input" type="date" value="2026-12-17" aria-label="Период по">
+                                    </div>
+                                  </div>
+                                </div>
+                                <div class="filter-switches" aria-label="Дополнительные условия">
+                  <label class="switch filter-switch"><input type="checkbox" aria-label="Есть непрочитанные комментарии"><span class="switch-track"></span><span>Есть непрочитанные</span></label>
+                  <label class="switch filter-switch"><input type="checkbox" aria-label="Есть вложения"><span class="switch-track"></span><span>С вложениями</span></label>
+                  <label class="switch filter-switch"><input type="checkbox" aria-label="Дедлайн прошёл"><span class="switch-track"></span><span>Просрочено</span></label>
+                </div>
+                <div class="filter-panel-actions">
+                  <button class="btn btn-secondary btn-sm" type="button">Сбросить всё</button>
+                  <button class="btn btn-primary btn-sm" type="button">Применить</button>
+                </div>
+              </div>
+            </details>
           </div>
         </div>
 
+        <div class="scope-line" aria-label="Статус релиза">
+          <span class="scope-dot" aria-hidden="true"></span>
+          <span>rel-17.12</span><span class="sep">·</span>
+          <span>скоуп не закреплён (в Pre-release 1/2)</span><span class="sep">·</span>
+          <span>проверки не запускались</span>
+        </div>
+
         <div class="filters-bar" aria-label="Активные фильтры">
-          <span class="filter-chip">Спринт: 1.4 <button type="button" aria-label="Убрать фильтр «Спринт: 1.4»"><i class="i i-x" aria-hidden="true"></i></button></span>
-          <span class="filter-chip">Период: 7 дней <button type="button" aria-label="Убрать фильтр «Период: 7 дней»"><i class="i i-x" aria-hidden="true"></i></button></span>
+          <span class="filter-chip">Релиз: rel-17.12 <button type="button" aria-label="Убрать фильтр «Релиз: rel-17.12»"><i class="i i-x" aria-hidden="true"></i></button></span>
+          <span class="filter-chip">Период: 11.12–17.12 <button type="button" aria-label="Убрать фильтр «Период: 11.12–17.12»"><i class="i i-x" aria-hidden="true"></i></button></span>
           <button class="filter-reset" type="button">Сброс</button>
         </div>
 
         <div class="board-scroll" aria-label="Колонки доски, прокрутка по горизонтали">
-          <div class="columns">
-            <section class="column col-triage" aria-label="Triage">
-              <div class="col-head">
-                <span class="col-name">Triage</span>
-                <span class="count-chip">5</span>
-                <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в Triage"><i class="i i-plus" aria-hidden="true"></i></a>
-              </div>
-              <div class="col-body">
-                <c-task-card href="03-card-drawer-dark.html" id="k4702" type="bug" priority="P2" size="C2" status="waiting" agent="coder-3o" time="~8 мин" title="Поиск: падает на пустом запросе"></c-task-card>
-                <c-task-card href="03-card-drawer-dark.html" id="k4705" type="docs" priority="P3" size="C1" status="waiting" agent="lead" time="~5 мин" title="README: описать флоу карточки"></c-task-card>
-              </div>
-            </section>
-
-            <section class="column col-standard" aria-label="Todo">
-              <div class="col-head">
-                <span class="col-name">Todo</span>
-                <span class="count-chip">3</span>
-                <span class="col-wip">3 / 6</span>
-                <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в Todo"><i class="i i-plus" aria-hidden="true"></i></a>
-              </div>
-              <div class="col-body">
-                <c-task-card href="03-card-drawer-dark.html" id="k4618" type="feat" priority="P1" size="C5" status="suspended" agent="lead" time="~40 мин" title="EPIC: оркестратор как плагин" epic="mint" stack="3"></c-task-card>
-                <c-task-card href="03-card-drawer-dark.html" id="k4688" type="feat" priority="P2" size="C2" status="waiting" agent="coder-1m" time="~14 мин" title="Колонка Done: свёрнутый режим"></c-task-card>
-              </div>
-            </section>
-
-            <section class="column col-standard" aria-label="In Progress">
-              <div class="col-head">
-                <span class="col-name">In Progress</span>
-                <span class="count-chip">3</span>
-                <span class="col-wip">3 / 3</span>
-                <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в In Progress"><i class="i i-plus" aria-hidden="true"></i></a>
-              </div>
-              <div class="col-body">
-                <c-task-card href="03-card-drawer-dark.html" id="k4687" type="feat" priority="P1" size="C3" status="running" agent="coder-1m" time="~21 мин" title="Флоу + store: событие двигает карточку" epic="mint" unread="2 непрочитанных"></c-task-card>
-                <c-task-card href="03-card-drawer-dark.html" id="k4657" type="process" priority="P0" size="C2" status="blocked" agent="coder-2j" time="~35 мин" title="Ретраи и сбои провайдера"></c-task-card>
-                <c-task-card href="03-card-drawer-dark.html" id="k4691" type="tech" priority="P2" size="C1" status="waiting" agent="coder-2l" time="~12 мин" title="Pool: убрать MAX_POOL" epic="mint"></c-task-card>
-              </div>
-            </section>
-
-            <section class="column col-standard" aria-label="Review">
-              <div class="col-head">
-                <span class="col-name">Review</span>
-                <span class="count-chip">3</span>
-                <span class="col-wip">3 / 4</span>
-                <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в Review"><i class="i i-plus" aria-hidden="true"></i></a>
-              </div>
-              <div class="col-body">
-                <c-task-card href="03-card-drawer-dark.html" id="k4694" type="process" priority="P2" size="C2" status="done" agent="coder-3o" time="~18 мин" title="Тестовые фикстуры: 30 падений"></c-task-card>
-                <c-task-card href="03-card-drawer-dark.html" id="k4696" type="docs" priority="P2" size="C1" status="done" agent="coder-1m" time="~9 мин" title="ADR: владелец стека эпика"></c-task-card>
-              </div>
-            </section>
-
-            <section class="column col-standard" aria-label="Testing">
-              <div class="col-head">
-                <span class="col-name">Testing</span>
-                <span class="count-chip">3</span>
-                <span class="col-wip">3 / 4</span>
-                <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в Testing"><i class="i i-plus" aria-hidden="true"></i></a>
-              </div>
-              <div class="col-body">
-                <c-task-card href="03-card-drawer-dark.html" id="k4697" type="ci" priority="P1" size="C3" status="running" agent="coder-2l" time="~26 мин" title="E2E: сценарий эпика"></c-task-card>
-                <c-task-card href="03-card-drawer-dark.html" id="k4698" type="process" priority="P2" size="C2" status="done" agent="coder-3o" time="~12 мин" title="Проверка ретраев на стенде"></c-task-card>
-              </div>
-            </section>
-
-            <section class="column col-standard" aria-label="Pre-release">
-              <div class="col-head">
-                <span class="col-name">Pre-release</span>
-                <span class="count-chip">1</span>
-                <span class="col-wip">1 / 2</span>
-                <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в Pre-release"><i class="i i-plus" aria-hidden="true"></i></a>
-              </div>
-              <div class="col-body">
-                <c-task-card href="03-card-drawer-dark.html" id="k4700" type="feat" priority="P1" size="C4" status="done" agent="lead" time="~30 мин" title="Релиз 1.4: выкладка панели"></c-task-card>
-              </div>
-            </section>
-
-            <button class="col-collapsed" type="button" aria-label="Развернуть Done, 10 карточек">
-              <span class="col-collapsed-n">10</span>
-              <span class="col-collapsed-label">Done</span>
-            </button>
-
-            <button class="col-collapsed" type="button" aria-label="Развернуть Archive, 14 карточек">
-              <span class="col-collapsed-n">14</span>
-              <span class="col-collapsed-label">Archive</span>
-            </button>
-          </div>
-        </div>
+                  <input class="col-toggle" type="checkbox" id="col-triage" aria-label="Показывать колонку Triage">
+                  <input class="col-toggle" type="checkbox" id="col-todo" checked aria-label="Показывать колонку Todo">
+                  <input class="col-toggle" type="checkbox" id="col-inprogress" checked aria-label="Показывать колонку In Progress">
+                  <input class="col-toggle" type="checkbox" id="col-review" checked aria-label="Показывать колонку Review">
+                  <input class="col-toggle" type="checkbox" id="col-testing" checked aria-label="Показывать колонку Testing">
+                  <input class="col-toggle" type="checkbox" id="col-prerelease" checked aria-label="Показывать колонку Pre-release">
+                  <input class="col-toggle" type="checkbox" id="col-done" aria-label="Показывать колонку Done">
+                  <input class="col-toggle" type="checkbox" id="col-archive" aria-label="Показывать колонку Archive">
+                  <div class="columns">
+                    <section class="column col-triage" data-col="triage" aria-label="Triage">
+                      <div class="col-head">
+                        <span class="col-name">Triage</span>
+                        <span class="count-chip">5</span>
+                        <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в Triage"><i class="i i-plus" aria-hidden="true"></i></a>
+                        <label class="col-fold" for="col-triage" title="Свернуть колонку Triage" aria-label="Свернуть колонку Triage"><i class="i i-chev-left" aria-hidden="true"></i></label>
+                      </div>
+                      <div class="col-body">
+                        <c-task-card href="03-card-drawer-dark.html" id="k4702" type="bug" priority="P2" size="C2" status="waiting" agent="coder-3o" time="~8 мин" title="Поиск: падает на пустом запросе"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4705" type="docs" priority="P3" size="C1" status="waiting" agent="lead" time="~5 мин" title="README: описать флоу карточки"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4708" type="bug" priority="P1" size="C2" status="waiting" agent="coder-1m" time="~10 мин" title="Drawer не открывается на 1024 px"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4710" type="feat" priority="P2" size="C2" status="waiting" agent="coder-3o" time="~8 мин" title="Тултип: не показывать на тач"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4712" type="docs" priority="P3" size="C1" status="waiting" agent="lead" time="~6 мин" title="Журнал: примеры событий"></c-task-card>
+                      </div>
+                    </section>
+                    <label class="col-collapsed" data-col="triage" for="col-triage" title="Развернуть колонку Triage" aria-label="Развернуть Triage, 5 карточек">
+                      <span class="col-collapsed-n">5</span>
+                      <span class="col-collapsed-label">Triage</span>
+                      <i class="i i-chev-right col-collapsed-chevron" aria-hidden="true"></i>
+                    </label>
+        
+                    <section class="column col-standard" data-col="todo" aria-label="Todo">
+                      <div class="col-head">
+                        <span class="col-name">Todo</span>
+                        <span class="count-chip">3</span>
+                        <span class="col-wip">3 / 6</span>
+                        <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в Todo"><i class="i i-plus" aria-hidden="true"></i></a>
+                        <label class="col-fold" for="col-todo" title="Свернуть колонку Todo" aria-label="Свернуть колонку Todo"><i class="i i-chev-left" aria-hidden="true"></i></label>
+                      </div>
+                      <div class="col-body">
+                        <c-task-card href="03-card-drawer-dark.html" id="k4618" type="feat" priority="P1" size="C5" status="suspended" agent="lead" time="~40 мин" epic="mint" stack="3" title="EPIC: оркестратор как плагин"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4688" type="feat" priority="P2" size="C2" status="waiting" agent="coder-1m" time="~14 мин" title="Колонка Done: свёрнутый режим"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4709" type="feat" priority="P2" size="C2" status="waiting" agent="coder-1m" time="~18 мин" title="Эпик: расписать срезы"></c-task-card>
+                      </div>
+                    </section>
+                    <label class="col-collapsed" data-col="todo" for="col-todo" title="Развернуть колонку Todo" aria-label="Развернуть Todo, 3 карточек">
+                      <span class="col-collapsed-n">3</span>
+                      <span class="col-collapsed-label">Todo</span>
+                      <i class="i i-chev-right col-collapsed-chevron" aria-hidden="true"></i>
+                    </label>
+        
+                    <section class="column col-standard" data-col="inprogress" aria-label="In Progress">
+                      <div class="col-head">
+                        <span class="col-name">In Progress</span>
+                        <span class="count-chip">3</span>
+                        <span class="col-wip">3 / 3</span>
+                        <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в In Progress"><i class="i i-plus" aria-hidden="true"></i></a>
+                        <label class="col-fold" for="col-inprogress" title="Свернуть колонку In Progress" aria-label="Свернуть колонку In Progress"><i class="i i-chev-left" aria-hidden="true"></i></label>
+                      </div>
+                      <div class="col-body">
+                        <c-task-card href="03-card-drawer-dark.html" id="k4687" type="feat" priority="P1" size="C3" status="running" agent="coder-1m" time="~21 мин" epic="mint" unread="2 непрочитанных" title="Флоу + store: событие двигает карточку"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4657" type="process" priority="P0" size="C2" status="blocked" agent="coder-2j" time="~35 мин" title="Ретраи и сбои провайдера"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4691" type="tech" priority="P2" size="C1" status="waiting" agent="coder-2l" time="~12 мин" epic="mint" title="Pool: убрать MAX_POOL"></c-task-card>
+                      </div>
+                    </section>
+                    <label class="col-collapsed" data-col="inprogress" for="col-inprogress" title="Развернуть колонку In Progress" aria-label="Развернуть In Progress, 3 карточек">
+                      <span class="col-collapsed-n">3</span>
+                      <span class="col-collapsed-label">In Progress</span>
+                      <i class="i i-chev-right col-collapsed-chevron" aria-hidden="true"></i>
+                    </label>
+        
+                    <section class="column col-standard" data-col="review" aria-label="Review">
+                      <div class="col-head">
+                        <span class="col-name">Review</span>
+                        <span class="count-chip">3</span>
+                        <span class="col-wip">3 / 4</span>
+                        <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в Review"><i class="i i-plus" aria-hidden="true"></i></a>
+                        <label class="col-fold" for="col-review" title="Свернуть колонку Review" aria-label="Свернуть колонку Review"><i class="i i-chev-left" aria-hidden="true"></i></label>
+                      </div>
+                      <div class="col-body">
+                        <c-task-card href="03-card-drawer-dark.html" id="k4694" type="process" priority="P2" size="C2" status="done" agent="coder-3o" time="~18 мин" title="Тестовые фикстуры: 30 падений"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4696" type="docs" priority="P2" size="C1" status="done" agent="coder-1m" time="~9 мин" title="ADR: владелец стека эпика"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4692" type="docs" priority="P2" size="C1" status="done" agent="coder-2l" time="~11 мин" title="ADR: пул и модели"></c-task-card>
+                      </div>
+                    </section>
+                    <label class="col-collapsed" data-col="review" for="col-review" title="Развернуть колонку Review" aria-label="Развернуть Review, 3 карточек">
+                      <span class="col-collapsed-n">3</span>
+                      <span class="col-collapsed-label">Review</span>
+                      <i class="i i-chev-right col-collapsed-chevron" aria-hidden="true"></i>
+                    </label>
+        
+                    <section class="column col-standard" data-col="testing" aria-label="Testing">
+                      <div class="col-head">
+                        <span class="col-name">Testing</span>
+                        <span class="count-chip">3</span>
+                        <span class="col-wip">3 / 4</span>
+                        <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в Testing"><i class="i i-plus" aria-hidden="true"></i></a>
+                        <label class="col-fold" for="col-testing" title="Свернуть колонку Testing" aria-label="Свернуть колонку Testing"><i class="i i-chev-left" aria-hidden="true"></i></label>
+                      </div>
+                      <div class="col-body">
+                        <c-task-card href="03-card-drawer-dark.html" id="k4697" type="ci" priority="P1" size="C3" status="running" agent="coder-2l" time="~26 мин" title="E2E: сценарий эпика"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4698" type="process" priority="P2" size="C2" status="done" agent="coder-3o" time="~12 мин" title="Проверка ретраев на стенде"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4701" type="ci" priority="P2" size="C2" status="running" agent="coder-2j" time="~19 мин" title="E2E: пустой Triage"></c-task-card>
+                      </div>
+                    </section>
+                    <label class="col-collapsed" data-col="testing" for="col-testing" title="Развернуть колонку Testing" aria-label="Развернуть Testing, 3 карточек">
+                      <span class="col-collapsed-n">3</span>
+                      <span class="col-collapsed-label">Testing</span>
+                      <i class="i i-chev-right col-collapsed-chevron" aria-hidden="true"></i>
+                    </label>
+        
+                    <section class="column col-standard" data-col="prerelease" aria-label="Pre-release">
+                      <div class="col-head">
+                        <span class="col-name">Pre-release</span>
+                        <span class="count-chip">1</span>
+                        <span class="col-wip">1 / 2</span>
+                        <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в Pre-release"><i class="i i-plus" aria-hidden="true"></i></a>
+                        <label class="col-fold" for="col-prerelease" title="Свернуть колонку Pre-release" aria-label="Свернуть колонку Pre-release"><i class="i i-chev-left" aria-hidden="true"></i></label>
+                      </div>
+                      <div class="pre-actions" role="group" aria-label="Действия релиза в Pre-release">
+                        <button class="btn btn-secondary btn-sm" type="button"><i class="i i-check" aria-hidden="true"></i>Проверить</button>
+                        <button class="btn btn-secondary btn-sm" type="button" disabled title="Доступно после зелёных проверок"><i class="i i-arrow-up" aria-hidden="true"></i>Залить</button>
+                        <button class="btn btn-secondary btn-sm" type="button"><i class="i i-lock" aria-hidden="true"></i>Заблокировать мержи</button>
+                      </div>
+                      <div class="col-body">
+                        <c-task-card href="03-card-drawer-dark.html" id="k4700" type="feat" priority="P1" size="C4" status="done" agent="lead" time="~30 мин" title="Релиз 1.4: выкладка панели"></c-task-card>
+                      </div>
+                    </section>
+                    <label class="col-collapsed" data-col="prerelease" for="col-prerelease" title="Развернуть колонку Pre-release" aria-label="Развернуть Pre-release, 1 карточек">
+                      <span class="col-collapsed-n">1</span>
+                      <span class="col-collapsed-label">Pre-release</span>
+                      <i class="i i-chev-right col-collapsed-chevron" aria-hidden="true"></i>
+                    </label>
+        
+                    <section class="column col-standard" data-col="done" aria-label="Done">
+                      <div class="col-head">
+                        <span class="col-name">Done</span>
+                        <span class="count-chip">10</span>
+                        <span class="col-wip">10 / 20</span>
+                        <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в Done"><i class="i i-plus" aria-hidden="true"></i></a>
+                        <label class="col-fold" for="col-done" title="Свернуть колонку Done" aria-label="Свернуть колонку Done"><i class="i i-chev-left" aria-hidden="true"></i></label>
+                      </div>
+                      <div class="col-body">
+                        <c-task-card href="03-card-drawer-dark.html" id="k4690" type="ci" priority="P2" size="C2" status="done" agent="lead" time="~10 мин" title="CI: зелёный прогон после мержа"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4664" type="bug" priority="P2" size="C2" status="done" agent="coder-2j" time="~13 мин" title="Метрики: округление k"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4576" type="process" priority="P3" size="C1" status="done" agent="coder-3o" time="~8 мин" title="Скрипт: отчёт по итерациям"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4644" type="docs" priority="P3" size="C1" status="done" agent="coder-1m" time="~6 мин" title="README: быстрый старт"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4638" type="feat" priority="P2" size="C2" status="done" agent="coder-2l" time="~16 мин" title="Колонка Done: сворачивание"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4627" type="process" priority="P3" size="C1" status="done" agent="coder-3o" time="~5 мин" title="Скрипт: чек-лист релиза"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4602" type="ci" priority="P2" size="C2" status="done" agent="coder-2l" time="~12 мин" title="CI: кэш для playwright"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4596" type="bug" priority="P2" size="C2" status="done" agent="coder-2j" time="~14 мин" title="Поиск: пустой запрос"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4589" type="feat" priority="P3" size="C1" status="done" agent="coder-1m" time="~9 мин" title="Метрики: пустое состояние"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4581" type="docs" priority="P2" size="C1" status="done" agent="lead" time="~7 мин" title="ADR: пул и лимиты"></c-task-card>
+                      </div>
+                    </section>
+                    <label class="col-collapsed" data-col="done" for="col-done" title="Развернуть колонку Done" aria-label="Развернуть Done, 10 карточек">
+                      <span class="col-collapsed-n">10</span>
+                      <span class="col-collapsed-label">Done</span>
+                      <i class="i i-chev-right col-collapsed-chevron" aria-hidden="true"></i>
+                    </label>
+        
+                    <section class="column col-standard" data-col="archive" aria-label="Archive">
+                      <div class="col-head">
+                        <span class="col-name">Archive</span>
+                        <span class="count-chip">14</span>
+                        <a class="col-add" href="11-new-card.html" aria-label="Добавить карточку в Archive"><i class="i i-plus" aria-hidden="true"></i></a>
+                        <label class="col-fold" for="col-archive" title="Свернуть колонку Archive" aria-label="Свернуть колонку Archive"><i class="i i-chev-left" aria-hidden="true"></i></label>
+                      </div>
+                      <div class="col-body">
+                        <c-task-card href="03-card-drawer-dark.html" id="k4603" type="bug" priority="P2" size="C2" status="done" agent="coder-2j" time="~9 мин" title="Поиск: регистр в запросе"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4598" type="feat" priority="P3" size="C1" status="done" agent="coder-1m" time="~11 мин" title="Стрип Triage: подсветка"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4591" type="docs" priority="P2" size="C1" status="done" agent="lead" time="~8 мин" title="ADR: хранение метрик"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4587" type="ci" priority="P2" size="C2" status="done" agent="coder-2l" time="~14 мин" title="CI: кэш зависимостей"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4580" type="process" priority="P1" size="C2" status="done" agent="coder-3o" time="~12 мин" title="Пул: лимит на модель"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4574" type="bug" priority="P3" size="C1" status="done" agent="coder-2j" time="~7 мин" title="Drawer: фокус на заголовке"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4562" type="feat" priority="P2" size="C2" status="done" agent="coder-1m" time="~15 мин" title="Карточка: бейдж непрочитанных"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4555" type="process" priority="P2" size="C2" status="done" agent="coder-2l" time="~10 мин" title="Журнал: фильтр по агенту"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4549" type="docs" priority="P3" size="C1" status="done" agent="lead" time="~6 мин" title="Runbook: откат релиза"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4541" type="ci" priority="P1" size="C3" status="done" agent="coder-3o" time="~20 мин" title="CI: matrix по Node"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4533" type="tech" priority="P2" size="C1" status="done" agent="coder-2j" time="~8 мин" title="Pool: убрать legacy-ключ"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4527" type="bug" priority="P2" size="C2" status="done" agent="coder-1m" time="~12 мин" title="Колонка: скролл на 1024"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4519" type="feat" priority="P3" size="C1" status="done" agent="coder-3o" time="~9 мин" title="Тост: закрытие по Esc"></c-task-card>
+                        <c-task-card href="03-card-drawer-dark.html" id="k4512" type="process" priority="P3" size="C1" status="done" agent="lead" time="~5 мин" title="Метрики: подпись доверия"></c-task-card>
+                      </div>
+                    </section>
+                    <label class="col-collapsed" data-col="archive" for="col-archive" title="Развернуть колонку Archive" aria-label="Развернуть Archive, 14 карточек">
+                      <span class="col-collapsed-n">14</span>
+                      <span class="col-collapsed-label">Archive</span>
+                      <i class="i i-chev-right col-collapsed-chevron" aria-hidden="true"></i>
+                    </label>
+                  </div>
+                </div>
 
         <footer class="panel-footer">
           <div class="footer-meta">
             <span>карточек 42</span><span class="sep">·</span>
             <span>в работе 3</span><span class="sep">·</span>
             <span>пул 2/3</span><span class="sep">·</span>
-            <span>guard ok</span>
+            <span class="footer-guard"><i class="i i-shield" aria-hidden="true"></i>guard ok</span>
+            <span class="sep footer-agents-sep">·</span>
+            <span class="footer-agents">агенты: coder-1m идёт (edit, сейчас) · coder-2j висит 12 мин</span>
           </div>
-          <button class="btn btn-secondary btn-sm" type="button">
+          <a class="btn btn-secondary btn-sm" href="12-tick-report.html">
             <i class="i i-activity" aria-hidden="true"></i>
             Отчёт тика
-          </button>
+          </a>
         </footer>
       </section>
     </main>
