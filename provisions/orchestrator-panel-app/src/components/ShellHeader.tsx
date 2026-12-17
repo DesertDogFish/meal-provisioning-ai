@@ -1,6 +1,6 @@
 /* D3 · общая шапка панели: бренд, табы, проект, тема, боковая панель, уведомления, профиль. */
 import { Link, useLocation } from 'react-router-dom';
-import { usePanel } from './panelStore';
+import { NotificationCenter } from './NotificationCenter';
 import { useTheme } from './ThemeProvider';
 
 type Tab = 'board' | 'metrics' | 'journal' | 'settings';
@@ -13,10 +13,8 @@ function activeTab(pathname: string): Tab {
 }
 
 export function ShellHeader() {
-  const { state } = usePanel();
   const theme = useTheme();
   const location = useLocation();
-  const unread = state.notifications.filter((n) => !n.read).length;
   const active = activeTab(location.pathname);
   const themeLabel = theme.choice === 'system' ? 'системная' : theme.choice === 'light' ? 'светлая' : 'тёмная';
 
@@ -61,10 +59,7 @@ export function ShellHeader() {
         <Link className="btn-icon tip" to="/sidebar" data-tip="Боковая панель S7" aria-label="Боковая панель">
           <i className="i i-panel-right" aria-hidden="true" />
         </Link>
-        <Link className="app-bell" to="/notifications" aria-label={'Уведомления, ' + unread + ' непрочитанных'}>
-          <i className="i i-bell" aria-hidden="true" />
-          {unread > 0 ? <span className="app-bell-count" aria-hidden="true">{unread}</span> : null}
-        </Link>
+        <NotificationCenter />
         <details className="app-profile">
           <summary className="app-avatar" aria-label="Профиль — DD">DD</summary>
           <div className="app-profile-menu">
