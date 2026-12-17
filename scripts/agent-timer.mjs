@@ -31,10 +31,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { BLOCKED_REASONS, blockedReasonsHelp, isValidBlockedReason } from './blocked-reasons.mjs';
+import { PROVIDER_ERROR_TYPES, failoverModelsEnabled, kickMessage, openProviderError, providerErrorRecord, providerRecoveredRecord, summarizeProviderEvents } from './lib/provider-errors.mjs';
 import { declaredModes } from './mode-guard.mjs';
 import { STAGE_NAMES, parseStageBreakdown, stageRecords } from './lib/stages.mjs';
 import { leaseFileIn, touchLeases } from './lib/worktree-lease.mjs';
 import { mainCheckoutRoot } from './lib/session-files.mjs';
+import { loadProcessConfig } from './lib/session-settings.mjs';
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
 
 /** process-14.12: живой агент пишется этапами — продлеваем lease его ворктри. */
@@ -459,6 +461,56 @@ if (cmd === 'start') {
   append({ kind: 'heartbeat', ts: now().toISOString(), agent: hbAgent });
   touchMyLeases(hbAgent);
   console.log('heartbeat ' + hbAgent + ' в ' + now().toISOString());
+} else if (cmd === 'provider-error') {
+  // k4657: сбой провайдера - событие журнала, а не закрытие замера и не красная проблема guard.
+  const peAgent = get('agent');
+  if (!peAgent) {
+    console.error('нужно --agent <имя>');
+    process.exit(2);
+  }
+  const attempt = Number(get('attempt') || 1);
+  if (!Number.isInteger(attempt) || attempt < 1) {
+    console.error('--attempt: целое >= 1 (номер упавшей попытки)');
+    process.exit(2);
+  }
+  const type = get('type');
+  const status = get('status');
+  const errorText = get('error');
+  if (type && !PROVIDER_ERROR_TYPES.includes(type)) {
+    console.error(`--type: одно из ${PROVIDER_ERROR_TYPES.join('|')}`);
+    process.exit(2);
+  }
+  if (!type && !status && !errorText) {
+    console.error('нужно --status <код>, --error "<текст>" или --type <' + PROVIDER_ERROR_TYPES.join('|') + '>');
+    process.exit(2);
+  }
+  const err = status || errorText ? { ...(status ? { status } : {}), message: errorText || '' } : null;
+  const failoverModels = args.includes('--failover-models') || failoverModelsEnabled(loadProcessConfig());
+  const rec = providerErrorRecord({ agent: peAgent, card: get('card'), model: get('model'), err, type: type || null, attempt, failoverModels });
+  append(rec);
+  if (args.includes('--json')) {
+    console.log(JSON.stringify(rec));
+  } else {
+    console.log(`сбой провайдера: ${rec.error_type} (попытка ${rec.attempt}/${rec.max_attempts}) → ${rec.action}${rec.delay_sec != null ? ' через ' + rec.delay_sec + ' с' : ''}`);
+    console.log('  ' + rec.message);
+    console.log('  пинок агенту: ' + kickMessage({ card: rec.card, worktree: get('worktree'), errorType: rec.error_type }));
+    console.log('  замер НЕ закрыт: событие в журнале, guard не краснеет');
+  }
+} else if (cmd === 'provider-recovered') {
+  // k4657: всплеск сбоя закрыт движением - время восстановления уходит в метрику.
+  const prAgent = get('agent');
+  if (!prAgent) {
+    console.error('нужно --agent <имя>');
+    process.exit(2);
+  }
+  const pending = openProviderError(readAll(), prAgent);
+  if (!pending) {
+    console.log(`у ${prAgent} нет открытого сбоя провайдера - записывать нечего`);
+    process.exit(0);
+  }
+  const rec = providerRecoveredRecord({ errorRecord: pending });
+  append(rec);
+  console.log(`восстановление: ${prAgent} после ${pending.error_type} через ${rec.recovery_min ?? '?'} мин`);
 } else if (cmd === 'finish') {
   if (args.includes('--help')) {
     console.log('finish: закрыть замер. --agent <имя> | --card <k…> | --start-ts <ts> [--outcome PASS]');
@@ -622,6 +674,16 @@ if (cmd === 'start') {
     }
     console.log('  оценка = C × коэффициент; константа 3.7 не используется');
   }
+  // k4657: сбои провайдера - из журнала событий, а не из памяти: типы, модели, время восстановления.
+  const providerRecords = cardFilter
+    ? all.filter((r) => (r.kind === 'provider-error' || r.kind === 'provider-recovered') && (!r.card || r.card === cardFilter))
+    : all;
+  const provider = summarizeProviderEvents(providerRecords);
+  if (provider.total) {
+    const fmtMap = (m) => Object.entries(m).map(([k, v]) => `${k} ${v}`).join(' · ');
+    console.log(`\nсбои провайдера: n=${provider.total} · по типам ${fmtMap(provider.byType)} · по моделям ${fmtMap(provider.byModel)}`);
+    console.log(`  решения: ${fmtMap(provider.byAction)} · восстановлено ${provider.recovered}, среднее ${provider.avgRecoveryMin ?? '?'} мин · без восстановления ${provider.unrecovered}`);
+  }
 } else if (cmd === 'diagnose') {
   // Почему замер «висит»: guard видит факт (>15 мин без движения), а решение принимает оркестратор.
   // Здесь — факты для решения по каждому открытому старту; ничего не закрывает и не решает сам.
@@ -670,6 +732,7 @@ if (cmd === 'start') {
   }
 } else {
   console.log('использование: start | stage | finish --agent <имя> | finish --card <k…> | finish --start-ts <ts> | report | diagnose');
+  console.log('provider-error --agent <имя> [--card k…] [--model m] [--status 429|--error "текст"] [--attempt N] [--failover-models] · provider-recovered --agent <имя>');
   console.log('этапы: ' + STAGES.join(', '));
   console.log('blocked: stage --name blocked --reason <категория> --sec <секунды> --note "<что именно>"');
   console.log('категории блокировки: ' + BLOCKED_REASONS.join(', '));

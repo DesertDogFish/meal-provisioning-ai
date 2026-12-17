@@ -16,6 +16,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 import { agentAgeMinutes, maxSessionMinutes, nextAgentName, shouldRecreate } from './lib/agent-lifecycle.mjs';
+import { failoverModelsEnabled, kickMessage, openProviderError, pickFailoverModel } from './lib/provider-errors.mjs';
 import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
 import { loadProcessConfig } from './lib/session-settings.mjs';
 import { timerStartArgs, timerStartNeeded } from './lib/dispatch.mjs';
@@ -29,7 +30,7 @@ const arg = (n, d = '') => {
 
 let agent = arg('agent');
 const card = arg('card');
-const model = arg('model');
+let model = arg('model');
 const worktree = arg('worktree', '');
 const role = (arg('role') || (/^review/i.test(agent) ? 'reviewer' : 'coder')).toLowerCase();
 const hypothesis = arg('hypothesis', '');
@@ -58,9 +59,12 @@ function runNode(args) {
 // Возраст - от первого start-замера в журнале: он переживает рестарты, dispatch-файл нет.
 let records = [];
 try { records = readMetricsRawJournal().records; } catch { /* журнала нет - агент молодой */ }
-const maxMinutes = maxSessionMinutes(loadProcessConfig());
+const processConfig = loadProcessConfig();
+const maxMinutes = maxSessionMinutes(processConfig);
 const ageMin = agentAgeMinutes({ agent, records });
 let recreatedFrom = null;
+// k4657: пинок новой жизни - если прошлая оборвалась сбоем провайдера.
+let kick = '';
 if (shouldRecreate({ ageMin, maxMinutes })) {
   if (!worktree) {
     process.stderr.write(`spawn-slice: агент ${agent} живёт ${ageMin} мин ≥ ${maxMinutes} → пересоздание, но --worktree не задан: работаю как обычно\n`);
@@ -78,6 +82,25 @@ if (shouldRecreate({ ageMin, maxMinutes })) {
     }
     const synced = runNode(['scripts/worktree.mjs', 'sync', worktreeName(worktree)]);
     if (synced.code !== 0) { process.stderr.write(synced.out); process.exit(synced.code); }
+    // k4657: прошлая жизнь могла оборваться сбоем провайдера. Замер не закрываем,
+    // worktree и коммиты не трогаем: фиксируем восстановление и «пинаем» продолжать с места.
+    const lastError = openProviderError(records, agent);
+    if (lastError) {
+      const recovered = runNode(['scripts/agent-timer.mjs', 'provider-recovered', '--agent', agent, '--card', card]);
+      if (recovered.code !== 0) process.stderr.write(recovered.out);
+      kick = kickMessage({ card, worktree, errorType: lastError.error_type });
+      process.stderr.write(`spawn-slice: прошлая жизнь ${agent} оборвалась сбоем провайдера (${lastError.error_type}) - пинок: продолжай с места, работа на диске цела\n`);
+      const failover = failoverModelsEnabled(processConfig);
+      const nextModel = failover ? pickFailoverModel(model, processConfig?.pool?.models) : null;
+      if (failover && nextModel) {
+        process.stderr.write(`spawn-slice: failoverModels=true → модель ${model} заменена на ${nextModel}\n`);
+        model = nextModel;
+      } else if (failover) {
+        process.stderr.write(`spawn-slice: failoverModels=true, но в пуле нет другой модели - оставляю ${model}\n`);
+      } else {
+        process.stderr.write(`spawn-slice: failoverModels=false - модель ${model} не подменяю (остановка по сбою, карточка не теряется)\n`);
+      }
+    }
     recreatedFrom = agent;
     agent = newAgent;
   }
@@ -130,6 +153,7 @@ if (guard.code !== 0) {
 const taskPath = path.join('tmp', `task-${agent}.md`);
 fs.writeFileSync(taskPath, [
   `Работай по брифу выше: карточка ${card}.`,
+  ...(kick ? [kick] : []),
   'Верни отчёт по разделу «Отчёт» брифа: что изменено, числа прогонов, что не проверял.',
   'Не коммить в main.',
   '',
@@ -146,7 +170,7 @@ if (dispatched.code !== 0) {
 if (asJson) {
   console.log(JSON.stringify({
     agent, card, role, model, worktree, branch,
-    recreatedFrom, ageMin, maxMinutes,
+    recreatedFrom, ageMin, maxMinutes, kick,
     brief: briefPath,
     task: taskPath,
     timer,
