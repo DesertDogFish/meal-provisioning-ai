@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light" data-state="collapsed">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="dsh-design" content="web">
+  <meta name="color-scheme" content="light dark">
+  <title>Доска и боковая панель · Оркестратор</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div class="panel-full" id="panel">
+    <!-- S1 · каркас: хедер 56 -->
+    <header class="app-header">
+      <a class="app-brand" href="#" data-action="noop" aria-label="Оркестратор - каркас панели">
+        <span class="app-brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="2.4"/>
+            <circle cx="5" cy="6" r="1.8"/>
+            <circle cx="19" cy="6" r="1.8"/>
+            <circle cx="5" cy="18" r="1.8"/>
+            <circle cx="19" cy="18" r="1.8"/>
+            <path d="M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9"/>
+          </svg>
+        </span>
+        <span class="app-brand-name">Оркестратор</span>
+      </a>
+
+      <nav class="app-tabs" id="tabs" data-active="board" aria-label="Разделы оркестратора">
+        <a class="app-tab t-board" href="#board" data-tab="board">Доска</a>
+        <a class="app-tab t-metrics" href="#metrics" data-tab="metrics">Метрики</a>
+        <a class="app-tab t-journal" href="#journal" data-tab="journal">Журнал</a>
+        <a class="app-tab t-settings" href="#settings" data-tab="settings">Настройки</a>
+      </nav>
+
+      <div class="app-header-right">
+        <button class="app-project" type="button" data-action="project" aria-label="Проект: meal-provisioning">
+          <i class="i i-folder" aria-hidden="true"></i>
+          <span class="app-project-name">meal-provisioning</span>
+          <i class="i i-chev-down" aria-hidden="true"></i>
+        </button>
+        <button class="btn-icon tip" id="theme-toggle" type="button" data-tip="Тема: светлая" aria-label="Переключить тему">
+          <i class="i i-moon" id="theme-icon" aria-hidden="true"></i>
+        </button>
+        <button class="btn-icon tip" id="view-toggle" type="button" data-tip="Показать боковую панель S7" aria-label="Показать боковую панель">
+          <i class="i i-panel-right" aria-hidden="true"></i>
+        </button>
+        <button class="app-bell" type="button" data-action="notifications" aria-label="Уведомления, 3 непрочитанных">
+          <i class="i i-bell" aria-hidden="true"></i>
+          <span class="app-bell-count" aria-hidden="true">3</span>
+        </button>
+        <details class="app-profile">
+          <summary class="app-avatar" aria-label="Профиль - DD">DD</summary>
+          <div class="app-profile-menu">
+            <div class="app-profile-id">
+              <span class="app-avatar" aria-hidden="true">DD</span>
+              <span class="app-profile-meta">
+                <strong>Владелец</strong>
+                <span>DD · meal-provisioning</span>
+              </span>
+            </div>
+            <a class="app-profile-link" href="#settings" data-profile="settings"><i class="i i-sliders" aria-hidden="true"></i>Настройки оркестратора</a>
+            <a class="app-profile-link" href="#notifications" data-profile="notifications"><i class="i i-bell" aria-hidden="true"></i>Уведомления</a>
+            <p class="app-profile-foot">Версия 1.0 · локальный режим</p>
+          </div>
+        </details>
+      </div>
+    </header>
+
+    <main class="content-wrap">
+      <!-- S2 · доска -->
+      <section class="surface-panel board" id="board-view" aria-label="Доска оркестратора">
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <div class="lever">
+              <span class="lever-label">Релиз</span>
+              <div class="select-wrap">
+                <select class="select" id="release-select" aria-label="Активный релиз"></select>
+                <i class="i i-chev-down" aria-hidden="true"></i>
+              </div>
+            </div>
+
+            <div class="lever">
+              <span class="lever-label">Режим</span>
+              <div class="seg" id="mode-seg" role="group" aria-label="Режим работы">
+                <button type="button" data-mode="kanban" class="is-active" aria-pressed="true">Канбан</button>
+                <button type="button" data-mode="release" aria-pressed="false">Релиз</button>
+              </div>
+            </div>
+
+            <label class="switch">
+              <input type="checkbox" id="intake-switch" checked>
+              <span class="switch-track"></span>
+              <span>Приём из Triage</span>
+            </label>
+
+            <label class="switch">
+              <input type="checkbox" id="manual-switch">
+              <span class="switch-track"></span>
+              <span>Ручной режим</span>
+            </label>
+
+            <button class="btn btn-ghost d1-stop" id="stop-btn" type="button" aria-pressed="false">
+              <i class="i i-stop" aria-hidden="true"></i>
+              <span>Стоп</span>
+            </button>
+          </div>
+
+          <div class="toolbar-right">
+            <button class="tool-chip is-on" type="button" data-auto="push" aria-pressed="true"><span class="dot"></span>Авто-пуш</button>
+            <button class="tool-chip is-on" type="button" data-auto="merge" aria-pressed="true"><span class="dot"></span>Авто-мерж ПР</button>
+            <button class="tool-chip is-on" type="button" data-auto="retries" aria-pressed="true"><span class="dot"></span>Авто-ретраи</button>
+            <button class="tool-chip" type="button" data-auto="failover" aria-pressed="false"><span class="dot"></span>Failover модели</button>
+
+            <div class="search toolbar-search">
+              <i class="i i-search" aria-hidden="true"></i>
+              <input class="input" id="search-input" type="search" placeholder="Поиск по id, тексту, агенту…" aria-label="Поиск по карточкам">
+              <button class="search-clear" type="button" id="search-clear" aria-label="Очистить поиск"><i class="i i-x" aria-hidden="true"></i></button>
+            </div>
+
+            <details class="filter-pop" id="filter-pop">
+              <summary class="btn btn-secondary filter-btn">
+                <i class="i i-filter" aria-hidden="true"></i>
+                Фильтры
+                <span class="filter-count" id="filter-count" hidden>0</span>
+              </summary>
+              <div class="filter-panel" role="group" aria-label="Фильтры доски">
+                <div class="filter-panel-head">
+                  <h2 class="filter-panel-title">Фильтры</h2>
+                  <span class="filter-panel-note" id="filter-note">Активно: 0</span>
+                </div>
+                <p class="filter-panel-hint">Показываются карточки, подходящие под все условия.</p>
+
+                <div class="d1-filter-groups">
+                  <fieldset class="d1-filter-group">
+                    <legend class="field-label">Тип</legend>
+                    <div class="d1-filter-opts">
+                      <label class="d1-opt"><input class="cb" type="checkbox" data-filter="type" value="feat"><span>feat</span></label>
+                      <label class="d1-opt"><input class="cb" type="checkbox" data-filter="type" value="bug"><span>bug</span></label>
+                      <label class="d1-opt"><input class="cb" type="checkbox" data-filter="type" value="process"><span>process</span></label>
+                      <label class="d1-opt"><input class="cb" type="checkbox" data-filter="type" value="ci"><span>ci</span></label>
+                      <label class="d1-opt"><input class="cb" type="checkbox" data-filter="type" value="docs"><span>docs</span></label>
+                      <label class="d1-opt"><input class="cb" type="checkbox" data-filter="type" value="tech"><span>tech</span></label>
+                    </div>
+                  </fieldset>
+
+                  <fieldset class="d1-filter-group">
+                    <legend class="field-label">Критичность</legend>
+                    <div class="d1-filter-opts">
+                      <label class="d1-opt"><input class="cb" type="checkbox" data-filter="priority" value="P0"><span>P0</span></label>
+                      <label class="d1-opt"><input class="cb" type="checkbox" data-filter="priority" value="P1"><span>P1</span></label>
+                      <label class="d1-opt"><input class="cb" type="checkbox" data-filter="priority" value="P2"><span>P2</span></label>
+                      <label class="d1-opt"><input class="cb" type="checkbox" data-filter="priority" value="P3"><span>P3</span></label>
+                    </div>
+                  </fieldset>
+
+                  <fieldset class="d1-filter-group">
+                    <legend class="field-label">Статус</legend>
+                    <div class="d1-filter-opts">
+                      <label class="d1-opt"><input class="cb" type="checkbox" data-filter="status" value="running"><span>running</span></label>
+                      <label class="d1-opt"><input class="cb" type="checkbox" data-filter="status" value="waiting"><span>waiting</span></label>
+                      <label class="d1-opt"><input class="cb" type="checkbox" data-filter="status" value="blocked"><span>blocked</span></label>
+                      <label class="d1-opt"><input class="cb" type="checkbox" data-filter="status" value="done"><span>done</span></label>
+                    </div>
+                  </fieldset>
+                </div>
+
+                <div class="filter-panel-actions">
+                  <button class="btn btn-secondary btn-sm" type="button" id="filter-reset">Сбросить всё</button>
+                  <button class="btn btn-primary btn-sm" type="button" id="filter-apply">Применить</button>
+                </div>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <div class="release-line" id="release-line"></div>
+        <div class="stop-line" id="stop-line" hidden><i class="i i-alert" aria-hidden="true"></i>Стоп включён: этапы не берут новые карточки · текущие доделывают этап и встают Suspended</div>
+        <div class="filters-bar" id="filters-bar" hidden></div>
+
+        <div class="board-scroll" aria-label="Колонки доски, прокрутка по горизонтали">
+          <div class="columns" id="columns"></div>
+        </div>
+
+        <footer class="panel-footer">
+          <div class="footer-meta" id="footer-meta"></div>
+          <button class="btn btn-secondary btn-sm" type="button" id="tick-report">
+            <i class="i i-activity" aria-hidden="true"></i>
+            Отчёт тика
+          </button>
+        </footer>
+      </section>
+
+      <!-- S7 · боковая панель 380 -->
+      <section class="s7-stage" id="sidebar-view" hidden aria-label="Боковая панель S7">
+        <aside class="sidebar" id="sidebar" aria-label="Оркестратор - боковая панель"></aside>
+      </section>
+
+      <!-- остальные табы: вне среза D1 -->
+      <section class="surface-panel frame-panel" id="placeholder-view" hidden aria-labelledby="ph-title">
+        <div class="frame-head">
+          <div>
+            <span class="eyebrow" id="ph-eyebrow">S4 · Метрики</span>
+            <h1 id="ph-title">Метрики</h1>
+            <p id="ph-text">Экран поставляется срезом D4.</p>
+          </div>
+          <div class="frame-tags"><span class="tag">вне среза D1</span></div>
+        </div>
+        <div class="frame-slot">
+          <span class="frame-slot-icon" aria-hidden="true"><i class="i i-chart" id="ph-icon"></i></span>
+          <h2 class="frame-slot-title">Каркас и табы уже работают</h2>
+          <p class="frame-slot-text">Доска (S2) и боковая панель (S7) - в этом срезе; метрики, журнал и настройки придут с D3/D4.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast-stack" id="toasts" aria-live="polite" aria-label="Уведомления"></div>
+
+  <script src="mock.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
