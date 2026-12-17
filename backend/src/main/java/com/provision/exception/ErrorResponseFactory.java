@@ -19,8 +19,9 @@ public final class ErrorResponseFactory {
     private ErrorResponseFactory() {
     }
 
-    /** Разрешает traceId запроса: сначала MDC (заполняется {@link TraceIdFilter}),
-     * затем заголовок {@code X-Request-Id}, иначе генерируется короткий UUID.
+    /** Разрешает traceId запроса: сначала заголовок {@code X-Request-Id} (источник
+     * истины для корреляции), затем MDC (может хранить устаревшее значение, например
+     * между тестами в одном потоке), иначе генерируется короткий UUID.
      * Значение кладётся обратно в MDC, чтобы оно попало в логи обработчика. */
     public static String resolveTraceId(HttpServletRequest request) {
         String traceId = null;
