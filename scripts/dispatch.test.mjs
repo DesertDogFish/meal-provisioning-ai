@@ -96,6 +96,55 @@ test('k4550: карточка уже в In Progress - --manual не нужен',
   assert.equal(existsSync(join(dir, 'tmp', 'dispatch-coder-x.json')), true);
 });
 
+/** k4579: заглушка agent-timer, которая пишет start-запись в общий журнал замеров. */
+const writeAgentTimer = (dir) => {
+  writeFileSync(join(dir, 'scripts', 'agent-timer.mjs'), `import fs from 'node:fs';
+const argv = process.argv.slice(2);
+const get = (n) => { const i = argv.indexOf('--' + n); return i >= 0 ? argv[i + 1] : ''; };
+fs.mkdirSync('tasks', { recursive: true });
+fs.appendFileSync('tasks/metrics-raw.jsonl', JSON.stringify({ kind: 'start', agent: get('agent'), card: get('card'), model: get('model'), brief: get('brief'), role: get('role') }) + '\\n');
+`, 'utf8');
+};
+
+const runDispatchWithModel = (dir) => {
+  try {
+    const out = execFileSync('node', [DISPATCH, '--agent', 'coder-x', '--card', 'k1', '--brief', 'brief.md', '--task', 'task.md', '--manual', 'тест: нет снимка очереди', '--model', 'test/model'], { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+    return { code: 0, out };
+  } catch (e) {
+    return { code: e.status ?? 1, out: String((e.stdout || '') + (e.stderr || '')) };
+  }
+};
+
+const startRecords = (dir) => readFileSync(join(dir, 'tasks', 'metrics-raw.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+
+test('k4579: dispatch без предварительного start открывает замер сам', () => {
+  const dir = setup("process.exit(0);");
+  writeAgentTimer(dir);
+  const r = runDispatchWithModel(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(existsSync(join(dir, 'tmp', 'dispatch-coder-x.json')), true);
+  const starts = startRecords(dir);
+  assert.equal(starts.length, 1);
+  assert.equal(starts[0].agent, 'coder-x');
+  assert.equal(starts[0].card, 'k1');
+  assert.equal(starts[0].model, 'test/model');
+});
+
+test('k4579: повторный dispatch по той же карточке не плодит старты', () => {
+  const dir = setup("process.exit(0);");
+  writeAgentTimer(dir);
+  assert.equal(runDispatchWithModel(dir).code, 0);
+  assert.equal(runDispatchWithModel(dir).code, 0);
+  assert.equal(startRecords(dir).length, 1);
+});
+
+test('k4579: без agent-timer в дереве dispatch работает как раньше', () => {
+  const dir = setup("process.exit(0);");
+  const r = runDispatchWithModel(dir);
+  assert.equal(r.code, 0);
+  assert.equal(existsSync(join(dir, 'tasks', 'metrics-raw.jsonl')), false);
+});
+
 test('k4550: карточка в Todo - прежний отказ без --manual', () => {
   const dir = setup("process.exit(0);");
   writeFileSync(join(dir, '.dsh-kanban.json'), JSON.stringify({ cards: [{ id: 'k1', columnId: 'c1' }] }), 'utf8');
