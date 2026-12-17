@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  FLOW_EVENT, applyEvent, evaluateChecks, flowForCard, manualMove, restoreState,
+  FLOW_EVENT, advance, applyEvent, evaluateChecks, flowForCard, manualMove, restoreState,
 } from './flow-runner.mjs';
 import { preset } from './flow-engine/presets.mjs';
 import { openStore } from './store/index.mjs';
@@ -130,6 +130,15 @@ describe('applyEvent: auto-этап', () => {
     expect(transition.agent).toBeNull();
     expect(transition.payload.actor).toBe('user');
     expect(events('column_enter').at(-1).actor).toBe('user');
+  });
+
+  it('кривые настройки - TypeError, а не тихий пропуск', () => {
+    expect(() => apply({ event: 'start', settings: 'нет' })).toThrow(/flow\.settings/);
+  });
+
+  it('advance: decision block не двигает этап', () => {
+    const state = { stage: 'coding' };
+    expect(advance(preset('standard'), state, { event: 'submit', decision: 'block' })).toEqual(state);
   });
 });
 
@@ -355,6 +364,76 @@ describe('evaluateChecks: каталог §8.4/O.4', () => {
   it('неизвестная проверка - честный провал', () => {
     expect(runChecks(['teleport'])).toEqual([{ id: 'teleport', ok: false }]);
   });
+
+  it('report-numbers: без артефактов и с чужим commitRef - провал', () => {
+    seed('ready_for_accept', { numbers: { passed: 1, failed: 0 }, artifacts: [], commitRef: 'abc1234' });
+    expect(runChecks(['report-numbers'])).toEqual([{ id: 'report-numbers', ok: false }]);
+
+    store.cards.update(CARD, { commitRef: 'abc1234' });
+    seed('ready_for_accept', { numbers: { passed: 1, failed: 0 }, artifacts: ['a'], commitRef: 'def5678' });
+    expect(runChecks(['report-numbers'])).toEqual([{ id: 'report-numbers', ok: false }]);
+  });
+
+  it('review-approve: без ready_for_accept, не approve и чужой commitRef - провал', () => {
+    seed('review_verdict', { verdict: 'return', commitRef: 'abc1234' }, { agent: 'review-1' });
+    expect(runChecks(['review-approve'])).toEqual([{ id: 'review-approve', ok: false }]);
+
+    seed('ready_for_accept', { numbers: { passed: 1, failed: 0 }, artifacts: ['a'], commitRef: 'abc1234' }, { agent: 'coder-1' });
+    expect(runChecks(['review-approve'])).toEqual([{ id: 'review-approve', ok: false }]);
+
+    seed('review_verdict', { verdict: 'approve', commitRef: 'def5678' }, { agent: 'review-1' });
+    expect(runChecks(['review-approve'])).toEqual([{ id: 'review-approve', ok: false }]);
+  });
+
+  it('tests-pass: без вердикта и без зелёного gate_run - провал', () => {
+    expect(runChecks(['tests-pass'])).toEqual([{ id: 'tests-pass', ok: false }]);
+    seed('test_verdict', { verdict: 'fail', commitRef: 'abc1234' });
+    expect(runChecks(['tests-pass'])).toEqual([{ id: 'tests-pass', ok: false }]);
+  });
+
+  it('ci-green-dev: без событий по ветке - провал', () => {
+    seed('ci_green', { branch: 'release-x' });
+    expect(runChecks(['ci-green-dev'])).toEqual([{ id: 'ci-green-dev', ok: false }]);
+  });
+
+  it('ci-green-pr: без ПР релиза и без CI по ПР - провал', () => {
+    expect(runChecks(['ci-green-pr'])).toEqual([{ id: 'ci-green-pr', ok: false }]);
+    const release = store.cards.releases.create({
+      id: 'r3', name: 'R3', sourceBranch: 'dev', releaseBranch: 'release-z', targetBranch: 'main',
+      prUrl: 'https://example.test/pr/3',
+    });
+    store.cards.update(CARD, { releaseId: release.id });
+    expect(runChecks(['ci-green-pr'])).toEqual([{ id: 'ci-green-pr', ok: false }]);
+  });
+
+  it('pr-merged: не смержен и мерж раньше зелёного CI - провал', () => {
+    expect(runChecks(['pr-merged'])).toEqual([{ id: 'pr-merged', ok: false }]);
+    const release = store.cards.releases.create({
+      id: 'r4', name: 'R4', sourceBranch: 'dev', releaseBranch: 'release-w', targetBranch: 'main',
+      prUrl: 'https://example.test/pr/4',
+    });
+    store.cards.update(CARD, { releaseId: release.id });
+    seed('ci_green', { prUrl: release.prUrl });
+    expect(runChecks(['pr-merged'])).toEqual([{ id: 'pr-merged', ok: false }]);
+
+    const early = store.cards.releases.create({
+      id: 'r5', name: 'R5', sourceBranch: 'dev', releaseBranch: 'release-v', targetBranch: 'main',
+      prUrl: 'https://example.test/pr/5',
+    });
+    store.cards.update(CARD, { releaseId: early.id });
+    seed('pr_merged', { prUrl: early.prUrl });
+    seed('ci_green', { prUrl: early.prUrl });
+    expect(runChecks(['pr-merged'])).toEqual([{ id: 'pr-merged', ok: false }]);
+  });
+
+  it('release-checks: карточка не в релизе - провал', () => {
+    expect(runChecks(['release-checks'])).toEqual([{ id: 'release-checks', ok: false }]);
+  });
+
+  it('guard-clean: без gate_run guard - провал', () => {
+    seed('gate_run', { name: 'unit', ok: true });
+    expect(runChecks(['guard-clean'])).toEqual([{ id: 'guard-clean', ok: false }]);
+  });
 });
 
 describe('manual_move и восстановление по колонке (O.7)', () => {
@@ -400,6 +479,29 @@ describe('manual_move и восстановление по колонке (O.7)'
     expect(manualMove({ store, cardId: CARD, toColumn: 'todo', actor: 'user' }))
       .toMatchObject({ ok: true, moved: false });
     expect(events()).toHaveLength(0);
+  });
+
+  it('пустая колонка - TypeError, неизвестная карточка - отказ без записи', () => {
+    expect(() => manualMove({ store, cardId: CARD, toColumn: '  ', actor: 'user' })).toThrow(/toColumn/);
+    expect(manualMove({ store, cardId: 'k404', toColumn: 'review', actor: 'user' }))
+      .toEqual({ ok: false, reason: 'карточка «k404» не найдена' });
+    expect(events()).toHaveLength(0);
+  });
+});
+
+describe('applyEvent: финальный этап', () => {
+  it('переход на финальный этап завершает карточку: status done и doneAt', () => {
+    newCard({ type: 'process' });
+
+    apply({ event: 'start', settings: MANUAL });
+    apply({ event: 'submit', decision: 'accept', settings: MANUAL }); // review
+    apply({ event: 'approve', decision: 'accept', settings: MANUAL }); // pre_release
+    const result = apply({ event: 'complete', decision: 'accept', settings: MANUAL }); // done
+
+    expect(result).toMatchObject({ ok: true, moved: true, to: 'done' });
+    expect(card().columnId).toBe('done');
+    expect(card().status).toBe('done');
+    expect(card().doneAt).not.toBeNull();
   });
 });
 

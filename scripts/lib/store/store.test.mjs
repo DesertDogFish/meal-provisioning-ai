@@ -1095,6 +1095,22 @@ describe('receipts: идемпотентность мутаций', () => {
       db.close();
     }
   });
+
+  it('ключ: вложенные массивы стабильны, актор и idemKey различают вызовы, контракт проверяется', () => {
+    const db = openDatabase({ file: path.join(dir, 'receipts-key.db') });
+    try {
+      const receipts = createReceiptsRepository(db);
+      const left = { tool: 'cards.update', args: { tags: ['a', { b: 2, a: 1 }] } };
+      const right = { tool: 'cards.update', args: { tags: ['a', { a: 1, b: 2 }] } };
+      expect(receipts.key(left)).toBe(receipts.key(right));
+      expect(receipts.key({ ...left, actor: 'lead' })).not.toBe(receipts.key({ ...left, actor: 'user' }));
+      expect(receipts.key({ ...left, idemKey: 'x' })).not.toBe(receipts.key({ ...left, idemKey: 'y' }));
+      expect(() => receipts.key({ tool: '  ' })).toThrow(/receipts\.tool/);
+      expect(() => receipts.once({ tool: 't' })).toThrow(/receipts\.execute/);
+    } finally {
+      db.close();
+    }
+  });
 });
 
 describe('soul_versions и experiments', () => {

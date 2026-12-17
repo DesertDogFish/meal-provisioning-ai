@@ -231,6 +231,20 @@ describe('github: getBranchCi', () => {
     expect(result.status).toBe('unknown');
     expect(calls).toHaveLength(0);
   });
+
+  it('нечитаемый JSON ответа - unknown, а не падение', async () => {
+    const { provider } = githubWith([{ ok: true, status: 200, text: async () => 'не json' }]);
+    expect((await provider.getBranchCi('dev')).status).toBe('unknown');
+  });
+
+  it('без fetch - unknown с причиной CONFIG', async () => {
+    const provider = createGithubProvider({
+      settings: settingsWith({ [GITHUB_TOKEN_SETTING]: 'tok' }), repo: 'o/r', fetchImpl: null,
+    });
+    const result = await provider.getBranchCi('dev');
+    expect(result.status).toBe('unknown');
+    expect(result.reason).toMatch(/fetch/);
+  });
 });
 
 describe('github: getPrCi', () => {
@@ -302,6 +316,16 @@ describe('github: createPr / mergePr', () => {
     const error = githubHttpError(404, { message: 'Not Found' }, '/repos/o/r/x');
     expect(error).toBeInstanceOf(ProviderError);
     expect(error).toMatchObject({ code: 'NOT_FOUND', status: 404 });
+    expect(githubHttpError(500, {}, '/x')).toMatchObject({ code: 'SERVER', status: 500 });
+    expect(githubHttpError(418, {}, '/x')).toMatchObject({ code: 'HTTP', status: 418 });
+  });
+
+  it('createPr: from и to обязательны, ответ без html_url - SERVER', async () => {
+    const empty = githubWith([]);
+    await expect(empty.provider.createPr({ from: '  ', to: 'main' })).rejects.toMatchObject({ code: 'VALIDATION' });
+
+    const { provider } = githubWith([jsonResponse({ number: 9 })]);
+    await expect(provider.createPr({ from: 'a', to: 'b' })).rejects.toMatchObject({ code: 'SERVER' });
   });
 });
 

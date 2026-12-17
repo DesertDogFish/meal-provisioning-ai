@@ -223,4 +223,36 @@ describe('песочница: логи', () => {
     expect(result.ok).toBe(false);
     expect(result.logs).toEqual(['до цикла']);
   });
+
+  it('болтливая программа не съедает память: потолок по числу строк', () => {
+    const result = run('for (let i = 0; i < 1500; i += 1) console.log("строка " + i); return 1;');
+    expect(result.ok).toBe(true);
+    expect(result.logs).toHaveLength(1001);
+    expect(result.logs[1000]).toBe('… логи обрезаны');
+    expect(result.logs[0]).toBe('строка 0');
+    expect(result.logs[999]).toBe('строка 999');
+  });
+
+  it('потолок логов по байтам: одна огромная строка тоже обрезается', () => {
+    const result = run("console.log('x'.repeat(70000)); return 1;");
+    expect(result.ok).toBe(true);
+    expect(result.logs).toEqual(['… логи обрезаны']);
+  });
+});
+
+describe('песочница: аргументы runProgram', () => {
+  it('пустой код отклоняется', () => {
+    expect(() => run('   ')).toThrow(/sandbox\.code/);
+    expect(() => runProgram(42, { store })).toThrow(/sandbox\.code/);
+  });
+
+  it('без хранилища программа не запускается', () => {
+    expect(() => runProgram('return 1')).toThrow(/sandbox\.store/);
+  });
+
+  it('лимиты обязаны быть положительными числами', () => {
+    expect(() => run('return 1', { timeoutMs: 0 })).toThrow(/timeoutMs/);
+    expect(() => run('return 1', { memoryMb: -1 })).toThrow(/memoryMb/);
+    expect(() => run('return 1', { maxResultBytes: Number.NaN })).toThrow(/maxResultBytes/);
+  });
 });
