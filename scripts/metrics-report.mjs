@@ -351,6 +351,56 @@ if (report.blockers.trend) {
 }
 console.log(`  interactive (ожидание руками, НЕ блокер): ${report.blockers.interactive.min} мин (${report.blockers.interactive.pct}%)`);
 console.log(`СЛЕДУЮЩИЙ ЦИКЛ ДОЛЖЕН БИТЬ ПО: ${report.top2.join(' и ')}`);
+
+// k4595: калибровка прогноза по реальному журналу - n, LOO и уровень доверия.
+// В урезанном дереве (тесты отчёта копируют только его самого) модулей может не быть:
+// тогда секция честно пропускается, а отчёт продолжает работать.
+try {
+  const [{ DEFAULT_WINDOW, calibrateCoefficients, looStats }, { loadProcessBudget, processSettings }] = await Promise.all([
+    import('./lib/estimate-calibration.mjs'),
+    import('./process-budget.mjs'),
+  ]);
+  const calibrationWindowSize = (() => {
+    try {
+      return processSettings(loadProcessBudget()).calibrationWindow;
+    } catch {
+      return DEFAULT_WINDOW;
+    }
+  })();
+  const rawRecords = (raw || '')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      try {
+        return JSON.parse(line);
+      } catch {
+        return null;
+      }
+    })
+    .filter(Boolean);
+  const calibration = calibrateCoefficients(rawRecords, { window: calibrationWindowSize });
+  console.log('калибровка оценок:');
+  if (calibration.n) {
+    const loo = looStats(rawRecords, { window: calibrationWindowSize });
+    const trusts = calibration.groups.reduce((acc, g) => {
+      acc[g.trust] = (acc[g.trust] || 0) + 1;
+      return acc;
+    }, {});
+    console.log(`  пар в окне ${calibration.n} из ${calibration.withC} с C (окно ${calibrationWindowSize}) · исключено «включает разгон/blocked»: ${calibration.excludedWait} · глобальный k ${calibration.global}`);
+    console.log(`  LOO: n=${loo.n} · медиана |ошибки| ${loo.medianAbsErrorPct ?? '—'}% · в пределах ±30% ${loo.within30}/${loo.n} (${loo.shareWithin30 ?? '—'}%)`);
+    console.log('  доверие групп: ' + (Object.entries(trusts).map(([trust, count]) => trust + ' ×' + count).join(' · ') || 'групп нет'));
+    const byFeature = calibration.features
+      .filter((f) => f.n >= 2)
+      .sort((a, b) => b.n - a.n)
+      .slice(0, 8)
+      .map((f) => f.label + ' ' + f.value + ' n=' + f.n + ' k=' + (f.k ?? '—'));
+    if (byFeature.length) console.log('  k по признакам: ' + byFeature.join(' · '));
+  } else {
+    console.log('  нет пар с оценкой, фактом и C - калибровать нечего');
+  }
+} catch (e) {
+  console.log('калибровка оценок: недоступна (' + (e && e.message ? e.message : e) + ')');
+}
 try {
   const { fileStats, formatSection, trend, worstFiles } = await import('./lib/quality-metrics.mjs');
   const entries = [];

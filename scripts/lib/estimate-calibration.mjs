@@ -1,5 +1,5 @@
 /**
- * k2503/k3530: калибровка оценок по факту.
+ * k2503/k3530/k4595: калибровка оценок по факту.
  *
  * Оценка - это обещание «сколько займёт», а не ощущение. Здесь она сверяется с фактом:
  * ошибка в минутах и процентах, медиана |ошибки|, доля попаданий в ±30% и коэффициенты
@@ -10,14 +10,18 @@
  * «нет данных» и берёт глобальный коэффициент (с пометкой источника).
  *
  * k3530: почему прогноз был пустым.
- *   - окно резало ДО фильтра по C: в «последние 10» попадали замеры без C, и калибровать
- *     было не из чего. Теперь окно = последние N пар, у которых C есть;
- *   - finish-дубли одной карточки считались разными парами. Теперь одна строка на карточку -
- *     последний finish кодера (reviewer - отдельная работа и отдельный замер);
- *   - коэффициент был один на C, без модели и типа задачи. Теперь группа
- *     (модель × тип × C), усадка к общему k при малом n и минимум n для доверия группе;
- *   - LOO-прогноз (коэффициент без самой пары) живёт здесь же, чтобы дашборд и отчёт
- *     не считали его каждый по-своему.
+ *   - окно резало ДО фильтра по C: в «последние 10» попадали замеры без C;
+ *   - finish-дубли одной карточки считались разными парами;
+ *   - коэффициент был один на C, без модели, типа задачи, усадки и LOO.
+ *
+ * k4595: признаки и честное ожидание.
+ *   - пара несёт модель, тип, роль (coder/reviewer) и lite; дедуп - на карточку И роль:
+ *     ревью - отдельная работа, а не второй finish той же работы;
+ *   - факт калибровки - РАБОТА: при записанных stage-минутах берётся их сумма без blocked,
+ *     чистый замер - total, а замер без stage-минут с разгоном/blocked помечается
+ *     «включает разгон/blocked» и в k не входит: ожидание не смешивается с работой;
+ *   - прогноз спускается по уровням группа → модель × тип → модель → C → глобальный k
+ *     и говорит, какой уровень доверия сработал.
  */
 
 const round1 = (n) => Math.round(n * 10) / 10;
@@ -54,85 +58,164 @@ export function median(values = []) {
 export const MODEL_UNKNOWN = 'модель не указана';
 export const KIND_UNKNOWN = 'тип не указан';
 
-/** Минимум пар в группе, чтобы ей доверять (иначе - глобальный k). */
+/** Минимум пар в подгруппе, чтобы ей доверять (иначе - следующий уровень). */
 export const MIN_TRUST = 3;
-/** Сила усадки: сколько «весит» глобальный k рядом с медианой группы. */
+/** Сила усадки: сколько «весит» коэффициент родителя рядом с медианой подгруппы. */
 export const SHRINK = 2;
 
-/** Окно по умолчанию - то же, что scripts/process-budget.json → calibrationWindow. */
+/** Окно по умолчанию - как scripts/process-budget.json → calibrationWindow (30). */
 export const DEFAULT_WINDOW = 20;
 
+/** Уровни доверия прогноза от узкого к широкому: печатаются в отчёте и брифе. */
+export const TRUST = {
+  group: 'C×модель×тип×роль×lite',
+  modelKind: 'C×модель×тип',
+  model: 'C×модель',
+  level: 'C',
+  global: 'глобальный',
+};
+
+/** Роль работы: старый журнал роли не писал - это кодер, а не «неизвестно». */
+function roleOf(record) {
+  return record.role === 'reviewer' ? 'reviewer' : 'coder';
+}
+
+/** Трёхзначный признак: true/false/null - bool или «не указано». */
+function boolOrNull(value) {
+  if (value === true) return true;
+  if (value === false) return false;
+  return null;
+}
+
+/** lite-поток (k4400): true только по явному признаку; null - «не указано», а не «полный». */
+function liteOf(record) {
+  if (record.lite === true || record.mode === 'lite') return true;
+  if (record.lite === false) return false;
+  if (Array.isArray(record.modes) && record.modes.includes('lite')) return true;
+  return null;
+}
+
+function liteLabel(lite) {
+  if (lite === true) return 'lite';
+  if (lite === false) return 'полный';
+  return 'не указано';
+}
+
+/** Сумма stage-минут работы: blocked - ожидание, а не работа. null - этапов не записано. */
+function stageWorkMinutes(record) {
+  const entries = record.stage_min && typeof record.stage_min === 'object' ? Object.entries(record.stage_min) : [];
+  if (!entries.length) return null;
+  const work = entries.filter(([name, value]) => name !== 'blocked' && Number.isFinite(Number(value)));
+  return round1(work.reduce((sum, [, value]) => sum + Number(value), 0));
+}
+
+/** Ожидание вне stage: разгон до первой правки, blocked, паузы. */
+function waitingMinutes(record) {
+  return round1((Number(record.start_lag_min) || 0) + (Number(record.blocked_min) || 0) + (Number(record.paused_min) || 0));
+}
+
+/** Откуда взялся факт калибровки: работа по stage, чистый total или total с ожиданием. */
+const BASIS = {
+  work: 'работа по stage',
+  clean: 'чистый замер',
+  wait: 'включает разгон/blocked',
+};
+
 /**
- * Одна строка на карточку: последний finish кодера.
- * Повторный finish (агент закрыл замер дважды) - это тот же замер, а не второй факт.
- * Ревьюер закрывает свою работу отдельным замером, поэтому его строки сюда не входят:
- * иначе последний finish карточки был бы ревью, и факт кодинга терялся бы.
+ * Одна строка на карточку И роль: последний finish.
+ * Повторный finish - тот же замер, а не второй факт. Ревьюер закрывает свою работу
+ * отдельным замером, поэтому у карточки может быть два факта: кодинг и ревью.
  *
- * C, модель и тип - свойства карточки, а не конкретной попытки: если последний finish их
- * не записал (старый замер до k3530), они добираются из более ранних записей той же карточки.
- * Иначе «дедуп» терял бы уже измеренный C вместе с дублем. Finish ревьюера источником не бывает:
- * его C - про ревью, а не про кодинг.
+ * C, модель, тип и lite - свойства карточки/роли, а не конкретной попытки: если последний
+ * finish их не записал (старый замер до k3530), они добираются из более ранних записей.
  */
-export function lastFinishByCard(records = []) {
+export function lastFinishByCardAndRole(records = []) {
   const last = new Map();
-  const cardFacts = new Map();
-  const remember = (card, fact) => {
-    const prev = cardFacts.get(card) ?? {};
-    cardFacts.set(card, {
+  const facts = new Map();
+  const remember = (key, fact) => {
+    const prev = facts.get(key) ?? {};
+    facts.set(key, {
       complexity: fact.complexity ?? prev.complexity ?? null,
       model: fact.model || prev.model || '',
       task_kind: fact.task_kind || prev.task_kind || '',
+      lite: fact.lite ?? prev.lite ?? null,
     });
   };
-  for (const r of records ?? []) {
-    if (!r.card) continue;
-    const reviewer = r.role === 'reviewer';
-    if (!reviewer) remember(r.card, r);
-    if (r.kind !== 'finish' || reviewer) continue;
-    last.set(r.card, r);
+  for (const record of records ?? []) {
+    if (!record.card) continue;
+    const key = record.card + '|' + roleOf(record);
+    remember(key, record);
+    if (record.kind === 'finish') last.set(key, record);
   }
-  return [...last.entries()].map(([card, r]) => {
-    const extra = cardFacts.get(card) ?? {};
+  return [...last.entries()].map(([key, record]) => {
+    const extra = facts.get(key) ?? {};
     return {
-      ...r,
-      complexity: r.complexity ?? extra.complexity ?? null,
-      model: r.model || extra.model || '',
-      task_kind: r.task_kind || extra.task_kind || '',
+      ...record,
+      role: roleOf(record),
+      complexity: record.complexity ?? extra.complexity ?? null,
+      model: record.model || extra.model || '',
+      task_kind: record.task_kind || extra.task_kind || '',
+      lite: record.lite ?? extra.lite ?? null,
     };
   });
 }
 
+/** Последний finish кодера на карточку (тик-отчёт): ревью - отдельная работа. */
+export function lastFinishByCard(records = []) {
+  return lastFinishByCardAndRole(records).filter((record) => roleOf(record) === 'coder');
+}
+
 /**
- * Пары «оценка → факт» из finish-записей журнала (дедуп по карточке).
- * unit = факт / C - минуты на единицу сложности; ratio = факт / база.
- * Ошибка = факт − оценка (в минутах), в процентах от оценки; within30 - попал ли факт
- * в ±30% оценки. Записи без оценки/факта пропускаются: «не замерено» ≠ 0.
+ * Пары «оценка → факт» из finish-записей (дедуп по карточке и роли).
+ * unit = факт / C - минуты на единицу сложности; ratio = факт / оценка.
+ * Факт калибровки - работа: при stage-минутах их сумма без blocked, чистый замер - total;
+ * замер с разгоном/blocked помечается и в k не входит (unit = null).
+ * Ошибка = факт − оценка в минутах и процентах; within30 - попал ли факт в ±30% оценки.
+ * Записи без оценки/факта пропускаются: «не замерено» ≠ 0.
  */
 export function estimatePairs(records = []) {
   const pairs = [];
-  for (const r of lastFinishByCard(records)) {
-    const estimate = num(r.estimate_min);
-    const fact = factMinutes(r.total_min);
-    if (estimate === null || fact === null) continue;
-    const complexity = complexityOf(r.complexity);
+  for (const record of lastFinishByCardAndRole(records)) {
+    const estimate = num(record.estimate_min);
+    const total = factMinutes(record.total_min);
+    if (estimate === null || total === null) continue;
+    const complexity = complexityOf(record.complexity);
+    const work = stageWorkMinutes(record);
+    const waiting = waitingMinutes(record);
+    const basis = work !== null ? (work > 0 ? 'work' : 'wait') : waiting > 0 ? 'wait' : 'clean';
+    const fact = basis === 'work' ? work : total;
+    const lite = liteOf(record);
     const errorMin = round1(fact - estimate);
     pairs.push({
-      card: r.card ?? '',
-      agent: r.agent ?? '',
-      model: r.model || MODEL_UNKNOWN,
-      kind: r.task_kind || KIND_UNKNOWN,
+      card: record.card ?? '',
+      agent: record.agent ?? '',
+      role: roleOf(record),
+      model: record.model || MODEL_UNKNOWN,
+      kind: record.task_kind || KIND_UNKNOWN,
+      lite,
+      mode: liteLabel(lite),
       complexity,
       estimate,
       fact,
-      unit: complexity === null ? null : fact / complexity,
-      ratio: fact / estimate,
+      total,
+      workMin: work,
+      waitMin: basis === 'wait' ? waiting : round1(Math.max(0, total - fact)),
+      basis,
+      basisLabel: BASIS[basis],
+      includesWait: basis === 'wait',
+      unit: complexity === null || basis === 'wait' ? null : fact / complexity,
+      ratio: basis === 'wait' ? null : fact / estimate,
       errorMin,
       errorPct: round1((errorMin / estimate) * 100),
       within30: Math.abs(fact - estimate) <= estimate * 0.3,
-      ts: r.ts ?? '',
+      ts: record.ts ?? '',
     });
   }
-  return pairs;
+  const timeOf = (pair) => {
+    const t = Date.parse(pair.ts);
+    return Number.isFinite(t) ? t : 0;
+  };
+  return pairs.sort((a, b) => timeOf(a) - timeOf(b));
 }
 
 /** Окно: последние N элементов; N не задано - вся выборка. */
@@ -175,81 +258,193 @@ export function estimateStats(records = [], { window: size = DEFAULT_WINDOW } = 
   };
 }
 
-/** Пары с C в окне: сначала признак, потом окно (а не наоборот - в этом была ошибка k3530). */
+/** Пары, пригодные для k: C есть и нет примеси ожидания. Сначала признак, потом окно. */
 export function calibrationWindow(records = [], { window: size = DEFAULT_WINDOW } = {}) {
-  return windowOf(estimatePairs(records).filter((p) => p.complexity !== null), size);
-}
-
-/** Ключ группы: модель × тип задачи × C. Один формат для расчёта и для показа. */
-export function groupKey({ model, kind, task_kind: taskKind, complexity } = {}) {
-  return [model || MODEL_UNKNOWN, kind || taskKind || KIND_UNKNOWN, 'C' + (complexity ?? '?')].join(' × ');
-}
-
-/** Группы пар: медиана «минут на единицу» и усадка к общему k при малом n. */
-function groupsOf(pairs, { minTrust = MIN_TRUST, shrink = SHRINK } = {}) {
-  const global = median(pairs.map((p) => p.unit).filter((v) => v !== null));
-  const byKey = new Map();
-  for (const p of pairs) {
-    const key = groupKey(p);
-    if (!byKey.has(key)) byKey.set(key, []);
-    byKey.get(key).push(p);
-  }
-  const groups = [...byKey.entries()].map(([key, list]) => {
-    const n = list.length;
-    const medianUnit = median(list.map((p) => p.unit));
-    const trusted = n >= minTrust && medianUnit !== null && global !== null;
-    const k = round1(trusted ? (n * medianUnit + shrink * global) / (n + shrink) : global);
-    return {
-      key,
-      model: list[0].model,
-      kind: list[0].kind,
-      complexity: list[0].complexity,
-      n,
-      medianFact: median(list.map((p) => p.fact)),
-      medianUnit,
-      kRaw: medianUnit === null ? null : round1(medianUnit),
-      k,
-      trust: trusted ? 'группа' : 'глобальный',
-      source: trusted ? 'группа ' + key : 'глобальный k (n=' + n + ' < ' + minTrust + ')',
-    };
-  }).sort((a, b) => a.complexity - b.complexity || b.n - a.n || a.key.localeCompare(b.key));
-  return { global: global === null ? null : round1(global), groups };
-}
-
-/** Калибровка по готовому окну пар: группы, уровни C1-C5 и глобальный k. */
-function calibrateFromPairs(pairs, opts = {}) {
-  const { global, groups } = groupsOf(pairs, opts);
-  const levels = {};
-  for (let level = 1; level <= 5; level += 1) {
-    const own = groups.filter((g) => g.complexity === level).sort((a, b) => b.n - a.n)[0];
-    if (own) {
-      levels[level] = {
-        coefficient: own.k, n: own.n, medianFact: own.medianFact, group: own.key, trust: own.trust,
-        source: own.trust === 'группа' ? 'группа ' + own.key : 'глобальный k (мало данных)',
-      };
-    } else if (global !== null) {
-      levels[level] = { coefficient: global, n: 0, medianFact: null, group: null, trust: 'глобальный', source: 'глобальный k' };
-    } else {
-      levels[level] = { coefficient: null, n: 0, medianFact: null, group: null, trust: null, source: 'нет данных' };
-    }
-  }
-  return { n: pairs.length, window: pairs.length, global, groups, measured: groups, levels, pairs, period: periodLabel(pairs) };
+  return windowOf(estimatePairs(records).filter((p) => p.complexity !== null && p.unit !== null), size);
 }
 
 /**
- * Коэффициенты «минут на единицу сложности» из факта: для каждой группы
- * (модель × тип × C) - медиана unit = факт/C, с усадкой к общему k.
- * Окно - последние N пар С C (свежий факт важнее старого). Группа с n < minTrust
- * не заслуживает доверия и берёт глобальный k; уровень C без своей группы - тоже.
+ * Ключ полной группы: модель × тип × роль × lite × C. Один формат для расчёта и показа.
+ * Роль по умолчанию (coder) и неизвестный lite в ключ не пишутся: старые k читаются
+ * прежним ключом «модель × тип × C», а новые признаки лишь уточняют его.
+ */
+export function groupKey({ model, kind, task_kind: taskKind, role, lite, complexity } = {}) {
+  const parts = [model || MODEL_UNKNOWN, kind || taskKind || KIND_UNKNOWN];
+  if (role === 'reviewer') parts.push('reviewer');
+  if (boolOrNull(lite) === true) parts.push('lite');
+  parts.push('C' + (complexity ?? '?'));
+  return parts.join(' × ');
+}
+
+const KEY_OF = {
+  level: (p) => 'C' + p.complexity,
+  model: (p) => [p.model || MODEL_UNKNOWN, 'C' + p.complexity].join(' × '),
+  modelKind: (p) => [p.model || MODEL_UNKNOWN, p.kind || KIND_UNKNOWN, 'C' + p.complexity].join(' × '),
+  group: (p) => groupKey(p),
+};
+
+/** Уровни прогноза от узкого к широкому: полная группа → модель × тип → модель → C. */
+const LEVELS = [
+  { id: 'level', label: TRUST.level },
+  { id: 'model', label: TRUST.model },
+  { id: 'modelKind', label: TRUST.modelKind },
+  { id: 'group', label: TRUST.group },
+];
+
+/**
+ * Иерархия коэффициентов от глобального k к полной группе (k4595).
+ * k корзины = медиана unit её пар, усаженная к ГЛОБАЛЬНОМУ k (не к родителю:
+ * родитель состоит из тех же пар и не регуляризует). При n < minTrust корзина
+ * не доверенная и в прогноз не берётся - predictFor спускается к следующему уровню.
+ */
+function hierarchyOf(pairs, { minTrust = MIN_TRUST, shrink = SHRINK } = {}) {
+  const globalMedian = median(pairs.map((p) => p.unit));
+  const global = globalMedian === null ? null : round1(globalMedian);
+  const index = {};
+  for (const level of LEVELS) {
+    const buckets = new Map();
+    for (const pair of pairs) {
+      const key = KEY_OF[level.id](pair);
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key).push(pair);
+    }
+    const entries = {};
+    for (const [key, list] of buckets) {
+      const first = list[0];
+      const n = list.length;
+      const medianUnit = median(list.map((p) => p.unit));
+      const trusted = n >= minTrust && medianUnit !== null && global !== null;
+      entries[key] = {
+        key,
+        level: level.id,
+        label: level.label,
+        n,
+        medianUnit: medianUnit === null ? null : round1(medianUnit),
+        medianFact: median(list.map((p) => p.fact)),
+        kRaw: medianUnit === null ? null : round1(medianUnit),
+        k: trusted ? round1((n * medianUnit + shrink * global) / (n + shrink)) : global,
+        trusted,
+        trust: trusted ? level.label : TRUST.global,
+        model: first.model,
+        kind: first.kind,
+        role: first.role,
+        mode: first.mode,
+        complexity: first.complexity,
+      };
+    }
+    index[level.id] = entries;
+  }
+  return { global, index };
+}
+
+/** Коэффициенты C1-C5 для брифа и guard: уровень доверенный - свой, иначе глобальный. */
+function levelsOf(index, global) {
+  const levels = {};
+  for (let level = 1; level <= 5; level += 1) {
+    const bucket = index.level?.['C' + level];
+    if (!bucket) {
+      levels[level] = global === null
+        ? { coefficient: null, n: 0, medianFact: null, group: null, trust: null, source: 'нет данных' }
+        : { coefficient: global, n: 0, medianFact: null, group: null, trust: TRUST.global, source: 'глобальный k' };
+    } else if (bucket.trusted) {
+      levels[level] = {
+        coefficient: bucket.k, n: bucket.n, medianFact: bucket.medianFact, group: bucket.key,
+        trust: TRUST.level, source: 'уровень C' + level + ' (n=' + bucket.n + ')',
+      };
+    } else {
+      levels[level] = {
+        coefficient: bucket.k, n: bucket.n, medianFact: bucket.medianFact, group: bucket.key,
+        trust: TRUST.global, source: 'глобальный k (мало данных C' + level + ': n=' + bucket.n + ')',
+      };
+    }
+  }
+  return levels;
+}
+
+/** Измерения, по которым отчёт отвечает «какой k у модели / типа / роли / lite» (k4595). */
+const FEATURE_DIMS = [
+  { dim: 'model', label: 'модель' },
+  { dim: 'kind', label: 'тип' },
+  { dim: 'role', label: 'роль' },
+  { dim: 'lite', label: 'режим' },
+];
+
+function featureValue(pair, dim) {
+  if (dim === 'model') return pair.model;
+  if (dim === 'kind') return pair.kind;
+  if (dim === 'role') return pair.role;
+  if (dim === 'lite') return pair.mode;
+  return String(pair[dim] ?? '?');
+}
+
+/** k по каждому значению признака отдельно (модель, тип, роль, lite) с усадкой к глобальному. */
+function featuresOf(pairs, global, { minTrust = MIN_TRUST, shrink = SHRINK } = {}) {
+  const out = [];
+  for (const { dim, label } of FEATURE_DIMS) {
+    const buckets = new Map();
+    for (const pair of pairs) {
+      const value = featureValue(pair, dim);
+      if (!buckets.has(value)) buckets.set(value, []);
+      buckets.get(value).push(pair);
+    }
+    for (const [value, list] of buckets) {
+      const n = list.length;
+      const medianUnit = median(list.map((p) => p.unit));
+      const trusted = n >= minTrust && medianUnit !== null && global !== null;
+      out.push({
+        dim, label, value, n,
+        kRaw: medianUnit === null ? null : round1(medianUnit),
+        k: trusted ? round1((n * medianUnit + shrink * global) / (n + shrink)) : global,
+        trust: trusted ? 'признак' : TRUST.global,
+      });
+    }
+  }
+  return out.sort((a, b) => a.dim.localeCompare(b.dim) || b.n - a.n || String(a.value).localeCompare(String(b.value)));
+}
+
+/** Калибровка по готовому окну пар: иерархия, уровни C1-C5, группы и k по признакам. */
+function calibrateFromPairs(pairs, opts = {}) {
+  const { minTrust = MIN_TRUST } = opts;
+  const { global, index } = hierarchyOf(pairs, opts);
+  const groups = Object.values(index.group ?? {})
+    .map((g) => ({
+      key: g.key, model: g.model, kind: g.kind, role: g.role, mode: g.mode, complexity: g.complexity,
+      n: g.n, medianFact: g.medianFact, medianUnit: g.medianUnit, kRaw: g.kRaw, k: g.k,
+      trust: g.trust,
+      source: g.trusted ? 'группа ' + g.key : g.trust + ' k (n=' + g.n + ' < ' + minTrust + ')',
+    }))
+    .sort((a, b) => a.complexity - b.complexity || b.n - a.n || a.key.localeCompare(b.key));
+  return {
+    n: pairs.length,
+    window: pairs.length,
+    global,
+    groups,
+    measured: groups,
+    levels: levelsOf(index, global),
+    features: featuresOf(pairs, global, opts),
+    index,
+    pairs,
+    period: periodLabel(pairs),
+  };
+}
+
+/**
+ * Коэффициенты «минут на единицу сложности» из факта (k4595): иерархия
+ * группа → модель × тип → модель → C → глобальный k с усадкой на каждом уровне.
+ * Окно - последние N чистых пар с C (свежий факт важнее старого); замеры
+ * «включает разгон/blocked» в k не идут и видны числом excludedWait.
  */
 export function calibrateCoefficients(records = [], { window: size = DEFAULT_WINDOW, minTrust = MIN_TRUST, shrink = SHRINK } = {}) {
   const all = estimatePairs(records);
   const withC = all.filter((p) => p.complexity !== null);
-  const pairs = windowOf(withC, size);
+  const usable = withC.filter((p) => p.unit !== null);
+  const pairs = windowOf(usable, size);
   return {
     ...calibrateFromPairs(pairs, { minTrust, shrink }),
     total: all.length,
+    withC: withC.length,
     withoutC: all.length - withC.length,
+    excludedWait: withC.length - usable.length,
     windowRequested: Number.isFinite(size) && size > 0 ? size : null,
   };
 }
@@ -263,27 +458,37 @@ export function estimateMinutes(complexity, calibration) {
 }
 
 /**
- * Прогноз для конкретной карточки: группа ищется по модели, типу и C.
- * Нет такой группы - честный глобальный k; нет и его - null, а не выдуманное число.
+ * Прогноз для карточки по иерархии признаков (k4595): полная группа → модель × тип →
+ * модель → C → глобальный k. Возвращает использованный уровень доверия и n, а не только
+ * число: «глобальный» при пустой истории - честный ответ, а не выдуманное k.
  */
-export function predictFor(complexity, { model, kind, task_kind: taskKind } = {}, calibration = null) {
+export function predictFor(complexity, { model, kind, task_kind: taskKind, role, lite } = {}, calibration = null) {
   const level = complexityOf(complexity);
   if (level === null || !calibration) {
     return { k: null, n: 0, group: null, trust: null, minutes: null, source: 'нет данных' };
   }
-  const key = groupKey({ model, kind: kind ?? taskKind, complexity: level });
-  const group = (calibration.groups ?? []).find((g) => g.key === key);
-  if (group) {
-    return {
-      k: group.k, n: group.n, group: group.key, trust: group.trust,
-      minutes: group.k === null ? null : Math.round(level * group.k),
-      source: group.trust === 'группа' ? 'группа' : 'глобальный k (мало данных группы)',
-    };
+  const features = {
+    model: model || MODEL_UNKNOWN,
+    kind: kind || taskKind || KIND_UNKNOWN,
+    role: role === 'reviewer' ? 'reviewer' : 'coder',
+    lite: boolOrNull(lite),
+    complexity: level,
+  };
+  let finest = null;
+  for (const lvl of [...LEVELS].reverse()) {
+    const bucket = calibration.index?.[lvl.id]?.[KEY_OF[lvl.id](features)];
+    if (bucket && !finest) finest = bucket;
+    if (bucket && bucket.trusted) {
+      return {
+        k: bucket.k, n: bucket.n, group: bucket.key, trust: bucket.label,
+        minutes: Math.round(level * bucket.k), source: bucket.label + ' (n=' + bucket.n + ')',
+      };
+    }
   }
   if (calibration.global !== null && calibration.global !== undefined) {
     return {
-      k: calibration.global, n: 0, group: 'глобальный k', trust: 'глобальный',
-      minutes: Math.round(level * calibration.global), source: 'глобальный k (группы нет)',
+      k: calibration.global, n: finest?.n ?? 0, group: finest?.key ?? 'глобальный k', trust: TRUST.global,
+      minutes: Math.round(level * calibration.global), source: 'глобальный k (мало данных)',
     };
   }
   return { k: null, n: 0, group: null, trust: null, minutes: null, source: 'нет данных' };
@@ -297,16 +502,16 @@ export function predictFor(complexity, { model, kind, task_kind: taskKind } = {}
 export function looStats(records = [], { window: size = DEFAULT_WINDOW, minTrust = MIN_TRUST, shrink = SHRINK } = {}) {
   const calibration = calibrateCoefficients(records, { window: size, minTrust, shrink });
   const pairs = calibration.pairs;
-  const rows = pairs.map((p, idx) => {
+  const rows = pairs.map((pair, idx) => {
     const rest = pairs.filter((_, i) => i !== idx);
     const without = calibrateFromPairs(rest, { minTrust, shrink });
-    const pred = predictFor(p.complexity, p, without);
-    const errorMin = pred.minutes === null ? null : round1(p.fact - pred.minutes);
+    const pred = predictFor(pair.complexity, pair, without);
+    const errorMin = pred.minutes === null ? null : round1(pair.fact - pred.minutes);
     const errorPct = pred.minutes ? round1((errorMin / pred.minutes) * 100) : null;
     return {
-      card: p.card, complexity: p.complexity, group: pred.group, k: pred.k,
+      card: pair.card, complexity: pair.complexity, role: pair.role, group: pred.group, k: pred.k,
       n: pred.n, trust: pred.trust, forecast: pred.minutes, errorMin, errorPct,
-      within30: pred.minutes ? Math.abs(p.fact - pred.minutes) <= pred.minutes * 0.3 : null,
+      within30: pred.minutes ? Math.abs(pair.fact - pred.minutes) <= pred.minutes * 0.3 : null,
     };
   });
   const measured = rows.filter((r) => r.errorPct !== null);
