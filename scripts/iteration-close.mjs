@@ -4,8 +4,9 @@
 //     --retro "шаг 5 сдан; study 4 мин, потому что карта файлов была в брифе"
 //
 // Что делает:
-//   0) k2498: --no-hypothesis требует прямого разрешения владельца (--owner-ok "цитата"
-//      или запись tmp/owner-approvals.json {card, at, quote}) - иначе exit 4 до записей;
+//   0) k2498/k4537: --no-hypothesis требует прямого разрешения владельца (--owner-ok "цитата",
+//      запись tmp/owner-approvals.json {card, at, quote} или scripts/process-config.json
+//      → ownerApprovals) - иначе exit 4 до записей;
 //   1) дописывает строку в tasks/metrics-log.md (через scripts/metric.mjs);
 //   2) дописывает запись в tasks/retro-log.md;
 //   3) каждые 5 итераций (по числу записей метрик) требует --big-retro и пишет
@@ -23,6 +24,7 @@ import { execFileSync, execSync } from 'node:child_process';
 
 import { guardFailureExcerpt, runIterationTail } from './lib/iteration-tail.mjs';
 import { duplicateOf, isOpen, loadRegistry } from './lib/hypothesis-registry.mjs';
+import { describeOwnerApproval, findOwnerApproval as findOwnerApprovalIn } from './lib/owner-approval.mjs';
 
 import { scanCommits } from './lib/git-scan.mjs';
 import { metricFields } from './lib/slice-cycle.mjs';
@@ -141,24 +143,15 @@ if (noHypothesis && (get('new-hypothesis') || get('observation'))) {
   process.exit(4);
 }
 const ownerOk = get('owner-ok').trim();
-function findOwnerApproval() {
-  if (ownerOk) return { quote: ownerOk, source: '--owner-ok' };
-  try {
-    const raw = JSON.parse(fs.readFileSync('tmp/owner-approvals.json', 'utf8'));
-    const list = Array.isArray(raw) ? raw : Array.isArray(raw?.approvals) ? raw.approvals : raw?.card ? [raw] : [];
-    const mine = list
-      .filter((r) => r && r.card === card && typeof r.quote === 'string' && r.quote.trim())
-      .sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
-    return mine.length ? { quote: mine[0].quote.trim(), source: 'tmp/owner-approvals.json' } : null;
-  } catch {
-    return null;
-  }
-}
+// k4537: разрешение читается одним владельцем (lib/owner-approval.mjs): --owner-ok >
+// запись tmp/owner-approvals.json по карточке > scripts/process-config.json → ownerApprovals.
+const findOwnerApproval = () => findOwnerApprovalIn({ card, cliQuote: ownerOk });
 const ownerApproval = noHypothesis ? findOwnerApproval() : null;
 if (noHypothesis && !ownerApproval) {
   console.error('--no-hypothesis без прямого разрешения владельца запрещён: сначала спроси владельца.');
   console.error('  передай цитату: --owner-ok "<цитата разрешения>"');
-  console.error('  или запись: tmp/owner-approvals.json [{"card":"k…","at":"…","quote":"…"}]');
+  console.error(`  или запиши: node scripts/owner-approve.mjs add --card ${card} --quote "<цитата>" [--hours N]`);
+  console.error('  или включи глобальную настройку: scripts/process-config.json → ownerApprovals');
   process.exit(4);
 }
 const ownerQuote = ownerApproval ? ownerApproval.quote.replace(/\s+/g, ' ').trim() : '';
@@ -265,7 +258,7 @@ if (!stagesOfCard.length) {
     console.error(`ЭТАПЫ НЕ СНЯТЫ по ${card}: нет stage-записей в tasks/metrics-raw.jsonl - запиши этапы (node scripts/agent-timer.mjs stage …) или --stages-na "<причина>" --owner-ok "<цитата>"`);
     process.exit(1);
   }
-  console.warn('этапы не сняты по разрешению владельца: ' + stagesApproval.quote);
+  console.warn('этапы не сняты по разрешению владельца: ' + describeOwnerApproval(stagesApproval));
 }
 
 // Автоисточники: те же правила, что у slice.mjs (metricFields), - одна логика на два входа.
@@ -431,7 +424,7 @@ if (observation && !hypothesis && !addedH) {
   process.exitCode = 6;
 }
 if (noHypothesis) {
-  console.warn('итерация закрывается без гипотезы, причина записана в ретро: ' + noHypothesis.trim() + ` (разрешение: ${ownerApproval.source})`);
+  console.warn('итерация закрывается без гипотезы, причина записана в ретро: ' + noHypothesis.trim() + ` (разрешение: ${describeOwnerApproval(ownerApproval)})`);
 }
 if (needBig) {
   const block = `\n### Большое ретро после итерации ${iteration} (${new Date().toISOString().slice(0, 10)})\n\n${bigRetro.trim()}\n`;

@@ -60,5 +60,13 @@
     "maxFiles": 3,
     "maxLines": 40
   },
+  "ownerApprovals": {
+    "enabled": false,
+    "by": "owner",
+    "since": null,
+    "quote": "",
+    "maxAgeHours": 24,
+    "note": "k4537: разрешение владельца как настройка. enabled:true + quote = апрув для iteration-close (--no-hypothesis/--stages-na); lease-force требует точечную запись по карточке. Срок - maxAgeHours от since, если задан. Включает владелец/оркестратор; точечно - node scripts/owner-approve.mjs add --card <k…> --quote \"…\" [--hours N]."
+  },
   "note": "process-14.12 (15.12.2026): настройки процесса — в отслеживаемом файле, не в tmp/. Перенесено владельцем из tmp/coder-pool.json и tmp/worker-settings.json без изменения значений. tmp/ — только эфемерный рантайм (брифы, dispatch, spawned, ci-status, stand-lock)."
 }
