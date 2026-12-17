@@ -649,3 +649,17 @@ k4771: S0-2 - каталог моделей профиля (cordis.patch.yml pro
 k4771: S0-2 - каталог моделей профиля (чтение через ctx.llm, supportsImages = inputModalities, пустой каталог ≠ нет моделей) и живой session/event дочерней сессии (emit в append-пути, scope-ключ контекста, фолбэк sessionQuery/subagentTiming). Итог L.9: 9/9 ДА. Числа: guard 39 проверок, профиль не мутировался. Урок: API проверяется по исходникам профиля. цикл бьёт по study: 15 мин чтения исходников DSH; implement: 5 мин на 55 строк; report: 2 мин
 
 - Фидбек: применено за итерацию 385: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 386 · k4796
+Снято: 2026-12-17T20:46:11.450Z
+
+k4796: agents.recordLive - объектная сигнатура, валидация имени/статуса/ISO-времени, проекция stale→running и dead→retired из-за CHECK O.1, byStatus, stale(olderThanMin), retire/revive. Числа: store 73 passed (+8), services 29, полный scripts 1839 passed / 2 skipped, eslint 0, guard 39. Урок: если схема не вмещает значение - проецируй и дай точную выборку функцией. цикл бьёт по study: 15 мин разбора схемы агентов; implement: 11 мин; tests: 5 мин
+
+- Фидбек: применено за итерацию 386: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 387 · k4798
+Снято: 2026-12-17T20:46:48.877Z
+
+k4798: release-сервис - репозиторий релизов (create/get/list/update, setStatus, block/unblock, addCards с отказом чужому релизу, checks/addCheckRun, scopeLocked, active) и инструменты release_create/scope/checks/push/block/show с правами (агент - всегда отказ, оркестратор-пуш по release.pushBy, владелец - всегда), confirm на push, блокировкой второго активного релиза и событиями release_*/push/pr_*/gate_*/ci_red. Числа: 25/25 своих, 172/172 вместе с cards/store/provider, вся scripts 1874 passed / 2 skipped, eslint 0, guard 39. Урок: репозиторий релизов внедряется снаружи, чтобы SQL остался у одного владельца. цикл бьёт по study: 20 мин разбора §12 и D; implement: 13 мин; tests: 4 мин
+
+- Фидбек: применено за итерацию 387: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
