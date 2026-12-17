@@ -22,3 +22,10 @@ Created: 2026-12-17
 - npx vitest run --config vitest.scripts.config.ts scripts/coder-pool.test.mjs (Git-bash в PATH)
 - node scripts/process-settings.mjs --key pool.size
 - node scripts/guard.mjs --strict
+
+## Заметки
+### 17.12.2026 · coder-2l · k4691 · реализация
+- `poolSizeOf(modelUnits)` = сумма `maxWorkers` без `min(MAX_POOL, …)`; пустой состав или сумма 0 → 1.
+- `maxWorkers` больше не валидируется сверху `MAX_POOL`: целое `>= 0`. Большая сумма - `warnings` (порог `agents.maxWorkersWarn`, дефолт 12, читается из process-config), не отказ.
+- `MAX_POOL` оставлен экспортом только ради `process-settings.mjs` (строка `pool.maxSize`) - файл вне среза; удалить отдельной правкой.
+- Ретро-примечание: прежнее `min(MAX_POOL, сумма maxWorkers)` из k4670 было ошибкой - код урезал объявленный состав владельца (7 → 3) и спорил с его решением «предел задаю числами».

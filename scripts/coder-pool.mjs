@@ -8,6 +8,8 @@
  * поэтому безопасный дефолт - 2 кодера без объявленного состава: правила работают,
  * а файл переопределяет их позже без правки кода.
  */
+import { loadProcessConfig } from './lib/session-settings.mjs';
+
 export const POOL_FILE = 'tmp/coder-pool.json';
 export const DEFAULT_POOL = {
   size: 2, members: [], models: {}, modelUnits: [], modelsForm: null, reviewer: 1,
@@ -52,30 +54,64 @@ export function poolSlotForAgent(agent, members = []) {
   }
   return null;
 }
-/** Лимит платформы: не больше 3 сабагентов-кодеров одновременно; ревьюер - отдельно. */
+/**
+ * k4691 (17.12.2026): MAX_POOL отменён владельцем - «MAX_POOL отменён, у нас будет
+ * модель-кол-во, из этих пар макс пул и посчитаем». Предел одновременных кодеров задают
+ * числа в конфиге (pool.models[].maxWorkers), а не константа в коде. Константа больше
+ * ничего не ограничивает: она осталась только для строки pool.maxSize в
+ * process-settings.mjs (вне среза карточки) и удаляется вместе с ней.
+ */
 export const MAX_POOL = 3;
+
+/** Дефолт порога предупреждения о большой сумме maxWorkers (agents.maxWorkersWarn). */
+export const MAX_WORKERS_WARN = 12;
+
+/** Порог предупреждения: явный аргумент → agents.maxWorkersWarn из process-config → 12. */
+function warnLimit(explicit) {
+  if (Number.isInteger(explicit) && explicit > 0) return explicit;
+  const fromConfig = Number(loadProcessConfig()?.agents?.maxWorkersWarn);
+  return Number.isInteger(fromConfig) && fromConfig > 0 ? fromConfig : MAX_WORKERS_WARN;
+}
 
 /**
  * k4670: сколько кодеров модель пускает одновременно. maxWorkers - необязательный
  * кап на модель (0 = модель только для ревью); дефолт - count: штука модели = 1 кодер.
+ * k4691: верхнего потолка нет - предел задают числа конфига, большая сумма только
+ * предупреждается (warnings в parsePool), а не отклоняется.
  */
 export function maxWorkersOf(unit = {}) {
   const n = Number(unit?.maxWorkers);
-  if (Number.isInteger(n) && n >= 0) return Math.min(n, MAX_POOL);
+  if (Number.isInteger(n) && n >= 0) return n;
   const count = Number(unit?.count);
-  return Number.isInteger(count) && count > 0 ? Math.min(count, MAX_POOL) : 0;
+  return Number.isInteger(count) && count > 0 ? count : 0;
 }
 
-/** Разбор файла пула: null/пусто -> дефолт 2 и «не объявлен»; кривой JSON - тоже дефолт с причиной. */
-export function parsePool(text) {
-  if (text == null || !String(text).trim()) return { pool: { ...DEFAULT_POOL }, declared: false, problems: [] };
+/**
+ * k4691: WIP кодеров - просто сумма maxWorkers, без min(MAX_POOL, …). Модель с
+ * maxWorkers 0 в сумму не входит: она только ревьюит. Пустой состав или сумма 0 -
+ * безопасный дефолт 1, чтобы пул не был нулевым.
+ */
+export function poolSizeOf(units = []) {
+  const sum = (Array.isArray(units) ? units : []).reduce((n, u) => n + maxWorkersOf(u), 0);
+  return sum > 0 ? sum : 1;
+}
+
+/**
+ * Разбор файла пула: null/пусто -> дефолт 2 и «не объявлен»; кривой JSON - тоже дефолт с причиной.
+ * k4691: maxWorkersWarn (обычно agents.maxWorkersWarn) - порог предупреждения о большой сумме;
+ * warnings не блокируют, problems - ошибки конфига.
+ */
+export function parsePool(text, { maxWorkersWarn } = {}) {
+  const warnAt = warnLimit(maxWorkersWarn);
+  if (text == null || !String(text).trim()) return { pool: { ...DEFAULT_POOL }, declared: false, problems: [], warnings: [] };
   let raw;
   try {
     raw = JSON.parse(String(text));
   } catch (e) {
-    return { pool: { ...DEFAULT_POOL }, declared: false, problems: ['пул не разобран: ' + e.message] };
+    return { pool: { ...DEFAULT_POOL }, declared: false, problems: ['пул не разобран: ' + e.message], warnings: [] };
   }
   const problems = [];
+  const warnings = [];
   const members = [...new Set(Array.isArray(raw?.members) ? raw.members.filter((m) => typeof m === 'string' && m.trim()) : [])];
   let models = {};
   let modelUnits = [];
@@ -94,7 +130,7 @@ export function parsePool(text) {
       let maxWorkers = count;
       if (u?.maxWorkers != null) {
         const mw = Number(u.maxWorkers);
-        if (!Number.isInteger(mw) || mw < 0 || mw > MAX_POOL) problems.push(`models[${i}] (${model}): maxWorkers - целое 0..${MAX_POOL}`);
+        if (!Number.isInteger(mw) || mw < 0) problems.push(`models[${i}] (${model}): maxWorkers - целое >= 0`);
         else maxWorkers = mw;
       }
       const row = modelUnits.find((x) => x.model === model);
@@ -104,11 +140,12 @@ export function parsePool(text) {
     const total = modelUnits.reduce((n, u) => n + u.count, 0);
     const workers = modelUnits.reduce((n, u) => n + maxWorkersOf(u), 0);
     if (!total) problems.push('models: ни одной штуки модели');
-    if (total > MAX_POOL) problems.push(`models: суммарно ${total} штук > лимита платформы ${MAX_POOL} (кодеров)`);
-    if (workers > MAX_POOL) problems.push(`models: сумма maxWorkers ${workers} > лимита платформы ${MAX_POOL} (кодеров) - WIP считается по maxWorkers`);
+    // k4691: MAX_POOL больше не предел - большую сумму владельца только предупреждаем
+    // (ресурсы машины), конфиг не отклоняем: предел задают числа, а не код.
+    if (workers > warnAt) warnings.push(`models: сумма maxWorkers ${workers} > ${warnAt} - проверь ресурсы машины (agents.maxWorkersWarn)`);
     // k4670: WIP кодеров - сумма maxWorkers (правило k4662), а не сумма count:
     // count считает штуки модели вместе с ревьюерами и завышал бы предел одновременных.
-    size = total ? Math.min(workers, MAX_POOL) : DEFAULT_POOL.size;
+    size = poolSizeOf(modelUnits);
     reviewer = total; // каждая штука модели даёт одного ревьюера
     // Слоты-имена - по штукам модели (total), а не по WIP: maxWorkers режет одновременность,
     // но имя для каждого кодера остаётся.
@@ -125,7 +162,7 @@ export function parsePool(text) {
     // Старый формат: size + members + models по слотам (legacy, обратная совместимость).
     size = Number(raw?.size);
     if (!Number.isInteger(size) || size < 1) problems.push('size: нужно целое >= 1');
-    else if (size > MAX_POOL) problems.push('size ' + size + ': больше лимита платформы ' + MAX_POOL);
+    else if (size > warnAt) warnings.push(`size ${size} > ${warnAt} - проверь ресурсы машины (agents.maxWorkersWarn)`);
     if (!members.length) problems.push('members: объяви весь состав при запуске первого кодера');
     if (raw?.models && typeof raw.models === 'object') {
       modelsForm = 'slots';
@@ -158,11 +195,9 @@ export function parsePool(text) {
   if (msc && msc.requiresApproval && msc.requiresApproval !== 'owner') {
     problems.push('midSessionChange: requiresApproval может быть только owner (сейчас ' + msc.requiresApproval + ')');
   }
-  // В формате models[] maxWorkers может быть 0 у всех моделей (только ревью) - WIP 0 легален.
-  const sizeFloor = modelsForm === 'units' ? 0 : 1;
   return {
     pool: {
-      size: Number.isInteger(size) && size >= sizeFloor ? Math.min(size, MAX_POOL) : DEFAULT_POOL.size,
+      size: Number.isInteger(size) && size >= 1 ? size : DEFAULT_POOL.size,
       members,
       models,
       modelUnits,
@@ -180,6 +215,7 @@ export function parsePool(text) {
     },
     declared: true,
     problems,
+    warnings,
   };
 }
 
@@ -349,8 +385,12 @@ export function poolModelLoad({ pool = DEFAULT_POOL, active = [] } = {}) {
   };
 }
 
-/** Строка для отчёта: объявлен пул или работает дефолт. */
-export function poolLine({ pool = DEFAULT_POOL, declared = false } = {}) {
+/**
+ * Строка для отчёта: объявлен пул или работает дефолт.
+ * k4691: warnings парсера (большая сумма maxWorkers) идут в ту же строку - guard и
+ * spawn-guard зовут poolLine(info) и предупреждение видно без правки их кода.
+ */
+export function poolLine({ pool = DEFAULT_POOL, declared = false, warnings = [] } = {}) {
   const who = pool.members.length ? pool.members.join(', ') : 'состав не объявлен';
   const rev = pool.reviewer ? ' + ревьюер ' + pool.reviewer : '';
   const wt = pool.worktreePolicy ? ' · worktree: ' + pool.worktreePolicy : '';
@@ -359,5 +399,6 @@ export function poolLine({ pool = DEFAULT_POOL, declared = false } = {}) {
   const mixLine = mix.length ? ' · смесь: ' + mix.map((r) => r.model + ' ×' + r.count).join(', ') : '';
   const slots = declared && pool.members.length !== pool.size ? ' · слотов: ' + pool.members.length : '';
   const branch = pool.branch ? ' · ветка: ' + pool.branch : '';
-  return 'пул ' + pool.size + (declared ? ' (' + who + ')' + rev + wt + mid + branch + mixLine + slots : ' по умолчанию (не объявлен: ' + POOL_FILE + ')');
+  const warn = (warnings ?? []).length ? ' · ⚠ ' + warnings.join('; ') : '';
+  return 'пул ' + pool.size + (declared ? ' (' + who + ')' + rev + wt + mid + branch + mixLine + slots : ' по умолчанию (не объявлен: ' + POOL_FILE + ')') + warn;
 }
