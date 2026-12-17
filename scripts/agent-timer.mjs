@@ -101,6 +101,9 @@ function diffVolume() {
 
 import { DEFAULT_IDLE_MIN, idleSince, pausedMinutes } from './lib/timer-idle.mjs';
 import { calibrateCoefficients, estimateMinutes, estimatePairs, formatCardEstimate, parseCardEstimate, predictFor } from './lib/estimate-calibration.mjs';
+import { MIN_TRUST, estimateFor } from './lib/estimate/from-queries.mjs';
+import { openStore } from './lib/store/index.mjs';
+import { resolveDbPath } from './lib/store/db.mjs';
 import { resolveSessionFile } from './lib/session-files.mjs';
 import { analyzeTimerJournal } from './rules/timer-journal.mjs';
 
@@ -113,6 +116,26 @@ const get = (k) => {
 const now = () => new Date();
 /** Окно калибровки - из scripts/process-budget.json (та же настройка у guard и дашборда). */
 const calibrationWindowSize = () => processSettings(loadProcessBudget()).calibrationWindow;
+
+/**
+ * k4883: прогноз из БД оркестратора (медиана stage-работы по C×модель → C → глобальный).
+ * null - БД нет или не открылась: тогда работает старый путь k4595 по metrics-raw.
+ */
+function storeForecast({ complexity, model = '', type = '' } = {}) {
+  const file = resolveDbPath();
+  if (!fs.existsSync(file)) return null;
+  let store;
+  try {
+    store = openStore({ file });
+    return estimateFor({ store, complexity, model, type });
+  } catch (error) {
+    console.warn(`  прогноз по БД недоступен (${file}): ${error?.message ?? error} - старый путь`);
+    return null;
+  } finally {
+    store?.close();
+  }
+}
+
 const minutes = (a, b) => Math.round(((b - a) / 60000) * 10) / 10;
 
 const append = (rec) => fs.appendFileSync(RAW, JSON.stringify(rec) + '\n');
@@ -339,9 +362,15 @@ if (cmd === 'start') {
   append(rec);
   console.log(`старт: ${rec.role} ${rec.agent} на ${rec.card}`);
   if (rec.complexity !== null) {
-    const prediction = predictFor(rec.complexity, rec, calibrateCoefficients(readAll(), { window: calibrationWindowSize() }));
-    if (prediction.minutes !== null) {
-      console.log(`  прогноз: C${rec.complexity} × k=${prediction.k} = ${prediction.minutes} мин (${prediction.group}, n=${prediction.n}, доверие: ${prediction.trust})`);
+    const fromStore = storeForecast({ complexity: rec.complexity, model: rec.model });
+    if (fromStore && fromStore.n >= MIN_TRUST) {
+      console.log(`  прогноз (БД): C${rec.complexity} · медиана ${fromStore.medianMin} мин · p90 ${fromStore.p90Min} мин (${fromStore.level}, n=${fromStore.n})`);
+    } else {
+      if (fromStore) console.log(`  прогноз по БД: мало замеров (n=${fromStore.n} < ${MIN_TRUST}) - старый путь`);
+      const prediction = predictFor(rec.complexity, rec, calibrateCoefficients(readAll(), { window: calibrationWindowSize() }));
+      if (prediction.minutes !== null) {
+        console.log(`  прогноз: C${rec.complexity} × k=${prediction.k} = ${prediction.minutes} мин (${prediction.group}, n=${prediction.n}, доверие: ${prediction.trust})`);
+      }
     }
   }
 } else if (cmd === 'stage') {
