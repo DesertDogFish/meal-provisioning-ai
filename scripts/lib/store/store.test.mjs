@@ -1,0 +1,267 @@
+// k4636: слой хранилища оркестратора - схема, миграция и репозитории на временной БД.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import {
+  DEFAULT_BUSY_TIMEOUT_MS, DEFAULT_DB_RELATIVE_PATH, SCHEMA_VERSION,
+  migrate, openDatabase, resolveDbPath, withTransaction,
+} from './db.mjs';
+import { openStore } from './index.mjs';
+
+const TABLES = ['agents', 'card_comments', 'cards', 'columns', 'events', 'measurements', 'settings'];
+
+let dir;
+let file;
+let store;
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'store-'));
+  file = path.join(dir, 'orchestrator.db');
+  store = openStore({ file });
+});
+
+afterEach(() => {
+  store?.close();
+  store = null;
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  dir = null;
+  file = null;
+});
+
+describe('db: путь и открытие', () => {
+  it('по умолчанию .dsh/orchestrator.db в корне проекта', () => {
+    const resolved = resolveDbPath({ root: dir });
+    expect(resolved).toBe(path.resolve(dir, DEFAULT_DB_RELATIVE_PATH));
+    expect(resolved.replace(/\\/g, '/').endsWith('.dsh/orchestrator.db')).toBe(true);
+  });
+
+  it('явный файл важнее корня', () => {
+    expect(resolveDbPath({ root: dir, file })).toBe(path.resolve(file));
+  });
+
+  it('openDatabase создаёт каталог и включает WAL, busy_timeout и внешние ключи', () => {
+    const nested = path.join(dir, 'nested', 'deep', 'db.sqlite');
+    const db = openDatabase({ file: nested });
+    try {
+      expect(fs.existsSync(nested)).toBe(true);
+      expect(db.prepare('PRAGMA journal_mode').get().journal_mode).toBe('wal');
+      expect(db.prepare('PRAGMA busy_timeout').get().timeout).toBe(DEFAULT_BUSY_TIMEOUT_MS);
+      expect(db.prepare('PRAGMA foreign_keys').get().foreign_keys).toBe(1);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('close идемпотентен', () => {
+    expect(store.file).toBe(path.resolve(file));
+    store.close();
+    expect(() => store.close()).not.toThrow();
+  });
+});
+
+describe('db: миграция', () => {
+  it('с нуля создаёт все таблицы и ставит версию схемы', () => {
+    const db = openDatabase({ file: path.join(dir, 'fresh.db') });
+    try {
+      const names = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((row) => row.name);
+      expect(names).toEqual(expect.arrayContaining(TABLES));
+      expect(db.prepare('PRAGMA user_version').get().user_version).toBe(SCHEMA_VERSION);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('идемпотентна: повторный migrate ничего не меняет, данные живы', () => {
+    store.columns.save({ id: 'todo', title: 'Todo', position: 1 });
+    store.cards.create({ id: 'k4636', columnId: 'todo', title: 'Схема' });
+    store.close();
+    const db = openDatabase({ file });
+    try {
+      expect(migrate(db)).toEqual({ applied: false, version: SCHEMA_VERSION });
+      expect(db.prepare('SELECT title FROM cards WHERE id = ?').get('k4636').title).toBe('Схема');
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe('cards: доска', () => {
+  it('вставка, выборка, перенос, завершение и удаление', () => {
+    store.columns.save({ id: 'todo', title: 'Todo', position: 1, wipLimit: 5 });
+    store.columns.save({ id: 'doing', title: 'In Progress', position: 2 });
+    expect(store.columns.list().map((column) => column.id)).toEqual(['todo', 'doing']);
+    expect(store.columns.get('todo').wipLimit).toBe(5);
+
+    const card = store.cards.create({ id: 'k4636', columnId: 'todo', title: 'Схема БД' });
+    expect(card).toMatchObject({ id: 'k4636', columnId: 'todo', title: 'Схема БД', doneAt: null });
+    expect(store.cards.listByColumn('todo').map((item) => item.id)).toEqual(['k4636']);
+    expect(store.cards.countByColumn('todo')).toBe(1);
+
+    expect(store.cards.move('k4636', 'doing').columnId).toBe('doing');
+    expect(store.cards.countByColumn('todo')).toBe(0);
+
+    expect(store.cards.update('k4636', { title: 'Схема и слой', priority: 'high' }))
+      .toMatchObject({ title: 'Схема и слой', priority: 'high' });
+    expect(store.cards.update('k4636', {}).title).toBe('Схема и слой');
+
+    expect(store.cards.complete('k4636').doneAt).toBeTruthy();
+
+    expect(store.cards.remove('k4636')).toBe(true);
+    expect(store.cards.get('k4636')).toBeNull();
+  });
+
+  it('неизвестная колонка отклоняется внешним ключом', () => {
+    expect(() => store.cards.create({ id: 'k1', columnId: 'нет-такой', title: 'x' })).toThrow(/FOREIGN KEY/);
+  });
+
+  it('обязательные поля проверяются до SQL', () => {
+    expect(() => store.cards.create({ id: '', columnId: 'todo', title: 'x' })).toThrow(/cards.id/);
+    expect(() => store.cards.create({ id: 'k1', columnId: 'todo', title: '' })).toThrow(/cards.title/);
+  });
+
+  it('комментарии: схема source и каскад при удалении карточки', () => {
+    store.columns.save({ id: 'todo', title: 'Todo', position: 1 });
+    store.cards.create({ id: 'k1', columnId: 'todo', title: 'x' });
+    const comment = store.cards.addComment({ cardId: 'k1', author: 'coder-1h', source: 'agent', text: 'готово' });
+    expect(comment).toMatchObject({ cardId: 'k1', author: 'coder-1h', source: 'agent', text: 'готово' });
+    expect(store.cards.listComments('k1')).toHaveLength(1);
+    expect(() => store.cards.addComment({ cardId: 'k1', author: 'x', source: 'robot', text: 'y' })).toThrow(/human.*agent/);
+    store.cards.remove('k1');
+    expect(store.cards.listComments('k1')).toEqual([]);
+  });
+
+  it('колонку с карточками нельзя удалить молча', () => {
+    store.columns.save({ id: 'todo', title: 'Todo', position: 1 });
+    store.cards.create({ id: 'k1', columnId: 'todo', title: 'x' });
+    expect(() => store.columns.remove('todo')).toThrow(/FOREIGN KEY/);
+    expect(store.columns.get('todo')).not.toBeNull();
+  });
+});
+
+describe('events: журнал', () => {
+  it('payload туда-обратно и фильтры по карточке и виду', () => {
+    const first = store.events.append({ kind: 'started', cardId: 'k1', agent: 'coder-1', payload: { model: 'm', round: 1 } });
+    store.events.append({ kind: 'done', cardId: 'k2' });
+    store.events.append({ kind: 'started', cardId: 'k2' });
+
+    expect(store.events.get(first.id).payload).toEqual({ model: 'm', round: 1 });
+    expect(store.events.get(9999)).toBeNull();
+
+    const started = store.events.list({ kind: 'started' });
+    expect(started).toHaveLength(2);
+    expect(started.find((event) => event.cardId === 'k1').agent).toBe('coder-1');
+    expect(store.events.list({ cardId: 'k2' })).toHaveLength(2);
+    expect(store.events.list({ limit: 1 })).toHaveLength(1);
+  });
+
+  it('без payload поле null, а не строка "null"', () => {
+    const event = store.events.append({ kind: 'stage' });
+    expect(event.payload).toBeNull();
+    expect(event.cardId).toBeNull();
+  });
+
+  it('непустой kind обязателен', () => {
+    expect(() => store.events.append({ kind: ' ' })).toThrow(/events.kind/);
+  });
+});
+
+describe('agents: реестр', () => {
+  it('регистрация, обновление модели, retire/revive', () => {
+    const agent = store.agents.register({ name: 'coder-1h', baseName: 'coder-1', model: 'subq-savant-1.4' });
+    expect(agent).toMatchObject({ name: 'coder-1h', baseName: 'coder-1', model: 'subq-savant-1.4', retiredAt: null });
+
+    store.agents.register({ name: 'coder-1h', baseName: 'coder-1', model: 'other-model' });
+    expect(store.agents.list()).toHaveLength(1);
+    expect(store.agents.get('coder-1h').model).toBe('other-model');
+
+    expect(store.agents.retire('coder-1h').retiredAt).toBeTruthy();
+    expect(store.agents.listActive()).toEqual([]);
+    expect(store.agents.list()).toHaveLength(1);
+
+    expect(store.agents.revive('coder-1h').retiredAt).toBeNull();
+    expect(store.agents.listActive().map((item) => item.name)).toEqual(['coder-1h']);
+  });
+});
+
+describe('measurements: замеры', () => {
+  it('старт, этапы, финиш и активный замер агента', () => {
+    const measurement = store.measurements.start({
+      cardId: 'k4636',
+      agent: 'coder-1h',
+      model: 'subq-savant-1.4',
+      estimateMin: 40,
+      complexity: 'C3',
+      stages: [{ name: 'implement', sec: 60 }],
+    });
+    expect(measurement).toMatchObject({ cardId: 'k4636', agent: 'coder-1h', estimateMin: 40, complexity: 'C3', finishTs: null });
+    expect(measurement.stages).toEqual([{ name: 'implement', sec: 60 }]);
+    expect(store.measurements.activeFor('coder-1h').id).toBe(measurement.id);
+
+    const withStage = store.measurements.appendStage(measurement.id, { name: 'tests', sec: 30 });
+    expect(withStage.stages.map((stage) => stage.name)).toEqual(['implement', 'tests']);
+
+    const finished = store.measurements.finish(measurement.id, { stages: [...withStage.stages, { name: 'report', sec: 5 }] });
+    expect(finished.finishTs).toBeTruthy();
+    expect(finished.stages).toHaveLength(3);
+
+    expect(store.measurements.activeFor('coder-1h')).toBeNull();
+    expect(store.measurements.list({ cardId: 'k4636' })).toHaveLength(1);
+    expect(store.measurements.finish(9999)).toBeNull();
+  });
+
+  it('финиш без stages сохраняет уже записанные этапы', () => {
+    const measurement = store.measurements.start({ agent: 'a', stages: [{ name: 'study', sec: 10 }] });
+    expect(store.measurements.finish(measurement.id).stages).toEqual([{ name: 'study', sec: 10 }]);
+  });
+});
+
+describe('settings: настройки', () => {
+  it('JSON-значения, fallback, all и удаление', () => {
+    store.settings.set('pool', { models: [{ model: 'm', count: 2 }] });
+    store.settings.set('reviewFirst', true);
+    store.settings.set('limit', 3);
+
+    expect(store.settings.get('pool')).toEqual({ models: [{ model: 'm', count: 2 }] });
+    expect(store.settings.get('reviewFirst')).toBe(true);
+    expect(store.settings.get('limit')).toBe(3);
+    expect(store.settings.get('nope', 'fallback')).toBe('fallback');
+    expect(store.settings.all()).toMatchObject({ reviewFirst: true, limit: 3 });
+    expect(store.settings.has('pool')).toBe(true);
+
+    expect(store.settings.remove('pool')).toBe(true);
+    expect(store.settings.remove('pool')).toBe(false);
+    expect(store.settings.get('pool')).toBeNull();
+  });
+
+  it('несериализуемое значение отклоняется', () => {
+    expect(() => store.settings.set('fn', () => 1)).toThrow(/settings.value/);
+  });
+});
+
+describe('transaction', () => {
+  it('коммит сохраняет, ошибка откатывает всё', () => {
+    store.settings.set('kept', 1);
+    store.transaction(() => {
+      store.settings.set('committed', 2);
+    });
+    expect(store.settings.get('committed')).toBe(2);
+
+    expect(() => store.transaction(() => {
+      store.settings.set('rolled-back', 3);
+      throw new Error('бум');
+    })).toThrow('бум');
+    expect(store.settings.get('rolled-back')).toBeNull();
+    expect(store.settings.get('kept')).toBe(1);
+  });
+
+  it('withTransaction возвращает результат функции', () => {
+    const db = openDatabase({ file: path.join(dir, 'tx.db') });
+    try {
+      expect(withTransaction(db, () => 'результат')).toBe('результат');
+    } finally {
+      db.close();
+    }
+  });
+});

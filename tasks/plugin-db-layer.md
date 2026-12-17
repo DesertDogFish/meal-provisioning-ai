@@ -20,7 +20,7 @@ Created: 2026-12-17
 5. Тесты на слой (temp-файл БД): вставка/выборка/транзакция, миграция с нуля, идемпотентность.
 
 ## Файлы среза
-файлы: scripts/lib/store/db.mjs scripts/lib/store/cards.mjs scripts/lib/store/events.mjs scripts/lib/store/agents.mjs scripts/lib/store/settings.mjs scripts/lib/store/store.test.mjs scripts/lib/store/schema.sql tasks/plugin-db-layer.md
+файлы: scripts/lib/store/db.mjs scripts/lib/store/cards.mjs scripts/lib/store/events.mjs scripts/lib/store/agents.mjs scripts/lib/store/measurements.mjs scripts/lib/store/settings.mjs scripts/lib/store/index.mjs scripts/lib/store/store.test.mjs scripts/lib/store/schema.sql .gitignore tasks/plugin-db-layer.md
 
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts scripts/lib/store/store.test.mjs (Git-bash в PATH)
