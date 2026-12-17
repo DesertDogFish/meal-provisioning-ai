@@ -9,7 +9,7 @@ function attr(node: Element, name: string): string | undefined {
   return node.getAttribute(name) ?? undefined;
 }
 
-function taskCardElement(node: Element) {
+export function taskCardElement(node: Element) {
   return (
     <TaskCard
       href={attr(node, 'href')}

@@ -1,3 +1,4 @@
+import type { DragEvent } from 'react';
 import { resolveHref } from './links';
 
 export interface TaskCardProps {
@@ -15,6 +16,11 @@ export interface TaskCardProps {
   time: string;
   unread?: string;
   stack?: string;
+  /** клик по карточке (вместо перехода по ссылке) */
+  onOpen?: () => void;
+  onDragStart?: (event: DragEvent<HTMLAnchorElement>) => void;
+  onDragEnd?: (event: DragEvent<HTMLAnchorElement>) => void;
+  dragging?: boolean;
 }
 
 export function TaskCard({
@@ -32,11 +38,26 @@ export function TaskCard({
   time,
   unread = '',
   stack = '',
+  onOpen,
+  onDragStart,
+  onDragEnd,
+  dragging = false,
 }: TaskCardProps) {
   return (
     <a
-      className="task-card"
+      className={'task-card' + (dragging ? ' is-dragging' : '')}
       href={resolveHref(href, '/03-card-drawer')}
+      draggable={Boolean(onDragStart)}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      onClick={
+        onOpen
+          ? (event) => {
+              event.preventDefault();
+              onOpen();
+            }
+          : undefined
+      }
       data-type={type}
       data-priority={priority}
       data-status={status}
