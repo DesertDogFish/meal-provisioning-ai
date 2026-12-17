@@ -119,6 +119,20 @@ node scripts/guard.mjs --strict --ci || {
 `;
 }
 
+/**
+ * k4612 (#14): установленный хук должен быть от генератора, а pre-commit - с --pre-commit.
+ * Старый pre-commit зовёт guard без флага, и пуш-правило блокирует локальный коммит
+ * (дедлок «нельзя закоммитить доску, пока не пушил»). null - хук в порядке.
+ */
+export function hookBodyProblem(name, body) {
+  const text = String(body ?? '');
+  if (!text.includes('scripts/install-hooks.mjs')) return `${name} не установлен или не от генератора`;
+  if (name === 'pre-commit' && !/guard\.mjs --strict --pre-commit/.test(text)) {
+    return 'pre-commit старой версии: guard без --pre-commit (пуш-гейт блокирует локальный коммит)';
+  }
+  return null;
+}
+
 /** k2564: текст commit-msg хука - заголовок проверяется до записи коммита, а не после пуша. */
 export function commitMsgHookBody() {
   return `#!/bin/sh

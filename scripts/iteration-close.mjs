@@ -28,6 +28,7 @@ import { describeOwnerApproval, findOwnerApproval as findOwnerApprovalIn } from 
 
 import { scanCommits } from './lib/git-scan.mjs';
 import { metricFields } from './lib/slice-cycle.mjs';
+import { JOURNAL_FILES, journalCommitMessage, journalCommitPlan } from './lib/stages.mjs';
 import { REQUIRED_FIELDS, describeProblem, parseNaSpecs, validateMetricFields } from './lib/metrics-fields.mjs';
 import { parseRawRecords, reviewerMinutesForCard, stagesForCard } from './lib/metrics-raw.mjs';
 import { parseReviewLog, reviewAutoForCard } from './lib/reviews-log.mjs';
@@ -620,6 +621,33 @@ try {
   }
   if (!dry && keep.length) console.warn(`свежие замеры (< ${STALE_MIN} мин) не закрываю - возможно, агент ещё работает: ${keep.join(', ')}`);
 } catch { /* журнал таймеров необязателен */ }
+/**
+ * k4612 (#17): журналы итерации коммитятся сразу после записей.
+ * Иначе worktree читает устаревшую копию журналов и получает ложный красный guard.
+ * В основной ветке коммит делает оркестратор (правило «не коммить в main»), а не этот скрипт.
+ */
+function commitJournals() {
+  try {
+    const files = JOURNAL_FILES.filter((f) => fs.existsSync(f));
+    const changed = execFileSync('git', ['status', '--porcelain', '--', ...files], { encoding: 'utf8' })
+      .split(/\r?\n/).filter(Boolean).map((l) => l.slice(3).trim());
+    let branch = '';
+    try { branch = execFileSync('git', ['branch', '--show-current'], { encoding: 'utf8' }).trim(); } catch { branch = ''; }
+    let pool = '';
+    try { pool = JSON.parse(fs.readFileSync('scripts/process-config.json', 'utf8')).pool?.branch || ''; } catch { pool = ''; }
+    const plan = journalCommitPlan({ changed, branch, poolBranch: pool });
+    if (!plan.commit) {
+      console.log('журналы: ' + plan.reason);
+      return;
+    }
+    execFileSync('git', ['add', '--', ...plan.files], { encoding: 'utf8' });
+    execFileSync('git', ['commit', '-m', journalCommitMessage({ card, iteration })], { encoding: 'utf8' });
+    console.log(`журналы закоммичены (${branch}): ${plan.files.join(', ')}`);
+  } catch (e) {
+    console.warn('журналы не закоммичены: ' + String(e?.stderr || e?.message || e).trim().split(/\r?\n/).slice(-3).join(' '));
+  }
+}
+
 const runGuard = () => {
 try {
   let g = '';
@@ -643,10 +671,12 @@ try {
   }
   if (debtOnly) {
     console.warn(`итерация ${iteration}: метрика и ретро записаны; guard красный ТОЛЬКО по долгу итераций (записи сохранены, не откачены)`);
+    commitJournals();
     return;
   }
   const first = String(g || '').trim().split('\n')[0];
   console.log(`итерация ${iteration}: метрика и ретро записаны${needBig ? ', большое ретро тоже' : ''} — журналы свежее кода; guard --strict чист${first ? ' (' + first + ')' : ''}`);
+  commitJournals();
 } catch (e) {
   const out = String((e && e.stdout) || '') + String((e && e.stderr) || '');
   for (const [f, buf] of snapshot) {

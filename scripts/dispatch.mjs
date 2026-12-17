@@ -9,7 +9,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 
-import { boardPath } from './lib/board.mjs';
+import { boardPath, unchanged, withBoard } from './lib/board.mjs';
 import { IN_PROGRESS_COLUMN, composeMessage, dispatchDecision, leaseArgs, timerStartArgs, timerStartNeeded } from './lib/dispatch.mjs';
 import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
 
@@ -23,6 +23,31 @@ export function dispatchEligible({ next = null, card = '', manual = '', columnId
   if (fresh && next.cards.includes(card)) return { ok: true, reason: 'из machine-очереди' };
   if (manual.trim()) return { ok: true, reason: 'ручной выбор: ' + manual.trim() };
   return { ok: false, reason: 'карточка не из machine-очереди и нет --manual' };
+}
+
+/**
+ * k4612 (#16): карточку в In Progress переводит сам dispatch до отправки задания.
+ * Раньше это был ручной шаг оркестратора, а без него guard краснел «карточка не в работе».
+ * Ошибку перевода не скрываем, но и не блокируем отправку: карточку можно перевести руками.
+ */
+function ensureCardInProgress(card) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(boardPath(), 'utf8'));
+    const current = (raw.cards ?? []).find((c) => c.id === card);
+    if (!current) return { moved: false, reason: `карточки ${card} нет на доске` };
+    if (current.columnId === IN_PROGRESS_COLUMN) return { moved: false, reason: '' };
+    const result = withBoard((board) => {
+      const c = (board.cards ?? []).find((x) => x.id === card);
+      if (!c || c.columnId === IN_PROGRESS_COLUMN) return unchanged({ id: card, from: c?.columnId ?? current.columnId, to: IN_PROGRESS_COLUMN });
+      const from = c.columnId;
+      c.columnId = IN_PROGRESS_COLUMN;
+      if (c.completedAt) c.completedAt = null;
+      return { id: card, from, to: IN_PROGRESS_COLUMN };
+    });
+    return { moved: Boolean(result && result.from !== IN_PROGRESS_COLUMN), reason: '', from: result?.from };
+  } catch (e) {
+    return { moved: false, reason: String(e?.message || e) };
+  }
 }
 
 const isMain = process.argv[1] && import.meta.url === new URL('file://' + process.argv[1].replace(/\\/g, '/')).href;
@@ -67,6 +92,9 @@ if (isMain) {
       console.error(eligible.reason + ': сначала node scripts/next-card.mjs, либо --manual "<почему взяли не её>"');
       process.exit(3);
     }
+    const progress = ensureCardInProgress(card);
+    if (progress.moved) console.error(`карточка ${card}: ${progress.from} → In Progress (${IN_PROGRESS_COLUMN})`);
+    else if (progress.reason) console.error(`карточка ${card} не переведена в In Progress: ${progress.reason}`);
   }
 
   // k4579: замер открывается здесь же, если его забыли открыть: guard «In Progress без замера»

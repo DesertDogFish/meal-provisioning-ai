@@ -30,7 +30,9 @@ describe('agent-timer: branch/worktree ревьюемого (k2089)', () => {
     makeProject();
     run(['start', '--card', 'k1', '--agent', 'rev-1', '--role', 'reviewer', '--branch', 'feat/x', '--worktree', '../wt-x', '--complexity', '2']);
     run(['finish', '--agent', 'rev-1', '--outcome', 'PASS']);
-    const [start, finish] = records();
+    // finish теперь дописывает stage-записи (#12): ищем по kind, а не по порядку.
+    const start = records().find((r) => r.kind === 'start');
+    const finish = records().find((r) => r.kind === 'finish');
     expect(start).toMatchObject({ kind: 'start', branch: 'feat/x', worktree: '../wt-x' });
     expect(finish).toMatchObject({ kind: 'finish', branch: 'feat/x', worktree: '../wt-x' });
   });
@@ -112,7 +114,8 @@ describe('agent-timer: калибровка оценок по факту (k2503)
     makeProject();
     run(['start', '--card', 'k1', '--agent', 'c1', '--estimate', '20', '--complexity', '3']);
     run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
-    const [start, finish] = records();
+    const start = records().find((r) => r.kind === 'start');
+    const finish = records().find((r) => r.kind === 'finish');
     expect(start).toMatchObject({ complexity: 3, estimate_min: 20 });
     expect(finish).toMatchObject({ estimate_min: 20, complexity: 3, within30: false });
     expect(typeof finish.error_pct).toBe('number');
