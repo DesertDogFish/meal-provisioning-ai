@@ -24,7 +24,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { PANEL_WRITER_WARNING, boardPath, detectLoss, readBoardSafe, repairBoard, unchanged, withBoard } from './lib/board.mjs';
+import { boardPath, detectLoss, readBoardSafe, repairBoard, unchanged, warnPanelWriter, withBoard } from './lib/board.mjs';
 import { COLUMN_EXPECTED_STATUS, formatStatusLine, isGeneratedStatusLine, normalizeTaskStatus, statusLineFromTaskText } from './rules/task-status.mjs';
 
 const COLUMN_IDS = ['c1', 'c2', 'c3', 'c4'];
@@ -618,7 +618,7 @@ async function main(argv) {
 main(process.argv.slice(2))
   .then((result) => {
     if (result) process.stdout.write(JSON.stringify(result, null, 2) + '\n');
-    if (wroteBoard(result)) process.stderr.write(PANEL_WRITER_WARNING + '\n');
+    if (wroteBoard(result)) warnPanelWriter();
     process.exitCode = 0;
   })
   .catch((err) => {

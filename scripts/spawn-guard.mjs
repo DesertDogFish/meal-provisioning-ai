@@ -15,7 +15,7 @@
 
 import fs from 'node:fs';
 import { execFileSync, execSync } from 'node:child_process';
-import { boardPath, readBoardSafe, unchanged, withBoard } from './lib/board.mjs';
+import { boardPath, readBoardSafe, unchanged, warnPanelWriter, withBoard } from './lib/board.mjs';
 import { parsePool, poolImageModels, poolLine, poolModelLoad } from './coder-pool.mjs';
 import { loadProcessConfig, poolConfig, workerSettingsConfig } from './lib/session-settings.mjs';
 import { freshnessProblems } from './lib/iteration-freshness.mjs'; 
@@ -427,7 +427,7 @@ if (lite) {
       },
       { file: boardPath() },
     );
-    if (moved) console.log(`карточка ${card} переведена в In Progress`);
+    if (moved) { warnPanelWriter(); console.log(`карточка ${card} переведена в In Progress`); }
   } catch (e) {
     console.error('не удалось перевести карточку в In Progress: ' + e.message);
   }

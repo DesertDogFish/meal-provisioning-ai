@@ -107,6 +107,27 @@ describe('iteration-close.mjs: правило гипотез', () => {
     expect(r.out).toMatch(/ИТЕРАЦИЯ НЕ ЗАКРЫТА/);
   });
 
+  it('авто-H: отказ содержит готовую H из отчёта (что проверялось + числа в предсказании)', () => {
+    makeProject();
+    const report = path.join(dir, 'report.md');
+    fs.writeFileSync(report, '# Отчёт\n\nПроверял review-prep: снимок и evidence одним вызовом.\n\nТесты: 12 passed, 0 failed; guard --strict чист.\n', 'utf8');
+    const r = run(['--card', 'k2', '--retro', 'ретро без чисел', ...BASE, '--report', report, '--dry-run']);
+    expect(r.code).toBe(6);
+    expect(r.out).toMatch(/--new-hypothesis "Срез k2: .*12 passed/);
+    expect(r.out).toMatch(/--prediction "повторный прогон тех же проверок не хуже: .*12 passed/);
+    expect(r.out).toMatch(/готовая H для копирования \(отчёт\)/);
+  });
+
+  it('авто-H: при лимите открытых H предлагает наблюдение, а не новую', () => {
+    const rows = Array.from({ length: 5 }, (_, i) => `| H${i + 1} | 12.12 | гипотеза ${i + 1} | p | проверяется |`).join('\n');
+    makeProject({ cycle: REGISTRY + rows + '\n' });
+    const r = run(['--card', 'k2', '--retro', 'ретро без чисел', ...BASE, '--dry-run']);
+    expect(r.code).toBe(6);
+    expect(r.out).toMatch(/открытых H уже 5\/5/);
+    expect(r.out).toMatch(/--observation/);
+    expect(r.out).not.toMatch(/--new-hypothesis "/);
+  });
+
   it('новая гипотеза вставляется в реестр с номером = максимум + 1', () => {
     makeProject();
     const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--new-hypothesis', 'дробим срезы', '--prediction', 'implement −20 %', '--dry-run']);

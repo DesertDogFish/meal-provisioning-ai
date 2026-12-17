@@ -102,6 +102,44 @@ const iteration = nextIteration();
 // Состояние H - из того же модуля, что у guard (scripts/lib/hypothesis-status.mjs):
 // одна лексика статусов, одно правило «буксует/дедлайн», без подпроцесса.
 const readText = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return ''; } };
+
+// k4586: авто-H - отказ содержит готовую строку для копирования, а не только требование.
+// Источник: --report, иначе reportFile из флоу карточки, иначе само ретро.
+function reportSource() {
+  const explicit = get('report');
+  if (explicit) return { file: explicit, text: readText(explicit) };
+  try {
+    const flow = JSON.parse(readText(`tmp/flow/${card}.json`));
+    if (flow && flow.reportFile) return { file: flow.reportFile, text: readText(flow.reportFile) };
+  } catch { /* флоу не начат или кэш битый */ }
+  return { file: '', text: '' };
+}
+
+/** Числа замера из текста: они становятся метрикой предсказания. */
+function measuredNumbers(text) {
+  const found = String(text ?? '').match(/\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?\s*(?:passed|failed|тест\w*|файл\w*|строк\w*|мин\w*|%|гейт\w*)/gi) || [];
+  return [...new Set(found.map((s) => s.trim()))].slice(0, 5);
+}
+
+/**
+ * Готовая H из отчёта: что проверялось -> гипотеза, числа замера -> предсказание и метрика.
+ * limitReached - открытых H уже максимум: новую предлагать нельзя, только наблюдение.
+ */
+function hSuggestion({ report = '', retro = '', open = [] } = {}) {
+  if (open.length >= OPEN_HYPOTHESES_MAX) return { limitReached: true, openIds: open.map((r) => r.id) };
+  const text = String(report || retro || '');
+  const lines = text.split(/\r?\n/)
+    .map((l) => l.replace(/^[#>*\-\s]+/, '').replace(/[*_`]/g, '').trim())
+    .filter(Boolean);
+  const what = (lines.find((l) => l.length >= 20 && /\d/.test(l)) || lines.find((l) => l.length >= 20) || '')
+    .slice(0, 140);
+  const numbers = measuredNumbers(text);
+  const h = (what ? `Срез ${card}: ${what}` : `Срез ${card} проходит заявленные проверки без регрессий`).replace(/"/g, "'");
+  const prediction = numbers.length
+    ? `повторный прогон тех же проверок не хуже: ${numbers.join(' · ')}`
+    : 'guard --strict чист и тесты среза зелёные';
+  return { limitReached: false, h, prediction, source: report ? 'отчёт' : 'ретро', numbers };
+}
 const hypothesisStatusNow = () => hypothesisStatus({
   registry: loadRegistry().rows,
   cycleText: readText('tasks/improvement-cycle.md'),
@@ -181,8 +219,18 @@ if (noHypothesis && !hypothesisExempt && !ownerApproval) {
 const ownerQuote = ownerApproval ? ownerApproval.quote.replace(/\s+/g, ' ').trim() : '';
 if (!get('new-hypothesis') && !get('observation') && !noHypothesis && !hypothesisExempt) {
   console.error('ИТЕРАЦИЯ НЕ ЗАКРЫТА: нужна новая гипотеза или наблюдение (правило владельца 12.12.2026).');
-  console.error('  new H:    --new-hypothesis "…" --prediction "…"');
-  console.error('  проверка: --observation "…"   (гипотеза выберется сама — та, что давно не проверялась)');
+  const source = reportSource();
+  let openRows = [];
+  try { openRows = loadRegistry().rows.filter((r) => isOpen(r.status)); } catch { /* реестра нет - лимита нет */ }
+  const suggestion = hSuggestion({ report: source.text, retro, open: openRows });
+  if (suggestion.limitReached) {
+    console.error(`  открытых H уже ${openRows.length}/${OPEN_HYPOTHESES_MAX} (лимит): новую не завести - проверь открытую наблюдением:`);
+    console.error(`  --hypothesis ${openRows[0]?.id || 'H…'} --observation "<что увидел: число/где>"`);
+  } else {
+    console.error('  готовая H для копирования (' + suggestion.source + '):');
+    console.error(`  --new-hypothesis "${suggestion.h}" --prediction "${suggestion.prediction}"`);
+  }
+  console.error('  проверка открытой: --observation "…"   (гипотеза выберется сама - та, что давно не проверялась)');
   console.error('  нечего проверять: --no-hypothesis "причина" (пул исчерпан - причина уйдёт в ретро)');
   console.error('  посмотреть, что открыто: node scripts/hypotheses.mjs');
   process.exit(6);

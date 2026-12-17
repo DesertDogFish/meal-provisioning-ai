@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { PANEL_WRITER_WARNING, boardPath, readBoardSafe, revisionOf, withBoard } from './lib/board.mjs';
+import { boardPath, readBoardSafe, revisionOf, warnPanelWriter, withBoard } from './lib/board.mjs';
 
 const DEFAULT_TASKS = 'tasks';
 
@@ -167,7 +167,7 @@ function parseArgs(argv) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const opts = parseArgs(process.argv.slice(2));
-    if (!opts.dryRun) console.error(PANEL_WRITER_WARNING);
+    if (!opts.dryRun) warnPanelWriter();
     console.log(JSON.stringify(archiveDone(opts), null, 2));
   } catch (e) {
     console.error('archive-done: ' + (e && e.message ? e.message : e));
