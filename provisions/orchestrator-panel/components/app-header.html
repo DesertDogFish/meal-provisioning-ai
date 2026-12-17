@@ -1,0 +1,209 @@
+<header class="app-header">
+  <a class="app-brand" href="01-shell.html" aria-label="Оркестратор — каркас панели">
+    <span class="app-brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="2.4"/>
+        <circle cx="5" cy="6" r="1.8"/>
+        <circle cx="19" cy="6" r="1.8"/>
+        <circle cx="5" cy="18" r="1.8"/>
+        <circle cx="19" cy="18" r="1.8"/>
+        <path d="M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9"/>
+      </svg>
+    </span>
+    <span class="app-brand-name">Оркестратор</span>
+  </a>
+
+  <nav class="app-tabs" data-active="{{active | board}}" aria-label="Разделы оркестратора">
+    <a class="app-tab t-board" href="02-board.html">Доска</a>
+    <a class="app-tab t-metrics" href="04-metrics.html">Метрики</a>
+    <a class="app-tab t-journal" href="05-journal.html">Журнал</a>
+    <a class="app-tab t-settings" href="06-settings.html">Настройки</a>
+  </nav>
+
+  <div class="app-header-right">
+    <button class="app-project" type="button" aria-label="Проект: meal-provisioning">
+      <i class="i i-folder" aria-hidden="true"></i>
+      <span class="app-project-name">meal-provisioning</span>
+      <i class="i i-chev-down" aria-hidden="true"></i>
+    </button>
+    <a class="app-bell" href="08-notifications.html" aria-label="Уведомления, 3 непрочитанных">
+      <i class="i i-bell" aria-hidden="true"></i>
+      <span class="app-bell-count" aria-hidden="true">3</span>
+    </a>
+    <button class="app-avatar" type="button" aria-label="Профиль">DD</button>
+  </div>
+</header>
+<style>
+  .app-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 16px;
+    flex: none;
+    height: 56px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .app-header .app-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    justify-self: start;
+    min-width: 0;
+    border-radius: 8px;
+  }
+  .app-header .app-brand-mark {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    flex: none;
+    border-radius: 8px;
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+  }
+  .app-header .app-brand-mark svg {
+    width: 18px;
+    height: 18px;
+  }
+  .app-header .app-brand-name {
+    color: var(--text);
+    font-size: var(--fs-h2);
+    line-height: var(--lh-h2);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .app-header .app-tabs {
+    display: flex;
+    align-items: stretch;
+    align-self: stretch;
+    gap: 4px;
+    height: 56px;
+  }
+  .app-header .app-tab {
+    display: inline-flex;
+    align-items: center;
+    height: 56px;
+    margin-bottom: -1px;
+    padding: 0 12px;
+    border-bottom: 2px solid transparent;
+    color: var(--text-muted);
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    white-space: nowrap;
+    transition:
+    color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+  }
+  .app-header .app-tab:hover {
+    color: var(--text);
+  }
+  .app-header .app-tabs[data-active="board"] .t-board,
+  .app-header .app-tabs[data-active="metrics"] .t-metrics,
+  .app-header .app-tabs[data-active="journal"] .t-journal,
+  .app-header .app-tabs[data-active="settings"] .t-settings {
+    border-color: var(--accent);
+    color: var(--text);
+    font-weight: 600;
+  }
+  .app-header .app-header-right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    justify-self: end;
+    min-width: 0;
+  }
+  .app-header .app-project {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    max-width: 220px;
+    min-width: 0;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-card);
+    background: var(--surface);
+    color: var(--text);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+    transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+  }
+  .app-header .app-project:hover {
+    border-color: var(--border-strong);
+    background: var(--surface-2);
+  }
+  .app-header .app-project .i-folder {
+    --sz: 14px;
+    color: var(--text-muted);
+  }
+  .app-header .app-project .i-chev-down {
+    --sz: 12px;
+    color: var(--text-muted);
+  }
+  .app-header .app-project-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+  }
+  .app-header .app-bell {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--r-icon);
+    color: var(--text-muted);
+    transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+  }
+  .app-header .app-bell:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+  .app-header .app-bell .i-bell {
+    --sz: 18px;
+  }
+  .app-header .app-bell-count {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    display: grid;
+    place-items: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border: 2px solid var(--surface);
+    border-radius: var(--r-pill);
+    background: var(--accent-fill);
+    color: var(--accent-contrast);
+    font-size: var(--fs-micro);
+    line-height: 1;
+    font-weight: 600;
+  }
+  .app-header .app-avatar {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    flex: none;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-size: var(--fs-micro);
+    line-height: 1;
+    font-weight: 600;
+  }
+  .app-header .app-avatar:hover {
+    border-color: var(--border-strong);
+  }
+
+</style>

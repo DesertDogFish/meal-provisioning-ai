@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="dsh-design" content="web">
+  <meta name="color-scheme" content="light">
+  <title>Метрики · Оркестратор</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+  <style>
+    .dash {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-x: hidden;
+      overflow-y: auto;
+      padding: 16px 20px 20px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+
+    .dash-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .dash-head h1 {
+      font-size: var(--fs-h1);
+      line-height: var(--lh-h1);
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .dash-sub {
+      margin-top: 2px;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .kpi {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-height: 92px;
+      padding: 10px 12px;
+      border-radius: var(--r-card);
+      background: var(--bg);
+    }
+
+    .kpi-label {
+      color: var(--text-dim);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .kpi-value {
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+      color: var(--text);
+      font-size: var(--fs-h1);
+      line-height: var(--lh-h1);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kpi-value .unit {
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 500;
+    }
+
+    .kpi-foot {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+      margin-top: auto;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kpi-delta {
+      display: inline-flex;
+      align-items: center;
+      gap: 1px;
+      font-weight: 600;
+    }
+
+    .kpi-delta .i {
+      --sz: 12px;
+    }
+
+    .is-good { color: var(--success-ink); }
+    .is-bad { color: var(--danger-ink); }
+    .is-flat { color: var(--text-muted); }
+
+    .charts-row {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    .metric-card {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      background: var(--surface);
+    }
+
+    .metric-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      min-height: 20px;
+    }
+
+    .metric-head h3 {
+      color: var(--text);
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+      font-weight: 600;
+    }
+
+    .metric-sub {
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      white-space: nowrap;
+    }
+
+    .legend {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .legend-swatch {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    .legend-dash {
+      display: inline-block;
+      width: 16px;
+      height: 0;
+      border-top: 1px dashed var(--border-strong);
+    }
+
+    .plot {
+      position: relative;
+      height: 150px;
+      margin: 8px 0 0 28px;
+    }
+
+    .plot-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    .plot-grid {
+      position: absolute;
+      right: 0;
+      left: 0;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .plot-target {
+      position: absolute;
+      right: 0;
+      left: 0;
+      height: 0;
+      border-top: 1px dashed var(--border-strong);
+    }
+
+    .y-label {
+      position: absolute;
+      right: calc(100% + 8px);
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      white-space: nowrap;
+      transform: translateY(50%);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .line {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      vector-effect: non-scaling-stroke;
+    }
+
+    .area {
+      fill: var(--accent-soft);
+      opacity: 0.55;
+    }
+
+    .x-labels {
+      display: flex;
+      justify-content: space-between;
+      margin-left: 28px;
+      padding-top: 6px;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .bars {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-around;
+      gap: 12px;
+      padding: 0 4px;
+    }
+
+    .bar-col {
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      height: 100%;
+      flex: 1;
+      max-width: 36px;
+    }
+
+    .bar {
+      width: 100%;
+      height: var(--h);
+      min-height: 2px;
+      border-radius: 4px 4px 0 0;
+      background: var(--accent);
+    }
+
+    .bar-val {
+      position: absolute;
+      bottom: calc(var(--h) + 3px);
+      left: 50%;
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 500;
+      white-space: nowrap;
+      transform: translateX(-50%);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .bar-x {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+      margin-left: 28px;
+      padding: 6px 4px 0;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      text-align: center;
+    }
+
+    .bottom-row {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+      gap: 12px;
+      align-items: start;
+    }
+
+    .table-card {
+      gap: 10px;
+    }
+
+    .table-scroll {
+      max-height: 258px;
+      overflow-x: hidden;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--r-icon);
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+
+    .iter-table {
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .iter-table th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+      font-weight: 500;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    .iter-table td {
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .iter-table tbody tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .iter-table .ta-r,
+    .iter-table th.ta-r {
+      text-align: right;
+    }
+
+    .iter-table .model {
+      color: var(--text-muted);
+    }
+
+    .delta-bad { color: var(--danger-ink); font-weight: 500; }
+    .delta-good { color: var(--success-ink); font-weight: 500; }
+    .delta-flat { color: var(--text-muted); }
+
+    .bottom-side {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .spark-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 40px;
+    }
+
+    .spark-row + .spark-row {
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    .spark-side {
+      display: flex;
+      flex-direction: column;
+      width: 98px;
+      flex: none;
+    }
+
+    .spark-label {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      white-space: nowrap;
+    }
+
+    .spark-dot {
+      width: 6px;
+      height: 6px;
+      flex: none;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    .spark-dot.is-lag {
+      background: var(--warning);
+    }
+
+    .spark-value {
+      color: var(--text);
+      font-size: var(--fs-h2);
+      line-height: var(--lh-h2);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .spark-value .unit {
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 500;
+    }
+
+    .spark {
+      width: 100%;
+      height: 36px;
+      overflow: visible;
+      flex: 1;
+    }
+
+    .spark-line {
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      vector-effect: non-scaling-stroke;
+    }
+
+    .spark-line.is-work { stroke: var(--accent); }
+    .spark-line.is-lag { stroke: var(--warning); }
+
+    .calib-table {
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .calib-table th {
+      padding: 0 4px 6px;
+      color: var(--text-muted);
+      font-weight: 500;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .calib-table th:first-child,
+    .calib-table td:first-child {
+      padding-left: 0;
+      text-align: left;
+    }
+
+    .calib-table th:last-child,
+    .calib-table td:last-child {
+      padding-right: 0;
+    }
+
+    .calib-table td {
+      padding: 6px 4px;
+      border-top: 1px solid var(--border);
+      color: var(--text);
+      text-align: right;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .calib-table .model {
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .trust {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      justify-content: flex-end;
+    }
+
+    .trust-bar {
+      display: inline-block;
+      width: 42px;
+      height: 4px;
+      overflow: hidden;
+      border-radius: var(--r-pill);
+      background: var(--surface-2);
+    }
+
+    .trust-bar i {
+      display: block;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--accent);
+    }
+
+    .calib-foot {
+      margin-top: auto;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (max-width: 1200px) {
+      .kpi-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .bottom-row {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .bottom-side {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="panel-full">
+    <c-app-header active="metrics"></c-app-header>
+
+    <main class="content-wrap">
+      <section class="surface-panel" aria-label="Метрики проекта">
+        <div class="dash">
+          <div class="dash-head">
+            <div>
+              <h1>Метрики</h1>
+              <p class="dash-sub">meal-provisioning · последние 20 итераций · обновлено 14:32</p>
+            </div>
+          </div>
+
+          <div class="kpi-grid">
+            <article class="kpi">
+              <span class="kpi-label">t_code, медиана</span>
+              <span class="kpi-value">22 <span class="unit">мин</span></span>
+              <span class="kpi-foot"><span class="kpi-delta is-good"><i class="i i-arrow-down" aria-hidden="true"></i>8%</span><span>к прошлой неделе</span></span>
+            </article>
+            <article class="kpi">
+              <span class="kpi-label">t_review, медиана</span>
+              <span class="kpi-value">3 <span class="unit">мин</span></span>
+              <span class="kpi-foot"><span class="kpi-delta is-flat">0%</span><span>без изменений</span></span>
+            </article>
+            <article class="kpi">
+              <span class="kpi-label">Ошибка прогноза</span>
+              <span class="kpi-value">43<span class="unit">%</span></span>
+              <span class="kpi-foot"><span class="kpi-delta is-bad"><i class="i i-arrow-up" aria-hidden="true"></i>6 п.п.</span><span>по 20 итерациям</span></span>
+            </article>
+            <article class="kpi">
+              <span class="kpi-label">k, калибровка</span>
+              <span class="kpi-value">10.2</span>
+              <span class="kpi-foot">глобальный · C1–C5 8.4–12.4</span>
+            </article>
+            <article class="kpi">
+              <span class="kpi-label">Flow efficiency</span>
+              <span class="kpi-value">41<span class="unit">%</span></span>
+              <span class="kpi-foot"><span class="kpi-delta is-good"><i class="i i-arrow-up" aria-hidden="true"></i>4 п.п.</span><span>план / факт</span></span>
+            </article>
+            <article class="kpi">
+              <span class="kpi-label">Throughput</span>
+              <span class="kpi-value">6<span class="unit">/день</span></span>
+              <span class="kpi-foot"><span class="kpi-delta is-bad"><i class="i i-arrow-down" aria-hidden="true"></i>1</span><span>за 7 дней</span></span>
+            </article>
+          </div>
+
+          <div class="charts-row">
+            <article class="metric-card">
+              <div class="metric-head">
+                <h3>Цикл-тайм по итерациям</h3>
+                <span class="legend">
+                  <span class="legend-item"><span class="legend-swatch"></span>цикл-тайм, мин</span>
+                  <span class="legend-item"><span class="legend-dash"></span>цель 30</span>
+                </span>
+              </div>
+              <div class="plot" role="img" aria-label="Цикл-тайм по итерациям 45–55: от 22 до 31 минуты, последнее значение 24 минуты при цели 30">
+                <span class="y-label" style="bottom: 0%">0</span>
+                <span class="y-label" style="bottom: 25%">10</span>
+                <span class="y-label" style="bottom: 50%">20</span>
+                <span class="y-label" style="bottom: 75%">30</span>
+                <span class="y-label" style="bottom: 100%">40</span>
+                <i class="plot-grid" style="bottom: 0%"></i>
+                <i class="plot-grid" style="bottom: 25%"></i>
+                <i class="plot-grid" style="bottom: 50%"></i>
+                <i class="plot-grid" style="bottom: 75%"></i>
+                <i class="plot-grid" style="bottom: 100%"></i>
+                <i class="plot-target" style="bottom: 75%"></i>
+                <svg class="plot-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                  <path class="area" d="M0,32.5 L10,40 L20,35 L30,22.5 L40,37.5 L50,42.5 L60,30 L70,45 L80,37.5 L90,42.5 L100,40 L100,100 L0,100 Z"></path>
+                  <polyline class="line" points="0,32.5 10,40 20,35 30,22.5 40,37.5 50,42.5 60,30 70,45 80,37.5 90,42.5 100,40"></polyline>
+                </svg>
+              </div>
+              <div class="x-labels" aria-hidden="true">
+                <span>45</span><span>47</span><span>49</span><span>51</span><span>53</span><span>55</span>
+              </div>
+            </article>
+
+            <article class="metric-card">
+              <div class="metric-head">
+                <h3>Ошибка по C</h3>
+                <span class="metric-sub">ошибка, %</span>
+              </div>
+              <div class="plot" role="img" aria-label="Ошибка прогноза по C: C1 — 28 процентов, C2 — 35, C3 — 43, C4 — 49, C5 — 57">
+                <span class="y-label" style="bottom: 0%">0</span>
+                <span class="y-label" style="bottom: 33.333%">20</span>
+                <span class="y-label" style="bottom: 66.667%">40</span>
+                <span class="y-label" style="bottom: 100%">60</span>
+                <i class="plot-grid" style="bottom: 0%"></i>
+                <i class="plot-grid" style="bottom: 33.333%"></i>
+                <i class="plot-grid" style="bottom: 66.667%"></i>
+                <i class="plot-grid" style="bottom: 100%"></i>
+                <div class="bars">
+                  <div class="bar-col"><span class="bar-val" style="--h: 46.7%; bottom: calc(46.7% + 3px)">28%</span><div class="bar" style="--h: 46.7%"></div></div>
+                  <div class="bar-col"><span class="bar-val" style="--h: 58.3%; bottom: calc(58.3% + 3px)">35%</span><div class="bar" style="--h: 58.3%"></div></div>
+                  <div class="bar-col"><span class="bar-val" style="--h: 71.7%; bottom: calc(71.7% + 3px)">43%</span><div class="bar" style="--h: 71.7%"></div></div>
+                  <div class="bar-col"><span class="bar-val" style="--h: 81.7%; bottom: calc(81.7% + 3px)">49%</span><div class="bar" style="--h: 81.7%"></div></div>
+                  <div class="bar-col"><span class="bar-val" style="--h: 95%; bottom: calc(95% + 3px)">57%</span><div class="bar" style="--h: 95%"></div></div>
+                </div>
+              </div>
+              <div class="bar-x" aria-hidden="true">
+                <span>C1</span><span>C2</span><span>C3</span><span>C4</span><span>C5</span>
+              </div>
+            </article>
+          </div>
+
+          <div class="bottom-row">
+            <article class="metric-card table-card">
+              <div class="metric-head">
+                <h3>Последние 20 итераций</h3>
+                <span class="metric-sub">20 из 20 · 2 модели</span>
+              </div>
+              <div class="table-scroll">
+                <table class="iter-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">id</th>
+                      <th scope="col">C</th>
+                      <th scope="col" class="ta-r">оценка</th>
+                      <th scope="col" class="ta-r">факт</th>
+                      <th scope="col" class="ta-r">Δ%</th>
+                      <th scope="col">модель</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><td class="mono">k4694</td><td>C2</td><td class="ta-r">14</td><td class="ta-r">11</td><td class="ta-r delta-good">−21%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono">k4691</td><td>C1</td><td class="ta-r">16</td><td class="ta-r">18</td><td class="ta-r delta-bad">+13%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono">k4657</td><td>C2</td><td class="ta-r">12</td><td class="ta-r">19</td><td class="ta-r delta-bad">+58%</td><td class="model">Savant 1.4</td></tr>
+                    <tr><td class="mono">k4687</td><td>C3</td><td class="ta-r">21</td><td class="ta-r">24</td><td class="ta-r delta-bad">+14%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono">k4688</td><td>C2</td><td class="ta-r">24</td><td class="ta-r">22</td><td class="ta-r delta-good">−8%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono">k4690</td><td>C2</td><td class="ta-r">9</td><td class="ta-r">9</td><td class="ta-r delta-flat">0%</td><td class="model">Savant 1.4</td></tr>
+                    <tr><td class="mono">k4692</td><td>C3</td><td class="ta-r">30</td><td class="ta-r">34</td><td class="ta-r delta-bad">+13%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono">k4678</td><td>C1</td><td class="ta-r">8</td><td class="ta-r">7</td><td class="ta-r delta-good">−13%</td><td class="model">Savant 1.4</td></tr>
+                    <tr><td class="mono">k4671</td><td>C4</td><td class="ta-r">28</td><td class="ta-r">26</td><td class="ta-r delta-good">−7%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono">k4664</td><td>C2</td><td class="ta-r">15</td><td class="ta-r">17</td><td class="ta-r delta-bad">+13%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono">k4650</td><td>C5</td><td class="ta-r">40</td><td class="ta-r">44</td><td class="ta-r delta-bad">+10%</td><td class="model">Savant 1.4</td></tr>
+                    <tr><td class="mono">k4638</td><td>C3</td><td class="ta-r">20</td><td class="ta-r">18</td><td class="ta-r delta-good">−10%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono">k4631</td><td>C1</td><td class="ta-r">10</td><td class="ta-r">12</td><td class="ta-r delta-bad">+20%</td><td class="model">Savant 1.4</td></tr>
+                    <tr><td class="mono">k4627</td><td>C2</td><td class="ta-r">13</td><td class="ta-r">13</td><td class="ta-r delta-flat">0%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono">k4620</td><td>C4</td><td class="ta-r">26</td><td class="ta-r">31</td><td class="ta-r delta-bad">+19%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono">k4618</td><td>C5</td><td class="ta-r">35</td><td class="ta-r">33</td><td class="ta-r delta-good">−6%</td><td class="model">Savant 1.4</td></tr>
+                    <tr><td class="mono">k4611</td><td>C2</td><td class="ta-r">11</td><td class="ta-r">14</td><td class="ta-r delta-bad">+27%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono">k4605</td><td>C3</td><td class="ta-r">22</td><td class="ta-r">21</td><td class="ta-r delta-good">−5%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono">k4598</td><td>C1</td><td class="ta-r">9</td><td class="ta-r">8</td><td class="ta-r delta-good">−11%</td><td class="model">Savant 1.4</td></tr>
+                    <tr><td class="mono">k4590</td><td>C2</td><td class="ta-r">16</td><td class="ta-r">15</td><td class="ta-r delta-good">−6%</td><td class="model">Flash 4.1</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
+
+            <div class="bottom-side">
+              <article class="metric-card">
+                <div class="metric-head">
+                  <h3>start_lag vs работа</h3>
+                  <span class="metric-sub">медиана, мин</span>
+                </div>
+
+                <div class="spark-row">
+                  <div class="spark-side">
+                    <span class="spark-label"><span class="spark-dot is-lag"></span>start_lag</span>
+                    <span class="spark-value">4 <span class="unit">мин</span></span>
+                  </div>
+                  <svg class="spark" viewBox="0 0 100 36" preserveAspectRatio="none" role="img" aria-label="start_lag падает с 7 до 4 минут">
+                    <polyline class="spark-line is-lag" points="0,7 16,12 32,10 48,16 64,12 80,18 100,24"></polyline>
+                  </svg>
+                </div>
+
+                <div class="spark-row">
+                  <div class="spark-side">
+                    <span class="spark-label"><span class="spark-dot"></span>работа</span>
+                    <span class="spark-value">18 <span class="unit">мин</span></span>
+                  </div>
+                  <svg class="spark" viewBox="0 0 100 36" preserveAspectRatio="none" role="img" aria-label="Время работы растёт с 12 до 18 минут">
+                    <polyline class="spark-line is-work" points="0,28 16,24 32,26 48,18 64,20 80,14 100,8"></polyline>
+                  </svg>
+                </div>
+              </article>
+
+              <article class="metric-card">
+                <div class="metric-head">
+                  <h3>Калибровка</h3>
+                  <span class="metric-sub">k по модели × C</span>
+                </div>
+                <table class="calib-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">модель</th>
+                      <th scope="col">C1</th>
+                      <th scope="col">C2</th>
+                      <th scope="col">C3</th>
+                      <th scope="col">C4</th>
+                      <th scope="col">C5</th>
+                      <th scope="col">доверие</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td class="model">Flash 4.1</td>
+                      <td>8.4</td><td>9.6</td><td>10.8</td><td>11.7</td><td>12.4</td>
+                      <td><span class="trust"><span class="trust-bar"><i style="width: 78%"></i></span>78%</span></td>
+                    </tr>
+                    <tr>
+                      <td class="model">Savant 1.4</td>
+                      <td>7.9</td><td>9.1</td><td>10.2</td><td>11.0</td><td>11.8</td>
+                      <td><span class="trust"><span class="trust-bar"><i style="width: 64%"></i></span>64%</span></td>
+                    </tr>
+                  </tbody>
+                </table>
+                <div class="calib-foot">глобальный k — 10.2 · доверие 71%</div>
+              </article>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
