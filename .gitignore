@@ -72,3 +72,7 @@ public/mock-compare/
 
 # временные скриншоты/пробы (не в git)
 tmp/
+
+# резервные копии панели доски - не в git
+.dsh-kanban.json.bak
+.dsh-kanban.json.last-good
