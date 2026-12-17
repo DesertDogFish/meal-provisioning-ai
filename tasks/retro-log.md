@@ -1477,3 +1477,10 @@ k4682: движок флоу отдельным ядром - nextState (чист
 k4687: flow-runner связывает движок и store - applyEvent восстанавливает состояние реплеем flow_transition, owner без decision ничего не меняет, accept/return/block, column_leave/enter + flow_transition в одной транзакции, повтор идемпотентен; события colMove пишутся через events.append в общей транзакции (вложенность запрещена). Числа: flow-runner 17/17, flow-engine 31, store 51, guard 38 проверок. Урок: состояние флоу - производное журнала, а не отдельное поле. цикл бьёт по study: 10 мин разбора существующих store/engine API; implement: 5 мин на 377 строк - быстро
 
 - Фидбек: применено за итерацию 365: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 366 · k4691
+Снято: 2026-12-17T13:42:20.927Z
+
+k4691: pool.size = сумма maxWorkers без min(MAX_POOL) (владелец задаёт предел числами), maxWorkers 0 = только ревью, пусто → 1, предупреждение при сумме > agents.maxWorkersWarn (12) вместо отказа; docs/worker-distribution обновлён с пометкой, что min(MAX_POOL) было ошибкой. Числа: coder-pool 26 passed (4 новых), process-settings 7, spawn-guard 47, typecheck 0, eslint 0, guard 39 проверок. Урок: лимит - это данные владельца, а не константа платформы. цикл бьёт по study: 15 мин разбора пула; implement: 10 мин на 157 строк; gates: 4 мин
+
+- Фидбек: применено за итерацию 366: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
