@@ -1,0 +1,306 @@
+// k4711: фоновый тик - reconcile доски и замеров, TTL агентов, хвост пуша, напоминания,
+// изоляция ошибок проверок и идемпотентность повторного тика на временной БД.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { openStore } from './store/index.mjs';
+import { CARD_STATUS_EVENT, TICK_KINDS, tick } from './tick.mjs';
+
+const NOW = new Date('2026-12-17T12:00:00.000Z');
+const ago = (min) => new Date(NOW.getTime() - min * 60000).toISOString();
+const later = (min) => new Date(NOW.getTime() + min * 60000);
+
+let dir;
+let store;
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tick-'));
+  store = openStore({ file: path.join(dir, 'orchestrator.db') });
+  store.columns.save({ id: 'c1', title: 'Todo', position: 1 });
+  store.columns.save({ id: 'c2', title: 'In Progress', position: 2 });
+  store.columns.save({ id: 'c3', title: 'Review', position: 3 });
+});
+
+afterEach(() => {
+  store?.close();
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  dir = null;
+  store = null;
+});
+
+const run = (config = {}, now = NOW) => tick({ store, now, config });
+const kinds = (events) => events.map((event) => event.kind);
+const journal = () => store.events.list({ limit: 1000 }).reverse();
+const cardIn = (id, columnId = 'c2') => store.cards.create({ id, columnId, title: 'Карточка ' + id });
+const suspend = (cardId, reason, min) => store.events.append({
+  kind: CARD_STATUS_EVENT,
+  ts: ago(min),
+  cardId,
+  payload: { status: 'suspended', reason },
+});
+
+describe('tick: пустой тик и правила', () => {
+  it('на пустом хранилище не пишет ничего', () => {
+    expect(run()).toEqual([]);
+    expect(journal()).toEqual([]);
+  });
+
+  it('каждое событие несёт rules_version', () => {
+    cardIn('k1');
+    const events = run({ rulesVersion: 'rules-7' });
+    expect(events[0].payload.rules_version).toBe('rules-7');
+    expect(store.events.list({ kind: TICK_KINDS.cardReconcile })[0].payload.rules_version).toBe('rules-7');
+  });
+
+  it('без настройки версия правил - v1', () => {
+    cardIn('k1');
+    expect(run()[0].payload.rules_version).toBe('v1');
+  });
+
+  it('без хранилища и с неразборчивым now - TypeError', () => {
+    expect(() => tick({})).toThrow(/store/);
+    expect(() => tick({ store, now: 'не дата' })).toThrow(/now/);
+  });
+});
+
+describe('tick: reconcile доски', () => {
+  it('карточка в In Progress без открытого замера возвращается в Todo', () => {
+    cardIn('k1');
+    const events = run();
+    expect(kinds(events)).toEqual([TICK_KINDS.cardReconcile]);
+    expect(store.cards.get('k1').columnId).toBe('c1');
+    expect(events[0]).toMatchObject({ cardId: 'k1' });
+    expect(events[0].payload).toMatchObject({ action: 'return_to_todo', from: 'c2', to: 'c1' });
+  });
+
+  it('открытый замер держит карточку в In Progress', () => {
+    cardIn('k1');
+    store.measurements.add({ cardId: 'k1', agent: 'coder-1', startTs: ago(5) });
+    expect(run()).toEqual([]);
+    expect(store.cards.get('k1').columnId).toBe('c2');
+  });
+
+  it('закрытый замер не считается открытым', () => {
+    cardIn('k1');
+    store.measurements.add({ cardId: 'k1', agent: 'coder-1', startTs: ago(20), finishTs: ago(10) });
+    expect(kinds(run())).toEqual([TICK_KINDS.cardReconcile]);
+  });
+
+  it('карточку в Todo не трогает', () => {
+    cardIn('k1', 'c1');
+    expect(run()).toEqual([]);
+    expect(store.cards.get('k1').columnId).toBe('c1');
+  });
+
+  it('колонки ищутся и по id, если заголовки другие', () => {
+    store.columns.save({ id: 'in_progress', title: 'Работа', position: 2 });
+    cardIn('k1', 'in_progress');
+    expect(kinds(run())).toEqual([TICK_KINDS.cardReconcile]);
+    expect(store.cards.get('k1').columnId).toBe('c1');
+  });
+
+  it('нема колонки Todo - tick_error, карточка остаётся на месте', () => {
+    store.columns.remove('c1');
+    cardIn('k1');
+    const events = run();
+    expect(kinds(events)).toEqual([TICK_KINDS.tickError]);
+    expect(events[0].payload).toMatchObject({ check: 'board_reconcile' });
+    expect(events[0].payload.error).toMatch(/Todo/);
+    expect(store.cards.get('k1').columnId).toBe('c2');
+  });
+});
+
+describe('tick: reconcile замеров', () => {
+  it('открытый замер без карточки закрывается с событием', () => {
+    const measurement = store.measurements.add({ cardId: 'k404', agent: 'coder-1', startTs: ago(30) });
+    const events = run();
+    expect(kinds(events)).toEqual([TICK_KINDS.measureReconcile]);
+    expect(store.measurements.get(measurement.id).finishTs).toBe(NOW.toISOString());
+    expect(events[0].payload).toMatchObject({ measurementId: measurement.id, action: 'close' });
+    expect(events[0].cardId).toBe('k404');
+    expect(events[0].agent).toBe('coder-1');
+  });
+
+  it('замер без cardId тоже закрывается', () => {
+    const measurement = store.measurements.add({ agent: 'coder-2', startTs: ago(10) });
+    expect(kinds(run())).toEqual([TICK_KINDS.measureReconcile]);
+    expect(store.measurements.get(measurement.id).finishTs).toBe(NOW.toISOString());
+  });
+
+  it('замер живой карточки не трогается', () => {
+    cardIn('k1');
+    const measurement = store.measurements.add({ cardId: 'k1', agent: 'coder-1', startTs: ago(5) });
+    expect(run()).toEqual([]);
+    expect(store.measurements.get(measurement.id).finishTs).toBeNull();
+  });
+
+  it('повторный тик не дублирует: замер уже закрыт', () => {
+    store.measurements.add({ cardId: 'k404', agent: 'coder-1', startTs: ago(30) });
+    expect(kinds(run())).toEqual([TICK_KINDS.measureReconcile]);
+    expect(run()).toEqual([]);
+  });
+});
+
+describe('tick: TTL агентов', () => {
+  it('агент старше порога даёт agent_ttl, но не отставляется', () => {
+    store.agents.register({ name: 'coder-1', model: 'm1', createdAt: ago(61) });
+    const events = run({ agents: { maxSessionMinutes: 60 } });
+    expect(kinds(events)).toEqual([TICK_KINDS.agentTtl]);
+    expect(events[0].agent).toBe('coder-1');
+    expect(events[0].payload).toMatchObject({ agent: 'coder-1', ageMin: 61, maxMinutes: 60 });
+    expect(store.agents.get('coder-1').retiredAt).toBeNull();
+  });
+
+  it('молодой агент молчит', () => {
+    store.agents.register({ name: 'coder-1', createdAt: ago(59) });
+    expect(run({ agents: { maxSessionMinutes: 60 } })).toEqual([]);
+  });
+
+  it('без настройки порог 60 минут', () => {
+    store.agents.register({ name: 'coder-1', createdAt: ago(61) });
+    expect(kinds(run())).toEqual([TICK_KINDS.agentTtl]);
+  });
+
+  it('свой порог из конфига', () => {
+    store.agents.register({ name: 'coder-1', createdAt: ago(31) });
+    expect(kinds(run({ agents: { maxSessionMinutes: 30 } }))).toEqual([TICK_KINDS.agentTtl]);
+  });
+
+  it('отставленный агент не считается', () => {
+    store.agents.register({ name: 'coder-1', createdAt: ago(120) });
+    store.agents.retire('coder-1', ago(1));
+    expect(run()).toEqual([]);
+  });
+
+  it('идемпотентность по окну: повтор в окне молчит, после окна - снова напоминание', () => {
+    store.agents.register({ name: 'coder-1', createdAt: ago(61) });
+    const config = { agents: { maxSessionMinutes: 60 } };
+    expect(kinds(run(config))).toEqual([TICK_KINDS.agentTtl]);
+    expect(run(config)).toEqual([]);
+    expect(kinds(run(config, later(61)))).toEqual([TICK_KINDS.agentTtl]);
+  });
+});
+
+describe('tick: хвост пуша', () => {
+  const gitAt = (min, extra = {}) => ({
+    gates: { unpushedMainMinutes: 30 },
+    pool: { branch: 'dev' },
+    // at - в миллисекундах: формат push-gate, снимок git отдаёт его как есть.
+    git: { aheadCommits: [{ sha: 'abc1234', at: NOW.getTime() - min * 60000 }], ...extra },
+  });
+
+  it('ветка впереди origin дольше порога - push_overdue', () => {
+    const events = run(gitAt(45));
+    expect(kinds(events)).toEqual([TICK_KINDS.pushOverdue]);
+    expect(events[0].payload.branch).toBe('dev');
+    expect(events[0].payload.problems[0].text).toMatch(/дольше 30 мин/);
+    expect(events[0].payload.problems[0].fix).toMatch(/git push origin dev/);
+  });
+
+  it('свежие незапушенные коммиты не напоминают', () => {
+    expect(run(gitAt(10))).toEqual([]);
+  });
+
+  it('незапушенный approve-коммит - push_overdue сразу', () => {
+    const events = run(gitAt(5, { approveCommits: ['abc1234'] }));
+    expect(kinds(events)).toEqual([TICK_KINDS.pushOverdue]);
+    expect(events[0].payload.problems[0].text).toMatch(/approve/);
+  });
+
+  it('без снимка git проверка молчит', () => {
+    expect(run({ gates: { unpushedMainMinutes: 30 } })).toEqual([]);
+  });
+
+  it('без pool.branch ветка - main', () => {
+    const events = run({ gates: { unpushedMainMinutes: 30 }, git: { aheadCommits: [{ sha: 'a1', at: NOW.getTime() - 45 * 60000 }] } });
+    expect(events[0].payload.branch).toBe('main');
+  });
+
+  it('идемпотентность по окну', () => {
+    expect(kinds(run(gitAt(45)))).toEqual([TICK_KINDS.pushOverdue]);
+    expect(run(gitAt(45))).toEqual([]);
+    expect(kinds(run(gitAt(80), later(31)))).toEqual([TICK_KINDS.pushOverdue]);
+  });
+});
+
+describe('tick: напоминания suspended и release-block', () => {
+  it('manual дольше remindMin - suspended_long', () => {
+    cardIn('k1', 'c3');
+    suspend('k1', 'manual', 20);
+    const events = run({ suspended: { remindMin: 15 } });
+    expect(kinds(events)).toEqual([TICK_KINDS.suspendedLong]);
+    expect(events[0].payload).toMatchObject({ reason: 'manual', suspendedMin: 20, remindMin: 15 });
+  });
+
+  it('manual в пределах порога молчит', () => {
+    cardIn('k1', 'c3');
+    suspend('k1', 'manual', 10);
+    expect(run({ suspended: { remindMin: 15 } })).toEqual([]);
+  });
+
+  it('release-block живёт по своему порогу', () => {
+    cardIn('k1', 'c3');
+    suspend('k1', 'release-block', 40);
+    const events = run({ suspended: { remindMin: 15 }, release: { blockRemindMin: 30 } });
+    expect(kinds(events)).toEqual([TICK_KINDS.releaseBlockLong]);
+    expect(events[0].payload).toMatchObject({ reason: 'release-block', blockedMin: 40, remindMin: 30 });
+  });
+
+  it('release-block в пределах порога молчит', () => {
+    cardIn('k1', 'c3');
+    suspend('k1', 'release-block', 20);
+    expect(run({ release: { blockRemindMin: 30 } })).toEqual([]);
+  });
+
+  it('снятый суспенд не напоминает', () => {
+    cardIn('k1', 'c3');
+    suspend('k1', 'manual', 60);
+    store.events.append({ kind: CARD_STATUS_EVENT, ts: ago(5), cardId: 'k1', payload: { status: 'running', reason: null } });
+    expect(run({ suspended: { remindMin: 15 } })).toEqual([]);
+  });
+
+  it('завершённая карточка не напоминает', () => {
+    cardIn('k1', 'c3');
+    store.cards.complete('k1', ago(1));
+    suspend('k1', 'manual', 60);
+    expect(run({ suspended: { remindMin: 15 } })).toEqual([]);
+  });
+
+  it('идемпотентность по окну', () => {
+    cardIn('k1', 'c3');
+    suspend('k1', 'manual', 20);
+    const config = { suspended: { remindMin: 15 } };
+    expect(kinds(run(config))).toEqual([TICK_KINDS.suspendedLong]);
+    expect(run(config)).toEqual([]);
+    expect(kinds(run(config, later(16)))).toEqual([TICK_KINDS.suspendedLong]);
+  });
+});
+
+describe('tick: изоляция проверок', () => {
+  it('ошибка доски становится tick_error, остальные проверки идут', () => {
+    store.columns.remove('c1');
+    cardIn('k1');
+    store.agents.register({ name: 'coder-1', createdAt: ago(61) });
+    const events = run({ agents: { maxSessionMinutes: 60 } });
+    expect(kinds(events)).toEqual([TICK_KINDS.tickError, TICK_KINDS.agentTtl]);
+    expect(events[0].payload).toMatchObject({ check: 'board_reconcile' });
+    expect(events[0].payload.error).toMatch(/Todo/);
+  });
+
+  it('tick_error тоже в журнале и с rules_version', () => {
+    store.columns.remove('c1');
+    cardIn('k1');
+    run();
+    const [saved] = store.events.list({ kind: TICK_KINDS.tickError });
+    expect(saved.payload.rules_version).toBe('v1');
+  });
+
+  it('возвращённые события - ровно записанные', () => {
+    cardIn('k1');
+    store.agents.register({ name: 'coder-1', createdAt: ago(61) });
+    const events = run();
+    expect(journal().map((event) => event.id)).toEqual(events.map((event) => event.id));
+  });
+});
