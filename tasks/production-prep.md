@@ -20,7 +20,7 @@ Created: 2026-12-17
 - Тесты: старое удаляется, свежее и зарезервированное остаётся, dry-run ничего не удаляет.
 
 ## Файлы среза
-файлы: scripts/process-config.json scripts/lib/coder-pool.mjs scripts/coder-pool.test.mjs scripts/process-settings.mjs scripts/tmp-clean.mjs scripts/tmp-clean.test.mjs tasks/production-prep.md
+файлы: scripts/process-config.json scripts/coder-pool.mjs scripts/coder-pool.test.mjs scripts/lib/process-settings.mjs scripts/tmp-clean.mjs scripts/tmp-clean.test.mjs scripts/guard.mjs scripts/spawn-slice.mjs docs/practices.md tasks/production-prep.md
 
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts scripts/coder-pool.test.mjs scripts/tmp-clean.test.mjs (Git-bash в PATH)

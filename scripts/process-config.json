@@ -4,11 +4,13 @@
       {
         "model": "sub/subq-savant-1.4",
         "count": 1,
+        "maxWorkers": 1,
         "supportsImages": false
       },
       {
         "model": "opencode-go/deepseek-v4.1-flash",
         "count": 2,
+        "maxWorkers": 2,
         "supportsImages": true
       }
     ],
