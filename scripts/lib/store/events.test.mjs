@@ -1,5 +1,6 @@
 // k5082: payload-контракт O.2 для attachment_added в реестре событий store.
 // k5125: tail - хвост журнала по курсору id с фильтрами и ограниченной страницей.
+// k5229: comment_deleted в реестре O.2 и откат на card_updated, пока вид не заведён.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -102,6 +103,50 @@ describe('реестр O.2: attachment_added', () => {
       expect(() => validateEventPayload(event.input.kind, event.input.payload, { cardId: event.input.cardId }))
         .not.toThrow();
     }
+  });
+});
+
+describe('реестр O.2: comment_deleted', () => {
+  it('тип есть: payload - commentId, карточка обязательна', () => {
+    expect(EVENT_PAYLOADS.comment_deleted).toBeDefined();
+    expect(EVENT_PAYLOADS.comment_deleted.cardRequired).toBe(true);
+    expect(Object.keys(EVENT_PAYLOADS.comment_deleted.fields)).toEqual(['commentId']);
+    expect(Object.isFrozen(EVENT_PAYLOADS.comment_deleted)).toBe(true);
+  });
+
+  it('без cardId или commentId событие отклоняется и не пишется', () => {
+    expect(() => store.events.append({ kind: 'comment_deleted', payload: { commentId: 'm1' } }))
+      .toThrow(/comment_deleted\.cardId/);
+    expect(() => store.events.append({ kind: 'comment_deleted', cardId: 'k1' }))
+      .toThrow(/payload: нужен объект/);
+    expect(() => store.events.append({ kind: 'comment_deleted', cardId: 'k1', payload: {} }))
+      .toThrow(/comment_deleted\.payload\.commentId: обязательное поле/);
+    expect(() => store.events.append({ kind: 'comment_deleted', cardId: 'k1', payload: { commentId: ' ' } }))
+      .toThrow(/comment_deleted\.payload\.commentId: нужно непустая строка/);
+    expect(store.events.list({ kind: 'comment_deleted' })).toEqual([]);
+  });
+
+  it('commentDeleted пишет comment_deleted с валидным payload; author необязателен', () => {
+    const event = store.events.commentDeleted({
+      cardId: 'k1', commentId: 'm1', author: 'subagent:lead', actor: 'lead', rulesVersion: '1',
+    });
+    expect(event).toMatchObject({
+      kind: 'comment_deleted', cardId: 'k1', actor: 'lead', rulesVersion: '1',
+      payload: { commentId: 'm1', author: 'subagent:lead' },
+    });
+    expect(() => validateEventPayload(event.kind, event.payload, { cardId: event.cardId })).not.toThrow();
+
+    const withoutAuthor = store.events.commentDeleted({ cardId: 'k1', commentId: 'm2' });
+    expect(withoutAuthor.payload).toEqual({ commentId: 'm2' });
+    expect(store.events.list({ kind: 'comment_deleted' })).toHaveLength(2);
+  });
+
+  it('реестр вида не знает - откат на card_updated, а не падение', () => {
+    const event = store.events.commentDeleted({ cardId: 'k1', commentId: 'm1', actor: 'lead' }, {});
+    expect(event).toMatchObject({
+      kind: 'card_updated', cardId: 'k1', payload: { changes: { commentDeleted: 'm1' } },
+    });
+    expect(store.events.list({ kind: 'comment_deleted' })).toEqual([]);
   });
 });
 

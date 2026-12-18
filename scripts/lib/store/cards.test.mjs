@@ -1,4 +1,5 @@
 // k5216: комментарии карточек - store.deleteComment и CLI comment list/delete.
+// k5229: удаление пишет событие comment_deleted (O.2), а не card_updated с changes.commentDeleted.
 // CLI проверяется в temp-проекте (доска + полный store с маркером миграции): реальные
 // доска и база не трогаются, KANBAN_BOARD_FILE и cwd указывают в mkdtemp.
 import { spawnSync } from 'node:child_process';
@@ -7,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { validateEventPayload } from './events.mjs';
 import { openStore } from './index.mjs';
 
 const ROOT = process.cwd();
@@ -81,10 +83,10 @@ const commentsOf = (cardId = 'k1') => {
   }
 };
 
-const updatedEvents = () => {
+const deletedEvents = () => {
   const store = open();
   try {
-    return store.events.list({ cardId: 'k1', kind: 'card_updated' });
+    return store.events.list({ cardId: 'k1', kind: 'comment_deleted' });
   } finally {
     store.close();
   }
@@ -159,17 +161,18 @@ describe('kanban.mjs: comment list/delete', () => {
     expect(commentsOf().map((c) => c.id)).toContain('m1');
   });
 
-  it('delete с --confirm удаляет и пишет card_updated с commentDeleted', () => {
+  it('delete с --confirm удаляет и пишет comment_deleted с валидным payload', () => {
     seedStore();
     const r = runCli(['comment', 'delete', '--card', 'k1', '--comment', 'm1', '--author', 'lead', '--confirm']);
     expect(r.code).toBe(0);
     expect(r.json).toMatchObject({ action: 'delete', cardId: 'k1', commentId: 'm1', deleted: true, comments: 1 });
     expect(commentsOf().map((c) => c.id)).toEqual(['m2']);
 
-    const [event] = updatedEvents();
-    expect(event.payload).toEqual({ changes: { commentDeleted: 'm1' } });
+    const [event] = deletedEvents();
+    expect(event.payload).toEqual({ commentId: 'm1', author: 'subagent:lead' });
     expect(event.actor).toBe('lead');
     expect(event.rulesVersion).toBe('1');
+    expect(() => validateEventPayload(event.kind, event.payload, { cardId: event.cardId })).not.toThrow();
   });
 
   it('чужой комментарий не удаляется без права: агент не может, оркестратор - только агентский', () => {
