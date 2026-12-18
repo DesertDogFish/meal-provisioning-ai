@@ -341,7 +341,8 @@ function useBoard(transport) {
 function uniqueValues(cards, pick) {
   const values = new Set()
   for (const card of cards) for (const value of pick(card)) if (value) values.add(value)
-  return [...values].sort((a, b) => a.localeCompare(b))
+  // Поля карточек бывают числами (complexity, orderNo): сравниваем строковые представления.
+  return [...values].sort((a, b) => String(a).localeCompare(String(b)))
 }
 
 /** Варианты значений для селектов панели фильтров из реального ответа доски. */

@@ -637,7 +637,7 @@ function useBoard(transport) {
 function uniqueValues(cards, pick) {
   const values = /* @__PURE__ */ new Set();
   for (const card of cards) for (const value of pick(card)) if (value) values.add(value);
-  return [...values].sort((a, b) => a.localeCompare(b));
+  return [...values].sort((a, b) => String(a).localeCompare(String(b)));
 }
 function filterOptions(data) {
   const plain = (values) => values.map((value) => ({ value, label: value }));
