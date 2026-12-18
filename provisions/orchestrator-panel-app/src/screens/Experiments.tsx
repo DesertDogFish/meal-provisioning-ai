@@ -10,6 +10,7 @@ import { dataOf } from '../api/screenState';
 import { StateView } from '../api/StateView';
 import {
   DECISION_LABELS,
+  EXPERIMENT_DECISIONS,
   EXPERIMENT_LEVERS,
   PAIN_METRICS,
   PAIN_METRIC_LABELS,
@@ -27,11 +28,17 @@ import {
   validateExperimentsSettings,
   type ErrorBudget,
   type Experiment,
+  type ExperimentDecision,
   type ExperimentHistoryEntry,
   type ExperimentsApi,
   type ExperimentsSettings,
   type PainMetric,
 } from '../api/experiments';
+import {
+  DECISION_CHIP_LABELS,
+  createExperimentsHistoryApi,
+  type ExperimentsHistoryApi,
+} from '../api/experimentsHistory';
 
 /* новые элементы этого среза: у макета владельца их ещё нет */
 const EXPERIMENTS_CSS = `
@@ -54,11 +61,38 @@ const EXPERIMENTS_CSS = `
 .exp-settings-actions .modal-hint { margin-right: auto; }
 .exp-field-error { margin-top: 2px; color: var(--danger-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); }
 .exp-save-error { margin-top: 8px; }
+.exp-history-card { gap: 10px; }
+.exp-history-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.exp-history-head h3 { color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; }
+.exp-history-kpi { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+.exp-history-kpi strong { color: var(--success-ink); font-size: var(--fs-h2); line-height: var(--lh-h2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.exp-history-kpi .exp-meta { margin: 0; }
+.exp-history-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 8px; }
+.exp-history-toolbar .field-label { margin: 0; }
+.exp-history-toolbar .select-wrap { min-width: 180px; }
+.exp-history-count { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+.exp-history-table-wrap { overflow-x: auto; }
+.exp-history-table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: var(--fs-small); line-height: var(--lh-small); }
+.exp-history-table th { padding: 0 8px 6px 0; border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 500; text-align: left; white-space: nowrap; }
+.exp-history-table td { padding: 7px 8px 7px 0; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.exp-history-table tbody tr:last-child td { border-bottom: 0; }
+.exp-history-table .exp-rule { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); }
+.exp-history-table .exp-num { text-align: right; font-variant-numeric: tabular-nums; }
+.exp-history-table .exp-date { color: var(--text-muted); font-size: var(--fs-micro); white-space: nowrap; }
+.exp-history-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; white-space: nowrap; }
+.exp-history-chip.is-adopt { background: var(--success-soft); color: var(--success-ink); }
+.exp-history-chip.is-revert { background: var(--danger-soft); color: var(--danger-ink); }
+.exp-history-chip.is-extend { background: var(--accent-soft); color: var(--accent-ink); }
 @media (max-width: 900px) { .exp-start { grid-template-columns: 1fr; } }
 `;
 
 export interface ExperimentsProps {
   api?: ExperimentsApi;
+}
+
+/** Экран S4 принимает и API истории решений: блок грузится отдельно от обзора. */
+export interface ExperimentsScreenProps extends ExperimentsProps {
+  historyApi?: ExperimentsHistoryApi;
 }
 
 function signedPctOf(value: number | null): string {
@@ -235,7 +269,89 @@ function HistoryList({ entries }: { entries: ExperimentHistoryEntry[] }) {
   );
 }
 
-export function Experiments({ api }: ExperimentsProps = {}) {
+/** Блок S4 «История решений»: журнал решений петли отдельным запросом - его ошибка не гасит обзор. */
+function DecisionsHistory({ api }: { api?: ExperimentsHistoryApi }) {
+  const client = useMemo(() => api ?? createExperimentsHistoryApi(), [api]);
+  const { state, reload } = useAsyncQuery(() => client.report(), [client], {
+    emptyWhen: (data) => data.records.length === 0,
+  });
+  const [filter, setFilter] = useState<'all' | ExperimentDecision>('all');
+  const summary = dataOf(state)?.summary;
+
+  return (
+    <article className="metric-card exp-history-card" aria-label="История решений">
+      <div className="exp-history-head">
+        <h3>История решений</h3>
+        <span className="exp-history-kpi">
+          средний эффект принятых <strong>{summary ? formatPct(summary.avgEffect) : '…'}</strong>
+          {summary ? <span className="exp-meta">принято {summary.adopted} · откачено {summary.reverted} · продлено {summary.extended}</span> : null}
+        </span>
+      </div>
+      <StateView
+        state={state}
+        onRetry={reload}
+        skeleton="list"
+        empty={{ title: 'Решений пока нет', text: 'Журнал заполнится, когда петля примет первое решение по эксперименту.' }}
+      >
+        {(data) => {
+          const shown = filter === 'all' ? data.records : data.records.filter((record) => record.decision === filter);
+          return (
+            <>
+              <div className="exp-history-toolbar">
+                <label className="field-label" htmlFor="exp-history-filter">Решение</label>
+                <div className="select-wrap">
+                  <select
+                    className="select"
+                    id="exp-history-filter"
+                    value={filter}
+                    onChange={(event) => setFilter(event.target.value as 'all' | ExperimentDecision)}
+                  >
+                    <option value="all">Все решения</option>
+                    {EXPERIMENT_DECISIONS.map((decision) => (
+                      <option key={decision} value={decision}>{DECISION_CHIP_LABELS[decision]}</option>
+                    ))}
+                  </select>
+                  <i className="i i-chev-down" aria-hidden="true" />
+                </div>
+                <span className="exp-history-count">{shown.length} из {data.records.length}</span>
+              </div>
+              {shown.length ? (
+                <div className="exp-history-table-wrap">
+                  <table className="exp-history-table" aria-label="История решений по экспериментам">
+                    <thead>
+                      <tr>
+                        <th scope="col">Правило</th>
+                        <th scope="col">Решение</th>
+                        <th scope="col">Эффект, CI</th>
+                        <th scope="col" className="exp-num">Карточек</th>
+                        <th scope="col">Дата</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shown.map((record) => (
+                        <tr key={record.id}>
+                          <td className="exp-rule">{record.ruleId}</td>
+                          <td><span className={'exp-history-chip is-' + record.decision}>{DECISION_CHIP_LABELS[record.decision]}</span></td>
+                          <td>{formatPct(record.effectPct)} <span className="exp-ci">{formatCi(record.ci)}</span></td>
+                          <td className="exp-num">{record.nCards}</td>
+                          <td className="exp-date">{record.stoppedAt ? formatDay(record.stoppedAt) : 'идёт'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="exp-history-count">Нет решений с этим фильтром</p>
+              )}
+            </>
+          );
+        }}
+      </StateView>
+    </article>
+  );
+}
+
+export function Experiments({ api, historyApi }: ExperimentsScreenProps = {}) {
   const client = useMemo(() => api ?? createExperimentsApi(), [api]);
   const { state, reload } = useAsyncQuery(() => client.overview(), [client], {
     emptyWhen: (data) => data.experiments.length === 0,
@@ -338,6 +454,8 @@ export function Experiments({ api }: ExperimentsProps = {}) {
             </>
           )}
         </StateView>
+
+        <DecisionsHistory api={historyApi} />
       </section>
     </>
   );
