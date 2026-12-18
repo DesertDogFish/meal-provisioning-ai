@@ -135,6 +135,31 @@ describe('checkRequest: loopback без токена, чужой адрес то
   });
 });
 
+describe('границы токена: форма и длина не влияют на сравнение', () => {
+  it('токен длиной не кратной 4 (без паддинга base64url) принимается по хэшу', () => {
+    store.settings.set(TOKEN_HASH_SETTING, hashDataToken('abc'));
+    expect(checkRequest({ headers: withToken('abc'), remoteAddress: REMOTE, store }))
+      .toEqual({ ok: true, reason: 'token' });
+    expect(checkRequest({ headers: withToken('ab'), remoteAddress: REMOTE, store }))
+      .toEqual({ ok: false, reason: 'неверный токен' });
+  });
+
+  it('заголовок с лишними пробелами: trim до хэширования', () => {
+    const token = ensureToken(store);
+    expect(tokenFromHeaders({ [DATA_TOKEN_HEADER]: '  ' + token + '\t ' })).toBe(token);
+    expect(checkRequest({ headers: withToken('  ' + token + '  '), remoteAddress: REMOTE, store }))
+      .toEqual({ ok: true, reason: 'token' });
+  });
+
+  it('сравнение по sha256 постоянной длины: токены 1 и 100000 символов не ломают проверку', () => {
+    const token = ensureToken(store);
+    const lengths = [1, 3, 43, 1000, 100000].map((n) => hashDataToken('x'.repeat(n)).length);
+    expect(new Set(lengths)).toEqual(new Set([64]));
+    expect(checkRequest({ headers: withToken('x'.repeat(100000)), remoteAddress: REMOTE, store }).ok).toBe(false);
+    expect(checkRequest({ headers: withToken(token.slice(0, 1)), remoteAddress: REMOTE, store }).ok).toBe(false);
+  });
+});
+
 describe('перевыпуск токена', () => {
   it('reissueToken меняет хэш: старый токен отклоняется, новый работает', () => {
     const first = ensureToken(store);

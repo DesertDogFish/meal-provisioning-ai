@@ -220,6 +220,35 @@ describe('createChannel: подписка и публикация', () => {
     expect(errors).toEqual(['bad']);
   });
 
+  it('async-бросок в onEvent: остальные живы, onError получает причину', async () => {
+    const got = [];
+    const errors = [];
+    channel.subscribe({ since: null, onError: (error) => errors.push(error.message) }, async () => { throw new Error('async boom'); });
+    channel.subscribe({ since: null }, (event) => got.push(event.id));
+    channel.publish(ev(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(got).toEqual([1]);
+    expect(errors).toEqual(['async boom']);
+  });
+
+  it('бросок в onError не останавливает доставку остальным', () => {
+    const got = [];
+    channel.subscribe({ since: null, onError: () => { throw new Error('onError boom'); } }, () => { throw new Error('bad'); });
+    channel.subscribe({ since: null }, (event) => got.push(event.id));
+    expect(() => channel.publish(ev(1))).not.toThrow();
+    expect(got).toEqual([1]);
+  });
+
+  it('since больше максимума id: добора нет, live идёт от курсора', () => {
+    const got = [];
+    channel.subscribe({ since: 999 }, (event) => got.push(event.id));
+    expect(got).toEqual([]);
+    channel.publish(ev(5));
+    expect(got).toEqual([]);
+    channel.publish(ev(1000));
+    expect(got).toEqual([1000]);
+  });
+
   it('медленный подписчик не блокирует быстрого и получает последние N', async () => {
     const slow = [];
     const fast = [];

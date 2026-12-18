@@ -94,6 +94,41 @@ describe('estimateFor: C×модель → C → глобальный', () => {
     expect(result.medianMin).toBe(40);
   });
 
+  it('граница доверия: ровно n=5 принимается, n=4 - деградация на уровень C', () => {
+    const store = makeStore();
+    for (let i = 0; i < 4; i += 1) measure(store, { model: MODEL });
+    measure(store, { model: OTHER });
+
+    const degraded = estimateFor({ store, complexity: 3, model: MODEL });
+    expect(degraded.level).toBe(TRUST.level);
+    expect(degraded.n).toBe(5);
+
+    measure(store, { model: MODEL });
+    const trusted = estimateFor({ store, complexity: 3, model: MODEL });
+    expect(trusted.level).toBe(TRUST.group);
+    expect(trusted.n).toBe(5);
+  });
+
+  it('все замеры с разгоном: в выборке пусто - честный пустой прогноз, а не уровень', () => {
+    const store = makeStore();
+    for (let i = 0; i < 6; i += 1) {
+      measure(store, { stages: [{ name: 'bootstrap', sec: 1200 }, { name: 'implement', sec: 600 }] });
+    }
+    expect(estimateFor({ store, complexity: 3, model: MODEL })).toEqual(EMPTY);
+  });
+
+  it('все замеры группы с разгоном: группа пуста - глобальный уровень', () => {
+    const store = makeStore();
+    for (let i = 0; i < 6; i += 1) {
+      measure(store, { stages: [{ name: 'bootstrap', sec: 1200 }, { name: 'implement', sec: 600 }] });
+    }
+    for (let i = 0; i < 5; i += 1) measure(store, { complexity: 4, stages: [{ name: 'implement', sec: 2400 }] });
+
+    const result = estimateFor({ store, complexity: 3, model: MODEL });
+    expect(result.level).toBe(TRUST.global);
+    expect(result.n).toBe(5);
+  });
+
   it('без модели группа C×модель не строится - сразу C', () => {
     const store = makeStore();
     for (let i = 0; i < 5; i += 1) measure(store);
