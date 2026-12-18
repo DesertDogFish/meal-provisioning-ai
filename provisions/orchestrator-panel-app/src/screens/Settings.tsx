@@ -2,7 +2,7 @@
    группы по префиксу, поиск, контрол по типу, сохранение с валидацией,
    сброс к дефолту, ошибка сервера рядом с полем, описание и дефолт у ключа.
    Сырой экран владельца не переписывается: это отдельный компонент. */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { toToolError, toolErrorMessage } from '../api/errors';
 import {
   SECRET_PLACEHOLDER,
@@ -14,6 +14,11 @@ import {
   type SettingField,
   type SettingsTools,
 } from '../api/settings';
+import {
+  createDemoSettingsHealthTools,
+  type SettingsHealth,
+  type SettingsHealthTools,
+} from '../api/settingsHealth';
 import {
   createDemoSettingsTransferTools,
   parseTransferFile,
@@ -81,9 +86,32 @@ const SETTINGS_TRANSFER_CSS = `
 .st-transfer-hint { margin: 0; color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); }
 `;
 
+/* k5248: баннер health-check реестра над формой: счётчики находок, аккордеон и «Скрыть». */
+const SETTINGS_HEALTH_CSS = `
+.sh-health { display: flex; flex-direction: column; gap: var(--s2); padding: 10px 12px; border: 1px solid var(--warning); border-radius: var(--r-card); background: var(--warning-soft); }
+.sh-health.has-invalid { border-color: var(--danger); background: var(--danger-soft); }
+.sh-health-head { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.sh-health-toggle { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.sh-health-toggle:hover { color: var(--accent-ink); }
+.sh-health-toggle .i { --sz: 14px; flex: none; color: var(--text-muted); transition: transform var(--dur-fast) var(--ease-out); }
+.sh-health-toggle[aria-expanded="true"] .i { transform: rotate(180deg); }
+.sh-health-summary { font-family: var(--font-mono); font-size: var(--fs-mono); line-height: var(--lh-mono); font-weight: 600; overflow-wrap: anywhere; }
+.sh-health-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.sh-health-row { display: flex; align-items: baseline; gap: var(--s2); flex-wrap: wrap; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--r-chip); background: var(--surface); font-size: var(--fs-small); line-height: var(--lh-small); }
+.sh-health-kind { flex: none; padding: 0 6px; border-radius: var(--r-pill); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; }
+.sh-health-row[data-health="unknown"] .sh-health-kind { background: var(--warning-soft); color: var(--warning-ink); }
+.sh-health-row[data-health="invalid"] .sh-health-kind { background: var(--danger-soft); color: var(--danger-ink); }
+.sh-health-row[data-health="deprecated"] .sh-health-kind { background: var(--surface-2); color: var(--text-muted); }
+.sh-health-row code { font-family: var(--font-mono); font-size: var(--fs-mono); overflow-wrap: anywhere; }
+.sh-health-detail { color: var(--text-muted); overflow-wrap: anywhere; }
+.sh-health .btn-ghost { color: var(--text); }
+`;
+
 export interface SettingsAllProps {
   /** Инструменты секции; без них - демо-мок реестра. */
   tools?: SettingsTools;
+  /** Инструменты health-check реестра; без них - демо-снимок с находками. */
+  healthTools?: SettingsHealthTools;
 }
 
 /** Что показать в поле ввода: у секрета - только набранное, никогда не заглушка. */
@@ -476,8 +504,75 @@ export function SettingsTransfer({ tools, download = downloadFile, onApplied }: 
   );
 }
 
-export function SettingsAll({ tools }: SettingsAllProps) {
+/* ---------- health-check реестра (k5248): баннер находок над формой ---------- */
+
+interface SettingsHealthBannerProps {
+  health: SettingsHealth;
+}
+
+/**
+ * Баннер находок реестра: «unknown N · invalid K · deprecated M», список -
+ * аккордеоном, «Скрыть» убирает баннер до следующей загрузки. Находок нет -
+ * не рисуется ничего.
+ */
+function SettingsHealthBanner({ health }: SettingsHealthBannerProps) {
+  const [open, setOpen] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const listId = useId();
+  const problems = health.unknown.length + health.invalid.length + health.deprecated.length;
+  if (hidden || problems === 0) return null;
+  const summary = 'unknown ' + health.unknown.length + ' · invalid ' + health.invalid.length + ' · deprecated ' + health.deprecated.length;
+
+  return (
+    <section className={'sh-health' + (health.invalid.length ? ' has-invalid' : '')} aria-label="Здоровье реестра настроек">
+      <style>{SETTINGS_HEALTH_CSS}</style>
+      <div className="sh-health-head">
+        <button
+          className="sh-health-toggle"
+          type="button"
+          aria-expanded={open}
+          aria-controls={listId}
+          onClick={() => setOpen((value) => !value)}
+        >
+          <i className="i i-chev-down" aria-hidden="true" />
+          <span className="sh-health-summary">{summary}</span>
+        </button>
+        <button className="btn btn-ghost btn-sm" type="button" onClick={() => setHidden(true)}>
+          Скрыть
+        </button>
+      </div>
+      {open ? (
+        <ul className="sh-health-list" id={listId} aria-label="Проблемы реестра настроек">
+          {health.unknown.map((item) => (
+            <li className="sh-health-row" data-health="unknown" key={'unknown:' + item.key}>
+              <span className="sh-health-kind">unknown</span>
+              <code>{item.key}</code>
+              <span className="sh-health-detail">{item.preview}</span>
+            </li>
+          ))}
+          {health.invalid.map((item) => (
+            <li className="sh-health-row" data-health="invalid" key={'invalid:' + item.key}>
+              <span className="sh-health-kind">invalid</span>
+              <code>{item.key}</code>
+              <span className="sh-health-detail">{item.error}</span>
+            </li>
+          ))}
+          {health.deprecated.map((key) => (
+            <li className="sh-health-row" data-health="deprecated" key={'deprecated:' + key}>
+              <span className="sh-health-kind">deprecated</span>
+              <code>{key}</code>
+              <span className="sh-health-detail">ключ устарел, значение больше не читается</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
+export function SettingsAll({ tools, healthTools }: SettingsAllProps) {
   const client = useMemo(() => tools ?? createDemoSettingsTools(), [tools]);
+  const healthClient = useMemo(() => healthTools ?? createDemoSettingsHealthTools(), [healthTools]);
   const [fields, setFields] = useState<SettingField[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadNo, setReloadNo] = useState(0);
@@ -487,6 +582,7 @@ export function SettingsAll({ tools }: SettingsAllProps) {
   const [saving, setSaving] = useState<Record<string, boolean>>({});
   const [secretOpen, setSecretOpen] = useState<Record<string, boolean>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const [health, setHealth] = useState<SettingsHealth | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -507,6 +603,22 @@ export function SettingsAll({ tools }: SettingsAllProps) {
       cancelled = true;
     };
   }, [client, reloadNo]);
+
+  useEffect(() => {
+    let cancelled = false;
+    healthClient.check().then(
+      (value) => {
+        if (!cancelled) setHealth(value);
+      },
+      () => {
+        // Health - подсказка, а не блокер реестра: сбой запроса молчит, форма работает.
+        if (!cancelled) setHealth(null);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [healthClient, reloadNo]);
 
   const visible = useMemo(() => (fields ?? []).filter((field) => matchesQuery(field, query)), [fields, query]);
   const groups = useMemo(() => groupSettingFields(visible), [visible]);
@@ -560,6 +672,8 @@ export function SettingsAll({ tools }: SettingsAllProps) {
         <h2>Все настройки</h2>
         <p>Реестр §6.6: значение, тип, дефолт и описание каждого ключа. Секреты показываются заглушкой.</p>
       </div>
+
+      {health ? <SettingsHealthBanner health={health} /> : null}
 
       <div className="setall-toolbar">
         <input
