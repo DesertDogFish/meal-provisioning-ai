@@ -63,6 +63,7 @@ function countTokens(line) {
 export function parseVitestSummary(output) {
   const text = stripAnsi(output);
   const grab = (label) => {
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- label - литерал 'Test Files'/'Tests' из вызова ниже, не пользовательский ввод
     const m = text.match(new RegExp('^[ \\t]*' + label + '[ \\t]+(.+)$', 'm'));
     return m ? countTokens(m[1]) : null;
   };

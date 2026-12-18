@@ -49,6 +49,7 @@ const DEFAULT_WINDOW = 20;
 
 function countOccurrences(text, source) {
   if (!text) return 0;
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- source - литерал маркера из константы MARKERS этого файла, не пользовательский ввод
   return (text.match(new RegExp(source, 'gi')) ?? []).length;
 }
 

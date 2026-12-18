@@ -115,6 +115,7 @@ export function commitMatches({ repo = process.cwd(), ref = DEFAULT_REF, card } 
  */
 export function bestCommit(matches = [], card = '') {
   const id = String(card).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- id - id карточки, экранированный строкой выше; не пользовательский regex
   const strong = matches.find((line) => new RegExp('\\(' + id + '\\)|(^|\\s)' + id + ':').test(String(line).replace(/^[0-9a-f]+\s+/, '')));
   return strong || matches[0] || '';
 }

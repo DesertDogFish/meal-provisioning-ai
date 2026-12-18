@@ -312,6 +312,7 @@ export const iterationsOf = (retroText) => {
 
 /** Номер последней итерации карточки из ретро (заголовок «## Итерация N · k…»). */
 export function iterationForCard(retroText, card) {
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- card - id карточки kNNNN из аргументов CLI (--card), не свободный текст
   const word = new RegExp('\\b' + String(card) + '\\b');
   const mine = iterationsOf(retroText).filter((e) => word.test(String(e.tail ?? '')));
   return mine.length ? Number(mine.at(-1).number) : null;
@@ -319,12 +320,14 @@ export function iterationForCard(retroText, card) {
 
 /** Итерация N действительно записана (для --iter: не доверяем числу на слово). */
 export function iterationRecorded(retroText, n, card) {
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- card - id карточки kNNNN из аргументов CLI (--card), не свободный текст
   const word = new RegExp('\\b' + String(card) + '\\b');
   return iterationsOf(retroText).some((e) => Number(e.number) === Number(n) && word.test(String(e.tail ?? '')));
 }
 
 export function metricRowForCard(metricsText, card) {
   const esc = String(card).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- card экранирован строкой выше (esc): все спецсимволы RegExp заменены
   return new RegExp('^\\|\\s*\\d{4}-\\d{2}-\\d{2}\\s*\\|\\s*' + esc + '\\s*\\|', 'm').test(String(metricsText ?? ''));
 }
 

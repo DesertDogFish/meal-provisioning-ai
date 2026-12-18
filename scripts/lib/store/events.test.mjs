@@ -447,6 +447,7 @@ function scanSources(dir) {
         if (payloadMatch) payloadParam = payloadMatch[1] ? payloadMatch[1].trim() : 'payload';
       }
       if (!payloadParam && !kindParam && !fixedKind) continue;
+      // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- name - JS-идентификатор, захваченный шаблоном [A-Za-z_$][\w$]* из исходника репозитория
       const callRe = new RegExp('(?<![\\w$.])' + name + '\\(', 'g');
       for (const call of text.matchAll(callRe)) {
         if (call.index === def.index) continue;

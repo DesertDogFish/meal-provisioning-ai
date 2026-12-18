@@ -124,6 +124,7 @@ export function splitTableRow(line) {
 /** Секция спеки: строки от заголовка ## <title> до следующего ##. */
 function specSection(text, title) {
   const lines = text.split(/\r?\n/);
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- title - константа секции спеки; спецсимволы экранируют вызывающие (O\.1), не пользовательский ввод
   const start = lines.findIndex((line) => new RegExp('^## ' + title + '(?:\\s|$)').test(line));
   if (start < 0) return null;
   let end = lines.length;
