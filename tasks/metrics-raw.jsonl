@@ -238,3 +238,10 @@
 {"kind":"stage","ts":"2026-12-18T13:37:22.000Z","agent":"coder-3br","name":"gates","sec":210,"note":"","mode":["code"]}
 {"kind":"stage","ts":"2026-12-18T13:37:22.529Z","agent":"coder-3br","name":"report","sec":150,"note":"","mode":["code"]}
 {"kind":"finish","ts":"2026-12-18T13:39:20.125Z","start_ts":"2026-12-18T13:18:20.411Z","card":"k5747","role":"coder","branch":"","worktree":"","agent":"coder-3br","start_lag_min":5.8,"work_min":15.2,"total_min":21,"paused_min":0,"stage_min":{"study":11,"implement":6.5,"tests":4,"gates":3.5,"report":2.5},"stages":["study","implement","tests","gates","report"],"stage_count":5,"blocked_min":0,"attempts":2,"restart":true,"files":7,"lines":715,"model":"opencode-go/deepseek-v4.1-flash","task_kind":"","brief":"tmp/brief-coder-3br.md","estimate_min":10,"complexity":1,"delta_min":11,"error_pct":110,"within30":false,"closed_by":"agent","outcome":""}
+{"kind":"stage","ts":"2026-12-18T13:44:20.223Z","agent":"coder-1bq","name":"bootstrap","sec":180,"note":"sync worktree, git/env checks","mode":["code"]}
+{"kind":"stage","ts":"2026-12-18T13:44:20.369Z","agent":"coder-1bq","name":"study","sec":420,"note":"brief, task, process-settings config/lib/tests, history","mode":["code"]}
+{"kind":"stage","ts":"2026-12-18T13:44:20.508Z","agent":"coder-1bq","name":"implement","sec":180,"note":"process-settings.test.mjs: config-derived assertions","mode":["code"]}
+{"kind":"stage","ts":"2026-12-18T13:44:20.643Z","agent":"coder-1bq","name":"tests","sec":300,"note":"focused vitest, temp-config copy check, eslint","mode":["code"]}
+{"kind":"stage","ts":"2026-12-18T13:44:20.781Z","agent":"coder-1bq","name":"gates","sec":540,"note":"full scripts suite x2, guard --strict","mode":["code"]}
+{"kind":"stage","ts":"2026-12-18T13:44:20.923Z","agent":"coder-1bq","name":"report","sec":240,"note":"report file, commit","mode":["code"]}
+{"kind":"start","ts":"2026-12-18T13:44:24.458Z","card":"k5758","role":"coder","agent":"coder-3bs","model":"opencode-go/deepseek-v4.1-flash","brief":"tmp/brief-coder-3bs.md","brief_lines":111,"brief_bytes":14172,"estimate_min":10,"complexity":1,"task_kind":"","modes":["code"],"note":"","branch":"","worktree":""}
