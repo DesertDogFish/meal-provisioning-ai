@@ -1,4 +1,4 @@
-﻿# Задача: подготовка производства - maxWorkers и tmp-clean
+# Задача: подготовка производства - maxWorkers и tmp-clean
 
 Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-17

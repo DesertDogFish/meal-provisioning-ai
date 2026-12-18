@@ -54,7 +54,9 @@ function run(args) {
       cwd: dir,
       encoding: 'utf8',
       timeout: 60000,
-      env: { ...process.env, KANBAN_BOARD_FILE: board },
+      // Node 22 печатает ExperimentalWarning про node:sqlite в stderr; тесты проверяют, что
+    // собственная диагностика kanban молчит, поэтому предупреждения рантайма глушим.
+    env: { ...process.env, KANBAN_BOARD_FILE: board, NODE_NO_WARNINGS: '1' },
     });
   } catch (e) {
     code = e.status ?? 1;
@@ -75,7 +77,9 @@ function captured(args) {
     cwd: dir,
     encoding: 'utf8',
     timeout: 60000,
-    env: { ...process.env, KANBAN_BOARD_FILE: board },
+    // Node 22 печатает ExperimentalWarning про node:sqlite в stderr; тесты проверяют, что
+    // собственная диагностика kanban молчит, поэтому предупреждения рантайма глушим.
+    env: { ...process.env, KANBAN_BOARD_FILE: board, NODE_NO_WARNINGS: '1' },
   });
   let json = null;
   try {
