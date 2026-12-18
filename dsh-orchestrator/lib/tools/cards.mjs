@@ -60,7 +60,7 @@ export class CardToolError extends Error {
 const BASE_PATCH_FIELDS = Object.freeze(['title', 'type', 'priority', 'note']);
 /** Поля карточки сверх базовых: имя инструмента, cardPatch переводит его в колонку cards. */
 const CARD_PATCH_FIELDS = Object.freeze([
-  'parent', 'orderNo', 'tags', 'complexity', 'agent', 'release', 'prev', 'status', 'statusReason',
+  'parent', 'orderNo', 'tags', 'complexity', 'estimateMinutes', 'agent', 'release', 'prev', 'status', 'statusReason',
 ]);
 const PATCH_FIELDS = Object.freeze([...BASE_PATCH_FIELDS, ...CARD_PATCH_FIELDS]);
 const FIND_FILTERS = Object.freeze([
@@ -111,6 +111,15 @@ const normalizeComplexity = (value) => {
     throw new TypeError('complexity: целое 1..5, «C3» или null');
   }
   return number;
+};
+
+/** Минуты оценки - колонка cards.estimate_min: целое >= 1 или null (дробные минуты note округляются миграцией). */
+const normalizeEstimateMinutes = (value) => {
+  if (value === null || value === undefined) return null;
+  if (!Number.isInteger(value) || value < 1) {
+    throw new TypeError('estimateMinutes: целое число минут >= 1 или null');
+  }
+  return value;
 };
 
 /** Причина статуса: канон O.1 - release_block; v3-написание через дефис принимается как алиас. */
@@ -200,6 +209,7 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
       statusReason: card.statusReason,
       tags: [...card.tags],
       complexity: card.complexity,
+      estimateMinutes: card.estimateMin,
       agent: card.currentAgent,
       model: modelOf(card.currentAgent),
       release: card.releaseId,
@@ -419,6 +429,7 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
     }
     if (patch.tags !== undefined) next.tags = normalizeTags(patch.tags);
     if (patch.complexity !== undefined) next.complexity = normalizeComplexity(patch.complexity);
+    if (patch.estimateMinutes !== undefined) next.estimateMin = normalizeEstimateMinutes(patch.estimateMinutes);
     if (patch.agent !== undefined) next.currentAgent = patch.agent === null ? null : requireText(patch.agent, 'update.agent');
     if (patch.release !== undefined) next.releaseId = patch.release === null ? null : requireText(patch.release, 'update.release');
     if (patch.prev !== undefined) {
