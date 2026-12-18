@@ -1,5 +1,6 @@
 /* D3 · общая шапка панели: бренд, табы, проект, тема, боковая панель, уведомления, профиль. */
 import { Link, useLocation } from 'react-router-dom';
+import { GlobalSearch } from './GlobalSearch';
 import { NotificationCenter } from './NotificationCenter';
 import { useTheme } from './ThemeProvider';
 
@@ -21,19 +22,23 @@ export function ShellHeader() {
 
   return (
     <header className="app-header">
-      <Link className="app-brand" to="/board" aria-label="Оркестратор — доска">
-        <span className="app-brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="2.4" />
-            <circle cx="5" cy="6" r="1.8" />
-            <circle cx="19" cy="6" r="1.8" />
-            <circle cx="5" cy="18" r="1.8" />
-            <circle cx="19" cy="18" r="1.8" />
-            <path d="M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" />
-          </svg>
-        </span>
-        <span className="app-brand-name">Оркестратор</span>
-      </Link>
+      {/* поиск живёт в левой колонке шапки: правая уже занята проектом и иконками */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+        <Link className="app-brand" to="/board" aria-label="Оркестратор — доска">
+          <span className="app-brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="2.4" />
+              <circle cx="5" cy="6" r="1.8" />
+              <circle cx="19" cy="6" r="1.8" />
+              <circle cx="5" cy="18" r="1.8" />
+              <circle cx="19" cy="18" r="1.8" />
+              <path d="M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" />
+            </svg>
+          </span>
+          <span className="app-brand-name">Оркестратор</span>
+        </Link>
+        <GlobalSearch />
+      </div>
 
       <nav className="app-tabs" data-active={active} aria-label="Разделы оркестратора">
         <Link className="app-tab t-board" to="/board">Доска</Link>
