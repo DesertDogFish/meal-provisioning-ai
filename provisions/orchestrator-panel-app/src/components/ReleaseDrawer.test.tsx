@@ -20,7 +20,7 @@ function setup() {
 /** Открыть drawer релиза кнопкой версии в таблице; вернуть эту кнопку (куда вернётся фокус). */
 async function openRelease(version: string): Promise<HTMLElement> {
   await screen.findByRole('table', { name: 'Релизы' });
-  const trigger = screen.getByRole('button', { name: new RegExp('^' + version.replace('.', '\\.')) });
+  const trigger = screen.getByRole('button', { name: (name) => name.startsWith(version) });
   fireEvent.click(trigger);
   return trigger;
 }
