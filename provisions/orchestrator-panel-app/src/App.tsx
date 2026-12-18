@@ -20,6 +20,7 @@ import { PanelProvider } from './components/panelStore';
 import { ThemeProvider } from './components/ThemeProvider';
 import { Screen } from './components/Screen';
 import { staticScreens } from './screens/registry';
+import { Experiments, ExperimentsSettings } from './screens/Experiments';
 import LegacyIndex from './legacy/LegacyIndex';
 import LegacyCard from './legacy/LegacyCard';
 
@@ -32,8 +33,11 @@ export default function App() {
             <Route index element={<Navigate to="/board" replace />} />
             <Route path="board" element={<BoardView />} />
             <Route path="metrics" element={<MetricsView />} />
+            {/* эксперименты - подраздел метрик (S4) и настроек (S6), таб хедера остаётся активным */}
+            <Route path="metrics/experiments" element={<Experiments />} />
             <Route path="journal" element={<JournalView />} />
             <Route path="settings" element={<SettingsView />} />
+            <Route path="settings/experiments" element={<ExperimentsSettings />} />
             <Route path="settings/soul" element={<SoulView />} />
             <Route path="settings/soul/history" element={<SoulHistoryView />} />
             <Route path="notifications" element={<NotificationsView />} />
@@ -44,9 +48,11 @@ export default function App() {
             <Route path="epic" element={<EpicStackView />} />
             <Route path="new-card" element={<NewCardView />} />
             <Route path="shell" element={<ShellDesignView />} />
+            {/* прямой адрес экспериментов ведёт в подраздел метрик */}
+            <Route path="experiments" element={<Navigate to="/metrics/experiments" replace />} />
           </Route>
 
-          {/* экраны дизайна 1:1 остаются доступны по старым маршрутам */}
+          {/* классический вид (fallback вне табов): экраны дизайна 1:1 по старым адресам */}
           {Object.entries(staticScreens).map(([key, screen]) => (
             <Route key={key} path={screen.route} element={<Screen screen={screen} />} />
           ))}
