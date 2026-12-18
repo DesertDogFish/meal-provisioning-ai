@@ -221,3 +221,4 @@
 {"kind":"stage","ts":"2026-12-18T13:12:20.375Z","agent":"coder-2bt","name":"implement","sec":240,"note":"spawn-guard: busyMeasures/busyRefusal/closeDeadMeasures + ветка отказа","mode":["code"]}
 {"kind":"stage","ts":"2026-12-18T13:12:20.484Z","agent":"coder-2bt","name":"tests","sec":190,"note":"4 теста k5678 + прогон spawn-guard.test.mjs: 54 passed","mode":["code"]}
 {"kind":"stage","ts":"2026-12-18T13:12:20.595Z","agent":"coder-2bt","name":"gates","sec":80,"note":"guard --strict: 38 проверок, exit 0; демо-прогон отказа; ревью диффа","mode":["code"]}
+{"kind":"stage","ts":"2026-12-18T13:12:46.996Z","agent":"coder-1bp","name":"report","sec":360,"note":"отчёт tmp/report-k5742.md","mode":["code"]}
