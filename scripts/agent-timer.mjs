@@ -33,6 +33,7 @@ import { execSync } from 'node:child_process';
 import { BLOCKED_REASONS, blockedReasonsHelp, isValidBlockedReason } from './blocked-reasons.mjs';
 import { PROVIDER_ERROR_TYPES, failoverModelsEnabled, kickMessage, openProviderError, providerErrorRecord, providerRecoveredRecord, summarizeProviderEvents } from './lib/provider-errors.mjs';
 import { declaredModes } from './mode-guard.mjs';
+import { BRIEF_MODES } from './brief-env.mjs';
 import { STAGE_NAMES, parseStageBreakdown, stageRecords, validateStageSec } from './lib/stages.mjs';
 import { leaseFileIn, touchLeases } from './lib/worktree-lease.mjs';
 import { mainCheckoutRoot } from './lib/session-files.mjs';
@@ -200,6 +201,29 @@ function firstEditAfter(sinceIso) {
 
 function openStartsSorted(journal) {
   return [...(journal.openStarts || [])].sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
+}
+
+/**
+ * k5219: словарь mode для stage-записей. Основной набор - режимы брифа (plan, parity,
+ * review, docs ... объявляются строкой «Режим среза:»), плюс легаси-токены из задачи,
+ * которые режимами брифа не являются, но могли попасть в журнал.
+ */
+const STAGE_MODE_TOKENS = new Set([...Object.keys(BRIEF_MODES), 'study', 'report', 'other']);
+
+/**
+ * k5219: откуда взять режимы брифа для сверки stage --mode ДО записи.
+ * Сначала tmp/brief-<agent>.md (в linked worktree файл лежит в главном checkout),
+ * затем modes последнего старта замера: бриф мог быть передан другим путём.
+ */
+function briefModeSource(agent) {
+  if (!agent) return { modes: [], source: '', briefFound: false };
+  const rel = `tmp/brief-${agent}.md`;
+  const brief = resolveSessionFile(rel);
+  if (fs.existsSync(brief.path)) {
+    return { modes: declaredModes(fs.readFileSync(brief.path, 'utf8')), source: rel, briefFound: true };
+  }
+  const started = [...readAll()].reverse().find((r) => r.kind === 'start' && r.agent === agent);
+  return { modes: Array.isArray(started?.modes) ? started.modes : [], source: started?.brief || '', briefFound: false };
 }
 
 /** Сборка finish-записи для конкретного старта: общий путь для finish, автозакрытия дубля и осиротевших. */
@@ -417,14 +441,27 @@ if (cmd === 'start') {
   }
   const mode = (get('mode') || '').split(',').map((m) => m.trim()).filter(Boolean);
   const stageAgent = get('agent') || '';
-  if (!isStart && !mode.length && name !== 'blocked' && stageAgent) {
-    const started = [...readAll()].reverse().find((r) => r.kind === 'start' && r.agent === stageAgent);
-    const declared = Array.isArray(started?.modes) ? started.modes : [];
-    if (declared.length) {
-      console.error(`этап «${name}» без --mode, а бриф${started.brief ? ' ' + started.brief : ''} объявил режимы среза (${declared.join(', ')}): без режима итерацию не закрыть.`);
-      console.error(`  повтори: node scripts/agent-timer.mjs stage --agent ${stageAgent} --name ${name} --mode ${declared.join(',')} --sec ${secArg}`);
+  // k5219: режим сверяется с брифом ДО записи - append-only журнал потом не исправить (k4971).
+  const unknownModes = mode.filter((m) => !STAGE_MODE_TOKENS.has(m));
+  if (unknownModes.length) {
+    console.error(`--mode: неизвестный режим ${unknownModes.join(', ')}. допустимые: ${[...STAGE_MODE_TOKENS].join(', ')}`);
+    process.exit(2);
+  }
+  const modeSource = briefModeSource(stageAgent);
+  if (mode.length && modeSource.modes.length) {
+    const foreign = mode.filter((m) => !modeSource.modes.includes(m));
+    if (foreign.length) {
+      console.error(`этап «${name}»: режим ${foreign.join(', ')} не из брифа${modeSource.source ? ' ' + modeSource.source : ''} - из брифа: ${modeSource.modes.join(', ')}`);
       process.exit(2);
     }
+  }
+  if (!isStart && !mode.length && name !== 'blocked' && modeSource.modes.length) {
+    console.error(`этап «${name}» без --mode, а бриф${modeSource.source ? ' ' + modeSource.source : ''} объявил режимы среза (${modeSource.modes.join(', ')}): без режима итерацию не закрыть.`);
+    console.error(`  повтори: node scripts/agent-timer.mjs stage --agent ${stageAgent} --name ${name} --mode ${modeSource.modes.join(',')} --sec ${secArg}`);
+    process.exit(2);
+  }
+  if (!modeSource.briefFound && !modeSource.modes.length && stageAgent && name !== 'blocked') {
+    console.warn(`  бриф tmp/brief-${stageAgent}.md не найден: режим этапа не с чем сверить - записываю как есть`);
   }
   if (isStart) {
     const rec = { kind: 'stage-start', ts: now().toISOString(), agent: stageAgent, name, ...(mode.length ? { mode } : {}) };
