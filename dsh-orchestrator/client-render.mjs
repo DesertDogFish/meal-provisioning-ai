@@ -10,4 +10,6 @@ const client = await loadClientExports()
 export const {
   groupBoard, panelState, cardSummary, eventLine, movePayload, commentPayload,
   notePayload, ackPayload, flowPayload, flowDecision, flowRefusal, commentAck, pickWorkspaceId,
+  resourceState, settingSections, settingInput, settingPayload,
+  soulSetPayload, soulInsertPayload, soulRestorePayload, soulVersionLine,
 } = client.render

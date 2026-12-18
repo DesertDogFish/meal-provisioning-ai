@@ -1,4 +1,4 @@
-// k5770: хост-роуты панели оркестратора (D1/D2, §L.3) - fetch-граница connection поверх store.
+// k5770: хост-роуты панели оркестратора (D1-D3, §L.3) - fetch-граница connection поверх store.
 //
 // Панель не пишет SQL и не знает схемы БД: чтения идут через репозитории store, мутации -
 // через ТЕ ЖЕ инструменты, что зовёт оркестратор из чата (card_move/card_comment/card_change/
@@ -10,6 +10,8 @@ import { FLOW_EVENT, flowForCard, restoreState } from '../flow-runner.mjs';
 import { SCHEMA_VERSION } from '../store/db.mjs';
 import { CardToolError } from '../tools/cards.mjs';
 import { createFlowTools } from '../tools/flow.mjs';
+import { SettingToolError, createSettingTools } from '../tools/settings.mjs';
+import { SoulToolError, createSoulTools } from '../tools/soul.mjs';
 
 /** Префикс клиентских роутов плагина (его же ждёт панель из provisions/orchestrator-panel-app). */
 export const PANEL_BASE = '/api/orchestrator';
@@ -49,6 +51,12 @@ export const PANEL_ROUTES = Object.freeze([
   Object.freeze({ name: 'change', method: 'POST', path: PANEL_BASE + '/card/change' }),
   Object.freeze({ name: 'ack', method: 'POST', path: PANEL_BASE + '/card/ack' }),
   Object.freeze({ name: 'flowEvent', method: 'POST', path: PANEL_BASE + '/flow/event' }),
+  Object.freeze({ name: 'settings', method: 'GET', path: PANEL_BASE + '/settings' }),
+  Object.freeze({ name: 'settingsChange', method: 'POST', path: PANEL_BASE + '/settings/change' }),
+  Object.freeze({ name: 'soul', method: 'GET', path: PANEL_BASE + '/soul' }),
+  Object.freeze({ name: 'soulInsert', method: 'POST', path: PANEL_BASE + '/soul/insert' }),
+  Object.freeze({ name: 'soulSet', method: 'POST', path: PANEL_BASE + '/soul/set' }),
+  Object.freeze({ name: 'soulRestore', method: 'POST', path: PANEL_BASE + '/soul/restore' }),
 ]);
 
 /** Ожидаемый отказ роута: HTTP-код и машинный код в конверте, без throw наружу. */
@@ -74,6 +82,13 @@ function json(status, value) {
 /** Конверт ошибки - единственная форма отказа (клиент разбирает ok/code/message). */
 const failure = (code, message) => ({ ok: false, code, message });
 
+/** HTTP-код отказа инструмента: права - 403, missing-версия Соула - 404, остальное - 400. */
+const TOOL_ERROR_STATUS = Object.freeze({
+  SETTINGS_FORBIDDEN: 403,
+  SOUL_FORBIDDEN: 403,
+  VERSION_NOT_FOUND: 404,
+});
+
 /**
  * Ошибка -> HTTP-ответ. CardToolError сохраняет свой код (404 только для «не найдено»),
  * TypeError инструментов - неверный вход, остальное - 500 с логом, но без throw.
@@ -83,6 +98,9 @@ function errorResponse(error) {
   if (error instanceof CardToolError) {
     const notFound = error.code === 'CARD_NOT_FOUND' || error.code === 'COMMENT_NOT_FOUND';
     return json(notFound ? 404 : 400, failure(error.code, error.message));
+  }
+  if (error instanceof SettingToolError || error instanceof SoulToolError) {
+    return json(TOOL_ERROR_STATUS[error.code] ?? 400, failure(error.code, error.message));
   }
   if (error instanceof TypeError) return json(400, failure(PANEL_ERROR_CODES.INVALID_ARGUMENT, error.message));
   console.error('orchestrator panel route:', error);
@@ -268,7 +286,74 @@ function createHandlers(resolve) {
     return json(200, result);
   };
 
-  return { health, board, card, move, comment, change, ack, flowEvent };
+  /** Инструменты настроек и Соула: по умолчанию от владельца, resolve может передать свои (актор в тестах). */
+  const ownerTools = (request) => {
+    const { store, settingTools, soulTools } = resolve(request);
+    return {
+      settingTools: settingTools ?? createSettingTools({ store, actor: 'user' }),
+      soulTools: soulTools ?? createSoulTools({ store, actor: 'user' }),
+    };
+  };
+
+  /** Настройки целиком: дерево ключей, секреты - только «задан/не задан» (§6.8). */
+  const settings = (request) => {
+    const { settingTools } = ownerTools(request);
+    return json(200, { settings: settingTools.settingShow({}) });
+  };
+
+  /** Смена настройки тем же инструментом, что setting_change из чата: реестр §O.6, секреты не уходят. */
+  const settingsChange = async (request) => {
+    const { settingTools } = ownerTools(request);
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    return json(200, settingTools.settingChange({
+      key: field(body, 'key'), value: body.value, ownerInstruction: body.ownerInstruction,
+    }));
+  };
+
+  /** Соул роли, вставки оркестратора и история версий (снапшоты без текста). */
+  const soul = (request) => {
+    const { soulTools } = ownerTools(request);
+    const role = urlOf(request).searchParams.get('role');
+    if (role === null || role.trim() === '') {
+      throw new PanelHttpError(400, PANEL_ERROR_CODES.MISSING_FIELD, 'role: параметр запроса обязателен');
+    }
+    return json(200, soulTools.soulShow({ role }));
+  };
+
+  /** Вставка оркестратора: в роли воркеров свободно, в Соул оркестратора - по ownerInstruction. */
+  const soulInsert = async (request) => {
+    const { soulTools } = ownerTools(request);
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    return json(200, soulTools.soulInsert({
+      role: field(body, 'role'), text: field(body, 'text'), ownerInstruction: body.ownerInstruction,
+    }));
+  };
+
+  /** Текст Соула владельца: только user; пустая строка допустима (очистка). */
+  const soulSet = async (request) => {
+    const { soulTools } = ownerTools(request);
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    if (typeof body.text !== 'string') {
+      throw new PanelHttpError(400, PANEL_ERROR_CODES.MISSING_FIELD, 'text: строка обязательна');
+    }
+    return json(200, soulTools.soulSet({ role: field(body, 'role'), text: body.text }));
+  };
+
+  /** Откат к версии: только user, откат пишется новой версией (история не теряется). */
+  const soulRestore = async (request) => {
+    const { soulTools } = ownerTools(request);
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    return json(200, soulTools.soulRestore({ role: field(body, 'role'), version: body.version }));
+  };
+
+  return {
+    health, board, card, move, comment, change, ack, flowEvent,
+    settings, settingsChange, soul, soulInsert, soulSet, soulRestore,
+  };
 }
 
 /** Проверка зависимостей до регистрации: ошибка называет параметр, а не падает в роуте. */
@@ -289,17 +374,20 @@ function assertDeps({ connection, store, tools }) {
  * Возвращает массив disposer'ов (по одному на роут) - регистрировать только внутри ctx.effect,
  * иначе reload профиля удвоит роуты.
  *
- * @param {{connection: object, store?: object, tools?: object, resolve?: Function}} options
+ * @param {{connection: object, store?: object, tools?: object, resolve?: Function, settingTools?: object, soulTools?: object}} options
  *   connection - ctx.connection (fetch.register); store - openStore; tools - createCardTools;
- *   resolve - функция запроса -> {store, tools} для панели без сессии (проект из workspaceId).
+ *   resolve - функция запроса -> {store, tools} для панели без сессии (проект из workspaceId);
+ *   settingTools/soulTools - готовые инструменты настроек и Соула (иначе создаются от актора user).
  * @returns {Array<() => void>} disposer'ы регистраций.
  */
-export function registerPanelRoutes({ connection, store, tools, resolve } = {}) {
+export function registerPanelRoutes({ connection, store, tools, resolve, settingTools, soulTools } = {}) {
   if (resolve === undefined) assertDeps({ connection, store, tools });
   else if (typeof resolve !== 'function') {
     throw new TypeError('registerPanelRoutes.resolve: нужна функция (request) => {store, tools}');
   }
-  const handlers = createHandlers(resolve === undefined ? () => ({ store, tools }) : resolve);
+  const handlers = createHandlers(
+    resolve === undefined ? () => ({ store, tools, settingTools, soulTools }) : resolve,
+  );
   return PANEL_ROUTES.map((route) => connection.fetch.register({
     path: route.path,
     methods: [route.method],

@@ -5,7 +5,9 @@ import { test } from 'node:test'
 
 import {
   ackPayload, cardSummary, commentAck, commentPayload, eventLine, flowDecision, flowPayload,
-  flowRefusal, groupBoard, movePayload, notePayload, panelState, pickWorkspaceId,
+  flowRefusal, groupBoard, movePayload, notePayload, panelState, pickWorkspaceId, resourceState,
+  settingInput, settingPayload, settingSections, soulInsertPayload, soulRestorePayload,
+  soulSetPayload, soulVersionLine,
 } from './client-render.mjs'
 import { BOARD, BOARD_WITH_ORPHAN, CARD, EMPTY_BOARD } from './client/fixtures.mjs'
 
@@ -181,5 +183,58 @@ test('pickWorkspaceId: workspace сессии, иначе единственны
   assert.equal(pickWorkspaceId(snapshot, 's9'), '')
   assert.equal(pickWorkspaceId({ items: [{ workspaceId: 'w1' }] }, ''), 'w1')
   assert.equal(pickWorkspaceId(null, 's1'), '')
+})
+
+test('settingSections: разделы по первому сегменту, секрет - маркером', () => {
+  const sections = settingSections({
+    board: { mode: 'kanban', doneLimit: 15 },
+    git: { token: { set: true } },
+    secretKeySource: 'env',
+  })
+  assert.deepEqual(sections.map((section) => [section.id, section.entries.map((entry) => entry.key)]), [
+    ['board', ['board.mode', 'board.doneLimit']],
+    ['git', ['git.token']],
+    ['прочее', ['secretKeySource']],
+  ])
+  assert.deepEqual(sections[1].entries[0].value, { set: true })
+  assert.equal(settingInput(sections[1].entries[0].value), '')
+  assert.equal(settingInput(sections[0].entries[1].value), '15')
+  assert.deepEqual(settingSections(null), [])
+})
+
+test('settingPayload: тип из текущего значения, мусор не отправляется', () => {
+  assert.deepEqual(settingPayload('board.doneLimit', '20', 15), { ok: true, body: { key: 'board.doneLimit', value: 20 } })
+  assert.equal(settingPayload('board.doneLimit', 'двадцать', 15).ok, false)
+  assert.deepEqual(settingPayload('board.intakeOpen', 'false', true), { ok: true, body: { key: 'board.intakeOpen', value: false } })
+  assert.equal(settingPayload('board.intakeOpen', 'maybe', true).ok, false)
+  assert.deepEqual(settingPayload('board.mode', 'release', 'kanban'), { ok: true, body: { key: 'board.mode', value: 'release' } })
+  assert.equal(settingPayload('git.token', '', { set: true }).ok, false)
+  assert.deepEqual(settingPayload('git.token', 'tok', { set: false }), { ok: true, body: { key: 'git.token', value: 'tok' } })
+  assert.equal(settingPayload('', 'x', 'y').ok, false)
+})
+
+test('soul payloads: роль, текст и версия проверяются до отправки', () => {
+  assert.deepEqual(soulSetPayload({ role: ' coder ', text: '' }), { ok: true, body: { role: 'coder', text: '' } })
+  assert.equal(soulSetPayload({ role: '', text: 'x' }).ok, false)
+  assert.equal(soulSetPayload({ role: 'coder' }).ok, false)
+  assert.deepEqual(soulInsertPayload({ role: 'coder', text: ' вставка ', ownerInstruction: ' ' }), {
+    ok: true, body: { role: 'coder', text: 'вставка' },
+  })
+  assert.equal(soulInsertPayload({ role: 'coder', text: '  ' }).ok, false)
+  assert.deepEqual(soulRestorePayload({ role: 'coder', version: '2' }), { ok: true, body: { role: 'coder', version: 2 } })
+  assert.equal(soulRestorePayload({ role: 'coder', version: 0 }).ok, false)
+})
+
+test('soulVersionLine и resourceState: строка версии и общий S10', () => {
+  assert.equal(
+    soulVersionLine({ version: 3, changedBy: 'user', changedAt: '2026-12-18T10:00:00.000Z' }),
+    'v3 · user · 2026-12-18 10:00',
+  )
+  assert.equal(soulVersionLine({ version: 1 }), 'v1 · ? · ')
+  assert.equal(resourceState({ offline: true, error: 'x', loading: true }), 'offline')
+  assert.equal(resourceState({ error: 'x', loading: true }), 'error')
+  assert.equal(resourceState({ data: null }), 'loading')
+  assert.equal(resourceState({ data: [], empty: true }), 'empty')
+  assert.equal(resourceState({ data: [] }), 'ready')
 })
 
