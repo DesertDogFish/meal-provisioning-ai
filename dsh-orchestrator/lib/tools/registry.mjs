@@ -60,6 +60,7 @@ export function createWorkspaceScope({ open = openStore, checkoutRoot = mainChec
   const roots = new Map();
   const stores = new Map();
   let disposed = false;
+  let lastRoot = null;
 
   /** Корень проекта из cwd сессии: worktree сводится к главному checkout, иначе появится вторая БД. */
   const rootOf = (exec) => {
@@ -69,7 +70,8 @@ export function createWorkspaceScope({ open = openStore, checkoutRoot = mainChec
     }
     const key = path.resolve(cwd);
     if (!roots.has(key)) roots.set(key, path.resolve(checkoutRoot(key)));
-    return roots.get(key);
+    lastRoot = roots.get(key);
+    return lastRoot;
   };
 
   /** Повторный вызов отдаёт тот же дескриптор: второй store на тот же файл не открывается. */
@@ -85,10 +87,12 @@ export function createWorkspaceScope({ open = openStore, checkoutRoot = mainChec
     for (const store of stores.values()) store.close();
     stores.clear();
     roots.clear();
+    lastRoot = null;
   };
 
   return {
     rootOf, storeFor, dispose,
+    get lastRoot() { return lastRoot; },
     get size() { return stores.size; },
   };
 }

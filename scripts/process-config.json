@@ -63,9 +63,12 @@
     "skipPlan": true,
     "skipReview": true,
     "brief": "minimal",
-    "nonUiOnly": true,
-    "maxFiles": 3,
-    "maxLines": 40
+    "nonUiOnly": false,
+    "maxFiles": 6,
+    "maxLines": 400,
+    "approvedBy": "owner",
+    "date": "2026-12-18",
+    "note": "владелец 18.12.2026: все задачи по бандлу оркестратора идут лайт-флоу; лимиты подняты под реальные срезы (панель/инструменты), без плана и ревью."
   },
   "ownerApprovals": {
     "enabled": false,

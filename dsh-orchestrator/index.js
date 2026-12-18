@@ -7,6 +7,9 @@ import { join } from 'node:path'
 import {
   createToolDefinitions, createWorkspaceScope, loadModelCatalog, RegistryToolError,
 } from './lib/tools/registry.mjs'
+import { createCardTools } from './lib/tools/cards.mjs'
+import { registerPanelRoutes } from './lib/services/panel-routes.mjs'
+import { mainCheckoutRoot } from './lib/session-files.mjs'
 
 export const name = 'dsh-orchestrator'
 export const inject = ['tools']
@@ -196,4 +199,26 @@ export function apply(ctx) {
     ctx.tools.register(definition)
   }
   ctx.tools.register(statusTool)
+
+  // Панель: тот же store, мутации - теми же card-инструментами, но актор - человек из UI.
+  // Корень: последний workspace тул-вызова, иначе launch-каталог DSH; наружу отдаётся в /health.
+  ctx.inject(['connection'], (connectionCtx) => {
+    connectionCtx.effect(() => {
+      const store = workspace.storeFor(panelRoot(ctx, workspace))
+      const userTools = createCardTools({ store, actor: 'user' })
+      const disposers = registerPanelRoutes({ connection: connectionCtx.connection, store, tools: userTools })
+      return () => { for (const dispose of disposers) dispose() }
+    })
+  })
+}
+
+/**
+ * Корень проекта для HTTP-роутов панели: у запроса нет agent-сессии, поэтому берём
+ * последний корень тул-вызова, иначе каталог запуска DSH (не cwd произвольного процесса).
+ */
+function panelRoot(ctx, workspace) {
+  if (workspace.lastRoot) return workspace.lastRoot
+  let base = process.cwd()
+  try { base = ctx.workingDirectory?.defaultDirectory ?? base } catch { /* сервис не смонтирован */ }
+  return mainCheckoutRoot(base)
 }

@@ -49,8 +49,9 @@ function stubContext() {
       effects.push(dispose)
       return dispose
     },
-    inject(_deps, callback) {
-      callback({ llm: { listProviders: () => [], listModels: async () => [] } })
+    inject(deps, callback) {
+      if (deps.includes('llm')) callback({ llm: { listProviders: () => [], listModels: async () => [] } })
+      // connection в юнит-тестах не смонтирован: роуты панели покрыты panel-routes.test.mjs
     },
   }
   return { ctx, registered, effects }
