@@ -150,6 +150,15 @@ whenToUse: The user says "режим оркестратора", asks to take the
   `schedule_*` (напоминания), `run_code`/shell-биндинги (команды), `skill` (этот режим).
   В PTC-сессии вызывай их только внутри `run_code` через `tools.<имя>(args)`; прямо —
   только `run_code`. См. `references/ptc.md`.
+- **Review - очередь approve:** `node scripts/review-drain.mjs` показывает Review ↔ `origin/dev` -
+  что готово к закрытию, что ждёт итерации/ревью/кода; массовое закрытие - только `--confirm`.
+- `node scripts/cutover-check.mjs` - готовность переключения доски на store (полнота, маркер,
+  дрейф Status, панель, In Progress, CI); exit 1 при fail.
+- `node scripts/agent-report.mjs --agent <id>` - активность агента из store: события, замеры,
+  ошибки по actor и arm за период (`--days`, `--json`).
+- Журналы и события руками не чистить: авто-ротация в тике (`rotateJournals`, конфиг
+  `journalRotation`) и `storage.retentionDays` (store, по умолчанию 90 дней). Детали - k5155,
+  `tasks/orchestrator-skill-update.md`.
 - Пресет «Оркестратор» (persona + автозагрузка режима) — `cordis.patch.yml` в корне
   этого каталога, установка в `INSTALL.md`.
 
