@@ -66,6 +66,51 @@ test.describe('панель: smoke всех маршрутов', () => {
   }
 });
 
+/* k5109: маршруты вне основного smoke - экран агентов и очередь Review. */
+test.describe('панель: новые маршруты', () => {
+  test('/agents: открывается, таб «Агенты» активен, фильтр по статусу меняет строки', async ({ page }) => {
+    const issues = collectIssues(page);
+
+    await page.goto('/agents');
+    await expect(page).toHaveURL('/agents');
+    await expect(page.locator('section[aria-label="Агенты"]')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('nav.app-tabs')).toHaveAttribute('data-active', 'agents');
+
+    /* фильтр по статусу: мок отдаёт 6 агентов, «упал» оставляет одного, «все» возвращает всех */
+    const rows = page.locator('.agents-table tbody tr');
+    await expect(rows).toHaveCount(6);
+    const filter = page.getByRole('group', { name: 'Фильтр по статусу' });
+    await filter.getByRole('button', { name: /^упал/ }).click();
+    await expect(filter.getByRole('button', { name: /^упал/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(rows).toHaveCount(1);
+    await filter.getByRole('button', { name: /^все/ }).click();
+    await expect(rows).toHaveCount(6);
+
+    await settle(page);
+    expect(issues, formatIssues(issues)).toEqual([]);
+  });
+
+  test('/review-queue: открывается без ошибок консоли', async ({ page }) => {
+    const issues = collectIssues(page);
+
+    await page.goto('/review-queue');
+    /* k5096 ещё не влит: маршрута нет, catch-all уводит на доску - пропускаем с причиной, а не падаем */
+    const redirected = await page
+      .waitForURL('**/board', { timeout: 3_000 })
+      .then(() => true)
+      .catch(() => false);
+    test.skip(redirected, 'экран /review-queue ещё не влит в dev (k5096): маршрута нет в App.tsx, catch-all уводит на /board');
+
+    await expect(page).toHaveURL('/review-queue');
+    await expect(page.locator('main.shell-main > *').first()).toBeVisible({ timeout: 15_000 });
+    /* своего таба у /review-queue нет: шапка относит его к разделу «Доска» */
+    await expect(page.locator('nav.app-tabs')).toHaveAttribute('data-active', 'board');
+
+    await settle(page);
+    expect(issues, formatIssues(issues)).toEqual([]);
+  });
+});
+
 test('тема light→dark держится при переходе между маршрутами', async ({ page }) => {
   await page.goto('/board');
   const root = page.locator('html');
