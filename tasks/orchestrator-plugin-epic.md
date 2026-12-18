@@ -243,6 +243,7 @@ Triage → Todo → In Progress → Review → Testing → Pre-release → Done 
 
 ## 6.3 Миграции
 - `PRAGMA user_version`; v3 — одна транзакция (ALTER TABLE ADD COLUMN для отсутствующих — существующий механизм db.mjs, применённый теперь ко всем таблицам, не только measurements).
+- Текущая версия схемы — 5 (`SCHEMA_VERSION`, `dsh-orchestrator/lib/store/db.mjs:12`): v4 пересобрал `agents` (stale/dead), v5 — `measurements` (stages_json NOT NULL); подробно — O.1 «Миграция v3→v5».
 - **Downgrade запрещён молча**: если версия БД > поддерживаемой кодом — стартовать с явной ошибкой «БД новее кода: обнови плагин или откати backup», а не работать вслепую (исправление поведения v2).
 - Перед миграцией — автоматический backup (§6.6) в `.dsh/backups/`.
 - Старые строки: новые поля null/дефолт; `complexity` TEXT→INTEGER с конвертацией нечисловых в null + запись числа таких строк в отчёт миграции (лог, не событие тика — миграция идёт до старта тика).
@@ -1059,10 +1060,10 @@ TTL tmp-проекта: старше 24 ч или сверх бюджета (н�
 
 Этот приложение — источник для срезов C0/A/B: здесь финальные формы, по которым пишется код без додумывания. Расхождение кода с приложением = баг кода или правка приложения до коммита.
 
-## O.1 Финальный DDL v3 (schema.sql для C0)
+## O.1 Финальный DDL v5 (schema.sql для C0)
 
 ```sql
--- orchestrator.db, PRAGMA user_version = 3. Время — ISO-8601 UTC строкой.
+-- orchestrator.db, PRAGMA user_version = 5 (было 3; SCHEMA_VERSION = 5 - dsh-orchestrator/lib/store/db.mjs:12). Время — ISO-8601 UTC строкой.
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS columns (
@@ -1127,16 +1128,20 @@ CREATE INDEX IF NOT EXISTS idx_events_kind ON events(kind, ts);
 CREATE INDEX IF NOT EXISTS idx_events_exp ON events(exp_id, arm, ts) WHERE exp_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS agents (
-  name TEXT PRIMARY KEY, base_name TEXT NOT NULL, model TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'idle' CHECK (status IN ('running','idle','retired')),
+  -- base_name/model: было TEXT NOT NULL в O.1 v3; код допускает NULL (waiver - dsh-orchestrator/lib/store/schema.sql:8-12).
+  name TEXT PRIMARY KEY, base_name TEXT, model TEXT,
+  -- status: было CHECK IN ('running','idle','retired'); stale/dead различает live-status §13.6 (schema.sql:13-14, 139-140).
+  status TEXT NOT NULL DEFAULT 'idle' CHECK (status IN ('running','idle','stale','dead','retired')),
   slot TEXT, last_seen_at TEXT, last_action_at TEXT, last_action_label TEXT,
   created_at TEXT NOT NULL, retired_at TEXT
 );
 CREATE TABLE IF NOT EXISTS measurements (
   id INTEGER PRIMARY KEY AUTOINCREMENT, card_id TEXT REFERENCES cards(id),
-  agent TEXT NOT NULL, model TEXT NOT NULL, start_ts TEXT NOT NULL, finish_ts TEXT,
+  -- agent/model: было TEXT NOT NULL в O.1 v3; код допускает NULL (waiver - dsh-orchestrator/lib/store/schema.sql:8-12).
+  agent TEXT, model TEXT, start_ts TEXT NOT NULL, finish_ts TEXT,
   estimate_min INTEGER, complexity INTEGER CHECK (complexity IS NULL OR complexity BETWEEN 1 AND 5),
-  stages_json TEXT NOT NULL DEFAULT '{}',
+  -- stages_json: было DEFAULT '{}' в O.1 v3; store читает JSON-массив этапов (schema.sql:17-18).
+  stages_json TEXT NOT NULL DEFAULT '[]',
   stages_source TEXT NOT NULL DEFAULT 'agent' CHECK (stages_source IN ('agent','hooks','mixed')),
   tokens_in INTEGER CHECK (tokens_in IS NULL OR tokens_in >= 0),
   tokens_out INTEGER CHECK (tokens_out IS NULL OR tokens_out >= 0),
@@ -1170,6 +1175,13 @@ CREATE TABLE IF NOT EXISTS command_receipts (
 );
 ```
 
+### Сверка DDL с schema.sql (18.12.2026)
+DDL выше приведён к `dsh-orchestrator/lib/store/schema.sql` при `SCHEMA_VERSION = 5` (`dsh-orchestrator/lib/store/db.mjs:12`); прежние значения O.1 v3 сохранены комментариями внутри блока.
+- `PRAGMA user_version` 3 → 5: версия схемы - `db.mjs:12`, ставится миграцией (`db.mjs:346-377`).
+- `agents.status`: CHECK расширен `stale` и `dead` (`schema.sql:139-140`) - live-status §13.6 различает их; прежний набор running|idle|retired их не вмещал (k4831).
+- `agents.base_name`, `agents.model`, `measurements.agent`, `measurements.model`: в коде nullable (`schema.sql:137-138, 152-153`) - waiver в шапке `schema.sql:8-12` (store API пишет NULL, v2-строки содержат NULL; ужесточение - k5085).
+- `measurements.stages_json`: DEFAULT '[]' (`schema.sql:158`); с v5 NOT NULL - миграция отказывает при NULL с числами (`db.mjs:162-183, 247-273`).
+
 ### Миграция v2→v3 (одна транзакция, backup до неё)
 1. Backup (§6.6) → `.dsh/backups/pre-v3-<ts>/` (БД + attachments-индекс).
 2. `PRAGMA foreign_keys=OFF` **до** `BEGIN` (внутри транзакции pragma не действует) на время переноса id колонок (SQLite не умеет ON UPDATE CASCADE для PK у нас), затем одна транзакция; после COMMIT — `PRAGMA foreign_keys=ON` и `PRAGMA foreign_key_check` (пусто — иначе откат к backup):
@@ -1178,7 +1190,13 @@ CREATE TABLE IF NOT EXISTS command_receipts (
    - `ALTER TABLE cards ADD COLUMN` для всех отсутствующих полей §6.1; `measurements.complexity TEXT→INTEGER`: новая колонка `complexity_int`, `UPDATE … CAST` только для строк, где `complexity GLOB '[1-5]'`, остальные null + счётчик в отчёт; затем rebuild таблицы rename-способом (SQLite: create new, copy, drop, rename) уже внутри транзакции.
    - Новые таблицы `IF NOT EXISTS`; индексы; `PRAGMA user_version=3`.
 3. `foreign_key_check` чист; сверка отчёта: число карточек до=после, колонок стало 8, нечисловых complexity — N (лог).
-4. Downgrade: `user_version > 3` → ошибка старта (§6.3).
+4. Downgrade: `user_version > 5` → ошибка старта (§6.3; в коде `SchemaDowngradeError`, `dsh-orchestrator/lib/store/db.mjs:28-34, 346-352`; на момент v3 порог был 3).
+
+### Миграция v3→v5 (фактический код)
+- v4: CHECK `agents.status` расширен - таблица `agents` пересобирается по schema.sql с переносом строк и проверкой счётчика потерь (`dsh-orchestrator/lib/store/db.mjs:275-294`).
+- v5: `measurements.stages_json` NOT NULL - пересборка `measurements`; при NULL миграция отказывает с именем колонки и числом строк, ничего не подставляя (`db.mjs:162-183, 247-273`).
+- Недостающие колонки добираются `ALTER TABLE ADD COLUMN` по `REQUIRED_COLUMNS` (`db.mjs:42-96, 148-160`).
+- `PRAGMA user_version = 5` ставится в конце транзакции (`db.mjs:370`); база новее кода не открывается - `SchemaDowngradeError` (`db.mjs:28-34, 346-352`).
 
 ## O.2 Payload-контракты событий (все kind)
 
@@ -1232,6 +1250,20 @@ CREATE TABLE IF NOT EXISTS command_receipts (
 | order_changed | parentId, order: [{id, orderNo}] | да (parentId) | tools/UI |
 | board_stop | stop: bool | null | tools/UI (рычаг) |
 | model_registered | model: string, provider: string | null | тик/spawn-сервис (§13.7) |
+
+### Виды вне O.2 (`NON_O2_EVENT_KINDS`)
+Эти виды код принимает и пишет, но в таблицу выше они не входят: реестр O.2 остаётся закрытым, у каждого вида причина (`dsh-orchestrator/lib/store/event-registry.mjs:380-420`).
+
+| kind | пометка | Причина в коде |
+|---|---|---|
+| comment_deleted | в коде вне O.2 | заведён k5229: удаление комментария; в таблице O.2 спеки вида нет - дополнение спеки отдельной карточкой |
+| integrate_files_augmented | в коде вне O.2 | пишет services/integrate.mjs: список файлов, не входивших в срез; в O.2 вида нет |
+| tick | в коде вне O.2 | пишут тесты board-io как маркер времени журнала; O.2 такого вида не содержит |
+| release_published | в коде вне O.2 | вид в CARD_HISTORY_KINDS ретенции (prune.mjs): история карточек не чистится; писателей нет, тест prune пишет его как защищённый вид |
+| tool_call | в коде вне O.2 | пишут тесты services как атрибуцию вызова инструмента; O.2 такого вида не содержит |
+| integrate_tasks_resolved | в коде вне O.2 | пишет scripts/integrate.mjs: как разрешены конфликты файлов задачи; в O.2 вида нет |
+
+Валидатор принимает их через общий `EVENT_PAYLOADS` (`dsh-orchestrator/lib/store/event-registry.mjs:422-429`), но таблицу O.2 они не расширяют: новый O.2-вид добавляется только записью в O.2 + тестом валидатора (правило ниже).
 
 Валидация: неизвестный kind — событие отклоняется сервисом записи (не пишется «как есть»); kind из реестра без обязательных полей — отклоняется с ошибкой валидации в ответе инструмента/тика (`tick_error` только для ошибок самих проверок тика, не для записи событий). Агентские события дополнительно проходят schema.mjs (§10.2) до записи.
 
@@ -1357,18 +1389,18 @@ todo/done остаются auto всегда. Тест: manualMode=true на ful
 | pool.models | массив {model: непустая строка вида provider/id, count: int 0..64, maxWorkers: int 0..64, supportsImages: bool}; непустой состав с суммой maxWorkers=0 → эффективный потолок кодеров 1 + предупреждение; пустой состав → idle(no_slots) | 1×savant + 2×flash (из текущего пула проекта при импорте) |
 | pool.slotSemantics | enum exclusive\|pair | exclusive [Q1] |
 | pool.branch | непустая строка | dev |
-| agents.maxSessionMinutes | int 5..480 | 60 |
+| agents.maxSessionMinutes | int 1..1440 (было 5..480) | 60 |
 | agents.maxContextTokens | int ≥0 (0=выкл) | 0 |
-| agents.maxWorkersWarn | int 1..128 | 12 |
+| agents.maxWorkersWarn | int 1..64 (было 1..128) | 12 |
 | agents.stalePingMin | int 1..120 | 10 |
 | board.mode | kanban\|release | kanban |
-| board.intakeOpen / board.stop / flow.manualMode | bool | true / false / false |
-| board.doneLimit | int 1..200 | 15 |
-| board.archiveAfterDays | int 1..365 | 30 |
-| release.gitProvider | auto\|github\|manual | auto [Q18] |
-| release.ciTimeoutMin | int 1..120 | 10 |
-| release.blockRemindMin | int 1..10080 | 60 |
-| suspended.remindMin | int 1..10080 | 120 |
+| board.intakeOpen / board.stop / flow.manualMode | bool / bool (читается spawn.mjs:348; в реестре settings нет) / bool | true / false / false |
+| board.doneLimit | int 0..1000 (было 1..200) | 15 |
+| board.archiveAfterDays | int 0..3650 (было 1..365) | 30 |
+| release.gitProvider | auto\|github\|manual (читается git-provider/factory.mjs:10; в реестре settings нет) | auto [Q18] |
+| release.ciTimeoutMin | int 1..240 (было 1..120) | 10 |
+| release.blockRemindMin | int 0..1440 (было 1..10080) | 60 |
+| suspended.remindMin | int 0..1440 (было 1..10080) | 120 |
 | prev.waitRemindMin | int 1..10080 | 120 |
 | release.sourceBranch | непустая строка | dev |
 | release.branchPattern | непустая строка (шаблон имени release-ветки) | release-{date} |
@@ -1379,7 +1411,7 @@ todo/done остаются auto всегда. Тест: manualMode=true на ful
 | flow.presets[] | структура флоу; валидируется validateFlow §8.5 | lite, standard, full |
 | flow.types[] | {name, color #RRGGBB, preset ∈ flow.presets, testing bool, needsImages bool} | feat, bug, process, docs, ci (testing=true у feat/bug) |
 | notifications.events | объект kind→{chat:bool,toast:bool,sound:bool}; дефолты — матрица App G | по App G |
-| notifications.sound / notifications.volume | click\|uwu\|none / число 0..1 | click / 0.6 |
+| notifications.sound / notifications.volume | непустая строка (в коде str(); прежние значения click\|uwu\|none) / число 0..1 | click / 0.6 |
 | experiments.calibrationWindow | int 7..180 (дней) | 30 |
 | release.checks[] | {name непуст, command непуст, required bool, timeoutMin 1..180, when?: pre-push\|post-merge} | база проекта при импорте |
 | automation.failoverModels / autoRetry | bool | false / true |
@@ -1387,13 +1419,13 @@ todo/done остаются auto всегда. Тест: manualMode=true на ful
 | automation.agentCannotChangeSettings | bool (воркеры) | true |
 | automation.leadCanChangeSettings | bool (оркестратор по команде владельца из чата, §16.4) | true |
 | automation.errorBudgetWindowCards / errorBudgetMaxRedPct | int 5..200 / 1..100 | 20 / 30 [Q7] |
-| tick.intervalSec | int 10..3600 | 60 |
+| tick.intervalSec | int 1..3600 (было 10..3600) | 60 |
 | experiments.painWeights | объект metric→вес 0..10 | {integrate_refusal_rate:1.0, rework_rate:1.0, guard_hits:1.0, ci_red:0.8, agent_churn:0.8, start_lag:0.6, queue_time:0.6, provider_errors:0.5, board_rollback_rate:0.5, test_run_failure_rate:0.5} |
-| experiments.maxConcurrent / nStopCards / nStopEvents | int 1..10 / 5..200 / 10..1000 | 2 / 15 / 50 |
+| experiments.maxConcurrent / nStopCards / nStopEvents | int 1..16 (было 1..10) / int 1..1000 (было 5..200) / int 1..10000 (было 10..1000) | 2 / 15 / 50 |
 | experiments.killCriterion | число 0..1 | 0.4 |
 | storage.maxDbBytes | int 268435456..1073741824 (256 МБ..1 ГБ — жёсткий лимит владельца) | 1073741824 (1 ГБ) |
 | storage.eventsDays / measurementDays | int 1..3650 | 180 / 365 |
-| storage.pruneToMb | int 64..1024, < maxDbBytes/МБ | 700 |
+| storage.pruneToMb | int ≥0 (в коде int(0); прежняя форма - 64..1024 и проверка < maxDbBytes/МБ, правило ниже) | 700 |
 | access.dataAuth | bool | false (loopback без токена) |
 | orchestration.singleOrchestrator | bool; false = предупреждение «не поддерживается в v1», не второе поведение | true [РЕШЕНО, ответ 22/2] |
 | review.wipLimit | int 1..10 (гейт спавна ревьюера, §O.5 шаг 8; рычаг §15 №3) | 3 |
@@ -1404,6 +1436,20 @@ todo/done остаются auto всегда. Тест: manualMode=true на ful
 | integrate.preCheck | bool авто-список файлов по git diff (рычаг №7) | true |
 | worktree.syncBeforeCommit | bool (рычаг №8) | true |
 | agent.reuse | bool переиспользовать агента на той же роли (рычаг №11) | true |
+| git.token | непустая строка (секрет, §6.8) | — |
+| secretKeySource | env\|.dsh/.secret | — |
+| storage.backupKeep | int 1..100 | 7 (окно копий §6.6) |
+| storage.retentionDays | int ≥0 (0 = хранить всё) | — |
+| access.tokenHash | sha256-хэш токена data-интерфейса (§6.8) | — |
+| migration.complete / migration.at / migration.counts | bool / ISO-дата / объект {cards:int≥0, comments:int≥0, measurements:int≥0} | — |
+| agentCannotChangeSettings | bool (легаси-алиас automation.agentCannotChangeSettings) | — |
+
+### Сверка O.6 с реестром settings.mjs (18.12.2026)
+Диапазоны выше сверены с `SETTING_SCHEMAS` в `dsh-orchestrator/lib/store/settings.mjs:38-112`; прежние значения O.6 сохранены в скобках. Добавлены строки ключей, которые реестр принимает, а O.6 не называл: `git.token`, `secretKeySource`, `storage.backupKeep`, `storage.retentionDays`, `access.tokenHash`, `migration.complete/at/counts`, `agentCannotChangeSettings` (`settings.mjs:47-48, 93, 97, 104, 107-111`).
+- `board.stop` - читается `dsh-orchestrator/lib/services/spawn.mjs:348` (idle-причина `stop`), но в `SETTING_SCHEMAS` не зарегистрирован: `set` через реестр его не принимает.
+- `release.gitProvider` - читается `dsh-orchestrator/lib/git-provider/factory.mjs:10-25` (auto|github|manual), в `SETTING_SCHEMAS` не зарегистрирован.
+- `notifications.sound` в коде - любая непустая строка (`settings.mjs:75`), не enum click|uwu|none.
+- `storage.pruneToMb` в коде - `int(0)` (`settings.mjs:98`); правило `< storage.maxDbBytes/1MiB` проверяется отдельно.
 
 Общее правило: неизвестный ключ в `set` — отклоняется (реестр закрыт); `get` неизвестного — null. Секретные ключи (`secret.*`, `access.tokenHash`) никогда не отдаются в UI-ответах целиком (только `*Set: boolean`). Ключи `notifications.events`/`flow.*` меняются владельцем или оркестратором с ownerInstruction (§6.7); `status` модели пула (active|unregistered|broken) — вычисляемый сервисом из каталога профиля DSH (§13.7), в settings не хранится; не-active модель не участвует в chooseForStage; `storage.pruneToMb` валидируется как < storage.maxDbBytes/1MiB.
 
@@ -1434,13 +1480,13 @@ restoreState(store, cardId, flow):
 
 # Состояние реализации на 18.12.2026
 
-Дополнение к спеке: сверка с фактическим кодом 18.12.2026. Существующие разделы не переписаны, O.1 и таблицы не менялись; каждый факт ниже - с путём к коду.
+Дополнение к спеке: сверка с фактическим кодом 18.12.2026. Существующие разделы не переписаны; O.1, O.2 и O.6 синхронизированы с кодом правками в своих разделах (прежние значения сохранены в комментариях и скобках); каждый факт ниже - с путём к коду.
 
 - **SCHEMA_VERSION = 5** - версия схемы store (`dsh-orchestrator/lib/store/db.mjs:12`); в БД проекта `PRAGMA user_version` = 5.
 - **`agents.status` расширен** значениями `stale` и `dead`: `CHECK (status IN ('running','idle','stale','dead','retired'))` (`dsh-orchestrator/lib/store/schema.sql:140`; причина - различение живого статуса §13.6, waiver в шапке `schema.sql:13`).
 - **`storage.backupKeep`** - ключ реестра настроек, int 1..100 (`dsh-orchestrator/lib/store/settings.mjs:93`); окно копий §6.6 - 7.
 - **Виды событий вне реестра O.2** (`NON_O2_EVENT_KINDS`, 6 видов): `comment_deleted`, `integrate_files_augmented`, `tick`, `release_published`, `tool_call`, `integrate_tasks_resolved` - `dsh-orchestrator/lib/store/event-registry.mjs:385-420` (у каждого причина; в таблицу O.2 ещё не внесены).
-- **Маршруты панели**: `/settings` (`provisions/orchestrator-panel-app/src/App.tsx:82`; хост-роут `GET /api/orchestrator/settings` - `dsh-orchestrator/lib/services/panel-routes.mjs:54`) и `/card/:id` (`provisions/orchestrator-panel-app/src/App.tsx:74` - drawer карточки поверх доски).
+- **Маршруты панели**: `/settings` (`provisions/orchestrator-panel-app/src/App.tsx:82`; хост-роуты `GET /api/orchestrator/settings` и `POST /api/orchestrator/settings/change` - `dsh-orchestrator/lib/services/panel-routes.mjs:70-71`, реестр `PANEL_ROUTES` с :56) и `/card/:id` (`provisions/orchestrator-panel-app/src/App.tsx:74` - drawer карточки поверх доски; хост-роут карточки `GET /api/orchestrator/card` - `panel-routes.mjs:59`, мутации карточки - :60-66).
 - **Cutover store завершён**: 219 карточек и маркер `migration.complete = true` (вместе с `migration.at` и `migration.counts = {cards: 219, comments: 101, measurements: 52}`) в `.dsh/orchestrator.db`; маркер пишет `writeMigrationMarker` (`dsh-orchestrator/lib/store/settings.mjs:302-305`) при применении миграции (`scripts/migrate-to-store.mjs:1321`), читает проверка (`scripts/cutover-check.mjs:42-43`).
 - **50 инструментов в реестре**: 49 определений A-среза (`dsh-orchestrator/lib/tools/registry.mjs:792`, массив `SPECS` - с :329) плюс `orchestrator_status`, который регистрируется отдельно (`dsh-orchestrator/index.js:166`).
 
