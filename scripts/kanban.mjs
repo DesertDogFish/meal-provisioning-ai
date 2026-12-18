@@ -23,6 +23,7 @@
  *                                                создать тикет в c1 и вывести его id
  *   release list [--json]                        релизы из store: id / версия / статус / карточек / даты
  *   release show <id> [--json]                   релиз и его карточки с колонками
+ *   import --file <json> [--apply]               привести доску к файлу: план +N ~M -K, --apply пишет
  *   history <card> [--limit N] [--json]           события карточки из store по возрастанию id
  *
  * Переменные окружения:
@@ -33,7 +34,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { NO_CHANGE, boardPath, detectLoss, readBoardSafe, repairBoard, serializeBoard, unchanged, warnPanelWriter, withBoard } from './lib/board.mjs';
+import { NO_CHANGE, boardPath, detectLoss, readBoardSafe, repairBoard, serializeBoard, unchanged, validate, warnPanelWriter, withBoard } from './lib/board.mjs';
 import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
 import { mainCheckoutRoot } from './lib/session-files.mjs';
 import { leaseFileIn, releaseIdleForCard } from './lib/worktree-lease.mjs';
@@ -176,6 +177,8 @@ function createFileBackend() {
     file: boardFile(),
     readBoard: readBoardSync,
     mutate: mutateBoard,
+    /** Привести доску к desired (см. reconcileBoard): одна транзакция withBoard; без изменений - без записи. */
+    writeBoard: (desired, opKey = '') => mutateBoard((current) => reconcileBoard(current, desired), opKey),
     close() {},
   };
 }
@@ -344,6 +347,8 @@ function createStoreBackend(store, legacyColumnIds, releases) {
     file: store.file,
     readBoard,
     mutate,
+    /** То же приведение к desired, но одной транзакцией store (SQL остаётся в store). */
+    writeBoard: (desired, opKey = '') => mutate((working) => reconcileBoard(working, desired), opKey),
     releases,
     events: store.events,
     columns: () => store.columns.list(),
@@ -964,6 +969,135 @@ function summaryOf2(text) {
     .slice(0, 400);
 }
 
+/* ---------- импорт доски (k5280) ---------- */
+
+/**
+ * Сверка текущей доски с файлом импорта: что добавить (+), изменить (~), удалить (-).
+ * У существующих карточек меняются только колонка и заголовок: файл импорта может быть
+ * старым снимком, и полная замена молча стёрла бы свежие комментарии и note.
+ * Порядок карточек сохраняется, новые встают в конец - план не врёт о перестановках.
+ */
+function diffBoards(current, desired) {
+  const currentById = new Map(current.cards.map((card) => [card.id, card]));
+  const desiredById = new Map(desired.cards.map((card) => [card.id, card]));
+  const added = desired.cards.filter((card) => !currentById.has(card.id));
+  const removed = current.cards.filter((card) => !desiredById.has(card.id));
+  const changed = [];
+  const kept = [];
+  for (const card of current.cards) {
+    const want = desiredById.get(card.id);
+    if (!want) continue;
+    const column = card.columnId === want.columnId ? null : { from: card.columnId, to: want.columnId };
+    const title = String(card.title ?? '') === String(want.title ?? '')
+      ? null
+      : { from: card.title ?? '', to: want.title ?? '' };
+    if (!column && !title) {
+      kept.push(card);
+      continue;
+    }
+    const next = { ...card, columnId: want.columnId, title: want.title };
+    // Инвариант move: в Done карточка имеет completedAt, вне Done - не имеет.
+    if (column) next.completedAt = want.columnId === DONE_COLUMN ? card.completedAt || new Date().toISOString() : null;
+    changed.push({ id: card.id, column, title });
+    kept.push(next);
+  }
+  return { cards: [...kept, ...added], added, changed, removed };
+}
+
+/** Мутатор записи импорта для обоих backend'ов: сверка и подмена карточек; без изменений - unchanged. */
+function reconcileBoard(current, desired) {
+  const diff = diffBoards(current, desired);
+  if (!diff.added.length && !diff.changed.length && !diff.removed.length) return unchanged(diffPayload(diff));
+  current.cards = diff.cards;
+  return diffPayload(diff);
+}
+
+/** Числа плана одной строкой: «+N ~M -K». */
+function diffSummary(diff) {
+  return '+' + diff.added.length + ' ~' + diff.changed.length + ' -' + diff.removed.length;
+}
+
+/** План с именами: первая строка - числа, дальше по строке на каждое изменение. */
+function diffText(diff) {
+  const lines = [diffSummary(diff)];
+  for (const card of diff.added) lines.push('+ ' + card.id + ' «' + (card.title ?? '') + '» (' + card.columnId + ')');
+  for (const item of diff.changed) {
+    const parts = [];
+    if (item.column) parts.push('колонка ' + item.column.from + '→' + item.column.to);
+    if (item.title) parts.push('заголовок «' + item.title.from + '» → «' + item.title.to + '»');
+    lines.push('~ ' + item.id + ' ' + parts.join('; '));
+  }
+  for (const card of diff.removed) lines.push('- ' + card.id + ' «' + (card.title ?? '') + '» (' + card.columnId + ')');
+  return lines.join('\n');
+}
+
+/** Итог сверки без карточек: его возвращает backend.writeBoard и показывает --apply. */
+function diffPayload(diff) {
+  return {
+    summary: diffSummary(diff),
+    counts: { added: diff.added.length, changed: diff.changed.length, removed: diff.removed.length },
+    added: diff.added.map((card) => card.id),
+    changed: diff.changed.map((item) => item.id),
+    removed: diff.removed.map((card) => card.id),
+  };
+}
+
+/** Применимость файла импорта к текущей доске: колонки и метки новых карточек должны быть объявлены. */
+function assertImportable(current, desired) {
+  const columns = new Set((current.columns || []).map((column) => column && column.id).filter(Boolean));
+  const labels = new Set((current.labels || []).map((label) => label && label.name).filter(Boolean));
+  const currentById = new Map(current.cards.map((card) => [card.id, card]));
+  const problems = [];
+  for (const card of desired.cards) {
+    const existing = currentById.get(card.id);
+    if (card.columnId && !columns.has(card.columnId) && existing?.columnId !== card.columnId) {
+      problems.push(card.id + ': колонка ' + card.columnId + ' не объявлена на доске');
+    }
+    if (!existing && card.label && !labels.has(card.label)) {
+      problems.push(card.id + ': метка ' + card.label + ' не объявлена на доске');
+    }
+  }
+  if (problems.length) {
+    throw new CliError('Файл импорта не подходит к текущей доске: ' + problems.slice(0, 5).join('; '));
+  }
+}
+
+/**
+ * import --file <json> [--apply]: план «+N ~M -K» с именами; без --apply ничего не пишет.
+ * --apply - одна запись через backend.writeBoard под блокировкой доски; повтор идемпотентен:
+ * после применения сверка даёт 0/0/0 и доска не меняется.
+ */
+async function cmdImport(backend, flags) {
+  const apply = flags.apply === true || flags.apply === 'true';
+  const source = path.resolve(process.cwd(), requiredFlag(flags, 'file', 'путь к JSON-файлу доски'));
+  let desired;
+  try {
+    desired = JSON.parse(fs.readFileSync(source, 'utf8'));
+  } catch (err) {
+    throw new CliError('Файл импорта не читается как JSON (' + source + '): ' + describeError(err));
+  }
+  const problems = validate(desired);
+  if (problems.length) {
+    throw new CliError('Файл импорта не похож на доску (' + source + '): ' + problems.slice(0, 5).join('; '));
+  }
+  const current = backend.readBoard();
+  assertImportable(current, desired);
+  const plan = diffBoards(current, desired);
+  const payload = {
+    command: 'import',
+    file: backend.file,
+    source,
+    apply,
+    ...diffPayload(plan),
+    text: diffText(plan),
+    written: false,
+  };
+  if (!apply) return payload;
+  const applied = await backend.writeBoard(desired, idempotencyKeyOf(flags));
+  const written = applied.counts.added + applied.counts.changed + applied.counts.removed > 0;
+  return { ...payload, written, applied };
+}
+
 /* ---------- релизы (k5260): данные только из store ---------- */
 
 /** Релизы хранит store (§6.1): файловая доска их не знает - честный отказ лучше пустого списка. */
@@ -1128,6 +1262,7 @@ function usage() {
     '  align                                   алиас status (старое имя)',
     '  release list [--json]                   релизы из store: id/версия/статус/карточек/даты',
     '  release show <id> [--json]              релиз и его карточки с колонками',
+    '  import --file <json> [--apply]          привести доску к файлу: план +N ~M -K (--apply пишет)',
     '  history <card> [--limit N] [--json]      события карточки из store по возрастанию id',
   '  normalize                                привести доску к схеме плагина (source human|agent, id, поля)',
   '  new --title "..." [--note @file] [--key K] создать тикет в c1, вывести id (--key — идемпотентный повтор)',
@@ -1186,6 +1321,7 @@ function wroteBoard(result) {
   if (result.command === 'comment') return result.action !== 'list';
   if (WRITE_COMMANDS.has(result.command)) return true;
   if (result.command === 'status' || result.command === 'summarize') return result.apply === true;
+  if (result.command === 'import') return result.written === true;
   if (result.command === 'repair') return result.repaired === true;
   return false;
 }
@@ -1220,6 +1356,8 @@ async function dispatch(command, rest, backend) {
       return await cmdNew(backend, flags);
     case 'release':
       return cmdRelease(backend, positional, flags);
+    case 'import':
+      return await cmdImport(backend, flags);
     case 'history':
       return cmdHistory(backend, positional, flags);
     case 'verify':
