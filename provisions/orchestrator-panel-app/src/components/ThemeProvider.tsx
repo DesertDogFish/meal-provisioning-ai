@@ -1,5 +1,6 @@
 /* D3 · тема панели: светлая / тёмная / системная. */
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { PANEL_ROOT_CLASS } from './panelRoot';
 
 export type ThemeChoice = 'light' | 'dark' | 'system';
 type ResolvedTheme = 'light' | 'dark';
@@ -42,13 +43,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const resolved: ResolvedTheme = choice === 'system' ? system : choice;
 
   useEffect(() => {
-    document.documentElement.dataset.theme = resolved;
     try {
       window.localStorage.setItem(STORAGE_KEY, choice);
     } catch {
       /* приватный режим без localStorage */
     }
-  }, [choice, resolved]);
+  }, [choice]);
 
   const api = useMemo<ThemeApi>(
     () => ({
@@ -60,7 +60,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [choice, resolved],
   );
 
-  return <ThemeCtx.Provider value={api}>{children}</ThemeCtx.Provider>;
+  /* Тема - атрибут контейнера панели: documentElement принадлежит хосту DSH. */
+  return (
+    <div className={PANEL_ROOT_CLASS} data-dsh-panel="orchestrator" data-theme={resolved}>
+      <ThemeCtx.Provider value={api}>{children}</ThemeCtx.Provider>
+    </div>
+  );
 }
 
 export function useTheme(): ThemeApi {
