@@ -20,6 +20,13 @@ function errorText(error: unknown): string {
   return error instanceof Error && error.message ? error.message : 'Не удалось выполнить действие';
 }
 
+/** Строка статуса: загружен, ошибка загрузки или идёт проверка. */
+function statusLine(loaded: boolean, tokenSet: boolean, error: string | null): string {
+  if (loaded) return 'Data-интерфейс: ' + (tokenSet ? 'токен задан' : 'токен не задан');
+  if (error) return 'Data-интерфейс: статус не загружен';
+  return 'Data-интерфейс: проверяю токен…';
+}
+
 /** Копирование в буфер: честный отказ, если API нет или он запрещён. */
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -58,7 +65,6 @@ export function SettingsAccess({ tools }: SettingsAccessProps) {
       (failure: unknown) => {
         if (cancelled) return;
         setError(errorText(failure));
-        setLoaded(true);
       },
     );
     return () => {
@@ -138,11 +144,7 @@ export function SettingsAccess({ tools }: SettingsAccessProps) {
           </div>
         </div>
 
-        <p className="access-status">
-          {loaded
-            ? 'Data-интерфейс: ' + (status.tokenSet ? 'токен задан' : 'токен не задан')
-            : 'Data-интерфейс: проверяю токен…'}
-        </p>
+        <p className="access-status">{statusLine(loaded, status.tokenSet, error)}</p>
 
         {token ? (
           <div className="field access-token-field">
@@ -194,7 +196,14 @@ export function SettingsAccess({ tools }: SettingsAccessProps) {
           <p className="field-hint" role="alert">
             {error}
             {!loaded && (
-              <button className="btn btn-secondary" type="button" onClick={() => setReloadNo((n) => n + 1)}>
+              <button
+                className="btn btn-secondary"
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setReloadNo((n) => n + 1);
+                }}
+              >
                 Повторить
               </button>
             )}

@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  createAuthTools, createDemoAuthTools, createMockAuthTransport, type MockAuthSeed,
+  createAuthTools, createDemoAuthTools, createMockAuthTransport, type AuthTools, type MockAuthSeed,
 } from '../api/auth';
 import { SettingsAccess } from './SettingsAccess';
 
@@ -48,6 +48,28 @@ describe('auth-мок: контракт scripts/lib/auth.mjs', () => {
 });
 
 describe('секция «Доступ»', () => {
+  it('ошибка загрузки статуса: «Повторить» видна и повторяет запрос', async () => {
+    let statusCalls = 0;
+    const failing: AuthTools = {
+      status: async () => {
+        statusCalls += 1;
+        if (statusCalls === 1) throw new Error('Стенд недоступен');
+        return { tokenSet: false, dataAuth: false };
+      },
+      showTokenOnce: async () => null,
+      reissueToken: async () => 'token',
+      setDataAuth: async (enabled) => ({ tokenSet: false, dataAuth: enabled }),
+    };
+    render(<SettingsAccess tools={failing} />);
+
+    expect(await screen.findByText('Стенд недоступен')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+
+    expect(await screen.findByText('Data-интерфейс: токен не задан')).toBeTruthy();
+    expect(statusCalls).toBe(2);
+    expect(screen.queryByRole('button', { name: 'Повторить' })).toBeNull();
+  });
+
   it('пустое состояние: показ доступен, копирование и тумблер - нет', async () => {
     setup();
     expect(await screen.findByText('Data-интерфейс: токен не задан')).toBeTruthy();
