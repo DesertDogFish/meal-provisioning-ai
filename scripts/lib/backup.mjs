@@ -25,6 +25,7 @@ import { openStore } from './store/index.mjs';
 import {
   BACKUP_KEEP, DEFAULT_BUSY_TIMEOUT_MS, SCHEMA_VERSION, backupsDir, tableExists,
 } from './store/db.mjs';
+import { pruneEvents, retentionReport } from './store/prune.mjs';
 import { TICK_KINDS, tick } from './tick.mjs';
 
 /* ---------- константы ---------- */
@@ -40,6 +41,11 @@ export const ARCHIVE_DIR_NAME = 'archive';
 export const MIN_KEEP_DAYS = 30;
 /** Пачка удаления: один SELECT и один архивный дописываемый блок, транзакция БД не держится часами. */
 export const BATCH_ROWS = 500;
+/**
+ * Период ретенции в запусках backup (§6.6): возраст событий проверяется не на каждой копии,
+ * а раз в N запусков. Номер запуска выводится из числа событий backup_created.
+ */
+export const BACKUP_RETENTION_EVERY = 10;
 /**
  * Версия правил для событий обслуживания: тот же дефолт, что у тика (v1). Импортировать его из
  * tick.mjs нельзя: тик позже импортирует prune, и чтение константы на этапе загрузки дало бы цикл.
@@ -57,6 +63,8 @@ export const DEFAULT_STORAGE_LIMITS = Object.freeze({
   pruneTargetBytes: 700 * MIB,
   eventsDays: 180,
   measurementDays: 365,
+  // k5140: возраст событий для retention-прuneа; 0 - хранить всё.
+  retentionDays: 90,
 });
 
 /** Виды событий из реестра O.2 (своих kind сервис не вводит). */
@@ -152,6 +160,7 @@ export function storageLimits(settings = null, overrides = {}) {
   const pruneToMb = Number(overrides.pruneToMb ?? readSetting(settings, 'storage.pruneToMb', DEFAULT_STORAGE_LIMITS.pruneTargetBytes / MIB));
   const eventsDays = Number(overrides.eventsDays ?? readSetting(settings, 'storage.eventsDays', DEFAULT_STORAGE_LIMITS.eventsDays));
   const measurementDays = Number(overrides.measurementDays ?? readSetting(settings, 'storage.measurementDays', DEFAULT_STORAGE_LIMITS.measurementDays));
+  const retentionDays = Number(overrides.retentionDays ?? readSetting(settings, 'storage.retentionDays', DEFAULT_STORAGE_LIMITS.retentionDays));
   if (!Number.isFinite(maxBytes) || maxBytes < STORAGE_MIN_BYTES) {
     throw new RangeError('storage.maxDbBytes: минимум ' + STORAGE_MIN_BYTES + ' байт (O.6), получено ' + maxBytes);
   }
@@ -162,6 +171,7 @@ export function storageLimits(settings = null, overrides = {}) {
     pruneTargetBytes: Math.min(pruneToMb * MIB, maxBytes),
     eventsDays,
     measurementDays,
+    retentionDays,
   };
   for (const [key, value] of Object.entries(limits)) {
     if (!Number.isFinite(value) || value < 0) throw new TypeError('storageLimits.' + key + ': неотрицательное число');
@@ -224,23 +234,60 @@ export function pruneBackupEntries(dir, keep = BACKUP_KEEP) {
   return { kept: names.length - removed.length, removed: removed.length };
 }
 
+/** Номер текущего запуска backup: число прошлых backup_created + 1. */
+function nextBackupRunNumber(db) {
+  return Number(db.prepare('SELECT COUNT(*) AS n FROM events WHERE kind = ?').get(BACKUP_KINDS.backupCreated).n) + 1;
+}
+
+/**
+ * Ретенция журнала раз в pruneEvery запусков (k5140): dry-run по умолчанию, удаление - только apply.
+ * Номер запуска выводится из событий backup_created; retention может удалить старые из них, и тогда
+ * фаза сдвинется - постоянный счётчик запусков это отдельная карточка, не тихая правка здесь.
+ */
+function retentionForBackup(db, { store, now, runNumber, pruneEvery, apply, retentionDays }) {
+  if (pruneEvery === 0 || runNumber % pruneEvery !== 0) return null;
+  const days = Number(retentionDays ?? storageLimits(store.settings).retentionDays);
+  if (!Number.isInteger(days) || days < 0) throw new TypeError('backup.retentionDays: целое >= 0');
+  if (days === 0) return { days, skipped: true, dryRun: apply !== true, reason: 'storage.retentionDays=0: хранить всё' };
+  const sizeBytesBefore = dbSize(db);
+  const result = pruneEvents(db, { beforeMs: now.getTime() - days * DAY_MS, dryRun: apply !== true });
+  // VACUUM вне транзакции pruneEvents: иначе свободные страницы оставят прежний размер БД.
+  if (!result.dryRun && result.removedRows > 0) db.exec('VACUUM');
+  const sizeBytesAfter = dbSize(db);
+  const report = retentionReport({ ...result, days });
+  console.log('retention: ' + report);
+  return { days, ...result, sizeBytesBefore, sizeBytesAfter, report };
+}
+
 /**
  * Снимок БД с индексом вложений в .dsh/backups/<ts>/; окно - 7 копий (§6.6, Q12).
  * Событие backup_created получает sizeBytesBefore/After; путь снимка печатается в лог и в событие
  * не попадает (O.2: path - только в лог, не в UI-ответ).
+ * Раз в pruneEvery запусков после снимка идёт ретенция журнала (k5140): сухой прогон по умолчанию,
+ * apply: true (CLI --apply) удаляет и пишет prune_run с removedRows и размерами до/после.
  */
-export function backup({ store, now = new Date(), keep = BACKUP_KEEP, rulesVersion = DEFAULT_RULES_VERSION } = {}) {
+export function backup({
+  store, now = new Date(), keep = BACKUP_KEEP, rulesVersion = DEFAULT_RULES_VERSION,
+  pruneEvery = BACKUP_RETENTION_EVERY, apply = false, retentionDays,
+} = {}) {
   requireStore(store, ['events']);
   if (!Number.isInteger(keep) || keep < 1) throw new TypeError('backup.keep: целое >= 1');
-  const ts = toDate(now).toISOString();
+  if (!Number.isInteger(pruneEvery) || pruneEvery < 0) throw new TypeError('backup.pruneEvery: целое >= 0');
+  if (typeof apply !== 'boolean') throw new TypeError('backup.apply: true или false');
+  const date = toDate(now);
+  const ts = date.toISOString();
   const root = backupsDir(store.file);
   const dir = uniqueDir(path.join(root, stampOf(ts)));
   const db = openMaintenanceDb(store.file);
   let snapshot;
   let sizeBytesBefore;
+  let retention;
   try {
     sizeBytesBefore = dbSize(db);
+    const runNumber = nextBackupRunNumber(db);
     snapshot = createSnapshot(db, dir, { createdAt: ts });
+    // После снимка: состояние до удаления уже сохранено копией.
+    retention = retentionForBackup(db, { store, now: date, runNumber, pruneEvery, apply, retentionDays });
   } catch (error) {
     db.close();
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
@@ -248,6 +295,20 @@ export function backup({ store, now = new Date(), keep = BACKUP_KEEP, rulesVersi
   }
   db.close();
   const window = pruneBackupEntries(root, keep);
+  let retentionEvent = null;
+  if (retention && !retention.skipped && !retention.dryRun) {
+    retentionEvent = store.events.append({
+      kind: BACKUP_KINDS.pruneRun,
+      ts,
+      actor: 'system',
+      rulesVersion,
+      payload: {
+        sizeBytesBefore: retention.sizeBytesBefore,
+        sizeBytesAfter: retention.sizeBytesAfter,
+        removedRows: retention.removedRows,
+      },
+    });
+  }
   const event = store.events.append({
     kind: BACKUP_KINDS.backupCreated,
     ts,
@@ -264,6 +325,7 @@ export function backup({ store, now = new Date(), keep = BACKUP_KEEP, rulesVersi
     kept: window.kept,
     removed: window.removed,
     event,
+    retention: retention ? { ...retention, event: retentionEvent } : null,
   };
 }
 
