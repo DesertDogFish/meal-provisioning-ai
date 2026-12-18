@@ -14,6 +14,7 @@
 //   5) CI не пересекает 0 в обратную сторону -> revert;
 //   6) иначе (CI пересекает 0 или порог не достигнут) -> extend.
 import { clusterValues, mulberry32, percentile } from '../metrics/queries.mjs';
+import { JOURNAL_FILE, appendResult, readJournal } from './journal.mjs';
 
 export const DECISIONS = Object.freeze(['adopt', 'revert', 'extend', 'set_aside']);
 export const DEFAULT_N_STOP_CARDS = 15;
@@ -23,6 +24,14 @@ export const DEFAULT_EFFECT_REPS = 1000;
 export const DEFAULT_CONFIDENCE = 0.95;
 
 const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
+
+/** Процент от базы: та же шкала, что relativePct (ориентированный эффект B-A). */
+const percentOf = (value, base) => (value === null || base === null || base === 0 ? null : (value / Math.abs(base)) * 100);
+
+/** Пара [low, high] из конечных чисел или null: журнал не принимает дырки в паре. */
+const finitePair = (pair) => (Array.isArray(pair) && pair.length === 2 && pair.every((value) => Number.isFinite(value))
+  ? [pair[0], pair[1]]
+  : null);
 
 function resampleMean(values, rng) {
   let sum = 0;
@@ -89,6 +98,9 @@ export function evaluateExperiment({
   const eventsB = nEventsB ?? armB.length;
   const stats = effectBootstrap(armA, armB, { direction, ...bootstrap });
   const base = {
+    // Поля для журнала решений (journal.appendResult): решение несёт всё, что нужно строке.
+    id: experiment.id ?? null,
+    ruleId: experiment.ruleId ?? experiment.leverId ?? experiment.flagKey ?? null,
     experimentId: experiment.id ?? null,
     metric: experiment.metric ?? null,
     direction,
@@ -98,6 +110,12 @@ export function evaluateExperiment({
     killCriterion,
     eventsA,
     eventsB,
+    effectPct: stats.relativePct,
+    ciPct: stats.ci.map((value) => percentOf(value, stats.meanA)),
+    nCards: stats.nA + stats.nB,
+    nEvents: eventsA + eventsB,
+    startedAt: experiment.startedAt ?? null,
+    stoppedAt: experiment.stoppedAt ?? null,
     ...stats,
   };
   if (stats.effect === null) return { ...base, decision: 'set_aside', reason: 'нет данных одной из рук' };
@@ -124,19 +142,76 @@ const STATUS_BY_DECISION = Object.freeze({
 });
 
 /**
- * Перенос решения в запись эксперимента: статус и результат.
- * adopt -> принятый флаг (глобальная настройка становится B), revert -> флаг остаётся A.
+ * Строка журнала по решению или null, если писать нечего: extend без stoppedAt значит
+ * «эксперимент продолжается», а журнал хранит одно решение на id - такая строка заняла бы
+ * id будущему терминальному решению (appendResult откажет на дубликате навсегда).
  */
-export function applyDecision(experiment, evaluation) {
+function toJournalRecord(experiment = {}, evaluation = {}, at) {
+  const ev = typeof evaluation === 'object' && evaluation !== null ? evaluation : {};
+  const decision = typeof evaluation === 'string' ? evaluation : ev.decision;
+  const stoppedAt = ev.stoppedAt ?? experiment.stoppedAt ?? (decision === 'extend' ? null : at);
+  if (decision === 'extend' && stoppedAt === null) return null;
+  const effectPct = Number.isFinite(ev.effectPct) ? ev.effectPct : (Number.isFinite(ev.relativePct) ? ev.relativePct : null);
+  return {
+    id: ev.id ?? experiment.id,
+    ruleId: ev.ruleId ?? experiment.ruleId ?? experiment.leverId ?? experiment.flagKey,
+    decision,
+    effectPct,
+    ci: finitePair(ev.ciPct ?? ev.ci),
+    nCards: Number.isInteger(ev.nCards) ? ev.nCards : (ev.nA ?? 0) + (ev.nB ?? 0),
+    nEvents: Number.isInteger(ev.nEvents) ? ev.nEvents : (ev.eventsA ?? 0) + (ev.eventsB ?? 0),
+    startedAt: ev.startedAt ?? experiment.startedAt,
+    stoppedAt,
+    reason: ev.reason ?? experiment.decisionReason ?? '',
+  };
+}
+
+/** Уже записано под этим id: повтор решения идемпотентен, а не ошибка. */
+function alreadyJournaled(id, file) {
+  try {
+    return readJournal({ file }).records.some((record) => record.id === id);
+  } catch {
+    return false;
+  }
+}
+
+/** Запись в журнал: повтор id - idempotent, прочий отказ - warning; решение возвращается всегда. */
+function journalDecision(experiment, evaluation, { file, at }) {
+  const record = toJournalRecord(experiment, evaluation, at);
+  if (!record) {
+    return { status: 'skipped', id: experiment?.id ?? null, reason: 'extend без stoppedAt: эксперимент продолжается' };
+  }
+  try {
+    appendResult(record, { file });
+    return { status: 'written', id: record.id };
+  } catch (error) {
+    if (alreadyJournaled(record.id, file)) return { status: 'already', id: record.id };
+    return {
+      status: 'failed',
+      id: record.id,
+      warning: 'журнал не записан: ' + error.message + ' - решение ' + record.decision + ' сохранено',
+    };
+  }
+}
+
+/**
+ * Перенос решения в запись эксперимента: статус, результат и строка журнала.
+ * adopt -> принятый флаг (глобальная настройка становится B), revert -> флаг остаётся A.
+ * Ошибка журнала не отменяет решение: возвращается warning, статус и result на месте.
+ */
+export function applyDecision(experiment, evaluation, { file = JOURNAL_FILE, at = new Date().toISOString() } = {}) {
   const decision = typeof evaluation === 'string' ? evaluation : evaluation?.decision;
   const status = STATUS_BY_DECISION[decision];
   if (!status) throw new RangeError('evaluate.applyDecision: решение одно из ' + DECISIONS.join('|'));
   const evidence = typeof evaluation === 'object' && evaluation !== null
     ? { effect: evaluation.effect ?? null, ci: evaluation.ci ?? null, pPositive: evaluation.pPositive ?? null }
     : {};
+  const journal = journalDecision(experiment, evaluation, { file, at });
   return {
     ...experiment,
     status,
     result: { ...(experiment.result ?? {}), decision, ...evidence },
+    journal,
+    ...(journal.warning ? { warning: journal.warning } : {}),
   };
 }
