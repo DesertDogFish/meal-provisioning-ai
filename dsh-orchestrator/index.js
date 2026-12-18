@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import {
-  createToolDefinitions, createWorkspaceScope, loadModelCatalog, RegistryToolError,
+  createModelCatalog, createToolDefinitions, createWorkspaceScope,
 } from './lib/tools/registry.mjs'
 import { createCardTools } from './lib/tools/cards.mjs'
 import { registerPanelRoutes } from './lib/services/panel-routes.mjs'
@@ -157,12 +157,8 @@ export function apply(ctx) {
   ctx.effect(() => () => workspace.dispose())
 
   // Пул требует каталог моделей профиля; без сервиса llm карточки работают, пул честно отказывает CONFIG.
-  let catalog = async () => {
-    throw new RegistryToolError('CONFIG', 'сервис llm недоступен: каталог моделей профиля не прочитан')
-  }
-  ctx.inject(['llm'], (llmCtx) => {
-    catalog = () => loadModelCatalog(llmCtx.llm)
-  })
+  // ctx.get в момент вызова: в корне профиля inject(['llm']) не срабатывает, хотя сервис доступен.
+  const catalog = createModelCatalog(() => ctx.get('llm'))
 
   for (const definition of createToolDefinitions({ workspace, catalog })) {
     ctx.tools.register(definition)

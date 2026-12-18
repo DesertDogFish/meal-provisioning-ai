@@ -116,7 +116,7 @@ export function createWorkspaceScope({ open = openStore, checkoutRoot = mainChec
  */
 export async function loadModelCatalog(llm) {
   if (!llm || typeof llm.listProviders !== 'function' || typeof llm.listModels !== 'function') {
-    throw new RegistryToolError('CONFIG', 'сервис llm недоступен: каталог моделей профиля не прочитан');
+    throw new RegistryToolError('CONFIG', 'сервис llm недоступен: каталог моделей профиля не прочитан (pool_show/pool_change требуют профиль DSH с сервисом llm)');
   }
   const models = [];
   for (const provider of llm.listProviders() ?? []) {
@@ -130,6 +130,18 @@ export async function loadModelCatalog(llm) {
     throw new RegistryToolError('CONFIG', 'каталог моделей профиля пуст (llm без кредов?): статус пула не определяется, а не «unregistered»');
   }
   return models;
+}
+
+/**
+ * Ленивый каталог для пула: llm разрешается на каждом вызове инструмента, а не при загрузке плагина.
+ * ctx.get('llm') в корне профиля может быть undefined, а позже отдать сервис - поэтому не кэшируем.
+ *
+ * @param {() => object | undefined} resolveLlm вернуть сервис llm или undefined.
+ * @returns {() => Promise<string[]>} каталог моделей строками provider/id.
+ */
+export function createModelCatalog(resolveLlm) {
+  if (typeof resolveLlm !== 'function') throw new TypeError('createModelCatalog.resolveLlm: функция обязательна');
+  return () => loadModelCatalog(resolveLlm());
 }
 
 const MAX_TEXT = 240;
