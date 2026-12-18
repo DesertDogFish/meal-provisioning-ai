@@ -15,7 +15,6 @@ import {
   StatesView,
   TickReportView,
 } from './components/PanelViews';
-import { RawScreen } from './components/RawScreen';
 import { RawStyle } from './components/RawStyle';
 import { ShellLayout } from './components/ShellLayout';
 import { PanelProvider, usePanel } from './components/panelStore';
@@ -26,44 +25,10 @@ import { Agents } from './screens/Agents';
 import { Experiments, ExperimentsSettings } from './screens/Experiments';
 import { Releases } from './screens/Releases';
 import { ReviewQueue } from './screens/ReviewQueue';
+import { SettingsRoute } from './screens/Settings';
 import { SettingsAccess } from './screens/SettingsAccess';
 import LegacyIndex from './legacy/LegacyIndex';
 import LegacyCard from './legacy/LegacyCard';
-
-/** k4955: пункты навигации S6 «Настройки», у которых есть собственный маршрут. */
-const SETTINGS_NAV_ROUTES: Record<string, string> = {
-  access: '/settings/access',
-  experiments: '/settings/experiments',
-};
-
-const SETTINGS_ROUTE_PATHS = new Set(Object.values(SETTINGS_NAV_ROUTES));
-
-/** Ссылки навигации сырого экрана S6 ведут на маршруты: сам экран владельца не правится. */
-function settingsTransform(html: string): string {
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  doc.querySelectorAll('.set-nav-item[data-nav]').forEach((item) => {
-    const to = SETTINGS_NAV_ROUTES[item.getAttribute('data-nav') ?? ''];
-    if (to) item.setAttribute('href', to);
-  });
-  return doc.body.innerHTML;
-}
-
-/** S6 «Настройки»: клик по «Доступ»/«Эксперименты» уводит на их маршруты, а не в ?state=. */
-function SettingsScreen() {
-  const navigate = useNavigate();
-  return (
-    <RawScreen
-      screenKey="06-settings"
-      state="models"
-      transform={settingsTransform}
-      interceptHref={(href) => {
-        if (!SETTINGS_ROUTE_PATHS.has(href)) return false;
-        navigate(href);
-        return true;
-      }}
-    />
-  );
-}
 
 /** «Доступ» отдельным маршрутом: стили S6 и состояние, в котором его панель видна. */
 function SettingsAccessScreen() {
@@ -114,7 +79,7 @@ export default function App() {
             {/* эксперименты - подраздел метрик (S4) и настроек (S6), таб хедера остаётся активным */}
             <Route path="metrics/experiments" element={<Experiments />} />
             <Route path="journal" element={<JournalView />} />
-            <Route path="settings" element={<SettingsScreen />} />
+            <Route path="settings" element={<SettingsRoute />} />
             <Route path="settings/access" element={<SettingsAccessScreen />} />
             <Route path="settings/experiments" element={<ExperimentsSettings />} />
             <Route path="settings/soul" element={<SoulView />} />

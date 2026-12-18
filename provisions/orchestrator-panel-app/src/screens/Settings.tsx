@@ -1,8 +1,11 @@
-/* k5195: секция «Все настройки» панели (S7): реестр §6.6 одной формой -
+/* k5195: «Все настройки» панели: реестр §6.6 одной формой -
    группы по префиксу, поиск, контрол по типу, сохранение с валидацией,
    сброс к дефолту, ошибка сервера рядом с полем, описание и дефолт у ключа.
-   Сырой экран владельца не переписывается: это отдельный компонент. */
+   k5747: живой слой живёт на маршруте /settings, а не в боковой панели.
+   Сырой экран владельца не переписывается: это отдельные компоненты. */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import { toToolError, toolErrorMessage } from '../api/errors';
 import {
   SECRET_PLACEHOLDER,
@@ -28,6 +31,7 @@ import {
   type TransferResult,
 } from '../api/settingsTransfer';
 import type { JsonValue } from '../api/types';
+import { RawScreen } from '../components/RawScreen';
 
 const SETTINGS_ALL_CSS = `
 .setall { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
@@ -734,3 +738,66 @@ export function SettingsAll({ tools, healthTools }: SettingsAllProps) {
     </section>
   );
 }
+
+/* ---------- маршрут /settings (k5747): живой слой внутри сырого S6 ---------- */
+
+/** Пункты навигации S6, у которых есть собственный маршрут. */
+const SETTINGS_NAV_ROUTES: Record<string, string> = {
+  access: '/settings/access',
+  experiments: '/settings/experiments',
+};
+
+const SETTINGS_ROUTE_PATHS = new Set(Object.values(SETTINGS_NAV_ROUTES));
+
+/**
+ * Ссылки навигации сырого экрана S6 ведут на маршруты (файл владельца не правится),
+ * а в содержимое добавляется хост живого слоя: реестр, health и перенос настроек.
+ */
+function settingsTransform(html: string): string {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc.querySelectorAll('.set-nav-item[data-nav]').forEach((item) => {
+    const to = SETTINGS_NAV_ROUTES[item.getAttribute('data-nav') ?? ''];
+    if (to) item.setAttribute('href', to);
+  });
+  const content = doc.querySelector('.settings-content');
+  if (content) {
+    const host = doc.createElement('div');
+    host.dataset.settingsLive = '';
+    content.prepend(host);
+  }
+  return doc.body.innerHTML;
+}
+
+/**
+ * k5747: /settings - сырой S6 остаётся как есть (навигация и макеты владельца),
+ * живой слой монтируется в него порталом - так же, как «Замеры» и «История»
+ * в drawer карточки. Боковой панели настройки больше не принадлежат.
+ */
+export function SettingsRoute() {
+  const navigate = useNavigate();
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const [liveHost, setLiveHost] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    setLiveHost(anchorRef.current?.querySelector<HTMLElement>('[data-settings-live]') ?? null);
+  }, []);
+
+  return (
+    <>
+      <div ref={anchorRef}>
+        <RawScreen
+          screenKey="06-settings"
+          state="models"
+          transform={settingsTransform}
+          interceptHref={(href) => {
+            if (!SETTINGS_ROUTE_PATHS.has(href)) return false;
+            navigate(href);
+            return true;
+          }}
+        />
+      </div>
+      {liveHost ? createPortal(<SettingsAll />, liveHost) : null}
+    </>
+  );
+}
+
