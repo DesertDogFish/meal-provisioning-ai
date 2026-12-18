@@ -7,6 +7,8 @@
  * агент потока - отказ. Модель сверяется с каталогом профиля DSH (modelCatalog): не
  * зарегистрированная сохраняется в пул, но ответ честный - registered:false и сниппет
  * для cordis.patch.yml (§13.7). Каждое изменение - событие settings_change с old/new.
+ * Без каталога (modelCatalog=null) pool_show отдаёт status unknown, а pool_change отказывает CONFIG:
+ * состав пула из store виден, но регистрацию модели не определить.
  */
 import { validateSetting } from '../store/settings.mjs';
 
@@ -26,6 +28,7 @@ export const ERROR_CODES = Object.freeze({
   POOL_FORBIDDEN: 'POOL_FORBIDDEN',
   NEEDS_OWNER_INSTRUCTION: 'NEEDS_OWNER_INSTRUCTION',
   INVALID_POOL: 'INVALID_POOL',
+  CONFIG: 'CONFIG',
 });
 
 export class PoolToolError extends Error {
@@ -72,20 +75,22 @@ function snippetFor(model) {
  * @param {object} params
  *   store - открытый store (settings, events, measurements);
  *   actor - user|lead|agent; rulesVersion - версия правил для events.rules_version;
- *   modelCatalog - зарегистрированные в профиле DSH модели (строки provider/id): по нему
- *     считается status в pool_show и честный registered в pool_change (§13.7).
+ *   modelCatalog - зарегистрированные в профиле DSH модели (строки provider/id) или null,
+ *     когда каталог не получен: по нему считается status в pool_show и честный registered
+ *     в pool_change (§13.7); без каталога pool_change отказывает CONFIG.
  */
-export function createPoolTools({ store, actor = 'lead', rulesVersion = RULES_VERSION, modelCatalog } = {}) {
+export function createPoolTools({ store, actor = 'lead', rulesVersion = RULES_VERSION, modelCatalog = null } = {}) {
   if (!store || typeof store.settings?.get !== 'function' || typeof store.settings?.set !== 'function'
     || typeof store.events?.append !== 'function' || typeof store.measurements?.list !== 'function') {
     throw new TypeError('createPoolTools.store: нужен открытый store (settings, events, measurements)');
   }
   if (!ACTORS.includes(actor)) throw new TypeError('createPoolTools.actor: один из ' + ACTORS.join(', '));
   requireText(rulesVersion, 'createPoolTools.rulesVersion');
-  if (!Array.isArray(modelCatalog) || modelCatalog.some((model) => typeof model !== 'string' || !model.trim())) {
-    throw new TypeError('createPoolTools.modelCatalog: массив зарегистрированных моделей профиля (provider/id) обязателен');
+  if (modelCatalog !== null
+    && (!Array.isArray(modelCatalog) || modelCatalog.some((model) => typeof model !== 'string' || !model.trim()))) {
+    throw new TypeError('createPoolTools.modelCatalog: массив зарегистрированных моделей профиля (provider/id) или null обязателен');
   }
-  const registered = new Set(modelCatalog.map((model) => model.trim()));
+  const registered = modelCatalog === null ? null : new Set(modelCatalog.map((model) => model.trim()));
 
   const entries = () => {
     const value = store.settings.get(POOL_MODELS, []);
@@ -105,7 +110,13 @@ export function createPoolTools({ store, actor = 'lead', rulesVersion = RULES_VE
   /** O.6: maxWorkers необязателен; без него предел кодера равен объявленному count. */
   const effectiveMaxWorkers = (entry) => (Number.isInteger(entry.maxWorkers) ? entry.maxWorkers : entry.count);
 
-  /** pool_show: read-only для всех акторов, событий не пишет. status - active|unregistered (§13.7). */
+  /** status модели: без каталога честно unknown, а не выдуманный unregistered (§13.7). */
+  const statusOf = (model) => {
+    if (registered === null) return 'unknown';
+    return registered.has(model) ? 'active' : 'unregistered';
+  };
+
+  /** pool_show: read-only для всех акторов, событий не пишет. status - active|unregistered|unknown (§13.7). */
   const poolShow = () => {
     const busy = busyByModel();
     return entries().map((entry) => {
@@ -116,7 +127,7 @@ export function createPoolTools({ store, actor = 'lead', rulesVersion = RULES_VE
         count: entry.count,
         maxWorkers,
         supportsImages: entry.supportsImages === true,
-        status: registered.has(entry.model) ? 'active' : 'unregistered',
+        status: statusOf(entry.model),
         busy: busyCount,
         free: Math.max(0, maxWorkers - busyCount),
       };
@@ -150,6 +161,9 @@ export function createPoolTools({ store, actor = 'lead', rulesVersion = RULES_VE
    * модели ещё reason и snippet - строка сохранена, но спавн её не увидит до регистрации (§13.7).
    */
   const poolChange = ({ model, count, maxWorkers, ownerInstruction = null } = {}) => {
+    if (registered === null) {
+      fail(ERROR_CODES.CONFIG, 'pool_change: каталог моделей профиля DSH недоступен - регистрация модели не определяется; нужен профиль DSH с сервисом llm');
+    }
     const name = requireText(model, 'pool_change.model');
     const instruction = optionalText(ownerInstruction, 'pool_change.ownerInstruction');
     if (!MODEL_PATTERN.test(name)) fail(ERROR_CODES.INVALID_POOL, 'pool_change.model: ожидается provider/id, получено «' + name + '»');

@@ -802,6 +802,19 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
   }
   if (typeof catalog !== 'function') throw new TypeError('createToolDefinitions.catalog: функция каталога моделей обязательна');
 
+  /**
+   * Каталог для пула: сбой каталога не отказ всех пуловых инструментов - pool_show без него
+   * честно отдаёт status unknown, а pool_change отказывает CONFIG (pool.mjs).
+   * model_catalog при этом по-прежнему отказывает CONFIG: ему каталог и есть результат.
+   */
+  const catalogOrNull = async () => {
+    try {
+      return await catalog();
+    } catch {
+      return null;
+    }
+  };
+
   const apiFor = (root, exec) => {
     const { actor, agent } = actorKind(exec);
     const store = workspace.storeFor(root);
@@ -823,7 +836,7 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
       ci: createCiTools({ store, actor, provider }),
       maintenance: createMaintenanceTools({ store, actor, root }),
       models: createModelTools({ catalog }),
-      pool: async () => createPoolTools({ store, actor, modelCatalog: await catalog() }),
+      pool: async () => createPoolTools({ store, actor, modelCatalog: await catalogOrNull() }),
     };
   };
 

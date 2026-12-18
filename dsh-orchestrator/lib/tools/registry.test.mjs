@@ -220,7 +220,7 @@ test('setting_change: an agent is refused, the lead needs ownerInstruction', asy
   })
 })
 
-test('pool_show uses the profile catalog and refuses CONFIG without it', async () => {
+test('pool_show uses the profile catalog; without it the status is unknown and pool_change refuses CONFIG', async () => {
   await withTempDir(async (dir) => {
     const { workspace, byName } = await setup(dir)
     try {
@@ -233,16 +233,22 @@ test('pool_show uses the profile catalog and refuses CONFIG without it', async (
         workspace,
         catalog: async () => { throw new RegistryToolError('CONFIG', 'нет каталога') },
       })
-      const failed = await noCatalog.find((tool) => tool.name === 'pool_show').execute({}, execFor(dir))
-      assert.equal(failed.ok, false)
-      assert.equal(failed.code, 'CONFIG')
+      const degraded = await noCatalog.find((tool) => tool.name === 'pool_show').execute({}, execFor(dir))
+      assert.equal(degraded.ok, true)
+      assert.deepEqual(degraded.result.map((row) => [row.model, row.status, row.maxWorkers, row.free]),
+        [['sub/subq-savant-1.4', 'unknown', 2, 2]])
+
+      const refused = await noCatalog.find((tool) => tool.name === 'pool_change')
+        .execute({ model: 'sub/subq-savant-1.4', count: 3, ownerInstruction: 'владелец: три слота' }, execFor(dir))
+      assert.deepEqual([refused.ok, refused.code], [false, 'CONFIG'])
+      assert.equal(workspace.storeFor(dir).settings.get('pool.models')[0].count, 2, 'отказ не меняет пул')
     } finally {
       workspace.dispose()
     }
   })
 })
 
-test('the model catalog is resolved lazily per pool call and CONFIGs honestly without llm', async () => {
+test('the model catalog is resolved lazily per pool call and degrades to unknown without llm', async () => {
   await withTempDir(async (dir) => {
     const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
     workspace.storeFor(dir).settings.set('pool.models', [{ model: 'sub/subq-savant-1.4', count: 2 }])
@@ -259,10 +265,9 @@ test('the model catalog is resolved lazily per pool call and CONFIGs honestly wi
       assert.equal(resolved, 0, 'не-пуловый инструмент не читает каталог')
 
       const noLlm = await byName.get('pool_show').execute({}, execFor(dir))
-      assert.equal(noLlm.ok, false)
-      assert.equal(noLlm.code, 'CONFIG')
-      assert.match(noLlm.message, /каталог моделей профиля не прочитан/)
-      assert.match(noLlm.message, /профиль DSH с сервисом llm/)
+      assert.equal(noLlm.ok, true)
+      assert.deepEqual(noLlm.result.map((row) => [row.model, row.status, row.free]),
+        [['sub/subq-savant-1.4', 'unknown', 2]])
 
       const asked = []
       llm = {
@@ -275,6 +280,25 @@ test('the model catalog is resolved lazily per pool call and CONFIGs honestly wi
         [['sub/subq-savant-1.4', 'active', 2]])
       assert.deepEqual(asked, ['sub'])
       assert.equal(resolved, 2, 'каталог разрешается на каждом вызове, а не один раз')
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+test('pool_change with the catalog changes one model and writes the settings_change event', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const changed = await byName.get('pool_change')
+        .execute({ model: 'sub/subq-savant-1.4', count: 3, ownerInstruction: 'владелец: три слота' }, execFor(dir))
+      assert.equal(changed.ok, true)
+      assert.deepEqual(
+        [changed.result.registered, changed.result.changed, changed.result.count, changed.result.maxWorkers],
+        [true, true, 3, 3])
+      assert.ok(changed.result.eventId)
+      const shown = await byName.get('pool_show').execute({}, execFor(dir))
+      assert.deepEqual([shown.result[0].count, shown.result[0].free], [3, 3])
     } finally {
       workspace.dispose()
     }
