@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply, inject, name } from './index.js'
@@ -23,9 +23,20 @@ const BOARD = {
   activities: [],
 }
 
-/** Minimal stub of the DSH plugin context: captures what apply registers. */
+/** Canonical tool names of the A slice (epic Appendix K, underscore style). */
+const CANONICAL = [
+  'card_find', 'card_show', 'card_create', 'card_change', 'card_comment', 'card_ack', 'card_move',
+  'card_status', 'setting_show', 'setting_change', 'pool_show', 'pool_change', 'card_attach',
+  'card_detach', 'epic_children', 'epic_stack', 'board_export', 'board_import',
+]
+
+/**
+ * Minimal stub of the DSH plugin context: captures registrations and effects.
+ * inject runs the callback with a stub llm, as the real Cordis would when it is mounted.
+ */
 function stubContext() {
   const registered = []
+  const effects = []
   const ctx = {
     tools: {
       register(definition) {
@@ -33,16 +44,31 @@ function stubContext() {
         return () => {}
       },
     },
+    effect(body) {
+      const dispose = body()
+      effects.push(dispose)
+      return dispose
+    },
+    inject(_deps, callback) {
+      callback({ llm: { listProviders: () => [], listModels: async () => [] } })
+    },
   }
-  return { ctx, registered }
+  return { ctx, registered, effects }
 }
 
-/** Register the plugin on a stub context and return its single tool. */
-function registeredTool() {
-  const { ctx, registered } = stubContext()
-  apply(ctx)
-  assert.equal(registered.length, 1)
-  return registered[0]
+/** Register the plugin on a stub context. */
+function applyPlugin() {
+  const stub = stubContext()
+  apply(stub.ctx)
+  return stub
+}
+
+/** Registered tool by canonical name (the plugin registers a set, not one tool). */
+function registeredTool(toolName = 'orchestrator_status') {
+  const { registered } = applyPlugin()
+  const tool = registered.find((definition) => definition.name === toolName)
+  assert.ok(tool, 'tool ' + toolName + ' is registered')
+  return tool
 }
 
 /** Run one case against a temporary workspace with an optional board file. */
@@ -61,20 +87,43 @@ function execFor(cwd, signal = new AbortController().signal) {
   return { agent: { session: { header: cwd === undefined ? {} : { cwd } } }, signal }
 }
 
-test('apply registers exactly one named tool with a JSON Schema and an executor', () => {
-  const { ctx, registered } = stubContext()
+test('apply registers the canonical tool set with JSON Schemas and executors', () => {
+  const { ctx, registered, effects } = stubContext()
   apply(ctx)
   assert.equal(name, 'dsh-orchestrator')
   assert.deepEqual(inject, ['tools'])
-  assert.equal(registered.length, 1)
-  const [tool] = registered
-  assert.equal(tool.name, 'orchestrator_status')
-  assert.equal(typeof tool.description, 'string')
-  assert.equal(tool.parameters.type, 'object')
-  assert.equal(typeof tool.parameters.properties, 'object')
-  assert.equal(typeof tool.execute, 'function')
-  assert.equal(typeof tool.output.render, 'function')
-  assert.equal(tool.output.schema.type, 'object')
+  assert.equal(registered.length, CANONICAL.length + 1)
+  assert.equal(new Set(registered.map((tool) => tool.name)).size, registered.length)
+  const names = registered.map((tool) => tool.name)
+  for (const expected of CANONICAL) assert.ok(names.includes(expected), expected)
+  for (const tool of registered) {
+    assert.equal(typeof tool.description, 'string')
+    assert.equal(tool.parameters.type, 'object')
+    assert.equal(typeof tool.execute, 'function')
+    assert.equal(typeof tool.output.render, 'function')
+    assert.equal(tool.output.schema.type, 'object')
+  }
+  assert.equal(effects.length, 1)
+  effects[0]()
+})
+
+test('registry tools declare their documented arguments', () => {
+  const { registered } = applyPlugin()
+  const byName = new Map(registered.map((tool) => [tool.name, tool]))
+  assert.deepEqual(Object.keys(byName.get('card_find').parameters.properties).sort(), [
+    'agent', 'column', 'limit', 'model', 'parent', 'query', 'release', 'status', 'tag', 'type',
+  ])
+  assert.deepEqual(byName.get('card_create').parameters.required, ['title'])
+  assert.deepEqual(byName.get('card_move').parameters.required, ['id', 'column', 'reason'])
+  assert.deepEqual(byName.get('setting_change').parameters.required, ['key', 'value'])
+  assert.deepEqual(byName.get('board_import').parameters.required, ['path'])
+})
+
+test('plugin sources do not import from scripts/', async () => {
+  for (const file of ['./index.js', './lib/tools/registry.mjs']) {
+    const text = await readFile(new URL(file, import.meta.url), 'utf8')
+    assert.doesNotMatch(text, /from\s+['"][^'"]*scripts\//)
+  }
 })
 
 test('execute reads the board and returns real card counts', async () => {

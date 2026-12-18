@@ -1,0 +1,243 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+import { openStore } from '../store/index.mjs'
+import { CardToolError } from './cards.mjs'
+import {
+  actorKind, createToolDefinitions, createWorkspaceScope, defineTool, RegistryToolError,
+} from './registry.mjs'
+
+/** Temporary project root removed in finally: no test touches the owner's .dsh data. */
+async function withTempDir(run) {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-registry-'))
+  try {
+    return await run(dir)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+/** Execution context as the DSH agent loop provides it. */
+function execFor(dir, header = {}) {
+  return {
+    agent: { session: { header: { cwd: dir, id: 'sess-lead', ...header } } },
+    signal: new AbortController().signal,
+  }
+}
+
+/** Workspace, board columns and the 18 definitions over a temporary store. */
+async function setup(dir) {
+  const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
+  const store = workspace.storeFor(dir)
+  store.columns.save({ id: 'todo', title: 'Todo', position: 0 })
+  store.columns.save({ id: 'review', title: 'Review', position: 1 })
+  store.settings.set('pool.models', [{ model: 'sub/subq-savant-1.4', count: 2 }])
+  const definitions = createToolDefinitions({ workspace, catalog: async () => ['sub/subq-savant-1.4'] })
+  return { workspace, byName: new Map(definitions.map((tool) => [tool.name, tool])) }
+}
+
+test('definitions: 18 canonical names, unique, full DSH contract', () => {
+  const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
+  try {
+    const definitions = createToolDefinitions({ workspace, catalog: async () => ['sub/subq-savant-1.4'] })
+    assert.equal(definitions.length, 18)
+    assert.equal(new Set(definitions.map((tool) => tool.name)).size, 18)
+    for (const tool of definitions) {
+      assert.equal(typeof tool.description, 'string')
+      assert.equal(tool.parameters.type, 'object')
+      assert.equal(tool.output.schema.type, 'object')
+      assert.equal(typeof tool.output.render, 'function')
+      assert.equal(typeof tool.execute, 'function')
+    }
+  } finally {
+    workspace.dispose()
+  }
+})
+
+test('actorKind: no session is the owner, root session is the lead, child is an agent', () => {
+  assert.deepEqual(actorKind(), { actor: 'user', agent: null })
+  assert.deepEqual(actorKind({ agent: {} }), { actor: 'user', agent: null })
+  assert.deepEqual(actorKind(execFor('C:/w')), { actor: 'lead', agent: null })
+  for (const header of [{ parentSession: 's0' }, { origin: 'subagent' }, { delegationDepth: 1 }]) {
+    assert.deepEqual(actorKind(execFor('C:/w', { id: 's1', ...header })), { actor: 'agent', agent: 's1' })
+  }
+})
+
+test('actorKind: an ambiguous session is an agent, deny by default', () => {
+  const exec = { agent: { session: { id: 'sess-7', header: { parentSession: 's0' } } } }
+  assert.deepEqual(actorKind(exec), { actor: 'agent', agent: 'sess-7' })
+})
+
+test('workspace resolves the main checkout root and keeps one store per root', () => {
+  const opened = []
+  const closed = []
+  const workspace = createWorkspaceScope({
+    checkoutRoot: (cwd) => join(resolve(cwd), '..', 'main'),
+    open: ({ root }) => {
+      opened.push(root)
+      return { close() { closed.push(root) } }
+    },
+  })
+  const exec = execFor('C:/work/wt')
+  const first = workspace.storeFor(workspace.rootOf(exec))
+  const second = workspace.storeFor(workspace.rootOf(exec))
+  assert.equal(first, second)
+  assert.equal(opened.length, 1)
+  assert.equal(workspace.size, 1)
+  workspace.dispose()
+  assert.deepEqual(closed, opened)
+  assert.equal(workspace.size, 0)
+})
+
+test('workspace without a session cwd is a readable NO_WORKSPACE failure', () => {
+  const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
+  try {
+    assert.throws(() => workspace.rootOf({ agent: { session: { header: {} } } }), /рабочим каталогом/)
+  } finally {
+    workspace.dispose()
+  }
+})
+
+test('dispose closes the SQLite store and the file reopens', async () => {
+  await withTempDir(async (dir) => {
+    const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
+    const store = workspace.storeFor(dir)
+    assert.equal(workspace.storeFor(dir), store)
+    store.settings.set('board.mode', 'release')
+    workspace.dispose()
+    assert.throws(() => workspace.storeFor(dir), /выгружен/)
+    const reopened = openStore({ root: dir })
+    try {
+      assert.equal(reopened.settings.get('board.mode'), 'release')
+    } finally {
+      reopened.close()
+    }
+  })
+})
+
+test('defineTool: domain error becomes a value, TypeError becomes INVALID_ARGUMENT, the rest is rethrown', async () => {
+  const signal = new AbortController().signal
+  const domain = defineTool({
+    name: 't_domain', description: 'd', parameters: { type: 'object' },
+    invoke: () => { throw new CardToolError('CARD_NOT_FOUND', 'карточка не найдена') },
+  })
+  assert.deepEqual(await domain.execute({}, { signal }),
+    { ok: false, code: 'CARD_NOT_FOUND', message: 'карточка не найдена' })
+
+  const invalid = defineTool({
+    name: 't_invalid', description: 'd', parameters: { type: 'object' },
+    invoke: () => { throw new TypeError('id обязателен') },
+  })
+  assert.deepEqual(await invalid.execute({}, { signal }),
+    { ok: false, code: 'INVALID_ARGUMENT', message: 'id обязателен' })
+
+  const unexpected = defineTool({
+    name: 't_boom', description: 'd', parameters: { type: 'object' },
+    invoke: () => { throw new RangeError('boom') },
+  })
+  await assert.rejects(unexpected.execute({}, { signal }), /boom/)
+})
+
+test('defineTool rethrows AbortError and checks the signal before invoking', async () => {
+  const controller = new AbortController()
+  controller.abort()
+  let called = false
+  const tool = defineTool({
+    name: 't_abort', description: 'd', parameters: { type: 'object' },
+    invoke: () => { called = true },
+  })
+  await assert.rejects(tool.execute({}, { signal: controller.signal }), { name: 'AbortError' })
+  assert.equal(called, false)
+
+  const midFlight = defineTool({
+    name: 't_abort_mid', description: 'd', parameters: { type: 'object' },
+    invoke: () => {
+      const error = new Error('aborted')
+      error.name = 'AbortError'
+      throw error
+    },
+  })
+  await assert.rejects(midFlight.execute({}, { signal: new AbortController().signal }), { name: 'AbortError' })
+})
+
+test('defineTool returns an object envelope and renders compact text', async () => {
+  const tool = defineTool({
+    name: 't_render', description: 'd', parameters: { type: 'object' },
+    invoke: () => ({ id: 'k1', title: 'x' }),
+    render: (_args, value) => 'card ' + value.id,
+  })
+  const value = await tool.execute({}, { signal: new AbortController().signal })
+  assert.deepEqual(value, { ok: true, result: { id: 'k1', title: 'x' } })
+  assert.deepEqual(tool.output.render({}, value), [{ type: 'text', text: 'card k1' }])
+  assert.match(tool.output.render({}, { ok: false, code: 'E1', message: 'bad' })[0].text, /ОШИБКА E1: bad/)
+})
+
+test('smoke: card_create -> card_find -> card_move -> setting_show', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const exec = execFor(dir)
+      const created = await byName.get('card_create').execute({ title: 'Smoke' }, exec)
+      assert.equal(created.ok, true)
+      assert.match(created.result.id, /^k\d+$/)
+      const found = await byName.get('card_find').execute({}, exec)
+      assert.equal(found.result.length, 1)
+      const moved = await byName.get('card_move').execute({ id: created.result.id, column: 'Review', reason: 'smoke' }, exec)
+      assert.equal(moved.result.column, 'Review')
+      const shown = await byName.get('setting_show').execute({ key: 'board.mode' }, exec)
+      assert.equal(shown.result.key, 'board.mode')
+      const noWorkspace = await byName.get('card_find').execute({}, { signal: new AbortController().signal })
+      assert.equal(noWorkspace.code, 'NO_WORKSPACE')
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+test('setting_change: an agent is refused, the lead needs ownerInstruction', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const agentExec = execFor(dir, { id: 'sess-agent', parentSession: 'sess-lead' })
+      const refused = await byName.get('setting_change').execute({ key: 'board.mode', value: 'release' }, agentExec)
+      assert.equal(refused.ok, false)
+      assert.equal(refused.code, 'SETTINGS_FORBIDDEN')
+
+      const noInstruction = await byName.get('setting_change').execute({ key: 'board.mode', value: 'release' }, execFor(dir))
+      assert.equal(noInstruction.ok, false)
+      assert.equal(noInstruction.code, 'NEEDS_OWNER_INSTRUCTION')
+
+      const allowed = await byName.get('setting_change')
+        .execute({ key: 'board.mode', value: 'release', ownerInstruction: 'владелец сказал' }, execFor(dir))
+      assert.equal(allowed.ok, true)
+      assert.equal(allowed.result.changed, true)
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+test('pool_show uses the profile catalog and refuses CONFIG without it', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const pool = await byName.get('pool_show').execute({}, execFor(dir))
+      assert.equal(pool.ok, true)
+      assert.equal(pool.result[0].status, 'active')
+      assert.equal(pool.result[0].free, 2)
+
+      const noCatalog = createToolDefinitions({
+        workspace,
+        catalog: async () => { throw new RegistryToolError('CONFIG', 'нет каталога') },
+      })
+      const failed = await noCatalog.find((tool) => tool.name === 'pool_show').execute({}, execFor(dir))
+      assert.equal(failed.ok, false)
+      assert.equal(failed.code, 'CONFIG')
+    } finally {
+      workspace.dispose()
+    }
+  })
+})

@@ -55,4 +55,5 @@ dsh-orchestrator/index.js dsh-orchestrator/index.test.mjs dsh-orchestrator/lib/t
 - Числа: `node --check` 2/2; apply на стабе ctx 19 регистраций / 19 уникальных; ручной smoke на temp-store 13/13 PASS; `npm pack` 34 → 35 файлов (registry.mjs).
 - Тесты среза (`index.test.mjs`, `registry.test.mjs`) - отдельная фаза флоу. Старый `index.test.mjs` сейчас красный 0/10: его стаб ctx без `effect`/`inject` и утверждение «ровно 1 инструмент».
 - Границы: `card_move`/`card_status` в lib не ограничивают агента (`cards.mjs:508-543`); имя агента = id сессии (в `agents` нет session_id); `pool_*` без каталога `ctx.llm` → `CONFIG`, а не ложный `unregistered`.
+- Тесты (18.12.2026): `index.test.mjs` обновлён (стаб ctx с `effect`/`inject`, 19 регистраций, контракт registry, запрет импортов `scripts/`), добавлен `lib/tools/registry.test.mjs` (actorKind-матрица, кэш store + dispose, маппинг ошибок, smoke, права setting_change, каталог пула). Прогон `node --test`: **24 passed / 0 failed**.
 
