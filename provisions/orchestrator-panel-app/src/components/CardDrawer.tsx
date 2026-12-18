@@ -1,12 +1,14 @@
 /* D3 · drawer карточки поверх любого экрана: разметка S3 + переключение табов по data-state.
    Секция «Замеры» добавлена аддитивно: сырая разметка S3 не правится, таб и панель
    дописываются в неё при рендере, а содержимое панели рисует React через портал. */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { RawScreen } from './RawScreen';
 import { usePanel } from './panelStore';
 import { useAsyncQuery } from '../api/hooks';
 import { StateView } from '../api/StateView';
+import { toToolError, type ToolError } from '../api/errors';
+import { empty, errorState, loading, ready, type ScreenState } from '../api/screenState';
 import {
   MEASURE_STAGE_LABELS,
   createMeasuresApi,
@@ -15,6 +17,15 @@ import {
   type Measure,
   type MeasuresApi,
 } from '../api/measures';
+import {
+  CARD_EVENTS_PAGE_SIZE,
+  createCardEventsApi,
+  formatEventTime,
+  mergeEvents,
+  payloadBrief,
+  type CardEventsApi,
+} from '../api/cardEvents';
+import type { JournalEvent } from '../api/journal';
 
 const MEASURES_TAB = 'measures';
 
@@ -50,6 +61,21 @@ const MEASURES_CSS = `
 .card-measure-stage-empty { margin: 0; color: var(--text-muted); font-size: var(--fs-small); }
 `;
 
+/* новые элементы этого среза: в макете владельца их ещё нет */
+const EVENTS_CSS = `
+.card-events { display: grid; gap: 12px; }
+.card-events-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.card-events-title { margin: 0; font-size: var(--fs-h2); line-height: var(--lh-h2); }
+.card-events-count { min-width: 20px; padding: 0 6px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); text-align: center; font-variant-numeric: tabular-nums; }
+.card-events-filter { margin-left: auto; }
+.card-events .timeline { margin: 0; padding: 0; }
+.card-event-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; margin-right: 8px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; }
+.card-event-payload { color: var(--text-muted); overflow-wrap: anywhere; }
+.card-events-more { display: flex; align-items: center; gap: 8px; }
+.card-events-cursor { color: var(--text-dim); font-size: var(--fs-micro); font-variant-numeric: tabular-nums; }
+.card-events-error { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--danger); border-radius: var(--r-card); color: var(--danger); font-size: var(--fs-small); line-height: var(--lh-small); }
+`;
+
 function cardTransform(cardId: string, title: string) {
   return (html: string): string => {
     const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -74,6 +100,13 @@ function cardTransform(cardId: string, title: string) {
       host.setAttribute('data-measures-host', '');
       pane.append(host);
       body.append(pane);
+    }
+    /* Таб «История» уже есть в макете: его заглушку-таймлайн заменяем хостом живой ленты. */
+    const history = doc.querySelector('.pane-history');
+    if (history && !history.querySelector('[data-history-host]')) {
+      const host = doc.createElement('div');
+      host.setAttribute('data-history-host', '');
+      history.replaceChildren(host);
     }
     return doc.body.innerHTML;
   };
@@ -156,22 +189,246 @@ export function MeasuresSection({ cardId, api }: MeasuresSectionProps) {
   );
 }
 
-export interface CardDrawerProps {
-  measuresApi?: MeasuresApi;
+const ALL_KINDS = 'all';
+
+const EVENT_ICONS: Record<string, string> = {
+  card_created: 'i-plus',
+  card_updated: 'i-arrow-right',
+  column_enter: 'i-arrow-right',
+  column_leave: 'i-arrow-left',
+  status_change: 'i-clock',
+  flow_transition: 'i-arrow-right',
+  comment_added: 'i-message',
+  comment_ack: 'i-check',
+  measure: 'i-clock',
+  ci: 'i-check',
+  commit: 'i-commit',
+  push: 'i-upload',
+};
+
+function eventIcon(kind: string): string {
+  return EVENT_ICONS[kind] ?? 'i-clock';
 }
 
-export function CardDrawer({ measuresApi }: CardDrawerProps = {}) {
+function unionKinds(current: readonly string[], next: readonly string[]): string[] {
+  return [...new Set([...current, ...next])].sort();
+}
+
+function EventRow({ event }: { event: JournalEvent }) {
+  return (
+    <li className="timeline-item" data-kind={event.type} data-event-id={event.id}>
+      <span className="timeline-icon" aria-hidden="true"><i className={'i ' + eventIcon(event.type)} /></span>
+      <div className="timeline-body">
+        <p className="timeline-text">
+          <span className="card-event-chip" data-kind={event.type}>{event.type}</span>
+          <span className="card-event-payload">{payloadBrief(event.payload)}</span>
+        </p>
+        <span className="timeline-time">
+          <time dateTime={event.ts}>{formatEventTime(event.ts)}</time>
+          {' · '}{event.actor}
+        </span>
+      </div>
+    </li>
+  );
+}
+
+interface FeedState {
+  status: 'loading' | 'ready' | 'empty' | 'error';
+  events: JournalEvent[];
+  cursor: number | null;
+  hasMore: boolean;
+  error: ToolError | null;
+  loadingMore: boolean;
+  moreError: ToolError | null;
+}
+
+const INITIAL_FEED: FeedState = {
+  status: 'loading',
+  events: [],
+  cursor: null,
+  hasMore: false,
+  error: null,
+  loadingMore: false,
+  moreError: null,
+};
+
+export interface CardEventsSectionProps {
+  cardId: string;
+  /** Слой данных: по умолчанию мок-транспорт; тест подменяет. */
+  api?: CardEventsApi;
+  /** Размер страницы log_tail; по умолчанию CARD_EVENTS_PAGE_SIZE. */
+  pageSize?: number;
+}
+
+/** Секция «История»: лента событий карточки с фильтром и добором по курсору. */
+export function CardEventsSection({ cardId, api, pageSize = CARD_EVENTS_PAGE_SIZE }: CardEventsSectionProps) {
+  const client = useMemo<CardEventsApi>(() => api ?? createCardEventsApi(), [api]);
+  const [feed, setFeed] = useState<FeedState>(INITIAL_FEED);
+  const [kind, setKind] = useState(ALL_KINDS);
+  const [kinds, setKinds] = useState<string[]>([]);
+  const request = useRef(0);
+
+  const load = useCallback(async (kindFilter: string) => {
+    const token = ++request.current;
+    setFeed(INITIAL_FEED);
+    try {
+      const page = await client.list(cardId, {
+        limit: pageSize,
+        ...(kindFilter === ALL_KINDS ? {} : { kind: kindFilter }),
+      });
+      if (token !== request.current) return;
+      setKinds((prev) => unionKinds(prev, page.events.map((event) => event.type)));
+      setFeed({
+        status: page.events.length ? 'ready' : 'empty',
+        events: mergeEvents([], page.events),
+        cursor: page.cursor,
+        hasMore: page.hasMore,
+        error: null,
+        loadingMore: false,
+        moreError: null,
+      });
+    } catch (error) {
+      if (token !== request.current) return;
+      setFeed({ ...INITIAL_FEED, status: 'error', error: toToolError(error) });
+    }
+  }, [client, cardId, pageSize]);
+
+  useEffect(() => {
+    setKind(ALL_KINDS);
+    setKinds([]);
+    void load(ALL_KINDS);
+    return () => { request.current += 1; };
+  }, [load]);
+
+  const loadMore = useCallback(async () => {
+    const since = feed.cursor;
+    if (since === null || feed.loadingMore) return;
+    const token = request.current;
+    setFeed((prev) => ({ ...prev, loadingMore: true, moreError: null }));
+    try {
+      const page = await client.list(cardId, {
+        since,
+        limit: pageSize,
+        ...(kind === ALL_KINDS ? {} : { kind }),
+      });
+      if (token !== request.current) return;
+      setKinds((prev) => unionKinds(prev, page.events.map((event) => event.type)));
+      setFeed((prev) => ({
+        ...prev,
+        events: mergeEvents(prev.events, page.events),
+        cursor: page.cursor ?? prev.cursor,
+        hasMore: page.hasMore,
+        loadingMore: false,
+      }));
+    } catch (error) {
+      if (token !== request.current) return;
+      setFeed((prev) => ({ ...prev, loadingMore: false, moreError: toToolError(error) }));
+    }
+  }, [client, cardId, kind, pageSize, feed.cursor, feed.loadingMore]);
+
+  const state: ScreenState<JournalEvent[]> =
+    feed.status === 'loading' ? loading()
+      : feed.status === 'error' ? errorState(feed.error ?? new Error('История не загрузилась'))
+        : feed.status === 'empty' ? empty(kind === ALL_KINDS ? 'событий нет' : 'событий типа «' + kind + '» нет')
+          : ready(feed.events);
+
+  const kindOptions = useMemo(() => {
+    const list = new Set(kinds);
+    if (kind !== ALL_KINDS) list.add(kind);
+    return [...list].sort();
+  }, [kinds, kind]);
+
+  const showAll = () => {
+    setKind(ALL_KINDS);
+    void load(ALL_KINDS);
+  };
+
+  return (
+    <section className="card-events" aria-label="История карточки">
+      <div className="card-events-head">
+        <h2 className="card-events-title">История</h2>
+        <span className="card-events-count">{feed.events.length}</span>
+        <div className="card-events-filter">
+          <select
+            className="select"
+            aria-label="Фильтр по типу события"
+            value={kind}
+            onChange={(event) => {
+              const next = event.target.value;
+              setKind(next);
+              void load(next);
+            }}
+          >
+            <option value={ALL_KINDS}>Все типы</option>
+            {kindOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+          </select>
+        </div>
+        <button className="btn btn-secondary btn-sm" type="button" onClick={() => void load(kind)}>
+          <i className="i i-refresh" aria-hidden="true" />Обновить
+        </button>
+      </div>
+      <StateView
+        state={state}
+        onRetry={() => void load(kind)}
+        skeleton="list"
+        empty={{
+          title: 'Событий нет',
+          text: kind === ALL_KINDS ? 'По карточке ещё не было событий.' : 'Событий типа «' + kind + '» нет.',
+          action: kind === ALL_KINDS ? undefined : (
+            <button className="btn btn-secondary btn-sm" type="button" onClick={showAll}>Показать все</button>
+          ),
+        }}
+      >
+        {(events) => (
+          <>
+            {feed.moreError ? (
+              <div className="card-events-error" role="alert">
+                <span>Не удалось загрузить ещё: {feed.moreError.message}</span>
+                <button className="btn btn-secondary btn-sm" type="button" onClick={() => void loadMore()}>Повторить</button>
+              </div>
+            ) : null}
+            <ol className="timeline" aria-label="Лента событий">
+              {events.map((event) => <EventRow key={event.id} event={event} />)}
+            </ol>
+            <div className="card-events-more">
+              <button
+                className="btn btn-ghost btn-sm"
+                type="button"
+                onClick={() => void loadMore()}
+                disabled={!feed.hasMore || feed.loadingMore}
+              >
+                {feed.loadingMore ? 'Загружаю…' : feed.hasMore ? 'Показать ещё' : 'Это все события'}
+              </button>
+              {feed.cursor === null ? null : <span className="card-events-cursor">курсор {feed.cursor}</span>}
+            </div>
+          </>
+        )}
+      </StateView>
+    </section>
+  );
+}
+
+export interface CardDrawerProps {
+  measuresApi?: MeasuresApi;
+  eventsApi?: CardEventsApi;
+}
+
+export function CardDrawer({ measuresApi, eventsApi }: CardDrawerProps = {}) {
   const { state, closeCard } = usePanel();
   const card = state.cards.find((c) => c.id === state.drawerCardId);
   const cardId = card?.id ?? '';
   const cardTitle = card?.title ?? '';
   const transform = useMemo(() => cardTransform(cardId, cardTitle), [cardId, cardTitle]);
   const measuresClient = useMemo<MeasuresApi>(() => measuresApi ?? createMeasuresApi(), [measuresApi]);
+  const eventsClient = useMemo<CardEventsApi>(() => eventsApi ?? createCardEventsApi(), [eventsApi]);
   const anchorRef = useRef<HTMLDivElement>(null);
   const [measuresHost, setMeasuresHost] = useState<HTMLElement | null>(null);
+  const [historyHost, setHistoryHost] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
-    setMeasuresHost(anchorRef.current?.querySelector<HTMLElement>('[data-measures-host]') ?? null);
+    const root = anchorRef.current;
+    setMeasuresHost(root?.querySelector<HTMLElement>('[data-measures-host]') ?? null);
+    setHistoryHost(root?.querySelector<HTMLElement>('[data-history-host]') ?? null);
   }, [cardId, transform]);
 
   useEffect(() => {
@@ -204,7 +461,9 @@ export function CardDrawer({ measuresApi }: CardDrawerProps = {}) {
         />
       </div>
       {measuresHost ? createPortal(<MeasuresSection cardId={cardId} api={measuresClient} />, measuresHost) : null}
+      {historyHost ? createPortal(<CardEventsSection cardId={cardId} api={eventsClient} />, historyHost) : null}
       <style>{MEASURES_CSS}</style>
+      <style>{EVENTS_CSS}</style>
     </>
   );
 }
