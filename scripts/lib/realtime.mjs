@@ -14,13 +14,11 @@
  * Транспорт (WebSocket mux / polling) сюда не входит: канал - обычный объект,
  * его подключает сторона плагина (§L.3).
  *
- * Добор читает журнал через store.events.list: страницы идут от новых к старым
- * (until по ts), потому что у list нет курсора по id. Предположение - ts растёт
- * вместе с id; граница страницы читается повторно и отсекается дедупом по id.
+ * Добор читает журнал через store.events.list одним запросом по курсору id
+ * (afterId, порядок по возрастанию id): страницы по ts больше не нужны (k4907).
  */
 
 const DEFAULT_BUFFER_SIZE = 100;
-const BACKFILL_PAGE = 200;
 
 /** Thenable, а не только Promise: onEvent вправе вернуть await-подобный объект. */
 const isThenable = (value) => value !== null
@@ -66,29 +64,16 @@ const matches = (filter, event) => (filter.kinds === null || filter.kinds.has(ev
   && (filter.cardId === null || event.cardId === filter.cardId);
 
 /**
- * События журнала с id > since, по возрастанию id.
- * Один проход list за страницей: от новой к старой по until, пока не упрёмся
- * в курсор или в начало журнала. Дубль границы страницы отсекается Map по id.
+ * События журнала с id > since, по возрастанию id - один запрос к list по afterId.
+ * limit необязателен: без него store отдаёт весь остаток журнала.
  */
-export function eventsAfter(store, since, { pageSize = BACKFILL_PAGE } = {}) {
+export function eventsAfter(store, since, { limit } = {}) {
   requireStore(store, 'eventsAfter');
   if (!Number.isInteger(since) || since < 0) throw new TypeError('eventsAfter.since: целый id события >= 0');
-  if (!Number.isInteger(pageSize) || pageSize < 1) throw new TypeError('eventsAfter.pageSize: целое >= 1');
-  const found = new Map();
-  let until;
-  for (;;) {
-    const page = store.events.list({ ...(until === undefined ? {} : { until }), limit: pageSize });
-    if (!page.length) break;
-    for (const event of page) if (event.id > since) found.set(event.id, event);
-    const oldest = page[page.length - 1];
-    if (oldest.id <= since) break;
-    if (page.length < pageSize) break;
-    // until включительный: граница повторится, но если самый старый ts не сдвинулся,
-    // значит на один ts приходится больше страницы событий - дальше не продвинуться.
-    if (until !== undefined && oldest.ts >= until) break;
-    until = oldest.ts;
+  if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) {
+    throw new TypeError('eventsAfter.limit: целое >= 1');
   }
-  return [...found.values()].sort((a, b) => a.id - b.id);
+  return store.events.list({ afterId: since, ...(limit === undefined ? {} : { limit }) });
 }
 
 /**

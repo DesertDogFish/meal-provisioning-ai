@@ -1,5 +1,6 @@
 // k4875: серверный realtime-канал store - курсор since, дедуп по id, добор после
 // разрыва, кольцевой буфер медленных подписчиков, фильтры kinds/cardId, отписка, withChannel.
+// k4907: добор идёт одним запросом по курсору afterId, страницы по ts не нужны.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,49 +14,109 @@ const ev = (id, extra = {}) => ({
   id, ts: '2026-01-01T00:00:00.000Z', kind: 'stage', cardId: 'k1', payload: null, ...extra,
 });
 
-/** Store только с журналом: list как в events.mjs - ts DESC, id DESC, until включительный. */
-const journalStore = (events) => ({
+/**
+ * Store только с журналом: list как в events.mjs - afterId: id ASC (без limit по
+ * умолчанию), иначе ts DESC, id DESC; until включительный.
+ */
+const journalStore = (events, calls = []) => ({
   events: {
-    list({ until, limit = 100 } = {}) {
-      return events
-        .filter((event) => until === undefined || event.ts <= until)
-        .slice()
-        .sort((a, b) => (a.ts === b.ts ? b.id - a.id : b.ts.localeCompare(a.ts)))
-        .slice(0, limit);
+    list({ afterId, until, limit } = {}) {
+      calls.push({ afterId, until, limit });
+      const rows = events
+        .filter((event) => afterId === undefined || event.id > afterId)
+        .filter((event) => until === undefined || event.ts <= until);
+      if (afterId === undefined) {
+        return rows
+          .slice()
+          .sort((a, b) => (a.ts === b.ts ? b.id - a.id : b.ts.localeCompare(a.ts)))
+          .slice(0, limit ?? 100);
+      }
+      return rows.slice().sort((a, b) => a.id - b.id).slice(0, limit ?? rows.length);
     },
   },
 });
 
 describe('eventsAfter: добор из журнала по курсору id', () => {
-  it('страницами от новых к старым отдаёт все события с id > since по возрастанию', () => {
-    const events = Array.from({ length: 450 }, (_, i) => ev(i + 1, {
-      ts: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString(),
-    }));
-    const got = eventsAfter(journalStore(events), 100);
-    expect(got).toHaveLength(350);
-    expect(got[0].id).toBe(101);
-    expect(got[349].id).toBe(450);
+  const events = Array.from({ length: 450 }, (_, i) => ev(i + 1, {
+    ts: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString(),
+  }));
+
+  it('продолжает с места: только id > since, по возрастанию id', () => {
+    const got = eventsAfter(journalStore(events), 100).map((event) => event.id);
+    expect(got).toEqual(Array.from({ length: 350 }, (_, i) => i + 101));
   });
 
-  it('курсор в середине страницы: отдаёт только то, что старше него', () => {
-    const events = Array.from({ length: 250 }, (_, i) => ev(i + 1, {
-      ts: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString(),
-    }));
-    expect(eventsAfter(journalStore(events), 240).map((event) => event.id))
-      .toEqual([241, 242, 243, 244, 245, 246, 247, 248, 249, 250]);
+  it('не дублирует: событие курсора и более старые не отдаются повторно', () => {
+    const got = eventsAfter(journalStore(events), 240).map((event) => event.id);
+    expect(got).toEqual(Array.from({ length: 210 }, (_, i) => i + 241));
+    expect(new Set(got).size).toBe(got.length);
   });
 
-  it('пустой журнал - пустой добор', () => {
+  it('пусто после последнего события и на пустом журнале', () => {
+    expect(eventsAfter(journalStore(events), 450)).toEqual([]);
     expect(eventsAfter(journalStore([]), 0)).toEqual([]);
   });
 
-  it('один ts на страницу и больше: не зависает, отдаёт ровно страницу', () => {
-    const events = Array.from({ length: 250 }, (_, i) => ev(i + 1));
-    const got = eventsAfter(journalStore(events), 0);
-    // Граница по ts не двигается - дальше не продвинуться; отдано то, что видно.
-    expect(got).toHaveLength(200);
-    expect(got[0].id).toBe(51);
-    expect(got[199].id).toBe(250);
+  it('добор - один запрос, без страниц по ts', () => {
+    const calls = [];
+    eventsAfter(journalStore(events, calls), 0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ afterId: 0, until: undefined });
+  });
+
+  it('limit - необязательная граница одной страницы', () => {
+    expect(eventsAfter(journalStore(events), 0, { limit: 3 }).map((event) => event.id)).toEqual([1, 2, 3]);
+  });
+
+  it('валидирует курсор и limit', () => {
+    expect(() => eventsAfter(journalStore(events), -1)).toThrow(/since/);
+    expect(() => eventsAfter(journalStore(events), 1.5)).toThrow(/since/);
+    expect(() => eventsAfter(journalStore(events), 0, { limit: 0 })).toThrow(/limit/);
+  });
+});
+
+describe('store.events.list: курсор afterId', () => {
+  let dir;
+  let store;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'events-after-'));
+    store = openStore({ file: path.join(dir, 'orchestrator.db') });
+    store.columns.save({ id: 'todo', title: 'Todo', position: 1 });
+    for (const id of ['k1', 'k2']) store.cards.create({ id, columnId: 'todo', title: id });
+  });
+
+  afterEach(() => {
+    store.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('WHERE id > afterId ORDER BY id ASC вместе с until, limit и фильтрами', () => {
+    const first = store.events.append({ kind: 'started', cardId: 'k1', ts: '2026-01-02T00:00:00.000Z' });
+    const second = store.events.append({ kind: 'done', cardId: 'k2', ts: '2026-01-01T00:00:00.000Z' });
+    const third = store.events.append({ kind: 'started', cardId: 'k2', ts: '2026-01-03T00:00:00.000Z' });
+
+    // порядок по id, а не по ts: second записан позже first, хотя его ts старше
+    expect(store.events.list({ afterId: first.id }).map((event) => event.id)).toEqual([second.id, third.id]);
+    expect(store.events.list({ afterId: first.id, limit: 1 }).map((event) => event.id)).toEqual([second.id]);
+    expect(store.events.list({ afterId: first.id, until: '2026-01-02T00:00:00.000Z' }).map((event) => event.id))
+      .toEqual([second.id]);
+    expect(store.events.list({ afterId: first.id, kind: 'started' }).map((event) => event.id)).toEqual([third.id]);
+    expect(store.events.list({ afterId: first.id, cardId: 'k2' }).map((event) => event.id))
+      .toEqual([second.id, third.id]);
+    expect(store.events.list({ afterId: third.id })).toEqual([]);
+  });
+
+  it('без limit курсор отдаёт весь остаток журнала, а не страницу по умолчанию', () => {
+    for (let i = 0; i < 120; i += 1) store.events.append({ kind: 'stage' });
+    expect(store.events.list({ afterId: 0 })).toHaveLength(120);
+    expect(store.events.list()).toHaveLength(100);
+  });
+
+  it('afterId - целый id >= 0', () => {
+    expect(() => store.events.list({ afterId: -1 })).toThrow(/afterId/);
+    expect(() => store.events.list({ afterId: 1.5 })).toThrow(/afterId/);
+    expect(() => store.events.list({ afterId: null })).toThrow(/afterId/);
   });
 });
 
@@ -118,6 +179,16 @@ describe('createChannel: подписка и публикация', () => {
     channel.publish(append('done', 'k1'));
     channel.publish(append('started', 'k1'));
     expect(got).toEqual(['started:k1', 'started:k1']);
+  });
+
+  it('фильтры сужают добор после курсора, а не только live', () => {
+    const first = append('started', 'k1');
+    append('done', 'k1');
+    append('started', 'k2');
+    const last = append('started', 'k1');
+    const got = [];
+    channel.subscribe({ since: first.id, kinds: ['started'], cardId: 'k1' }, (event) => got.push(event.id));
+    expect(got).toEqual([last.id]);
   });
 
   it('пустой массив kinds не пропускает ничего', () => {
