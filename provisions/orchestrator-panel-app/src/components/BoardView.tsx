@@ -1,13 +1,22 @@
-/* D3 · доска: тулбар, строка скоупа, колонки, DnD, футер, модалки. */
-import { useEffect, useRef, useState } from 'react';
+/* D3 · доска: тулбар, строка скоупа, колонки, DnD, футер, модалки, Triage-разбор. */
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
+import {
+  createMockTriageTransport,
+  createTriageApi,
+  type MockTriageTransport,
+  type TriageApi,
+  type TriageApplyResult,
+  type TriageCard,
+} from '../api/triage';
 import { BoardColumn, type BoardDnd } from './BoardColumn';
 import { BoardToolbar } from './BoardToolbar';
 import { ConfirmDialog } from './ConfirmDialog';
 import { NewCardModal } from './NewCardModal';
 import { ReleaseModal } from './ReleaseModal';
-import { usePanel } from './panelStore';
-import { COLUMNS, POOL, STAGE_COLUMNS, type ColumnId } from './panelData';
+import { TriageFlyout } from './TriageFlyout';
+import { moveProblem, usePanel } from './panelStore';
+import { COLUMNS, POOL, SIZE_ESTIMATE, STAGE_COLUMNS, nextCardId, type ColumnId, type PanelCard } from './panelData';
 
 const STAGE_TEXT: Record<string, string> = {
   idle: 'проверки не запускались',
@@ -18,12 +27,26 @@ const STAGE_TEXT: Record<string, string> = {
   merged: 'смержен',
 };
 
+/** Открытый разбор Triage: какая карточка, клиент и мок-транспорт (из него - применённые дети). */
+interface TriageSession {
+  cardId: string;
+  api: TriageApi;
+  transport: MockTriageTransport;
+}
+
+const TRIAGE_MOUNT_CSS = `
+.triage-mount { position: absolute; inset: 0; z-index: 30; pointer-events: none; }
+.triage-mount .sb-flyout { display: flex; pointer-events: auto; }
+`;
+
 export function BoardView() {
-  const { state, move, toggleColumn } = usePanel();
+  const { state, move, toggleColumn, addCard, toast } = usePanel();
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [drop, setDrop] = useState<{ columnId: ColumnId; beforeId: string | null } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scroll, setScroll] = useState({ left: 0, max: 0 });
+  const [triage, setTriage] = useState<TriageSession | null>(null);
+  const triageCardId = triage?.cardId ?? null;
 
   const release = state.releases.find((r) => r.id === state.activeRelease);
   const preCards = state.cards.filter(
@@ -38,6 +61,98 @@ export function BoardView() {
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
   }, [state.collapsed]);
+
+  /** Открыть разбор: мок-транспорт сеется текущими карточками Triage, пулом и WIP. */
+  function openTriage(cardId: string) {
+    if (triageCardId === cardId) return;
+    const cards: TriageCard[] = state.cards
+      .filter((card) => card.columnId === 'triage')
+      .map((card) => ({
+        id: card.id,
+        title: card.title,
+        column: 'triage',
+        priority: card.priority,
+        size: card.size,
+        estimateMin: card.estimate,
+        reason: card.reason ?? null,
+      }));
+    const transport = createMockTriageTransport({
+      seed: {
+        cards,
+        models: POOL.models.map((model) => ({
+          id: model.name.toLowerCase(),
+          label: model.label,
+          workers: model.count,
+          free: Math.max(0, model.count - model.busy),
+        })),
+        wip: {
+          limit: COLUMNS.find((column) => column.id === 'in_progress')?.wip ?? 3,
+          inProgress: state.cards.filter((card) => card.columnId === 'in_progress').length,
+        },
+      },
+    });
+    setTriage({ cardId, api: createTriageApi(transport), transport });
+  }
+
+  /** Закрыть разбор и вернуть фокус карточке: после применения она уже в Todo. */
+  const closeTriage = useCallback(() => {
+    if (!triageCardId) return;
+    setTriage(null);
+    document.querySelector<HTMLElement>('a.task-card[aria-label^="' + triageCardId + ':"]')?.focus();
+  }, [triageCardId]);
+
+  useEffect(() => {
+    if (!triageCardId) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      closeTriage();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [triageCardId, closeTriage]);
+
+  /** После разбора: карточка в Todo локально, дочерние - новыми карточками на доске. */
+  function applyTriageResult(result: TriageApplyResult) {
+    if (result.outcome !== 'todo') return;
+    const parent = state.cards.find((card) => card.id === result.cardId);
+    if (!parent) return;
+    const problem = moveProblem(state, parent, 'todo');
+    if (problem) {
+      toast('warning', 'Разбор применён, но карточка осталась в Triage', problem.text);
+      return;
+    }
+    const children = triage?.transport.snapshot().applied.at(-1)?.children ?? [];
+    move(result.cardId, 'todo');
+    const firstId = Number(nextCardId(state.cards).slice(1));
+    children.forEach((child, index) => {
+      addCard({
+        id: 'k' + (firstId + index),
+        columnId: 'todo',
+        type: parent.type,
+        priority: parent.priority,
+        size: child.estimate,
+        status: 'waiting',
+        agent: parent.agent,
+        estimate: SIZE_ESTIMATE[child.estimate],
+        title: child.title,
+        description: child.note,
+      });
+    });
+  }
+
+  /** Клик по карточке Triage открывает разбор, а не drawer: перехватываем до TaskCard. */
+  function onBoardClickCapture(event: MouseEvent<HTMLElement>) {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const card = target.closest('a.task-card');
+    if (!card || card.closest('section.column')?.getAttribute('data-col') !== 'triage') return;
+    const cardId = (card.getAttribute('aria-label') ?? '').split(':')[0].trim();
+    if (!cardId) return;
+    event.preventDefault();
+    event.stopPropagation();
+    openTriage(cardId);
+  }
 
   function visible(columnId: ColumnId) {
     let list = state.cards.filter((card) => card.columnId === columnId);
@@ -92,7 +207,7 @@ export function BoardView() {
   const arrowStep = 288;
 
   return (
-    <section className="surface-panel board" aria-label="Доска оркестратора">
+    <section className="surface-panel board" aria-label="Доска оркестратора" onClickCapture={onBoardClickCapture}>
       <BoardToolbar />
 
       <div className="scope-line" aria-label="Статус релиза">
@@ -174,6 +289,17 @@ export function BoardView() {
         >
           <i className="i i-chev-right" aria-hidden="true" />
         </button>
+        {triage ? (
+          <div className="triage-mount">
+            <style>{TRIAGE_MOUNT_CSS}</style>
+            <TriageFlyout
+              cardId={triage.cardId}
+              api={triage.api}
+              onClose={closeTriage}
+              onApplied={applyTriageResult}
+            />
+          </div>
+        ) : null}
       </div>
 
       <footer className="panel-footer">
