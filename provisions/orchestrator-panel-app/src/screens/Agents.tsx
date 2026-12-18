@@ -15,6 +15,14 @@ import {
 } from '../api/agents';
 import { loading, queryReducer, type ScreenState } from '../api/screenState';
 import { StateView } from '../api/StateView';
+import type { EventEnvelope } from '../api/types';
+import {
+  dedupeById,
+  realtimeBadge,
+  usePanelRealtime,
+  type PanelRealtimeHandle,
+  type PanelRealtimeSource,
+} from '../hooks/useRealtimeChannel';
 
 /** Период автообновления: live-статус меняется минутами, не секундами. */
 export const AGENTS_REFRESH_MS = 5000;
@@ -45,17 +53,25 @@ export interface AgentsProps {
   api?: AgentsApi;
   /** период автообновления, мс; 0 - только ручное обновление */
   refreshMs?: number;
+  /** Realtime-канал (mux с фолбэком на поллинг); нет - экран живёт прежним поллингом. */
+  realtime?: PanelRealtimeSource;
 }
 
 interface AgentsFeed {
   state: ScreenState<Agent[]>;
   cursor: number | null;
   refreshing: boolean;
+  channel: PanelRealtimeHandle;
   reload: () => void;
 }
 
+/** События пула: live-статус агента или спавн - повод тихо перечитать срез. */
+function isAgentEvent(event: EventEnvelope): boolean {
+  return event.agent !== null || event.kind.startsWith('agent_') || event.kind.startsWith('spawn_');
+}
+
 /** Загрузка пула с фоновым обновлением: тихий повтор не гасит таблицу скелетоном. */
-function useAgentsFeed(api: AgentsApi, refreshMs: number): AgentsFeed {
+function useAgentsFeed(api: AgentsApi, refreshMs: number, realtime?: PanelRealtimeSource): AgentsFeed {
   const [state, setState] = useState<ScreenState<Agent[]>>(() => loading());
   const [cursor, setCursor] = useState<number | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -73,7 +89,9 @@ function useAgentsFeed(api: AgentsApi, refreshMs: number): AgentsFeed {
       if (!aliveRef.current) return;
       cursorRef.current = page.cursor;
       setCursor(page.cursor);
-      setState((prev) => queryReducer(prev, page.agents.length ? { type: 'success', data: page.agents } : { type: 'empty' }));
+      // Строка агента уникальна по id: повтор в ответе сервера не размножает таблицу.
+      const agents = dedupeById(page.agents);
+      setState((prev) => queryReducer(prev, agents.length ? { type: 'success', data: agents } : { type: 'empty' }));
     } catch (error) {
       if (!aliveRef.current) return;
       setState((prev) => queryReducer(prev, { type: 'error', error }));
@@ -91,15 +109,27 @@ function useAgentsFeed(api: AgentsApi, refreshMs: number): AgentsFeed {
     };
   }, [load]);
 
+  const onRealtimeEvents = useCallback((events: EventEnvelope[]) => {
+    if (events.some(isAgentEvent)) void load(true);
+  }, [load]);
+
+  const channel = usePanelRealtime({
+    ...(realtime ?? {}),
+    enabled: Boolean(realtime),
+    onEvents: onRealtimeEvents,
+  });
+
+  // Живой канал заменяет интервал; при обрыве/офлайне прежний поллинг возвращается.
+  const channelLive = channel.state === 'connected';
   useEffect(() => {
-    if (refreshMs <= 0) return;
+    if (refreshMs <= 0 || channelLive) return;
     const timer = window.setInterval(() => {
       void load(true);
     }, refreshMs);
     return () => window.clearInterval(timer);
-  }, [load, refreshMs]);
+  }, [load, refreshMs, channelLive]);
 
-  return { state, cursor, refreshing, reload: () => { void load(false); } };
+  return { state, cursor, refreshing, channel, reload: () => { void load(false); } };
 }
 
 function statusCounts(agents: readonly Agent[]): Record<AgentStatus, number> {
@@ -148,10 +178,11 @@ function AgentTable({ agents }: { agents: Agent[] }) {
   );
 }
 
-export function Agents({ api, refreshMs = AGENTS_REFRESH_MS }: AgentsProps = {}) {
+export function Agents({ api, refreshMs = AGENTS_REFRESH_MS, realtime }: AgentsProps = {}) {
   const client = useMemo(() => api ?? createAgentsApi(), [api]);
-  const { state, cursor, refreshing, reload } = useAgentsFeed(client, refreshMs);
+  const { state, cursor, refreshing, channel, reload } = useAgentsFeed(client, refreshMs, realtime);
   const [status, setStatus] = useState<AgentStatus | 'all'>('all');
+  const badge = realtimeBadge(channel.state, channel.source);
   const countLabel = state.status === 'ready' ? state.data.length + ' агентов' : state.status === 'empty' ? '0 агентов' : '…';
   const refreshLabel = refreshMs > 0 ? 'каждые ' + Math.round(refreshMs / 1000) + ' с' : 'вручную';
 
@@ -169,9 +200,12 @@ export function Agents({ api, refreshMs = AGENTS_REFRESH_MS }: AgentsProps = {})
                 {cursor === null ? '' : ' · курсор ' + cursor}
               </p>
             </div>
-            <button className="btn btn-secondary btn-sm" type="button" onClick={reload} disabled={refreshing} aria-busy={refreshing}>
-              <i className="i i-refresh" aria-hidden="true" />Обновить
-            </button>
+            <div className="agents-toolbar" style={{ margin: 0 }}>
+              <span role="status" aria-live="polite" title={badge.title} style={badge.style}>{badge.label}</span>
+              <button className="btn btn-secondary btn-sm" type="button" onClick={reload} disabled={refreshing} aria-busy={refreshing}>
+                <i className="i i-refresh" aria-hidden="true" />Обновить
+              </button>
+            </div>
           </div>
 
           <StateView

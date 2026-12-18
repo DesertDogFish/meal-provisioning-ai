@@ -98,6 +98,68 @@ export function createEventsRepository(db) {
     return toEvent(getStmt.get(result.lastInsertRowid));
   };
 
+  /**
+   * Общая выборка журнала: list и tail отличаются только контрактом ответа.
+   * Свежие события первыми; фильтры - данные, а не режимы. since/until - по ts (ISO-8601);
+   * actor/expId/arm - атрибуция A/B (§7.2, §15.5): по ним queries.mjs считает руки.
+   * afterId (k4907) - курсор по id: WHERE id > afterId ORDER BY id ASC (первичный ключ),
+   * limit тогда необязателен: без него отдаётся весь остаток журнала, until по-прежнему по ts.
+   */
+  const listEvents = ({ cardId, kind, since, until, actor, expId, arm, agent, model, afterId, limit } = {}) => {
+    const where = [];
+    const values = [];
+    if (cardId !== undefined) {
+      where.push('card_id = ?');
+      values.push(cardId);
+    }
+    if (kind !== undefined) {
+      where.push('kind = ?');
+      values.push(kind);
+    }
+    if (since !== undefined) {
+      where.push('ts >= ?');
+      values.push(since);
+    }
+    if (until !== undefined) {
+      where.push('ts <= ?');
+      values.push(until);
+    }
+    if (actor !== undefined) {
+      where.push('actor = ?');
+      values.push(actor);
+    }
+    if (expId !== undefined) {
+      where.push('exp_id = ?');
+      values.push(expId);
+    }
+    if (arm !== undefined) {
+      if (arm !== 0 && arm !== 1) throw new RangeError('events.list.arm: 0 или 1');
+      where.push('arm = ?');
+      values.push(arm);
+    }
+    if (agent !== undefined) {
+      where.push('agent = ?');
+      values.push(agent);
+    }
+    if (model !== undefined) {
+      where.push('model = ?');
+      values.push(model);
+    }
+    if (afterId !== undefined) {
+      if (!Number.isInteger(afterId) || afterId < 0) throw new RangeError('events.list.afterId: целый id события >= 0');
+      where.push('id > ?');
+      values.push(afterId);
+    }
+    // Лента «свежие первыми» по умолчанию ограничена страницей; у курсора afterId
+    // предел задаёт вызывающий, иначе добор идёт до конца журнала.
+    const max = Number.isInteger(limit) && limit > 0 ? limit : (afterId === undefined ? 100 : null);
+    const sql = 'SELECT * FROM events'
+      + (where.length ? ' WHERE ' + where.join(' AND ') : '')
+      + (afterId === undefined ? ' ORDER BY ts DESC, id DESC' : ' ORDER BY id ASC')
+      + (max === null ? '' : ' LIMIT ?');
+    return db.prepare(sql).all(...values, ...(max === null ? [] : [max])).map(toEvent);
+  };
+
   return {
     /** payload - любой JSON-сериализуемый объект; хранится текстом, наружу отдаётся разобранным. */
     append: appendEvent,
@@ -117,65 +179,19 @@ export function createEventsRepository(db) {
       ]);
     },
     get: (id) => toEvent(getStmt.get(id)),
+    list: listEvents,
     /**
-     * Свежие события первыми; фильтры - данные, а не режимы. since/until - по ts (ISO-8601);
-     * actor/expId/arm - атрибуция A/B (§7.2, §15.5): по ним queries.mjs считает руки.
-     * afterId (k4907) - курсор по id: WHERE id > afterId ORDER BY id ASC (первичный ключ),
-     * limit тогда необязателен: без него отдаётся весь остаток журнала, until по-прежнему по ts.
+     * Хвост журнала по курсору (log_tail панели): события с id > since по возрастанию id.
+     * since - id последнего применённого события (0 - с начала журнала), limit - размер
+     * страницы (в отличие от list всегда ограничен), фильтры kind/actor/cardId - точное
+     * совпадение. cursor - id последнего события страницы, при пустой странице - since:
+     * позиция клиента не откатывается назад.
      */
-    list({ cardId, kind, since, until, actor, expId, arm, agent, model, afterId, limit } = {}) {
-      const where = [];
-      const values = [];
-      if (cardId !== undefined) {
-        where.push('card_id = ?');
-        values.push(cardId);
-      }
-      if (kind !== undefined) {
-        where.push('kind = ?');
-        values.push(kind);
-      }
-      if (since !== undefined) {
-        where.push('ts >= ?');
-        values.push(since);
-      }
-      if (until !== undefined) {
-        where.push('ts <= ?');
-        values.push(until);
-      }
-      if (actor !== undefined) {
-        where.push('actor = ?');
-        values.push(actor);
-      }
-      if (expId !== undefined) {
-        where.push('exp_id = ?');
-        values.push(expId);
-      }
-      if (arm !== undefined) {
-        if (arm !== 0 && arm !== 1) throw new RangeError('events.list.arm: 0 или 1');
-        where.push('arm = ?');
-        values.push(arm);
-      }
-      if (agent !== undefined) {
-        where.push('agent = ?');
-        values.push(agent);
-      }
-      if (model !== undefined) {
-        where.push('model = ?');
-        values.push(model);
-      }
-      if (afterId !== undefined) {
-        if (!Number.isInteger(afterId) || afterId < 0) throw new RangeError('events.list.afterId: целый id события >= 0');
-        where.push('id > ?');
-        values.push(afterId);
-      }
-      // Лента «свежие первыми» по умолчанию ограничена страницей; у курсора afterId
-      // предел задаёт вызывающий, иначе добор идёт до конца журнала.
-      const max = Number.isInteger(limit) && limit > 0 ? limit : (afterId === undefined ? 100 : null);
-      const sql = 'SELECT * FROM events'
-        + (where.length ? ' WHERE ' + where.join(' AND ') : '')
-        + (afterId === undefined ? ' ORDER BY ts DESC, id DESC' : ' ORDER BY id ASC')
-        + (max === null ? '' : ' LIMIT ?');
-      return db.prepare(sql).all(...values, ...(max === null ? [] : [max])).map(toEvent);
+    tail({ since = 0, limit = 100, kind, actor, cardId } = {}) {
+      if (!Number.isInteger(since) || since < 0) throw new RangeError('events.tail.since: целый id события >= 0');
+      if (!Number.isInteger(limit) || limit < 1) throw new RangeError('events.tail.limit: целое >= 1');
+      const events = listEvents({ afterId: since, limit, kind, actor, cardId });
+      return { events, cursor: events.length ? events[events.length - 1].id : since };
     },
   };
 }

@@ -1,4 +1,5 @@
 // k5082: payload-контракт O.2 для attachment_added в реестре событий store.
+// k5125: tail - хвост журнала по курсору id с фильтрами и ограниченной страницей.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -103,3 +104,63 @@ describe('реестр O.2: attachment_added', () => {
     }
   });
 });
+
+describe('tail: хвост журнала по курсору', () => {
+  const append = (kind, extra = {}) => store.events.append({ kind, rulesVersion: 'v1', ...extra });
+
+  it('пустой журнал: пустая страница и нулевой курсор', () => {
+    expect(store.events.tail()).toEqual({ events: [], cursor: 0 });
+  });
+
+  it('порядок по id, а не по времени: ts может идти назад', () => {
+    const late = append('started', { ts: '2026-01-03T00:00:00.000Z' });
+    const early = append('done', { ts: '2026-01-01T00:00:00.000Z' });
+    const middle = append('stage', { ts: '2026-01-02T00:00:00.000Z' });
+    expect(store.events.tail().events.map((event) => event.id)).toEqual([late.id, early.id, middle.id]);
+  });
+
+  it('курсор: страницы без пропусков и повторов, пустая страница его не двигает', () => {
+    const ids = Array.from({ length: 5 }, () => append('stage').id);
+    const first = store.events.tail({ limit: 2 });
+    expect(first.events.map((event) => event.id)).toEqual(ids.slice(0, 2));
+    expect(first.events[0]).toMatchObject({ kind: 'stage', rulesVersion: 'v1' });
+    expect(first.cursor).toBe(ids[1]);
+    const second = store.events.tail({ since: first.cursor, limit: 2 });
+    expect(second.events.map((event) => event.id)).toEqual(ids.slice(2, 4));
+    const third = store.events.tail({ since: second.cursor, limit: 2 });
+    expect(third.events.map((event) => event.id)).toEqual(ids.slice(4));
+    expect(third.cursor).toBe(ids[4]);
+    expect(store.events.tail({ since: third.cursor, limit: 2 })).toEqual({ events: [], cursor: ids[4] });
+  });
+
+  it('лимит: по умолчанию страница 100, явный лимит меньше', () => {
+    for (let i = 0; i < 105; i += 1) append('stage');
+    expect(store.events.tail().events).toHaveLength(100);
+    expect(store.events.tail({ limit: 7 }).events).toHaveLength(7);
+  });
+
+  it('фильтры kind/actor/cardId - по отдельности и вместе с курсором', () => {
+    store.cards.create({ id: 'k2', columnId: 'todo', title: 'вторая' });
+    const a = append('stage', { actor: 'agent', cardId: 'k1' });
+    const b = append('done', { actor: 'lead', cardId: 'k2' });
+    const c = append('stage', { actor: 'lead', cardId: 'k1' });
+    expect(store.events.tail({ kind: 'stage' }).events.map((event) => event.id)).toEqual([a.id, c.id]);
+    expect(store.events.tail({ actor: 'lead' }).events.map((event) => event.id)).toEqual([b.id, c.id]);
+    expect(store.events.tail({ cardId: 'k2' }).events.map((event) => event.id)).toEqual([b.id]);
+    expect(store.events.tail({ kind: 'stage', actor: 'lead', cardId: 'k1' }).events.map((event) => event.id))
+      .toEqual([c.id]);
+    expect(store.events.tail({ since: a.id, kind: 'stage' }).events.map((event) => event.id)).toEqual([c.id]);
+    expect(store.events.tail({ since: c.id, kind: 'stage' })).toEqual({ events: [], cursor: c.id });
+  });
+
+  it('since и limit валидируются: мусор - RangeError, а не весь остаток журнала', () => {
+    append('stage');
+    for (const since of [-1, 1.5, null, '1']) {
+      expect(() => store.events.tail({ since })).toThrow(/events\.tail\.since/);
+    }
+    for (const limit of [0, -1, 1.5, null]) {
+      expect(() => store.events.tail({ limit })).toThrow(/events\.tail\.limit/);
+    }
+  });
+});
+

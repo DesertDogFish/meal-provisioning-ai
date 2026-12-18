@@ -2,7 +2,7 @@
    история; в настройках - веса боли, n_stop, kill-критерий с валидацией.
    Данные идут через ExperimentsApi (src/api/experiments): мок-бэкенд по умолчанию,
    настоящий транспорт подключается заменой одного аргумента. */
-import { useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useMemo, useRef, useState, type FormEvent } from 'react';
 import { RawStyle } from '../components/RawStyle';
 import { toolErrorMessage } from '../api/errors';
 import { useAsyncQuery } from '../api/hooks';
@@ -31,6 +31,7 @@ import {
   type ExperimentDecision,
   type ExperimentHistoryEntry,
   type ExperimentsApi,
+  type ExperimentsOverview,
   type ExperimentsSettings,
   type PainMetric,
 } from '../api/experiments';
@@ -39,6 +40,13 @@ import {
   createExperimentsHistoryApi,
   type ExperimentsHistoryApi,
 } from '../api/experimentsHistory';
+import type { EventEnvelope } from '../api/types';
+import {
+  dedupeById,
+  realtimeBadge,
+  usePanelRealtime,
+  type PanelRealtimeSource,
+} from '../hooks/useRealtimeChannel';
 
 /* новые элементы этого среза: у макета владельца их ещё нет */
 const EXPERIMENTS_CSS = `
@@ -93,6 +101,13 @@ export interface ExperimentsProps {
 /** Экран S4 принимает и API истории решений: блок грузится отдельно от обзора. */
 export interface ExperimentsScreenProps extends ExperimentsProps {
   historyApi?: ExperimentsHistoryApi;
+  /** Realtime-канал (mux с фолбэком на поллинг); нет - экран живёт ручной перезагрузкой. */
+  realtime?: PanelRealtimeSource;
+}
+
+/** События петли: эксперимент или его рука - повод тихо перечитать обзор. */
+function isExperimentEvent(event: EventEnvelope): boolean {
+  return event.expId !== null || event.kind.startsWith('experiment_');
 }
 
 function signedPctOf(value: number | null): string {
@@ -351,7 +366,7 @@ function DecisionsHistory({ api }: { api?: ExperimentsHistoryApi }) {
   );
 }
 
-export function Experiments({ api, historyApi }: ExperimentsScreenProps = {}) {
+export function Experiments({ api, historyApi, realtime }: ExperimentsScreenProps = {}) {
   const client = useMemo(() => api ?? createExperimentsApi(), [api]);
   const { state, reload } = useAsyncQuery(() => client.overview(), [client], {
     emptyWhen: (data) => data.experiments.length === 0,
@@ -360,9 +375,34 @@ export function Experiments({ api, historyApi }: ExperimentsScreenProps = {}) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  // Тихий срез от realtime: не подменяет StateView и не мигает скелетоном.
+  const [liveOverview, setLiveOverview] = useState<ExperimentsOverview | null>(null);
+  const liveSeq = useRef(0);
 
-  const overview = dataOf(state);
-  const experiments = overview?.experiments ?? [];
+  const refreshLive = useCallback(async () => {
+    const seq = ++liveSeq.current;
+    try {
+      const next = await client.overview();
+      if (seq === liveSeq.current) setLiveOverview(next);
+    } catch {
+      // Тихий добор не гасит экран: следующая загрузка покажет ошибку через StateView.
+    }
+  }, [client]);
+
+  const onRealtimeEvents = useCallback((events: EventEnvelope[]) => {
+    if (events.some(isExperimentEvent)) void refreshLive();
+  }, [refreshLive]);
+
+  const channel = usePanelRealtime({
+    ...(realtime ?? {}),
+    enabled: Boolean(realtime),
+    onEvents: onRealtimeEvents,
+  });
+  const badge = realtimeBadge(channel.state, channel.source);
+
+  const overview = liveOverview ?? dataOf(state);
+  // Эксперимент уникален по id: повтор в ответе сервера не размножает карточки и решения.
+  const experiments = dedupeById(overview?.experiments ?? []);
   const running = experiments.filter((experiment) => experiment.status === 'running');
   const decided = experiments.filter((experiment) => experiment.status !== 'running');
   const runningLabel = state.status === 'ready' ? running.length + ' идут' : state.status === 'empty' ? '0 идут' : '…';
@@ -372,6 +412,9 @@ export function Experiments({ api, historyApi }: ExperimentsScreenProps = {}) {
     setActionError(null);
     try {
       await action();
+      // Ручное действие свежее тихого среза: сбрасываем его до новой загрузки.
+      liveSeq.current += 1;
+      setLiveOverview(null);
       reload();
       return true;
     } catch (error) {
@@ -402,6 +445,7 @@ export function Experiments({ api, historyApi }: ExperimentsScreenProps = {}) {
             <p className="exp-sub">Идущие, последние решения и бюджет ошибок</p>
           </div>
           <div className="exp-head-actions">
+            <span role="status" aria-live="polite" title={badge.title} style={badge.style}>{badge.label}</span>
             <span className="exp-count">{runningLabel}</span>
             <button className="btn btn-primary btn-sm" type="button" aria-expanded={startOpen} onClick={() => setStartOpen((value) => !value)}>
               <i className="i i-play" aria-hidden="true" />Запустить эксперимент
