@@ -496,3 +496,10 @@ k5172: хелпер ссылок - refs.mjs (resultRefs: один разбор +
 k5187: e2e /releases и /sidebar (живой aside, чип → ?col=review, сброс), skipWhenRouteMissing, Triage-флайаут на /07-sidebar; 14 passed / 1 failed → 15 passed / 0 failed. Числа: guard 38, eslint 0. Урок: e2e привязан к поведению, а не к DOM реализации. цикл бьёт по study: 37% - разбор маршрутов и старой спеки; implement: 21% - 88 строк; следующий цикл начнёт с прогона существующего e2e до правки
 
 - Фидбек: применено за итерацию 473: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 474 · k5184
+Снято: 2026-12-18T08:04:52.836Z
+
+k5184: health-check настроек - settingsHealth {known, unknown, deprecated, invalid}: каждый ключ БД ровно в одной категории, unknown не роняет, invalid с текстом валидации, битый JSON - отдельная причина; previewSettingValue маскирует секреты и обрезает длинное; DEPRECATED_SETTING_KEYS (agentCannotChangeSettings - легаси-алиас, k4810); CLI --json с exit 0 на находки, 2 на аргументы, 1 если БД не открылась (readOnly); 5 тестов. Числа: 5 passed, весь store 156 passed, lint 0 errors, guard 37. Урок: health-check классифицирует, а не падает. цикл бьёт по study: 5.5 мин разбора реестра; tests: 2 мин
+
+- Фидбек: применено за итерацию 474: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
