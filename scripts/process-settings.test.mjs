@@ -69,15 +69,18 @@ describe('реестр настроек: pool.note', () => {
 });
 
 // k4699: pool.size - сумма maxWorkers, потолок задаёт владелец, а не константа платформы.
+// k5737: ожидание считается из scripts/process-config.json, а не хардкодится - смена состава пула тест не ломает.
 describe('реестр настроек: pool.size без потолка платформы', () => {
-  const realRows = () => {
+  const realPoolInfo = () => {
     const cfg = JSON.parse(fs.readFileSync('scripts/process-config.json', 'utf8'));
-    return buildSettingsRows({ poolInfo: parsePool(JSON.stringify(cfg.pool)) });
+    return parsePool(JSON.stringify(cfg.pool));
   };
+  const expectedPoolSize = () => realPoolInfo().pool.size;
+  const realRows = () => buildSettingsRows({ poolInfo: realPoolInfo() });
 
-  it('CLI --key pool.size печатает новое описание и значение 3', () => {
+  it('CLI --key pool.size печатает новое описание и значение из конфига', () => {
     const out = execFileSync(process.execPath, ['scripts/process-settings.mjs', '--key', 'pool.size'], { encoding: 'utf8' });
-    expect(out).toContain('pool.size = 3');
+    expect(out).toContain(`pool.size = ${expectedPoolSize()}`);
     expect(out).toContain('сумма maxWorkers по моделям (предел задаёт владелец настройкой, потолка платформы нет)');
     expect(out).not.toContain('MAX_POOL');
   });
@@ -85,6 +88,6 @@ describe('реестр настроек: pool.size без потолка пла�
   it('pool.maxSize убран: сумму уже показывает pool.maxWorkers', () => {
     const rows = realRows();
     expect(settingByKey(rows, 'pool.maxSize')).toBeNull();
-    expect(settingByKey(rows, 'pool.maxWorkers').value).toBe(3);
+    expect(settingByKey(rows, 'pool.maxWorkers').value).toBe(expectedPoolSize());
   });
 });
