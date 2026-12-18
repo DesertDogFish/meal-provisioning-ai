@@ -1,0 +1,371 @@
+/* k5195: секция «Все настройки» панели (S7): реестр §6.6 одной формой -
+   группы по префиксу, поиск, контрол по типу, сохранение с валидацией,
+   сброс к дефолту, ошибка сервера рядом с полем, описание и дефолт у ключа.
+   Сырой экран владельца не переписывается: это отдельный компонент. */
+import { useEffect, useMemo, useState } from 'react';
+import { toolErrorMessage } from '../api/errors';
+import {
+  SECRET_PLACEHOLDER,
+  createDemoSettingsTools,
+  formatSettingValue,
+  groupSettingFields,
+  settingKindLabel,
+  settingUnit,
+  type SettingField,
+  type SettingsTools,
+} from '../api/settings';
+import type { JsonValue } from '../api/types';
+
+const SETTINGS_ALL_CSS = `
+.setall { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+.setall-head h2 { margin: 0; color: var(--text); font-size: var(--fs-h2); line-height: var(--lh-h2); font-weight: 600; }
+.setall-head p { margin: 4px 0 0; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+.setall-toolbar { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.setall-search { flex: 1; min-width: 180px; }
+.setall-count { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.setall-group { border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+.setall-group-title { display: flex; align-items: center; gap: var(--s2); margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-family: var(--font-mono); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; }
+.setall-group-title .count-chip { margin-left: auto; }
+.setall-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--border); }
+.setall-row:first-of-type { border-top: 0; }
+.setall-row.has-error { box-shadow: inset 3px 0 0 var(--danger); }
+.setall-row-head { display: flex; align-items: baseline; gap: var(--s2); justify-content: space-between; }
+.setall-key { color: var(--text); font-family: var(--font-mono); font-size: var(--fs-mono); line-height: var(--lh-mono); font-weight: 600; overflow-wrap: anywhere; }
+.setall-kind { flex: none; color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+.setall-desc { margin: 0; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+.setall-control { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.setall-control .input, .setall-control .select { flex: 1; min-width: 0; }
+.setall-unit { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.setall-unit .input { flex: 1; min-width: 0; }
+.setall-unit span { color: var(--text-muted); font-size: var(--fs-micro); white-space: nowrap; }
+.setall-default { margin: 0; color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+.setall-default code { font-family: var(--font-mono); }
+.setall-actions { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.setall-error { margin: 0; color: var(--danger-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+.setall-secret { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; flex: 1; min-width: 0; }
+.setall-secret-value { color: var(--text); font-family: var(--font-mono); font-size: var(--fs-mono); }
+.setall-secret-value.is-empty { color: var(--text-muted); }
+.setall-secret .input { flex: 1 1 220px; min-width: 0; }
+.setall-state { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); color: var(--text-muted); font-size: var(--fs-small); }
+.setall-state.is-error { border-color: var(--danger); color: var(--danger-ink); }
+.setall-empty { margin: 0; padding: 16px 12px; border: 1px dashed var(--border); border-radius: var(--r-card); color: var(--text-muted); font-size: var(--fs-small); text-align: center; }
+.setall-notice { margin: 0; color: var(--success-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+`;
+
+export interface SettingsAllProps {
+  /** Инструменты секции; без них - демо-мок реестра. */
+  tools?: SettingsTools;
+}
+
+/** Что показать в поле ввода: у секрета - только набранное, никогда не заглушка. */
+function draftOf(field: SettingField, drafts: Record<string, JsonValue>): JsonValue {
+  return field.key in drafts ? drafts[field.key] : field.value;
+}
+
+function isDirty(field: SettingField, draft: JsonValue): boolean {
+  if (field.kind === 'number') {
+    const value = typeof draft === 'string' && !draft.trim() ? Number.NaN : Number(draft);
+    return !Object.is(value, field.value);
+  }
+  return draft !== field.value;
+}
+
+/** Клиентская проверка до запроса: диапазон и реестр проверяет сервер. */
+function clientProblem(field: SettingField, draft: JsonValue): string | null {
+  switch (field.kind) {
+    case 'boolean':
+      return typeof draft === 'boolean' ? null : 'Включи или выключи';
+    case 'number': {
+      if (typeof draft === 'string' && !draft.trim()) return 'Введи число';
+      return Number.isFinite(Number(draft)) ? null : 'Введи число';
+    }
+    case 'select':
+      return field.options?.includes(String(draft)) ? null : 'Выбери значение из списка';
+    case 'string':
+      return typeof draft === 'string' && draft.trim() ? null : 'Строка не может быть пустой';
+    case 'secret':
+      if (draft === SECRET_PLACEHOLDER) return 'Заглушка <secret> - не секрет: введи новое значение';
+      return typeof draft === 'string' && draft ? null : 'Введи новый секрет';
+  }
+}
+
+function matchesQuery(field: SettingField, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return [field.key, field.description, (field.options ?? []).join(' ')].join(' ').toLowerCase().includes(q);
+}
+
+interface SettingRowProps {
+  field: SettingField;
+  draft: JsonValue;
+  dirty: boolean;
+  error?: string;
+  saving: boolean;
+  secretOpen: boolean;
+  onChange: (value: JsonValue) => void;
+  onSave: () => void;
+  onReset: () => void;
+  onToggleSecret: () => void;
+}
+
+function SettingRow({ field, draft, dirty, error, saving, secretOpen, onChange, onSave, onReset, onToggleSecret }: SettingRowProps) {
+  const id = 'setall-' + field.key.replace(/[^a-z0-9]+/gi, '-');
+  const labelId = id + '-label';
+  const descId = id + '-desc';
+  const errorId = id + '-error';
+  const describedBy = error ? descId + ' ' + errorId : descId;
+
+  const control = (() => {
+    switch (field.kind) {
+      case 'boolean':
+        return (
+          <label className="switch">
+            <input
+              id={id}
+              type="checkbox"
+              checked={draft === true}
+              aria-labelledby={labelId}
+              aria-describedby={describedBy}
+              onChange={(event) => onChange(event.target.checked)}
+            />
+            <span className="switch-track" />
+          </label>
+        );
+      case 'number': {
+        const unit = settingUnit(field.key);
+        const input = (
+          <input
+            id={id}
+            className="input"
+            type="number"
+            value={typeof draft === 'number' ? draft : String(draft)}
+            aria-labelledby={labelId}
+            aria-describedby={describedBy}
+            aria-invalid={Boolean(error)}
+            onChange={(event) => onChange(event.target.value)}
+          />
+        );
+        return unit ? <div className="setall-unit">{input}<span>{unit}</span></div> : input;
+      }
+      case 'select':
+        return (
+          <select
+            id={id}
+            className="select"
+            value={String(draft)}
+            aria-labelledby={labelId}
+            aria-describedby={describedBy}
+            aria-invalid={Boolean(error)}
+            onChange={(event) => onChange(event.target.value)}
+          >
+            {(field.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
+          </select>
+        );
+      case 'string':
+        return (
+          <input
+            id={id}
+            className="input"
+            type="text"
+            value={String(draft)}
+            aria-labelledby={labelId}
+            aria-describedby={describedBy}
+            aria-invalid={Boolean(error)}
+            onChange={(event) => onChange(event.target.value)}
+          />
+        );
+      case 'secret':
+        return (
+          <div className="setall-secret">
+            <code className={'setall-secret-value' + (field.value === '' ? ' is-empty' : '')}>
+              {field.value === '' ? 'не задан' : String(field.value)}
+            </code>
+            <button className="btn btn-secondary btn-sm" type="button" aria-expanded={secretOpen} onClick={onToggleSecret}>
+              {secretOpen ? 'Скрыть ввод' : 'Задать'}
+            </button>
+            {secretOpen ? (
+              <input
+                id={id}
+                className="input"
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="Новый секрет"
+                value={typeof draft === 'string' && draft !== SECRET_PLACEHOLDER ? draft : ''}
+                aria-labelledby={labelId}
+                aria-describedby={describedBy}
+                aria-invalid={Boolean(error)}
+                onChange={(event) => onChange(event.target.value)}
+              />
+            ) : null}
+          </div>
+        );
+    }
+  })();
+
+  return (
+    <div className={'setall-row' + (error ? ' has-error' : '')} data-setting={field.key}>
+      <div className="setall-row-head">
+        <span className="setall-key" id={labelId}>{field.key}</span>
+        <span className="setall-kind">{settingKindLabel(field.kind)}</span>
+      </div>
+      <p className="setall-desc" id={descId}>{field.description}</p>
+      <div className="setall-control">{control}</div>
+      <p className="setall-default">По умолчанию: <code>{formatSettingValue(field.defaultValue)}</code></p>
+      {error ? <p className="setall-error" id={errorId} role="alert">{error}</p> : null}
+      {dirty || error ? (
+        <div className="setall-actions">
+          <button className="btn btn-primary btn-sm" type="button" onClick={onSave} disabled={saving}>
+            {saving ? 'Сохраняю…' : 'Сохранить'}
+          </button>
+          <button className="btn btn-ghost btn-sm" type="button" onClick={onReset} disabled={saving}>
+            Сбросить к дефолту
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function SettingsAll({ tools }: SettingsAllProps) {
+  const client = useMemo(() => tools ?? createDemoSettingsTools(), [tools]);
+  const [fields, setFields] = useState<SettingField[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNo, setReloadNo] = useState(0);
+  const [query, setQuery] = useState('');
+  const [drafts, setDrafts] = useState<Record<string, JsonValue>>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState<Record<string, boolean>>({});
+  const [secretOpen, setSecretOpen] = useState<Record<string, boolean>>({});
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setFields(null);
+    setLoadError(null);
+    client.list().then(
+      (list) => {
+        if (cancelled) return;
+        setFields(list);
+        setDrafts({});
+        setErrors({});
+      },
+      (failure: unknown) => {
+        if (!cancelled) setLoadError(toolErrorMessage(failure));
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [client, reloadNo]);
+
+  const visible = useMemo(() => (fields ?? []).filter((field) => matchesQuery(field, query)), [fields, query]);
+  const groups = useMemo(() => groupSettingFields(visible), [visible]);
+
+  const change = (key: string, value: JsonValue) => {
+    setDrafts((prev) => ({ ...prev, [key]: value }));
+    setErrors((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    setNotice(null);
+  };
+
+  const save = async (field: SettingField): Promise<void> => {
+    const draft = draftOf(field, drafts);
+    const problem = clientProblem(field, draft);
+    if (problem) {
+      setErrors((prev) => ({ ...prev, [field.key]: problem }));
+      return;
+    }
+    const value: JsonValue = field.kind === 'number' ? Number(draft) : draft;
+    setSaving((prev) => ({ ...prev, [field.key]: true }));
+    setErrors((prev) => {
+      const next = { ...prev };
+      delete next[field.key];
+      return next;
+    });
+    try {
+      const saved = await client.set(field.key, value);
+      setFields((prev) => prev?.map((item) => (item.key === saved.key ? saved : item)) ?? [saved]);
+      setDrafts((prev) => {
+        const next = { ...prev };
+        delete next[field.key];
+        return next;
+      });
+      setSecretOpen((prev) => ({ ...prev, [field.key]: false }));
+      setNotice('Сохранено: ' + field.key);
+    } catch (failure) {
+      setErrors((prev) => ({ ...prev, [field.key]: toolErrorMessage(failure) }));
+    } finally {
+      setSaving((prev) => ({ ...prev, [field.key]: false }));
+    }
+  };
+
+  return (
+    <section className="setall" aria-label="Все настройки">
+      <style>{SETTINGS_ALL_CSS}</style>
+      <div className="setall-head">
+        <h2>Все настройки</h2>
+        <p>Реестр §6.6: значение, тип, дефолт и описание каждого ключа. Секреты показываются заглушкой.</p>
+      </div>
+
+      <div className="setall-toolbar">
+        <input
+          className="input setall-search"
+          type="search"
+          placeholder="Поиск по ключу или описанию"
+          aria-label="Поиск по настройкам"
+          value={query}
+          disabled={fields === null}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        <span className="setall-count" role="status">
+          {fields === null ? '…' : visible.length + ' из ' + fields.length}
+        </span>
+      </div>
+
+      {notice ? <p className="setall-notice" role="status">{notice}</p> : null}
+
+      {loadError ? (
+        <div className="setall-state is-error" role="alert">
+          <span>{loadError}</span>
+          <button className="btn btn-secondary btn-sm" type="button" onClick={() => setReloadNo((n) => n + 1)}>Повторить</button>
+        </div>
+      ) : fields === null ? (
+        <p className="setall-state" role="status">Загружаю настройки…</p>
+      ) : groups.length === 0 ? (
+        <p className="setall-empty">Ничего не найдено{query.trim() ? ' по «' + query.trim() + '»' : ''}.</p>
+      ) : (
+        groups.map((group) => (
+          <section className="setall-group" aria-label={'Группа ' + group.prefix} key={group.prefix}>
+            <h3 className="setall-group-title">
+              {group.prefix}
+              <span className="count-chip">{group.fields.length}</span>
+            </h3>
+            {group.fields.map((field) => {
+              const draft = draftOf(field, drafts);
+              return (
+                <SettingRow
+                  key={field.key}
+                  field={field}
+                  draft={draft}
+                  dirty={isDirty(field, draft)}
+                  error={errors[field.key]}
+                  saving={saving[field.key] === true}
+                  secretOpen={secretOpen[field.key] === true}
+                  onChange={(value) => change(field.key, value)}
+                  onSave={() => void save(field)}
+                  onReset={() => change(field.key, field.defaultValue)}
+                  onToggleSecret={() => setSecretOpen((prev) => ({ ...prev, [field.key]: !prev[field.key] }))}
+                />
+              );
+            })}
+          </section>
+        ))
+      )}
+    </section>
+  );
+}
