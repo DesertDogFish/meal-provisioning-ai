@@ -93,6 +93,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const added = applyGitBashPath();
   if (added) console.error('Git-bash в PATH: ' + added);
   const run = resolveCommand(cmd, rest);
+  // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true -- Windows: npm/npx - .cmd-обёртки, spawnSync без shell их не запускает (ENOENT); команда и аргументы - из собственной командной строки разработчика (dev-обёртка), не из недоверенного ввода
   const res = spawnSync(run.file, run.args, { stdio: 'inherit', env: process.env, shell: run.shell });
   if (res.error) {
     console.error('не удалось запустить ' + cmd + ': ' + res.error.message);

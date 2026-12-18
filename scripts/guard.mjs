@@ -173,7 +173,7 @@ const worktreeLag = (() => {
   if (ciMode || !linkedWorktree) return { behind: 0, name: '' };
   try {
     const exists = (ref) => {
-      try { execSync(`git rev-parse --verify --quiet ${ref}`, { stdio: 'ignore' }); return true; } catch { return false; }
+      try { execFileSync('git', ['rev-parse', '--verify', '--quiet', ref], { stdio: 'ignore' }); return true; } catch { return false; }
     };
     const upstream = pickUpstream({ originMain: exists('origin/main'), main: exists('main') });
     if (!upstream) return { behind: 0, name: worktreeName(linkedWorktree) };
@@ -209,6 +209,7 @@ const readReviews = () => {
 /** Объём и файлы среза карточки из git: те же коммиты, что у scanCommits, плюс имена файлов. */
 const sliceDiffOf = (id) => {
   try {
+    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- cmd собирает scanCommits (lib/git-scan.mjs) из литеральных git-команд и id карточки из доски (kNNNN)
     const scan = scanCommits((cmd) => execSync(cmd, { encoding: 'utf8' }), id);
     if (!scan.commits) return { changedLines: null, files: [] };
     // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- id - номер карточки kNNNN

@@ -355,8 +355,7 @@ if (cmd === 'add') {
     console.error('worktree не найден: ' + name + ' (искал ' + dir + ')');
     process.exit(2);
   }
-  const git = (args) => execSync('git ' + args, { cwd: dir, encoding: 'utf8' }).trim();
-  const hasRef = (ref) => { try { git('rev-parse --verify --quiet ' + ref); return true; } catch { return false; } };
+  const hasRef = (ref) => { try { git(['rev-parse', '--verify', '--quiet', ref], dir); return true; } catch { return false; } };
   // k4645 #16: чужой untracked-файл не теряем и не даём ему блокировать sync - паркуем в tmp/parked/.
   // -z: имена не квотируются и не ломаются на пробелах/кириллице. Tracked-правки по-прежнему отказ.
   let entries;
@@ -391,10 +390,10 @@ if (cmd === 'add') {
   }
   const branch = poolBranch();
   // fetch ДО расчёта отставания: устаревший origin/<ветка> давал ложное «отставание 0» (k4191, review-40).
-  const hasOrigin = (() => { try { return git('remote').split(/\r?\n/).includes('origin'); } catch { return false; } })();
+  const hasOrigin = (() => { try { return git(['remote'], dir).split(/\r?\n/).includes('origin'); } catch { return false; } })();
   if (hasOrigin) {
     try {
-      git('fetch origin');
+      git(['fetch', 'origin'], dir);
     } catch (e) {
       console.warn('fetch origin не удался, сравниваю с локальным origin/' + branch + ': ' + String(e.message).split(/\r?\n/)[0]);
     }
@@ -404,7 +403,7 @@ if (cmd === 'add') {
     console.error('нет ни origin/' + branch + ', ни ' + branch + ' - синхронизировать не с чем (сделай git fetch origin)');
     process.exit(2);
   }
-  const before = Number(git('rev-list --count HEAD..' + upstream)) || 0;
+  const before = Number(git(['rev-list', '--count', 'HEAD..' + upstream], dir)) || 0;
   if (!before) {
     console.log('worktree ' + name + ' уже содержит ' + upstream + ': отставание 0');
     process.exit(0);
@@ -418,7 +417,7 @@ if (cmd === 'add') {
     console.error('разбери конфликт в ' + dir + ' или отмени: git -C "' + dir + '" merge --abort');
     process.exit(1);
   }
-  const after = Number(git('rev-list --count HEAD..' + upstream)) || 0;
+  const after = Number(git(['rev-list', '--count', 'HEAD..' + upstream], dir)) || 0;
   console.log('worktree ' + name + ': отставание ' + before + ' -> ' + after);
 } else if (cmd === 'remove') {
   // lease снимается без owner: после respawn в дереве мог остаться чужой живой lease, а дерево уходит целиком.
