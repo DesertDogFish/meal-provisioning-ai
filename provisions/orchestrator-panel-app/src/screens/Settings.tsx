@@ -2,8 +2,8 @@
    группы по префиксу, поиск, контрол по типу, сохранение с валидацией,
    сброс к дефолту, ошибка сервера рядом с полем, описание и дефолт у ключа.
    Сырой экран владельца не переписывается: это отдельный компонент. */
-import { useEffect, useMemo, useState } from 'react';
-import { toolErrorMessage } from '../api/errors';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { toToolError, toolErrorMessage } from '../api/errors';
 import {
   SECRET_PLACEHOLDER,
   createDemoSettingsTools,
@@ -14,6 +14,14 @@ import {
   type SettingField,
   type SettingsTools,
 } from '../api/settings';
+import {
+  createDemoSettingsTransferTools,
+  parseTransferFile,
+  transferFileContent,
+  type SettingEntry,
+  type SettingsTransferTools,
+  type TransferResult,
+} from '../api/settingsTransfer';
 import type { JsonValue } from '../api/types';
 
 const SETTINGS_ALL_CSS = `
@@ -50,6 +58,27 @@ const SETTINGS_ALL_CSS = `
 .setall-state.is-error { border-color: var(--danger); color: var(--danger-ink); }
 .setall-empty { margin: 0; padding: 16px 12px; border: 1px dashed var(--border); border-radius: var(--r-card); color: var(--text-muted); font-size: var(--fs-small); text-align: center; }
 .setall-notice { margin: 0; color: var(--success-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+`;
+
+/* k5235: перенос настроек - компактная секция рядом с реестром и модалка плана. */
+const SETTINGS_TRANSFER_CSS = `
+.st-transfer { display: flex; flex-direction: column; gap: var(--s2); padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); }
+.st-transfer-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s2); flex-wrap: wrap; }
+.st-transfer-head h3 { margin: 0; color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; }
+.st-transfer-head p { margin: 2px 0 0; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+.st-transfer-actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
+.st-transfer-error { margin: 0; color: var(--danger-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+.st-transfer-modal { width: 560px; height: auto; max-height: min(640px, calc(100vh - 32px)); }
+.st-transfer-body { flex-direction: column; gap: var(--s2); padding: 16px 24px; overflow: auto; }
+.st-transfer-summary { margin: 0; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+.st-transfer-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.st-transfer-row { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--r-card); font-size: var(--fs-small); }
+.st-transfer-row.is-skip { color: var(--text-muted); }
+.st-transfer-row.is-error { border-color: var(--danger); }
+.st-transfer-row code { font-family: var(--font-mono); font-size: var(--fs-mono); overflow-wrap: anywhere; }
+.st-transfer-values { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-family: var(--font-mono); font-size: var(--fs-mono); overflow-wrap: anywhere; }
+.st-transfer-values .is-new { color: var(--accent-ink); font-weight: 600; }
+.st-transfer-hint { margin: 0; color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); }
 `;
 
 export interface SettingsAllProps {
@@ -227,6 +256,226 @@ function SettingRow({ field, draft, dirty, error, saving, secretOpen, onChange, 
   );
 }
 
+/* ---------- перенос настроек (k5235): экспорт файлом и импорт планом ---------- */
+
+export interface SettingsTransferProps {
+  /** Инструменты переноса; без них - демо-мок реестра. */
+  tools?: SettingsTransferTools;
+  /** Скачивание файла: по умолчанию blob-ссылка, тесты подменяют. */
+  download?: (fileName: string, content: string) => void;
+  /** После применённого импорта: соседний реестр перечитывает значения. */
+  onApplied?: () => void;
+}
+
+const EXPORT_FILE_NAME = 'orchestrator-settings.json';
+
+function downloadFile(fileName: string, content: string): void {
+  const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+/** Значение в плане: отсутствующее - ∅, пустое - «не задан» (как в CLI). */
+function showValue(value: JsonValue): string {
+  return value === null ? '∅' : formatSettingValue(value);
+}
+
+interface ImportPlan {
+  entries: SettingEntry[];
+  /** Ответ плана; null - план не построен (ошибка у строки). */
+  result: TransferResult | null;
+  /** Ошибки по ключам: серверная ошибка строки не теряется в общем баннере. */
+  errors: Record<string, string>;
+}
+
+interface TransferPlanDialogProps {
+  plan: ImportPlan;
+  /** Идёт запись: план нельзя закрыть и применить повторно. */
+  applying: boolean;
+  onCancel: () => void;
+  onApply: () => void;
+}
+
+/** Модалка плана: «ключ: было → станет», пропуски и ошибки у своих строк. */
+function TransferPlanDialog({ plan, applying, onCancel, onApply }: TransferPlanDialogProps) {
+  const applyDisabled = !plan.result || plan.result.applied.length === 0 || applying;
+
+  return (
+    <>
+      <div className="modal-backdrop" aria-hidden="true" onClick={() => { if (!applying) onCancel(); }} />
+      <div className="modal st-transfer-modal" role="dialog" aria-modal="true" aria-labelledby="st-transfer-title">
+        <div className="modal-head">
+          <h2 className="modal-title" id="st-transfer-title">Импорт настроек</h2>
+        </div>
+        <div className="modal-body st-transfer-body">
+          {plan.result ? (
+            <p className="st-transfer-summary" role="status">
+              Изменится {plan.result.applied.length}, пропущено {plan.result.skipped.length}, без изменений {plan.result.unchanged.length}.
+            </p>
+          ) : null}
+          <ul className="st-transfer-list" aria-label="План импорта">
+            {(plan.result?.applied ?? []).map((change) => (
+              <li className={'st-transfer-row' + (plan.errors[change.key] ? ' is-error' : '')} data-transfer-key={change.key} key={change.key}>
+                <code>{change.key}</code>
+                <span className="st-transfer-values">
+                  <span>{showValue(change.old)}</span>
+                  →
+                  <span className="is-new">{showValue(change.new)}</span>
+                </span>
+                {plan.errors[change.key] ? <p className="st-transfer-error" role="alert">{plan.errors[change.key]}</p> : null}
+              </li>
+            ))}
+            {(plan.result?.skipped ?? []).map((skip) => (
+              <li className="st-transfer-row is-skip" data-transfer-key={skip.key} key={skip.key}>
+                <code>{skip.key}</code>
+                <span className="st-transfer-values">{skip.reason}</span>
+              </li>
+            ))}
+            {plan.result === null
+              ? plan.entries.map((entry) => (
+                <li className={'st-transfer-row' + (plan.errors[entry.key] ? ' is-error' : '')} data-transfer-key={entry.key} key={entry.key}>
+                  <code>{entry.key}</code>
+                  {plan.errors[entry.key] ? <p className="st-transfer-error" role="alert">{plan.errors[entry.key]}</p> : null}
+                </li>
+              ))
+              : null}
+          </ul>
+          {plan.result && plan.result.unchanged.length ? (
+            <p className="st-transfer-hint">Без изменений: {plan.result.unchanged.join(', ')}</p>
+          ) : null}
+        </div>
+        <div className="modal-foot">
+          <div className="modal-actions">
+            <button className="btn btn-secondary" type="button" disabled={applying} onClick={onCancel}>
+              Отмена
+            </button>
+            <button className="btn btn-primary" type="button" disabled={applyDisabled} onClick={onApply}>
+              {applying ? 'Применяю…' : 'Применить'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+export function SettingsTransfer({ tools, download = downloadFile, onApplied }: SettingsTransferProps) {
+  const client = useMemo(() => tools ?? createDemoSettingsTransferTools(), [tools]);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState<'export' | 'plan' | 'apply' | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [plan, setPlan] = useState<ImportPlan | null>(null);
+
+  const exportAll = async (): Promise<void> => {
+    setBusy('export');
+    setError(null);
+    setNotice(null);
+    try {
+      const entries = await client.exportSettings();
+      download(EXPORT_FILE_NAME, transferFileContent(entries));
+      const masked = entries.filter((entry) => entry.value === SECRET_PLACEHOLDER).length;
+      setNotice('Экспорт: ' + entries.length + ' ключей' + (masked ? ', секретов замаскировано: ' + masked : '') + '.');
+    } catch (failure) {
+      setError(toolErrorMessage(failure));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** Ошибка строки: сервер вернул field - показываем у ключа, иначе общим баннером. */
+  const fieldError = (failure: unknown): { field: string | null; message: string } => {
+    const problem = toToolError(failure);
+    const field = typeof problem.details?.field === 'string' ? problem.details.field : null;
+    return { field, message: toolErrorMessage(failure) };
+  };
+
+  const readFile = async (file: File): Promise<void> => {
+    setBusy('plan');
+    setError(null);
+    setNotice(null);
+    let entries: SettingEntry[] | null = null;
+    try {
+      entries = parseTransferFile(await file.text());
+      const result = await client.importSettings(entries, { dryRun: true });
+      setPlan({ entries, result, errors: {} });
+    } catch (failure) {
+      const { field, message } = fieldError(failure);
+      if (entries && field) setPlan({ entries, result: null, errors: { [field]: message } });
+      else setError(message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const applyPlan = async (): Promise<void> => {
+    if (!plan) return;
+    setBusy('apply');
+    try {
+      const result = await client.importSettings(plan.entries, { dryRun: false });
+      setPlan(null);
+      setNotice('Импорт: применено ' + result.applied.length + ', пропущено ' + result.skipped.length + ', без изменений ' + result.unchanged.length + '.');
+      onApplied?.();
+    } catch (failure) {
+      const { field, message } = fieldError(failure);
+      setPlan((prev) => (prev && field ? { ...prev, errors: { ...prev.errors, [field]: message } } : prev));
+      if (!field) setError(message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="st-transfer" aria-label="Перенос настроек">
+      <style>{SETTINGS_TRANSFER_CSS}</style>
+      <div className="st-transfer-head">
+        <div>
+          <h3>Перенос настроек</h3>
+          <p>Секреты в экспорте маскируются; импорт сначала показывает план «было → станет».</p>
+        </div>
+        <div className="st-transfer-actions">
+          <button className="btn btn-secondary btn-sm" type="button" disabled={busy !== null} onClick={() => void exportAll()}>
+            <i className="i i-arrow-down" aria-hidden="true" />
+            Экспорт
+          </button>
+          <button className="btn btn-secondary btn-sm" type="button" disabled={busy !== null} onClick={() => fileInput.current?.click()}>
+            <i className="i i-upload" aria-hidden="true" />
+            Импорт
+          </button>
+        </div>
+      </div>
+      <input
+        ref={fileInput}
+        className="sr-only"
+        type="file"
+        accept="application/json,.json"
+        aria-label="Файл настроек для импорта"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (file) void readFile(file);
+        }}
+      />
+      {error ? <p className="st-transfer-error" role="alert">{error}</p> : null}
+      {notice ? <p className="setall-notice" role="status">{notice}</p> : null}
+
+      {plan ? (
+        <TransferPlanDialog
+          plan={plan}
+          applying={busy === 'apply'}
+          onCancel={() => setPlan(null)}
+          onApply={() => void applyPlan()}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 export function SettingsAll({ tools }: SettingsAllProps) {
   const client = useMemo(() => tools ?? createDemoSettingsTools(), [tools]);
   const [fields, setFields] = useState<SettingField[] | null>(null);
@@ -326,6 +575,8 @@ export function SettingsAll({ tools }: SettingsAllProps) {
           {fields === null ? '…' : visible.length + ' из ' + fields.length}
         </span>
       </div>
+
+      <SettingsTransfer onApplied={() => setReloadNo((n) => n + 1)} />
 
       {notice ? <p className="setall-notice" role="status">{notice}</p> : null}
 
