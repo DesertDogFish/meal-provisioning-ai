@@ -824,3 +824,10 @@ k4903: metrics-report на queries - median и nearestRankPercentile в queries.
 k4907: afterId в events.list - WHERE id > ? и ORDER BY id ASC, until по ts, limit необязателен в режиме курсора; realtime.eventsAfter одним вызовом, цикл и Map-дедуп удалены. Числа: realtime 27 passed, store 77 passed, scripts 2107 passed / 2 skipped, eslint 0, guard 40. Урок: курсор по первичному ключу дешевле страницы по времени. цикл бьёт по study: 3.3 мин разбора; gates: 6.5 мин прогона; tests: 1.2 мин
 
 - Фидбек: применено за итерацию 410: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 411 · k4919
+Снято: 2026-12-18T00:31:27.320Z
+
+k4919: счётчик обходов - маркеры по трём журналам за окно итераций, привязка строк, таблица, --json, exit 1 при маркере в последних 5; подкоманда bypass в guard-api. Числа: 13 passed, process-guard-p1 39, eslint 0, guard 0; реальный прогон: окно 388-407, маркеры 0, порог 403-407 чист → exit 0. Урок: критерий без измерителя - это мнение. цикл бьёт по study: 5.5 мин разбора журналов; implement: 4 мин; report: 2 мин
+
+- Фидбек: применено за итерацию 411: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
