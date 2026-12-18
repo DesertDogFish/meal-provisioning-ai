@@ -305,7 +305,7 @@ const storeCard = (id) => {
  * (как реальная БД главного checkout 18.12), empty - схема без колонок и карточек.
  * Колонки store семантические (как после миграции среза F), CLI показывает их c1..c4.
  */
-function makeProject({ db = '' } = {}) {
+function makeProject({ db = '', marker = null } = {}) {
   makeBoard([
     CARD('k1', 'c1', { note: 'Задача: tasks/t.md', label: 'bug', priority: 'P2', createdAt: '2026-12-12T00:00:00.000Z' }),
     CARD('k2', 'c2', {
@@ -318,6 +318,11 @@ function makeProject({ db = '' } = {}) {
   copyStore();
   const store = openStore({ file: STORE_FILE() });
   try {
+    if (marker) {
+      store.settings.set('migration.complete', marker.complete);
+      if (marker.at) store.settings.set('migration.at', marker.at);
+      if (marker.counts) store.settings.set('migration.counts', marker.counts);
+    }
     if (db === 'complete') {
       [['todo', 'Todo'], ['in_progress', 'In Progress'], ['review', 'Review'], ['done', 'Done']]
         .forEach(([id, title], position) => store.columns.save({ id, title, position }));
@@ -398,6 +403,25 @@ describe('kanban.mjs: store-режим (k4951)', () => {
     expect(r.json.file).toBe(board);
     expect(r.stderr).toMatch(/перенесена неполно/);
     expect(r.stderr).toMatch(/ни одной колонки/);
+  });
+
+  it('маркер миграции главнее чисел: migration.complete=true → store, даже если карточек меньше', () => {
+    makeProject({
+      db: 'incomplete',
+      marker: { complete: true, at: '2026-12-18T00:00:00.000Z', counts: { cards: 16, comments: 0, measurements: 0 } },
+    });
+    const r = captured(['list']);
+    expect(r.code).toBe(0);
+    expect(r.json.file).toBe(STORE_FILE());
+    expect(r.stderr).toBe('');
+  });
+
+  it('маркер false → файл доски даже при совпадающих числах', () => {
+    makeProject({ db: 'complete', marker: { complete: false } });
+    const r = captured(['list']);
+    expect(r.code).toBe(0);
+    expect(r.json.file).toBe(board);
+    expect(r.stderr).toMatch(/маркер миграции неполный/);
   });
 
   it('без БД list читает файл доски и не создаёт хранилище', () => {

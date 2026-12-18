@@ -89,11 +89,20 @@ async function mutateBoard(mutator, opKey = '') {
 const STORE_RELATIVE_PATH = path.join('.dsh', 'orchestrator.db');
 
 /**
- * Полнота миграции доски в store: число карточек в БД против доски-файла.
- * Маркера в settings нет (реестр §6.6 закрыт), поэтому гейт - по количеству, и он
- * остаётся эвристикой: точный признак появится, когда миграция запишет маркер.
+ * Полнота миграции доски в store (k4971): в первую очередь маркер migration.complete,
+ * который пишут migrate-to-store --apply и board_import после сверки N→N. Сравнение
+ * числа карточек с доской - вторичная страховка для легаси-БД без маркера: у такой БД
+ * точного признака нет, и число остаётся эвристикой.
  */
-function storeCompleteness(store, board) {
+function storeCompleteness(store, board, marker) {
+  if (marker) {
+    if (marker.complete !== true) return { complete: false, reason: 'маркер миграции неполный (migration.complete=false)' };
+    if (!store.columns.list().length) return { complete: false, reason: 'маркер миграции есть, а колонок в store нет' };
+    const counts = marker.counts
+      ? ' (карточек ' + marker.counts.cards + ', комментариев ' + marker.counts.comments + ', замеров ' + marker.counts.measurements + ')'
+      : '';
+    return { complete: true, reason: 'маркер миграции' + counts + (marker.at ? ' от ' + marker.at : '') };
+  }
   const columns = store.columns.list().length;
   const cards = store.cards.list().length;
   if (!columns) return { complete: false, reason: 'в store нет ни одной колонки' };
@@ -277,9 +286,10 @@ function createStoreBackend(store, legacyColumnIds) {
 async function createBackend() {
   const file = path.resolve(mainCheckoutRoot(process.cwd()), STORE_RELATIVE_PATH);
   if (!fs.existsSync(file)) return createFileBackend();
-  const [{ openStore }, { LEGACY_COLUMN_IDS }] = await Promise.all([
+  const [{ openStore }, { LEGACY_COLUMN_IDS }, { readMigrationMarker }] = await Promise.all([
     import('./lib/store/index.mjs'),
     import('./lib/store/db.mjs'),
+    import('./lib/store/settings.mjs'),
   ]);
   let store;
   try {
@@ -295,7 +305,7 @@ async function createBackend() {
   // Битый файл доски - не повод уходить в store: файловый путь покажет понятную ошибку.
   const completeness = hasBoardFile && !parsed.board
     ? { complete: false, reason: 'файл доски не читается' }
-    : storeCompleteness(store, parsed.board);
+    : storeCompleteness(store, parsed.board, readMigrationMarker(store.settings));
   if (!completeness.complete) {
     store.close();
     warnIncompleteStore(file, completeness.reason);
