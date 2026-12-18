@@ -490,3 +490,17 @@ k5030: тик + live-status - шаг checkLiveStatus между reconcile и TTL
 k5027: план установки - docs/install-plan.md 253 строки: состояние профиля (DSH 0.2.2-rc.5 = engines.dsh, 49 бандлов, 232 plugin-записи, пресет 34 записи против 35 - нет orchestrator-mode), сборка бандла, установка, проверка, откат, риски. Профиль не менялся. guard 39. Блокер: пакета @local/dsh-orchestrator нет ни в профиле, ни на диске. Урок: план без мутации профиля - безопасный первый шаг. цикл бьёт по study: 7 мин; data: 6 мин
 
 - Фидбек: применено за итерацию 435: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 436 · k5035
+Снято: 2026-12-18T03:46:22.546Z
+
+k5035: бандл плагина - dsh-orchestrator/package.json (@local/dsh-orchestrator 2.0.0, type module, main index.js, exports ./client, files, engines.dsh 0.2.2-rc.5, dsh.client.platform web), заглушки index.js (name+apply) и client.js. Числа: node --check оба exit 0, npm pack entryCount 3 (815 B), tar -tzf ок, guard 38. В профиль не ставил (владелец). Урок: бандл проверяется pack'ом, а не только синтаксисом - node --check зелёный и без package.json. цикл бьёт по study: 2.1 мин; report: 3.2 мин
+
+- Фидбек: применено за итерацию 436: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 437 · k5024
+Снято: 2026-12-18T03:46:48.485Z
+
+k5024: review-drain - read-only отчёт по Review: коммит в origin/dev по --grep, approve/waiver из reviews.jsonl, строка итерации в metrics-log, комментарий-доказательство; классификация ГОТОВО/ЖДЁТ ИТЕРАЦИИ/ЖДЁТ РЕВЬЮ/БЕЗ КОДА; --json; --close только печатает команды и требует --confirm; карточки не закрываются. Живой прогон: Review 105 - закрыть 1 (k4603), ждёт итерации 1 (k4994), ждёт ревью 99, без кода 4. Числа: 12 passed, eslint 0, guard 37. Урок: очередь Review - это очередь approve, а не кода. цикл бьёт по study: 7.7 мин; tests: 5.2 мин
+
+- Фидбек: применено за итерацию 437: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
