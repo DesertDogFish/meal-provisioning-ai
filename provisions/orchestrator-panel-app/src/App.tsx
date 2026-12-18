@@ -1,4 +1,5 @@
-import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import { BoardView } from './components/BoardView';
 import {
   EpicStackView,
@@ -17,7 +18,7 @@ import {
 import { RawScreen } from './components/RawScreen';
 import { RawStyle } from './components/RawStyle';
 import { ShellLayout } from './components/ShellLayout';
-import { PanelProvider } from './components/panelStore';
+import { PanelProvider, usePanel } from './components/panelStore';
 import { ThemeProvider } from './components/ThemeProvider';
 import { Screen } from './components/Screen';
 import { staticScreens } from './screens/registry';
@@ -74,6 +75,28 @@ function SettingsAccessScreen() {
   );
 }
 
+/**
+ * k5742: /card/:id - адрес drawer'а карточки. Drawer живёт оверлеем в каркасе,
+ * поэтому маршрут открывает карточку и переводит на доску; неизвестный id
+ * получает сообщение и тоже уводит на доску, а не в пустоту.
+ */
+function CardRoute() {
+  const { id = '' } = useParams();
+  const { state, openCard, toast } = usePanel();
+  const navigate = useNavigate();
+  const handled = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (handled.current === id) return;
+    handled.current = id;
+    if (state.cards.some((card) => card.id === id)) openCard(id);
+    else toast('warning', 'Карточка не найдена', id + ' нет на доске');
+    navigate('/board', { replace: true });
+  }, [id, state.cards, openCard, toast, navigate]);
+
+  return <BoardView />;
+}
+
 export default function App() {
   return (
     <ThemeProvider>
@@ -82,6 +105,8 @@ export default function App() {
           <Route path="/" element={<ShellLayout />}>
             <Route index element={<Navigate to="/board" replace />} />
             <Route path="board" element={<BoardView />} />
+            {/* k5742: /card/:id открывает drawer карточки (перед catch-all) */}
+            <Route path="card/:id" element={<CardRoute />} />
             <Route path="agents" element={<Agents />} />
             <Route path="releases" element={<Releases />} />
             <Route path="review-queue" element={<ReviewQueue />} />

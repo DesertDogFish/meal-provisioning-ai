@@ -261,8 +261,8 @@ export function EventCardLink({ cardId, onOpen }: EventCardLinkProps) {
 
 /**
  * Открыть карточку из ленты события: drawer, если карточка есть на доске,
- * иначе адрес /card/:id (drawer такую карточку не покажет). Запоминает чип
- * для возврата фокуса по Esc.
+ * иначе адрес /card/:id - маршрут покажет сообщение и вернёт на доску.
+ * Запоминает чип для возврата фокуса по Esc.
  */
 export function useEventCardOpen(): OpenEventCard {
   const { state, openCard } = usePanel();
