@@ -1,100 +1,78 @@
-# Режим оркестратора meal-provisioning (DSH agent preset)
+# dsh-orchestrator
 
-Версия 2.0.0 · пресет «Оркестратор» для DeepSeek Harness: persona v2 (тонкий bootstrap) и
-плагин режима `@local/dsh-orchestrator`, который даёт инструменты `card_*`, `flow_event`,
-`setting_*`, `pool_*`, `release_*`, `spawn_request` и `soul_show`.
+Плагин-оркестратор проекта meal-provisioning для DeepSeek Harness: доска и карточки,
+пул агентов, цикл среза (кодинг → ревью → мерж → CI), guard и метрики процесса.
+Модель решает содержательное, харнесс делает механическое: тик, спавн, интеграция,
+проверки и замеры идут кодом плагина. Полная спека - `tasks/orchestrator-plugin-epic.md`.
 
-## Что это
+## Установка
 
-- `cordis.patch.yml` - одна запись `@deepseek-ai/dsh-agent-preset` с `config.id: orchestrator`:
-  стандартная композиция web-пресета + PTC-исполнитель + плагин режима `orchestrator-mode`.
-- `package.json` - bundle-манифест (`@local/dsh-orchestrator-preset`, semver, `engines.dsh`,
-  `dsh.compatibility`); `dsh.bundle.patch` указывает на пресет.
-- `SKILL.md` + `references/` - содержимое режима как справочные инструкции проекта;
-  устанавливаются в корни скиллов DSH (`.dsh/skills`, `~/.dsh/skills`).
-- `ARCHITECTURE.md` - архитектура плагина: слои, границы ответственности, данные,
-  PTC-песочница, пресет и режим.
-- `docs/tools.md` - карта инструментов (App K): имя, что делает, когда звать, права.
-- `INSTALL.md` - подробная установка; `scripts/check.mjs` - проверка структуры канона.
-
-## Быстрый старт
-
-```bash
-# 1. Проверить канон режима (ничего не пишет)
-node skills/dsh-orchestrator/scripts/check.mjs
-
-# 2. Поставить скил-содержимое в проектные скиллы DSH: сначала dry-run
-node skills/dsh-orchestrator/scripts/check.mjs --install .dsh/skills/dsh-orchestrator --dry-run
-node skills/dsh-orchestrator/scripts/check.mjs --install .dsh/skills/dsh-orchestrator
-```
-
-`--install` копирует `SKILL.md`, `references/`, `scripts/` и `INSTALL.md`; `ARCHITECTURE.md`
-и `docs/` - документация канона в репозитории, в установленную копию не входят.
-
-Дальше - bundle пресета в профиль через `plugin_manager` (ниже) и выбор режима в
-Settings → режимы → «Оркестратор». Новая сессия с пресетом получает инструменты режима
-сразу, клиентская панель приходит бандлом профиля.
-
-## Установка через plugin_manager
-
-Нужен full access / approval:
+Порядок, предусловия, откат и риски профиля - в
+[`docs/install-plan.md`](../../docs/install-plan.md). Одна команда для бандла:
 
 ```text
 plugin_manager { action: "install_bundle", target: "<repo>/skills/dsh-orchestrator" }
-plugin_manager { action: "list_bundles" }   // бандл виден
-plugin_manager { action: "remove_bundle", target: "@local/dsh-orchestrator-preset" }  // удаление
 ```
 
-Профиль владельца правится только через `plugin_manager`; ручная правка `cordis.patch.yml`
-профиля не рекомендуется. После установки режим выбирается в Settings → режимы
-(или через `selectedDefault` у `agent-preset-registry`). Плагин режима
-`@local/dsh-orchestrator` ставится в профиль вместе с бандлом: без него строка
-`orchestrator-mode` в пресете не активируется.
+Совместимость: DSH 0.2.2-rc.5 (`engines.dsh`). После установки выбери пресет
+«Оркестратор» в Settings → режимы и перезапусти DSH; проверка -
+`plugin_manager list_plugins` → `orchestrator-mode` активен.
 
-## Режим (persona v2)
+## Инструменты
 
-- Работа - только инструментами плагина: доска и карточки `card_*`, переходы `flow_event`,
-  настройки `setting_*`, пул и агенты `pool_*`, релизы `release_*`.
-- Доску, пул и настройки оркестратор не трогает shell-ом и файлами: состояние - в БД
-  плагина, скиллы проекта - справочные инструкции, а не источник состояния.
-- Спавн потоков - `spawn_request`: решение принимает сервис по данным (очередь, лимиты,
-  занятость, TTL, бюджет ошибок), а не модель.
-- Настройки - только по явной команде владельца из чата с `ownerInstruction`; без неё
-  инструмент отвечает `NEEDS_OWNER_INSTRUCTION`.
-- Соул и вставки роли читаются `soul_show(role=orchestrator)` в начале работы и по команде
-  «обнови Соул»; persona их не дублирует.
-- Shell (pwsh/bash) - только для кода проекта, тестов и git вне доски.
-
-## Документация и спека
-
-| Что | Где |
+| Инструмент | Что делает |
 |---|---|
-| SPEC плагина (v4.1: архитектура, данные, флоу, сервисы, инструменты, UI, декомпозиция) | `tasks/orchestrator-plugin-epic.md` |
-| Архитектура плагина (этот режим) | `skills/dsh-orchestrator/ARCHITECTURE.md` |
-| Карта инструментов App K | `skills/dsh-orchestrator/docs/tools.md` |
-| История изменений (Keep a Changelog, SemVer) | `skills/dsh-orchestrator/CHANGELOG.md` |
-| UI-SPEC панели (S1–S10) | `../meal-provisioning-notes/UI-SPEC.md` |
-| UI-DATA-MODEL панели | `../meal-provisioning-notes/UI-DATA-MODEL.md` |
-| Видение владельца, решения и ответы | `../meal-provisioning-notes/PROCESS-NOTES.md` |
+| `card_find`, `card_show` | поиск по доске; полная карточка: поля, комментарии, дети, события |
+| `card_create`, `card_change`, `card_move`, `card_status` | создать/изменить карточку, перенести в колонку, сменить статус |
+| `card_comment`, `card_ack`, `card_attach` | комментарий (в т.ч. `requiresAck`), подтверждение прочтения, вложение |
+| `epic_children`, `epic_stack`, `epic_reorder` | дети эпика с ордером, стек, переупорядочивание |
+| `flow_event` | переход флоу; на owner-этапе `decision` принимает или возвращает |
+| `stage_report`, `review_verdict`, `test_verdict` | отчёты потоков: этап и тайминг, вердикты ревью и тестов |
+| `spawn_request`, `agent_status`, `agent_ping` | просьба поднять поток (решает сервис), живой статус, пинг |
+| `pool_show`, `pool_change` | состав пула: модель, слоты, `maxWorkers`, статус active/unregistered/broken |
+| `setting_show`, `setting_change`, `setting_propose` | настроечные ключи: чтение, смена по свитчу прав, предложение |
+| `metric_show`, `experiment_list`, `experiment_start`, `experiment_stop` | метрики из журнала, отчёт и петля A/B: список, старт, стоп |
+| `log_tail`, `tick_report` | журнал событий и отчёт тика |
+| `check_run`, `ci_status` | проверки этапа/релиза; статус CI ветки или ПР |
+| `release_create`, `release_scope`, `release_show`, `release_checks`, `release_push`, `release_block`, `release_cancel` | релизный конвейер: ветки, скоуп, проверки, push/PR/merge, блокировка, отмена |
+| `soul_show`, `soul_insert`, `soul_set`, `soul_restore` | Соул ролей, вставки оркестратора, версии и откат |
+| `board_export`, `board_import` | JSON-дамп store; импорт старой доски с отчётом сверки N→N |
+| `model_catalog`, `notification_ack` | каталог моделей профиля (read-only); отметить уведомление прочитанным |
+| `backup_create`, `backup_restore`, `prune_run` | бэкап, восстановление (confirm), чистка журналов (confirm) |
 
-Пути к notes - от корня этого репозитория: `meal-provisioning-notes` - соседний checkout.
-При расхождении источников действует позднее решение владельца, зафиксированное в SPEC
-(реестр §21), по виду - UI-SPEC, по данным панели - UI-DATA-MODEL.
+Guard, решение о спавне, интеграция срезов, замеры этапов и iteration-close, релизные
+проверки и CI-наблюдение, петля метрик, live-status, уведомления, backup/prune - это
+сервисы хоста, а не инструменты: модель их не вызывает, а читает результат
+(`tick_report`, `agent_status`, `ci_status`). Статус доступа к данным - настройка
+`access.dataAuth` (заголовок `X-Orchestrator-Token`, §6.8 спеки).
 
-## Совместимость
+## Пресет orchestrator
 
-- `engines.dsh`: `0.2.2-rc.5`.
-- `dsh.compatibility`: `dsh` - проверенный релиз, `dshReleases` - карта статусов релизов,
-  `profiles` - web/desktop.
+Строка режима `preset(orchestrator): lead` означает: активен пресет «Оркестратор»,
+актор сессии - `lead` (главная сессия пресета). Права: `lead` принимает owner-решения,
+ведёт доску и просит спавн; `user` (панель или чат владельца) может всё; `agent`
+(поток-сабагент) - только ролевые инструменты по своей карточке. Настройки `lead`
+меняет лишь по явной команде владельца с `ownerInstruction`.
 
-## Версия
+## Режимы
 
-`2.0.0` - semver: major = несовместимая переделка режима (persona или контракт
-инструментов), minor = новые инструменты/настройки совместимо, patch = тексты и фиксы.
-Единственный источник версии - `package.json`; история изменений и миграция с 1.x -
-`CHANGELOG.md`.
+- **orchestrator** - пресет «Оркестратор»: persona режима, плагин
+  `@local/dsh-orchestrator`, доска, пул, релизы, панель, делегирование
+  (`subagent`/`fork`), jobs/schedule, скиллы.
+- **subq** - компактный режим модели subq: напрямую доступен только `run_code`,
+  остальные инструменты подключаются как `tools.<имя>` внутри программы.
+  В оркестраторском пресете действует то же PTC-правило (`references/ptc.md`).
 
-## Скриншот
+## Спека и приёмка
 
-<!-- слот: docs/screenshots/orchestrator-mode.png - скрин панели режима в DSH -->
-Скриншот панели режима добавляется в `docs/screenshots/orchestrator-mode.png`.
+- Спека: `tasks/orchestrator-plugin-epic.md` - режим §5.2, инструменты Приложение K,
+  приёмка срезов §18.
+- Приёмка: `docs/acceptance.md` (появится отдельным срезом; до него - §18 спеки).
+- Архитектура - `ARCHITECTURE.md`, карта инструментов и права - `docs/tools.md`,
+  установка - `INSTALL.md`, история версий - `CHANGELOG.md`.
+
+## Как проверять
+
+- `npm test` - тесты проекта из корня репозитория.
+- `node scripts/guard.mjs --strict` - процессные гейты: доска, журналы, итерации, worktree.
+- `node skills/dsh-orchestrator/scripts/check.mjs` - структура канона режима.
