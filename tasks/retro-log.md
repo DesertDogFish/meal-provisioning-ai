@@ -356,3 +356,24 @@ k5085: схема v5 - NOT NULL на measurements.stages_json: миграция 
 k5093: таб «Агенты» в шапке (activeTab по location, CSS-селектор активного) и уникальные key скелетона StateView, 3 теста + App.test; RED 3 failed → GREEN 30 passed. Числа: панель 215 passed, build OK, typecheck:all OK, корневой 2493 passed, guard 39. Урок: маршрут без ссылки недоступен, data-active без CSS не виден. цикл бьёт по study: 38% - разбор ShellHeader/StateView перед правкой; implement: 24% - 43 строки; следующий цикл начнётся с чтения только затронутых компонентов по grep
 
 - Фидбек: применено за итерацию 453: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 454 · k5109
+Снято: 2026-12-18T05:49:30.850Z
+
+k5109: e2e новых маршрутов - /agents (section по aria-label, data-active=agents, 0 console-error/pageerror, фильтр 6 → 1 → 6) и /review-queue (skip с причиной до влития экрана). Числа: playwright 12 passed / 1 skipped, tsc strict 0, guard 36. Урок: skip с причиной вместо падения. цикл бьёт по study: 9 мин; tests: 3 мин
+
+- Фидбек: применено за итерацию 454: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 455 · k5103
+Снято: 2026-12-18T06:02:55.578Z
+
+k5103: ротация журналов в тике - шаг rotateJournals: потолки из journalKb, окно journalKeepIterations; сверх потолка → штатная rotate-journal (dry-run --json, затем --apply); событие prune_run; открытый замер → откладывается с guard_hit; ошибка → tick_error с файлом; включается конфигом journalRotation. Числа: tick 57 passed (+10), tick+backup 79, eslint 0, guard 39. Урок: порт штатной команды - dry-run --json + --apply, а не --apply --json. цикл бьёт по study: 13 мин; tests: 7 мин
+
+- Фидбек: применено за итерацию 455: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 456 · k5096
+Снято: 2026-12-18T06:04:16.465Z
+
+k5096: экран «Очередь Review» - api (классы из гейтов, контракт с мок-транспортом, парсер валидирует класс и сводку), экран (KPI, таблица, фильтр, поиск, сортировка, пусто/ошибка, drawer, команда закрытия с копированием), маршрут /review-queue, 19 тестов. Числа: панель 234 passed / 27 файлов, build OK, playwright 1 passed, guard 38. Урок: очередь Review показывается как «почему висит». цикл бьёт по study: 11 мин; implement: 7 мин на 947 строк
+
+- Фидбек: применено за итерацию 456: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)

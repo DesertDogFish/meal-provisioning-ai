@@ -3,6 +3,12 @@
  * process-14.12: интеграция среза — МЕРЖ ветки кодера, а не копирование файлов.
  * Копирование из грязного ворктри тащило незакоммиченное полу-состояние (ретро H83).
  *   node scripts/integrate.mjs --card kXXXX --from coder-1 [--force-reason "…"]
+ *     [--resolve-tasks-ours|--strict-conflicts]
+ *
+ * k5113: до мержа - pre-check конфликтов (git merge-tree, дерево не трогается): пути печатаются.
+ * Конфликт только в tasks/** снимается версией главной ветки (владельца) с предупреждением;
+ * конфликт в коде - отказ как раньше. --strict-conflicts выключает авторазрешение,
+ * --resolve-tasks-ours возвращает (последний флаг побеждает).
  *
  * k4886: проверки dirty/files/ci/конфликта и сам мерж живут в сервисе
  * scripts/lib/services/integrate.mjs; он же пишет integrate_attempt / integrate_ok /
@@ -10,6 +16,7 @@
  * решение по свежести CI и печать: коды выхода и текст для человека прежние.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
@@ -35,6 +42,12 @@ const runOr = (args, fallback) => {
 const card = arg('card');
 const from = arg('from');
 const forceReason = arg('force-reason');
+// k5113: авторазрешение конфликтов task-файлов включено по умолчанию; последний флаг побеждает.
+let resolveTasksOurs = true;
+for (const flag of argv) {
+  if (flag === '--strict-conflicts') resolveTasksOurs = false;
+  else if (flag === '--resolve-tasks-ours') resolveTasksOurs = true;
+}
 if (!card || !from) {
   console.error('нужно --card kXXXX --from <ветка кодера>');
   process.exit(2);
@@ -82,6 +95,12 @@ const ciRedCard = Boolean(cardRecord && cardCategory(cardRecord) === 'ci-red');
 const ci = ciRedDecision({ status: ciStatus, processCard: ciRedCard, now: new Date(), currentSha: headSha || null });
 if (!ci.block && ci.reason !== 'CI зелёный') console.error('предупреждение CI: ' + ci.reason);
 
+// k5113: pre-check до мержа - какие пути конфликтуют и что с ними будет; дерево не трогается.
+const sourceBranch = runOr(['symbolic-ref', '--short', 'HEAD'], '');
+const precheck = mergeTreeConflicts(sourceBranch, from);
+const resolution = planConflictResolution(precheck.paths, { resolveTasksOurs });
+printPrecheck({ from, sourceBranch, precheck, resolution, resolveTasksOurs });
+
 ensureRuntimeIgnored();
 
 // Хранилище событий: .dsh/orchestrator.db главного checkout (правило store/db.mjs).
@@ -92,14 +111,13 @@ try {
   console.error('хранилище событий не открылось: ' + (error?.message ?? error));
   process.exit(1);
 }
-const sourceBranch = runOr(['symbolic-ref', '--short', 'HEAD'], '');
 let result = null;
 let failure = null;
 let augmented = [];
 try {
   ensureStoreCard(store, { cardId: card, board, boardFile });
   const lastEventId = store.events.list({ cardId: card, limit: 1 })[0]?.id ?? 0;
-  result = integrateSlice({
+  const integrate = () => integrateSlice({
     store,
     cardId: card,
     branch: from,
@@ -111,6 +129,15 @@ try {
     ciRedCard,
     mergeMessage: `chore(${card}): merge ${from}`,
   });
+  result = resolution.resolve ? withTasksOursMerge(integrate) : integrate();
+  // Разрешение не молчит: событие карточки рядом с integrate_ok сервиса.
+  if (result.ok && resolution.resolve) {
+    store.events.append({
+      kind: 'integrate_tasks_resolved',
+      cardId: card,
+      payload: { files: resolution.tasks, takenFrom: sourceBranch, branch: from },
+    });
+  }
   augmented = store.events.list({ cardId: card, kind: 'integrate_files_augmented', limit: 100 })
     .filter((event) => event.id > lastEventId)
     .sort((a, b) => a.id - b.id);
@@ -158,6 +185,9 @@ function printRefusal(refusal) {
 if (!result.ok) {
   printRefusal(result.refusal);
   process.exit(1);
+}
+if (resolution.resolve) {
+  console.log('task-файл: взята версия владельца (' + sourceBranch + '), файл среза - в отчёте кодера: ' + resolution.tasks.join(', '));
 }
 
 // Кандидаты практик не должны переживать интеграцию: поднимаем всех и коммитим отдельно.
@@ -245,5 +275,88 @@ function ensureRuntimeIgnored() {
     fs.appendFileSync(path.join(info, 'exclude'), '\n# рантайм оркестратора (store)\n.dsh/\n', 'utf8');
   } catch (error) {
     console.error('предупреждение: .dsh/ не игнорируется git, exclude не дописан: ' + (error?.message ?? error));
+  }
+}
+
+/** k5113: task-файл - путь под tasks/ (единственное, что разрешается версией главной ветки). */
+function isTaskFile(file) {
+  return String(file).replace(/\\/g, '/').startsWith('tasks/');
+}
+
+/**
+ * k5113: пробный мерж без рабочего дерева (git merge-tree --write-tree). Возвращает
+ * конфликтующие пути; ошибка (старый git, битая ветка) означает «политику не применяем».
+ */
+function mergeTreeConflicts(sourceBranch, branch) {
+  try {
+    execFileSync('git', ['merge-tree', '--write-tree', '--name-only', sourceBranch, branch], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    return { paths: [], error: '' };
+  } catch (error) {
+    if (error?.status !== 1) return { paths: [], error: String(error?.stderr || error?.message || error).trim() };
+    // Вывод: OID дерева, затем конфликтующие пути до пустой строки, затем информационные сообщения.
+    const lines = String(error.stdout ?? '').split(/\r?\n/);
+    const paths = [];
+    for (const line of lines.slice(1)) {
+      if (!line.trim()) break;
+      paths.push(line.trim());
+    }
+    if (!paths.length) return { paths: [], error: 'merge-tree не вернул список путей' };
+    return { paths, error: '' };
+  }
+}
+
+/** k5113: пути делятся на task-файлы (снимаются) и код (отказ). Разрешаем только tasks-only. */
+function planConflictResolution(paths, { resolveTasksOurs }) {
+  const tasks = paths.filter((file) => isTaskFile(file));
+  const code = paths.filter((file) => !isTaskFile(file));
+  return { tasks, code, resolve: resolveTasksOurs && tasks.length > 0 && code.length === 0 };
+}
+
+/** k5113: pre-check печатает пути и решение по ним - разрешение не молчит. */
+function printPrecheck({ from, sourceBranch, precheck, resolution, resolveTasksOurs }) {
+  if (precheck.error) {
+    console.error('pre-check не выполнен (' + precheck.error + '): авторазрешение task-файлов не применяется');
+    return;
+  }
+  if (!precheck.paths.length) return;
+  console.log('pre-check ' + from + ' -> ' + sourceBranch + ': конфликтующие пути (' + precheck.paths.length + '):');
+  for (const file of precheck.paths) console.log('  ' + file);
+  if (resolution.code.length) {
+    console.error('код-конфликт: ' + resolution.code.join(', ') + ' - авторазрешение task-файлов не применяется, мерж будет отклонён');
+  } else if (!resolveTasksOurs) {
+    console.error('--strict-conflicts: авторазрешение отключено - конфликт в ' + resolution.tasks.join(', ') + ' отклонит мерж');
+  } else {
+    console.log('task-файлы (' + resolution.tasks.length + '): конфликт снимается версией ' + sourceBranch + ' (владельца) - версия среза останется в ветке ' + from + ' и отчёте кодера');
+  }
+}
+
+/**
+ * k5113: на время мержа tasks/** разрешаются версией главной ветки («ours»).
+ * Атрибуты и merge-драйвер передаются только через окружение процесса: файлы репозитория
+ * и его конфиг не меняются, после мержа окружение восстановлено.
+ */
+function withTasksOursMerge(fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'integrate-attrs-'));
+  const attributesFile = path.join(dir, 'attributes');
+  fs.writeFileSync(attributesFile, 'tasks/** merge=tasks-ours\n', 'utf8');
+  // Унаследованные GIT_CONFIG_* (их передаёт родительский git) сохраняются: свои дописываем в конец.
+  const base = Number(process.env.GIT_CONFIG_COUNT ?? 0) || 0;
+  const injected = {
+    ['GIT_CONFIG_KEY_' + base]: 'core.attributesFile',
+    ['GIT_CONFIG_VALUE_' + base]: attributesFile,
+    ['GIT_CONFIG_KEY_' + (base + 1)]: 'merge.tasks-ours.driver',
+    ['GIT_CONFIG_VALUE_' + (base + 1)]: 'true',
+    GIT_CONFIG_COUNT: String(base + 2),
+  };
+  const saved = Object.keys(injected).map((key) => [key, process.env[key]]);
+  Object.assign(process.env, injected);
+  try {
+    return fn();
+  } finally {
+    for (const [key, value] of saved) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 }
