@@ -23,6 +23,7 @@
  *                                                создать тикет в c1 и вывести его id
  *   release list [--json]                        релизы из store: id / версия / статус / карточек / даты
  *   release show <id> [--json]                   релиз и его карточки с колонками
+ *   history <card> [--limit N] [--json]           события карточки из store по возрастанию id
  *
  * Переменные окружения:
  *   KANBAN_BOARD_FILE — путь к доске (по умолчанию <корень репозитория>/.dsh-kanban.json).
@@ -344,6 +345,7 @@ function createStoreBackend(store, legacyColumnIds, releases) {
     readBoard,
     mutate,
     releases,
+    events: store.events,
     columns: () => store.columns.list(),
     close: () => store.close(),
   };
@@ -421,12 +423,12 @@ function requireColumn(value) {
   return col;
 }
 
-function findCard(board, id) {
+function findCard(board, id, exitCode = 1) {
   const key = String(id === undefined || id === true ? '' : id).trim();
-  if (!key) throw new CliError('Не указан id тикета. Пример: node scripts/kanban.mjs show k473');
+  if (!key) throw new CliError('Не указан id тикета. Пример: node scripts/kanban.mjs show k473', exitCode);
   const card = board.cards.find((c) => c && c.id === key);
   if (!card) {
-    throw new CliError('Тикет «' + key + '» не найден на доске. Посмотрите id: node scripts/kanban.mjs list');
+    throw new CliError('Тикет «' + key + '» не найден на доске. Посмотрите id: node scripts/kanban.mjs list', exitCode);
   }
   return card;
 }
@@ -1056,6 +1058,55 @@ function cmdRelease(backend, positional, flags) {
   throw new CliError('Неизвестная подкоманда release «' + (sub ?? '') + '». Допустимо: release list, release show <id>.', 2);
 }
 
+/* ---------- история карточки (k5284): лента событий store ---------- */
+
+/** Длина payload в текстовой ленте: полный payload отдаёт --json. */
+const HISTORY_PAYLOAD_LIMIT = 120;
+
+function briefPayload(payload) {
+  if (payload === null || payload === undefined) return '-';
+  const text = JSON.stringify(payload);
+  return text.length > HISTORY_PAYLOAD_LIMIT ? text.slice(0, HISTORY_PAYLOAD_LIMIT - 1) + '…' : text;
+}
+
+function formatHistory(cardId, events) {
+  if (!events.length) return 'История карточки ' + cardId + ': событий нет.';
+  const lines = ['История карточки ' + cardId + ' (' + events.length + '):'];
+  for (const event of events) {
+    lines.push('#' + event.id + '  ' + (event.ts ?? '?') + '  ' + event.kind + '  ' + (event.actor ?? '?')
+      + '  ' + briefPayload(event.payload));
+  }
+  return lines.join('\n');
+}
+
+/** --limit: положительное целое; пустой флаг - отказ, а не размер по умолчанию. */
+function historyLimit(flags) {
+  if (flags.limit === undefined) return undefined;
+  const raw = flags.limit === true ? '' : String(flags.limit).trim();
+  if (!/^\d+$/.test(raw) || Number(raw) < 1) {
+    throw new CliError('--limit: нужно целое число событий >= 1, получено «' + raw + '»', 2);
+  }
+  return Number(raw);
+}
+
+/**
+ * События карточки из store: tail идёт от начала журнала по возрастанию id -
+ * это хронология, а не «свежие первыми», как у list.
+ */
+function cmdHistory(backend, positional, flags) {
+  if (!backend.events) {
+    throw new CliError(
+      'История событий есть только в store (' + STORE_RELATIVE_PATH + '): файловая доска событий не хранит. '
+        + 'Полная миграция: node scripts/migrate-to-store.mjs --apply',
+    );
+  }
+  const card = findCard(backend.readBoard(), positional[0], 2);
+  const limit = historyLimit(flags);
+  const { events } = backend.events.tail({ cardId: card.id, ...(limit === undefined ? {} : { limit }) });
+  const payload = { command: 'history', file: backend.file, cardId: card.id, count: events.length, events };
+  return flags.json === true ? payload : { ...payload, text: formatHistory(card.id, events) };
+}
+
 /* ---------- точка входа ---------- */
 
 function usage() {
@@ -1077,6 +1128,7 @@ function usage() {
     '  align                                   алиас status (старое имя)',
     '  release list [--json]                   релизы из store: id/версия/статус/карточек/даты',
     '  release show <id> [--json]              релиз и его карточки с колонками',
+    '  history <card> [--limit N] [--json]      события карточки из store по возрастанию id',
   '  normalize                                привести доску к схеме плагина (source human|agent, id, поля)',
   '  new --title "..." [--note @file] [--key K] создать тикет в c1, вывести id (--key — идемпотентный повтор)',
   '  verify                                   проверить доску: схема, потеря карточек против снимка, битые id',
@@ -1168,6 +1220,8 @@ async function dispatch(command, rest, backend) {
       return await cmdNew(backend, flags);
     case 'release':
       return cmdRelease(backend, positional, flags);
+    case 'history':
+      return cmdHistory(backend, positional, flags);
     case 'verify':
       return cmdVerify(backend);
     case 'repair':
