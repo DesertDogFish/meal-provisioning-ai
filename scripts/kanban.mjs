@@ -26,9 +26,13 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { NO_CHANGE, boardPath, detectLoss, readBoardSafe, repairBoard, unchanged, warnPanelWriter, withBoard } from './lib/board.mjs';
+import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
 import { mainCheckoutRoot } from './lib/session-files.mjs';
+import { leaseFileIn, releaseIdleForCard } from './lib/worktree-lease.mjs';
 import { COLUMN_EXPECTED_STATUS, formatStatusLine, isGeneratedStatusLine, normalizeTaskStatus, statusLineFromTaskText } from './rules/task-status.mjs';
+import { liveTimers } from './rules/timer-journal.mjs';
 
 const COLUMN_IDS = ['c1', 'c2', 'c3', 'c4'];
 const DONE_COLUMN = 'c4';
@@ -76,6 +80,36 @@ async function mutateBoard(mutator, opKey = '') {
     if (err instanceof CliError) throw err;
     throw new CliError(err && err.message ? err.message : String(err));
   }
+}
+
+/**
+ * k5007: lease worktree освобождается при переходе карточки по доске.
+ * Устаревший lease (владелец без открытого замера, карточка не In Progress) снимается;
+ * живой замер и карточка в работе lease защищают. Ошибки реестра доску не ломают.
+ */
+function releaseLeasesOfCard(cardId, columnId) {
+  try {
+    const common = execFileSync('git', ['rev-parse', '--git-common-dir'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const { started } = liveTimers(readMetricsRawJournal().records);
+    return releaseIdleForCard({
+      file: leaseFileIn(path.resolve(common)),
+      card: cardId,
+      activeAgents: [...started.keys()],
+      cards: [{ id: cardId, columnId }],
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** Результат перехода + сведения о lease (только если lease карточки вообще были). */
+function withLeaseRelease(payload, cardId, columnId) {
+  const results = releaseLeasesOfCard(cardId, columnId);
+  if (!results.length) return payload;
+  return {
+    ...payload,
+    lease: results.map((r) => ({ released: r.released, worktree: r.lease?.worktree ?? null, owner: r.lease?.owner ?? null, reason: r.reason })),
+  };
 }
 
 /* ---------- источник доски: файл или store (k4951, переходный период §18/F) ---------- */
@@ -492,7 +526,7 @@ async function cmdMove(backend, positional, flags) {
     }
     return { id: card.id, from, to: columnId, title: card.title };
   }, idempotencyKeyOf(flags));
-  return { command: 'move', file: backend.file, ...result };
+  return withLeaseRelease({ command: 'move', file: backend.file, ...result }, result.id, result.to);
 }
 
 /** process-14.12 (P2): удаление старых Done — через единственного писателя доски. */
@@ -556,7 +590,7 @@ async function cmdDone(backend, positional, flags) {
     payload.completedAt = card.completedAt;
     return payload;
   }, idempotencyKeyOf(flags));
-  return { command: 'done', file: backend.file, ...result };
+  return withLeaseRelease({ command: 'done', file: backend.file, ...result }, result.id, result.to);
 }
 
 async function cmdNew(backend, flags) {

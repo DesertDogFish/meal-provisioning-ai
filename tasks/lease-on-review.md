@@ -12,7 +12,8 @@ Created: 2026-12-18
 4. Тесты: lease живого агента не снимается; устаревший снимается; move в Review освобождает; move в In Progress не освобождает.
 
 ## Файлы среза
-файлы: scripts/worktree-lease.mjs scripts/worktree-lease.test.mjs scripts/spawn-guard.mjs tasks/lease-on-review.md
+файлы: scripts/worktree-lease.mjs scripts/lib/worktree-lease.mjs scripts/lib/worktree-lease.test.mjs scripts/spawn-guard.mjs scripts/kanban.mjs scripts/kanban.test.mjs tasks/lease-on-review.md
+(путь теста исправлен: scripts/worktree-lease.test.mjs не существует, тест живёт в scripts/lib/worktree-lease.test.mjs)
 
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts scripts/worktree-lease.test.mjs (Git-bash в PATH)
