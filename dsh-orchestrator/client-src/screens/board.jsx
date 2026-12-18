@@ -10,6 +10,7 @@
  * поэтому отдельный styles/board.css не попал бы в бандл (так же устроен STATES_CSS).
  */
 import React from 'react'
+import { CardDrawer } from './drawer.jsx'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { StateView, STATES_CSS } from './states.jsx'
@@ -403,6 +404,7 @@ function BoardCard({ card, dnd }) {
     <article
       className={'task-card' + (dragging ? ' is-dragging' : '')}
       draggable
+      onClick={() => dnd.onOpen?.(card.id)}
       data-type={card.type ?? 'feat'}
       data-priority={card.priority ?? 'P2'}
       data-status={card.status ?? 'waiting'}
@@ -807,6 +809,7 @@ export function BoardView({ transport, search = '', onSearch }) {
   const [pending, setPending] = useState(null)
   const [actionError, setActionError] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [openCardId, setOpenCardId] = useState(null)
 
   const data = state.data ?? state.lastData
   const setFilter = useCallback((key, value) => setFilters((prev) => ({ ...prev, [key]: value })), [])
@@ -852,6 +855,7 @@ export function BoardView({ transport, search = '', onSearch }) {
       setDropColumn(null)
       if (cardId) requestMove(cardId, columnId)
     },
+    onOpen: setOpenCardId,
   }), [dragId, dropColumn, requestMove])
 
   return (
@@ -894,6 +898,9 @@ export function BoardView({ transport, search = '', onSearch }) {
           </StateView>
         </div>
       )}
+      {openCardId ? (
+        <CardDrawer cardId={openCardId} transport={api} onClose={() => setOpenCardId(null)} onOpenCard={setOpenCardId} />
+      ) : null}
     </section>
   )
 }

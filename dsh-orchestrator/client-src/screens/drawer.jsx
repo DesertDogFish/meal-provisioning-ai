@@ -9,7 +9,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import DRAWER_CSS from '../styles/drawer.css'
+import DRAWER_CSS from '../styles/drawer-css.js'
 import { createTransport, isNotConnected, notConnected } from '../transport.js'
 
 /** Разделы карточки: порядок и подписи - S3 макета плюс «Замеры» из MeasuresSection. */

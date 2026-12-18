@@ -1,4 +1,5 @@
-/* S3 · Drawer карточки - стили страницы 03-card-drawer макета
+// S3 drawer CSS строкой: сборка esbuild и node:test не умеют импорт .css.
+export default `/* S3 · Drawer карточки - стили страницы 03-card-drawer макета
    provisions/orchestrator-panel-app (app.css + card.css, перенесены 1:1).
    Все селекторы скоупятся корнем .orch-card-drawer: панель не красит чужой DSH UI.
    Токены (--bg, --surface, --accent, ...) приходят от .orch-panel-root в shell.jsx. */
@@ -24,7 +25,7 @@
   80% { transform: translateX(1px); }
 }
 
-@scope (.orch-card-drawer) {
+@scope (.orch-panel-root) {
   /* ---------- иконки (набор drawer'а) ---------- */
   :scope {
     --ic-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E");
@@ -816,3 +817,4 @@
     .card-backdrop, .card-drawer { transition: none; }
   }
 }
+`

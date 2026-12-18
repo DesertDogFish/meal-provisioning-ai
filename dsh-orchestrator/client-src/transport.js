@@ -26,6 +26,7 @@ export class ToolError extends Error {
 export const ROUTES = Object.freeze({
   board: Object.freeze({ method: 'GET', path: '/board' }),
   card: Object.freeze({ method: 'GET', path: '/card' }),
+  change: Object.freeze({ method: 'POST', path: '/card/change' }),
   move: Object.freeze({ method: 'POST', path: '/card/move' }),
   comment: Object.freeze({ method: 'POST', path: '/card/comment' }),
   ack: Object.freeze({ method: 'POST', path: '/card/ack' }),
