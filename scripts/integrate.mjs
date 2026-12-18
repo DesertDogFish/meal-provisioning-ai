@@ -27,6 +27,7 @@ import { cardCategory } from './lib/process-card.mjs';
 import { ciRedDecision } from './lib/ci-red.mjs';
 import { openStore } from './lib/store/index.mjs';
 import { integrateSlice } from './lib/services/integrate.mjs';
+import { attributionContext } from './lib/experiments/effective-settings.mjs';
 import { planBoard } from './migrate-to-store.mjs';
 
 const argv = process.argv.slice(2);
@@ -135,6 +136,10 @@ try {
     store.events.append({
       kind: 'integrate_tasks_resolved',
       cardId: card,
+      ...attributionContext(store.settings, {
+        experiments: store.settings.experiments.list(),
+        cardId: card,
+      }),
       payload: { files: resolution.tasks, takenFrom: sourceBranch, branch: from },
     });
   }

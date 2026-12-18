@@ -6,6 +6,8 @@
 // enum dirty|files|ci|conflict (O.2). Конфликт отдаётся последнему работавшему с кодом.
 import { execFileSync } from 'node:child_process';
 
+import { attributionContext } from '../experiments/effective-settings.mjs';
+
 /** Причины отказа интеграции: enum O.2. */
 export const INTEGRATE_REFUSAL_REASONS = Object.freeze(['dirty', 'files', 'ci', 'conflict']);
 
@@ -50,17 +52,17 @@ export function matchesExpected(file, patterns = []) {
   });
 }
 
-/** Событие интеграции в журнал: один вид записи на все исходы. */
-function writeEvent(store, { kind, cardId, payload, at }) {
-  return store.events.append({ kind, ts: iso(at), cardId, payload });
+/** Событие интеграции в журнал: один вид записи на все исходы, атрибуция A/B общая. */
+function writeEvent(store, { kind, cardId, payload, at, attribution }) {
+  return store.events.append({ kind, ts: iso(at), cardId, ...attribution, payload });
 }
 
 /** Отказ: событие integrate_refusal с причиной enum и возврат решения вызывающему. */
-function refuse(store, { cardId, reason, detail, extra = {}, at }) {
+function refuse(store, { cardId, reason, detail, extra = {}, at, attribution }) {
   if (!INTEGRATE_REFUSAL_REASONS.includes(reason)) {
     throw new TypeError('integrate_refusal.reason: неизвестная причина «' + reason + '»');
   }
-  writeEvent(store, { kind: 'integrate_refusal', cardId, payload: { reason, detail, ...extra }, at });
+  writeEvent(store, { kind: 'integrate_refusal', cardId, payload: { reason, detail, ...extra }, at, attribution });
   return { ok: false, refusal: { reason, detail, ...extra } };
 }
 
@@ -100,18 +102,19 @@ function preflight({ repo, branch, sourceBranch }) {
 }
 
 /** Граница списка файлов: diff source...branch против «файлы:» карточки (preCheck - авто-дополнение). */
-function filesCheck({ store, cardId, repo, branch, sourceBranch, expectedFiles, preCheck, at }) {
+function filesCheck({ store, cardId, repo, branch, sourceBranch, expectedFiles, preCheck, at, attribution }) {
   const changed = tryGit(repo, ['diff', '--name-only', sourceBranch + '...' + branch]).out
     .split(/\r?\n/).filter(Boolean).map((file) => file.replace(/\\/g, '/'));
   const unexpected = changed.filter((file) => !matchesExpected(file, expectedFiles));
   if (!unexpected.length) return { changed };
-  if (!preCheck) return { refusal: refuse(store, { cardId, reason: 'files', detail: 'вне списка карточки: ' + unexpected.join(', '), at }) };
+  if (!preCheck) return { refusal: refuse(store, { cardId, reason: 'files', detail: 'вне списка карточки: ' + unexpected.join(', '), at, attribution }) };
   // preCheck (рычаг §15 №7): список дополняется фактическим диффом, отказ - только в ручном режиме.
   writeEvent(store, {
     kind: 'integrate_files_augmented',
     cardId,
     payload: { files: unexpected, source: 'git diff ' + sourceBranch + '...' + branch },
     at,
+    attribution,
   });
   return { changed };
 }
@@ -160,31 +163,36 @@ function requireOptions({ store, cardId, branch, repo }) {
 export function integrateSlice(options = {}) {
   const {
     store, cardId, branch, repo, sourceBranch = 'dev', expectedFiles = [],
-    preCheck = true, ciStatus = null, ciRedCard = false, now = new Date(), mergeMessage = null,
+    preCheck = true, ciStatus = null, ciRedCard = false, now = new Date(), mergeMessage = null, settings = null,
   } = options;
   requireOptions({ store, cardId, branch, repo });
   const at = toDate(now);
+  // Атрибуция A/B одна на вызов: все события интеграции - про эту карточку (§15.5).
+  const attribution = attributionContext(settings ?? store.settings, {
+    experiments: store.settings?.experiments?.list?.() ?? [],
+    cardId,
+  });
 
   const branchHead = preflight({ repo, branch, sourceBranch });
   const startedAt = firstIntegrateTs(store, cardId);
-  writeEvent(store, { kind: 'integrate_attempt', cardId, payload: { branch, commitRef: branchHead }, at });
+  writeEvent(store, { kind: 'integrate_attempt', cardId, payload: { branch, commitRef: branchHead }, at, attribution });
 
   const dirty = tryGit(repo, ['status', '--porcelain=v1']).out;
   if (dirty) {
     // Строки дерева - как их печатал CLI: заголовок и список отдельными строками.
-    return refuse(store, { cardId, reason: 'dirty', detail: 'грязное дерево:\n' + dirty.split(/\r?\n/).filter(Boolean).join('\n'), at });
+    return refuse(store, { cardId, reason: 'dirty', detail: 'грязное дерево:\n' + dirty.split(/\r?\n/).filter(Boolean).join('\n'), at, attribution });
   }
 
-  const files = filesCheck({ store, cardId, repo, branch, sourceBranch, expectedFiles, preCheck, at });
+  const files = filesCheck({ store, cardId, repo, branch, sourceBranch, expectedFiles, preCheck, at, attribution });
   if (files.refusal) return files.refusal;
   const ciDetail = ciCheck(ciStatus, { ciRedCard, sourceBranch });
-  if (ciDetail) return refuse(store, { cardId, reason: 'ci', detail: ciDetail, at });
+  if (ciDetail) return refuse(store, { cardId, reason: 'ci', detail: ciDetail, at, attribution });
 
   const merged = mergeBranch({ store, cardId, repo, branch, mergeMessage: mergeMessage ?? 'chore(' + cardId + '): merge ' + branch });
   if (merged.conflict) {
     return refuse(store, {
       cardId, reason: 'conflict', detail: merged.conflict.detail,
-      extra: merged.conflict.assignee ? { assignee: merged.conflict.assignee } : {}, at,
+      extra: merged.conflict.assignee ? { assignee: merged.conflict.assignee } : {}, at, attribution,
     });
   }
 
@@ -194,6 +202,7 @@ export function integrateSlice(options = {}) {
     cardId,
     payload: { branch, commitRef: merged.commitRef, sourceBranch, durationSec, files: files.changed.length },
     at,
+    attribution,
   });
   return { ok: true, branch, sourceBranch, commitRef: merged.commitRef, durationSec };
 }

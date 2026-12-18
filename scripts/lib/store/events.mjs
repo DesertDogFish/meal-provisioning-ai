@@ -187,16 +187,20 @@ export function createEventsRepository(db) {
     /**
      * Переход карточки между колонками - два события с общим временем:
      * column_leave (ушла из from) и column_enter (пришла в to), payload {from, to, reason}.
+     * expId/arm/rulesVersion - атрибуция A/B (§15.5): обе записи перехода несут её одинаково.
      */
-    columnMove({ cardId, from, to, reason = null, agent = null, actor = 'system', rulesVersion = '', ts = nowIso() }) {
+    columnMove({
+      cardId, from, to, reason = null, agent = null, actor = 'system', rulesVersion = '',
+      expId = null, arm = null, ts = nowIso(),
+    }) {
       requireText(cardId, 'events.columnMove.cardId');
       requireText(from, 'events.columnMove.from');
       requireText(to, 'events.columnMove.to');
       if (reason !== null && typeof reason !== 'string') throw new TypeError('events.columnMove.reason: строка или null');
       const payload = { from, to, reason };
       return withTransaction(db, () => [
-        appendEvent({ kind: 'column_leave', ts, cardId, agent, actor, rulesVersion, payload }),
-        appendEvent({ kind: 'column_enter', ts, cardId, agent, actor, rulesVersion, payload }),
+        appendEvent({ kind: 'column_leave', ts, cardId, agent, actor, rulesVersion, expId, arm, payload }),
+        appendEvent({ kind: 'column_enter', ts, cardId, agent, actor, rulesVersion, expId, arm, payload }),
       ]);
     },
     /**

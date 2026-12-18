@@ -79,3 +79,26 @@ export function effectiveSetting(key, context = {}) {
 export function rulesVersion(effective = {}) {
   return crypto.createHash('sha256').update(stableStringify(effective)).digest('hex').slice(0, 16);
 }
+
+/**
+ * Атрибуция события A/B (§15.5) одним объектом: expId, arm и rulesVersion.
+ * settings - база настроек (объект key -> value или репозиторий store.settings);
+ * experiments - список экспериментов (store.settings.experiments.list() или массив);
+ * cardId - карточка события. rulesVersion - хэш ЭФФЕКТИВНЫХ значений карточки, у
+ * системного события без карточки - хэш глобальных. expId/arm есть только у карточного
+ * события при running-эксперименте: берётся первый running (порядок репозитория
+ * started_at, id), потому что колонка exp_id одна.
+ */
+export function attributionContext(settings = {}, { experiments = [], cardId = null } = {}) {
+  const base = settingsMap(settings);
+  const list = experimentList(experiments);
+  const card = typeof cardId === 'string' && cardId.trim() ? cardId : null;
+  const effective = card ? effectiveSettings({ settings: base, experiments: list, cardId: card }) : base;
+  const experiment = card ? runningExperiments(list).find((item) => item && field(item, 'id', 'id')) : null;
+  const expId = experiment ? String(field(experiment, 'id', 'id')) : null;
+  return {
+    expId,
+    arm: expId ? armOf({ cardId: card, expId }) : null,
+    rulesVersion: rulesVersion(effective),
+  };
+}
