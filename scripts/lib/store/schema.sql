@@ -5,13 +5,17 @@
 -- Время - ISO-8601 UTC строкой: лексикографический порядок совпадает с хронологическим.
 --
 -- Waiver-отклонения от O.1 (k4749; причина и follow-up, подробно - tasks/revise-v41.md):
---  1) measurements.model/agent/stages_json nullable (O.1: NOT NULL): v2-строки содержат NULL,
---     миграция обязана их сохранить без потерь (db.mjs вне среза k4749).
---  2) agents.base_name/model nullable (O.1: NOT NULL): agents.register вне среза допускает null.
+--  1) measurements.agent/model nullable (O.1: NOT NULL): store API пишет туда NULL по умолчанию
+--     (measurements.add), v2-строки тоже содержат NULL; ужесточение требует правки API и вызовов
+--     вне среза (k5085). measurements.stages_json с v5 NOT NULL: миграция отказывает при NULL.
+--  2) agents.base_name/model nullable (O.1: NOT NULL): agents.register вне среза допускает null
+--     (k5085: то же ограничение среза, что у measurements.agent/model).
 --  3) agents.status: O.1 v4.1 перечисляет running|idle|retired, а live-status (§13.6) различает
 --     stale/dead: схема v4 принимает пять статусов (k4831). O.1 правит владелец, не код.
 -- events.payload_json хранит JSON 'null', когда payload нет: колонка NOT NULL, а контракт
 -- events.append по-прежнему отдаёт null (не строку "null").
+-- measurements.stages_json: O.1 DEFAULT '{}', здесь '[]' - store читает JSON-массив этапов
+-- (toMeasurement), объект '{}' ломал бы appendStage; NOT NULL с v5 (k5085).
 -- PRAGMA foreign_keys здесь не ставится: это настройка соединения, её включает openDatabase;
 -- файл схемы описывает только форму таблиц (иначе сырые потребители schemaSql получают чужой режим).
 
@@ -151,7 +155,7 @@ CREATE TABLE IF NOT EXISTS measurements (
   finish_ts     TEXT,
   estimate_min  INTEGER,
   complexity    INTEGER CHECK (complexity IS NULL OR complexity BETWEEN 1 AND 5),
-  stages_json   TEXT,
+  stages_json   TEXT NOT NULL DEFAULT '[]',
   stages_source TEXT NOT NULL DEFAULT 'agent' CHECK (stages_source IN ('agent','hooks','mixed')),
   tokens_in     INTEGER CHECK (tokens_in IS NULL OR tokens_in >= 0),
   tokens_out    INTEGER CHECK (tokens_out IS NULL OR tokens_out >= 0),

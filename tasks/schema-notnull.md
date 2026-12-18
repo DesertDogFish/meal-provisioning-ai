@@ -13,7 +13,7 @@ Created: 2026-12-18
 5. Тест: миграция с чистыми данными → NOT NULL; с null → отказ и база не изменена; backup перед миграцией.
 
 ## Файлы среза
-файлы: scripts/lib/store/schema.sql scripts/lib/store/db.mjs scripts/lib/store/db.test.mjs tasks/schema-notnull.md
+файлы: scripts/lib/store/schema.sql scripts/lib/store/db.mjs scripts/lib/store/store.test.mjs scripts/lib/tools/board-io.test.mjs tasks/schema-notnull.md
 
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts scripts/lib/store/db.test.mjs (Git-bash в PATH)

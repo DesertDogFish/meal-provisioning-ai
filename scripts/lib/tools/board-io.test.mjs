@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { openStore } from '../store/index.mjs';
 import { readMigrationMarker } from '../store/settings.mjs';
-import { BoardIoError, DUMP_FORMAT, ERROR_CODES, createBoardIoTools } from './board-io.mjs';
+import { BoardIoError, DUMP_FORMAT, DUMP_VERSION, ERROR_CODES, createBoardIoTools } from './board-io.mjs';
 
 const RULES = 'test-rules-1';
 const NOW = new Date('2026-12-18T09:00:00.000Z');
@@ -130,7 +130,7 @@ describe('board_export', () => {
     seed();
     const result = tools.boardExport();
     expect(result.dump.format).toBe(DUMP_FORMAT);
-    expect(result.dump.version).toBe(4);
+    expect(result.dump.version).toBe(DUMP_VERSION);
     expect(result.dump.exportedAt).toBe(NOW.toISOString());
     expect(result.dump.tables.columns).toHaveLength(8);
     expect(result.dump.tables.cards).toHaveLength(4);

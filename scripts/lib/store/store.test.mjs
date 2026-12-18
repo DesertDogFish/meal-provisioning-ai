@@ -132,7 +132,7 @@ function createV1Database(dbFile) {
 }
 
 /** БД v2 с данными по всем таблицам: на ней проверяется миграция без потерь. */
-function createV2Database(dbFile) {
+function createV2Database(dbFile, { nullStages = false } = {}) {
   const db = new DatabaseSync(dbFile);
   db.exec(V2_SCHEMA);
   const column = db.prepare('INSERT INTO columns (id, title, position, wip_limit) VALUES (?, ?, ?, ?)');
@@ -155,8 +155,9 @@ function createV2Database(dbFile) {
     'INSERT INTO measurements (card_id, agent, model, start_ts, finish_ts, estimate_min, complexity, stages_json, tokens_in, tokens_out, tool_calls, retries, rounds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   );
   measurement.run('k1', 'coder-1', 'subq-savant-1.4', '2026-01-01T00:00:00.000Z', '2026-01-01T00:20:00.000Z', 30, 'C3', '[{"name":"study","sec":5}]', 100, 50, 3, 1, 2);
-  measurement.run('k2', 'coder-2', 'other', '2026-01-02T00:00:00.000Z', null, null, 'не число', null, null, null, null, null, null);
-  measurement.run(null, 'coder-3', null, '2026-01-03T00:00:00.000Z', null, null, null, null, null, null, null, null, null);
+  const stages = nullStages ? null : '[]';
+  measurement.run('k2', 'coder-2', 'other', '2026-01-02T00:00:00.000Z', null, null, 'не число', stages, null, null, null, null, null);
+  measurement.run(null, 'coder-3', null, '2026-01-03T00:00:00.000Z', null, null, null, stages, null, null, null, null, null);
   const setting = db.prepare('INSERT INTO settings (key, value_json, updated_at) VALUES (?, ?, ?)');
   setting.run('pool', JSON.stringify({ models: [{ model: 'm', count: 2 }] }), '2026-01-01T00:00:00.000Z');
   setting.run('role.soul.coder', JSON.stringify('Ты кодер.'), '2026-01-01T00:00:00.000Z');
@@ -268,8 +269,9 @@ describe('db: миграция схемы', () => {
       const names = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((row) => row.name);
       expect(names).toEqual(expect.arrayContaining(SCHEMA_TABLES));
       expect(schemaVersion(db)).toBe(SCHEMA_VERSION);
-      const columns = db.prepare('PRAGMA table_info(measurements)').all().map((row) => row.name);
-      expect(columns).toEqual(expect.arrayContaining(['model', 'complexity', 'stages_source', ...METRIC_COLUMNS]));
+      const columns = db.prepare('PRAGMA table_info(measurements)').all();
+      expect(columns.map((row) => row.name)).toEqual(expect.arrayContaining(['model', 'complexity', 'stages_source', ...METRIC_COLUMNS]));
+      expect(columns.find((row) => row.name === 'stages_json').notnull).toBe(1);
       const cardColumns = db.prepare('PRAGMA table_info(cards)').all().map((row) => row.name);
       expect(cardColumns).toEqual(expect.arrayContaining([
         'status', 'status_reason', 'blocked_reason', 'complexity', 'estimate_min', 'due_at',
@@ -353,6 +355,7 @@ describe('db: миграция схемы', () => {
       expect(db.prepare('SELECT id, card_id, author, source, text, created_at FROM card_comments ORDER BY id').all())
         .toEqual(before.comments.map((row) => ({ ...row, id: String(row.id) })));
       expect(db.prepare('PRAGMA table_info(card_comments)').all().find((row) => row.name === 'id').type).toBe('TEXT');
+      expect(db.prepare('PRAGMA table_info(measurements)').all().find((row) => row.name === 'stages_json').notnull).toBe(1);
 
       // журнал: старые события те же, событие 'migration' не пишется (его kind нет в O.2)
       const events = db.prepare('SELECT ts, kind, card_id, agent, payload_json FROM events ORDER BY id').all();
@@ -448,6 +451,23 @@ describe('db: миграция схемы', () => {
       '2020-01-01T00-00-04Z.db', '2020-01-01T00-00-05Z.db', '2020-01-01T00-00-06Z.db',
       '2020-01-01T00-00-07Z.db', '2020-01-01T00-00-08Z.db', '2020-01-01T00-00-09Z.db',
     ]);
+  });
+
+  it('v5: NULL в NOT NULL-колонке - отказ с числом строк, база не изменена, backup есть', () => {
+    const dirty = path.join(dir, 'v2-null.db');
+    createV2Database(dirty, { nullStages: true });
+    expect(() => openDatabase({ file: dirty })).toThrow(/measurements\.stages_json: 2/);
+
+    // Данные не потеряны: версия и строки прежние, NULL остались на месте.
+    const raw = new DatabaseSync(dirty);
+    try {
+      expect(raw.prepare('PRAGMA user_version').get().user_version).toBe(2);
+      expect(raw.prepare('SELECT COUNT(*) AS n FROM measurements').get().n).toBe(3);
+      expect(raw.prepare('SELECT COUNT(*) AS n FROM measurements WHERE stages_json IS NULL').get().n).toBe(2);
+    } finally {
+      raw.close();
+    }
+    expect(fs.readdirSync(path.join(dir, 'backups')).filter((name) => name.endsWith('.db'))).toHaveLength(1);
   });
 
   it('downgrade запрещён: БД новее кода - понятная ошибка, а не работа вслепую', () => {
