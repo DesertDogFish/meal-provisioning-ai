@@ -84,6 +84,11 @@ describe('classifyJobs: красный = хоть один job не success', ()
     }
   });
 
+  it('cancelled среди успешных - red, pending красный не перекрывает', () => {
+    expect(classifyJobs([checkRun('build', 'success'), checkRun('e2e', 'cancelled')]).status).toBe(CI_STATUS.RED);
+    expect(classifyJobs([checkRun('e2e', 'cancelled'), checkRun('build', null, 'in_progress')]).status).toBe(CI_STATUS.RED);
+  });
+
   it('идущий job без conclusion - pending', () => {
     expect(classifyJobs([checkRun('build', null, 'in_progress')]).status).toBe(CI_STATUS.PENDING);
   });

@@ -108,6 +108,28 @@ describe('verify-all: прогон на фейковых командах', () =
     expect(r.text).toMatch(/PASS 3 · FAIL 1 · SKIP 0/);
   });
 
+  it('неизвестная проверка в --skip: exit 2 и ни одна команда не запускается', () => {
+    const r = runWith({ argv: ['--skip', 'nope'] });
+    expect(r.code).toBe(2);
+    expect(r.calls).toEqual([]);
+    expect(r.errText).toMatch(/неизвестная проверка/);
+  });
+
+  it('проверка вернула exit 2 (команда не найдена): это FAIL, общий exit 1, а не 2', () => {
+    const r = runWith({ results: { scripts: { status: 2, output: 'command not found' } } });
+    expect(r.code).toBe(1);
+    expect(r.text).toMatch(/exit 2/);
+    expect(r.text).toMatch(/PASS 0 · FAIL 1 · SKIP 3/);
+  });
+
+  it('таймаут одной проверки (status null) с --keep-going: остальные идут', () => {
+    const r = runWith({ argv: ['--keep-going'], results: { front: { status: null, output: 'таймаут' } } });
+    expect(r.code).toBe(1);
+    expect(r.calls).toEqual(CHECK_IDS);
+    expect(r.text).toMatch(/exit \?/);
+    expect(r.text).toMatch(/PASS 3 · FAIL 1 · SKIP 0/);
+  });
+
   it('--skip front: проверка не запускается, но пропуск явно в отчёте', () => {
     const r = runWith({ argv: ['--skip', 'front'] });
     expect(r.code).toBe(0);
