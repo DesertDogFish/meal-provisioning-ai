@@ -58,7 +58,7 @@ export const isSensitiveSetting = (key) => isSecretSetting(key) || key === 'acce
  * Конфликт «ключ - и значение, и группа» - ошибка, а не тихая потеря одного из них.
  */
 function toTree(entries) {
-  const root = {};
+  const root = new Map();
   const leaves = new Set();
   for (const [key, value] of entries) {
     const parts = key.split('.');
@@ -68,15 +68,22 @@ function toTree(entries) {
     }
     let node = root;
     for (let i = 0; i < parts.length - 1; i += 1) {
-      if (node[parts[i]] === undefined) node[parts[i]] = {};
-      node = node[parts[i]];
+      if (!node.has(parts[i])) node.set(parts[i], new Map());
+      node = node.get(parts[i]);
     }
     const leaf = parts[parts.length - 1];
-    if (isPlainObject(node[leaf])) throw new TypeError('settings: ключ «' + key + '» конфликтует с группой того же имени');
-    node[leaf] = value;
+    if (node.has(leaf) && isPlainObject(node.get(leaf))) throw new TypeError('settings: ключ «' + key + '» конфликтует с группой того же имени');
+    node.set(leaf, value);
     leaves.add(key);
   }
-  return root;
+  return treeToObject(root);
+}
+
+/** Map-дерево → объект: fromEntries создаёт собственные свойства и не трогает прототип. */
+function treeToObject(node) {
+  return Object.fromEntries(
+    [...node].map(([key, value]) => [key, value instanceof Map ? treeToObject(value) : value]),
+  );
 }
 
 /**

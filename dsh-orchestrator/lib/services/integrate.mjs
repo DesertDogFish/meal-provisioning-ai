@@ -48,6 +48,7 @@ export function matchesExpected(file, patterns = []) {
         } else source += '[^/]*';
       } else source += char.replace(/[.+?^$()|[\]\\]/g, '\\$&');
     }
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- source собран из glob с посимвольным экранированием: метасимволы regex становятся литералами, из входа только * -> [^/]* или .*; шаблон - список файлов карточки, не ввод пользователя
     return new RegExp('^' + source + '$').test(target);
   });
 }

@@ -344,7 +344,7 @@ export function decryptSecret(value, material) {
   const data = Buffer.from(payload, 'base64');
   if (data.length <= 16) throw new TypeError('secret: повреждённое значение enc:v1');
   const key = crypto.scryptSync(keyMaterial(material), Buffer.from(salt, 'base64'), 32);
-  const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64'));
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64'), { authTagLength: 16 });
   decipher.setAuthTag(data.subarray(data.length - 16));
   return Buffer.concat([decipher.update(data.subarray(0, data.length - 16)), decipher.final()]).toString('utf8');
 }
