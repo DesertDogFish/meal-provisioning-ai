@@ -8,14 +8,18 @@
  */
 import path from 'node:path';
 
+import { createManualProvider } from '../git-provider/manual.mjs';
+import { ProviderError } from '../git-provider/provider.mjs';
 import { mainCheckoutRoot } from '../session-files.mjs';
 import { openStore } from '../store/index.mjs';
 import { AttachmentError, createAttachmentTools } from './attachments.mjs';
 import { BoardIoError, createBoardIoTools } from './board-io.mjs';
 import { CardToolError, createCardTools } from './cards.mjs';
-import { createFlowTools } from './flow.mjs';
+import { MAX_STAGE_SEC, STAGE_NAMES, createFlowTools } from './flow.mjs';
 import { MetricToolError, createMetricTools } from './metrics.mjs';
 import { PoolToolError, createPoolTools } from './pool.mjs';
+import { createReleaseRuntime } from './release-runtime.mjs';
+import { ReleaseToolError } from './releases.mjs';
 import { SettingToolError, createSettingTools } from './settings.mjs';
 import { SoulToolError, createSoulTools } from './soul.mjs';
 import { SpawnToolError, createSpawnTools } from './spawn.mjs';
@@ -278,6 +282,7 @@ export function defineTool({ name, description, parameters, invoke, render = (_a
           || error instanceof PoolToolError || error instanceof AttachmentError
           || error instanceof BoardIoError || error instanceof SoulToolError
           || error instanceof MetricToolError || error instanceof SpawnToolError
+          || error instanceof ReleaseToolError || error instanceof ProviderError
           || error instanceof RegistryToolError) {
           return { ok: false, code: error.code, message: error.message };
         }
@@ -490,6 +495,46 @@ const SPECS = Object.freeze([
     call: (api, args) => api.flow.flowEvent(args),
   },
   {
+    name: 'stage_report',
+    description: 'Report a stage of the work: writes a stage event and the stage of the open agent measurement.',
+    parameters: objectSchema({
+      card: text('Card id.'),
+      stage: text('Stage name: ' + STAGE_NAMES.join(', ') + '.'),
+      sec: integer('Stage duration in seconds (1..' + MAX_STAGE_SEC + '); exactly one of sec/timestamps.', 1),
+      timestamps: {
+        type: 'object',
+        additionalProperties: false,
+        description: 'Stage {start, end} as ISO-8601 instead of sec.',
+        properties: { start: { type: 'string' }, end: { type: 'string' } },
+        required: ['start', 'end'],
+      },
+      summary: text('What was done at the stage.'),
+    }, ['card', 'stage']),
+    call: (api, args) => api.flow.stageReport(args),
+  },
+  {
+    name: 'review_verdict',
+    description: 'Record a review verdict for a card: approve accepts, block returns the slice to the author.',
+    parameters: objectSchema({
+      card: text('Card id.'),
+      verdict: text('approve or block.'),
+      numbers: json('Check numbers, e.g. {passed: 4, failed: 0}.'),
+      notes: text('Short explanation of the verdict.'),
+    }, ['card', 'verdict']),
+    call: (api, args) => api.flow.reviewVerdict(args),
+  },
+  {
+    name: 'test_verdict',
+    description: 'Record a test verdict for a card: approve means the tests passed, block returns the slice to the author.',
+    parameters: objectSchema({
+      card: text('Card id.'),
+      verdict: text('approve or block.'),
+      numbers: json('Test numbers, e.g. {passed: 24, failed: 0}.'),
+      notes: text('Short explanation of the verdict.'),
+    }, ['card', 'verdict']),
+    call: (api, args) => api.flow.testVerdict(args),
+  },
+  {
     name: 'soul_show',
     description: 'Show the role Soul text, the orchestrator insertions and the version history.',
     parameters: objectSchema({ role: text('Role: coder, reviewer, tester or orchestrator.') }, ['role']),
@@ -568,16 +613,77 @@ const SPECS = Object.freeze([
     parameters: objectSchema({ agent: text('Agent name.') }, ['agent']),
     call: (api, args) => api.spawn.agentPing(args),
   },
+  {
+    name: 'release_create',
+    description: 'Create a release; id and branches default to the release.* settings.',
+    parameters: objectSchema({
+      name: text('Release name; defaults to the release branch.'),
+      id: text('Release id; defaults to rel-<date>.'),
+      sourceBranch: text('Source branch (default release.sourceBranch or dev).'),
+      releaseBranch: text('Release branch (default release.branchPattern with the date).'),
+      targetBranch: text('Target branch (default release.targetBranch or main).'),
+    }),
+    call: (api, args) => api.release.create(args),
+  },
+  {
+    name: 'release_scope',
+    description: 'Add cards to a release; a card of another release refuses the whole set.',
+    parameters: objectSchema({
+      release: text('Release id.'),
+      cards: list('Card ids.', { type: 'string' }),
+    }, ['release', 'cards']),
+    call: (api, args) => api.release.scope(args),
+  },
+  {
+    name: 'release_show',
+    description: 'Show a release with its cards, checks and scope state.',
+    parameters: objectSchema({ release: text('Release id.') }, ['release']),
+    call: (api, args) => api.release.show(args),
+  },
+  {
+    name: 'release_checks',
+    description: 'Run the release checks on the host; the scope must be locked first.',
+    parameters: objectSchema({ release: text('Release id.') }, ['release']),
+    call: (api, args) => api.release.checks(args),
+  },
+  {
+    name: 'release_push',
+    description: 'Push the release branch, read its CI, open the PR and merge it when release.autoMergePr is on; confirm is required.',
+    parameters: objectSchema({
+      release: text('Release id.'),
+      confirm: boolean('Confirm: the push and PR change external state.'),
+    }, ['release']),
+    call: (api, args) => api.release.push(args),
+  },
+  {
+    name: 'release_block',
+    description: 'Block new merges into a release with a reason.',
+    parameters: objectSchema({
+      release: text('Release id.'),
+      reason: text('Why the release is blocked.'),
+    }, ['release']),
+    call: (api, args) => api.release.block(args),
+  },
+  {
+    name: 'release_cancel',
+    description: 'Cancel a release; confirm is required because it changes the release state.',
+    parameters: objectSchema({
+      release: text('Release id.'),
+      confirm: boolean('Confirm the cancellation.'),
+    }, ['release']),
+    call: (api, args) => api.release.cancel(args),
+  },
 ]);
 
 /**
- * 28 определений A-среза: актор и store разрешаются на каждом вызове из exec.
+ * 38 определений A-среза: актор и store разрешаются на каждом вызове из exec.
  *
  * @param {object} params
- *   workspace - createWorkspaceScope(); catalog - async () => string[] каталог моделей профиля.
+ *   workspace - createWorkspaceScope(); catalog - async () => string[] каталог моделей профиля;
+ *   provider - GitProvider релизов (по умолчанию manual: статус CI вводит владелец).
  * @returns {object[]} определения для ctx.tools.register.
  */
-export function createToolDefinitions({ workspace, catalog }) {
+export function createToolDefinitions({ workspace, catalog, provider = createManualProvider() }) {
   if (!workspace || typeof workspace.rootOf !== 'function' || typeof workspace.storeFor !== 'function') {
     throw new TypeError('createToolDefinitions.workspace: нужен createWorkspaceScope()');
   }
@@ -586,12 +692,17 @@ export function createToolDefinitions({ workspace, catalog }) {
   const apiFor = (root, exec) => {
     const { actor, agent } = actorKind(exec);
     const store = workspace.storeFor(root);
+    let release;
     return {
       cards: createCardTools({ store, actor, agent }),
       settings: createSettingTools({ store, actor, agent }),
       attachments: createAttachmentTools({ store, root, actor, agent }),
       board: createBoardIoTools({ store, actor }),
       flow: createFlowTools({ store, actor, agent }),
+      // Лениво: runtime требует store.releases, и его отсутствие не должно ломать остальные инструменты.
+      get release() {
+        return (release ??= createReleaseRuntime({ store, actor, provider }));
+      },
       soul: createSoulTools({ store, actor, agent }),
       metrics: createMetricTools({ store, actor }),
       spawn: createSpawnTools({ store, actor, agent }),
