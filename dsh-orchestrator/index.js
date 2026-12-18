@@ -88,8 +88,8 @@ async function loadBoard(boardPath, signal) {
     text = await readFile(boardPath, { encoding: 'utf8', signal })
   } catch (error) {
     if (error?.name === 'AbortError') throw error
-    if (error?.code === 'ENOENT') throw new Error(`board file not found: ${boardPath}`)
-    throw new Error(`cannot read board ${boardPath}: ${error?.message ?? error}`)
+    if (error?.code === 'ENOENT') throw new Error(`board file not found: ${boardPath}`, { cause: error })
+    throw new Error(`cannot read board ${boardPath}: ${error?.message ?? error}`, { cause: error })
   }
   let board
   try {
