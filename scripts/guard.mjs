@@ -702,7 +702,9 @@ if (boardForIter) {
   if (!without.length) ok.push(`итерации: Done ${doneCards.length}, все с записью в журнале`);
   if (!ciMode && rawJournal.mtime) {
     try {
-      const frozen = finishedWithoutMetric(rawJournal.records, metricsText, { olderThanMin: guardSettings.finishedWithoutMetricMin });
+      // lite-потоки (k4400) идут без карточки и итерации: их финиши - не долг закрытия.
+      const frozen = finishedWithoutMetric(rawJournal.records, metricsText, { olderThanMin: guardSettings.finishedWithoutMetricMin })
+        .filter((f) => !/^lite-/.test(String(f.card)));
       if (frozen.length) {
         add('итерации', `финиши без закрытой итерации старше ${guardSettings.finishedWithoutMetricMin} мин: ${frozen.map((f) => f.card).join(', ')} — журналы замерли`, 'закрой итерации: node scripts/iteration-close.mjs --card <id> --retro "…" (этапы добери stage-записями из отчётов агентов)', {
           cards: frozen.map((f) => f.card),
