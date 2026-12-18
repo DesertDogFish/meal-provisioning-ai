@@ -549,7 +549,13 @@ if (board) {
     const base = rel.split('/').pop();
     return rel.includes('/') || taskFiles.has(base) || doneTaskFiles.has(base) ? base : null;
   };
-  const orphans = board.cards.filter((c) => !refOf(c));
+  // Правило владельца 19.12: карточка самодостаточна - подробное описание в note заменяет файл;
+  // файл задачи создаётся только для архива после закрытия.
+  const selfContained = (c) => {
+    const note = String(c.note ?? '');
+    return note.length >= 160 && /(Цель|Декомпозиция|Шаги|Что сделать|Критери)/.test(note);
+  };
+  const orphans = board.cards.filter((c) => !refOf(c) && !selfContained(c));
   if (orphans.length) {
     add(
       'доска',
@@ -646,7 +652,10 @@ if (board) {
       if (!required) ok.push('ревью: Done-карточки проверены политикой (UI/критичность/гейты/объём)');
     }
   }
-  const badDone = board.cards.filter((c) => c.columnId !== board.completedColumnId && c.completedAt);
+  // Archive - тоже терминальное состояние: completedAt там история завершения, а не ошибка колонки.
+  const archiveColumn = (board.columns ?? []).find((c) => /archive/i.test(String(c.id)) || /архив/i.test(String(c.title ?? '')));
+  const completedColumns = new Set([board.completedColumnId, archiveColumn?.id].filter(Boolean));
+  const badDone = board.cards.filter((c) => !completedColumns.has(c.columnId) && c.completedAt);
   if (badDone.length) add('доска', `completedAt у карточек не в Done: ${badDone.map((c) => c.id).join(', ')}`, 'исправить columnId или completedAt');
   if (board.schemaVersion !== 6) add('доска', 'schemaVersion не 6: ' + board.schemaVersion, 'перечитать файл плагином');
   // 1а) против снимка прошлой валидной версии: потеря карточек ИЛИ откат ревизии - так выглядит
