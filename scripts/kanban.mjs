@@ -4,6 +4,8 @@
  *
  * У главного агента (оркестратора) есть MCP-tool kanban_*, у субагентов его нет — они ходят сюда.
  * k4576: панель доски - единственный писатель; CLI допустим только headless и предупреждает об этом в stderr.
+ * k4951: если .dsh/orchestrator.db существует, CLI - тонкий клиент store (scripts/lib/store):
+ * операции идут в БД, .dsh-kanban.json не пишется. Нет БД - прежний путь по файлу (§18/F).
  * Доска: .dsh-kanban.json (schemaVersion 6), колонки c1..c4 = Todo / In Progress / Review / Done.
  * Без новых зависимостей, Node >= 22.
  *
@@ -24,7 +26,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { boardPath, detectLoss, readBoardSafe, repairBoard, unchanged, warnPanelWriter, withBoard } from './lib/board.mjs';
+import { NO_CHANGE, boardPath, detectLoss, readBoardSafe, repairBoard, unchanged, warnPanelWriter, withBoard } from './lib/board.mjs';
+import { mainCheckoutRoot } from './lib/session-files.mjs';
 import { COLUMN_EXPECTED_STATUS, formatStatusLine, isGeneratedStatusLine, normalizeTaskStatus, statusLineFromTaskText } from './rules/task-status.mjs';
 
 const COLUMN_IDS = ['c1', 'c2', 'c3', 'c4'];
@@ -73,6 +76,195 @@ async function mutateBoard(mutator, opKey = '') {
     if (err instanceof CliError) throw err;
     throw new CliError(err && err.message ? err.message : String(err));
   }
+}
+
+/* ---------- источник доски: файл или store (k4951, переходный период §18/F) ---------- */
+
+/**
+ * Путь хранилища от корня проекта: та же константа, что DEFAULT_DB_RELATIVE_PATH в
+ * scripts/lib/store/db.mjs. Повторена намеренно: файловый режим не должен грузить node:sqlite
+ * (на Node 22 его импорт пишет ExperimentalWarning в stderr), поэтому store подключается
+ * динамически уже после проверки «БД существует».
+ */
+const STORE_RELATIVE_PATH = path.join('.dsh', 'orchestrator.db');
+
+/** Файловая доска: прежний путь без изменений. */
+function createFileBackend() {
+  return {
+    kind: 'file',
+    file: boardFile(),
+    readBoard: readBoardSync,
+    mutate: mutateBoard,
+    close() {},
+  };
+}
+
+/** Карточка store в форме доски: имена прежние, значения из колонок. */
+function cardFromStore(store, card, cliColumnId) {
+  return {
+    id: card.id,
+    columnId: cliColumnId(card.columnId),
+    title: card.title,
+    note: card.note ?? '',
+    label: card.tags.length ? card.tags[0] : null,
+    priority: card.priority ?? null,
+    dueDate: card.dueAt ?? null,
+    createdAt: card.createdAt,
+    createdBy: null,
+    comments: store.cards.listComments(card.id).map((comment) => ({
+      id: comment.id,
+      content: comment.text,
+      source: comment.source,
+      author: comment.author,
+      createdAt: comment.createdAt,
+    })),
+    images: [],
+    completedAt: card.doneAt ?? null,
+  };
+}
+
+/** Доска в памяти из store - тот же объект, что читает файловый путь, поэтому команды не меняются. */
+function boardFromStore(store, cliColumnId) {
+  const columns = store.columns.list().map((column) => ({ id: cliColumnId(column.id), title: column.title }));
+  const cards = store.cards.list().map((card) => cardFromStore(store, card, cliColumnId));
+  const done = columns.find((column) => column.id === 'c4') ?? columns[columns.length - 1];
+  return {
+    schemaVersion: 6,
+    completedColumnId: done ? done.id : null,
+    columns,
+    labels: [],
+    cards,
+    activities: [],
+  };
+}
+
+/** Существующие комментарии store не правятся: у репозитория карточек нет update/remove для них. */
+function applyCommentDiff(store, cardId, beforeComments, afterComments) {
+  const beforeById = new Map(beforeComments.map((comment) => [comment.id, comment]));
+  const afterIds = new Set(afterComments.map((comment) => comment.id));
+  for (const comment of afterComments) {
+    const old = beforeById.get(comment.id);
+    if (!old) {
+      store.cards.addComment({
+        id: comment.id,
+        cardId,
+        author: comment.author || (comment.source === 'human' ? 'owner' : 'agent'),
+        source: comment.source === 'human' ? 'human' : 'agent',
+        text: comment.content,
+        createdAt: comment.createdAt,
+      });
+      continue;
+    }
+    if (old.content !== comment.content || old.source !== comment.source || old.author !== comment.author) {
+      throw new CliError(
+        'Комментарий ' + comment.id + ' уже есть в store: правка комментариев не поддерживается (normalize к БД не применим).',
+      );
+    }
+  }
+  for (const comment of beforeComments) {
+    if (!afterIds.has(comment.id)) {
+      throw new CliError('Комментарий ' + comment.id + ' не удаляется через CLI: store убирает их только каскадом карточки.');
+    }
+  }
+}
+
+/** Разница «доска до и после мутатора» -> вызовы репозиториев store (SQL остаётся в store). */
+function applyBoardDiff(store, before, after, storeColumnId) {
+  const beforeCards = new Map(before.cards.map((card) => [card.id, card]));
+  const afterIds = new Set(after.cards.map((card) => card.id));
+  for (const card of before.cards) {
+    if (!afterIds.has(card.id)) store.cards.remove(card.id);
+  }
+  for (const card of after.cards) {
+    const old = beforeCards.get(card.id);
+    if (!old) {
+      store.cards.create({
+        id: card.id,
+        columnId: storeColumnId(card.columnId),
+        title: card.title,
+        priority: card.priority ?? undefined,
+        note: card.note ?? '',
+        tags: card.label ? [card.label] : [],
+        dueAt: card.dueDate ?? null,
+        createdAt: card.createdAt,
+        doneAt: card.completedAt ?? null,
+      });
+      applyCommentDiff(store, card.id, [], card.comments ?? []);
+      continue;
+    }
+    const patch = {};
+    if (old.columnId !== card.columnId) patch.columnId = storeColumnId(card.columnId);
+    if ((old.completedAt ?? null) !== (card.completedAt ?? null)) patch.doneAt = card.completedAt ?? null;
+    if (old.note !== card.note) patch.note = card.note;
+    if (old.title !== card.title) patch.title = card.title;
+    if (Object.keys(patch).length) store.cards.update(card.id, patch);
+    applyCommentDiff(store, card.id, old.comments ?? [], card.comments ?? []);
+  }
+}
+
+/** Store-бэкенд: чтение и запись через репозитории, файл доски не трогается вовсе. */
+function createStoreBackend(store, legacyColumnIds) {
+  const reverse = Object.fromEntries(Object.entries(legacyColumnIds).map(([legacy, semantic]) => [semantic, legacy]));
+  /** id колонки store -> имя колонки CLI: классические c1..c4 (и c3467=Triage) остаются прежними. */
+  const cliColumnId = (storeId) => {
+    const legacy = reverse[storeId];
+    if (!legacy) return storeId;
+    // Легаси-имя отдаём, только если колонки с ним буквально нет: два столбца с одним id не появляются.
+    return store.columns.list().some((column) => column.id === legacy) ? storeId : legacy;
+  };
+  /** имя колонки CLI -> id колонки store: c2 понимается и как c2, и как in_progress. */
+  const storeColumnId = (cliId) => {
+    const columns = store.columns.list();
+    if (columns.some((column) => column.id === cliId)) return cliId;
+    const semantic = legacyColumnIds[cliId];
+    if (semantic && columns.some((column) => column.id === semantic)) return semantic;
+    throw new CliError(
+      'Колонка «' + cliId + '» не найдена в store (есть: ' + (columns.map((column) => column.id).join(', ') || 'ни одной') + ').',
+    );
+  };
+  const readBoard = () => boardFromStore(store, cliColumnId);
+  const mutate = async (mutator, opKey = '') => {
+    const run = () => {
+      const before = readBoard();
+      const working = structuredClone(before);
+      const result = mutator(working);
+      if (result && typeof result === 'object' && result[NO_CHANGE]) return result.value;
+      applyBoardDiff(store, before, working, storeColumnId);
+      return result;
+    };
+    try {
+      if (!opKey) return store.transaction(run);
+      const outcome = store.receipts.once({ tool: 'kanban.mjs', args: null, actor: '', idemKey: String(opKey), execute: run });
+      return outcome.receipt.result;
+    } catch (err) {
+      if (err instanceof CliError) throw err;
+      throw new CliError(err && err.message ? err.message : String(err));
+    }
+  };
+  return { kind: 'store', file: store.file, readBoard, mutate, close: () => store.close() };
+}
+
+/**
+ * Бэкенд по состоянию проекта: БД есть - только store (второй писатель недопустим), БД нет -
+ * файл доски. БД есть, но не открылась - ошибка, а не тихий откат на файл.
+ */
+async function createBackend() {
+  const file = path.resolve(mainCheckoutRoot(process.cwd()), STORE_RELATIVE_PATH);
+  if (!fs.existsSync(file)) return createFileBackend();
+  const [{ openStore }, { LEGACY_COLUMN_IDS }] = await Promise.all([
+    import('./lib/store/index.mjs'),
+    import('./lib/store/db.mjs'),
+  ]);
+  let store;
+  try {
+    store = openStore({ file });
+  } catch (err) {
+    throw new CliError(
+      'База ' + file + ' существует, но не открывается: ' + describeError(err) +
+        '. Работать по файлу доски нельзя - получились бы два писателя (переходный период §18/F).',
+    );
+  }
+  return createStoreBackend(store, LEGACY_COLUMN_IDS);
 }
 
 /* ---------- разбор аргументов ---------- */
@@ -200,15 +392,15 @@ function formatTable(cards, board) {
   };
 }
 
-function cmdList(flags) {
-  const board = readBoardSync();
+function cmdList(backend, flags) {
+  const board = backend.readBoard();
   const only = flags.column === undefined ? null : requireColumn(flags.column);
   const cards = only ? board.cards.filter((c) => c.columnId === only) : board.cards;
-  return { command: 'list', file: boardFile(), ...formatTable(cards, board) };
+  return { command: 'list', file: backend.file, ...formatTable(cards, board) };
 }
 
-function cmdShow(positional) {
-  const board = readBoardSync();
+function cmdShow(backend, positional) {
+  const board = backend.readBoard();
   const card = findCard(board, positional[0]);
   const comments = Array.isArray(card.comments) ? card.comments : [];
   const head = ['Тикет ' + card.id + ' [' + card.columnId + '] ' + (card.title || '')];
@@ -238,9 +430,9 @@ function cmdShow(positional) {
   };
 }
 
-async function cmdMove(positional, flags) {
+async function cmdMove(backend, positional, flags) {
   const columnId = requireColumn(positional[1]);
-  const result = await mutateBoard((board) => {
+  const result = await backend.mutate((board) => {
     const card = findCard(board, positional[0]);
     const from = card.columnId;
     const completionReady = columnId === DONE_COLUMN ? Boolean(card.completedAt) : card.completedAt == null;
@@ -253,17 +445,17 @@ async function cmdMove(positional, flags) {
     }
     return { id: card.id, from, to: columnId, title: card.title };
   }, idempotencyKeyOf(flags));
-  return { command: 'move', file: boardFile(), ...result };
+  return { command: 'move', file: backend.file, ...result };
 }
 
 /** process-14.12 (P2): удаление старых Done — через единственного писателя доски. */
-async function cmdDelete(positional, flags) {
-  const result = await mutateBoard((board) => {
+async function cmdDelete(backend, positional, flags) {
+  const result = await backend.mutate((board) => {
     const card = findCard(board, positional[0]);
     board.cards = board.cards.filter((c) => c.id !== card.id);
     return { id: card.id, title: card.title, deleted: true };
   }, idempotencyKeyOf(flags));
-  return { command: 'delete', file: boardFile(), ...result };
+  return { command: 'delete', file: backend.file, ...result };
 }
 
 /** Комментарий, повторяющий последний (тот же автор и текст), не дублируется. */
@@ -279,20 +471,20 @@ function appendCommentOnce(board, card, flags, text) {
   return { comment, added: true };
 }
 
-async function cmdComment(positional, flags) {
+async function cmdComment(backend, positional, flags) {
   const text = textOf(flags, 'comment');
-  const result = await mutateBoard((board) => {
+  const result = await backend.mutate((board) => {
     const card = findCard(board, positional[0]);
     const { comment, added } = appendCommentOnce(board, card, flags, text);
     const payload = { id: card.id, commentId: comment.id, author: comment.author ?? comment.source, comments: card.comments.length };
     return added ? payload : unchanged(payload);
   }, idempotencyKeyOf(flags));
-  return { command: 'comment', file: boardFile(), ...result };
+  return { command: 'comment', file: backend.file, ...result };
 }
 
-async function cmdDone(positional, flags) {
+async function cmdDone(backend, positional, flags) {
   const hasText = flags.text !== undefined && flags.text !== true && String(flags.text).trim() !== '';
-  const result = await mutateBoard((board) => {
+  const result = await backend.mutate((board) => {
     const card = findCard(board, positional[0]);
     if (!Array.isArray(card.comments)) card.comments = [];
     const from = card.columnId;
@@ -317,15 +509,15 @@ async function cmdDone(positional, flags) {
     payload.completedAt = card.completedAt;
     return payload;
   }, idempotencyKeyOf(flags));
-  return { command: 'done', file: boardFile(), ...result };
+  return { command: 'done', file: backend.file, ...result };
 }
 
-async function cmdNew(flags) {
+async function cmdNew(backend, flags) {
   const title = typeof flags.title === 'string' && flags.title.trim() ? flags.title.trim() : null;
   if (!title) throw new CliError('Нужен заголовок: --title "..."');
   const note = readNote(flags.note);
   const now = new Date().toISOString();
-  const result = await mutateBoard((board) => {
+  const result = await backend.mutate((board) => {
     const card = {
       id: nextId(board.cards, 'k'),
       columnId: COLUMN_IDS[0],
@@ -343,13 +535,13 @@ async function cmdNew(flags) {
     board.cards.push(card);
     return { id: card.id, columnId: card.columnId, title: card.title };
   }, idempotencyKeyOf(flags));
-  return { command: 'new', file: boardFile(), ...result };
+  return { command: 'new', file: backend.file, ...result };
 }
 
 /** Привести доску к схеме плагина: source только human|agent, id уникальны, поля валидны. */
-async function cmdNormalize() {
+async function cmdNormalize(backend) {
   const report = { comments: 0, source: 0, ids: 0, content: 0, createdAt: 0 };
-  await mutateBoard((board) => {
+  await backend.mutate((board) => {
     const seen = new Set();
     for (const card of board.cards) {
       if (!Array.isArray(card.comments)) continue;
@@ -382,17 +574,17 @@ async function cmdNormalize() {
     }
     return report;
   });
-  return { command: 'normalize', file: boardFile(), ...report };
+  return { command: 'normalize', file: backend.file, ...report };
 }
 
 /** Обновить note карточки (например, после переноса файла задачи в tasks/done/). */
-async function cmdNote(positional, flags) {
+async function cmdNote(backend, positional, flags) {
   const raw = flags.note;
   if (raw === undefined || raw === true || String(raw).trim() === '') {
     throw new CliError('Нужен текст: --note "<новый note>" или --note @<файл>');
   }
   const note = readNote(raw);
-  const result = await mutateBoard((board) => {
+  const result = await backend.mutate((board) => {
     const card = findCard(board, positional[0]);
     const before = String(card.note || '');
     const payload = { id: card.id, before: before.slice(0, 120), after: note.slice(0, 120) };
@@ -400,13 +592,13 @@ async function cmdNote(positional, flags) {
     card.note = note;
     return payload;
   }, idempotencyKeyOf(flags));
-  return { command: 'note', file: boardFile(), ...result };
+  return { command: 'note', file: backend.file, ...result };
 }
 
 /** Выровнять Status файлов задач под колонки доски. Без --apply только показывает. */
-async function cmdAlign(flags) {
+async function cmdAlign(backend, flags) {
   const apply = flags.apply === true || flags.apply === 'true';
-  const board = readBoardSync();
+  const board = backend.readBoard();
   const byFile = new Map();
   for (const card of board.cards) {
     const m = (card.note || '').match(/tasks\/((?:done\/[0-9-]+\/)?[A-Za-z0-9_.-]+\.md)/);
@@ -450,7 +642,7 @@ async function cmdAlign(flags) {
 }
 
 /** Дописать в note строку «Кратко: …» под путём файла задачи. */
-async function cmdSummarize(flags) {
+async function cmdSummarize(backend, flags) {
   const apply = flags.apply === true || flags.apply === 'true';
   const plan = (board) => {
     const changes = [];
@@ -471,8 +663,8 @@ async function cmdSummarize(flags) {
     return changes;
   };
   let changes;
-  if (apply) changes = await mutateBoard(plan, idempotencyKeyOf(flags));
-  else changes = plan(readBoardSync());
+  if (apply) changes = await backend.mutate(plan, idempotencyKeyOf(flags));
+  else changes = plan(backend.readBoard());
   return { command: 'summarize', apply, changed: changes.length, changes };
 }
 
@@ -536,7 +728,19 @@ function usage() {
 }
 
 /** Проверка доски: годится ли она, не потерялись ли карточки против прошлого снимка. */
-function cmdVerify() {
+function cmdVerify(backend) {
+  // В store доска читается схемой самой БД: снимок .last-good и починка файла не нужны.
+  if (backend.kind === 'store') {
+    const board = backend.readBoard();
+    return {
+      command: 'verify',
+      file: backend.file,
+      valid: true,
+      problems: [],
+      cards: board.cards.length,
+      loss: { ok: true, reason: 'store: доска в SQLite, транзакции вместо снимков файла', lost: [] },
+    };
+  }
   const cur = readBoardSafe();
   const loss = detectLoss();
   const result = {
@@ -553,7 +757,10 @@ function cmdVerify() {
 }
 
 /** Восстановление: только если текущая доска невалидна (или явно --force). Испорченная копия сохраняется. */
-function cmdRepair(flags) {
+function cmdRepair(backend, flags) {
+  if (backend.kind === 'store') {
+    return { command: 'repair', file: backend.file, repaired: false, reason: 'store: доска в SQLite — чинить нечего (восстановление из .dsh/backups, §6.6)' };
+  }
   const force = flags.force === true;
   const cur = readBoardSafe();
   if (cur.board && !force) return { command: 'repair', repaired: false, reason: 'доска валидна — чинить нечего (--force перезапишет из копии)' };
@@ -573,37 +780,36 @@ function wroteBoard(result) {
   return false;
 }
 
-async function main(argv) {
-  const [command, ...rest] = argv;
+async function dispatch(command, rest, backend) {
   const { positional, flags } = parseArgs(rest);
   switch (command) {
     case 'list':
-      return cmdList(flags);
+      return cmdList(backend, flags);
     case 'show':
-      return cmdShow(positional);
+      return cmdShow(backend, positional);
     case 'normalize':
-      return await cmdNormalize();
+      return await cmdNormalize(backend);
     case 'note':
-      return await cmdNote(positional, flags);
+      return await cmdNote(backend, positional, flags);
     case 'status':
     case 'align':
-      return await cmdAlign(flags);
+      return await cmdAlign(backend, flags);
     case 'summarize':
-      return await cmdSummarize(flags);
+      return await cmdSummarize(backend, flags);
     case 'move':
-      return await cmdMove(positional, flags);
+      return await cmdMove(backend, positional, flags);
     case 'comment':
-      return await cmdComment(positional, flags);
+      return await cmdComment(backend, positional, flags);
     case 'delete':
-      return await cmdDelete(positional, flags);
+      return await cmdDelete(backend, positional, flags);
     case 'done':
-      return await cmdDone(positional, flags);
+      return await cmdDone(backend, positional, flags);
     case 'new':
-      return await cmdNew(flags);
+      return await cmdNew(backend, flags);
     case 'verify':
-      return cmdVerify();
+      return cmdVerify(backend);
     case 'repair':
-      return cmdRepair(flags);
+      return cmdRepair(backend, flags);
     case undefined:
     case 'help':
     case '--help':
@@ -615,10 +821,27 @@ async function main(argv) {
   }
 }
 
+/** Точка входа: бэкенд открывается один раз на команду и закрывается после неё. */
+async function main(argv) {
+  const [command, ...rest] = argv;
+  if (command === undefined || command === 'help' || command === '--help' || command === '-h') {
+    process.stdout.write(usage() + '\n');
+    return null;
+  }
+  const backend = await createBackend();
+  try {
+    const result = await dispatch(command, rest, backend);
+    // Предупреждение о панели - только для файловой доски: копию store панель не перетирает.
+    if (wroteBoard(result) && backend.kind === 'file') warnPanelWriter();
+    return result;
+  } finally {
+    backend.close();
+  }
+}
+
 main(process.argv.slice(2))
   .then((result) => {
     if (result) process.stdout.write(JSON.stringify(result, null, 2) + '\n');
-    if (wroteBoard(result)) warnPanelWriter();
     process.exitCode = 0;
   })
   .catch((err) => {

@@ -8,6 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { openStore } from './lib/store/index.mjs';
+
 const ROOT = process.cwd();
 let dir = null;
 let board = null;
@@ -254,6 +256,198 @@ describe('kanban.mjs: status (Status файла = производное дос�
     expect(r.json.skippedDone).toBe(1);
     expect(fs.readFileSync(path.join(dir, 'tasks', 't.md'), 'utf8')).toMatch(/Status: REVIEW/);
     expect(fs.readFileSync(path.join(dir, 'tasks', 'done', '2026-12', 'old.md'), 'utf8')).toMatch(/Status: IN_PROGRESS/);
+  });
+});
+
+/* ---------- store-режим (k4951): CLI - тонкий клиент .dsh/orchestrator.db ---------- */
+
+const STORE_FILE = () => path.join(dir, '.dsh', 'orchestrator.db');
+const stripFile = (json) => {
+  const copy = { ...json };
+  delete copy.file;
+  return copy;
+};
+
+/** Импорт-граф CLI в фикстуре: store нужен только когда БД есть (подключается динамически). */
+const copyStore = () => {
+  fs.cpSync(path.join(ROOT, 'scripts', 'lib', 'store'), path.join(dir, 'scripts', 'lib', 'store'), { recursive: true });
+};
+
+const storeCard = (id) => {
+  const store = openStore({ file: STORE_FILE() });
+  try {
+    return store.cards.get(id);
+  } finally {
+    store.close();
+  }
+};
+
+/**
+ * Temp-проект: доска-файл и, если withDb, та же доска в store. Колонки store - семантические
+ * (как после миграции среза F), CLI показывает их прежними c1..c4 - вывод обязан совпасть.
+ */
+function makeProject({ withDb = false } = {}) {
+  makeBoard([
+    CARD('k1', 'c1', { note: 'Задача: tasks/t.md', label: 'bug', priority: 'P2', createdAt: '2026-12-12T00:00:00.000Z' }),
+    CARD('k2', 'c2', {
+      priority: 'P2',
+      createdAt: '2026-12-12T00:01:00.000Z',
+      comments: [{ id: 'm1', content: 'заметка ревью', source: 'agent', author: 'subagent:lead', createdAt: '2026-12-12T00:02:00.000Z' }],
+    }),
+  ]);
+  if (!withDb) return;
+  copyStore();
+  const store = openStore({ file: STORE_FILE() });
+  try {
+    [['todo', 'Todo'], ['in_progress', 'In Progress'], ['review', 'Review'], ['done', 'Done']]
+      .forEach(([id, title], position) => store.columns.save({ id, title, position }));
+    store.cards.create({
+      id: 'k1', columnId: 'todo', title: 'k1', priority: 'P2', note: 'Задача: tasks/t.md', tags: ['bug'],
+      createdAt: '2026-12-12T00:00:00.000Z',
+    });
+    store.cards.create({ id: 'k2', columnId: 'in_progress', title: 'k2', priority: 'P2', createdAt: '2026-12-12T00:01:00.000Z' });
+    store.cards.addComment({
+      id: 'm1', cardId: 'k2', author: 'subagent:lead', source: 'agent', text: 'заметка ревью',
+      createdAt: '2026-12-12T00:02:00.000Z',
+    });
+  } finally {
+    store.close();
+  }
+}
+
+describe('kanban.mjs: store-режим (k4951)', () => {
+  beforeEach(() => {
+    dir = null;
+    board = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+    board = null;
+  });
+
+  it('с БД list читает store, файл доски не меняется, вывод тот же, что из файла', () => {
+    makeProject({ withDb: true });
+    const raw = fs.readFileSync(board, 'utf8');
+    const viaStore = run(['list']);
+    expect(viaStore.code).toBe(0);
+    expect(viaStore.json.file).toBe(STORE_FILE());
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+    fs.rmSync(path.join(dir, '.dsh'), { recursive: true, force: true });
+    const viaFile = run(['list']);
+    expect(viaFile.code).toBe(0);
+    expect(viaFile.json.file).toBe(board);
+    expect(stripFile(viaStore.json)).toEqual(stripFile(viaFile.json));
+    expect(viaStore.json.text).toBe(viaFile.json.text);
+  });
+
+  it('без БД list читает файл доски и не создаёт хранилище', () => {
+    makeProject();
+    const r = run(['list']);
+    expect(r.code).toBe(0);
+    expect(r.json.file).toBe(board);
+    expect(fs.existsSync(STORE_FILE())).toBe(false);
+  });
+
+  it('с БД move пишет в store (c2 -> in_progress), файл доски не меняется', () => {
+    makeProject({ withDb: true });
+    const raw = fs.readFileSync(board, 'utf8');
+    const r = run(['move', 'k1', 'c2']);
+    expect(r.code).toBe(0);
+    expect(r.json).toMatchObject({ id: 'k1', from: 'c1', to: 'c2' });
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+    expect(storeCard('k1').columnId).toBe('in_progress');
+  });
+
+  it('без БД move пишет в файл доски', () => {
+    makeProject();
+    const r = run(['move', 'k1', 'c2']);
+    expect(r.code).toBe(0);
+    expect(cardOf('k1').columnId).toBe('c2');
+    expect(fs.existsSync(STORE_FILE())).toBe(false);
+  });
+
+  it('с БД comment и done пишут только в store', () => {
+    makeProject({ withDb: true });
+    const raw = fs.readFileSync(board, 'utf8');
+    expect(run(['comment', 'k1', '--text', 'проверено', '--author', 'subagent:lead']).code).toBe(0);
+    const done = run(['done', 'k2', '--text', '12/12 тестов']);
+    expect(done.code).toBe(0);
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+    expect(cardOf('k1').comments.length).toBe(0);
+    const store = openStore({ file: STORE_FILE() });
+    try {
+      expect(store.cards.listComments('k1').map((c) => c.text)).toContain('проверено');
+      expect(store.cards.get('k2').columnId).toBe('done');
+      expect(store.cards.get('k2').doneAt).toBeTruthy();
+    } finally {
+      store.close();
+    }
+  });
+
+  it('с БД new создаёт карточку в todo store', () => {
+    makeProject({ withDb: true });
+    const raw = fs.readFileSync(board, 'utf8');
+    const r = run(['new', '--title', 'новая задача']);
+    expect(r.code).toBe(0);
+    expect(r.json).toMatchObject({ id: 'k3', columnId: 'c1', title: 'новая задача' });
+    expect(storeCard('k3').columnId).toBe('todo');
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+  });
+
+  it('с БД status --apply берёт колонки store, файл доски не трогает', () => {
+    makeProject({ withDb: true });
+    fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tasks', 't.md'), '# Задача\nStatus: READY\n', 'utf8');
+    const raw = fs.readFileSync(board, 'utf8');
+    const r = run(['status', '--apply']);
+    expect(r.code).toBe(0);
+    expect(r.json.changed).toBe(1);
+    expect(fs.readFileSync(path.join(dir, 'tasks', 't.md'), 'utf8')).toMatch(/Status: READY \(генерируется/);
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+  });
+
+  it('с БД summarize --apply дописывает «Кратко» в note store', () => {
+    makeProject({ withDb: true });
+    fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tasks', 't.md'), '# Задача\n\nТонкий клиент store для CLI доски: операции идут в репозитории.\n', 'utf8');
+    const raw = fs.readFileSync(board, 'utf8');
+    const r = run(['summarize', '--apply']);
+    expect(r.code).toBe(0);
+    expect(r.json.changed).toBe(1);
+    expect(storeCard('k1').note).toMatch(/Кратко: Тонкий клиент store для CLI доски/);
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+  });
+
+  it('с БД normalize схему БД не ломает и ничего не переписывает', () => {
+    makeProject({ withDb: true });
+    const raw = fs.readFileSync(board, 'utf8');
+    const r = run(['normalize']);
+    expect(r.code).toBe(0);
+    expect(r.json.comments).toBe(1);
+    expect(r.json.source).toBe(0);
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+  });
+
+  it('с БД verify отвечает по store без снимков файла', () => {
+    makeProject({ withDb: true });
+    const r = run(['verify']);
+    expect(r.code).toBe(0);
+    expect(r.json.valid).toBe(true);
+    expect(r.json.file).toBe(STORE_FILE());
+    expect(r.json.loss.ok).toBe(true);
+  });
+
+  it('БД есть, но не открывается → exit 1, файл доски не трогается', () => {
+    makeProject();
+    copyStore();
+    fs.mkdirSync(path.join(dir, '.dsh'), { recursive: true });
+    fs.writeFileSync(STORE_FILE(), 'это не база', 'utf8');
+    const raw = fs.readFileSync(board, 'utf8');
+    const r = run(['list']);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/не открывается/);
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
   });
 });
 
