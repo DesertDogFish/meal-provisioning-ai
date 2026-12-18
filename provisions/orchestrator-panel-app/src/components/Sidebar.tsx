@@ -2,7 +2,6 @@
    приоритету. Активные фильтры живут в query-параметрах адреса, поэтому
    перезагрузка и ссылка их сохраняют. Сырые экраны владельца не меняются:
    панель добавляется отдельным компонентом. */
-import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   applyFilters,
@@ -17,7 +16,6 @@ import {
   type FilterFacet,
   type FilterState,
 } from '../api/filters';
-import { SettingsAll } from '../screens/Settings';
 import { CARD_TYPES, COLUMNS, PRIORITIES, type PanelCard } from './panelData';
 import { TaskCard } from './TaskCard';
 
@@ -68,22 +66,10 @@ const SIDEBAR_CSS = `
 .sb-live-cards { display: flex; flex-direction: column; gap: 8px; }
 .sb-live-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 12px; text-align: center; }
 .sb-live-hint { margin: 0; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
-.sb-settings { display: flex; flex-direction: column; flex: none; min-width: 0; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--bg); overflow: hidden; }
-.sb-settings.is-open { flex: 2 1 0; min-height: 0; }
-.sb-settings-toggle { display: flex; flex: none; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; background: var(--surface-2); color: var(--text); font: inherit; font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; text-align: left; cursor: pointer; }
-.sb-settings-toggle:hover { color: var(--accent-ink); }
-.sb-settings-toggle:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.sb-settings-toggle .i { --sz: 12px; color: var(--text-muted); transition: transform var(--dur-fast) var(--ease-out); }
-.sb-settings-toggle[aria-expanded="true"] .i { transform: rotate(180deg); }
-.sb-settings-body { min-width: 0; min-height: 0; padding: 10px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
-.sb-settings.is-open .sb-settings-body { flex: 1 1 auto; }
-/* заголовок секции уже в тумблере: внутри панели дублировать его не нужно */
-.sb-settings-body .setall-head { display: none; }
 `;
 
 export function Sidebar({ cards, title = 'Боковая панель' }: SidebarProps) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const filters = sanitizeFilters(filtersFromQuery(searchParams), cards);
   const counts = facetCounts(cards, filters);
   const visible = applyFilters(cards, filters);
@@ -179,24 +165,6 @@ export function Sidebar({ cards, title = 'Боковая панель' }: Sideba
             ) : null}
           </div>
         )}
-      </div>
-
-      {/* k5207: все настройки реестра §6.6 - свёрнутой секцией, чтобы не переполнять панель */}
-      <div className={'sb-settings' + (settingsOpen ? ' is-open' : '')}>
-        <button
-          className="sb-settings-toggle"
-          type="button"
-          aria-expanded={settingsOpen}
-          aria-controls="sb-settings-body"
-          onClick={() => setSettingsOpen((open) => !open)}
-        >
-          <i className="i i-sliders" aria-hidden="true" />
-          Все настройки
-          <i className="i i-chev-down" aria-hidden="true" />
-        </button>
-        <div className="sb-settings-body" id="sb-settings-body" hidden={!settingsOpen}>
-          {settingsOpen ? <SettingsAll /> : null}
-        </div>
       </div>
     </aside>
   );
