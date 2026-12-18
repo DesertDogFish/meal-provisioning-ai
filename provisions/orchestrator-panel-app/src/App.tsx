@@ -23,6 +23,7 @@ import { Screen } from './components/Screen';
 import { staticScreens } from './screens/registry';
 import { Agents } from './screens/Agents';
 import { Experiments, ExperimentsSettings } from './screens/Experiments';
+import { ReviewQueue } from './screens/ReviewQueue';
 import { SettingsAccess } from './screens/SettingsAccess';
 import LegacyIndex from './legacy/LegacyIndex';
 import LegacyCard from './legacy/LegacyCard';
@@ -81,6 +82,7 @@ export default function App() {
             <Route index element={<Navigate to="/board" replace />} />
             <Route path="board" element={<BoardView />} />
             <Route path="agents" element={<Agents />} />
+            <Route path="review-queue" element={<ReviewQueue />} />
             <Route path="metrics" element={<MetricsView />} />
             {/* эксперименты - подраздел метрик (S4) и настроек (S6), таб хедера остаётся активным */}
             <Route path="metrics/experiments" element={<Experiments />} />
