@@ -7,6 +7,7 @@
  * formatTime, formatBytes, describeError): их импортирует shell.jsx для остальных
  * вкладок, поэтому доска - единственный владелец логики загрузки и состояний.
  */
+import React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { isNotConnected, ToolError } from './transport.js'

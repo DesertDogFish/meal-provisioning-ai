@@ -17,7 +17,7 @@
     "lib"
   ],
   "scripts": {
-    "build:client": "esbuild client-src/entry.jsx --bundle --format=cjs --platform=browser --charset=utf8 --jsx=automatic --external:react --external:react-dom --external:react-dom/client --external:react/jsx-runtime --banner:js=\"window.__ModuleLoader__.load({id:'@local/dsh-orchestrator',factory(require){var module={exports:{}};var exports=module.exports;\" --footer:js=\"return module.exports.default ?? module.exports;}});\" --outfile=client.js"
+    "build:client": "esbuild client-src/entry.jsx --bundle --format=cjs --platform=browser --charset=utf8 --tsconfig=client-src/tsconfig.json --jsx=transform --jsx-factory=React.createElement --jsx-fragment=React.Fragment --external:react --external:react-dom --external:react-dom/client --external:react/jsx-runtime --banner:js=\"window.__ModuleLoader__.load({id:'@local/dsh-orchestrator',factory(require){var module={exports:{}};var exports=module.exports;\" --footer:js=\"return module.exports.default ?? module.exports;}});\" --outfile=client.js"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"

@@ -3,26 +3,19 @@
  * и контентная область вкладки. Стили живут в этом же файле строкой и вставляются
  * внутрь @scope (.orch-panel-root): панель не красит чужой DSH UI.
  */
+import React from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
-import {
-  BoardView, Distribution, formatTime, StateView, useResource, describeError,
-} from './board.jsx'
-import { createTransport, notConnected } from './transport.js'
+import { BoardView } from './board.jsx'
+import { createTransport } from './transport.js'
 
 /** id клиента: им же помечается <style>, чтобы хост знал владельца. */
 export const PANEL_ID = '@local/dsh-orchestrator'
 export const PROJECT_NAME = 'meal-provisioning'
 const THEME_KEY = 'dsh-orchestrator:theme'
-const SOUL_ROLES = Object.freeze(['orchestrator', 'coder', 'reviewer', 'tester'])
 
 export const TABS = Object.freeze([
   { id: 'board', path: '/board', label: 'Доска' },
-  { id: 'agents', path: '/agents', label: 'Агенты' },
-  { id: 'releases', path: '/releases', label: 'Релизы' },
-  { id: 'metrics', path: '/metrics', label: 'Метрики' },
-  { id: 'journal', path: '/journal', label: 'Журнал' },
-  { id: 'settings', path: '/settings', label: 'Настройки' },
 ])
 
 /** Стили панели: все селекторы скоупятся контейнером панели. */
@@ -410,200 +403,6 @@ export function SidebarView({ size = 16 }) {
   )
 }
 
-/** Окно метрик одной строкой. */
-function formatWindow(window) {
-  if (!window?.from || !window?.to) return ''
-  return formatTime(window.from) + ' - ' + formatTime(window.to)
-}
-
-/** Дерево настроек в плоские строки: секреты приходят как {set} и не раскрываются. */
-export function flattenSettings(tree, prefix = '') {
-  const rows = []
-  for (const [key, value] of Object.entries(tree ?? {})) {
-    const path = prefix ? prefix + '.' + key : key
-    if (value !== null && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).join(',') === 'set') {
-      rows.push([path, value.set ? '<задан>' : '<не задан>'])
-    } else if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-      rows.push(...flattenSettings(value, path))
-    } else {
-      rows.push([path, value])
-    }
-  }
-  return rows
-}
-
-/** Значение настройки для человека: массивы и объекты - JSON, пустое - прочерк. */
-function settingText(value) {
-  if (value === null || value === undefined || value === '') return '—'
-  if (typeof value === 'boolean') return value ? 'да' : 'нет'
-  if (typeof value === 'object') return JSON.stringify(value)
-  return String(value)
-}
-
-/** Метрики окна: KPI замеров и распределения по колонкам, статусам и видам событий. */
-function MetricsView({ transport }) {
-  const metrics = useResource(() => transport.metrics({}), [transport])
-  const data = metrics.data
-  return (
-    <section className="orch-surface orch-scroll" aria-label="Метрики">
-      <header className="orch-surface-head">
-        <h1 className="orch-h1">Метрики</h1>
-        <span className="orch-muted">{formatWindow(data?.window)}</span>
-        <button className="orch-btn orch-btn--small" type="button" onClick={metrics.reload} disabled={metrics.status === 'loading'}>Обновить</button>
-      </header>
-      {metrics.status === 'loading' && !data ? <StateView kind="loading" title="Считаем метрики…" /> : null}
-      {metrics.status === 'error' ? (
-        <StateView kind="error" {...describeError(metrics.error)} action={<button className="orch-btn" type="button" onClick={metrics.reload}>Повторить</button>} />
-      ) : null}
-      {data ? (
-        <>
-          <div className="orch-kpi-row">
-            <div className="orch-metric"><span className="orch-metric-value">{data.metrics?.measurements?.count ?? 0}</span><span className="orch-metric-label">Замеров</span></div>
-            <div className="orch-metric"><span className="orch-metric-value">{data.metrics?.measurements?.totalMin ?? 0}</span><span className="orch-metric-label">Минут замеров</span></div>
-          </div>
-          <div className="orch-metric-grid">
-            <Distribution title="Карточки по колонкам" values={data.metrics?.cards?.byColumn} />
-            <Distribution title="Карточки по статусам" values={data.metrics?.cards?.byStatus} />
-            <Distribution title="События по видам" values={data.metrics?.events?.byKind} />
-          </div>
-        </>
-      ) : null}
-    </section>
-  )
-}
-
-/** Краткий текст события журнала: payload.text/reason, иначе усечённый JSON. */
-function eventSummary(event) {
-  const payload = event.payload ?? {}
-  const text = payload.text ?? payload.reason ?? payload.message
-  if (typeof text === 'string' && text.trim()) return text
-  const json = JSON.stringify(payload)
-  if (!json || json === '{}') return ''
-  return json.length > 120 ? json.slice(0, 119) + '…' : json
-}
-
-/** Журнал store: фильтры kind/card, хвост через роут /journal. */
-function JournalView({ transport }) {
-  const [draft, setDraft] = useState({ kind: '', card: '' })
-  const [applied, setApplied] = useState({ kind: '', card: '' })
-  const journal = useResource(() => transport.journal({
-    limit: 100,
-    ...(applied.kind ? { kind: applied.kind } : {}),
-    ...(applied.card ? { card: applied.card } : {}),
-  }), [transport, applied.kind, applied.card])
-  const events = useMemo(() => [...(journal.data?.events ?? [])].reverse(), [journal.data])
-
-  return (
-    <section className="orch-surface orch-board" aria-label="Журнал событий">
-      <header className="orch-surface-head">
-        <h1 className="orch-h1">Журнал</h1>
-        <span className="orch-muted">{events.length} событий</span>
-        <button className="orch-btn orch-btn--small" type="button" onClick={journal.reload} disabled={journal.status === 'loading'}>Обновить</button>
-      </header>
-      <form className="orch-filter-form" onSubmit={(event) => { event.preventDefault(); setApplied({ kind: draft.kind.trim(), card: draft.card.trim() }) }}>
-        <label className="orch-field"><span className="orch-field-label">Вид</span>
-          <input className="orch-select" value={draft.kind} onChange={(event) => setDraft((prev) => ({ ...prev, kind: event.target.value }))} placeholder="card_moved" aria-label="Фильтр по виду события" />
-        </label>
-        <label className="orch-field"><span className="orch-field-label">Карточка</span>
-          <input className="orch-select" value={draft.card} onChange={(event) => setDraft((prev) => ({ ...prev, card: event.target.value }))} placeholder="k5770" aria-label="Фильтр по карточке" />
-        </label>
-        <button className="orch-btn orch-btn--primary" type="submit">Показать</button>
-        <button className="orch-btn orch-btn--ghost" type="button" onClick={() => { setDraft({ kind: '', card: '' }); setApplied({ kind: '', card: '' }) }}>Сбросить</button>
-      </form>
-      {journal.status === 'loading' && !journal.data ? <StateView kind="loading" title="Читаем журнал…" /> : null}
-      {journal.status === 'error' ? (
-        <StateView kind="error" {...describeError(journal.error)} action={<button className="orch-btn" type="button" onClick={journal.reload}>Повторить</button>} />
-      ) : null}
-      {journal.data ? (events.length ? (
-        <div className="orch-journal" role="table" aria-label="События журнала">
-          <div className="orch-journal-row orch-journal-head" role="row"><span role="columnheader">Время</span><span role="columnheader">Вид</span><span role="columnheader">Карточка</span><span role="columnheader">Кто · что</span></div>
-          {events.map((event) => (
-            <div className="orch-journal-row" role="row" key={event.id}>
-              <span className="orch-mono" role="cell">{formatTime(event.ts)}</span>
-              <span role="cell">{event.kind}</span>
-              <span className="orch-mono" role="cell">{event.cardId ?? '—'}</span>
-              <span role="cell">{event.agent ?? event.actor ?? 'система'}{eventSummary(event) ? ' · ' + eventSummary(event) : ''}</span>
-            </div>
-          ))}
-        </div>
-      ) : <StateView kind="empty" title="Событий нет" text="Фильтры ничего не нашли - сбросьте их или обновите журнал." />) : null}
-    </section>
-  )
-}
-
-/** Настройки store и Соул выбранной роли: только чтение через роуты /settings и /soul. */
-function SettingsView({ transport }) {
-  const settings = useResource(() => transport.settings(), [transport])
-  const [role, setRole] = useState(SOUL_ROLES[0])
-  const soul = useResource(() => transport.soul(role), [transport, role])
-  const rows = useMemo(() => flattenSettings(settings.data?.settings), [settings.data])
-
-  return (
-    <div className="orch-split">
-      <section className="orch-surface orch-scroll" aria-label="Настройки оркестратора">
-        <header className="orch-surface-head">
-          <h1 className="orch-h1">Настройки</h1>
-          <button className="orch-btn orch-btn--small" type="button" onClick={settings.reload} disabled={settings.status === 'loading'}>Обновить</button>
-        </header>
-        {settings.status === 'loading' && !settings.data ? <StateView kind="loading" title="Читаем настройки…" /> : null}
-        {settings.status === 'error' ? (
-          <StateView kind="error" {...describeError(settings.error)} action={<button className="orch-btn" type="button" onClick={settings.reload}>Повторить</button>} />
-        ) : null}
-        {rows.length ? (
-          <dl className="orch-settings-list">
-            {rows.map(([key, value]) => (
-              <div className="orch-setting" key={key}><dt className="orch-mono">{key}</dt><dd>{settingText(value)}</dd></div>
-            ))}
-          </dl>
-        ) : (settings.data ? <StateView kind="empty" title="Настроек нет" text="Store отвечает пустым деревом настроек." /> : null)}
-      </section>
-
-      <section className="orch-surface orch-scroll" aria-label="Соул роли">
-        <header className="orch-surface-head">
-          <h1 className="orch-h1">Соул</h1>
-          <label className="orch-field">
-            <span className="orch-field-label">Роль</span>
-            <select className="orch-select" value={role} onChange={(event) => setRole(event.target.value)}>
-              {SOUL_ROLES.map((item) => <option key={item} value={item}>{item}</option>)}
-            </select>
-          </label>
-        </header>
-        {soul.status === 'loading' && !soul.data ? <StateView kind="loading" title="Читаем Соул…" /> : null}
-        {soul.status === 'error' ? (
-          <StateView kind="error" {...describeError(soul.error)} action={<button className="orch-btn" type="button" onClick={soul.reload}>Повторить</button>} />
-        ) : null}
-        {soul.data ? (
-          <>
-            <h2 className="orch-section-title">Текст Соула</h2>
-            <pre className="orch-soul">{soul.data.soul || 'Соул пуст'}</pre>
-            <h2 className="orch-section-title">Вставки оркестратора <span className="orch-count">{soul.data.insertions?.length ?? 0}</span></h2>
-            {soul.data.insertions?.length ? (
-              <ul className="orch-list">
-                {soul.data.insertions.map((insertion, index) => <li key={index}><strong>{insertion.author}</strong> · {formatTime(insertion.ts)}<br />{insertion.text}</li>)}
-              </ul>
-            ) : <p className="orch-muted">Вставок нет</p>}
-            <h2 className="orch-section-title">История версий <span className="orch-count">{soul.data.versions?.length ?? 0}</span></h2>
-            {soul.data.versions?.length ? (
-              <ol className="orch-list">
-                {soul.data.versions.map((version) => <li key={version.version}>v{version.version} · {version.changedBy} · {formatTime(version.changedAt)}</li>)}
-              </ol>
-            ) : <p className="orch-muted">Версий нет</p>}
-          </>
-        ) : null}
-      </section>
-    </div>
-  )
-}
-
-/** Раздел, у которого нет роута панели: честное «не подключён» вместо выдуманных данных. */
-function NotConnectedView({ tab }) {
-  return (
-    <section className="orch-surface" aria-label={tab.label}>
-      <StateView kind="empty" title={'«' + tab.label + '» не подключён'} text={notConnected(tab.id).message} />
-    </section>
-  )
-}
-
 /**
  * Каркас панели: шапка и активная вкладка.
  * @param {{transport?: object, initialSearch?: string}} props transport подменяется в тестах.
@@ -623,15 +422,7 @@ export function AppShell({ transport: provided, initialSearch = '' }) {
     })
   }
 
-  const renderTab = () => {
-    switch (active.id) {
-      case 'board': return <BoardView transport={transport} search={search} onSearch={setSearch} />
-      case 'metrics': return <MetricsView transport={transport} />
-      case 'journal': return <JournalView transport={transport} />
-      case 'settings': return <SettingsView transport={transport} />
-      default: return <NotConnectedView tab={active} />
-    }
-  }
+  const renderTab = () => <BoardView transport={transport} search={search} onSearch={setSearch} />
 
   return (
     <div className="orch-panel-root" data-theme={theme}>

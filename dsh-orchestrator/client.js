@@ -1,8 +1,9 @@
 window.__ModuleLoader__.load({id:'@local/dsh-orchestrator',factory(require){var module={exports:{}};var exports=module.exports;
-"use strict";
+var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __getOwnPropNames = Object.getOwnPropertyNames;
+var __getProtoOf = Object.getPrototypeOf;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
 var __export = (target, all) => {
   for (var name in all)
@@ -16,6 +17,14 @@ var __copyProps = (to, from, except, desc) => {
   }
   return to;
 };
+var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+  // If the importer is in node compatibility mode or this is not an ESM
+  // file that has been converted to a CommonJS file using a Babel-
+  // compatible transform (i.e. "__esModule" has not been set), then set
+  // "default" to the CommonJS "module.exports" for node compatibility.
+  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+  mod
+));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
 // client-src/entry.jsx
@@ -26,12 +35,15 @@ __export(entry_exports, {
   default: () => entry_default
 });
 module.exports = __toCommonJS(entry_exports);
+var import_react5 = __toESM(require("react"), 1);
 
 // client-src/shell.jsx
-var import_react2 = require("react");
+var import_react3 = __toESM(require("react"), 1);
+var import_react4 = require("react");
 
 // client-src/board.jsx
-var import_react = require("react");
+var import_react = __toESM(require("react"), 1);
+var import_react2 = require("react");
 
 // client-src/transport.js
 var PANEL_BASE = "/api/orchestrator";
@@ -134,16 +146,15 @@ function createTransport({ fetchImpl, baseUrl = PANEL_BASE, location = globalThi
 }
 
 // client-src/board.jsx
-var import_jsx_runtime = require("react/jsx-runtime");
 var CARD_TYPES = Object.freeze(["feat", "bug", "process", "ci", "docs", "tech"]);
 var CARD_STATUSES = Object.freeze(["running", "suspended", "blocked", "waiting", "done", "failed"]);
 var COMMENT_MAX_LENGTH = 2e3;
 function useResource(load, deps) {
-  const loadRef = (0, import_react.useRef)(load);
+  const loadRef = (0, import_react2.useRef)(load);
   loadRef.current = load;
-  const [state, setState] = (0, import_react.useState)({ status: "loading", data: null, error: null });
-  const [revision, setRevision] = (0, import_react.useState)(0);
-  (0, import_react.useEffect)(() => {
+  const [state, setState] = (0, import_react2.useState)({ status: "loading", data: null, error: null });
+  const [revision, setRevision] = (0, import_react2.useState)(0);
+  (0, import_react2.useEffect)(() => {
     let alive = true;
     setState((prev) => ({ status: "loading", data: prev.data, error: null }));
     Promise.resolve().then(() => loadRef.current()).then((data) => {
@@ -155,7 +166,7 @@ function useResource(load, deps) {
       alive = false;
     };
   }, [...deps, revision]);
-  const reload = (0, import_react.useCallback)(() => setRevision((value) => value + 1), []);
+  const reload = (0, import_react2.useCallback)(() => setRevision((value) => value + 1), []);
   return { ...state, reload };
 }
 function describeError(error) {
@@ -178,12 +189,7 @@ function formatBytes(size) {
 }
 function StateView({ kind = "loading", title, text, action = null }) {
   const fallback = { loading: "Загрузка…", error: "Не удалось загрузить", empty: "Пусто" }[kind];
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "orch-state orch-state--" + kind, role: kind === "error" ? "alert" : "status", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-state-mark", "aria-hidden": "true", children: kind === "loading" ? "…" : kind === "error" ? "!" : "∅" }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "orch-state-title", children: title ?? fallback }),
-    text ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "orch-state-text", children: text }) : null,
-    action
-  ] });
+  return /* @__PURE__ */ import_react.default.createElement("div", { className: "orch-state orch-state--" + kind, role: kind === "error" ? "alert" : "status" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-state-mark", "aria-hidden": "true" }, kind === "loading" ? "…" : kind === "error" ? "!" : "∅"), /* @__PURE__ */ import_react.default.createElement("p", { className: "orch-state-title" }, title ?? fallback), text ? /* @__PURE__ */ import_react.default.createElement("p", { className: "orch-state-text" }, text) : null, action);
 }
 function matches(card, filters, search) {
   if (filters.column && card.columnId !== filters.column) return false;
@@ -210,22 +216,10 @@ function BoardColumn({ column, cards, onOpen }) {
   const total = Number.isFinite(column.cards) ? column.cards : cards.length;
   const wip = Number.isFinite(column.wipLimit) && column.wipLimit > 0 ? column.wipLimit : null;
   const over = wip !== null && total > wip;
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "orch-column", "aria-label": column.title, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { className: "orch-column-head", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { className: "orch-column-title", children: column.title }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-count", title: "Карточек в колонке", children: total }),
-      wip !== null ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "orch-wip" + (over ? " is-over" : ""), title: over ? "WIP превышен" : "WIP-лимит", children: [
-        total,
-        " / ",
-        wip
-      ] }) : null,
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-column-id", children: column.id })
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "orch-column-body", children: cards.length ? cards.map((card) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TaskCard, { card, onOpen }, card.id)) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "orch-column-empty", children: "Нет карточек" }) })
-  ] });
+  return /* @__PURE__ */ import_react.default.createElement("section", { className: "orch-column", "aria-label": column.title }, /* @__PURE__ */ import_react.default.createElement("header", { className: "orch-column-head" }, /* @__PURE__ */ import_react.default.createElement("h2", { className: "orch-column-title" }, column.title), /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-count", title: "Карточек в колонке" }, total), wip !== null ? /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-wip" + (over ? " is-over" : ""), title: over ? "WIP превышен" : "WIP-лимит" }, total, " / ", wip) : null, /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-column-id" }, column.id)), /* @__PURE__ */ import_react.default.createElement("div", { className: "orch-column-body" }, cards.length ? cards.map((card) => /* @__PURE__ */ import_react.default.createElement(TaskCard, { key: card.id, card, onOpen })) : /* @__PURE__ */ import_react.default.createElement("p", { className: "orch-column-empty" }, "Нет карточек")));
 }
 function TaskCard({ card, onOpen }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+  return /* @__PURE__ */ import_react.default.createElement(
     "button",
     {
       className: "orch-card",
@@ -233,31 +227,17 @@ function TaskCard({ card, onOpen }) {
       onClick: () => onOpen(card.id),
       "data-type": card.type ?? "none",
       "data-status": card.status ?? "waiting",
-      "aria-label": card.id + ": " + card.title,
-      children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "orch-card-top", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-card-id", children: card.id }),
-          card.priority ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-badge orch-badge--priority", children: card.priority }) : null,
-          card.complexity ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "orch-badge", children: [
-            "C",
-            card.complexity
-          ] }) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-status-dot", "data-status": card.status ?? "waiting", title: "Статус: " + (card.status ?? "waiting"), "aria-hidden": "true" })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-card-title", children: card.title }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "orch-card-meta", children: [
-          card.type ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-type", "data-type": card.type, children: card.type }) : null,
-          card.agent ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-agent", children: card.agent }) : null,
-          card.tags?.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-tags", children: card.tags.slice(0, 3).map((tag) => "#" + tag).join(" ") }) : null
-        ] })
-      ]
-    }
+      "aria-label": card.id + ": " + card.title
+    },
+    /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-card-top" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-card-id" }, card.id), card.priority ? /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-badge orch-badge--priority" }, card.priority) : null, card.complexity ? /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-badge" }, "C", card.complexity) : null, /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-status-dot", "data-status": card.status ?? "waiting", title: "Статус: " + (card.status ?? "waiting"), "aria-hidden": "true" })),
+    /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-card-title" }, card.title),
+    /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-card-meta" }, card.type ? /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-type", "data-type": card.type }, card.type) : null, card.agent ? /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-agent" }, card.agent) : null, card.tags?.length ? /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-tags" }, card.tags.slice(0, 3).map((tag) => "#" + tag).join(" ")) : null)
   );
 }
 function useEscape(handler) {
-  const handlerRef = (0, import_react.useRef)(handler);
+  const handlerRef = (0, import_react2.useRef)(handler);
   handlerRef.current = handler;
-  (0, import_react.useEffect)(() => {
+  (0, import_react2.useEffect)(() => {
     const onKey = (event) => {
       if (event.key !== "Escape") return;
       event.stopPropagation();
@@ -276,26 +256,14 @@ async function fileToBase64(file) {
   }
   return btoa(binary);
 }
-function Distribution({ title, values }) {
-  const entries = Object.entries(values ?? {}).sort(([, a], [, b]) => b - a);
-  const max = entries.reduce((top, [, count]) => Math.max(top, count), 0);
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "orch-metric-block", "aria-label": title, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { className: "orch-section-title", children: title }),
-    entries.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "orch-muted", children: "Нет данных за окно" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dl", { className: "orch-bars", children: entries.map(([key, count]) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "orch-bar-row", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { className: "orch-bar-label", title: key, children: key }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { className: "orch-bar-track", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-bar-fill", style: { "--orch-bar": (max ? Math.round(count / max * 100) : 0) + "%" } }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { className: "orch-bar-value", children: count })
-    ] }, key)) })
-  ] });
-}
 function BoardView({ transport, search = "", onSearch }) {
-  const [filters, setFilters] = (0, import_react.useState)({ column: "", type: "", status: "" });
-  const [openId, setOpenId] = (0, import_react.useState)(null);
+  const [filters, setFilters] = (0, import_react2.useState)({ column: "", type: "", status: "" });
+  const [openId, setOpenId] = (0, import_react2.useState)(null);
   const board = useResource(() => transport.board(), [transport]);
   const columns = board.data?.columns ?? [];
   const cards = board.data?.cards ?? [];
-  const visible = (0, import_react.useMemo)(() => cards.filter((card) => matches(card, filters, search)), [cards, filters, search]);
-  const groups = (0, import_react.useMemo)(() => groupCards(columns, visible), [columns, visible]);
+  const visible = (0, import_react2.useMemo)(() => cards.filter((card) => matches(card, filters, search)), [cards, filters, search]);
+  const groups = (0, import_react2.useMemo)(() => groupCards(columns, visible), [columns, visible]);
   const activeFilters = filters.column !== "" || filters.type !== "" || filters.status !== "" || search.trim() !== "";
   const setFilter = (name) => (event) => setFilters((prev) => ({ ...prev, [name]: event.target.value }));
   const clearFilters = () => {
@@ -303,80 +271,38 @@ function BoardView({ transport, search = "", onSearch }) {
     onSearch?.("");
   };
   if (board.status === "loading" && !board.data) {
-    return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateView, { kind: "loading", title: "Загружаем доску…", text: "GET /api/orchestrator/board" });
+    return /* @__PURE__ */ import_react.default.createElement(StateView, { kind: "loading", title: "Загружаем доску…", text: "GET /api/orchestrator/board" });
   }
   if (board.status === "error") {
     const { title, text } = describeError(board.error);
-    return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateView, { kind: "error", title, text, action: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: "orch-btn", type: "button", onClick: board.reload, children: "Повторить" }) });
+    return /* @__PURE__ */ import_react.default.createElement(StateView, { kind: "error", title, text, action: /* @__PURE__ */ import_react.default.createElement("button", { className: "orch-btn", type: "button", onClick: board.reload }, "Повторить") });
   }
   if (cards.length === 0) {
-    return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", { className: "orch-surface", "aria-label": "Доска оркестратора", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateView, { kind: "empty", title: "На доске нет карточек", text: "Карточка появится здесь, как только оркестратор создаст её в store.", action: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: "orch-btn", type: "button", onClick: board.reload, children: "Обновить" }) }) });
+    return /* @__PURE__ */ import_react.default.createElement("section", { className: "orch-surface", "aria-label": "Доска оркестратора" }, /* @__PURE__ */ import_react.default.createElement(StateView, { kind: "empty", title: "На доске нет карточек", text: "Карточка появится здесь, как только оркестратор создаст её в store.", action: /* @__PURE__ */ import_react.default.createElement("button", { className: "orch-btn", type: "button", onClick: board.reload }, "Обновить") }));
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "orch-surface orch-board", "aria-label": "Доска оркестратора", "aria-busy": board.status === "loading", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "orch-toolbar", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "orch-toolbar-group", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "orch-field", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-field-label", children: "Колонка" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { className: "orch-select", value: filters.column, onChange: setFilter("column"), children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: "Все" }),
-            columns.map((column) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: column.id, children: column.title }, column.id))
-          ] })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "orch-field", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-field-label", children: "Тип" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { className: "orch-select", value: filters.type, onChange: setFilter("type"), children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: "Все" }),
-            CARD_TYPES.map((type) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: type, children: type }, type))
-          ] })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "orch-field", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-field-label", children: "Статус" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { className: "orch-select", value: filters.status, onChange: setFilter("status"), children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: "Любой" }),
-            CARD_STATUSES.map((status) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: status, children: status }, status))
-          ] })
-        ] })
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "orch-toolbar-group", children: [
-        activeFilters ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: "orch-btn orch-btn--ghost", type: "button", onClick: clearFilters, children: "Сбросить" }) : null,
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "orch-toolbar-count", "aria-live": "polite", children: [
-          visible.length,
-          " из ",
-          cards.length
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: "orch-btn", type: "button", onClick: board.reload, disabled: board.status === "loading", children: board.status === "loading" ? "Обновляется…" : "Обновить" })
-      ] })
-    ] }),
-    activeFilters && search.trim() ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "orch-filter-chips", "aria-label": "Активный поиск", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "orch-chip", children: [
-      "Поиск: ",
-      search,
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "orch-chip-x", onClick: () => onSearch?.(""), "aria-label": "Очистить поиск", children: "×" })
-    ] }) }) : null,
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "orch-board-viewport", children: groups.map((group) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BoardColumn, { column: group.column, cards: group.cards, onOpen: setOpenId }, group.column.id)) }),
-    openId ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      CardDrawer,
-      {
-        transport,
-        cardId: openId,
-        columns,
-        onOpenCard: setOpenId,
-        onClose: () => setOpenId(null),
-        onChanged: board.reload
-      },
-      openId
-    ) : null
-  ] });
+  return /* @__PURE__ */ import_react.default.createElement("section", { className: "orch-surface orch-board", "aria-label": "Доска оркестратора", "aria-busy": board.status === "loading" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "orch-toolbar" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "orch-toolbar-group" }, /* @__PURE__ */ import_react.default.createElement("label", { className: "orch-field" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-field-label" }, "Колонка"), /* @__PURE__ */ import_react.default.createElement("select", { className: "orch-select", value: filters.column, onChange: setFilter("column") }, /* @__PURE__ */ import_react.default.createElement("option", { value: "" }, "Все"), columns.map((column) => /* @__PURE__ */ import_react.default.createElement("option", { key: column.id, value: column.id }, column.title)))), /* @__PURE__ */ import_react.default.createElement("label", { className: "orch-field" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-field-label" }, "Тип"), /* @__PURE__ */ import_react.default.createElement("select", { className: "orch-select", value: filters.type, onChange: setFilter("type") }, /* @__PURE__ */ import_react.default.createElement("option", { value: "" }, "Все"), CARD_TYPES.map((type) => /* @__PURE__ */ import_react.default.createElement("option", { key: type, value: type }, type)))), /* @__PURE__ */ import_react.default.createElement("label", { className: "orch-field" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-field-label" }, "Статус"), /* @__PURE__ */ import_react.default.createElement("select", { className: "orch-select", value: filters.status, onChange: setFilter("status") }, /* @__PURE__ */ import_react.default.createElement("option", { value: "" }, "Любой"), CARD_STATUSES.map((status) => /* @__PURE__ */ import_react.default.createElement("option", { key: status, value: status }, status))))), /* @__PURE__ */ import_react.default.createElement("div", { className: "orch-toolbar-group" }, activeFilters ? /* @__PURE__ */ import_react.default.createElement("button", { className: "orch-btn orch-btn--ghost", type: "button", onClick: clearFilters }, "Сбросить") : null, /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-toolbar-count", "aria-live": "polite" }, visible.length, " из ", cards.length), /* @__PURE__ */ import_react.default.createElement("button", { className: "orch-btn", type: "button", onClick: board.reload, disabled: board.status === "loading" }, board.status === "loading" ? "Обновляется…" : "Обновить"))), activeFilters && search.trim() ? /* @__PURE__ */ import_react.default.createElement("div", { className: "orch-filter-chips", "aria-label": "Активный поиск" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-chip" }, "Поиск: ", search, /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "orch-chip-x", onClick: () => onSearch?.(""), "aria-label": "Очистить поиск" }, "×"))) : null, /* @__PURE__ */ import_react.default.createElement("div", { className: "orch-board-viewport" }, groups.map((group) => /* @__PURE__ */ import_react.default.createElement(BoardColumn, { key: group.column.id, column: group.column, cards: group.cards, onOpen: setOpenId }))), openId ? /* @__PURE__ */ import_react.default.createElement(
+    CardDrawer,
+    {
+      key: openId,
+      transport,
+      cardId: openId,
+      columns,
+      onOpenCard: setOpenId,
+      onClose: () => setOpenId(null),
+      onChanged: board.reload
+    }
+  ) : null);
 }
 function CardDrawer({ transport, cardId, columns, onOpenCard, onClose, onChanged }) {
-  const [revision, setRevision] = (0, import_react.useState)(0);
+  const [revision, setRevision] = (0, import_react2.useState)(0);
   const card = useResource(() => transport.card(cardId), [transport, cardId, revision]);
-  const refresh = (0, import_react.useCallback)(() => setRevision((value) => value + 1), []);
-  const headingRef = (0, import_react.useRef)(null);
+  const refresh = (0, import_react2.useCallback)(() => setRevision((value) => value + 1), []);
+  const headingRef = (0, import_react2.useRef)(null);
   useEscape(onClose);
-  (0, import_react.useEffect)(() => {
+  (0, import_react2.useEffect)(() => {
     headingRef.current?.focus?.();
   }, [cardId]);
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "orch-drawer-layer", role: "presentation", onMouseDown: onClose, children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+  return /* @__PURE__ */ import_react.default.createElement("div", { className: "orch-drawer-layer", role: "presentation", onMouseDown: onClose }, /* @__PURE__ */ import_react.default.createElement(
     "aside",
     {
       className: "orch-drawer",
@@ -384,45 +310,36 @@ function CardDrawer({ transport, cardId, columns, onOpenCard, onClose, onChanged
       "aria-modal": "true",
       "aria-label": "Карточка " + cardId,
       "aria-busy": card.status === "loading",
-      onMouseDown: (event) => event.stopPropagation(),
-      children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { className: "orch-drawer-head", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-card-id", children: cardId }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: "orch-icon-btn", type: "button", onClick: onClose, "aria-label": "Закрыть карточку", children: "×" })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "orch-drawer-body", children: [
-          card.status === "loading" && !card.data ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateView, { kind: "loading", title: "Загружаем карточку…" }) : null,
-          card.status === "error" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            StateView,
-            {
-              kind: "error",
-              ...describeError(card.error),
-              action: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: "orch-btn", type: "button", onClick: card.reload, children: "Повторить" })
-            }
-          ) : null,
-          card.data ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            CardDetails,
-            {
-              transport,
-              card: card.data,
-              columns,
-              headingRef,
-              onChanged,
-              onRefresh: refresh,
-              onOpenCard
-            }
-          ) : null
-        ] })
-      ]
-    }
-  ) });
+      onMouseDown: (event) => event.stopPropagation()
+    },
+    /* @__PURE__ */ import_react.default.createElement("header", { className: "orch-drawer-head" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-card-id" }, cardId), /* @__PURE__ */ import_react.default.createElement("button", { className: "orch-icon-btn", type: "button", onClick: onClose, "aria-label": "Закрыть карточку" }, "×")),
+    /* @__PURE__ */ import_react.default.createElement("div", { className: "orch-drawer-body" }, card.status === "loading" && !card.data ? /* @__PURE__ */ import_react.default.createElement(StateView, { kind: "loading", title: "Загружаем карточку…" }) : null, card.status === "error" ? /* @__PURE__ */ import_react.default.createElement(
+      StateView,
+      {
+        kind: "error",
+        ...describeError(card.error),
+        action: /* @__PURE__ */ import_react.default.createElement("button", { className: "orch-btn", type: "button", onClick: card.reload }, "Повторить")
+      }
+    ) : null, card.data ? /* @__PURE__ */ import_react.default.createElement(
+      CardDetails,
+      {
+        transport,
+        card: card.data,
+        columns,
+        headingRef,
+        onChanged,
+        onRefresh: refresh,
+        onOpenCard
+      }
+    ) : null)
+  ));
 }
 function CardDetails({ transport, card, columns, headingRef, onChanged, onRefresh, onOpenCard }) {
-  const [target, setTarget] = (0, import_react.useState)("");
-  const [doneConfirmed, setDoneConfirmed] = (0, import_react.useState)(false);
-  const [commentText, setCommentText] = (0, import_react.useState)("");
-  const [busy, setBusy] = (0, import_react.useState)("");
-  const [actionError, setActionError] = (0, import_react.useState)(null);
+  const [target, setTarget] = (0, import_react2.useState)("");
+  const [doneConfirmed, setDoneConfirmed] = (0, import_react2.useState)(false);
+  const [commentText, setCommentText] = (0, import_react2.useState)("");
+  const [busy, setBusy] = (0, import_react2.useState)("");
+  const [actionError, setActionError] = (0, import_react2.useState)(null);
   const run = async (key, action) => {
     setBusy(key);
     setActionError(null);
@@ -441,252 +358,77 @@ function CardDetails({ transport, card, columns, headingRef, onChanged, onRefres
   const moveDisabled = !target || Boolean(busy) || targetDone && !doneConfirmed;
   const flow = card.flow ?? null;
   const actionProblem = actionError ? describeError(actionError) : null;
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "orch-drawer-title-row", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { className: "orch-drawer-title", ref: headingRef, tabIndex: -1, children: card.title }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-status", "data-status": card.status, children: card.status })
-    ] }),
-    actionProblem ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { className: "orch-alert", role: "alert", children: [
-      actionProblem.title,
-      ": ",
-      actionProblem.text
-    ] }) : null,
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "orch-section", "aria-label": "Действия", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "orch-move", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "orch-field", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-field-label", children: "Колонка" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { className: "orch-select", value: target, onChange: (event) => {
-            setTarget(event.target.value);
-            setDoneConfirmed(false);
-          }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: "Куда перенести…" }),
-            columns.filter((column) => column.id !== card.columnId).map((column) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: column.id, children: column.title }, column.id))
-          ] })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          "button",
-          {
-            className: "orch-btn orch-btn--primary",
-            type: "button",
-            disabled: moveDisabled,
-            onClick: () => run("move", async () => {
-              await transport.move({ id: card.id, columnId: target, ...targetDone ? { confirm: true } : {} });
-              setTarget("");
-              setDoneConfirmed(false);
-            }),
-            children: busy === "move" ? "Переношу…" : "Перенести"
-          }
-        )
-      ] }),
-      targetDone ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "orch-check", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { type: "checkbox", checked: doneConfirmed, onChange: (event) => setDoneConfirmed(event.target.checked) }),
-        "Подтвердить перенос в Done"
-      ] }) : null
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "orch-section", "aria-label": "Поля карточки", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { className: "orch-section-title", children: "Поля" }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dl", { className: "orch-meta", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Колонка" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: card.column ?? card.columnId })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Статус" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dd", { children: [
-            card.status,
-            card.statusReason ? " · " + card.statusReason : ""
-          ] })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Тип" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: card.type ?? "—" })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Приоритет" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: card.priority ?? "—" })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Сложность" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: card.complexity ? "C" + card.complexity : "—" })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Агент" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dd", { children: [
-            card.agent ?? "—",
-            card.model ? " · " + card.model : ""
-          ] })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Релиз" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: card.release ?? "—" })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Эпик" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: card.parent ?? "—" })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Создана" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: formatTime(card.createdAt) })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Обновлена" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: formatTime(card.updatedAt) })
-        ] })
-      ] }),
-      card.tags?.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "orch-tags orch-tags--drawer", children: card.tags.map((tag) => "#" + tag).join(" ") }) : null
-    ] }),
-    card.note ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "orch-section", "aria-label": "Описание", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { className: "orch-section-title", children: "Описание" }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "orch-note", children: card.note })
-    ] }) : null,
-    flow ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "orch-section", "aria-label": "Этап флоу", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { className: "orch-section-title", children: "Этап флоу" }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { className: "orch-flow-line", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-badge orch-badge--flow", children: flow.stage }),
-        flow.owner ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-muted", children: "решение за владельцем" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-muted", children: "переходы этапа" })
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "orch-actions", children: (flow.transitions ?? []).map((event) => flow.owner ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "orch-flow-group", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { className: "orch-btn orch-btn--small", type: "button", disabled: Boolean(busy), onClick: () => run("flow:" + event + ":yes", () => transport.flowEvent({ card: card.id, event, decision: true })), children: [
-          event,
-          " · принять"
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { className: "orch-btn orch-btn--small orch-btn--danger", type: "button", disabled: Boolean(busy), onClick: () => run("flow:" + event + ":no", () => transport.flowEvent({ card: card.id, event, decision: false })), children: [
-          event,
-          " · вернуть"
-        ] })
-      ] }, event) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: "orch-btn orch-btn--small", type: "button", disabled: Boolean(busy), onClick: () => run("flow:" + event, () => transport.flowEvent({ card: card.id, event })), children: event }, event)) })
-    ] }) : null,
-    card.children?.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "orch-section", "aria-label": "Дочерние карточки", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", { className: "orch-section-title", children: [
-        "Дочерние карточки ",
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-count", children: card.children.length })
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "orch-chip-row", children: card.children.map((child) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { className: "orch-chip orch-chip--button", type: "button", onClick: () => onOpenCard(child.id), children: [
-        child.id,
-        " · ",
-        child.title
-      ] }, child.id)) })
-    ] }) : null,
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "orch-section", "aria-label": "Комментарии", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", { className: "orch-section-title", children: [
-        "Комментарии ",
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-count", children: card.comments?.length ?? 0 })
-      ] }),
-      card.comments?.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { className: "orch-comments", children: card.comments.map((comment) => {
-        const acks = comment.acks ?? [];
-        const acked = acks.some((ack) => ack.agent === "user");
-        return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { className: "orch-comment", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "orch-comment-head", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-comment-author", children: comment.author }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-muted", children: formatTime(comment.createdAt) }),
-            comment.requiresAck ? acked ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-badge orch-badge--ok", children: "прочитано" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: "orch-btn orch-btn--small", type: "button", disabled: Boolean(busy), onClick: () => run("ack:" + comment.id, () => transport.ack(card.id, comment.id)), children: "Подтвердить" }) : null
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "orch-comment-text", children: comment.text }),
-          acks.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { className: "orch-muted", children: [
-            "Прочитали: ",
-            acks.map((ack) => ack.agent).join(", ")
-          ] }) : null
-        ] }, comment.id);
-      }) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "orch-muted", children: "Комментариев нет" }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-        "form",
-        {
-          className: "orch-composer",
-          onSubmit: (event) => {
-            event.preventDefault();
-            const text = commentText.trim();
-            if (!text) return;
-            run("comment", async () => {
-              await transport.comment(card.id, text);
-              setCommentText("");
-            });
-          },
-          children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-              "textarea",
-              {
-                className: "orch-textarea",
-                value: commentText,
-                onChange: (event) => setCommentText(event.target.value),
-                maxLength: COMMENT_MAX_LENGTH,
-                rows: 3,
-                placeholder: "Комментарий…",
-                "aria-label": "Новый комментарий"
-              }
-            ),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "orch-composer-foot", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "orch-muted", children: [
-                commentText.length,
-                " / ",
-                COMMENT_MAX_LENGTH
-              ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: "orch-btn orch-btn--primary", type: "submit", disabled: Boolean(busy) || !commentText.trim(), children: "Отправить" })
-            ] })
-          ]
-        }
-      )
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "orch-section", "aria-label": "Вложения", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", { className: "orch-section-title", children: [
-        "Вложения ",
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-count", children: card.attachments?.length ?? 0 })
-      ] }),
-      card.attachments?.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { className: "orch-attachments", children: card.attachments.map((attachment) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { className: "orch-attachment", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", { className: "orch-attachment-name", href: attachment.url, target: "_blank", rel: "noreferrer", children: attachment.name }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-muted", children: formatBytes(attachment.size) }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: "orch-icon-btn", type: "button", disabled: Boolean(busy), onClick: () => run("detach:" + attachment.id, () => transport.detach(card.id, attachment.id)), "aria-label": "Удалить вложение " + attachment.name, children: "×" })
-      ] }, attachment.id)) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "orch-muted", children: "Вложений нет" }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "orch-btn orch-btn--small orch-attach-label", children: [
-        "Прикрепить файл",
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          "input",
-          {
-            className: "orch-visually-hidden",
-            type: "file",
-            onChange: (event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (!file) return;
-              run("attach", async () => {
-                const dataBase64 = await fileToBase64(file);
-                await transport.attach({ id: card.id, name: file.name, dataBase64 });
-              });
-            }
-          }
-        )
-      ] })
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "orch-section", "aria-label": "События карточки", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", { className: "orch-section-title", children: [
-        "События ",
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-count", children: card.events?.length ?? 0 })
-      ] }),
-      card.events?.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", { className: "orch-events", children: card.events.map((event) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { className: "orch-event", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-mono", children: formatTime(event.ts) }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "orch-badge", children: event.kind }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: event.agent ?? event.actor ?? "система" }),
-        event.reason ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "orch-muted", children: [
-          "· ",
-          event.reason
-        ] }) : null
-      ] }, event.id)) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "orch-muted", children: "Событий нет" })
-    ] })
-  ] });
+  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "orch-drawer-title-row" }, /* @__PURE__ */ import_react.default.createElement("h2", { className: "orch-drawer-title", ref: headingRef, tabIndex: -1 }, card.title), /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-status", "data-status": card.status }, card.status)), actionProblem ? /* @__PURE__ */ import_react.default.createElement("p", { className: "orch-alert", role: "alert" }, actionProblem.title, ": ", actionProblem.text) : null, /* @__PURE__ */ import_react.default.createElement("section", { className: "orch-section", "aria-label": "Действия" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "orch-move" }, /* @__PURE__ */ import_react.default.createElement("label", { className: "orch-field" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-field-label" }, "Колонка"), /* @__PURE__ */ import_react.default.createElement("select", { className: "orch-select", value: target, onChange: (event) => {
+    setTarget(event.target.value);
+    setDoneConfirmed(false);
+  } }, /* @__PURE__ */ import_react.default.createElement("option", { value: "" }, "Куда перенести…"), columns.filter((column) => column.id !== card.columnId).map((column) => /* @__PURE__ */ import_react.default.createElement("option", { key: column.id, value: column.id }, column.title)))), /* @__PURE__ */ import_react.default.createElement(
+    "button",
+    {
+      className: "orch-btn orch-btn--primary",
+      type: "button",
+      disabled: moveDisabled,
+      onClick: () => run("move", async () => {
+        await transport.move({ id: card.id, columnId: target, ...targetDone ? { confirm: true } : {} });
+        setTarget("");
+        setDoneConfirmed(false);
+      })
+    },
+    busy === "move" ? "Переношу…" : "Перенести"
+  )), targetDone ? /* @__PURE__ */ import_react.default.createElement("label", { className: "orch-check" }, /* @__PURE__ */ import_react.default.createElement("input", { type: "checkbox", checked: doneConfirmed, onChange: (event) => setDoneConfirmed(event.target.checked) }), "Подтвердить перенос в Done") : null), /* @__PURE__ */ import_react.default.createElement("section", { className: "orch-section", "aria-label": "Поля карточки" }, /* @__PURE__ */ import_react.default.createElement("h3", { className: "orch-section-title" }, "Поля"), /* @__PURE__ */ import_react.default.createElement("dl", { className: "orch-meta" }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("dt", null, "Колонка"), /* @__PURE__ */ import_react.default.createElement("dd", null, card.column ?? card.columnId)), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("dt", null, "Статус"), /* @__PURE__ */ import_react.default.createElement("dd", null, card.status, card.statusReason ? " · " + card.statusReason : "")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("dt", null, "Тип"), /* @__PURE__ */ import_react.default.createElement("dd", null, card.type ?? "—")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("dt", null, "Приоритет"), /* @__PURE__ */ import_react.default.createElement("dd", null, card.priority ?? "—")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("dt", null, "Сложность"), /* @__PURE__ */ import_react.default.createElement("dd", null, card.complexity ? "C" + card.complexity : "—")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("dt", null, "Агент"), /* @__PURE__ */ import_react.default.createElement("dd", null, card.agent ?? "—", card.model ? " · " + card.model : "")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("dt", null, "Релиз"), /* @__PURE__ */ import_react.default.createElement("dd", null, card.release ?? "—")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("dt", null, "Эпик"), /* @__PURE__ */ import_react.default.createElement("dd", null, card.parent ?? "—")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("dt", null, "Создана"), /* @__PURE__ */ import_react.default.createElement("dd", null, formatTime(card.createdAt))), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("dt", null, "Обновлена"), /* @__PURE__ */ import_react.default.createElement("dd", null, formatTime(card.updatedAt)))), card.tags?.length ? /* @__PURE__ */ import_react.default.createElement("p", { className: "orch-tags orch-tags--drawer" }, card.tags.map((tag) => "#" + tag).join(" ")) : null), card.note ? /* @__PURE__ */ import_react.default.createElement("section", { className: "orch-section", "aria-label": "Описание" }, /* @__PURE__ */ import_react.default.createElement("h3", { className: "orch-section-title" }, "Описание"), /* @__PURE__ */ import_react.default.createElement("p", { className: "orch-note" }, card.note)) : null, flow ? /* @__PURE__ */ import_react.default.createElement("section", { className: "orch-section", "aria-label": "Этап флоу" }, /* @__PURE__ */ import_react.default.createElement("h3", { className: "orch-section-title" }, "Этап флоу"), /* @__PURE__ */ import_react.default.createElement("p", { className: "orch-flow-line" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-badge orch-badge--flow" }, flow.stage), flow.owner ? /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-muted" }, "решение за владельцем") : /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-muted" }, "переходы этапа")), /* @__PURE__ */ import_react.default.createElement("div", { className: "orch-actions" }, (flow.transitions ?? []).map((event) => flow.owner ? /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-flow-group", key: event }, /* @__PURE__ */ import_react.default.createElement("button", { className: "orch-btn orch-btn--small", type: "button", disabled: Boolean(busy), onClick: () => run("flow:" + event + ":yes", () => transport.flowEvent({ card: card.id, event, decision: true })) }, event, " · принять"), /* @__PURE__ */ import_react.default.createElement("button", { className: "orch-btn orch-btn--small orch-btn--danger", type: "button", disabled: Boolean(busy), onClick: () => run("flow:" + event + ":no", () => transport.flowEvent({ card: card.id, event, decision: false })) }, event, " · вернуть")) : /* @__PURE__ */ import_react.default.createElement("button", { className: "orch-btn orch-btn--small", key: event, type: "button", disabled: Boolean(busy), onClick: () => run("flow:" + event, () => transport.flowEvent({ card: card.id, event })) }, event)))) : null, card.children?.length ? /* @__PURE__ */ import_react.default.createElement("section", { className: "orch-section", "aria-label": "Дочерние карточки" }, /* @__PURE__ */ import_react.default.createElement("h3", { className: "orch-section-title" }, "Дочерние карточки ", /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-count" }, card.children.length)), /* @__PURE__ */ import_react.default.createElement("div", { className: "orch-chip-row" }, card.children.map((child) => /* @__PURE__ */ import_react.default.createElement("button", { className: "orch-chip orch-chip--button", type: "button", key: child.id, onClick: () => onOpenCard(child.id) }, child.id, " · ", child.title)))) : null, /* @__PURE__ */ import_react.default.createElement("section", { className: "orch-section", "aria-label": "Комментарии" }, /* @__PURE__ */ import_react.default.createElement("h3", { className: "orch-section-title" }, "Комментарии ", /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-count" }, card.comments?.length ?? 0)), card.comments?.length ? /* @__PURE__ */ import_react.default.createElement("ul", { className: "orch-comments" }, card.comments.map((comment) => {
+    const acks = comment.acks ?? [];
+    const acked = acks.some((ack) => ack.agent === "user");
+    return /* @__PURE__ */ import_react.default.createElement("li", { className: "orch-comment", key: comment.id }, /* @__PURE__ */ import_react.default.createElement("div", { className: "orch-comment-head" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-comment-author" }, comment.author), /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-muted" }, formatTime(comment.createdAt)), comment.requiresAck ? acked ? /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-badge orch-badge--ok" }, "прочитано") : /* @__PURE__ */ import_react.default.createElement("button", { className: "orch-btn orch-btn--small", type: "button", disabled: Boolean(busy), onClick: () => run("ack:" + comment.id, () => transport.ack(card.id, comment.id)) }, "Подтвердить") : null), /* @__PURE__ */ import_react.default.createElement("p", { className: "orch-comment-text" }, comment.text), acks.length ? /* @__PURE__ */ import_react.default.createElement("p", { className: "orch-muted" }, "Прочитали: ", acks.map((ack) => ack.agent).join(", ")) : null);
+  })) : /* @__PURE__ */ import_react.default.createElement("p", { className: "orch-muted" }, "Комментариев нет"), /* @__PURE__ */ import_react.default.createElement(
+    "form",
+    {
+      className: "orch-composer",
+      onSubmit: (event) => {
+        event.preventDefault();
+        const text = commentText.trim();
+        if (!text) return;
+        run("comment", async () => {
+          await transport.comment(card.id, text);
+          setCommentText("");
+        });
+      }
+    },
+    /* @__PURE__ */ import_react.default.createElement(
+      "textarea",
+      {
+        className: "orch-textarea",
+        value: commentText,
+        onChange: (event) => setCommentText(event.target.value),
+        maxLength: COMMENT_MAX_LENGTH,
+        rows: 3,
+        placeholder: "Комментарий…",
+        "aria-label": "Новый комментарий"
+      }
+    ),
+    /* @__PURE__ */ import_react.default.createElement("div", { className: "orch-composer-foot" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-muted" }, commentText.length, " / ", COMMENT_MAX_LENGTH), /* @__PURE__ */ import_react.default.createElement("button", { className: "orch-btn orch-btn--primary", type: "submit", disabled: Boolean(busy) || !commentText.trim() }, "Отправить"))
+  )), /* @__PURE__ */ import_react.default.createElement("section", { className: "orch-section", "aria-label": "Вложения" }, /* @__PURE__ */ import_react.default.createElement("h3", { className: "orch-section-title" }, "Вложения ", /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-count" }, card.attachments?.length ?? 0)), card.attachments?.length ? /* @__PURE__ */ import_react.default.createElement("ul", { className: "orch-attachments" }, card.attachments.map((attachment) => /* @__PURE__ */ import_react.default.createElement("li", { className: "orch-attachment", key: attachment.id }, /* @__PURE__ */ import_react.default.createElement("a", { className: "orch-attachment-name", href: attachment.url, target: "_blank", rel: "noreferrer" }, attachment.name), /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-muted" }, formatBytes(attachment.size)), /* @__PURE__ */ import_react.default.createElement("button", { className: "orch-icon-btn", type: "button", disabled: Boolean(busy), onClick: () => run("detach:" + attachment.id, () => transport.detach(card.id, attachment.id)), "aria-label": "Удалить вложение " + attachment.name }, "×")))) : /* @__PURE__ */ import_react.default.createElement("p", { className: "orch-muted" }, "Вложений нет"), /* @__PURE__ */ import_react.default.createElement("label", { className: "orch-btn orch-btn--small orch-attach-label" }, "Прикрепить файл", /* @__PURE__ */ import_react.default.createElement(
+    "input",
+    {
+      className: "orch-visually-hidden",
+      type: "file",
+      onChange: (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file) return;
+        run("attach", async () => {
+          const dataBase64 = await fileToBase64(file);
+          await transport.attach({ id: card.id, name: file.name, dataBase64 });
+        });
+      }
+    }
+  ))), /* @__PURE__ */ import_react.default.createElement("section", { className: "orch-section", "aria-label": "События карточки" }, /* @__PURE__ */ import_react.default.createElement("h3", { className: "orch-section-title" }, "События ", /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-count" }, card.events?.length ?? 0)), card.events?.length ? /* @__PURE__ */ import_react.default.createElement("ol", { className: "orch-events" }, card.events.map((event) => /* @__PURE__ */ import_react.default.createElement("li", { className: "orch-event", key: event.id }, /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-mono" }, formatTime(event.ts)), /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-badge" }, event.kind), /* @__PURE__ */ import_react.default.createElement("span", null, event.agent ?? event.actor ?? "система"), event.reason ? /* @__PURE__ */ import_react.default.createElement("span", { className: "orch-muted" }, "· ", event.reason) : null))) : /* @__PURE__ */ import_react.default.createElement("p", { className: "orch-muted" }, "Событий нет")));
 }
 
 // client-src/shell.jsx
-var import_jsx_runtime2 = require("react/jsx-runtime");
 var PANEL_ID = "@local/dsh-orchestrator";
 var PROJECT_NAME = "meal-provisioning";
 var THEME_KEY = "dsh-orchestrator:theme";
-var SOUL_ROLES = Object.freeze(["orchestrator", "coder", "reviewer", "tester"]);
 var TABS = Object.freeze([
-  { id: "board", path: "/board", label: "Доска" },
-  { id: "agents", path: "/agents", label: "Агенты" },
-  { id: "releases", path: "/releases", label: "Релизы" },
-  { id: "metrics", path: "/metrics", label: "Метрики" },
-  { id: "journal", path: "/journal", label: "Журнал" },
-  { id: "settings", path: "/settings", label: "Настройки" }
+  { id: "board", path: "/board", label: "Доска" }
 ]);
 var PANEL_CSS = `
 @scope (.orch-panel-root) {
@@ -969,13 +711,13 @@ function currentPath(location = globalThis.location) {
   return path.startsWith("/") ? path : "/board";
 }
 function useRoute() {
-  const [path, setPath] = (0, import_react2.useState)(() => currentPath());
-  (0, import_react2.useEffect)(() => {
+  const [path, setPath] = (0, import_react4.useState)(() => currentPath());
+  (0, import_react4.useEffect)(() => {
     const onChange = () => setPath(currentPath());
     globalThis.addEventListener?.("hashchange", onChange);
     return () => globalThis.removeEventListener?.("hashchange", onChange);
   }, []);
-  const navigate = (0, import_react2.useCallback)((next) => {
+  const navigate = (0, import_react4.useCallback)((next) => {
     if (globalThis.location) globalThis.location.hash = next;
     setPath(next);
   }, []);
@@ -1000,230 +742,31 @@ function closeDetails(event) {
   if (details) details.open = false;
 }
 function BrandMark() {
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("svg", { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("circle", { cx: "12", cy: "12", r: "2.4" }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("circle", { cx: "5", cy: "6", r: "1.8" }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("circle", { cx: "19", cy: "6", r: "1.8" }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("circle", { cx: "5", cy: "18", r: "1.8" }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("circle", { cx: "19", cy: "18", r: "1.8" }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" })
-  ] });
+  return /* @__PURE__ */ import_react3.default.createElement("svg", { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, /* @__PURE__ */ import_react3.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react3.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react3.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react3.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react3.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react3.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
 }
 function SearchIcon() {
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("svg", { width: "15", height: "15", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", "aria-hidden": "true", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("circle", { cx: "7", cy: "7", r: "4.5" }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M10.5 10.5L14 14" })
-  ] });
+  return /* @__PURE__ */ import_react3.default.createElement("svg", { width: "15", height: "15", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", "aria-hidden": "true" }, /* @__PURE__ */ import_react3.default.createElement("circle", { cx: "7", cy: "7", r: "4.5" }), /* @__PURE__ */ import_react3.default.createElement("path", { d: "M10.5 10.5L14 14" }));
 }
 function FolderIcon() {
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: "14", height: "14", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M1.5 4.5A1.5 1.5 0 0 1 3 3h3l1.5 2H13a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 13 13H3a1.5 1.5 0 0 1-1.5-1.5z" }) });
+  return /* @__PURE__ */ import_react3.default.createElement("svg", { width: "14", height: "14", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, /* @__PURE__ */ import_react3.default.createElement("path", { d: "M1.5 4.5A1.5 1.5 0 0 1 3 3h3l1.5 2H13a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 13 13H3a1.5 1.5 0 0 1-1.5-1.5z" }));
 }
 function SunIcon() {
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("svg", { width: "16", height: "16", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", "aria-hidden": "true", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("circle", { cx: "8", cy: "8", r: "3" }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" })
-  ] });
+  return /* @__PURE__ */ import_react3.default.createElement("svg", { width: "16", height: "16", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", "aria-hidden": "true" }, /* @__PURE__ */ import_react3.default.createElement("circle", { cx: "8", cy: "8", r: "3" }), /* @__PURE__ */ import_react3.default.createElement("path", { d: "M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" }));
 }
 function MoonIcon() {
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: "16", height: "16", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M13 9.6A5.6 5.6 0 0 1 6.4 3a5.6 5.6 0 1 0 6.6 6.6z" }) });
+  return /* @__PURE__ */ import_react3.default.createElement("svg", { width: "16", height: "16", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, /* @__PURE__ */ import_react3.default.createElement("path", { d: "M13 9.6A5.6 5.6 0 0 1 6.4 3a5.6 5.6 0 1 0 6.6 6.6z" }));
 }
 function BellIcon() {
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("svg", { width: "16", height: "16", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M4 6.5a4 4 0 0 1 8 0c0 2.2.6 3.4 1.2 4.1.3.4 0 .9-.5.9H3.3c-.5 0-.8-.5-.5-.9.6-.7 1.2-1.9 1.2-4.1z" }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M6.4 13.2a1.7 1.7 0 0 0 3.2 0" })
-  ] });
+  return /* @__PURE__ */ import_react3.default.createElement("svg", { width: "16", height: "16", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, /* @__PURE__ */ import_react3.default.createElement("path", { d: "M4 6.5a4 4 0 0 1 8 0c0 2.2.6 3.4 1.2 4.1.3.4 0 .9-.5.9H3.3c-.5 0-.8-.5-.5-.9.6-.7 1.2-1.9 1.2-4.1z" }), /* @__PURE__ */ import_react3.default.createElement("path", { d: "M6.4 13.2a1.7 1.7 0 0 0 3.2 0" }));
 }
 function SidebarView({ size = 16 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" })
-  ] });
-}
-function formatWindow(window) {
-  if (!window?.from || !window?.to) return "";
-  return formatTime(window.from) + " - " + formatTime(window.to);
-}
-function flattenSettings(tree, prefix = "") {
-  const rows = [];
-  for (const [key, value] of Object.entries(tree ?? {})) {
-    const path = prefix ? prefix + "." + key : key;
-    if (value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).join(",") === "set") {
-      rows.push([path, value.set ? "<задан>" : "<не задан>"]);
-    } else if (value !== null && typeof value === "object" && !Array.isArray(value)) {
-      rows.push(...flattenSettings(value, path));
-    } else {
-      rows.push([path, value]);
-    }
-  }
-  return rows;
-}
-function settingText(value) {
-  if (value === null || value === void 0 || value === "") return "—";
-  if (typeof value === "boolean") return value ? "да" : "нет";
-  if (typeof value === "object") return JSON.stringify(value);
-  return String(value);
-}
-function MetricsView({ transport }) {
-  const metrics = useResource(() => transport.metrics({}), [transport]);
-  const data = metrics.data;
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("section", { className: "orch-surface orch-scroll", "aria-label": "Метрики", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("header", { className: "orch-surface-head", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("h1", { className: "orch-h1", children: "Метрики" }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "orch-muted", children: formatWindow(data?.window) }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { className: "orch-btn orch-btn--small", type: "button", onClick: metrics.reload, disabled: metrics.status === "loading", children: "Обновить" })
-    ] }),
-    metrics.status === "loading" && !data ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(StateView, { kind: "loading", title: "Считаем метрики…" }) : null,
-    metrics.status === "error" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(StateView, { kind: "error", ...describeError(metrics.error), action: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { className: "orch-btn", type: "button", onClick: metrics.reload, children: "Повторить" }) }) : null,
-    data ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "orch-kpi-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "orch-metric", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "orch-metric-value", children: data.metrics?.measurements?.count ?? 0 }),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "orch-metric-label", children: "Замеров" })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "orch-metric", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "orch-metric-value", children: data.metrics?.measurements?.totalMin ?? 0 }),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "orch-metric-label", children: "Минут замеров" })
-        ] })
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "orch-metric-grid", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Distribution, { title: "Карточки по колонкам", values: data.metrics?.cards?.byColumn }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Distribution, { title: "Карточки по статусам", values: data.metrics?.cards?.byStatus }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Distribution, { title: "События по видам", values: data.metrics?.events?.byKind })
-      ] })
-    ] }) : null
-  ] });
-}
-function eventSummary(event) {
-  const payload = event.payload ?? {};
-  const text = payload.text ?? payload.reason ?? payload.message;
-  if (typeof text === "string" && text.trim()) return text;
-  const json = JSON.stringify(payload);
-  if (!json || json === "{}") return "";
-  return json.length > 120 ? json.slice(0, 119) + "…" : json;
-}
-function JournalView({ transport }) {
-  const [draft, setDraft] = (0, import_react2.useState)({ kind: "", card: "" });
-  const [applied, setApplied] = (0, import_react2.useState)({ kind: "", card: "" });
-  const journal = useResource(() => transport.journal({
-    limit: 100,
-    ...applied.kind ? { kind: applied.kind } : {},
-    ...applied.card ? { card: applied.card } : {}
-  }), [transport, applied.kind, applied.card]);
-  const events = (0, import_react2.useMemo)(() => [...journal.data?.events ?? []].reverse(), [journal.data]);
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("section", { className: "orch-surface orch-board", "aria-label": "Журнал событий", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("header", { className: "orch-surface-head", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("h1", { className: "orch-h1", children: "Журнал" }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "orch-muted", children: [
-        events.length,
-        " событий"
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { className: "orch-btn orch-btn--small", type: "button", onClick: journal.reload, disabled: journal.status === "loading", children: "Обновить" })
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("form", { className: "orch-filter-form", onSubmit: (event) => {
-      event.preventDefault();
-      setApplied({ kind: draft.kind.trim(), card: draft.card.trim() });
-    }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { className: "orch-field", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "orch-field-label", children: "Вид" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("input", { className: "orch-select", value: draft.kind, onChange: (event) => setDraft((prev) => ({ ...prev, kind: event.target.value })), placeholder: "card_moved", "aria-label": "Фильтр по виду события" })
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { className: "orch-field", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "orch-field-label", children: "Карточка" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("input", { className: "orch-select", value: draft.card, onChange: (event) => setDraft((prev) => ({ ...prev, card: event.target.value })), placeholder: "k5770", "aria-label": "Фильтр по карточке" })
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { className: "orch-btn orch-btn--primary", type: "submit", children: "Показать" }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { className: "orch-btn orch-btn--ghost", type: "button", onClick: () => {
-        setDraft({ kind: "", card: "" });
-        setApplied({ kind: "", card: "" });
-      }, children: "Сбросить" })
-    ] }),
-    journal.status === "loading" && !journal.data ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(StateView, { kind: "loading", title: "Читаем журнал…" }) : null,
-    journal.status === "error" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(StateView, { kind: "error", ...describeError(journal.error), action: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { className: "orch-btn", type: "button", onClick: journal.reload, children: "Повторить" }) }) : null,
-    journal.data ? events.length ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "orch-journal", role: "table", "aria-label": "События журнала", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "orch-journal-row orch-journal-head", role: "row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { role: "columnheader", children: "Время" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { role: "columnheader", children: "Вид" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { role: "columnheader", children: "Карточка" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { role: "columnheader", children: "Кто · что" })
-      ] }),
-      events.map((event) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "orch-journal-row", role: "row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "orch-mono", role: "cell", children: formatTime(event.ts) }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { role: "cell", children: event.kind }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "orch-mono", role: "cell", children: event.cardId ?? "—" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { role: "cell", children: [
-          event.agent ?? event.actor ?? "система",
-          eventSummary(event) ? " · " + eventSummary(event) : ""
-        ] })
-      ] }, event.id))
-    ] }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(StateView, { kind: "empty", title: "Событий нет", text: "Фильтры ничего не нашли - сбросьте их или обновите журнал." }) : null
-  ] });
-}
-function SettingsView({ transport }) {
-  const settings = useResource(() => transport.settings(), [transport]);
-  const [role, setRole] = (0, import_react2.useState)(SOUL_ROLES[0]);
-  const soul = useResource(() => transport.soul(role), [transport, role]);
-  const rows = (0, import_react2.useMemo)(() => flattenSettings(settings.data?.settings), [settings.data]);
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "orch-split", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("section", { className: "orch-surface orch-scroll", "aria-label": "Настройки оркестратора", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("header", { className: "orch-surface-head", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("h1", { className: "orch-h1", children: "Настройки" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { className: "orch-btn orch-btn--small", type: "button", onClick: settings.reload, disabled: settings.status === "loading", children: "Обновить" })
-      ] }),
-      settings.status === "loading" && !settings.data ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(StateView, { kind: "loading", title: "Читаем настройки…" }) : null,
-      settings.status === "error" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(StateView, { kind: "error", ...describeError(settings.error), action: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { className: "orch-btn", type: "button", onClick: settings.reload, children: "Повторить" }) }) : null,
-      rows.length ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("dl", { className: "orch-settings-list", children: rows.map(([key, value]) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "orch-setting", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("dt", { className: "orch-mono", children: key }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("dd", { children: settingText(value) })
-      ] }, key)) }) : settings.data ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(StateView, { kind: "empty", title: "Настроек нет", text: "Store отвечает пустым деревом настроек." }) : null
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("section", { className: "orch-surface orch-scroll", "aria-label": "Соул роли", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("header", { className: "orch-surface-head", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("h1", { className: "orch-h1", children: "Соул" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { className: "orch-field", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "orch-field-label", children: "Роль" }),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("select", { className: "orch-select", value: role, onChange: (event) => setRole(event.target.value), children: SOUL_ROLES.map((item) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("option", { value: item, children: item }, item)) })
-        ] })
-      ] }),
-      soul.status === "loading" && !soul.data ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(StateView, { kind: "loading", title: "Читаем Соул…" }) : null,
-      soul.status === "error" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(StateView, { kind: "error", ...describeError(soul.error), action: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { className: "orch-btn", type: "button", onClick: soul.reload, children: "Повторить" }) }) : null,
-      soul.data ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("h2", { className: "orch-section-title", children: "Текст Соула" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("pre", { className: "orch-soul", children: soul.data.soul || "Соул пуст" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("h2", { className: "orch-section-title", children: [
-          "Вставки оркестратора ",
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "orch-count", children: soul.data.insertions?.length ?? 0 })
-        ] }),
-        soul.data.insertions?.length ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("ul", { className: "orch-list", children: soul.data.insertions.map((insertion, index) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("li", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("strong", { children: insertion.author }),
-          " · ",
-          formatTime(insertion.ts),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("br", {}),
-          insertion.text
-        ] }, index)) }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("p", { className: "orch-muted", children: "Вставок нет" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("h2", { className: "orch-section-title", children: [
-          "История версий ",
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "orch-count", children: soul.data.versions?.length ?? 0 })
-        ] }),
-        soul.data.versions?.length ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("ol", { className: "orch-list", children: soul.data.versions.map((version) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("li", { children: [
-          "v",
-          version.version,
-          " · ",
-          version.changedBy,
-          " · ",
-          formatTime(version.changedAt)
-        ] }, version.version)) }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("p", { className: "orch-muted", children: "Версий нет" })
-      ] }) : null
-    ] })
-  ] });
-}
-function NotConnectedView({ tab }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("section", { className: "orch-surface", "aria-label": tab.label, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(StateView, { kind: "empty", title: "«" + tab.label + "» не подключён", text: notConnected(tab.id).message }) });
+  return /* @__PURE__ */ import_react3.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ import_react3.default.createElement("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }), /* @__PURE__ */ import_react3.default.createElement("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" }));
 }
 function AppShell({ transport: provided, initialSearch = "" }) {
-  const transport = (0, import_react2.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react4.useMemo)(() => provided ?? createTransport(), [provided]);
   const [path, navigate] = useRoute();
-  const [theme, setTheme] = (0, import_react2.useState)(initialTheme);
-  const [search, setSearch] = (0, import_react2.useState)(initialSearch);
+  const [theme, setTheme] = (0, import_react4.useState)(initialTheme);
+  const [search, setSearch] = (0, import_react4.useState)(initialSearch);
   const active = TABS.find((tab) => path === tab.path || path.startsWith(tab.path + "/")) ?? TABS[0];
   const toggleTheme = () => {
     setTheme((current) => {
@@ -1235,106 +778,55 @@ function AppShell({ transport: provided, initialSearch = "" }) {
       return next;
     });
   };
-  const renderTab = () => {
-    switch (active.id) {
-      case "board":
-        return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(BoardView, { transport, search, onSearch: setSearch });
-      case "metrics":
-        return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(MetricsView, { transport });
-      case "journal":
-        return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(JournalView, { transport });
-      case "settings":
-        return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(SettingsView, { transport });
-      default:
-        return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(NotConnectedView, { tab: active });
+  const renderTab = () => /* @__PURE__ */ import_react3.default.createElement(BoardView, { transport, search, onSearch: setSearch });
+  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "orch-panel-root", "data-theme": theme }, /* @__PURE__ */ import_react3.default.createElement("header", { className: "orch-header" }, /* @__PURE__ */ import_react3.default.createElement("a", { className: "orch-brand", href: "#/board", onClick: (event) => {
+    event.preventDefault();
+    navigate("/board");
+  } }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "orch-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react3.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react3.default.createElement("span", { className: "orch-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react3.default.createElement("div", { className: "orch-search", role: "search" }, /* @__PURE__ */ import_react3.default.createElement(SearchIcon, null), /* @__PURE__ */ import_react3.default.createElement(
+    "input",
+    {
+      type: "search",
+      value: search,
+      onChange: (event) => setSearch(event.target.value),
+      onKeyDown: (event) => {
+        if (event.key === "Enter") navigate("/board");
+      },
+      placeholder: "Поиск по доске",
+      "aria-label": "Поиск по карточкам доски"
     }
-  };
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "orch-panel-root", "data-theme": theme, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("header", { className: "orch-header", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("a", { className: "orch-brand", href: "#/board", onClick: (event) => {
+  ), search ? /* @__PURE__ */ import_react3.default.createElement("button", { className: "orch-search-clear", type: "button", onClick: () => setSearch(""), "aria-label": "Очистить поиск" }, "×") : null), /* @__PURE__ */ import_react3.default.createElement("nav", { className: "orch-tabs", "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react3.default.createElement(
+    "a",
+    {
+      key: tab.id,
+      className: "orch-tab",
+      href: "#" + tab.path,
+      "aria-current": active.id === tab.id ? "page" : void 0,
+      onClick: (event) => {
         event.preventDefault();
-        navigate("/board");
-      }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "orch-brand-mark", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(BrandMark, {}) }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "orch-brand-name", children: "Оркестратор" })
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "orch-search", role: "search", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(SearchIcon, {}),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-          "input",
-          {
-            type: "search",
-            value: search,
-            onChange: (event) => setSearch(event.target.value),
-            onKeyDown: (event) => {
-              if (event.key === "Enter") navigate("/board");
-            },
-            placeholder: "Поиск по доске",
-            "aria-label": "Поиск по карточкам доски"
-          }
-        ),
-        search ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { className: "orch-search-clear", type: "button", onClick: () => setSearch(""), "aria-label": "Очистить поиск", children: "×" }) : null
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("nav", { className: "orch-tabs", "aria-label": "Разделы оркестратора", children: TABS.map((tab) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-        "a",
-        {
-          className: "orch-tab",
-          href: "#" + tab.path,
-          "aria-current": active.id === tab.id ? "page" : void 0,
-          onClick: (event) => {
-            event.preventDefault();
-            navigate(tab.path);
-          },
-          children: tab.label
-        },
-        tab.id
-      )) }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "orch-header-right", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "orch-project", title: "Проект", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(FolderIcon, {}),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "orch-project-name", children: PROJECT_NAME })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-          "button",
-          {
-            className: "orch-icon-btn",
-            type: "button",
-            onClick: toggleTheme,
-            "aria-label": "Переключить тему (сейчас " + (theme === "dark" ? "тёмная" : "светлая") + ")",
-            title: "Тема: " + (theme === "dark" ? "тёмная" : "светлая"),
-            children: theme === "dark" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(MoonIcon, {}) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(SunIcon, {})
-          }
-        ),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("details", { className: "orch-pop", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("summary", { className: "orch-icon-btn", "aria-label": "Уведомления", title: "Уведомления", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(BellIcon, {}) }),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "orch-pop-menu", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("p", { className: "orch-pop-title", children: "Уведомления" }),
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("p", { className: "orch-muted", children: "Новых уведомлений нет." }),
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { className: "orch-menu-item", type: "button", onClick: (event) => {
-              closeDetails(event);
-              navigate("/journal");
-            }, children: "Открыть журнал" })
-          ] })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("details", { className: "orch-pop", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("summary", { className: "orch-avatar", "aria-label": "Профиль", children: "DD" }),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "orch-pop-menu", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("p", { className: "orch-pop-title", children: "Владелец" }),
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("p", { className: "orch-muted", children: "DD · локальный режим" }),
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { className: "orch-menu-item", type: "button", onClick: (event) => {
-              closeDetails(event);
-              navigate("/settings");
-            }, children: "Настройки оркестратора" }),
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { className: "orch-menu-item", type: "button", onClick: (event) => {
-              closeDetails(event);
-              navigate("/journal");
-            }, children: "Журнал событий" })
-          ] })
-        ] })
-      ] })
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("main", { className: "orch-content", children: renderTab() })
-  ] });
+        navigate(tab.path);
+      }
+    },
+    tab.label
+  ))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "orch-header-right" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "orch-project", title: "Проект" }, /* @__PURE__ */ import_react3.default.createElement(FolderIcon, null), /* @__PURE__ */ import_react3.default.createElement("span", { className: "orch-project-name" }, PROJECT_NAME)), /* @__PURE__ */ import_react3.default.createElement(
+    "button",
+    {
+      className: "orch-icon-btn",
+      type: "button",
+      onClick: toggleTheme,
+      "aria-label": "Переключить тему (сейчас " + (theme === "dark" ? "тёмная" : "светлая") + ")",
+      title: "Тема: " + (theme === "dark" ? "тёмная" : "светлая")
+    },
+    theme === "dark" ? /* @__PURE__ */ import_react3.default.createElement(MoonIcon, null) : /* @__PURE__ */ import_react3.default.createElement(SunIcon, null)
+  ), /* @__PURE__ */ import_react3.default.createElement("details", { className: "orch-pop" }, /* @__PURE__ */ import_react3.default.createElement("summary", { className: "orch-icon-btn", "aria-label": "Уведомления", title: "Уведомления" }, /* @__PURE__ */ import_react3.default.createElement(BellIcon, null)), /* @__PURE__ */ import_react3.default.createElement("div", { className: "orch-pop-menu" }, /* @__PURE__ */ import_react3.default.createElement("p", { className: "orch-pop-title" }, "Уведомления"), /* @__PURE__ */ import_react3.default.createElement("p", { className: "orch-muted" }, "Новых уведомлений нет."), /* @__PURE__ */ import_react3.default.createElement("button", { className: "orch-menu-item", type: "button", onClick: (event) => {
+    closeDetails(event);
+    navigate("/journal");
+  } }, "Открыть журнал"))), /* @__PURE__ */ import_react3.default.createElement("details", { className: "orch-pop" }, /* @__PURE__ */ import_react3.default.createElement("summary", { className: "orch-avatar", "aria-label": "Профиль" }, "DD"), /* @__PURE__ */ import_react3.default.createElement("div", { className: "orch-pop-menu" }, /* @__PURE__ */ import_react3.default.createElement("p", { className: "orch-pop-title" }, "Владелец"), /* @__PURE__ */ import_react3.default.createElement("p", { className: "orch-muted" }, "DD · локальный режим"), /* @__PURE__ */ import_react3.default.createElement("button", { className: "orch-menu-item", type: "button", onClick: (event) => {
+    closeDetails(event);
+    navigate("/settings");
+  } }, "Настройки оркестратора"), /* @__PURE__ */ import_react3.default.createElement("button", { className: "orch-menu-item", type: "button", onClick: (event) => {
+    closeDetails(event);
+    navigate("/journal");
+  } }, "Журнал событий"))))), /* @__PURE__ */ import_react3.default.createElement("main", { className: "orch-content" }, renderTab()));
 }
 
 // client-src/entry.jsx

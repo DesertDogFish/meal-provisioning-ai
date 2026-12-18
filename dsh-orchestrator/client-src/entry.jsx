@@ -2,6 +2,7 @@
  * Клиентская половина панели оркестратора: два слота DSH - main (сама панель,
  * стартует на /board) и sidebar.panellist (компактная запись в боковой панели).
  */
+import React from 'react'
 import { AppShell, SidebarView, installPanelStyles } from './shell.jsx'
 
 const plugin = {
