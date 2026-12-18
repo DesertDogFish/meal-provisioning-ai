@@ -6,7 +6,9 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+
+import { bashPath, describeBash } from './lib/test-bash.mjs';
 
 const ROOT = process.cwd();
 let dir = null;
@@ -45,7 +47,7 @@ function makeProject({ cycle = REGISTRY + '| H1 | 12.12 | база | p | про�
     JSON.stringify({ kind: 'stage', ts: '2026-12-13T10:05:00Z', agent: 'a', name: 'implement', sec: 60, mode: 'code' }),
     '',
   ].join('\n'), 'utf8');
-  execFileSync('bash', ['-lc', 'git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m base'], { cwd: dir, encoding: 'utf8' });
+  execFileSync(bashPath(), ['-lc', 'git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m base'], { cwd: dir, encoding: 'utf8' });
   return dir;
 }
 
@@ -67,7 +69,7 @@ function run(args) {
   return { code, out };
 }
 
-describe('iteration-close.mjs: правило гипотез', () => {
+describeBash('iteration-close.mjs: правило гипотез', () => {
   beforeEach(() => {
     dir = null;
   });
@@ -97,7 +99,7 @@ describe('iteration-close.mjs: правило гипотез', () => {
   it('P-18: docs-срез (в коммитах карточки только .md) без H закрывается', () => {
     makeProject();
     fs.writeFileSync(path.join(dir, 'tasks', 'notes.md'), 'x\n', 'utf8');
-    execFileSync('bash', ['-lc', 'git add -A && git commit -q -m "k2: docs"'], { cwd: dir, encoding: 'utf8' });
+    execFileSync(bashPath(), ['-lc', 'git add -A && git commit -q -m "k2: docs"'], { cwd: dir, encoding: 'utf8' });
     const r = run(['--card', 'k2', '--retro', 'обновил документацию', ...BASE, '--dry-run']);
     expect(r.code).not.toBe(6);
     expect(r.out).toMatch(/H не требуется: срез нулевой/);
@@ -113,7 +115,7 @@ describe('iteration-close.mjs: правило гипотез', () => {
   it('P-18: кодовый срез без H и без чисел - прежний отказ', () => {
     makeProject();
     fs.writeFileSync(path.join(dir, 'scripts', 'extra.mjs'), 'export const x = 1;\n', 'utf8');
-    execFileSync('bash', ['-lc', 'git add -A && git commit -q -m "k2: code"'], { cwd: dir, encoding: 'utf8' });
+    execFileSync(bashPath(), ['-lc', 'git add -A && git commit -q -m "k2: code"'], { cwd: dir, encoding: 'utf8' });
     const r = run(['--card', 'k2', '--retro', 'ретро без чисел', ...BASE, '--dry-run']);
     expect(r.code).toBe(6);
     expect(r.out).toMatch(/ИТЕРАЦИЯ НЕ ЗАКРЫТА/);
@@ -267,7 +269,7 @@ describe('iteration-close.mjs: правило гипотез', () => {
   });
 });
 
-describe('k2294: откат записей при нечистом guard', () => {
+describeBash('k2294: откат записей при нечистом guard', () => {
   const stubGuard = (body) => fs.writeFileSync(path.join(dir, 'scripts', 'guard.mjs'), body, 'utf8');
   const metrics = () => fs.readFileSync(path.join(dir, 'tasks', 'metrics-log.md'), 'utf8');
 
@@ -290,13 +292,13 @@ describe('k2294: откат записей при нечистом guard', () =>
   });
 });
 
-describe('k2230: свежесть журналов по записи итерации', () => {
+describeBash('k2230: свежесть журналов по записи итерации', () => {
   it('коммит кода после журналов, но итерация записана - dry-run не считает журналы забытыми', () => {
     makeProject();
     fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;\n', 'utf8');
     fs.appendFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| 2026-12-12 | k9 | 10 |\n', 'utf8');
-    execFileSync('bash', ['-lc', 'git add -A && git commit -q -m "k9: код итерации"'], { cwd: dir, encoding: 'utf8' });
+    execFileSync(bashPath(), ['-lc', 'git add -A && git commit -q -m "k9: код итерации"'], { cwd: dir, encoding: 'utf8' });
     const past = new Date(Date.now() - 120_000);
     for (const f of ['metrics-log.md', 'retro-log.md']) fs.utimesSync(path.join(dir, 'tasks', f), past, past);
     const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--observation', 'x', '--dry-run']);
@@ -304,7 +306,7 @@ describe('k2230: свежесть журналов по записи итера�
   });
 });
 
-describe('k2230: пул гипотез исчерпан - явный режим', () => {
+describeBash('k2230: пул гипотез исчерпан - явный режим', () => {
   it('--no-hypothesis без причины - отказ (причина обязательна)', () => {
     makeProject();
     const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--no-hypothesis', '--dry-run']);
@@ -416,7 +418,7 @@ function makeCleanProject({ ownerApprovals = true } = {}) {
   fs.writeFileSync(path.join(dir, 'tmp', 'coder-pool.json'), JSON.stringify({ size: 2, members: ['coder-1', 'coder-2'], approvedBy: 'owner', date: '2026-12-13', worktreePolicy: 'all-coders' }), 'utf8');
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), 'Ревизия инжекта после итерации: 5\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;\n', 'utf8');
-  execFileSync('bash', ['-lc', 'git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m "k2: итерация"'], { cwd: dir, encoding: 'utf8' });
+  execFileSync(bashPath(), ['-lc', 'git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m "k2: итерация"'], { cwd: dir, encoding: 'utf8' });
   // Фикстура «чистого проекта» проходит те же правила цикла, что и живой: Done-карточка k2 закрыта
   // с approve-ревью, пушем в origin/<pool.branch> и зелёным CI (k4004), иначе guard красный не по тесту.
   const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
@@ -433,7 +435,7 @@ function makeCleanProject({ ownerApprovals = true } = {}) {
   return dir;
 }
 
-describe('k2230: закрытие своей итерации при чужом открытом замере', () => {
+describeBash('k2230: закрытие своей итерации при чужом открытом замере', () => {
   beforeEach(() => {
     dir = null;
   });
@@ -468,7 +470,7 @@ describe('k2230: закрытие своей итерации при чужом 
   });
 });
 
-describe('k2501: обязательный минимум метрики и автосбор', () => {
+describeBash('k2501: обязательный минимум метрики и автосбор', () => {
   const BASE_MIN = BASE;
   const BASE_NO_REVIEW = BASE.filter((x, i) => !(i >= 2 && i <= 3)); 
   const BASE_NO_FILES = BASE.filter((x, i) => !(i >= 4 && i <= 7)); 
@@ -579,7 +581,7 @@ describe('k2501: обязательный минимум метрики и ав�
   it('files и lines собираются из git по коммитам карточки с --auto-scan', () => {
     makeProject();
     write('note.txt', 'одна строка\n');
-    execFileSync('bash', ['-lc', 'git add -A && git commit -q -m "k2: правка"'], { cwd: dir, encoding: 'utf8' });
+    execFileSync(bashPath(), ['-lc', 'git add -A && git commit -q -m "k2: правка"'], { cwd: dir, encoding: 'utf8' });
     const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE_NO_FILES, '--auto-scan', '--observation', 'x', '--dry-run']);
     expect(r.out).toContain('[auto-scan] коммитов 1');
     expect(r.out).toMatch(/--files 1/);
@@ -618,7 +620,7 @@ describe('k2501: обязательный минимум метрики и ав�
       { at: '2026-12-13T10:14:00Z', card: 'k2', verdict: 'approve' },
     ].map((x) => JSON.stringify(x)).join('\n') + '\n');
     write('scripts/auto-note.txt', 'одна строка\n');
-    execFileSync('bash', ['-lc', 'git add scripts/auto-note.txt && git commit -q -m "k2: правка среза"'], { cwd: dir, encoding: 'utf8' });
+    execFileSync(bashPath(), ['-lc', 'git add scripts/auto-note.txt && git commit -q -m "k2: правка среза"'], { cwd: dir, encoding: 'utf8' });
     const later = new Date(Date.now() + 60_000);
     for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) fs.utimesSync(path.join(dir, f), later, later);
     write('scripts/guard.mjs', 'process.exit(0);');

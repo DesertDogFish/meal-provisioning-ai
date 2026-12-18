@@ -6,7 +6,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+
+import { bashPath, describeBash } from './lib/test-bash.mjs';
 
 let base = null;
 let repo = null;
@@ -20,7 +22,7 @@ function makeRepo() {
   fs.writeFileSync(path.join(repo, 'a.txt'), 'x\n', 'utf8');
   fs.writeFileSync(path.join(repo, '.env'), 'JWT_SECRET=t\n', 'utf8');
   copyScriptsFixture(repo, ['worktree.mjs', 'install-hooks.mjs', 'worktree-lease.mjs', 'coder-pool.mjs', 'review-checkout.mjs']);
-  execFileSync('bash', ['-lc', 'git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m base'], { cwd: repo, encoding: 'utf8' });
+  execFileSync(bashPath(), ['-lc', 'git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m base'], { cwd: repo, encoding: 'utf8' });
   return repo;
 }
 
@@ -46,7 +48,7 @@ function run(args) {
   return { code, out };
 }
 
-describe('worktree.mjs', () => {
+describeBash('worktree.mjs', () => {
   beforeEach(() => {
     base = null;
     repo = null;
@@ -96,7 +98,7 @@ describe('worktree.mjs', () => {
     run(['add', 'probe']);
     const wt = path.join(base, 'wt-probe');
     fs.writeFileSync(path.join(repo, 'later.txt'), 'later\n', 'utf8');
-    execFileSync('bash', ['-lc', 'git add -A && git commit -q --no-verify -m "main: later" && git push -q --no-verify origin main'], { cwd: repo, encoding: 'utf8' });
+    execFileSync(bashPath(), ['-lc', 'git add -A && git commit -q --no-verify -m "main: later" && git push -q --no-verify origin main'], { cwd: repo, encoding: 'utf8' });
     expect(fs.existsSync(path.join(wt, 'later.txt'))).toBe(false);
     const r = run(['sync', 'probe']);
     expect(r.code).toBe(0);
@@ -111,7 +113,7 @@ describe('worktree.mjs', () => {
     const wt = path.join(base, 'wt-probe');
     const stale = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: wt, encoding: 'utf8' }).trim();
     fs.writeFileSync(path.join(repo, 'b.txt'), 'b\n', 'utf8');
-    execFileSync('bash', ['-lc', 'git add -A && git commit -q --no-verify -m "main: b" && git push -q --no-verify origin main'], { cwd: repo, encoding: 'utf8' });
+    execFileSync(bashPath(), ['-lc', 'git add -A && git commit -q --no-verify -m "main: b" && git push -q --no-verify origin main'], { cwd: repo, encoding: 'utf8' });
     // откатываем remote-tracking ref назад: так выглядит worktree, который давно не делал fetch
     execFileSync('git', ['update-ref', 'refs/remotes/origin/main', stale], { cwd: wt, encoding: 'utf8' });
     const r = run(['sync', 'probe']);
@@ -127,7 +129,7 @@ describe('worktree.mjs', () => {
     const wt = path.join(base, 'wt-probe');
     fs.appendFileSync(path.join(wt, 'a.txt'), 'dirty\n', 'utf8');
     fs.writeFileSync(path.join(repo, 'later.txt'), 'later\n', 'utf8');
-    execFileSync('bash', ['-lc', 'git add -A && git commit -q --no-verify -m "main: later" && git push -q --no-verify origin main'], { cwd: repo, encoding: 'utf8' });
+    execFileSync(bashPath(), ['-lc', 'git add -A && git commit -q --no-verify -m "main: later" && git push -q --no-verify origin main'], { cwd: repo, encoding: 'utf8' });
     const r = run(['sync', 'probe']);
     expect(r.code).toBe(2);
     expect(r.out).toMatch(/отказ: .*незакоммиченных/);
@@ -141,7 +143,7 @@ describe('worktree.mjs', () => {
     const wt = path.join(base, 'wt-probe');
     fs.writeFileSync(path.join(wt, 'черновик отчёта.txt'), 'keep me\n', 'utf8');
     fs.writeFileSync(path.join(repo, 'later.txt'), 'later\n', 'utf8');
-    execFileSync('bash', ['-lc', 'git add -A && git commit -q --no-verify -m "main: later" && git push -q --no-verify origin main'], { cwd: repo, encoding: 'utf8' });
+    execFileSync(bashPath(), ['-lc', 'git add -A && git commit -q --no-verify -m "main: later" && git push -q --no-verify origin main'], { cwd: repo, encoding: 'utf8' });
     const r = run(['sync', 'probe']);
     expect(r.code).toBe(0);
     expect(r.out).toMatch(/запаркован: черновик отчёта\.txt/);
@@ -159,7 +161,7 @@ describe('worktree.mjs', () => {
     const wt = path.join(base, 'wt-probe');
     fs.writeFileSync(path.join(wt, 'kept.txt'), 'kept\n', 'utf8');
     fs.writeFileSync(path.join(repo, 'later.txt'), 'later\n', 'utf8');
-    execFileSync('bash', ['-lc', 'git add -A && git commit -q --no-verify -m "main: later" && git push -q --no-verify origin main'], { cwd: repo, encoding: 'utf8' });
+    execFileSync(bashPath(), ['-lc', 'git add -A && git commit -q --no-verify -m "main: later" && git push -q --no-verify origin main'], { cwd: repo, encoding: 'utf8' });
     const r = run(['sync', 'probe', '--keep-untracked']);
     expect(r.code).toBe(0);
     expect(r.out).toMatch(/оставлены на месте/);
@@ -217,7 +219,7 @@ function orphanDir(name) {
   return dir;
 }
 
-describe('worktree.mjs prune (k4413)', () => {
+describeBash('worktree.mjs prune (k4413)', () => {
   beforeEach(() => {
     base = null;
     repo = null;
