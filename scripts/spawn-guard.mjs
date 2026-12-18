@@ -10,6 +10,8 @@
 //   4. в реестре гипотез не больше одной открытой гипотезы;
 //   5. бриф содержит обязательные блоки: «Гипотеза цикла: H…», «Правила:», «Проверки:»,
 //      «Не коммить».
+//   6. k5678: при отказе «модель занята сверх объявленного» разбирает занявшие замеры
+//      (живые/мёртвые) и печатает finish --start-ts для мёртвых; --auto-close-dead закрывает их сам.
 //
 // Код выхода 1 = запускать нельзя.
 
@@ -99,6 +101,88 @@ console.log('пул: ' + poolLine(poolInfo));
 if (!poolInfo.declared) console.error('предупреждение: пул не объявлен (' + poolConfig().source + ') - дефолт ' + poolInfo.pool.size + ' кодера');
 const guardSettings = processSettings(loadProcessBudget());
 for (const p of poolInfo.problems) console.error('предупреждение: файл пула: ' + p);
+
+// k5678: порог «мёртвого» замера - staleMin из process-budget.json: то же понятие «замер без
+// движения», что у guard, и двух разных чисел для него быть не должно.
+const DEAD_IDLE_MIN = guardSettings.staleMin;
+// Предел возраста: старт, висящий много часов, - зомби даже со свежим этапом.
+const DEAD_AGE_MIN = 240;
+
+/** Строка замера для отказа: агент, модель, карточка, сколько идёт и сколько без движения. */
+function measureLine(r) {
+  const verdict = r.self
+    ? 'этот запуск (не закрывается)'
+    : r.dead
+      ? 'МЁРТВЫЙ: ' + r.reasons.join('; ')
+      : 'живой' + (r.hints.length ? ' (' + r.hints.join('; ') + ')' : '');
+  return `${r.agent} · ${r.model} · ${r.card} · идёт ${r.runningMin} мин · без движения ${r.idleMin} мин · ${verdict}`;
+}
+
+/**
+ * k5678: разбор замеров, занявших модель. busy у poolModelLoad считает только кодерские
+ * замеры - здесь то же множество, чтобы «занята 3/2» сходилось со списком.
+ * Мёртвый: без движения дольше DEAD_IDLE_MIN, карточка в Done или замер старше DEAD_AGE_MIN.
+ * Свой замер мёртвым не бывает: карточка переедет в In Progress только после успешного старта.
+ */
+function busyMeasures({ model, started, lastMove, board, selfAgent, now = Date.now() }) {
+  const cards = board?.cards || [];
+  const doneColumn = board?.completedColumnId || '';
+  const columnTitle = (id) => (board?.columns || []).find((c) => c.id === id)?.title || id || '?';
+  const rows = [];
+  for (const [name, st] of started) {
+    if ((st.role || 'coder') !== 'coder') continue;
+    if (String(st.model || '').trim() !== model) continue;
+    const startMs = Date.parse(st.ts) || now;
+    const movedMs = Date.parse(lastMove.get(name) || st.ts);
+    const runningMin = Math.max(0, Math.round((now - startMs) / 60000));
+    const idleMin = Number.isFinite(movedMs) ? Math.max(0, Math.round((now - movedMs) / 60000)) : runningMin;
+    const cardRec = st.card ? cards.find((c) => c.id === st.card) : null;
+    const self = name === selfAgent;
+    const reasons = [];
+    const hints = [];
+    if (idleMin > DEAD_IDLE_MIN) reasons.push(`без движения ${idleMin} мин > ${DEAD_IDLE_MIN}`);
+    if (cardRec && doneColumn && cardRec.columnId === doneColumn) reasons.push(`карточка ${st.card} в ${columnTitle(doneColumn)}`);
+    if (runningMin > DEAD_AGE_MIN) reasons.push(`замер идёт ${runningMin} мин > ${DEAD_AGE_MIN}`);
+    if (st.card && !cardRec) hints.push(`карточки ${st.card} нет в доске`);
+    else if (cardRec && cardRec.columnId !== 'c2' && cardRec.columnId !== doneColumn) hints.push(`карточка ${st.card} в ${columnTitle(cardRec.columnId)}`);
+    rows.push({ agent: name, card: st.card || '-', model: st.model || '-', startTs: st.ts, runningMin, idleMin, self, dead: !self && reasons.length > 0, reasons, hints });
+  }
+  rows.sort((a, b) => Number(a.self) - Number(b.self) || b.idleMin - a.idleMin);
+  return { rows, live: rows.filter((r) => !r.dead), dead: rows.filter((r) => r.dead) };
+}
+
+/** Текст отказа: таблица замеров, счёт живых/мёртвых и готовая команда закрытия на каждого мёртвого. */
+function busyRefusal({ model, busy, declared, agent, freeLine, breakdown }) {
+  const lines = [
+    `модель ${model} занята сверх объявленного: ${busy}/${declared} (агент ${agent}) — ${freeLine}`,
+    `  замеры на модели (мёртвый: без движения > ${DEAD_IDLE_MIN} мин, старше ${DEAD_AGE_MIN} мин или карточка в Done):`,
+    ...breakdown.rows.map((r) => '    ' + measureLine(r)),
+    `  живых ${breakdown.live.length}, мёртвых ${breakdown.dead.length}`,
+    ...breakdown.dead.map((r) => `  закрыть: node scripts/agent-timer.mjs finish --start-ts ${r.startTs} --outcome FAIL`),
+  ];
+  if (!breakdown.dead.length) lines.push('  все замеры живые: дождись окончания или подними пул с разрешения владельца');
+  return lines.join('\n');
+}
+
+/**
+ * k5678: --auto-close-dead - закрыть мёртвые замеры ТОЙ ЖЕ командой, что печатается в отказе,
+ * а не своей записью в журнал: формат finish-записи остаётся у agent-timer (один писатель).
+ */
+function closeDeadMeasures(dead) {
+  const closed = [];
+  for (const r of dead) {
+    const cmd = `node scripts/agent-timer.mjs finish --start-ts ${r.startTs} --outcome FAIL`;
+    try {
+      execFileSync(process.execPath, ['scripts/agent-timer.mjs', 'finish', '--start-ts', r.startTs, '--outcome', 'FAIL'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 });
+      console.log(`  --auto-close-dead: закрыт ${r.agent} (${r.card}) · ${cmd}`);
+      closed.push(r);
+    } catch (e) {
+      const why = String(e?.stderr || e?.message || e).trim().split('\n')[0];
+      console.error(`  --auto-close-dead: не закрыт ${r.agent} (${r.card}): ${why} · вручную: ${cmd}`);
+    }
+  }
+  return closed;
+}
 
 // 1) карточка и её файл задачи
 let board = null;
@@ -398,7 +482,7 @@ if (agent) {
     const journal = readMetricsRawJournal();
     if (journal.mtime) {
       const raw = journal.records;
-      const { started: open, estimates } = liveTimers(raw);
+      const { started: open, lastMove, estimates } = liveTimers(raw);
       if (board) {
         const inProg = board.cards.filter((c) => c.columnId === 'c2').map((c) => c.id);
         const without = inProg.filter((id) => ![...open.values()].some((r) => r.card === id));
@@ -420,7 +504,19 @@ if (agent) {
               const declaredModels = modelLoad.rows.map((r) => r.model).join(', ');
               fails.push(`модель ${myModel} (агент ${agent}) не объявлена в пуле (объявлено: ${declaredModels}) — ${modelLoad.freeLine}`);
             } else if (row.busy > row.declared) {
-              fails.push(`модель ${myModel} занята сверх объявленного: ${row.busy}/${row.declared} (агент ${agent}) — ${modelLoad.freeLine}`);
+              let busy = row.busy;
+              let breakdown = busyMeasures({ model: myModel, started: open, lastMove, board, selfAgent: agent });
+              if (argv.includes('--auto-close-dead') && breakdown.dead.length) {
+                const closed = closeDeadMeasures(breakdown.dead);
+                for (const dead of closed) open.delete(dead.agent);
+                if (closed.length) {
+                  const afterLoad = poolModelLoad({ pool: poolInfo.pool, active: [...open.entries()].map(([name, rec]) => ({ ...rec, agent: name })) });
+                  busy = afterLoad.rows.find((r) => r.model === myModel)?.busy ?? busy - closed.length;
+                  breakdown = busyMeasures({ model: myModel, started: open, lastMove, board, selfAgent: agent });
+                }
+              }
+              if (busy > row.declared) fails.push(busyRefusal({ model: myModel, busy, declared: row.declared, agent, freeLine: modelLoad.freeLine, breakdown }));
+              else console.log(`модель ${myModel}: после закрытия мёртвых занято ${busy}/${row.declared} - отказ снят`);
             }
           }
         }
