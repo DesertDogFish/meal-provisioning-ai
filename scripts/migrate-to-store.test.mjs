@@ -11,6 +11,8 @@ import {
   buildPlan, complexityFromNote, mapPriority, minutesByCard, orderParentsFirst, parentFromNote, parseArgs,
   parseMetricsLog, parseRetroLog, planRetro, planSettings, requiresAck, runMigration, taskFileFromNote, typeFromLabel,
 } from './migrate-to-store.mjs';
+import { SEMANTIC_COLUMN_IDS, semanticColumnId } from './lib/board.mjs';
+import { LEGACY_COLUMN_IDS as STORE_LEGACY_COLUMN_IDS, SEMANTIC_COLUMN_IDS as STORE_SEMANTIC_COLUMN_IDS } from './lib/store/db.mjs';
 
 // 1x1 PNG: store проверяет mime и размер, но файл должен существовать.
 const PNG_1X1 = Buffer.from(
@@ -41,7 +43,6 @@ function boardFixture() {
       { id: 'c2', title: 'In Progress' },
       { id: 'c3', title: 'Review' },
       { id: 'c4', title: 'Done' },
-      { id: 'c9', title: 'Legacy' },
     ],
     labels: [{ name: 'bug', color: '#f87171' }, { name: 'tech', color: '#38bdf8' }],
     cards: [
@@ -63,7 +64,7 @@ function boardFixture() {
       }),
       boardCard('k3', { columnId: 'c4', priority: 'low', completedAt: '2026-12-04T10:00:00.000Z' }),
       boardCard('k4', { columnId: 'c3', note: 'Задача: tasks/k4.md\nРодитель: k1 (tasks/k1.md)' }),
-      boardCard('k5', { columnId: 'c9', priority: 'urgent', note: 'без файла задачи' }),
+      boardCard('k5', { columnId: 'c3467', priority: 'urgent', note: 'без файла задачи' }),
     ],
   };
 }
@@ -251,6 +252,39 @@ describe('план из источников', () => {
     expect(byId('k3')).toMatchObject({ columnId: 'done', status: 'done', doneAt: '2026-12-04T10:00:00.000Z' });
     expect(byId('k4')).toMatchObject({ columnId: 'review', parentId: 'k1', orderNo: 1 });
     expect(byId('k5')).toMatchObject({ columnId: 'triage', priority: 'P2', legacySource: null });
+  });
+
+  it('Archive на доске: карточки попадают в archive, а не в triage (k5763)', () => {
+    const board = boardFixture();
+    board.columns.push({ id: 'c5287', title: 'Archive' });
+    board.cards.push(boardCard('k6', { columnId: 'c5287', completedAt: '2026-12-10T10:00:00.000Z' }));
+    const p = buildPlan({ board, boardFile, metricsRecords: [], retroText: RETRO, processConfig: CONFIG });
+    expect(p.cards.find((card) => card.input.id === 'k6').input)
+      .toMatchObject({ columnId: 'archive', status: 'done', doneAt: '2026-12-10T10:00:00.000Z' });
+    expect(p.problems).toEqual([]);
+  });
+
+  it('доска без Archive: колонки прежние, triage на месте', () => {
+    const p = plan();
+    expect(p.columns.map((column) => column.id)).toEqual([...SEMANTIC_COLUMN_IDS]);
+    expect(p.cards.find((card) => card.input.id === 'k2').input.columnId).toBe('triage');
+  });
+
+  it('пустая колонка без семантики: предупреждение, перенос не остановлен', () => {
+    const board = boardFixture();
+    board.columns.push({ id: 'c9', title: 'Legacy' });
+    const p = buildPlan({ board, boardFile, metricsRecords: [], retroText: RETRO, processConfig: CONFIG });
+    expect(p.problems).toEqual([]);
+    expect(p.warnings.some((warning) => warning.includes('c9') && warning.includes('семантического id'))).toBe(true);
+  });
+
+  it('карточки в колонке без семантики: отказ с именем колонки, не triage', () => {
+    const board = boardFixture();
+    board.columns.push({ id: 'c9', title: 'Legacy' });
+    board.cards.push(boardCard('k6', { columnId: 'c9' }));
+    const p = buildPlan({ board, boardFile, metricsRecords: [], retroText: RETRO, processConfig: CONFIG });
+    expect(p.problems.join('\n')).toMatch(/c9/);
+    expect(p.cards.find((card) => card.input.id === 'k6').input.columnId).toBeNull();
   });
 
   it('комментарий: author/source, requires_ack, текст не обрезан 2000-лимитом', () => {
@@ -462,6 +496,13 @@ describe('пробелы бэкфилла (k5002)', () => {
     expect(closed.payload.cardMissing).toBeUndefined();
   });
 
+  it('архив доски с неизвестной колонкой: отказ с именем колонки', () => {
+    const retro = RETRO + '\n## Итерация 404 · k9\nСнято: 2026-12-10T15:00:00.000Z\n\nk9: закрыт.\n';
+    const archive = { ...archiveFixture(), cards: [archiveCard('k9', { columnId: 'c9' })] };
+    const p = plan({ retroText: retro, archiveBoards: [{ file: 'tasks/board-archive-fixture.json', board: archive }] });
+    expect(p.problems.join('\n')).toMatch(/c9/);
+  });
+
   it('карточки нет нигде: iteration_closed остаётся с пометкой cardMissing', () => {
     const retro = RETRO + '\n## Итерация 405 · k-nope\nСнято: 2026-12-10T16:00:00.000Z\n\nнет такой карточки.\n';
     const p = plan({ retroText: retro });
@@ -600,5 +641,26 @@ describe('догон существующих карточек (k5754)', () => {
     expect(report.pending).toMatchObject({ updated: 1, unchanged: 4 });
     expect(report.pending.fields.column).toBe(1);
     expect(dbCounts()).toEqual(before);
+  });
+});
+
+describe('словарь колонок (k5763)', () => {
+  it('board.mjs и store db.mjs не расходятся: те же семантические id и легаси-маппинг', () => {
+    expect([...SEMANTIC_COLUMN_IDS]).toEqual([...STORE_SEMANTIC_COLUMN_IDS]);
+    for (const [legacy, semantic] of Object.entries(STORE_LEGACY_COLUMN_IDS)) {
+      expect(semanticColumnId(legacy)).toBe(semantic);
+    }
+    expect(semanticColumnId('c5287')).toBe('archive');
+  });
+
+  it('неизвестная колонка останавливает прогон: exit 1, БД не создаётся', () => {
+    const board = boardFixture();
+    board.columns.push({ id: 'c9', title: 'Legacy' });
+    board.cards.push(boardCard('k6', { columnId: 'c9' }));
+    fs.writeFileSync(boardFile, JSON.stringify(board));
+    const report = run({ apply: true });
+    expect(report.exitCode).toBe(1);
+    expect(report.problems.join(' ')).toMatch(/c9/);
+    expect(fs.existsSync(dbFile)).toBe(false);
   });
 });

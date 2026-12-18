@@ -40,14 +40,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { boardPath, readBoardSafe } from './lib/board.mjs';
+import { boardPath, readBoardSafe, SEMANTIC_COLUMN_IDS, semanticColumnId } from './lib/board.mjs';
 import { parseRawRecords } from './lib/metrics-raw.mjs';
 import { mainCheckoutRoot } from './lib/session-files.mjs';
 import { STAGE_NAMES } from './lib/stages.mjs';
-import {
-  LEGACY_COLUMN_IDS, SEMANTIC_COLUMN_IDS,
-  backupDatabase, nowIso, openDatabase, resolveDbPath,
-} from './lib/store/db.mjs';
+import { backupDatabase, nowIso, openDatabase, resolveDbPath } from './lib/store/db.mjs';
 import { openStore } from './lib/store/index.mjs';
 import { writeMigrationMarker } from './lib/store/settings.mjs';
 
@@ -239,10 +236,11 @@ export function planBoard(board, { boardFile = '' } = {}) {
   stats.boardColumns = rawColumns.length;
   const titleBySemantic = new Map();
   for (const column of rawColumns) {
-    const semantic = LEGACY_COLUMN_IDS[column?.id];
+    const id = String(column?.id);
+    const semantic = semanticColumnId(id);
     if (!semantic) {
-      stats.unmappedColumns.push(String(column?.id));
-      warnings.push('колонка доски ' + String(column?.id) + ' не имеет семантического id - карточки из неё уйдут в triage');
+      stats.unmappedColumns.push(id);
+      warnings.push('колонка доски ' + id + ' не имеет семантического id - карточки из неё не переносятся (словарь: scripts/lib/board.mjs)');
       continue;
     }
     titleBySemantic.set(semantic, asText(column?.title) || COLUMN_TITLES[semantic]);
@@ -267,11 +265,8 @@ export function planBoard(board, { boardFile = '' } = {}) {
     else ids.add(id);
   }
 
-  const columnOf = (card) => {
-    const mapped = LEGACY_COLUMN_IDS[card.columnId];
-    if (mapped) return mapped;
-    return 'triage';
-  };
+  // Колонка - только по семантике: неизвестный id не угадывается и не уводит карточки в triage.
+  const columnOf = (card) => semanticColumnId(card.columnId);
   const unmappedCardColumns = new Map();
   const cards = [];
   const comments = [];
@@ -279,7 +274,7 @@ export function planBoard(board, { boardFile = '' } = {}) {
   const parentOf = new Map();
   for (const card of rawCards) {
     if (!asText(card.id)) continue;
-    if (!LEGACY_COLUMN_IDS[card.columnId]) {
+    if (!columnOf(card)) {
       unmappedCardColumns.set(String(card.columnId), (unmappedCardColumns.get(String(card.columnId)) ?? 0) + 1);
     }
     const parent = parentFromNote(card.note);
@@ -291,11 +286,10 @@ export function planBoard(board, { boardFile = '' } = {}) {
     }
   }
   const orderByParent = new Map();
-  const columnId = (card) => columnOf(card);
   for (const card of rawCards) {
     const id = asText(card.id);
     if (!id) continue;
-    const column = columnId(card);
+    const column = columnOf(card);
     const createdAt = asText(card.createdAt);
     if (!createdAt) problems.push('карточка ' + id + ': нет createdAt');
     const parent = parentOf.get(id) ?? null;
@@ -371,7 +365,7 @@ export function planBoard(board, { boardFile = '' } = {}) {
     });
   }
   for (const [column, count] of unmappedCardColumns) {
-    warnings.push('карточки с колонкой ' + column + ': ' + count + ' - перенесены в triage');
+    problems.push('колонка доски ' + column + ' не имеет семантического id (карточек: ' + count + ') - перенос остановлен, чтобы не отправить их в triage (опиши колонку в scripts/lib/board.mjs)');
   }
   const ordered = orderParentsFirst(cards);
   if (ordered.conflicts.length) {
@@ -749,6 +743,7 @@ export function planArchiveCards(archiveBoards = [], { referenced = new Set(), o
   const cards = [];
   const columns = [];
   const warnings = [];
+  const problems = [];
   const found = new Set();
   const seen = new Set();
   for (const archive of archiveBoards) {
@@ -758,6 +753,7 @@ export function planArchiveCards(archiveBoards = [], { referenced = new Set(), o
     if (!wanted.length) continue;
     const plan = planBoard({ ...board, cards: wanted }, { boardFile: archive.file ?? '' });
     warnings.push(...plan.warnings);
+    problems.push(...plan.problems);
     for (const card of plan.cards) {
       if (seen.has(card.input.id)) continue;
       seen.add(card.input.id);
@@ -770,7 +766,7 @@ export function planArchiveCards(archiveBoards = [], { referenced = new Set(), o
   if (missing.length) {
     warnings.push('архив доски: ' + missing.length + ' карточек из ретро нет ни на доске, ни в архиве: ' + missing.slice(0, 8).join(', ') + (missing.length > 8 ? ' …' : ''));
   }
-  return { cards, columns, warnings, stats: { referenced: referenced.size, recovered: cards.length, missing: missing.length } };
+  return { cards, columns, warnings, problems, stats: { referenced: referenced.size, recovered: cards.length, missing: missing.length } };
 }
 
 // --- общий план -----------------------------------------------------------
@@ -839,7 +835,7 @@ export function buildPlan({
     retroStats: retroPlan.stats,
     releaseStats: releasePlan.stats,
     retroEntries: retroPlan.entries,
-    problems: [...boardPlan.problems, ...metricsPlan.problems, ...retroPlan.problems],
+    problems: [...boardPlan.problems, ...archivePlan.problems, ...metricsPlan.problems, ...retroPlan.problems],
     warnings: [
       ...boardPlan.warnings, ...archivePlan.warnings, ...metricsPlan.warnings,
       ...retroPlan.warnings, ...settingsPlan.warnings, ...releasePlan.warnings,

@@ -49,6 +49,29 @@ const REVISION = 'revision';
 // Ошибки, которыми Windows сообщает «файл занят другим процессом»; лечатся повтором.
 const TRANSIENT_CODES = new Set(['EBUSY', 'EAGAIN', 'EACCES', 'EPERM', 'EMFILE', 'ENFILE', 'EIO']);
 
+/**
+ * Семантические id колонок доски (§6.2 store) - единый словарь доски, CLI и миграции.
+ * Смысл колонки задаёт только он: порядок, заголовок и фактический id панели (c1, c4, c5287…)
+ * на смысл не влияют.
+ */
+export const SEMANTIC_COLUMN_IDS = Object.freeze([
+  'triage', 'todo', 'in_progress', 'review', 'testing', 'pre_release', 'done', 'archive',
+]);
+
+/**
+ * Фактические id колонок доски -> семантический id. Archive (c5287) здесь обязана быть:
+ * без неё её карточки уезжали в triage (k5763). Новый id без строки здесь - предупреждение
+ * CLI/guard, а не догадка по заголовку.
+ */
+export const COLUMN_SEMANTIC_IDS = Object.freeze({
+  c3467: 'triage', c1: 'todo', c2: 'in_progress', c3: 'review', c4: 'done', c5287: 'archive',
+});
+
+/** Семантический id колонки доски; null - id не описан словарём (карточки такой колонки не переносятся). */
+export function semanticColumnId(columnId) {
+  return COLUMN_SEMANTIC_IDS[columnId] ?? null;
+}
+
 /** Сентинел «мутация ничего не изменила»: withBoard не пишет и не поднимает ревизию. */
 export const NO_CHANGE = Symbol.for('dsh.board.noChange');
 export const unchanged = (value) => ({ [NO_CHANGE]: true, value });
