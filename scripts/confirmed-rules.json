@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-18T04:25:47.748Z",
+  "generatedAt": "2026-12-18T04:48:36.436Z",
   "rules": [
     {
       "id": "H2",
@@ -509,6 +509,12 @@
       "id": "H119",
       "rule": "Если порядок live-status → TTL соблюдён, одно отсутствие контакта даёт ровно одно событие",
       "evidence": "3 наблюдения: порядок live-status → TTL (47 тестов tick без двойных agent_fail+agent_ttl), bash-хелпер skipIf без красных, evaluate пишет в журнал",
+      "at": "18.12"
+    },
+    {
+      "id": "H120",
+      "rule": "Если approve/waiver видны в одном отчёте, Review разгружается без ручного аудита",
+      "evidence": "4 наблюдения: review-drain на живой доске показал 99 из 105 ждут approve, STATUS сверен с доской и git, отчёт по агенту smoke, README проверен check.mjs",
       "at": "18.12"
     }
   ]
