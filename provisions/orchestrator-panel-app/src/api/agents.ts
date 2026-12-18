@@ -149,11 +149,11 @@ export interface MockAgentsTransport extends AgentsToolTransport {
 
 /** Снимок пула для демо и тестов: по одному агенту на каждый статус. */
 export const SEED_AGENTS: Agent[] = [
-  { id: 'lead', status: 'running', cardId: null, model: 'sub/subq-savant-1.4', lastContactAt: '2026-12-18T07:54:00Z', arm: null },
-  { id: 'coder-3au', status: 'running', cardId: 'k5088', model: 'sub/subq-savant-1.4', lastContactAt: '2026-12-18T07:52:00Z', arm: 0 },
-  { id: 'coder-2ag', status: 'idle', cardId: null, model: 'opencode-go/deepseek-v4.1-flash', lastContactAt: '2026-12-18T07:40:00Z', arm: 1 },
-  { id: 'coder-1m', status: 'stale', cardId: 'k5076', model: 'opencode-go/deepseek-v4.1-flash', lastContactAt: '2026-12-18T07:12:00Z', arm: null },
-  { id: 'reviewer-1m', status: 'dead', cardId: 'k5076', model: 'sub/subq-savant-1.4', lastContactAt: '2026-12-18T06:58:00Z', arm: 0 },
+  { id: 'lead', status: 'running', cardId: null, model: 'sub/subq-savant-1.4', lastContactAt: '2026-12-18T04:53:00Z', arm: null },
+  { id: 'coder-3au', status: 'running', cardId: 'k5088', model: 'sub/subq-savant-1.4', lastContactAt: '2026-12-18T04:49:00Z', arm: 0 },
+  { id: 'coder-2ag', status: 'idle', cardId: null, model: 'opencode-go/deepseek-v4.1-flash', lastContactAt: '2026-12-18T04:20:00Z', arm: 1 },
+  { id: 'coder-1m', status: 'stale', cardId: 'k5076', model: 'opencode-go/deepseek-v4.1-flash', lastContactAt: '2026-12-18T03:40:00Z', arm: null },
+  { id: 'reviewer-1m', status: 'dead', cardId: 'k5076', model: 'sub/subq-savant-1.4', lastContactAt: '2026-12-18T02:15:00Z', arm: 0 },
   { id: 'coder-0x', status: 'retired', cardId: null, model: 'opencode-go/deepseek-v4.1-flash', lastContactAt: '2026-12-17T18:20:00Z', arm: null },
 ];
 
