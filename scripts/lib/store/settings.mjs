@@ -105,7 +105,7 @@ const SETTING_SCHEMAS = new Map([
   ['migration.complete', bool()],
   ['migration.at', isoDate()],
   ['migration.counts', obj({ cards: int(0), comments: int(0), measurements: int(0) }, { required: ['cards', 'comments', 'measurements'] })],
-  // легаси-алиас единого свитча: его читает scripts/lib/role-soul.mjs до перехода на automation.*
+  // легаси-алиас свитча automation.*: остаётся для старых БД и помечен устаревшим (DEPRECATED_SETTING_KEYS)
   ['agentCannotChangeSettings', bool()],
 ]);
 
@@ -198,6 +198,72 @@ export function settingWarnings(key, value) {
     warnings.push('orchestration.singleOrchestrator=false не поддерживается в v1');
   }
   return warnings;
+}
+
+// --- health-check реестра (k5184) ----------------------------------------
+
+/**
+ * Ключи, которые остаются в реестре ради старых БД, но больше не читаются кодом:
+ * значение принимается и валидируется, а панель показывает «устарел».
+ * agentCannotChangeSettings - легаси-алиас свитча automation.*: role-soul.mjs
+ * перешёл на канонический ключ (k4810), старый нужен только для чтения старых БД.
+ */
+const DEPRECATED_SETTING_KEYS = new Set(['agentCannotChangeSettings']);
+
+/** Длина предпросмотра значения: таблица читается глазами, а не парсится. */
+const VALUE_PREVIEW_LIMIT = 60;
+
+/**
+ * Предпросмотр значения для отчёта: секреты (включая зашифрованные) маскируются,
+ * длинное обрезается. Сырой JSON сохраняет форму значения (строка в кавычках, число как есть).
+ */
+function previewSettingValue(key, rawValue) {
+  const text = String(rawValue ?? '');
+  if (text.startsWith(ENCRYPTED_SECRET_PREFIX) || /secret|token|password/i.test(key)) return '<secret>';
+  return text.length > VALUE_PREVIEW_LIMIT ? text.slice(0, VALUE_PREVIEW_LIMIT - 1) + '…' : text;
+}
+
+/**
+ * k5184: здоровье реестра настроек - каждый ключ из БД попадает ровно в одну категорию:
+ * known - ключ реестра §6.6 с валидным значением (его число CLI печатает как ok),
+ * unknown - ключа нет в реестре (это находка, а не падение),
+ * deprecated - ключ реестра, помеченный устаревшим (DEPRECATED_SETTING_KEYS),
+ * invalid - ключ реестра, значение которого не прошло валидацию (текст ошибки).
+ * Только читает: ничего не удаляет и не исправляет.
+ */
+export function settingsHealth(db) {
+  const rows = db.prepare('SELECT key, value_json FROM settings ORDER BY key').all();
+  const known = [];
+  const unknown = [];
+  const deprecated = [];
+  const invalid = [];
+  for (const row of rows) {
+    const key = String(row.key);
+    const schema = key.trim() ? settingSchema(key) : null;
+    if (!schema) {
+      unknown.push({ key, valuePreview: previewSettingValue(key, row.value_json) });
+      continue;
+    }
+    if (DEPRECATED_SETTING_KEYS.has(key)) {
+      deprecated.push(key);
+      continue;
+    }
+    let value;
+    try {
+      value = JSON.parse(row.value_json);
+    } catch (error) {
+      invalid.push({ key, error: 'не JSON: ' + error.message });
+      continue;
+    }
+    try {
+      validateAgainst(schema, value, 'settings.' + key);
+    } catch (error) {
+      invalid.push({ key, error: error.message });
+      continue;
+    }
+    known.push(key);
+  }
+  return { known, unknown, deprecated, invalid };
 }
 
 // --- маркер полноты миграции (k4971) --------------------------------------
