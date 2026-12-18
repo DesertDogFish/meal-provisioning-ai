@@ -48,11 +48,13 @@ function settingsMap(settings) {
 /**
  * Эффективные настройки карточки (§15.5): глобальные значения плюс рука running-
  * эксперимента; явный manualMode важнее настройки. Готовый объект настроек
- * (тесты, сервис) не ходит в store за экспериментами.
+ * (тесты, сервис) задаёт глобальную базу, но руку не отменяет: рука per-card,
+ * поэтому эксперименты читаются из store всегда - иначе A/B молча умирает,
+ * когда хост передаёт настройки аргументом.
  */
 function effectiveFor(store, card, { settings, manualMode } = {}) {
   const global = settingsMap(settings ?? store.settings);
-  const experiments = settings === undefined ? (store.settings?.experiments?.list?.() ?? []) : [];
+  const experiments = store.settings?.experiments?.list?.() ?? [];
   const effective = experiments.length
     ? effectiveSettings({ settings: global, experiments, cardId: card.id, cardType: card.type })
     : { ...global };
