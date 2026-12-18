@@ -89,6 +89,8 @@ const SETTING_SCHEMAS = new Map([
   ['worktree.syncBeforeCommit', bool()],
   ['agent.reuse', bool()],
   ['storage.maxDbBytes', int(256 * 1024 * 1024, 1024 * 1024 * 1024)],
+  // k5268: окно backup-копий; то же окно читает backup.mjs, fallback - BACKUP_KEEP (7).
+  ['storage.backupKeep', int(1, 100)],
   ['storage.eventsDays', int(1, 3650)],
   ['storage.measurementDays', int(1, 3650)],
   // k5140: ретенция журнала событий; 0 - хранить всё, поэтому нижняя граница 0, а не 1.
