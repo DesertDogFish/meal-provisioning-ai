@@ -915,3 +915,10 @@ k4951: kanban CLI - источник доски backend; при наличии �
 k4959: realtime-клиент панели - курсор since, дедуп через общий applyEvents, добор после разрыва подпиской с тем же курсором, backoff 1→30 с, retry, stop; поллинг-фолбэк log_tail и mux-транспорт (subscribe/unsubscribe/subscribed/event/error); хук useRealtimeChannel с событиями через ref (без пересоздания подписки), состояния connecting/connected/reconnecting/offline, cursor/retry; 13 тестов. Экраны владельца не переписаны: подключение через хук. Числа: панель 171 passed / 20 файлов, build 113 модулей, guard 39. Урок: realtime-клиент проверяется тестом на дедуп и добор, а не только на «соединился». цикл бьёт по study: 10 мин разбора mux/поллинга; implement: 7 мин; tests: 4 мин
 
 - Фидбек: применено за итерацию 423: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 424 · k4963
+Снято: 2026-12-18T02:06:00.613Z
+
+k4963: provisions изолирован от корневого typecheck - настоящий источник 46 ошибок был SKIP-регекс provision/ в typecheck-scope, а не tsconfig; правка exclude provisions в двух tsconfig, SKIP provisions?, тест фильтра. Числа: 46 → 0 ошибок, typecheck:all 0 до и после, --all 0, tsc 867 файлов идентичен, 3 passed, eslint 0, guard 39. Урок: фильтр путей проверяется тестом на реальных каталогах. цикл бьёт по study: 5 мин поиска источника; gates: 2.7 мин
+
+- Фидбек: применено за итерацию 424: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
