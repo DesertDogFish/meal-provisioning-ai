@@ -470,3 +470,10 @@ k5672: ядро в пакет - 29 модулей + schema.sql (~361 КБ) в ds
 k5680: атрибуция A/B - attributionContext(settings, {experiments, cardId}) в effective-settings: {expId, arm, rulesVersion}, где rulesVersion - хэш эффективных значений карточки (или глобальных для системного события), expId/arm только у карточного события при running-эксперименте (колонка exp_id одна); переведены spawn (spawn_idle, column_leave/enter, spawn_assigned), flow-runner (flow_transition, status_change, columnMove), integrate (все integrate_*), live-status (agent_fail), tick (все события, config.rulesVersion как переопределение), kanban integrate_tasks_resolved и columnMove в store. Числа: attribution 7 passed, затронутый набор 294 passed, после ff 170 passed, eslint 0 по 10 файлам, guard 38; выборка по рукам: 2 события в A, 1 в B. Граница: backup, realtime, migrate-to-store не трогались (в задаче пять сервисов) - в отчёте. Урок: атрибуция - один хелпер, а не поля в каждом вызове. цикл бьёт по study: 10 мин разбора писателей; implement: 5 мин
 
 - Фидбек: применено за итерацию 503: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 504 · k5727
+Снято: 2026-12-18T12:50:20.997Z
+
+k5727: UI-спека и модель данных v1.3 (469 + 855 строк): маршруты, все экраны, типы с полями и enum, состояния, фильтры, realtime, мок-транспорт, коллизии имён; старые разделы помечены устаревшими. Найдено: /card/:id не маршрут, SettingsAll живёт в /sidebar, в шапке 6 табов, коллизии Release/MetricsSummary/IterationRow. Числа: guard 38. Урок: спека UI отстаёт молча - сверять с App.tsx и screens/. цикл бьёт по study: 28% - сверка экранов и типов; implement: 22% - 360 строк доков; следующий цикл начнёт с App.tsx как источника маршрутов
+
+- Фидбек: применено за итерацию 504: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
