@@ -1,7 +1,7 @@
 // Публичный фасад хранилища оркестратора (k4636): наружу отдаются только репозитории.
 // Соединение SQLite не покидает scripts/lib/store/ - слой можно заменить на HTTP/MCP.
 import { createReceiptsRepository, openDatabase, resolveDbPath, withTransaction } from './db.mjs';
-import { createCardsRepository, createColumnsRepository } from './cards.mjs';
+import { createCardsRepository, createColumnsRepository, createReleasesRepository } from './cards.mjs';
 import { createEventsRepository } from './events.mjs';
 import { createAgentsRepository } from './agents.mjs';
 import { createMeasurementsRepository } from './measurements.mjs';
@@ -16,6 +16,7 @@ export function openStore({ file = '', root } = {}) {
     file: dbFile,
     columns: createColumnsRepository(db),
     cards: createCardsRepository(db),
+    releases: createReleasesRepository(db),
     events: createEventsRepository(db),
     agents: createAgentsRepository(db),
     measurements: createMeasurementsRepository(db),

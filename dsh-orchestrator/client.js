@@ -98,9 +98,20 @@ window.__ModuleLoader__.load({
 
     /* ---------- транспорт: только хост-роуты плагина ---------- */
 
+    /** Рабочий каталог проекта из снимка воркспейсов: комната панели не привязана к сессии. */
+    function pickWorkspaceId(snapshot, sessionId) {
+      const items = Array.isArray(snapshot?.items) ? snapshot.items : []
+      if (sessionId) {
+        const bySession = items.find((item) => Array.isArray(item?.sessionIds) && item.sessionIds.includes(sessionId))
+        if (bySession) return String(bySession.workspaceId ?? '')
+      }
+      return items.length === 1 ? String(items[0]?.workspaceId ?? '') : ''
+    }
+
     /** GET/POST к роутам панели; отказ сервера - Error с code из конверта. */
-    async function request(path, { method = 'GET', body } = {}) {
-      const url = new URL(API_BASE + path, document.baseURI)
+    async function request(path, { method = 'GET', body, workspaceId } = {}) {
+      const suffix = workspaceId ? (path.includes('?') ? '&' : '?') + 'workspaceId=' + encodeURIComponent(workspaceId) : ''
+      const url = new URL(API_BASE + path + suffix, document.baseURI)
       const init = { method, credentials: 'same-origin', headers: { accept: 'application/json' } }
       if (body !== undefined) {
         init.headers['content-type'] = 'application/json'
@@ -171,7 +182,7 @@ window.__ModuleLoader__.load({
     /* ---------- данные: доска с поллингом и действия карточки ---------- */
 
     /** Доска: загрузка, поллинг 5 с цепочкой setTimeout (без наложения), offline и ошибка. */
-    function useBoardFeed() {
+    function useBoardFeed(workspaceId) {
       const [board, setBoard] = React.useState(null)
       const [loading, setLoading] = React.useState(true)
       const [error, setError] = React.useState(null)
@@ -183,7 +194,7 @@ window.__ModuleLoader__.load({
       const load = React.useCallback(async (force = false) => {
         if (!force && busyRef.current) return null
         try {
-          const value = await request('board')
+          const value = await request('board', { workspaceId })
           if (stoppedRef.current) return null
           setBoard(value)
           setError(null)
@@ -197,7 +208,7 @@ window.__ModuleLoader__.load({
         } finally {
           if (!stoppedRef.current) setLoading(false)
         }
-      }, [])
+      }, [workspaceId])
 
       React.useEffect(() => {
         stoppedRef.current = false
@@ -224,7 +235,7 @@ window.__ModuleLoader__.load({
     }
 
     /** Карточка и её действия: открытие, перенос, комментарий, подтверждение Done. */
-    function useCardActions(loadBoard, busyRef) {
+    function useCardActions(loadBoard, busyRef, workspaceId) {
       const [selected, setSelected] = React.useState(null)
       const [card, setCard] = React.useState(null)
       const [cardError, setCardError] = React.useState(null)
@@ -240,7 +251,7 @@ window.__ModuleLoader__.load({
         setCardError(null)
         setConfirm(false)
         try {
-          const value = await request('card?id=' + encodeURIComponent(id))
+          const value = await request('card?id=' + encodeURIComponent(id), { workspaceId })
           setCard(value)
           setColumnId(value.columnId ?? '')
         } catch (reason) {
@@ -253,7 +264,7 @@ window.__ModuleLoader__.load({
         busyRef.current = true
         setBusy(true)
         try {
-          return await request(path, { method: 'POST', body })
+          return await request(path, { method: 'POST', body, workspaceId })
         } finally {
           busyRef.current = false
           setBusy(false)
@@ -433,9 +444,15 @@ window.__ModuleLoader__.load({
     }
 
     /** Минимальная панель D1: доска, деталь карточки, поллинг и состояния S10. */
-    function Panel() {
-      const feed = useBoardFeed()
-      const actions = useCardActions(feed.load, feed.busyRef)
+    function Panel(props) {
+      const workspaceSnapshot = props?.useWorkspaces?.(s => s)
+      const currentSessionId = props?.useSessions?.(s => {
+        const sessions = Object.values(s?.byId ?? {})
+        return sessions.find((session) => (session?.retainedBy?.mainView ?? 0) > 0)?.id ?? ''
+      })
+      const workspaceId = pickWorkspaceId(workspaceSnapshot, currentSessionId)
+      const feed = useBoardFeed(workspaceId)
+      const actions = useCardActions(feed.load, feed.busyRef, workspaceId)
       const grouped = feed.board ? groupBoard(feed.board) : null
       const state = panelState({ loading: feed.loading, error: feed.error, offline: feed.offline, board: feed.board })
       return h('div', { className: 'orch-panel' },
@@ -467,7 +484,7 @@ window.__ModuleLoader__.load({
 
     return {
       inject: ['slots'],
-      render: { groupBoard, panelState, cardSummary, eventLine, movePayload, commentPayload },
+      render: { groupBoard, panelState, cardSummary, eventLine, movePayload, commentPayload, pickWorkspaceId },
       apply(ctx) {
         ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
           name: 'sidebar.panellist', id: 'orchestrator', order: 31, label: () => 'Оркестратор',

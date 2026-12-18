@@ -203,11 +203,21 @@ export function apply(ctx) {
 
   // Панель: тот же store, мутации - теми же card-инструментами, но актор - человек из UI.
   // Корень: последний workspace тул-вызова, иначе launch-каталог DSH; наружу отдаётся в /health.
-  ctx.inject(['connection'], (connectionCtx) => {
+  ctx.inject(['connection', 'workspaceRegistry'], (connectionCtx) => {
     connectionCtx.effect(() => {
-      const store = workspace.storeFor(panelRoot(ctx, workspace))
-      const userTools = createCardTools({ store, actor: 'user' })
-      const disposers = registerPanelRoutes({ connection: connectionCtx.connection, store, tools: userTools })
+      const registry = connectionCtx.workspaceRegistry
+      const toolCache = new Map()
+      const toolsFor = (store) => {
+        if (!toolCache.has(store)) toolCache.set(store, createCardTools({ store, actor: 'user' }))
+        return toolCache.get(store)
+      }
+      // Панель без сессии: проект из workspaceId запроса, иначе workspace с готовым store.
+      const resolve = (request) => {
+        const root = resolvePanelRoot(ctx, workspace, registry, request)
+        const store = workspace.storeFor(root)
+        return { store, tools: toolsFor(store) }
+      }
+      const disposers = registerPanelRoutes({ connection: connectionCtx.connection, resolve })
       return () => { for (const dispose of disposers) dispose() }
     })
   })
@@ -215,18 +225,21 @@ export function apply(ctx) {
 
 /**
  * Корень проекта для HTTP-роутов панели: у запроса нет agent-сессии, поэтому берём
- * последний корень тул-вызова, иначе workspace из реестра (тот, где уже лежит store),
- * и только затем каталог запуска DSH.
+ * workspaceId из URL, иначе workspace из реестра (тот, где уже лежит store), и только
+ * затем последний корень тул-вызова и каталог запуска DSH.
  */
-function panelRoot(ctx, workspace) {
+function resolvePanelRoot(ctx, workspace, registry, request) {
+  let workspaces = []
+  try { workspaces = typeof registry?.list === 'function' ? registry.list() : [] } catch { /* реестр недоступен */ }
+  let requested = ''
+  try { requested = new URL(request?.url ?? '', 'http://orchestrator.local').searchParams.get('workspaceId') ?? '' } catch { /* нет URL */ }
+  const fromRequest = requested
+    ? workspaces.find(entry => entry?.id === requested || entry?.workspaceId === requested)
+    : undefined
+  const withStore = workspaces.find(entry => entry?.path && existsSync(join(entry.path, '.dsh', 'orchestrator.db')))
+  const chosen = fromRequest ?? withStore ?? workspaces[0]
+  if (chosen?.path) return mainCheckoutRoot(chosen.path)
   if (workspace.lastRoot) return workspace.lastRoot
-  try {
-    const registry = ctx.get('workspaceRegistry')
-    const workspaces = typeof registry?.list === 'function' ? registry.list() : []
-    const withStore = workspaces.find(entry => entry?.path && existsSync(join(entry.path, '.dsh', 'orchestrator.db')))
-    const chosen = withStore ?? workspaces[0]
-    if (chosen?.path) return mainCheckoutRoot(chosen.path)
-  } catch { /* реестр не смонтирован - идём по launch-каталогу */ }
   let base = process.cwd()
   try { base = ctx.workingDirectory?.defaultDirectory ?? base } catch { /* сервис не смонтирован */ }
   return mainCheckoutRoot(base)

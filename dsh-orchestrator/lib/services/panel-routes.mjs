@@ -138,19 +138,24 @@ function assertSameOrigin(request) {
 
 /**
  * Обработчики роутов поверх store и card tools.
- * @param {{store: object, tools: object}} deps - открытый store и card tools нужного актора.
+ * @param {(request: Request) => {store: object, tools: object}} resolve - store/tools для каждого запроса:
+ *   панель без сессии выбирает проект по workspaceId из URL.
  */
-function createHandlers({ store, tools }) {
-  const cardCount = () => store.cards.list().length;
+function createHandlers(resolve) {
+  const cardCount = (store) => store.cards.list().length;
 
-  const health = () => json(200, { ok: true, schemaVersion: SCHEMA_VERSION, cards: cardCount() });
+  const health = (request) => {
+    const { store } = resolve(request);
+    return json(200, { ok: true, schemaVersion: SCHEMA_VERSION, cards: cardCount(store) });
+  };
 
   /**
    * Доска целиком: колонки со счётчиками и краткие карточки tools.find.
    * limit = число карточек, чтобы find не обрезал доску молча (у него дефолт 50).
    */
-  const board = () => {
-    const total = cardCount();
+  const board = (request) => {
+    const { store, tools } = resolve(request);
+    const total = cardCount(store);
     return json(200, {
       columns: store.columns.list().map((column) => ({
         id: column.id,
@@ -165,6 +170,7 @@ function createHandlers({ store, tools }) {
 
   /** Карточка + комментарии + хвост событий (tools.get уже отдаёт комментарии и журнал). */
   const card = (request) => {
+    const { tools } = resolve(request);
     const id = urlOf(request).searchParams.get('id');
     if (id === null || id.trim() === '') {
       throw new PanelHttpError(400, PANEL_ERROR_CODES.MISSING_FIELD, 'id: параметр запроса обязателен');
@@ -175,6 +181,7 @@ function createHandlers({ store, tools }) {
 
   /** Перенос - тот же путь, что card_move: tools.move пишет manual_move/flow_transition от актора tools. */
   const move = async (request) => {
+    const { tools } = resolve(request);
     assertSameOrigin(request);
     const body = await readJsonBody(request);
     const id = field(body, 'id');
@@ -186,6 +193,7 @@ function createHandlers({ store, tools }) {
 
   /** Комментарий - тот же путь, что card_comment: tools.comment пишет comment_added. */
   const comment = async (request) => {
+    const { tools } = resolve(request)
     assertSameOrigin(request);
     const body = await readJsonBody(request);
     const id = field(body, 'id');
@@ -216,13 +224,17 @@ function assertDeps({ connection, store, tools }) {
  * Возвращает массив disposer'ов (по одному на роут) - регистрировать только внутри ctx.effect,
  * иначе reload профиля удвоит роуты.
  *
- * @param {{connection: object, store: object, tools: object}} options
- *   connection - ctx.connection (fetch.register); store - openStore; tools - createCardTools.
+ * @param {{connection: object, store?: object, tools?: object, resolve?: Function}} options
+ *   connection - ctx.connection (fetch.register); store - openStore; tools - createCardTools;
+ *   resolve - функция запроса -> {store, tools} для панели без сессии (проект из workspaceId).
  * @returns {Array<() => void>} disposer'ы регистраций.
  */
-export function registerPanelRoutes({ connection, store, tools } = {}) {
-  assertDeps({ connection, store, tools });
-  const handlers = createHandlers({ store, tools });
+export function registerPanelRoutes({ connection, store, tools, resolve } = {}) {
+  if (resolve === undefined) assertDeps({ connection, store, tools });
+  else if (typeof resolve !== 'function') {
+    throw new TypeError('registerPanelRoutes.resolve: нужна функция (request) => {store, tools}');
+  }
+  const handlers = createHandlers(resolve === undefined ? () => ({ store, tools }) : resolve);
   return PANEL_ROUTES.map((route) => connection.fetch.register({
     path: route.path,
     methods: [route.method],

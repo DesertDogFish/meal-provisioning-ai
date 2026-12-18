@@ -1,4 +1,6 @@
-# @local/dsh-orchestrator ставится как DSH-бандл, чтобы plugin_manager мог положить
-# пакет в профиль. Плагин не монтируется из корня профиля: его подключает пресет
-# «Оркестратор» строкой orchestrator-mode, поэтому инструменты видны только в этом режиме.
-[]
+# @local/dsh-orchestrator ставится как DSH-бандл и монтируется в корне профиля:
+# клиентская панель видна только у записей Loader'а (client-modules сканирует
+# ctx.loader.entries()), поэтому строка пресета для UI недостаточна.
+- insert:
+    - id: orchestrator
+      name: '@local/dsh-orchestrator'
