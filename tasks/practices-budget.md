@@ -17,3 +17,16 @@ Created: 2026-12-18
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts scripts/lib/practices.test.mjs (Git-bash в PATH)
 - node scripts/guard.mjs --strict
+
+## Заметки
+
+[BOARD] k4997, 18.12.2026: promote-all вытесняет по бюджету в байтах (PRACTICES_MAX_KB), а не только по числу записей.
+- `scripts/lib/practices.mjs`: `evictToBudget` - общий шаг вытеснения для `promote` и `promote-all`: снизу вверх,
+  пока активных > PRACTICES_MAX_ACTIVE или файл > PRACTICES_MAX_KB (18432 Б); поднятые кандидаты не вытесняются (keep).
+- Причина бюджета - в константе с комментарием: 60 записей × ~300 Б ≈ 18 КБ (process-budget.json вне среза этой карточки).
+- Если после вытеснения всех старых активных кандидаты не влезают - исключение с числами
+  «кандидатов N на X Б, свободно M Б, не хватает Y Б»; CLI печатает его в stderr, файл и архив не трогаются.
+- Архив пополняется существующим путём CLI (`tasks/archive/practices-evicted.md`): вытесненные по КБ идут туда же.
+- Тесты: `scripts/lib/practices.test.mjs` - граница (вытесняется ровно необходимое, кандидат влез, архив пополнен),
+  пустой файл - no-op, нехватка места - отчёт с числами, CLI.
+- Отчёт: tmp/report-k4997.md. Числа: targeted 11 passed; полный scripts-набор 141 файл / 2257 passed / 2 skipped.
