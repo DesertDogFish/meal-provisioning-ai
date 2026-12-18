@@ -8,6 +8,7 @@
  * store владеет SQL по своим таблицам, но не открывает второе соединение сам.
  */
 import { tableExists } from './db.mjs';
+import { eventRefs } from './refs.mjs';
 
 /** История карточек (§6.6): эти события не удаляются по возрасту никогда. */
 export const CARD_HISTORY_KINDS = Object.freeze(['card_created', 'iteration_closed', 'release_published']);
@@ -15,40 +16,10 @@ export const CARD_HISTORY_KINDS = Object.freeze(['card_created', 'iteration_clos
 /** Пачка DELETE: короткая транзакция на пачку, а не один DELETE на весь журнал. */
 export const DELETE_BATCH = 500;
 
-/** Явные ключи ссылки на события в result_json receipt: eventId, eventIds, event{id}, events[]. */
-const EVENT_REF_KEY = /^event_?ids?$/i;
-
-/** Значение под ключом-ссылкой: число, массив или объект с id события. */
-function addEventRef(value, ids) {
-  if (typeof value === 'number' && Number.isInteger(value) && value > 0) {
-    ids.add(value);
-    return;
-  }
-  if (Array.isArray(value)) {
-    for (const item of value) addEventRef(item, ids);
-    return;
-  }
-  if (value !== null && typeof value === 'object' && Number.isInteger(value.id) && value.id > 0) ids.add(value.id);
-}
-
-/**
- * Обход JSON результата: ссылки собираются только по явным ключам, а не по любому числу -
- * иначе id карточки или время в payload ошибочно защищали бы чужие события.
- */
-function collectEventRefs(value, ids) {
-  if (Array.isArray(value)) {
-    for (const item of value) collectEventRefs(item, ids);
-    return;
-  }
-  if (value === null || typeof value !== 'object') return;
-  for (const [key, child] of Object.entries(value)) {
-    if (EVENT_REF_KEY.test(key) || key === 'event' || key === 'events') addEventRef(child, ids);
-    collectEventRefs(child, ids);
-  }
-}
-
 /**
  * id событий, на которые ссылаются receipts: разбирается result_json каждой строки.
+ * Обход ссылок - общий хелпер refs.mjs (тот же, что у аудита receipts): только явные ключи,
+ * а не любое число - иначе id карточки или время в payload ошибочно защищали бы чужие события.
  * Повреждённый result_json - исключение, а не тихий пропуск: молча удалить связанное
  * событие хуже, чем отказать в prune.
  */
@@ -57,13 +28,11 @@ export function receiptEventIds(db) {
   const ids = new Set();
   const rows = db.prepare('SELECT receipt_key, result_json FROM command_receipts').all();
   for (const row of rows) {
-    let result;
     try {
-      result = JSON.parse(row.result_json);
+      for (const id of eventRefs(row.result_json)) ids.add(id);
     } catch (error) {
       throw new TypeError('command_receipts.' + row.receipt_key + '.result_json: не JSON (' + error.message + ')', { cause: error });
     }
-    collectEventRefs(result, ids);
   }
   return ids;
 }
