@@ -100,3 +100,29 @@ describe('guard.mjs: доска и хвосты ротации Done (k4334)', ()
     expect(r.out).toMatch(/потеряны карточки: k1/);
   });
 });
+
+describe('guard.mjs: подсказки ведут на существующие скрипты', () => {
+  const ROOT = process.cwd();
+  // Команда вида `node scripts/foo.mjs`: шаблоны `${…}` не ловятся, проверяется только конкретный путь.
+  const commandsIn = (text) => [...String(text ?? '').matchAll(/node\s+(scripts\/[A-Za-z0-9_./-]+\.mjs)/g)].map((m) => m[1]);
+  const missingScripts = (commands) => [...new Set(commands)].filter((rel) => !fs.existsSync(path.join(ROOT, rel)));
+
+  it('каждая команда из подсказок guard.mjs и problem-help.mjs существует', () => {
+    // «Как починить» печатает guard.mjs, «Что вызвать» - lib/problem-help.mjs: правило одно на оба.
+    const sources = ['scripts/guard.mjs', 'scripts/lib/problem-help.mjs'];
+    const commands = sources.flatMap((rel) => commandsIn(fs.readFileSync(path.join(ROOT, rel), 'utf8')));
+    expect(commands.length).toBeGreaterThan(20);
+    expect(missingScripts(commands)).toEqual([]);
+  });
+
+  it('файл задачи без карточки → подсказка чинится доской, а не мёртвым скриптом', () => {
+    makeProject({ cards: [], extraFiles: { 'tasks/orphan.md': 'Status: READY\n' } });
+    const j = JSON.parse(guard(['--json']).out.trim().split('\n').at(-1));
+    const problem = j.problems.find((p) => /файлов задач без карточки/.test(p.text));
+    expect(problem, j.problems.map((p) => p.text).join(' | ')).toBeTruthy();
+    expect(problem.fix).not.toMatch(/rebuild-board/);
+    expect(problem.fix).toMatch(/card_create/);
+    // Все команды из текста проблем этого прогона - реальные скрипты.
+    expect(missingScripts(j.problems.flatMap((p) => commandsIn(p.fix)))).toEqual([]);
+  });
+});

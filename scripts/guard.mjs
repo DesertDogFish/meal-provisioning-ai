@@ -583,7 +583,7 @@ if (board) {
   const docs = new Set(['BOARD-STATE.md', 'agent-test-trip.md', 'improvement-cycle.md', 'metrics-log.md', 'retro-log.md', 'agent-feedback.md']);
   const missing = [...taskFiles].filter((f) => !covered.has(f) && !docs.has(f));
   if (missing.length) {
-    add('доска', `файлов задач без карточки: ${missing.length} (${missing.slice(0, 3).join(', ')})`, 'node scripts/rebuild-board.mjs (или добавить карточку вручную)');
+    add('доска', `файлов задач без карточки: ${missing.length} (${missing.slice(0, 3).join(', ')})`, 'добавь карточку через card_create в store доски и запиши её id в файл задачи, либо удали осиротевший файл задачи');
   }
   // k3541: карточка в Triage ещё не разобрана - без оценки её нельзя переводить в Todo и стартовать.
   const triage = board.cards.filter((c) => c.columnId === TRIAGE_COLUMN);
