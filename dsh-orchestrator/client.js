@@ -38,7 +38,7 @@ window.__ModuleLoader__.load({
           continue
         }
         const id = String(card.columnId ?? '')
-        if (!orphans.has(id)) orphans.set(id, { id, title: id || 'Без колонки', wipLimit: null, cards: [], orphan: true })
+        if (!orphans.has(id)) orphans.set(id, { id, title: String(card.column ?? '') || id || 'Без колонки', wipLimit: null, cards: [], orphan: true })
         orphans.get(id).cards.push(card)
       }
       return { columns: [...grouped, ...orphans.values()], total: cards.length }
@@ -135,6 +135,11 @@ window.__ModuleLoader__.load({
 
     const browserOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
 
+    /** Текст отказа для пользователя: нет связи - это про связь, а не про сервер. */
+    function errorMessage(error) {
+      return isOfflineError(error) ? 'Нет связи с плагином' : (error?.message ?? String(error))
+    }
+
     /* ---------- стили: только свои классы, цвета - токены темы DSH ---------- */
 
     const STYLE = [
@@ -181,7 +186,10 @@ window.__ModuleLoader__.load({
 
     /* ---------- данные: доска с поллингом и действия карточки ---------- */
 
-    /** Доска: загрузка, поллинг 5 с цепочкой setTimeout (без наложения), offline и ошибка. */
+    /**
+     * Доска: загрузка, поллинг 5 с цепочкой setTimeout, offline и ошибка.
+     * В полёте всегда один запрос: повторный вызов не наслаивается, а просит ещё один после ответа.
+     */
     function useBoardFeed(workspaceId) {
       const [board, setBoard] = React.useState(null)
       const [loading, setLoading] = React.useState(true)
@@ -190,25 +198,45 @@ window.__ModuleLoader__.load({
       const busyRef = React.useRef(false)
       const stoppedRef = React.useRef(false)
       const timerRef = React.useRef(undefined)
+      const inflightRef = React.useRef(null)
+      const queuedRef = React.useRef(false)
+      const workspaceRef = React.useRef(workspaceId)
+      const loadRef = React.useRef(null)
+      workspaceRef.current = workspaceId
 
-      const load = React.useCallback(async (force = false) => {
-        if (!force && busyRef.current) return null
-        try {
-          const value = await request('board', { workspaceId })
-          if (stoppedRef.current) return null
-          setBoard(value)
-          setError(null)
-          setOffline(false)
-          return value
-        } catch (reason) {
-          if (stoppedRef.current) return null
-          if (isOfflineError(reason)) setOffline(true)
-          else setError(reason.message)
-          return null
-        } finally {
-          if (!stoppedRef.current) setLoading(false)
+      const load = React.useCallback(() => {
+        if (inflightRef.current) {
+          queuedRef.current = true
+          return inflightRef.current
         }
+        if (busyRef.current) return Promise.resolve(null)
+        const run = (async () => {
+          try {
+            const value = await request('board', { workspaceId })
+            if (stoppedRef.current || workspaceRef.current !== workspaceId) return null
+            setBoard(value)
+            setError(null)
+            setOffline(false)
+            return value
+          } catch (reason) {
+            if (stoppedRef.current || workspaceRef.current !== workspaceId) return null
+            if (isOfflineError(reason)) setOffline(true)
+            else setError(reason.message)
+            return null
+          } finally {
+            if (!stoppedRef.current) setLoading(false)
+          }
+        })()
+        inflightRef.current = run
+        void run.finally(() => {
+          inflightRef.current = null
+          const again = queuedRef.current
+          queuedRef.current = false
+          if (again && !stoppedRef.current) void loadRef.current?.()
+        })
+        return run
       }, [workspaceId])
+      loadRef.current = load
 
       React.useEffect(() => {
         stoppedRef.current = false
@@ -218,13 +246,14 @@ window.__ModuleLoader__.load({
           if (!cancelled) timerRef.current = setTimeout(loop, POLL_MS)
         }
         loop()
-        const online = () => { setOffline(false); void load(true) }
+        const online = () => { void load() }
         const offlineHandler = () => setOffline(true)
         window.addEventListener('online', online)
         window.addEventListener('offline', offlineHandler)
         return () => {
           cancelled = true
           stoppedRef.current = true
+          queuedRef.current = false
           clearTimeout(timerRef.current)
           window.removeEventListener('online', online)
           window.removeEventListener('offline', offlineHandler)
@@ -245,20 +274,35 @@ window.__ModuleLoader__.load({
       const [comment, setComment] = React.useState('')
       const [confirm, setConfirm] = React.useState(false)
 
-      const open = React.useCallback(async (id) => {
-        setSelected(id)
-        setCard(null)
-        setCardError(null)
-        setConfirm(false)
+      /** Чтение карточки: при сбое детали не висят в загрузке - ошибка (нет данных) или тост поверх открытой. */
+      const fetchCard = React.useCallback(async (id) => {
         try {
           const value = await request('card?id=' + encodeURIComponent(id), { workspaceId })
           setCard(value)
           setColumnId(value.columnId ?? '')
+          setCardError(null)
+          return value
         } catch (reason) {
-          if (isOfflineError(reason)) setToast('Нет связи с плагином')
-          else setCardError(reason.message)
+          const message = errorMessage(reason)
+          setCardError(message)
+          setToast(message)
+          return null
         }
-      }, [])
+      }, [workspaceId])
+
+      const open = React.useCallback((id) => {
+        setSelected(id)
+        setConfirm(false)
+        setCardError(null)
+        setCard((current) => (current?.id === id ? current : null))
+        return fetchCard(id)
+      }, [fetchCard])
+
+      /** Выбор колонки сбрасывает подтверждение Done: оно относится к прежней цели. */
+      const changeColumn = (id) => {
+        setColumnId(id)
+        setConfirm(false)
+      }
 
       const mutate = async (path, body) => {
         busyRef.current = true
@@ -271,6 +315,9 @@ window.__ModuleLoader__.load({
         }
       }
 
+      /** После мутации: доска и карточка перечитываются, открытая карточка не мигает загрузкой. */
+      const refresh = (id) => Promise.all([loadBoard(), fetchCard(id)])
+
       const move = async () => {
         if (!card) return
         const payload = movePayload({ id: card.id, columnId, confirm })
@@ -279,13 +326,13 @@ window.__ModuleLoader__.load({
           const value = await mutate('card/move', payload.body)
           setConfirm(false)
           setToast('Карточка в колонке «' + value.card.column + '»')
+          await refresh(card.id)
         } catch (reason) {
           if (reason.code === 'CONFIRM_REQUIRED') {
             setConfirm(true)
             setToast('Перенос в Done: нажмите «Подтвердить перенос»')
-          } else setToast(reason.message)
+          } else setToast(errorMessage(reason))
         }
-        await Promise.all([loadBoard(true), open(card.id)])
       }
 
       const send = async () => {
@@ -296,10 +343,10 @@ window.__ModuleLoader__.load({
           await mutate('card/comment', payload.body)
           setComment('')
           setToast('Комментарий добавлен')
+          await refresh(card.id)
         } catch (reason) {
-          setToast(reason.message)
+          setToast(errorMessage(reason))
         }
-        await Promise.all([loadBoard(true), open(card.id)])
       }
 
       const close = () => {
@@ -309,7 +356,7 @@ window.__ModuleLoader__.load({
         setConfirm(false)
       }
 
-      return { selected, card, cardError, busy, toast, columnId, comment, confirm, setToast, setColumnId, setComment, open, move, send, close }
+      return { selected, card, cardError, busy, toast, columnId, comment, confirm, setToast, changeColumn, setComment, open, move, send, close }
     }
 
     /* ---------- компоненты ---------- */
@@ -405,7 +452,7 @@ window.__ModuleLoader__.load({
         h('h2', null, summary ? summary.id + ' · ' + summary.title : 'Карточка'),
         h('button', { type: 'button', className: 'orch-button', onClick: onClose, 'aria-label': 'Закрыть карточку' }, '×'),
       )
-      if (error) return h('section', { className: 'orch-detail', role: 'alert' }, head, error)
+      if (error && !full) return h('section', { className: 'orch-detail', role: 'alert' }, head, error)
       if (!full || !summary) return h('section', { className: 'orch-detail', 'aria-busy': 'true' }, head, 'Загрузка карточки…')
       const comments = Array.isArray(full.comments) ? full.comments : []
       const events = Array.isArray(full.events) ? full.events : []
@@ -457,9 +504,9 @@ window.__ModuleLoader__.load({
       const state = panelState({ loading: feed.loading, error: feed.error, offline: feed.offline, board: feed.board })
       return h('div', { className: 'orch-panel' },
         h('style', null, STYLE),
-        h(PanelHeader, { total: grouped?.total ?? 0, onRefresh: () => feed.load(true), busy: actions.busy || feed.loading }),
+        h(PanelHeader, { total: grouped?.total ?? 0, onRefresh: () => feed.load(), busy: actions.busy || feed.loading }),
         feed.offline ? h('div', { className: 'orch-banner', role: 'status' }, 'Нет связи с плагином - изменения запрещены') : null,
-        feed.error ? h(ErrorBanner, { message: feed.error, onRetry: () => feed.load(true) }) : null,
+        feed.error ? h(ErrorBanner, { message: feed.error, onRetry: () => feed.load() }) : null,
         actions.toast ? h(Toast, { message: actions.toast, onClose: () => actions.setToast(null) }) : null,
         h(StateBlock, { state }),
         grouped ? h(BoardView, { grouped, selected: actions.selected, onOpen: actions.open }) : null,
@@ -469,7 +516,7 @@ window.__ModuleLoader__.load({
           error: actions.cardError,
           columns: grouped?.columns ?? [],
           columnId: actions.columnId,
-          onColumn: actions.setColumnId,
+          onColumn: actions.changeColumn,
           onMove: actions.move,
           comment: actions.comment,
           onComment: actions.setComment,

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
-  cardSummary, commentPayload, eventLine, groupBoard, movePayload, panelState,
+  cardSummary, commentPayload, eventLine, groupBoard, movePayload, panelState, pickWorkspaceId,
 } from './client-render.mjs'
 import { BOARD, BOARD_WITH_ORPHAN, CARD, EMPTY_BOARD } from './client/fixtures.mjs'
 
@@ -72,3 +72,64 @@ test('commentPayload: непустой текст в пределах 2000 си�
   assert.equal(commentPayload({ id: 'k1', content: 'x'.repeat(2001) }).ok, false)
   assert.equal(commentPayload({ content: 'x' }).ok, false)
 })
+
+/** Доска store: 6 колонок и 219 карточек - рендер не должен терять ни одной. */
+function largeBoard() {
+  const columns = ['triage', 'todo', 'in_progress', 'review', 'done', 'archive']
+    .map((id, position) => ({ id, title: id.toUpperCase(), position, wipLimit: null, cards: 0 }))
+  const cards = []
+  for (let i = 1; i <= 219; i += 1) {
+    const column = columns[i % columns.length]
+    cards.push({ id: 'k' + i, title: 'Карточка ' + i, columnId: column.id, column: column.title })
+  }
+  return { columns, cards }
+}
+
+test('groupBoard: 6 колонок и 219 карточек - все карточки дошли до рендера', () => {
+  const board = largeBoard()
+  const grouped = groupBoard(board)
+  assert.equal(grouped.total, 219)
+  assert.deepEqual(grouped.columns.map((column) => column.id), ['triage', 'todo', 'in_progress', 'review', 'done', 'archive'])
+  const ids = grouped.columns.flatMap((column) => column.cards.map((card) => card.id))
+  assert.equal(ids.length, 219)
+  assert.deepEqual([...ids].sort(), board.cards.map((card) => card.id).sort())
+  for (const column of grouped.columns) assert.ok(column.cards.length > 0)
+})
+
+test('groupBoard: колонки без карточек остаются на доске', () => {
+  const grouped = groupBoard(EMPTY_BOARD)
+  assert.deepEqual(grouped.columns.map((column) => [column.id, column.cards.length]), [['todo', 0]])
+})
+
+test('groupBoard: карточки колонки без записи в columns идут в хвост отдельными колонками', () => {
+  const grouped = groupBoard({
+    columns: [{ id: 'todo', title: 'Todo', position: 0 }],
+    cards: [
+      { id: 'k1', columnId: 'todo', column: 'Todo' },
+      { id: 'k2', columnId: 'review', column: 'Review' },
+      { id: 'k3', columnId: 'review' },
+      { id: 'k4' },
+    ],
+  })
+  assert.equal(grouped.total, 4)
+  assert.deepEqual(grouped.columns.map((column) => column.id), ['todo', 'review', ''])
+  assert.equal(grouped.columns[1].orphan, true)
+  assert.equal(grouped.columns[1].title, 'Review')
+  assert.deepEqual(grouped.columns[1].cards.map((card) => card.id), ['k2', 'k3'])
+  assert.equal(grouped.columns[2].title, 'Без колонки')
+  assert.deepEqual(grouped.columns[2].cards.map((card) => card.id), ['k4'])
+})
+
+test('pickWorkspaceId: workspace сессии, иначе единственный, иначе пусто', () => {
+  const snapshot = {
+    items: [
+      { workspaceId: 'w1', sessionIds: ['s1'] },
+      { workspaceId: 'w2', sessionIds: ['s2'] },
+    ],
+  }
+  assert.equal(pickWorkspaceId(snapshot, 's2'), 'w2')
+  assert.equal(pickWorkspaceId(snapshot, 's9'), '')
+  assert.equal(pickWorkspaceId({ items: [{ workspaceId: 'w1' }] }, ''), 'w1')
+  assert.equal(pickWorkspaceId(null, 's1'), '')
+})
+

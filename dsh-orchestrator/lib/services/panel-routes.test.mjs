@@ -35,19 +35,38 @@ function fakeConnection() {
   }
 }
 
-/** Временный store с тремя колонками и тремя карточками; закрывается и удаляется всегда. */
-async function withRoutes(run, { seed = true } = {}) {
+/** Базовая доска теста: три колонки и три карточки. */
+function seedSmall(store) {
+  const columns = [['todo', 'Todo'], ['in_progress', 'In Progress'], ['done', 'Done']]
+  columns.forEach(([id, title], position) => store.columns.save({ id, title, position }))
+  store.cards.create({ id: 'k1', columnId: 'todo', title: 'Первая' })
+  store.cards.create({ id: 'k2', columnId: 'todo', title: 'Вторая' })
+  store.cards.create({ id: 'k3', columnId: 'in_progress', title: 'Третья' })
+}
+
+/** Шесть колонок и 219 карточек: больше дефолтного лимита find (50), как живой store проекта. */
+const LARGE_COLUMNS = Object.freeze([
+  ['triage', 'Triage'], ['todo', 'Todo'], ['in_progress', 'In Progress'],
+  ['review', 'Review'], ['done', 'Done'], ['archive', 'Archive'],
+])
+const LARGE_CARDS = 219
+
+function seedLarge(store) {
+  store.transaction(() => {
+    LARGE_COLUMNS.forEach(([id, title], position) => store.columns.save({ id, title, position }))
+    for (let i = 1; i <= LARGE_CARDS; i += 1) {
+      store.cards.create({ id: 'k' + i, columnId: LARGE_COLUMNS[i % LARGE_COLUMNS.length][0], title: 'Карточка ' + i })
+    }
+  })
+}
+
+/** Временный store; seed - наполнение (false отключает); закрывается и удаляется всегда. */
+async function withRoutes(run, { seed = seedSmall } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'panel-routes-'))
   let store
   try {
     store = openStore({ file: join(dir, 'orchestrator.db') })
-    if (seed) {
-      const columns = [['todo', 'Todo'], ['in_progress', 'In Progress'], ['done', 'Done']]
-      columns.forEach(([id, title], position) => store.columns.save({ id, title, position }))
-      store.cards.create({ id: 'k1', columnId: 'todo', title: 'Первая' })
-      store.cards.create({ id: 'k2', columnId: 'todo', title: 'Вторая' })
-      store.cards.create({ id: 'k3', columnId: 'in_progress', title: 'Третья' })
-    }
+    if (seed) seed(store)
     const tools = createCardTools({ store, actor: 'user' })
     const { connection, routes } = fakeConnection()
     const disposers = registerPanelRoutes({ connection, store, tools })
@@ -277,3 +296,59 @@ test('неожиданный сбой store - 500 конвертом, а не th
   assert.equal(body.ok, false)
   assert.equal(body.code, 'INTERNAL')
 })
+
+test('board: 6 колонок и 219 карточек store - все в ответе, find не обрезает', async () => {
+  await withRoutes(async ({ routes }) => {
+    const { status, body } = await call(routes, BOARD)
+    assert.equal(status, 200)
+    assert.deepEqual(body.columns.map((column) => column.id), LARGE_COLUMNS.map(([id]) => id))
+    assert.equal(body.cards.length, LARGE_CARDS)
+    const expectedIds = Array.from({ length: LARGE_CARDS }, (_, i) => 'k' + (i + 1))
+    assert.deepEqual(body.cards.map((card) => card.id).sort(), expectedIds.sort())
+    const counts = new Map(body.columns.map((column) => [column.id, 0]))
+    for (const card of body.cards) counts.set(card.columnId, counts.get(card.columnId) + 1)
+    assert.deepEqual(body.columns.map((column) => [column.id, column.cards]), [...counts])
+    assert.equal([...counts.values()].reduce((sum, n) => sum + n, 0), LARGE_CARDS)
+    for (const n of counts.values()) assert.ok(n > 0)
+    const health = await call(routes, HEALTH)
+    assert.equal(health.body.cards, LARGE_CARDS)
+  }, { seed: seedLarge })
+})
+
+test('board: карточка колонки без записи в columns не теряется', async () => {
+  const { connection, routes } = fakeConnection()
+  const cards = [
+    { id: 'k1', columnId: 'todo', title: 'Видимая' },
+    { id: 'k9', columnId: 'ghost', title: 'Сирота' },
+  ]
+  const store = {
+    cards: { list: () => cards, get: () => null, countByColumn: (id) => cards.filter((card) => card.columnId === id).length },
+    columns: { list: () => [{ id: 'todo', title: 'Todo', position: 0, wipLimit: null }] },
+  }
+  const tools = { find: () => cards.map((card) => ({ ...card })), get() {}, move() {}, comment() {} }
+  registerPanelRoutes({ connection, store, tools })
+  const { status, body } = await call(routes, BOARD)
+  assert.equal(status, 200)
+  assert.deepEqual(body.columns.map((column) => column.id), ['todo'])
+  assert.deepEqual(body.cards.map((card) => card.id), ['k1', 'k9'])
+})
+
+test('move и comment с панели видны на доске и в карточке', async () => {
+  await withRoutes(async ({ routes }) => {
+    const moved = await call(routes, MOVE, { method: 'POST', body: { id: 'k1', columnId: 'done', confirm: true } })
+    assert.equal(moved.status, 200)
+    let board = await call(routes, BOARD)
+    assert.equal(board.body.cards.find((card) => card.id === 'k1').columnId, 'done')
+    assert.deepEqual(board.body.columns.map((column) => [column.id, column.cards]), [
+      ['todo', 1], ['in_progress', 1], ['done', 1],
+    ])
+    const commented = await call(routes, COMMENT, { method: 'POST', body: { id: 'k1', content: 'после переноса' } })
+    assert.equal(commented.status, 200)
+    board = await call(routes, BOARD)
+    assert.equal(board.body.cards.find((card) => card.id === 'k1').title, 'Первая')
+    const card = await call(routes, CARD + '?id=k1')
+    assert.equal(card.body.column, 'Done')
+    assert.equal(card.body.comments.length, 1)
+  })
+})
+
