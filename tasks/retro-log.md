@@ -489,3 +489,10 @@ k5179: SidebarView в PanelViews рендерит живой Sidebar с филь
 k5172: хелпер ссылок - refs.mjs (resultRefs: один разбор + один обход, eventRefs/cardRefs/entityRefs, ENTITY_ID_SOURCES, семейства ключей, значение скаляр/массив/{id}), prune и receipt-audit переведены без смены поведения. Числа: 37 passed, полный scripts 2380 passed, сверка 5000 JSON - 0 расхождений, eslint 0, guard 37. Урок: два места, обходящих один контракт, разойдутся. цикл бьёт по implement: 7.3 мин; tests: 6.7 мин
 
 - Фидбек: применено за итерацию 472: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 473 · k5187
+Снято: 2026-12-18T07:58:28.017Z
+
+k5187: e2e /releases и /sidebar (живой aside, чип → ?col=review, сброс), skipWhenRouteMissing, Triage-флайаут на /07-sidebar; 14 passed / 1 failed → 15 passed / 0 failed. Числа: guard 38, eslint 0. Урок: e2e привязан к поведению, а не к DOM реализации. цикл бьёт по study: 37% - разбор маршрутов и старой спеки; implement: 21% - 88 строк; следующий цикл начнёт с прогона существующего e2e до правки
+
+- Фидбек: применено за итерацию 473: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
