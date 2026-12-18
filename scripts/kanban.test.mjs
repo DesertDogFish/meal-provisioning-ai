@@ -538,6 +538,135 @@ describe('kanban.mjs: store-режим (k4951)', () => {
   });
 });
 
+/* ---------- import (k5280): привести доску к файлу, план +N ~M -K ---------- */
+
+describe('kanban.mjs: import', () => {
+  beforeEach(() => {
+    dir = null;
+    board = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+    board = null;
+  });
+
+  /** Файл импорта рядом с доской: источник пишется как есть. */
+  const importFile = (source) => {
+    const file = path.join(dir, 'import.json');
+    fs.writeFileSync(file, JSON.stringify(source), 'utf8');
+    return file;
+  };
+
+  /** Текущая доска как объект импорта с подменёнными карточками. */
+  const desiredBoard = (cards) => ({ ...readBoard(), cards });
+
+  it('план без изменений: +0 ~0 -0, доска не тронута', () => {
+    makeBoard([CARD('k1'), CARD('k2', 'c2')]);
+    const file = importFile(readBoard());
+    const raw = fs.readFileSync(board, 'utf8');
+    const r = run(['import', '--file', file]);
+    expect(r.code).toBe(0);
+    expect(r.json.summary).toBe('+0 ~0 -0');
+    expect(r.json.counts).toEqual({ added: 0, changed: 0, removed: 0 });
+    expect(r.json.written).toBe(false);
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+  });
+
+  it('план с именами: + новая, ~ изменённая (колонка/заголовок), - удалённая; без --apply не пишет', () => {
+    makeBoard([CARD('k1', 'c1', { title: 'старый' }), CARD('k2', 'c2')]);
+    const cards = readBoard().cards;
+    const file = importFile(desiredBoard([
+      { ...cards[0], columnId: 'c3', title: 'новый' },
+      CARD('k9', 'c1', { title: 'новая' }),
+    ]));
+    const raw = fs.readFileSync(board, 'utf8');
+    const r = run(['import', '--file', file]);
+    expect(r.code).toBe(0);
+    expect(r.json.summary).toBe('+1 ~1 -1');
+    expect(r.json.text).toMatch(/\n\+ k9 «новая» \(c1\)/);
+    expect(r.json.text).toMatch(/\n~ k1 колонка c1→c3; заголовок «старый» → «новый»/);
+    expect(r.json.text).toMatch(/\n- k2 «k2» \(c2\)/);
+    expect(r.json.written).toBe(false);
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+  });
+
+  it('--apply пишет, сохраняет чужие поля и идемпотентен при повторе', () => {
+    makeBoard([
+      CARD('k1', 'c1', {
+        title: 'старый',
+        note: 'живой note',
+        comments: [{ id: 'm1', content: 'живой комментарий', source: 'agent', author: 'subagent:lead', createdAt: '2026-12-12T00:00:00.000Z' }],
+      }),
+      CARD('k2', 'c2'),
+    ]);
+    const cards = readBoard().cards;
+    const file = importFile(desiredBoard([
+      { ...cards[0], columnId: 'c3', title: 'новый' },
+      CARD('k9', 'c1', { title: 'новая' }),
+    ]));
+    const first = run(['import', '--file', file, '--apply']);
+    expect(first.code).toBe(0);
+    expect(first.json.written).toBe(true);
+    expect(first.json.applied.counts).toEqual({ added: 1, changed: 1, removed: 1 });
+    const after = readBoard();
+    expect(after.cards.map((c) => c.id).sort()).toEqual(['k1', 'k9']);
+    expect(cardOf('k1')).toMatchObject({ columnId: 'c3', title: 'новый', note: 'живой note' });
+    expect(cardOf('k1').comments).toHaveLength(1);
+    const revision = after.revision;
+    const second = run(['import', '--file', file, '--apply']);
+    expect(second.code).toBe(0);
+    expect(second.json.summary).toBe('+0 ~0 -0');
+    expect(second.json.written).toBe(false);
+    expect(readBoard().revision).toBe(revision);
+  });
+
+  it('битый JSON - отказ, доска не тронута', () => {
+    makeBoard([CARD('k1')]);
+    const file = path.join(dir, 'broken.json');
+    fs.writeFileSync(file, '{ это не json', 'utf8');
+    const raw = fs.readFileSync(board, 'utf8');
+    const r = run(['import', '--file', file]);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/не читается как JSON/);
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+  });
+
+  it('карточка в неизвестной колонке - отказ с именем колонки', () => {
+    makeBoard([CARD('k1')]);
+    const desired = desiredBoard([...readBoard().cards, CARD('k9', 'c9')]);
+    desired.columns = [...desired.columns, { id: 'c9', title: 'Чужая' }];
+    const file = importFile(desired);
+    const raw = fs.readFileSync(board, 'utf8');
+    const r = run(['import', '--file', file, '--apply']);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/c9/);
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+  });
+
+  it('в store-режиме --apply пишет в store и не трогает файл доски', () => {
+    // Маркер миграции: после импорта карточек в store больше, чем в файле, и без маркера
+    // CLI честно вернулся бы к файлу («доска в store перенесена неполно»).
+    makeProject({ db: 'complete', marker: { complete: true } });
+    const raw = fs.readFileSync(board, 'utf8');
+    const cards = readBoard().cards;
+    const file = importFile(desiredBoard([
+      { ...cards[0], columnId: 'c3' },
+      cards[1],
+      CARD('k3', 'c2', { title: 'новая в store' }),
+    ]));
+    const r = run(['import', '--file', file, '--apply']);
+    expect(r.code).toBe(0);
+    expect(r.json.written).toBe(true);
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+    expect(storeCard('k1').columnId).toBe('review');
+    expect(storeCard('k3').columnId).toBe('in_progress');
+    const again = run(['import', '--file', file, '--apply']);
+    expect(again.code).toBe(0);
+    expect(again.json.summary).toBe('+0 ~0 -0');
+  });
+});
+
 /* ---------- export (k5252): доска через serializeBoard, фильтр колонки, файл ---------- */
 
 describe('kanban.mjs: export', () => {
