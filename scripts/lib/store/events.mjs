@@ -73,8 +73,10 @@ export function createEventsRepository(db) {
     /**
      * Свежие события первыми; фильтры - данные, а не режимы. since/until - по ts (ISO-8601);
      * actor/expId/arm - атрибуция A/B (§7.2, §15.5): по ним queries.mjs считает руки.
+     * afterId (k4907) - курсор по id: WHERE id > afterId ORDER BY id ASC (первичный ключ),
+     * limit тогда необязателен: без него отдаётся весь остаток журнала, until по-прежнему по ts.
      */
-    list({ cardId, kind, since, until, actor, expId, arm, agent, model, limit = 100 } = {}) {
+    list({ cardId, kind, since, until, actor, expId, arm, agent, model, afterId, limit } = {}) {
       const where = [];
       const values = [];
       if (cardId !== undefined) {
@@ -114,11 +116,19 @@ export function createEventsRepository(db) {
         where.push('model = ?');
         values.push(model);
       }
-      const max = Number.isInteger(limit) && limit > 0 ? limit : 100;
+      if (afterId !== undefined) {
+        if (!Number.isInteger(afterId) || afterId < 0) throw new RangeError('events.list.afterId: целый id события >= 0');
+        where.push('id > ?');
+        values.push(afterId);
+      }
+      // Лента «свежие первыми» по умолчанию ограничена страницей; у курсора afterId
+      // предел задаёт вызывающий, иначе добор идёт до конца журнала.
+      const max = Number.isInteger(limit) && limit > 0 ? limit : (afterId === undefined ? 100 : null);
       const sql = 'SELECT * FROM events'
         + (where.length ? ' WHERE ' + where.join(' AND ') : '')
-        + ' ORDER BY ts DESC, id DESC LIMIT ?';
-      return db.prepare(sql).all(...values, max).map(toEvent);
+        + (afterId === undefined ? ' ORDER BY ts DESC, id DESC' : ' ORDER BY id ASC')
+        + (max === null ? '' : ' LIMIT ?');
+      return db.prepare(sql).all(...values, ...(max === null ? [] : [max])).map(toEvent);
     },
   };
 }
