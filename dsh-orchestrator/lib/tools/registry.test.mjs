@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 import { openStore } from '../store/index.mjs'
 import { CardToolError } from './cards.mjs'
 import {
-  actorKind, createToolDefinitions, createWorkspaceScope, defineTool, RegistryToolError,
+  actorKind, createModelCatalog, createToolDefinitions, createWorkspaceScope, defineTool, RegistryToolError,
 } from './registry.mjs'
 
 /** Temporary project root removed in finally: no test touches the owner's .dsh data. */
@@ -236,6 +236,45 @@ test('pool_show uses the profile catalog and refuses CONFIG without it', async (
       const failed = await noCatalog.find((tool) => tool.name === 'pool_show').execute({}, execFor(dir))
       assert.equal(failed.ok, false)
       assert.equal(failed.code, 'CONFIG')
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+test('the model catalog is resolved lazily per pool call and CONFIGs honestly without llm', async () => {
+  await withTempDir(async (dir) => {
+    const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
+    workspace.storeFor(dir).settings.set('pool.models', [{ model: 'sub/subq-savant-1.4', count: 2 }])
+    let resolved = 0
+    let llm
+    const byName = new Map(createToolDefinitions({
+      workspace,
+      catalog: createModelCatalog(() => { resolved += 1; return llm }),
+    }).map((tool) => [tool.name, tool]))
+    try {
+      assert.equal(resolved, 0)
+      const other = await byName.get('setting_show').execute({ key: 'board.mode' }, execFor(dir))
+      assert.equal(other.ok, true)
+      assert.equal(resolved, 0, 'не-пуловый инструмент не читает каталог')
+
+      const noLlm = await byName.get('pool_show').execute({}, execFor(dir))
+      assert.equal(noLlm.ok, false)
+      assert.equal(noLlm.code, 'CONFIG')
+      assert.match(noLlm.message, /каталог моделей профиля не прочитан/)
+      assert.match(noLlm.message, /профиль DSH с сервисом llm/)
+
+      const asked = []
+      llm = {
+        listProviders: () => [{ id: 'sub' }],
+        listModels: async (provider) => { asked.push(provider); return [{ id: 'subq-savant-1.4' }] },
+      }
+      const shown = await byName.get('pool_show').execute({}, execFor(dir))
+      assert.equal(shown.ok, true)
+      assert.deepEqual(shown.result.map((row) => [row.model, row.status, row.free]),
+        [['sub/subq-savant-1.4', 'active', 2]])
+      assert.deepEqual(asked, ['sub'])
+      assert.equal(resolved, 2, 'каталог разрешается на каждом вызове, а не один раз')
     } finally {
       workspace.dispose()
     }
