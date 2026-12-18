@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { databaseFile, nowIso } from './db.mjs';
+import { databaseFile, nowIso, stableStringify, withTransaction } from './db.mjs';
 
 export const SECRET_KEY_ENV_VARS = Object.freeze(['DSH_SECRET_KEY', 'ORCH_SECRET_KEY']);
 export const SECRET_FILE_NAME = '.secret';
@@ -407,6 +407,8 @@ export function createSettingsRepository(db) {
   };
 
   return {
+    /** Все ключи в порядке имени: перенос настроек не расшифровывает секреты, которые не нужны. */
+    keys: () => allStmt.all().map((row) => row.key),
     /** Значение любого JSON-типа; отсутствующий ключ даёт fallback. */
     get(key, fallback = null) {
       const row = getStmt.get(key);
@@ -534,4 +536,78 @@ export function createExperimentsRepository(db) {
       return toExperiment(getStmt.get(id));
     },
   };
+}
+
+// --- перенос настроек между инсталляциями (k5175) -------------------------
+
+/** Заглушка секрета в выгрузке: значение секрета не покидает store без явного флага. */
+export const SECRET_PLACEHOLDER = '<secret>';
+
+const isPlainObjectValue = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * Экспорт настроек объектом «ключ → значение» для переноса на другую инсталляцию.
+ * redacted=true (по умолчанию) заменяет секреты (§6.8) заглушкой и не расшифровывает их;
+ * redacted=false выгружает и секреты открытым текстом - только по явному требованию.
+ * Маркер миграции - производное состояние БД (как в board-io), а не настройка: не переносится.
+ */
+export function exportSettings(db, { redacted = true } = {}) {
+  if (typeof redacted !== 'boolean') throw new TypeError('exportSettings.redacted: true или false');
+  const settings = createSettingsRepository(db);
+  const result = {};
+  for (const key of settings.keys()) {
+    if (isMigrationMarkerSetting(key)) continue;
+    if (redacted && isSecretSetting(key)) {
+      result[key] = SECRET_PLACEHOLDER;
+      continue;
+    }
+    const value = settings.get(key, undefined);
+    if (value !== undefined) result[key] = value;
+  }
+  return result;
+}
+
+/**
+ * Импорт настроек из объекта exportSettings.
+ * Сначала весь файл валидируется по реестру §6.6 (неизвестный ключ - ошибка с его именем,
+ * до записи ничего не доходит), потом значения сравниваются с БД и применяются одной транзакцией.
+ * dryRun=true (по умолчанию) только строит план: applied - что было бы записано.
+ * Возврат: applied [{key, old, new}], skipped [{key, reason}], unchanged [key].
+ * Заглушка "<secret>" секрет не перезаписывает; маркер миграции не импортируется.
+ */
+export function importSettings(db, data, { dryRun = true } = {}) {
+  if (!isPlainObjectValue(data)) throw new TypeError('importSettings.data: объект «ключ → значение» обязателен');
+  if (typeof dryRun !== 'boolean') throw new TypeError('importSettings.dryRun: true или false');
+  const settings = createSettingsRepository(db);
+  const skipped = [];
+  const accepted = [];
+  for (const [key, value] of Object.entries(data).sort(([a], [b]) => a.localeCompare(b))) {
+    validateSetting(key, value);
+    if (isMigrationMarkerSetting(key)) {
+      skipped.push({ key, reason: 'маркер миграции - производное состояние БД' });
+      continue;
+    }
+    if (isSecretSetting(key) && value === SECRET_PLACEHOLDER) {
+      skipped.push({ key, reason: 'секрет не переносится заглушкой' });
+      continue;
+    }
+    accepted.push([key, value]);
+  }
+  const applied = [];
+  const unchanged = [];
+  for (const [key, value] of accepted) {
+    const old = settings.get(key, null);
+    if (settings.has(key) && stableStringify(old) === stableStringify(value)) {
+      unchanged.push(key);
+      continue;
+    }
+    const shown = (item) => (isSecretSetting(key) ? SECRET_PLACEHOLDER : item);
+    applied.push({ key, old: shown(old), new: shown(value) });
+  }
+  if (!dryRun) {
+    withTransaction(db, () => {
+      for (const change of applied) settings.set(change.key, data[change.key]);
+    });
+  }
+  return { applied, skipped, unchanged };
 }
