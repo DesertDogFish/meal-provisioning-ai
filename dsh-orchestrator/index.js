@@ -1,6 +1,7 @@
 // Host part of @local/dsh-orchestrator: the DSH tools of the meal-provisioning
 // orchestrator. Every tool is registered on the host `tools` service, so the
 // plugin activates only in profiles that mount it (see `inject`).
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -214,10 +215,18 @@ export function apply(ctx) {
 
 /**
  * Корень проекта для HTTP-роутов панели: у запроса нет agent-сессии, поэтому берём
- * последний корень тул-вызова, иначе каталог запуска DSH (не cwd произвольного процесса).
+ * последний корень тул-вызова, иначе workspace из реестра (тот, где уже лежит store),
+ * и только затем каталог запуска DSH.
  */
 function panelRoot(ctx, workspace) {
   if (workspace.lastRoot) return workspace.lastRoot
+  try {
+    const registry = ctx.get('workspaceRegistry')
+    const workspaces = typeof registry?.list === 'function' ? registry.list() : []
+    const withStore = workspaces.find(entry => entry?.path && existsSync(join(entry.path, '.dsh', 'orchestrator.db')))
+    const chosen = withStore ?? workspaces[0]
+    if (chosen?.path) return mainCheckoutRoot(chosen.path)
+  } catch { /* реестр не смонтирован - идём по launch-каталогу */ }
   let base = process.cwd()
   try { base = ctx.workingDirectory?.defaultDirectory ?? base } catch { /* сервис не смонтирован */ }
   return mainCheckoutRoot(base)
