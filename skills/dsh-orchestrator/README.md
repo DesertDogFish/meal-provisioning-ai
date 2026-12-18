@@ -72,6 +72,7 @@ plugin_manager { action: "remove_bundle", target: "@local/dsh-orchestrator-prese
 | SPEC плагина (v4.1: архитектура, данные, флоу, сервисы, инструменты, UI, декомпозиция) | `tasks/orchestrator-plugin-epic.md` |
 | Архитектура плагина (этот режим) | `skills/dsh-orchestrator/ARCHITECTURE.md` |
 | Карта инструментов App K | `skills/dsh-orchestrator/docs/tools.md` |
+| История изменений (Keep a Changelog, SemVer) | `skills/dsh-orchestrator/CHANGELOG.md` |
 | UI-SPEC панели (S1–S10) | `../meal-provisioning-notes/UI-SPEC.md` |
 | UI-DATA-MODEL панели | `../meal-provisioning-notes/UI-DATA-MODEL.md` |
 | Видение владельца, решения и ответы | `../meal-provisioning-notes/PROCESS-NOTES.md` |
@@ -90,7 +91,8 @@ plugin_manager { action: "remove_bundle", target: "@local/dsh-orchestrator-prese
 
 `2.0.0` - semver: major = несовместимая переделка режима (persona или контракт
 инструментов), minor = новые инструменты/настройки совместимо, patch = тексты и фиксы.
-Единственный источник версии - `package.json`.
+Единственный источник версии - `package.json`; история изменений и миграция с 1.x -
+`CHANGELOG.md`.
 
 ## Скриншот
 
