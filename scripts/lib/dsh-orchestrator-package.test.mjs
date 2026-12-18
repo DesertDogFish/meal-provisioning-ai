@@ -24,6 +24,7 @@ afterEach(() => {
 /** npm через оболочку: на Windows npm - это npm.cmd, execFile его не запускает. */
 function npm(args, cwd) {
   const quote = (arg) => (/[\s"]/.test(arg) ? '"' + arg.replace(/"/g, '') + '"' : arg);
+  // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- npm.cmd на Windows требует shell (без него ENOENT); args - литералы теста и путь из mkdtemp, не ввод пользователя
   return execSync(['npm', ...args.map(quote)].join(' '), {
     cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
   });

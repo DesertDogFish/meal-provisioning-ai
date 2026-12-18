@@ -264,6 +264,7 @@ if (board) {
       if (!approved) {
         // Одна политика ревью (lib/review-policy.mjs): мелкий не-UI фикс без approve не блокирует,
         // но только когда объём среза измерен - без чисел освобождать нечего.
+        // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- cmd собирает scanCommits (lib/git-scan.mjs) из литеральных git-команд и id карточки из доски (kNNNN)
         const scan = scanCommits((cmd) => execSync(cmd, { encoding: 'utf8' }), card);
         let changedFiles = [];
         // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- card - id карточки kNNNN
