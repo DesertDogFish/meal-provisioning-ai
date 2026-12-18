@@ -12,9 +12,16 @@
   },
   "files": [
     "index.js",
+    "client.js",
     "cordis.patch.yml",
     "lib"
   ],
+  "scripts": {
+    "build:client": "esbuild client-src/entry.jsx --bundle --format=cjs --platform=browser --charset=utf8 --jsx=automatic --external:react --external:react-dom --external:react-dom/client --external:react/jsx-runtime --banner:js=\"window.__ModuleLoader__.load({id:'@local/dsh-orchestrator',factory(require){var module={exports:{}};var exports=module.exports;\" --footer:js=\"return module.exports.default ?? module.exports;}});\" --outfile=client.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
   "engines": {
     "dsh": "0.2.2-rc.5"
   },
