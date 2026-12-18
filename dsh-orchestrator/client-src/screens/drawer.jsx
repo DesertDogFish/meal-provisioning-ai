@@ -1,0 +1,881 @@
+/**
+ * S3 · Drawer карточки: полное чтение и правка карточки поверх доски.
+ * Порт страницы 03-card-drawer макета provisions/orchestrator-panel-app: мета-блок,
+ * табы Описание/Комментарии/История/Вложения/Замеры, низ Вернуть/Принять.
+ *
+ * Данные - реальный транспорт панели (../transport.js): card, change, comment, ack,
+ * attach, detach, flow/event. Инструмент без роута показывает честное «не подключено»,
+ * а не выдуманные данные. Стили - ../styles/drawer.css, скоупятся корнем .orch-card-drawer.
+ */
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+
+import DRAWER_CSS from '../styles/drawer.css'
+import { createTransport, isNotConnected, notConnected } from '../transport.js'
+
+/** Разделы карточки: порядок и подписи - S3 макета плюс «Замеры» из MeasuresSection. */
+export const CARD_TABS = Object.freeze([
+  { id: 'description', label: 'Описание' },
+  { id: 'comments', label: 'Комментарии' },
+  { id: 'history', label: 'История' },
+  { id: 'attachments', label: 'Вложения' },
+  { id: 'measures', label: 'Замеры' },
+])
+
+/** Кто действует от имени панели: владелец (host: createCardTools({ actor: 'user' })). */
+const ACTOR = 'user'
+const COMMENT_MAX = 2000
+const ATTACHMENT_LIMIT = Object.freeze({ files: 10, bytes: 5 * 1024 * 1024 })
+const ATTACHMENT_MIME = Object.freeze(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+const EMPTY_ATTACHMENTS_STATE = 'attachments-empty'
+
+const STATUS_LABELS = Object.freeze({
+  running: 'работает',
+  suspended: 'приостановлена',
+  blocked: 'заблокирована',
+  waiting: 'ждёт',
+  done: 'готово',
+  failed: 'сбой',
+})
+
+const EVENT_ICONS = Object.freeze({
+  card_created: 'i-plus',
+  card_updated: 'i-arrow-right',
+  order_changed: 'i-layers',
+  comment_added: 'i-message',
+  comment_ack: 'i-check',
+  status_change: 'i-clock',
+  manual_move: 'i-arrow-right',
+  flow_transition: 'i-arrow-right',
+  settings_change: 'i-sliders',
+  attachment_added: 'i-upload',
+})
+
+const MARKDOWN_WRAPS = Object.freeze({
+  bold: ['**', '**', 'текст'],
+  italic: ['_', '_', 'текст'],
+  code: ['\u0060', '\u0060', 'код'],
+  link: ['[', '](https://)', 'ссылка'],
+})
+
+/** Инициалы аватара: «coder-1m» -> «C1», одно слово - первые две буквы. */
+function initials(name) {
+  const parts = String(name ?? '').split(/[-_\s]+/).filter(Boolean)
+  if (!parts.length) return '?'
+  if (parts.length > 1) return (parts[0][0] + parts[1][0]).toUpperCase()
+  return parts[0].slice(0, 2).toUpperCase()
+}
+
+/** «41 мин назад» из ISO-времени; старше недели - дата. */
+function formatRelative(iso, now = Date.now()) {
+  const time = Date.parse(iso)
+  if (!Number.isFinite(time)) return String(iso ?? '')
+  const minutes = Math.max(0, Math.round((now - time) / 60000))
+  if (minutes < 1) return 'только что'
+  if (minutes < 60) return minutes + ' мин назад'
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return hours + ' ч назад'
+  const days = Math.round(hours / 24)
+  if (days < 7) return days + ' дн назад'
+  return new Date(time).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' })
+}
+
+/** Время события в ленте: часы и минуты. */
+function formatClock(iso) {
+  const time = Date.parse(iso)
+  if (!Number.isFinite(time)) return String(iso ?? '')
+  return new Date(time).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+}
+
+/** Размер файла вложения: КБ или МБ. */
+function formatSize(bytes) {
+  if (!Number.isFinite(bytes)) return ''
+  if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1).replace('.', ',') + ' МБ'
+  return Math.max(1, Math.round(bytes / 1024)) + ' КБ'
+}
+
+/** Тон строки истории по виду события - как в макете: ok, accent, warn. */
+function eventTone(kind) {
+  if (kind === 'flow_transition' || kind === 'manual_move' || kind === 'card_created') return 't-accent'
+  if (kind === 'comment_ack') return 't-ok'
+  if (kind === 'status_change') return 't-warn'
+  return ''
+}
+
+/** Мини-разметка текста без dangerouslySetInnerHTML: \`код\` и **жирный**. */
+function inlineParts(text) {
+  return String(text ?? '')
+    .split(/(\u0060[^\u0060]+\u0060|\*\*[^*]+\*\*)/g)
+    .filter(Boolean)
+    .map((part, index) => {
+      if (part.startsWith('\u0060') && part.endsWith('\u0060')) return <span className="code" key={index}>{part.slice(1, -1)}</span>
+      if (part.startsWith('**') && part.endsWith('**')) return <strong key={index}>{part.slice(2, -2)}</strong>
+      return part
+    })
+}
+
+/** Чем не подходит файл вложения: null - подходит. */
+function fileProblem(file, count) {
+  if (count >= ATTACHMENT_LIMIT.files) return 'Не больше ' + ATTACHMENT_LIMIT.files + ' файлов на карточку'
+  if (!ATTACHMENT_MIME.includes(file.type)) return 'Только картинки: PNG, JPG, WEBP или GIF'
+  if (file.size > ATTACHMENT_LIMIT.bytes) return 'Файл больше 5 МБ'
+  return null
+}
+
+/** Файл в base64 без префикса data-url - контракт роута attach. */
+function readFileBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('Не удалось прочитать файл «' + file.name + '»'))
+    reader.onload = () => {
+      const data = String(reader.result ?? '')
+      const comma = data.indexOf(',')
+      resolve(comma >= 0 ? data.slice(comma + 1) : data)
+    }
+    reader.readAsDataURL(file)
+  })
+}
+
+/** Действие с состоянием: pending на время, ошибка - в notice, наружу не throw. */
+function useAction() {
+  const [state, setState] = useState({ pending: false, error: null })
+  const run = useCallback(async (task) => {
+    setState({ pending: true, error: null })
+    try {
+      const value = await task()
+      setState({ pending: false, error: null })
+      return value
+    } catch (error) {
+      setState({ pending: false, error })
+      return null
+    }
+  }, [])
+  return { pending: state.pending, error: state.error, run }
+}
+
+/** Загрузка карточки транспортом: card(id), перезагрузка после мутаций. */
+function useCard(cardId, transport) {
+  const [state, setState] = useState({ status: 'loading', card: null, error: null })
+  const request = useRef(0)
+
+  useEffect(() => {
+    setState({ status: 'loading', card: null, error: null })
+  }, [cardId])
+
+  const reload = useCallback(async () => {
+    const token = ++request.current
+    setState((prev) => ({ status: prev.card ? 'ready' : 'loading', card: prev.card, error: null }))
+    try {
+      const card = await transport.card(cardId)
+      if (token === request.current) setState({ status: 'ready', card, error: null })
+    } catch (error) {
+      if (token === request.current) setState((prev) => ({ status: prev.card ? 'ready' : 'error', card: prev.card, error }))
+    }
+  }, [cardId, transport])
+
+  useEffect(() => {
+    void reload()
+    return () => { request.current += 1 }
+  }, [reload])
+
+  return { ...state, reload }
+}
+
+/** Ошибка действия: «не подключено» - спокойная заметка, остальное - ошибка с повтором. */
+function ActionNotice({ error, message, onRetry }) {
+  if (!error && !message) return null
+  const connected = error ? !isNotConnected(error) : true
+  return (
+    <div className={'notice' + (connected ? ' notice--danger' : '')} role="alert">
+      <i className={'i ' + (connected ? 'i-alert' : 'i-lock')} aria-hidden="true" />
+      <span>{error ? error.message : message}</span>
+      {connected && onRetry ? <button className="btn btn-secondary btn-sm" type="button" onClick={onRetry}>Повторить</button> : null}
+    </div>
+  )
+}
+
+/** Честное состояние инструмента, у которого нет роута панели. */
+function NotConnected({ tool }) {
+  return (
+    <div className="notice" role="status">
+      <i className="i i-lock" aria-hidden="true" />
+      <span>{notConnected(tool).message}</span>
+    </div>
+  )
+}
+
+function MetaItem({ label, value }) {
+  return (
+    <div className="meta-item">
+      <span className="meta-label">{label}</span>
+      <span className="meta-value">{value}</span>
+    </div>
+  )
+}
+
+/** Идентификатор карточки в мете: кнопка маршрута, если переход передан панелью. */
+function CardLink({ id, onOpenCard, children }) {
+  if (!onOpenCard) return <span className="link">{children}</span>
+  return <button className="link" type="button" onClick={() => onOpenCard(id)}>{children}</button>
+}
+
+/** Мета-блок шапки: только поля, которые реально отдал транспорт карточки. */
+function MetaBlock({ card, onOpenCard }) {
+  return (
+    <div className="drawer-meta">
+      {card.agent ? (
+        <div className="meta-item">
+          <span className="meta-label">Агент</span>
+          <span className="meta-value meta-value--stack">
+            <span className="agent-identity">
+              <span className="av-ring" aria-hidden="true"><span className="av">{initials(card.agent)}</span></span>
+              <span className="truncate">{card.agent}</span>
+            </span>
+            {card.status ? <span className="agent-live">{STATUS_LABELS[card.status] ?? card.status}</span> : null}
+          </span>
+        </div>
+      ) : null}
+      {card.model ? <MetaItem label="Модель" value={card.model} /> : null}
+      {card.release ? <MetaItem label="Релиз" value={<span className="mono">{card.release}</span>} /> : null}
+      {card.parent ? (
+        <MetaItem label="Родитель" value={<CardLink id={card.parent} onOpenCard={onOpenCard}><span className="mono">{card.parent}</span></CardLink>} />
+      ) : null}
+      {card.prev ? (
+        <MetaItem label="Соседние" value={(
+          <span className="nav-pair">
+            <CardLink id={card.prev} onOpenCard={onOpenCard}>
+              <i className="i i-arrow-left" aria-hidden="true" />
+              <span className="mono">{card.prev}</span>
+            </CardLink>
+          </span>
+        )} />
+      ) : null}
+      {card.tags?.length ? (
+        <div className="meta-tags">
+          <span className="meta-label">Теги</span>
+          {card.tags.map((tag) => <span className="tag" key={tag}>{tag}</span>)}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/** Шапка drawer: закрытие, идентичность карточки, мета и табы. */
+function DrawerHead({ card, cardId, tab, dirty, onTab, onClose }) {
+  const counts = {
+    comments: card?.comments?.length ?? 0,
+    attachments: card?.attachments?.length ?? 0,
+  }
+  const onTabKeyDown = (event) => {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+    if (!step) return
+    event.preventDefault()
+    const index = CARD_TABS.findIndex((item) => item.id === tab)
+    const next = CARD_TABS[(index + step + CARD_TABS.length) % CARD_TABS.length]
+    onTab(next.id)
+    document.getElementById('drawer-tab-' + next.id)?.focus()
+  }
+
+  return (
+    <div className="drawer-head">
+      <button
+        className="btn-icon drawer-close"
+        type="button"
+        aria-label="Закрыть карточку"
+        title={dirty ? 'Есть несохранённые правки — при закрытии спросит подтверждение' : 'Закрыть карточку'}
+        onClick={onClose}
+      >
+        <i className="i i-x" aria-hidden="true" />
+      </button>
+
+      <div className="drawer-top">
+        <span className="drawer-id">{card?.id ?? cardId}</span>
+        {card?.type ? <span className="type-chip" data-type={card.type}>{card.type}</span> : null}
+        {card?.priority ? <span className="crit"><i className="crit-dot" data-priority={card.priority} aria-hidden="true" />{card.priority}</span> : null}
+        {card?.complexity ? <span className="c-badge">C{card.complexity}</span> : null}
+        {card?.status ? (
+          <i
+            className="i status-i status-i--lg"
+            data-status={card.status}
+            role="img"
+            aria-label={'Статус: ' + (STATUS_LABELS[card.status] ?? card.status)}
+          />
+        ) : null}
+      </div>
+
+      <h1 className="drawer-title" id="drawer-title">{card?.title ?? 'Загрузка карточки…'}</h1>
+      {card ? <MetaBlock card={card} /> : null}
+
+      <nav className="drawer-tabs" role="tablist" aria-label="Разделы карточки">
+        {CARD_TABS.map((item) => (
+          <button
+            key={item.id}
+            id={'drawer-tab-' + item.id}
+            className="drawer-tab"
+            type="button"
+            role="tab"
+            data-tab={item.id}
+            aria-selected={tab === item.id}
+            aria-controls={'drawer-pane-' + item.id}
+            tabIndex={tab === item.id ? 0 : -1}
+            onClick={() => onTab(item.id)}
+            onKeyDown={onTabKeyDown}
+          >
+            {item.label}
+            {item.id === 'description' && dirty ? <span className="tab-dirty" role="img" aria-label="Есть несохранённые правки" /> : null}
+            {counts[item.id] ? <span className="tab-count">{counts[item.id]}</span> : null}
+          </button>
+        ))}
+      </nav>
+    </div>
+  )
+}
+
+function DescriptionPane({ draft, dirty, pending, error, onDraft, onSave, onReset }) {
+  const areaRef = useRef(null)
+  const pendingSelection = useRef(null)
+
+  // Каретка возвращается после render'а: вставка markdown меняет draft, а не DOM напрямую.
+  useEffect(() => {
+    const selection = pendingSelection.current
+    if (!selection || !areaRef.current) return
+    areaRef.current.focus()
+    areaRef.current.setSelectionRange(selection[0], selection[1])
+    pendingSelection.current = null
+  })
+
+  const applyWrap = (kind) => {
+    const area = areaRef.current
+    if (!area) return
+    const [before, after, fallback] = MARKDOWN_WRAPS[kind]
+    const start = area.selectionStart
+    const end = area.selectionEnd
+    const text = draft.slice(start, end) || fallback
+    onDraft(draft.slice(0, start) + before + text + after + draft.slice(end))
+    pendingSelection.current = [start + before.length, start + before.length + text.length]
+  }
+
+  const applyList = () => {
+    const area = areaRef.current
+    if (!area) return
+    const start = area.selectionStart
+    const end = area.selectionEnd
+    const lineStart = draft.lastIndexOf('\n', start - 1) + 1
+    const prefixed = draft.slice(lineStart, end).split('\n').map((line) => '- ' + line).join('\n')
+    onDraft(draft.slice(0, lineStart) + prefixed + draft.slice(end))
+    pendingSelection.current = [lineStart + prefixed.length, lineStart + prefixed.length]
+  }
+
+  return (
+    <section
+      className="drawer-pane pane-description"
+      id="drawer-pane-description"
+      role="tabpanel"
+      aria-labelledby="drawer-tab-description"
+      aria-label="Описание"
+    >
+      <div className="md-editor">
+        <div className="md-toolbar" role="toolbar" aria-label="Форматирование Markdown">
+          <button className="md-btn" type="button" aria-label="Жирный" onClick={() => applyWrap('bold')}>B</button>
+          <button className="md-btn" type="button" aria-label="Курсив" onClick={() => applyWrap('italic')}>I</button>
+          <button className="md-btn" type="button" aria-label="Код" onClick={() => applyWrap('code')}>{'</>'}</button>
+          <button className="md-btn" type="button" aria-label="Список" onClick={applyList}><i className="i i-journal" aria-hidden="true" /></button>
+          <button className="md-btn" type="button" aria-label="Ссылка" onClick={() => applyWrap('link')}><i className="i i-link" aria-hidden="true" /></button>
+          <span className="md-hint">Markdown · {draft.split('\n').length} строк</span>
+          <button className="md-reset" type="button" onClick={onReset} disabled={!dirty}>
+            <i className="i i-refresh" aria-hidden="true" />Сбросить
+          </button>
+          <button className="btn btn-primary btn-sm md-save" type="button" onClick={onSave} disabled={!dirty || pending}>
+            <i className="i i-check" aria-hidden="true" />Сохранить описание
+          </button>
+        </div>
+        <textarea
+          ref={areaRef}
+          className="md-area"
+          aria-label="Описание карточки"
+          spellCheck={false}
+          value={draft}
+          onChange={(event) => onDraft(event.target.value)}
+        />
+      </div>
+      <div className="save-row">
+        <span className={'save-state' + (dirty ? ' is-dirty' : '')}>
+          <i className={'i ' + (dirty ? 'i-alert' : 'i-check')} aria-hidden="true" />
+          {dirty ? 'Не сохранено · есть изменения' : 'Сохранено'}
+        </span>
+      </div>
+      <ActionNotice error={error} />
+    </section>
+  )
+}
+
+/** Комментарий с подтверждением прочтения, если оно обязательно. */
+function CommentItem({ cardId, comment, transport, onReload }) {
+  const { pending, error, run } = useAction()
+  const acks = comment.acks ?? []
+  const acked = acks.some((ack) => ack.agent === ACTOR)
+  const confirmAck = () => run(async () => {
+    await transport.ack(cardId, comment.id)
+    onReload()
+  })
+
+  return (
+    <article className="comment">
+      <span className={'av' + (comment.source === 'human' ? ' av--accent' : '')} aria-hidden="true">{initials(comment.author)}</span>
+      <div className="comment-body">
+        <div className="comment-head">
+          <span className="comment-author">{comment.author}</span>
+          <span className="comment-time">{formatRelative(comment.createdAt)}</span>
+          {comment.requiresAck ? <span className="comment-required">обязательный к прочтению</span> : null}
+          {comment.requiresAck ? <span className="comment-read">прочитано {acks.length}</span> : null}
+        </div>
+        <p className="comment-text">{inlineParts(comment.text)}</p>
+        {comment.requiresAck && acked ? (
+          <span className="comment-acked"><i className="i i-check" aria-hidden="true" />Прочтение подтверждено</span>
+        ) : null}
+        {comment.requiresAck && !acked ? (
+          <button className="btn btn-secondary btn-sm ack-btn" type="button" disabled={pending} onClick={confirmAck}>
+            <i className="i i-check" aria-hidden="true" />Подтвердить прочтение
+          </button>
+        ) : null}
+        <ActionNotice error={error} />
+      </div>
+    </article>
+  )
+}
+
+function CommentsPane({ card, transport, onReload }) {
+  const [text, setText] = useState('')
+  const { pending, error, run } = useAction()
+  const comments = card.comments ?? []
+  const send = () => run(async () => {
+    await transport.comment(card.id, text.trim())
+    setText('')
+    onReload()
+  })
+
+  return (
+    <section
+      className="drawer-pane pane-comments"
+      id="drawer-pane-comments"
+      role="tabpanel"
+      aria-labelledby="drawer-tab-comments"
+      aria-label="Комментарии"
+    >
+      <div className="comment-list">
+        {comments.length
+          ? comments.map((comment) => (
+            <CommentItem key={comment.id} cardId={card.id} comment={comment} transport={transport} onReload={onReload} />
+          ))
+          : <p className="empty-note">Комментариев пока нет.</p>}
+      </div>
+      <div className="composer">
+        <label className="composer-label" htmlFor="comment-new">Новый комментарий</label>
+        <textarea
+          className="composer-area"
+          id="comment-new"
+          placeholder="Написать комментарий…"
+          maxLength={COMMENT_MAX}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
+        <div className="composer-row">
+          <label className="switch" title="Роут комментария панели пока не принимает флаг «требует прочтения»">
+            <input type="checkbox" disabled />
+            <span className="switch-track" />
+            <span>Требует прочтения</span>
+          </label>
+          <span className={'composer-count' + (text.length >= COMMENT_MAX ? ' is-over' : '')}>{text.length}/{COMMENT_MAX}</span>
+          <button className="btn btn-secondary btn-sm" type="button" disabled={!text.trim() || pending} onClick={send}>Отправить</button>
+        </div>
+      </div>
+      <ActionNotice error={error} />
+    </section>
+  )
+}
+
+function EventRow({ event }) {
+  return (
+    <li className={'timeline-item ' + eventTone(event.kind)} data-kind={event.kind} data-event-id={event.id}>
+      <span className="timeline-icon" aria-hidden="true"><i className={'i ' + (EVENT_ICONS[event.kind] ?? 'i-clock')} /></span>
+      <div className="timeline-body">
+        <p className="timeline-text">
+          <span className="card-event-chip" data-kind={event.kind}>{event.kind}</span>
+          {event.reason ? <span className="card-event-payload">{event.reason}</span> : null}
+        </p>
+        <span className="timeline-time">
+          <time dateTime={event.ts}>{formatClock(event.ts)}</time>
+          {' · '}{event.agent ?? event.actor}
+        </span>
+      </div>
+    </li>
+  )
+}
+
+function HistoryPane({ card }) {
+  const events = card.events ?? []
+  return (
+    <section
+      className="drawer-pane pane-history"
+      id="drawer-pane-history"
+      role="tabpanel"
+      aria-labelledby="drawer-tab-history"
+      aria-label="История"
+    >
+      {events.length ? (
+        <>
+          <p className="history-hint"><i className="i i-clock" aria-hidden="true" />Показаны последние {events.length} событий карточки</p>
+          <ol className="timeline" aria-label="Лента событий">
+            {events.map((event) => <EventRow key={event.id} event={event} />)}
+          </ol>
+        </>
+      ) : <p className="empty-note">Событий по карточке ещё нет.</p>}
+    </section>
+  )
+}
+
+function Lightbox({ attachment, onClose }) {
+  useEffect(() => {
+    const onKey = (event) => { if (event.key === 'Escape') onClose() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <div
+      className="card-lightbox"
+      role="dialog"
+      aria-modal="true"
+      aria-label={'Просмотр вложения ' + attachment.name}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose() }}
+    >
+      <button className="btn-icon card-lightbox-close" type="button" aria-label="Закрыть просмотр" onClick={onClose}>
+        <i className="i i-x" aria-hidden="true" />
+      </button>
+      <figure className="card-lightbox-figure">
+        <div className="card-lightbox-media"><img src={attachment.url} alt={attachment.name} /></div>
+        <figcaption className="card-lightbox-caption">{attachment.name} · {formatSize(attachment.size)}</figcaption>
+      </figure>
+    </div>
+  )
+}
+
+function ConfirmDialog({ title, text, actions, onClose }) {
+  useEffect(() => {
+    const onKey = (event) => { if (event.key === 'Escape') onClose() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <div className="card-modal" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
+      <div className="card-modal-card" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+        <p className="card-modal-title" id="confirm-title">{title}</p>
+        <p className="card-modal-text" id="confirm-text">{text}</p>
+        <div className="card-modal-actions">
+          {actions.map((action) => (
+            <button key={action.label} className={'btn ' + (action.className ?? 'btn-secondary')} type="button" onClick={action.onClick}>
+              {action.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function AttachmentsPane({ card, transport, onReload }) {
+  const attachments = card.attachments ?? []
+  const fileRef = useRef(null)
+  const [preview, setPreview] = useState(null)
+  const [removeTarget, setRemoveTarget] = useState(null)
+  const [dragging, setDragging] = useState(false)
+  const [message, setMessage] = useState(null)
+  const { pending, error, run } = useAction()
+
+  const addFiles = (files) => {
+    const list = [...files]
+    if (!list.length) return
+    const problem = list.map((file) => fileProblem(file, attachments.length)).find(Boolean)
+    if (problem) { setMessage(problem); return }
+    setMessage(null)
+    run(async () => {
+      for (const file of list) {
+        const dataBase64 = await readFileBase64(file)
+        await transport.attach({ id: card.id, name: file.name, dataBase64 })
+      }
+      onReload()
+    })
+  }
+
+  const remove = () => run(async () => {
+    await transport.detach(card.id, removeTarget.id)
+    setRemoveTarget(null)
+    onReload()
+  })
+
+  const pickFiles = () => fileRef.current?.click()
+  const onDrop = (event) => {
+    event.preventDefault()
+    setDragging(false)
+    addFiles(event.dataTransfer?.files ?? [])
+  }
+  const onDropKey = (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    event.preventDefault()
+    pickFiles()
+  }
+
+  return (
+    <section
+      className="drawer-pane pane-attachments"
+      id="drawer-pane-attachments"
+      role="tabpanel"
+      aria-labelledby="drawer-tab-attachments"
+      aria-label="Вложения"
+    >
+      <input
+        ref={fileRef}
+        className="sr-only"
+        type="file"
+        accept={ATTACHMENT_MIME.join(',')}
+        multiple
+        onChange={(event) => { addFiles(event.target.files ?? []); event.target.value = '' }}
+      />
+
+      {attachments.length ? (
+        <div className="attach-filled">
+          <div className="attach-head">
+            <span className="attach-count">{attachments.length} из {ATTACHMENT_LIMIT.files} файлов</span>
+            <button className="btn btn-secondary btn-sm" type="button" onClick={pickFiles} disabled={pending}>
+              <i className="i i-plus" aria-hidden="true" />Добавить
+            </button>
+          </div>
+          <div className="attach-grid">
+            {attachments.map((attachment) => (
+              <div className="thumb" key={attachment.id} title={attachment.name + ' · ' + formatSize(attachment.size)}>
+                <button className="thumb-open" type="button" onClick={() => setPreview(attachment)} aria-label={'Открыть ' + attachment.name}>
+                  <img src={attachment.url} alt={attachment.name} />
+                </button>
+                <button className="thumb-remove" type="button" aria-label={'Удалить файл ' + attachment.name} onClick={() => setRemoveTarget(attachment)}>
+                  <i className="i i-x" aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+          <div
+            className={'dropzone' + (dragging ? ' is-drag' : '')}
+            role="button"
+            tabIndex={0}
+            onClick={pickFiles}
+            onKeyDown={onDropKey}
+            onDragOver={(event) => { event.preventDefault(); setDragging(true) }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={onDrop}
+          >
+            <i className="i i-upload" aria-hidden="true" />
+            <span><strong>Перетащи файлы сюда</strong> · или нажми «Добавить»</span>
+          </div>
+          <p className="attach-limit">до {ATTACHMENT_LIMIT.files} файлов, 5 МБ каждый</p>
+        </div>
+      ) : (
+        <div className="attach-empty">
+          <i className="i i-upload" aria-hidden="true" />
+          <p className="attach-empty-title">Картинок нет — перетащи сюда</p>
+          <p className="attach-empty-text">PNG, JPG, WEBP или GIF. Можно добавить до {ATTACHMENT_LIMIT.files} файлов, 5 МБ каждый.</p>
+          <button className="btn btn-secondary btn-sm" type="button" onClick={pickFiles}>
+            <i className="i i-plus" aria-hidden="true" />Добавить
+          </button>
+        </div>
+      )}
+
+      <ActionNotice error={error} message={message} />
+      {preview ? <Lightbox attachment={preview} onClose={() => setPreview(null)} /> : null}
+      {removeTarget ? (
+        <ConfirmDialog
+          title="Удалить вложение?"
+          text={removeTarget.name + ' · ' + formatSize(removeTarget.size) + ' будет удалён из карточки.'}
+          onClose={() => setRemoveTarget(null)}
+          actions={[
+            { label: 'Отмена', onClick: () => setRemoveTarget(null) },
+            { label: 'Удалить', className: 'btn-ghost-danger', onClick: remove },
+          ]}
+        />
+      ) : null}
+    </section>
+  )
+}
+
+/** «Замеры»: у панели нет роута замеров - честное «не подключено» вместо выдуманных чисел. */
+function MeasuresPane() {
+  return (
+    <section
+      className="drawer-pane pane-measures"
+      id="drawer-pane-measures"
+      role="tabpanel"
+      aria-labelledby="drawer-tab-measures"
+      aria-label="Замеры"
+    >
+      <div className="pane-head"><span className="pane-title">Замеры</span></div>
+      <NotConnected tool="measures" />
+    </section>
+  )
+}
+
+/** Низ drawer: кнопки этапа - те же переходы, что flow_event из чата. */
+function DrawerFooter({ card, transport, onReload }) {
+  const { pending, error, run } = useAction()
+  const transitions = card.flow?.transitions ?? []
+  const canReturn = transitions.includes('return')
+  const canAccept = transitions.includes('accept')
+  const send = (event, decision) => run(async () => {
+    await transport.flowEvent({ card: card.id, event, decision })
+    onReload()
+  })
+  const noTransitions = transitions.length === 0 ? 'На этом этапе переходов нет' : null
+
+  return (
+    <footer className="drawer-foot">
+      <div className="drawer-foot-group">
+        <button
+          className="btn btn-secondary"
+          type="button"
+          disabled={pending || !canReturn}
+          title={canReturn ? 'Вернуть карточку на предыдущий этап' : noTransitions ?? 'Переход «вернуть» недоступен на этапе «' + card.flow?.stage + '»'}
+          onClick={() => send('return', false)}
+        >
+          <i className="i i-arrow-left" aria-hidden="true" />Вернуть
+        </button>
+      </div>
+      <div className="drawer-foot-group">
+        {error ? <span className="foot-error" role="alert">{error.message}</span> : null}
+        <button
+          className="btn btn-primary"
+          type="button"
+          disabled={pending || !canAccept}
+          title={canAccept ? 'Принять работу на этом этапе' : noTransitions ?? 'Переход «принять» недоступен на этапе «' + card.flow?.stage + '»'}
+          onClick={() => send('accept', true)}
+        >
+          <i className="i i-check" aria-hidden="true" />Принять
+        </button>
+      </div>
+    </footer>
+  )
+}
+
+/**
+ * Drawer карточки поверх экрана панели.
+ *
+ * @param {{cardId: string, transport?: object, onClose?: Function, onOpenCard?: Function}} props
+ *   cardId - карточка store; transport - клиент панели (по умолчанию createTransport);
+ *   onClose - закрыть drawer; onOpenCard - перейти к другой карточке из меты.
+ */
+export function CardDrawer({ cardId, transport: provided, onClose, onOpenCard }) {
+  const transport = useMemo(() => provided ?? createTransport(), [provided])
+  const { status, card, error, reload } = useCard(cardId, transport)
+  const [tab, setTab] = useState('description')
+  const [draft, setDraft] = useState('')
+  const [confirmClose, setConfirmClose] = useState(false)
+  const drawerRef = useRef(null)
+  const saveAction = useAction()
+
+  const savedNote = card?.note ?? ''
+  const dirty = card !== null && draft !== savedNote
+
+  useEffect(() => { setDraft(card?.note ?? '') }, [card?.id, card?.note])
+  useEffect(() => { drawerRef.current?.focus?.() }, [card?.id])
+
+  const requestClose = useCallback(() => {
+    if (dirty) setConfirmClose(true)
+    else onClose?.()
+  }, [dirty, onClose])
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key !== 'Escape') return
+      if (confirmClose) { setConfirmClose(false); return }
+      if (document.querySelector('.orch-card-drawer .card-lightbox, .orch-card-drawer .card-modal')) return
+      requestClose()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [confirmClose, requestClose])
+
+  const saveDescription = () => saveAction.run(async () => {
+    await transport.call('change', { id: card.id, patch: { note: draft } })
+    await reload()
+  })
+
+  const closeWithoutSaving = () => {
+    setDraft(savedNote)
+    setConfirmClose(false)
+    onClose?.()
+  }
+
+  const activeState = tab === 'attachments' && !card?.attachments?.length
+    ? EMPTY_ATTACHMENTS_STATE
+    : tab
+
+  return (
+    <div className="orch-card-drawer">
+      <style>{DRAWER_CSS}</style>
+      <div className="backdrop card-backdrop is-open" aria-hidden="true" onClick={requestClose} />
+      <aside
+        className="drawer card-drawer is-open"
+        data-state={activeState}
+        ref={drawerRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="drawer-title"
+        tabIndex={-1}
+      >
+        <DrawerHead card={card} cardId={cardId} tab={tab} dirty={dirty} onTab={setTab} onClose={requestClose} />
+        <div className="drawer-body">
+          {status === 'loading' ? (
+            <div className="drawer-loading" role="status">
+              <i className="i i-refresh" aria-hidden="true" />Загрузка карточки…
+            </div>
+          ) : null}
+          {error ? (
+            <div className={'notice' + (isNotConnected(error) ? '' : ' notice--danger')} role="alert">
+              <i className={'i ' + (isNotConnected(error) ? 'i-lock' : 'i-alert')} aria-hidden="true" />
+              <span>{error.message}</span>
+              {isNotConnected(error) ? null : <button className="btn btn-secondary btn-sm" type="button" onClick={reload}>Повторить</button>}
+            </div>
+          ) : null}
+          {card ? (
+            <>
+              <DescriptionPane
+                draft={draft}
+                dirty={dirty}
+                pending={saveAction.pending}
+                error={saveAction.error}
+                onDraft={setDraft}
+                onSave={saveDescription}
+                onReset={() => setDraft(savedNote)}
+              />
+              <CommentsPane card={card} transport={transport} onReload={reload} />
+              <HistoryPane card={card} />
+              <AttachmentsPane card={card} transport={transport} onReload={reload} />
+              <MeasuresPane />
+            </>
+          ) : null}
+        </div>
+        {card ? <DrawerFooter card={card} transport={transport} onReload={reload} /> : null}
+      </aside>
+
+      {confirmClose ? (
+        <ConfirmDialog
+          title="Несохранённые правки"
+          text="Есть несохранённые правки описания - закрыть без сохранения?"
+          onClose={() => setConfirmClose(false)}
+          actions={[
+            { label: 'Отмена', onClick: () => setConfirmClose(false) },
+            { label: 'Закрыть без сохранения', className: 'btn-ghost-danger', onClick: closeWithoutSaving },
+          ]}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+export default CardDrawer
