@@ -70,6 +70,20 @@ function coderBranch({ extra = null, content = '// правка\n' } = {}) {
   git(['checkout', '-q', 'dev']);
 }
 
+const TASK_FILE = 'Status: IN_PROGRESS\nфайлы: src/a.ts tasks/k1.md\n';
+
+/** Обе ветки правят файл задачи по-разному: конфликт tasks/k1.md (владелец - dev). */
+function taskConflict({ owner = 'владелец' } = {}) {
+  git(['checkout', '-q', '-b', 'coder-1']);
+  fs.writeFileSync(path.join(dir, 'tasks', 'k1.md'), TASK_FILE + 'версия среза\n', 'utf8');
+  git(['add', '-A']);
+  git(['commit', '-q', '-m', 'docs(k1): task file slice']);
+  git(['checkout', '-q', 'dev']);
+  fs.writeFileSync(path.join(dir, 'tasks', 'k1.md'), TASK_FILE + owner + '\n', 'utf8');
+  git(['add', '-A']);
+  git(['commit', '-q', '-m', 'docs(k1): task file owner']);
+}
+
 describe('integrate.mjs: CLI поверх сервиса integrateSlice (k4886)', () => {
   afterEach(() => {
     if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
@@ -165,11 +179,60 @@ describe('integrate.mjs: CLI поверх сервиса integrateSlice (k4886)'
     git(['commit', '-q', '-m', 'dev line']);
     const r = run(['--card', 'k1', '--from', 'coder-1']);
     expect(r.code).toBe(1);
+    expect(r.out).toMatch(/pre-check coder-1 -> dev: конфликтующие пути \(1\):/);
+    expect(r.out).toMatch(/код-конфликт: src\/a\.ts - авторазрешение task-файлов не применяется/);
     expect(r.out).toMatch(/мерж не прошёл \(conflict\): конфликт в: src\/a\.ts; последний работал: coder-9/);
     expect(events('integrate_refusal')[0].payload).toMatchObject({ reason: 'conflict', assignee: 'coder-9' });
     expect(events('integrate_ok')).toHaveLength(0);
     expect(git(['status', '--porcelain'])).toBe('');
     expect(fs.existsSync(path.join(dir, '.git', 'MERGE_HEAD'))).toBe(false);
+  });
+
+  it('конфликт только в tasks/: пути напечатаны, мерж проходит версией dev, событие integrate_tasks_resolved', () => {
+    makeRepo();
+    taskConflict();
+    const r = run(['--card', 'k1', '--from', 'coder-1']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/pre-check coder-1 -> dev: конфликтующие пути \(1\):/);
+    expect(r.out).toMatch(/ {2}tasks\/k1\.md/);
+    expect(r.out).toMatch(/task-файлы \(1\): конфликт снимается версией dev \(владельца\)/);
+    expect(r.out).toMatch(/task-файл: взята версия владельца \(dev\), файл среза - в отчёте кодера: tasks\/k1\.md/);
+    expect(fs.readFileSync(path.join(dir, 'tasks', 'k1.md'), 'utf8')).toBe(TASK_FILE + 'владелец\n');
+    expect(git(['log', '-1', '--format=%s'])).toBe('chore(k1): merge coder-1');
+    expect(kinds()).toEqual(expect.arrayContaining(['integrate_tasks_resolved', 'integrate_ok']));
+    expect(events('integrate_tasks_resolved')[0].payload).toMatchObject({ files: ['tasks/k1.md'], takenFrom: 'dev', branch: 'coder-1' });
+  });
+
+  it('--strict-conflicts: конфликт в tasks/ не разрешается - отказ conflict, мерж отменён', () => {
+    makeRepo();
+    taskConflict();
+    const r = run(['--card', 'k1', '--from', 'coder-1', '--strict-conflicts']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/--strict-conflicts: авторазрешение отключено - конфликт в tasks\/k1\.md отклонит мерж/);
+    expect(events('integrate_refusal')[0].payload.reason).toBe('conflict');
+    expect(events('integrate_tasks_resolved')).toHaveLength(0);
+    expect(events('integrate_ok')).toHaveLength(0);
+    expect(git(['status', '--porcelain'])).toBe('');
+    expect(fs.readFileSync(path.join(dir, 'tasks', 'k1.md'), 'utf8').replace(/\r\n/g, '\n')).toBe(TASK_FILE + 'владелец\n');
+  });
+
+  it('конфликт в коде и tasks/: авторазрешение не применяется, отказ', () => {
+    makeRepo();
+    taskConflict();
+    git(['checkout', '-q', 'coder-1']);
+    fs.appendFileSync(path.join(dir, 'src', 'a.ts'), '// срез\n');
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', 'feat(k1): code']);
+    git(['checkout', '-q', 'dev']);
+    fs.appendFileSync(path.join(dir, 'src', 'a.ts'), '// владелец\n');
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', 'feat(k1): owner code']);
+    const r = run(['--card', 'k1', '--from', 'coder-1']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/pre-check coder-1 -> dev: конфликтующие пути \(2\):/);
+    expect(r.out).toMatch(/код-конфликт: src\/a\.ts - авторазрешение task-файлов не применяется/);
+    expect(events('integrate_tasks_resolved')).toHaveLength(0);
+    expect(events('integrate_refusal')[0].payload.reason).toBe('conflict');
   });
 
   it('пустое хранилище: карточка досоздаётся по доске, события пишутся', () => {
