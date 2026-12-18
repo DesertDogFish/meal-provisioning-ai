@@ -257,3 +257,75 @@ describe('agent-timer: C и минуты из карточки, идемпоте
     expect(second).toMatchObject({ attempts: 2, restart: true });
   });
 });
+
+describe('agent-timer: stage --mode сверяется с брифом до записи (k5219)', () => {
+  const brief = (text, agent = 'a1') => {
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', `brief-${agent}.md`), text, 'utf8');
+  };
+  const stage = (args) => spawnSync('node', ['scripts/agent-timer.mjs', 'stage', ...args], { cwd: dir, encoding: 'utf8' });
+  const stages = () => records().filter((r) => r.kind === 'stage');
+
+  it('режим из брифа записывается', () => {
+    makeProject();
+    brief('## Режим среза: code\n');
+    const res = stage(['--agent', 'a1', '--name', 'implement', '--sec', '60', '--mode', 'code']);
+    expect(res.status).toBe(0);
+    expect(stages()).toEqual([expect.objectContaining({ name: 'implement', mode: ['code'] })]);
+  });
+
+  it('чужой режим - отказ кодом 2 с подсказкой, ничего не записано', () => {
+    makeProject();
+    brief('## Режим среза: code\n');
+    const res = stage(['--agent', 'a1', '--name', 'tests', '--sec', '60', '--mode', 'tests']);
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain('из брифа: code');
+    expect(fs.existsSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'))).toBe(false);
+  });
+
+  it('бриф не найден - предупреждение, но запись', () => {
+    makeProject();
+    const res = stage(['--agent', 'a1', '--name', 'study', '--sec', '60', '--mode', 'code']);
+    expect(res.status).toBe(0);
+    expect(res.stderr).toContain('не с чем сверить');
+    expect(stages()).toEqual([expect.objectContaining({ name: 'study', mode: ['code'] })]);
+  });
+
+  it('несколько режимов в брифе - любой из них ок, чужой - отказ', () => {
+    makeProject();
+    brief('## Режим среза: code, tests\n');
+    expect(stage(['--agent', 'a1', '--name', 'tests', '--sec', '60', '--mode', 'tests']).status).toBe(0);
+    const bad = stage(['--agent', 'a1', '--name', 'tests', '--sec', '60', '--mode', 'review']);
+    expect(bad.status).toBe(2);
+    expect(bad.stderr).toContain('из брифа: code, tests');
+    expect(stages()).toHaveLength(1);
+  });
+
+  it('без --mode при объявленном режиме - отказ', () => {
+    makeProject();
+    brief('## Режим среза: code\n');
+    const res = stage(['--agent', 'a1', '--name', 'implement', '--sec', '60']);
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain('без --mode');
+    expect(fs.existsSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'))).toBe(false);
+  });
+
+  it('нет tmp/brief-<agent>.md, но старт замера помнит режимы - сверка по ним', () => {
+    makeProject();
+    fs.mkdirSync(path.join(dir, 'tmp'));
+    fs.writeFileSync(path.join(dir, 'tmp', 'other.md'), '## Режим среза: code\n', 'utf8');
+    run(['start', '--card', 'k1', '--agent', 'a1', '--brief', 'tmp/other.md', '--complexity', '2']);
+    const res = stage(['--agent', 'a1', '--name', 'tests', '--sec', '60', '--mode', 'tests']);
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain('из брифа: code');
+  });
+
+  it('неизвестный режим отклоняется словарём до записи', () => {
+    makeProject();
+    brief('## Режим среза: code\n');
+    const res = stage(['--agent', 'a1', '--name', 'implement', '--sec', '60', '--mode', 'super-mode']);
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain('неизвестный режим super-mode');
+    expect(fs.existsSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'))).toBe(false);
+  });
+});
