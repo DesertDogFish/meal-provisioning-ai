@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { openStore } from './store/index.mjs';
+import { copyScriptsFixture } from './test-fixtures.mjs';
 import { TICK_KINDS, tick } from './tick.mjs';
 
 const NOW = new Date('2026-12-17T12:00:00.000Z');
@@ -473,5 +474,159 @@ describe('tick: изоляция проверок', () => {
     store.agents.register({ name: 'coder-1', createdAt: ago(61) });
     const events = run();
     expect(journal().map((event) => event.id)).toEqual(events.map((event) => event.id));
+  });
+});
+
+describe('tick: ротация журналов', () => {
+  const RETRO = 'tasks/retro-log.md';
+  const RAW = 'tasks/metrics-raw.jsonl';
+
+  // Ротация с подставными портами: реальные журналы тест не трогает. Потолки - как
+  // в process-budget.json (только значения задаются тестом), окно - journalKeepIterations.
+  const rotation = ({
+    sizes = {},
+    rotate,
+    budget = { journalKb: { [RETRO]: 180, [RAW]: 120 }, journalKeepIterations: 60 },
+  } = {}) => {
+    const state = { sizes: { [RETRO]: 200, [RAW]: 50, ...sizes }, calls: [] };
+    state.rotate = rotate ?? ((file, keep) => {
+      state.calls.push({ file, keep });
+      const ext = path.extname(file);
+      return {
+        changed: true,
+        moved: { count: 3, first: '1', last: '3' },
+        archive: 'tasks/archive/2026-12/' + path.basename(file, ext) + '-rotated-1-3' + ext,
+        liveBytes: 1000,
+      };
+    });
+    return {
+      state,
+      config: {
+        journalRotation: {
+          root: dir,
+          budget,
+          sizeKb: (file) => state.sizes[file] ?? 0,
+          rotate: state.rotate,
+        },
+      },
+    };
+  };
+
+  it('журнал сверх бюджета ротируется штатной ротацией с keep из бюджета', () => {
+    const { state, config } = rotation();
+    const events = run(config);
+    expect(state.calls).toEqual([{ file: RETRO, keep: 60 }]);
+    expect(kinds(events)).toEqual([TICK_KINDS.pruneRun]);
+    expect(events[0].payload).toMatchObject({
+      file: RETRO,
+      keep: 60,
+      removedRows: 3,
+      path: 'tasks/archive/2026-12/retro-log-rotated-1-3.md',
+      sizeBytesBefore: 200 * 1024,
+      sizeBytesAfter: 1000,
+    });
+  });
+
+  it('журнал ровно в бюджете не ротируется: триггер - строго больше потолка', () => {
+    const { state, config } = rotation({ sizes: { [RETRO]: 180, [RAW]: 120 } });
+    expect(run(config)).toEqual([]);
+    expect(state.calls).toEqual([]);
+  });
+
+  it('каждый журнал сверх бюджета ротируется отдельно', () => {
+    const { state, config } = rotation({ sizes: { [RAW]: 500 } });
+    run(config);
+    expect(state.calls.map((call) => call.file)).toEqual([RETRO, RAW]);
+  });
+
+  it('окно - journalKeepIterations бюджета, без него 60', () => {
+    const configured = rotation({ budget: { journalKb: { [RETRO]: 180 }, journalKeepIterations: 12 } });
+    run(configured.config);
+    expect(configured.state.calls[0].keep).toBe(12);
+    const fallback = rotation({ budget: { journalKb: { [RETRO]: 180 } } });
+    run(fallback.config);
+    expect(fallback.state.calls[0].keep).toBe(60);
+  });
+
+  it('журнал без потолка в бюджете (metrics-log.md) не ротируется', () => {
+    const { state, config } = rotation({ sizes: { 'tasks/metrics-log.md': 999 } });
+    run(config);
+    expect(state.calls.map((call) => call.file)).toEqual([RETRO]);
+  });
+
+  it('открытый замер - ротация откладывается с причиной, повтор не дублирует', () => {
+    cardIn('k1');
+    start('coder-1', 5, 'k1');
+    const { state, config } = rotation();
+    const events = run(config);
+    expect(state.calls).toEqual([]);
+    expect(kinds(events)).toEqual([TICK_KINDS.guardHit]);
+    expect(events[0]).toMatchObject({ cardId: 'k1', agent: 'coder-1' });
+    expect(events[0].payload).toMatchObject({ rule: 'journal_budget', reason: 'open_measurement' });
+    expect(events[0].payload.files).toEqual([RETRO, RAW]);
+    expect(run(config)).toEqual([]);
+  });
+
+  it('ошибка ротации - tick_error с файлом, следующий журнал ротируется', () => {
+    const { state, config } = rotation({
+      sizes: { [RAW]: 500 },
+      rotate: (file, keep) => {
+        if (file === RETRO) throw new Error('архив не записался');
+        state.calls.push({ file, keep });
+        return { changed: true, moved: { count: 1 }, archive: 'tasks/archive/a.jsonl', liveBytes: 10 };
+      },
+    });
+    const events = run(config);
+    expect(kinds(events)).toEqual([TICK_KINDS.tickError, TICK_KINDS.pruneRun]);
+    expect(events[0].payload).toMatchObject({ step: 'rotate_journals', file: RETRO });
+    expect(events[0].payload.message).toMatch(/архив не записался/);
+    expect(events[1].payload.file).toBe(RAW);
+  });
+
+  it('ошибка размера журнала - tick_error, остальные журналы идут', () => {
+    const { state, config } = rotation({ sizes: { [RAW]: 500 } });
+    config.journalRotation.sizeKb = (file) => {
+      if (file === RETRO) throw new Error('нет доступа');
+      return state.sizes[file] ?? 0;
+    };
+    const events = run(config);
+    expect(kinds(events)).toEqual([TICK_KINDS.tickError, TICK_KINDS.pruneRun]);
+    expect(events[0].payload).toMatchObject({ step: 'rotate_journals', file: RETRO });
+    expect(events[1].payload.file).toBe(RAW);
+  });
+
+  it('ротация без переноса (changed false) событие не пишет', () => {
+    const { config } = rotation({ rotate: () => ({ changed: false, moved: { count: 0 } }) });
+    expect(run(config)).toEqual([]);
+  });
+
+  it('реальная ротация: записи переносятся целиком, свежие остаются в живом файле', () => {
+    fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+    copyScriptsFixture(dir, ['rotate-journal.mjs']);
+    const entries = Array.from({ length: 6 }, (_, i) => `## Итерация ${i + 1} · k${i + 1}\nтекст ${i + 1}`);
+    fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), ['# Журнал', '', ...entries, ''].join('\n'), 'utf8');
+    fs.writeFileSync(
+      path.join(dir, 'scripts', 'process-budget.json'),
+      JSON.stringify({ journalKb: { [RETRO]: 0.05 }, journalKeepIterations: 2 }),
+      'utf8',
+    );
+
+    const events = run({ journalRotation: { root: dir } });
+
+    expect(kinds(events)).toEqual([TICK_KINDS.pruneRun]);
+    expect(events[0].payload).toMatchObject({ file: RETRO, keep: 2, removedRows: 4 });
+    const live = fs.readFileSync(path.join(dir, 'tasks', 'retro-log.md'), 'utf8');
+    expect(live).toContain('## Итерация 5');
+    expect(live).toContain('## Итерация 6');
+    expect(live).not.toContain('## Итерация 4');
+    const archives = fs.readdirSync(path.join(dir, 'tasks', 'archive'), { recursive: true })
+      .map(String).filter((file) => file.endsWith('.md'));
+    expect(archives).toHaveLength(1);
+    const archived = fs.readFileSync(path.join(dir, 'tasks', 'archive', archives[0]), 'utf8');
+    for (let i = 1; i <= 4; i += 1) {
+      expect(archived).toContain(`## Итерация ${i} · k${i}`);
+      expect(archived).toContain(`текст ${i}`);
+    }
+    expect(archived).not.toContain('## Итерация 5');
   });
 });

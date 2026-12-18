@@ -10,7 +10,9 @@
  *    (пересоздание делает спавн, а не тик);
  *  - хвост пуша: ветка цикла впереди origin дольше gates.unpushedMainMinutes - push_overdue;
  *  - напоминания: suspended(manual) дольше suspended.remindMin (120),
- *    suspended(release_block) дольше release.blockRemindMin (60).
+ *    suspended(release_block) дольше release.blockRemindMin (60);
+ *  - журналы: размер сверх journalKb бюджета process-budget.json - штатная ротация
+ *    с архивом (rotate-journal); пока идёт итерация (открытый замер), не режем.
  *
  * Виды событий - только из канонического реестра O.2: своих kind тик не вводит.
  * Каждая проверка изолирована: её ошибка становится событием tick_error с текстом,
@@ -24,6 +26,10 @@
  * Тик ничего не запускает и не пересоздаёт: он только наблюдает, чинит расхождения
  * доски и замеров и пишет события. Решение о спавне/пересоздании агента - за сервисом пула.
  */
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
 import { maxSessionMinutes, shouldRecreate } from './agent-lifecycle.mjs';
 import { pushGateProblems, unpushedMainMinutesOf } from './push-gate.mjs';
 import { DEFAULT_STALE_PING_MIN, applyLiveStatus, collectAgentStatus } from './services/live-status.mjs';
@@ -34,6 +40,8 @@ export const TICK_KINDS = Object.freeze({
   statusChange: 'status_change',
   agentTtl: 'agent_ttl',
   pushOverdue: 'push_overdue',
+  pruneRun: 'prune_run',
+  guardHit: 'guard_hit',
   tickError: 'tick_error',
 });
 
@@ -42,6 +50,8 @@ export const DEFAULT_RULES_VERSION = 'v1';
 /** Дефолты O.6: release.blockRemindMin = 60, suspended.remindMin = 120. */
 export const DEFAULT_SUSPENDED_REMIND_MIN = 120;
 export const DEFAULT_RELEASE_BLOCK_REMIND_MIN = 60;
+/** k5103: окно ротации журналов, если process-budget.json не задал journalKeepIterations. */
+export const DEFAULT_JOURNAL_KEEP_ITERATIONS = 60;
 
 /** Страховка запроса к журналу событий: окна напоминаний короткие, событий в них мало. */
 const JOURNAL_SCAN_LIMIT = 1000;
@@ -309,6 +319,129 @@ function checkSuspendedReminders({ store, nowMs, config, emit, hasRecent }) {
   }
 }
 
+/**
+ * Штатная ротация одного журнала через rotate-journal.mjs (k5103). Сначала dry-run --json:
+ * чистый JSON плана (границы записей, имя архива и объёмы считает инструмент), затем --apply
+ * с теми же аргументами. Два вызова, а не один: --apply --json печатает JSON вместе с
+ * человекочитаемым хвостом.
+ */
+function rotateJournalCli({ root, file, keep }) {
+  const script = path.join(root, 'scripts', 'rotate-journal.mjs');
+  const run = (extra) => execFileSync(process.execPath, [script, '--file', file, '--keep', String(keep), ...extra], {
+    cwd: root,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const plan = JSON.parse(run(['--json']));
+  if (plan.changed) run(['--apply']);
+  return plan;
+}
+
+/**
+ * Настройки шага ротации - config.journalRotation:
+ *   root   - каталог репозитория с журналами и scripts/ (обязателен; в работе - основной checkout,
+ *            потому что журналы пишет agent-timer туда, а не в worktree);
+ *   budget - содержимое process-budget.json (по умолчанию читается из <root>/scripts/);
+ *   sizeKb - порт размера журнала в КБ (по умолчанию файловая система);
+ *   rotate - порт штатной ротации (по умолчанию rotate-journal.mjs).
+ * Журналы берутся из journalKb бюджета: потолок - и есть триггер ротации.
+ * null - шаг не настроен и молчит: без root тик файлы по своему усмотрению не трогает.
+ */
+function journalRotationSettings(config) {
+  const rotation = config?.journalRotation;
+  if (!rotation) return null;
+  const root = typeof rotation.root === 'string' && rotation.root.trim() ? path.resolve(rotation.root) : '';
+  if (!root) throw new Error('journalRotation.root: каталог репозитория обязателен');
+  const budget = rotation.budget ?? JSON.parse(fs.readFileSync(path.join(root, 'scripts', 'process-budget.json'), 'utf8'));
+  const caps = budget?.journalKb && typeof budget.journalKb === 'object' ? budget.journalKb : {};
+  const journals = Object.entries(caps)
+    .map(([file, kb]) => ({ file, budgetKb: Number(kb) }))
+    .filter(({ budgetKb }) => Number.isFinite(budgetKb));
+  if (!journals.length) return null;
+  return {
+    root,
+    journals,
+    keep: positiveOr(budget.journalKeepIterations, DEFAULT_JOURNAL_KEEP_ITERATIONS),
+    sizeKb: typeof rotation.sizeKb === 'function' ? rotation.sizeKb : (file) => fs.statSync(path.join(root, file)).size / 1024,
+    rotate: typeof rotation.rotate === 'function' ? rotation.rotate : (file, keep) => rotateJournalCli({ root, file, keep }),
+  };
+}
+
+/**
+ * Пропуск ротации на время итерации (k5103): граница окна могла бы разрезать запись.
+ * Причина пишется один раз на замер, а не каждый тик: guard_hit из O.2 - правило бюджета
+ * сработало, починка отложена (card_id у него допустим null).
+ */
+function emitRotationSkip({ store, emit, open, journals }) {
+  const since = open.map((measurement) => measurement.startTs).sort()[0];
+  const recorded = store.events
+    .list({ kind: TICK_KINDS.guardHit, since, limit: JOURNAL_SCAN_LIMIT })
+    .some((event) => event.payload?.rule === 'journal_budget' && event.payload?.reason === 'open_measurement');
+  if (recorded) return;
+  const [measurement] = open;
+  emit({
+    kind: TICK_KINDS.guardHit,
+    cardId: measurement.cardId ?? null,
+    agent: measurement.agent ?? null,
+    payload: {
+      rule: 'journal_budget',
+      reason: 'open_measurement',
+      measurementId: measurement.id,
+      files: journals.map((journal) => journal.file),
+      detail: 'ротация журналов отложена: идёт итерация (открытый замер ' + measurement.id + ')',
+    },
+  });
+}
+
+/**
+ * Один журнал: сверх потолка - ротация и prune_run (сколько записей и куда перенесено);
+ * ошибка журнала - tick_error с файлом, остальные журналы шаг продолжает.
+ */
+function rotateOneJournal({ journal, rotation, emit }) {
+  try {
+    const beforeKb = Number(rotation.sizeKb(journal.file));
+    if (!Number.isFinite(beforeKb) || beforeKb <= journal.budgetKb) return;
+    const plan = rotation.rotate(journal.file, rotation.keep) ?? {};
+    if (plan.changed === false) return;
+    emit({
+      kind: TICK_KINDS.pruneRun,
+      payload: {
+        file: journal.file,
+        keep: rotation.keep,
+        removedRows: Number.isInteger(plan.moved?.count) ? plan.moved.count : 0,
+        path: plan.archive ?? null,
+        sizeBytesBefore: Math.round(beforeKb * 1024),
+        sizeBytesAfter: Number.isFinite(plan.liveBytes) ? plan.liveBytes : null,
+      },
+    });
+  } catch (error) {
+    emit({
+      kind: TICK_KINDS.tickError,
+      payload: {
+        step: 'rotate_journals',
+        file: journal.file,
+        message: error instanceof Error ? error.message : String(error),
+      },
+    });
+  }
+}
+
+/**
+ * k5103: журналы процесса - ротация по бюджету (process-budget.json → journalKb),
+ * окно - journalKeepIterations. Пока идёт итерация (открытый замер), шаг пропускает
+ * ротацию с причиной: резать журнал в середине записи нельзя.
+ */
+function rotateJournals({ store, config, emit }) {
+  const rotation = journalRotationSettings(config);
+  if (!rotation) return;
+  const open = openMeasurements(store);
+  if (open.length) {
+    emitRotationSkip({ store, emit, open, journals: rotation.journals });
+    return;
+  }
+  for (const journal of rotation.journals) rotateOneJournal({ journal, rotation, emit });
+}
+
 /** Проверки тика в порядке событий: имя нужно для tick_error. */
 export const TICK_CHECKS = Object.freeze([
   ['reconcile_board', reconcileBoard],
@@ -317,6 +450,7 @@ export const TICK_CHECKS = Object.freeze([
   ['agent_ttl', checkAgentTtl],
   ['push_tail', checkPushTail],
   ['suspended_remind', checkSuspendedReminders],
+  ['rotate_journals', rotateJournals],
 ]);
 
 /**
@@ -325,7 +459,8 @@ export const TICK_CHECKS = Object.freeze([
  * @param {{store: object, now?: Date|string, config?: object}} params
  *   store - репозитории openStore; config - настройки процесса (agents.maxSessionMinutes,
  *   agents.stalePingMin, gates.unpushedMainMinutes, suspended.remindMin, release.blockRemindMin,
- *   rulesVersion, git-снимок, liveStatus: leases/leaseFile, sessions, sendPing, eventLimit).
+ *   rulesVersion, git-снимок, liveStatus: leases/leaseFile, sessions, sendPing, eventLimit,
+ *   journalRotation: root/budget/порты ротации журналов).
  * @returns {object[]} записанные события тика в порядке проверок.
  */
 export function tick({ store, now = new Date(), config = {} } = {}) {
