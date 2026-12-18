@@ -13,6 +13,8 @@ export * from './jsonPath';
 export * from './hooks';
 export { StateView, StateSkeleton } from './StateView';
 export type { EmptyCopy, SkeletonVariant, StateViewProps } from './StateView';
+export { PANEL_BASE, PANEL_ROUTES, createPanelHttp, createPanelTransport, notConnected } from './httpTransport';
+export type { PanelHttp, PanelHttpOptions, PanelQuery, PanelRouteName } from './httpTransport';
 export { createFakeTransport } from './fakeTransport';
 export type { FakeCall, FakeTransport } from './fakeTransport';
 export { createSeed, defaultSettings, makeCard } from './fakeSeed';
