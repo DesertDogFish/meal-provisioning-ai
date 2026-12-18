@@ -9,7 +9,8 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 
-import { boardPath, unchanged, withBoard } from './lib/board.mjs';
+import { unchanged, withBoard } from './lib/board.mjs';
+import { readBoardSourceSafe } from './lib/board-source.mjs';
 import { IN_PROGRESS_COLUMN, composeMessage, dispatchDecision, leaseArgs, timerStartArgs, timerStartNeeded } from './lib/dispatch.mjs';
 import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
 
@@ -32,8 +33,9 @@ export function dispatchEligible({ next = null, card = '', manual = '', columnId
  */
 function ensureCardInProgress(card) {
   try {
-    const raw = JSON.parse(fs.readFileSync(boardPath(), 'utf8'));
-    const current = (raw.cards ?? []).find((c) => c.id === card);
+    const read = readBoardSourceSafe();
+    if (!read.board) return { moved: false, reason: `доска не читается (${read.source}: ${read.path})` };
+    const current = (read.board.cards ?? []).find((c) => c.id === card);
     if (!current) return { moved: false, reason: `карточки ${card} нет на доске` };
     if (current.columnId === IN_PROGRESS_COLUMN) return { moved: false, reason: '' };
     const result = withBoard((board) => {
@@ -84,8 +86,8 @@ if (isMain) {
     try { next = JSON.parse(fs.readFileSync('tmp/next-card.json', 'utf8')); } catch { /* нет снимка */ }
     let columnId = '';
     try {
-      const board = JSON.parse(fs.readFileSync(boardPath(), 'utf8'));
-      columnId = (board.cards ?? []).find((c) => c.id === card)?.columnId ?? '';
+      const board = readBoardSourceSafe().board;
+      columnId = (board?.cards ?? []).find((c) => c.id === card)?.columnId ?? '';
     } catch { /* нет доски - решает очередь/--manual */ }
     const eligible = dispatchEligible({ next, card, manual, columnId });
     if (!eligible.ok) {

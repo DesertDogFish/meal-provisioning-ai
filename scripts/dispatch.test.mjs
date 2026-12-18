@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
+import { seedBoardStore } from './tests/seed-board-store.mjs';
 
 const DISPATCH = join(process.cwd(), 'scripts', 'dispatch.mjs');
 
@@ -91,6 +92,7 @@ const runDispatchNoManual = (dir) => {
 test('k4550: карточка уже в In Progress - --manual не нужен', () => {
   const dir = setup("process.exit(0);");
   writeFileSync(join(dir, '.dsh-kanban.json'), JSON.stringify({ cards: [{ id: 'k1', columnId: 'c2' }] }), 'utf8');
+  seedBoardStore({ boardFile: join(dir, '.dsh-kanban.json'), storeFile: join(dir, '.dsh', 'orchestrator.db') });
   const r = runDispatchNoManual(dir);
   assert.equal(r.code, 0);
   assert.equal(existsSync(join(dir, 'tmp', 'dispatch-coder-x.json')), true);
@@ -148,6 +150,7 @@ test('k4579: без agent-timer в дереве dispatch работает как
 test('k4550: карточка в Todo - прежний отказ без --manual', () => {
   const dir = setup("process.exit(0);");
   writeFileSync(join(dir, '.dsh-kanban.json'), JSON.stringify({ cards: [{ id: 'k1', columnId: 'c1' }] }), 'utf8');
+  seedBoardStore({ boardFile: join(dir, '.dsh-kanban.json'), storeFile: join(dir, '.dsh', 'orchestrator.db') });
   const r = runDispatchNoManual(dir);
   assert.equal(r.code, 3);
   assert.match(r.out, /нет --manual/);

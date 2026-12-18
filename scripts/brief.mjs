@@ -13,7 +13,7 @@
 // Тип определяется по метке карточки и по названию/файлу задачи.
 
 import fs from 'node:fs';
-import { boardPath } from './lib/board.mjs';
+import { readBoardCard } from './lib/board-source.mjs';
 import { execFileSync, execSync } from 'node:child_process';
 import { BLOCKED_REASONS, BLOCKED_REASON_HINTS } from './blocked-reasons.mjs';
 import { parseModes, renderEnvironmentBlock, renderModeBlock } from './brief-env.mjs';
@@ -127,10 +127,9 @@ if (!cardId) {
   process.exit(2);
 }
 
-const board = JSON.parse(fs.readFileSync(boardPath(), 'utf8'));
-const card = board.cards.find((c) => c.id === cardId);
+const { card, source: cardSource, path: cardSourcePath } = readBoardCard(cardId);
 if (!card) {
-  console.error(`карточки ${cardId} нет в доске`);
+  console.error(`карточки ${cardId} нет в доске (${cardSource}: ${cardSourcePath})`);
   process.exit(2);
 }
 

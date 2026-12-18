@@ -7,6 +7,8 @@
 import { execFileSync } from 'node:child_process';
 import { UPDATED_PREFIX, contentHash, markerWithHash } from './lib/dashboard-sections.mjs';
 import { withBoard } from './lib/board.mjs';
+import { openStore } from './lib/store/index.mjs';
+import { seedBoardStore } from './tests/seed-board-store.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 const ROOT = process.cwd();
 let dir = null;
 
-const CARD = (id, columnId, note = 'Задача: tasks/t.md\nОценка: C2 · 10 мин', extra = {}) => ({ id, columnId, title: id, note, comments: [], images: [], ...extra });
+const CARD = (id, columnId, note = 'Задача: tasks/t.md\nОценка: C2 · 10 мин', extra = {}) => ({ id, columnId, title: id, note, comments: [], images: [], createdAt: '2026-12-01T00:00:00.000Z', ...extra });
 
 function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6, completedColumnId = 'c4', taskFiles = {}, feedback = null, cycle = null, cycleJson = null, retro = null } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-'));
@@ -59,6 +61,12 @@ function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6
       continue;
     }
   }
+  // Рантайм читает доску из store: тестовая доска импортируется тем же migrate-to-store,
+  // что и в жизни. Store не должен попадать в git status - в проекте он в .gitignore.
+  try {
+    fs.appendFileSync(path.join(dir, '.git', 'info', 'exclude'), '\n.dsh/\n');
+    execFileSync('node', ['scripts/migrate-to-store.mjs', '--apply'], { cwd: dir, stdio: 'ignore', timeout: 60000 });
+  } catch { /* доска не мигрирует - guard увидит пустую доску и это заметно в тесте */ }
   return dir;
 }
 
@@ -343,27 +351,35 @@ describe('guard.mjs: доска и WIP', () => {
 
   it('completedAt у карточки не в Done → косяк', () => {
     makeProject({
-      cards: [CARD('k1', 'c1', 'Задача: tasks/t.md', { completedAt: '2026-12-12T00:00:00Z' })],
+      cards: [CARD('k1', 'c1', 'Задача: tasks/t.md')],
       taskFiles: { 't.md': 'Status: READY\n' },
     });
+    // В store дата закрытия - отдельное поле done_at: ставим её карточке не в Done.
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      store.cards.update('k1', { doneAt: '2026-12-12T00:00:00Z' });
+    } finally {
+      store.close();
+    }
     const r = guard();
     expect(r.out).toMatch(/completedAt у карточек не в Done/);
   });
 
-  it('метка, которой нет в labels → косяк (панель покажет «доска испорчена»)', () => {
+  it('метки store выводятся из tags карточек - «призрачной» метки не бывает', () => {
     makeProject({
       cards: [CARD('k1', 'c1', 'Задача: tasks/t.md', { label: 'ghost' })],
       labels: [{ name: 'bug' }],
       taskFiles: { 't.md': 'Status: READY\n' },
     });
     const r = guard();
-    expect(r.out).toMatch(/несуществующие метки/);
+    // Файловые labels больше не источник: метка карточки - её tag в store.
+    expect(r.out).not.toMatch(/несуществующие метки/);
   });
 
-  it('schemaVersion не 6 → косяк', () => {
+  it('доска из store нормализуется в schemaVersion 6: старый файл не подставляется', () => {
     makeProject({ cards: [CARD('k1', 'c1')], schemaVersion: 5, taskFiles: { 't.md': 'Status: READY\n' } });
     const r = guard();
-    expect(r.out).toMatch(/schemaVersion не 6/);
+    expect(r.out).not.toMatch(/schemaVersion не 6/);
   });
 
   it('свежая H без наблюдений не считается мёртвой', () => {
@@ -438,6 +454,10 @@ describe('guard.mjs: доска и WIP', () => {
     expect(clean.code).toBe(0);
 
     fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ schemaVersion: 5, completedColumnId: 'c4', columns: [], labels: [], cards: [CARD('k9', 'c1')] }), 'utf8');
+    // Store - источник рантайма: без него доска пуста, и tasks/t.md остаётся сиротой.
+    for (const f of ['orchestrator.db', 'orchestrator.db-wal', 'orchestrator.db-shm']) {
+      fs.rmSync(path.join(dir, '.dsh', f), { force: true });
+    }
     expect(guard(['--strict']).code).toBe(1);
   });
 });
@@ -1085,12 +1105,15 @@ describe('k3541: Triage - разбор и оценка до старта', () =>
 
   it('карточка в Triage без оценки - замечание, с оценкой - нет', () => {
     makeProject({ taskFiles: { 't.md': 'Status: TRIAGE\n' } });
-    const writeBoard = (note) => fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({
-      schemaVersion: 6, completedColumnId: 'c4',
-      columns: [{ id: 'c3467' }, { id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }],
-      labels: [{ name: 'bug' }],
-      cards: [{ id: 'k1', columnId: 'c3467', title: 't', note, comments: [] }],
-    }), 'utf8');
+    const writeBoard = (note) => {
+      fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({
+        schemaVersion: 6, completedColumnId: 'c4',
+        columns: [{ id: 'c3467' }, { id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }],
+        labels: [{ name: 'bug' }],
+        cards: [{ id: 'k1', columnId: 'c3467', title: 't', note, comments: [] }],
+      }), 'utf8');
+      seedBoardStore({ boardFile: path.join(dir, '.dsh-kanban.json'), storeFile: path.join(dir, '.dsh', 'orchestrator.db') });
+    };
     writeBoard('Задача: tasks/t.md');
     expect(guard().out).toMatch(/Triage без оценки/);
     writeBoard('Задача: tasks/t.md\nОценка: C2 · 10 мин');
