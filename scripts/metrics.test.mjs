@@ -33,6 +33,7 @@ function makeBoard(cards) {
   fs.copyFileSync(path.join(ROOT, 'scripts', 'metrics.mjs'), path.join(dir, 'scripts', 'metrics.mjs'));
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'session-files.mjs'), path.join(dir, 'scripts', 'lib', 'session-files.mjs'));
+  fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(dir, 'dsh-orchestrator'), { recursive: true });
   const board = path.join(dir, '.dsh-kanban.json');
   fs.writeFileSync(board, JSON.stringify({ schemaVersion: 6, completedColumnId: 'c4', columns: [], labels: [], cards }), 'utf8');
   return board;

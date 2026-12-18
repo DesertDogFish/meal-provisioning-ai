@@ -1,0 +1,359 @@
+// k4757: сервис назначения потока (O.5) - решение по данным БД и настройкам, без LLM.
+//
+// Спавн-решение отдельно от исполнения: chooseForStage возвращает assigned|idle и одной
+// транзакцией пишет событие, карточку и агента. Кто поднимает сабагента - хост (App L.4),
+// не этот модуль. Свободные слоты считаются по моделям (имена агентов - метки, k3670).
+import { nextAgentName } from '../agent-lifecycle.mjs';
+import { attributionContext, effectiveSettings } from '../experiments/effective-settings.mjs';
+
+/** Причины простоя спавна: enum O.5 (порядок - порядок проверок алгоритма). */
+export const SPAWN_IDLE_REASONS = Object.freeze([
+  'stop', 'not_found', 'wrong_column', 'suspended', 'blocked', 'done', 'failed',
+  'prev_wait', 'review_wip', 'error_budget', 'no_slots', 'empty_queue',
+]);
+
+/** Роли, для которых решается этап: кодер, ревьюер, тестировщик. */
+export const SPAWN_ROLES = Object.freeze(['coder', 'reviewer', 'tester']);
+
+/** События, из которых считается бюджет ошибок (O.5 шаг 8). */
+export const ERROR_BUDGET_RED_KINDS = Object.freeze(['ci_red', 'guard_hit', 'integrate_refusal', 'agent_fail']);
+
+/** Колонки, допустимые для роли: кодер стартует из todo и дорабатывает в in_progress. */
+const ALLOWED_COLUMNS = Object.freeze({
+  coder: Object.freeze(['todo', 'in_progress']),
+  reviewer: Object.freeze(['review']),
+  tester: Object.freeze(['testing']),
+});
+
+/** Боковые статусы карточки, при которых спавн ждёт (O.5 шаг 5). */
+const WAITING_STATUSES = Object.freeze(['suspended', 'blocked', 'done', 'failed']);
+
+/** Префикс имени агента по роли: он же основа base_name. */
+const ROLE_PREFIX = Object.freeze({ coder: 'coder', reviewer: 'review', tester: 'test' });
+
+const toDate = (now) => (now instanceof Date ? now : new Date(now));
+const iso = (now) => toDate(now).toISOString();
+
+/** Настройки: репозиторий (all) или готовый объект key -> value. */
+function settingsOf(settings) {
+  if (!settings) return {};
+  return typeof settings.all === 'function' ? settings.all() : settings;
+}
+
+/** Значение настройки: null/undefined - дефолт (в реестре null значит «не задано»). */
+function value(settings, key, fallback) {
+  const found = settings?.[key];
+  return found === undefined || found === null ? fallback : found;
+}
+
+/**
+ * Эффективные настройки карточки (§15.5) и атрибуция A/B для её событий: эксперименты
+ * берутся из store, если он их отдаёт. У события без карточки руки нет - только rulesVersion.
+ */
+function effectiveFor(card, { settings, store }) {
+  const base = settingsOf(settings ?? store?.settings);
+  const experiments = store?.settings?.experiments?.list?.() ?? [];
+  const effective = card?.id
+    ? effectiveSettings({ settings: base, experiments, cardId: card.id, cardType: card.type ?? null })
+    : base;
+  return { effective, attribution: attributionContext(base, { experiments, cardId: card?.id ?? null }) };
+}
+
+/** Роль агента по base_name: префикс имени - единственная метка роли (coder-/review-/test-). */
+export function roleOfBaseName(baseName) {
+  const prefix = String(baseName ?? '').split('-')[0];
+  return Object.entries(ROLE_PREFIX).find(([, p]) => p === prefix)?.[0] ?? null;
+}
+
+/** Модель без провайдера: короткая метка слота и имени агента. */
+export function modelShort(model) {
+  return String(model).split('/').pop() || String(model);
+}
+
+/** Проверенный пул моделей: count - потолок потоков модели, maxWorkers - потолок кодеров. */
+export function normalizePool(pool) {
+  const models = Array.isArray(pool) ? pool : (Array.isArray(pool?.models) ? pool.models : []);
+  return models.map((entry, index) => {
+    if (!entry || typeof entry.model !== 'string' || !entry.model.trim()) {
+      throw new TypeError('pool.models[' + index + '].model: непустая строка обязательна');
+    }
+    if (!Number.isInteger(entry.count) || entry.count < 0) {
+      throw new TypeError('pool.models[' + index + '].count: целое число >= 0 обязательно');
+    }
+    const maxWorkers = entry.maxWorkers === undefined || entry.maxWorkers === null ? entry.count : entry.maxWorkers;
+    if (!Number.isInteger(maxWorkers) || maxWorkers < 0) {
+      throw new TypeError('pool.models[' + index + '].maxWorkers: целое число >= 0');
+    }
+    return {
+      model: entry.model,
+      count: entry.count,
+      maxWorkers,
+      supportsImages: Boolean(entry.supportsImages),
+      index,
+    };
+  });
+}
+
+/**
+ * Занятые агенты по данным БД: карточка со status running на агенте или открытый замер.
+ * agents.status в слое хранилища ещё не пишется (agents.recordLive - контракт §7.2),
+ * поэтому «занят» выводится из карточки и замера, а не из кэша статуса.
+ */
+export function busyAgents(store) {
+  const active = store.agents.listActive();
+  const byName = new Map(active.map((agent) => [agent.name, agent]));
+  const busy = new Map();
+  for (const card of store.cards.list()) {
+    if (card.currentAgent && card.status === 'running' && byName.has(card.currentAgent)) {
+      busy.set(card.currentAgent, byName.get(card.currentAgent));
+    }
+  }
+  if (store.measurements) {
+    for (const agent of active) {
+      if (store.measurements.activeFor(agent.name)) busy.set(agent.name, agent);
+    }
+  }
+  return [...busy.values()].map((agent) => ({
+    name: agent.name,
+    model: agent.model,
+    role: roleOfBaseName(agent.baseName),
+  }));
+}
+
+/**
+ * Свободные слоты по моделям (O.5 шаг 9).
+ * exclusive [Q1]: count - потолок потоков модели любого типа, поэтому кодер ограничен
+ * и maxWorkers, и общим свободным числом; pair: count - число пар, кодер только maxWorkers.
+ * Особый случай §13.1: сумма maxWorkers = 0 при непустом пуле даёт потолок кодеров 1.
+ */
+export function poolSlots({ pool, busy = [], semantics = 'exclusive' } = {}) {
+  const models = normalizePool(pool);
+  const totalMax = models.reduce((sum, model) => sum + model.maxWorkers, 0);
+  const coderCap = models.length > 0 && totalMax === 0 ? 1 : Infinity;
+  const busyCodersTotal = busy.filter((agent) => agent.role === 'coder').length;
+  return models.map((model) => {
+    const onModel = busy.filter((agent) => agent.model === model.model);
+    const busyCoders = onModel.filter((agent) => agent.role === 'coder').length;
+    const busyReviewers = onModel.filter((agent) => agent.role === 'reviewer').length;
+    const busyTesters = onModel.filter((agent) => agent.role === 'tester').length;
+    const freeAll = semantics === 'exclusive'
+      ? model.count - (busyCoders + busyReviewers + busyTesters)
+      : model.count - busyReviewers - busyTesters;
+    let freeCoders = model.maxWorkers - busyCoders;
+    if (semantics === 'exclusive') freeCoders = Math.min(freeCoders, freeAll);
+    // Особый случай §13.1: при сумме maxWorkers=0 потолок кодеров - один на весь пул.
+    if (coderCap !== Infinity) freeCoders = Math.min(coderCap - busyCodersTotal, freeAll);
+    return {
+      model: model.model,
+      images: model.supportsImages,
+      index: model.index,
+      count: model.count,
+      maxWorkers: model.maxWorkers,
+      freeCoders: Math.max(0, freeCoders),
+      freeAll: Math.max(0, freeAll),
+    };
+  });
+}
+
+/** Категория карточки для бюджета ошибок (O.5): явный тег, тип, иначе продукт. */
+export function spawnCategory(card) {
+  if (Array.isArray(card?.tags) && card.tags.includes('ci-red')) return 'ci-red';
+  if (['process', 'ci', 'docs'].includes(card?.type)) return 'process';
+  return 'product';
+}
+
+/**
+ * Бюджет ошибок за окно последних N карточек: красные события / карточек окна.
+ * Знаменатель - карточки окна (одна карточка считается один раз), не число событий.
+ */
+export function errorBudget(store, { windowCards = 20 } = {}) {
+  const all = store.cards.list();
+  const size = Math.max(1, windowCards);
+  const window = all.slice(-size);
+  let redEvents = 0;
+  for (const card of window) {
+    redEvents += store.events
+      .list({ cardId: card.id, limit: 1000 })
+      .filter((event) => ERROR_BUDGET_RED_KINDS.includes(event.kind))
+      .length;
+  }
+  const redPct = window.length ? (redEvents / window.length) * 100 : 0;
+  return { redPct, redEvents, cards: window.length, windowCards: size };
+}
+
+/** Возраст агента в минутах от первого start-замера; нет замеров - от создания (§13.2). */
+function agentAgeMinutes(store, agent, now) {
+  const starts = store.measurements
+    .list({ agent: agent.name, limit: 1000 })
+    .map((measurement) => Date.parse(measurement.startTs))
+    .filter(Number.isFinite);
+  const since = starts.length ? Math.min(...starts) : Date.parse(agent.createdAt);
+  return Number.isFinite(since) ? Math.max(0, Math.floor((now.getTime() - since) / 60000)) : 0;
+}
+
+/** Агент на той же карточке и роли в пределах TTL/контекста - переиспользуем его (O.5 шаг 11). */
+function reusableAgent({ store, card, role, model, maxSessionMinutes, maxContextTokens, contextTokens, now }) {
+  if (!card.currentAgent) return null;
+  const agent = store.agents.get(card.currentAgent);
+  if (!agent || agent.retiredAt) return null;
+  if (agent.model !== model || roleOfBaseName(agent.baseName) !== role) return null;
+  if (agentAgeMinutes(store, agent, now) > maxSessionMinutes) return null;
+  if (maxContextTokens > 0) {
+    const tokens = typeof contextTokens === 'function' ? contextTokens(agent.name) : contextTokens?.[agent.name];
+    if (!(Number.isFinite(tokens) && tokens <= maxContextTokens)) return null;
+  }
+  return agent;
+}
+
+/** Имя нового агента: <роль-префикс>-<номер слота><инициал модели>, жизнь - суффиксом. */
+export function agentBaseName(role, model, slotNumber) {
+  const prefix = ROLE_PREFIX[role];
+  const initial = /[a-z0-9]/i.exec(modelShort(model))?.[0]?.toLowerCase() ?? 'x';
+  return prefix + '-' + slotNumber + initial;
+}
+
+/** Запись решения «простой»: каждая idle-ветка пишет spawn_idle с причиной (O.5). */
+function spawnIdle(store, card, reason, detail, at, attribution) {
+  if (!SPAWN_IDLE_REASONS.includes(reason)) throw new TypeError('spawn_idle.reason: неизвестная причина «' + reason + '»');
+  store.events.append({
+    kind: 'spawn_idle',
+    ts: iso(at),
+    cardId: card?.id ?? null,
+    ...attribution,
+    payload: detail ? { reason, detail } : { reason },
+  });
+  return { idle: detail ? { reason, detail } : { reason } };
+}
+
+/** Непрочитанные requires_ack для брифа нового или переиспользуемого агента (§10.5). */
+export function pendingAckFor({ store, cardId, agent }) {
+  return store.cards.listUnacked(agent, cardId).map((comment) => comment.id);
+}
+
+/** Шаги 4-6 O.5: колонка роли, боковой статус, prev в Pre-release или manual_override. */
+function cardGate({ store, card, role, at, attribution }) {
+  const allowed = ALLOWED_COLUMNS[role];
+  if (!allowed.includes(card.columnId)) {
+    return spawnIdle(store, card, 'wrong_column', 'колонка ' + card.columnId + ', ждём ' + allowed.join('|'), at, attribution);
+  }
+  if (WAITING_STATUSES.includes(card.status)) return spawnIdle(store, card, card.status, null, at, attribution);
+  if (!card.prevId) return null;
+  const prev = store.cards.get(card.prevId);
+  const lastEnter = store.events.list({ cardId: card.id, kind: 'column_enter', limit: 1 })[0] ?? null;
+  const overridden = store.events.list({ cardId: card.id, kind: 'manual_override', since: lastEnter?.ts, limit: 1 }).length > 0;
+  if (prev?.columnId === 'pre_release' || overridden) return null;
+  const detail = prev ? 'prev ' + prev.id + ' в ' + prev.columnId : 'prev ' + card.prevId + ' не найден';
+  return spawnIdle(store, card, 'prev_wait', detail, at, attribution);
+}
+
+/** Шаг 8 O.5: WIP ревью и бюджет ошибок (бюджет - для всех ролей). */
+function limitsGate({ store, card, role, settings, at, attribution }) {
+  if (role === 'reviewer') {
+    const inReview = store.cards.listByColumn('review').filter((item) => item.status !== 'done').length;
+    const wipLimit = value(settings, 'review.wipLimit', value(settings, 'pool.reviewWipLimit', 3));
+    if (inReview >= wipLimit) return spawnIdle(store, card, 'review_wip', inReview + ' >= ' + wipLimit, at, attribution);
+  }
+  const budget = errorBudget(store, { windowCards: value(settings, 'automation.errorBudgetWindowCards', 20) });
+  const maxRedPct = value(settings, 'automation.errorBudgetMaxRedPct', 30);
+  if (budget.redPct >= maxRedPct && !['ci-red', 'process'].includes(spawnCategory(card))) {
+    return spawnIdle(store, card, 'error_budget', budget.redEvents + '/' + budget.cards + ' = ' + budget.redPct.toFixed(1) + '%', at, attribution);
+  }
+  return null;
+}
+
+/** Шаги 9-10 O.5: свободные слоты и модель (картинки - приоритет, не требование). */
+function pickSlot({ store, card, role, settings, pool }) {
+  const models = normalizePool(pool ?? value(settings, 'pool.models', []));
+  if (!models.length) return { idle: true, detail: 'пул моделей пуст' };
+  const busy = busyAgents(store);
+  const slots = poolSlots({ pool: models, busy, semantics: value(settings, 'pool.slotSemantics', 'exclusive') });
+  const candidates = slots.filter((slot) => (role === 'coder' ? slot.freeCoders > 0 : slot.freeAll > 0));
+  if (!candidates.length) return { idle: true, detail: null };
+  const slot = candidates.find((candidate) => !card.needsImages || candidate.images) ?? candidates[0];
+  const slotNumber = busy.filter((agent) => agent.model === slot.model).length + 1;
+  return { slot, slotNumber, slotLabel: modelShort(slot.model) + '#' + slotNumber };
+}
+
+/** Шаг 11 O.5: тот же агент на карточке+роли или новое имя в том же worktree. */
+function resolveAgent({ store, card, role, slot, slotNumber, settings, contextTokens, now }) {
+  const reuse = reusableAgent({
+    store, card, role, model: slot.model,
+    maxSessionMinutes: value(settings, 'agents.maxSessionMinutes', 60),
+    maxContextTokens: value(settings, 'agents.maxContextTokens', 0),
+    contextTokens, now,
+  });
+  if (reuse) return { name: reuse.name, baseName: reuse.baseName, reused: true };
+  const baseName = agentBaseName(role, slot.model, slotNumber);
+  const existing = store.agents.list().map((agent) => agent.name);
+  return { name: existing.includes(baseName) ? nextAgentName(baseName, existing) : baseName, baseName, reused: false };
+}
+
+/** Шаг 11 O.5 applyAssignment: карточка, агент и spawn_assigned одной транзакцией. */
+function applyAssignment({ store, card, role, slot, slotLabel, choice, worktree, at, attribution }) {
+  store.transaction(() => {
+    if (card.columnId === 'todo' && role === 'coder') {
+      // Пара колонок пишется здесь, а не events.columnMove: он открывает свою транзакцию,
+      // а withTransaction не поддерживает вложенность (тот же приём - flow-runner.mjs).
+      store.cards.move(card.id, 'in_progress');
+      const ts = iso(at);
+      const payload = { from: 'todo', to: 'in_progress', reason: 'spawn' };
+      store.events.append({ kind: 'column_leave', ts, cardId: card.id, agent: choice.name, ...attribution, payload });
+      store.events.append({ kind: 'column_enter', ts, cardId: card.id, agent: choice.name, ...attribution, payload });
+    }
+    store.cards.update(card.id, { currentAgent: choice.name, currentModel: slot.model, status: 'running' });
+    if (!choice.reused) store.agents.register({ name: choice.name, baseName: choice.baseName, model: slot.model, createdAt: iso(at) });
+    store.events.append({
+      kind: 'spawn_assigned',
+      ts: iso(at),
+      cardId: card.id,
+      agent: choice.name,
+      ...attribution,
+      payload: { agent: choice.name, model: slot.model, role, worktree, slot: slotLabel },
+    });
+  });
+  return {
+    assigned: {
+      cardId: card.id,
+      agent: choice.name,
+      model: slot.model,
+      role,
+      worktree,
+      slot: slotLabel,
+      pendingAck: pendingAckFor({ store, cardId: card.id, agent: choice.name }),
+      reused: choice.reused,
+    },
+  };
+}
+
+/**
+ * Канонический контракт спавна (O.5): назначить этап или сказать причину простоя.
+ *
+ * @param {object|null} card карточка из store.cards (null - not_found)
+ * @param {'coder'|'reviewer'|'tester'} role роль этапа
+ * @param {{store: object, pool?: object|Array, settings?: object, now?: Date|string,
+ *   worktree?: string|null, contextTokens?: object|Function}} options
+ * @returns {{assigned: {cardId: string, agent: string, model: string, role: string,
+ *   worktree: string|null, slot: string, pendingAck: string[], reused: boolean}}
+ *   | {idle: {reason: string, detail?: string}}}
+ */
+export function chooseForStage(card, role, options = {}) {
+  const { store, pool, settings, now = new Date(), worktree = null, contextTokens = null } = options;
+  if (!SPAWN_ROLES.includes(role)) {
+    throw new TypeError('chooseForStage.role: одно из ' + SPAWN_ROLES.join('|') + ', получено «' + role + '»');
+  }
+  if (!store) throw new TypeError('chooseForStage.store: хранилище обязательно');
+  const at = toDate(now);
+  const { effective, attribution } = effectiveFor(card, { settings, store });
+
+  if (value(effective, 'board.stop', false)) return spawnIdle(store, card, 'stop', null, at, attribution);
+  if (!card) return spawnIdle(store, null, 'not_found', null, at, attribution);
+  const cardRefused = cardGate({ store, card, role, at, attribution });
+  if (cardRefused) return cardRefused;
+  const limitsRefused = limitsGate({ store, card, role, settings: effective, at, attribution });
+  if (limitsRefused) return limitsRefused;
+
+  const picked = pickSlot({ store, card, role, settings: effective, pool });
+  if (picked.idle) return spawnIdle(store, card, 'no_slots', picked.detail, at, attribution);
+  const choice = resolveAgent({ store, card, role, slot: picked.slot, slotNumber: picked.slotNumber, settings: effective, contextTokens, now: at });
+  return applyAssignment({ store, card, role, slot: picked.slot, slotLabel: picked.slotLabel, choice, worktree, at, attribution });
+}

@@ -26,6 +26,7 @@ function makeBoard(cards = []) {
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'worktree-lease.mjs'), path.join(dir, 'scripts', 'lib', 'worktree-lease.mjs'));
   fs.copyFileSync(path.join(ROOT, 'scripts', 'rules', 'task-status.mjs'), path.join(dir, 'scripts', 'rules', 'task-status.mjs'));
   fs.copyFileSync(path.join(ROOT, 'scripts', 'rules', 'timer-journal.mjs'), path.join(dir, 'scripts', 'rules', 'timer-journal.mjs'));
+  fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(dir, 'dsh-orchestrator'), { recursive: true });
   board = path.join(dir, '.dsh-kanban.json');
   fs.writeFileSync(
     board,
