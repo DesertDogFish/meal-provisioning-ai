@@ -23,11 +23,14 @@ function sh(cmd, cwd) {
 const BOARD_CARD = { id: 'k1', columnId: 'c1', title: 't', note: 'Задача: tasks/t.md\nОценка: C2 · 20 мин' };
 
 /** Мини-проект: пустая доска, свежие журналы, инжект без маркеров, чистый git. */
-function makeProject({ cards = [BOARD_CARD], dirty = false } = {}) {
+function makeProject({ cards = [BOARD_CARD], dirty = false, timerCli = false } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sguard-'));
   fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  for (const f of ['spawn-guard.mjs', 'coder-pool.mjs', 'process-budget.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
+  // timerCli: настоящий agent-timer рядом со spawn-guard - для --auto-close-dead (одна команда, один писатель журнала).
+  const scripts = ['spawn-guard.mjs', 'coder-pool.mjs', 'process-budget.mjs'];
+  if (timerCli) scripts.push('agent-timer.mjs', 'mode-guard.mjs', 'brief-env.mjs', 'blocked-reasons.mjs');
+  for (const f of scripts) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
   fs.cpSync(path.join(ROOT, 'scripts', 'lib'), path.join(dir, 'scripts', 'lib'), { recursive: true });
   fs.cpSync(path.join(ROOT, 'scripts', 'rules'), path.join(dir, 'scripts', 'rules'), { recursive: true });
   fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(dir, 'dsh-orchestrator'), { recursive: true });
@@ -81,10 +84,12 @@ function writePool(data) {
   fs.writeFileSync(path.join(dir, 'tmp', 'coder-pool.json'), JSON.stringify(data), 'utf8');
 }
 
-function startTimer(agent = 'coder-x', card = 'k1', model = 'test/model', role = 'coder') {
+/** Старт замера; atMin - сколько минут назад он был записан (для мёртвых/долгих замеров). Возвращает ts. */
+function startTimer(agent = 'coder-x', card = 'k1', model = 'test/model', role = 'coder', atMin = 0) {
+  const ts = new Date(Date.now() - atMin * 60000).toISOString();
   const line = JSON.stringify({
     kind: 'start',
-    ts: new Date().toISOString(),
+    ts,
     card,
     role,
     agent,
@@ -93,6 +98,14 @@ function startTimer(agent = 'coder-x', card = 'k1', model = 'test/model', role =
     estimate_min: 10,
   });
   fs.appendFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), line + '\n');
+  return ts;
+}
+
+/** Stage-запись (движение замера) в журнал: atMin минут назад. Возвращает ts. */
+function stageRecord(agent = 'coder-x', atMin = 0, name = 'implement') {
+  const ts = new Date(Date.now() - atMin * 60000).toISOString();
+  fs.appendFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), JSON.stringify({ kind: 'stage', ts, agent, name, sec: 60, mode: 'code' }) + '\n');
+  return ts;
 }
 
 describeBash('spawn-guard.mjs', () => {
@@ -698,3 +711,67 @@ describeBash('k3952: repairOnly снимает review-first', () => {
   });
 });
 
+describeBash('k5678: мёртвый замер в отказе «модель занята»', () => {
+  const MODEL = 'test/model';
+  const ONE_MODEL_POOL = { size: 1, members: ['coder-1'], models: { 'coder-1': MODEL }, reviewer: 1, approvedBy: 'owner', date: '2026-12-18', worktreePolicy: '' };
+  const isolatedBrief = () => writeBrief(GOOD_BRIEF + '\nИзоляция: worktree D:/wt/x\n');
+
+  it('мёртвый замер предлагается с точной командой, живой - нет', () => {
+    makeProject();
+    writePool(ONE_MODEL_POOL);
+    startTimer('coder-x', 'k1', MODEL);
+    const liveTs = startTimer('coder-live', 'k8', MODEL, 'coder', 5);
+    stageRecord('coder-live', 2);
+    const deadTs = startTimer('coder-dead', 'k9', MODEL, 'coder', 40);
+    const r = run({ brief: isolatedBrief() });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/модель test\/model занята сверх объявленного: 3\/1/);
+    expect(r.out).toMatch(/живых 2, мёртвых 1/);
+    expect(r.out).toContain(`node scripts/agent-timer.mjs finish --start-ts ${deadTs} --outcome FAIL`);
+    expect(r.out).not.toContain(`finish --start-ts ${liveTs}`);
+    expect(r.out).toMatch(/coder-dead · test\/model · k9 · идёт 40 мин · без движения 40 мин · МЁРТВЫЙ/);
+    expect(r.out).toMatch(/coder-live · test\/model · k8 · идёт 5 мин · без движения 2 мин · живой/);
+  });
+
+  it('--auto-close-dead закрывает мёртвый замер, и spawn проходит', () => {
+    makeProject({ timerCli: true });
+    writePool(ONE_MODEL_POOL);
+    startTimer('coder-x', 'k1', MODEL);
+    const deadTs = startTimer('coder-dead', 'k9', MODEL, 'coder', 40);
+    const r = run({ brief: isolatedBrief(), extraArgs: ['--auto-close-dead'] });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('--auto-close-dead: закрыт coder-dead (k9)');
+    expect(r.out).toMatch(/отказ снят/);
+    expect(r.out).toMatch(/разрешён/);
+    const records = fs.readFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    const finish = records.find((x) => x.kind === 'finish' && x.start_ts === deadTs);
+    expect(finish).toBeTruthy();
+    expect(finish.outcome).toBe('FAIL');
+  });
+
+  it('долгий живой прогон со свежим stage не считается мёртвым', () => {
+    makeProject();
+    writePool(ONE_MODEL_POOL);
+    startTimer('coder-x', 'k1', MODEL);
+    const longTs = startTimer('coder-long', 'k8', MODEL, 'coder', 90);
+    stageRecord('coder-long', 2);
+    startTimer('coder-dead', 'k9', MODEL, 'coder', 40);
+    const r = run({ brief: isolatedBrief() });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/coder-long · test\/model · k8 · идёт 90 мин · без движения 2 мин · живой/);
+    expect(r.out).not.toContain(`finish --start-ts ${longTs}`);
+    expect(r.out).toMatch(/мёртвых 1/);
+  });
+
+  it('карточка замера в Done - мёртвый, даже если stage свежий', () => {
+    makeProject({ cards: [BOARD_CARD, { ...BOARD_CARD, id: 'k9', columnId: 'c4' }] });
+    writePool(ONE_MODEL_POOL);
+    startTimer('coder-x', 'k1', MODEL);
+    const doneTs = startTimer('coder-done', 'k9', MODEL);
+    stageRecord('coder-done', 1);
+    const r = run({ brief: isolatedBrief() });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/МЁРТВЫЙ: карточка k9 в c4/);
+    expect(r.out).toContain(`finish --start-ts ${doneTs} --outcome FAIL`);
+  });
+});
