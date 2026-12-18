@@ -294,6 +294,71 @@ export function providerErrors(db, options = {}) {
   return metricResult('provider_errors', 'errors/card', countSamples(db, options, ['provider_error']), options);
 }
 
+/** Виды событий-сбоев (O.2): ошибка агента - это вид события, а не разбор payload. */
+const ERROR_EVENT_KINDS = new Set([
+  'provider_error', 'agent_fail', 'tick_error', 'gate_failed',
+  'integrate_refusal', 'ci_red', 'pr_ci_red', 'pr_ci_timeout',
+]);
+
+/**
+ * Владелец события: агент потока, если он записан, иначе актор роли (O.2).
+ * Строка принадлежит ровно одному владельцу, поэтому отчёты агентов не смешиваются.
+ */
+const EVENT_OWNER = "COALESCE(NULLIF(agent, ''), actor)";
+
+/** Позднее из двух времён журнала: неразобранное время не вытесняет разобранное. */
+function latestIso(current, candidate) {
+  if (!candidate) return current;
+  if (!current) return candidate;
+  const next = Date.parse(candidate);
+  const best = Date.parse(current);
+  if (!Number.isFinite(next)) return current;
+  return !Number.isFinite(best) || next > best ? candidate : current;
+}
+
+/**
+ * Активность одного агента за окно: события по типам, замеры с минутами, ошибки и
+ * последняя активность. Владелец события - EVENT_OWNER (agent, иначе actor), замеры
+ * ищутся по measurements.agent. arm фильтрует только события: у замеров колонки руки нет.
+ * Открытый замер входит в count, но минут не даёт - его финиш ещё не известен.
+ */
+export function agentActivity(db, options = {}) {
+  const agentId = typeof options.agentId === 'string' ? options.agentId.trim() : '';
+  if (!agentId) throw new TypeError('metrics.agentActivity: agentId - непустая строка');
+  const arm = options.arm ?? null;
+  if (arm !== null && arm !== 0 && arm !== 1) throw new RangeError('metrics.agentActivity.arm: 0, 1 или null');
+  const { since, until } = windowRange(options);
+
+  const eventWhere = [EVENT_OWNER + ' = ?', 'ts >= ?', 'ts <= ?'];
+  const eventParams = [agentId, since, until];
+  if (arm !== null) {
+    eventWhere.push('arm = ?');
+    eventParams.push(arm);
+  }
+  const where = eventWhere.join(' AND ');
+  const events = db.prepare('SELECT kind AS type, COUNT(*) AS count FROM events WHERE ' + where
+    + ' GROUP BY kind ORDER BY count DESC, kind').all(...eventParams)
+    .map((row) => ({ type: row.type, count: Number(row.count) }));
+  let lastAt = db.prepare('SELECT MAX(ts) AS ts FROM events WHERE ' + where).get(...eventParams)?.ts ?? null;
+
+  const measureRows = db.prepare('SELECT start_ts AS startTs, finish_ts AS finishTs FROM measurements'
+    + ' WHERE agent = ? AND start_ts >= ? AND start_ts <= ?').all(agentId, since, until);
+  let totalMin = 0;
+  for (const row of measureRows) {
+    lastAt = latestIso(lastAt, row.finishTs ?? row.startTs);
+    const start = Date.parse(row.startTs);
+    const finish = row.finishTs === null ? NaN : Date.parse(row.finishTs);
+    if (Number.isFinite(start) && Number.isFinite(finish) && finish >= start) totalMin += (finish - start) / 60000;
+  }
+
+  return {
+    events,
+    measures: { count: measureRows.length, totalMin: Math.round(totalMin * 10) / 10 },
+    errors: events.filter((event) => ERROR_EVENT_KINDS.has(event.type)),
+    lastAt,
+  };
+}
+
 /** Реестр метрик петли: имя -> функция. guard_hits требует options.rule. */
 export const METRIC_QUERIES = Object.freeze({
   integrate_refusal_rate: integrateRefusalRate,
