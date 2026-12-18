@@ -356,3 +356,10 @@ k5085: схема v5 - NOT NULL на measurements.stages_json: миграция 
 k5093: таб «Агенты» в шапке (activeTab по location, CSS-селектор активного) и уникальные key скелетона StateView, 3 теста + App.test; RED 3 failed → GREEN 30 passed. Числа: панель 215 passed, build OK, typecheck:all OK, корневой 2493 passed, guard 39. Урок: маршрут без ссылки недоступен, data-active без CSS не виден. цикл бьёт по study: 38% - разбор ShellHeader/StateView перед правкой; implement: 24% - 43 строки; следующий цикл начнётся с чтения только затронутых компонентов по grep
 
 - Фидбек: применено за итерацию 453: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 454 · k5109
+Снято: 2026-12-18T05:49:30.850Z
+
+k5109: e2e новых маршрутов - /agents (section по aria-label, data-active=agents, 0 console-error/pageerror, фильтр 6 → 1 → 6) и /review-queue (skip с причиной до влития экрана). Числа: playwright 12 passed / 1 skipped, tsc strict 0, guard 36. Урок: skip с причиной вместо падения. цикл бьёт по study: 9 мин; tests: 3 мин
+
+- Фидбек: применено за итерацию 454: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
