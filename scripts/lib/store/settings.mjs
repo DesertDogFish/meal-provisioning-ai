@@ -91,6 +91,8 @@ const SETTING_SCHEMAS = new Map([
   ['storage.maxDbBytes', int(256 * 1024 * 1024, 1024 * 1024 * 1024)],
   ['storage.eventsDays', int(1, 3650)],
   ['storage.measurementDays', int(1, 3650)],
+  // k5140: ретенция журнала событий; 0 - хранить всё, поэтому нижняя граница 0, а не 1.
+  ['storage.retentionDays', int(0)],
   ['storage.pruneToMb', int(0)],
   ['tick.intervalSec', int(1, 3600)],
   ['suspended.remindMin', int(0, 1440)],
