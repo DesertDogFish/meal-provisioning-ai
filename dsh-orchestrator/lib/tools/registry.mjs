@@ -12,6 +12,7 @@ import { createManualProvider } from '../git-provider/manual.mjs';
 import { ProviderError } from '../git-provider/provider.mjs';
 import { mainCheckoutRoot } from '../session-files.mjs';
 import { openStore } from '../store/index.mjs';
+import { buildTickReport } from '../tick-report.mjs';
 import { AttachmentError, createAttachmentTools } from './attachments.mjs';
 import { BoardIoError, createBoardIoTools } from './board-io.mjs';
 import { CardToolError, createCardTools } from './cards.mjs';
@@ -624,6 +625,14 @@ const SPECS = Object.freeze([
     call: (api, args) => api.metrics.metricShow(args),
   },
   {
+    name: 'tick_report',
+    description: 'Render the orchestrator tick report: work in progress, last iteration, calibration, hypotheses, next card and pool.',
+    parameters: objectSchema({
+      now: text('Report time, ISO-8601 (default: now).'),
+    }),
+    call: (api, args) => api.tick.tickReport(args),
+  },
+  {
     name: 'log_tail',
     description: 'Tail the event journal after a cursor; filter by kind or card and page with limit.',
     parameters: objectSchema({
@@ -832,6 +841,7 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
       },
       soul: createSoulTools({ store, actor, agent }),
       metrics: createMetricTools({ store, actor }),
+      tick: { tickReport: (args = {}) => buildTickReport({ store, now: args.now ? new Date(args.now) : new Date() }) },
       spawn: createSpawnTools({ store, actor, agent }),
       ci: createCiTools({ store, actor, provider }),
       maintenance: createMaintenanceTools({ store, actor, root }),
