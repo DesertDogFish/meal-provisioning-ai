@@ -13,4 +13,5 @@ export const {
   resourceState, settingSections, settingInput, settingPayload,
   soulSetPayload, soulInsertPayload, soulRestorePayload, soulVersionLine,
   metricsPath, metricView, journalPath, journalMerge, journalLine,
+  attachmentList, attachmentPayload,
 } = client.render

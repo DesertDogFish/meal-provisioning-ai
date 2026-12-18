@@ -5,9 +5,16 @@
 // card_ack/flow_event, §16.4). Поэтому актор мутации задаётся вызывающим: index.js передаёт
 // createCardTools({ actor: 'user' }).
 // Зависимости приходят параметрами (connection, store, tools) - сервис проверяется фейком.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
 import { needsOwner } from '../flow-engine/engine.mjs';
 import { FLOW_EVENT, flowForCard, restoreState } from '../flow-runner.mjs';
+import { AttachmentError, createAttachmentsRepository } from '../store/attachments.mjs';
+import { ATTACHMENT_MAX_BYTES } from '../store/cards.mjs';
 import { SCHEMA_VERSION } from '../store/db.mjs';
+import { createAttachmentTools } from '../tools/attachments.mjs';
 import { CardToolError } from '../tools/cards.mjs';
 import { createFlowTools } from '../tools/flow.mjs';
 import { MetricToolError, createMetricTools } from '../tools/metrics.mjs';
@@ -22,6 +29,9 @@ export const CARD_EVENT_WINDOW = 20;
 
 /** Лимит тела запроса: панель шлёт маленькие JSON-команды. */
 export const MAX_BODY_BYTES = 64 * 1024;
+
+/** Лимит тела attach: base64 от лимита вложения store плюс запас на id, имя и JSON. */
+export const MAX_ATTACH_BODY_BYTES = 4 * Math.ceil(ATTACHMENT_MAX_BYTES / 3) + 8 * 1024;
 
 /** Лимит комментария - App J #15 (текст 1..2000). */
 export const COMMENT_MAX_LENGTH = 2000;
@@ -51,6 +61,9 @@ export const PANEL_ROUTES = Object.freeze([
   Object.freeze({ name: 'comment', method: 'POST', path: PANEL_BASE + '/card/comment' }),
   Object.freeze({ name: 'change', method: 'POST', path: PANEL_BASE + '/card/change' }),
   Object.freeze({ name: 'ack', method: 'POST', path: PANEL_BASE + '/card/ack' }),
+  Object.freeze({ name: 'attach', method: 'POST', path: PANEL_BASE + '/card/attach' }),
+  Object.freeze({ name: 'detach', method: 'POST', path: PANEL_BASE + '/card/detach' }),
+  Object.freeze({ name: 'attachment', method: 'GET', path: PANEL_BASE + '/card/attachment' }),
   Object.freeze({ name: 'flowEvent', method: 'POST', path: PANEL_BASE + '/flow/event' }),
   Object.freeze({ name: 'metrics', method: 'GET', path: PANEL_BASE + '/metrics' }),
   Object.freeze({ name: 'journal', method: 'GET', path: PANEL_BASE + '/journal' }),
@@ -93,14 +106,20 @@ const TOOL_ERROR_STATUS = Object.freeze({
 });
 
 /**
- * Ошибка -> HTTP-ответ. CardToolError сохраняет свой код (404 только для «не найдено»),
- * TypeError инструментов - неверный вход, остальное - 500 с логом, но без throw.
+ * Ошибка -> HTTP-ответ. CardToolError и AttachmentError сохраняют свой код (404 только для
+ * «не найдено», 413 - слишком большое вложение), TypeError инструментов - неверный вход,
+ * остальное - 500 с логом, но без throw.
  */
 function errorResponse(error) {
   if (error instanceof PanelHttpError) return json(error.status, failure(error.code, error.message));
   if (error instanceof CardToolError) {
     const notFound = error.code === 'CARD_NOT_FOUND' || error.code === 'COMMENT_NOT_FOUND';
     return json(notFound ? 404 : 400, failure(error.code, error.message));
+  }
+  if (error instanceof AttachmentError) {
+    const notFound = error.code === 'CARD_NOT_FOUND' || error.code === 'ATTACHMENT_NOT_FOUND';
+    const status = error.code === 'ATTACHMENT_TOO_LARGE' ? 413 : (notFound ? 404 : 400);
+    return json(status, failure(error.code, error.message));
   }
   if (error instanceof SettingToolError || error instanceof SoulToolError) {
     return json(TOOL_ERROR_STATUS[error.code] ?? 400, failure(error.code, error.message));
@@ -155,11 +174,11 @@ function queryArgs(request, spec) {
   return args;
 }
 
-/** Тело POST - JSON-объект; битый JSON и не-объект различаются кодами. */
-async function readJsonBody(request) {
+/** Тело POST - JSON-объект не больше limit байт; битый JSON и не-объект различаются кодами. */
+async function readJsonBody(request, limit = MAX_BODY_BYTES) {
   const text = await request.text();
-  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) {
-    throw new PanelHttpError(413, PANEL_ERROR_CODES.BODY_TOO_LARGE, 'тело запроса больше ' + MAX_BODY_BYTES + ' байт');
+  if (new TextEncoder().encode(text).length > limit) {
+    throw new PanelHttpError(413, PANEL_ERROR_CODES.BODY_TOO_LARGE, 'тело запроса больше ' + limit + ' байт');
   }
   let value;
   try {
@@ -195,6 +214,43 @@ function assertSameOrigin(request) {
   }
   if (originHost !== host) {
     throw new PanelHttpError(403, PANEL_ERROR_CODES.CROSS_ORIGIN, 'запрос с чужого origin отклонён');
+  }
+}
+
+/**
+ * Корень проекта для файлов вложений: .dsh лежит рядом с БД store, а не рядом с cwd процесса
+ * (панель обслуживает несколько workspace, и у каждого свой корень).
+ */
+function projectRoot(store) {
+  const dir = path.dirname(String(store?.file ?? ''));
+  return path.basename(dir) === '.dsh' ? path.dirname(dir) : dir;
+}
+
+/** Вложения проекта поверх store: тот же корень, что у БД, актор - человек из UI. */
+const attachmentsOf = (store) => createAttachmentsRepository({ store, root: projectRoot(store) });
+
+/** Инструменты вложений панели: репозиторий общий с чтением карточки, без второго корня. */
+const attachmentToolsOf = (store) => createAttachmentTools({ store, attachments: attachmentsOf(store), actor: 'user' });
+
+/** Строгая base64: Buffer.from молча пропускает мусор, поэтому форма проверяется до декодирования. */
+function decodeBase64(text) {
+  const value = text.replace(/\s+/g, '');
+  if (!value || value.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
+    throw new PanelHttpError(400, PANEL_ERROR_CODES.INVALID_ARGUMENT, 'dataBase64: ожидается base64 файла');
+  }
+  return Buffer.from(value, 'base64');
+}
+
+/** Временный файл под attach: свой каталог на вызов, имя исходное (mime - по расширению), каталог удаляется всегда. */
+function withTempFile(name, bytes, run) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orch-attach-'));
+  const base = path.basename(String(name)).replace(/[<>:"/\\|?*\p{Cc}]/gu, '_').trim();
+  const file = path.join(dir, base && base !== '.' && base !== '..' ? base : 'attachment');
+  try {
+    fs.writeFileSync(file, bytes);
+    return run(file);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 }
 
@@ -250,8 +306,11 @@ function createHandlers(resolve) {
     }
     const full = tools.get(id);
     const comments = full.comments.map((comment) => ({ ...comment, acks: store.cards.listAcks(comment.id) }));
+    // URL вложения - роут панели: путь на диске не уходит клиенту, только id.
+    const attachments = attachmentsOf(store).list(id)
+      .map((item) => ({ ...item, url: PANEL_BASE + '/card/attachment?id=' + encodeURIComponent(item.id) }));
     return json(200, {
-      ...full, comments, flow: flowView(store, id), events: full.events.slice(0, CARD_EVENT_WINDOW),
+      ...full, comments, attachments, flow: flowView(store, id), events: full.events.slice(0, CARD_EVENT_WINDOW),
     });
   };
 
@@ -300,6 +359,59 @@ function createHandlers(resolve) {
     const id = field(body, 'id');
     const commentId = field(body, 'commentId');
     return json(200, { ok: true, ack: tools.ack(id, commentId) });
+  };
+
+  /** Вложение из base64: временный файл -> card_attach -> файл удаляется в любом исходе. */
+  const attach = async (request) => {
+    const { store } = resolve(request);
+    assertSameOrigin(request);
+    const body = await readJsonBody(request, MAX_ATTACH_BODY_BYTES);
+    const id = field(body, 'id');
+    const name = field(body, 'name');
+    const bytes = decodeBase64(field(body, 'dataBase64'));
+    if (bytes.length > ATTACHMENT_MAX_BYTES) {
+      throw new PanelHttpError(413, 'ATTACHMENT_TOO_LARGE', 'вложение больше лимита ' + ATTACHMENT_MAX_BYTES + ' байт (' + bytes.length + ')');
+    }
+    const attachment = withTempFile(name, bytes, (file) => attachmentToolsOf(store).attach({ id, path: file }));
+    return json(200, { ok: true, attachment });
+  };
+
+  /** Удаление вложения - тот же путь, что card_detach: файл и строка убираются. */
+  const detach = async (request) => {
+    const { store } = resolve(request);
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    const id = field(body, 'id');
+    const attachmentId = field(body, 'attachmentId');
+    return json(200, { ok: true, ...attachmentToolsOf(store).detach({ id, attachmentId }) });
+  };
+
+  /** Файл вложения по id: байты с mime строки store; путь на диске проверяется и наружу не отдаётся. */
+  const attachment = (request) => {
+    const { store } = resolve(request);
+    const id = urlOf(request).searchParams.get('id');
+    if (id === null || id.trim() === '') {
+      throw new PanelHttpError(400, PANEL_ERROR_CODES.MISSING_FIELD, 'id: параметр запроса обязателен');
+    }
+    const row = store.cards.getAttachment(id);
+    if (!row) throw new PanelHttpError(404, 'ATTACHMENT_NOT_FOUND', 'вложение «' + id + '» не найдено');
+    const root = projectRoot(store);
+    const base = path.join(root, '.dsh', 'attachments');
+    const target = path.resolve(root, row.relPath);
+    const inside = path.relative(base, target);
+    if (!inside || inside.startsWith('..') || path.isAbsolute(inside)) {
+      throw new PanelHttpError(400, 'ATTACHMENT_SOURCE', 'путь вложения вне .dsh/attachments');
+    }
+    let bytes;
+    try {
+      bytes = fs.readFileSync(target);
+    } catch {
+      throw new PanelHttpError(404, 'ATTACHMENT_NOT_FOUND', 'файл вложения «' + id + '» не найден');
+    }
+    return new Response(bytes, {
+      status: 200,
+      headers: { 'content-type': row.mime, 'cache-control': 'no-store' },
+    });
   };
 
   /**
@@ -401,7 +513,7 @@ function createHandlers(resolve) {
   };
 
   return {
-    health, board, card, move, comment, change, ack, flowEvent, metrics, journal,
+    health, board, card, move, comment, change, ack, attach, detach, attachment, flowEvent, metrics, journal,
     settings, settingsChange, soul, soulInsert, soulSet, soulRestore,
   };
 }
@@ -414,6 +526,7 @@ function assertDeps({ connection, store, tools }) {
   const storeReady = store && ['cards', 'columns'].every((name) => typeof store[name]?.list === 'function')
     && typeof store.cards.get === 'function' && typeof store.cards.countByColumn === 'function'
     && typeof store.cards.listAcks === 'function'
+    && ['listAttachments', 'getAttachment', 'addAttachment', 'removeAttachment'].every((name) => typeof store.cards[name] === 'function')
     && typeof store.events?.tail === 'function' && typeof store.measurements?.list === 'function';
   if (!storeReady) throw new TypeError('registerPanelRoutes.store: нужен открытый store (openStore)');
   const toolsReady = ['find', 'get', 'move', 'comment', 'update', 'ack'].every((name) => typeof tools?.[name] === 'function');

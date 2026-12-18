@@ -18,6 +18,8 @@ window.__ModuleLoader__.load({
     const METRIC_PERIODS = [7, 30, 90]
     const JOURNAL_PAGE = 100
     const JOURNAL_MAX = 1000
+    /** Типы вложений панели: тот же набор, что принимает схема store (§6.5); лимиты проверяет сервер. */
+    const ATTACHMENT_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif'
 
     /* ---------- чистые функции: этот же namespace отдаётся тестам без DOM ---------- */
 
@@ -114,6 +116,35 @@ window.__ModuleLoader__.load({
       if (!id) return { ok: false, message: 'id карточки обязателен' }
       if (note === null) return { ok: false, message: 'описание должно быть строкой' }
       return { ok: true, body: { id, patch: { note } } }
+    }
+
+    /** Вложения карточки из ответа /card: только записи с id, путь на диске сюда не приходит. */
+    function attachmentList(card) {
+      const items = Array.isArray(card?.attachments) ? card.attachments : []
+      return items
+        .filter((item) => item !== null && typeof item === 'object' && typeof item.id === 'string' && item.id !== '')
+        .map((item) => ({
+          id: item.id,
+          name: String(item.name ?? item.id),
+          mime: String(item.mime ?? ''),
+          size: Number(item.size) || 0,
+          url: typeof item.url === 'string' ? item.url : '',
+          addedBy: item.addedBy ?? null,
+          addedAt: item.addedAt ?? null,
+        }))
+    }
+
+    /** Тело вложения: id, имя и base64 файла (data-префикс FileReader срезается). */
+    function attachmentPayload(input = {}) {
+      const id = typeof input.id === 'string' ? input.id.trim() : ''
+      const name = typeof input.name === 'string' ? input.name.trim() : ''
+      const raw = typeof input.dataBase64 === 'string' ? input.dataBase64.trim() : ''
+      const comma = raw.indexOf(',')
+      const dataBase64 = raw.startsWith('data:') ? (comma >= 0 ? raw.slice(comma + 1) : '') : raw
+      if (!id) return { ok: false, message: 'id карточки обязателен' }
+      if (!name) return { ok: false, message: 'имя файла обязательно' }
+      if (!dataBase64) return { ok: false, message: 'файл пуст' }
+      return { ok: true, body: { id, name, dataBase64 } }
     }
 
     /** Тело подтверждения прочтения: карточка и комментарий обязательны. */
@@ -411,6 +442,16 @@ window.__ModuleLoader__.load({
       return isOfflineError(error) ? 'Нет связи с плагином' : (error?.message ?? String(error))
     }
 
+    /** Файл из input -> data URL: FileReader есть только в браузере, поэтому вне чистого рендера. */
+    function readAsDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result ?? ''))
+        reader.onerror = () => reject(reader.error ?? new Error('файл не прочитан'))
+        reader.readAsDataURL(file)
+      })
+    }
+
     /* ---------- стили: только свои классы, цвета - токены темы DSH ---------- */
 
     const STYLE = [
@@ -486,6 +527,11 @@ window.__ModuleLoader__.load({
       'button.orch-journal-row{cursor:pointer}',
       '@media (hover:hover){button.orch-journal-row:hover{background:var(--dsw-alias-bg-layer-2)}}',
       'button.orch-journal-row:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
+      '.orch-attach-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}',
+      '.orch-attach{display:flex;align-items:center;gap:8px;padding:6px 8px;border:.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-layer-2)}',
+      '.orch-attach-preview{width:40px;height:40px;object-fit:cover;border-radius:var(--dsw-radius-sm,6px);border:.5px solid var(--dsw-alias-border-l1);flex:none}',
+      '.orch-attach-tile{width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-bg-layer-1);font-size:10px;flex:none}',
+      '.orch-attach-name{flex:1;overflow-wrap:anywhere}',
     ].join('\n')
 
     /* ---------- данные: доска с поллингом и действия карточки ---------- */
@@ -694,6 +740,39 @@ window.__ModuleLoader__.load({
         }
       }
 
+      /** Вложение: файл читается в base64, тело проверяется до отправки, лимиты проверяет store. */
+      const attach = async (file) => {
+        if (!card || !file) return
+        let data
+        try {
+          data = await readAsDataUrl(file)
+        } catch (reason) {
+          setToast(errorMessage(reason))
+          return
+        }
+        const payload = attachmentPayload({ id: card.id, name: file.name, dataBase64: data })
+        if (!payload.ok) { setToast(payload.message); return }
+        try {
+          await mutate('card/attach', payload.body)
+          setToast('Вложение добавлено: ' + file.name)
+          await refresh(card.id)
+        } catch (reason) {
+          setToast(errorMessage(reason))
+        }
+      }
+
+      /** Удаление вложения - тот же путь, что card_detach. */
+      const detach = async (attachmentId) => {
+        if (!card || !attachmentId) return
+        try {
+          await mutate('card/detach', { id: card.id, attachmentId })
+          setToast('Вложение удалено')
+          await refresh(card.id)
+        } catch (reason) {
+          setToast(errorMessage(reason))
+        }
+      }
+
       /** Переход этапа: отказ флоу показывается причиной и проверками, а не только тостом. */
       const runFlow = async (event) => {
         if (!card) return
@@ -725,6 +804,7 @@ window.__ModuleLoader__.load({
       return {
         selected, card, cardError, busy, toast, columnId, comment, confirm, note, noteDirty: note !== savedNote,
         flowError, setToast, changeColumn, setComment, setNote, open, retry, move, send, saveNote, ackComment, runFlow, close,
+        attachments: attachmentList(card), attach, detach,
       }
     }
 
@@ -962,12 +1042,42 @@ window.__ModuleLoader__.load({
     }
     const flowLabel = (event) => FLOW_LABELS[event] ?? event
 
-    /** Детали карточки: описание с явным Save, этап флоу, перенос, комментарий, история и события. */
+    /** Размер вложения строкой: байты, килобайты или мегабайты. */
+    function sizeLabel(size) {
+      const bytes = Number(size)
+      if (!Number.isFinite(bytes) || bytes <= 0) return ''
+      if (bytes < 1024) return bytes + ' Б'
+      if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + ' КБ'
+      return Math.round((bytes / (1024 * 1024)) * 10) / 10 + ' МБ'
+    }
+
+    /** Вложение в drawer: превью (или плитка mime, если картинка не открылась), имя, размер, удаление. */
+    function AttachmentItem({ item, busy, offline, onRemove }) {
+      const [broken, setBroken] = React.useState(false)
+      const kind = item.mime.startsWith('image/') ? item.mime.slice('image/'.length) : 'file'
+      return h('li', { className: 'orch-attach' },
+        item.url && !broken
+          ? h('img', {
+            className: 'orch-attach-preview', src: item.url, alt: item.name, loading: 'lazy',
+            onError: () => setBroken(true),
+          })
+          : h('span', { className: 'orch-attach-tile', 'aria-hidden': 'true' }, kind.toUpperCase()),
+        h('span', { className: 'orch-attach-name' }, item.name),
+        h('span', { className: 'orch-muted' }, sizeLabel(item.size)),
+        h('button', {
+          type: 'button', className: 'orch-button', disabled: busy || offline,
+          'aria-label': 'Удалить вложение ' + item.name, onClick: () => onRemove(item.id),
+        }, 'Удалить'),
+      )
+    }
+
+    /** Детали карточки: описание с явным Save, этап флоу, перенос, комментарий, вложения, история и события. */
     function CardDetail({ card = {}, columns = [], actions = {}, offline = false }) {
       const { summary, full, error } = card
       const {
         busy, columnId, comment, confirm, flowError, note, noteDirty,
         changeColumn, setComment, setNote, move, send, saveNote, ackComment, runFlow, retry, close,
+        attach, detach, attachments = [],
       } = actions
       const head = h('header', { className: 'orch-detail-head' },
         h('h2', null, summary ? summary.id + ' · ' + summary.title : 'Карточка'),
@@ -1054,6 +1164,21 @@ window.__ModuleLoader__.load({
                 : null,
             )
           })),
+        h('h3', null, 'Вложения (' + attachments.length + ')'),
+        attachments.length === 0
+          ? h('p', { className: 'orch-muted' }, 'Вложений нет')
+          : h('ul', { className: 'orch-attach-list' }, attachments.map((item) => h(AttachmentItem, {
+            key: item.id, item, busy, offline, onRemove: detach,
+          }))),
+        h('input', {
+          type: 'file', className: 'orch-input', accept: ATTACHMENT_ACCEPT, disabled: busy || offline,
+          'aria-label': 'Добавить вложение',
+          onChange: (event) => {
+            const file = event.target.files?.[0]
+            if (file) attach(file)
+            event.target.value = ''
+          },
+        }),
         h('h3', null, 'События (' + events.length + ')'),
         events.length === 0
           ? h('p', { className: 'orch-muted' }, 'Событий нет')
@@ -1414,6 +1539,7 @@ window.__ModuleLoader__.load({
         resourceState, settingSections, settingInput, settingPayload,
         soulSetPayload, soulInsertPayload, soulRestorePayload, soulVersionLine,
         metricsPath, metricView, journalPath, journalMerge, journalLine,
+        attachmentList, attachmentPayload,
       },
       apply(ctx) {
         ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
