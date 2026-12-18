@@ -6,8 +6,10 @@
 //   node scripts/flow.mjs report  --card k1717 --file tmp/report.md # отчёт реализации (печатает запрос на тесты)
 //   node scripts/flow.mjs tests   --card k1717 --file tmp/tests.md  # отчёт по тестам → готово
 //   node scripts/flow.mjs status  --card k1717
+//   … любая команда этапа с --force-reason "почему"                  # обход порядка: причина в журнал
 //
 // Зачем скрипт: порядок шагов и требования к плану/тестам не должны зависеть от памяти оркестратора.
+// Порядок этапов проверяет машина состояний (k5272): повтор и прыжок через этап отклоняются.
 // Состояние лежит в tmp/flow/<card>.json (не коммитится: это рабочий журнал, а не документ).
 
 import fs from 'node:fs';
@@ -193,9 +195,59 @@ if (forward && AUTO_SYNC_PHASES.has(durableRaw.phase) && !['start', 'plan'].incl
   console.error(`КЭШ ОТСТАЛ: кэш=${state?.phase ?? 'нет'}, артефакты=${durableNow.phase}; фаза карточки - из артефактов, синхронизировать вручную: node scripts/flow.mjs status --sync (${FILE})`);
 }
 
+/**
+ * k5272: явная машина состояний флоу:
+ *   none → started → plan → approved → reported → tested (→ review → done).
+ * Этапы идут строго по порядку; номер этапа - часть отказа. Повтор этапа запрещён всегда,
+ * прыжок через этап - только с --force-reason, и причина пишется в этот же журнал (FILE),
+ * а не в новый файл.
+ */
+const STAGE_ORDER = ['start', 'plan', 'approve', 'report', 'tests', 'review'];
+const STAGE_META = {
+  start: { label: 'старт', usage: 'start --card ' + card + ' --agent <имя>' },
+  plan: { label: 'план', usage: 'plan --card ' + card + ' --file <план>' },
+  approve: { label: 'апрув плана', usage: 'approve --card ' + card },
+  report: { label: 'отчёт реализации', usage: 'report --card ' + card + ' --file <отчёт>' },
+  tests: { label: 'тесты', usage: 'tests --card ' + card + ' --file <отчёт по тестам>' },
+  review: { label: 'ревью', usage: 'review --card ' + card + ' --commit <sha>' },
+};
+// фаза журнала → достигнутый этап; неизвестная фаза = «флоу не начат»
+const PHASE_STAGE = {
+  plan_requested: 0, reproduce: 0, code_only: 0,
+  plan_submitted: 1,
+  plan_approved: 2,
+  implemented: 3,
+  review: 4,
+  done: 5,
+};
+const cardMode = () => state?.mode || modeOf(card);
+const reachedStage = () => (state && Number.isInteger(PHASE_STAGE[state.phase]) ? PHASE_STAGE[state.phase] : -1);
+const stageName = (i) => `${STAGE_META[STAGE_ORDER[i]].label} (этап ${i + 1} из ${STAGE_ORDER.length})`;
+
+/** Ворота порядка: отказ на повтор и на прыжок; --force-reason разрешает прыжок и пишется в журнал. */
+function stageGate(stage) {
+  const target = STAGE_ORDER.indexOf(stage);
+  const reached = reachedStage();
+  if (reached >= target) {
+    fail(`этап уже пройден: ${stageName(target)} - флоу уже в фазе ${state.phase}`);
+  }
+  // lite/quick/micro обходятся без плана и апрува (решение владельца): отчёт сразу после старта.
+  const skipsPlan = ['lite', 'quick', 'micro'].includes(cardMode()) && reached <= 0;
+  const required = stage === 'report' && skipsPlan ? 0 : target - 1;
+  if (required <= reached) return;
+  const reason = String(arg('force-reason') || '').trim();
+  if (!reason) {
+    fail(`прыжок через этап: ${stageName(target)} - сначала ${stageName(required)}: node scripts/flow.mjs ${STAGE_META[STAGE_ORDER[required]].usage}`);
+  }
+  state = { ...(state ?? { card }), forced: [...(state?.forced ?? []), { at: now(), stage, from: state?.phase ?? 'none', reason }] };
+  writeState(state);
+  console.error(`ОБХОД: ${stageName(target)} без ${stageName(required)} - причина "${reason}" записана в ${FILE}`);
+}
+
 if (cmd === 'start') {
+  stageGate('start');
   const agent = arg('agent', 'coder');
-  const mode = modeOf(card);
+  const mode = cardMode();
   if (mode === 'lite' || mode === 'quick' || mode === 'micro') {
     // без плана: micro - код с файлом задачи/замером/ретро, quick - RED→GREEN, lite - код
     writeState({ card, agent, phase: mode === 'quick' ? 'reproduce' : 'code_only', mode, updatedAt: now() });
@@ -218,23 +270,21 @@ if (cmd === 'start') {
   console.log(PLAN_RULES);
   console.log(`\nКогда план готов: сохрани его в файл и пришли путь. Следующая команда: node scripts/flow.mjs plan --card ${card} --file <файл>`);
 } else if (cmd === 'plan') {
-  if (!state) fail('флоу не начат: сначала node scripts/flow.mjs start --card ' + card);
   // план не обязателен в quick-режиме (баг идёт RED → GREEN), но если агент его прислал — принимаем
-  if (state.phase !== 'plan_requested' && state.phase !== 'reproduce') fail(`план нельзя сдать в фазе ${state.phase}`);
+  stageGate('plan');
   const file = arg('file');
   validatePlan(file);
   writeState({ ...state, phase: 'plan_submitted', planFile: file, updatedAt: now() });
   console.log(`план ${file} принят к рассмотрению. Апрув: node scripts/flow.mjs approve --card ${card}`);
 } else if (cmd === 'approve') {
-  if (!state || state.phase !== 'plan_submitted') fail('нет плана на рассмотрении (сдай план: flow plan --file …)');
+  stageGate('approve');
   if (state.planFile) validatePlan(state.planFile);
   writeState({ ...state, phase: 'plan_approved', approvedAt: now(), updatedAt: now() });
   console.log(`# Апрув плана · карточка ${card} · можно кодить\n`);
   console.log(CODE_RULES);
   console.log(`\nКогда реализация готова: node scripts/flow.mjs report --card ${card} --file <отчёт>`);
 } else if (cmd === 'report') {
-  const skipPlan = state && (state.phase === 'code_only' || state.phase === 'reproduce');
-  if (!state || (state.phase !== 'plan_approved' && !skipPlan)) fail(`отчёт нельзя принять в фазе ${state?.phase || 'нет флоу'}: сначала апрув плана`);
+  stageGate('report');
   const file = arg('file');
   const text = readFile(file);
   const numbers = (text.match(/\b\d+\b/g) || []).length;
@@ -260,7 +310,7 @@ if (cmd === 'start') {
 } else if (cmd === 'tests') {
   if (cardType === 'bug') fail('у карточки-бага нет фазы тестов: тест сдаётся вместе с фиксом (red→green)');
   if (boardError) fail('доска не читается, уровень карточки неизвестен: ' + boardError);
-  if (!state || state.phase !== 'implemented') fail(`тесты нельзя принять в фазе ${state?.phase || 'нет флоу'}: сначала отчёт реализации`);
+  stageGate('tests');
   const file = arg('file');
   const text = readFile(file);
   const checks = [
@@ -280,7 +330,7 @@ if (cmd === 'start') {
     console.log(`# ГОТОВО: карточка ${card} прошла план → реализацию → тесты.\nДальше: доложить владельцу и закоммитить принятое.`);
   }
 } else if (cmd === 'review') {
-  if (!state || state.phase !== 'review') fail(`ревью нельзя принять в фазе ${state?.phase || 'нет флоу'}: сначала тесты`);
+  stageGate('review');
   const want = arg('commit') || state.reviewCommit;
   if (!want) fail('нет commit ревьюемого среза: передай --commit <sha> или сдай тесты с --commit');
   let approved = false;
