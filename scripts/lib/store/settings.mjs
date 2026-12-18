@@ -677,3 +677,73 @@ export function importSettings(db, data, { dryRun = true } = {}) {
   }
   return { applied, skipped, unchanged };
 }
+
+// --- миграция устаревших ключей (k5191) -----------------------------------
+
+/**
+ * Известные переименования ключей settings: старый ключ → канонический (§6.6).
+ * Реестр хранит только канон; старые ключи остаются в БД инсталляций и переносятся миграцией.
+ */
+export const SETTINGS_RENAME_MAP = Object.freeze({
+  'metrics.calibrationWindow': 'experiments.calibrationWindow',
+  'pool.reviewWipLimit': 'review.wipLimit',
+  'retention.eventsDays': 'storage.eventsDays',
+  'retention.measurementDays': 'storage.measurementDays',
+});
+
+/**
+ * План миграции по текущему состоянию store: переименовать / удалить дубль / оставить.
+ * Дубль - новый ключ уже есть: старый удаляется, значение нового не меняется.
+ * Невалидное по реестру нового ключа значение не переносится: старый ключ остаётся как есть.
+ */
+function planSettingsMigration(settings, renameMap) {
+  const renames = [];
+  const skipped = [];
+  for (const [from, to] of Object.entries(renameMap).sort(([a], [b]) => a.localeCompare(b))) {
+    if (typeof to !== 'string' || !to.trim()) throw new TypeError('migrateSettings.renameMap: для «' + from + '» нужен непустой новый ключ');
+    if (from === to) throw new TypeError('migrateSettings.renameMap: «' + from + '» переименован сам в себя');
+    if (!settings.has(from)) continue;
+    if (settings.has(to)) {
+      skipped.push({ from, reason: 'duplicate' });
+      continue;
+    }
+    const value = settings.get(from, undefined);
+    try {
+      if (value === undefined) throw new TypeError('значение не читается');
+      validateSetting(to, value);
+    } catch {
+      skipped.push({ from, reason: 'invalid' });
+      continue;
+    }
+    renames.push({ from, to, value });
+  }
+  return { renames, skipped };
+}
+
+/**
+ * Миграция устаревших ключей settings по карте переименований (k5191).
+ * Каждая пара старый → новый: если новый ключ уже есть - старый удаляется (duplicate),
+ * иначе значение переносится с валидацией по реестру §6.6 (invalid - ключ не трогается).
+ * Ключи вне карты не трогаются; всё применяется одной транзакцией, повтор идемпотентен.
+ * dryRun=true только строит план и ничего не пишет.
+ * Возврат: renamed [{from, to}], skipped [{from, reason: duplicate|invalid}].
+ */
+export function migrateSettings(db, { renameMap = SETTINGS_RENAME_MAP, dryRun = false } = {}) {
+  if (!isPlainObjectValue(renameMap)) throw new TypeError('migrateSettings.renameMap: объект «старый ключ → новый» обязателен');
+  if (typeof dryRun !== 'boolean') throw new TypeError('migrateSettings.dryRun: true или false');
+  const settings = createSettingsRepository(db);
+  const run = () => {
+    const { renames, skipped } = planSettingsMigration(settings, renameMap);
+    if (!dryRun) {
+      for (const { from, to, value } of renames) {
+        settings.set(to, value);
+        settings.remove(from);
+      }
+      for (const { from, reason } of skipped) {
+        if (reason === 'duplicate') settings.remove(from);
+      }
+    }
+    return { renamed: renames.map(({ from, to }) => ({ from, to })), skipped };
+  };
+  return dryRun ? run() : withTransaction(db, run);
+}
