@@ -245,3 +245,8 @@
 {"kind":"stage","ts":"2026-12-18T13:44:20.781Z","agent":"coder-1bq","name":"gates","sec":540,"note":"full scripts suite x2, guard --strict","mode":["code"]}
 {"kind":"stage","ts":"2026-12-18T13:44:20.923Z","agent":"coder-1bq","name":"report","sec":240,"note":"report file, commit","mode":["code"]}
 {"kind":"start","ts":"2026-12-18T13:44:24.458Z","card":"k5758","role":"coder","agent":"coder-3bs","model":"opencode-go/deepseek-v4.1-flash","brief":"tmp/brief-coder-3bs.md","brief_lines":111,"brief_bytes":14172,"estimate_min":10,"complexity":1,"task_kind":"","modes":["code"],"note":"","branch":"","worktree":""}
+{"kind":"finish","ts":"2026-12-18T13:48:20.639Z","start_ts":"2026-12-18T13:19:01.035Z","card":"k5749","role":"coder","branch":"","worktree":"","agent":"coder-1bq","start_lag_min":29.3,"work_min":0,"total_min":29.3,"paused_min":0,"stage_min":{"bootstrap":3,"study":7,"implement":3,"tests":5,"gates":9,"report":4},"stages":["bootstrap","study","implement","tests","gates","report"],"stage_count":6,"blocked_min":0,"attempts":1,"restart":false,"files":1,"lines":2,"model":"sub/subq-savant-1.4","task_kind":"","brief":"tmp/brief-coder-1bq.md","estimate_min":10,"complexity":1,"delta_min":19.3,"error_pct":193,"within30":false,"closed_by":"agent","outcome":""}
+{"kind":"stage","ts":"2026-12-18T13:48:42.061Z","agent":"coder-2bv","name":"study","sec":300,"note":"","mode":["code"]}
+{"kind":"stage","ts":"2026-12-18T13:48:42.764Z","agent":"coder-2bv","name":"implement","sec":150,"note":"","mode":["code"]}
+{"kind":"stage","ts":"2026-12-18T13:48:43.606Z","agent":"coder-2bv","name":"tests","sec":60,"note":"","mode":["code"]}
+{"kind":"stage","ts":"2026-12-18T13:48:44.490Z","agent":"coder-2bv","name":"gates","sec":90,"note":"","mode":["code"]}
