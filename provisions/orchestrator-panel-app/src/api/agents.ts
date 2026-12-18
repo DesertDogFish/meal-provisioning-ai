@@ -1,8 +1,8 @@
 /* Агенты панели: live-статус пула (§13.6, реестр store.agents) и контракт
-   инструмента agents_list поверх того же конверта {ok,...}, что card_* / experiment_*
-   (Приложение F). Инструмент ещё не объявлен в toolContract панели, поэтому по
-   умолчанию работает мок-бэкенд в памяти: экран не выдумывает данные сам, а ходит
-   через тот же протокол вызовов, что и к настоящему серверу. */
+   инструментов agents_* поверх того же конверта {ok,...}, что card_* / experiment_*
+   (Приложение F): список, пинг и вывод агента из пула. Инструменты ещё не объявлены
+   в toolContract панели, поэтому по умолчанию работает мок-бэкенд в памяти: экран
+   не выдумывает данные сам, а ходит через тот же протокол вызовов, что и к настоящему серверу. */
 
 import { errorFromEnvelope, malformedError, type ToolError } from './errors';
 import type { ErrorEnvelope, SuccessEnvelope, ToolEnvelope } from './toolContract';
@@ -61,8 +61,21 @@ export interface AgentsListArgs {
   cursor?: number | null;
 }
 
+export interface AgentPingArgs {
+  /** Имя экземпляра агента: coder-1m, reviewer-2j. */
+  id: string;
+}
+
+export interface AgentRetireArgs {
+  id: string;
+  /** Причина вывода обязательна: пустая отклоняется инструментом. */
+  reason: string;
+}
+
 export interface AgentsToolArgs {
   agents_list: AgentsListArgs;
+  agent_ping: AgentPingArgs;
+  agent_retire: AgentRetireArgs;
 }
 
 export type AgentsToolName = keyof AgentsToolArgs;
@@ -78,8 +91,23 @@ export interface AgentsPage {
   cursor: number;
 }
 
+/** Действия над агентом: пинг heartbeat и вывод из пула. */
+export interface AgentActions {
+  /** Пинг: ответ - строка агента с обновлённым lastContactAt. */
+  pingAgent(id: string): Promise<Agent>;
+  /** Вывод из пула: причина обязательна; ответ - строка со статусом retired. */
+  retireAgent(id: string, reason: string): Promise<Agent>;
+}
+
 export interface AgentsApi {
   list(input?: AgentsListArgs): Promise<AgentsPage>;
+  /** Порт действий; клиент без него работает только на чтение (кнопок в экране нет). */
+  actions?: AgentActions;
+}
+
+/** Клиент по умолчанию: и список, и действия над агентом. */
+export interface AgentsClient extends AgentsApi {
+  actions: AgentActions;
 }
 
 /* ---------- разбор конвертов ---------- */
@@ -113,13 +141,27 @@ function parseAgent(value: unknown): Agent {
   };
 }
 
-export function createAgentsApi(transport: AgentsToolTransport = createMockAgentsTransport()): AgentsApi {
+/** Ответ действия: в конверте обязана быть обновлённая строка агента. */
+function parseAgentResult(envelope: SuccessEnvelope, tool: string): Agent {
+  if (!('agent' in envelope)) throw malformedError('Ответ ' + tool + ' без агента');
+  return parseAgent(envelope.agent);
+}
+
+export function createAgentsApi(transport: AgentsToolTransport = createMockAgentsTransport()): AgentsClient {
   return {
     async list(input = {}) {
       const envelope = okOrThrow(await transport.call('agents_list', input));
       if (!Array.isArray(envelope.agents)) throw malformedError('Ответ agents_list без списка агентов');
       const cursor = typeof envelope.cursor === 'number' && Number.isFinite(envelope.cursor) ? envelope.cursor : 0;
       return { agents: envelope.agents.map(parseAgent), cursor };
+    },
+    actions: {
+      async pingAgent(id) {
+        return parseAgentResult(okOrThrow(await transport.call('agent_ping', { id })), 'agent_ping');
+      },
+      async retireAgent(id, reason) {
+        return parseAgentResult(okOrThrow(await transport.call('agent_retire', { id, reason })), 'agent_retire');
+      },
     },
   };
 }
@@ -134,6 +176,12 @@ export interface MockAgentsState {
 export interface MockAgentSeed {
   agents?: Agent[];
   cursor?: number;
+}
+
+export interface MockAgentsOptions {
+  seed?: MockAgentSeed;
+  /** Задержка ответа, мс: экран проверяется в состоянии загрузки. 0 (по умолчанию) - сразу. */
+  delayMs?: number;
 }
 
 export interface MockAgentCall {
@@ -177,13 +225,21 @@ function fail(code: string, message: string, hint?: string): ToolEnvelope {
  * Мок-бэкенд agents_list: состояние реестра в памяти, ответы в том же конверте,
  * что у сервера. Замена на настоящий транспорт не меняет экран.
  */
-export function createMockAgentsTransport(options: { seed?: MockAgentSeed } = {}): MockAgentsTransport {
+export function createMockAgentsTransport(options: MockAgentsOptions = {}): MockAgentsTransport {
   const state: MockAgentsState = {
     agents: JSON.parse(JSON.stringify(options.seed?.agents ?? SEED_AGENTS)) as Agent[],
     cursor: options.seed?.cursor ?? SEED_AGENTS_CURSOR,
   };
+  const delayMs = options.delayMs ?? 0;
   const failures = new Map<AgentsToolName, ToolError[]>();
   const log: MockAgentCall[] = [];
+
+  const findAgent = (id: string): Agent | undefined => state.agents.find((agent) => agent.id === id);
+  /** Действие считается контактом: lastContactAt обновляется и в ответе, и в реестре. */
+  const touch = (agent: Agent): ToolEnvelope => {
+    agent.lastContactAt = new Date().toISOString();
+    return ok({ agent: wire(agent) });
+  };
 
   const handlers: { [K in AgentsToolName]: (args: AgentsToolArgs[K]) => ToolEnvelope } = {
     agents_list: (args) => {
@@ -191,13 +247,29 @@ export function createMockAgentsTransport(options: { seed?: MockAgentSeed } = {}
       if (cursor !== undefined && cursor !== null && (!Number.isInteger(cursor) || cursor < 0)) {
         return fail('VALIDATION', 'Курсор - целое неотрицательное число', 'Передай cursor из прошлого ответа или не передавай вовсе');
       }
-      // Реестр мока между вызовами не меняется: отдаём тот же снимок и его курсор.
+      // Реестр мока меняется только действиями: отдаём текущий снимок и его курсор.
       return ok({ agents: wire(state.agents), cursor: state.cursor });
+    },
+    agent_ping: ({ id }) => {
+      const agent = findAgent(id);
+      if (!agent) return fail('NOT_FOUND', 'Агент ' + id + ' не найден');
+      if (agent.status === 'retired') return fail('CONFLICT', 'Агент ' + id + ' выведен: пинг невозможен');
+      return touch(agent);
+    },
+    agent_retire: ({ id, reason }) => {
+      if (!reason.trim()) return fail('VALIDATION', 'Причина ретайра обязательна');
+      const agent = findAgent(id);
+      if (!agent) return fail('NOT_FOUND', 'Агент ' + id + ' не найден');
+      if (agent.status === 'retired') return fail('CONFLICT', 'Агент ' + id + ' уже выведен');
+      agent.status = 'retired';
+      agent.cardId = null;
+      return touch(agent);
     },
   };
 
   const call = async <K extends AgentsToolName>(name: K, args: AgentsToolArgs[K]): Promise<ToolEnvelope> => {
     log.push({ name, args });
+    if (delayMs > 0) await new Promise<void>((resolve) => { setTimeout(resolve, delayMs); });
     const queued = failures.get(name);
     const injected = queued?.shift();
     if (injected) throw injected;
