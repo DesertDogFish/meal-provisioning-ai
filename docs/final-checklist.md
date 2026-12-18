@@ -8,7 +8,7 @@
 - [x] k5680 атрибуция A/B: expId, arm, rulesVersion в событиях сервисов (итерация 502; 7 новых тестов, выборка по рукам 2 в A / 1 в B)
 - [ ] k5672 ядро (store, tools, services) внутрь пакета, импорт не тянет scripts/ - в работе
 - [x] k5684 отчёт расхождений спеки и кода (spec-drift) - итерация 505: 285 элементов, 37 расхождений, docs/spec-drift.md
-- [ ] k5678 spawn-guard показывает мёртвый замер с командой закрытия - в очереди
+- [x] k5678 spawn-guard показывает мёртвый замер с командой закрытия (итерация 508: 54 passed, --auto-close-dead)
 - [ ] k5727 UI-SPEC и UI-DATA-MODEL под реализованные экраны - в работе (не блокер финала)
 - [ ] зелёные: npm run test:scripts, панель npx vitest run, node scripts/guard.mjs --strict
 
