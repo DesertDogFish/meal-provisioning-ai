@@ -4,10 +4,11 @@ import { GlobalSearch } from './GlobalSearch';
 import { NotificationCenter } from './NotificationCenter';
 import { useTheme } from './ThemeProvider';
 
-type Tab = 'board' | 'agents' | 'metrics' | 'journal' | 'settings';
+type Tab = 'board' | 'agents' | 'releases' | 'metrics' | 'journal' | 'settings';
 
 function activeTab(pathname: string): Tab {
   if (pathname.startsWith('/agents')) return 'agents';
+  if (pathname.startsWith('/releases')) return 'releases';
   if (pathname.startsWith('/metrics')) return 'metrics';
   if (pathname.startsWith('/journal')) return 'journal';
   if (pathname.startsWith('/settings')) return 'settings';
@@ -43,6 +44,7 @@ export function ShellHeader() {
       <nav className="app-tabs" data-active={active} aria-label="Разделы оркестратора">
         <Link className="app-tab t-board" to="/board">Доска</Link>
         <Link className="app-tab t-agents" to="/agents">Агенты</Link>
+        <Link className="app-tab t-releases" to="/releases">Релизы</Link>
         <Link className="app-tab t-metrics" to="/metrics">Метрики</Link>
         <Link className="app-tab t-journal" to="/journal">Журнал</Link>
         <Link className="app-tab t-settings" to="/settings">Настройки</Link>

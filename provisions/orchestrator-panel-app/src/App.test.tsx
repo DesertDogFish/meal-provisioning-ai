@@ -46,6 +46,7 @@ describe('маршруты и табы', () => {
     expect(tabLinks()).toEqual([
       ['Доска', '/board'],
       ['Агенты', '/agents'],
+      ['Релизы', '/releases'],
       ['Метрики', '/metrics'],
       ['Журнал', '/journal'],
       ['Настройки', '/settings'],
