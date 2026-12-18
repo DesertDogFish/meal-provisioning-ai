@@ -1,5 +1,8 @@
 # Dependencies
 node_modules/
+
+# SQLite store оркестратора (состояние, не код)
+.dsh/
 .pnp
 .pnp.js
 
