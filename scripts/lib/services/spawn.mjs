@@ -4,7 +4,7 @@
 // транзакцией пишет событие, карточку и агента. Кто поднимает сабагента - хост (App L.4),
 // не этот модуль. Свободные слоты считаются по моделям (имена агентов - метки, k3670).
 import { nextAgentName } from '../agent-lifecycle.mjs';
-import { effectiveSettings } from '../experiments/effective-settings.mjs';
+import { attributionContext, effectiveSettings } from '../experiments/effective-settings.mjs';
 
 /** Причины простоя спавна: enum O.5 (порядок - порядок проверок алгоритма). */
 export const SPAWN_IDLE_REASONS = Object.freeze([
@@ -46,16 +46,17 @@ function value(settings, key, fallback) {
   return found === undefined || found === null ? fallback : found;
 }
 
-/** Эффективные настройки карточки (§15.5): эксперименты берутся из store, если он их отдаёт. */
+/**
+ * Эффективные настройки карточки (§15.5) и атрибуция A/B для её событий: эксперименты
+ * берутся из store, если он их отдаёт. У события без карточки руки нет - только rulesVersion.
+ */
 function effectiveFor(card, { settings, store }) {
   const base = settingsOf(settings ?? store?.settings);
-  if (!card?.id) return base;
-  return effectiveSettings({
-    settings: base,
-    experiments: store?.settings?.experiments,
-    cardId: card.id,
-    cardType: card.type ?? null,
-  });
+  const experiments = store?.settings?.experiments?.list?.() ?? [];
+  const effective = card?.id
+    ? effectiveSettings({ settings: base, experiments, cardId: card.id, cardType: card.type ?? null })
+    : base;
+  return { effective, attribution: attributionContext(base, { experiments, cardId: card?.id ?? null }) };
 }
 
 /** Роль агента по base_name: префикс имени - единственная метка роли (coder-/review-/test-). */
@@ -212,12 +213,13 @@ export function agentBaseName(role, model, slotNumber) {
 }
 
 /** Запись решения «простой»: каждая idle-ветка пишет spawn_idle с причиной (O.5). */
-function spawnIdle(store, card, reason, detail, at) {
+function spawnIdle(store, card, reason, detail, at, attribution) {
   if (!SPAWN_IDLE_REASONS.includes(reason)) throw new TypeError('spawn_idle.reason: неизвестная причина «' + reason + '»');
   store.events.append({
     kind: 'spawn_idle',
     ts: iso(at),
     cardId: card?.id ?? null,
+    ...attribution,
     payload: detail ? { reason, detail } : { reason },
   });
   return { idle: detail ? { reason, detail } : { reason } };
@@ -229,32 +231,32 @@ export function pendingAckFor({ store, cardId, agent }) {
 }
 
 /** Шаги 4-6 O.5: колонка роли, боковой статус, prev в Pre-release или manual_override. */
-function cardGate({ store, card, role, at }) {
+function cardGate({ store, card, role, at, attribution }) {
   const allowed = ALLOWED_COLUMNS[role];
   if (!allowed.includes(card.columnId)) {
-    return spawnIdle(store, card, 'wrong_column', 'колонка ' + card.columnId + ', ждём ' + allowed.join('|'), at);
+    return spawnIdle(store, card, 'wrong_column', 'колонка ' + card.columnId + ', ждём ' + allowed.join('|'), at, attribution);
   }
-  if (WAITING_STATUSES.includes(card.status)) return spawnIdle(store, card, card.status, null, at);
+  if (WAITING_STATUSES.includes(card.status)) return spawnIdle(store, card, card.status, null, at, attribution);
   if (!card.prevId) return null;
   const prev = store.cards.get(card.prevId);
   const lastEnter = store.events.list({ cardId: card.id, kind: 'column_enter', limit: 1 })[0] ?? null;
   const overridden = store.events.list({ cardId: card.id, kind: 'manual_override', since: lastEnter?.ts, limit: 1 }).length > 0;
   if (prev?.columnId === 'pre_release' || overridden) return null;
   const detail = prev ? 'prev ' + prev.id + ' в ' + prev.columnId : 'prev ' + card.prevId + ' не найден';
-  return spawnIdle(store, card, 'prev_wait', detail, at);
+  return spawnIdle(store, card, 'prev_wait', detail, at, attribution);
 }
 
 /** Шаг 8 O.5: WIP ревью и бюджет ошибок (бюджет - для всех ролей). */
-function limitsGate({ store, card, role, settings, at }) {
+function limitsGate({ store, card, role, settings, at, attribution }) {
   if (role === 'reviewer') {
     const inReview = store.cards.listByColumn('review').filter((item) => item.status !== 'done').length;
     const wipLimit = value(settings, 'review.wipLimit', value(settings, 'pool.reviewWipLimit', 3));
-    if (inReview >= wipLimit) return spawnIdle(store, card, 'review_wip', inReview + ' >= ' + wipLimit, at);
+    if (inReview >= wipLimit) return spawnIdle(store, card, 'review_wip', inReview + ' >= ' + wipLimit, at, attribution);
   }
   const budget = errorBudget(store, { windowCards: value(settings, 'automation.errorBudgetWindowCards', 20) });
   const maxRedPct = value(settings, 'automation.errorBudgetMaxRedPct', 30);
   if (budget.redPct >= maxRedPct && !['ci-red', 'process'].includes(spawnCategory(card))) {
-    return spawnIdle(store, card, 'error_budget', budget.redEvents + '/' + budget.cards + ' = ' + budget.redPct.toFixed(1) + '%', at);
+    return spawnIdle(store, card, 'error_budget', budget.redEvents + '/' + budget.cards + ' = ' + budget.redPct.toFixed(1) + '%', at, attribution);
   }
   return null;
 }
@@ -287,7 +289,7 @@ function resolveAgent({ store, card, role, slot, slotNumber, settings, contextTo
 }
 
 /** Шаг 11 O.5 applyAssignment: карточка, агент и spawn_assigned одной транзакцией. */
-function applyAssignment({ store, card, role, slot, slotLabel, choice, worktree, at }) {
+function applyAssignment({ store, card, role, slot, slotLabel, choice, worktree, at, attribution }) {
   store.transaction(() => {
     if (card.columnId === 'todo' && role === 'coder') {
       // Пара колонок пишется здесь, а не events.columnMove: он открывает свою транзакцию,
@@ -295,8 +297,8 @@ function applyAssignment({ store, card, role, slot, slotLabel, choice, worktree,
       store.cards.move(card.id, 'in_progress');
       const ts = iso(at);
       const payload = { from: 'todo', to: 'in_progress', reason: 'spawn' };
-      store.events.append({ kind: 'column_leave', ts, cardId: card.id, agent: choice.name, payload });
-      store.events.append({ kind: 'column_enter', ts, cardId: card.id, agent: choice.name, payload });
+      store.events.append({ kind: 'column_leave', ts, cardId: card.id, agent: choice.name, ...attribution, payload });
+      store.events.append({ kind: 'column_enter', ts, cardId: card.id, agent: choice.name, ...attribution, payload });
     }
     store.cards.update(card.id, { currentAgent: choice.name, currentModel: slot.model, status: 'running' });
     if (!choice.reused) store.agents.register({ name: choice.name, baseName: choice.baseName, model: slot.model, createdAt: iso(at) });
@@ -305,6 +307,7 @@ function applyAssignment({ store, card, role, slot, slotLabel, choice, worktree,
       ts: iso(at),
       cardId: card.id,
       agent: choice.name,
+      ...attribution,
       payload: { agent: choice.name, model: slot.model, role, worktree, slot: slotLabel },
     });
   });
@@ -340,17 +343,17 @@ export function chooseForStage(card, role, options = {}) {
   }
   if (!store) throw new TypeError('chooseForStage.store: хранилище обязательно');
   const at = toDate(now);
-  const effective = effectiveFor(card, { settings, store });
+  const { effective, attribution } = effectiveFor(card, { settings, store });
 
-  if (value(effective, 'board.stop', false)) return spawnIdle(store, card, 'stop', null, at);
-  if (!card) return spawnIdle(store, null, 'not_found', null, at);
-  const cardRefused = cardGate({ store, card, role, at });
+  if (value(effective, 'board.stop', false)) return spawnIdle(store, card, 'stop', null, at, attribution);
+  if (!card) return spawnIdle(store, null, 'not_found', null, at, attribution);
+  const cardRefused = cardGate({ store, card, role, at, attribution });
   if (cardRefused) return cardRefused;
-  const limitsRefused = limitsGate({ store, card, role, settings: effective, at });
+  const limitsRefused = limitsGate({ store, card, role, settings: effective, at, attribution });
   if (limitsRefused) return limitsRefused;
 
   const picked = pickSlot({ store, card, role, settings: effective, pool });
-  if (picked.idle) return spawnIdle(store, card, 'no_slots', picked.detail, at);
+  if (picked.idle) return spawnIdle(store, card, 'no_slots', picked.detail, at, attribution);
   const choice = resolveAgent({ store, card, role, slot: picked.slot, slotNumber: picked.slotNumber, settings: effective, contextTokens, now: at });
-  return applyAssignment({ store, card, role, slot: picked.slot, slotLabel: picked.slotLabel, choice, worktree, at });
+  return applyAssignment({ store, card, role, slot: picked.slot, slotLabel: picked.slotLabel, choice, worktree, at, attribution });
 }

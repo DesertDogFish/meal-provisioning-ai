@@ -5,6 +5,7 @@
 // сам: данные приходят аргументами, поэтому он проверяется на фейковом heartbeat.
 // agents.status кэшируется writer-портом (agents.recordLive, контракт §7.2): сам
 // репозиторий живого статуса - слой хранилища, а не сервис.
+import { attributionContext } from '../experiments/effective-settings.mjs';
 import { readLeases } from '../worktree-lease.mjs';
 
 /** Статусы живого агента в панели: идёт / ждёт / висит / упал. */
@@ -162,13 +163,14 @@ export function collectAgentStatus(options = {}) {
  * Мёртвые агенты уходят в retired (§13.6), пересоздание задания - забота spawn по событию.
  *
  * @param {{store: object, report: object, now?: Date|string,
- *   recordLive?: Function|null, sendPing?: Function|null}} options
+ *   recordLive?: Function|null, sendPing?: Function|null, settings?: object|null}} options
  *   recordLive - writer живой строки агента: store.agents.recordLive (§7.2);
- *   sendPing - доставка шаблонного пинга (хост/оркестратор), без неё пинги только возвращаются.
+ *   sendPing - доставка шаблонного пинга (хост/оркестратор), без неё пинги только возвращаются;
+ *   settings - база настроек для атрибуции A/B (по умолчанию store.settings).
  * @returns {{updated: number, failed: number, pinged: string[]}}
  */
 export function applyLiveStatus(options = {}) {
-  const { store, report, now = new Date(), recordLive = null, sendPing = null } = options;
+  const { store, report, now = new Date(), recordLive = null, sendPing = null, settings = null } = options;
   if (!store) throw new TypeError('applyLiveStatus.store: хранилище обязательно');
   if (!report || !Array.isArray(report.agents)) throw new TypeError('applyLiveStatus.report: отчёт collectAgentStatus обязателен');
   const write = recordLive ?? store.agents?.recordLive;
@@ -176,6 +178,9 @@ export function applyLiveStatus(options = {}) {
     throw new TypeError('applyLiveStatus: нужен writer живой строки агента (store.agents.recordLive, контракт §7.2)');
   }
   const at = iso(now);
+  // Атрибуция A/B (§15.5): у agent_fail карточка есть не всегда - тогда остаются только правила.
+  const baseSettings = settings ?? store.settings?.all?.() ?? {};
+  const experiments = store.settings?.experiments?.list?.() ?? [];
   for (const agent of report.agents) {
     write({
       name: agent.name,
@@ -191,6 +196,7 @@ export function applyLiveStatus(options = {}) {
       ts: at,
       cardId: failure.cardId ?? null,
       agent: failure.agent,
+      ...attributionContext(baseSettings, { experiments, cardId: failure.cardId ?? null }),
       payload: { reason: failure.reason, agent: failure.agent, worktree: failure.worktree ?? null },
     });
     store.agents.retire(failure.agent, at);

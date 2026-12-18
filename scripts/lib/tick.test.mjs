@@ -7,6 +7,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { rulesVersion } from './experiments/effective-settings.mjs';
 import { openStore } from './store/index.mjs';
 import { copyScriptsFixture } from './test-fixtures.mjs';
 import { TICK_KINDS, tick } from './tick.mjs';
@@ -97,9 +98,9 @@ describe('tick: пустой тик и правила', () => {
     expect(store.events.list({ kind: TICK_KINDS.boardRollback })[0].rulesVersion).toBe('rules-7');
   });
 
-  it('без настройки версия правил - v1', () => {
+  it('без настройки версия правил - хэш эффективных настроек', () => {
     cardIn('k1');
-    expect(run()[0].rulesVersion).toBe('v1');
+    expect(run()[0].rulesVersion).toBe(rulesVersion(store.settings.all()));
   });
 
   it('без хранилища и с неразборчивым now - TypeError', () => {
@@ -464,7 +465,7 @@ describe('tick: изоляция проверок', () => {
     cardIn('k1');
     run();
     const [saved] = store.events.list({ kind: TICK_KINDS.tickError });
-    expect(saved.rulesVersion).toBe('v1');
+    expect(saved.rulesVersion).toBe(rulesVersion(store.settings.all()));
     expect(saved.payload).toMatchObject({ step: 'reconcile_board' });
     expect(saved.payload.message).toMatch(/Todo/);
   });

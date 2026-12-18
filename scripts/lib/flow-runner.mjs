@@ -16,7 +16,7 @@ import {
   DEFAULT_EVENT, FAIL_EVENT, RETURN_EVENT, needsOwner, nextState, stageByColumn,
 } from './flow-engine/engine.mjs';
 import { PRESET_NAMES, applyManualMode, preset } from './flow-engine/presets.mjs';
-import { effectiveSettings } from './experiments/effective-settings.mjs';
+import { attributionContext, effectiveSettings } from './experiments/effective-settings.mjs';
 import { EVENT_ACTORS } from './store/events.mjs';
 
 /** Решения на owner-этапе: вперёд / назад / пометка blocked. */
@@ -59,7 +59,12 @@ function effectiveFor(store, card, { settings, manualMode } = {}) {
     ? effectiveSettings({ settings: global, experiments, cardId: card.id, cardType: card.type })
     : { ...global };
   const mode = manualMode ?? effective['flow.manualMode'];
-  return { ...effective, 'flow.manualMode': mode === true };
+  return {
+    effective: { ...effective, 'flow.manualMode': mode === true },
+    // Атрибуция - от эффективных настроек без рантайм-переопределения manualMode:
+    // rules_version хэширует значения правил, а не аргумент вызова (§15.5).
+    attribution: attributionContext(global, { experiments, cardId: card.id }),
+  };
 }
 
 /** Тип карточки из flow.types[]: null - типа нет, действует пресет по умолчанию. */
@@ -280,11 +285,11 @@ export function evaluateChecks({ store, card, flow, state, settings = {} } = {})
 function flowContext(store, cardId, { settings, manualMode } = {}) {
   const card = store.cards.get(cardId);
   if (!card) return null;
-  const effective = effectiveFor(store, card, { settings, manualMode });
+  const { effective, attribution } = effectiveFor(store, card, { settings, manualMode });
   const flow = flowForCard(card, effective);
   const journal = journalOf(store, cardId);
   const state = restoreState(flow, journal, card);
-  return { card, effective, flow, journal, state, lastTransitionId: journal[0]?.id ?? 0 };
+  return { card, effective, attribution, flow, journal, state, lastTransitionId: journal[0]?.id ?? 0 };
 }
 
 /**
@@ -305,7 +310,7 @@ function receiptOnce(store, { cardId, event, decision, actor, lastTransitionId, 
 }
 
 /** Запись перехода одной транзакцией: колонка + status + пара колонок + flow_transition. */
-function persistTransition(store, { card, state, next, flow, actor, event, decision, checks, lastTransitionId }) {
+function persistTransition(store, { card, state, next, flow, actor, event, decision, checks, lastTransitionId, attribution }) {
   const fromColumn = card.columnId;
   const toColumn = flow.stages[next.stage].column;
   const ts = new Date().toISOString();
@@ -315,7 +320,7 @@ function persistTransition(store, { card, state, next, flow, actor, event, decis
     execute: () => {
       if (toColumn !== fromColumn) {
         store.cards.move(card.id, toColumn);
-        store.events.columnMove({ cardId: card.id, from: fromColumn, to: toColumn, reason, actor, ts });
+        store.events.columnMove({ cardId: card.id, from: fromColumn, to: toColumn, reason, actor, ts, ...attribution });
       }
       if (flow.stages[next.stage].final) {
         store.cards.update(card.id, { status: 'done', statusReason: null, blockedReason: null, doneAt: ts });
@@ -327,6 +332,7 @@ function persistTransition(store, { card, state, next, flow, actor, event, decis
         ts,
         cardId: card.id,
         actor,
+        ...attribution,
         payload: { from: state.stage, to: next.stage, event: event ?? null, decision: decision ?? null, actor },
       });
       return {
@@ -338,13 +344,13 @@ function persistTransition(store, { card, state, next, flow, actor, event, decis
 }
 
 /** block - не переход: status=blocked + blocked_reason, колонка та же, пишется status_change. */
-function persistBlocked(store, { card, state, actor, reason, checks, lastTransitionId }) {
+function persistBlocked(store, { card, state, actor, reason, checks, lastTransitionId, attribution }) {
   return receiptOnce(store, {
     cardId: card.id, event: 'block', decision: 'block', actor, lastTransitionId,
     execute: () => {
       store.cards.update(card.id, { status: 'blocked', statusReason: 'manual', blockedReason: reason });
       store.events.append({
-        kind: STATUS_EVENT, cardId: card.id, actor, payload: { from: card.status, to: 'blocked', reason: 'manual' },
+        kind: STATUS_EVENT, cardId: card.id, actor, ...attribution, payload: { from: card.status, to: 'blocked', reason: 'manual' },
       });
       return { ok: true, moved: false, blocked: true, state, reason, checks };
     },
@@ -401,14 +407,14 @@ export function applyEvent({ store, cardId, event, decision, actor = 'system', r
   assertApplyInputs(store, cardId, decision, actor);
   const context = flowContext(store, cardId, { settings, manualMode });
   if (!context) return { ok: false, reason: 'карточка «' + cardId + '» не найдена', state: null };
-  const { card, effective, flow, journal, state, lastTransitionId } = context;
+  const { card, effective, attribution, flow, journal, state, lastTransitionId } = context;
   const stage = flow.stages[state.stage];
   if (stage?.final) return { ok: false, reason: 'карточка завершена', state };
   const checks = evaluateChecks({ store, card, flow, state, settings: effective });
   // block - не переход: status=blocked применяется всегда, в том числе на owner-этапе (§9.5, O.3).
   if (decision === 'block' || event === 'block') {
     const blockedReason = isFilled(reason) ? reason : 'block';
-    return persistBlocked(store, { card, state, actor, reason: blockedReason, checks, lastTransitionId });
+    return persistBlocked(store, { card, state, actor, reason: blockedReason, checks, lastTransitionId, attribution });
   }
   if (needsOwner(flow, state) && decision == null) {
     return { ok: false, reason: 'нужно решение оркестратора', state, checks };
@@ -444,7 +450,7 @@ export function applyEvent({ store, cardId, event, decision, actor = 'system', r
     return { ok: true, moved: false, reason: 'переход не найден', state, checks };
   }
   return persistTransition(store, {
-    card, state, next, flow, actor, event: transitionEvent, decision, checks, lastTransitionId,
+    card, state, next, flow, actor, event: transitionEvent, decision, checks, lastTransitionId, attribution,
   });
 }
 
@@ -460,7 +466,7 @@ export function manualMove({ store, cardId, toColumn, actor = 'user', reason = n
   }
   const context = flowContext(store, cardId, { settings, manualMode });
   if (!context) return { ok: false, reason: 'карточка «' + cardId + '» не найдена' };
-  const { card, flow, state, lastTransitionId } = context;
+  const { card, attribution, flow, state, lastTransitionId } = context;
   if (card.columnId === toColumn) {
     return { ok: true, moved: false, reason: 'карточка уже в колонке «' + toColumn + '»', state };
   }
@@ -470,7 +476,7 @@ export function manualMove({ store, cardId, toColumn, actor = 'user', reason = n
     cardId, event: MANUAL_MOVE, decision: null, actor, lastTransitionId,
     execute: () => {
       store.cards.move(cardId, toColumn);
-      store.events.columnMove({ cardId, from: card.columnId, to: toColumn, reason, actor, ts });
+      store.events.columnMove({ cardId, from: card.columnId, to: toColumn, reason, actor, ts, ...attribution });
       if (toColumn === 'done') {
         store.cards.complete(cardId, ts);
         store.cards.update(cardId, { statusReason: null, blockedReason: null });
@@ -482,6 +488,7 @@ export function manualMove({ store, cardId, toColumn, actor = 'user', reason = n
         ts,
         cardId,
         actor,
+        ...attribution,
         payload: { from: state.stage, to: toColumn, stage: target, event: MANUAL_MOVE, decision: null, actor, reason },
       });
       return { ok: true, moved: true, from: state.stage, to: target, column: { from: card.columnId, to: toColumn } };

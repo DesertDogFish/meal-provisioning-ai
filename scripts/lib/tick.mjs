@@ -31,6 +31,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { maxSessionMinutes, shouldRecreate } from './agent-lifecycle.mjs';
+import { attributionContext } from './experiments/effective-settings.mjs';
 import { pushGateProblems, unpushedMainMinutesOf } from './push-gate.mjs';
 import { DEFAULT_STALE_PING_MIN, applyLiveStatus, collectAgentStatus } from './services/live-status.mjs';
 
@@ -45,8 +46,6 @@ export const TICK_KINDS = Object.freeze({
   tickError: 'tick_error',
 });
 
-/** Версия набора правил в колонке events.rules_version (для A/B и атрибуции метрик). */
-export const DEFAULT_RULES_VERSION = 'v1';
 /** Дефолты O.6: release.blockRemindMin = 60, suspended.remindMin = 120. */
 export const DEFAULT_SUSPENDED_REMIND_MIN = 120;
 export const DEFAULT_RELEASE_BLOCK_REMIND_MIN = 60;
@@ -87,9 +86,13 @@ function minutesSince(isoTs, nowMs) {
   return Number.isFinite(ms) ? Math.max(0, Math.floor((nowMs - ms) / 60000)) : null;
 }
 
-function rulesVersionOf(config) {
+/**
+ * Явное переопределение rules_version для служебных контекстов (backup/restore): там
+ * версия правил задаётся снаружи. По умолчанию - хэш эффективных настроек (§15.5).
+ */
+function rulesVersionOf(config, fallback) {
   const value = config?.rulesVersion;
-  return typeof value === 'string' && value.trim() ? value.trim() : DEFAULT_RULES_VERSION;
+  return typeof value === 'string' && value.trim() ? value.trim() : fallback;
 }
 
 function positiveOr(value, fallback) {
@@ -112,11 +115,15 @@ function createContext({ store, now, config }) {
   const nowMs = nowDate.getTime();
   if (Number.isNaN(nowMs)) throw new TypeError('tick.now: не разбирается как дата');
   const ts = nowDate.toISOString();
-  const rulesVersion = rulesVersionOf(config);
+  // Настройки и эксперименты для атрибуции A/B (§15.5): репозиторий store или готовые значения.
+  const settings = config?.settings ?? store.settings ?? {};
+  const experiments = config?.experiments ?? store.settings?.experiments?.list?.() ?? [];
   const emitted = [];
 
   const emit = ({ kind, cardId = null, agent = null, payload = {} }) => {
-    const event = store.events.append({ kind, ts, cardId, agent, actor: 'system', rulesVersion, payload });
+    const attribution = attributionContext(settings, { experiments, cardId });
+    const rulesVersion = rulesVersionOf(config, attribution.rulesVersion);
+    const event = store.events.append({ kind, ts, cardId, agent, actor: 'system', ...attribution, rulesVersion, payload });
     emitted.push(event);
     return event;
   };
@@ -459,8 +466,9 @@ export const TICK_CHECKS = Object.freeze([
  * @param {{store: object, now?: Date|string, config?: object}} params
  *   store - репозитории openStore; config - настройки процесса (agents.maxSessionMinutes,
  *   agents.stalePingMin, gates.unpushedMainMinutes, suspended.remindMin, release.blockRemindMin,
- *   rulesVersion, git-снимок, liveStatus: leases/leaseFile, sessions, sendPing, eventLimit,
- *   journalRotation: root/budget/порты ротации журналов).
+ *   settings/experiments для атрибуции A/B (по умолчанию store), rulesVersion - явное
+ *   переопределение для служебных контекстов, git-снимок, liveStatus: leases/leaseFile,
+ *   sessions, sendPing, eventLimit, journalRotation: root/budget/порты ротации журналов).
  * @returns {object[]} записанные события тика в порядке проверок.
  */
 export function tick({ store, now = new Date(), config = {} } = {}) {
