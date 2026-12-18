@@ -435,3 +435,10 @@ k5280: board import в CLI - план +N ~M -K с именами, без --apply
 k5284: kanban history - лента событий карточки через store.events.tail({cardId, limit}) по возрастанию id (#id ts kind actor payload, payload 120 символов в тексте и полный в --json); пусто - «событий нет» код 0, неизвестная карточка и неверный --limit - код 2, файловая доска без store - честный отказ код 1; 7 тестов. Числа: kanban 56 passed (было 49), eslint 0, guard 0. Граница: store главного checkout в неполной миграции (89 против 201), поэтому history на живых данных отказывает до миграции - store-режим покрыт фикстурой. Урок: честный отказ лучше тихой пустой истории. цикл бьёт по study: 8 мин разбора store tail; tests: 2.5 мин
 
 - Фидбек: применено за итерацию 498: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 499 · k5666
+Снято: 2026-12-18T11:54:25.324Z
+
+k5666: каркас инструментов плагина - orchestrator_status через ctx.tools.register (DSH 0.2.2-rc.5), inject ['tools'], JSON Schema аргументов, каноническая схема результата, исполнитель читает .dsh-kanban.json через node:fs/promises (без scripts/), cwd из exec.agent.session.header.cwd, отмена из exec.signal, ошибки {ok:false,message}, AbortError пробрасывается; 10 тестов на стабе ctx; npm pack 3 файла; после мержа lint нашёл preserve-caught-error - cause добавлен, 10/10 снова. Числа: 10 passed, node --check 2/2, guard 35. Урок: инструмент плагина не должен зависеть от checkout. цикл бьёт по study: 8.2 мин разбора tools API; gates: 0.7 мин
+
+- Фидбек: применено за итерацию 499: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
