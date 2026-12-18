@@ -19,3 +19,9 @@ Created: 2026-12-18
 - npx vitest run --config vitest.scripts.config.ts scripts/lib/store/receipt-audit.test.mjs (Git-bash в PATH)
 - node scripts/receipts-audit.mjs --json
 - node scripts/guard.mjs --strict
+
+## Заметки
+
+- 18.12.2026, диагностика (coder-1bf, 11:20 MSK): таблица `command_receipts` есть ровно в одной БД - `.dsh/orchestrator.db` главного checkout: 0 строк, 299008 байт, mtime 08:17 UTC. В backup `.dsh/backups/2026-12-18T05-31-15-556Z.db` тоже 0 строк (47 карточек). В worktree и `tmp` второго журнала нет: probe-*.db - тестовые файлы без `command_receipts`. Единственный похожий журнал - `wf_command_receipts` (7 строк) workflow-плагина канбана в `~/.dsh/profiles/desktop/workflow-poc/workflow.sqlite`: другая таблица и другой домен, не `command_receipts` проекта.
+- Причина 0 receipts: в главном checkout store - не доска, а журнал интеграции. 70 карточек (все в колонке review), 251 событие `integrate_*`, `settings` пуст → маркера `migration.complete` нет → `kanban.mjs` работает по файлу доски. Мутаций через `store.receipts` в этой БД не было: `integrate.mjs` пишет cards/events напрямую. Теория k5163 «писать могут в другую БД» не подтвердилась - второй БД нет, журнал просто пуст.
+- Фикс: CLI `receipts-audit.mjs` берёт реальную БД через `openStore` (read-only соединение на аудит); `auditReceipts` предупреждает, если receipts 0 при карточках > 0 (раньше выводил молчаливый «проверено 0, расхождений 0»). Тест: 2 новых кейса (12 passed).

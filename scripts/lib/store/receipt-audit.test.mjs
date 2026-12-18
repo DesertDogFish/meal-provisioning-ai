@@ -1,5 +1,6 @@
 // k5163: аудит receipts - заявленные в result_json событие/карточка/сущность существуют,
 // дубль ключа ловится, чистая БД даёт 0, limit сужает окно.
+// k5199: пустой журнал при непустой доске - предупреждение, а не молчаливый зелёный.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -46,7 +47,7 @@ const receipt = (result, tool = 'test.tool') => {
 
 describe('auditReceipts: чистая БД', () => {
   it('пустой store - проверено 0, расхождений 0', () => {
-    expect(audit()).toEqual({ checked: 0, mismatches: [] });
+    expect(audit()).toEqual({ checked: 0, mismatches: [], warnings: [] });
   });
 
   it('существующие ссылки - не расхождение; {id} без явного ключа не проверяется', () => {
@@ -54,7 +55,7 @@ describe('auditReceipts: чистая БД', () => {
     const event = store.events.append({ kind: 'card_created', cardId: card.id });
     receipt({ eventId: event.id, cardId: card.id, entityIds: [card.id, 'todo'] });
     receipt({ id: 'чужая форма миграции' });
-    expect(audit()).toEqual({ checked: 2, mismatches: [] });
+    expect(audit()).toEqual({ checked: 2, mismatches: [], warnings: [] });
   });
 });
 
@@ -92,6 +93,7 @@ describe('auditReceipts: расхождения', () => {
       expect(auditReceipts(db)).toEqual({
         checked: 2,
         mismatches: [{ key: 'dup', command: 't', kind: 'DUPLICATE_KEY', claimed: 'dup', actual: 2 }],
+        warnings: [],
       });
     } finally {
       db.close();
@@ -130,6 +132,35 @@ describe('auditReceipts: окно и аргументы', () => {
       expect(() => auditReceipts(db, { limit: -1 })).toThrow(/limit/);
       expect(() => auditReceipts(db, { limit: 1.5 })).toThrow(/limit/);
     });
+  });
+});
+
+describe('auditReceipts: пустой журнал при непустой доске', () => {
+  it('карточки есть, receipts нет - предупреждение, а не молчаливый зелёный', () => {
+    store.cards.create({ id: 'k5199', columnId: 'todo', title: 'receipts' });
+    store.cards.create({ id: 'k5200', columnId: 'todo', title: 'ещё' });
+    const report = audit();
+    expect(report).toEqual({
+      checked: 0,
+      mismatches: [],
+      warnings: [expect.stringMatching(/0 строк.*2 карточках/)],
+    });
+    expect(receiptAuditText(report).split('\n')[0]).toMatch(/^⚠ /);
+  });
+
+  it('таблицы command_receipts нет при карточках - тоже предупреждение', () => {
+    const db = new DatabaseSync(path.join(dir, 'no-receipts.db'));
+    try {
+      db.exec('CREATE TABLE cards (id TEXT PRIMARY KEY)');
+      db.exec("INSERT INTO cards (id) VALUES ('k5199')");
+      expect(auditReceipts(db)).toEqual({
+        checked: 0,
+        mismatches: [],
+        warnings: [expect.stringMatching(/command_receipts.*1 карточ/)],
+      });
+    } finally {
+      db.close();
+    }
   });
 });
 

@@ -71,9 +71,28 @@ function auditResult(row, resultJson, checks, mismatches) {
   }
 }
 
+/** Число строк таблицы; отсутствующая таблица - 0 (в частичной БД её просто нет). */
+function tableRows(db, table) {
+  return tableExists(db, table) ? Number(db.prepare('SELECT COUNT(*) AS n FROM ' + table).get().n) : 0;
+}
+
 /**
- * Аудит receipts: { checked, mismatches: [{ key, command, kind, claimed, actual }] }.
+ * Предупреждения отчёта: пустой журнал при непустой доске - не «всё чисто», а «сверять нечего».
+ * Это не расхождение (mismatches) и не ошибка: строка отчёта, которую видит человек.
+ */
+function receiptWarnings(db) {
+  const cards = tableRows(db, 'cards');
+  if (!cards) return [];
+  if (!tableExists(db, 'command_receipts')) return ['таблицы command_receipts нет, а в store ' + cards + ' карточек'];
+  const receipts = tableRows(db, 'command_receipts');
+  if (receipts) return [];
+  return ['receipts: 0 строк при ' + cards + ' карточках в store - журнал мутаций пуст, сверять нечего'];
+}
+
+/**
+ * Аудит receipts: { checked, mismatches: [{ key, command, kind, claimed, actual }], warnings }.
  * checked - число проверенных строк (дубли считаются), limit - целое >= 1 или undefined (все).
+ * warnings - журнал пуст при непустой доске: зелёного «всё сходится» без единой проверки не бывает.
  * Только SELECT: ни одна строка не меняется и не удаляется.
  */
 export function auditReceipts(db, { limit } = {}) {
@@ -81,7 +100,7 @@ export function auditReceipts(db, { limit } = {}) {
   if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) {
     throw new RangeError('auditReceipts.limit: целое >= 1 или undefined');
   }
-  if (!tableExists(db, 'command_receipts')) return { checked: 0, mismatches: [] };
+  if (!tableExists(db, 'command_receipts')) return { checked: 0, mismatches: [], warnings: receiptWarnings(db) };
 
   const rows = readReceipts(db, limit);
   const checks = createChecks(db);
@@ -96,7 +115,7 @@ export function auditReceipts(db, { limit } = {}) {
     }
     auditResult(row, row.result_json, checks, mismatches);
   }
-  return { checked: rows.length, mismatches };
+  return { checked: rows.length, mismatches, warnings: receiptWarnings(db) };
 }
 
 const cellText = (value) => (value === null || value === undefined ? '-' : String(value));
@@ -107,9 +126,9 @@ function tableText(rows) {
   return rows.map((row) => row.map((cell, index) => (index === row.length - 1 ? cell : cell.padEnd(widths[index]))).join('  '));
 }
 
-/** Человекочитаемый отчёт CLI: таблица расхождений и итог «проверено N, расхождений M». */
-export function receiptAuditText({ checked = 0, mismatches = [] } = {}) {
-  const lines = [];
+/** Человекочитаемый отчёт CLI: предупреждения, таблица расхождений и итог «проверено N, расхождений M». */
+export function receiptAuditText({ checked = 0, mismatches = [], warnings = [] } = {}) {
+  const lines = warnings.map((warning) => '⚠ ' + warning);
   if (mismatches.length) {
     const header = ['вид', 'инструмент', 'заявлено', 'фактически', 'ключ receipt'];
     const rows = mismatches.map((m) => [m.kind, m.command, cellText(m.claimed), cellText(m.actual), m.key]);
