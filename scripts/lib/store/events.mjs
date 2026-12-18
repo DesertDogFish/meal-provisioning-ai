@@ -22,6 +22,12 @@ export const EVENT_PAYLOADS = Object.freeze({
       size: 'positiveInteger',
     }),
   }),
+  comment_deleted: Object.freeze({
+    cardRequired: true,
+    fields: Object.freeze({
+      commentId: 'text',
+    }),
+  }),
 });
 
 /** Проверки полей payload: имя проверки → [функция, что ожидается в ошибке]. */
@@ -177,6 +183,26 @@ export function createEventsRepository(db) {
         appendEvent({ kind: 'column_leave', ts, cardId, agent, actor, rulesVersion, payload }),
         appendEvent({ kind: 'column_enter', ts, cardId, agent, actor, rulesVersion, payload }),
       ]);
+    },
+    /**
+     * Удаление комментария (k5229): O.2 знает comment_deleted с payload {commentId, author?}.
+     * Пока вид в реестре не заведён (старый store), пишется прежний card_updated с
+     * changes.commentDeleted: читатели обоих видов понимают «удалён комментарий», а история
+     * журнала не переписывается. registry - параметр ради проверки этого отката в тесте.
+     */
+    commentDeleted({
+      cardId, commentId, author = null, agent = null, actor = 'system', rulesVersion = '', ts = nowIso(),
+    }, registry = EVENT_PAYLOADS) {
+      requireText(cardId, 'events.commentDeleted.cardId');
+      requireText(commentId, 'events.commentDeleted.commentId');
+      if (!registry.comment_deleted) {
+        return appendEvent({
+          ts, kind: 'card_updated', cardId, agent, actor, rulesVersion, payload: { changes: { commentDeleted: commentId } },
+        });
+      }
+      return appendEvent({
+        ts, kind: 'comment_deleted', cardId, agent, actor, rulesVersion, payload: author ? { commentId, author } : { commentId },
+      });
     },
     get: (id) => toEvent(getStmt.get(id)),
     list: listEvents,

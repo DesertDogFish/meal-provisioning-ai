@@ -248,14 +248,14 @@ function applyCommentDiff(store, cardId, beforeComments, afterComments, context 
     if (!store.cards.deleteComment(comment.id)) {
       throw new CliError('Комментарий ' + comment.id + ' не найден в store при удалении.');
     }
-    // O.2 не знает comment_deleted: новый kind не вводим, удаление пишется card_updated.
-    store.events.append({
-      kind: 'card_updated',
+    // O.2: comment_deleted (k5229); если реестр вида ещё не знает - store откатится на card_updated.
+    store.events.commentDeleted({
       cardId,
+      commentId: comment.id,
+      author: comment.author,
       actor: allowed.actor,
       agent: allowed.agent,
       rulesVersion: allowed.rulesVersion,
-      payload: { changes: { commentDeleted: comment.id } },
     });
   }
 }
