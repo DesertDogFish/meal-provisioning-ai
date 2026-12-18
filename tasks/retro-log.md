@@ -456,3 +456,17 @@ k5669: runbook cutover - 97 строк: Ш0-Ш5, таблица «шаг → к�
 k5682: docs/STATUS.md в репозитории - 48 строк фактов (доска 209 с разбивкой, store 336 КБ v5 с 93 карточками, cutover НЕ ГОТОВО, пул и модели), notes-версия с указателем на канон; непроверенное помечено. Числа: guard 39. Урок: статус в репо проверяем, в notes читаем - нужны оба. цикл бьёт по study: 28% - сверка источников чисел; tests: 21% - прогоны guard; следующий цикл соберёт числа одним скриптом
 
 - Фидбек: применено за итерацию 501: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 502 · k5672
+Снято: 2026-12-18T12:45:32.598Z
+
+k5672: ядро в пакет - 29 модулей + schema.sql (~361 КБ) в dsh-orchestrator/lib/ с сохранением раскладки store/tools/services и транзитивных зависимостей (session-files, worktree-lease, agent-lifecycle, experiments arm/effective-settings, git-provider), замыкание по импортам; реэкспорты по 3 строки на старых путях, из пакета в scripts/ импортов 0; package.json files+=lib, exports ./lib/store и ./lib/*; тест независимости (npm pack: ядро есть, scripts нет; npm install tarball в temp без checkout, импорт 6 подпутей и создание карточки в temp-БД) 2/2. Числа: полный scripts 2480 passed / 2 failed (предсуществующее: process-settings ждёт pool.size 3, а пул стал 4 после добавления savant), фронт 2493, typecheck 0, eslint 0 по 59 файлам, guard 36. Урок: перенос ядра в пакет проверяется установкой tarball в каталог БЕЗ checkout. цикл бьёт по study: 6 мин замыкания импортов; tests: 9 мин на 29 тестовых фикстур
+
+- Фидбек: применено за итерацию 502: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 503 · k5680
+Снято: 2026-12-18T12:46:45.613Z
+
+k5680: атрибуция A/B - attributionContext(settings, {experiments, cardId}) в effective-settings: {expId, arm, rulesVersion}, где rulesVersion - хэш эффективных значений карточки (или глобальных для системного события), expId/arm только у карточного события при running-эксперименте (колонка exp_id одна); переведены spawn (spawn_idle, column_leave/enter, spawn_assigned), flow-runner (flow_transition, status_change, columnMove), integrate (все integrate_*), live-status (agent_fail), tick (все события, config.rulesVersion как переопределение), kanban integrate_tasks_resolved и columnMove в store. Числа: attribution 7 passed, затронутый набор 294 passed, после ff 170 passed, eslint 0 по 10 файлам, guard 38; выборка по рукам: 2 события в A, 1 в B. Граница: backup, realtime, migrate-to-store не трогались (в задаче пять сервисов) - в отчёте. Урок: атрибуция - один хелпер, а не поля в каждом вызове. цикл бьёт по study: 10 мин разбора писателей; implement: 5 мин
+
+- Фидбек: применено за итерацию 503: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)

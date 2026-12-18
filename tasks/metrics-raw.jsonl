@@ -197,3 +197,7 @@
 {"kind":"stage","ts":"2026-12-18T12:42:43.140Z","agent":"coder-2bs","name":"implement","sec":360,"note":"","mode":["code"]}
 {"kind":"stage","ts":"2026-12-18T12:42:43.593Z","agent":"coder-2bs","name":"gates","sec":120,"note":"","mode":["code"]}
 {"kind":"stage","ts":"2026-12-18T12:42:44.110Z","agent":"coder-2bs","name":"report","sec":120,"note":"","mode":["code"]}
+{"kind":"stage","ts":"2026-12-18T12:47:40.451Z","agent":"coder-1bn","name":"study","sec":600,"note":"разбор спеки O.1/O.2/O.6/§6.6, schema.sql, event-registry.mjs, settings.mjs","mode":["code"]}
+{"kind":"stage","ts":"2026-12-18T12:47:40.958Z","agent":"coder-1bn","name":"implement","sec":330,"note":"scripts/spec-drift.mjs: разбор спеки, три сверки, отчёт","mode":["code"]}
+{"kind":"stage","ts":"2026-12-18T12:47:41.461Z","agent":"coder-1bn","name":"tests","sec":150,"note":"scripts/spec-drift.test.mjs: 13 фикстурных тестов","mode":["code"]}
+{"kind":"finish","ts":"2026-12-18T12:47:52.634Z","start_ts":"2026-12-18T12:22:01.893Z","card":"k5727","role":"coder","branch":"","worktree":"","agent":"coder-2bs","start_lag_min":24.7,"work_min":1.1,"total_min":25.8,"paused_min":0,"stage_min":{"study":10,"data":5,"implement":6,"gates":2,"report":2},"stages":["study","data","implement","gates","report"],"stage_count":5,"blocked_min":0,"attempts":1,"restart":false,"files":6,"lines":690,"model":"opencode-go/deepseek-v4.1-flash","task_kind":"","brief":"tmp/brief-coder-2bs.md","estimate_min":30,"complexity":2,"delta_min":-4.2,"error_pct":-14,"within30":true,"closed_by":"agent","outcome":""}
