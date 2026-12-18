@@ -279,7 +279,7 @@ test.describe('панель: карточка по адресу и настро�
 
 test('тема light→dark держится при переходе между маршрутами', async ({ page }) => {
   await page.goto('/board');
-  const root = page.locator('html');
+  const root = page.locator('.orch-panel-root');
   await expect(root).toHaveAttribute('data-theme', 'light');
 
   await page.getByRole('button', { name: /Переключить тему/ }).click();

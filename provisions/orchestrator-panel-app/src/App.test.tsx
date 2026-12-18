@@ -26,6 +26,12 @@ function renderApp(entry = '/') {
   );
 }
 
+function panelRootEl(): HTMLElement {
+  const root = document.querySelector<HTMLElement>('.orch-panel-root');
+  if (!root) throw new Error('контейнер панели не отрендерен');
+  return root;
+}
+
 function tabs(): HTMLElement {
   return screen.getByRole('navigation', { name: 'Разделы оркестратора' });
 }
@@ -78,17 +84,17 @@ describe('маршруты и табы', () => {
 
   it('тема light/dark переключается и держится при переходах по табам', async () => {
     renderApp('/board');
-    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(panelRootEl().dataset.theme).toBe('light');
     fireEvent.click(screen.getByRole('button', { name: /Переключить тему/ }));
-    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(panelRootEl().dataset.theme).toBe('dark');
 
     fireEvent.click(tab('Метрики'));
     await screen.findByRole('heading', { level: 1, name: 'Метрики' });
-    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(panelRootEl().dataset.theme).toBe('dark');
 
     fireEvent.click(tab('Журнал'));
     await screen.findByRole('region', { name: 'Журнал событий оркестратора' });
-    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(panelRootEl().dataset.theme).toBe('dark');
   });
 
   it('обход табов не пишет ошибок в консоль', async () => {

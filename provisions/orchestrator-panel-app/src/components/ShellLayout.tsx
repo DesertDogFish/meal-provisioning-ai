@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import { Outlet } from 'react-router-dom';
 import { CardDrawer } from './CardDrawer';
+import { panelRoot } from './panelRoot';
 import { ShellHeader } from './ShellHeader';
 import { ToastStack } from './ToastStack';
 import { useTheme } from './ThemeProvider';
@@ -11,8 +12,10 @@ export function ShellLayout() {
   const theme = useTheme();
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme.resolved;
-    document.documentElement.removeAttribute('data-state');
+    const root = panelRoot();
+    if (!root) return;
+    root.dataset.theme = theme.resolved;
+    root.removeAttribute('data-state');
   }, [theme.resolved]);
 
   return (
