@@ -12,6 +12,9 @@
  * Команды:
  *   list [--column c1|c2|c3|c4]                  таблица id / колонка / заголовок
  *   show <id>                                    тикет: заголовок + note + все комментарии
+ *   export [--json] [--column <id|title>] [--out <file>]
+ *                                                доска как .dsh-kanban.json (--json — pretty,
+ *                                                --column — только карточки колонки, --out — в файл)
  *   move <id> <c1|c2|c3|c4>                      переход по статусу
  *   comment <id> --text "..." [--author ...]     добавить комментарий (автор: subagent:<имя>)
  *   delete <id>                                  удалить карточку (только через писателя доски)
@@ -27,7 +30,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { NO_CHANGE, boardPath, detectLoss, readBoardSafe, repairBoard, unchanged, warnPanelWriter, withBoard } from './lib/board.mjs';
+import { NO_CHANGE, boardPath, detectLoss, readBoardSafe, repairBoard, serializeBoard, unchanged, warnPanelWriter, withBoard } from './lib/board.mjs';
 import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
 import { mainCheckoutRoot } from './lib/session-files.mjs';
 import { leaseFileIn, releaseIdleForCard } from './lib/worktree-lease.mjs';
@@ -544,6 +547,52 @@ function cmdShow(backend, positional) {
   };
 }
 
+/** Колонка фильтра экспорта: id или заголовок (регистр не важен); неизвестная - отказ со списком. */
+function resolveColumnId(columns, value) {
+  const key = String(value === undefined || value === true ? '' : value).trim();
+  if (!key) throw new CliError('Пустое значение --column');
+  const lower = key.toLowerCase();
+  const found = columns.find((c) => c
+    && (String(c.id).toLowerCase() === lower || String(c.title ?? '').trim().toLowerCase() === lower));
+  if (!found) {
+    const known = columns.map((c) => c.id + (c.title ? ' (' + c.title + ')' : '')).join(', ');
+    throw new CliError('Колонка «' + key + '» не найдена на доске. Есть: ' + (known || 'ни одной'));
+  }
+  return found.id;
+}
+
+/**
+ * Экспорт доски: по умолчанию - канонический формат доски (serializeBoard: ровно то, что лежит
+ * в .dsh-kanban.json), --json - pretty JSON, --column - только карточки колонки, --out - в файл.
+ * Свой JSON.stringify формату доски не пишем: он живёт в scripts/lib/board.mjs (k2620).
+ */
+function cmdExport(backend, flags) {
+  const board = backend.readBoard();
+  const columns = Array.isArray(board.columns) ? board.columns : [];
+  const only = flags.column === undefined ? null : resolveColumnId(columns, flags.column);
+  const exported = only ? { ...board, cards: board.cards.filter((card) => card && card.columnId === only) } : board;
+  const payload = flags.json === true ? JSON.stringify(exported, null, 2) : serializeBoard(exported);
+  if (flags.out === undefined) {
+    process.stdout.write(payload);
+    return null;
+  }
+  const out = path.resolve(process.cwd(), requiredFlag(flags, 'out', 'путь к файлу экспорта'));
+  try {
+    fs.writeFileSync(out, payload, 'utf8');
+  } catch (err) {
+    throw new CliError('Не удалось записать экспорт в ' + out + ': ' + describeError(err));
+  }
+  return {
+    command: 'export',
+    file: backend.file,
+    out,
+    format: flags.json === true ? 'json' : 'board',
+    column: only,
+    cards: exported.cards.length,
+    bytes: Buffer.byteLength(payload),
+  };
+}
+
 async function cmdMove(backend, positional, flags) {
   const columnId = requireColumn(positional[1]);
   const result = await backend.mutate((board) => {
@@ -910,6 +959,8 @@ function usage() {
     '',
     '  list [--column c1|c2|c3|c4]              таблица id/колонка/заголовок',
     '  show <id>                                тикет: заголовок + note + все комментарии',
+    '  export [--json] [--column <id|title>] [--out <file>]',
+    '                                          доска в формате файла (--json pretty, --column карточки колонки, --out файл)',
     '  move <id> <c1|c2|c3|c4>                  переход по статусу',
     '  comment <id> --text "..." [--author X]   добавить комментарий',
     '  comment list --card <id> [--json]        комментарии карточки (--json - без текста)',
@@ -987,6 +1038,8 @@ async function dispatch(command, rest, backend) {
       return cmdList(backend, flags);
     case 'show':
       return cmdShow(backend, positional);
+    case 'export':
+      return cmdExport(backend, flags);
     case 'normalize':
       return await cmdNormalize(backend);
     case 'note':
