@@ -5,6 +5,31 @@ import { nowIso, withTransaction } from './db.mjs';
 /** Акторы записи (§6.1, O.2): владелец, оркестратор, агент потока, система. */
 export const EVENT_ACTORS = Object.freeze(['user', 'lead', 'agent', 'system']);
 
+/**
+ * Payload-контракты O.2, перенесённые в код (k5082). cardId - не поле payload, а атрибут
+ * события в колонке events.card_id: так его пишет tools/attachments.mjs и так он записан
+ * в O.2 (tasks/orchestrator-plugin-epic.md, Приложение O.2).
+ * Вид без записи в реестре не валидируется: реестр пополняется по карточкам, а полный
+ * O.2-валидатор иначе отклонил бы уже живущие события.
+ */
+export const EVENT_PAYLOADS = Object.freeze({
+  attachment_added: Object.freeze({
+    cardRequired: true,
+    fields: Object.freeze({
+      attachmentId: 'text',
+      name: 'text',
+      mime: 'text',
+      size: 'positiveInteger',
+    }),
+  }),
+});
+
+/** Проверки полей payload: имя проверки → [функция, что ожидается в ошибке]. */
+const PAYLOAD_FIELD_CHECKS = Object.freeze({
+  text: [(value) => typeof value === 'string' && value.trim().length > 0, 'непустая строка'],
+  positiveInteger: [(value) => Number.isInteger(value) && value > 0, 'целое число > 0'],
+});
+
 const toEvent = (row) => (row
   ? {
     id: Number(row.id),
@@ -26,6 +51,27 @@ const requireText = (value, name) => {
   return value;
 };
 
+/**
+ * Проверка payload по контракту O.2, если вид есть в реестре (k5082). Ошибка - TypeError:
+ * событие не пишется, а не сохраняется «как есть» (O.2: kind из реестра без обязательных
+ * полей отклоняется). Незарегистрированные виды пропускаются без проверки.
+ */
+export function validateEventPayload(kind, payload, { cardId = null } = {}) {
+  const contract = EVENT_PAYLOADS[kind];
+  if (!contract) return;
+  if (contract.cardRequired && (typeof cardId !== 'string' || !cardId.trim())) {
+    throw new TypeError('events.' + kind + '.cardId: карточка обязательна для этого вида события');
+  }
+  if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new TypeError('events.' + kind + '.payload: нужен объект');
+  }
+  for (const [field, checkName] of Object.entries(contract.fields)) {
+    const [check, expected] = PAYLOAD_FIELD_CHECKS[checkName];
+    if (!(field in payload)) throw new TypeError('events.' + kind + '.payload.' + field + ': обязательное поле');
+    if (!check(payload[field])) throw new TypeError('events.' + kind + '.payload.' + field + ': нужно ' + expected);
+  }
+}
+
 export function createEventsRepository(db) {
   const getStmt = db.prepare('SELECT * FROM events WHERE id = ?');
   const insertStmt = db.prepare(
@@ -45,6 +91,7 @@ export function createEventsRepository(db) {
     if (!EVENT_ACTORS.includes(actor)) throw new TypeError('events.actor: одно из ' + EVENT_ACTORS.join('|') + ', получено «' + actor + '»');
     if (rulesVersion !== null && typeof rulesVersion !== 'string') throw new TypeError('events.rulesVersion: строка обязательна');
     if (arm !== null && arm !== 0 && arm !== 1) throw new RangeError('events.arm: 0, 1 или null');
+    validateEventPayload(kind, payload, { cardId });
     // Колонка NOT NULL: отсутствие payload - это JSON-литерал null, а не SQL NULL.
     const payloadJson = payload === null || payload === undefined ? 'null' : JSON.stringify(payload);
     const result = insertStmt.run(ts, kind, cardId, agent, model, actor, expId, arm, rulesVersion ?? '', payloadJson);

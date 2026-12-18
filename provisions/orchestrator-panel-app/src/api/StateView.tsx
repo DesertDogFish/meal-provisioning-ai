@@ -72,8 +72,8 @@ export function StateSkeleton({ variant = 'list' }: { variant?: SkeletonVariant 
   }
   return (
     <div className="state-skeleton is-lines" role="status" aria-busy="true" aria-label="Загрузка">
-      {SKELETON_LINES[variant].map((width) => (
-        <span className={'sk sk-line ' + width} key={width} aria-hidden="true" />
+      {SKELETON_LINES[variant].map((width, index) => (
+        <span className={'sk sk-line ' + width} key={width + '-' + index} aria-hidden="true" />
       ))}
     </div>
   );
