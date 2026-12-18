@@ -16,15 +16,35 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+/** Каталоги ядра: пакет dsh-orchestrator - источник правды, scripts/lib/store - legacy-реэкспорты (k5672). */
+const STORE_DIRS = Object.freeze(['dsh-orchestrator/lib/store', 'scripts/lib/store']);
+
+/** Файлы ядра, которые читаются из STORE_DIRS. */
+const STORE_FILES = Object.freeze({
+  schema: 'schema.sql',
+  registry: 'event-registry.mjs',
+  settings: 'settings.mjs',
+  db: 'db.mjs',
+});
+
 export const DEFAULT_PATHS = Object.freeze({
   spec: 'tasks/orchestrator-plugin-epic.md',
-  schema: 'scripts/lib/store/schema.sql',
-  registry: 'scripts/lib/store/event-registry.mjs',
-  settings: 'scripts/lib/store/settings.mjs',
-  db: 'scripts/lib/store/db.mjs',
   backup: 'scripts/lib/backup.mjs',
   report: 'docs/spec-drift.md',
 });
+
+/** Путь файла ядра: сначала пакет, затем legacy-каталог; иначе ошибка со всеми проверенными путями. */
+export function resolveStoreFile(name, dirs = STORE_DIRS) {
+  const tried = dirs.map((dir) => path.join(dir, name));
+  const found = tried.find((candidate) => fs.existsSync(candidate));
+  if (!found) throw new Error('spec-drift: файл ядра ' + name + ' не найден; проверены пути: ' + tried.join(', '));
+  return found;
+}
+
+/** Дефолт по имени: файлы ядра резолвятся, остальные пути берутся из DEFAULT_PATHS. */
+function defaultPath(name) {
+  return STORE_FILES[name] ? resolveStoreFile(STORE_FILES[name]) : DEFAULT_PATHS[name];
+}
 
 export const STATUS = Object.freeze({
   match: 'совпадает',
@@ -671,7 +691,7 @@ function printReport(report, { all = false } = {}) {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  const pick = (name) => options.values[name] ?? DEFAULT_PATHS[name];
+  const pick = (name) => options.values[name] ?? defaultPath(name);
   const specPath = pick('spec');
   const specText = fs.readFileSync(specPath, 'utf8');
   const schemaText = fs.readFileSync(pick('schema'), 'utf8');
