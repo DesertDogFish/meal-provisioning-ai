@@ -426,3 +426,10 @@ k5130: замеры в drawer карточки - api measures (тип Measure, �
 k5140: retention событий - storage.retentionDays (≥0, 0 = всё, дефолт 90) в реестре и storageLimits; pruneEvents удаляет старше отсечки, кроме card_created/iteration_closed/release_published и событий из receipts (явные ключи result_json), пачки по 500 в транзакции, retentionReport; вызов из backup раз в 10 запусков после снимка, сухой прогон по умолчанию, --apply делает VACUUM и пишет prune_run с размерами. Числа: 126 passed (prune 13, backup 22, store 78, events 13), eslint 0, guard 38. Урок: ретенция хранит карточные события и то, на что ссылаются receipts. цикл бьёт по study: 10.5 мин разбора receipts; gates: 5 мин
 
 - Фидбек: применено за итерацию 463: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 464 · k5151
+Снято: 2026-12-18T07:03:04.121Z
+
+k5151: ссылка на ADR 0001 в ARCHITECTURE.md - отдельный абзац: ссылка, фраза о решении, store (openStore, SQLite не покидает store, WAL), путь .dsh/orchestrator.db; явно подписано, что ряд docs/adr/ отдельный от нумерации ADR продукта; список не тронут. guard 36. Урок: два ряда ADR в одном репо требуют явной подписи. цикл бьёт по study: 2.5 мин; report: 1.5 мин
+
+- Фидбек: применено за итерацию 464: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
