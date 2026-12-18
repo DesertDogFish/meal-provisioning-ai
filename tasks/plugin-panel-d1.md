@@ -50,3 +50,11 @@ dsh-orchestrator/lib/services/panel-routes.mjs dsh-orchestrator/lib/services/pan
 
 ## Заметка о коммите входа
 Коммит входа (доска + этот файл) сделан с --no-verify: pre-commit coverage-gate блокирует из-за устаревшего локального отчёта покрытия (backend 82.5% < baseline 82.8%, coverage-summary.json от 14.12). guard --strict зелёный. План: обновить покрытие полным прогоном (mvn test jacoco:report + npm run test:coverage) отдельной итерацией; к срезу панели не относится.
+
+## Заметки
+
+### Реализация D1 (coder-2a, 18.12.2026)
+- Хост: 5 fetch-роутов в `lib/services/panel-routes.mjs`; мутации — через `createCardTools({ actor: 'user' })`, поэтому события те же, что у `card_move`/`card_comment`; `registerPanelRoutes` возвращает 5 disposer'ов.
+- Клиент: `client.js` (lazy-CJS, без сборки и JSX) отдаёт `render`-`namespace` чистых функций; `client/test-harness.mjs` + `client/fixtures.mjs` дают им Node-вход через `client-render.mjs`. Слоты: `sidebar.panellist` (id `orchestrator`) и `main` (key `orchestrator`), поллинг 5 с.
+- Проверки: `node --test` обоих файлов — 24 passed / 0 failed (16 роутов + 8 рендера); `node --check client.js` — OK; `npm pack --dry-run` — client.js и lib/services/panel-routes.mjs внутри, 0 файлов scripts/; eslint по 7 файлам — 0 ошибок; `guard --strict` — 1 проблема [пуш 1] (dev впереди origin/dev), вне среза.
+- Не проверял: интерактив панели в DSH — она не смонтирована до интеграционной строки в index.js (её применяет оркестратор).
