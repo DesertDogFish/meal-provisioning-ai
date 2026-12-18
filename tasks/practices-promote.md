@@ -13,8 +13,21 @@ Created: 2026-12-18
 5. guard --strict зелёный; docs/practices.md не превышает бюджет.
 
 ## Файлы среза
-файлы: docs/practices.md scripts/process-budget.json tasks/practices-promote.md
+файлы: docs/practices.md scripts/process-budget.json tasks/practices-promote.md tasks/archive/practices-evicted.md
 
 ## Проверки
 - node scripts/practices.mjs list
 - node scripts/guard.mjs --strict
+
+## Заметки
+
+[BOARD] k4916, 18.12.2026: кандидаты из отчётов подняты, формулировки сокращены, бюджет зелёный.
+- Собрано grep «Кандидат в практики» по tmp/report-*.md: 20 отчётов в worktree + 16 совпадений в tmp главного checkout;
+  дубли против активных и уже поднятые (k4645, k4670, k4603) отброшены, k4892 слит в запись k4576.
+- promote-all: поднято 11, вытеснено 3 по лимиту 60 (записи в tasks/archive/practices-evicted.md); ещё 2 дубля,
+  которые уже живут в skills/ («молчаливый обрыв», «мелкое не эскалируй»), вытеснены в архив вручную.
+- Бюджет: было 52 активных / 18431 Б при потолке 18 КБ (18432); стало 58 активных / ~17,3 КБ.
+- Цена не менялась: PRACTICES_MAX_ACTIVE=60 и PRACTICES_MAX_KB=18 живут в scripts/lib/practices.mjs (не в
+  process-budget.json), а этот файл вне списка среза - поэтому выбрано сокращение формулировок, а не правка правила.
+- Рекомендация (нужна отдельная карточка/санкция владельца): 60 записей × ~300 Б структурно не помещаются в 18 КБ -
+  promote-all стоит научить вытеснять по КБ, либо поднять PRACTICES_MAX_KB с записанной причиной.
