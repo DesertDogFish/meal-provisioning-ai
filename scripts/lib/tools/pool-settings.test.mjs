@@ -75,8 +75,13 @@ describe('pool_show', () => {
     expect(pool.poolShow()[0]).toMatchObject({ model: MODEL, status: 'unregistered' });
   });
 
-  it('без каталога профиля инструмент не создаётся', () => {
-    expect(() => createPoolTools({ store })).toThrow(/modelCatalog/);
+  it('без каталога профиля: pool_show деградирует, pool_change отказывает', () => {
+    const pool = createPoolTools({ store });
+    expect(pool.poolShow()).toEqual([
+      expect.objectContaining({ model: MODEL, status: 'unknown', busy: 0, free: 2 }),
+      expect.objectContaining({ model: OTHER, status: 'unknown', busy: 0, free: 1 }),
+    ]);
+    expect(() => pool.poolChange({ model: MODEL, count: 3 })).toThrow(/каталог моделей/);
   });
 });
 
