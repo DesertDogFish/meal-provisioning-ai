@@ -1,0 +1,311 @@
+/**
+ * S3 · drawer.jsx: рендер drawer карточки на happy-dom с фикстурой карточки.
+ * node:test + react-dom/client; JSX модуля грузится esbuild-хуком, CSS среза - как текст.
+ */
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { registerHooks } from 'node:module'
+import test from 'node:test'
+
+import { transformSync } from 'esbuild'
+import { Window } from 'happy-dom'
+import React from 'react'
+
+registerHooks({
+  load(url, context, nextLoad) {
+    const pathname = new URL(url).pathname
+    if (pathname.endsWith('.css')) {
+      const source = fs.readFileSync(new URL(url), 'utf8')
+      return { format: 'module', source: 'export default ' + JSON.stringify(source), shortCircuit: true }
+    }
+    if (!pathname.endsWith('.jsx')) return nextLoad(url, context)
+    const { code } = transformSync(fs.readFileSync(new URL(url), 'utf8'), {
+      loader: 'jsx',
+      jsx: 'transform',
+      jsxFactory: 'React.createElement',
+      jsxFragment: 'React.Fragment',
+      format: 'esm',
+    })
+    return { format: 'module', source: code, shortCircuit: true }
+  },
+})
+
+const window = new Window()
+globalThis.window = window
+globalThis.document = window.document
+globalThis.HTMLElement = window.HTMLElement
+globalThis.Node = window.Node
+globalThis.Event = window.Event
+globalThis.MouseEvent = window.MouseEvent
+globalThis.KeyboardEvent = window.KeyboardEvent
+globalThis.File = window.File
+globalThis.FileReader = window.FileReader
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+Object.defineProperty(globalThis, 'navigator', { value: window.navigator, configurable: true })
+
+const { act } = await import('react')
+const { createRoot } = await import('react-dom/client')
+const { CardDrawer, CARD_TABS } = await import('./drawer.jsx')
+const { notConnected } = await import('../transport.js')
+
+const CREATED = '2026-12-18T10:00:00.000Z'
+const ATTACHMENT = Object.freeze({
+  id: 'a1',
+  cardId: 'k4687',
+  name: 'board.png',
+  mime: 'image/png',
+  size: 248000,
+  addedBy: 'user',
+  addedAt: CREATED,
+  url: '/api/orchestrator/card/attachment?id=a1',
+})
+
+/** Карточка в контракте роута GET /api/orchestrator/card. */
+function fixtureCard(overrides = {}) {
+  return {
+    id: 'k4687',
+    title: 'Флоу + store: событие двигает карточку',
+    columnId: 'in_progress',
+    column: 'In Progress',
+    type: 'feat',
+    priority: 'P1',
+    note: '## Что меняем\n- card.moved двигает карточку',
+    status: 'running',
+    statusReason: null,
+    tags: ['ui', 'store'],
+    complexity: 3,
+    agent: 'coder-1m',
+    model: 'SubQ Savant 1.4',
+    release: 'rel-17.12',
+    parent: 'k4618',
+    orderNo: 1,
+    prev: 'k4686',
+    createdAt: CREATED,
+    updatedAt: CREATED,
+    doneAt: null,
+    comments: [
+      { id: 'c1', cardId: 'k4687', author: 'lead', source: 'agent', text: 'Проверить \u0060accent-soft\u0060', requiresAck: true, createdAt: CREATED, acks: [] },
+      { id: 'c2', cardId: 'k4687', author: 'owner', source: 'human', text: 'Ок', requiresAck: false, createdAt: CREATED, acks: [] },
+    ],
+    children: [],
+    events: [
+      { id: 'e1', ts: CREATED, kind: 'comment_added', actor: 'lead', agent: 'lead', rulesVersion: '1', reason: null },
+      { id: 'e2', ts: CREATED, kind: 'flow_transition', actor: 'user', agent: null, rulesVersion: '1', reason: 'в работу' },
+    ],
+    attachments: [],
+    flow: { stage: 'coding', owner: true, transitions: ['accept', 'return'] },
+    ...overrides,
+  }
+}
+
+/** Транспорт-фейк: помнит вызовы и обновляет карточку так же, как роуты панели. */
+function fakeTransport(initial = fixtureCard()) {
+  const calls = []
+  let card = initial
+  return {
+    calls,
+    card: async (id) => { calls.push(['card', id]); return card },
+    call: async (tool, args) => {
+      calls.push([tool, args])
+      if (tool === 'change') {
+        card = { ...card, note: args.patch.note }
+        return { ok: true, card }
+      }
+      throw notConnected(tool)
+    },
+    comment: async (id, content) => {
+      calls.push(['comment', id, content])
+      card = {
+        ...card,
+        comments: [...card.comments, { id: 'c' + (card.comments.length + 1), cardId: id, author: 'user', source: 'human', text: content, requiresAck: false, createdAt: CREATED, acks: [] }],
+      }
+      return { ok: true, comment: card.comments.at(-1) }
+    },
+    ack: async (id, commentId) => {
+      calls.push(['ack', id, commentId])
+      card = {
+        ...card,
+        comments: card.comments.map((item) => (item.id === commentId
+          ? { ...item, acks: [...item.acks, { commentId, agent: 'user', ackedAt: CREATED }] }
+          : item)),
+      }
+      return { ok: true, ack: { commentId, agent: 'user' } }
+    },
+    attach: async (params) => { calls.push(['attach', params]); return { ok: true } },
+    detach: async (id, attachmentId) => {
+      calls.push(['detach', id, attachmentId])
+      card = { ...card, attachments: card.attachments.filter((item) => item.id !== attachmentId) }
+      return { ok: true }
+    },
+    flowEvent: async (params) => { calls.push(['flowEvent', params]); return { ok: true } },
+  }
+}
+
+/** Монтирование drawer в happy-dom и действия пользователя внутри act. */
+async function mount(props) {
+  const host = window.document.createElement('div')
+  window.document.body.append(host)
+  const root = createRoot(host)
+  await act(async () => { root.render(React.createElement(CardDrawer, props)) })
+  return {
+    host,
+    get drawer() { return host.querySelector('.drawer') },
+    async click(node) {
+      assert.ok(node, 'клик по отсутствующему элементу')
+      await act(async () => { node.dispatchEvent(new window.MouseEvent('click', { bubbles: true })) })
+    },
+    async type(node, value) {
+      const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(node), 'value').set
+      await act(async () => {
+        setter.call(node, value)
+        node.dispatchEvent(new window.Event('input', { bubbles: true }))
+      })
+    },
+    async unmount() { await act(async () => { root.unmount() }); host.remove() },
+  }
+}
+
+const tab = (host, id) => host.querySelector('[data-tab="' + id + '"]')
+const button = (host, label) => [...host.querySelectorAll('button')].find((node) => node.textContent.trim().startsWith(label))
+
+test('шапка: карточка из транспорта, мета и пять табов', async () => {
+  const view = await mount({ cardId: 'k4687', transport: fakeTransport() })
+  assert.equal(view.drawer.getAttribute('data-state'), 'description')
+  assert.equal(view.host.querySelector('.drawer-id').textContent, 'k4687')
+  assert.equal(view.host.querySelector('.drawer-title').textContent, 'Флоу + store: событие двигает карточку')
+  assert.equal(view.host.querySelector('.type-chip').getAttribute('data-type'), 'feat')
+  assert.equal(view.host.querySelector('.crit-dot').getAttribute('data-priority'), 'P1')
+  assert.equal(view.host.querySelector('.c-badge').textContent, 'C3')
+  assert.equal(view.host.querySelector('.status-i').getAttribute('data-status'), 'running')
+  assert.deepEqual([...view.host.querySelectorAll('.drawer-tab')].map((node) => node.getAttribute('data-tab')), CARD_TABS.map((item) => item.id))
+  assert.equal(tab(view.host, 'description').getAttribute('aria-selected'), 'true')
+  const meta = view.host.querySelector('.drawer-meta').textContent
+  for (const text of ['Агент', 'coder-1m', 'Модель', 'SubQ Savant 1.4', 'Релиз', 'rel-17.12', 'Родитель', 'k4618', 'ui', 'store']) {
+    assert.ok(meta.includes(text), 'нет меты: ' + text)
+  }
+  await view.unmount()
+})
+
+test('табы переключаются: история показывает события карточки', async () => {
+  const view = await mount({ cardId: 'k4687', transport: fakeTransport() })
+  await view.click(tab(view.host, 'history'))
+  assert.equal(view.drawer.getAttribute('data-state'), 'history')
+  assert.equal(tab(view.host, 'history').getAttribute('aria-selected'), 'true')
+  assert.equal(tab(view.host, 'description').getAttribute('aria-selected'), 'false')
+  assert.equal(view.host.querySelectorAll('.timeline-item').length, 2)
+  assert.ok(view.host.textContent.includes('flow_transition'))
+  assert.ok(view.host.textContent.includes('в работу'))
+  await view.click(tab(view.host, 'comments'))
+  assert.equal(view.drawer.getAttribute('data-state'), 'comments')
+  await view.unmount()
+})
+
+test('описание: Save только при изменениях', async () => {
+  const transport = fakeTransport()
+  const view = await mount({ cardId: 'k4687', transport })
+  const area = view.host.querySelector('.md-area')
+  assert.equal(view.host.querySelector('.md-save').disabled, true)
+  assert.equal(view.host.querySelector('.tab-dirty'), null)
+
+  await view.type(area, 'новое описание')
+  assert.equal(view.host.querySelector('.md-save').disabled, false)
+  assert.ok(view.host.querySelector('.tab-dirty'))
+  assert.ok(view.host.querySelector('.save-state').classList.contains('is-dirty'))
+
+  await view.click(view.host.querySelector('.md-save'))
+  const changes = transport.calls.filter(([tool]) => tool === 'change')
+  assert.equal(changes.length, 1)
+  assert.deepEqual(changes[0][1], { id: 'k4687', patch: { note: 'новое описание' } })
+  assert.equal(view.host.querySelector('.md-save').disabled, true)
+  assert.equal(view.host.querySelector('.tab-dirty'), null)
+  await view.unmount()
+})
+
+test('описание без роута change: «не подключено», правки не теряются', async () => {
+  const transport = fakeTransport()
+  transport.call = async (tool) => { throw notConnected(tool) }
+  const view = await mount({ cardId: 'k4687', transport })
+  await view.type(view.host.querySelector('.md-area'), 'черновик')
+  await view.click(view.host.querySelector('.md-save'))
+  const notices = [...view.host.querySelectorAll('.notice')].map((node) => node.textContent).join('\n')
+  assert.ok(notices.includes('не подключён'), 'нет честного «не подключено»: ' + notices)
+  assert.equal(view.host.querySelector('.md-save').disabled, false)
+  await view.unmount()
+})
+
+test('комментарий: ack обязательного прочтения', async () => {
+  const transport = fakeTransport()
+  const view = await mount({ cardId: 'k4687', transport })
+  await view.click(tab(view.host, 'comments'))
+  const first = view.host.querySelector('.comment')
+  assert.ok(first.textContent.includes('обязательный к прочтению'))
+  assert.ok(first.textContent.includes('прочитано 0'))
+  assert.ok(first.querySelector('.comment-text .code'), 'код в комментарии не отрисован')
+  await view.click(first.querySelector('.ack-btn'))
+  assert.deepEqual(transport.calls.find(([tool]) => tool === 'ack'), ['ack', 'k4687', 'c1'])
+  const updated = view.host.querySelector('.comment')
+  assert.ok(updated.textContent.includes('прочитано 1'))
+  assert.ok(updated.querySelector('.comment-acked').textContent.includes('Прочтение подтверждено'))
+  assert.equal(updated.querySelector('.ack-btn'), null)
+  await view.unmount()
+})
+
+test('комментарий: отправка текста через транспорт', async () => {
+  const transport = fakeTransport()
+  const view = await mount({ cardId: 'k4687', transport })
+  const area = view.host.querySelector('.composer-area')
+  const send = view.host.querySelector('.composer-row .btn')
+  assert.equal(send.disabled, true)
+  await view.type(area, 'Готово')
+  assert.equal(send.disabled, false)
+  await view.click(send)
+  assert.deepEqual(transport.calls.find(([tool]) => tool === 'comment'), ['comment', 'k4687', 'Готово'])
+  assert.equal(view.host.querySelector('.composer-area').value, '')
+  assert.equal(view.host.querySelectorAll('.comment').length, 3)
+  await view.unmount()
+})
+
+test('замеры: нет роута - честное «не подключено»', async () => {
+  const view = await mount({ cardId: 'k4687', transport: fakeTransport() })
+  await view.click(tab(view.host, 'measures'))
+  assert.equal(view.drawer.getAttribute('data-state'), 'measures')
+  assert.ok(view.host.querySelector('.pane-measures').textContent.includes('не подключён'))
+  await view.unmount()
+})
+
+test('низ: Принять отправляет flow_event accept', async () => {
+  const transport = fakeTransport()
+  const view = await mount({ cardId: 'k4687', transport })
+  await view.click(button(view.host, 'Принять'))
+  assert.deepEqual(transport.calls.find(([tool]) => tool === 'flowEvent'), ['flowEvent', { card: 'k4687', event: 'accept', decision: true }])
+  await view.unmount()
+})
+
+test('вложения: файлы из card, удаление через detach', async () => {
+  const transport = fakeTransport(fixtureCard({ attachments: [ATTACHMENT] }))
+  const view = await mount({ cardId: 'k4687', transport })
+  await view.click(tab(view.host, 'attachments'))
+  assert.equal(view.drawer.getAttribute('data-state'), 'attachments')
+  assert.equal(view.host.querySelectorAll('.thumb').length, 1)
+  assert.equal(view.host.querySelector('.attach-count').textContent, '1 из 10 файлов')
+  assert.equal(view.host.querySelector('.thumb img').getAttribute('src'), ATTACHMENT.url)
+  await view.click(view.host.querySelector('.thumb-remove'))
+  assert.ok(view.host.querySelector('.card-modal'))
+  await view.click(button(view.host.querySelector('.card-modal'), 'Удалить'))
+  assert.deepEqual(transport.calls.find(([tool]) => tool === 'detach'), ['detach', 'k4687', 'a1'])
+  assert.equal(view.host.querySelectorAll('.thumb').length, 0)
+  assert.equal(view.drawer.getAttribute('data-state'), 'attachments-empty')
+  await view.unmount()
+})
+
+test('закрытие с несохранёнными правками спрашивает подтверждение', async () => {
+  let closed = 0
+  const view = await mount({ cardId: 'k4687', transport: fakeTransport(), onClose: () => { closed += 1 } })
+  await view.type(view.host.querySelector('.md-area'), 'черновик')
+  await view.click(view.host.querySelector('.drawer-close'))
+  assert.equal(closed, 0)
+  assert.ok(view.host.querySelector('.card-modal'))
+  await view.click(button(view.host.querySelector('.card-modal'), 'Закрыть без сохранения'))
+  assert.equal(closed, 1)
+  await view.unmount()
+})
