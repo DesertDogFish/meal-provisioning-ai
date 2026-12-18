@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
+import { ATTACHMENT_MAX_BYTES } from '../store/cards.mjs'
 import { openStore } from '../store/index.mjs'
 import { createCardTools } from '../tools/cards.mjs'
 import { createSettingTools } from '../tools/settings.mjs'
@@ -20,6 +21,9 @@ const MOVE = '/api/orchestrator/card/move'
 const COMMENT = '/api/orchestrator/card/comment'
 const CHANGE = '/api/orchestrator/card/change'
 const ACK = '/api/orchestrator/card/ack'
+const ATTACH = '/api/orchestrator/card/attach'
+const DETACH = '/api/orchestrator/card/detach'
+const ATTACHMENT = '/api/orchestrator/card/attachment'
 const FLOW = '/api/orchestrator/flow/event'
 const SETTINGS = '/api/orchestrator/settings'
 const SETTINGS_CHANGE = '/api/orchestrator/settings/change'
@@ -114,14 +118,14 @@ async function call(routes, path, { method = 'GET', body, raw, headers = {} } = 
   return { status: response.status, body: text ? JSON.parse(text) : null }
 }
 
-test('регистрирует 16 роутов и снимает их disposer-ами', async () => {
+test('регистрирует 19 роутов и снимает их disposer-ами', async () => {
   await withRoutes(async ({ routes, disposers }) => {
-    assert.equal(routes.size, 16)
+    assert.equal(routes.size, 19)
     assert.deepEqual(
       [...routes.keys()].sort(),
       PANEL_ROUTES.map((route) => route.method + ' ' + route.path).sort(),
     )
-    assert.equal(disposers.length, 16)
+    assert.equal(disposers.length, 19)
     for (const dispose of disposers) dispose()
     assert.equal(routes.size, 0)
   })
@@ -137,7 +141,10 @@ test('без зависимостей - TypeError с именем парамет
     () => registerPanelRoutes({
       connection: { fetch: { register() {} } },
       store: {
-        cards: { list: () => [], get() {}, countByColumn: () => 0, listAcks: () => [] },
+        cards: {
+          list: () => [], get() {}, countByColumn: () => 0, listAcks: () => [],
+          listAttachments: () => [], getAttachment: () => null, addAttachment() {}, removeAttachment() {},
+        },
         columns: { list: () => [] },
         events: { tail: () => ({ events: [], cursor: 0 }) },
         measurements: { list: () => [] },
@@ -344,6 +351,98 @@ test('ack: неизвестный комментарий - 404 конверто�
   })
 })
 
+/* ---------- D2b: вложения карточки ---------- */
+
+/** 1x1 png (70 байт): настоящая сигнатура PNG, чтобы attach проверял файл, а не заглушку. */
+const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+
+test('attach сохраняет png из base64: вложение в store, url в card, байты по url', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    const { status, body } = await call(routes, ATTACH, {
+      method: 'POST', body: { id: 'k1', name: 'dot.png', dataBase64: PNG_1PX },
+    })
+    assert.equal(status, 200)
+    assert.equal(body.ok, true)
+    assert.equal(body.attachment.name, 'dot.png')
+    assert.equal(body.attachment.mime, 'image/png')
+    assert.equal(body.attachment.size, Buffer.from(PNG_1PX, 'base64').length)
+    assert.equal(store.cards.listAttachments('k1').length, 1)
+
+    const card = await call(routes, CARD + '?id=k1')
+    assert.equal(card.body.attachments.length, 1)
+    assert.equal(card.body.attachments[0].id, body.attachment.id)
+    assert.equal(card.body.attachments[0].relPath, undefined, 'путь на диске не уходит клиенту')
+    assert.equal(card.body.attachments[0].url, ATTACHMENT + '?id=' + encodeURIComponent(body.attachment.id))
+
+    const response = await routeOf(routes, ATTACHMENT, 'GET')
+      .fetch(new Request('http://localhost' + ATTACHMENT + '?id=' + encodeURIComponent(body.attachment.id)))
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('content-type'), 'image/png')
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), Buffer.from(PNG_1PX, 'base64'))
+  })
+})
+
+test('attach: слишком большой файл - 413 и без записи', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    const big = Buffer.alloc(ATTACHMENT_MAX_BYTES + 1).toString('base64')
+    const { status, body } = await call(routes, ATTACH, { method: 'POST', body: { id: 'k1', name: 'big.png', dataBase64: big } })
+    assert.equal(status, 413)
+    assert.equal(body.code, 'ATTACHMENT_TOO_LARGE')
+    assert.equal(store.cards.listAttachments('k1').length, 0)
+  })
+})
+
+test('attach: битые данные, не картинка и неизвестная карточка - отказ конвертом', async () => {
+  await withRoutes(async ({ routes }) => {
+    const broken = await call(routes, ATTACH, { method: 'POST', body: { id: 'k1', name: 'x.png', dataBase64: 'не base64!' } })
+    assert.equal(broken.status, 400)
+    assert.equal(broken.body.code, 'INVALID_ARGUMENT')
+    const empty = await call(routes, ATTACH, { method: 'POST', body: { id: 'k1', name: 'x.png', dataBase64: '' } })
+    assert.equal(empty.status, 400)
+    assert.equal(empty.body.code, 'MISSING_FIELD')
+    const noName = await call(routes, ATTACH, { method: 'POST', body: { id: 'k1', dataBase64: PNG_1PX } })
+    assert.equal(noName.status, 400)
+    assert.equal(noName.body.code, 'MISSING_FIELD')
+    const notImage = await call(routes, ATTACH, { method: 'POST', body: { id: 'k1', name: 'note.txt', dataBase64: PNG_1PX } })
+    assert.equal(notImage.status, 400)
+    assert.equal(notImage.body.code, 'ATTACHMENT_MIME')
+    const unknown = await call(routes, ATTACH, { method: 'POST', body: { id: 'k404', name: 'dot.png', dataBase64: PNG_1PX } })
+    assert.equal(unknown.status, 404)
+    assert.equal(unknown.body.code, 'CARD_NOT_FOUND')
+  })
+})
+
+test('detach удаляет вложение; повтор и неизвестная карточка - 404', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    const added = await call(routes, ATTACH, { method: 'POST', body: { id: 'k1', name: 'dot.png', dataBase64: PNG_1PX } })
+    const attachmentId = added.body.attachment.id
+    const detached = await call(routes, DETACH, { method: 'POST', body: { id: 'k1', attachmentId } })
+    assert.equal(detached.status, 200)
+    assert.equal(detached.body.ok, true)
+    assert.equal(detached.body.removed, true)
+    assert.equal(store.cards.listAttachments('k1').length, 0)
+    const card = await call(routes, CARD + '?id=k1')
+    assert.deepEqual(card.body.attachments, [])
+    const again = await call(routes, DETACH, { method: 'POST', body: { id: 'k1', attachmentId } })
+    assert.equal(again.status, 404)
+    assert.equal(again.body.code, 'ATTACHMENT_NOT_FOUND')
+    const unknown = await call(routes, DETACH, { method: 'POST', body: { id: 'k404', attachmentId } })
+    assert.equal(unknown.status, 404)
+    assert.equal(unknown.body.code, 'CARD_NOT_FOUND')
+  })
+})
+
+test('attachment: без id - 400, неизвестное вложение - 404', async () => {
+  await withRoutes(async ({ routes }) => {
+    const missing = await call(routes, ATTACHMENT)
+    assert.equal(missing.status, 400)
+    assert.equal(missing.body.code, 'MISSING_FIELD')
+    const unknown = await call(routes, ATTACHMENT + '?id=nope')
+    assert.equal(unknown.status, 404)
+    assert.equal(unknown.body.code, 'ATTACHMENT_NOT_FOUND')
+  })
+})
+
 test('flow/event: переход идёт тем же инструментом, отказ - с reason, state и checks', async () => {
   await withRoutes(async ({ routes, store }) => {
     const started = await call(routes, FLOW, { method: 'POST', body: { card: 'k1', event: 'start' } })
@@ -387,7 +486,10 @@ test('чужой метод - 405 конвертом', async () => {
 test('неожиданный сбой store - 500 конвертом, а не throw', async () => {
   const { connection, routes } = fakeConnection()
   const brokenStore = {
-    cards: { list() { throw new Error('boom') }, get() {}, countByColumn: () => 0, listAcks: () => [] },
+    cards: {
+      list() { throw new Error('boom') }, get() {}, countByColumn: () => 0, listAcks: () => [],
+      listAttachments: () => [], getAttachment: () => null, addAttachment() {}, removeAttachment() {},
+    },
     columns: { list: () => [] },
     events: { tail: () => ({ events: [], cursor: 0 }) },
     measurements: { list: () => [] },
@@ -429,7 +531,8 @@ test('board: карточка колонки без записи в columns не
   const store = {
     cards: {
       list: () => cards, get: () => null, countByColumn: (id) => cards.filter((card) => card.columnId === id).length,
-      listAcks: () => [],
+      listAcks: () => [], listAttachments: () => [], getAttachment: () => null,
+      addAttachment() {}, removeAttachment() {},
     },
     columns: { list: () => [{ id: 'todo', title: 'Todo', position: 0, wipLimit: null }] },
     events: { tail: () => ({ events: [], cursor: 0 }) },

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
-  ackPayload, cardSummary, commentAck, commentPayload, eventLine, flowDecision, flowPayload,
+  ackPayload, attachmentList, attachmentPayload, cardSummary, commentAck, commentPayload, eventLine, flowDecision, flowPayload,
   flowRefusal, groupBoard, journalLine, journalMerge, journalPath, metricView, metricsPath, movePayload,
   notePayload, panelState, pickWorkspaceId, resourceState, settingInput, settingPayload, settingSections,
   soulInsertPayload, soulRestorePayload, soulSetPayload, soulVersionLine,
@@ -87,6 +87,40 @@ test('ackPayload: карточка и комментарий обязатель�
   assert.deepEqual(ackPayload({ id: ' k1 ', commentId: ' c1 ' }), { ok: true, body: { id: 'k1', commentId: 'c1' } })
   assert.equal(ackPayload({ id: 'k1' }).ok, false)
   assert.equal(ackPayload({ commentId: 'c1' }).ok, false)
+})
+
+test('attachmentList: вложения карточки без мусора и с нормализованными полями', () => {
+  const list = attachmentList({
+    attachments: [
+      {
+        id: 'a1', name: 'photo.png', mime: 'image/png', size: 2048,
+        url: '/api/orchestrator/card/attachment?id=a1', addedBy: 'user', addedAt: 'ts',
+      },
+      { id: '', name: 'без id' },
+      null,
+    ],
+  })
+  assert.deepEqual(list, [{
+    id: 'a1', name: 'photo.png', mime: 'image/png', size: 2048,
+    url: '/api/orchestrator/card/attachment?id=a1', addedBy: 'user', addedAt: 'ts',
+  }])
+  assert.deepEqual(attachmentList(null), [])
+  assert.deepEqual(attachmentList({ attachments: [] }), [])
+})
+
+test('attachmentPayload: id, имя и base64 без data-префикса', () => {
+  assert.deepEqual(
+    attachmentPayload({ id: ' k1 ', name: ' a.png ', dataBase64: 'data:image/png;base64,AAAA' }),
+    { ok: true, body: { id: 'k1', name: 'a.png', dataBase64: 'AAAA' } },
+  )
+  assert.deepEqual(attachmentPayload({ id: 'k1', name: 'a.png', dataBase64: ' AAAA ' }), {
+    ok: true, body: { id: 'k1', name: 'a.png', dataBase64: 'AAAA' },
+  })
+  assert.equal(attachmentPayload({ name: 'a.png', dataBase64: 'AAAA' }).ok, false)
+  assert.equal(attachmentPayload({ id: 'k1', dataBase64: 'AAAA' }).ok, false)
+  assert.equal(attachmentPayload({ id: 'k1', name: 'a.png' }).ok, false)
+  assert.equal(attachmentPayload({ id: 'k1', name: 'a.png', dataBase64: '  ' }).ok, false)
+  assert.equal(attachmentPayload({ id: 'k1', name: 'a.png', dataBase64: 'data:image/png;base64' }).ok, false)
 })
 
 test('flowPayload: decision уходит только булевым', () => {
