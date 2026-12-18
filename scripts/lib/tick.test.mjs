@@ -37,6 +37,10 @@ const kinds = (events) => events.map((event) => event.kind);
 const journal = () => store.events.list({ limit: 1000 }).reverse();
 const cardIn = (id, columnId = 'c2') => store.cards.create({ id, columnId, title: 'Карточка ' + id });
 const start = (agent, min, cardId) => store.measurements.add({ cardId, agent, startTs: ago(min) });
+// Контакт агента: свежее событие держит его живым для live-status. Без контакта агент
+// старше TTL считается мёртвым и уходит в retired ещё до проверки TTL.
+const contact = (agent, min, payload = { stage: 'implement' }) => store.events.append({ kind: 'stage', agent, ts: ago(min), payload });
+const contactAt = (agent, at, payload = { stage: 'implement' }) => store.events.append({ kind: 'stage', agent, ts: new Date(at).toISOString(), payload });
 // Статус карточки - в колонке cards.status, журнал лишь хранит момент входа в него.
 const suspend = (cardId, reason, min) => {
   const statusReason = reason === 'release-block' ? 'release_block' : reason;
@@ -213,6 +217,7 @@ describe('tick: TTL агентов', () => {
 
   it('нет start-замеров - возраст от регистрации', () => {
     store.agents.register({ name: 'coder-1', createdAt: ago(61) });
+    contact('coder-1', 1);
     expect(kinds(run({ agents: { maxSessionMinutes: 60 } }))).toEqual([TICK_KINDS.agentTtl]);
   });
 
@@ -223,6 +228,7 @@ describe('tick: TTL агентов', () => {
 
   it('без настройки порог 60 минут', () => {
     store.agents.register({ name: 'coder-1', createdAt: ago(61) });
+    contact('coder-1', 1);
     expect(kinds(run())).toEqual([TICK_KINDS.agentTtl]);
   });
 
@@ -230,6 +236,7 @@ describe('tick: TTL агентов', () => {
     cardIn('k1');
     store.agents.register({ name: 'coder-1' });
     start('coder-1', 31, 'k1');
+    contact('coder-1', 1);
     expect(kinds(run({ agents: { maxSessionMinutes: 30 } }))).toEqual([TICK_KINDS.agentTtl]);
   });
 
@@ -243,10 +250,77 @@ describe('tick: TTL агентов', () => {
     cardIn('k1');
     store.agents.register({ name: 'coder-1' });
     start('coder-1', 61, 'k1');
+    contact('coder-1', 1);
     const config = { agents: { maxSessionMinutes: 60 } };
     expect(kinds(run(config))).toEqual([TICK_KINDS.agentTtl]);
     expect(run(config)).toEqual([]);
+    // К третьему прогону контакт уже старше TTL: без свежего агент был бы мёртв, а не TTL.
+    contactAt('coder-1', later(60));
     expect(kinds(run(config, later(61)))).toEqual([TICK_KINDS.agentTtl]);
+  });
+});
+
+describe('tick: live-status агентов', () => {
+  const liveAgent = (name = 'coder-1m', createdAt = ago(5)) => store.agents.register({ name, baseName: name, model: 'm1', createdAt });
+
+  it('живой: статус и последние контакты пишутся в store без событий', () => {
+    liveAgent();
+    contact('coder-1m', 2);
+    const events = run({ liveStatus: { leases: [{ owner: 'coder-1m', worktree: 'D:/wt-coder-3', heartbeat: ago(1) }] } });
+    expect(events).toEqual([]);
+    expect(store.agents.get('coder-1m')).toMatchObject({
+      status: 'running', lastSeenAt: ago(1), lastActionAt: ago(2), lastActionLabel: 'stage:implement',
+    });
+  });
+
+  it('завис: шаблонный пинг без модели, статус stale, agent_fail нет', () => {
+    liveAgent();
+    contact('coder-1m', 15, { stage: 'tests' });
+    const sent = [];
+    const events = run({
+      liveStatus: { leases: [{ owner: 'coder-1m', heartbeat: ago(1) }], sendPing: (ping) => sent.push(ping) },
+    });
+    expect(events).toEqual([]);
+    expect(store.agents.get('coder-1m').status).toBe('stale');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ agent: 'coder-1m', minutes: 15 });
+    expect(sent[0].message).toMatch(/^\[live-status\] coder-1m: нет действий 15 мин/);
+    expect(store.events.list({ kind: 'agent_fail' })).toEqual([]);
+  });
+
+  it('мёртв: agent_fail возвращается, агент retired, повтор молчит', () => {
+    liveAgent();
+    const sessions = { 'coder-1m': { status: 'closed', lastSeenAt: ago(1) } };
+    const events = run({ liveStatus: { sessions } });
+    expect(kinds(events)).toEqual(['agent_fail']);
+    expect(events[0]).toMatchObject({ agent: 'coder-1m' });
+    expect(events[0].payload).toMatchObject({ reason: 'crashed', agent: 'coder-1m' });
+    expect(store.agents.get('coder-1m')).toMatchObject({ status: 'retired' });
+    expect(store.agents.get('coder-1m').retiredAt).toBeTruthy();
+    expect(run({ liveStatus: { sessions } })).toEqual([]);
+  });
+
+  it('мёртв по TTL: agent_fail(timeout), а не agent_ttl', () => {
+    store.agents.register({ name: 'coder-2m', createdAt: ago(90) });
+    const events = run({ agents: { maxSessionMinutes: 60 } });
+    expect(kinds(events)).toEqual(['agent_fail']);
+    expect(events[0].payload.reason).toBe('timeout');
+  });
+
+  it('ошибка порта recordLive: tick_error, остальные проверки продолжаются', () => {
+    liveAgent();
+    const withoutPort = { ...store, agents: { ...store.agents, recordLive: undefined } };
+    const events = tick({
+      store: withoutPort,
+      now: NOW,
+      config: {
+        gates: { unpushedMainMinutes: 30 },
+        git: { aheadCommits: [{ sha: 'a1', at: NOW.getTime() - 45 * 60000 }] },
+      },
+    });
+    expect(kinds(events)).toEqual([TICK_KINDS.tickError, TICK_KINDS.pushOverdue]);
+    expect(events[0].payload).toMatchObject({ step: 'live_status' });
+    expect(events[0].payload.message).toMatch(/recordLive/);
   });
 });
 
@@ -377,6 +451,7 @@ describe('tick: изоляция проверок', () => {
     store.columns.remove('c1');
     cardIn('k1');
     store.agents.register({ name: 'coder-1', createdAt: ago(61) });
+    contact('coder-1', 1);
     const events = run({ agents: { maxSessionMinutes: 60 } });
     expect(kinds(events)).toEqual([TICK_KINDS.tickError, TICK_KINDS.agentTtl]);
     expect(events[0].payload).toMatchObject({ step: 'reconcile_board' });
