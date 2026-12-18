@@ -1,6 +1,6 @@
 # Задача: история экспериментов в панели
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k5058
 Связка: Experiments.tsx (k4931) + journal/experiments-report (k5047).

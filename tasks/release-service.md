@@ -1,6 +1,6 @@
 # Задача: release-сервис
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-17
 Карточка: k4798
 Источник: tasks/orchestrator-plugin-epic.md §12 и Приложение D, §7 (store API).

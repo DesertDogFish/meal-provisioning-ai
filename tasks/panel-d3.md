@@ -1,6 +1,6 @@
 # Задача: D3 - довести панель до ума
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-17
 Карточка: k4802
 Источник: UI-SPEC.md, tasks/orchestrator-plugin-epic.md §17, provisions/orchestrator-panel-app (перенос владельца).

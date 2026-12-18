@@ -1,6 +1,6 @@
 # Задача: events schema/validate/acceptance к O.2
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-17
 Карточка: k4767
 Полный чек-лист: tasks/revise-v41.md, раздел «Аудит 2», блок «events/schema.mjs + validate.mjs + acceptance.mjs».

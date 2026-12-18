@@ -1,6 +1,6 @@
 # Задача: schema v4 для agents.status
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-17
 Карточка: k4831
 Повод: k4796 - CHECK agents.status IN ('running','idle','retired') не принимает stale/dead, пришлось проецировать (dead→retired, stale→running) и давать stale() по времени.

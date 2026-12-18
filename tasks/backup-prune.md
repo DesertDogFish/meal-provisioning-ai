@@ -1,6 +1,6 @@
 # Задача: сервис backup/prune
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k4925
 Источник: tasks/orchestrator-plugin-epic.md §6.6 (хранилище, backup, retention).

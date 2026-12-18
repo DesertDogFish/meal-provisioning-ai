@@ -1,6 +1,6 @@
 # Задача: kanban CLI на store
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k4951
 Источник: tasks/orchestrator-plugin-epic.md §1.3/P2 (SQLite единственный писатель; CLI - тонкие клиенты store) и §18 срез F.

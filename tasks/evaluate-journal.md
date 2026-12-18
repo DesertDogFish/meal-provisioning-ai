@@ -1,6 +1,6 @@
 # Задача: Evaluate → журнал
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k5055
 Связка: evaluate.mjs (k4739) + journal.mjs (k5047).

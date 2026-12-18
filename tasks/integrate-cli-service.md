@@ -1,6 +1,6 @@
 # Задача: CLI integrate на сервис
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k4886
 Источник: scripts/lib/services/integrate.mjs (k4757), scripts/integrate.mjs, tasks/orchestrator-plugin-epic.md §13.5.

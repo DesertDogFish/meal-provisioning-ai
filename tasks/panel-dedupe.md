@@ -1,6 +1,6 @@
 # Задача: dedupe React в тестах панели
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k4913
 Повод: k4889 - 18 падений в наборе панели с «Invalid hook call»: @testing-library/react из корневого node_modules тянет второй React.

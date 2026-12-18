@@ -1,6 +1,6 @@
 # Задача: D4 - метрики, журнал, уведомления
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k4841
 Источник: UI-SPEC.md S4/S5/S8, tasks/orchestrator-plugin-epic.md §17, App G.

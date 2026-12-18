@@ -1,6 +1,6 @@
 # Задача: board_export / board_import
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k4855
 Источник: tasks/orchestrator-plugin-epic.md Приложение J (#24), §16.

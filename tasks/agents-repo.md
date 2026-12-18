@@ -1,6 +1,6 @@
 # Задача: store agents.recordLive
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-17
 Карточка: k4796
 Повод: live-status (k4757) требует writer-порт, а в store метода нет.

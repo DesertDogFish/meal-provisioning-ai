@@ -1,6 +1,6 @@
 # Задача: tools/cards.mjs к v4.1
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-17
 Карточка: k4806
 Полный список: tasks/revise-v41.md (Аудит 2, tools/cards.mjs).

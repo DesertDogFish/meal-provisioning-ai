@@ -1,6 +1,6 @@
 # Задача: realtime в панели через канал
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k4959
 Связка: серверный канал k4875 (scripts/lib/realtime.mjs) + клиент D5 (src/api/realtime.ts).

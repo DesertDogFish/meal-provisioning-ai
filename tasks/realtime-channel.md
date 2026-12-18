@@ -1,6 +1,6 @@
 # Задача: realtime канал событий
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k4875
 Источник: tasks/orchestrator-plugin-epic.md §L.3 (client routes и realtime), App B (тик), UI-DATA-MODEL §8.

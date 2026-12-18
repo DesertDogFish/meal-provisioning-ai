@@ -1,6 +1,6 @@
 # Задача: receipts в реальной БД
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k5199
 Повод (k5163): в .dsh/orchestrator.db главного checkout 0 строк command_receipts при 172 карточках доски и работающих мутациях через store.receipts.

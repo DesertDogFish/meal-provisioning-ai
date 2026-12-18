@@ -1,6 +1,6 @@
 # Задача: integrity_check
 
-Status: README
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k5203
 

@@ -1,6 +1,6 @@
 # Задача: flow-engine и flow-runner к O.3/O.7
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-17
 Карточка: k4765
 Полный чек-лист: tasks/revise-v41.md, раздел «Аудит 2», блок «flow-engine + flow-runner».

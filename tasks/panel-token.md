@@ -1,6 +1,6 @@
 # Задача: токен доступа в панели
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k4943
 Хвост: k4928 (auth-модуль готов: ensureToken/reissueToken/tokenStatus).

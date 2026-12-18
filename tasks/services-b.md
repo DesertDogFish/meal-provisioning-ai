@@ -1,6 +1,6 @@
 # Задача: B - сервисы спавн / integrate / live-status
 
-Status: README
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-17
 Карточка: k4757
 Источник: tasks/orchestrator-plugin-epic.md §13.3 (спавн), §13.5 (integrate), §13.6 (live-status), Приложение A v2, O.5.

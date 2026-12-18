@@ -1,6 +1,6 @@
 # Задача: settings к O.6 и experiments
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-17
 Карточка: k4763
 Полный чек-лист: tasks/revise-v41.md, раздел «Аудит 2», блоки «store/settings.mjs vs O.6» и «experiments + effective-settings».

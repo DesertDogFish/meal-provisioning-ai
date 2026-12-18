@@ -1,6 +1,6 @@
 # Задача: тесты App H
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k4851
 Источник: tasks/orchestrator-plugin-epic.md Приложение H.

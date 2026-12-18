@@ -1,6 +1,6 @@
 # Задача: эстимация из queries.mjs
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k4883
 Источник: tasks/orchestrator-plugin-epic.md §14.3, §15.1; scripts/lib/metrics/queries.mjs (k4739).

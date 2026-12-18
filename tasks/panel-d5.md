@@ -1,6 +1,6 @@
 # Задача: D5 - подключить панель к данным плагина
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-17
 Карточка: k4804
 Источник: tasks/orchestrator-plugin-epic.md §16, Приложение K, UI-DATA-MODEL.md.

@@ -1,6 +1,6 @@
 # Задача: token-auth data-интерфейса
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k4928
 Источник: tasks/orchestrator-plugin-epic.md §6.8.

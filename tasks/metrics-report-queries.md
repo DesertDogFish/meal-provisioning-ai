@@ -1,6 +1,6 @@
 # Задача: metrics-report на queries.mjs
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k4903
 Повод: P11 «одно правило - один владелец»: SQL метрик теперь в scripts/lib/metrics/queries.mjs (k4739), а metrics-report.mjs считает по-своему.

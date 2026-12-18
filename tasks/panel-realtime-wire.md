@@ -1,6 +1,6 @@
 # Задача: realtime в экраны
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k5143
 Связка: useRealtimeChannel (k4959) + Experiments.tsx/k4931 + Agents.tsx/k5088.

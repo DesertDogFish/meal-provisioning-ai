@@ -1,6 +1,6 @@
 # Задача: D2 - drawer карточки
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-17
 Карточка: k4755
 Источник: UI-SPEC.md S3 и tasks/orchestrator-plugin-epic.md §17.

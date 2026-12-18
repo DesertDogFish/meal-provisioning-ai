@@ -1,6 +1,6 @@
 # Задача: cutover-чеклист
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k4975
 Источник: tasks/orchestrator-plugin-epic.md §12/F и Приложение M.

@@ -1,6 +1,6 @@
 # Задача: связать тик и live-status
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k5030
 Связка: live-status (k4757) + agents.recordLive (k4796) + тик (k4808, App B v2 п.2).

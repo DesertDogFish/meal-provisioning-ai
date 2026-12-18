@@ -1,6 +1,6 @@
 # Задача: hypotheses.mjs - TypeError на мёртвой гипотезе
 
-Status: TODO
+Status: TRIAGE (генерируется, не править руками)
 Created: 2026-12-15
 Карточка: k4048
 

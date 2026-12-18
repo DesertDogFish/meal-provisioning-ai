@@ -1,6 +1,6 @@
 # Задача: журнал экспериментов
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k5047
 Источник: tasks/orchestrator-plugin-epic.md §15.7 (журнал experiments.jsonl + дашборд).

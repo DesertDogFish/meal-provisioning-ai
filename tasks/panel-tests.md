@@ -1,6 +1,6 @@
 # Задача: тесты панели
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k4889
 Источник: tasks/orchestrator-plugin-epic.md Приложение H (UI-строка) и UI-SPEC.

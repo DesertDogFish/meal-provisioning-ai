@@ -1,6 +1,6 @@
 # Задача: тесты новых модулей
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-18
 Карточка: k4967
 Модули: auth (k4928), backup (k4925), realtime (k4875), estimate (k4883), verify-all (k4947), git-provider (k4732), releases (k4798).
