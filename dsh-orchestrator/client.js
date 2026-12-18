@@ -13,6 +13,7 @@ window.__ModuleLoader__.load({
     const API_BASE = 'api/orchestrator/'
     const POLL_MS = 5000
     const COMMENT_MAX = 2000
+    const SOUL_ROLES = ['coder', 'reviewer', 'tester', 'orchestrator']
 
     /* ---------- чистые функции: этот же namespace отдаётся тестам без DOM ---------- */
 
@@ -44,12 +45,18 @@ window.__ModuleLoader__.load({
       return { columns: [...grouped, ...orphans.values()], total: cards.length }
     }
 
-    /** Одно состояние экрана S10: offline > error > loading > empty > ready. */
-    function panelState({ loading = false, error = null, offline = false, board = null } = {}) {
+    /** Одно состояние ресурса экрана S10: offline > error > loading > empty > ready. */
+    function resourceState({ loading = false, error = null, offline = false, data = null, empty = false } = {}) {
       if (offline) return 'offline'
       if (error) return 'error'
-      if (loading || board === null) return 'loading'
-      return Array.isArray(board.cards) && board.cards.length === 0 ? 'empty' : 'ready'
+      if (loading || data === null) return 'loading'
+      return empty ? 'empty' : 'ready'
+    }
+
+    /** Состояние экрана доски: пустая доска - empty, а не ready. */
+    function panelState({ loading = false, error = null, offline = false, board = null } = {}) {
+      const empty = Array.isArray(board?.cards) && board.cards.length === 0
+      return resourceState({ loading, error, offline, data: board, empty })
     }
 
     /** Краткая сводка карточки для деталей: null, если карточки нет. */
@@ -152,6 +159,107 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /** Маркер секрета в дереве настроек: { set } вместо значения (§6.8). */
+    const isSecretMarker = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+      && Object.keys(value).length === 1 && typeof value.set === 'boolean'
+
+    /** Разделы настроек: ключи дерева по первому сегменту, ключи без точки - «прочее». */
+    function settingSections(tree) {
+      const sections = []
+      const byId = new Map()
+      const push = (key, value) => {
+        const id = key.includes('.') ? key.split('.')[0] : 'прочее'
+        if (!byId.has(id)) {
+          byId.set(id, { id, entries: [] })
+          sections.push(byId.get(id))
+        }
+        byId.get(id).entries.push({ key, value })
+      }
+      const walk = (node, prefix) => {
+        for (const [name, value] of Object.entries(node ?? {})) {
+          const key = prefix ? prefix + '.' + name : name
+          if (!isSecretMarker(value) && value !== null && typeof value === 'object' && !Array.isArray(value)) walk(value, key)
+          else push(key, value)
+        }
+      }
+      walk(tree, '')
+      return sections
+    }
+
+    /** Значение настройки в поле ввода: секрет - пустое поле, остальное - строка или JSON. */
+    function settingInput(value) {
+      if (isSecretMarker(value)) return ''
+      return typeof value === 'string' ? value : JSON.stringify(value)
+    }
+
+    /**
+     * Тело смены настройки с inline-валидацией: тип берётся из текущего значения,
+     * так мусор в поле не уходит на сервер. Секрет - непустая строка.
+     */
+    function settingPayload(key, text, current) {
+      const name = typeof key === 'string' ? key.trim() : ''
+      if (!name) return { ok: false, message: 'ключ настройки обязателен' }
+      const raw = typeof text === 'string' ? text : ''
+      const fail = (message) => ({ ok: false, message })
+      if (isSecretMarker(current)) {
+        return raw.trim() ? { ok: true, body: { key: name, value: raw } } : fail('секрет: значение обязательно')
+      }
+      if (typeof current === 'boolean') {
+        if (raw === 'true' || raw === 'false') return { ok: true, body: { key: name, value: raw === 'true' } }
+        return fail('ожидается true или false')
+      }
+      if (typeof current === 'number') {
+        const value = Number(raw)
+        return raw.trim() && Number.isFinite(value) ? { ok: true, body: { key: name, value } } : fail('ожидается число')
+      }
+      if (Array.isArray(current) || (current !== null && typeof current === 'object')) {
+        let value
+        try { value = JSON.parse(raw) } catch { return fail('ожидается JSON') }
+        const sameShape = Array.isArray(current)
+          ? Array.isArray(value)
+          : value !== null && typeof value === 'object' && !Array.isArray(value)
+        return sameShape
+          ? { ok: true, body: { key: name, value } }
+          : fail(Array.isArray(current) ? 'ожидается JSON-массив' : 'ожидается JSON-объект')
+      }
+      return { ok: true, body: { key: name, value: raw } }
+    }
+
+    /** Тело сохранения текста Соула: роль и строка (пустая очищает) обязательны. */
+    function soulSetPayload({ role, text } = {}) {
+      const roleValue = typeof role === 'string' ? role.trim() : ''
+      if (!roleValue) return { ok: false, message: 'роль обязательна' }
+      if (typeof text !== 'string') return { ok: false, message: 'текст должен быть строкой' }
+      return { ok: true, body: { role: roleValue, text } }
+    }
+
+    /** Тело вставки оркестратора: роль и непустой текст; пустая инструкция не отправляется. */
+    function soulInsertPayload({ role, text, ownerInstruction } = {}) {
+      const roleValue = typeof role === 'string' ? role.trim() : ''
+      const textValue = typeof text === 'string' ? text.trim() : ''
+      if (!roleValue) return { ok: false, message: 'роль обязательна' }
+      if (!textValue) return { ok: false, message: 'текст вставки пуст' }
+      const body = { role: roleValue, text: textValue }
+      const instruction = typeof ownerInstruction === 'string' ? ownerInstruction.trim() : ''
+      if (instruction) body.ownerInstruction = instruction
+      return { ok: true, body }
+    }
+
+    /** Тело отката версии: роль и целое от 1. */
+    function soulRestorePayload({ role, version } = {}) {
+      const roleValue = typeof role === 'string' ? role.trim() : ''
+      const versionValue = Number(version)
+      if (!roleValue) return { ok: false, message: 'роль обязательна' }
+      if (!Number.isInteger(versionValue) || versionValue < 1) return { ok: false, message: 'версия - целое от 1' }
+      return { ok: true, body: { role: roleValue, version: versionValue } }
+    }
+
+    /** Строка версии Соула: номер, автор и время (UTC, до минут). */
+    function soulVersionLine(version) {
+      const ts = typeof version?.changedAt === 'string' ? version.changedAt.slice(0, 16).replace('T', ' ') : ''
+      return 'v' + String(version?.version ?? '?') + ' · ' + String(version?.changedBy ?? '?') + ' · ' + ts
+    }
+
     /* ---------- транспорт: только хост-роуты плагина ---------- */
 
     /** Рабочий каталог проекта из снимка воркспейсов: комната панели не привязана к сессии. */
@@ -201,7 +309,7 @@ window.__ModuleLoader__.load({
 
     const STYLE = [
       '.orch-panel{display:flex;flex-direction:column;gap:10px;height:100%;min-height:0;padding:12px;box-sizing:border-box;color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px;overflow:auto}',
-      '.orch-head{display:flex;align-items:center;gap:8px}',
+      '.orch-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
       '.orch-head h1{margin:0;font-size:16px;font-weight:600;flex:1}',
       '.orch-meta{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-variant-numeric:tabular-nums}',
       '.orch-button{font:inherit;font-size:12px;line-height:18px;padding:4px 10px;border-radius:var(--dsw-radius-md,8px);border:.5px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer}',
@@ -249,6 +357,15 @@ window.__ModuleLoader__.load({
       '.orch-list li{overflow-wrap:anywhere}',
       '.orch-events li{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}',
       '.orch-detail h3{margin:4px 0 0;font-size:12px;font-weight:600}',
+      '.orch-tabs{display:flex;gap:4px}',
+      '.orch-tabs [aria-selected=true]{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-2)}',
+      '.orch-settings{display:flex;flex-direction:column;gap:8px}',
+      '.orch-setting{display:flex;flex-direction:column;gap:4px;padding:6px 0;border-top:.5px solid var(--dsw-alias-border-l1)}',
+      '.orch-setting-head{display:flex;align-items:center;gap:6px}',
+      '.orch-setting-key{flex:1;font-size:11px;overflow-wrap:anywhere}',
+      '.orch-setting-edit{display:flex;gap:6px;align-items:flex-start}',
+      '.orch-input{font:inherit;color:inherit;background:var(--dsw-alias-bg-layer-2);border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md,8px);padding:5px 7px;flex:1;min-width:120px;resize:vertical}',
+      '.orch-invalid{color:var(--dsw-alias-state-error-primary);font-size:12px}',
       '.orch-skeleton,.orch-empty{padding:20px;text-align:center;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));border:.5px dashed var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg,12px)}',
     ].join('\n')
 
@@ -492,6 +609,30 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /**
+     * Загрузка ресурса с сохранением последнего успеха: offline не ошибка, а отдельное состояние.
+     * deps - ключи запроса: при их смене loader пересоздаётся и запрос повторяется.
+     */
+    function useResource(loader, deps) {
+      const [state, setState] = React.useState({ data: null, loading: true, error: null, offline: false })
+      const load = React.useCallback(async () => {
+        setState((current) => ({ ...current, loading: true, error: null }))
+        try {
+          const data = await loader()
+          setState({ data, loading: false, error: null, offline: false })
+          return data
+        } catch (reason) {
+          const offline = isOfflineError(reason)
+          setState((current) => ({
+            data: current.data, loading: false, offline, error: offline ? null : errorMessage(reason),
+          }))
+          return null
+        }
+      }, deps)
+      React.useEffect(() => { void load() }, [load])
+      return { ...state, load }
+    }
+
     /* ---------- компоненты ---------- */
 
     /** Иконка боковой панели: доска с колонками. */
@@ -507,9 +648,11 @@ window.__ModuleLoader__.load({
     }
 
     /** Состояния S10 без данных: загрузка, пусто и ошибка с повтором (есть данные - ошибка идёт полосой). */
-    function StateBlock({ state, error, onRetry }) {
-      if (state === 'loading') return h('div', { className: 'orch-skeleton', role: 'status', 'aria-busy': 'true' }, 'Загрузка доски…')
-      if (state === 'empty') return h('div', { className: 'orch-empty', role: 'status' }, 'Доска пуста')
+    function StateBlock({
+      state, error, onRetry, loadingText = 'Загрузка доски…', emptyText = 'Доска пуста',
+    }) {
+      if (state === 'loading') return h('div', { className: 'orch-skeleton', role: 'status', 'aria-busy': 'true' }, loadingText)
+      if (state === 'empty') return h('div', { className: 'orch-empty', role: 'status' }, emptyText)
       if (state === 'error') {
         return h('div', { className: 'orch-empty', role: 'alert' },
           h('div', null, error ?? 'Доска не загрузилась'),
@@ -519,12 +662,17 @@ window.__ModuleLoader__.load({
       return null
     }
 
-    /** Шапка панели: имя, число карточек, ручное обновление. */
-    function PanelHeader({ total, onRefresh, busy }) {
+    /** Шапка панели: имя, переключатель разделов, счётчик и ручное обновление. */
+    function PanelHeader({ total, onRefresh, busy, tab, onTab }) {
+      const tabButton = (id, title) => h('button', {
+        type: 'button', className: 'orch-button', role: 'tab',
+        'aria-selected': tab === id, onClick: () => onTab(id),
+      }, title)
       return h('header', { className: 'orch-head' },
         h('h1', null, 'Оркестратор'),
+        h('div', { className: 'orch-tabs', role: 'tablist' }, tabButton('board', 'Доска'), tabButton('settings', 'Настройки')),
         h('span', { className: 'orch-meta' }, total + ' карточек'),
-        h('button', { type: 'button', className: 'orch-button', onClick: onRefresh, disabled: busy }, 'Обновить'),
+        onRefresh ? h('button', { type: 'button', className: 'orch-button', onClick: onRefresh, disabled: busy }, 'Обновить') : null,
       )
     }
 
@@ -690,6 +838,177 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** Строка настройки: поле по типу значения, inline-ошибка и сохранение только валидного. */
+    function SettingRow({ entry, onSave, offline, notify }) {
+      const [text, setText] = React.useState(() => settingInput(entry.value))
+      const [busy, setBusy] = React.useState(false)
+      const payload = settingPayload(entry.key, text, entry.value)
+      const secret = isSecretMarker(entry.value)
+      const save = async () => {
+        if (!payload.ok) { notify(payload.message); return }
+        setBusy(true)
+        try {
+          if (await onSave(payload.body) && secret) setText('')
+        } finally {
+          setBusy(false)
+        }
+      }
+      const control = typeof entry.value === 'boolean'
+        ? h('select', {
+          className: 'orch-input', value: text, disabled: busy || offline, 'aria-label': 'Значение ' + entry.key,
+          onChange: (event) => setText(event.target.value),
+        }, h('option', { value: 'true' }, 'true'), h('option', { value: 'false' }, 'false'))
+        : h('textarea', {
+          className: 'orch-input', value: text, rows: settingInput(entry.value).length > 60 ? 4 : 1,
+          disabled: busy || offline, 'aria-label': 'Значение ' + entry.key,
+          placeholder: secret ? (entry.value.set ? 'Задан - введите новое значение' : 'Не задан') : '',
+          onChange: (event) => setText(event.target.value),
+        })
+      return h('div', { className: 'orch-setting' },
+        h('div', { className: 'orch-setting-head' },
+          h('code', { className: 'orch-setting-key' }, entry.key),
+          secret ? h('span', { className: 'orch-badge' }, entry.value.set ? 'задан' : 'не задан') : null,
+        ),
+        h('div', { className: 'orch-setting-edit' },
+          control,
+          h('button', { type: 'button', className: 'orch-button', disabled: busy || offline, onClick: save },
+            busy ? 'Сохраняем…' : 'Сохранить'),
+        ),
+        payload.ok ? null : h('span', { className: 'orch-invalid', role: 'status' }, payload.message),
+      )
+    }
+
+    /** Редактор Соула: текст владельца, вставка оркестратора и история версий с откатом. */
+    function SoulEditor({ workspaceId, role, onRole, soul, offline, notify }) {
+      const [text, setText] = React.useState('')
+      const [insertion, setInsertion] = React.useState('')
+      const [instruction, setInstruction] = React.useState('')
+      const [busy, setBusy] = React.useState(false)
+      React.useEffect(() => { setText(soul.data?.soul ?? '') }, [soul.data])
+      const run = async (payload, path, done) => {
+        if (!payload.ok) { notify(payload.message); return }
+        setBusy(true)
+        try {
+          await request(path, { method: 'POST', body: payload.body, workspaceId })
+          notify(done)
+          setInsertion('')
+          await soul.load()
+        } catch (reason) {
+          notify(errorMessage(reason))
+        } finally {
+          setBusy(false)
+        }
+      }
+      const versions = Array.isArray(soul.data?.versions) ? soul.data.versions : []
+      const insertions = Array.isArray(soul.data?.insertions) ? soul.data.insertions : []
+      const state = resourceState({
+        loading: soul.loading && soul.data === null,
+        error: soul.error, offline: offline || soul.offline, data: soul.data,
+      })
+      const disabled = busy || offline
+      return h('section', { className: 'orch-detail', 'aria-label': 'Соул' },
+        h('div', { className: 'orch-detail-head' },
+          h('h2', null, 'Соул'),
+          h('select', {
+            className: 'orch-input', value: role, disabled, 'aria-label': 'Роль Соула',
+            onChange: (event) => onRole(event.target.value),
+          }, SOUL_ROLES.map((item) => h('option', { key: item, value: item }, item))),
+          h('button', { type: 'button', className: 'orch-button', disabled, onClick: () => soul.load() }, 'Обновить'),
+        ),
+        h(StateBlock, { state, error: soul.error, onRetry: () => soul.load(), loadingText: 'Загрузка Соула…' }),
+        soul.data ? h('div', { className: 'orch-note-editor' },
+          h('label', { className: 'orch-muted', htmlFor: 'orch-soul' }, 'Текст Соула (только владелец)'),
+          h('textarea', {
+            id: 'orch-soul', className: 'orch-note-area', rows: 6, value: text, disabled,
+            onChange: (event) => setText(event.target.value),
+          }),
+          h('div', { className: 'orch-note-actions' },
+            h('span', { className: 'orch-muted' }, 'версий: ' + versions.length),
+            h('button', {
+              type: 'button', className: 'orch-button', disabled,
+              onClick: () => run(soulSetPayload({ role, text }), 'soul/set', 'Соул сохранён'),
+            }, 'Сохранить Соул'),
+          ),
+          h('h3', null, 'Вставка оркестратора'),
+          h('textarea', {
+            className: 'orch-note-area', rows: 3, value: insertion, disabled, placeholder: 'Текст вставки',
+            'aria-label': 'Вставка оркестратора',
+            onChange: (event) => setInsertion(event.target.value),
+          }),
+          h('input', {
+            className: 'orch-input', value: instruction, disabled,
+            placeholder: 'ownerInstruction (для Соула оркестратора)',
+            onChange: (event) => setInstruction(event.target.value),
+          }),
+          h('div', { className: 'orch-note-actions' },
+            h('button', {
+              type: 'button', className: 'orch-button', disabled,
+              onClick: () => run(
+                soulInsertPayload({ role, text: insertion, ownerInstruction: instruction }),
+                'soul/insert', 'Вставка добавлена',
+              ),
+            }, 'Вставить'),
+          ),
+          insertions.length === 0 ? null : h('ul', { className: 'orch-list' },
+            insertions.map((item, index) => h('li', { key: index }, item.author + ': ' + item.text))),
+          h('h3', null, 'История версий'),
+          versions.length === 0
+            ? h('p', { className: 'orch-muted' }, 'Версий нет')
+            : h('ul', { className: 'orch-list' }, versions.map((item) => h('li', { key: item.version },
+              h('span', null, soulVersionLine(item)),
+              h('button', {
+                type: 'button', className: 'orch-button', disabled,
+                onClick: () => run(soulRestorePayload({ role, version: item.version }), 'soul/restore', 'Откат к v' + item.version),
+              }, 'Откатить'),
+            ))),
+        ) : null,
+      )
+    }
+
+    /** Секция «Настройки»: разделы по ключам с inline-валидацией и редактор Соула. */
+    function SettingsSection({ workspaceId, offline, notify }) {
+      const settings = useResource(() => request('settings', { workspaceId }), [workspaceId])
+      const [role, setRole] = React.useState(SOUL_ROLES[0])
+      const soul = useResource(
+        () => request('soul?role=' + encodeURIComponent(role), { workspaceId }),
+        [workspaceId, role],
+      )
+      const sections = settingSections(settings.data?.settings)
+      const state = resourceState({
+        loading: settings.loading && settings.data === null,
+        error: settings.error, offline, data: settings.data, empty: sections.length === 0,
+      })
+      const saveSetting = async (body) => {
+        try {
+          const value = await request('settings/change', { method: 'POST', body, workspaceId })
+          notify('Настройка сохранена: ' + value.key)
+          await settings.load()
+          return true
+        } catch (reason) {
+          notify(errorMessage(reason))
+          return false
+        }
+      }
+      return h('div', { className: 'orch-settings' },
+        h('div', { className: 'orch-detail-head' },
+          h('h2', null, 'Настройки'),
+          h('button', { type: 'button', className: 'orch-button', disabled: offline, onClick: () => settings.load() }, 'Обновить'),
+        ),
+        h(StateBlock, {
+          state, error: settings.error, onRetry: () => settings.load(), loadingText: 'Загрузка настроек…', emptyText: 'Настроек нет',
+        }),
+        sections.map((section) => h('section', {
+          key: section.id, className: 'orch-detail', 'aria-label': 'Раздел ' + section.id,
+        },
+        h('h3', null, section.id),
+        section.entries.map((entry) => h(SettingRow, {
+          key: entry.key, entry, onSave: saveSetting, offline, notify,
+        })),
+        )),
+        h(SoulEditor, { workspaceId, role, onRole: setRole, soul, offline, notify }),
+      )
+    }
+
     /** Минимальная панель D1: доска, деталь карточки, поллинг и состояния S10. */
     function Panel(props) {
       const workspaceSnapshot = props?.useWorkspaces?.(s => s)
@@ -700,22 +1019,35 @@ window.__ModuleLoader__.load({
       const workspaceId = pickWorkspaceId(workspaceSnapshot, currentSessionId)
       const feed = useBoardFeed(workspaceId)
       const actions = useCardActions(feed.load, feed.busyRef, workspaceId)
+      const [tab, setTab] = React.useState('board')
       const grouped = feed.board ? groupBoard(feed.board) : null
       const state = panelState({ loading: feed.loading, error: feed.error, offline: feed.offline, board: feed.board })
-      return h('div', { className: 'orch-panel' },
-        h('style', null, STYLE),
-        h(PanelHeader, { total: grouped?.total ?? 0, onRefresh: () => feed.load(), busy: actions.busy || feed.loading }),
-        feed.offline ? h('div', { className: 'orch-banner', role: 'status' }, 'Нет связи с плагином - изменения запрещены') : null,
-        feed.error && feed.board ? h(ErrorBanner, { message: feed.error, onRetry: () => feed.load() }) : null,
-        actions.toast ? h(Toast, { message: actions.toast, onClose: () => actions.setToast(null) }) : null,
-        h(StateBlock, { state, error: feed.error, onRetry: () => feed.load() }),
-        grouped ? h(BoardView, { grouped, selected: actions.selected, onOpen: actions.open }) : null,
+      const boardView = [
+        h(StateBlock, { key: 'state', state, error: feed.error, onRetry: () => feed.load() }),
+        grouped ? h(BoardView, { key: 'board', grouped, selected: actions.selected, onOpen: actions.open }) : null,
         actions.selected ? h(CardDetail, {
+          key: 'detail',
           card: { summary: cardSummary(actions.card), full: actions.card, error: actions.cardError },
           columns: grouped?.columns ?? [],
           actions,
           offline: feed.offline,
         }) : null,
+      ]
+      return h('div', { className: 'orch-panel' },
+        h('style', null, STYLE),
+        h(PanelHeader, {
+          total: grouped?.total ?? 0,
+          onRefresh: tab === 'board' ? () => feed.load() : null,
+          busy: actions.busy || feed.loading,
+          tab,
+          onTab: setTab,
+        }),
+        feed.offline ? h('div', { className: 'orch-banner', role: 'status' }, 'Нет связи с плагином - изменения запрещены') : null,
+        feed.error && feed.board ? h(ErrorBanner, { message: feed.error, onRetry: () => feed.load() }) : null,
+        actions.toast ? h(Toast, { message: actions.toast, onClose: () => actions.setToast(null) }) : null,
+        tab === 'settings'
+          ? h(SettingsSection, { workspaceId, offline: feed.offline, notify: actions.setToast })
+          : boardView,
       )
     }
 
@@ -724,6 +1056,8 @@ window.__ModuleLoader__.load({
       render: {
         groupBoard, panelState, cardSummary, eventLine, movePayload, commentPayload,
         notePayload, ackPayload, flowPayload, flowDecision, flowRefusal, commentAck, pickWorkspaceId,
+        resourceState, settingSections, settingInput, settingPayload,
+        soulSetPayload, soulInsertPayload, soulRestorePayload, soulVersionLine,
       },
       apply(ctx) {
         ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({

@@ -9,6 +9,8 @@ import { test } from 'node:test'
 
 import { openStore } from '../store/index.mjs'
 import { createCardTools } from '../tools/cards.mjs'
+import { createSettingTools } from '../tools/settings.mjs'
+import { createSoulTools } from '../tools/soul.mjs'
 import { CARD_EVENT_WINDOW, PANEL_ROUTES, registerPanelRoutes } from './panel-routes.mjs'
 
 const HEALTH = '/api/orchestrator/health'
@@ -19,6 +21,12 @@ const COMMENT = '/api/orchestrator/card/comment'
 const CHANGE = '/api/orchestrator/card/change'
 const ACK = '/api/orchestrator/card/ack'
 const FLOW = '/api/orchestrator/flow/event'
+const SETTINGS = '/api/orchestrator/settings'
+const SETTINGS_CHANGE = '/api/orchestrator/settings/change'
+const SOUL = '/api/orchestrator/soul'
+const SOUL_INSERT = '/api/orchestrator/soul/insert'
+const SOUL_SET = '/api/orchestrator/soul/set'
+const SOUL_RESTORE = '/api/orchestrator/soul/restore'
 
 /** Фейковый connection: запоминает роуты и умеет их снимать, как fetch.register DSH. */
 function fakeConnection() {
@@ -63,8 +71,8 @@ function seedLarge(store) {
   })
 }
 
-/** Временный store; seed - наполнение (false отключает); закрывается и удаляется всегда. */
-async function withRoutes(run, { seed = seedSmall } = {}) {
+/** Временный store; seed - наполнение (false отключает); deps - свои инструменты или функция от store. */
+async function withRoutes(run, { seed = seedSmall, deps = {} } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'panel-routes-'))
   let store
   try {
@@ -72,7 +80,8 @@ async function withRoutes(run, { seed = seedSmall } = {}) {
     if (seed) seed(store)
     const tools = createCardTools({ store, actor: 'user' })
     const { connection, routes } = fakeConnection()
-    const disposers = registerPanelRoutes({ connection, store, tools })
+    const extra = typeof deps === 'function' ? deps({ store, tools }) : deps
+    const disposers = registerPanelRoutes({ connection, store, tools, ...extra })
     return await run({ store, tools, routes, disposers })
   } finally {
     store?.close()
@@ -103,14 +112,14 @@ async function call(routes, path, { method = 'GET', body, raw, headers = {} } = 
   return { status: response.status, body: text ? JSON.parse(text) : null }
 }
 
-test('регистрирует 8 роутов и снимает их disposer-ами', async () => {
+test('регистрирует 14 роутов и снимает их disposer-ами', async () => {
   await withRoutes(async ({ routes, disposers }) => {
-    assert.equal(routes.size, 8)
+    assert.equal(routes.size, 14)
     assert.deepEqual(
       [...routes.keys()].sort(),
       PANEL_ROUTES.map((route) => route.method + ' ' + route.path).sort(),
     )
-    assert.equal(disposers.length, 8)
+    assert.equal(disposers.length, 14)
     for (const dispose of disposers) dispose()
     assert.equal(routes.size, 0)
   })
@@ -442,6 +451,97 @@ test('move и comment с панели видны на доске и в карт�
     const card = await call(routes, CARD + '?id=k1')
     assert.equal(card.body.column, 'Done')
     assert.equal(card.body.comments.length, 1)
+  })
+})
+
+test('settings отдаёт дерево ключей, секреты - маркером без значения', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    store.settings.set('board.theme', 'light')
+    store.settings.set('git.token', 'super-secret-token')
+    const { status, body } = await call(routes, SETTINGS)
+    assert.equal(status, 200)
+    assert.equal(body.settings.board.theme, 'light')
+    assert.deepEqual(body.settings.git.token, { set: true })
+    assert.equal(JSON.stringify(body).includes('super-secret-token'), false)
+  })
+})
+
+test('settings/change меняет значение, невалидное и неизвестное - отказ без записи', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    const changed = await call(routes, SETTINGS_CHANGE, { method: 'POST', body: { key: 'board.theme', value: 'dark' } })
+    assert.equal(changed.status, 200)
+    assert.equal(changed.body.ok, true)
+    assert.equal(store.settings.get('board.theme'), 'dark')
+    const invalid = await call(routes, SETTINGS_CHANGE, { method: 'POST', body: { key: 'board.theme', value: 'neon' } })
+    assert.equal(invalid.status, 400)
+    assert.equal(invalid.body.code, 'INVALID_SETTING')
+    assert.equal(store.settings.get('board.theme'), 'dark')
+    const unknown = await call(routes, SETTINGS_CHANGE, { method: 'POST', body: { key: 'nope.key', value: 1 } })
+    assert.equal(unknown.status, 400)
+    assert.equal(store.settings.has('nope.key'), false)
+  })
+})
+
+test('soul: показ, вставка, установка текста и откат версии', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    const empty = await call(routes, SOUL + '?role=coder')
+    assert.equal(empty.status, 200)
+    assert.deepEqual(empty.body, { role: 'coder', soul: '', insertions: [], versions: [] })
+
+    const first = await call(routes, SOUL_SET, { method: 'POST', body: { role: 'coder', text: 'Первый Соул' } })
+    assert.equal(first.status, 200)
+    assert.equal(first.body.version, 1)
+
+    const inserted = await call(routes, SOUL_INSERT, { method: 'POST', body: { role: 'coder', text: 'Вставка оркестратора' } })
+    assert.equal(inserted.status, 200)
+    assert.equal(inserted.body.insertions.length, 1)
+    assert.equal(inserted.body.insertions[0].author, 'user')
+
+    const second = await call(routes, SOUL_SET, { method: 'POST', body: { role: 'coder', text: 'Второй Соул' } })
+    assert.equal(second.body.version, 2)
+
+    const restored = await call(routes, SOUL_RESTORE, { method: 'POST', body: { role: 'coder', version: 1 } })
+    assert.equal(restored.status, 200)
+    assert.equal(restored.body.restoredFrom, 1)
+    assert.equal(restored.body.version, 3)
+    assert.equal(restored.body.soul, 'Первый Соул')
+    assert.equal(store.settings.get('role.soul.coder'), 'Первый Соул')
+
+    const shown = await call(routes, SOUL + '?role=coder')
+    assert.equal(shown.body.soul, 'Первый Соул')
+    assert.deepEqual(shown.body.versions.map((item) => item.version), [3, 2, 1])
+  })
+})
+
+test('soul: без role, неизвестная роль и версия - отказы конвертом', async () => {
+  await withRoutes(async ({ routes }) => {
+    const missing = await call(routes, SOUL)
+    assert.equal(missing.status, 400)
+    assert.equal(missing.body.code, 'MISSING_FIELD')
+    const role = await call(routes, SOUL + '?role=nope')
+    assert.equal(role.status, 400)
+    assert.equal(role.body.code, 'ROLE_UNKNOWN')
+    const version = await call(routes, SOUL_RESTORE, { method: 'POST', body: { role: 'coder', version: 99 } })
+    assert.equal(version.status, 404)
+    assert.equal(version.body.code, 'VERSION_NOT_FOUND')
+  })
+})
+
+test('чужие права: lead не меняет текст Соула, agent не меняет настройку', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    const soul = await call(routes, SOUL_SET, { method: 'POST', body: { role: 'coder', text: 'Чужой' } })
+    assert.equal(soul.status, 403)
+    assert.equal(soul.body.code, 'SOUL_FORBIDDEN')
+    const setting = await call(routes, SETTINGS_CHANGE, { method: 'POST', body: { key: 'board.mode', value: 'release' } })
+    assert.equal(setting.status, 403)
+    assert.equal(setting.body.code, 'SETTINGS_FORBIDDEN')
+    assert.equal(store.settings.get('role.soul.coder'), null)
+    assert.equal(store.settings.get('board.mode'), null)
+  }, {
+    deps: ({ store }) => ({
+      soulTools: createSoulTools({ store, actor: 'lead' }),
+      settingTools: createSettingTools({ store, actor: 'agent', agent: 'coder-test' }),
+    }),
   })
 })
 
