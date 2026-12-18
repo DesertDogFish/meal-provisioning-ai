@@ -15,7 +15,9 @@ import { openStore } from '../store/index.mjs';
 import { AttachmentError, createAttachmentTools } from './attachments.mjs';
 import { BoardIoError, createBoardIoTools } from './board-io.mjs';
 import { CardToolError, createCardTools } from './cards.mjs';
+import { CiToolError, createCiTools } from './ci.mjs';
 import { MAX_STAGE_SEC, STAGE_NAMES, createFlowTools } from './flow.mjs';
+import { MaintenanceToolError, createMaintenanceTools } from './maintenance.mjs';
 import { MetricToolError, createMetricTools } from './metrics.mjs';
 import { PoolToolError, createPoolTools } from './pool.mjs';
 import { createReleaseRuntime } from './release-runtime.mjs';
@@ -283,7 +285,8 @@ export function defineTool({ name, description, parameters, invoke, render = (_a
           || error instanceof BoardIoError || error instanceof SoulToolError
           || error instanceof MetricToolError || error instanceof SpawnToolError
           || error instanceof ReleaseToolError || error instanceof ProviderError
-          || error instanceof RegistryToolError) {
+          || error instanceof CiToolError || error instanceof MaintenanceToolError
+      || error instanceof RegistryToolError) {
           return { ok: false, code: error.code, message: error.message };
         }
         if (error instanceof TypeError) return { ok: false, code: 'INVALID_ARGUMENT', message: error.message };
@@ -673,10 +676,51 @@ const SPECS = Object.freeze([
     }, ['release']),
     call: (api, args) => api.release.cancel(args),
   },
+  {
+    name: 'ci_status',
+    description: 'Read the CI status of a branch or pull request through the git provider.',
+    parameters: objectSchema({
+      branch: text('Branch name; exactly one of branch or pr.'),
+      pr: text('Pull request number; exactly one of branch or pr.'),
+    }),
+    call: (api, args) => api.ci.ciStatus(args),
+  },
+  {
+    name: 'check_run',
+    description: 'Show saved release checks and stage events for a card, release or stage.',
+    parameters: objectSchema({
+      card: text('Card id.'),
+      release: text('Release id.'),
+      stage: text('Stage name.'),
+    }),
+    call: (api, args) => api.ci.checkRun(args),
+  },
+  {
+    name: 'backup_create',
+    description: 'Create a consistent backup of the orchestrator store in .dsh/backups.',
+    parameters: objectSchema(),
+    call: (api) => api.maintenance.backupCreate(),
+  },
+  {
+    name: 'backup_restore',
+    description: 'Copy a backup to a target path; owner only, confirm required, the live store file cannot be replaced.',
+    parameters: objectSchema({
+      file: text('Backup file path.'),
+      confirm: boolean('Confirm the restore.'),
+      target: text('Where to put the restored copy (replace the live store only while it is closed).'),
+    }, ['file']),
+    call: (api, args) => api.maintenance.backupRestore(args),
+  },
+  {
+    name: 'prune_run',
+    description: 'Prune old events and measurements by the retention settings; confirm is required.',
+    parameters: objectSchema({ confirm: boolean('Confirm the prune.') }),
+    call: (api, args) => api.maintenance.pruneRun(args),
+  },
 ]);
 
 /**
- * 38 определений A-среза: актор и store разрешаются на каждом вызове из exec.
+ * 43 определения A-среза: актор и store разрешаются на каждом вызове из exec.
  *
  * @param {object} params
  *   workspace - createWorkspaceScope(); catalog - async () => string[] каталог моделей профиля;
@@ -706,6 +750,8 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
       soul: createSoulTools({ store, actor, agent }),
       metrics: createMetricTools({ store, actor }),
       spawn: createSpawnTools({ store, actor, agent }),
+      ci: createCiTools({ store, actor, provider }),
+      maintenance: createMaintenanceTools({ store, actor, root }),
       pool: async () => createPoolTools({ store, actor, modelCatalog: await catalog() }),
     };
   };

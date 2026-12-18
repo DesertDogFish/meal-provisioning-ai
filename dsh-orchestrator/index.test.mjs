@@ -33,6 +33,7 @@ const CANONICAL = [
   'metric_show', 'log_tail', 'spawn_request', 'agent_status', 'agent_ping',
   'release_create', 'release_scope', 'release_show', 'release_checks', 'release_push',
   'release_block', 'release_cancel',
+  'ci_status', 'check_run', 'backup_create', 'backup_restore', 'prune_run',
 ]
 
 /**
