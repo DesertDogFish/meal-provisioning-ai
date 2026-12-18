@@ -29,6 +29,9 @@
  *
  * Идемпотентность: каждый элемент пишется под command receipt
  * (migrate-to-store:<вид>:<id источника>), повтор ничего не дублирует.
+ * Повтор импорта догоняет уже существующие карточки (k5754): columnId, title, priority,
+ * dueAt, tags, status/done_at и release_id сверяются с доской и обновляются по diff;
+ * отчёт считает updated/unchanged. История (комментарии, события, замеры) не переписывается.
  * --apply сначала снимает VACUUM INTO-копию БД в .dsh/backups/ (rollback §M.3).
  * Сверка источник→БД: карточки, комментарии, вложения, замеры, настройки; расхождение -
  * откат транзакции и exit 1.
@@ -102,6 +105,74 @@ export function requiresAck(text) {
 /** Тип карточки: своего поля у доски нет; метка bug - единственный сигнал, остальное feat. */
 export function typeFromLabel(label) {
   return label === 'bug' ? 'bug' : 'feat';
+}
+
+/** Поля карточки в diff-отчёте догона доски (k5754): ключ счётчика → подпись в отчёте. */
+export const CARD_SYNC_FIELD_LABELS = Object.freeze({
+  column: 'колонка', title: 'заголовок', label: 'метка', priority: 'приоритет',
+  dueDate: 'срок', status: 'статус', release: 'релиз',
+});
+
+const emptyCardFieldCounters = () => Object.fromEntries(Object.keys(CARD_SYNC_FIELD_LABELS).map((field) => [field, 0]));
+
+const sameValue = (left, right) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+
+/**
+ * Diff существующей карточки store с планом доски (k5754): patch для cards.update и имена
+ * изменённых полей. Догоняются только поля, у которых доска - источник: колонка, заголовок,
+ * приоритет, срок, метка (tags; type - её производное), статус/done_at (производные колонки)
+ * и release_id из плана релизов. Прочие поля и история карточки не перетираются.
+ */
+export function cardSyncPatch(input, current) {
+  if (!input || !current) return { patch: {}, fields: [] };
+  const patch = {};
+  const fields = [];
+  const set = (field, key, next) => {
+    if (sameValue(current[key], next)) return;
+    patch[key] = next;
+    fields.push(field);
+  };
+  set('column', 'columnId', input.columnId);
+  set('title', 'title', input.title);
+  set('priority', 'priority', input.priority);
+  set('dueDate', 'dueAt', input.dueAt ?? null);
+  if (!sameValue(current.tags, input.tags ?? [])) {
+    patch.tags = input.tags ?? [];
+    fields.push('label');
+    if (current.type !== input.type) patch.type = input.type;
+  }
+  // status - производное колонки: done для Done/Archive, waiting для остальных. Боковой
+  // статус (running/blocked/…) миграция не перетирает: его ставит workflow, не доска.
+  const done = DONE_COLUMNS.has(input.columnId);
+  const derivedStatus = done ? 'done' : 'waiting';
+  if (done || current.status === 'done' || current.status === 'waiting') {
+    set('status', 'status', derivedStatus);
+  }
+  const doneAt = done ? (input.doneAt ?? current.doneAt ?? null) : null;
+  if (!sameValue(current.doneAt, doneAt)) {
+    patch.doneAt = doneAt;
+    if (!fields.includes('status')) fields.push('status');
+  }
+  // release_id из плана релизов: догоняем привязку, но снятую не стираем (история карточки).
+  if (input.releaseId && !sameValue(current.releaseId, input.releaseId)) {
+    patch.releaseId = input.releaseId;
+    fields.push('release');
+  }
+  return { patch, fields };
+}
+
+/** Сводка догона по плану: updated/unchanged и сколько раз менялось каждое поле. */
+export function diffCards(cards, getCard) {
+  const summary = { updated: 0, unchanged: 0, fields: emptyCardFieldCounters() };
+  for (const card of cards) {
+    const current = getCard(card.input.id);
+    if (!current) continue;
+    const { fields } = cardSyncPatch(card.input, current);
+    if (!fields.length) { summary.unchanged += 1; continue; }
+    summary.updated += 1;
+    for (const field of fields) summary.fields[field] += 1;
+  }
+  return summary;
 }
 
 function mimeOfName(name) {
@@ -782,7 +853,9 @@ const emptyEntityCounters = () => ({ created: 0, replayed: 0, existing: 0 });
 
 function emptyCounters() {
   return {
-    columns: emptyEntityCounters(), cards: emptyEntityCounters(), comments: emptyEntityCounters(),
+    columns: emptyEntityCounters(),
+    cards: { ...emptyEntityCounters(), updated: 0, unchanged: 0, fields: emptyCardFieldCounters() },
+    comments: emptyEntityCounters(),
     attachments: emptyEntityCounters(), measurements: emptyEntityCounters(), releases: emptyEntityCounters(),
     events: { created: 0, replayed: 0 }, settings: emptyEntityCounters(), settingsEvents: 0,
     skippedSettings: [],
@@ -824,9 +897,21 @@ function importReleases(store, releases, counters) {
 
 function importCards(store, cards, counters) {
   for (const card of cards) {
+    const current = store.cards.get(card.input.id);
+    if (current) {
+      counters.cards.existing += 1;
+      const { patch, fields } = cardSyncPatch(card.input, current);
+      if (!fields.length) {
+        counters.cards.unchanged += 1;
+        continue;
+      }
+      store.cards.update(card.input.id, patch);
+      counters.cards.updated += 1;
+      for (const field of fields) counters.cards.fields[field] += 1;
+      continue;
+    }
     counters.cards[importOnce(store, {
       key: card.key,
-      exists: () => Boolean(store.cards.get(card.input.id)),
       execute: () => {
         store.cards.create(card.input);
         return { id: card.input.id };
@@ -942,7 +1027,20 @@ export function applyPlan(store, plan, { root = '' } = {}) {
 export function verifyPlan(store, plan) {
   const counts = { cards: 0, comments: 0, attachments: 0, measurements: 0, settings: 0, releases: 0, releaseLinks: 0, events: 0 };
   const problems = [];
-  for (const card of plan.cards) if (store.cards.get(card.input.id)) counts.cards += 1;
+  // Карточка считается перенесённой, только если её поля совпали с доской (k5754):
+  // присутствие строки без догона колонки - это и был дефект репетиции.
+  const unsyncedCards = [];
+  for (const card of plan.cards) {
+    const current = store.cards.get(card.input.id);
+    if (!current) continue;
+    const { fields } = cardSyncPatch(card.input, current);
+    if (fields.length) { unsyncedCards.push(card.input.id + ' (' + fields.join(', ') + ')'); continue; }
+    counts.cards += 1;
+  }
+  if (unsyncedCards.length) {
+    problems.push('карточки: поля не совпали с доской ' + unsyncedCards.length + ': '
+      + unsyncedCards.slice(0, 5).join('; ') + (unsyncedCards.length > 5 ? ' …' : ''));
+  }
   const commentsByCard = new Map();
   for (const comment of plan.comments) {
     const list = commentsByCard.get(comment.input.cardId) ?? [];
@@ -1097,6 +1195,7 @@ export function runMigration({
     snapshot: null,
     source: null,
     applied: null,
+    pending: null,
     db: { cards: 0, comments: 0, attachments: 0, measurements: 0, settings: 0, releases: 0, releaseLinks: 0, events: 0 },
     reconciliation: [],
     marker: null,
@@ -1211,6 +1310,8 @@ export function runMigration({
         ? verifyPlan(store, plan)
         : { counts: { cards: 0, comments: 0, attachments: 0, measurements: 0, settings: 0, releases: 0, releaseLinks: 0, events: 0 }, problems: [] };
       report.db = verified.counts;
+      // Dry-run тоже показывает, сколько карточек догонит и по каким полям (k5754).
+      report.pending = store ? diffCards(plan.cards, (id) => store.cards.get(id)) : null;
       report.reconciliation = reconciliationRows(planSourceCounts(plan), verified.counts);
       return report;
     }
@@ -1248,6 +1349,22 @@ export function runMigration({
 // --- отчёт ----------------------------------------------------------------
 
 const pad = (value, width) => String(value).padEnd(width);
+
+const pluralCards = (n) => {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return 'карточка';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'карточки';
+  return 'карточек';
+};
+
+/** Строка diff-отчёта догона: «обновлено N карточек (колонка: X, …), без изменений M». */
+function cardDiffText(summary, verb = 'обновлено') {
+  const fields = Object.entries(CARD_SYNC_FIELD_LABELS)
+    .map(([field, label]) => label + ': ' + (summary.fields?.[field] ?? 0)).join(', ');
+  return verb + ' ' + summary.updated + ' ' + pluralCards(summary.updated)
+    + ' (' + fields + '), без изменений ' + summary.unchanged;
+}
 
 /** Человекочитаемый отчёт: одна строка на факт, числа рядом с источником. */
 export function renderReport(report) {
@@ -1287,10 +1404,12 @@ export function renderReport(report) {
       + '; события ' + applied.events.created + ' + ' + applied.settingsEvents + ' settings_change / ' + applied.events.replayed + ' повтор'
       + '; колонки ' + applied.columns.created + '/' + applied.columns.replayed + '/' + applied.columns.existing
       + '; релизы ' + applied.releases.created + '/' + applied.releases.replayed + '/' + applied.releases.existing);
+    lines.push('Карточки: ' + cardDiffText(applied.cards));
     lines.push('Настройки: импортировано ' + applied.settings.created + ', повтор ' + applied.settings.replayed
       + ', уже были: ' + (applied.skippedSettings.join(', ') || 'нет'));
   } else if (report.mode === 'dry-run') {
     lines.push('');
+    if (report.pending) lines.push('Карточки в БД: ' + cardDiffText(report.pending, 'к обновлению'));
     lines.push('План: карточки ' + (source.cards ?? 0) + ', комментарии ' + (source.comments ?? 0)
       + ', вложения ' + (source.attachments ?? 0) + ', замеры ' + (source.measurements ?? 0)
       + ', события ' + (source.events ?? 0) + ', настройки ' + (source.settings ?? 0)

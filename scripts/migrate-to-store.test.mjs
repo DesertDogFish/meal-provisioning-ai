@@ -489,3 +489,116 @@ describe('пробелы бэкфилла (k5002)', () => {
     expect(second.reconciliation.find((row) => row.name === 'привязки к релизам')).toMatchObject({ source: 1, db: 1, ok: true });
   });
 });
+
+describe('догон существующих карточек (k5754)', () => {
+  const ZERO_FIELDS = { column: 0, title: 0, label: 0, priority: 0, dueDate: 0, status: 0, release: 0 };
+  const readBoard = () => JSON.parse(fs.readFileSync(boardFile, 'utf8'));
+  const writeBoard = (board) => fs.writeFileSync(boardFile, JSON.stringify(board));
+  const cardOnBoard = (board, id) => board.cards.find((card) => card.id === id);
+
+  it('повторный импорт ничего не обновляет: updated 0, unchanged N, история и updated_at те же', () => {
+    expect(run({ apply: true }).exitCode).toBe(0);
+    const first = dbCounts();
+    const opened = openStore({ file: dbFile });
+    let updatedAtBefore;
+    try {
+      updatedAtBefore = opened.cards.get('k1').updatedAt;
+    } finally {
+      opened.close();
+    }
+    const second = run({ apply: true });
+    expect(second.exitCode).toBe(0);
+    expect(second.applied.cards).toMatchObject({ created: 0, updated: 0, unchanged: 5, existing: 5 });
+    expect(second.applied.cards.fields).toEqual(ZERO_FIELDS);
+    expect(dbCounts()).toEqual(first);
+    const after = openStore({ file: dbFile });
+    try {
+      expect(after.cards.get('k1').updatedAt).toBe(updatedAtBefore);
+    } finally {
+      after.close();
+    }
+  });
+
+  it('доска изменила колонку: updated 1, колонка совпала, история не дублируется', () => {
+    expect(run({ apply: true }).exitCode).toBe(0);
+    const before = dbCounts();
+    const board = readBoard();
+    cardOnBoard(board, 'k1').columnId = 'c2'; // Todo → In Progress
+    writeBoard(board);
+    const report = run({ apply: true });
+    expect(report.exitCode).toBe(0);
+    expect(report.applied.cards).toMatchObject({ created: 0, updated: 1, unchanged: 4 });
+    expect(report.applied.cards.fields).toMatchObject({ column: 1 });
+    expect(report.reconciliation.every((row) => row.ok)).toBe(true);
+    const after = dbCounts();
+    expect(after.cards).toBe(before.cards);
+    expect(after.comments).toBe(before.comments);
+    expect(after.events).toBe(before.events);
+    expect(after.receipts).toBe(before.receipts);
+    const opened = openStore({ file: dbFile });
+    try {
+      expect(opened.cards.get('k1')).toMatchObject({ columnId: 'in_progress', status: 'waiting' });
+    } finally {
+      opened.close();
+    }
+    // Догон идемпотентен: третий прогон без правок доски - снова updated 0.
+    expect(run({ apply: true }).applied.cards.updated).toBe(0);
+  });
+
+  it('изменились title/label/priority/dueDate: diff считает каждое поле', () => {
+    expect(run({ apply: true }).exitCode).toBe(0);
+    const board = readBoard();
+    const k1 = cardOnBoard(board, 'k1');
+    k1.title = 'новый заголовок';
+    k1.label = 'tech';
+    k1.priority = 'low';
+    k1.dueDate = '2027-01-15';
+    writeBoard(board);
+    const report = run({ apply: true });
+    expect(report.exitCode).toBe(0);
+    expect(report.applied.cards).toMatchObject({ updated: 1, unchanged: 4 });
+    expect(report.applied.cards.fields).toEqual({ ...ZERO_FIELDS, title: 1, label: 1, priority: 1, dueDate: 1 });
+    const opened = openStore({ file: dbFile });
+    try {
+      expect(opened.cards.get('k1')).toMatchObject({
+        title: 'новый заголовок', tags: ['tech'], type: 'feat', priority: 'P2', dueAt: '2027-01-15',
+      });
+    } finally {
+      opened.close();
+    }
+  });
+
+  it('карточка переехала в Done: status/done_at/release_id догоняются', () => {
+    expect(run({ apply: true }).exitCode).toBe(0);
+    const board = readBoard();
+    const k1 = cardOnBoard(board, 'k1');
+    k1.columnId = 'c4';
+    k1.completedAt = '2026-12-04T10:00:00.000Z';
+    writeBoard(board);
+    const report = run({ apply: true });
+    expect(report.exitCode).toBe(0);
+    expect(report.applied.cards.fields).toMatchObject({ column: 1, status: 1, release: 1 });
+    expect(report.reconciliation.find((row) => row.name === 'привязки к релизам')).toMatchObject({ source: 2, db: 2, ok: true });
+    const opened = openStore({ file: dbFile });
+    try {
+      expect(opened.cards.get('k1')).toMatchObject({
+        columnId: 'done', status: 'done', doneAt: '2026-12-04T10:00:00.000Z', releaseId: 'legacy-2026-12',
+      });
+    } finally {
+      opened.close();
+    }
+  });
+
+  it('dry-run показывает, сколько карточек догонит, и ничего не пишет', () => {
+    expect(run({ apply: true }).exitCode).toBe(0);
+    const board = readBoard();
+    cardOnBoard(board, 'k2').columnId = 'c2'; // Triage → In Progress
+    writeBoard(board);
+    const before = dbCounts();
+    const report = run();
+    expect(report.mode).toBe('dry-run');
+    expect(report.pending).toMatchObject({ updated: 1, unchanged: 4 });
+    expect(report.pending.fields.column).toBe(1);
+    expect(dbCounts()).toEqual(before);
+  });
+});
