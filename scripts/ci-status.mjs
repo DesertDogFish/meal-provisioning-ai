@@ -44,7 +44,9 @@ try {
   // Только workflow «CI»: раньше брался новейший прогон любого workflow — зелёный
   // Docker Stack Smoke маскировал красный CI (14.12.2026). Предпочитаем завершённый.
   const all = data.workflow_runs || [];
-  const ciRuns = all.filter((r) => r.name === 'CI');
+  // Только push-прогоны ветки: PR-прогоны делят head_sha с пушем и красили гейт
+  // заголовком PR («Dev»), а не кодом (18.12.2026, PR #88).
+  const ciRuns = all.filter((r) => r.name === 'CI' && r.event === 'push');
   const run = ciRuns.find((r) => r.status === 'completed') || ciRuns[0] || all[0];
   if (!run) throw new Error('нет запусков workflow');
   let jobs = [];
