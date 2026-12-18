@@ -48,6 +48,8 @@ const SETTING_SCHEMAS = new Map([
   ['secretKeySource', oneOf('env', '.dsh/.secret')],
   ['board.mode', oneOf('kanban', 'release')],
   ['board.intakeOpen', bool()],
+  // §11.5: стоп-кран доски; spawn.mjs читает его с дефолтом false и отдаёт idle('stop').
+  ['board.stop', bool()],
   ['board.doneLimit', int(0, 1000)],
   ['board.archiveAfterDays', int(0, 3650)],
   ['board.theme', oneOf('system', 'light', 'dark')],
@@ -61,6 +63,8 @@ const SETTING_SCHEMAS = new Map([
   ['release.checks', list(obj({ name: str(), command: str(), required: bool(), timeoutMin: int(1, 120), when: oneOf('pre-push', 'post-merge') }), { max: 50 })],
   ['release.ciTimeoutMin', int(1, 240)],
   ['release.pushBy', oneOf('owner', 'orchestrator', 'auto')],
+  // GitProvider: auto - github при токене, иначе manual (git-provider/factory.mjs, дефолт auto).
+  ['release.gitProvider', oneOf('auto', 'github', 'manual')],
   ['release.autoPush', bool()],
   ['release.autoMergePr', bool()],
   ['release.blockRemindMin', int(0, 1440)],
