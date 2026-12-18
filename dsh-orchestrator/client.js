@@ -1,2 +1,481 @@
-// Заглушка клиентского бандла @local/dsh-orchestrator (k5035): панель появится в срезе E.
-export function apply() {}
+// k5770: клиентская половина панели оркестратора (D1) - доска из store, карточка, перенос.
+//
+// DSH грузит клиентские плагины как lazy-CJS бандл: этот файл регистрирует фабрику в
+// window.__ModuleLoader__, а фабрика возвращает cordis-плагин со слотами. Сборки нет:
+// React берётся из таблицы модулей (require('react')), JSX не используется.
+// Данные - только через хост-роуты /api/orchestrator/* (connection.fetch), без SQL.
+window.__ModuleLoader__.load({
+  id: '@local/dsh-orchestrator',
+  factory(require) {
+    const React = require('react')
+    const h = React.createElement
+
+    const API_BASE = 'api/orchestrator/'
+    const POLL_MS = 5000
+    const COMMENT_MAX = 2000
+
+    /* ---------- чистые функции: этот же namespace отдаётся тестам без DOM ---------- */
+
+    /**
+     * Карточки по колонкам в порядке доски.
+     * Карточка неизвестной колонки не теряется: она уходит в хвост отдельной колонкой.
+     */
+    function groupBoard(board) {
+      const columns = Array.isArray(board?.columns) ? board.columns : []
+      const cards = Array.isArray(board?.cards) ? board.cards : []
+      const grouped = columns.map((column) => ({
+        id: String(column.id ?? ''),
+        title: String(column.title ?? column.id ?? ''),
+        wipLimit: column.wipLimit ?? null,
+        cards: [],
+      }))
+      const byId = new Map(grouped.map((column) => [column.id, column]))
+      const orphans = new Map()
+      for (const card of cards) {
+        const column = byId.get(String(card.columnId ?? ''))
+        if (column) {
+          column.cards.push(card)
+          continue
+        }
+        const id = String(card.columnId ?? '')
+        if (!orphans.has(id)) orphans.set(id, { id, title: id || 'Без колонки', wipLimit: null, cards: [], orphan: true })
+        orphans.get(id).cards.push(card)
+      }
+      return { columns: [...grouped, ...orphans.values()], total: cards.length }
+    }
+
+    /** Одно состояние экрана S10: offline > error > loading > empty > ready. */
+    function panelState({ loading = false, error = null, offline = false, board = null } = {}) {
+      if (offline) return 'offline'
+      if (error) return 'error'
+      if (loading || board === null) return 'loading'
+      return Array.isArray(board.cards) && board.cards.length === 0 ? 'empty' : 'ready'
+    }
+
+    /** Краткая сводка карточки для деталей: null, если карточки нет. */
+    function cardSummary(card) {
+      if (!card || typeof card !== 'object') return null
+      return {
+        id: String(card.id ?? ''),
+        title: String(card.title ?? card.id ?? ''),
+        column: card.column ?? card.columnId ?? '',
+        status: card.status ?? '',
+        priority: card.priority ?? '',
+        agent: card.agent ?? null,
+        comments: Array.isArray(card.comments) ? card.comments.length : 0,
+        events: Array.isArray(card.events) ? card.events.length : 0,
+        updatedAt: card.updatedAt ?? null,
+      }
+    }
+
+    /** Строка журнала карточки: время (UTC), вид события и причина, если есть. */
+    function eventLine(event) {
+      const ts = typeof event?.ts === 'string' ? event.ts.slice(0, 16).replace('T', ' ') : '?'
+      const reason = event?.reason ? ' · ' + event.reason : ''
+      return ts + '  ' + String(event?.kind ?? '?') + reason
+    }
+
+    /** Тело переноса: та же валидация, что у роута, чтобы не отправлять заведомый 400. */
+    function movePayload(input = {}) {
+      const id = typeof input.id === 'string' ? input.id.trim() : ''
+      const columnId = typeof input.columnId === 'string' ? input.columnId.trim() : ''
+      if (!id) return { ok: false, message: 'id карточки обязателен' }
+      if (!columnId) return { ok: false, message: 'колонка обязательна' }
+      const body = { id, columnId }
+      if (input.confirm === true) body.confirm = true
+      return { ok: true, body }
+    }
+
+    /** Тело комментария: непустой текст не длиннее лимита App J #15. */
+    function commentPayload(input = {}) {
+      const id = typeof input.id === 'string' ? input.id.trim() : ''
+      const content = typeof input.content === 'string' ? input.content.trim() : ''
+      if (!id) return { ok: false, message: 'id карточки обязателен' }
+      if (!content) return { ok: false, message: 'комментарий пуст' }
+      if (content.length > COMMENT_MAX) return { ok: false, message: 'комментарий длиннее ' + COMMENT_MAX + ' символов' }
+      return { ok: true, body: { id, content } }
+    }
+
+    /* ---------- транспорт: только хост-роуты плагина ---------- */
+
+    /** GET/POST к роутам панели; отказ сервера - Error с code из конверта. */
+    async function request(path, { method = 'GET', body } = {}) {
+      const url = new URL(API_BASE + path, document.baseURI)
+      const init = { method, credentials: 'same-origin', headers: { accept: 'application/json' } }
+      if (body !== undefined) {
+        init.headers['content-type'] = 'application/json'
+        init.body = JSON.stringify(body)
+      }
+      const response = await fetch(url.href, init)
+      const value = await response.json().catch(() => null)
+      if (!response.ok || value?.ok === false) {
+        const error = new Error(value?.message ?? 'HTTP ' + response.status)
+        error.code = value?.code ?? 'HTTP_' + response.status
+        throw error
+      }
+      return value
+    }
+
+    /** Браузер точно offline или сеть не дала ответа: это offline, а не ошибка сервера. */
+    function isOfflineError(error) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return true
+      return error instanceof TypeError
+    }
+
+    const browserOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
+
+    /* ---------- стили: только свои классы, цвета - токены темы DSH ---------- */
+
+    const STYLE = [
+      '.orch-panel{display:flex;flex-direction:column;gap:10px;height:100%;min-height:0;padding:12px;box-sizing:border-box;color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px;overflow:auto}',
+      '.orch-head{display:flex;align-items:center;gap:8px}',
+      '.orch-head h1{margin:0;font-size:16px;font-weight:600;flex:1}',
+      '.orch-meta{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-variant-numeric:tabular-nums}',
+      '.orch-button{font:inherit;font-size:12px;line-height:18px;padding:4px 10px;border-radius:var(--dsw-radius-md,8px);border:.5px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer}',
+      '@media (hover:hover){.orch-button:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2)}}',
+      '.orch-button:disabled{opacity:.5;cursor:default}',
+      '.orch-button:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
+      '.orch-banner{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-layer-2);border:.5px solid var(--dsw-alias-border-l2)}',
+      '.orch-banner-error{border-color:var(--dsw-alias-state-error-primary)}',
+      '.orch-toast{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:var(--dsw-radius-md,8px);border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2)}',
+      '.orch-toast span{flex:1;overflow-wrap:anywhere}',
+      '.orch-board{display:flex;gap:10px;align-items:flex-start;overflow-x:auto;padding-bottom:6px;min-height:120px}',
+      '.orch-column{flex:none;width:250px;max-height:55vh;display:flex;flex-direction:column;gap:6px;border:.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-bg-layer-1);padding:8px}',
+      '.orch-column[data-orphan=true]{border-style:dashed}',
+      '.orch-column-head{display:flex;align-items:center;gap:6px}',
+      '.orch-column-head h2{margin:0;font-size:13px;font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.orch-count{min-width:18px;padding:0 6px;border-radius:9px;background:var(--dsw-alias-bg-layer-2);text-align:center;font-variant-numeric:tabular-nums}',
+      '.orch-cards{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;overflow:auto}',
+      '.orch-card{width:100%;text-align:left;font:inherit;display:flex;flex-direction:column;gap:2px;padding:7px 9px;border-radius:var(--dsw-radius-md,8px);border:.5px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-2);color:inherit;cursor:pointer}',
+      '.orch-card[data-selected=true]{border-color:var(--dsw-alias-brand-primary)}',
+      '.orch-card:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
+      '.orch-card-title{font-weight:500;overflow-wrap:anywhere}',
+      '.orch-card-meta,.orch-muted{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-size:12px}',
+      '.orch-detail{display:flex;flex-direction:column;gap:8px;border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-bg-layer-1);padding:10px}',
+      '.orch-detail-head{display:flex;align-items:center;gap:8px}',
+      '.orch-detail-head h2{margin:0;font-size:14px;font-weight:600;flex:1;overflow-wrap:anywhere}',
+      '.orch-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin:0}',
+      '.orch-field dt{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-size:11px;text-transform:uppercase;letter-spacing:.04em}',
+      '.orch-field dd{margin:0;overflow-wrap:anywhere}',
+      '.orch-note{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}',
+      '.orch-move,.orch-comment{display:flex;gap:6px;align-items:flex-start;flex-wrap:wrap}',
+      '.orch-move select,.orch-comment textarea{font:inherit;color:inherit;background:var(--dsw-alias-bg-layer-2);border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md,8px);padding:5px 7px}',
+      '.orch-comment textarea{flex:1;min-width:160px;resize:vertical}',
+      '.orch-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;max-height:180px;overflow:auto}',
+      '.orch-list li{overflow-wrap:anywhere}',
+      '.orch-events li{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}',
+      '.orch-detail h3{margin:4px 0 0;font-size:12px;font-weight:600}',
+      '.orch-skeleton,.orch-empty{padding:20px;text-align:center;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));border:.5px dashed var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg,12px)}',
+    ].join('\n')
+
+    /* ---------- данные: доска с поллингом и действия карточки ---------- */
+
+    /** Доска: загрузка, поллинг 5 с цепочкой setTimeout (без наложения), offline и ошибка. */
+    function useBoardFeed() {
+      const [board, setBoard] = React.useState(null)
+      const [loading, setLoading] = React.useState(true)
+      const [error, setError] = React.useState(null)
+      const [offline, setOffline] = React.useState(browserOffline())
+      const busyRef = React.useRef(false)
+      const stoppedRef = React.useRef(false)
+      const timerRef = React.useRef(undefined)
+
+      const load = React.useCallback(async (force = false) => {
+        if (!force && busyRef.current) return null
+        try {
+          const value = await request('board')
+          if (stoppedRef.current) return null
+          setBoard(value)
+          setError(null)
+          setOffline(false)
+          return value
+        } catch (reason) {
+          if (stoppedRef.current) return null
+          if (isOfflineError(reason)) setOffline(true)
+          else setError(reason.message)
+          return null
+        } finally {
+          if (!stoppedRef.current) setLoading(false)
+        }
+      }, [])
+
+      React.useEffect(() => {
+        stoppedRef.current = false
+        let cancelled = false
+        const loop = async () => {
+          await load()
+          if (!cancelled) timerRef.current = setTimeout(loop, POLL_MS)
+        }
+        loop()
+        const online = () => { setOffline(false); void load(true) }
+        const offlineHandler = () => setOffline(true)
+        window.addEventListener('online', online)
+        window.addEventListener('offline', offlineHandler)
+        return () => {
+          cancelled = true
+          stoppedRef.current = true
+          clearTimeout(timerRef.current)
+          window.removeEventListener('online', online)
+          window.removeEventListener('offline', offlineHandler)
+        }
+      }, [load])
+
+      return { board, loading, error, offline, load, busyRef }
+    }
+
+    /** Карточка и её действия: открытие, перенос, комментарий, подтверждение Done. */
+    function useCardActions(loadBoard, busyRef) {
+      const [selected, setSelected] = React.useState(null)
+      const [card, setCard] = React.useState(null)
+      const [cardError, setCardError] = React.useState(null)
+      const [busy, setBusy] = React.useState(false)
+      const [toast, setToast] = React.useState(null)
+      const [columnId, setColumnId] = React.useState('')
+      const [comment, setComment] = React.useState('')
+      const [confirm, setConfirm] = React.useState(false)
+
+      const open = React.useCallback(async (id) => {
+        setSelected(id)
+        setCard(null)
+        setCardError(null)
+        setConfirm(false)
+        try {
+          const value = await request('card?id=' + encodeURIComponent(id))
+          setCard(value)
+          setColumnId(value.columnId ?? '')
+        } catch (reason) {
+          if (isOfflineError(reason)) setToast('Нет связи с плагином')
+          else setCardError(reason.message)
+        }
+      }, [])
+
+      const mutate = async (path, body) => {
+        busyRef.current = true
+        setBusy(true)
+        try {
+          return await request(path, { method: 'POST', body })
+        } finally {
+          busyRef.current = false
+          setBusy(false)
+        }
+      }
+
+      const move = async () => {
+        if (!card) return
+        const payload = movePayload({ id: card.id, columnId, confirm })
+        if (!payload.ok) { setToast(payload.message); return }
+        try {
+          const value = await mutate('card/move', payload.body)
+          setConfirm(false)
+          setToast('Карточка в колонке «' + value.card.column + '»')
+        } catch (reason) {
+          if (reason.code === 'CONFIRM_REQUIRED') {
+            setConfirm(true)
+            setToast('Перенос в Done: нажмите «Подтвердить перенос»')
+          } else setToast(reason.message)
+        }
+        await Promise.all([loadBoard(true), open(card.id)])
+      }
+
+      const send = async () => {
+        if (!card) return
+        const payload = commentPayload({ id: card.id, content: comment })
+        if (!payload.ok) { setToast(payload.message); return }
+        try {
+          await mutate('card/comment', payload.body)
+          setComment('')
+          setToast('Комментарий добавлен')
+        } catch (reason) {
+          setToast(reason.message)
+        }
+        await Promise.all([loadBoard(true), open(card.id)])
+      }
+
+      const close = () => {
+        setSelected(null)
+        setCard(null)
+        setCardError(null)
+        setConfirm(false)
+      }
+
+      return { selected, card, cardError, busy, toast, columnId, comment, confirm, setToast, setColumnId, setComment, open, move, send, close }
+    }
+
+    /* ---------- компоненты ---------- */
+
+    /** Иконка боковой панели: доска с колонками. */
+    function NavIcon(props) {
+      const size = typeof props?.size === 'number' ? props.size : 16
+      return h('svg', {
+        width: size, height: size, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
+        strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true', focusable: 'false',
+      },
+      h('rect', { x: 2, y: 2.5, width: 12, height: 11, rx: 1.5 }),
+      h('path', { d: 'M2 6h12M6 6v7.5M10 6v7.5' }),
+      )
+    }
+
+    /** Состояния S10, у которых нет содержимого доски: загрузка и пусто. */
+    function StateBlock({ state }) {
+      if (state === 'loading') return h('div', { className: 'orch-skeleton', role: 'status', 'aria-busy': 'true' }, 'Загрузка доски…')
+      if (state === 'empty') return h('div', { className: 'orch-empty', role: 'status' }, 'Доска пуста')
+      return null
+    }
+
+    /** Шапка панели: имя, число карточек, ручное обновление. */
+    function PanelHeader({ total, onRefresh, busy }) {
+      return h('header', { className: 'orch-head' },
+        h('h1', null, 'Оркестратор'),
+        h('span', { className: 'orch-meta' }, total + ' карточек'),
+        h('button', { type: 'button', className: 'orch-button', onClick: onRefresh, disabled: busy }, 'Обновить'),
+      )
+    }
+
+    /** Ошибка загрузки доски с повтором. */
+    function ErrorBanner({ message, onRetry }) {
+      return h('div', { className: 'orch-banner orch-banner-error', role: 'alert' },
+        h('span', null, message),
+        h('button', { type: 'button', className: 'orch-button', onClick: onRetry }, 'Повторить'),
+      )
+    }
+
+    /** Последнее действие панели: успех или отказ сервера. */
+    function Toast({ message, onClose }) {
+      return h('div', { className: 'orch-toast', role: 'status' },
+        h('span', null, message),
+        h('button', { type: 'button', className: 'orch-button', onClick: onClose, 'aria-label': 'Скрыть сообщение' }, '×'),
+      )
+    }
+
+    /** Одна карточка в колонке - кнопка открытия деталей. */
+    function CardButton({ card, selected, onOpen }) {
+      const meta = [card.id, card.status, card.agent ? '@' + card.agent : null].filter(Boolean).join(' · ')
+      return h('li', null,
+        h('button', {
+          type: 'button', className: 'orch-card', 'data-selected': selected === card.id, onClick: () => onOpen(card.id),
+        },
+        h('span', { className: 'orch-card-title' }, card.title ?? card.id),
+        meta ? h('span', { className: 'orch-card-meta' }, meta) : null,
+        ),
+      )
+    }
+
+    /** Колонка доски: заголовок, счётчик, лимит WIP и карточки. */
+    function Column({ column, selected, onOpen }) {
+      return h('section', { className: 'orch-column', 'data-orphan': column.orphan === true, 'aria-label': column.title },
+        h('header', { className: 'orch-column-head' },
+          h('h2', { title: column.title }, column.title),
+          h('span', { className: 'orch-count' }, column.cards.length),
+          column.wipLimit === null || column.wipLimit === undefined ? null : h('span', { className: 'orch-muted' }, '/ ' + column.wipLimit),
+        ),
+        column.cards.length === 0
+          ? h('p', { className: 'orch-muted' }, 'Пусто')
+          : h('ul', { className: 'orch-cards' }, column.cards.map((card) => h(CardButton, { key: card.id, card, selected, onOpen }))),
+      )
+    }
+
+    /** Доска: все колонки в порядке, который дал groupBoard. */
+    function BoardView({ grouped, selected, onOpen }) {
+      return h('div', { className: 'orch-board', 'aria-label': 'Доска' },
+        grouped.columns.map((column) => h(Column, { key: column.id || column.title, column, selected, onOpen })),
+      )
+    }
+
+    /** Поле карточки в списке «ключ - значение». */
+    function Field({ label, value }) {
+      const text = value === null || value === undefined || value === '' ? '—' : String(value)
+      return h('div', { className: 'orch-field' }, h('dt', null, label), h('dd', null, text))
+    }
+
+    /** Детали карточки: поля, перенос, комментарий, история и события. */
+    function CardDetail(props) {
+      const { summary, full, error, columns, columnId, onColumn, onMove, comment, onComment, onSend, busy, offline, confirm, onClose } = props
+      const head = h('header', { className: 'orch-detail-head' },
+        h('h2', null, summary ? summary.id + ' · ' + summary.title : 'Карточка'),
+        h('button', { type: 'button', className: 'orch-button', onClick: onClose, 'aria-label': 'Закрыть карточку' }, '×'),
+      )
+      if (error) return h('section', { className: 'orch-detail', role: 'alert' }, head, error)
+      if (!full || !summary) return h('section', { className: 'orch-detail', 'aria-busy': 'true' }, head, 'Загрузка карточки…')
+      const comments = Array.isArray(full.comments) ? full.comments : []
+      const events = Array.isArray(full.events) ? full.events : []
+      return h('section', { className: 'orch-detail', 'aria-label': 'Карточка ' + summary.id },
+        head,
+        h('dl', { className: 'orch-fields' },
+          h(Field, { label: 'Колонка', value: summary.column }),
+          h(Field, { label: 'Статус', value: summary.status }),
+          h(Field, { label: 'Приоритет', value: summary.priority }),
+          h(Field, { label: 'Агент', value: summary.agent }),
+        ),
+        full.note ? h('p', { className: 'orch-note' }, full.note) : null,
+        h('div', { className: 'orch-move' },
+          h('select', {
+            value: columnId, onChange: (event) => onColumn(event.target.value), disabled: busy || offline, 'aria-label': 'Колонка переноса',
+          }, columns.map((column) => h('option', { key: column.id, value: column.id }, column.title))),
+          h('button', { type: 'button', className: 'orch-button', onClick: onMove, disabled: busy || offline },
+            confirm ? 'Подтвердить перенос' : 'Перенести'),
+        ),
+        h('div', { className: 'orch-comment' },
+          h('textarea', {
+            value: comment, onChange: (event) => onComment(event.target.value), placeholder: 'Комментарий',
+            rows: 3, maxLength: COMMENT_MAX, disabled: busy || offline, 'aria-label': 'Комментарий',
+          }),
+          h('button', { type: 'button', className: 'orch-button', onClick: onSend, disabled: busy || offline || comment.trim() === '' }, 'Комментировать'),
+        ),
+        h('h3', null, 'Комментарии (' + comments.length + ')'),
+        comments.length === 0
+          ? h('p', { className: 'orch-muted' }, 'Комментариев нет')
+          : h('ul', { className: 'orch-list' }, comments.map((item) => h('li', { key: item.id }, (item.author ?? '?') + ': ' + item.text))),
+        h('h3', null, 'События (' + events.length + ')'),
+        events.length === 0
+          ? h('p', { className: 'orch-muted' }, 'Событий нет')
+          : h('ul', { className: 'orch-list orch-events' }, events.map((event) => h('li', { key: event.id }, eventLine(event)))),
+      )
+    }
+
+    /** Минимальная панель D1: доска, деталь карточки, поллинг и состояния S10. */
+    function Panel() {
+      const feed = useBoardFeed()
+      const actions = useCardActions(feed.load, feed.busyRef)
+      const grouped = feed.board ? groupBoard(feed.board) : null
+      const state = panelState({ loading: feed.loading, error: feed.error, offline: feed.offline, board: feed.board })
+      return h('div', { className: 'orch-panel' },
+        h('style', null, STYLE),
+        h(PanelHeader, { total: grouped?.total ?? 0, onRefresh: () => feed.load(true), busy: actions.busy || feed.loading }),
+        feed.offline ? h('div', { className: 'orch-banner', role: 'status' }, 'Нет связи с плагином - изменения запрещены') : null,
+        feed.error ? h(ErrorBanner, { message: feed.error, onRetry: () => feed.load(true) }) : null,
+        actions.toast ? h(Toast, { message: actions.toast, onClose: () => actions.setToast(null) }) : null,
+        h(StateBlock, { state }),
+        grouped ? h(BoardView, { grouped, selected: actions.selected, onOpen: actions.open }) : null,
+        actions.selected ? h(CardDetail, {
+          summary: cardSummary(actions.card),
+          full: actions.card,
+          error: actions.cardError,
+          columns: grouped?.columns ?? [],
+          columnId: actions.columnId,
+          onColumn: actions.setColumnId,
+          onMove: actions.move,
+          comment: actions.comment,
+          onComment: actions.setComment,
+          onSend: actions.send,
+          busy: actions.busy,
+          offline: feed.offline,
+          confirm: actions.confirm,
+          onClose: actions.close,
+        }) : null,
+      )
+    }
+
+    return {
+      inject: ['slots'],
+      render: { groupBoard, panelState, cardSummary, eventLine, movePayload, commentPayload },
+      apply(ctx) {
+        ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+          name: 'sidebar.panellist', id: 'orchestrator', order: 31, label: () => 'Оркестратор',
+        }, NavIcon)), 'orchestrator: sidebar entry')
+        ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register({
+          name: 'main', key: 'orchestrator',
+        }, Panel)), 'orchestrator: main panel')
+      },
+    }
+  },
+})
