@@ -88,6 +88,30 @@ async function mutateBoard(mutator, opKey = '') {
  */
 const STORE_RELATIVE_PATH = path.join('.dsh', 'orchestrator.db');
 
+/**
+ * Полнота миграции доски в store: число карточек в БД против доски-файла.
+ * Маркера в settings нет (реестр §6.6 закрыт), поэтому гейт - по количеству, и он
+ * остаётся эвристикой: точный признак появится, когда миграция запишет маркер.
+ */
+function storeCompleteness(store, board) {
+  const columns = store.columns.list().length;
+  const cards = store.cards.list().length;
+  if (!columns) return { complete: false, reason: 'в store нет ни одной колонки' };
+  if (!board) return { complete: true, reason: 'файла доски нет - store единственный источник' };
+  const boardCards = Array.isArray(board.cards) ? board.cards.length : 0;
+  if (cards !== boardCards) return { complete: false, reason: 'карточек в store ' + cards + ', на доске ' + boardCards };
+  return { complete: true, reason: 'карточек ' + cards + ' = на доске' };
+}
+
+/** Неполная БД: работаем по файлу, но громко говорим почему - тихая работа на частичной БД запрещена. */
+function warnIncompleteStore(file, reason) {
+  process.stderr.write(
+    'ПРЕДУПРЕЖДЕНИЕ: ' + file + ' есть, но доска в него перенесена неполно (' + reason + '). ' +
+      'Работаю по файлу доски: ' + boardFile() + '. Полная миграция: node scripts/migrate-to-store.mjs --apply - ' +
+      'после неё CLI сам переключится на store.\n',
+  );
+}
+
 /** Файловая доска: прежний путь без изменений. */
 function createFileBackend() {
   return {
@@ -245,8 +269,10 @@ function createStoreBackend(store, legacyColumnIds) {
 }
 
 /**
- * Бэкенд по состоянию проекта: БД есть - только store (второй писатель недопустим), БД нет -
- * файл доски. БД есть, но не открылась - ошибка, а не тихий откат на файл.
+ * Бэкенд по состоянию проекта: БД нет - файл доски; БД есть и миграция полная - store;
+ * БД есть, но неполная - файл доски с явным предупреждением (тихая работа на частичной БД
+ * запрещена: move/done/note теряли бы карточки, которых в БД ещё нет). БД есть, но не
+ * открылась - ошибка, а не тихий откат на файл.
  */
 async function createBackend() {
   const file = path.resolve(mainCheckoutRoot(process.cwd()), STORE_RELATIVE_PATH);
@@ -263,6 +289,17 @@ async function createBackend() {
       'База ' + file + ' существует, но не открывается: ' + describeError(err) +
         '. Работать по файлу доски нельзя - получились бы два писателя (переходный период §18/F).',
     );
+  }
+  const hasBoardFile = fs.existsSync(boardFile());
+  const parsed = hasBoardFile ? readBoardSafe(boardFile()) : { board: null };
+  // Битый файл доски - не повод уходить в store: файловый путь покажет понятную ошибку.
+  const completeness = hasBoardFile && !parsed.board
+    ? { complete: false, reason: 'файл доски не читается' }
+    : storeCompleteness(store, parsed.board);
+  if (!completeness.complete) {
+    store.close();
+    warnIncompleteStore(file, completeness.reason);
+    return createFileBackend();
   }
   return createStoreBackend(store, LEGACY_COLUMN_IDS);
 }

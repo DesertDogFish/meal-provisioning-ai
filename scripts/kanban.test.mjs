@@ -64,6 +64,23 @@ function run(args) {
   return { code, out, json };
 }
 
+/** Запуск с захватом stderr: предупреждения CLI не должны ломать JSON в stdout. */
+function captured(args) {
+  const r = spawnSync(process.execPath, ['scripts/kanban.mjs', ...args], {
+    cwd: dir,
+    encoding: 'utf8',
+    timeout: 60000,
+    env: { ...process.env, KANBAN_BOARD_FILE: board },
+  });
+  let json = null;
+  try {
+    json = JSON.parse(r.stdout);
+  } catch {
+    // stdout не JSON (ошибка команды) - оставляем null
+  }
+  return { code: r.status, stdout: r.stdout, stderr: r.stderr, json };
+}
+
 const CARD = (id, columnId = 'c1', extra = {}) => ({ id, columnId, title: id, note: '', comments: [], images: [], ...extra });
 
 describe('kanban.mjs: запись в доску', () => {
@@ -283,10 +300,12 @@ const storeCard = (id) => {
 };
 
 /**
- * Temp-проект: доска-файл и, если withDb, та же доска в store. Колонки store - семантические
- * (как после миграции среза F), CLI показывает их прежними c1..c4 - вывод обязан совпасть.
+ * Temp-проект: доска-файл (2 карточки) и, если db, хранилище в одном из состояний:
+ * complete - та же доска (4 колонки, 2 карточки), incomplete - 1 колонка и 16 чужих карточек
+ * (как реальная БД главного checkout 18.12), empty - схема без колонок и карточек.
+ * Колонки store семантические (как после миграции среза F), CLI показывает их c1..c4.
  */
-function makeProject({ withDb = false } = {}) {
+function makeProject({ db = '' } = {}) {
   makeBoard([
     CARD('k1', 'c1', { note: 'Задача: tasks/t.md', label: 'bug', priority: 'P2', createdAt: '2026-12-12T00:00:00.000Z' }),
     CARD('k2', 'c2', {
@@ -295,21 +314,30 @@ function makeProject({ withDb = false } = {}) {
       comments: [{ id: 'm1', content: 'заметка ревью', source: 'agent', author: 'subagent:lead', createdAt: '2026-12-12T00:02:00.000Z' }],
     }),
   ]);
-  if (!withDb) return;
+  if (!db) return;
   copyStore();
   const store = openStore({ file: STORE_FILE() });
   try {
-    [['todo', 'Todo'], ['in_progress', 'In Progress'], ['review', 'Review'], ['done', 'Done']]
-      .forEach(([id, title], position) => store.columns.save({ id, title, position }));
-    store.cards.create({
-      id: 'k1', columnId: 'todo', title: 'k1', priority: 'P2', note: 'Задача: tasks/t.md', tags: ['bug'],
-      createdAt: '2026-12-12T00:00:00.000Z',
-    });
-    store.cards.create({ id: 'k2', columnId: 'in_progress', title: 'k2', priority: 'P2', createdAt: '2026-12-12T00:01:00.000Z' });
-    store.cards.addComment({
-      id: 'm1', cardId: 'k2', author: 'subagent:lead', source: 'agent', text: 'заметка ревью',
-      createdAt: '2026-12-12T00:02:00.000Z',
-    });
+    if (db === 'complete') {
+      [['todo', 'Todo'], ['in_progress', 'In Progress'], ['review', 'Review'], ['done', 'Done']]
+        .forEach(([id, title], position) => store.columns.save({ id, title, position }));
+      store.cards.create({
+        id: 'k1', columnId: 'todo', title: 'k1', priority: 'P2', note: 'Задача: tasks/t.md', tags: ['bug'],
+        createdAt: '2026-12-12T00:00:00.000Z',
+      });
+      store.cards.create({ id: 'k2', columnId: 'in_progress', title: 'k2', priority: 'P2', createdAt: '2026-12-12T00:01:00.000Z' });
+      store.cards.addComment({
+        id: 'm1', cardId: 'k2', author: 'subagent:lead', source: 'agent', text: 'заметка ревью',
+        createdAt: '2026-12-12T00:02:00.000Z',
+      });
+    } else if (db === 'incomplete') {
+      store.columns.save({ id: 'review', title: 'Review', position: 0 });
+      for (let i = 1; i <= 16; i++) {
+        store.cards.create({
+          id: 'k' + (100 + i), columnId: 'review', title: 'чужая карточка ' + i, createdAt: '2026-12-17T23:00:00.000Z',
+        });
+      }
+    }
   } finally {
     store.close();
   }
@@ -327,18 +355,49 @@ describe('kanban.mjs: store-режим (k4951)', () => {
   });
 
   it('с БД list читает store, файл доски не меняется, вывод тот же, что из файла', () => {
-    makeProject({ withDb: true });
+    makeProject({ db: 'complete' });
     const raw = fs.readFileSync(board, 'utf8');
-    const viaStore = run(['list']);
+    const viaStore = captured(['list']);
     expect(viaStore.code).toBe(0);
     expect(viaStore.json.file).toBe(STORE_FILE());
+    expect(viaStore.stderr).toBe('');
     expect(fs.readFileSync(board, 'utf8')).toBe(raw);
     fs.rmSync(path.join(dir, '.dsh'), { recursive: true, force: true });
-    const viaFile = run(['list']);
+    const viaFile = captured(['list']);
     expect(viaFile.code).toBe(0);
     expect(viaFile.json.file).toBe(board);
     expect(stripFile(viaStore.json)).toEqual(stripFile(viaFile.json));
     expect(viaStore.json.text).toBe(viaFile.json.text);
+  });
+
+  it('неполная БД (1 колонка, 16 карточек) → работает по файлу с предупреждением', () => {
+    makeProject({ db: 'incomplete' });
+    const raw = fs.readFileSync(board, 'utf8');
+    const r = captured(['list']);
+    expect(r.code).toBe(0);
+    expect(r.json.file).toBe(board);
+    expect(r.stderr).toMatch(/перенесена неполно/);
+    expect(r.stderr).toMatch(/карточек в store 16, на доске 2/);
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+    // Запись тоже идёт в файл, а не в неполную БД.
+    expect(run(['move', 'k1', 'c2']).code).toBe(0);
+    expect(cardOf('k1').columnId).toBe('c2');
+    const store = openStore({ file: STORE_FILE() });
+    try {
+      expect(store.cards.list().length).toBe(16);
+      expect(store.cards.get('k1')).toBeNull();
+    } finally {
+      store.close();
+    }
+  });
+
+  it('пустая БД → работает по файлу с предупреждением', () => {
+    makeProject({ db: 'empty' });
+    const r = captured(['list']);
+    expect(r.code).toBe(0);
+    expect(r.json.file).toBe(board);
+    expect(r.stderr).toMatch(/перенесена неполно/);
+    expect(r.stderr).toMatch(/ни одной колонки/);
   });
 
   it('без БД list читает файл доски и не создаёт хранилище', () => {
@@ -350,7 +409,7 @@ describe('kanban.mjs: store-режим (k4951)', () => {
   });
 
   it('с БД move пишет в store (c2 -> in_progress), файл доски не меняется', () => {
-    makeProject({ withDb: true });
+    makeProject({ db: 'complete' });
     const raw = fs.readFileSync(board, 'utf8');
     const r = run(['move', 'k1', 'c2']);
     expect(r.code).toBe(0);
@@ -368,7 +427,7 @@ describe('kanban.mjs: store-режим (k4951)', () => {
   });
 
   it('с БД comment и done пишут только в store', () => {
-    makeProject({ withDb: true });
+    makeProject({ db: 'complete' });
     const raw = fs.readFileSync(board, 'utf8');
     expect(run(['comment', 'k1', '--text', 'проверено', '--author', 'subagent:lead']).code).toBe(0);
     const done = run(['done', 'k2', '--text', '12/12 тестов']);
@@ -386,7 +445,7 @@ describe('kanban.mjs: store-режим (k4951)', () => {
   });
 
   it('с БД new создаёт карточку в todo store', () => {
-    makeProject({ withDb: true });
+    makeProject({ db: 'complete' });
     const raw = fs.readFileSync(board, 'utf8');
     const r = run(['new', '--title', 'новая задача']);
     expect(r.code).toBe(0);
@@ -396,7 +455,7 @@ describe('kanban.mjs: store-режим (k4951)', () => {
   });
 
   it('с БД status --apply берёт колонки store, файл доски не трогает', () => {
-    makeProject({ withDb: true });
+    makeProject({ db: 'complete' });
     fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'tasks', 't.md'), '# Задача\nStatus: READY\n', 'utf8');
     const raw = fs.readFileSync(board, 'utf8');
@@ -408,7 +467,7 @@ describe('kanban.mjs: store-режим (k4951)', () => {
   });
 
   it('с БД summarize --apply дописывает «Кратко» в note store', () => {
-    makeProject({ withDb: true });
+    makeProject({ db: 'complete' });
     fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'tasks', 't.md'), '# Задача\n\nТонкий клиент store для CLI доски: операции идут в репозитории.\n', 'utf8');
     const raw = fs.readFileSync(board, 'utf8');
@@ -420,7 +479,7 @@ describe('kanban.mjs: store-режим (k4951)', () => {
   });
 
   it('с БД normalize схему БД не ломает и ничего не переписывает', () => {
-    makeProject({ withDb: true });
+    makeProject({ db: 'complete' });
     const raw = fs.readFileSync(board, 'utf8');
     const r = run(['normalize']);
     expect(r.code).toBe(0);
@@ -430,7 +489,7 @@ describe('kanban.mjs: store-режим (k4951)', () => {
   });
 
   it('с БД verify отвечает по store без снимков файла', () => {
-    makeProject({ withDb: true });
+    makeProject({ db: 'complete' });
     const r = run(['verify']);
     expect(r.code).toBe(0);
     expect(r.json.valid).toBe(true);
@@ -461,16 +520,6 @@ describe('kanban.mjs: предупреждение о панели (k4576)', () 
     dir = null;
     board = null;
   });
-
-  const captured = (args) => {
-    const r = spawnSync(process.execPath, ['scripts/kanban.mjs', ...args], {
-      cwd: dir,
-      encoding: 'utf8',
-      timeout: 60000,
-      env: { ...process.env, KANBAN_BOARD_FILE: board },
-    });
-    return { code: r.status, stdout: r.stdout, stderr: r.stderr };
-  };
 
   it('пишущая команда предупреждает в stderr, stdout остаётся JSON', () => {
     makeBoard([CARD('k1')]);
