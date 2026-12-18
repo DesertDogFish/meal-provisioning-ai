@@ -134,7 +134,7 @@ describe('flow.mjs: флоу и запреты', () => {
     run(['start', '--card', 'k10']);
     const r = run(['approve', '--card', 'k10']);
     expect(r.code).toBe(1);
-    expect(r.out).toMatch(/нет плана на рассмотрении/);
+    expect(r.out).toMatch(/сначала план/);
   });
 
   it('отчёт без апрува запрещён', () => {
@@ -406,3 +406,121 @@ describe('k2215: ревью обязательно для medium+, low не тр
     expect(state('k13').phase).toBe('done');
   });
 });
+
+describe('k5272: машина состояний флоу (порядок этапов)', () => {
+  const CARD = { id: 'k30', columnId: 'c1', title: 'новая функция', note: 'Задача: tasks/t.md', label: 'New Feature', priority: 'low' };
+
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  const setup = () => makeProject({ cards: [CARD] });
+  /** Как run, но парает stderr и при успехе: сообщения об обходе идут в stderr. */
+  const runFull = (args) => {
+    const r = spawnSync('node', ['scripts/flow.mjs', ...args], { cwd: dir, encoding: 'utf8', timeout: 60000 });
+    return { code: r.status ?? 1, out: (r.stdout || '') + (r.stderr || '') };
+  };
+
+  it('каждый переход по порядку: start → plan → approve → report → tests → done', () => {
+    setup();
+    expect(run(['start', '--card', 'k30']).code).toBe(0);
+    expect(state('k30').phase).toBe('plan_requested');
+    expect(run(['plan', '--card', 'k30', '--file', goodPlan()]).code).toBe(0);
+    expect(state('k30').phase).toBe('plan_submitted');
+    expect(run(['approve', '--card', 'k30']).code).toBe(0);
+    expect(state('k30').phase).toBe('plan_approved');
+    expect(run(['report', '--card', 'k30', '--file', goodReport()]).code).toBe(0);
+    expect(state('k30').phase).toBe('implemented');
+    expect(run(['tests', '--card', 'k30', '--file', goodTests()]).code).toBe(0);
+    expect(state('k30').phase).toBe('done');
+  });
+
+  it('план без старта - прыжок: «сначала старт»', () => {
+    setup();
+    const r = run(['plan', '--card', 'k30', '--file', goodPlan()]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/прыжок через этап/);
+    expect(r.out).toMatch(/сначала старт \(этап 1/);
+  });
+
+  it('апрув после старта - прыжок через план: «сначала план»', () => {
+    setup();
+    run(['start', '--card', 'k30']);
+    const r = run(['approve', '--card', 'k30']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/прыжок через этап/);
+    expect(r.out).toMatch(/сначала план \(этап 2/);
+    expect(state('k30').phase).toBe('plan_requested');
+  });
+
+  it('тесты после апрува - прыжок через отчёт: «сначала отчёт реализации»', () => {
+    setup();
+    run(['start', '--card', 'k30']);
+    run(['plan', '--card', 'k30', '--file', goodPlan()]);
+    run(['approve', '--card', 'k30']);
+    const r = run(['tests', '--card', 'k30', '--file', goodTests()]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/сначала отчёт реализации \(этап 4/);
+  });
+
+  it('повтор этапа: start дважды - «этап уже пройден» с номером', () => {
+    setup();
+    run(['start', '--card', 'k30']);
+    const r = run(['start', '--card', 'k30']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/этап уже пройден: старт \(этап 1 из 6\)/);
+    expect(state('k30').phase).toBe('plan_requested');
+  });
+
+  it('повтор этапа: plan дважды - «этап уже пройден» с номером', () => {
+    setup();
+    run(['start', '--card', 'k30']);
+    run(['plan', '--card', 'k30', '--file', goodPlan()]);
+    const r = run(['plan', '--card', 'k30', '--file', goodPlan()]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/этап уже пройден: план \(этап 2 из 6\)/);
+  });
+
+  it('повтор с --force-reason всё равно отклоняется: форс только для прыжка', () => {
+    setup();
+    run(['start', '--card', 'k30']);
+    const r = run(['start', '--card', 'k30', '--force-reason', 'хочу заново']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/этап уже пройден/);
+  });
+
+  it('--force-reason разрешает прыжок и записывает причину в журнал флоу', () => {
+    setup();
+    run(['start', '--card', 'k30']);
+    const r = runFull(['tests', '--card', 'k30', '--file', goodTests(), '--force-reason', 'план и отчёт потеряны']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/ОБХОД/);
+    expect(r.out).toMatch(/план и отчёт потеряны/);
+    const j = state('k30');
+    expect(j.phase).toBe('done');
+    expect(j.forced).toHaveLength(1);
+    expect(j.forced[0]).toMatchObject({ stage: 'tests', from: 'plan_requested', reason: 'план и отчёт потеряны' });
+  });
+
+  it('--force-reason без причины не обходит прыжок', () => {
+    setup();
+    run(['start', '--card', 'k30']);
+    const r = run(['tests', '--card', 'k30', '--file', goodTests(), '--force-reason', '']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/прыжок через этап/);
+  });
+
+  it('прыжок с форсом без старта создаёт журнал с причиной', () => {
+    setup();
+    const r = run(['plan', '--card', 'k30', '--file', goodPlan(), '--force-reason', 'журнал потерян']);
+    expect(r.code).toBe(0);
+    const j = state('k30');
+    expect(j.phase).toBe('plan_submitted');
+    expect(j.forced[0]).toMatchObject({ stage: 'plan', from: 'none', reason: 'журнал потерян' });
+  });
+});
+
