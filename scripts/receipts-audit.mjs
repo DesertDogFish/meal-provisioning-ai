@@ -9,13 +9,16 @@
  *   node scripts/receipts-audit.mjs --db copy.db    # аудит копии/бэкапа, а не живого store
  *
  * Ничего не удаляет и не правит: только SELECT. Поэтому код выхода 0 - отчёт напечатан
- * (расхождения - данные отчёта, а не ошибка), 1 - плохие аргументы или БД не открылась.
- * Соединение открывается readOnly: аудит не должен ни мигрировать схему, ни переключать WAL.
+ * (расхождения и предупреждения - данные отчёта, а не ошибка), 1 - плохие аргументы или БД не открылась.
+ * Путь реальной БД берётся из store-слоя (openStore), а сам аудит читает её read-only соединением:
+ * второй БД из worktree не появляется, строки не меняются.
  */
 import fs from 'node:fs';
+import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 
+import { openStore } from './lib/store/index.mjs';
 import { resolveDbPath } from './lib/store/db.mjs';
 import { auditReceipts, receiptAuditText } from './lib/store/receipt-audit.mjs';
 
@@ -41,6 +44,27 @@ function fail(text) {
   return 1;
 }
 
+/**
+ * Цель аудита: --db - явный файл (копия/бэкап) и только read-only; иначе реальная БД проекта,
+ * открытая через openStore - единую точку правды о её пути и схеме (свой путь CLI не держит).
+ * Аудит всё равно читает БД вторым read-only соединением: он ничего не меняет.
+ */
+function openTarget(args) {
+  const explicit = typeof args.db === 'string';
+  const file = explicit ? path.resolve(args.db) : resolveDbPath({});
+  if (!fs.existsSync(file)) throw new Error('БД не найдена: ' + file);
+  let store = null;
+  let db;
+  try {
+    if (!explicit) store = openStore({ file });
+    db = new DatabaseSync(file, { readOnly: true });
+  } catch (error) {
+    store?.close();
+    throw new Error('БД не открылась: ' + error.message, { cause: error });
+  }
+  return { db, close: () => { db.close(); store?.close(); } };
+}
+
 function main(argv = process.argv.slice(2)) {
   const args = parseArgs(argv);
   if (args.help) { console.log(USAGE); return 0; }
@@ -54,21 +78,19 @@ function main(argv = process.argv.slice(2)) {
     if (!Number.isInteger(limit) || limit < 1) return fail('--limit: целое >= 1');
   }
   if (args.db !== undefined && typeof args.db !== 'string') return fail('--db: нужен путь к файлу БД');
-  const file = typeof args.db === 'string' ? args.db : resolveDbPath({});
-  if (!fs.existsSync(file)) return fail('БД не найдена: ' + file);
-  let db;
+  let target;
   try {
-    db = new DatabaseSync(file, { readOnly: true });
+    target = openTarget(args);
   } catch (error) {
-    return fail('БД не открылась: ' + error.message);
+    return fail(error.message);
   }
   let report;
   try {
-    report = auditReceipts(db, { limit });
+    report = auditReceipts(target.db, { limit });
   } catch (error) {
     return fail('аудит не выполнен: ' + error.message);
   } finally {
-    db.close();
+    target.close();
   }
   console.log(args.json ? JSON.stringify(report, null, 2) : receiptAuditText(report));
   return 0;
