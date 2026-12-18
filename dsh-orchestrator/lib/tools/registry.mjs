@@ -14,9 +14,11 @@ import { AttachmentError, createAttachmentTools } from './attachments.mjs';
 import { BoardIoError, createBoardIoTools } from './board-io.mjs';
 import { CardToolError, createCardTools } from './cards.mjs';
 import { createFlowTools } from './flow.mjs';
+import { MetricToolError, createMetricTools } from './metrics.mjs';
 import { PoolToolError, createPoolTools } from './pool.mjs';
 import { SettingToolError, createSettingTools } from './settings.mjs';
 import { SoulToolError, createSoulTools } from './soul.mjs';
+import { SpawnToolError, createSpawnTools } from './spawn.mjs';
 
 /** Отказ уровня реестра: нет workspace, сервис не смонтирован, плагин выгружен. */
 export class RegistryToolError extends Error {
@@ -275,6 +277,7 @@ export function defineTool({ name, description, parameters, invoke, render = (_a
         if (error instanceof CardToolError || error instanceof SettingToolError
           || error instanceof PoolToolError || error instanceof AttachmentError
           || error instanceof BoardIoError || error instanceof SoulToolError
+          || error instanceof MetricToolError || error instanceof SpawnToolError
           || error instanceof RegistryToolError) {
           return { ok: false, code: error.code, message: error.message };
         }
@@ -520,10 +523,55 @@ const SPECS = Object.freeze([
     }, ['role', 'version']),
     call: (api, args) => api.soul.soulRestore(args),
   },
+  {
+    name: 'metric_show',
+    description: 'Show metric aggregates over a time window: cards by column and status, events by kind, measurements count and total minutes.',
+    parameters: objectSchema({
+      from: text('Window start, ISO-8601 (default: 30 days before to).'),
+      to: text('Window end, ISO-8601 (default: now).'),
+      metrics: list('Aggregate names to compute (default: all).', { type: 'string' }),
+    }),
+    call: (api, args) => api.metrics.metricShow(args),
+  },
+  {
+    name: 'log_tail',
+    description: 'Tail the event journal after a cursor; filter by kind or card and page with limit.',
+    parameters: objectSchema({
+      kind: text('Event kind, exact match.'),
+      card: text('Card id, exact match.'),
+      since: integer('Cursor: id of the last applied event (default 0).', 0),
+      limit: integer('Page size (default 100).', 1),
+    }),
+    call: (api, args) => api.metrics.logTail(args),
+  },
+  {
+    name: 'spawn_request',
+    description: 'Request a flow for a card stage: the spawn service decides assigned (agent, model, slot) or idle with a reason.',
+    parameters: objectSchema({
+      card: text('Card id; omit to ask the service without a card.'),
+      role: text('Stage role: coder, reviewer or tester (default coder).'),
+    }),
+    call: (api, args) => api.spawn.spawnRequest(args),
+  },
+  {
+    name: 'agent_status',
+    description: 'Show the live status of agents (running, idle, stale, dead) with pings and failures; filter by agent or card.',
+    parameters: objectSchema({
+      agent: text('Agent name; defaults to the calling agent.'),
+      card: text('Card id to narrow the agents of one card.'),
+    }),
+    call: (api, args) => api.spawn.agentStatus(args),
+  },
+  {
+    name: 'agent_ping',
+    description: 'Build a ping message for a stalled agent; delivery is up to the host.',
+    parameters: objectSchema({ agent: text('Agent name.') }, ['agent']),
+    call: (api, args) => api.spawn.agentPing(args),
+  },
 ]);
 
 /**
- * 23 определения A-среза: актор и store разрешаются на каждом вызове из exec.
+ * 28 определений A-среза: актор и store разрешаются на каждом вызове из exec.
  *
  * @param {object} params
  *   workspace - createWorkspaceScope(); catalog - async () => string[] каталог моделей профиля.
@@ -545,6 +593,8 @@ export function createToolDefinitions({ workspace, catalog }) {
       board: createBoardIoTools({ store, actor }),
       flow: createFlowTools({ store, actor, agent }),
       soul: createSoulTools({ store, actor, agent }),
+      metrics: createMetricTools({ store, actor }),
+      spawn: createSpawnTools({ store, actor, agent }),
       pool: async () => createPoolTools({ store, actor, modelCatalog: await catalog() }),
     };
   };

@@ -28,7 +28,7 @@ function execFor(dir, header = {}) {
   }
 }
 
-/** Workspace, board columns and the 23 definitions over a temporary store. */
+/** Workspace, board columns and the 28 definitions over a temporary store. */
 async function setup(dir) {
   const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
   const store = workspace.storeFor(dir)
@@ -39,12 +39,12 @@ async function setup(dir) {
   return { workspace, byName: new Map(definitions.map((tool) => [tool.name, tool])) }
 }
 
-test('definitions: 23 canonical names, unique, full DSH contract', () => {
+test('definitions: 28 canonical names, unique, full DSH contract', () => {
   const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
   try {
     const definitions = createToolDefinitions({ workspace, catalog: async () => ['sub/subq-savant-1.4'] })
-    assert.equal(definitions.length, 23)
-    assert.equal(new Set(definitions.map((tool) => tool.name)).size, 23)
+    assert.equal(definitions.length, 28)
+    assert.equal(new Set(definitions.map((tool) => tool.name)).size, 28)
     for (const tool of definitions) {
       assert.equal(typeof tool.description, 'string')
       assert.equal(tool.parameters.type, 'object')
@@ -236,6 +236,29 @@ test('pool_show uses the profile catalog and refuses CONFIG without it', async (
       const failed = await noCatalog.find((tool) => tool.name === 'pool_show').execute({}, execFor(dir))
       assert.equal(failed.ok, false)
       assert.equal(failed.code, 'CONFIG')
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+test('smoke: metric and spawn tools are wired through the registry', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const exec = execFor(dir)
+      const metrics = await byName.get('metric_show').execute({}, exec)
+      assert.equal(metrics.ok, true)
+      assert.ok(metrics.result.window.from)
+      const tail = await byName.get('log_tail').execute({ limit: 1 }, exec)
+      assert.deepEqual([tail.ok, tail.result.events.length], [true, 0])
+      const spawn = await byName.get('spawn_request').execute({}, exec)
+      assert.equal(spawn.result.decision, 'idle')
+      const status = await byName.get('agent_status').execute({}, exec)
+      assert.equal(status.ok, true)
+      assert.ok(Array.isArray(status.result.agents))
+      const ping = await byName.get('agent_ping').execute({ agent: 'nobody' }, exec)
+      assert.deepEqual([ping.ok, ping.code], [false, 'AGENT_NOT_FOUND'])
     } finally {
       workspace.dispose()
     }
