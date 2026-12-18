@@ -1,27 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply, inject, name } from './index.js'
-
-const BOARD = {
-  schemaVersion: 6,
-  completedColumnId: 'c4',
-  columns: [
-    { id: 'c1', title: 'Todo' },
-    { id: 'c2', title: 'In Progress' },
-    { id: 'c4', title: 'Done' },
-  ],
-  labels: [],
-  cards: [
-    { id: 'k1', columnId: 'c1', title: 'one' },
-    { id: 'k2', columnId: 'c1', title: 'two' },
-    { id: 'k3', columnId: 'c2', title: 'three' },
-    { id: 'k4', columnId: 'c4', title: 'four' },
-  ],
-  activities: [],
-}
+import { openStore } from './lib/store/index.mjs'
 
 /** Canonical tool names of the A slice (epic Appendix K, underscore style). */
 const CANONICAL = [
@@ -78,13 +61,33 @@ function registeredTool(toolName = 'orchestrator_status') {
   return tool
 }
 
-/** Run one case against a temporary workspace with an optional board file. */
-async function withBoard(content, run) {
+/** Three columns and four cards written through the store repositories. */
+function seedBoard(store) {
+  store.columns.save({ id: 'c1', title: 'Todo', position: 0 })
+  store.columns.save({ id: 'c2', title: 'In Progress', position: 1 })
+  store.columns.save({ id: 'c4', title: 'Done', position: 2 })
+  store.cards.create({ id: 'k1', columnId: 'c1', title: 'one' })
+  store.cards.create({ id: 'k2', columnId: 'c1', title: 'two' })
+  store.cards.create({ id: 'k3', columnId: 'c2', title: 'three' })
+  store.cards.create({ id: 'k4', columnId: 'c4', title: 'four' })
+}
+
+/**
+ * Run one case against a temporary project root: the plugin's own store lives there,
+ * the board is seeded through a second connection, and the workspace is disposed
+ * (store closed) before the directory is removed.
+ */
+async function withStore(run, seed = seedBoard) {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-orchestrator-'))
+  const { registered, effects } = applyPlugin()
   try {
-    if (content !== undefined) await writeFile(join(dir, '.dsh-kanban.json'), content, 'utf8')
-    return await run(dir)
+    const store = openStore({ root: dir })
+    try { seed(store) } finally { store.close() }
+    const tool = registered.find((definition) => definition.name === 'orchestrator_status')
+    assert.ok(tool, 'tool orchestrator_status is registered')
+    return await run(tool, dir)
   } finally {
+    for (const effect of effects) effect()
     await rm(dir, { recursive: true, force: true })
   }
 }
@@ -133,11 +136,11 @@ test('plugin sources do not import from scripts/', async () => {
   }
 })
 
-test('execute reads the board and returns real card counts', async () => {
-  await withBoard(JSON.stringify(BOARD), async dir => {
-    const value = await registeredTool().execute({}, execFor(dir))
+test('execute reads the store and returns real card counts', async () => {
+  await withStore(async (tool, dir) => {
+    const value = await tool.execute({}, execFor(dir))
     assert.equal(value.ok, true)
-    assert.equal(value.boardPath, join(dir, '.dsh-kanban.json'))
+    assert.equal(value.boardPath, join(dir, '.dsh', 'orchestrator.db'))
     assert.equal(value.totalCards, 4)
     assert.deepEqual(value.columns.map(column => [column.title, column.cards]), [
       ['Todo', 2],
@@ -149,8 +152,7 @@ test('execute reads the board and returns real card counts', async () => {
 })
 
 test('execute narrows to one column by title or id', async () => {
-  await withBoard(JSON.stringify(BOARD), async dir => {
-    const tool = registeredTool()
+  await withStore(async (tool, dir) => {
     const byTitle = await tool.execute({ column: 'in progress' }, execFor(dir))
     assert.equal(byTitle.ok, true)
     assert.deepEqual(byTitle.columns, [{ id: 'c2', title: 'In Progress', cards: 1 }])
@@ -161,8 +163,8 @@ test('execute narrows to one column by title or id', async () => {
 })
 
 test('an unknown column is a readable failure, not a throw', async () => {
-  await withBoard(JSON.stringify(BOARD), async dir => {
-    const value = await registeredTool().execute({ column: 'Archive' }, execFor(dir))
+  await withStore(async (tool, dir) => {
+    const value = await tool.execute({ column: 'Archive' }, execFor(dir))
     assert.equal(value.ok, false)
     assert.match(value.message, /Column "Archive" not found/)
     assert.match(value.message, /Todo, In Progress, Done/)
@@ -170,54 +172,30 @@ test('an unknown column is a readable failure, not a throw', async () => {
   })
 })
 
-test('a missing board file returns a clear message instead of throwing', async () => {
-  await withBoard(undefined, async dir => {
-    const value = await registeredTool().execute({}, execFor(dir))
-    assert.equal(value.ok, false)
-    assert.match(value.message, /board file not found:/)
-    assert.equal(value.boardPath, join(dir, '.dsh-kanban.json'))
-  })
-})
-
-test('invalid JSON and a board without columns fail with a readable message', async () => {
-  const tool = registeredTool()
-  await withBoard('{ not json', async dir => {
-    const value = await tool.execute({}, execFor(dir))
-    assert.equal(value.ok, false)
-    assert.match(value.message, /not valid JSON/)
-  })
-  await withBoard(JSON.stringify({ cards: [] }), async dir => {
-    const value = await tool.execute({}, execFor(dir))
-    assert.equal(value.ok, false)
-    assert.match(value.message, /no columns\/cards arrays/)
-  })
-})
-
-test('a call without an agent session fails with a readable message', async () => {
+test('a call without an agent session is a readable failure, not a throw', async () => {
   const value = await registeredTool().execute({}, execFor(undefined))
   assert.equal(value.ok, false)
-  assert.match(value.message, /agent session with a working directory/)
+  assert.match(value.message, /рабочим каталогом/)
 })
 
-test('a non-string column is rejected before reading the board', async () => {
-  await withBoard(JSON.stringify(BOARD), async dir => {
-    const value = await registeredTool().execute({ column: 42 }, execFor(dir))
+test('a non-string column is rejected with a readable failure', async () => {
+  await withStore(async (tool, dir) => {
+    const value = await tool.execute({ column: 42 }, execFor(dir))
     assert.equal(value.ok, false)
     assert.match(value.message, /column.*non-empty string/)
   })
 })
 
 test('cancellation stays cancellation', async () => {
-  await withBoard(JSON.stringify(BOARD), async dir => {
+  await withStore(async (tool, dir) => {
     const controller = new AbortController()
     controller.abort()
-    await assert.rejects(registeredTool().execute({}, execFor(dir, controller.signal)), { name: 'AbortError' })
+    await assert.rejects(tool.execute({}, execFor(dir, controller.signal)), { name: 'AbortError' })
   })
 })
 
 test('render turns the canonical value into one text block', async () => {
-  await withBoard(JSON.stringify(BOARD), async dir => {
-    const tool = registeredTool()
+  await withStore(async (tool, dir) => {
     const value = await tool.execute({}, execFor(dir))
     const blocks = tool.output.render({}, value)
     assert.equal(blocks.length, 1)

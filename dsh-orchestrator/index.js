@@ -2,7 +2,6 @@
 // orchestrator. Every tool is registered on the host `tools` service, so the
 // plugin activates only in profiles that mount it (see `inject`).
 import { existsSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import {
@@ -14,9 +13,6 @@ import { mainCheckoutRoot } from './lib/session-files.mjs'
 
 export const name = 'dsh-orchestrator'
 export const inject = ['tools']
-
-/** Board file the DSH kanban panel keeps in the project root. */
-const BOARD_FILE = '.dsh-kanban.json'
 
 /*
  * How to add the next tool
@@ -32,7 +28,7 @@ const BOARD_FILE = '.dsh-kanban.json'
  * 3. Register the definition in `apply`: `ctx.tools.register(definition)`.
  *    Registration is an effect of the plugin fiber - unloading removes it.
  * 4. Test on a stub context (`ctx.tools.register` captures the definition) with
- *    a temporary board fixture, then run:
+ *    a temporary store fixture, then run:
  *    `node --test dsh-orchestrator/index.test.mjs`,
  *    `node --check dsh-orchestrator/index.js`, `npm pack` in dsh-orchestrator.
  */
@@ -85,49 +81,13 @@ function failure(message, boardPath) {
 }
 
 /**
- * Read and structurally validate the board file.
- * @param {string} boardPath - absolute path of .dsh-kanban.json.
- * @param {AbortSignal | undefined} signal - caller cancellation.
- * @returns {Promise<{ columns: unknown[], cards: unknown[] }>} parsed board.
- */
-async function loadBoard(boardPath, signal) {
-  let text
-  try {
-    text = await readFile(boardPath, { encoding: 'utf8', signal })
-  } catch (error) {
-    if (error?.name === 'AbortError') throw error
-    if (error?.code === 'ENOENT') throw new Error(`board file not found: ${boardPath}`, { cause: error })
-    throw new Error(`cannot read board ${boardPath}: ${error?.message ?? error}`, { cause: error })
-  }
-  let board
-  try {
-    board = JSON.parse(text)
-  } catch {
-    throw new Error(`board file is not valid JSON: ${boardPath}`)
-  }
-  if (!Array.isArray(board?.columns) || !Array.isArray(board?.cards)) {
-    throw new Error(`board file has no columns/cards arrays: ${boardPath}`)
-  }
-  return board
-}
-
-/**
  * Count cards per column and optionally narrow to one column.
- * @param {{ columns: any[], cards: any[] }} board - parsed board.
- * @param {string} boardPath - resolved board path, echoed in the message.
+ * @param {{ id: string, title: string, cards: number }[]} columns - store columns with their card counts.
+ * @param {string} boardPath - store file, echoed in the message.
  * @param {string | undefined} column - column id or title filter.
  */
-function summarize(board, boardPath, column) {
-  const counts = new Map(board.columns.map(entry => [entry.id, 0]))
-  for (const card of board.cards) {
-    if (counts.has(card.columnId)) counts.set(card.columnId, counts.get(card.columnId) + 1)
-  }
-  const columns = board.columns.map(entry => ({
-    id: String(entry.id),
-    title: String(entry.title ?? entry.id),
-    cards: counts.get(entry.id),
-  }))
-  const totalCards = board.cards.length
+function summarize(columns, boardPath, column) {
+  const totalCards = columns.reduce((sum, entry) => sum + entry.cards, 0)
   if (column === undefined) {
     return { ok: true, message: `Board ${boardPath}: ${totalCards} cards in ${columns.length} columns`, boardPath, totalCards, columns }
   }
@@ -146,37 +106,45 @@ function summarize(board, boardPath, column) {
   }
 }
 
-/** Example tool of the skeleton: a summary of the project board. */
-const statusTool = {
-  name: 'orchestrator_status',
-  description: 'Summarize the project kanban board read from .dsh-kanban.json in the agent workspace: total cards and cards per column. Pass `column` to narrow to one column by id or title.',
-  parameters: statusParameters,
-  output: {
-    schema: statusOutputSchema,
-    render: (_args, value) => {
-      const lines = [value.message]
-      for (const column of value.columns) lines.push(`· ${column.title} (${column.id}): ${column.cards}`)
-      return [{ type: 'text', text: lines.join('\n') }]
+/**
+ * `orchestrator_status`: the project board summary from the store, not the archived board file.
+ * @param {ReturnType<typeof createWorkspaceScope>} workspace - one store per project root.
+ */
+function createStatusTool(workspace) {
+  return {
+    name: 'orchestrator_status',
+    description: 'Summarize the project kanban board from the orchestrator store (.dsh/orchestrator.db): total cards and cards per column. Pass `column` to narrow to one column by id or title.',
+    parameters: statusParameters,
+    output: {
+      schema: statusOutputSchema,
+      render: (_args, value) => {
+        const lines = [value.message]
+        for (const column of value.columns) lines.push(`· ${column.title} (${column.id}): ${column.cards}`)
+        return [{ type: 'text', text: lines.join('\n') }]
+      },
     },
-  },
-  async execute(args, exec) {
-    const cwd = exec?.agent?.session?.header?.cwd
-    if (typeof cwd !== 'string' || cwd === '') {
-      return failure('orchestrator_status needs an agent session with a working directory', '')
-    }
-    const boardPath = join(cwd, BOARD_FILE)
-    const column = args?.column
-    if (column !== undefined && (typeof column !== 'string' || column.trim() === '')) {
-      return failure('`column` must be a non-empty string', boardPath)
-    }
-    try {
-      const board = await loadBoard(boardPath, exec.signal)
-      return summarize(board, boardPath, column?.trim())
-    } catch (error) {
-      if (error?.name === 'AbortError') throw error
-      return failure(String(error?.message ?? error), boardPath)
-    }
-  },
+    async execute(args, exec) {
+      const column = args?.column
+      if (column !== undefined && (typeof column !== 'string' || column.trim() === '')) {
+        return failure('`column` must be a non-empty string', '')
+      }
+      let boardPath = ''
+      try {
+        exec?.signal?.throwIfAborted?.()
+        const store = workspace.storeFor(workspace.rootOf(exec))
+        boardPath = store.file
+        const columns = store.columns.list().map(entry => ({
+          id: String(entry.id),
+          title: String(entry.title ?? entry.id),
+          cards: store.cards.countByColumn(entry.id),
+        }))
+        return summarize(columns, boardPath, column?.trim())
+      } catch (error) {
+        if (error?.name === 'AbortError') throw error
+        return failure(String(error?.message ?? error), boardPath)
+      }
+    },
+  }
 }
 
 /**
@@ -199,7 +167,7 @@ export function apply(ctx) {
   for (const definition of createToolDefinitions({ workspace, catalog })) {
     ctx.tools.register(definition)
   }
-  ctx.tools.register(statusTool)
+  ctx.tools.register(createStatusTool(workspace))
 
   // Панель: тот же store, мутации - теми же card-инструментами, но актор - человек из UI.
   // Корень: последний workspace тул-вызова, иначе launch-каталог DSH; наружу отдаётся в /health.
