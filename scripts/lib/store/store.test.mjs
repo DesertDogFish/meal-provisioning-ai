@@ -916,6 +916,9 @@ describe('settings: настройки и реестр', () => {
       ['experiments.calibrationWindow', 30],
       ['flow.types', [{ name: 'feat', color: '#123456', preset: 'standard', testing: true, needsImages: true }]],
       ['release.checks', [{ name: 'tests', command: 'npm test', required: true, timeoutMin: 10, when: 'pre-push' }]],
+      ['migration.complete', true],
+      ['migration.at', '2026-12-18T00:00:00.000Z'],
+      ['migration.counts', { cards: 5, comments: 3, measurements: 2 }],
     ];
     for (const [key, value] of accepted) store.settings.set(key, value);
     expect(store.settings.get('review.wipLimit')).toBe(3);
@@ -928,6 +931,9 @@ describe('settings: настройки и реестр', () => {
       ['metrics.calibrationWindow', 30],
       ['release.pushBy', 'agent'],
       ['storage.maxDbBytes', 2 * 1024 * 1024 * 1024],
+      ['migration.complete', 'yes'],
+      ['migration.at', 'вчера'],
+      ['migration.counts', { cards: 1 }],
     ];
     for (const [key, value] of rejected) {
       expect(() => store.settings.set(key, value), key + '=' + JSON.stringify(value)).toThrow();

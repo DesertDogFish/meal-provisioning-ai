@@ -37,6 +37,7 @@ import {
   backupDatabase, nowIso, openDatabase, resolveDbPath,
 } from './lib/store/db.mjs';
 import { openStore } from './lib/store/index.mjs';
+import { writeMigrationMarker } from './lib/store/settings.mjs';
 
 /** Метка инструмента в command_receipts: по ней видно, что строка пришла из миграции. */
 export const MIGRATION_TOOL = 'migrate-to-store';
@@ -794,6 +795,7 @@ export function runMigration({
     applied: null,
     db: { cards: 0, comments: 0, attachments: 0, measurements: 0, settings: 0 },
     reconciliation: [],
+    marker: null,
     problems: [],
     warnings: [],
     events: null,
@@ -883,24 +885,26 @@ export function runMigration({
       });
       return report;
     }
+    const sourceCounts = {
+      cards: plan.cards.length, comments: plan.comments.length, attachments: plan.attachments.length,
+      measurements: plan.measurements.length, settings: plan.settings.length,
+    };
     try {
+      // Маркер полноты пишется в той же транзакции (k4971): при расхождении N→N откат
+      // возвращает и данные, и маркер - старый true не переживёт неудачную миграцию.
       const outcome = store.transaction(() => {
         const counters = applyPlan(store, plan, { root });
         const verified = verifyPlan(store, plan);
-        if (verified.problems.length) {
-          throw new ReconciliationError(verified.problems, counters, {
-            ...verified,
-            source: { cards: plan.cards.length, comments: plan.comments.length, attachments: plan.attachments.length, measurements: plan.measurements.length, settings: plan.settings.length },
-          });
-        }
-        return { counters, verified };
+        if (verified.problems.length) throw new ReconciliationError(verified.problems, counters, { ...verified, source: sourceCounts });
+        const marker = writeMigrationMarker(store.settings, {
+          counts: { cards: verified.counts.cards, comments: verified.counts.comments, measurements: verified.counts.measurements },
+        });
+        return { counters, verified, marker };
       });
       report.applied = outcome.counters;
       report.db = outcome.verified.counts;
-      report.reconciliation = appliedReconciliation({
-        ...outcome.verified,
-        source: { cards: plan.cards.length, comments: plan.comments.length, attachments: plan.attachments.length, measurements: plan.measurements.length, settings: plan.settings.length },
-      });
+      report.marker = outcome.marker;
+      report.reconciliation = appliedReconciliation({ ...outcome.verified, source: sourceCounts });
       report.events.created = outcome.counters.events.created + outcome.counters.settingsEvents;
       report.events.replayed = outcome.counters.events.replayed;
     } catch (error) {
@@ -941,6 +945,12 @@ export function renderReport(report) {
     }
   } else {
     lines.push('  план не построен: ' + report.problems.join('; '));
+  }
+  if (report.marker) {
+    lines.push('');
+    lines.push('Маркер миграции: complete=' + report.marker.complete + ', at ' + report.marker.at
+      + ', перенесено карточек ' + report.marker.counts?.cards + ', комментариев ' + report.marker.counts?.comments
+      + ', замеров ' + report.marker.counts?.measurements);
   }
   if (applied) {
     lines.push('');
