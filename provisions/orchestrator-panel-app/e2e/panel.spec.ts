@@ -155,7 +155,7 @@ test.describe('панель: релизы и живой сайдбар', () => {
     expect(issues, formatIssues(issues)).toEqual([]);
   });
 
-  test('/sidebar: живой Sidebar, чип меняет список и адрес, «Сбросить» чистит', async ({ page }) => {
+  test('/sidebar: живой Sidebar, чип меняет список и адрес, «Сбросить» чистит, реестра настроек нет', async ({ page }) => {
     const issues = collectIssues(page);
 
     await page.goto('/sidebar');
@@ -186,6 +186,91 @@ test.describe('панель: релизы и живой сайдбар', () => {
     await expect(reviewChip).toHaveAttribute('aria-pressed', 'false');
     await expect(page).toHaveURL('/sidebar');
     await expect(cards).toHaveCount(allCards);
+
+    /* k5758: на боковой панели только фильтры и список - реестр настроек, health и перенос живут на /settings (k5747) */
+    await expect(page.locator('section.setall')).toHaveCount(0);
+    await expect(page.locator('.st-transfer')).toHaveCount(0);
+    await expect(page.locator('section[aria-label="Здоровье реестра настроек"]')).toHaveCount(0);
+
+    await settle(page);
+    expect(issues, formatIssues(issues)).toEqual([]);
+  });
+});
+
+/* k5758: адрес карточки и живые настройки - что видно на маршруте, а что нет. */
+test.describe('панель: карточка по адресу и настройки', () => {
+  /**
+   * Маршрут /card/:id влит в сборку? Признак - сообщение о неизвестной карточке:
+   * без маршрута catch-all молча уводит на /board, и отличить это от успеха нельзя.
+   * k5742 пока не во всех ветках - тест пропускается с причиной, а не падает.
+   */
+  async function skipWithoutCardRoute(page: Page): Promise<void> {
+    await page.goto('/card/k0000');
+    const message = page.locator('.toast', { hasText: 'Карточка не найдена' });
+    const shown = await message
+      .first()
+      .waitFor({ state: 'visible', timeout: 2_000 })
+      .then(() => true)
+      .catch(() => false);
+    test.skip(!shown, 'маршрута /card/:id нет в сборке (k5742 не влит): catch-all уводит на /board без сообщения о неизвестной карточке');
+  }
+
+  test('/settings: реестр, health-баннер и перенос настроек, 0 ошибок консоли', async ({ page }) => {
+    const issues = collectIssues(page);
+
+    await page.goto('/settings');
+    await expect(page).toHaveURL('/settings');
+    /* сырой S6 остаётся каркасом: навигация и макеты владельца */
+    await expect(page.locator('.set-nav')).toBeVisible({ timeout: 15_000 });
+
+    /* живой слой: реестр §6.6 сгруппирован по префиксам и посчитан */
+    const registry = page.locator('section.setall[aria-label="Все настройки"]');
+    await expect(registry).toBeVisible({ timeout: 15_000 });
+    await expect(registry.getByRole('heading', { name: 'Все настройки' })).toBeVisible();
+    await expect(registry.locator('.setall-row').first()).toBeVisible();
+    await expect(registry.locator('.setall-count')).toHaveText(/^\d+ из \d+$/);
+
+    /* health: демо-реестр отдаёт находки - баннер есть и раскрывается списком */
+    const health = page.locator('section[aria-label="Здоровье реестра настроек"]');
+    await expect(health).toBeVisible();
+    await expect(health.locator('.sh-health-summary')).toHaveText('unknown 2 · invalid 1 · deprecated 1');
+    await health.getByRole('button', { name: 'unknown 2 · invalid 1 · deprecated 1' }).click();
+    await expect(health.locator('ul[aria-label="Проблемы реестра настроек"]')).toBeVisible();
+    await expect(health.locator('.sh-health-row')).toHaveCount(4);
+
+    /* перенос: экспорт файлом и импорт планом */
+    const transfer = page.locator('.st-transfer[aria-label="Перенос настроек"]');
+    await expect(transfer).toBeVisible();
+    await expect(transfer.getByRole('button', { name: 'Экспорт' })).toBeVisible();
+    await expect(transfer.getByRole('button', { name: 'Импорт', exact: true })).toBeVisible();
+    await expect(transfer.getByLabel('Файл настроек для импорта')).toBeAttached();
+
+    await settle(page);
+    expect(issues, formatIssues(issues)).toEqual([]);
+  });
+
+  test('/card/:id существующей карточки: drawer открыт, адрес - доска, 0 ошибок консоли', async ({ page }) => {
+    const issues = collectIssues(page);
+    await skipWithoutCardRoute(page);
+
+    await page.goto('/card/k4702');
+    await expect(page).toHaveURL('/board');
+    /* живой drawer - сырой S3 без id="drawer" (он есть только у классического /card) */
+    const drawer = page.locator('aside.drawer[role="dialog"]');
+    await expect(drawer).toBeVisible({ timeout: 15_000 });
+    await expect(drawer.locator('.drawer-id').first()).toHaveText('k4702');
+
+    await settle(page);
+    expect(issues, formatIssues(issues)).toEqual([]);
+  });
+
+  test('/card/:id неизвестной карточки: сообщение и никакого drawer, 0 ошибок консоли', async ({ page }) => {
+    const issues = collectIssues(page);
+    await skipWithoutCardRoute(page);
+
+    await expect(page).toHaveURL('/board');
+    await expect(page.locator('.toast', { hasText: 'Карточка не найдена' }).first()).toBeVisible();
+    await expect(page.locator('aside.drawer[role="dialog"]')).toHaveCount(0);
 
     await settle(page);
     expect(issues, formatIssues(issues)).toEqual([]);
