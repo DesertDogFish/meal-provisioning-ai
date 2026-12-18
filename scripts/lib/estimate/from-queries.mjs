@@ -13,6 +13,7 @@
 // median/percentile - из metrics/queries.mjs: одна точка правды для статистики метрик,
 // вторая реализация медианы в проекте не заводится.
 import { median, percentile } from '../metrics/queries.mjs';
+import { isEmptyMeasure } from '../measure-empty.mjs';
 
 /** Минимум замеров, чтобы уровню доверять: тот же порог проверяет agent-timer. */
 export const MIN_TRUST = 5;
@@ -73,6 +74,8 @@ function statsOf(units, complexity) {
  * Прогноз минут для C по замерам из хранилища:
  * C×модель → C → глобальный, первый уровень с n >= MIN_TRUST побеждает.
  * type (необязательный) сужает выборку типом карточки.
+ * k4982: пустые замеры (<1 мин без содержательной работы) в выборку не входят,
+ * их число возвращается полем excludedEmpty (только когда оно не ноль).
  */
 export function estimateFor({ store, complexity, model = '', type = '' } = {}) {
   const level = complexityOf(complexity);
@@ -82,7 +85,12 @@ export function estimateFor({ store, complexity, model = '', type = '' } = {}) {
   }
   const cardTypes = type ? new Map((store.cards?.list?.() ?? []).map((card) => [card.id, card.type])) : null;
   const samples = [];
+  let excludedEmpty = 0;
   for (const measurement of store.measurements.list({ open: false, limit: SAMPLE_LIMIT })) {
+    if (isEmptyMeasure(measurement)) {
+      excludedEmpty += 1;
+      continue;
+    }
     const c = complexityOf(measurement.complexity);
     const workMin = sampleOf(measurement);
     if (c === null || workMin === null) continue;
@@ -95,12 +103,13 @@ export function estimateFor({ store, complexity, model = '', type = '' } = {}) {
     { level: TRUST.level, units: samples.filter((s) => s.complexity === level).map((s) => s.unit) },
     { level: TRUST.global, units: samples.map((s) => s.unit) },
   ];
+  const withExcluded = (result) => (excludedEmpty ? { ...result, excludedEmpty } : result);
   let untrusted = null;
   for (const pool of pools) {
     if (!pool.units.length) continue;
     const result = { ...statsOf(pool.units, level), level: pool.level };
-    if (result.n >= MIN_TRUST) return result;
+    if (result.n >= MIN_TRUST) return withExcluded(result);
     untrusted = result;
   }
-  return untrusted ?? { ...EMPTY };
+  return withExcluded(untrusted ?? { ...EMPTY });
 }
