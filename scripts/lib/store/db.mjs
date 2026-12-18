@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mainCheckoutRoot } from '../session-files.mjs';
 
 /** Версия схемы, которую понимает этот код. БД с большей версией не открывается (downgrade запрещён). */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 export const DEFAULT_DB_RELATIVE_PATH = path.join('.dsh', 'orchestrator.db');
 export const DEFAULT_BUSY_TIMEOUT_MS = 5000;
 /** Сколько backup-копий БД держим перед миграциями (§6.6). */
@@ -86,6 +86,15 @@ const REQUIRED_COLUMNS = Object.freeze({
   }),
 });
 
+/**
+ * Колонки, которые схема v5 объявляет NOT NULL (O.1), а старые БД могли создать nullable.
+ * Это контракт данных, а не «добавить при отсутствии»: при NULL миграция отказывает с числами,
+ * ничего не подставляя и не удаляя (k5085).
+ */
+const NOT_NULL_COLUMNS = Object.freeze({
+  measurements: Object.freeze(['stages_json']),
+});
+
 const SCHEMA_URL = new URL('./schema.sql', import.meta.url);
 
 /** Единый формат времени в хранилище: ISO-8601 UTC. */
@@ -130,6 +139,12 @@ function columnType(db, table, column) {
   return info ? String(info.type ?? '') : '';
 }
 
+/** NOT NULL-флаг колонки: по нему решается, нужна ли пересборка таблицы под схему v5. */
+function columnNotNull(db, table, column) {
+  const info = db.prepare(`PRAGMA table_info(${table})`).all().find((row) => row.name === column);
+  return Boolean(info && Number(info.notnull) === 1);
+}
+
 /** Идемпотентно: колонка добавляется, только если её нет; существующие строки не переписываются. */
 function ensureColumns(db, table, columns) {
   if (!tableExists(db, table)) return;
@@ -142,6 +157,29 @@ function ensureColumns(db, table, columns) {
 /** Добрать колонки текущей схемы старым таблицам: schema.sql их в существующую таблицу не добавит. */
 function applyMissingColumns(db) {
   for (const [table, columns] of Object.entries(REQUIRED_COLUMNS)) ensureColumns(db, table, columns);
+}
+
+/**
+ * Перед ужесточением схемы: NOT NULL ставится только на чистые данные. NULL-строки не
+ * вычищаются и не заполняются догадками - migrate() откатывает транзакцию целиком,
+ * backup остаётся, а ошибка называет колонку и число строк (k5085).
+ */
+function assertNotNullData(db, backup = null) {
+  const problems = [];
+  for (const [table, columns] of Object.entries(NOT_NULL_COLUMNS)) {
+    if (!tableExists(db, table)) continue;
+    for (const column of columns) {
+      if (columnNotNull(db, table, column)) continue;
+      const n = Number(db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} IS NULL`).get().n);
+      if (n > 0) problems.push(`${table}.${column}: ${n}`);
+    }
+  }
+  if (!problems.length) return;
+  throw new Error(
+    'миграция v5 не применена: NULL в NOT NULL-колонках (' + problems.join(', ') + '). '
+    + "Исправь данные (NULL этапов = '[]') и открой БД заново; строки не потеряны"
+    + (backup ? ', backup: ' + backup : '') + '.',
+  );
 }
 
 /** Каталог backup-копий рядом с БД: .dsh/backups/. */
@@ -206,14 +244,22 @@ function rebuildCardComments(db) {
   return true;
 }
 
-/** measurements.complexity в v2 - TEXT: INTEGER-тип v3 достигается пересборкой таблицы. */
-function rebuildMeasurements(db) {
+/**
+ * measurements: v2 complexity TEXT -> INTEGER (v3) и stages_json NULL -> NOT NULL (v5).
+ * Обе правки - смена формы таблицы, SQLite делает её пересборкой: new table + copy + swap.
+ */
+function rebuildMeasurements(db, backup = null) {
   if (!tableExists(db, 'measurements')) return false;
-  if (String(columnType(db, 'measurements', 'complexity')).toUpperCase() === 'INTEGER') return false;
+  const needsComplexity = String(columnType(db, 'measurements', 'complexity')).toUpperCase() !== 'INTEGER';
+  const needsNotNull = !columnNotNull(db, 'measurements', 'stages_json');
+  if (!needsComplexity && !needsNotNull) return false;
+  // NULL в колонке, которой схема требует NOT NULL, - отказ с числами до пересборки.
+  assertNotNullData(db, backup);
   const count = () => Number(db.prepare('SELECT COUNT(*) AS n FROM measurements').get().n);
   const before = count();
   db.exec('DROP INDEX IF EXISTS idx_measurements_card');
   db.exec('DROP INDEX IF EXISTS idx_measurements_agent');
+  db.exec('DROP INDEX IF EXISTS idx_measurements_open');
   db.exec('ALTER TABLE measurements RENAME TO measurements_v2');
   db.exec(schemaSql());
   db.exec(`INSERT INTO measurements (id, card_id, agent, model, start_ts, finish_ts, estimate_min, complexity,
@@ -319,7 +365,7 @@ export function migrate(db) {
       const commentsRebuilt = rebuildCardComments(db);
       const columns = migrateColumnIds(db);
       const complexity = migrateComplexity(db);
-      const measurementsRebuilt = rebuildMeasurements(db);
+      const measurementsRebuilt = rebuildMeasurements(db, backup);
       const agentsRebuilt = rebuildAgents(db);
       db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
       return { commentsRebuilt, measurementsRebuilt, agentsRebuilt, ...columns, ...complexity };
