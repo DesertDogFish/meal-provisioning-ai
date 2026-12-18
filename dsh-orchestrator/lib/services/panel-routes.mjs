@@ -10,6 +10,7 @@ import { FLOW_EVENT, flowForCard, restoreState } from '../flow-runner.mjs';
 import { SCHEMA_VERSION } from '../store/db.mjs';
 import { CardToolError } from '../tools/cards.mjs';
 import { createFlowTools } from '../tools/flow.mjs';
+import { MetricToolError, createMetricTools } from '../tools/metrics.mjs';
 import { SettingToolError, createSettingTools } from '../tools/settings.mjs';
 import { SoulToolError, createSoulTools } from '../tools/soul.mjs';
 
@@ -51,6 +52,8 @@ export const PANEL_ROUTES = Object.freeze([
   Object.freeze({ name: 'change', method: 'POST', path: PANEL_BASE + '/card/change' }),
   Object.freeze({ name: 'ack', method: 'POST', path: PANEL_BASE + '/card/ack' }),
   Object.freeze({ name: 'flowEvent', method: 'POST', path: PANEL_BASE + '/flow/event' }),
+  Object.freeze({ name: 'metrics', method: 'GET', path: PANEL_BASE + '/metrics' }),
+  Object.freeze({ name: 'journal', method: 'GET', path: PANEL_BASE + '/journal' }),
   Object.freeze({ name: 'settings', method: 'GET', path: PANEL_BASE + '/settings' }),
   Object.freeze({ name: 'settingsChange', method: 'POST', path: PANEL_BASE + '/settings/change' }),
   Object.freeze({ name: 'soul', method: 'GET', path: PANEL_BASE + '/soul' }),
@@ -102,6 +105,10 @@ function errorResponse(error) {
   if (error instanceof SettingToolError || error instanceof SoulToolError) {
     return json(TOOL_ERROR_STATUS[error.code] ?? 400, failure(error.code, error.message));
   }
+  // Метрики: неверные параметры - 400, негодная конфигурация store - 500.
+  if (error instanceof MetricToolError) {
+    return json(error.code === 'CONFIG' ? 500 : 400, failure(error.code, error.message));
+  }
   if (error instanceof TypeError) return json(400, failure(PANEL_ERROR_CODES.INVALID_ARGUMENT, error.message));
   console.error('orchestrator panel route:', error);
   return json(500, failure(PANEL_ERROR_CODES.INTERNAL, String(error?.message ?? error)));
@@ -120,6 +127,33 @@ function withErrors(handler) {
 
 /** URL запроса без зависимости от полного адреса: в тестах хост фиктивный. */
 const urlOf = (request) => new URL(request.url, 'http://orchestrator.local');
+
+/**
+ * Query-аргументы инструмента: пустое значение = «не задано», integer - только целым числом,
+ * list - имена через запятую. Числа проверяет и сам инструмент; здесь отсекается нечисло,
+ * чтобы отказ был 400 с именем параметра, а не NaN внутри инструмента.
+ */
+function queryArgs(request, spec) {
+  const search = urlOf(request).searchParams;
+  const args = {};
+  for (const [name, type] of Object.entries(spec)) {
+    const raw = search.get(name);
+    if (raw === null || raw.trim() === '') continue;
+    if (type === 'integer') {
+      const value = Number(raw);
+      if (!Number.isInteger(value)) {
+        throw new PanelHttpError(400, PANEL_ERROR_CODES.INVALID_ARGUMENT, name + ': целое число обязательно');
+      }
+      args[name] = value;
+    } else if (type === 'list') {
+      const values = raw.split(',').map((value) => value.trim()).filter(Boolean);
+      if (values.length) args[name] = values;
+    } else {
+      args[name] = raw.trim();
+    }
+  }
+  return args;
+}
 
 /** Тело POST - JSON-объект; битый JSON и не-объект различаются кодами. */
 async function readJsonBody(request) {
@@ -286,6 +320,22 @@ function createHandlers(resolve) {
     return json(200, result);
   };
 
+  /** Инструменты метрик и журнала: по умолчанию от владельца (user), resolve может передать свои. */
+  const metricsOf = (request) => {
+    const { store, metricTools } = resolve(request);
+    return metricTools ?? createMetricTools({ store, actor: 'user' });
+  };
+
+  /** Метрики окна (S4): from/to и отбор агрегатов - из query, считает metric_show. */
+  const metrics = (request) => json(200, metricsOf(request).metricShow(
+    queryArgs(request, { from: 'text', to: 'text', metrics: 'list' }),
+  ));
+
+  /** Хвост журнала (S5): фильтры kind/card и курсор since/limit - из query, отдаёт log_tail. */
+  const journal = (request) => json(200, metricsOf(request).logTail(
+    queryArgs(request, { kind: 'text', card: 'text', since: 'integer', limit: 'integer' }),
+  ));
+
   /** Инструменты настроек и Соула: по умолчанию от владельца, resolve может передать свои (актор в тестах). */
   const ownerTools = (request) => {
     const { store, settingTools, soulTools } = resolve(request);
@@ -351,7 +401,7 @@ function createHandlers(resolve) {
   };
 
   return {
-    health, board, card, move, comment, change, ack, flowEvent,
+    health, board, card, move, comment, change, ack, flowEvent, metrics, journal,
     settings, settingsChange, soul, soulInsert, soulSet, soulRestore,
   };
 }
@@ -363,7 +413,8 @@ function assertDeps({ connection, store, tools }) {
   }
   const storeReady = store && ['cards', 'columns'].every((name) => typeof store[name]?.list === 'function')
     && typeof store.cards.get === 'function' && typeof store.cards.countByColumn === 'function'
-    && typeof store.cards.listAcks === 'function';
+    && typeof store.cards.listAcks === 'function'
+    && typeof store.events?.tail === 'function' && typeof store.measurements?.list === 'function';
   if (!storeReady) throw new TypeError('registerPanelRoutes.store: нужен открытый store (openStore)');
   const toolsReady = ['find', 'get', 'move', 'comment', 'update', 'ack'].every((name) => typeof tools?.[name] === 'function');
   if (!toolsReady) throw new TypeError('registerPanelRoutes.tools: нужны card tools (find/get/move/comment/update/ack)');
@@ -374,19 +425,20 @@ function assertDeps({ connection, store, tools }) {
  * Возвращает массив disposer'ов (по одному на роут) - регистрировать только внутри ctx.effect,
  * иначе reload профиля удвоит роуты.
  *
- * @param {{connection: object, store?: object, tools?: object, resolve?: Function, settingTools?: object, soulTools?: object}} options
+ * @param {{connection: object, store?: object, tools?: object, resolve?: Function, settingTools?: object, soulTools?: object, metricTools?: object}} options
  *   connection - ctx.connection (fetch.register); store - openStore; tools - createCardTools;
  *   resolve - функция запроса -> {store, tools} для панели без сессии (проект из workspaceId);
- *   settingTools/soulTools - готовые инструменты настроек и Соула (иначе создаются от актора user).
+ *   settingTools/soulTools - готовые инструменты настроек и Соула, metricTools - метрик и журнала
+ *   (иначе создаются от актора user).
  * @returns {Array<() => void>} disposer'ы регистраций.
  */
-export function registerPanelRoutes({ connection, store, tools, resolve, settingTools, soulTools } = {}) {
+export function registerPanelRoutes({ connection, store, tools, resolve, settingTools, soulTools, metricTools } = {}) {
   if (resolve === undefined) assertDeps({ connection, store, tools });
   else if (typeof resolve !== 'function') {
     throw new TypeError('registerPanelRoutes.resolve: нужна функция (request) => {store, tools}');
   }
   const handlers = createHandlers(
-    resolve === undefined ? () => ({ store, tools, settingTools, soulTools }) : resolve,
+    resolve === undefined ? () => ({ store, tools, settingTools, soulTools, metricTools }) : resolve,
   );
   return PANEL_ROUTES.map((route) => connection.fetch.register({
     path: route.path,

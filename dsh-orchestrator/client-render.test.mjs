@@ -5,9 +5,9 @@ import { test } from 'node:test'
 
 import {
   ackPayload, cardSummary, commentAck, commentPayload, eventLine, flowDecision, flowPayload,
-  flowRefusal, groupBoard, movePayload, notePayload, panelState, pickWorkspaceId, resourceState,
-  settingInput, settingPayload, settingSections, soulInsertPayload, soulRestorePayload,
-  soulSetPayload, soulVersionLine,
+  flowRefusal, groupBoard, journalLine, journalMerge, journalPath, metricView, metricsPath, movePayload,
+  notePayload, panelState, pickWorkspaceId, resourceState, settingInput, settingPayload, settingSections,
+  soulInsertPayload, soulRestorePayload, soulSetPayload, soulVersionLine,
 } from './client-render.mjs'
 import { BOARD, BOARD_WITH_ORPHAN, CARD, EMPTY_BOARD } from './client/fixtures.mjs'
 
@@ -236,5 +236,90 @@ test('soulVersionLine и resourceState: строка версии и общий 
   assert.equal(resourceState({ data: null }), 'loading')
   assert.equal(resourceState({ data: [], empty: true }), 'empty')
   assert.equal(resourceState({ data: [] }), 'ready')
+})
+
+/* ---------- D4: метрики и журнал ---------- */
+
+/** Ответ metric_show окна: 3 карточки, 3 события, 2 замера на 40 минут. */
+const METRIC_DATA = Object.freeze({
+  ok: true,
+  window: { from: '2026-01-01T00:00:00.000Z', to: '2026-01-02T00:00:00.000Z' },
+  metrics: {
+    cards: { byColumn: { todo: 2, done: 1 }, byStatus: { waiting: 2, done: 1 } },
+    events: { byKind: { done: 1, stage: 2 } },
+    measurements: { count: 2, totalMin: 40 },
+  },
+})
+
+test('metricsPath: окно периода в ISO и отбор агрегатов', () => {
+  const now = Date.parse('2026-12-18T12:00:00.000Z')
+  assert.equal(
+    metricsPath({ days: 7, now }),
+    'metrics?from=2026-12-11T12%3A00%3A00.000Z&to=2026-12-18T12%3A00%3A00.000Z',
+  )
+  const filtered = metricsPath({ days: 30, now, metrics: ['cards.byColumn', ' measurements.count ', ''] })
+  assert.match(filtered, /&metrics=cards\.byColumn%2Cmeasurements\.count$/)
+  const query = new URLSearchParams(filtered.split('?')[1])
+  assert.equal(query.get('from'), '2026-11-18T12:00:00.000Z')
+  assert.equal(metricsPath({ now, metrics: [] }).includes('metrics='), false)
+  assert.equal(new URLSearchParams(metricsPath({ days: 0, now }).split('?')[1]).get('from'), '2026-11-18T12:00:00.000Z')
+})
+
+test('metricView: KPI из чисел окна и разбивка по убыванию', () => {
+  const view = metricView(METRIC_DATA)
+  assert.equal(view.empty, false)
+  assert.deepEqual(view.kpis.map((kpi) => [kpi.id, kpi.value]), [['cards', 3], ['events', 3], ['measurements', 2]])
+  assert.equal(view.kpis[2].hint, '40 мин')
+  assert.deepEqual(view.groups.map((group) => [group.id, group.rows.map((row) => row.key)]), [
+    ['cards.byColumn', ['todo', 'done']],
+    ['cards.byStatus', ['waiting', 'done']],
+    ['events.byKind', ['stage', 'done']],
+    ['measurements', ['count', 'totalMin']],
+  ])
+  assert.deepEqual(view.window, METRIC_DATA.window)
+})
+
+test('metricView: пустой ответ - empty, а не нули без подписи', () => {
+  const view = metricView({
+    metrics: { cards: { byColumn: {}, byStatus: {} }, events: { byKind: {} }, measurements: { count: 0, totalMin: 0 } },
+  })
+  assert.equal(view.empty, true)
+  assert.equal(view.window, null)
+  assert.deepEqual(view.groups[0].rows, [])
+  assert.deepEqual(metricView(null).kpis.map((kpi) => kpi.value), [0, 0, 0])
+})
+
+test('journalPath: пустые фильтры не пишутся, курсор и лимит - целыми', () => {
+  assert.equal(journalPath(), 'journal')
+  assert.equal(
+    journalPath({ kind: ' done ', card: 'k1', since: 5, limit: 20 }),
+    'journal?kind=done&card=k1&since=5&limit=20',
+  )
+  assert.equal(journalPath({ kind: '', card: '  ', since: 0, limit: -1 }), 'journal')
+  assert.equal(journalPath({ kind: 'a b', since: 1.5 }), 'journal?kind=a%20b')
+})
+
+test('journalMerge: по id без дублей, курсор не откатывается', () => {
+  const current = [{ id: 1 }, { id: 3 }]
+  const merged = journalMerge(current, { events: [{ id: 2 }, { id: 3 }, { id: 4 }], cursor: 4 })
+  assert.deepEqual(merged.events.map((event) => event.id), [1, 2, 3, 4])
+  assert.equal(merged.cursor, 4)
+  assert.equal(merged.added, 2)
+  const older = journalMerge(merged.events, { events: [{ id: 0 }], cursor: 0 })
+  assert.deepEqual(older.events.map((event) => event.id), [0, 1, 2, 3, 4])
+  assert.equal(older.cursor, 4, 'страница старых событий не сдвигает live-курсор')
+  assert.deepEqual(journalMerge(null, null), { events: [], cursor: 0, added: 0 })
+})
+
+test('journalLine: время, вид, карточка и автор одной строкой', () => {
+  assert.equal(
+    journalLine({ id: 7, ts: '2026-12-18T10:00:00.000Z', kind: 'comment_added', cardId: 'k1', actor: 'lead' }),
+    '12-18 10:00:00 · comment_added · k1 · lead',
+  )
+  assert.equal(
+    journalLine({ ts: '2026-12-18T10:00:00.000Z', kind: 'tick', agent: 'coder-1' }),
+    '12-18 10:00:00 · tick · coder-1',
+  )
+  assert.equal(journalLine(null), '? · ?')
 })
 
