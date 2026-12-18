@@ -4,6 +4,8 @@
  * tick({ store, now, config }) проходит фиксированный список проверок:
  *  - доска: карточка в In Progress без открытого замера возвращается в Todo;
  *  - замеры: открытый замер без карточки закрывается;
+ *  - live-status: статус агентов из инфраструктуры пишется в agents; завис - шаблонный
+ *    пинг (без модели), мёртв - agent_fail и retired;
  *  - TTL агентов: от первого start-замера дольше agents.maxSessionMinutes - agent_ttl
  *    (пересоздание делает спавн, а не тик);
  *  - хвост пуша: ветка цикла впереди origin дольше gates.unpushedMainMinutes - push_overdue;
@@ -24,6 +26,7 @@
  */
 import { maxSessionMinutes, shouldRecreate } from './agent-lifecycle.mjs';
 import { pushGateProblems, unpushedMainMinutesOf } from './push-gate.mjs';
+import { DEFAULT_STALE_PING_MIN, applyLiveStatus, collectAgentStatus } from './services/live-status.mjs';
 
 /** Виды событий тика из канонического реестра O.2 (Приложение O.2 спеки). */
 export const TICK_KINDS = Object.freeze({
@@ -168,6 +171,46 @@ function reconcileMeasurements({ store, ts, emit }) {
 }
 
 /**
+ * Live-status агентов (§13.6, App B шаг 2): collectAgentStatus по инфраструктуре →
+ * applyLiveStatus с writer-портом store.agents.recordLive.
+ *
+ * Пороги - настройки агентов: agents.stalePingMin (нет действий дольше - завис) и
+ * agents.maxSessionMinutes (нет контакта дольше - мёртв по TTL). Инфраструктурный снимок
+ * и порты - config.liveStatus: leases/leaseFile (heartbeat worktree), sessions
+ * (runtime-статусы сабагентов, если хост их отдаёт), sendPing (доставка шаблонного пинга:
+ * текст фиксированный, ответ агента разбирается регуляркой - модели нет; без порта пинг
+ * только готовится), eventLimit (окно чтения журнала).
+ *
+ * Живой/завис/мёртв различает сервис: статус и последние контакты пишутся в agents,
+ * мёртвому - событие agent_fail и retired (пересоздание задания - забота spawn).
+ * agent_fail пишет сам сервис, поэтому шаг добирает новые события из журнала по id:
+ * возвращаемые события тика остаются полными.
+ */
+function checkLiveStatus({ store, nowMs, config, emitted }) {
+  const live = config?.liveStatus ?? {};
+  const at = new Date(nowMs);
+  const report = collectAgentStatus({
+    store,
+    now: at,
+    stalePingMin: positiveOr(config?.agents?.stalePingMin, DEFAULT_STALE_PING_MIN),
+    ttlMin: maxSessionMinutes(config),
+    leases: Array.isArray(live.leases) ? live.leases : [],
+    leaseFile: typeof live.leaseFile === 'string' && live.leaseFile ? live.leaseFile : null,
+    sessions: live.sessions && typeof live.sessions === 'object' ? live.sessions : {},
+    ...(Number.isInteger(live.eventLimit) && live.eventLimit > 0 ? { eventLimit: live.eventLimit } : {}),
+  });
+  const afterId = store.events.list({ limit: 1 })[0]?.id ?? 0;
+  applyLiveStatus({
+    store,
+    report,
+    now: at,
+    recordLive: store.agents?.recordLive,
+    sendPing: typeof live.sendPing === 'function' ? live.sendPing : null,
+  });
+  emitted.push(...store.events.list({ afterId }));
+}
+
+/**
  * Возраст агента в минутах от ПЕРВОГО start-замера (§13.2), а не от регистрации в реестре.
  * Нет start-замеров - возраст от created_at: агент без замеров ещё не работал
  * (то же правило в spawn-сервисе). Пересоздание - не здесь.
@@ -270,6 +313,7 @@ function checkSuspendedReminders({ store, nowMs, config, emit, hasRecent }) {
 export const TICK_CHECKS = Object.freeze([
   ['reconcile_board', reconcileBoard],
   ['reconcile_measurements', reconcileMeasurements],
+  ['live_status', checkLiveStatus],
   ['agent_ttl', checkAgentTtl],
   ['push_tail', checkPushTail],
   ['suspended_remind', checkSuspendedReminders],
@@ -280,7 +324,8 @@ export const TICK_CHECKS = Object.freeze([
  *
  * @param {{store: object, now?: Date|string, config?: object}} params
  *   store - репозитории openStore; config - настройки процесса (agents.maxSessionMinutes,
- *   gates.unpushedMainMinutes, suspended.remindMin, release.blockRemindMin, rulesVersion, git-снимок).
+ *   agents.stalePingMin, gates.unpushedMainMinutes, suspended.remindMin, release.blockRemindMin,
+ *   rulesVersion, git-снимок, liveStatus: leases/leaseFile, sessions, sendPing, eventLimit).
  * @returns {object[]} записанные события тика в порядке проверок.
  */
 export function tick({ store, now = new Date(), config = {} } = {}) {
