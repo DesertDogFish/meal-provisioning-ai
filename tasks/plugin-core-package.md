@@ -14,7 +14,7 @@ Created: 2026-12-18
 5. НЕ менять профиль DSH, НЕ добавлять orchestrator-mode.
 
 ## Файлы среза
-файлы: dsh-orchestrator/package.json dsh-orchestrator/lib/** scripts/lib/** (реэкспорты) tasks/plugin-core-package.md
+файлы: dsh-orchestrator/package.json dsh-orchestrator/lib/** scripts/lib/** (реэкспорты) scripts/*.test.mjs (фикстуры копируют пакет в temp) tasks/plugin-core-package.md
 
 ## Проверки
 - npm pack + tar -tzf (ядро есть, scripts нет)

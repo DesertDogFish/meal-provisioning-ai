@@ -60,6 +60,7 @@ function project({
 } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'k4582-'));
   fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
+  fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(dir, 'dsh-orchestrator'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks', 'done'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });

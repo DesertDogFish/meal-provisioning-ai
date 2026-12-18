@@ -1,0 +1,438 @@
+/**
+ * Реестр payload-контрактов журнала событий store (O.2).
+ *
+ * Источник истины по видам и обязательным полям - O.2 в tasks/orchestrator-plugin-epic.md
+ * (приложение O.2). Здесь та же таблица в коде плюс поля, которые реальные писатели
+ * передают сверх O.2: они помечены «вне O.2» и собраны в отчёте tmp/report-k5245.md.
+ * Тест полноты (events.test.mjs) сверяет реестр с таблицей O.2 и с payload'ами,
+ * которые реально пишут источники, поэтому расхождение не проходит молча.
+ *
+ * Формат записи: kind -> { cardRequired, fields: { <имя>: { type, required } } }.
+ * cardRequired и required - истина O.2. card_id и обязательные поля O.2 проверяет
+ * только для видов из ENFORCED_KINDS (см. ниже); остальное - следующим шагом.
+ *
+ * Типы полей: text, string, textOrNull, stringOrNull, stringArray, nonEmptyStringArray,
+ * positiveInteger, positiveIntegerOrNull, nonNegativeInteger, integer, integerOrNull,
+ * number, numberOrNull, boolean, booleanOrNull, object, array, isoDateTime, any.
+ */
+
+/** Поле, обязательное по O.2. */
+const req = (type) => Object.freeze({ type, required: true });
+/** Поле, необязательное по O.2 (или дописанное реальным писателем). */
+const opt = (type) => Object.freeze({ type, required: false });
+const contract = (cardRequired, fields) => Object.freeze({ cardRequired, fields: Object.freeze(fields) });
+
+/**
+ * Виды O.2: 59 видов из таблицы приложения O.2 (tasks/orchestrator-plugin-epic.md).
+ * cardRequired - колонка card_id: «да» -> true, «null»/«null допустим» -> false.
+ */
+export const O2_EVENT_REGISTRY = Object.freeze({
+  started: contract(true, {
+    agent: req('text'),
+    readAck: opt('stringArray'),
+    // вне O.2: migrate-to-store переносит хвост стартового замера metrics-raw.
+    role: opt('textOrNull'),
+    brief: opt('textOrNull'),
+    estimateMin: opt('positiveIntegerOrNull'),
+    complexity: opt('any'),
+    modes: opt('stringArray'),
+  }),
+  stage: contract(true, {
+    stage: req('text'),
+    sec: opt('positiveInteger'),
+    at: opt('isoDateTime'),
+    // вне O.2: migrate-to-store пишет режим этапа, если он был в metrics-raw.
+    mode: opt('any'),
+  }),
+  ready_for_accept: contract(true, {
+    commitRef: req('text'),
+    numbers: req('object'),
+    // O.2: непустой; тесты пишут пустой artifacts, чтобы проверить провал report-numbers.
+    artifacts: req('stringArray'),
+    summary: opt('text'),
+  }),
+  review_verdict: contract(true, {
+    verdict: req('text'),
+    commitRef: req('text'),
+    remarksCount: opt('nonNegativeInteger'),
+    notes: opt('text'),
+  }),
+  test_verdict: contract(true, {
+    verdict: req('text'),
+    commitRef: req('text'),
+    checksRef: opt('text'),
+    numbers: opt('object'),
+  }),
+  blocked: contract(true, { reason: req('text') }),
+  done: contract(true, {}),
+  flow_transition: contract(true, {
+    from: req('text'),
+    to: req('text'),
+    // O.2: event - строка, decision - boolean; flow-runner пишет event=null и строку решения.
+    event: req('textOrNull'),
+    decision: opt('any'),
+    actor: req('text'),
+    // вне O.2: cards.mjs move пишет причину переноса, flow-runner - целевой этап.
+    reason: opt('textOrNull'),
+    stage: opt('text'),
+  }),
+  column_leave: contract(true, {
+    from: req('text'),
+    to: req('text'),
+    reason: opt('textOrNull'),
+  }),
+  column_enter: contract(true, {
+    from: req('text'),
+    to: req('text'),
+    reason: opt('textOrNull'),
+  }),
+  manual_move: contract(true, {
+    from: req('text'),
+    to: req('text'),
+    reason: opt('textOrNull'),
+    // вне O.2: cards.mjs пишет actor; flow-runner - stage/event/decision/actor.
+    actor: opt('text'),
+    stage: opt('text'),
+    event: opt('text'),
+    decision: opt('booleanOrNull'),
+  }),
+  manual_override: contract(true, {
+    from: req('text'),
+    to: req('text'),
+    what: req('text'),
+  }),
+  status_change: contract(true, {
+    from: req('text'),
+    to: req('text'),
+    reason: opt('textOrNull'),
+    // вне O.2: напоминание тика о зависшей карточке.
+    reminder: opt('boolean'),
+    suspendedMin: opt('number'),
+    remindMin: opt('number'),
+  }),
+  comment_added: contract(true, {
+    commentId: req('text'),
+    requiresAck: req('boolean'),
+  }),
+  comment_ack: contract(true, {
+    commentId: req('text'),
+    agent: req('text'),
+  }),
+  card_created: contract(true, { changes: opt('object') }),
+  card_updated: contract(true, { changes: opt('object') }),
+  card_archived: contract(true, { changes: opt('object') }),
+  gate_run: contract(false, {
+    name: req('text'),
+    ok: req('boolean'),
+    numbers: req('object'),
+    // O.2: int; releases.mjs пишет null, когда проверка не замерила время.
+    durationSec: opt('integerOrNull'),
+    commitRef: opt('text'),
+    // вне O.2: releases.mjs связывает проверку с релизом.
+    releaseId: opt('text'),
+  }),
+  gate_failed: contract(false, {
+    name: req('text'),
+    ok: req('boolean'),
+    numbers: req('object'),
+    durationSec: opt('integerOrNull'),
+    commitRef: opt('text'),
+    // вне O.2: releases.mjs связывает проверку с релизом.
+    releaseId: opt('text'),
+  }),
+  integrate_attempt: contract(true, {
+    branch: req('text'),
+    commitRef: req('text'),
+  }),
+  integrate_ok: contract(true, {
+    branch: req('text'),
+    commitRef: req('text'),
+    // вне O.2: services/integrate.mjs пишет итог слияния.
+    sourceBranch: opt('text'),
+    durationSec: opt('number'),
+    files: opt('integer'),
+  }),
+  integrate_refusal: contract(true, {
+    reason: req('text'),
+    detail: opt('text'),
+    retryAfterSec: opt('integer'),
+  }),
+  review_return: contract(true, {
+    verdict: req('text'),
+    remarksCount: req('integer'),
+  }),
+  guard_hit: contract(false, {
+    rule: req('text'),
+    fixedMin: opt('number'),
+    // вне O.2: tick пишет контекст срабатывания (бюджет журналов, хвост пуша).
+    branch: opt('text'),
+    maxMinutes: opt('number'),
+    problems: opt('array'),
+    reason: opt('text'),
+    measurementId: opt('integer'),
+    files: opt('stringArray'),
+    detail: opt('text'),
+  }),
+  ci_red: contract(false, {
+    branch: req('text'),
+    // вне O.2: releases.mjs пишет null, когда провайдер не дал sha.
+    sha: req('textOrNull'),
+    failedJobs: opt('stringArray'),
+    runUrl: opt('textOrNull'),
+    releaseId: opt('text'),
+  }),
+  ci_green: contract(false, {
+    branch: req('text'),
+    sha: req('text'),
+    mttrSec: opt('integer'),
+  }),
+  pr_created: contract(false, {
+    prUrl: req('text'),
+    fromBranch: req('text'),
+    toBranch: req('text'),
+  }),
+  pr_merged: contract(false, {
+    prUrl: req('text'),
+    mergedBy: req('text'),
+  }),
+  pr_ci_red: contract(false, {
+    prUrl: req('text'),
+    sha: req('textOrNull'),
+    timeoutMin: req('number'),
+    // вне O.2: releases.mjs пишет ссылку на прогон.
+    runUrl: opt('textOrNull'),
+  }),
+  pr_ci_timeout: contract(false, {
+    prUrl: req('text'),
+    sha: req('textOrNull'),
+    timeoutMin: req('number'),
+    runUrl: opt('textOrNull'),
+  }),
+  push: contract(false, {
+    branch: req('text'),
+    aheadCommits: opt('integer'),
+    overdueMin: opt('integer'),
+    // вне O.2: releases.mjs пишет отправленный sha (может быть null).
+    sha: opt('textOrNull'),
+  }),
+  push_overdue: contract(false, {
+    branch: req('text'),
+    aheadCommits: opt('integer'),
+    overdueMin: opt('integer'),
+    // вне O.2: tick пишет порог и список проблем хвоста пуша.
+    maxMinutes: opt('number'),
+    problems: opt('array'),
+  }),
+  provider_error: contract(true, {
+    cls: req('text'),
+    model: req('text'),
+    durationSec: opt('integer'),
+    retries: opt('integer'),
+  }),
+  provider_recovered: contract(true, {
+    cls: req('text'),
+    model: req('text'),
+    durationSec: opt('integer'),
+    retries: opt('integer'),
+  }),
+  agent_fail: contract(true, {
+    reason: req('text'),
+    agent: req('text'),
+    worktree: opt('stringOrNull'),
+  }),
+  agent_ttl: contract(false, {
+    agent: req('text'),
+    ageMin: req('number'),
+    reason: req('text'),
+    // вне O.2: tick пишет модель и порог сессии (модели у агента может не быть).
+    model: opt('textOrNull'),
+    maxMinutes: opt('number'),
+  }),
+  agent_respawn: contract(true, {
+    oldAgent: req('text'),
+    newAgent: req('text'),
+    worktree: req('text'),
+  }),
+  spawn_idle: contract(false, {
+    reason: req('text'),
+    detail: opt('text'),
+  }),
+  spawn_assigned: contract(true, {
+    agent: req('text'),
+    model: req('text'),
+    role: req('text'),
+    // строка или null: тесты спавна передают пустой worktree, O.2 тип не уточняет
+    worktree: req('stringOrNull'),
+    slot: req('text'),
+  }),
+  board_rollback: contract(false, {
+    source: req('text'),
+    detail: req('text'),
+    // вне O.2: tick пишет контекст отката (переход колонок, закрытый замер).
+    from: opt('text'),
+    to: opt('text'),
+    measurementId: opt('integer'),
+    action: opt('text'),
+    startTs: opt('isoDateTime'),
+    finishTs: opt('isoDateTime'),
+    reason: opt('text'),
+  }),
+  test_run: contract(false, {
+    passed: req('integer'),
+    failed: req('integer'),
+    durationSec: req('integer'),
+    cmd: opt('text'),
+  }),
+  release_created: contract(false, {
+    releaseId: req('text'),
+    cards: opt('stringArray'),
+    reason: opt('textOrNull'),
+  }),
+  release_add: contract(false, {
+    releaseId: req('text'),
+    cards: opt('stringArray'),
+    reason: opt('textOrNull'),
+  }),
+  release_block: contract(false, {
+    releaseId: req('text'),
+    cards: opt('stringArray'),
+    reason: opt('textOrNull'),
+  }),
+  release_cancelled: contract(false, {
+    releaseId: req('text'),
+    cards: opt('stringArray'),
+    reason: opt('textOrNull'),
+  }),
+  settings_change: contract(false, {
+    key: req('text'),
+    old: req('any'),
+    new: req('any'),
+    ownerInstruction: opt('textOrNull'),
+  }),
+  setting_proposed: contract(false, {
+    key: req('text'),
+    value: opt('any'),
+    // строка или null: предложение может идти без имени агента
+    byAgent: req('stringOrNull'),
+  }),
+  soul_saved: contract(false, {
+    role: req('text'),
+    version: opt('integer'),
+  }),
+  soul_inserted: contract(false, {
+    role: req('text'),
+    version: opt('integer'),
+  }),
+  tick_error: contract(false, {
+    step: req('text'),
+    message: req('text'),
+    // вне O.2: tick пишет файл журнала, на котором упал шаг.
+    file: opt('text'),
+  }),
+  backup_created: contract(false, {
+    sizeBytesBefore: req('nonNegativeInteger'),
+    sizeBytesAfter: req('integerOrNull'),
+    removedRows: opt('integer'),
+    path: opt('textOrNull'),
+  }),
+  prune_run: contract(false, {
+    sizeBytesBefore: req('nonNegativeInteger'),
+    sizeBytesAfter: req('integerOrNull'),
+    removedRows: opt('integer'),
+    path: opt('textOrNull'),
+    // вне O.2: tick пишет журнал и окно ротации.
+    file: opt('text'),
+    keep: opt('integer'),
+  }),
+  iteration_closed: contract(false, {
+    // вне O.2: migrate-to-store пишет null, когда итог итерации неизвестен (O.2: число).
+    totalMin: req('numberOrNull'),
+    estimateMin: opt('number'),
+    errorPct: opt('number'),
+    // вне O.2: migrate-to-store переносит старую ретро-запись целиком.
+    iteration: opt('integer'),
+    card: opt('text'),
+    minutesSource: opt('text'),
+    tsSource: opt('text'),
+    cardMissing: opt('boolean'),
+  }),
+  attachment_added: contract(true, {
+    attachmentId: req('text'),
+    name: req('text'),
+    mime: req('text'),
+    size: req('positiveInteger'),
+  }),
+  children_added: contract(true, {
+    parentId: req('text'),
+    childIds: req('stringArray'),
+  }),
+  order_changed: contract(true, {
+    parentId: req('text'),
+    order: req('array'),
+  }),
+  board_stop: contract(false, { stop: req('boolean') }),
+  model_registered: contract(false, {
+    model: req('text'),
+    provider: req('text'),
+  }),
+});
+
+/**
+ * Виды вне таблицы O.2, которые уже живут в коде и журнале. Каждый - с причиной:
+ * либо его пишет существующий код, либо он заведён отдельной карточкой и в O.2-таблицу
+ * ещё не внесён. Новый вид сюда добавляется только вместе с причиной.
+ */
+export const NON_O2_EVENT_KINDS = Object.freeze({
+  comment_deleted: Object.freeze({
+    reason: 'заведён k5229: удаление комментария; в таблице O.2 спеки вида нет - дополнение спеки отдельной карточкой',
+    contract: contract(true, {
+      commentId: req('text'),
+      author: opt('text'),
+    }),
+  }),
+  tick: Object.freeze({
+    reason: 'пишут тесты board-io как маркер времени журнала; O.2 такого вида не содержит',
+    contract: contract(false, {}),
+  }),
+  release_published: Object.freeze({
+    reason: 'вид в CARD_HISTORY_KINDS ретенции (prune.mjs): история карточек не чистится; писателей нет, тест prune пишет его как защищённый вид',
+    contract: contract(false, {}),
+  }),
+  tool_call: Object.freeze({
+    reason: 'пишут тесты services как атрибуцию вызова инструмента; O.2 такого вида не содержит',
+    contract: contract(true, { tool: req('text') }),
+  }),
+  integrate_files_augmented: Object.freeze({
+    reason: 'пишет services/integrate.mjs: список файлов, не входивших в срез; в O.2 вида нет',
+    contract: contract(false, {
+      files: req('stringArray'),
+      source: req('text'),
+    }),
+  }),
+  integrate_tasks_resolved: Object.freeze({
+    reason: 'пишет scripts/integrate.mjs: как разрешены конфликты файлов задачи; в O.2 вида нет',
+    contract: contract(true, {
+      files: req('stringArray'),
+      takenFrom: req('text'),
+      branch: req('text'),
+    }),
+  }),
+});
+
+/**
+ * Единая таблица для валидатора: O.2-виды и виды вне O.2 (с причинами выше).
+ * По ней строится EVENT_PAYLOADS; тест полноты проверяет её против таблицы O.2.
+ */
+export const EVENT_PAYLOADS = Object.freeze(Object.fromEntries([
+  ...Object.entries(O2_EVENT_REGISTRY),
+  ...Object.entries(NON_O2_EVENT_KINDS).map(([kind, entry]) => [kind, entry.contract]),
+]));
+
+/**
+ * Виды, для которых store применяет жёсткую проверку O.2: card_id обязателен,
+ * payload - объект, обязательные поля на месте. Остальные виды пока валидируются
+ * мягко: вид обязан быть в реестре, типы присутствующих полей проверяются.
+ * Причина: существующие писатели не передают card_id/обязательные поля O.2
+ * (список - tmp/report-k5245.md); вид попадает сюда, когда его писатели починены.
+ */
+export const ENFORCED_KINDS = Object.freeze(['attachment_added', 'comment_deleted']);

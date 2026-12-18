@@ -6,11 +6,14 @@
   "main": "index.js",
   "exports": {
     ".": "./index.js",
-    "./client": "./client.js"
+    "./client": "./client.js",
+    "./lib/store": "./lib/store/index.mjs",
+    "./lib/*": "./lib/*.mjs"
   },
   "files": [
     "index.js",
-    "client.js"
+    "client.js",
+    "lib"
   ],
   "engines": {
     "dsh": "0.2.2-rc.5"

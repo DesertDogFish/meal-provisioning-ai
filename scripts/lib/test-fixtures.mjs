@@ -69,4 +69,7 @@ export function copyScriptsFixture(dir, files = []) {
     if (!entry.isDirectory()) continue;
     fs.cpSync(path.join(SCRIPTS, entry.name), path.join(target, entry.name), { recursive: true });
   }
+  // k5672: ядро процесса живёт в пакете dsh-orchestrator/lib, а scripts/lib - тонкие
+  // реэкспорты. Копия scripts/ без пакета падает на первом импорте ядра.
+  fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(dir, 'dsh-orchestrator'), { recursive: true });
 }

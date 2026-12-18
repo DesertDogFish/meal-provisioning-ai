@@ -25,6 +25,7 @@ function makeRepo(files) {
   fs.copyFileSync(path.join(ROOT, 'scripts', 'typecheck-scope.mjs'), path.join(dir, 'scripts', 'typecheck-scope.mjs'));
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'session-files.mjs'), path.join(dir, 'scripts', 'lib', 'session-files.mjs'));
+  fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(dir, 'dsh-orchestrator'), { recursive: true });
   sh('git init -q && git config user.email t@t && git config user.name t', dir);
   fs.writeFileSync(path.join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: true, noEmit: true, jsx: 'react-jsx', moduleResolution: 'bundler', module: 'ESNext', target: 'ES2020', skipLibCheck: true }, include: ['src'] }, null, 2));
   sh('git add -A && git commit -q -m base', dir);
