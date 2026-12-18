@@ -14,6 +14,10 @@ window.__ModuleLoader__.load({
     const POLL_MS = 5000
     const COMMENT_MAX = 2000
     const SOUL_ROLES = ['coder', 'reviewer', 'tester', 'orchestrator']
+    /** Периоды метрик в днях и размер страницы журнала (log_tail). */
+    const METRIC_PERIODS = [7, 30, 90]
+    const JOURNAL_PAGE = 100
+    const JOURNAL_MAX = 1000
 
     /* ---------- чистые функции: этот же namespace отдаётся тестам без DOM ---------- */
 
@@ -260,6 +264,108 @@ window.__ModuleLoader__.load({
       return 'v' + String(version?.version ?? '?') + ' · ' + String(version?.changedBy ?? '?') + ' · ' + ts
     }
 
+    /* ---------- D4: метрики и журнал ---------- */
+
+    /** Окно периода метрик: N дней до now, ISO-границы - тот же диапазон, что вернёт metric_show. */
+    function periodWindow(days, now = Date.now()) {
+      const span = (Number.isFinite(days) && days > 0 ? days : 30) * 86400000
+      return { from: new Date(now - span).toISOString(), to: new Date(now).toISOString() }
+    }
+
+    /** Путь метрик: окно периода и (необязательно) имена агрегатов через запятую. */
+    function metricsPath({ days = 30, metrics, now } = {}) {
+      const window = periodWindow(days, now)
+      const parts = ['from=' + encodeURIComponent(window.from), 'to=' + encodeURIComponent(window.to)]
+      const names = Array.isArray(metrics)
+        ? metrics.filter((name) => typeof name === 'string' && name.trim()).map((name) => name.trim())
+        : []
+      if (names.length) parts.push('metrics=' + encodeURIComponent(names.join(',')))
+      return 'metrics?' + parts.join('&')
+    }
+
+    /** Распределение ответа -> строки по убыванию числа: ничью решает ключ, порядок стабилен. */
+    function distributionRows(distribution) {
+      if (!distribution || typeof distribution !== 'object') return []
+      return Object.entries(distribution)
+        .map(([key, count]) => ({ key, count: Number(count) || 0 }))
+        .filter((row) => row.count > 0)
+        .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key))
+    }
+
+    /** KPI, разбивка и окно ответа metric_show: пустой ответ - empty, а не нули без подписи. */
+    function metricView(data) {
+      const metrics = data?.metrics ?? {}
+      const cards = distributionRows(metrics.cards?.byColumn)
+      const statuses = distributionRows(metrics.cards?.byStatus)
+      const events = distributionRows(metrics.events?.byKind)
+      const measures = Number(metrics.measurements?.count ?? 0)
+      const minutes = Number(metrics.measurements?.totalMin ?? 0)
+      const sum = (rows) => rows.reduce((total, row) => total + row.count, 0)
+      const cardsTotal = sum(cards)
+      const eventsTotal = sum(events)
+      return {
+        window: data?.window ?? null,
+        empty: cardsTotal === 0 && eventsTotal === 0 && measures === 0,
+        kpis: [
+          { id: 'cards', label: 'Карточки', value: cardsTotal, hint: 'колонок: ' + cards.length },
+          { id: 'events', label: 'События', value: eventsTotal, hint: 'видов: ' + events.length },
+          { id: 'measurements', label: 'Замеры', value: measures, hint: minutes + ' мин' },
+        ],
+        groups: [
+          { id: 'cards.byColumn', title: 'Карточки по колонкам', rows: cards },
+          { id: 'cards.byStatus', title: 'Карточки по статусам', rows: statuses },
+          { id: 'events.byKind', title: 'События по видам', rows: events },
+          {
+            id: 'measurements', title: 'Замеры', rows: [
+              { key: 'count', label: 'Замеров', count: measures },
+              { key: 'totalMin', label: 'Минут', count: minutes },
+            ],
+          },
+        ],
+      }
+    }
+
+    /** Путь журнала: пустые фильтры не пишутся, курсор и лимит - только целыми. */
+    function journalPath(input = {}) {
+      const text = (value) => (typeof value === 'string' ? value.trim() : '')
+      const parts = []
+      if (text(input.kind)) parts.push('kind=' + encodeURIComponent(text(input.kind)))
+      if (text(input.card)) parts.push('card=' + encodeURIComponent(text(input.card)))
+      if (Number.isInteger(input.since) && input.since > 0) parts.push('since=' + input.since)
+      if (Number.isInteger(input.limit) && input.limit > 0) parts.push('limit=' + input.limit)
+      return 'journal' + (parts.length ? '?' + parts.join('&') : '')
+    }
+
+    /**
+     * Слияние страниц журнала: по id, без дублей, по возрастанию.
+     * Курсор не откатывается: страница более ранних событий не сдвигает live-позицию.
+     */
+    function journalMerge(current, page) {
+      const events = Array.isArray(current) ? current : []
+      const incoming = Array.isArray(page?.events) ? page.events : []
+      const known = new Set(events.map((event) => event.id))
+      const byId = new Map(events.map((event) => [event.id, event]))
+      let added = 0
+      for (const event of incoming) {
+        if (!known.has(event.id)) { known.add(event.id); added += 1 }
+        byId.set(event.id, event)
+      }
+      const merged = [...byId.values()].sort((a, b) => a.id - b.id)
+      const lastId = merged.length ? merged[merged.length - 1].id : 0
+      const cursor = Math.max(Number.isInteger(page?.cursor) ? page.cursor : 0, lastId)
+      return { events: merged, cursor, added }
+    }
+
+    /** Строка ленты журнала: время (UTC), вид события, карточка и кто записал. */
+    function journalLine(event) {
+      const ts = typeof event?.ts === 'string' ? event.ts.slice(5, 19).replace('T', ' ') : '?'
+      const parts = [ts, String(event?.kind ?? '?')]
+      if (event?.cardId) parts.push(String(event.cardId))
+      const who = event?.agent ?? event?.actor
+      if (who) parts.push(String(who))
+      return parts.join(' · ')
+    }
+
     /* ---------- транспорт: только хост-роуты плагина ---------- */
 
     /** Рабочий каталог проекта из снимка воркспейсов: комната панели не привязана к сессии. */
@@ -367,6 +473,19 @@ window.__ModuleLoader__.load({
       '.orch-input{font:inherit;color:inherit;background:var(--dsw-alias-bg-layer-2);border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md,8px);padding:5px 7px;flex:1;min-width:120px;resize:vertical}',
       '.orch-invalid{color:var(--dsw-alias-state-error-primary);font-size:12px}',
       '.orch-skeleton,.orch-empty{padding:20px;text-align:center;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));border:.5px dashed var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg,12px)}',
+      '.orch-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}',
+      '.orch-kpi{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:var(--dsw-radius-lg,12px);border:.5px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1)}',
+      '.orch-kpi-value{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}',
+      '.orch-kpi-label{font-size:12px}',
+      '.orch-dist li{display:flex;align-items:center;gap:8px}',
+      '.orch-dist li span:first-child{flex:1;overflow-wrap:anywhere}',
+      '.orch-journal-filters{display:flex;gap:6px;align-items:center;flex-wrap:wrap}',
+      '.orch-journal-filters .orch-input{flex:0 1 180px}',
+      '.orch-journal{max-height:40vh}',
+      '.orch-journal-row{font:inherit;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;display:block;width:100%;text-align:left;padding:5px 7px;border-radius:var(--dsw-radius-md,8px);border:.5px solid transparent;background:transparent;color:inherit;overflow-wrap:anywhere}',
+      'button.orch-journal-row{cursor:pointer}',
+      '@media (hover:hover){button.orch-journal-row:hover{background:var(--dsw-alias-bg-layer-2)}}',
+      'button.orch-journal-row:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
     ].join('\n')
 
     /* ---------- данные: доска с поллингом и действия карточки ---------- */
@@ -633,6 +752,109 @@ window.__ModuleLoader__.load({
       return { ...state, load }
     }
 
+    /**
+     * Журнал: страницы log_tail по курсору до короткой страницы (потолок JOURNAL_MAX),
+     * live-опрос раз в 5 с (пауза останавливает и опрос) и окно показа более ранних.
+     * Смена фильтра начинает журнал заново; ошибка опроса не стирает показанное.
+     */
+    function useJournalFeed(workspaceId, kind, card) {
+      const [feed, setFeed] = React.useState({
+        events: [], cursor: 0, visible: JOURNAL_PAGE, complete: false, loading: true, error: null, offline: false,
+      })
+      const [paused, setPaused] = React.useState(false)
+      const [reload, setReload] = React.useState(0)
+      const feedRef = React.useRef(feed)
+      feedRef.current = feed
+      const filterRef = React.useRef({ kind, card })
+      filterRef.current = { kind, card }
+      // Между сменой фильтра и ответом на первую страницу live-опрос не идёт:
+      // иначе он ушёл бы со старым курсором под новым фильтром.
+      const resettingRef = React.useRef(false)
+
+      const fail = React.useCallback((reason) => {
+        const offline = isOfflineError(reason)
+        setFeed((current) => ({
+          ...current, loading: false, offline, error: offline ? null : errorMessage(reason),
+        }))
+      }, [])
+
+      // Окно заново: фильтр, проект или повтор начинают ленту с первой страницы.
+      React.useEffect(() => {
+        let cancelled = false
+        resettingRef.current = true
+        setFeed((current) => ({
+          ...current, events: [], cursor: 0, visible: JOURNAL_PAGE, complete: false, loading: true, error: null,
+        }))
+        // Весь журнал страницами по курсору: короткая страница - конец, JOURNAL_MAX - потолок.
+        const loadAll = async () => {
+          let all = []
+          let since = 0
+          let complete
+          do {
+            const page = await request(journalPath({ kind, card, since, limit: JOURNAL_PAGE }), { workspaceId })
+            if (cancelled) return
+            const merged = journalMerge(all, page)
+            all = merged.events
+            since = merged.cursor
+            complete = page.events.length < JOURNAL_PAGE
+          } while (!complete && all.length < JOURNAL_MAX)
+          resettingRef.current = false
+          setFeed({ events: all, cursor: since, visible: JOURNAL_PAGE, complete, loading: false, error: null, offline: false })
+        }
+        loadAll().catch((reason) => {
+          if (cancelled) return
+          resettingRef.current = false
+          fail(reason)
+        })
+        return () => { cancelled = true }
+      }, [workspaceId, kind, card, reload, fail])
+
+      // Live: следующий опрос только после ответа - наложения запросов нет.
+      React.useEffect(() => {
+        if (paused) return undefined
+        let cancelled = false
+        let timer
+        const poll = async () => {
+          const current = feedRef.current
+          if (!current.loading && !resettingRef.current) {
+            try {
+              const page = await request(
+                journalPath({ ...filterRef.current, since: current.cursor, limit: JOURNAL_PAGE }), { workspaceId },
+              )
+              if (cancelled) return
+              setFeed((prev) => {
+                const merged = journalMerge(prev.events, page)
+                // Новые события сразу видны: окно показа расширяется на их число.
+                return {
+                  ...prev, events: merged.events, cursor: merged.cursor,
+                  visible: prev.visible + merged.added,
+                  // Короткая страница в live значит, что журнал догружен до конца.
+                  complete: prev.complete || page.events.length < JOURNAL_PAGE,
+                  error: null, offline: false,
+                }
+              })
+            } catch (reason) {
+              if (cancelled) return
+              fail(reason)
+            }
+          }
+          if (!cancelled) timer = setTimeout(poll, POLL_MS)
+        }
+        void poll()
+        return () => { cancelled = true; clearTimeout(timer) }
+      }, [workspaceId, kind, card, paused, reload, fail])
+
+      /**
+       * Более ранние события: log_tail листает только вперёд (since), поэтому старые
+       * страницы уже в загруженном журнале - расширяем окно показа, а не курсор.
+       */
+      const loadOlder = React.useCallback(() => {
+        setFeed((prev) => ({ ...prev, visible: Math.min(prev.events.length, prev.visible + JOURNAL_PAGE) }))
+      }, [])
+
+      return { ...feed, paused, setPaused, loadOlder, retry: () => setReload((value) => value + 1) }
+    }
+
     /* ---------- компоненты ---------- */
 
     /** Иконка боковой панели: доска с колонками. */
@@ -664,13 +886,14 @@ window.__ModuleLoader__.load({
 
     /** Шапка панели: имя, переключатель разделов, счётчик и ручное обновление. */
     function PanelHeader({ total, onRefresh, busy, tab, onTab }) {
+      const tabs = [['board', 'Доска'], ['metrics', 'Метрики'], ['journal', 'Журнал'], ['settings', 'Настройки']]
       const tabButton = (id, title) => h('button', {
-        type: 'button', className: 'orch-button', role: 'tab',
+        key: id, type: 'button', className: 'orch-button', role: 'tab',
         'aria-selected': tab === id, onClick: () => onTab(id),
       }, title)
       return h('header', { className: 'orch-head' },
         h('h1', null, 'Оркестратор'),
-        h('div', { className: 'orch-tabs', role: 'tablist' }, tabButton('board', 'Доска'), tabButton('settings', 'Настройки')),
+        h('div', { className: 'orch-tabs', role: 'tablist' }, tabs.map(([id, title]) => tabButton(id, title))),
         h('span', { className: 'orch-meta' }, total + ' карточек'),
         onRefresh ? h('button', { type: 'button', className: 'orch-button', onClick: onRefresh, disabled: busy }, 'Обновить') : null,
       )
@@ -1009,6 +1232,129 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** Переключатель периода метрик: одно окно на все блоки экрана. */
+    function PeriodSwitch({ days, onDays }) {
+      return h('div', { className: 'orch-tabs', role: 'group', 'aria-label': 'Период метрик' },
+        METRIC_PERIODS.map((value) => h('button', {
+          key: value, type: 'button', className: 'orch-button', 'aria-pressed': days === value,
+          onClick: () => onDays(value),
+        }, value + ' дн.')),
+      )
+    }
+
+    /** Метрики окна (S4): KPI, разбивка по колонкам/статусам/видам событий и замеры за 7/30/90 дней. */
+    function MetricsSection({ workspaceId, offline }) {
+      const [days, setDays] = React.useState(30)
+      const feed = useResource(() => request(metricsPath({ days }), { workspaceId }), [workspaceId, days])
+      const view = feed.data ? metricView(feed.data) : null
+      const state = resourceState({
+        loading: feed.loading && feed.data === null,
+        error: feed.error,
+        offline: offline || feed.offline,
+        data: feed.data,
+        empty: view?.empty === true,
+      })
+      return h('div', { className: 'orch-settings' },
+        h('div', { className: 'orch-detail-head' },
+          h('h2', null, 'Метрики'),
+          h(PeriodSwitch, { days, onDays: setDays }),
+          h('button', {
+            type: 'button', className: 'orch-button', disabled: offline || feed.loading, onClick: () => feed.load(),
+          }, 'Обновить'),
+        ),
+        h(StateBlock, {
+          state, error: feed.error, onRetry: () => feed.load(), loadingText: 'Загрузка метрик…', emptyText: 'За период данных нет',
+        }),
+        feed.offline && !offline
+          ? h('div', { className: 'orch-banner', role: 'status' }, 'Нет связи с плагином - показанное могло устареть')
+          : null,
+        view && !view.empty ? h('div', { className: 'orch-kpis' }, view.kpis.map((kpi) => h('div', {
+          key: kpi.id, className: 'orch-kpi', 'aria-label': kpi.label + ': ' + kpi.value,
+        },
+        h('span', { className: 'orch-kpi-value' }, String(kpi.value)),
+        h('span', { className: 'orch-kpi-label' }, kpi.label),
+        h('span', { className: 'orch-muted' }, kpi.hint),
+        ))) : null,
+        view && !view.empty ? view.groups.map((group) => h('section', {
+          key: group.id, className: 'orch-detail', 'aria-label': group.title,
+        },
+        h('h3', null, group.title),
+        group.rows.length === 0
+          ? h('p', { className: 'orch-muted' }, 'Нет данных за период')
+          : h('ul', { className: 'orch-list orch-dist' }, group.rows.map((row) => h('li', { key: row.key },
+            h('span', null, row.label ?? row.key),
+            h('span', { className: 'orch-count' }, String(row.count)),
+          ))),
+        )) : null,
+        view?.window ? h('p', { className: 'orch-muted' }, 'Окно: ' + view.window.from + ' — ' + view.window.to) : null,
+      )
+    }
+
+    /** Журнал (S5): фильтры kind/card, live с паузой, более ранние страницы и открытие карточки. */
+    function JournalSection({ workspaceId, offline, cards = [], onOpenCard }) {
+      const [kindText, setKindText] = React.useState('')
+      const [filters, setFilters] = React.useState({ kind: '', card: '' })
+      const feed = useJournalFeed(workspaceId, filters.kind, filters.card)
+      const rows = feed.events.slice(-feed.visible).reverse()
+      const state = resourceState({
+        loading: feed.loading && rows.length === 0,
+        error: feed.error,
+        offline: offline || feed.offline,
+        data: feed.events,
+        empty: rows.length === 0,
+      })
+      const applyKind = () => setFilters((current) => ({ ...current, kind: kindText.trim() }))
+      return h('div', { className: 'orch-settings' },
+        h('div', { className: 'orch-detail-head' },
+          h('h2', null, 'Журнал'),
+          h('button', {
+            type: 'button', className: 'orch-button', 'aria-pressed': feed.paused,
+            onClick: () => feed.setPaused(!feed.paused),
+          }, feed.paused ? 'Продолжить' : 'Пауза'),
+          h('button', {
+            type: 'button', className: 'orch-button',
+            disabled: offline || feed.visible >= feed.events.length, onClick: feed.loadOlder,
+          }, 'Раньше'),
+        ),
+        h('div', { className: 'orch-journal-filters' },
+          h('input', {
+            className: 'orch-input', placeholder: 'kind, например done', value: kindText,
+            'aria-label': 'Фильтр по виду события',
+            onChange: (event) => setKindText(event.target.value),
+            onKeyDown: (event) => { if (event.key === 'Enter') applyKind() },
+          }),
+          h('select', {
+            className: 'orch-input', value: filters.card, 'aria-label': 'Фильтр по карточке',
+            onChange: (event) => setFilters((current) => ({ ...current, card: event.target.value })),
+          }, h('option', { value: '' }, 'Все карточки'), cards.map((id) => h('option', { key: id, value: id }, id))),
+          h('button', { type: 'button', className: 'orch-button', onClick: applyKind }, 'Применить'),
+          h('button', {
+            type: 'button', className: 'orch-button',
+            onClick: () => { setKindText(''); setFilters({ kind: '', card: '' }) },
+          }, 'Сбросить'),
+        ),
+        h(StateBlock, {
+          state, error: feed.error, onRetry: feed.retry, loadingText: 'Загрузка журнала…', emptyText: 'Событий нет',
+        }),
+        feed.offline && !offline
+          ? h('div', { className: 'orch-banner', role: 'status' }, 'Нет связи с плагином - показанное могло устареть')
+          : null,
+        feed.error && rows.length > 0 ? h(ErrorBanner, { message: feed.error, onRetry: feed.retry }) : null,
+        rows.length === 0 ? null : h('ol', { className: 'orch-list orch-journal', 'aria-label': 'Лента журнала' },
+          rows.map((event) => h('li', { key: event.id },
+            event.cardId
+              ? h('button', {
+                type: 'button', className: 'orch-journal-row', 'aria-label': 'Открыть карточку ' + event.cardId,
+                onClick: () => onOpenCard?.(event.cardId),
+              }, journalLine(event))
+              : h('span', { className: 'orch-journal-row' }, journalLine(event)),
+          ))),
+        h('p', { className: 'orch-muted' },
+          'Показано: ' + rows.length + ' из ' + feed.events.length + ' · курсор: ' + feed.cursor
+          + (feed.complete ? '' : ' · журнал ещё грузится')),
+      )
+    }
+
     /** Минимальная панель D1: доска, деталь карточки, поллинг и состояния S10. */
     function Panel(props) {
       const workspaceSnapshot = props?.useWorkspaces?.(s => s)
@@ -1022,17 +1368,28 @@ window.__ModuleLoader__.load({
       const [tab, setTab] = React.useState('board')
       const grouped = feed.board ? groupBoard(feed.board) : null
       const state = panelState({ loading: feed.loading, error: feed.error, offline: feed.offline, board: feed.board })
-      const boardView = [
-        h(StateBlock, { key: 'state', state, error: feed.error, onRetry: () => feed.load() }),
-        grouped ? h(BoardView, { key: 'board', grouped, selected: actions.selected, onOpen: actions.open }) : null,
-        actions.selected ? h(CardDetail, {
-          key: 'detail',
-          card: { summary: cardSummary(actions.card), full: actions.card, error: actions.cardError },
-          columns: grouped?.columns ?? [],
-          actions,
-          offline: feed.offline,
-        }) : null,
-      ]
+      // Карточка из ленты журнала открывается в том же drawer, что и с доски.
+      const detail = actions.selected ? h(CardDetail, {
+        key: 'detail',
+        card: { summary: cardSummary(actions.card), full: actions.card, error: actions.cardError },
+        columns: grouped?.columns ?? [],
+        actions,
+        offline: feed.offline,
+      }) : null
+      const cardIds = [...new Set((feed.board?.cards ?? []).map((item) => String(item.id ?? '')).filter(Boolean))].sort()
+      const views = {
+        board: [
+          h(StateBlock, { key: 'state', state, error: feed.error, onRetry: () => feed.load() }),
+          grouped ? h(BoardView, { key: 'board', grouped, selected: actions.selected, onOpen: actions.open }) : null,
+          detail,
+        ],
+        metrics: h(MetricsSection, { workspaceId, offline: feed.offline }),
+        journal: [
+          h(JournalSection, { key: 'journal', workspaceId, offline: feed.offline, cards: cardIds, onOpenCard: actions.open }),
+          detail,
+        ],
+        settings: h(SettingsSection, { workspaceId, offline: feed.offline, notify: actions.setToast }),
+      }
       return h('div', { className: 'orch-panel' },
         h('style', null, STYLE),
         h(PanelHeader, {
@@ -1045,9 +1402,7 @@ window.__ModuleLoader__.load({
         feed.offline ? h('div', { className: 'orch-banner', role: 'status' }, 'Нет связи с плагином - изменения запрещены') : null,
         feed.error && feed.board ? h(ErrorBanner, { message: feed.error, onRetry: () => feed.load() }) : null,
         actions.toast ? h(Toast, { message: actions.toast, onClose: () => actions.setToast(null) }) : null,
-        tab === 'settings'
-          ? h(SettingsSection, { workspaceId, offline: feed.offline, notify: actions.setToast })
-          : boardView,
+        views[tab] ?? views.board,
       )
     }
 
@@ -1058,6 +1413,7 @@ window.__ModuleLoader__.load({
         notePayload, ackPayload, flowPayload, flowDecision, flowRefusal, commentAck, pickWorkspaceId,
         resourceState, settingSections, settingInput, settingPayload,
         soulSetPayload, soulInsertPayload, soulRestorePayload, soulVersionLine,
+        metricsPath, metricView, journalPath, journalMerge, journalLine,
       },
       apply(ctx) {
         ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({

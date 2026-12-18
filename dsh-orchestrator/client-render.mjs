@@ -12,4 +12,5 @@ export const {
   notePayload, ackPayload, flowPayload, flowDecision, flowRefusal, commentAck, pickWorkspaceId,
   resourceState, settingSections, settingInput, settingPayload,
   soulSetPayload, soulInsertPayload, soulRestorePayload, soulVersionLine,
+  metricsPath, metricView, journalPath, journalMerge, journalLine,
 } = client.render

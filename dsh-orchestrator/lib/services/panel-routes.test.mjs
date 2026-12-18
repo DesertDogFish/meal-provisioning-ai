@@ -27,6 +27,8 @@ const SOUL = '/api/orchestrator/soul'
 const SOUL_INSERT = '/api/orchestrator/soul/insert'
 const SOUL_SET = '/api/orchestrator/soul/set'
 const SOUL_RESTORE = '/api/orchestrator/soul/restore'
+const METRICS = '/api/orchestrator/metrics'
+const JOURNAL = '/api/orchestrator/journal'
 
 /** Фейковый connection: запоминает роуты и умеет их снимать, как fetch.register DSH. */
 function fakeConnection() {
@@ -112,14 +114,14 @@ async function call(routes, path, { method = 'GET', body, raw, headers = {} } = 
   return { status: response.status, body: text ? JSON.parse(text) : null }
 }
 
-test('регистрирует 14 роутов и снимает их disposer-ами', async () => {
+test('регистрирует 16 роутов и снимает их disposer-ами', async () => {
   await withRoutes(async ({ routes, disposers }) => {
-    assert.equal(routes.size, 14)
+    assert.equal(routes.size, 16)
     assert.deepEqual(
       [...routes.keys()].sort(),
       PANEL_ROUTES.map((route) => route.method + ' ' + route.path).sort(),
     )
-    assert.equal(disposers.length, 14)
+    assert.equal(disposers.length, 16)
     for (const dispose of disposers) dispose()
     assert.equal(routes.size, 0)
   })
@@ -137,6 +139,8 @@ test('без зависимостей - TypeError с именем парамет
       store: {
         cards: { list: () => [], get() {}, countByColumn: () => 0, listAcks: () => [] },
         columns: { list: () => [] },
+        events: { tail: () => ({ events: [], cursor: 0 }) },
+        measurements: { list: () => [] },
       },
     }),
     { name: 'TypeError', message: /tools/ },
@@ -385,6 +389,8 @@ test('неожиданный сбой store - 500 конвертом, а не th
   const brokenStore = {
     cards: { list() { throw new Error('boom') }, get() {}, countByColumn: () => 0, listAcks: () => [] },
     columns: { list: () => [] },
+    events: { tail: () => ({ events: [], cursor: 0 }) },
+    measurements: { list: () => [] },
   }
   registerPanelRoutes({
     connection, store: brokenStore, tools: { find() {}, get() {}, move() {}, comment() {}, update() {}, ack() {} },
@@ -426,6 +432,8 @@ test('board: карточка колонки без записи в columns не
       listAcks: () => [],
     },
     columns: { list: () => [{ id: 'todo', title: 'Todo', position: 0, wipLimit: null }] },
+    events: { tail: () => ({ events: [], cursor: 0 }) },
+    measurements: { list: () => [] },
   }
   const tools = { find: () => cards.map((card) => ({ ...card })), get() {}, move() {}, comment() {}, update() {}, ack() {} }
   registerPanelRoutes({ connection, store, tools })
@@ -543,5 +551,104 @@ test('чужие права: lead не меняет текст Соула, agent
       settingTools: createSettingTools({ store, actor: 'agent', agent: 'coder-test' }),
     }),
   })
+})
+
+
+/* ---------- D4: метрики и журнал ---------- */
+
+const FROM = '2026-01-01T00:00:00.000Z'
+const TO = '2026-01-02T00:00:00.000Z'
+const windowQuery = '?from=' + encodeURIComponent(FROM) + '&to=' + encodeURIComponent(TO)
+
+/** 2 карточки, 3 события и 2 замера (закрытый на 40 минут и открытый) - всё внутри FROM..TO. */
+function seedWindow(store) {
+  store.columns.save({ id: 'todo', title: 'Todo', position: 1 })
+  store.columns.save({ id: 'done', title: 'Done', position: 2 })
+  store.cards.create({ id: 'k1', columnId: 'todo', title: 'Первая', status: 'waiting', createdAt: FROM })
+  store.cards.create({ id: 'k2', columnId: 'done', title: 'Вторая', status: 'done', createdAt: '2026-01-01T10:00:00.000Z' })
+  store.events.append({ kind: 'tick', ts: '2026-01-01T09:30:00.000Z', actor: 'system' })
+  store.events.append({ kind: 'done', ts: '2026-01-01T11:00:00.000Z', cardId: 'k2', actor: 'lead', payload: {} })
+  store.events.append({
+    kind: 'stage', ts: '2026-01-01T12:00:00.000Z', cardId: 'k1', agent: 'coder-1', actor: 'agent', payload: { stage: 'code' },
+  })
+  store.measurements.add({
+    cardId: 'k1', agent: 'coder-1', model: 'pool/model',
+    startTs: '2026-01-01T09:05:00.000Z', finishTs: '2026-01-01T09:45:00.000Z',
+  })
+  store.measurements.add({ cardId: 'k2', agent: 'coder-2', model: 'pool/model', startTs: '2026-01-01T10:00:00.000Z' })
+}
+
+test('metrics отдаёт числа окна: карточки по колонкам/статусам, события по kind, замеры', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    const before = store.events.list({ afterId: 0 }).length
+    const { status, body } = await call(routes, METRICS + windowQuery)
+    assert.equal(status, 200)
+    assert.equal(body.ok, true)
+    assert.deepEqual(body.window, { from: FROM, to: TO })
+    assert.deepEqual(body.metrics.cards.byColumn, { done: 1, todo: 1 })
+    assert.deepEqual(body.metrics.cards.byStatus, { done: 1, waiting: 1 })
+    assert.deepEqual(body.metrics.events.byKind, { done: 1, stage: 1, tick: 1 })
+    assert.deepEqual(body.metrics.measurements, { count: 2, totalMin: 40 })
+    assert.equal(store.events.list({ afterId: 0 }).length, before, 'чтение не пишет события')
+  }, { seed: seedWindow })
+})
+
+test('metrics: фильтр агрегатов через запятую оставляет только названные', async () => {
+  await withRoutes(async ({ routes }) => {
+    const { body } = await call(routes, METRICS + windowQuery + '&metrics=' + encodeURIComponent('cards.byStatus,measurements.count'))
+    assert.deepEqual(body.metrics, {
+      cards: { byStatus: { done: 1, waiting: 1 } },
+      measurements: { count: 2 },
+    })
+  }, { seed: seedWindow })
+})
+
+test('metrics: битые параметры - 400 конвертом с кодом инструмента', async () => {
+  await withRoutes(async ({ routes }) => {
+    const date = await call(routes, METRICS + '?from=' + encodeURIComponent('не дата'))
+    assert.equal(date.status, 400)
+    assert.equal(date.body.code, 'INVALID_ARGUMENT')
+    const aggregate = await call(routes, METRICS + '?metrics=cards.unknown')
+    assert.equal(aggregate.status, 400)
+    assert.equal(aggregate.body.code, 'INVALID_ARGUMENT')
+    const reversed = await call(routes, METRICS + '?from=' + encodeURIComponent(TO) + '&to=' + encodeURIComponent(FROM))
+    assert.equal(reversed.status, 400)
+    assert.equal(reversed.body.code, 'INVALID_ARGUMENT')
+  }, { seed: seedWindow })
+})
+
+test('journal отдаёт хвост по возрастанию id, курсор и фильтры kind/card', async () => {
+  await withRoutes(async ({ routes }) => {
+    const first = await call(routes, JOURNAL + '?limit=2')
+    assert.equal(first.status, 200)
+    assert.deepEqual(first.body.events.map((event) => event.kind), ['tick', 'done'])
+    assert.equal(first.body.cursor, first.body.events.at(-1).id)
+
+    const second = await call(routes, JOURNAL + '?since=' + first.body.cursor + '&limit=2')
+    assert.deepEqual(second.body.events.map((event) => event.kind), ['stage'])
+
+    const empty = await call(routes, JOURNAL + '?since=' + second.body.cursor)
+    assert.deepEqual(empty.body.events, [])
+    assert.equal(empty.body.cursor, second.body.cursor, 'пустая страница не откатывает курсор')
+
+    const byKind = await call(routes, JOURNAL + '?kind=done')
+    assert.deepEqual(byKind.body.events.map((event) => event.kind), ['done'])
+    const byCard = await call(routes, JOURNAL + '?card=k1')
+    assert.deepEqual(byCard.body.events.map((event) => event.kind), ['stage'])
+  }, { seed: seedWindow })
+})
+
+test('journal: битые since/limit - 400 конвертом', async () => {
+  await withRoutes(async ({ routes }) => {
+    const text = await call(routes, JOURNAL + '?since=abc')
+    assert.equal(text.status, 400)
+    assert.equal(text.body.code, 'INVALID_ARGUMENT')
+    const negative = await call(routes, JOURNAL + '?since=-1')
+    assert.equal(negative.status, 400)
+    assert.equal(negative.body.code, 'INVALID_ARGUMENT')
+    const zero = await call(routes, JOURNAL + '?limit=0')
+    assert.equal(zero.status, 400)
+    assert.equal(zero.body.code, 'INVALID_ARGUMENT')
+  }, { seed: seedWindow })
 })
 
