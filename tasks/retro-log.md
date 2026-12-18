@@ -546,3 +546,10 @@ k5047: журнал экспериментов - appendResult с валидац�
 k5050: единый bash-хелпер - test-bash.mjs с bashPath() (Windows: только Git-bash; иначе исполняемый bash из PATH; null если нет), BASH_SKIP_REASON, describeBash/itBash через skipIf с причиной в имени; 8 файлов переведены на хелпер, поведение с Git-bash не изменилось. Числа: с Git-bash 8 files / 164 passed, повтор 164; без Git-bash exit 0, 0 failed, 156 skipped с причиной; guard 0; после мержа 6 файлов / 150 passed. Урок: тест, зависящий от внешней программы, должен skipIf-ать с причиной, а не падать. цикл бьёт по study: 6 мин разбора 8 файлов; tests: 3.3 мин
 
 - Фидбек: применено за итерацию 443: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 444 · k5055
+Снято: 2026-12-18T04:24:36.085Z
+
+k5055: evaluate → журнал - evaluateExperiment отдаёт поля строки (id, ruleId через leverId/flagKey, effectPct, ciPct, nCards, nEvents, startedAt, stoppedAt), applyDecision вызывает journal.appendResult: успех written, extend без stoppedAt не пишется, повтор already, прочий отказ failed + warning при возвращённом решении; 6 тестов. Числа: 6 passed, регрессия 60 passed, фронт 2493, typecheck 0, eslint 0, guard 38. Урок: решение без записи - не решение; ключ идемпотентности обязателен. цикл бьёт по study: 9 мин разбора журнала; tests: 3 мин
+
+- Фидбек: применено за итерацию 444: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
