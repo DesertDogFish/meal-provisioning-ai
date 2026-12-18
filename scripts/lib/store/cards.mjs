@@ -288,6 +288,7 @@ export function createCardsRepository(db) {
   );
   const insertAckStmt = db.prepare('INSERT OR IGNORE INTO card_comment_acks (comment_id, agent, acked_at) VALUES (?, ?, ?)');
   const listAcksStmt = db.prepare('SELECT * FROM card_comment_acks WHERE comment_id = ? ORDER BY agent');
+  const removeCommentStmt = db.prepare('DELETE FROM card_comments WHERE id = ?');
   const getAttachmentStmt = db.prepare('SELECT * FROM attachments WHERE id = ?');
   const listAttachmentsStmt = db.prepare('SELECT * FROM attachments WHERE card_id = ? ORDER BY added_at, id');
   const countAttachmentsStmt = db.prepare('SELECT COUNT(*) AS n FROM attachments WHERE card_id = ?');
@@ -364,6 +365,14 @@ export function createCardsRepository(db) {
       return toComment(getCommentStmt.get(String(id)));
     },
     listComments: (cardId) => listCommentsStmt.all(cardId).map(toComment),
+    /** Удаление комментария по id: подтверждения прочтения уходят каскадом (schema.sql). */
+    deleteComment(commentId) {
+      requireText(commentId, 'card_comments.id');
+      const comment = toComment(getCommentStmt.get(commentId));
+      if (!comment) return null;
+      removeCommentStmt.run(commentId);
+      return comment;
+    },
     /** Комментарии с requires_ack без подтверждения агента: cardId=null - по всем карточкам. */
     listUnacked: (agent, cardId = null) => listUnackedStmt.all(cardId, cardId, requireText(agent, 'card_comment_acks.agent')).map(toComment),
     /** Подтверждение идемпотентно: повторный ack того же агента не ошибка и не дубликат. */

@@ -36,8 +36,16 @@ import { liveTimers } from './rules/timer-journal.mjs';
 
 const COLUMN_IDS = ['c1', 'c2', 'c3', 'c4'];
 const DONE_COLUMN = 'c4';
+/** Версия правил мутации для events.rules_version (та же, что RULES_VERSION в tools/cards.mjs). */
+const RULES_VERSION = '1';
 
-class CliError extends Error {}
+/** Ошибка CLI; exitCode 2 - отказ использования (например, удаление без --confirm). */
+class CliError extends Error {
+  constructor(message, exitCode = 1) {
+    super(message);
+    this.exitCode = exitCode;
+  }
+}
 
 function describeError(err) {
   if (!err) return 'неизвестная ошибка';
@@ -205,8 +213,11 @@ function boardFromStore(store, cliColumnId) {
   };
 }
 
-/** Существующие комментарии store не правятся: у репозитория карточек нет update/remove для них. */
-function applyCommentDiff(store, cardId, beforeComments, afterComments) {
+/**
+ * Существующие комментарии store не правятся; удаление - только явно разрешённое командой
+ * (context.commentDelete), иначе это ошибка, а не тихая потеря чужой заметки.
+ */
+function applyCommentDiff(store, cardId, beforeComments, afterComments, context = {}) {
   const beforeById = new Map(beforeComments.map((comment) => [comment.id, comment]));
   const afterIds = new Set(afterComments.map((comment) => comment.id));
   for (const comment of afterComments) {
@@ -229,14 +240,28 @@ function applyCommentDiff(store, cardId, beforeComments, afterComments) {
     }
   }
   for (const comment of beforeComments) {
-    if (!afterIds.has(comment.id)) {
+    if (afterIds.has(comment.id)) continue;
+    const allowed = context.commentDelete;
+    if (!allowed) {
       throw new CliError('Комментарий ' + comment.id + ' не удаляется через CLI: store убирает их только каскадом карточки.');
     }
+    if (!store.cards.deleteComment(comment.id)) {
+      throw new CliError('Комментарий ' + comment.id + ' не найден в store при удалении.');
+    }
+    // O.2 не знает comment_deleted: новый kind не вводим, удаление пишется card_updated.
+    store.events.append({
+      kind: 'card_updated',
+      cardId,
+      actor: allowed.actor,
+      agent: allowed.agent,
+      rulesVersion: allowed.rulesVersion,
+      payload: { changes: { commentDeleted: comment.id } },
+    });
   }
 }
 
 /** Разница «доска до и после мутатора» -> вызовы репозиториев store (SQL остаётся в store). */
-function applyBoardDiff(store, before, after, storeColumnId) {
+function applyBoardDiff(store, before, after, storeColumnId, context = {}) {
   const beforeCards = new Map(before.cards.map((card) => [card.id, card]));
   const afterIds = new Set(after.cards.map((card) => card.id));
   for (const card of before.cards) {
@@ -256,7 +281,7 @@ function applyBoardDiff(store, before, after, storeColumnId) {
         createdAt: card.createdAt,
         doneAt: card.completedAt ?? null,
       });
-      applyCommentDiff(store, card.id, [], card.comments ?? []);
+      applyCommentDiff(store, card.id, [], card.comments ?? [], context);
       continue;
     }
     const patch = {};
@@ -265,7 +290,7 @@ function applyBoardDiff(store, before, after, storeColumnId) {
     if (old.note !== card.note) patch.note = card.note;
     if (old.title !== card.title) patch.title = card.title;
     if (Object.keys(patch).length) store.cards.update(card.id, patch);
-    applyCommentDiff(store, card.id, old.comments ?? [], card.comments ?? []);
+    applyCommentDiff(store, card.id, old.comments ?? [], card.comments ?? [], context);
   }
 }
 
@@ -290,13 +315,13 @@ function createStoreBackend(store, legacyColumnIds) {
     );
   };
   const readBoard = () => boardFromStore(store, cliColumnId);
-  const mutate = async (mutator, opKey = '') => {
+  const mutate = async (mutator, opKey = '', context = {}) => {
     const run = () => {
       const before = readBoard();
       const working = structuredClone(before);
       const result = mutator(working);
       if (result && typeof result === 'object' && result[NO_CHANGE]) return result.value;
-      applyBoardDiff(store, before, working, storeColumnId);
+      applyBoardDiff(store, before, working, storeColumnId, context);
       return result;
     };
     try {
@@ -434,6 +459,14 @@ function textOf(flags, command) {
   return String(text);
 }
 
+function requiredFlag(flags, name, hint) {
+  const value = flags[name];
+  if (value === undefined || value === true || String(value).trim() === '') {
+    throw new CliError('Нужен --' + name + ': ' + hint);
+  }
+  return String(value).trim();
+}
+
 /** id комментария уникален на ВСЕЙ доске (как у MCP-tool kanban_*). */
 function makeComment(board, flags, text) {
   const existing = [];
@@ -552,7 +585,89 @@ function appendCommentOnce(board, card, flags, text) {
   return { comment, added: true };
 }
 
+/** Кто выполняет удаление: --author lead - оркестратор, owner/human - владелец, остальные - агент. */
+function actorOfAuthor(author) {
+  const name = String(author).replace(/^subagent:/, '').toLowerCase();
+  if (name === 'owner' || name === 'human' || name === 'user') return 'user';
+  if (name === 'lead' || name === 'orchestrator') return 'lead';
+  return 'agent';
+}
+
+/** Право на удаление комментария: владелец - любой, оркестратор - только агентский (source agent). */
+function canDeleteComment(source, actor) {
+  if (actor === 'user') return true;
+  if (actor === 'lead') return source !== 'human';
+  return false;
+}
+
+function formatCommentList(cardId, comments) {
+  if (!comments.length) return 'У карточки ' + cardId + ' комментариев нет.';
+  const lines = ['Комментарии карточки ' + cardId + ' (' + comments.length + '):'];
+  for (const c of comments) {
+    lines.push('--- ' + (c.id ?? '?') + ' · ' + (c.author ?? '?') + ' · ' + (c.source ?? '?') + ' · ' + (c.createdAt ?? '?'));
+    lines.push(c.text);
+  }
+  return lines.join('\n');
+}
+
+function cmdCommentList(backend, flags) {
+  const cardId = requiredFlag(flags, 'card', 'id карточки, например --card k5216');
+  const card = findCard(backend.readBoard(), cardId);
+  const comments = (Array.isArray(card.comments) ? card.comments : []).map((c) => ({
+    id: c.id ?? null,
+    author: c.author ?? c.source ?? null,
+    source: c.source ?? null,
+    text: String(c.content ?? ''),
+    createdAt: c.createdAt ?? null,
+  }));
+  const payload = {
+    command: 'comment', action: 'list', file: backend.file, cardId: card.id, count: comments.length, comments,
+  };
+  return flags.json === true ? payload : { ...payload, text: formatCommentList(card.id, comments) };
+}
+
+async function cmdCommentDelete(backend, flags) {
+  const cardId = requiredFlag(flags, 'card', 'id карточки, например --card k5216');
+  const commentId = requiredFlag(flags, 'comment', 'id комментария, например --comment m17');
+  const author = authorOf(flags);
+  const actor = actorOfAuthor(author);
+  const card = findCard(backend.readBoard(), cardId);
+  const target = (Array.isArray(card.comments) ? card.comments : []).find((c) => c && c.id === commentId);
+  if (!target) {
+    throw new CliError('Комментарий «' + commentId + '» у карточки «' + cardId + '» не найден: '
+      + 'node scripts/kanban.mjs comment list --card ' + cardId);
+  }
+  const source = target.source === 'human' ? 'human' : 'agent';
+  if (!canDeleteComment(source, actor)) {
+    throw new CliError(
+      'Нет права удалять комментарий «' + commentId + '» (source ' + source + ', выполняет ' + author + '). '
+        + 'Владелец (--author owner) удаляет любой, оркестратор (--author lead) - только агентский; агент не удаляет.',
+    );
+  }
+  if (flags.confirm !== true) {
+    throw new CliError('Удаление комментария «' + commentId + '» у карточки «' + cardId
+      + '» требует подтверждения: повтори с --confirm.', 2);
+  }
+  const result = await backend.mutate((board) => {
+    const working = findCard(board, cardId);
+    const comments = Array.isArray(working.comments) ? working.comments : [];
+    const index = comments.findIndex((c) => c && c.id === commentId);
+    if (index < 0) throw new CliError('Комментарий «' + commentId + '» у карточки «' + cardId + '» уже удалён.');
+    comments.splice(index, 1);
+    return { cardId, commentId, deleted: true, comments: comments.length };
+  }, idempotencyKeyOf(flags), {
+    commentDelete: {
+      actor,
+      agent: actor === 'agent' ? author.replace(/^subagent:/, '') : null,
+      rulesVersion: RULES_VERSION,
+    },
+  });
+  return { command: 'comment', action: 'delete', file: backend.file, ...result };
+}
+
 async function cmdComment(backend, positional, flags) {
+  if (positional[0] === 'list') return cmdCommentList(backend, flags);
+  if (positional[0] === 'delete') return cmdCommentDelete(backend, flags);
   const text = textOf(flags, 'comment');
   const result = await backend.mutate((board) => {
     const card = findCard(board, positional[0]);
@@ -797,6 +912,9 @@ function usage() {
     '  show <id>                                тикет: заголовок + note + все комментарии',
     '  move <id> <c1|c2|c3|c4>                  переход по статусу',
     '  comment <id> --text "..." [--author X]   добавить комментарий',
+    '  comment list --card <id> [--json]        комментарии карточки (--json - без текста)',
+    '  comment delete --card <id> --comment <id> --confirm [--author X]',
+    '                                          удалить комментарий (право: владелец - любой, оркестратор - агентский)',
     '  done <id> [--text "..."] [--author X]    комментарий + перенос в c4 + completedAt',
     '  note <id> --note "..." | --note @file     обновить note карточки (после переноса файла в done/)',
     '  status [--apply]                        Status файлов задач = колонка доски (--apply пишет; маркер «генерируется»)',
@@ -855,6 +973,7 @@ const WRITE_COMMANDS = new Set(['new', 'move', 'comment', 'delete', 'done', 'not
 /** Писала ли команда доску (status/summarize - только с --apply, repair - только при починке). */
 function wroteBoard(result) {
   if (!result) return false;
+  if (result.command === 'comment') return result.action !== 'list';
   if (WRITE_COMMANDS.has(result.command)) return true;
   if (result.command === 'status' || result.command === 'summarize') return result.apply === true;
   if (result.command === 'repair') return result.repaired === true;
@@ -928,5 +1047,5 @@ main(process.argv.slice(2))
   .catch((err) => {
     const message = err instanceof CliError ? err.message : 'Непредвиденная ошибка: ' + (err && err.stack ? err.stack : String(err));
     process.stderr.write('ОШИБКА: ' + message + '\n');
-    process.exitCode = 1;
+    process.exitCode = err instanceof CliError ? err.exitCode : 1;
   });
