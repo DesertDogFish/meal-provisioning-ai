@@ -20,6 +20,7 @@ import { EXPERIMENT_STATUSES, ExperimentToolError, createExperimentTools } from 
 import { MAX_STAGE_SEC, STAGE_NAMES, createFlowTools } from './flow.mjs';
 import { MaintenanceToolError, createMaintenanceTools } from './maintenance.mjs';
 import { MetricToolError, createMetricTools } from './metrics.mjs';
+import { ModelToolError, createModelTools } from './models.mjs';
 import { PoolToolError, createPoolTools } from './pool.mjs';
 import { createReleaseRuntime } from './release-runtime.mjs';
 import { ReleaseToolError } from './releases.mjs';
@@ -296,7 +297,8 @@ export function defineTool({ name, description, parameters, invoke, render = (_a
         if (error instanceof CardToolError || error instanceof SettingToolError
           || error instanceof PoolToolError || error instanceof AttachmentError
           || error instanceof BoardIoError || error instanceof SoulToolError
-          || error instanceof MetricToolError || error instanceof SpawnToolError
+          || error instanceof MetricToolError || error instanceof ModelToolError
+          || error instanceof SpawnToolError
           || error instanceof ReleaseToolError || error instanceof ProviderError
           || error instanceof CiToolError || error instanceof ExperimentToolError
           || error instanceof MaintenanceToolError || error instanceof RegistryToolError) {
@@ -456,6 +458,14 @@ const SPECS = Object.freeze([
       ownerInstruction: text('Quote or paraphrase of the owner command.'),
     }, ['model']),
     call: async (api, args) => (await api.pool()).poolChange(args),
+  },
+  {
+    name: 'model_catalog',
+    description: 'Read-only catalog of the profile models grouped by provider; provider filters the list.',
+    parameters: objectSchema({
+      provider: text('Provider id to filter (e.g. sub); an unknown provider returns an empty list.'),
+    }),
+    call: (api, args) => api.models.modelCatalog(args),
   },
   {
     name: 'card_attach',
@@ -779,7 +789,7 @@ const SPECS = Object.freeze([
 ]);
 
 /**
- * 48 определений A-среза: актор и store разрешаются на каждом вызове из exec.
+ * 49 определений A-среза: актор и store разрешаются на каждом вызове из exec.
  *
  * @param {object} params
  *   workspace - createWorkspaceScope(); catalog - async () => string[] каталог моделей профиля;
@@ -812,6 +822,7 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
       spawn: createSpawnTools({ store, actor, agent }),
       ci: createCiTools({ store, actor, provider }),
       maintenance: createMaintenanceTools({ store, actor, root }),
+      models: createModelTools({ catalog }),
       pool: async () => createPoolTools({ store, actor, modelCatalog: await catalog() }),
     };
   };
