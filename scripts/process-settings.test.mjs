@@ -7,6 +7,12 @@ import { describe, expect, it } from 'vitest';
 
 import { parsePool } from './coder-pool.mjs';
 import { buildSettingsRows, poolNote, settingByKey } from './lib/process-settings.mjs';
+import { unpushedMainMinutesOf } from './lib/push-gate.mjs';
+import { reviewSettingsOf } from './lib/review-first.mjs';
+import { processSettings } from './process-budget.mjs';
+
+const realConfig = () => JSON.parse(fs.readFileSync('scripts/process-config.json', 'utf8'));
+const realBudget = () => JSON.parse(fs.readFileSync('scripts/process-budget.json', 'utf8'));
 
 const poolInfo = (models) =>
   parsePool(JSON.stringify({ models, approvedBy: 'owner', date: '2026-12-15', worktreePolicy: 'all-coders' }));
@@ -63,18 +69,14 @@ describe('реестр настроек: pool.note', () => {
   });
 
   it('конфиг пула не хранит заметку руками (только факты)', () => {
-    const cfg = JSON.parse(fs.readFileSync('scripts/process-config.json', 'utf8'));
-    expect(cfg.pool).not.toHaveProperty('note');
+    expect(realConfig().pool).not.toHaveProperty('note');
   });
 });
 
 // k4699: pool.size - сумма maxWorkers, потолок задаёт владелец, а не константа платформы.
 // k5737: ожидание считается из scripts/process-config.json, а не хардкодится - смена состава пула тест не ломает.
 describe('реестр настроек: pool.size без потолка платформы', () => {
-  const realPoolInfo = () => {
-    const cfg = JSON.parse(fs.readFileSync('scripts/process-config.json', 'utf8'));
-    return parsePool(JSON.stringify(cfg.pool));
-  };
+  const realPoolInfo = () => parsePool(JSON.stringify(realConfig().pool));
   const expectedPoolSize = () => realPoolInfo().pool.size;
   const realRows = () => buildSettingsRows({ poolInfo: realPoolInfo() });
 
@@ -89,5 +91,35 @@ describe('реестр настроек: pool.size без потолка пла�
     const rows = realRows();
     expect(settingByKey(rows, 'pool.maxSize')).toBeNull();
     expect(settingByKey(rows, 'pool.maxWorkers').value).toBe(expectedPoolSize());
+  });
+});
+
+// k5749: значения настроек берутся из файлов конфига штатными парсерами, а не литералами в тесте:
+// смена числа владельцем тест не краснит, а возврат хардкода в реестр - краснит.
+describe('реестр настроек: числа из конфига, а не литералы', () => {
+  const realRows = () => {
+    const cfg = realConfig();
+    return buildSettingsRows({
+      budget: realBudget(),
+      budgetPresent: true,
+      workerSettings: cfg.workers ?? null,
+      workerSettingsPresent: cfg.workers != null,
+      gateSettings: cfg.gates ?? null,
+    });
+  };
+
+  it.each(['doneLimit', 'staleMin', 'blockedMin', 'journalKeepIterations'])(
+    '%s = значение из scripts/process-budget.json',
+    (key) => {
+      expect(settingByKey(realRows(), key).value).toBe(processSettings(realBudget())[key]);
+    },
+  );
+
+  it('reviewWipLimit = значение из scripts/process-config.json → workers', () => {
+    expect(settingByKey(realRows(), 'reviewWipLimit').value).toBe(reviewSettingsOf(realConfig().workers).limit);
+  });
+
+  it('gates.unpushedMainMinutes = значение из scripts/process-config.json → gates', () => {
+    expect(settingByKey(realRows(), 'gates.unpushedMainMinutes').value).toBe(unpushedMainMinutesOf(realConfig().gates));
   });
 });
