@@ -9,6 +9,7 @@ import {
 } from './lib/tools/registry.mjs'
 import { createCardTools } from './lib/tools/cards.mjs'
 import { registerPanelRoutes } from './lib/services/panel-routes.mjs'
+import { TICK_KINDS, tick } from './lib/services/tick.mjs'
 import { mainCheckoutRoot } from './lib/session-files.mjs'
 
 export const name = 'dsh-orchestrator'
@@ -147,6 +148,51 @@ function createStatusTool(workspace) {
   }
 }
 
+/** Дефолт интервала фонового тика (O.6: tick.intervalSec, 1..3600 секунд). */
+export const DEFAULT_TICK_INTERVAL_SEC = 60
+
+/**
+ * Интервал тика из настроек store в миллисекундах. Невалидное значение даёт дефолт:
+ * битая настройка не должна выключать обслуживание доски.
+ * @param {object} store - открытый store (settings.get).
+ */
+function tickIntervalMs(store) {
+  const seconds = Number(store.settings.get('tick.intervalSec', DEFAULT_TICK_INTERVAL_SEC))
+  return (Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_TICK_INTERVAL_SEC) * 1000
+}
+
+/**
+ * Сбой прохода тика не роняет фибру: событие tick_error в журнал того же store (O.2).
+ * Если и журнал отказал (закрытая БД), остаётся только stderr - из интервала не бросаем.
+ * @param {object} store - открытый store (events.append).
+ * @param {unknown} error - что бросил тик.
+ */
+function reportTickError(store, error) {
+  const message = (error instanceof Error ? error.message : String(error)) || 'тик упал без сообщения'
+  try {
+    store.events.append({ kind: TICK_KINDS.tickError, actor: 'system', payload: { step: 'tick_loop', message } })
+  } catch (appendError) {
+    console.error('[dsh-orchestrator] tick_error не записан:', message, appendError)
+  }
+}
+
+/**
+ * Фоновый тик на фибре: ctx.interval - эффект фибры, поэтому dispose очищает интервал.
+ * Интервал берётся из настроек store при старте; runTick - сам проход (tick), передан
+ * явно, чтобы цикл проверялся без настоящего store.
+ * @param {{ fiber: { interval: (callback: () => void, ms: number) => () => void }, store: object, runTick: (params: { store: object }) => unknown }} params
+ * @returns {() => void} dispose интервала.
+ */
+export function startTickLoop({ fiber, store, runTick }) {
+  return fiber.interval(() => {
+    try {
+      runTick({ store })
+    } catch (error) {
+      reportTickError(store, error)
+    }
+  }, tickIntervalMs(store))
+}
+
 /**
  * Register the plugin's tools on the host tool registry.
  * @param {{ tools: { register: (definition: object) => () => void } }} ctx - DSH plugin context.
@@ -183,6 +229,15 @@ export function apply(ctx) {
       }
       const disposers = registerPanelRoutes({ connection: connectionCtx.connection, resolve })
       return () => { for (const dispose of disposers) dispose() }
+    })
+  })
+
+  // Фоновый тик (k4711): тот же корень store, что у панели (workspaceRegistry), но своя фибра -
+  // её dispose очищает интервал, а сбой прохода не роняет фибру (событие tick_error).
+  ctx.inject(['workspaceRegistry'], (registryCtx) => {
+    registryCtx.effect(() => {
+      const store = workspace.storeFor(resolvePanelRoot(ctx, workspace, registryCtx.workspaceRegistry))
+      return startTickLoop({ fiber: registryCtx, store, runTick: tick })
     })
   })
 }
