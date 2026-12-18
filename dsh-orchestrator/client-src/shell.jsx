@@ -4,13 +4,13 @@
  * GlobalSearch и NotificationCenter вместе с токенами и стилями.
  *
  * Стили живут строкой в этом файле и вставляются внутрь @scope (.orch-panel-root):
- * панель не красит чужой DSH UI. Стили S2 (доска) идут первыми - до её переноса
- * отдельной карточкой эпика k5780.
+ * панель не красит чужой DSH UI. Стили S2 (доска) - в screens/board.jsx, рядом с её разметкой.
  */
 import React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { BoardView, StateView } from './screens/placeholder.jsx'
+import { BoardView } from './screens/board.jsx'
+import { StateView } from './screens/placeholder.jsx'
 import { createTransport } from './transport.js'
 
 /** id клиента: им же помечается <style>, чтобы хост знал владельца. */
