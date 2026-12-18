@@ -503,3 +503,10 @@ k5187: e2e /releases и /sidebar (живой aside, чип → ?col=review, сб
 k5184: health-check настроек - settingsHealth {known, unknown, deprecated, invalid}: каждый ключ БД ровно в одной категории, unknown не роняет, invalid с текстом валидации, битый JSON - отдельная причина; previewSettingValue маскирует секреты и обрезает длинное; DEPRECATED_SETTING_KEYS (agentCannotChangeSettings - легаси-алиас, k4810); CLI --json с exit 0 на находки, 2 на аргументы, 1 если БД не открылась (readOnly); 5 тестов. Числа: 5 passed, весь store 156 passed, lint 0 errors, guard 37. Урок: health-check классифицирует, а не падает. цикл бьёт по study: 5.5 мин разбора реестра; tests: 2 мин
 
 - Фидбек: применено за итерацию 474: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 475 · k5191
+Снято: 2026-12-18T08:14:18.290Z
+
+k5191: migrateSettings - rename-карта, duplicate/invalid/неизвестный, одна транзакция, идемпотентность; CLI dry-run и --apply; 8 тестов. Числа: 8 passed, store 178, eslint 0, guard 38; CLI renamed 2 / invalid 1, повтор 0. Урок: переименование ключей - данные, а не код. цикл бьёт по study: 37% - разбор реестра и карты; implement: 21% - 299 строк; следующий цикл начнёт с чтения SETTINGS_RENAME_MAP и реестра один раз
+
+- Фидбек: применено за итерацию 475: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
