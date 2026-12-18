@@ -1,40 +1,40 @@
 // Журнал событий оркестратора (k4636, k4678): started/stage/ready_for_accept/blocked/done
 // и переходы колонок column_enter/column_leave.
 import { nowIso, withTransaction } from './db.mjs';
+import { ENFORCED_KINDS, EVENT_PAYLOADS } from './event-registry.mjs';
+
+// Реестр O.2 живёт в event-registry.mjs (k5245); реэкспорт - для существующих потребителей.
+export { EVENT_PAYLOADS } from './event-registry.mjs';
 
 /** Акторы записи (§6.1, O.2): владелец, оркестратор, агент потока, система. */
 export const EVENT_ACTORS = Object.freeze(['user', 'lead', 'agent', 'system']);
 
-/**
- * Payload-контракты O.2, перенесённые в код (k5082). cardId - не поле payload, а атрибут
- * события в колонке events.card_id: так его пишет tools/attachments.mjs и так он записан
- * в O.2 (tasks/orchestrator-plugin-epic.md, Приложение O.2).
- * Вид без записи в реестре не валидируется: реестр пополняется по карточкам, а полный
- * O.2-валидатор иначе отклонил бы уже живущие события.
- */
-export const EVENT_PAYLOADS = Object.freeze({
-  attachment_added: Object.freeze({
-    cardRequired: true,
-    fields: Object.freeze({
-      attachmentId: 'text',
-      name: 'text',
-      mime: 'text',
-      size: 'positiveInteger',
-    }),
-  }),
-  comment_deleted: Object.freeze({
-    cardRequired: true,
-    fields: Object.freeze({
-      commentId: 'text',
-    }),
-  }),
-});
-
 /** Проверки полей payload: имя проверки → [функция, что ожидается в ошибке]. */
 const PAYLOAD_FIELD_CHECKS = Object.freeze({
   text: [(value) => typeof value === 'string' && value.trim().length > 0, 'непустая строка'],
+  string: [(value) => typeof value === 'string', 'строка'],
+  stringOrNull: [(value) => value === null || value === undefined || typeof value === 'string', 'строка или null'],
+  textOrNull: [(value) => value === null || value === undefined || (typeof value === 'string' && value.trim().length > 0), 'непустая строка или null'],
+  stringArray: [(value) => Array.isArray(value) && value.every((item) => typeof item === 'string'), 'массив строк'],
+  nonEmptyStringArray: [(value) => Array.isArray(value) && value.length > 0
+    && value.every((item) => typeof item === 'string' && item.trim().length > 0), 'непустой массив непустых строк'],
   positiveInteger: [(value) => Number.isInteger(value) && value > 0, 'целое число > 0'],
+  positiveIntegerOrNull: [(value) => value === null || (Number.isInteger(value) && value > 0), 'целое число > 0 или null'],
+  nonNegativeInteger: [(value) => Number.isInteger(value) && value >= 0, 'целое число ≥ 0'],
+  integer: [(value) => Number.isInteger(value), 'целое число'],
+  integerOrNull: [(value) => value === null || Number.isInteger(value), 'целое число или null'],
+  number: [(value) => typeof value === 'number' && Number.isFinite(value), 'число'],
+  numberOrNull: [(value) => value === null || (typeof value === 'number' && Number.isFinite(value)), 'число или null'],
+  boolean: [(value) => typeof value === 'boolean', 'boolean'],
+  booleanOrNull: [(value) => value === null || value === undefined || typeof value === 'boolean', 'boolean или null'],
+  object: [(value) => value !== null && typeof value === 'object' && !Array.isArray(value), 'объект'],
+  array: [(value) => Array.isArray(value), 'массив'],
+  isoDateTime: [(value) => typeof value === 'string' && !Number.isNaN(Date.parse(value)), 'ISO-дата'],
+  any: [() => true, 'любое значение'],
 });
+
+/** Имена типов полей, которые понимает валидатор: тест полноты сверяет с реестром. */
+export const PAYLOAD_FIELD_TYPES = Object.freeze(Object.keys(PAYLOAD_FIELD_CHECKS));
 
 const toEvent = (row) => (row
   ? {
@@ -58,23 +58,38 @@ const requireText = (value, name) => {
 };
 
 /**
- * Проверка payload по контракту O.2, если вид есть в реестре (k5082). Ошибка - TypeError:
- * событие не пишется, а не сохраняется «как есть» (O.2: kind из реестра без обязательных
- * полей отклоняется). Незарегистрированные виды пропускаются без проверки.
+ * Проверка payload по реестру O.2 (k5082, k5245). Ошибка - TypeError: событие не пишется,
+ * а не сохраняется «как есть». Неизвестный вид - ошибка всегда: реестр полный, новый вид
+ * добавляется только записью в event-registry.mjs.
+ * Для видов из ENFORCED_KINDS проверяется весь контракт O.2 (card_id, payload-объект,
+ * обязательные поля), для остальных - только типы присутствующих полей: существующие
+ * писатели ещё не передают обязательные поля O.2 (список - tmp/report-k5245.md).
  */
 export function validateEventPayload(kind, payload, { cardId = null } = {}) {
   const contract = EVENT_PAYLOADS[kind];
-  if (!contract) return;
-  if (contract.cardRequired && (typeof cardId !== 'string' || !cardId.trim())) {
+  if (!contract) throw new TypeError('events.' + kind + ': неизвестный вид события - нет в реестре O.2');
+  const strict = ENFORCED_KINDS.includes(kind);
+  if (strict && contract.cardRequired && (typeof cardId !== 'string' || !cardId.trim())) {
     throw new TypeError('events.' + kind + '.cardId: карточка обязательна для этого вида события');
   }
-  if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) {
+  if (payload === null || payload === undefined) {
+    if (strict && Object.keys(contract.fields).length > 0) throw new TypeError('events.' + kind + '.payload: нужен объект');
+    return;
+  }
+  if (typeof payload !== 'object' || Array.isArray(payload)) {
     throw new TypeError('events.' + kind + '.payload: нужен объект');
   }
-  for (const [field, checkName] of Object.entries(contract.fields)) {
-    const [check, expected] = PAYLOAD_FIELD_CHECKS[checkName];
-    if (!(field in payload)) throw new TypeError('events.' + kind + '.payload.' + field + ': обязательное поле');
-    if (!check(payload[field])) throw new TypeError('events.' + kind + '.payload.' + field + ': нужно ' + expected);
+  if (strict) {
+    for (const [field, spec] of Object.entries(contract.fields)) {
+      if (spec.required && !(field in payload)) throw new TypeError('events.' + kind + '.payload.' + field + ': обязательное поле');
+    }
+  }
+  for (const [field, value] of Object.entries(payload)) {
+    const spec = contract.fields[field];
+    // Поле вне схемы реестра: так пишут старые писатели - собрано в tmp/report-k5245.md.
+    if (!spec) continue;
+    const [check, expected] = PAYLOAD_FIELD_CHECKS[spec.type];
+    if (!check(value)) throw new TypeError('events.' + kind + '.payload.' + field + ': нужно ' + expected);
   }
 }
 
