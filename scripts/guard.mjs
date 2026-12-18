@@ -31,7 +31,8 @@ import { splitDoneWithoutIteration } from './lib/done-iteration.mjs';
 import { OPEN_HYPOTHESES_MAX, VERDICT_N, duplicateNumbers, observationState } from './lib/hypothesis-machine.mjs';
 import { REGISTRY_MD, duplicateOf, isOpen, loadRegistry, removedWithNumericObservations, similarHypothesis } from './lib/hypothesis-registry.mjs';
 import { hypothesisStatus } from './lib/hypothesis-status.mjs';
-import { boardPath, detectLoss, lastWriteWasCli, readBoardSafe } from './lib/board.mjs';
+import { detectLoss, lastWriteWasCli } from './lib/board.mjs';
+import { readBoardSourceSafe } from './lib/board-source.mjs';
 import { dashboardOkLine } from './lib/iteration-tail.mjs';
 import { hookBodyProblem } from './lib/hooks.mjs';
 import { reviewFirstIssue } from './lib/review-first.mjs';
@@ -394,10 +395,11 @@ if (fs.existsSync('docs/practices.md')) {
   }
 }
 
-const BOARD = boardPath();
 let board = null;
+let boardRead = null;
 {
-  const parsed = readBoardSafe(BOARD);
+  const parsed = readBoardSourceSafe();
+  boardRead = parsed;
   if (parsed.board) {
     board = parsed.board;
   } else {
@@ -406,7 +408,8 @@ let board = null;
     if (labelProblems.length && labelProblems.length === problems.length) {
       add('доска', `карточки ссылаются на несуществующие метки: ${labelProblems.join('; ')}`, 'добавить метку в labels или снять с карточки — иначе панель покажет «доска испорчена»');
     } else {
-      add('доска', 'файл доски не читается: ' + problems.slice(0, 3).join('; '), 'восстановить из tmp/kanban-valid-backup.json');
+      const reasons = [parsed.storeError, ...problems].filter(Boolean);
+      add('доска', `доска не читается (${parsed.source}: ${parsed.path}): ` + reasons.slice(0, 3).join('; '), 'восстановить из tmp/kanban-valid-backup.json');
     }
   }
 }
@@ -686,7 +689,7 @@ if (board) {
 // k2157: журналы больше не сверяются с любым коммитом кода - проверяем только
 // Done-карточку, у которой нет записи в журнале метрик (итерация не закрыта).
 let boardForIter = null;
-try { boardForIter = JSON.parse(fs.readFileSync(BOARD, 'utf8')); } catch { /* нет доски */ }
+try { boardForIter = boardRead?.board ?? null; } catch { /* нет доски */ }
 if (boardForIter) {
   const metricsText = fs.existsSync('tasks/metrics-log.md') ? fs.readFileSync('tasks/metrics-log.md', 'utf8') : '';
   const doneCards = (boardForIter.cards || []).filter((c) => c.columnId === boardForIter.completedColumnId);
@@ -1715,7 +1718,8 @@ const printForeign = () => {
 const helpCtx = (() => {
   const ctx = { settings: guardSettings };
   try {
-    const b = JSON.parse(fs.readFileSync(BOARD, 'utf8'));
+    const b = boardRead?.board;
+    if (!b) throw new Error('доска не читается');
     ctx.doneOver = oldestDoneOverLimit(b.cards || [], guardSettings.doneLimit, b.completedColumnId ?? 'c4').over.map((c) => c.id);
     ctx.readyTodo = (b.cards || [])
       .filter((c) => c.columnId === 'c1')

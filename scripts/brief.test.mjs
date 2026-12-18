@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { seedBoardStore } from './tests/seed-board-store.mjs';
+
 const ROOT = process.cwd();
 const REGISTRY = '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n';
 const CARD = {
@@ -66,6 +68,8 @@ function makeProject() {
   );
   fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), '## Итерация 10 · k1\nx\n', 'utf8');
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards: [CARD], completedColumnId: 'c4' }), 'utf8');
+  // Рантайм читает доску из store: фикстура импортируется до первого запуска брифа.
+  seedBoardStore({ boardFile: path.join(dir, '.dsh-kanban.json'), storeFile: path.join(dir, '.dsh', 'orchestrator.db') });
   git('init', '-q');
   git('config', 'user.email', 't@t');
   git('config', 'user.name', 't');

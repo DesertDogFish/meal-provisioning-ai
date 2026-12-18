@@ -12,6 +12,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 import { bashPath, describeBash } from './lib/test-bash.mjs';
+import { seedBoardStore } from './tests/seed-board-store.mjs';
 
 const ROOT = process.cwd();
 let dir = null;
@@ -35,6 +36,8 @@ function makeProject({ cards = [BOARD_CARD], dirty = false, timerCli = false } =
   fs.cpSync(path.join(ROOT, 'scripts', 'rules'), path.join(dir, 'scripts', 'rules'), { recursive: true });
   fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(dir, 'dsh-orchestrator'), { recursive: true });
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards, completedColumnId: 'c4' }), 'utf8');
+  // Рантайм читает доску из store: импортируем фикстуру тем же путём, что и migrate-to-store.
+  seedBoardStore({ boardFile: path.join(dir, '.dsh-kanban.json'), storeFile: path.join(dir, '.dsh', 'orchestrator.db') });
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), '# инжект без маркеров\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| дата | карточка |\n|---|---|\n', 'utf8');
@@ -331,7 +334,11 @@ describeBash('k2147: Review без approve', () => {
 describeBash('k2187: сбой доски - fail-closed', () => {
   it('битая доска не даёт запустить кодера', () => {
     makeProject();
-    fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), '{ битая доска', 'utf8');
+    // Источник рантайма - store: ломаем именно его (с WAL-хвостами), файл доски больше не читается.
+    for (const f of ['orchestrator.db', 'orchestrator.db-wal', 'orchestrator.db-shm']) {
+      fs.rmSync(path.join(dir, '.dsh', f), { force: true });
+    }
+    fs.writeFileSync(path.join(dir, '.dsh', 'orchestrator.db'), 'не sqlite', 'utf8');
     const r = run({ brief: writeBrief(GOOD_BRIEF) });
     expect(r.code).toBe(1);
     expect(r.out).toMatch(/доска не читается/);
@@ -771,7 +778,7 @@ describeBash('k5678: мёртвый замер в отказе «модель з
     stageRecord('coder-done', 1);
     const r = run({ brief: isolatedBrief() });
     expect(r.code).not.toBe(0);
-    expect(r.out).toMatch(/МЁРТВЫЙ: карточка k9 в c4/);
+    expect(r.out).toMatch(/МЁРТВЫЙ: карточка k9 в (c4|done|Done)/i);
     expect(r.out).toContain(`finish --start-ts ${doneTs} --outcome FAIL`);
   });
 });

@@ -17,7 +17,8 @@
 
 import fs from 'node:fs';
 import { execFileSync, execSync } from 'node:child_process';
-import { boardPath, readBoardSafe, unchanged, warnPanelWriter, withBoard } from './lib/board.mjs';
+import { boardPath, unchanged, warnPanelWriter, withBoard } from './lib/board.mjs';
+import { readBoardSourceSafe } from './lib/board-source.mjs';
 import { parsePool, poolImageModels, poolLine, poolModelLoad } from './coder-pool.mjs';
 import { loadProcessConfig, poolConfig, workerSettingsConfig } from './lib/session-settings.mjs';
 import { freshnessProblems } from './lib/iteration-freshness.mjs'; 
@@ -189,8 +190,8 @@ let board = null;
 // k4400: lite стартует без карточки - доску не читаем, её правила к lite не применяются.
 if (!lite) {
   try {
-    const parsed = readBoardSafe();
-    if (!parsed.board) throw new Error(parsed.problems.slice(0, 3).join('; '));
+    const parsed = readBoardSourceSafe();
+    if (!parsed.board) throw new Error([parsed.storeError, ...parsed.problems].filter(Boolean).slice(0, 3).join('; '));
     board = parsed.board;
   } catch (e) {
     fails.push('доска не читается: ' + e.message);
