@@ -5,7 +5,7 @@
  * событие/карточка/сущность с таким id существуют. Аудит сверяет обещания с таблицами и
  * ничего не правит: расхождение - строка отчёта, а не удаление.
  *
- * Какие ключи result_json понимаются (только явные, а не любое число - правило prune.mjs):
+ * Какие ключи result_json понимаются (общий обход - refs.mjs; только явные, а не любое число):
  *   eventId/eventIds/event{id}/events[] -> events.id          MISSING_EVENT
  *   cardId/cardIds                      -> cards.id           MISSING_CARD
  *   entityId/entityIds                  -> ENTITY_ID_SOURCES  MISSING_ENTITY
@@ -16,6 +16,7 @@
  * где-то» - лучшее, что доказуемо без типа. Скаляр, массив и {id} понимаются одинаково.
  */
 import { tableExists } from './db.mjs';
+import { ENTITY_ID_SOURCES, resultRefs, source } from './refs.mjs';
 
 /** Виды расхождений: контракт отчёта, на него смотрят CLI --json и тесты. */
 export const RECEIPT_MISMATCH_KINDS = Object.freeze([
@@ -25,74 +26,6 @@ export const RECEIPT_MISMATCH_KINDS = Object.freeze([
   'DUPLICATE_KEY',
   'INVALID_JSON',
 ]);
-
-const source = (table, column = 'id') => Object.freeze({ table, column });
-
-/**
- * Сущностные таблицы для entityIds: у каждой одна id-колонка.
- * Составные ключи (card_comment_acks, soul_versions) и сам command_receipts сюда не входят:
- * у первых нет одного id, а receipt - не сущность, на которую ссылаются.
- */
-export const ENTITY_ID_SOURCES = Object.freeze([
-  source('columns'),
-  source('releases'),
-  source('cards'),
-  source('card_comments'),
-  source('attachments'),
-  source('events'),
-  source('agents', 'name'),
-  source('measurements'),
-  source('release_check_runs'),
-  source('settings', 'key'),
-  source('experiments'),
-]);
-
-/** Ключи ссылок в result_json: те же семейства, что защищает retention (prune.mjs). */
-const EVENT_REF_KEY = /^event_?ids?$/i;
-const CARD_REF_KEY = /^card_?ids?$/i;
-const ENTITY_REF_KEY = /^entity_?ids?$/i;
-
-/** id из значения: скаляр, массив или объект с полем id; набор сохраняет порядок первого вхождения. */
-function addRef(value, ids) {
-  const scalar = (typeof value === 'string' && value.trim()) || (typeof value === 'number' && Number.isFinite(value));
-  if (scalar) {
-    ids.add(value);
-    return;
-  }
-  if (Array.isArray(value)) {
-    for (const item of value) addRef(item, ids);
-    return;
-  }
-  if (value !== null && typeof value === 'object' && 'id' in value) addRef(value.id, ids);
-}
-
-/** id события: число, массив или объект с целым id - та же семантика, что в prune.mjs. */
-function addEventRef(value, ids) {
-  if (typeof value === 'number' && Number.isInteger(value) && value > 0) {
-    ids.add(value);
-    return;
-  }
-  if (Array.isArray(value)) {
-    for (const item of value) addEventRef(item, ids);
-    return;
-  }
-  if (value !== null && typeof value === 'object' && Number.isInteger(value.id) && value.id > 0) ids.add(value.id);
-}
-
-/** Обход result_json по явным ключам: аудит и ретенция понимают receipt одинаково. */
-function collectRefs(value, refs) {
-  if (Array.isArray(value)) {
-    for (const item of value) collectRefs(item, refs);
-    return;
-  }
-  if (value === null || typeof value !== 'object') return;
-  for (const [key, child] of Object.entries(value)) {
-    if (EVENT_REF_KEY.test(key) || key === 'event' || key === 'events') addEventRef(child, refs.events);
-    else if (CARD_REF_KEY.test(key)) addRef(child, refs.cards);
-    else if (ENTITY_REF_KEY.test(key)) addRef(child, refs.entities);
-    collectRefs(child, refs);
-  }
-}
 
 /** Проверка «id есть в таблице»; отсутствующая таблица в частичной БД не подтверждает ничего. */
 function idExists(db, { table, column }) {
@@ -119,10 +52,18 @@ function createChecks(db) {
 
 const mismatch = (key, command, kind, claimed, actual = null) => ({ key, command, kind, claimed, actual });
 
-/** Сверка заявлений одного receipt: по расхождению на отсутствующий id. */
-function auditResult(row, result, checks, mismatches) {
-  const refs = { events: new Set(), cards: new Set(), entities: new Set() };
-  collectRefs(result, refs);
+/**
+ * Сверка заявлений одного receipt: по расхождению на отсутствующий id.
+ * result_json разбирает общий хелпер; неразбираемый - строка отчёта INVALID_JSON, не исключение.
+ */
+function auditResult(row, resultJson, checks, mismatches) {
+  let refs;
+  try {
+    refs = resultRefs(resultJson);
+  } catch (error) {
+    mismatches.push(mismatch(row.receipt_key, row.tool, 'INVALID_JSON', null, error.message));
+    return;
+  }
   for (const id of refs.events) if (!checks.event(id)) mismatches.push(mismatch(row.receipt_key, row.tool, 'MISSING_EVENT', id));
   for (const id of refs.cards) if (!checks.card(id)) mismatches.push(mismatch(row.receipt_key, row.tool, 'MISSING_CARD', id));
   for (const id of refs.entities) {
@@ -153,14 +94,7 @@ export function auditReceipts(db, { limit } = {}) {
       mismatches.push(mismatch(row.receipt_key, row.tool, 'DUPLICATE_KEY', row.receipt_key, count));
       continue;
     }
-    let result;
-    try {
-      result = JSON.parse(row.result_json);
-    } catch (error) {
-      mismatches.push(mismatch(row.receipt_key, row.tool, 'INVALID_JSON', null, error.message));
-      continue;
-    }
-    auditResult(row, result, checks, mismatches);
+    auditResult(row, row.result_json, checks, mismatches);
   }
   return { checked: rows.length, mismatches };
 }
