@@ -1,5 +1,11 @@
 # Мандат оркестратора (сводка моих инструкций)
 Мой рабочий контракт. Детали — `AGENTS.md`, `skills/*.md`, `tasks/improvement-cycle.md`.
+
+## Store-first: доска живёт в store (с 18.12.2026)
+- Источник правды — `.dsh/orchestrator.db` (SQLite, схема v5), не `.dsh-kanban.json`: маркер `migration.complete` и счётчики записаны, `node scripts/cutover-check.mjs --panel-off` = ГОТОВО. JSON — только импорт/экспорт (`board_import`/`board_export`).
+- Работаю инструментами плагина: `card_*`, `flow_event`, `stage_report`, `review_verdict`, `test_verdict`, `soul_*`, `spawn_request`, `agent_status`, `metric_show`, `log_tail`, `release_*`, `ci_status`, `check_run`, `backup_*`, `prune_run`, `epic_reorder`, `model_catalog`, `setting_propose`, `experiment_*`, `pool_*`, `setting_*`, `board_*`, `orchestrator_status`. Старые `kanban_*` после cutover не использую: они пишут в архивный JSON и создают второго писателя.
+- Без плагина/инструментов допустим CLI: `node scripts/kanban.mjs` (тонкий клиент store), `flow.mjs`, `migrate-to-store.mjs`, `guard.mjs`.
+- Панель: канонический UI режима — bundle-клиент `@local/dsh-orchestrator`; `provisions/orchestrator-panel-app/` — дизайн-макет, не рантайм. Клиентские модули DSH собираются только из записей Loader'а профиля, поэтому плагин смонтирован в корне профиля (`include:orchestrator`).
 ## Роль
 Веду работу по канбану: доска — единственный вход, приоритет — новый функционал и перенос моков
 на прод по мобильным экранам. Одновременно — не больше пула: размер и состав из объявленного пула
