@@ -21,6 +21,7 @@ import { PanelProvider } from './components/panelStore';
 import { ThemeProvider } from './components/ThemeProvider';
 import { Screen } from './components/Screen';
 import { staticScreens } from './screens/registry';
+import { Agents } from './screens/Agents';
 import { Experiments, ExperimentsSettings } from './screens/Experiments';
 import { SettingsAccess } from './screens/SettingsAccess';
 import LegacyIndex from './legacy/LegacyIndex';
@@ -79,6 +80,7 @@ export default function App() {
           <Route path="/" element={<ShellLayout />}>
             <Route index element={<Navigate to="/board" replace />} />
             <Route path="board" element={<BoardView />} />
+            <Route path="agents" element={<Agents />} />
             <Route path="metrics" element={<MetricsView />} />
             {/* эксперименты - подраздел метрик (S4) и настроек (S6), таб хедера остаётся активным */}
             <Route path="metrics/experiments" element={<Experiments />} />
