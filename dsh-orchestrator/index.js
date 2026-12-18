@@ -4,6 +4,10 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
+import {
+  createToolDefinitions, createWorkspaceScope, loadModelCatalog, RegistryToolError,
+} from './lib/tools/registry.mjs'
+
 export const name = 'dsh-orchestrator'
 export const inject = ['tools']
 
@@ -176,5 +180,20 @@ const statusTool = {
  * @param {{ tools: { register: (definition: object) => () => void } }} ctx - DSH plugin context.
  */
 export function apply(ctx) {
+  // Один store на корень проекта и закрытие при выгрузке фибры (ctx.effect снимается dispose'ом).
+  const workspace = createWorkspaceScope()
+  ctx.effect(() => () => workspace.dispose())
+
+  // Пул требует каталог моделей профиля; без сервиса llm карточки работают, пул честно отказывает CONFIG.
+  let catalog = async () => {
+    throw new RegistryToolError('CONFIG', 'сервис llm недоступен: каталог моделей профиля не прочитан')
+  }
+  ctx.inject(['llm'], (llmCtx) => {
+    catalog = () => loadModelCatalog(llmCtx.llm)
+  })
+
+  for (const definition of createToolDefinitions({ workspace, catalog })) {
+    ctx.tools.register(definition)
+  }
   ctx.tools.register(statusTool)
 }

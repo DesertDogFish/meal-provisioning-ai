@@ -1,0 +1,499 @@
+/**
+ * k5766: сборка инструментов оркестратора в нативные DSH tools (A-срез).
+ *
+ * Фабрики lib/tools возвращают доменные функции, а DSH ждёт определение
+ * {name, description, parameters, output, execute}. Здесь один адаптер на всех:
+ * канонический результат - объект, ожидаемый отказ - значение, актор - из exec,
+ * store - один на корень проекта (главный checkout для worktree).
+ */
+import path from 'node:path';
+
+import { mainCheckoutRoot } from '../session-files.mjs';
+import { openStore } from '../store/index.mjs';
+import { AttachmentError, createAttachmentTools } from './attachments.mjs';
+import { BoardIoError, createBoardIoTools } from './board-io.mjs';
+import { CardToolError, createCardTools } from './cards.mjs';
+import { PoolToolError, createPoolTools } from './pool.mjs';
+import { SettingToolError, createSettingTools } from './settings.mjs';
+
+/** Отказ уровня реестра: нет workspace, сервис не смонтирован, плагин выгружен. */
+export class RegistryToolError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = 'RegistryToolError';
+    this.code = code;
+  }
+}
+
+/** Канонический результат DSH-инструмента всегда объект: массив карточек заворачивается в {ok, result}. */
+const OUTPUT_SCHEMA = Object.freeze({ type: 'object' });
+
+/**
+ * Актор вызова (§16.1) по exec-контексту DSH.
+ *
+ * Факты runtime: exec.agent необязателен (dsh-tools/src/contracts.ts:186-188), у агента есть
+ * session (dsh-agent/src/runtime-types.ts:190-197), у сессии - header (dsh-session/src/index.ts:574),
+ * в заголовке parentSession (dsh-session/src/types.ts:112), origin 'subagent' (:122) и delegationDepth (:128).
+ * Deny by default: lead получает только явный верхний уровень; всё неоднозначное - agent.
+ *
+ * @param {{agent?: {id?: string, session?: {id?: string, header?: object}}}} [exec] контекст вызова DSH.
+ * @returns {{actor: 'user'|'lead'|'agent', agent: string|null}} актор и имя агента-исполнителя.
+ */
+export function actorKind(exec) {
+  const session = exec?.agent?.session;
+  if (!session) return { actor: 'user', agent: null };
+  const header = session.header ?? {};
+  const isChild = header.origin === 'subagent'
+    || header.parentSession !== undefined
+    || (Number.isInteger(header.delegationDepth) && header.delegationDepth > 0);
+  if (isChild) return { actor: 'agent', agent: String(header.id ?? session.id ?? exec.agent.id) };
+  return { actor: 'lead', agent: null };
+}
+
+/**
+ * Store на workspace с кэшем по корню проекта и закрытием при выгрузке плагина.
+ *
+ * @param {{open?: (options: {root: string}) => object, checkoutRoot?: (cwd: string) => string}} [adapters]
+ *   open - открытие store (подмена в тестах), checkoutRoot - правило главного checkout.
+ */
+export function createWorkspaceScope({ open = openStore, checkoutRoot = mainCheckoutRoot } = {}) {
+  const roots = new Map();
+  const stores = new Map();
+  let disposed = false;
+
+  /** Корень проекта из cwd сессии: worktree сводится к главному checkout, иначе появится вторая БД. */
+  const rootOf = (exec) => {
+    const cwd = exec?.agent?.session?.header?.cwd;
+    if (typeof cwd !== 'string' || cwd.trim() === '') {
+      throw new RegistryToolError('NO_WORKSPACE', 'инструмент требует agent-сессии с рабочим каталогом (exec.agent.session.header.cwd)');
+    }
+    const key = path.resolve(cwd);
+    if (!roots.has(key)) roots.set(key, path.resolve(checkoutRoot(key)));
+    return roots.get(key);
+  };
+
+  /** Повторный вызов отдаёт тот же дескриптор: второй store на тот же файл не открывается. */
+  const storeFor = (root) => {
+    if (disposed) throw new RegistryToolError('CONFIG', 'реестр инструментов выгружен: store закрыт');
+    if (!stores.has(root)) stores.set(root, open({ root }));
+    return stores.get(root);
+  };
+
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    for (const store of stores.values()) store.close();
+    stores.clear();
+    roots.clear();
+  };
+
+  return {
+    rootOf, storeFor, dispose,
+    get size() { return stores.size; },
+  };
+}
+
+/**
+ * Каталог моделей профиля DSH для pool_show/pool_change (§13.7).
+ * Пустой каталог - это не «моделей нет», а «не удалось узнать»: отказ CONFIG честнее ложного unregistered.
+ *
+ * @param {object} llm сервис ctx.llm (listProviders, listModels).
+ * @returns {Promise<string[]>} модели строками provider/id.
+ */
+export async function loadModelCatalog(llm) {
+  if (!llm || typeof llm.listProviders !== 'function' || typeof llm.listModels !== 'function') {
+    throw new RegistryToolError('CONFIG', 'сервис llm недоступен: каталог моделей профиля не прочитан');
+  }
+  const models = [];
+  for (const provider of llm.listProviders() ?? []) {
+    if (typeof provider?.id !== 'string' || !provider.id) continue;
+    const list = (await llm.listModels(provider.id)) ?? [];
+    for (const model of list) {
+      if (typeof model?.id === 'string' && model.id) models.push((model.provider || provider.id) + '/' + model.id);
+    }
+  }
+  if (!models.length) {
+    throw new RegistryToolError('CONFIG', 'каталог моделей профиля пуст (llm без кредов?): статус пула не определяется, а не «unregistered»');
+  }
+  return models;
+}
+
+const MAX_TEXT = 240;
+const MAX_ITEMS = 20;
+const MAX_KEYS = 30;
+
+/** Короткая строка значения: длинный текст не раздувает ответ инструмента. */
+function clip(text, max = MAX_TEXT) {
+  return text.length > max ? text.slice(0, max - 1) + '…' : text;
+}
+
+function scalar(value) {
+  if (value === null || value === undefined) return 'null';
+  return typeof value === 'string' ? clip(value) : String(value);
+}
+
+const BRIEF_KEYS = Object.freeze(['id', 'title', 'name', 'key', 'model', 'column', 'status', 'count', 'busy', 'free']);
+
+/** Одна строка об объекте: значимые поля вместо всего JSON. */
+function briefItem(item) {
+  if (item === null || typeof item !== 'object') return scalar(item);
+  const parts = [];
+  for (const key of BRIEF_KEYS) {
+    const value = item[key];
+    if (value !== undefined && value !== null && typeof value !== 'object') parts.push(key + '=' + scalar(value));
+  }
+  return parts.length ? parts.join(' ') : '{' + Object.keys(item).slice(0, 6).join(',') + '}';
+}
+
+/** Компактный текст значения: массивы - построчно, объекты - ключ: значение, глубина обрезается. */
+function summarize(value, indent = '') {
+  if (value === null || value === undefined || typeof value !== 'object') return scalar(value);
+  if (Array.isArray(value)) {
+    if (!value.length) return '[]';
+    const lines = value.slice(0, MAX_ITEMS)
+      .map((item) => indent + '· ' + (item !== null && typeof item === 'object' ? briefItem(item) : scalar(item)));
+    if (value.length > MAX_ITEMS) lines.push(indent + '… ещё ' + (value.length - MAX_ITEMS));
+    return value.length + ':\n' + lines.join('\n');
+  }
+  const entries = Object.entries(value);
+  if (!entries.length) return '{}';
+  const lines = entries.slice(0, MAX_KEYS).map(([key, item]) => {
+    const text = item !== null && typeof item === 'object' ? summarize(item, indent + '  ') : scalar(item);
+    return indent + key + ': ' + text;
+  });
+  if (entries.length > MAX_KEYS) lines.push(indent + '… ещё ' + (entries.length - MAX_KEYS) + ' полей');
+  return lines.join('\n');
+}
+
+const line = (card) => [card.id, card.column ? '[' + card.column + ']' : '', card.title]
+  .filter(Boolean).join(' ');
+
+/** card_show: главное + размеры вложенных списков, без полного объекта. */
+function renderCardShow(_args, card) {
+  const head = line(card)
+    + (card.status ? ' · ' + card.status : '')
+    + (card.agent ? ' · agent=' + card.agent : '')
+    + (card.complexity ? ' · C' + card.complexity : '');
+  const counts = ['comments', 'children', 'events']
+    .filter((key) => Array.isArray(card[key]))
+    .map((key) => key + '=' + card[key].length);
+  return [head, ...(counts.length ? [counts.join(' · ')] : [])].join('\n');
+}
+
+function renderSettingShow(_args, value) {
+  if (value && typeof value === 'object' && 'key' in value) {
+    if (value.secret) return value.key + ' = ' + (value.set ? '<set>' : '<not set>');
+    return value.key + ' = ' + summarize(value.value);
+  }
+  return summarize(value);
+}
+
+function renderPoolShow(_args, rows) {
+  if (!Array.isArray(rows)) return summarize(rows);
+  return rows.map((row) => row.model + ' ' + row.count + '/' + row.maxWorkers
+    + ' busy=' + row.busy + ' free=' + row.free
+    + (row.supportsImages ? ' images' : '') + ' ' + row.status).join('\n');
+}
+
+/** board_export: сводка счётчиков; сам дамп остаётся в canonical value, а не в тексте. */
+function renderBoardExport(_args, value) {
+  const lines = ['exported ' + (value.exportedAt ?? '?') + (value.path ? ' -> ' + value.path : ' (dump в ответе)')];
+  for (const [name, count] of Object.entries(value.counts ?? {})) {
+    lines.push('· ' + name + ': ' + (count !== null && typeof count === 'object' ? summarize(count) : scalar(count)));
+  }
+  if (value.dump) lines.push('dump: ' + Object.keys(value.dump).join(', ') + ' (полный JSON — в canonical value)');
+  return lines.join('\n');
+}
+
+/** board_import: отчёт сверки N→N по таблицам. */
+function renderBoardImport(_args, value) {
+  const lines = [value.message ?? (value.dryRun ? 'dry-run' : 'импорт выполнен')];
+  if (value.path) lines.push('path: ' + value.path);
+  for (const [name, table] of Object.entries(value.report?.tables ?? {})) {
+    lines.push('· ' + name + ': file=' + table.file + ' inserted=' + table.inserted + ' skipped=' + table.skipped
+      + ' after=' + table.after + ' match=' + table.match);
+  }
+  return lines.join('\n');
+}
+
+const RENDER_BY_NAME = Object.freeze({
+  card_show: renderCardShow,
+  setting_show: renderSettingShow,
+  pool_show: renderPoolShow,
+  board_export: renderBoardExport,
+  board_import: renderBoardImport,
+});
+
+/**
+ * Адаптер одного DSH-инструмента: конверт результата, отображение и разбор отказов.
+ *
+ * @param {object} spec
+ *   name - каноническое имя; description - что делает; parameters - JSON Schema аргументов;
+ *   invoke(args, exec) - вызов lib; render(args, value) - компактный текст (по умолчанию summarize).
+ */
+export function defineTool({ name, description, parameters, invoke, render = (_args, value) => summarize(value) }) {
+  if (typeof name !== 'string' || !name) throw new TypeError('defineTool.name: непустая строка обязательна');
+  if (typeof description !== 'string' || !description) throw new TypeError('defineTool.description: непустая строка обязательна');
+  if (typeof invoke !== 'function') throw new TypeError('defineTool.invoke: функция обязательна');
+  return Object.freeze({
+    name,
+    description,
+    parameters,
+    output: {
+      schema: OUTPUT_SCHEMA,
+      render: (args, value) => [{
+        type: 'text',
+        text: value?.ok === false
+          ? 'ОШИБКА ' + (value.code ?? 'FAILED') + ': ' + (value.message ?? 'без описания')
+          : render(args, value?.result),
+      }],
+    },
+    async execute(args, exec) {
+      exec?.signal?.throwIfAborted?.();
+      try {
+        const result = await invoke(args ?? {}, exec);
+        exec?.signal?.throwIfAborted?.();
+        return { ok: true, result: result ?? null };
+      } catch (error) {
+        if (error?.name === 'AbortError') throw error;
+        if (error instanceof CardToolError || error instanceof SettingToolError
+          || error instanceof PoolToolError || error instanceof AttachmentError
+          || error instanceof BoardIoError || error instanceof RegistryToolError) {
+          return { ok: false, code: error.code, message: error.message };
+        }
+        if (error instanceof TypeError) return { ok: false, code: 'INVALID_ARGUMENT', message: error.message };
+        throw error;
+      }
+    },
+  });
+}
+
+const objectSchema = (properties = {}, required = []) => ({
+  type: 'object',
+  additionalProperties: true,
+  properties,
+  ...(required.length ? { required } : {}),
+});
+const text = (description) => ({ type: 'string', description });
+const integer = (description, minimum) => ({ type: 'integer', description, ...(minimum === undefined ? {} : { minimum }) });
+const boolean = (description) => ({ type: 'boolean', description });
+const json = (description) => ({ description });
+const list = (description, items) => ({ type: 'array', description, items });
+
+const CARD_PATCH = 'Patch fields: title, type, priority, note, parent, orderNo, tags, complexity, agent, release, prev, status, statusReason.';
+
+/** Канонический список A-среза (Приложение K): имя -> аргументы -> вызов lib. */
+const SPECS = Object.freeze([
+  {
+    name: 'card_find',
+    description: 'Find cards on the project board by text and filters; returns a brief list.',
+    parameters: objectSchema({
+      query: text('Text matched against card id, title and note.'),
+      column: text('Column id (todo) or title (Todo).'),
+      status: text('Card status: running, suspended, blocked, waiting, done, failed.'),
+      agent: text('Current agent name.'),
+      model: text('Model of the current agent.'),
+      type: text('Card type (feat, bug, ...).'),
+      parent: text('Parent card id (epic).'),
+      tag: text('Tag.'),
+      release: text('Release id.'),
+      limit: integer('Maximum cards to return (default 50).', 1),
+    }),
+    call: (api, args) => api.cards.find(args),
+  },
+  {
+    name: 'card_show',
+    description: 'Show one card with its comments, children and recent events.',
+    parameters: objectSchema({ id: text('Card id, e.g. k5766.') }, ['id']),
+    call: (api, args) => api.cards.get(args.id),
+  },
+  {
+    name: 'card_create',
+    description: 'Create a card in a board column (first column by default).',
+    parameters: objectSchema({
+      title: text('Card title.'),
+      column: text('Column id or title; defaults to the first column.'),
+      type: text('Card type.'),
+      priority: text('Priority: P0, P1, P2, P3.'),
+      note: text('Card description in Markdown.'),
+      parent: text('Parent card id.'),
+      orderNo: integer('Order inside the parent epic.', 1),
+    }, ['title']),
+    call: (api, args) => api.cards.create(args),
+  },
+  {
+    name: 'card_change',
+    description: 'Change card fields by patch; confirm is required for release_block.',
+    parameters: objectSchema({
+      id: text('Card id.'),
+      patch: { type: 'object', additionalProperties: true, description: CARD_PATCH },
+      confirm: boolean('Confirm a dangerous change (release_block).'),
+    }, ['id', 'patch']),
+    call: (api, args) => api.cards.update(args.id, args.patch, { confirm: args.confirm === true }),
+  },
+  {
+    name: 'card_comment',
+    description: 'Add a comment to a card; requiresAck marks it for agent acknowledgement.',
+    parameters: objectSchema({
+      id: text('Card id.'),
+      text: text('Comment text.'),
+      requiresAck: boolean('The comment needs an agent acknowledgement.'),
+    }, ['id', 'text']),
+    call: (api, args) => api.cards.comment(args.id, args.text, { requiresAck: args.requiresAck === true }),
+  },
+  {
+    name: 'card_ack',
+    description: 'Acknowledge a card comment as the calling agent.',
+    parameters: objectSchema({
+      id: text('Card id.'),
+      commentId: text('Comment id.'),
+      agent: text('Agent name to record; defaults to the caller.'),
+    }, ['id', 'commentId']),
+    call: (api, args) => api.cards.ack(args.id, args.commentId, args.agent === undefined ? {} : { agent: args.agent }),
+  },
+  {
+    name: 'card_move',
+    description: 'Move a card to another column; moving to Done needs confirm.',
+    parameters: objectSchema({
+      id: text('Card id.'),
+      column: text('Target column id or title.'),
+      reason: text('Why the card moves.'),
+      confirm: boolean('Confirm a move to Done.'),
+    }, ['id', 'column', 'reason']),
+    call: (api, args) => api.cards.move(args.id, args.column, args.reason, { confirm: args.confirm === true }),
+  },
+  {
+    name: 'card_status',
+    description: 'Set a card status (running, suspended, blocked, waiting, done, failed).',
+    parameters: objectSchema({
+      id: text('Card id.'),
+      status: text('New status.'),
+      reason: text('Status reason: manual, release_block, prev, stop.'),
+      confirm: boolean('Confirm release_block.'),
+    }, ['id', 'status']),
+    call: (api, args) => api.cards.status(args.id, args.status, args.reason ?? null, { confirm: args.confirm === true }),
+  },
+  {
+    name: 'setting_show',
+    description: 'Show one setting by key, or every setting as a tree; secrets are only marked set or not set.',
+    parameters: objectSchema({ key: text('Setting key, e.g. board.mode; omit for all.') }),
+    call: (api, args) => api.settings.settingShow(args.key === undefined ? {} : { key: args.key }),
+  },
+  {
+    name: 'setting_change',
+    description: 'Change one setting; the lead needs ownerInstruction, an agent is refused or downgraded to a proposal.',
+    parameters: objectSchema({
+      key: text('Setting key from registry O.6.'),
+      value: json('New value, validated against the setting registry.'),
+      ownerInstruction: text('Quote or paraphrase of the owner command.'),
+    }, ['key', 'value']),
+    call: (api, args) => api.settings.settingChange(args),
+  },
+  {
+    name: 'pool_show',
+    description: 'Show the model pool: count, maxWorkers, busy and free slots, registration status.',
+    parameters: objectSchema(),
+    call: async (api) => (await api.pool()).poolShow(),
+  },
+  {
+    name: 'pool_change',
+    description: 'Change one pool model (count or maxWorkers); the lead needs ownerInstruction.',
+    parameters: objectSchema({
+      model: text('Model route provider/id.'),
+      count: integer('Declared pool count.', 0),
+      maxWorkers: integer('Coder ceiling for the model.', 0),
+      ownerInstruction: text('Quote or paraphrase of the owner command.'),
+    }, ['model']),
+    call: async (api, args) => (await api.pool()).poolChange(args),
+  },
+  {
+    name: 'card_attach',
+    description: 'Attach an image file to a card; the file is copied into the project .dsh/attachments.',
+    parameters: objectSchema({
+      id: text('Card id.'),
+      path: text('Path of the source image (png, jpeg, webp, gif).'),
+    }, ['id', 'path']),
+    call: (api, args) => api.attachments.attach({ id: args.id, path: args.path }),
+  },
+  {
+    name: 'card_detach',
+    description: 'Remove an attachment from a card by attachment id.',
+    parameters: objectSchema({
+      id: text('Card id.'),
+      attachmentId: text('Attachment id.'),
+    }, ['id', 'attachmentId']),
+    call: (api, args) => api.attachments.detach({ id: args.id, attachmentId: args.attachmentId }),
+  },
+  {
+    name: 'epic_children',
+    description: 'Create child cards of an epic with ordered positions.',
+    parameters: objectSchema({
+      parent: text('Parent card id.'),
+      children: list('Children to create.', objectSchema({ title: text('Child title.'), orderNo: integer('Order inside the epic.', 1) }, ['title'])),
+    }, ['parent', 'children']),
+    call: (api, args) => api.cards.epicChildren(args.parent, args.children),
+  },
+  {
+    name: 'epic_stack',
+    description: 'List children of an epic in order.',
+    parameters: objectSchema({ parent: text('Parent card id.') }, ['parent']),
+    call: (api, args) => api.cards.epicStack(args.parent),
+  },
+  {
+    name: 'board_export',
+    description: 'Export the board store as a JSON dump; returns the dump or writes it to path.',
+    parameters: objectSchema({
+      path: text('Write the dump to this file; omit to return it in the answer.'),
+      eventsDays: integer('Events window in days (default 30).', 1),
+      eventsLimit: integer('Events limit (default 5000).', 1),
+      measurementsLimit: integer('Measurements limit (default 5000).', 1),
+    }),
+    call: (api, args) => api.board.boardExport(args),
+  },
+  {
+    name: 'board_import',
+    description: 'Import a board dump; dry-run by default, writes only with confirm.',
+    parameters: objectSchema({
+      path: text('Path of the dump file.'),
+      confirm: boolean('Write the import (default false = dry-run).'),
+    }, ['path']),
+    call: (api, args) => api.board.boardImport({ path: args.path, confirm: args.confirm === true }),
+  },
+]);
+
+/**
+ * 18 определений A-среза: актор и store разрешаются на каждом вызове из exec.
+ *
+ * @param {object} params
+ *   workspace - createWorkspaceScope(); catalog - async () => string[] каталог моделей профиля.
+ * @returns {object[]} определения для ctx.tools.register.
+ */
+export function createToolDefinitions({ workspace, catalog }) {
+  if (!workspace || typeof workspace.rootOf !== 'function' || typeof workspace.storeFor !== 'function') {
+    throw new TypeError('createToolDefinitions.workspace: нужен createWorkspaceScope()');
+  }
+  if (typeof catalog !== 'function') throw new TypeError('createToolDefinitions.catalog: функция каталога моделей обязательна');
+
+  const apiFor = (root, exec) => {
+    const { actor, agent } = actorKind(exec);
+    const store = workspace.storeFor(root);
+    return {
+      cards: createCardTools({ store, actor, agent }),
+      settings: createSettingTools({ store, actor, agent }),
+      attachments: createAttachmentTools({ store, root, actor, agent }),
+      board: createBoardIoTools({ store, actor }),
+      pool: async () => createPoolTools({ store, actor, modelCatalog: await catalog() }),
+    };
+  };
+
+  return SPECS.map((spec) => defineTool({
+    name: spec.name,
+    description: spec.description,
+    parameters: spec.parameters,
+    render: RENDER_BY_NAME[spec.name],
+    async invoke(args, exec) {
+      const api = apiFor(workspace.rootOf(exec), exec);
+      return spec.call(api, args);
+    },
+  }));
+}

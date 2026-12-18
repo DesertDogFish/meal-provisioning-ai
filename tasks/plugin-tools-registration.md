@@ -49,3 +49,10 @@ dsh-orchestrator/index.js dsh-orchestrator/index.test.mjs dsh-orchestrator/lib/t
 - Не менять профиль DSH и его cordis.patch.yml.
 - Не регистрировать инструменты, которых нет в lib (release_*, flow_event и т.п.) - отдельные срезы.
 - Не коммитить в main: работа в своём worktree, коммит среза - там.
+## Заметки
+
+- 18.12.2026 · A-срез (coder-1a): `apply` регистрирует 18 канонических инструментов Приложения K + `orchestrator_status` = 19; store кэшируется по корню главного checkout и закрывается через `ctx.effect`; актор из exec по `SessionHeader` (parentSession/origin/delegationDepth, deny by default).
+- Числа: `node --check` 2/2; apply на стабе ctx 19 регистраций / 19 уникальных; ручной smoke на temp-store 13/13 PASS; `npm pack` 34 → 35 файлов (registry.mjs).
+- Тесты среза (`index.test.mjs`, `registry.test.mjs`) - отдельная фаза флоу. Старый `index.test.mjs` сейчас красный 0/10: его стаб ctx без `effect`/`inject` и утверждение «ровно 1 инструмент».
+- Границы: `card_move`/`card_status` в lib не ограничивают агента (`cards.mjs:508-543`); имя агента = id сессии (в `agents` нет session_id); `pool_*` без каталога `ctx.llm` → `CONFIG`, а не ложный `unregistered`.
+
