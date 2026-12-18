@@ -297,6 +297,7 @@ export function RawScreen({ screenKey, state, transform, interceptHref, classNam
   return (
     <div className={'raw-host ' + (className ?? '')} ref={hostRef} data-state={initial || undefined} onClick={onHostClick}>
       {screen.css ? <style>{screen.css}</style> : null}
+      {/* nosemgrep: typescript.react.security.audit.react-dangerouslysetinnerhtml.react-dangerouslysetinnerhtml -- html - статическая разметка реестра экранов (src/screens/raw через ?raw); transform правит DOM-узлы, а не подставляет строки пользователя */}
       <div dangerouslySetInnerHTML={{ __html: html }} />
     </div>
   );

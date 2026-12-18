@@ -32,6 +32,7 @@ export function LegacyPage({ html, css = '', theme, state, title, kind }: Legacy
   return (
     <>
       {css ? <style>{css}</style> : null}
+      {/* nosemgrep: typescript.react.security.audit.react-dangerouslysetinnerhtml.react-dangerouslysetinnerhtml -- html и css - статические файлы дизайна из src/screens/raw через ?raw, не ввод пользователя */}
       <div className="app-screen" dangerouslySetInnerHTML={{ __html: html }} />
     </>
   );
