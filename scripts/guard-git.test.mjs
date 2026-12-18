@@ -6,12 +6,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+
+import { bashPath, describeBash } from './lib/test-bash.mjs';
 
 let dir = null;
 
 function sh(cmd) {
-  return execFileSync('bash', ['-lc', cmd], { cwd: dir, encoding: 'utf8' });
+  return execFileSync(bashPath(), ['-lc', cmd], { cwd: dir, encoding: 'utf8' });
 }
 
 const CARD = (id, columnId = 'c1') => ({ id, columnId, title: id, note: `Задача: tasks/${id}.md\nОценка: C2 · 10 мин`, comments: [], images: [] });
@@ -69,7 +71,7 @@ function guard(args = []) {
   return { code, out };
 }
 
-describe('guard.mjs: git-правила', () => {
+describeBash('guard.mjs: git-правила', () => {
   beforeEach(() => {
     dir = null;
   });
@@ -175,7 +177,7 @@ describe('guard.mjs: git-правила', () => {
   });
 });
 
-describe('guard.mjs: перегрузка дерева', () => {
+describeBash('guard.mjs: перегрузка дерева', () => {
   beforeEach(() => {
     dir = null;
   });
@@ -192,7 +194,7 @@ describe('guard.mjs: перегрузка дерева', () => {
   });
 });
 
-describe('k2230: у каждого кодера своя итерация', () => {
+describeBash('k2230: у каждого кодера своя итерация', () => {
   beforeEach(() => {
     dir = null;
   });
@@ -318,7 +320,7 @@ describe('k2230: у каждого кодера своя итерация', () =
   });
 });
 
-describe('k2230: итерация без гипотезы с причиной', () => {
+describeBash('k2230: итерация без гипотезы с причиной', () => {
   beforeEach(() => {
     dir = null;
   });
@@ -342,7 +344,7 @@ describe('k2230: итерация без гипотезы с причиной', 
   });
 });
 
-describe('k2429: дедлайн открытых гипотез', () => {
+describeBash('k2429: дедлайн открытых гипотез', () => {
   beforeEach(() => {
     dir = null;
   });
@@ -381,7 +383,7 @@ describe('k2429: дедлайн открытых гипотез', () => {
   });
 });
 
-describe('k2566: UTF-8 BOM в отслеживаемых файлах', () => {
+describeBash('k2566: UTF-8 BOM в отслеживаемых файлах', () => {
   beforeEach(() => {
     dir = null;
   });

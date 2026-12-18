@@ -8,13 +8,15 @@ import path from 'node:path';
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { bashPath, itBash } from './lib/test-bash.mjs';
+
 let dir = null;
 
 function makeRepo() {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hooks-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   copyScriptsFixture(dir, ['install-hooks.mjs']);
-  execFileSync('bash', ['-lc', 'git init -q && git config user.email t@t && git config user.name t'], { cwd: dir, encoding: 'utf8' });
+  execFileSync(bashPath(), ['-lc', 'git init -q && git config user.email t@t && git config user.name t'], { cwd: dir, encoding: 'utf8' });
   return dir;
 }
 
@@ -41,7 +43,7 @@ describe('install-hooks.mjs', () => {
     dir = null;
   });
 
-  it('создаёт pre-commit и печатает путь', () => {
+  itBash('создаёт pre-commit и печатает путь', () => {
     makeRepo();
     const r = install();
     expect(r.code).toBe(0);
@@ -49,7 +51,7 @@ describe('install-hooks.mjs', () => {
     expect(r.out).toMatch(/pre-commit установлен/);
   });
 
-  it('хук вызывает guard --strict и объясняет обход', () => {
+  itBash('хук вызывает guard --strict и объясняет обход', () => {
     makeRepo();
     install();
     const body = fs.readFileSync(hookPath(), 'utf8');
@@ -61,7 +63,7 @@ describe('install-hooks.mjs', () => {
     expect(body).toMatch(/dup-budget/);
   });
 
-  it('создаёт pre-push: coverage.include и guard --ci до отправки в remote', () => {
+  itBash('создаёт pre-push: coverage.include и guard --ci до отправки в remote', () => {
     makeRepo();
     install();
     const p = path.join(dir, '.git', 'hooks', 'pre-push');
@@ -72,7 +74,7 @@ describe('install-hooks.mjs', () => {
     expect(body).toMatch(/ci-local\.mjs/);
   });
 
-  it('идемпотентен: второй запуск не дублирует строки', () => {
+  itBash('идемпотентен: второй запуск не дублирует строки', () => {
     makeRepo();
     install();
     const first = fs.readFileSync(hookPath(), 'utf8');
@@ -90,7 +92,7 @@ describe('install-hooks.mjs', () => {
     expect(r.out).toMatch(/не git-репозиторий/);
   });
 
-  it('хук исполнимыи: git его запускает (в не-win git это важно)', () => {
+  itBash('хук исполнимыи: git его запускает (в не-win git это важно)', () => {
     makeRepo();
     install();
     const mode = fs.statSync(hookPath()).mode;

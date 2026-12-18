@@ -5,13 +5,15 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+
+import { bashPath, describeBash } from './lib/test-bash.mjs';
 
 const ROOT = process.cwd();
 let dir = null;
 
 function sh(cmd, cwd) {
-  return execFileSync('bash', ['-lc', cmd], { cwd, encoding: 'utf8' });
+  return execFileSync(bashPath(), ['-lc', cmd], { cwd, encoding: 'utf8' });
 }
 
 function makeProject({ cards, taskFiles = {}, codeFiles = {} }) {
@@ -50,7 +52,7 @@ function run(args) {
   return { code, json, raw: out };
 }
 
-describe('card-context.mjs', () => {
+describeBash('card-context.mjs', () => {
   beforeEach(() => {
     dir = null;
   });

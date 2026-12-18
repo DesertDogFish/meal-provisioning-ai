@@ -9,13 +9,15 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+
+import { bashPath, describeBash } from './lib/test-bash.mjs';
 
 const ROOT = process.cwd();
 let dir = null;
 
 function sh(cmd, cwd) {
-  return execFileSync('bash', ['-lc', cmd], { cwd, encoding: 'utf8' });
+  return execFileSync(bashPath(), ['-lc', cmd], { cwd, encoding: 'utf8' });
 }
 
 const BOARD_CARD = { id: 'k1', columnId: 'c1', title: 't', note: 'Задача: tasks/t.md\nОценка: C2 · 20 мин' };
@@ -92,7 +94,7 @@ function startTimer(agent = 'coder-x', card = 'k1', model = 'test/model', role =
   fs.appendFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), line + '\n');
 }
 
-describe('spawn-guard.mjs', () => {
+describeBash('spawn-guard.mjs', () => {
   beforeEach(() => {
     dir = null;
   });
@@ -239,7 +241,7 @@ describe('spawn-guard.mjs', () => {
   });
 });
 
-describe('k3670: старт по смеси моделей пула, имя агента — только метка', () => {
+describeBash('k3670: старт по смеси моделей пула, имя агента — только метка', () => {
   const SAVANT = 'sub/subq-savant-1.4';
   const DEEPSEEK = 'opencode-go/deepseek-v4.1-flash';
   const MIX_POOL = {
@@ -290,7 +292,7 @@ describe('k3670: старт по смеси моделей пула, имя аг
   });
 });
 
-describe('k2147: Review без approve', () => {
+describeBash('k2147: Review без approve', () => {
   it('карточка в Review без approve - старт запрещён', () => {
     makeProject({ cards: [{ ...BOARD_CARD, columnId: 'c3' }] });
     const r = run({ brief: writeBrief(GOOD_BRIEF) });
@@ -312,7 +314,7 @@ describe('k2147: Review без approve', () => {
   });
 });
 
-describe('k2187: сбой доски - fail-closed', () => {
+describeBash('k2187: сбой доски - fail-closed', () => {
   it('битая доска не даёт запустить кодера', () => {
     makeProject();
     fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), '{ битая доска', 'utf8');
@@ -322,7 +324,7 @@ describe('k2187: сбой доски - fail-closed', () => {
   });
 });
 
-describe('k2171: маркер брифа', () => {
+describeBash('k2171: маркер брифа', () => {
   it('tmp/brief-*.md без маркера - запрет', () => {
     makeProject();
     fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
@@ -342,7 +344,7 @@ describe('k2171: маркер брифа', () => {
   });
 });
 
-describe('k2277: ревью-первым - при Review больше лимита новый код не стартует', () => {
+describeBash('k2277: ревью-первым - при Review больше лимита новый код не стартует', () => {
   const inReview = (n) => Array.from({ length: n }, (_, i) => ({ ...BOARD_CARD, id: `r${i + 1}`, columnId: 'c3' }));
   const writeSettings = (limit) => {
     fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
@@ -384,7 +386,7 @@ describe('k2277: ревью-первым - при Review больше лимит
 
 
 
-describe('k2230: свежесть журналов подтверждается записью итерации', () => {
+describeBash('k2230: свежесть журналов подтверждается записью итерации', () => {
   it('коммит кода после журналов, но итерация записана - mtime не блокирует', () => {
     makeProject();
     fs.appendFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| 2026-12-13 | k1 | 10 |\n', 'utf8');
@@ -499,7 +501,7 @@ describe('k2230: свежесть журналов подтверждается 
   });
 });
 
-describe('k4400: lite-поток без карточки', () => {
+describeBash('k4400: lite-поток без карточки', () => {
   const LITE_SETTINGS = { enabled: true, skipPlan: true, skipReview: true, brief: 'minimal', nonUiOnly: true, maxFiles: 3, maxLines: 40 };
   const LITE_BRIEF = [
     'сгенерировано brief.mjs',
@@ -574,7 +576,7 @@ describe('k4400: lite-поток без карточки', () => {
   });
 });
 
-describe('k3964: потолок CI-резерва при repairBypass и явная категория', () => {
+describeBash('k3964: потолок CI-резерва при repairBypass и явная категория', () => {
   const repair = (id, columnId) => ({
     id,
     columnId,
@@ -623,7 +625,7 @@ describe('k3964: потолок CI-резерва при repairBypass и явн�
   });
 });
 
-describe('k4892: сверка путей «файлы:» с диском', () => {
+describeBash('k4892: сверка путей «файлы:» с диском', () => {
   const writeTask = (filesLine) => fs.writeFileSync(path.join(dir, 'tasks', 't.md'), `# Задача\n\nФайлы среза\nфайлы: ${filesLine}\n`, 'utf8');
 
   it('путь на диске есть → тишина, --strict старт не блокирует', () => {
@@ -655,7 +657,7 @@ describe('k4892: сверка путей «файлы:» с диском', () =>
   });
 });
 
-describe('k3952: repairOnly снимает review-first', () => {
+describeBash('k3952: repairOnly снимает review-first', () => {
   const inReview = (n) => Array.from({ length: n }, (_, i) => ({ ...BOARD_CARD, id: `r${i + 1}`, columnId: 'c3' }));
   const writeSettings = (limit) => {
     fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
