@@ -22,8 +22,10 @@ export const REDACTED = '<redacted>';
 
 export const ERROR_CODES = Object.freeze({
   CARD_NOT_FOUND: 'CARD_NOT_FOUND',
+  EPIC_MISMATCH: 'EPIC_MISMATCH',
   COMMENT_NOT_FOUND: 'COMMENT_NOT_FOUND',
   INVALID_PATCH: 'INVALID_PATCH',
+  INVALID_ARGUMENT: 'INVALID_ARGUMENT',
   INVALID_SETTING: 'INVALID_SETTING',
   ORDER_CONFLICT: 'ORDER_CONFLICT',
   PARENT_CYCLE: 'PARENT_CYCLE',
@@ -38,6 +40,7 @@ export const ERROR_CODES = Object.freeze({
 export const EVENT_KIND = Object.freeze({
   cardCreated: 'card_created',
   cardUpdated: 'card_updated',
+  orderChanged: 'order_changed',
   commentAdded: 'comment_added',
   commentAck: 'comment_ack',
   statusChange: 'status_change',
@@ -69,6 +72,8 @@ const CARD_EVENTS_LIMIT = 1000;
 const DONE_TITLE = 'done';
 /** update.settings больше не канал настроек: поле ловится, чтобы отказ был внятным. */
 const SETTINGS_PATCH_KEY = 'settings';
+/** Переупорядочивание эпика меняет контракт параллельности детей: только владелец и оркестратор. */
+const EPIC_REORDER_ACTORS = Object.freeze(['user', 'lead']);
 
 const fail = (code, message) => {
   throw new CardToolError(code, message);
@@ -571,7 +576,66 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
       .map((card) => toBrief(card));
   };
 
+  /** ids перестановки: непустые уникальные id, все - дети эпика, и ни один ребёнок не пропущен. */
+  const requireReorderIds = (parent, ids) => {
+    if (!Array.isArray(ids) || !ids.length) {
+      fail(ERROR_CODES.INVALID_ARGUMENT, 'epic_reorder.ids: непустой массив id обязателен');
+    }
+    const seen = new Set();
+    for (const id of ids) {
+      if (typeof id !== 'string' || !id.trim()) {
+        fail(ERROR_CODES.INVALID_ARGUMENT, 'epic_reorder.ids[]: непустая строка обязательна');
+      }
+      if (seen.has(id)) fail(ERROR_CODES.INVALID_ARGUMENT, 'epic_reorder.ids: «' + id + '» повторяется');
+      seen.add(id);
+    }
+    const children = siblingsOf(parent);
+    for (const id of ids) {
+      if (!store.cards.get(id)) fail(ERROR_CODES.CARD_NOT_FOUND, 'карточка «' + id + '» не найдена');
+      if (!children.some((child) => child.id === id)) {
+        fail(ERROR_CODES.EPIC_MISMATCH, 'карточка «' + id + '» не ребёнок эпика «' + parent + '»');
+      }
+    }
+    const missing = children.filter((child) => !seen.has(child.id)).map((child) => child.id);
+    if (missing.length) {
+      fail(ERROR_CODES.INVALID_ARGUMENT, 'epic_reorder.ids: не хватает детей эпика: ' + missing.join(', '));
+    }
+    return ids;
+  };
+
+  /**
+   * Переупорядочивание детей эпика: ids - полная перестановка, orderNo = позиция (1..N).
+   * O.2 знает это действие как order_changed (parentId, order [{id, orderNo}]); actor и
+   * rulesVersion пишутся колонками события. Права: владелец и оркестратор.
+   */
+  const epicReorder = (params = {}) => {
+    if (!isPlainObject(params)) {
+      fail(ERROR_CODES.INVALID_ARGUMENT, 'epic_reorder: аргументы - объект { parent, ids }');
+    }
+    const { parent, ids } = params;
+    if (!EPIC_REORDER_ACTORS.includes(actor)) {
+      fail(ERROR_CODES.INVALID_ARGUMENT,
+        'epic_reorder: меняет ' + EPIC_REORDER_ACTORS.join('/') + ', актор «' + actor + '» не может');
+    }
+    if (typeof parent !== 'string' || !parent.trim()) {
+      fail(ERROR_CODES.INVALID_ARGUMENT, 'epic_reorder.parent: непустая строка обязательна');
+    }
+    requireCard(parent);
+    const order = requireReorderIds(parent, ids);
+    return store.transaction(() => {
+      // Уникальный индекс (parent_id, order_no) проверяется каждым UPDATE: перестановка 1<->2
+      // иначе падает на промежуточном состоянии, поэтому сначала снимаем ордера, потом раскладываем.
+      for (const child of siblingsOf(parent)) store.cards.update(child.id, { orderNo: null });
+      order.forEach((id, index) => store.cards.update(id, { orderNo: index + 1 }));
+      append(EVENT_KIND.orderChanged, parent, {
+        parentId: parent,
+        order: order.map((id, index) => ({ id, orderNo: index + 1 })),
+      });
+      return epicStack(parent);
+    });
+  };
+
   return Object.freeze({
-    find, get, create, update, comment, ack, move, status, settingChange, epicChildren, epicStack,
+    find, get, create, update, comment, ack, move, status, settingChange, epicChildren, epicStack, epicReorder,
   });
 }
