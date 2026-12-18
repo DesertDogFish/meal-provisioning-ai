@@ -13,10 +13,19 @@
  *   доска .dsh-kanban.json       → columns (c3467→triage … + сид 8 канонических), cards,
  *                                  card_comments, attachments (images[]);
  *                                  комментарии доски → events comment_added;
- *   tasks/metrics-raw.jsonl      → measurements (start + stage-записи + finish) и events started/stage;
- *   tasks/retro-log.md           → events iteration_closed;
+ *   tasks/metrics-raw.jsonl      → measurements (start + stage-записи + finish) и events
+ *                                  started/stage; stage-start → событие stage с at (O.2),
+ *                                  незавершённый этап остаётся в замере с sec null и open;
+ *   tasks/retro-log.md + архивы  → events iteration_closed; totalMin из текста, иначе из
+ *                                  metrics-log по карточке (одна строка на итерацию);
+ *   tasks/metrics-log.md+архивы  → минуты итераций для iteration_closed;
+ *   tasks/board-archive-*.json   → карточки, на которые ссылается живой ретро-журнал, но
+ *                                  которых нет на доске (Done/Archive не теряются);
  *   scripts/process-config.json  → settings (pool.models, pool.branch, review.wipLimit,
- *                                  agents.maxSessionMinutes), только ещё не заданные ключи.
+ *                                  agents.maxSessionMinutes, release.*: блок release или
+ *                                  значения из доки эпика §12.2/12.5/12.6), только ещё
+ *                                  не заданные ключи;
+ *   карточки Done/Archive        → releases (легаси-релиз месяца) и cards.release_id.
  *
  * Идемпотентность: каждый элемент пишется под command receipt
  * (migrate-to-store:<вид>:<id источника>), повтор ничего не дублирует.
@@ -55,9 +64,9 @@ const MIME_BY_EXT = Object.freeze({
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif',
 });
 const USAGE = [
-  'использование: node scripts/migrate-to-store.mjs [--dry-run|--apply] [--json]',
-  '  [--db <файл>] [--board <файл>] [--metrics <файл>] [--retro <файл>]',
-  '  [--process-config <файл>] [--root <каталог>]',
+  'использование: node scripts/migrate-to-store.mjs [--dry-run|--apply] [--json] [--no-archive]',
+  '  [--db <файл>] [--board <файл>] [--metrics <файл>] [--metrics-log <файл>] [--retro <файл>]',
+  '  [--process-config <файл>] [--board-archive <файл>] [--root <каталог>]',
 ].join('\n');
 
 // --- чистые преобразования источника в форму store -------------------------
@@ -318,8 +327,13 @@ export function planMetrics(records, { knownCardIds = new Set() } = {}) {
   const events = [];
   const problems = [];
   const warnings = [];
-  const stats = { starts: 0, stages: 0, stagesWithoutStart: 0, finishes: 0, finishOnly: 0, orphans: 0, unknownKinds: 0 };
+  const stats = {
+    starts: 0, stages: 0, stagesWithoutStart: 0, stageStarts: 0, stageStartsOpen: 0,
+    finishes: 0, finishOnly: 0, orphans: 0, unknownKinds: 0,
+  };
   const openByAgent = new Map();
+  // stage-start ждёт своё завершение по start_ts: незакрытый этап не теряется, а помечается open.
+  const pendingStageStarts = new Map();
   const occurrences = new Map();
   const eventKey = (kind, ts, agent, stage = '') => {
     const base = kind + ':' + ts + ':' + agent + ':' + stage;
@@ -366,6 +380,22 @@ export function planMetrics(records, { knownCardIds = new Set() } = {}) {
           },
         },
       });
+    } else if (record.kind === 'stage-start') {
+      stats.stageStarts += 1;
+      const name = asText(record.name);
+      if (!name) { warnings.push('metrics-raw: stage-start без имени этапа - пропущен'); continue; }
+      const owner = openByAgent.get(agent);
+      const pending = pendingStageStarts.get(agent) ?? [];
+      pending.push({ name, ts, mode: record.mode ?? null, matched: false });
+      pendingStageStarts.set(agent, pending);
+      // O.2: у stage есть необязательный at (ISO) - это маркер старта от хука, sec пишет завершение.
+      events.push({
+        key: eventKey('stage', ts, agent, name + ':start'),
+        input: {
+          kind: 'stage', ts, cardId: owner?.cardId ?? null, agent: agent || null, model: null, actor: 'agent', rulesVersion: RULES_VERSION,
+          payload: { stage: name, at: ts, ...(record.mode !== undefined ? { mode: record.mode } : {}) },
+        },
+      });
     } else if (record.kind === 'stage') {
       stats.stages += 1;
       const name = asText(record.name);
@@ -373,7 +403,13 @@ export function planMetrics(records, { knownCardIds = new Set() } = {}) {
       if (!Number.isFinite(sec) || sec <= 0) { warnings.push('metrics-raw: stage ' + name + ' без секунд > 0 - пропущен'); continue; }
       const owner = openByAgent.get(agent);
       if (!owner) { stats.stagesWithoutStart += 1; warnings.push('metrics-raw: stage ' + name + ' агента ' + agent + ' без start - пропущен'); continue; }
-      owner.measurement.input.stages.push({ name, sec, ts, mode: record.mode ?? null });
+      const stageEntry = { name, sec, ts, mode: record.mode ?? null };
+      const startTs = asText(record.start_ts);
+      if (startTs) {
+        const paired = (pendingStageStarts.get(agent) ?? []).find((item) => !item.matched && item.name === name && item.ts === startTs);
+        if (paired) { paired.matched = true; stageEntry.startedAt = startTs; }
+      }
+      owner.measurement.input.stages.push(stageEntry);
       if (!STAGE_NAMES.includes(name)) { warnings.push('metrics-raw: stage «' + name + '» не из реестра этапов - в events не пишется'); continue; }
       events.push({
         key: eventKey('stage', ts, agent, name),
@@ -405,6 +441,20 @@ export function planMetrics(records, { knownCardIds = new Set() } = {}) {
       warnings.push('metrics-raw: kind «' + String(record.kind) + '» не переносится (нет в плане M.2)');
     }
   }
+  for (const [agent, list] of pendingStageStarts) {
+    for (const pending of list) {
+      if (pending.matched) continue;
+      stats.stageStartsOpen += 1;
+      const owner = openByAgent.get(agent);
+      if (owner) {
+        // Не выдумываем секунды: открытый этап остаётся в замере с sec null и флагом open.
+        owner.measurement.input.stages.push({ name: pending.name, sec: null, ts: pending.ts, mode: pending.mode, open: true });
+        warnings.push('metrics-raw: stage-start ' + pending.name + ' агента ' + agent + ' без завершения - этап открыт (sec null)');
+      } else {
+        warnings.push('metrics-raw: stage-start ' + pending.name + ' агента ' + agent + ' без start-замера - только событие');
+      }
+    }
+  }
   if (orphanCards.size) {
     warnings.push('metrics-raw: карточек нет на доске (' + orphanCards.size + ') - card_id null: ' + [...orphanCards].slice(0, 8).join(', ') + (orphanCards.size > 8 ? ' …' : ''));
   }
@@ -433,38 +483,105 @@ export function parseRetroLog(text) {
   return entries;
 }
 
-/** retro-log.md → события iteration_closed (агрегат итерации, без stage - M.2). */
-export function planRetro(text, { knownCardIds = new Set() } = {}) {
-  const entries = parseRetroLog(text);
+/** Строки metrics-log: «| дата | k#### | минуты | …» - одна строка на итерацию (её и берём в totalMin). */
+export function parseMetricsLog(text) {
+  const rows = [];
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    const cells = line.split('|').map((cell) => cell.trim());
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(cells[1] ?? '')) continue;
+    const minutes = Number(String(cells[3] ?? '').replace(',', '.'));
+    rows.push({ date: cells[1], card: cells[2] ?? '', minutes: Number.isFinite(minutes) ? minutes : null });
+  }
+  return rows;
+}
+
+/** card → строки минут; одинаковые строки из пересекающихся архивов считаются один раз. */
+export function minutesByCard(rows) {
+  const seen = new Set();
+  const map = new Map();
+  for (const row of rows) {
+    if (!row.card || !Number.isFinite(row.minutes)) continue;
+    const key = row.card + ':' + row.date + ':' + row.minutes;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const list = map.get(row.card) ?? [];
+    list.push(row);
+    map.set(row.card, list);
+  }
+  return map;
+}
+
+/**
+ * retro-log → события iteration_closed (агрегат итерации, без stage - M.2).
+ * totalMin: из текста ретро, а если его там нет - из metrics-log по карточке (одна строка
+ * на итерацию). У записи без «Снято» время берётся из даты строки метрик и помечается
+ * tsSource - время источника, а не выдуманное. Нечего взять - запись пропускается с warned.
+ */
+export function planRetro(input, { knownCardIds = new Set(), minutes = new Map() } = {}) {
+  const entries = typeof input === 'string' ? parseRetroLog(input) : input;
   const events = [];
   const problems = [];
   const warnings = [];
   const orphanCards = new Set();
-  let missingTotal = 0;
+  const stats = { entries: entries.length, textTotal: 0, metricsTotal: 0, missingTotal: 0, missingCard: 0, noTs: 0 };
+  const occurrences = new Map();
   for (const entry of entries) {
-    if (!entry.ts || !Number.isFinite(Date.parse(entry.ts))) {
-      problems.push('retro-log: итерация ' + entry.iteration + ' без валидного «Снято»');
+    const occurrenceKey = entry.iteration + ':' + entry.card;
+    const occurrence = (occurrences.get(occurrenceKey) ?? 0) + 1;
+    occurrences.set(occurrenceKey, occurrence);
+    const rows = minutes.get(entry.card) ?? [];
+    let totalMin = entry.totalMin;
+    let minutesSource = totalMin === null ? null : 'retro';
+    if (totalMin === null && rows.length) {
+      const unique = [...new Set(rows.map((row) => row.minutes))];
+      let chosen = unique.length === 1 ? unique[0] : null;
+      if (chosen === null && entry.ts && Number.isFinite(Date.parse(entry.ts))) {
+        const sameDay = rows.filter((row) => row.date === entry.ts.slice(0, 10));
+        if (sameDay.length === 1) chosen = sameDay[0].minutes;
+      }
+      if (chosen !== null) { totalMin = chosen; minutesSource = 'metrics-log'; }
+    }
+    if (minutesSource === 'retro') stats.textTotal += 1;
+    else if (minutesSource === 'metrics-log') stats.metricsTotal += 1;
+    else stats.missingTotal += 1;
+    let ts = entry.ts;
+    let tsSource = 'retro';
+    if (!ts || !Number.isFinite(Date.parse(ts))) {
+      const dated = rows.find((row) => /^\d{4}-\d{2}-\d{2}$/.test(row.date));
+      if (dated) { ts = dated.date + 'T00:00:00.000Z'; tsSource = 'metrics-log'; }
+    }
+    if (!ts || !Number.isFinite(Date.parse(ts))) {
+      // Сводка в конце: по одной строке на каждую старую запись отчёт бы утопил.
+      stats.noTs += 1;
       continue;
     }
     const cardId = knownCardIds.has(entry.card) ? entry.card : null;
-    if (!cardId) orphanCards.add(entry.card);
-    if (entry.totalMin === null) missingTotal += 1;
+    if (!cardId) { orphanCards.add(entry.card); stats.missingCard += 1; }
     events.push({
-      key: 'retro:iteration:' + entry.iteration,
+      // Позиция в журнале: у старых итераций есть дубли номеров, ключ не должен схлопнуть их в один.
+      key: 'retro:' + entry.iteration + ':' + entry.card + ':' + occurrence,
       input: {
-        kind: 'iteration_closed', ts: entry.ts, cardId, agent: null, model: null, actor: 'system',
+        kind: 'iteration_closed', ts, cardId, agent: null, model: null, actor: 'system',
         rulesVersion: RULES_VERSION,
-        payload: { totalMin: entry.totalMin, iteration: entry.iteration, card: entry.card },
+        payload: {
+          totalMin, iteration: entry.iteration, card: entry.card,
+          ...(minutesSource ? { minutesSource } : {}),
+          ...(tsSource !== 'retro' ? { tsSource } : {}),
+          ...(cardId ? {} : { cardMissing: true }),
+        },
       },
     });
   }
   if (orphanCards.size) {
-    warnings.push('retro-log: карточек нет на доске (' + orphanCards.size + ') - card_id null: ' + [...orphanCards].slice(0, 8).join(', ') + (orphanCards.size > 8 ? ' …' : ''));
+    warnings.push('ретро: карточек нет на доске (' + orphanCards.size + ') - card_id null: ' + [...orphanCards].slice(0, 8).join(', ') + (orphanCards.size > 8 ? ' …' : ''));
   }
-  if (missingTotal) {
-    warnings.push('retro-log: у ' + missingTotal + ' из ' + entries.length + ' итераций нет итога минут - totalMin null (журнал ретро его не хранит; O.2)');
+  if (stats.missingTotal) {
+    warnings.push('ретро: у ' + stats.missingTotal + ' из ' + entries.length + ' итераций нет ни итога в тексте, ни однозначной строки metrics-log - totalMin null');
   }
-  return { entries: entries.length, events, problems, warnings };
+  if (stats.noTs) {
+    warnings.push('ретро: ' + stats.noTs + ' записей без времени источника не перенесены');
+  }
+  return { entries: entries.length, events, problems, warnings, stats };
 }
 
 // --- план: настройки ------------------------------------------------------
@@ -482,8 +599,11 @@ function poolModels(models) {
 }
 
 /**
- * process-config.json → settings (M.2). Берутся только ключи, у которых есть источник;
- * release.* в process-config нет - это печатается предупреждением, а не выдумывается.
+ * process-config.json → settings (M.2). Берутся только ключи, у которых есть источник.
+ * release.*: явный блок release в конфиге главнее; без него значения из доки эпика -
+ * §12.2 (sourceBranch = интеграционная dev, targetBranch = main, ветка release-{date}),
+ * §12.5 (таймаут CI 10 мин), §12.6 (ручной пуш - кнопка владельца). checks/auto* без
+ * источника не выдумываются.
  */
 export function planSettings(config) {
   const settings = [];
@@ -496,19 +616,134 @@ export function planSettings(config) {
   push('pool.branch', config?.pool?.branch);
   push('review.wipLimit', config?.workers?.reviewWipLimit);
   push('agents.maxSessionMinutes', config?.agents?.maxSessionMinutes);
-  warnings.push('release.*: в scripts/process-config.json источника нет - не импортировано');
+  const release = config?.release && typeof config.release === 'object' ? config.release : {};
+  const fromConfigOrDoc = (key, fallback) => (release[key] === undefined ? fallback : release[key]);
+  push('release.sourceBranch', fromConfigOrDoc('sourceBranch', config?.pool?.branch));
+  push('release.targetBranch', fromConfigOrDoc('targetBranch', 'main'));
+  push('release.branchPattern', fromConfigOrDoc('branchPattern', 'release-{date}'));
+  push('release.ciTimeoutMin', fromConfigOrDoc('ciTimeoutMin', 10));
+  push('release.pushBy', fromConfigOrDoc('pushBy', 'owner'));
+  for (const key of ['checks', 'autoPush', 'autoMergePr', 'blockRemindMin']) {
+    if (release[key] !== undefined) push('release.' + key, release[key]);
+  }
+  const skipped = ['checks', 'autoPush', 'autoMergePr', 'blockRemindMin'].filter((key) => release[key] === undefined);
+  if (skipped.length) {
+    warnings.push('release.*: нет источника в process-config/доке - не импортированы: ' + skipped.map((key) => 'release.' + key).join(', '));
+  }
   return { settings, warnings };
+}
+
+/**
+ * Релизы из пометок Done/Archive (§12.2, M.1): завершённая карточка попадает в легаси-релиз
+ * своего месяца. id и имя детерминированы месяцем - повтор не плодит релизы; статус done,
+ * потому что все карточки уже завершены, ветки - из настроек release.*.
+ */
+export function planReleases(cards, { sourceBranch = 'dev', targetBranch = 'main' } = {}) {
+  const groups = new Map();
+  let withoutDate = 0;
+  for (const card of cards) {
+    const doneAt = card.input.doneAt;
+    if (!doneAt || !Number.isFinite(Date.parse(doneAt))) { withoutDate += 1; continue; }
+    const month = doneAt.slice(0, 7);
+    const group = groups.get(month) ?? { month, cardIds: [], first: doneAt, last: doneAt };
+    group.cardIds.push(card.input.id);
+    if (doneAt < group.first) group.first = doneAt;
+    if (doneAt > group.last) group.last = doneAt;
+    groups.set(month, group);
+  }
+  const releases = [...groups.values()].sort((a, b) => a.month.localeCompare(b.month)).map((group) => ({
+    key: 'release:legacy:' + group.month,
+    input: {
+      id: 'legacy-' + group.month,
+      name: 'Легаси-релиз ' + group.month,
+      sourceBranch: sourceBranch || 'dev',
+      releaseBranch: 'release-' + group.month,
+      targetBranch: targetBranch || 'main',
+      status: 'done',
+      createdAt: group.first,
+      pushedAt: group.last,
+    },
+    cardIds: group.cardIds,
+  }));
+  const linked = [...groups.values()].reduce((sum, group) => sum + group.cardIds.length, 0);
+  const warnings = withoutDate ? ['релизы: ' + withoutDate + ' карточек без done_at - release_id null'] : [];
+  return { releases, warnings, stats: { cards: cards.length, linked, releases: releases.length } };
+}
+
+/**
+ * Восстановление карточек из архива доски: только те, на которые ссылаются записи
+ * основного журнала ретро и которых нет на живой доске (Done/Archive не теряем, M.1).
+ */
+export function planArchiveCards(archiveBoards = [], { referenced = new Set(), onBoard = new Set() } = {}) {
+  const cards = [];
+  const columns = [];
+  const warnings = [];
+  const found = new Set();
+  const seen = new Set();
+  for (const archive of archiveBoards) {
+    const board = archive?.board;
+    if (!board || !Array.isArray(board.cards)) continue;
+    const wanted = board.cards.filter((card) => referenced.has(card?.id) && !onBoard.has(card.id) && !seen.has(card.id));
+    if (!wanted.length) continue;
+    const plan = planBoard({ ...board, cards: wanted }, { boardFile: archive.file ?? '' });
+    warnings.push(...plan.warnings);
+    for (const card of plan.cards) {
+      if (seen.has(card.input.id)) continue;
+      seen.add(card.input.id);
+      cards.push(card);
+      found.add(card.input.id);
+    }
+    for (const column of plan.columns) if (!columns.some((item) => item.id === column.id)) columns.push(column);
+  }
+  const missing = [...referenced].filter((id) => !onBoard.has(id) && !found.has(id));
+  if (missing.length) {
+    warnings.push('архив доски: ' + missing.length + ' карточек из ретро нет ни на доске, ни в архиве: ' + missing.slice(0, 8).join(', ') + (missing.length > 8 ? ' …' : ''));
+  }
+  return { cards, columns, warnings, stats: { referenced: referenced.size, recovered: cards.length, missing: missing.length } };
 }
 
 // --- общий план -----------------------------------------------------------
 
-/** Свести все источники в один план: то, что применяется одной транзакцией. */
-export function buildPlan({ board = null, boardFile = '', metricsRecords = [], retroText = '', processConfig = null } = {}) {
+/**
+ * Свести все источники в один план: то, что применяется одной транзакцией.
+ * retroSources: [{path, text, primary}] - основной (живой) журнал помечен primary;
+ * его карточки, которых нет на доске, восстанавливаются из архива доски.
+ */
+export function buildPlan({
+  board = null, boardFile = '', metricsRecords = [], retroText = '', retroSources = null,
+  metricsLogTexts = [], archiveBoards = [], processConfig = null,
+} = {}) {
   const boardPlan = planBoard(board, { boardFile });
-  const knownCardIds = new Set(boardPlan.cards.map((card) => card.input.id));
-  const metricsPlan = planMetrics(metricsRecords, { knownCardIds });
-  const retroPlan = planRetro(retroText, { knownCardIds });
+  const sources = retroSources ?? [{ path: '', text: retroText, primary: true }];
+  const retroEntries = [];
+  for (const source of sources) {
+    for (const entry of parseRetroLog(source.text)) retroEntries.push({ ...entry, source: source.path ?? '', primary: Boolean(source.primary) });
+  }
+  const minutes = minutesByCard(metricsLogTexts.flatMap((text) => parseMetricsLog(text)));
+  const onBoard = new Set(boardPlan.cards.map((card) => card.input.id));
+  const referenced = new Set(retroEntries.filter((entry) => entry.primary).map((entry) => entry.card));
+  const archivePlan = planArchiveCards(archiveBoards, { referenced, onBoard });
+  const cards = [...boardPlan.cards];
+  for (const card of archivePlan.cards) {
+    if (onBoard.has(card.input.id)) continue;
+    cards.push(card);
+    onBoard.add(card.input.id);
+  }
+  const ordered = orderParentsFirst(cards);
+  const columnsById = new Map();
+  for (const column of [...boardPlan.columns, ...archivePlan.columns]) if (!columnsById.has(column.id)) columnsById.set(column.id, column);
   const settingsPlan = planSettings(processConfig);
+  const settingValue = (key, fallback) => settingsPlan.settings.find((setting) => setting.key === key)?.value ?? fallback;
+  const releasePlan = planReleases(ordered.cards, {
+    sourceBranch: settingValue('release.sourceBranch', 'dev'),
+    targetBranch: settingValue('release.targetBranch', 'main'),
+  });
+  const releaseByCard = new Map();
+  for (const release of releasePlan.releases) for (const cardId of release.cardIds) releaseByCard.set(cardId, release.input.id);
+  for (const card of ordered.cards) if (releaseByCard.has(card.input.id)) card.input.releaseId = releaseByCard.get(card.input.id);
+  const knownCardIds = new Set(ordered.cards.map((card) => card.input.id));
+  const metricsPlan = planMetrics(metricsRecords, { knownCardIds });
+  const retroPlan = planRetro(retroEntries, { knownCardIds, minutes });
   const commentEvents = boardPlan.comments.map((comment) => ({
     key: 'board:comment-event:' + comment.input.id,
     input: {
@@ -519,18 +754,25 @@ export function buildPlan({ board = null, boardFile = '', metricsRecords = [], r
     },
   }));
   return {
-    columns: boardPlan.columns,
-    cards: boardPlan.cards,
+    columns: [...columnsById.values()],
+    cards: ordered.cards,
     comments: boardPlan.comments,
     attachments: boardPlan.attachments,
+    releases: releasePlan.releases,
     measurements: metricsPlan.measurements,
     events: [...commentEvents, ...metricsPlan.events, ...retroPlan.events],
     settings: settingsPlan.settings,
     boardStats: boardPlan.stats,
     metricsStats: metricsPlan.stats,
+    archiveStats: archivePlan.stats,
+    retroStats: retroPlan.stats,
+    releaseStats: releasePlan.stats,
     retroEntries: retroPlan.entries,
     problems: [...boardPlan.problems, ...metricsPlan.problems, ...retroPlan.problems],
-    warnings: [...boardPlan.warnings, ...metricsPlan.warnings, ...retroPlan.warnings, ...settingsPlan.warnings],
+    warnings: [
+      ...boardPlan.warnings, ...archivePlan.warnings, ...metricsPlan.warnings,
+      ...retroPlan.warnings, ...settingsPlan.warnings, ...releasePlan.warnings,
+    ],
   };
 }
 
@@ -541,7 +783,7 @@ const emptyEntityCounters = () => ({ created: 0, replayed: 0, existing: 0 });
 function emptyCounters() {
   return {
     columns: emptyEntityCounters(), cards: emptyEntityCounters(), comments: emptyEntityCounters(),
-    attachments: emptyEntityCounters(), measurements: emptyEntityCounters(),
+    attachments: emptyEntityCounters(), measurements: emptyEntityCounters(), releases: emptyEntityCounters(),
     events: { created: 0, replayed: 0 }, settings: emptyEntityCounters(), settingsEvents: 0,
     skippedSettings: [],
   };
@@ -562,6 +804,19 @@ function importColumns(store, columns, counters) {
       execute: () => {
         store.columns.save({ id: column.id, title: column.title, position: column.position, wipLimit: column.wipLimit });
         return { id: column.id };
+      },
+    })] += 1;
+  }
+}
+
+function importReleases(store, releases, counters) {
+  for (const release of releases) {
+    counters.releases[importOnce(store, {
+      key: release.key,
+      exists: () => Boolean(store.cards.releases.get(release.input.id)),
+      execute: () => {
+        store.cards.releases.create(release.input);
+        return { id: release.input.id };
       },
     })] += 1;
   }
@@ -669,6 +924,8 @@ function importSettings(store, settings, counters) {
 /** Применить план целиком; вызывается внутри одной транзакции. */
 export function applyPlan(store, plan, { root = '' } = {}) {
   const counters = emptyCounters();
+  // Релизы первыми: cards.release_id - внешний ключ.
+  importReleases(store, plan.releases, counters);
   importColumns(store, plan.columns, counters);
   importCards(store, plan.cards, counters);
   importComments(store, plan.comments, counters);
@@ -683,7 +940,7 @@ export function applyPlan(store, plan, { root = '' } = {}) {
 
 /** Сколько элементов плана реально лежит в БД: источник N → БД N. */
 export function verifyPlan(store, plan) {
-  const counts = { cards: 0, comments: 0, attachments: 0, measurements: 0, settings: 0 };
+  const counts = { cards: 0, comments: 0, attachments: 0, measurements: 0, settings: 0, releases: 0, releaseLinks: 0, events: 0 };
   const problems = [];
   for (const card of plan.cards) if (store.cards.get(card.input.id)) counts.cards += 1;
   const commentsByCard = new Map();
@@ -719,12 +976,26 @@ export function verifyPlan(store, plan) {
     if (found) counts.measurements += 1;
   }
   for (const setting of plan.settings) if (store.settings.has(setting.key)) counts.settings += 1;
+  for (const release of plan.releases) if (store.cards.releases.get(release.input.id)) counts.releases += 1;
+  for (const card of plan.cards) {
+    if (!card.input.releaseId) continue;
+    if (store.cards.get(card.input.id)?.releaseId === card.input.releaseId) counts.releaseLinks += 1;
+  }
+  // У событий нет своего ключа в таблице: идемпотентность доказана receipt-ключом импорта.
+  for (const event of plan.events) {
+    const key = store.receipts.key({ tool: MIGRATION_TOOL, actor: 'system', idemKey: event.key });
+    if (store.receipts.get(key)) counts.events += 1;
+  }
+  const releaseLinks = plan.cards.filter((card) => card.input.releaseId).length;
   const entities = [
     ['карточки', plan.cards.length, counts.cards],
     ['комментарии', plan.comments.length, counts.comments],
     ['вложения', plan.attachments.length, counts.attachments],
     ['замеры', plan.measurements.length, counts.measurements],
     ['настройки', plan.settings.length, counts.settings],
+    ['релизы', plan.releases.length, counts.releases],
+    ['привязки к релизам', releaseLinks, counts.releaseLinks],
+    ['события', plan.events.length, counts.events],
   ];
   for (const [name, source, db] of entities) {
     if (source !== db) problems.push(name + ': источник ' + source + ', в БД ' + db);
@@ -752,14 +1023,45 @@ function readJsonFile(file) {
   }
 }
 
-function appliedReconciliation(verified) {
-  return [
-    ['карточки', 'cards'],
-    ['комментарии', 'comments'],
-    ['вложения', 'attachments'],
-    ['замеры', 'measurements'],
-    ['настройки', 'settings'],
-  ].map(([name, key]) => ({ name, source: verified.source[key], db: verified.counts[key], planned: 0, ok: verified.source[key] === verified.counts[key] }));
+/** Файлы каталога (рекурсивно) по шаблону имени, в стабильном порядке; нет каталога - пусто. */
+function listFiles(dir, pattern) {
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { recursive: true, withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return entries
+    .filter((entry) => entry.isFile() && pattern.test(entry.name))
+    .map((entry) => path.join(entry.parentPath ?? entry.path ?? dir, entry.name))
+    .sort();
+}
+
+const RECONCILED = [
+  ['карточки', 'cards'], ['комментарии', 'comments'], ['вложения', 'attachments'],
+  ['замеры', 'measurements'], ['настройки', 'settings'], ['релизы', 'releases'],
+  ['привязки к релизам', 'releaseLinks'], ['события', 'events'],
+];
+
+/** Строки сверки «вид: источник → БД»; в apply расхождения уже откатили транзакцию. */
+function reconciliationRows(source, db, { applied = false } = {}) {
+  return RECONCILED.map(([name, key]) => ({
+    name, source: source[key], db: db[key], planned: applied ? 0 : source[key] - db[key], ok: source[key] === db[key],
+  }));
+}
+
+/** Числа источника плана по видам - один источник и для отчёта, и для сверки. */
+function planSourceCounts(plan) {
+  return {
+    cards: plan.cards.length,
+    comments: plan.comments.length,
+    attachments: plan.attachments.length,
+    measurements: plan.measurements.length,
+    settings: plan.settings.length,
+    releases: plan.releases.length,
+    releaseLinks: plan.cards.filter((card) => card.input.releaseId).length,
+    events: plan.events.length,
+  };
 }
 
 class ReconciliationError extends Error {
@@ -778,14 +1080,16 @@ class ReconciliationError extends Error {
  */
 export function runMigration({
   apply = false, root = mainCheckoutRoot(process.cwd()), dbFile = '', boardFile = '',
-  metricsFile = '', retroFile = '', processConfigFile = '',
+  metricsFile = '', retroFile = '', processConfigFile = '', metricsLogFile = '', boardArchiveFile = '', archives = true,
 } = {}) {
   const paths = {
     db: resolveDbPath({ root, file: dbFile }),
     board: boardFile ? path.resolve(boardFile) : boardPath(),
     metrics: metricsFile ? path.resolve(metricsFile) : path.join(root, 'tasks', 'metrics-raw.jsonl'),
+    metricsLog: metricsLogFile ? path.resolve(metricsLogFile) : path.join(root, 'tasks', 'metrics-log.md'),
     retro: retroFile ? path.resolve(retroFile) : path.join(root, 'tasks', 'retro-log.md'),
     processConfig: processConfigFile ? path.resolve(processConfigFile) : path.join(root, 'scripts', 'process-config.json'),
+    boardArchive: boardArchiveFile ? path.resolve(boardArchiveFile) : '',
   };
   const report = {
     mode: apply ? 'apply' : 'dry-run',
@@ -793,7 +1097,7 @@ export function runMigration({
     snapshot: null,
     source: null,
     applied: null,
-    db: { cards: 0, comments: 0, attachments: 0, measurements: 0, settings: 0 },
+    db: { cards: 0, comments: 0, attachments: 0, measurements: 0, settings: 0, releases: 0, releaseLinks: 0, events: 0 },
     reconciliation: [],
     marker: null,
     problems: [],
@@ -815,12 +1119,41 @@ export function runMigration({
   const processConfig = readJsonFile(paths.processConfig);
   if (processConfig.missing) report.warnings.push('process-config нет: ' + paths.processConfig + ' - настройки не импортируются');
   if (processConfig.error) report.problems.push('process-config не читается: ' + processConfig.error);
+  // Архивы - такие же источники истории, как живые журналы: ретро/метрики в tasks/archive/**,
+  // доска - tasks/board-archive-*.json. Основной журнал ретро помечен primary: только его
+  // карточки восстанавливаются из архива доски (иначе приехали бы сотни старых карточек).
+  const retroSources = [{ path: paths.retro, text: retroText ?? '', primary: true }];
+  const metricsLogTexts = [];
+  const archiveBoards = [];
+  if (archives) {
+    const archiveDir = path.join(root, 'tasks', 'archive');
+    for (const file of listFiles(archiveDir, /^retro-log.*\.md$/)) retroSources.push({ path: file, text: readTextFile(file) ?? '', primary: false });
+    for (const file of listFiles(archiveDir, /^metrics-log.*\.md$/)) {
+      const text = readTextFile(file);
+      if (text !== null) metricsLogTexts.push(text);
+    }
+    for (const file of listFiles(path.join(root, 'tasks'), /^board-archive.*\.json$/)) {
+      const parsed = readJsonFile(file);
+      if (parsed.value) archiveBoards.push({ file, board: parsed.value });
+      else report.warnings.push('архив доски не читается: ' + file);
+    }
+  }
+  const metricsLogText = readTextFile(paths.metricsLog);
+  if (metricsLogText !== null) metricsLogTexts.push(metricsLogText);
+  else report.warnings.push('журнала метрик нет: ' + paths.metricsLog + ' - totalMin только из текста ретро');
+  if (paths.boardArchive) {
+    const parsed = readJsonFile(paths.boardArchive);
+    if (parsed.value) archiveBoards.push({ file: paths.boardArchive, board: parsed.value });
+    else report.warnings.push('архив доски не читается: ' + paths.boardArchive);
+  }
 
   const plan = buildPlan({
     board: boardResult.board,
     boardFile: paths.board,
     metricsRecords: metricsText ? parseRawRecords(metricsText) : [],
-    retroText: retroText ?? '',
+    retroSources,
+    metricsLogTexts,
+    archiveBoards,
     processConfig: processConfig.value,
   });
   for (const attachment of plan.attachments) {
@@ -843,7 +1176,13 @@ export function runMigration({
     measurements: plan.measurements.length,
     events: plan.events.length + plan.settings.length,
     settings: plan.settings.length,
+    releases: plan.releases.length,
     retroEntries: plan.retroEntries,
+    stageStarts: plan.metricsStats.stageStarts,
+    archiveCards: plan.archiveStats.recovered,
+    retroFromText: plan.retroStats.textTotal,
+    retroFromMetrics: plan.retroStats.metricsTotal,
+    retroMissingTotal: plan.retroStats.missingTotal,
   };
   report.events = {
     metrics: plan.metricsStats,
@@ -870,32 +1209,18 @@ export function runMigration({
     if (!apply) {
       const verified = store
         ? verifyPlan(store, plan)
-        : { counts: { cards: 0, comments: 0, attachments: 0, measurements: 0, settings: 0 }, problems: [] };
+        : { counts: { cards: 0, comments: 0, attachments: 0, measurements: 0, settings: 0, releases: 0, releaseLinks: 0, events: 0 }, problems: [] };
       report.db = verified.counts;
-      const keys = ['cards', 'comments', 'attachments', 'measurements', 'settings'];
-      report.reconciliation = [
-        ['карточки', plan.cards.length],
-        ['комментарии', plan.comments.length],
-        ['вложения', plan.attachments.length],
-        ['замеры', plan.measurements.length],
-        ['настройки', plan.settings.length],
-      ].map(([name, source], index) => {
-        const db = verified.counts[keys[index]];
-        return { name, source, db, planned: source - db, ok: db + (source - db) === source };
-      });
+      report.reconciliation = reconciliationRows(planSourceCounts(plan), verified.counts);
       return report;
     }
-    const sourceCounts = {
-      cards: plan.cards.length, comments: plan.comments.length, attachments: plan.attachments.length,
-      measurements: plan.measurements.length, settings: plan.settings.length,
-    };
     try {
       // Маркер полноты пишется в той же транзакции (k4971): при расхождении N→N откат
       // возвращает и данные, и маркер - старый true не переживёт неудачную миграцию.
       const outcome = store.transaction(() => {
         const counters = applyPlan(store, plan, { root });
         const verified = verifyPlan(store, plan);
-        if (verified.problems.length) throw new ReconciliationError(verified.problems, counters, { ...verified, source: sourceCounts });
+        if (verified.problems.length) throw new ReconciliationError(verified.problems, counters, { ...verified, source: planSourceCounts(plan) });
         const marker = writeMigrationMarker(store.settings, {
           counts: { cards: verified.counts.cards, comments: verified.counts.comments, measurements: verified.counts.measurements },
         });
@@ -904,14 +1229,14 @@ export function runMigration({
       report.applied = outcome.counters;
       report.db = outcome.verified.counts;
       report.marker = outcome.marker;
-      report.reconciliation = appliedReconciliation({ ...outcome.verified, source: sourceCounts });
+      report.reconciliation = reconciliationRows(planSourceCounts(plan), outcome.verified.counts, { applied: true });
       report.events.created = outcome.counters.events.created + outcome.counters.settingsEvents;
       report.events.replayed = outcome.counters.events.replayed;
     } catch (error) {
       if (!(error instanceof ReconciliationError)) throw error;
       report.problems.push(...error.problems);
       report.applied = { ...error.counters, rolledBack: true };
-      report.reconciliation = appliedReconciliation(error.verified);
+      report.reconciliation = reconciliationRows(planSourceCounts(plan), error.verified.counts, { applied: true });
       report.exitCode = 1;
     }
   } finally {
@@ -932,6 +1257,7 @@ export function renderReport(report) {
   lines.push('F миграция доски и журналов → ' + report.paths.db + ' (' + report.mode + ')');
   lines.push('  доска:          ' + report.paths.board);
   lines.push('  metrics-raw:    ' + report.paths.metrics);
+  lines.push('  metrics-log:    ' + report.paths.metricsLog);
   lines.push('  retro-log:      ' + report.paths.retro);
   lines.push('  process-config: ' + report.paths.processConfig);
   lines.push('  снапшот БД:     ' + (report.snapshot ?? (report.mode === 'apply' ? 'не создан' : 'не создаётся в dry-run')));
@@ -959,14 +1285,19 @@ export function renderReport(report) {
       + '; вложения ' + applied.attachments.created + '/' + applied.attachments.replayed + '/' + applied.attachments.existing
       + '; замеры ' + applied.measurements.created + '/' + applied.measurements.replayed + '/' + applied.measurements.existing
       + '; события ' + applied.events.created + ' + ' + applied.settingsEvents + ' settings_change / ' + applied.events.replayed + ' повтор'
-      + '; колонки ' + applied.columns.created + '/' + applied.columns.replayed + '/' + applied.columns.existing);
+      + '; колонки ' + applied.columns.created + '/' + applied.columns.replayed + '/' + applied.columns.existing
+      + '; релизы ' + applied.releases.created + '/' + applied.releases.replayed + '/' + applied.releases.existing);
     lines.push('Настройки: импортировано ' + applied.settings.created + ', повтор ' + applied.settings.replayed
       + ', уже были: ' + (applied.skippedSettings.join(', ') || 'нет'));
   } else if (report.mode === 'dry-run') {
     lines.push('');
     lines.push('План: карточки ' + (source.cards ?? 0) + ', комментарии ' + (source.comments ?? 0)
       + ', вложения ' + (source.attachments ?? 0) + ', замеры ' + (source.measurements ?? 0)
-      + ', события ' + (source.events ?? 0) + ', настройки ' + (source.settings ?? 0) + '; записей ретро ' + (source.retroEntries ?? 0));
+      + ', события ' + (source.events ?? 0) + ', настройки ' + (source.settings ?? 0)
+      + ', релизы ' + (source.releases ?? 0) + '; записей ретро ' + (source.retroEntries ?? 0)
+      + ' (минуты: текст ' + (source.retroFromText ?? 0) + ', metrics-log ' + (source.retroFromMetrics ?? 0)
+      + ', нет ' + (source.retroMissingTotal ?? 0) + '); stage-start ' + (source.stageStarts ?? 0)
+      + '; карточек из архива ' + (source.archiveCards ?? 0));
   }
   if (report.warnings.length) {
     lines.push('');
@@ -988,16 +1319,18 @@ export function renderReport(report) {
 class UsageError extends Error {}
 
 export function parseArgs(argv) {
-  const opts = { apply: false, json: false, help: false };
+  const opts = { apply: false, json: false, help: false, archives: true };
   const valueKeys = {
-    '--db': 'dbFile', '--board': 'boardFile', '--metrics': 'metricsFile',
-    '--retro': 'retroFile', '--process-config': 'processConfigFile', '--root': 'root',
+    '--db': 'dbFile', '--board': 'boardFile', '--metrics': 'metricsFile', '--metrics-log': 'metricsLogFile',
+    '--retro': 'retroFile', '--process-config': 'processConfigFile', '--board-archive': 'boardArchiveFile',
+    '--root': 'root',
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--apply') opts.apply = true;
     else if (arg === '--dry-run') opts.apply = false;
     else if (arg === '--json') opts.json = true;
+    else if (arg === '--no-archive') opts.archives = false;
     else if (arg === '--help' || arg === '-h') opts.help = true;
     else if (valueKeys[arg]) {
       const value = argv[i + 1];

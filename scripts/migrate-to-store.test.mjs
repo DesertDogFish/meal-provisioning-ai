@@ -8,8 +8,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openStore } from './lib/store/index.mjs';
 import { readMigrationMarker } from './lib/store/settings.mjs';
 import {
-  buildPlan, complexityFromNote, mapPriority, orderParentsFirst, parentFromNote, parseArgs,
-  parseRetroLog, requiresAck, runMigration, taskFileFromNote, typeFromLabel,
+  buildPlan, complexityFromNote, mapPriority, minutesByCard, orderParentsFirst, parentFromNote, parseArgs,
+  parseMetricsLog, parseRetroLog, planRetro, planSettings, requiresAck, runMigration, taskFileFromNote, typeFromLabel,
 } from './migrate-to-store.mjs';
 
 // 1x1 PNG: store проверяет mime и размер, но файл должен существовать.
@@ -68,13 +68,32 @@ function boardFixture() {
   };
 }
 
+const archiveCard = (id, extra = {}) => boardCard(id, {
+  columnId: 'c4',
+  completedAt: '2026-12-05T10:00:00.000Z',
+  archivedAt: '2026-12-06T10:00:00.000Z',
+  ...extra,
+});
+
+function archiveFixture() {
+  return { archivedAt: '2026-12-06T10:00:00.000Z', cards: [archiveCard('k9')] };
+}
+
 const METRICS = [
   { kind: 'start', ts: '2026-12-10T09:00:00.000Z', card: 'k1', role: 'coder', agent: 'coder-t', model: 'm/x', estimate_min: 45, complexity: 3 },
   { kind: 'stage', ts: '2026-12-10T09:10:00.000Z', agent: 'coder-t', name: 'study', sec: 600 },
-  { kind: 'stage', ts: '2026-12-10T09:20:00.000Z', agent: 'coder-t', name: 'implement', sec: 300, mode: ['code'] },
+  { kind: 'stage-start', ts: '2026-12-10T09:05:00.000Z', agent: 'coder-t', name: 'implement', mode: ['code'] },
+  { kind: 'stage', ts: '2026-12-10T09:20:00.000Z', agent: 'coder-t', name: 'implement', sec: 300, mode: ['code'], start_ts: '2026-12-10T09:05:00.000Z' },
   { kind: 'finish', ts: '2026-12-10T09:45:00.000Z', start_ts: '2026-12-10T09:00:00.000Z', card: 'k1', agent: 'coder-t', work_min: 40, total_min: 45 },
   { kind: 'start', ts: '2026-12-10T10:00:00.000Z', card: 'k-orphan', agent: 'coder-z', model: 'm/y' },
+  { kind: 'stage-start', ts: '2026-12-10T10:05:00.000Z', agent: 'coder-z', name: 'tests' },
 ];
+
+// Одна строка на итерацию: минуты берутся отсюда, когда в тексте ретро их нет.
+const METRICS_LOG = [
+  '| 2026-12-10 | k3 | 30 | 0 | 1 | 0 | 0 | 5 | — | — | [этапы: не применимо] |',
+  '| 2026-12-10 | k9 | 12 | 0 | 1 | 0 | 0 | 5 | — | — | [этапы: не применимо] |',
+].join('\n');
 
 const RETRO = [
   '# Журнал улучшений',
@@ -88,6 +107,11 @@ const RETRO = [
   'Снято: 2026-12-10T13:00:00.000Z',
   '',
   'k2: сделано. итого 30 мин.',
+  '',
+  '## Итерация 403 · k3',
+  'Снято: 2026-12-10T14:00:00.000Z',
+  '',
+  'k3: сделано, без итога минут в тексте.',
   '',
 ].join('\n');
 
@@ -206,10 +230,13 @@ describe('план из источников', () => {
     expect(p.comments).toHaveLength(3);
     expect(p.attachments).toHaveLength(1);
     expect(p.measurements).toHaveLength(2);
-    expect(p.settings.map((setting) => setting.key)).toEqual(['pool.models', 'pool.branch', 'review.wipLimit', 'agents.maxSessionMinutes']);
-    // 3 comment_added + 2 started + 2 stage + 2 iteration_closed; settings_change пишется при импорте настройки.
-    expect(p.events).toHaveLength(9);
-    expect(parseRetroLog(RETRO)).toHaveLength(2);
+    expect(p.settings.map((setting) => setting.key)).toEqual([
+      'pool.models', 'pool.branch', 'review.wipLimit', 'agents.maxSessionMinutes',
+      'release.sourceBranch', 'release.targetBranch', 'release.branchPattern', 'release.ciTimeoutMin', 'release.pushBy',
+    ]);
+    // 3 comment_added + 2 started + 2 stage + 2 stage-start + 3 iteration_closed; settings_change пишется при импорте настройки.
+    expect(p.events).toHaveLength(12);
+    expect(parseRetroLog(RETRO)).toHaveLength(3);
     expect(parseRetroLog(RETRO)[1].totalMin).toBe(30);
   });
 
@@ -265,7 +292,10 @@ describe('dry-run', () => {
       ['комментарии', 3, 0, 3],
       ['вложения', 1, 0, 1],
       ['замеры', 2, 0, 2],
-      ['настройки', 4, 0, 4],
+      ['настройки', 9, 0, 9],
+      ['релизы', 1, 0, 1],
+      ['привязки к релизам', 1, 0, 1],
+      ['события', 12, 0, 12],
     ]);
   });
 
@@ -273,7 +303,7 @@ describe('dry-run', () => {
     expect(run({ apply: true }).exitCode).toBe(0);
     const before = dbCounts();
     const report = run();
-    expect(report.db).toEqual({ cards: 5, comments: 3, attachments: 1, measurements: 2, settings: 4 });
+    expect(report.db).toEqual({ cards: 5, comments: 3, attachments: 1, measurements: 2, settings: 9, releases: 1, releaseLinks: 1, events: 12 });
     expect(report.reconciliation.every((row) => row.planned === 0)).toBe(true);
     expect(dbCounts()).toEqual(before);
   });
@@ -286,7 +316,7 @@ describe('--apply', () => {
     expect(report.exitCode).toBe(0);
     expect(report.problems).toEqual([]);
     expect(report.reconciliation.every((row) => row.ok)).toBe(true);
-    expect(report.db).toEqual({ cards: 5, comments: 3, attachments: 1, measurements: 2, settings: 4 });
+    expect(report.db).toEqual({ cards: 5, comments: 3, attachments: 1, measurements: 2, settings: 9, releases: 1, releaseLinks: 1, events: 12 });
     expect(report.snapshot && fs.existsSync(report.snapshot)).toBe(true);
     expect(report.snapshot.startsWith(path.join(dir, '.dsh', 'backups'))).toBe(true);
     // Доска не второй писатель: файл не изменился.
@@ -303,7 +333,12 @@ describe('--apply', () => {
       expect(store.settings.get('pool.branch')).toBe('dev');
       expect(store.measurements.list()).toHaveLength(2);
       expect(store.columns.list()).toHaveLength(8);
-      expect(store.events.list({ limit: 100 })).toHaveLength(13);
+      // 12 событий плана + 9 settings_change от импорта настроек.
+      expect(store.events.list({ limit: 100 })).toHaveLength(21);
+      expect(store.events.list({ kind: 'stage', limit: 100 }).filter((event) => event.payload?.at)).toHaveLength(2);
+      expect(store.cards.releases.list()).toHaveLength(1);
+      expect(store.cards.releases.get('legacy-2026-12').status).toBe('done');
+      expect(store.cards.get('k3').releaseId).toBe('legacy-2026-12');
     } finally {
       store.close();
     }
@@ -319,6 +354,7 @@ describe('--apply', () => {
     expect(second.applied.measurements).toMatchObject({ created: 0, existing: 2 });
     expect(second.applied.events.created).toBe(0);
     expect(second.applied.settingsEvents).toBe(0);
+    expect(second.applied.releases).toMatchObject({ created: 0, existing: 1 });
     expect(dbCounts()).toEqual(first);
   });
 
@@ -375,5 +411,81 @@ describe('--apply', () => {
     expect(report.exitCode).toBe(1);
     expect(report.problems.join(' ')).toMatch(/вложение shot\.png: файла нет/);
     expect(fs.existsSync(dbFile)).toBe(false);
+  });
+});
+describe('пробелы бэкфилла (k5002)', () => {
+  const plan = (overrides = {}) => buildPlan({
+    board: boardFixture(),
+    boardFile,
+    metricsRecords: [],
+    retroText: RETRO,
+    processConfig: CONFIG,
+    ...overrides,
+  });
+
+  it('stage-start: событие stage с at, парный этап с startedAt, открытый - sec null', () => {
+    const p = plan({ metricsRecords: METRICS });
+    expect(p.events.filter((event) => event.input.payload?.at)).toHaveLength(2);
+    const paired = p.measurements.find((row) => row.input.agent === 'coder-t').input;
+    expect(paired.stages.find((stage) => stage.name === 'implement'))
+      .toMatchObject({ sec: 300, startedAt: '2026-12-10T09:05:00.000Z' });
+    const open = p.measurements.find((row) => row.input.agent === 'coder-z').input;
+    expect(open.stages).toEqual([{ name: 'tests', sec: null, ts: '2026-12-10T10:05:00.000Z', mode: null, open: true }]);
+  });
+
+  it('ретро: totalMin из metrics-log, когда в тексте его нет', () => {
+    const p = plan({ metricsLogTexts: [METRICS_LOG] });
+    const closed = p.events.filter((event) => event.input.kind === 'iteration_closed');
+    expect(closed).toHaveLength(3);
+    expect(closed.find((event) => event.input.payload.card === 'k3').input.payload)
+      .toMatchObject({ totalMin: 30, minutesSource: 'metrics-log' });
+  });
+
+  it('ретро без «Снято»: время из даты metrics-log, источник помечен', () => {
+    const minutes = minutesByCard(parseMetricsLog(METRICS_LOG));
+    const planned = planRetro([{ iteration: 112, card: 'k3', ts: '', totalMin: null }], { minutes });
+    expect(planned.events[0].input.ts).toBe('2026-12-10T00:00:00.000Z');
+    expect(planned.events[0].input.payload)
+      .toMatchObject({ totalMin: 30, minutesSource: 'metrics-log', tsSource: 'metrics-log' });
+  });
+
+  it('карточка из архива доски восстанавливается по ссылке ретро-журнала', () => {
+    const retro = RETRO + '\n## Итерация 404 · k9\nСнято: 2026-12-10T15:00:00.000Z\n\nk9: закрыт.\n';
+    const p = plan({
+      retroText: retro,
+      archiveBoards: [{ file: 'tasks/board-archive-fixture.json', board: archiveFixture() }],
+    });
+    expect(p.cards.find((card) => card.input.id === 'k9').input)
+      .toMatchObject({ columnId: 'done', status: 'done', releaseId: 'legacy-2026-12' });
+    const closed = p.events.find((event) => event.input.payload?.iteration === 404).input;
+    expect(closed.cardId).toBe('k9');
+    expect(closed.payload.cardMissing).toBeUndefined();
+  });
+
+  it('карточки нет нигде: iteration_closed остаётся с пометкой cardMissing', () => {
+    const retro = RETRO + '\n## Итерация 405 · k-nope\nСнято: 2026-12-10T16:00:00.000Z\n\nнет такой карточки.\n';
+    const p = plan({ retroText: retro });
+    const closed = p.events.find((event) => event.input.payload?.iteration === 405).input;
+    expect(closed.cardId).toBeNull();
+    expect(closed.payload.cardMissing).toBe(true);
+  });
+
+  it('release.*: значения из доки, блок release в конфиге перекрывает', () => {
+    const doc = Object.fromEntries(planSettings({ pool: { branch: 'dev' } }).settings.map((setting) => [setting.key, setting.value]));
+    expect(doc).toMatchObject({
+      'release.sourceBranch': 'dev', 'release.targetBranch': 'main', 'release.branchPattern': 'release-{date}',
+      'release.ciTimeoutMin': 10, 'release.pushBy': 'owner',
+    });
+    const over = Object.fromEntries(planSettings({ pool: { branch: 'trunk' }, release: { pushBy: 'orchestrator', autoPush: true } })
+      .settings.map((setting) => [setting.key, setting.value]));
+    expect(over).toMatchObject({ 'release.sourceBranch': 'trunk', 'release.pushBy': 'orchestrator', 'release.autoPush': true });
+  });
+
+  it('повторный --apply не дублирует релизы и привязки', () => {
+    expect(run({ apply: true }).exitCode).toBe(0);
+    const second = run({ apply: true });
+    expect(second.exitCode).toBe(0);
+    expect(second.applied.releases).toMatchObject({ created: 0, existing: 1 });
+    expect(second.reconciliation.find((row) => row.name === 'привязки к релизам')).toMatchObject({ source: 1, db: 1, ok: true });
   });
 });
