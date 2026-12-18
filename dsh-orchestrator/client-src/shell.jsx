@@ -10,7 +10,7 @@
 import React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { BoardView, StateView } from './board.jsx'
+import { BoardView, StateView } from './screens/placeholder.jsx'
 import { createTransport } from './transport.js'
 
 /** id клиента: им же помечается <style>, чтобы хост знал владельца. */
