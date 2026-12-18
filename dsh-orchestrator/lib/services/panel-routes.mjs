@@ -1,11 +1,15 @@
-// k5770: хост-роуты панели оркестратора (D1, §L.3) - fetch-граница connection поверх store.
+// k5770: хост-роуты панели оркестратора (D1/D2, §L.3) - fetch-граница connection поверх store.
 //
 // Панель не пишет SQL и не знает схемы БД: чтения идут через репозитории store, мутации -
-// через ТЕ ЖЕ card tools, что зовёт оркестратор из чата (card_move/card_comment, §16.4).
-// Поэтому актор мутации задаётся вызывающим: index.js передаёт createCardTools({ actor: 'user' }).
+// через ТЕ ЖЕ инструменты, что зовёт оркестратор из чата (card_move/card_comment/card_change/
+// card_ack/flow_event, §16.4). Поэтому актор мутации задаётся вызывающим: index.js передаёт
+// createCardTools({ actor: 'user' }).
 // Зависимости приходят параметрами (connection, store, tools) - сервис проверяется фейком.
+import { needsOwner } from '../flow-engine/engine.mjs';
+import { FLOW_EVENT, flowForCard, restoreState } from '../flow-runner.mjs';
 import { SCHEMA_VERSION } from '../store/db.mjs';
 import { CardToolError } from '../tools/cards.mjs';
+import { createFlowTools } from '../tools/flow.mjs';
 
 /** Префикс клиентских роутов плагина (его же ждёт панель из provisions/orchestrator-panel-app). */
 export const PANEL_BASE = '/api/orchestrator';
@@ -18,6 +22,9 @@ export const MAX_BODY_BYTES = 64 * 1024;
 
 /** Лимит комментария - App J #15 (текст 1..2000). */
 export const COMMENT_MAX_LENGTH = 2000;
+
+/** Окно журнала флоу для реплея этапа: тот же предел, что у flow_event (JOURNAL_LIMIT). */
+export const FLOW_JOURNAL_LIMIT = 1000;
 
 /** Коды ошибок самой границы; коды инструментов (CardToolError) проходят как есть. */
 export const PANEL_ERROR_CODES = Object.freeze({
@@ -32,13 +39,16 @@ export const PANEL_ERROR_CODES = Object.freeze({
   INTERNAL: 'INTERNAL',
 });
 
-/** Пять роутов среза: имя обработчика -> метод и путь (порядок - порядок регистрации). */
+/** Роуты среза: имя обработчика -> метод и путь (порядок - порядок регистрации). */
 export const PANEL_ROUTES = Object.freeze([
   Object.freeze({ name: 'health', method: 'GET', path: PANEL_BASE + '/health' }),
   Object.freeze({ name: 'board', method: 'GET', path: PANEL_BASE + '/board' }),
   Object.freeze({ name: 'card', method: 'GET', path: PANEL_BASE + '/card' }),
   Object.freeze({ name: 'move', method: 'POST', path: PANEL_BASE + '/card/move' }),
   Object.freeze({ name: 'comment', method: 'POST', path: PANEL_BASE + '/card/comment' }),
+  Object.freeze({ name: 'change', method: 'POST', path: PANEL_BASE + '/card/change' }),
+  Object.freeze({ name: 'ack', method: 'POST', path: PANEL_BASE + '/card/ack' }),
+  Object.freeze({ name: 'flowEvent', method: 'POST', path: PANEL_BASE + '/flow/event' }),
 ]);
 
 /** Ожидаемый отказ роута: HTTP-код и машинный код в конверте, без throw наружу. */
@@ -136,6 +146,17 @@ function assertSameOrigin(request) {
   }
 }
 
+/** Состояние флоу карточки для кнопок этапа: этап, доступные переходы и кто принимает решение. */
+function flowView(store, cardId) {
+  const card = store.cards.get(cardId);
+  const flow = flowForCard(card, store.settings.all());
+  const journal = store.events.list({ cardId, kind: FLOW_EVENT, limit: FLOW_JOURNAL_LIMIT });
+  const state = restoreState(flow, journal, card);
+  const transitions = Object.keys(flow.stages[state.stage]?.transitions ?? {})
+    .filter((name) => name !== 'default' && name !== 'block');
+  return { stage: state.stage, owner: needsOwner(flow, state), transitions };
+}
+
 /**
  * Обработчики роутов поверх store и card tools.
  * @param {(request: Request) => {store: object, tools: object}} resolve - store/tools для каждого запроса:
@@ -168,15 +189,18 @@ function createHandlers(resolve) {
     });
   };
 
-  /** Карточка + комментарии + хвост событий (tools.get уже отдаёт комментарии и журнал). */
+  /** Карточка + комментарии с ack + этап флоу + хвост событий (tools.get уже отдаёт комментарии и журнал). */
   const card = (request) => {
-    const { tools } = resolve(request);
+    const { store, tools } = resolve(request);
     const id = urlOf(request).searchParams.get('id');
     if (id === null || id.trim() === '') {
       throw new PanelHttpError(400, PANEL_ERROR_CODES.MISSING_FIELD, 'id: параметр запроса обязателен');
     }
     const full = tools.get(id);
-    return json(200, { ...full, events: full.events.slice(0, CARD_EVENT_WINDOW) });
+    const comments = full.comments.map((comment) => ({ ...comment, acks: store.cards.listAcks(comment.id) }));
+    return json(200, {
+      ...full, comments, flow: flowView(store, id), events: full.events.slice(0, CARD_EVENT_WINDOW),
+    });
   };
 
   /** Перенос - тот же путь, что card_move: tools.move пишет manual_move/flow_transition от актора tools. */
@@ -204,7 +228,47 @@ function createHandlers(resolve) {
     return json(200, { ok: true, comment: tools.comment(id, content) });
   };
 
-  return { health, board, card, move, comment };
+  /** Правка полей - тот же путь, что card_change: tools.update пишет card_updated от актора user. */
+  const change = async (request) => {
+    const { tools } = resolve(request);
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    const id = field(body, 'id');
+    if (!isPlainObject(body.patch)) {
+      throw new PanelHttpError(400, PANEL_ERROR_CODES.MISSING_FIELD, 'patch: объект изменений обязателен');
+    }
+    return json(200, { ok: true, card: tools.update(id, body.patch) });
+  };
+
+  /** Подтверждение прочтения - тот же путь, что card_ack: tools.ack пишет comment_ack. */
+  const ack = async (request) => {
+    const { tools } = resolve(request);
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    const id = field(body, 'id');
+    const commentId = field(body, 'commentId');
+    return json(200, { ok: true, ack: tools.ack(id, commentId) });
+  };
+
+  /**
+   * Переход этапа - тот же инструмент, что flow_event из чата. Панель собирает его из
+   * того же store, что и card tools: index.js передаёт в resolve только card tools.
+   */
+  const flowEvent = async (request) => {
+    const { store } = resolve(request);
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    const card = field(body, 'card');
+    const event = field(body, 'event');
+    const decision = body.decision;
+    if (decision !== undefined && typeof decision !== 'boolean') {
+      throw new PanelHttpError(400, PANEL_ERROR_CODES.INVALID_ARGUMENT, 'decision: true или false');
+    }
+    const result = createFlowTools({ store, actor: 'user' }).flowEvent({ card, event, decision });
+    return json(200, result);
+  };
+
+  return { health, board, card, move, comment, change, ack, flowEvent };
 }
 
 /** Проверка зависимостей до регистрации: ошибка называет параметр, а не падает в роуте. */
@@ -213,14 +277,15 @@ function assertDeps({ connection, store, tools }) {
     throw new TypeError('registerPanelRoutes.connection: нужен connection.fetch.register');
   }
   const storeReady = store && ['cards', 'columns'].every((name) => typeof store[name]?.list === 'function')
-    && typeof store.cards.get === 'function' && typeof store.cards.countByColumn === 'function';
+    && typeof store.cards.get === 'function' && typeof store.cards.countByColumn === 'function'
+    && typeof store.cards.listAcks === 'function';
   if (!storeReady) throw new TypeError('registerPanelRoutes.store: нужен открытый store (openStore)');
-  const toolsReady = ['find', 'get', 'move', 'comment'].every((name) => typeof tools?.[name] === 'function');
-  if (!toolsReady) throw new TypeError('registerPanelRoutes.tools: нужны card tools (find/get/move/comment)');
+  const toolsReady = ['find', 'get', 'move', 'comment', 'update', 'ack'].every((name) => typeof tools?.[name] === 'function');
+  if (!toolsReady) throw new TypeError('registerPanelRoutes.tools: нужны card tools (find/get/move/comment/update/ack)');
 }
 
 /**
- * Зарегистрировать пять fetch-роутов панели.
+ * Зарегистрировать fetch-роуты панели.
  * Возвращает массив disposer'ов (по одному на роут) - регистрировать только внутри ctx.effect,
  * иначе reload профиля удвоит роуты.
  *

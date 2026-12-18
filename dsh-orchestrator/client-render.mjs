@@ -7,4 +7,7 @@ import { loadClientExports } from './client/test-harness.mjs'
 
 const client = await loadClientExports()
 
-export const { groupBoard, panelState, cardSummary, eventLine, movePayload, commentPayload, pickWorkspaceId } = client.render
+export const {
+  groupBoard, panelState, cardSummary, eventLine, movePayload, commentPayload,
+  notePayload, ackPayload, flowPayload, flowDecision, flowRefusal, commentAck, pickWorkspaceId,
+} = client.render
