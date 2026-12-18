@@ -72,3 +72,4 @@
 {"rule":"итерации","id":"k4971","reason":"stage tests записан кодером с mode=tests при брифе code; append-only журнал не правится, метрика:k4971 waiver не матчится - итерация закрывается waiver'ом с фиксацией в notes","owner":"lead","until":"2026-12-21"}
 {"rule":"ревью","id":"k4989","reason":"zero-slice: кода нет, ревью отчёта проведено (tmp/review-k4989.md), review-record требует машинный evidence-файл от review-tests","owner":"lead","until":"2026-12-21"}
 {"rule":"ревью","id":"k4994","reason":"zero-slice docs: кода нет; STATUS.md сверен с доской и git, ревью lead проведено текстом, машинный evidence недоступен","owner":"lead","until":"2026-12-21"}
+{"rule":"ревью","id":"k5118","reason":"zero-slice: полный scripts-прогон без правок кода (0 файлов), результат - отчёт и числа; ревью lead по отчёту","owner":"lead","until":"2026-12-21"}
