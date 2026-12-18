@@ -5,6 +5,22 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { RawStyle } from '../components/RawStyle';
 import { usePanel } from '../components/panelStore';
 import { INITIAL_CARDS } from '../components/panelData';
+import { useAsyncQuery } from '../api/hooks';
+import { StateView } from '../api/StateView';
+import {
+  EMPTY_FILTERS,
+  METRICS_FILTER_ALL,
+  createMetricsApi,
+  facetValues,
+  filterIterationRows,
+  sortIterationRows,
+  type IterationFilters,
+  type IterationRow as LiveIterationRow,
+  type IterationSortKey,
+  type MetricsApi,
+  type MetricsReport,
+  type SortDirection,
+} from '../api/metrics';
 
 export type PeriodDays = 7 | 30 | 90;
 
@@ -311,6 +327,237 @@ function SparkRow({ label, value, points, tone }: { label: string; value: number
   );
 }
 
+/* ---------- живой отчёт metrics-report (k5213) ---------- */
+
+/* новые элементы этого среза: у макета владельца их ещё нет */
+const LIVE_METRICS_CSS = `
+.live-metrics { display: flex; flex-direction: column; gap: 10px; }
+.live-kpi { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 900px) { .live-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.live-metrics .metric-head { flex-wrap: wrap; }
+.live-metrics .metric-head .btn { margin-left: auto; }
+.live-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.live-filter { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+.live-filter select { min-height: 26px; padding: 2px 6px; border: 1px solid var(--border); border-radius: var(--r-chip); background: var(--surface); color: var(--text); font: inherit; }
+.live-filter select:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.live-spark-row { display: flex; align-items: center; gap: 10px; }
+.live-spark { flex: 1; max-width: 460px; height: 30px; }
+.live-spark-max { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; }
+.live-sort { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.live-sort:focus-visible { outline: none; border-radius: var(--r-chip); box-shadow: var(--focus-ring); }
+.live-sort .is-sorted { color: var(--accent-ink); }
+.live-table-scroll { max-height: 320px; }
+.live-table tr.is-empty td { color: var(--text-muted); }
+.live-chip-empty { display: inline-flex; align-items: center; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: var(--r-chip); background: var(--warning-soft); color: var(--warning-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; }
+.live-note { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+`;
+
+/** Точки sparkline: значения по порядку, шкала от нуля, поля 2px сверху и снизу. */
+export function sparklinePoints(values: readonly number[], width = 100, height = 28): string {
+  if (!values.length) return '';
+  const max = Math.max(...values, 1);
+  const y = (value: number): number => height - 2 - (value / max) * (height - 4);
+  if (values.length === 1) return '0,' + y(values[0]).toFixed(2) + ' ' + width + ',' + y(values[0]).toFixed(2);
+  const step = width / (values.length - 1);
+  return values.map((value, index) => (index * step).toFixed(2) + ',' + y(value).toFixed(2)).join(' ');
+}
+
+function DurationSparkline({ rows }: { rows: readonly LiveIterationRow[] }) {
+  const ordered = [...rows].sort((a, b) => a.date.localeCompare(b.date) || a.cardId.localeCompare(b.cardId));
+  const values = ordered.map((row) => row.durationMin).filter((value): value is number => value !== null);
+  if (!values.length) return <p className="feed-hint" role="status">нет замеров длительности для графика</p>;
+  return (
+    <div className="live-spark-row">
+      <svg
+        className="spark live-spark"
+        viewBox="0 0 100 28"
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={'Длительность итераций: ' + values.join(', ') + ' мин'}
+      >
+        <polyline className="spark-line is-work" points={sparklinePoints(values)} />
+      </svg>
+      <span className="live-spark-max">макс {Math.max(...values)} мин</span>
+    </div>
+  );
+}
+
+const LIVE_COLUMNS: { key: IterationSortKey; label: string; numeric?: boolean }[] = [
+  { key: 'cardId', label: 'карточка' },
+  { key: 'date', label: 'дата' },
+  { key: 'durationMin', label: 'мин', numeric: true },
+  { key: 'files', label: 'файлов', numeric: true },
+  { key: 'lines', label: 'строк', numeric: true },
+  { key: 'gates', label: 'гейтов', numeric: true },
+  { key: 'model', label: 'модель' },
+  { key: 'kind', label: 'тип' },
+];
+
+function formatLiveValue(value: string | number | null): string {
+  if (value === null) return '—';
+  if (typeof value === 'number') return Number.isInteger(value) ? String(value) : value.toFixed(1);
+  return value;
+}
+
+interface LiveSort {
+  key: IterationSortKey;
+  dir: SortDirection;
+}
+
+function LiveIterationsTable({ rows, sort, onSort }: { rows: readonly LiveIterationRow[]; sort: LiveSort; onSort: (key: IterationSortKey) => void }) {
+  return (
+    <div className="table-scroll live-table-scroll">
+      <table className="iter-table live-table" aria-label="Итерации metrics-report">
+        <thead>
+          <tr>
+            {LIVE_COLUMNS.map((column) => (
+              <th
+                key={column.key}
+                scope="col"
+                className={column.numeric ? 'ta-r' : undefined}
+                aria-sort={sort.key === column.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+              >
+                <button type="button" className="live-sort" onClick={() => onSort(column.key)}>
+                  {column.label}
+                  <span className={sort.key === column.key ? 'is-sorted' : undefined} aria-hidden="true">
+                    {sort.key === column.key ? (sort.dir === 'asc' ? '↑' : '↓') : '↕'}
+                  </span>
+                </button>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.cardId} className={row.empty ? 'is-empty' : undefined}>
+              <td className="mono">
+                {row.cardId}
+                {row.empty ? <span className="live-chip-empty" title="нулевой объём: в средние не идёт">пусто</span> : null}
+              </td>
+              <td>{row.date}</td>
+              <td className="ta-r">{formatLiveValue(row.durationMin)}</td>
+              <td className="ta-r">{formatLiveValue(row.files)}</td>
+              <td className="ta-r">{formatLiveValue(row.lines)}</td>
+              <td className="ta-r">{formatLiveValue(row.gates)}</td>
+              <td className="model">{formatLiveValue(row.model)}</td>
+              <td>{formatLiveValue(row.kind)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function LiveFilters({ report, filters, onChange }: { report: MetricsReport; filters: IterationFilters; onChange: (next: IterationFilters) => void }) {
+  const kinds = facetValues(report.rows, 'kind');
+  const models = facetValues(report.rows, 'model');
+  const active = filters.kind !== METRICS_FILTER_ALL || filters.model !== METRICS_FILTER_ALL;
+  return (
+    <div className="live-filters" role="group" aria-label="Фильтры отчёта">
+      <label className="live-filter">
+        тип
+        <select aria-label="Фильтр по типу" value={filters.kind} onChange={(event) => onChange({ ...filters, kind: event.target.value })}>
+          <option value={METRICS_FILTER_ALL}>все · {report.rows.length}</option>
+          {kinds.map((facet) => <option key={facet.value} value={facet.value}>{facet.value} · {facet.count}</option>)}
+        </select>
+      </label>
+      <label className="live-filter">
+        модель
+        <select aria-label="Фильтр по модели" value={filters.model} onChange={(event) => onChange({ ...filters, model: event.target.value })}>
+          <option value={METRICS_FILTER_ALL}>все · {report.rows.length}</option>
+          {models.map((facet) => <option key={facet.value} value={facet.value}>{facet.value} · {facet.count}</option>)}
+        </select>
+      </label>
+      {active ? <button className="btn btn-secondary btn-sm" type="button" onClick={() => onChange(EMPTY_FILTERS)}>Сбросить</button> : null}
+    </div>
+  );
+}
+
+function MetricsReportBody({ report, filters, onFilters, sort, onSort }: {
+  report: MetricsReport;
+  filters: IterationFilters;
+  onFilters: (next: IterationFilters) => void;
+  sort: LiveSort;
+  onSort: (key: IterationSortKey) => void;
+}) {
+  const visible = useMemo(
+    () => sortIterationRows(filterIterationRows(report.rows, filters), sort.key, sort.dir),
+    [report.rows, filters, sort],
+  );
+  const { summary } = report;
+  const medianText = summary.medianMin === null ? '—' : formatLiveValue(summary.medianMin);
+  const kText = summary.k === null ? '—' : summary.k.toFixed(1);
+  return (
+    <>
+      <div className="kpi-grid live-kpi" role="group" aria-label="Сводка живого отчёта">
+        <article className="kpi">
+          <span className="kpi-label">итераций</span>
+          <span className="kpi-value">{summary.iterations}</span>
+          <span className="kpi-foot">в снимке отчёта</span>
+        </article>
+        <article className="kpi">
+          <span className="kpi-label">медиана</span>
+          <span className="kpi-value">{medianText} <span className="unit">мин</span></span>
+          <span className="kpi-foot">на итерацию</span>
+        </article>
+        <article className="kpi">
+          <span className="kpi-label">k</span>
+          <span className="kpi-value">{kText}</span>
+          <span className="kpi-foot">мин на C · калибровка</span>
+        </article>
+        <article className="kpi">
+          <span className="kpi-label">пустых</span>
+          <span className="kpi-value">{summary.emptyCount}</span>
+          <span className="kpi-foot">нулевой объём</span>
+        </article>
+      </div>
+      <LiveFilters report={report} filters={filters} onChange={onFilters} />
+      <DurationSparkline rows={visible} />
+      <p className="live-note">Показано {visible.length} из {report.rows.length} итераций · пустые помечены и в медиану не идут</p>
+      {visible.length ? <LiveIterationsTable rows={visible} sort={sort} onSort={onSort} /> : <p className="feed-hint" role="status">под фильтр ничего не попало</p>}
+    </>
+  );
+}
+
+export interface MetricsLiveProps {
+  api?: MetricsApi;
+}
+
+export function MetricsLive({ api }: MetricsLiveProps = {}) {
+  const client = useMemo<MetricsApi>(() => api ?? createMetricsApi(), [api]);
+  const { state, reload } = useAsyncQuery<MetricsReport>(
+    () => client.report(),
+    [client],
+    { emptyWhen: (report) => report.rows.length === 0 },
+  );
+  const [filters, setFilters] = useState<IterationFilters>(EMPTY_FILTERS);
+  const [sort, setSort] = useState<LiveSort>({ key: 'date', dir: 'desc' });
+  const onSort = (key: IterationSortKey) => setSort((prev) => (
+    prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }
+  ));
+  return (
+    <section className="metric-card live-metrics" aria-label="Живой отчёт metrics-report">
+      <style>{LIVE_METRICS_CSS}</style>
+      <div className="metric-head">
+        <h3>Живой отчёт metrics-report</h3>
+        <span className="metric-sub">tasks/metrics-log.md · мок-транспорт</span>
+        <button className="btn btn-secondary btn-sm" type="button" onClick={reload} disabled={state.status === 'loading'}>
+          <i className="i i-refresh" aria-hidden="true" />Обновить
+        </button>
+      </div>
+      <StateView
+        state={state}
+        onRetry={reload}
+        skeleton="table"
+        empty={{ title: 'Итераций нет', text: 'metrics-report не нашёл ни одной строки в tasks/metrics-log.md.' }}
+      >
+        {(report) => <MetricsReportBody report={report} filters={filters} onFilters={setFilters} sort={sort} onSort={onSort} />}
+      </StateView>
+    </section>
+  );
+}
+
 export function Metrics({ data = DEFAULT_METRICS, today = METRICS_TODAY, calibrationError = false }: MetricsProps) {
   const { openCard } = usePanel();
   const [period, setPeriod] = useState<PeriodDays>(7);
@@ -399,6 +646,8 @@ export function Metrics({ data = DEFAULT_METRICS, today = METRICS_TODAY, calibra
               <span className="kpi-foot">за {period} дней</span>
             </article>
           </div>
+
+          <MetricsLive />
 
           <div className="charts-row">
             <article className="metric-card">
