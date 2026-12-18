@@ -873,3 +873,10 @@ k4925: backup/prune/restore - backup VACUUM INTO окно 7, prune по врем
 k4936: маршруты панели - новые экраны внутри каркаса, табы по startsWith, редирект, legacy fallback; 8 тестов навигации MemoryRouter. Числа: панель 149 passed, build 113 модулей, guard 40. Урок: маршрут - контракт навигации, проверяется тестом. цикл бьёт по study: 3.5 мин разбора маршрутов; implement: 2.8 мин; tests: 4.3 мин
 
 - Фидбек: применено за итерацию 417: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 418 · k4939
+Снято: 2026-12-18T01:21:19.398Z
+
+k4939: CHANGELOG 2.0.0 - Keep a Changelog + SemVer (Unreleased, 2.0.0 Added/Changed/Removed по областям: store, доска, флоу, панель S1-S10, пул, хостовые сервисы, метрики/петля, token-auth, пресет, PTC), раздел «Миграция с 1.x» (migrate-to-store dry-run/apply/json, сверка N→N с откатом, receipts, backup VACUUM INTO 7 копий, откат до/после cutover, изменения для CLI), ссылки на SPEC/UI-SPEC/UI-DATA-MODEL/ARCHITECTURE/tools/INSTALL; README ссылается на CHANGELOG. Числа: check.mjs 10 ok, guard 38. Урок: changelog - это контракт миграции, а не список коммитов. цикл бьёт по study: разбор спеки и README; report: 2 мин
+
+- Фидбек: применено за итерацию 418: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
