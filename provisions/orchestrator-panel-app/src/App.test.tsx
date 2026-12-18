@@ -126,6 +126,22 @@ describe('эксперименты', () => {
   });
 });
 
+describe('настройки', () => {
+  it('пункт «Доступ» открывает экран доступа, таб «Настройки» остаётся активным', async () => {
+    renderApp('/settings');
+    fireEvent.click(screen.getByRole('link', { name: 'Доступ' }));
+    expect(await screen.findByRole('region', { name: 'Доступ' })).toBeTruthy();
+    expect(tabs().getAttribute('data-active')).toBe('settings');
+  });
+
+  it('пункт «Эксперименты» открывает настройки экспериментов, таб «Настройки» остаётся активным', async () => {
+    renderApp('/settings');
+    fireEvent.click(screen.getByRole('link', { name: 'Эксперименты' }));
+    expect(await screen.findByLabelText('maxConcurrent')).toBeTruthy();
+    expect(tabs().getAttribute('data-active')).toBe('settings');
+  });
+});
+
 describe('классический вид', () => {
   it('старые адреса дизайна остаются fallback-ом вне табов', () => {
     renderApp('/04-metrics');
