@@ -2,14 +2,15 @@
  * k4925: обслуживание хранилища оркестратора (§6.6) - backup, prune, restore.
  *
  *   backup({ store, now })   - VACUUM INTO .dsh/backups/<ts>/orchestrator.db + attachments.json,
- *                              integrity_check копии (битая удаляется, BACKUP_INVALID), окно 7 копий,
+ *                              integrity_check копии (битая удаляется, BACKUP_INVALID), окно storage.backupKeep,
  *                              событие backup_created (sizeBytesBefore/After; путь - только в лог)
  *   prune({ store, now, maxBytes, keepDays }) - события/замеры старше keepDays, затем самые старые
  *                              до maxBytes; удалённое - JSONL в .dsh/archive/<YYYY-MM>/, событие prune_run
  *   restore({ store, path, confirm }) - проверка копии (integrity_check, версия схемы, reconcile на
  *                              копии); без confirm - только отчёт, с confirm - подмена БД + reconcile после
  *
- * Пороги - из настроек (O.6): storage.maxDbBytes, storage.eventsDays/measurementDays, storage.pruneToMb.
+ * Пороги - из настроек (O.6): storage.maxDbBytes, storage.eventsDays/measurementDays, storage.pruneToMb,
+ * storage.backupKeep - окно копий (prune применяет его и отчитывается keep в prune_run).
  * Warn- и prune-пороги §6.6 (700/900 МБ) в реестре O.6 не заведены: они живут конфигом storageLevel,
  * а не магическими числами в логике.
  *
@@ -215,6 +216,22 @@ const readSetting = (source, key, fallback) => {
   return source[key] ?? fallback;
 };
 
+/** Границы окна копий: тот же диапазон у реестра storage.backupKeep (store/settings.mjs). */
+export const BACKUP_KEEP_MIN = 1;
+export const BACKUP_KEEP_MAX = 100;
+
+/**
+ * Окно копий: storage.backupKeep из настроек O.6, fallback - константа §6.6 (BACKUP_KEEP).
+ * Явный override сильнее настройки (ручной вызов); вне 1..100 - ошибка, а не тихое обрезание.
+ */
+export function backupKeep(settings = null, override = undefined) {
+  const keep = Number(override ?? readSetting(settings, 'storage.backupKeep', BACKUP_KEEP));
+  if (!Number.isInteger(keep) || keep < BACKUP_KEEP_MIN || keep > BACKUP_KEEP_MAX) {
+    throw new RangeError('backup.keep: целое ' + BACKUP_KEEP_MIN + '..' + BACKUP_KEEP_MAX + ', получено ' + keep);
+  }
+  return keep;
+}
+
 /**
  * Эффективные пороги: настройки O.6 (source - репозиторий settings или обычный объект ключ→значение)
  * поверх дефолтов, явные overrides - поверх настроек. warn/триггер не могут быть больше лимита.
@@ -334,18 +351,18 @@ function retentionForBackup(db, { store, now, runNumber, pruneEvery, apply, rete
 }
 
 /**
- * Снимок БД с индексом вложений в .dsh/backups/<ts>/; окно - 7 копий (§6.6, Q12).
+ * Снимок БД с индексом вложений в .dsh/backups/<ts>/; окно - storage.backupKeep (§6.6, Q12; 7 по умолчанию).
  * Событие backup_created получает sizeBytesBefore/After; путь снимка печатается в лог и в событие
  * не попадает (O.2: path - только в лог, не в UI-ответ).
  * Раз в pruneEvery запусков после снимка идёт ретенция журнала (k5140): сухой прогон по умолчанию,
  * apply: true (CLI --apply) удаляет и пишет prune_run с removedRows и размерами до/после.
  */
 export function backup({
-  store, now = new Date(), keep = BACKUP_KEEP, rulesVersion = DEFAULT_RULES_VERSION,
+  store, now = new Date(), keep, rulesVersion = DEFAULT_RULES_VERSION,
   pruneEvery = BACKUP_RETENTION_EVERY, apply = false, retentionDays,
 } = {}) {
   requireStore(store, ['events']);
-  if (!Number.isInteger(keep) || keep < 1) throw new TypeError('backup.keep: целое >= 1');
+  const windowKeep = backupKeep(store.settings, keep);
   if (!Number.isInteger(pruneEvery) || pruneEvery < 0) throw new TypeError('backup.pruneEvery: целое >= 0');
   if (typeof apply !== 'boolean') throw new TypeError('backup.apply: true или false');
   const date = toDate(now);
@@ -368,7 +385,7 @@ export function backup({
     throw error;
   }
   db.close();
-  const window = pruneBackupEntries(root, keep);
+  const window = pruneBackupEntries(root, windowKeep);
   let retentionEvent = null;
   if (retention && !retention.skipped && !retention.dryRun) {
     retentionEvent = store.events.append({
@@ -398,6 +415,7 @@ export function backup({
     attachments: snapshot.attachments,
     kept: window.kept,
     removed: window.removed,
+    keep: windowKeep,
     event,
     retention: retention ? { ...retention, event: retentionEvent } : null,
   };
@@ -475,6 +493,7 @@ export function prune({
   const date = toDate(now);
   const ts = date.toISOString();
   const limits = storageLimits(store.settings);
+  const keep = backupKeep(store.settings);
   const targetBytes = Number(maxBytes ?? limits.maxBytes);
   if (!Number.isFinite(targetBytes) || targetBytes < 0) throw new TypeError('prune.maxBytes: неотрицательное число байт');
   const cutoff = (days) => {
@@ -500,19 +519,22 @@ export function prune({
   } finally {
     db.close();
   }
+  const backupWindow = pruneBackupEntries(backupsDir(store.file), keep);
   const removedRows = removed.events + removed.measurements;
   const event = store.events.append({
     kind: BACKUP_KINDS.pruneRun,
     ts,
     actor: 'system',
     rulesVersion,
-    payload: { sizeBytesBefore, sizeBytesAfter, removedRows },
+    payload: { sizeBytesBefore, sizeBytesAfter, removedRows, keep },
   });
   return {
     sizeBytesBefore,
     sizeBytesAfter,
     removedRows,
     removed: { ...removed },
+    keep,
+    backupWindow,
     archived: [...archived].map(([file, rows]) => ({ path: file, rows })),
     event,
   };
@@ -602,12 +624,12 @@ function snapshotBeforeRestore(file, now) {
  * вызывающий работает с ним дальше. Проверка после - тик на восстановленной БД.
  */
 export function restore({
-  store, path: sourcePath, confirm = false, now = new Date(), keep = BACKUP_KEEP,
+  store, path: sourcePath, confirm = false, now = new Date(), keep,
   rulesVersion = DEFAULT_RULES_VERSION,
 } = {}) {
   requireStore(store, ['events']);
   if (typeof sourcePath !== 'string' || !sourcePath.trim()) throw new TypeError('restore.path: путь к копии обязателен');
-  if (!Number.isInteger(keep) || keep < 1) throw new TypeError('restore.keep: целое >= 1');
+  const windowKeep = backupKeep(store.settings, keep);
   const date = toDate(now);
   const source = backupDbFile(sourcePath);
   const validation = validateBackup(source);
@@ -624,7 +646,7 @@ export function restore({
   }
   const liveFile = store.file;
   const snapshot = snapshotBeforeRestore(liveFile, date);
-  const window = pruneBackupEntries(backupsDir(liveFile), keep);
+  const window = pruneBackupEntries(backupsDir(liveFile), windowKeep);
   store.close();
   try {
     fs.copyFileSync(source, liveFile);

@@ -16,3 +16,8 @@ Created: 2026-12-18
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts scripts/lib/backup.test.mjs (Git-bash в PATH)
 - node scripts/guard.mjs --strict
+
+## Заметки
+- 18.12.2026 (coder-3bl): `storage.backupKeep` (целое 1..100) добавлен в реестр `scripts/lib/store/settings.mjs`; дефолт остаётся константой `BACKUP_KEEP` (§6.6, Q12) в `store/db.mjs`.
+- Окно копий читает `backupKeep(settings, override)` в `backup.mjs`: явный аргумент -> настройка -> `BACKUP_KEEP`; значение вне 1..100 - `RangeError`, а не тихое обрезание. Окно применяют `backup()` и `restore()` после снимка.
+- Пункт 2/4 «prune использует, keep в prune_run» понят буквально: `prune()` тоже применяет окно к каталогу backup-копий, пишет `keep` в payload `prune_run` и возвращает `keep`/`backupWindow`. Если окно нужно только в `backup()`, prune-часть снимается одной правкой.

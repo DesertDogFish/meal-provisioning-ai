@@ -8,9 +8,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   ATTACHMENTS_INDEX_NAME, BACKUP_DB_NAME, BACKUP_KINDS, BackupError, DAY_MS, DEFAULT_STORAGE_LIMITS,
-  ERROR_CODES, MIB, assertCopyIntegrity, backup, createSnapshot, prune, restore, storageLevel, storageLimits,
+  ERROR_CODES, MIB, assertCopyIntegrity, backup, backupKeep, createSnapshot, prune, restore, storageLevel, storageLimits,
 } from './backup.mjs';
-import { SCHEMA_VERSION } from './store/db.mjs';
+import { BACKUP_KEEP, SCHEMA_VERSION } from './store/db.mjs';
 import { openStore } from './store/index.mjs';
 
 const NOW = new Date('2026-12-18T12:00:00.000Z');
@@ -101,7 +101,7 @@ describe('backup: снимок, индекс вложений, событие', 
     expect(events[0].actor).toBe('system');
   });
 
-  it('окно 7: девятая копия вытесняет две самые старые', () => {
+  it('окно по умолчанию (BACKUP_KEEP): девятая копия вытесняет две самые старые', () => {
     const names = [];
     for (let i = 0; i < 9; i += 1) names.push(path.basename(path.dirname(backup({ store, now: plusMin(i) }).path)));
 
@@ -109,6 +109,14 @@ describe('backup: снимок, индекс вложений, событие', 
     expect(kept).toHaveLength(7);
     expect(kept).toEqual([...names].sort().slice(-7));
     for (const gone of names.slice(0, 2)) expect(fs.existsSync(path.join(backupsRoot(), gone))).toBe(false);
+  });
+
+  it('storage.backupKeep=3: остаются 3 самые свежие копии', () => {
+    store.settings.set('storage.backupKeep', 3);
+    const names = [];
+    for (let i = 0; i < 5; i += 1) names.push(path.basename(path.dirname(backup({ store, now: plusMin(i) }).path)));
+
+    expect(backupNames()).toEqual([...names].sort().slice(-3));
   });
 });
 
@@ -157,6 +165,7 @@ describe('prune: по времени', () => {
       sizeBytesBefore: result.sizeBytesBefore,
       sizeBytesAfter: result.sizeBytesAfter,
       removedRows: 5,
+      keep: BACKUP_KEEP,
     });
     expect(result.event.id).toBe(event.id);
   });
@@ -211,6 +220,41 @@ describe('prune: по объёму', () => {
     expect(result.removedRows).toBe(0);
     expect(result.sizeBytesAfter).toBeGreaterThan(1);
     expect(store.events.list({ kind: 'started', limit: 100 })).toHaveLength(5);
+  });
+});
+
+describe('окно копий: storage.backupKeep', () => {
+  it('реестр: 1..100 принимаются, 0/101/дробь/строка - ошибка', () => {
+    expect(store.settings.set('storage.backupKeep', 1)).toBe(1);
+    expect(store.settings.set('storage.backupKeep', 100)).toBe(100);
+    for (const bad of [0, 101, 1.5, '3']) {
+      expect(() => store.settings.set('storage.backupKeep', bad), String(bad)).toThrow();
+    }
+  });
+
+  it('backupKeep: настройка, fallback константы, явный override и отказ вне диапазона', () => {
+    expect(backupKeep()).toBe(BACKUP_KEEP);
+    expect(backupKeep({})).toBe(BACKUP_KEEP);
+    expect(backupKeep({ 'storage.backupKeep': 3 })).toBe(3);
+    expect(backupKeep({ 'storage.backupKeep': 3 }, 5)).toBe(5);
+    expect(() => backupKeep({ 'storage.backupKeep': 0 })).toThrow(/1\.\.100/);
+    expect(() => backupKeep({ 'storage.backupKeep': 101 })).toThrow(/1\.\.100/);
+  });
+
+  it('prune применяет окно и пишет keep в prune_run', () => {
+    fs.mkdirSync(backupsRoot(), { recursive: true });
+    const names = ['2026-12-01T00-00-00-000Z', '2026-12-02T00-00-00-000Z', '2026-12-03T00-00-00-000Z', '2026-12-04T00-00-00-000Z', '2026-12-05T00-00-00-000Z'];
+    for (const name of names) fs.mkdirSync(path.join(backupsRoot(), name));
+    store.settings.set('storage.backupKeep', 3);
+
+    const result = prune({ store, now: NOW });
+
+    expect(backupNames()).toEqual(names.slice(-3));
+    expect(result.keep).toBe(3);
+    expect(result.backupWindow).toEqual({ kept: 3, removed: 2 });
+    const [event] = store.events.list({ kind: BACKUP_KINDS.pruneRun, limit: 10 });
+    expect(event.payload).toMatchObject({ keep: 3 });
+    expect(result.event.id).toBe(event.id);
   });
 });
 
@@ -422,5 +466,7 @@ describe('валидация аргументов', () => {
     expect(() => prune({})).toThrow(/store/);
     expect(() => restore({})).toThrow(/store/);
     expect(() => backup({ store, now: 'не дата' })).toThrow(/now/);
+    expect(() => backup({ store, keep: 0 })).toThrow(/keep/);
+    expect(() => backup({ store, keep: 101 })).toThrow(/keep/);
   });
 });
