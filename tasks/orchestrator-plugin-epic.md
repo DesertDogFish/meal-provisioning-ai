@@ -1429,3 +1429,18 @@ restoreState(store, cardId, flow):
 - `flow_event`: required card, event(enum из transitions этапа); decision обязателен на owner-этапе, запрещён «игнорировать» на auto (auto сам по checks; принудительный decision на auto — только manual_override актора user/lead). Ответ: `{ok, from, to, eventId}` или `{ok:false, reason, state, checks:[{id,ok,detail}]}`.
 - `release_create`: optional name, sourceBranch/releaseBranch/targetBranch (дефолты из settings); подтверждение создания ветки — `confirmBranch:true`. `release_push`: required confirm:true.
 - Мутации с receipt: если клиент прислал `idemKey` — ключ receipt = hash(tool|idemKey|actor); без него — hash(tool|args|actor|minuteBucket) только для естественных повторов (noop move в ту же колонку).
+
+---
+
+# Состояние реализации на 18.12.2026
+
+Дополнение к спеке: сверка с фактическим кодом 18.12.2026. Существующие разделы не переписаны, O.1 и таблицы не менялись; каждый факт ниже - с путём к коду.
+
+- **SCHEMA_VERSION = 5** - версия схемы store (`dsh-orchestrator/lib/store/db.mjs:12`); в БД проекта `PRAGMA user_version` = 5.
+- **`agents.status` расширен** значениями `stale` и `dead`: `CHECK (status IN ('running','idle','stale','dead','retired'))` (`dsh-orchestrator/lib/store/schema.sql:140`; причина - различение живого статуса §13.6, waiver в шапке `schema.sql:13`).
+- **`storage.backupKeep`** - ключ реестра настроек, int 1..100 (`dsh-orchestrator/lib/store/settings.mjs:93`); окно копий §6.6 - 7.
+- **Виды событий вне реестра O.2** (`NON_O2_EVENT_KINDS`, 6 видов): `comment_deleted`, `integrate_files_augmented`, `tick`, `release_published`, `tool_call`, `integrate_tasks_resolved` - `dsh-orchestrator/lib/store/event-registry.mjs:385-420` (у каждого причина; в таблицу O.2 ещё не внесены).
+- **Маршруты панели**: `/settings` (`provisions/orchestrator-panel-app/src/App.tsx:82`; хост-роут `GET /api/orchestrator/settings` - `dsh-orchestrator/lib/services/panel-routes.mjs:54`) и `/card/:id` (`provisions/orchestrator-panel-app/src/App.tsx:74` - drawer карточки поверх доски).
+- **Cutover store завершён**: 219 карточек и маркер `migration.complete = true` (вместе с `migration.at` и `migration.counts = {cards: 219, comments: 101, measurements: 52}`) в `.dsh/orchestrator.db`; маркер пишет `writeMigrationMarker` (`dsh-orchestrator/lib/store/settings.mjs:302-305`) при применении миграции (`scripts/migrate-to-store.mjs:1321`), читает проверка (`scripts/cutover-check.mjs:42-43`).
+- **50 инструментов в реестре**: 49 определений A-среза (`dsh-orchestrator/lib/tools/registry.mjs:792`, массив `SPECS` - с :329) плюс `orchestrator_status`, который регистрируется отдельно (`dsh-orchestrator/index.js:166`).
+
