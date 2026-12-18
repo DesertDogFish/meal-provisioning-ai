@@ -27,7 +27,7 @@ const arg = (n, d = '') => {
 };
 
 const CODE_EXT = /\.(ts|tsx)$/;
-const SKIP = /(^|\/)(node_modules|dist|build|coverage|provision|tmp)\//;
+const SKIP = /(^|\/)(node_modules|dist|build|coverage|provisions?|tmp)\//;
 
 function sh(cmd) {
   try {

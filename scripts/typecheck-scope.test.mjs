@@ -70,7 +70,7 @@ describe('typecheck-scope.mjs', () => {
     expect(r.code).toBe(0);
   });
 
-  it('берёт только .ts/.tsx и игнорирует node_modules, dist, tmp, coverage', () => {
+  it('берёт только .ts/.tsx и игнорирует node_modules, dist, tmp, coverage, provisions', () => {
     makeRepo({
       'src/a.ts': 'export const a = 1;\n',
       'src/b.tsx': 'export const b = 2;\n',
@@ -79,6 +79,7 @@ describe('typecheck-scope.mjs', () => {
       'dist/y.ts': 'nope\n',
       'tmp/z.ts': 'nope\n',
       'coverage/w.ts': 'nope\n',
+      'provisions/orchestrator-panel-app/src/panel.ts': 'nope\n',
     });
     const r = run();
     expect(r.json, `не JSON: ${r.raw.slice(0, 300)}`).not.toBeNull();
@@ -88,6 +89,7 @@ describe('typecheck-scope.mjs', () => {
     expect(scope.some((f) => f.includes('node_modules'))).toBe(false);
     expect(scope.some((f) => f.includes('dist/'))).toBe(false);
     expect(scope.some((f) => f.includes('tmp/'))).toBe(false);
+    expect(scope.some((f) => f.includes('provisions/'))).toBe(false);
     expect(scope.some((f) => f.endsWith('.md'))).toBe(false);
   });
 
