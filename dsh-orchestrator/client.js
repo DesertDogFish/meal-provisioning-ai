@@ -426,9 +426,14 @@ function CardDetails({ transport, card, columns, headingRef, onChanged, onRefres
 // client-src/shell.jsx
 var PANEL_ID = "@local/dsh-orchestrator";
 var PROJECT_NAME = "meal-provisioning";
-var THEME_KEY = "dsh-orchestrator:theme";
+var THEME_KEY = "panel.theme";
 var TABS = Object.freeze([
-  { id: "board", path: "/board", label: "Доска" }
+  { id: "board", path: "/board", label: "Доска" },
+  { id: "agents", path: "/agents", label: "Агенты" },
+  { id: "releases", path: "/releases", label: "Релизы" },
+  { id: "metrics", path: "/metrics", label: "Метрики" },
+  { id: "journal", path: "/journal", label: "Журнал" },
+  { id: "settings", path: "/settings", label: "Настройки" }
 ]);
 var PANEL_CSS = `
 @scope (.orch-panel-root) {
@@ -693,6 +698,959 @@ var PANEL_CSS = `
     .orch-journal-row > :nth-child(3) { display: none; }
   }
 }
+
+/* ============================================================
+   S1 · каркас и шапка 1:1 из provisions/orchestrator-panel-app
+   (tokens.css, база app.css, components.css, panel.css)
+   ============================================================ */
+@scope (.orch-panel-root) {
+/* ---------- токены: styles/tokens.css ---------- */
+:scope {
+  color-scheme: light;
+
+  /* Поверхности и текст */
+  --bg: #F7F8FA;
+  --surface: #FFFFFF;
+  --surface-2: #F1F3F6;
+  --text: #1B1F24;
+  --text-muted: #6B7280;
+  --text-dim: #5E6672;
+  --border: #E5E7EB;
+  --border-strong: #D2D7DE;
+
+  /* Акцент */
+  --accent: #2F6FED;
+  --accent-soft: #E8F0FF;
+  --accent-ink: #1D4FBF;
+  --accent-fill: #2F6FED;
+  --accent-fill-hover: #2A63D4;
+  --accent-contrast: #FFFFFF;
+
+  /* Семантика */
+  --success: #16A34A;
+  --warning: #D97706;
+  --danger: #DC2626;
+  --success-soft: #DCFCE7;
+  --warning-soft: #FEF3C7;
+  --danger-soft: #FEE2E2;
+  --success-ink: #166534;
+  --warning-ink: #92400E;
+  --danger-ink: #991B1B;
+  --danger-fill: #DC2626;
+  --danger-fill-hover: #B91C1C;
+  --danger-contrast: #FFFFFF;
+
+  /* Статусы (иконка, не фон) */
+  --st-running: var(--success);
+  --st-suspended: var(--text-muted);
+  --st-blocked: var(--warning);
+  --st-waiting: var(--text-muted);
+  --st-done: var(--success);
+  --st-failed: var(--danger);
+
+  /* Типы карточек: полоска, фон чипа, текст чипа */
+  --type-feat-strip: #86EFAC;
+  --type-feat-bg: #DCFCE7;
+  --type-feat-ink: #166534;
+  --type-bug-strip: #FCA5A5;
+  --type-bug-bg: #FEE2E2;
+  --type-bug-ink: #991B1B;
+  --type-process-strip: #93C5FD;
+  --type-process-bg: #DBEAFE;
+  --type-process-ink: #1E40AF;
+  --type-ci-strip: #FDBA74;
+  --type-ci-bg: #FFEDD5;
+  --type-ci-ink: #9A3412;
+  --type-docs-strip: #D1D5DB;
+  --type-docs-bg: #F3F4F6;
+  --type-docs-ink: #374151;
+  --type-tech-strip: #C4B5FD;
+  --type-tech-bg: #EDE9FE;
+  --type-tech-ink: #5B21B6;
+
+  /* Критичность */
+  --crit-p0: #DC2626;
+  --crit-p1: #D97706;
+  --crit-p2: #EAB308;
+  --crit-p3: #9CA3AF;
+
+  /* Обводка эпика (2 px, alpha .8) */
+  --epic-mint: rgba(167, 243, 208, 0.8);
+  --epic-blue: rgba(191, 219, 254, 0.8);
+  --epic-yellow: rgba(253, 230, 138, 0.8);
+  --epic-pink: rgba(251, 207, 232, 0.8);
+  --epic-violet: rgba(221, 214, 254, 0.8);
+  --epic-orange: rgba(254, 215, 170, 0.8);
+
+  /* Слои и тени */
+  --col-bg: var(--bg);
+  --overlay: rgba(0, 0, 0, 0.35);
+  --tooltip-bg: #111827;
+  --tooltip-fg: #F9FAFB;
+  --switch-knob: #FFFFFF;
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-md: 0 4px 12px rgba(16, 24, 40, 0.08);
+  --shadow-lg: 0 12px 32px rgba(16, 24, 40, 0.16);
+  --shadow-toast: 0 8px 24px rgba(0, 0, 0, 0.18);
+  --shadow-drawer: -12px 0 40px rgba(16, 24, 40, 0.18);
+  --shadow-modal: 0 24px 64px rgba(16, 24, 40, 0.24);
+  --focus-ring: 0 0 0 3px rgba(47, 111, 237, 0.22);
+
+  /* Типографика */
+  --font-sans: system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --fs-h1: 20px;
+  --lh-h1: 28px;
+  --fs-h2: 16px;
+  --lh-h2: 24px;
+  --fs-body: 14px;
+  --lh-body: 20px;
+  --fs-small: 12px;
+  --lh-small: 16px;
+  --fs-micro: 12px;
+  --lh-micro: 16px;
+  --fs-mono: 13px;
+  --lh-mono: 18px;
+
+  /* Сетка и радиусы */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --r-icon: 8px;
+  --r-chip: 6px;
+  --r-card: 10px;
+  --r-panel: 14px;
+  --r-drawer: 20px;
+  --r-pill: 999px;
+
+  /* Движение */
+  --dur-fast: 120ms;
+  --dur-switch: 200ms;
+  --dur-card: 220ms;
+  --dur-stack: 260ms;
+  --dur-drawer: 260ms;
+  --dur-backdrop: 180ms;
+  --dur-toast: 200ms;
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-drawer: cubic-bezier(0.2, 0.9, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-pulse: 1.6s;
+  --dur-breathe: 2s;
+  --dur-sway: 1.2s;
+}
+
+:scope[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0B0D10;
+  --surface: #14171C;
+  --surface-2: #1B1F26;
+  --text: #E6E8EB;
+  --text-muted: #9AA3AE;
+  --text-dim: #AAB2BD;
+  --border: #232830;
+  --border-strong: #343C47;
+
+  --accent: #4C8DFF;
+  --accent-soft: #16233B;
+  --accent-ink: #8FB6FF;
+  --accent-fill: #2F6FED;
+  --accent-fill-hover: #2A63D4;
+  --accent-contrast: #FFFFFF;
+
+  --success: #4ADE80;
+  --warning: #FBBF24;
+  --danger: #F87171;
+  --success-soft: rgba(74, 222, 128, 0.12);
+  --warning-soft: rgba(251, 191, 36, 0.12);
+  --danger-soft: rgba(248, 113, 113, 0.12);
+  --success-ink: #86EFAC;
+  --warning-ink: #FCD34D;
+  --danger-ink: #FCA5A5;
+  --danger-fill: #DC2626;
+  --danger-fill-hover: #B91C1C;
+  --danger-contrast: #FFFFFF;
+
+  --st-running: var(--success);
+  --st-suspended: var(--text-muted);
+  --st-blocked: var(--warning);
+  --st-waiting: var(--text-muted);
+  --st-done: var(--success);
+  --st-failed: var(--danger);
+
+  --type-feat-strip: rgba(134, 239, 172, 0.35);
+  --type-feat-bg: rgba(134, 239, 172, 0.14);
+  --type-feat-ink: #86EFAC;
+  --type-bug-strip: rgba(252, 165, 165, 0.35);
+  --type-bug-bg: rgba(252, 165, 165, 0.12);
+  --type-bug-ink: #FCA5A5;
+  --type-process-strip: rgba(147, 197, 253, 0.35);
+  --type-process-bg: rgba(147, 197, 253, 0.14);
+  --type-process-ink: #93C5FD;
+  --type-ci-strip: rgba(253, 186, 116, 0.35);
+  --type-ci-bg: rgba(253, 186, 116, 0.14);
+  --type-ci-ink: #FDBA74;
+  --type-docs-strip: rgba(209, 213, 219, 0.35);
+  --type-docs-bg: rgba(209, 213, 219, 0.12);
+  --type-docs-ink: #D1D5DB;
+  --type-tech-strip: rgba(196, 181, 253, 0.35);
+  --type-tech-bg: rgba(196, 181, 253, 0.14);
+  --type-tech-ink: #C4B5FD;
+
+  --col-bg: var(--bg);
+  --overlay: rgba(0, 0, 0, 0.45);
+  --tooltip-bg: #111827;
+  --tooltip-fg: #F9FAFB;
+  --switch-knob: #F4F6F9;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --shadow-toast: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-drawer: -16px 0 48px rgba(0, 0, 0, 0.5);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.6);
+  --focus-ring: 0 0 0 3px rgba(76, 141, 255, 0.28);
+}
+
+/* ---------- база: app.css (reset, типографика, ссылки) ---------- */
+:scope {
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+figure {
+  margin: 0;
+}
+
+ol,
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+img,
+svg {
+  display: block;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+  line-height: var(--lh-mono);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.eyebrow {
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.link {
+  color: var(--accent-ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ---------- каркас: app.css (.panel-full, .content-wrap, .surface-panel) ---------- */
+/* Каркас и поверхности */
+
+.panel-full {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100vh;
+  min-width: 1024px;
+  min-height: 720px;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.content-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--s4);
+}
+
+.surface-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+}
+
+/* Слот вкладки занимает всю контентную область каркаса. */
+.shell-main > * {
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---------- иконки: маски app.css ---------- */
+:scope {
+  --ic-search: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.2-3.2'/%3E%3C/svg%3E");
+  --ic-bell: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 8a6 6 0 0 0-12 0c0 6-2.5 6.5-2.5 8.5h17C20.5 14.5 18 14 18 8z'/%3E%3Cpath d='M10 20a2 2 0 0 0 4 0'/%3E%3C/svg%3E");
+  --ic-chev-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  --ic-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E");
+  --ic-sliders: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M4 7h9M17 7h3M4 17h3M11 17h9'/%3E%3Ccircle cx='15' cy='7' r='2'/%3E%3Ccircle cx='7' cy='17' r='2'/%3E%3C/svg%3E");
+  --ic-folder: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z'/%3E%3C/svg%3E");
+  --ic-panel-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M15 4v16'/%3E%3C/svg%3E");
+
+}
+
+.i {
+  --sz: 16px;
+  display: inline-block;
+  width: var(--sz);
+  height: var(--sz);
+  flex: none;
+  background-color: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+.i-search { --icon: var(--ic-search); }
+.i-bell { --icon: var(--ic-bell); }
+.i-chev-down { --icon: var(--ic-chev-down); }
+.i-x { --icon: var(--ic-x); }
+.i-sliders { --icon: var(--ic-sliders); }
+.i-folder { --icon: var(--ic-folder); }
+.i-panel-right { --icon: var(--ic-panel-right); }
+
+
+/* ---------- контролы: app.css (.btn-icon, .input, .search, .tip) ---------- */
+.btn-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: var(--r-icon);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.btn-icon .i {
+  --sz: 16px;
+}
+
+.btn-icon:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.btn-icon:active {
+  transform: scale(0.92);
+}
+
+.input {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  color: var(--text);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.input:hover {
+  border-color: var(--border-strong);
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.search > .i-search {
+  position: absolute;
+  left: 9px;
+  --sz: 14px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.search .input {
+  padding-left: 29px;
+  padding-right: 8px;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.search .input:not(:placeholder-shown) {
+  padding-right: 28px;
+}
+
+.search .input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search-clear {
+  position: absolute;
+  right: 2px;
+  display: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-icon);
+  color: var(--text-muted);
+}
+
+.search-clear:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.search .input:not(:placeholder-shown) + .search-clear {
+  display: grid;
+}
+
+/* Уведомления, тултипы */
+
+.tip {
+  position: relative;
+}
+
+.tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  z-index: 80;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--tooltip-bg);
+  color: var(--tooltip-fg);
+  font-size: var(--fs-small);
+  line-height: 16px;
+  font-weight: 400;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 2px);
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.tip::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  z-index: 81;
+  width: 0;
+  height: 0;
+  border: 4px solid transparent;
+  border-top-color: var(--tooltip-bg);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.tip:hover::after,
+.tip:hover::before,
+.tip:focus-visible::after,
+.tip:focus-visible::before {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* ---------- шапка: components.css (.app-header) ---------- */
+/* app-header.html */
+
+  .app-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 16px;
+    flex: none;
+    height: 56px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .app-header .app-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    justify-self: start;
+    min-width: 0;
+    border-radius: 8px;
+  }
+  .app-header .app-brand-mark {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    flex: none;
+    border-radius: 8px;
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+  }
+  .app-header .app-brand-mark svg {
+    width: 18px;
+    height: 18px;
+  }
+  .app-header .app-brand-name {
+    color: var(--text);
+    font-size: var(--fs-h2);
+    line-height: var(--lh-h2);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .app-header .app-tabs {
+    display: flex;
+    align-items: stretch;
+    align-self: stretch;
+    gap: 4px;
+    height: 56px;
+  }
+  .app-header .app-tab {
+    display: inline-flex;
+    align-items: center;
+    height: 56px;
+    margin-bottom: -1px;
+    padding: 0 12px;
+    border-bottom: 2px solid transparent;
+    color: var(--text-muted);
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    white-space: nowrap;
+    transition:
+    color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+  }
+  .app-header .app-tab:hover {
+    color: var(--text);
+  }
+  .app-header .app-tabs[data-active="board"] .t-board,
+  .app-header .app-tabs[data-active="agents"] .t-agents,
+  .app-header .app-tabs[data-active="releases"] .t-releases,
+  .app-header .app-tabs[data-active="metrics"] .t-metrics,
+  .app-header .app-tabs[data-active="journal"] .t-journal,
+  .app-header .app-tabs[data-active="settings"] .t-settings {
+    border-color: var(--accent);
+    color: var(--text);
+    font-weight: 600;
+  }
+  .app-header .app-header-right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    justify-self: end;
+    min-width: 0;
+  }
+  .app-header .app-project {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    max-width: 220px;
+    min-width: 0;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-card);
+    background: var(--surface);
+    color: var(--text);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+    transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+  }
+  .app-header .app-project:hover {
+    border-color: var(--border-strong);
+    background: var(--surface-2);
+  }
+  .app-header .app-project .i-folder {
+    --sz: 14px;
+    color: var(--text-muted);
+  }
+  .app-header .app-project .i-chev-down {
+    --sz: 12px;
+    color: var(--text-muted);
+  }
+  .app-header .app-project-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+  }
+  .app-header .app-bell {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--r-icon);
+    color: var(--text-muted);
+    transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+  }
+  .app-header .app-bell:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+  .app-header .app-bell .i-bell {
+    --sz: 18px;
+  }
+  .app-header .app-bell-count {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    display: grid;
+    place-items: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border: 2px solid var(--surface);
+    border-radius: var(--r-pill);
+    background: var(--accent-fill);
+    color: var(--accent-contrast);
+    font-size: var(--fs-micro);
+    line-height: 1;
+    font-weight: 600;
+  }
+  .app-header .app-avatar {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    flex: none;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-size: var(--fs-micro);
+    line-height: 1;
+    font-weight: 600;
+  }
+  .app-header .app-avatar:hover {
+    border-color: var(--border-strong);
+  }
+  .app-header .app-profile {
+    position: relative;
+  }
+  .app-header .app-profile > summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  .app-header .app-profile > summary::-webkit-details-marker {
+    display: none;
+  }
+  .app-header .app-profile[open] > summary {
+    border-color: var(--border-strong);
+    box-shadow: var(--focus-ring);
+  }
+  .app-header .app-profile-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 248px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-card);
+    background: var(--surface);
+    box-shadow: var(--shadow-lg);
+  }
+  .app-header .app-profile:not([open]) .app-profile-menu {
+    display: none;
+  }
+  .app-header .app-profile-id {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+    padding: 2px 4px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .app-header .app-profile-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .app-header .app-profile-meta strong {
+    color: var(--text);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+    font-weight: 600;
+  }
+  .app-header .app-profile-meta span {
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .app-header .app-profile-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 0 8px;
+    border-radius: var(--r-icon);
+    color: var(--text);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+  }
+  .app-header .app-profile-link:hover {
+    background: var(--surface-2);
+  }
+  .app-header .app-profile-link .i {
+    --sz: 16px;
+    color: var(--text-muted);
+  }
+  .app-header .app-profile-foot {
+    margin-top: 4px;
+    padding: 8px 8px 2px;
+    border-top: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+  }
+
+/* ---------- кнопки шапки: app.css ---------- */
+
+
+/* ---------- уведомления: app.css (.notif-center) ---------- */
+/* Лента уведомлений (центр) */
+
+.notif-center {
+  width: 360px;
+  max-width: 100%;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  box-shadow: var(--shadow-toast);
+}
+
+.notif-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 44px;
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.notif-title {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 600;
+}
+
+.notif-readall {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--r-icon);
+  color: var(--accent-ink);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+.notif-readall:hover {
+  background: var(--accent-soft);
+}
+
+.notif-list {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+}
+
+.notif-item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--r-card);
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+.notif-item:hover {
+  background: var(--bg);
+}
+
+.notif-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+
+.notif-icon .i {
+  --sz: 14px;
+}
+
+.notif-icon.is-danger { background: var(--danger-soft); color: var(--danger); }
+.notif-icon.is-warning { background: var(--warning-soft); color: var(--warning); }
+.notif-icon.is-success { background: var(--success-soft); color: var(--success); }
+.notif-icon.is-accent { background: var(--accent-soft); color: var(--accent-ink); }
+
+.notif-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-right: 12px;
+}
+
+.notif-text {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text);
+}
+
+.notif-time {
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  color: var(--text-muted);
+}
+
+.notif-dot {
+  position: absolute;
+  top: 14px;
+  right: 10px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+}
 `;
 function installPanelStyles(doc = globalThis.document) {
   if (!doc?.head) return () => {
@@ -723,41 +1681,131 @@ function useRoute() {
   }, []);
   return [path, navigate];
 }
-function initialTheme() {
+function storedThemeChoice() {
   try {
-    const stored = globalThis.localStorage?.getItem(THEME_KEY);
-    if (stored === "light" || stored === "dark") return stored;
-  } catch {
-  }
-  const host = globalThis.document?.documentElement?.dataset?.theme;
-  if (host === "dark" || host === "light") return host;
-  try {
-    if (globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches) return "dark";
+    const saved = globalThis.localStorage?.getItem(THEME_KEY);
+    if (saved === "light" || saved === "dark" || saved === "system") return saved;
   } catch {
   }
   return "light";
 }
-function closeDetails(event) {
-  const details = event.currentTarget.closest("details");
-  if (details) details.open = false;
+function systemTheme() {
+  return globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+function usePanelTheme() {
+  const [choice, setChoice] = (0, import_react4.useState)(storedThemeChoice);
+  const [system, setSystem] = (0, import_react4.useState)(systemTheme);
+  (0, import_react4.useEffect)(() => {
+    const media = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
+    if (!media) return;
+    const onChange = () => setSystem(media.matches ? "dark" : "light");
+    media.addEventListener?.("change", onChange);
+    return () => media.removeEventListener?.("change", onChange);
+  }, []);
+  (0, import_react4.useEffect)(() => {
+    try {
+      globalThis.localStorage?.setItem(THEME_KEY, choice);
+    } catch {
+    }
+  }, [choice]);
+  const cycle = (0, import_react4.useCallback)(() => {
+    setChoice((current) => current === "light" ? "dark" : current === "dark" ? "system" : "light");
+  }, []);
+  return { choice, resolved: choice === "system" ? system : choice, cycle };
+}
+function activeTab(path) {
+  if (path.startsWith("/agents")) return "agents";
+  if (path.startsWith("/releases")) return "releases";
+  if (path.startsWith("/metrics")) return "metrics";
+  if (path.startsWith("/journal")) return "journal";
+  if (path.startsWith("/settings")) return "settings";
+  return "board";
+}
+function PanelLink({ to, navigate, children, ...rest }) {
+  return /* @__PURE__ */ import_react3.default.createElement("a", { href: "#" + to, ...rest, onClick: (event) => {
+    event.preventDefault();
+    navigate(to);
+  } }, children);
 }
 function BrandMark() {
-  return /* @__PURE__ */ import_react3.default.createElement("svg", { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, /* @__PURE__ */ import_react3.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react3.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react3.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react3.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react3.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react3.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
+  return /* @__PURE__ */ import_react3.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react3.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react3.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react3.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react3.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react3.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react3.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
 }
-function SearchIcon() {
-  return /* @__PURE__ */ import_react3.default.createElement("svg", { width: "15", height: "15", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", "aria-hidden": "true" }, /* @__PURE__ */ import_react3.default.createElement("circle", { cx: "7", cy: "7", r: "4.5" }), /* @__PURE__ */ import_react3.default.createElement("path", { d: "M10.5 10.5L14 14" }));
+var SEARCH_WRAP_STYLE = { position: "relative", flex: "0 1 200px", minWidth: 0 };
+function GlobalSearch({ search, onSearch }) {
+  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "search", style: SEARCH_WRAP_STYLE }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react3.default.createElement(
+    "input",
+    {
+      className: "input",
+      type: "text",
+      "aria-label": "Глобальный поиск карточек",
+      placeholder: "Поиск: k-id или текст",
+      value: search,
+      onChange: (event) => onSearch(event.target.value)
+    }
+  ), search ? /* @__PURE__ */ import_react3.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => onSearch("") }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null);
 }
-function FolderIcon() {
-  return /* @__PURE__ */ import_react3.default.createElement("svg", { width: "14", height: "14", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, /* @__PURE__ */ import_react3.default.createElement("path", { d: "M1.5 4.5A1.5 1.5 0 0 1 3 3h3l1.5 2H13a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 13 13H3a1.5 1.5 0 0 1-1.5-1.5z" }));
+var HINT_STYLE = { margin: 0, padding: "8px 14px", color: "var(--text-muted)", fontSize: "var(--fs-small)", lineHeight: "var(--lh-small)" };
+function NotificationCenter() {
+  const [open, setOpen] = (0, import_react4.useState)(false);
+  const wrapRef = (0, import_react4.useRef)(null);
+  (0, import_react4.useEffect)(() => {
+    if (!open) return;
+    const onDown = (event) => {
+      if (!wrapRef.current?.contains(event.target)) setOpen(false);
+    };
+    const onKey = (event) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  return /* @__PURE__ */ import_react3.default.createElement("div", { ref: wrapRef, style: { position: "relative" } }, /* @__PURE__ */ import_react3.default.createElement(
+    "button",
+    {
+      className: "app-bell",
+      type: "button",
+      "aria-label": "Уведомления, 0 непрочитанных",
+      "aria-expanded": open,
+      onClick: () => setOpen((value) => !value)
+    },
+    /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" })
+  ), open ? /* @__PURE__ */ import_react3.default.createElement("div", { className: "notif-center", style: { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 100 } }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react3.default.createElement("button", { className: "notif-readall", type: "button", disabled: true }, "Прочитать все")), /* @__PURE__ */ import_react3.default.createElement("div", { className: "notif-list" }, /* @__PURE__ */ import_react3.default.createElement("p", { style: HINT_STYLE }, "Уведомлений нет"))) : null);
 }
-function SunIcon() {
-  return /* @__PURE__ */ import_react3.default.createElement("svg", { width: "16", height: "16", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", "aria-hidden": "true" }, /* @__PURE__ */ import_react3.default.createElement("circle", { cx: "8", cy: "8", r: "3" }), /* @__PURE__ */ import_react3.default.createElement("path", { d: "M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" }));
+function ShellHeader({ path, navigate, theme, search, onSearch }) {
+  const active = activeTab(path);
+  const themeLabel = theme.choice === "system" ? "системная" : theme.choice === "light" ? "светлая" : "тёмная";
+  return /* @__PURE__ */ import_react3.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react3.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react3.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react3.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react3.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react3.default.createElement(GlobalSearch, { search, onSearch })), /* @__PURE__ */ import_react3.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react3.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "app-header-right" }, /* @__PURE__ */ import_react3.default.createElement("button", { className: "app-project", type: "button", "aria-label": "Проект: " + PROJECT_NAME }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react3.default.createElement("span", { className: "app-project-name" }, PROJECT_NAME), /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react3.default.createElement(
+    "button",
+    {
+      className: "btn-icon tip",
+      type: "button",
+      "data-tip": "Тема: " + themeLabel,
+      "aria-label": "Переключить тему (сейчас " + themeLabel + ")",
+      onClick: theme.cycle
+    },
+    /* @__PURE__ */ import_react3.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
+  ), /* @__PURE__ */ import_react3.default.createElement(PanelLink, { className: "btn-icon tip", to: "/sidebar", navigate, "data-tip": "Боковая панель S7", "aria-label": "Боковая панель" }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-panel-right", "aria-hidden": "true" })), /* @__PURE__ */ import_react3.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react3.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react3.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react3.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react3.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react3.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react3.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react3.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react3.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react3.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
 }
-function MoonIcon() {
-  return /* @__PURE__ */ import_react3.default.createElement("svg", { width: "16", height: "16", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, /* @__PURE__ */ import_react3.default.createElement("path", { d: "M13 9.6A5.6 5.6 0 0 1 6.4 3a5.6 5.6 0 1 0 6.6 6.6z" }));
+function PendingView({ tab }) {
+  return /* @__PURE__ */ import_react3.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react3.default.createElement(
+    StateView,
+    {
+      kind: "empty",
+      title: "Раздел «" + tab.label + "» ещё не перенесён",
+      text: "Экран переносится отдельной карточкой из макета provisions/orchestrator-panel-app."
+    }
+  ));
 }
-function BellIcon() {
-  return /* @__PURE__ */ import_react3.default.createElement("svg", { width: "16", height: "16", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, /* @__PURE__ */ import_react3.default.createElement("path", { d: "M4 6.5a4 4 0 0 1 8 0c0 2.2.6 3.4 1.2 4.1.3.4 0 .9-.5.9H3.3c-.5 0-.8-.5-.5-.9.6-.7 1.2-1.9 1.2-4.1z" }), /* @__PURE__ */ import_react3.default.createElement("path", { d: "M6.4 13.2a1.7 1.7 0 0 0 3.2 0" }));
+function RouteContent({ path, transport, search, onSearch }) {
+  if (path === "/board" || path.startsWith("/board/")) {
+    return /* @__PURE__ */ import_react3.default.createElement(BoardView, { transport, search, onSearch });
+  }
+  const tab = TABS.find((item) => path === item.path || path.startsWith(item.path + "/"));
+  return /* @__PURE__ */ import_react3.default.createElement(PendingView, { tab: tab ?? TABS[0] });
 }
 function SidebarView({ size = 16 }) {
   return /* @__PURE__ */ import_react3.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ import_react3.default.createElement("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }), /* @__PURE__ */ import_react3.default.createElement("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" }));
@@ -765,68 +1813,9 @@ function SidebarView({ size = 16 }) {
 function AppShell({ transport: provided, initialSearch = "" }) {
   const transport = (0, import_react4.useMemo)(() => provided ?? createTransport(), [provided]);
   const [path, navigate] = useRoute();
-  const [theme, setTheme] = (0, import_react4.useState)(initialTheme);
   const [search, setSearch] = (0, import_react4.useState)(initialSearch);
-  const active = TABS.find((tab) => path === tab.path || path.startsWith(tab.path + "/")) ?? TABS[0];
-  const toggleTheme = () => {
-    setTheme((current) => {
-      const next = current === "dark" ? "light" : "dark";
-      try {
-        globalThis.localStorage?.setItem(THEME_KEY, next);
-      } catch {
-      }
-      return next;
-    });
-  };
-  const renderTab = () => /* @__PURE__ */ import_react3.default.createElement(BoardView, { transport, search, onSearch: setSearch });
-  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "orch-panel-root", "data-theme": theme }, /* @__PURE__ */ import_react3.default.createElement("header", { className: "orch-header" }, /* @__PURE__ */ import_react3.default.createElement("a", { className: "orch-brand", href: "#/board", onClick: (event) => {
-    event.preventDefault();
-    navigate("/board");
-  } }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "orch-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react3.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react3.default.createElement("span", { className: "orch-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react3.default.createElement("div", { className: "orch-search", role: "search" }, /* @__PURE__ */ import_react3.default.createElement(SearchIcon, null), /* @__PURE__ */ import_react3.default.createElement(
-    "input",
-    {
-      type: "search",
-      value: search,
-      onChange: (event) => setSearch(event.target.value),
-      onKeyDown: (event) => {
-        if (event.key === "Enter") navigate("/board");
-      },
-      placeholder: "Поиск по доске",
-      "aria-label": "Поиск по карточкам доски"
-    }
-  ), search ? /* @__PURE__ */ import_react3.default.createElement("button", { className: "orch-search-clear", type: "button", onClick: () => setSearch(""), "aria-label": "Очистить поиск" }, "×") : null), /* @__PURE__ */ import_react3.default.createElement("nav", { className: "orch-tabs", "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react3.default.createElement(
-    "a",
-    {
-      key: tab.id,
-      className: "orch-tab",
-      href: "#" + tab.path,
-      "aria-current": active.id === tab.id ? "page" : void 0,
-      onClick: (event) => {
-        event.preventDefault();
-        navigate(tab.path);
-      }
-    },
-    tab.label
-  ))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "orch-header-right" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "orch-project", title: "Проект" }, /* @__PURE__ */ import_react3.default.createElement(FolderIcon, null), /* @__PURE__ */ import_react3.default.createElement("span", { className: "orch-project-name" }, PROJECT_NAME)), /* @__PURE__ */ import_react3.default.createElement(
-    "button",
-    {
-      className: "orch-icon-btn",
-      type: "button",
-      onClick: toggleTheme,
-      "aria-label": "Переключить тему (сейчас " + (theme === "dark" ? "тёмная" : "светлая") + ")",
-      title: "Тема: " + (theme === "dark" ? "тёмная" : "светлая")
-    },
-    theme === "dark" ? /* @__PURE__ */ import_react3.default.createElement(MoonIcon, null) : /* @__PURE__ */ import_react3.default.createElement(SunIcon, null)
-  ), /* @__PURE__ */ import_react3.default.createElement("details", { className: "orch-pop" }, /* @__PURE__ */ import_react3.default.createElement("summary", { className: "orch-icon-btn", "aria-label": "Уведомления", title: "Уведомления" }, /* @__PURE__ */ import_react3.default.createElement(BellIcon, null)), /* @__PURE__ */ import_react3.default.createElement("div", { className: "orch-pop-menu" }, /* @__PURE__ */ import_react3.default.createElement("p", { className: "orch-pop-title" }, "Уведомления"), /* @__PURE__ */ import_react3.default.createElement("p", { className: "orch-muted" }, "Новых уведомлений нет."), /* @__PURE__ */ import_react3.default.createElement("button", { className: "orch-menu-item", type: "button", onClick: (event) => {
-    closeDetails(event);
-    navigate("/journal");
-  } }, "Открыть журнал"))), /* @__PURE__ */ import_react3.default.createElement("details", { className: "orch-pop" }, /* @__PURE__ */ import_react3.default.createElement("summary", { className: "orch-avatar", "aria-label": "Профиль" }, "DD"), /* @__PURE__ */ import_react3.default.createElement("div", { className: "orch-pop-menu" }, /* @__PURE__ */ import_react3.default.createElement("p", { className: "orch-pop-title" }, "Владелец"), /* @__PURE__ */ import_react3.default.createElement("p", { className: "orch-muted" }, "DD · локальный режим"), /* @__PURE__ */ import_react3.default.createElement("button", { className: "orch-menu-item", type: "button", onClick: (event) => {
-    closeDetails(event);
-    navigate("/settings");
-  } }, "Настройки оркестратора"), /* @__PURE__ */ import_react3.default.createElement("button", { className: "orch-menu-item", type: "button", onClick: (event) => {
-    closeDetails(event);
-    navigate("/journal");
-  } }, "Журнал событий"))))), /* @__PURE__ */ import_react3.default.createElement("main", { className: "orch-content" }, renderTab()));
+  const theme = usePanelTheme();
+  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react3.default.createElement(ShellHeader, { path, navigate, theme, search, onSearch: setSearch }), /* @__PURE__ */ import_react3.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react3.default.createElement(RouteContent, { path, transport, search, onSearch: setSearch }))));
 }
 
 // client-src/entry.jsx
