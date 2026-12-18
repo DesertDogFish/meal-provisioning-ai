@@ -3,12 +3,12 @@
    ReleasesApi (src/api/releases): мок-бэкенд по умолчанию, настоящий транспорт
    подключается заменой аргумента. Сырые экраны владельца не переписываются: экран
    добавляет свои элементы поверх стилей 04-metrics. */
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { RawStyle } from '../components/RawStyle';
+import { ReleaseDrawer, ReleaseStatusChip } from '../components/ReleaseDrawer';
 import { useAsyncQuery } from '../api/hooks';
 import { StateView } from '../api/StateView';
 import {
-  RELEASE_STATUS_LABELS,
   columnLabel,
   createReleasesApi,
   currentRelease,
@@ -16,7 +16,6 @@ import {
   releasesKpi,
   type Release,
   type ReleaseCard,
-  type ReleaseStatus,
   type ReleasesApi,
   type ReleasesKpi,
   type ReleasesPage,
@@ -32,6 +31,7 @@ const RELEASES_CSS = `
 .release-table th { position: sticky; top: 0; z-index: 1; padding: 7px 10px; border-bottom: 1px solid var(--border); background: var(--surface); color: var(--text-muted); font-weight: 500; text-align: left; white-space: nowrap; }
 .release-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: top; white-space: nowrap; }
 .release-table tbody tr:last-child td { border-bottom: 0; }
+.release-table tbody tr { cursor: pointer; }
 .release-table tbody tr:hover td { background: var(--surface-2); }
 .release-table tbody tr.is-selected td { background: var(--accent-soft); }
 .release-row { display: flex; align-items: baseline; gap: 8px; max-width: 260px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -58,10 +58,6 @@ const RELEASES_CSS = `
 .release-column { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; }
 `;
 
-function StatusChip({ status }: { status: ReleaseStatus }) {
-  return <span className={'release-status is-' + status}>{RELEASE_STATUS_LABELS[status]}</span>;
-}
-
 function KpiStrip({ kpi, current }: { kpi: ReleasesKpi; current: Release | null }) {
   return (
     <div className="kpi-grid release-kpi" role="group" aria-label="Сводка релизов">
@@ -84,7 +80,7 @@ function KpiStrip({ kpi, current }: { kpi: ReleasesKpi; current: Release | null 
   );
 }
 
-function ReleaseTable({ releases, selectedId, onSelect }: { releases: Release[]; selectedId: string | null; onSelect: (id: string) => void }) {
+function ReleaseTable({ releases, selectedId, onOpen }: { releases: Release[]; selectedId: string | null; onOpen: (release: Release, trigger: HTMLButtonElement | null) => void }) {
   return (
     <div className="table-scroll release-scroll">
       <table className="release-table" aria-label="Релизы">
@@ -99,14 +95,26 @@ function ReleaseTable({ releases, selectedId, onSelect }: { releases: Release[];
         </thead>
         <tbody>
           {releases.map((release) => (
-            <tr key={release.id} className={release.id === selectedId ? 'is-selected' : undefined}>
+            <tr
+              key={release.id}
+              className={release.id === selectedId ? 'is-selected' : undefined}
+              onClick={(event) => onOpen(release, event.currentTarget.querySelector<HTMLButtonElement>('.release-row'))}
+            >
               <td>
-                <button className="release-row" type="button" aria-pressed={release.id === selectedId} onClick={() => onSelect(release.id)}>
+                <button
+                  className="release-row"
+                  type="button"
+                  aria-pressed={release.id === selectedId}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onOpen(release, event.currentTarget);
+                  }}
+                >
                   <span className="release-version mono">{release.version}</span>
                   <span className="release-id">{release.id}</span>
                 </button>
               </td>
-              <td><StatusChip status={release.status} /></td>
+              <td><ReleaseStatusChip status={release.status} /></td>
               <td className="release-num">{release.cardCount}</td>
               <td><time dateTime={release.startedAt ?? undefined}>{formatReleaseDate(release.startedAt)}</time></td>
               <td><time dateTime={release.publishedAt ?? undefined}>{formatReleaseDate(release.publishedAt)}</time></td>
@@ -130,7 +138,7 @@ function ReleaseCardsPanel({ release, cards }: { release: Release | null; cards:
     <aside className="release-panel" aria-label="Карточки релиза">
       <div className="release-panel-head">
         <h2>Карточки релиза {release.version}</h2>
-        <StatusChip status={release.status} />
+        <ReleaseStatusChip status={release.status} />
       </div>
       <p className="release-panel-sub">
         {release.id} · начат {formatReleaseDate(release.startedAt)} · опубликован {formatReleaseDate(release.publishedAt)}
@@ -175,9 +183,22 @@ export function Releases({ api }: ReleasesProps = {}) {
     { emptyWhen: (page) => page.releases.length === 0 },
   );
   const [selected, setSelected] = useState<string | null>(null);
+  const [drawer, setDrawer] = useState<{ release: Release; cards: ReleaseCard[] } | null>(null);
+  const releaseTrigger = useRef<HTMLButtonElement | null>(null);
   const countLabel = state.status === 'ready'
     ? state.data.releases.length + ' релизов'
     : state.status === 'empty' ? '0 релизов' : '…';
+
+  function openReleaseDrawer(release: Release, cards: ReleaseCard[], trigger: HTMLButtonElement | null) {
+    releaseTrigger.current = trigger;
+    setSelected(release.id);
+    setDrawer({ release, cards });
+  }
+
+  function closeReleaseDrawer() {
+    setDrawer(null);
+    releaseTrigger.current?.focus();
+  }
 
   return (
     <section className="surface-panel" aria-label="Релизы">
@@ -207,7 +228,11 @@ export function Releases({ api }: ReleasesProps = {}) {
               <>
                 <KpiStrip kpi={releasesKpi(page.releases, page.cards, current?.id ?? null)} current={current} />
                 <div className="release-layout">
-                  <ReleaseTable releases={page.releases} selectedId={current?.id ?? null} onSelect={setSelected} />
+                  <ReleaseTable
+                    releases={page.releases}
+                    selectedId={current?.id ?? null}
+                    onOpen={(release, trigger) => openReleaseDrawer(release, page.cards[release.id] ?? [], trigger)}
+                  />
                   <ReleaseCardsPanel release={current} cards={cards} />
                 </div>
               </>
@@ -215,6 +240,7 @@ export function Releases({ api }: ReleasesProps = {}) {
           }}
         </StateView>
       </div>
+      {drawer ? <ReleaseDrawer release={drawer.release} cards={drawer.cards} onClose={closeReleaseDrawer} /> : null}
     </section>
   );
 }
