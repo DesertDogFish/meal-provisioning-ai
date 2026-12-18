@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { apply, inject, name } from './index.js'
+import { apply, inject, name, startTickLoop } from './index.js'
 import { openStore } from './lib/store/index.mjs'
 
 /** Canonical tool names of the A slice (epic Appendix K, underscore style). */
@@ -46,6 +46,32 @@ function stubContext() {
     },
   }
   return { ctx, registered, effects }
+}
+
+/** Stub of the fiber timer surface: an interval fires only while it is not disposed. */
+function stubFiber() {
+  const intervals = []
+  return {
+    intervals,
+    interval(callback, ms) {
+      const entry = { callback, ms, active: true }
+      intervals.push(entry)
+      return () => { entry.active = false }
+    },
+    fire() {
+      for (const entry of intervals) if (entry.active) entry.callback()
+    },
+  }
+}
+
+/** Minimal store for the loop: the settings read and the events journal. */
+function stubStore(settings = {}) {
+  const events = []
+  return {
+    settings: { get: (key, fallback) => (key in settings ? settings[key] : fallback) },
+    events: { append: (event) => { events.push(event); return event } },
+    eventLog: events,
+  }
 }
 
 /** Register the plugin on a stub context. */
@@ -117,6 +143,31 @@ test('apply registers the canonical tool set with JSON Schemas and executors', (
   }
   assert.equal(effects.length, 1)
   effects[0]()
+})
+
+test('the tick loop uses the store interval, ticks on fire and stops on dispose', () => {
+  const fiber = stubFiber()
+  const store = stubStore({ 'tick.intervalSec': 5 })
+  const calls = []
+  const dispose = startTickLoop({ fiber, store, runTick: (params) => calls.push(params.store) })
+  assert.equal(fiber.intervals.length, 1)
+  assert.equal(fiber.intervals[0].ms, 5000)
+  fiber.fire()
+  assert.deepEqual(calls, [store])
+  dispose()
+  fiber.fire()
+  assert.equal(calls.length, 1)
+})
+
+test('the tick loop defaults to 60 s and records a failing tick as tick_error', () => {
+  const fiber = stubFiber()
+  const store = stubStore()
+  startTickLoop({ fiber, store, runTick: () => { throw new Error('boom') } })
+  assert.equal(fiber.intervals[0].ms, 60000)
+  fiber.fire()
+  assert.equal(store.eventLog.length, 1)
+  assert.equal(store.eventLog[0].kind, 'tick_error')
+  assert.deepEqual(store.eventLog[0].payload, { step: 'tick_loop', message: 'boom' })
 })
 
 test('registry tools declare their documented arguments', () => {
