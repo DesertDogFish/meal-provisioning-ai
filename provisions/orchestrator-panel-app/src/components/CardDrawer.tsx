@@ -3,6 +3,7 @@
    дописываются в неё при рендере, а содержимое панели рисует React через портал. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import { RawScreen } from './RawScreen';
 import { usePanel } from './panelStore';
 import { useAsyncQuery } from '../api/hooks';
@@ -61,8 +62,15 @@ const MEASURES_CSS = `
 .card-measure-stage-empty { margin: 0; color: var(--text-muted); font-size: var(--fs-small); }
 `;
 
+/* Чип cardId в ленте события - общий для истории drawer и журнала: стили одни. */
+export const EVENT_CARD_LINK_CSS = `
+.event-card-link { display: inline-flex; align-items: center; min-height: 24px; padding: 0 6px; border: 0; border-radius: var(--r-chip); background: var(--surface-2); color: var(--accent-ink); font-family: var(--font-mono); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; white-space: nowrap; cursor: pointer; }
+.event-card-link:hover { background: var(--accent-soft); }
+.event-card-link:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+`;
+
 /* новые элементы этого среза: в макете владельца их ещё нет */
-const EVENTS_CSS = `
+const EVENTS_CSS = EVENT_CARD_LINK_CSS + `
 .card-events { display: grid; gap: 12px; }
 .card-events-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .card-events-title { margin: 0; font-size: var(--fs-h2); line-height: var(--lh-h2); }
@@ -214,13 +222,66 @@ function unionKinds(current: readonly string[], next: readonly string[]): string
   return [...new Set([...current, ...next])].sort();
 }
 
-function EventRow({ event }: { event: JournalEvent }) {
+export type OpenEventCard = (cardId: string, trigger: HTMLElement) => void;
+
+/** Чип, открывший drawer: при закрытии фокус возвращается ему. */
+let drawerTrigger: HTMLElement | null = null;
+
+function returnDrawerFocus() {
+  const trigger = drawerTrigger;
+  drawerTrigger = null;
+  if (trigger?.isConnected) trigger.focus();
+}
+
+export interface EventCardLinkProps {
+  cardId: string;
+  /** Открыть карточку: лента решает, drawer это или адрес. */
+  onOpen: OpenEventCard;
+}
+
+/** Чип cardId в ленте события: кнопка (Tab/Enter), клик открывает карточку. */
+export function EventCardLink({ cardId, onOpen }: EventCardLinkProps) {
+  return (
+    <button
+      type="button"
+      className="event-card-link"
+      title={'Открыть карточку ' + cardId}
+      onClick={(event) => {
+        event.stopPropagation();
+        onOpen(cardId, event.currentTarget);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+      }}
+    >
+      {cardId}
+    </button>
+  );
+}
+
+/**
+ * Открыть карточку из ленты события: drawer, если карточка есть на доске,
+ * иначе адрес /card/:id (drawer такую карточку не покажет). Запоминает чип
+ * для возврата фокуса по Esc.
+ */
+export function useEventCardOpen(): OpenEventCard {
+  const { state, openCard } = usePanel();
+  const navigate = useNavigate();
+  return useCallback((cardId, trigger) => {
+    drawerTrigger = trigger;
+    if (state.cards.some((card) => card.id === cardId)) openCard(cardId);
+    else navigate('/card/' + cardId);
+  }, [state.cards, openCard, navigate]);
+}
+
+function EventRow({ event, onOpenCard }: { event: JournalEvent; onOpenCard?: OpenEventCard }) {
   return (
     <li className="timeline-item" data-kind={event.type} data-event-id={event.id}>
       <span className="timeline-icon" aria-hidden="true"><i className={'i ' + eventIcon(event.type)} /></span>
       <div className="timeline-body">
         <p className="timeline-text">
           <span className="card-event-chip" data-kind={event.type}>{event.type}</span>
+          {event.cardId && onOpenCard ? <EventCardLink cardId={event.cardId} onOpen={onOpenCard} /> : null}
           <span className="card-event-payload">{payloadBrief(event.payload)}</span>
         </p>
         <span className="timeline-time">
@@ -258,10 +319,12 @@ export interface CardEventsSectionProps {
   api?: CardEventsApi;
   /** Размер страницы log_tail; по умолчанию CARD_EVENTS_PAGE_SIZE. */
   pageSize?: number;
+  /** Открыть карточку из ленты; без него чип cardId не рисуется (лента без перехода). */
+  onOpenCard?: OpenEventCard;
 }
 
 /** Секция «История»: лента событий карточки с фильтром и добором по курсору. */
-export function CardEventsSection({ cardId, api, pageSize = CARD_EVENTS_PAGE_SIZE }: CardEventsSectionProps) {
+export function CardEventsSection({ cardId, api, pageSize = CARD_EVENTS_PAGE_SIZE, onOpenCard }: CardEventsSectionProps) {
   const client = useMemo<CardEventsApi>(() => api ?? createCardEventsApi(), [api]);
   const [feed, setFeed] = useState<FeedState>(INITIAL_FEED);
   const [kind, setKind] = useState(ALL_KINDS);
@@ -388,7 +451,7 @@ export function CardEventsSection({ cardId, api, pageSize = CARD_EVENTS_PAGE_SIZ
               </div>
             ) : null}
             <ol className="timeline" aria-label="Лента событий">
-              {events.map((event) => <EventRow key={event.id} event={event} />)}
+              {events.map((event) => <EventRow key={event.id} event={event} onOpenCard={onOpenCard} />)}
             </ol>
             <div className="card-events-more">
               <button
@@ -415,6 +478,7 @@ export interface CardDrawerProps {
 
 export function CardDrawer({ measuresApi, eventsApi }: CardDrawerProps = {}) {
   const { state, closeCard } = usePanel();
+  const openEventCard = useEventCardOpen();
   const card = state.cards.find((c) => c.id === state.drawerCardId);
   const cardId = card?.id ?? '';
   const cardTitle = card?.title ?? '';
@@ -425,26 +489,41 @@ export function CardDrawer({ measuresApi, eventsApi }: CardDrawerProps = {}) {
   const [measuresHost, setMeasuresHost] = useState<HTMLElement | null>(null);
   const [historyHost, setHistoryHost] = useState<HTMLElement | null>(null);
 
+  /** Закрыть drawer и вернуть фокус чипу, который его открыл. */
+  const close = useCallback(() => {
+    closeCard();
+    returnDrawerFocus();
+  }, [closeCard]);
+
   useEffect(() => {
     const root = anchorRef.current;
     setMeasuresHost(root?.querySelector<HTMLElement>('[data-measures-host]') ?? null);
     setHistoryHost(root?.querySelector<HTMLElement>('[data-history-host]') ?? null);
   }, [cardId, transform]);
 
+  /* Фокус уходит в открытый drawer: сырая разметка не фокусируется сама. */
   useEffect(() => {
-    if (!card) return;
+    if (!cardId) return;
+    const drawer = anchorRef.current?.querySelector<HTMLElement>('.drawer');
+    if (!drawer) return;
+    drawer.tabIndex = -1;
+    drawer.focus();
+  }, [cardId]);
+
+  useEffect(() => {
+    if (!cardId) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeCard();
+      if (event.key === 'Escape') close();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [card, closeCard]);
+  }, [cardId, close]);
 
   if (!card) return null;
 
   return (
     <>
-      <div className="backdrop" aria-hidden="true" onClick={closeCard} />
+      <div className="backdrop" aria-hidden="true" onClick={close} />
       <div className="measures-anchor" ref={anchorRef}>
         <RawScreen
           screenKey="03-card-drawer"
@@ -453,7 +532,7 @@ export function CardDrawer({ measuresApi, eventsApi }: CardDrawerProps = {}) {
           transform={transform}
           interceptHref={(href) => {
             if (href.startsWith('/02-board')) {
-              closeCard();
+              close();
               return true;
             }
             return false;
@@ -461,7 +540,7 @@ export function CardDrawer({ measuresApi, eventsApi }: CardDrawerProps = {}) {
         />
       </div>
       {measuresHost ? createPortal(<MeasuresSection cardId={cardId} api={measuresClient} />, measuresHost) : null}
-      {historyHost ? createPortal(<CardEventsSection cardId={cardId} api={eventsClient} />, historyHost) : null}
+      {historyHost ? createPortal(<CardEventsSection cardId={cardId} api={eventsClient} onOpenCard={openEventCard} />, historyHost) : null}
       <style>{MEASURES_CSS}</style>
       <style>{EVENTS_CSS}</style>
     </>

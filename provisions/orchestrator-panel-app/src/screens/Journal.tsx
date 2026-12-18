@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { RawStyle } from '../components/RawStyle';
-import { usePanel } from '../components/panelStore';
+import { EventCardLink, EVENT_CARD_LINK_CSS, useEventCardOpen } from '../components/CardDrawer';
 import {
   ALL,
   EMPTY_JOURNAL_FILTERS,
@@ -98,7 +98,7 @@ export function prettyPayload(payload: JsonObject): string {
 }
 
 /* новые элементы этого среза: у макета владельца их ещё нет */
-const JOURNAL_CSS = `
+const JOURNAL_CSS = EVENT_CARD_LINK_CSS + `
 .j-types-field { flex: 1 1 320px; width: auto; }
 .j-types { flex-wrap: wrap; }
 .j-types-empty { color: var(--text-muted); font-size: var(--fs-small); }
@@ -126,7 +126,7 @@ export interface JournalProps {
 }
 
 export function Journal({ api, incoming = [], pageSize = 10, liveIntervalMs = 4000, today = localDayKey() }: JournalProps) {
-  const { openCard } = usePanel();
+  const openCard = useEventCardOpen();
   const client = useMemo<JournalApi>(() => api ?? createJournalApi(), [api]);
   const { state, reload } = useAsyncQuery(() => client.loadEvents(), [client], {
     emptyWhen: (events) => events.length === 0,
@@ -352,17 +352,7 @@ export function Journal({ api, incoming = [], pageSize = 10, liveIntervalMs = 40
                               <span className={'j-icon ' + info.tone} aria-hidden="true"><i className={'i ' + info.icon} /></span>
                               <p className="j-text">{eventTitle(event)}</p>
                               {cardId ? (
-                                <a
-                                  className="j-card"
-                                  href="/board"
-                                  onClick={(click) => {
-                                    click.preventDefault();
-                                    click.stopPropagation();
-                                    openCard(cardId);
-                                  }}
-                                >
-                                  {cardId}
-                                </a>
+                                <EventCardLink cardId={cardId} onOpen={openCard} />
                               ) : (
                                 <span className="j-card j-card-none">-</span>
                               )}
