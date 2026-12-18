@@ -16,6 +16,7 @@ import { AttachmentError, createAttachmentTools } from './attachments.mjs';
 import { BoardIoError, createBoardIoTools } from './board-io.mjs';
 import { CardToolError, createCardTools } from './cards.mjs';
 import { CiToolError, createCiTools } from './ci.mjs';
+import { EXPERIMENT_STATUSES, ExperimentToolError, createExperimentTools } from './experiments.mjs';
 import { MAX_STAGE_SEC, STAGE_NAMES, createFlowTools } from './flow.mjs';
 import { MaintenanceToolError, createMaintenanceTools } from './maintenance.mjs';
 import { MetricToolError, createMetricTools } from './metrics.mjs';
@@ -297,8 +298,8 @@ export function defineTool({ name, description, parameters, invoke, render = (_a
           || error instanceof BoardIoError || error instanceof SoulToolError
           || error instanceof MetricToolError || error instanceof SpawnToolError
           || error instanceof ReleaseToolError || error instanceof ProviderError
-          || error instanceof CiToolError || error instanceof MaintenanceToolError
-      || error instanceof RegistryToolError) {
+          || error instanceof CiToolError || error instanceof ExperimentToolError
+          || error instanceof MaintenanceToolError || error instanceof RegistryToolError) {
           return { ok: false, code: error.code, message: error.message };
         }
         if (error instanceof TypeError) return { ok: false, code: 'INVALID_ARGUMENT', message: error.message };
@@ -428,6 +429,16 @@ const SPECS = Object.freeze([
       ownerInstruction: text('Quote or paraphrase of the owner command.'),
     }, ['key', 'value']),
     call: (api, args) => api.settings.settingChange(args),
+  },
+  {
+    name: 'setting_propose',
+    description: 'Propose a setting value without changing it; any actor may, the owner decides.',
+    parameters: objectSchema({
+      key: text('Setting key from registry O.6.'),
+      value: json('Proposed value, validated against the setting registry.'),
+      reason: text('Why the value is proposed (optional).'),
+    }, ['key', 'value']),
+    call: (api, args) => api.settings.settingPropose(args),
   },
   {
     name: 'pool_show',
@@ -738,10 +749,37 @@ const SPECS = Object.freeze([
     parameters: objectSchema({ confirm: boolean('Confirm the prune.') }),
     call: (api, args) => api.maintenance.pruneRun(args),
   },
+  {
+    name: 'experiment_list',
+    description: 'List experiments, optionally filtered by status.',
+    parameters: objectSchema({
+      status: text('Experiment status: ' + EXPERIMENT_STATUSES.join(', ') + '.'),
+    }),
+    call: (api, args) => api.experiments.experimentList(args),
+  },
+  {
+    name: 'experiment_start',
+    description: 'Start an experiment: a running record and an experiment_started event in one transaction.',
+    parameters: objectSchema({
+      name: text('Lever/setting key, e.g. review.wipLimit.'),
+      arm: integer('Arm A/B: 0 (A) or 1 (B); omit for none.', 0),
+      rulesVersion: text('Rules version recorded with the experiment.'),
+    }, ['name']),
+    call: (api, args) => api.experiments.experimentStart(args),
+  },
+  {
+    name: 'experiment_stop',
+    description: 'Stop a running experiment with a reason; a second stop is refused.',
+    parameters: objectSchema({
+      id: text('Experiment id.'),
+      reason: text('Why the experiment stops.'),
+    }, ['id', 'reason']),
+    call: (api, args) => api.experiments.experimentStop(args),
+  },
 ]);
 
 /**
- * 43 определения A-среза: актор и store разрешаются на каждом вызове из exec.
+ * 48 определений A-среза: актор и store разрешаются на каждом вызове из exec.
  *
  * @param {object} params
  *   workspace - createWorkspaceScope(); catalog - async () => string[] каталог моделей профиля;
@@ -761,6 +799,7 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
     return {
       cards: createCardTools({ store, actor, agent }),
       settings: createSettingTools({ store, actor, agent }),
+      experiments: createExperimentTools({ store, actor }),
       attachments: createAttachmentTools({ store, root, actor, agent }),
       board: createBoardIoTools({ store, actor }),
       flow: createFlowTools({ store, actor, agent }),
