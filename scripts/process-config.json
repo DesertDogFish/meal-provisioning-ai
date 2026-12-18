@@ -3,8 +3,8 @@
     "models": [
       {
         "model": "sub/subq-savant-1.4",
-        "count": 1,
-        "maxWorkers": 1,
+        "count": 2,
+        "maxWorkers": 2,
         "supportsImages": false
       },
       {
