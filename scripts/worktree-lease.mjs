@@ -3,6 +3,7 @@
  * process-14.12: CLI lease ворктри (реестр — в общем git-каталоге, не в tmp/).
  *   node scripts/worktree-lease.mjs acquire --worktree <path> --owner <agent> [--card k…] [--force-reason "…"]
  *   node scripts/worktree-lease.mjs release --worktree <path> [--owner <agent>]
+ *   node scripts/worktree-lease.mjs release-if-idle --worktree <path>   (снять lease завершённого владельца)
  *   node scripts/worktree-lease.mjs touch --owner <agent>
  *   node scripts/worktree-lease.mjs status [--worktree <path>]
  * Exit 1 на acquire = живой lease другого владельца.
@@ -10,7 +11,10 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
-import { acquireLease, findLiveLease, leaseFileIn, readLeases, releaseLease, touchLeases } from './lib/worktree-lease.mjs';
+import { boardPath, readBoardSafe } from './lib/board.mjs';
+import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
+import { liveTimers } from './rules/timer-journal.mjs';
+import { acquireLease, findLiveLease, leaseFileIn, readLeases, releaseIfIdle, releaseLease, touchLeases } from './lib/worktree-lease.mjs';
 
 const argv = process.argv.slice(2);
 const cmd = argv[0] || 'status';
@@ -47,6 +51,22 @@ if (cmd === 'acquire') {
 } else if (cmd === 'release') {
   releaseLease({ file, worktree: arg('worktree'), owner: arg('owner') });
   console.log('lease снят');
+} else if (cmd === 'release-if-idle') {
+  const worktree = arg('worktree');
+  if (!worktree) {
+    console.error('нужно --worktree <path>');
+    process.exit(2);
+  }
+  // Журнал замеров и доска читаются из главного checkout (общие для всех worktree).
+  const { started } = liveTimers(readMetricsRawJournal().records);
+  const parsed = readBoardSafe(boardPath());
+  const r = releaseIfIdle({
+    file,
+    worktree,
+    activeAgents: [...started.keys()],
+    cards: parsed.board?.cards ?? [],
+  });
+  console.log(r.reason);
 } else if (cmd === 'touch') {
   console.log('lease touch: ' + touchLeases({ file, owner: arg('owner') }));
 } else if (cmd === 'status') {
@@ -55,6 +75,6 @@ if (cmd === 'acquire') {
   const list = wt ? leases.filter((l) => findLiveLease(leases, wt) === l) : leases;
   console.log(list.length ? list.map((l) => `${l.worktree} owner=${l.owner} card=${l.card || '-'} heartbeat=${l.heartbeat}`).join('\n') : 'живых lease нет');
 } else {
-  console.error('команды: acquire|release|touch|status');
+  console.error('команды: acquire|release|release-if-idle|touch|status');
   process.exit(2);
 }

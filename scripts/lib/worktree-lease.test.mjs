@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { acquireLease, findLiveLease, readLeases, releaseLease } from './worktree-lease.mjs';
+import { acquireLease, findLiveLease, readLeases, releaseIdleForCard, releaseIfIdle, releaseLease } from './worktree-lease.mjs';
 
 const WT = 'D:/Study/Code/wt-coder-3';
 let file = null;
@@ -36,6 +36,36 @@ describe('worktree-lease: один писатель на worktree', () => {
     const forced = acquireLease({ file, worktree: WT, owner: 'coder-4', forceReason: 'владелец разрешил' });
     expect(forced.ok).toBe(true);
     expect(forced.lease.forced).toBe('владелец разрешил');
+  });
+
+  it('k5007: lease живого агента не снимается - у владельца открытый замер', () => {
+    acquireLease({ file, worktree: WT, owner: 'coder-3', card: 'k5007' });
+    const r = releaseIfIdle({ file, worktree: WT, activeAgents: ['coder-3'], cards: [{ id: 'k5007', columnId: 'c3' }] });
+    expect(r.released).toBe(false);
+    expect(r.reason).toMatch(/открытый замер/);
+    expect(readLeases(file)).toHaveLength(1);
+  });
+
+  it('k5007: устаревший lease снимается - замер закрыт, карточка не In Progress', () => {
+    acquireLease({ file, worktree: WT, owner: 'coder-3', card: 'k5007' });
+    const r = releaseIfIdle({ file, worktree: WT, activeAgents: [], cards: [{ id: 'k5007', columnId: 'c3' }] });
+    expect(r.released).toBe(true);
+    expect(readLeases(file)).toHaveLength(0);
+  });
+
+  it('k5007: move в Review освобождает lease завершённого владельца', () => {
+    acquireLease({ file, worktree: WT, owner: 'coder-3', card: 'k5007' });
+    const [r] = releaseIdleForCard({ file, card: 'k5007', activeAgents: [], cards: [{ id: 'k5007', columnId: 'c3' }] });
+    expect(r.released).toBe(true);
+    expect(readLeases(file)).toHaveLength(0);
+  });
+
+  it('k5007: move в In Progress lease не освобождает - карточка в работе', () => {
+    acquireLease({ file, worktree: WT, owner: 'coder-3', card: 'k5007' });
+    const [r] = releaseIdleForCard({ file, card: 'k5007', activeAgents: [], cards: [{ id: 'k5007', columnId: 'c2' }] });
+    expect(r.released).toBe(false);
+    expect(r.reason).toMatch(/In Progress/);
+    expect(readLeases(file)).toHaveLength(1);
   });
 
   it('протухший lease не блокирует; release снимает по владельцу', () => {

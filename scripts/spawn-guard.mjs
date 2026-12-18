@@ -29,7 +29,7 @@ import { findOwnerApproval } from './lib/owner-approval.mjs';
 import { parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { countOpenFlakes, isFlakeFixCard } from './lib/flakes-counter.mjs';
 import path from 'node:path';
-import { findLiveLease, leaseFileIn, readLeases } from './lib/worktree-lease.mjs';
+import { findLiveLease, leaseFileIn, readLeases, releaseIfIdle } from './lib/worktree-lease.mjs';
 import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
 import { scanCommits } from './lib/git-scan.mjs';
 import { reviewPolicy, reviewSettings } from './lib/review-policy.mjs';
@@ -332,13 +332,25 @@ if (agent && !/^review/i.test(agent)) {
     const targetWt = (wtArg && wtArg !== 'true') ? wtArg : (briefText.match(/Изоляция:\s*worktree\s+(\S+)/i)?.[1] || '');
     if (targetWt) {
       const common = execSync('git rev-parse --git-common-dir', { encoding: 'utf8' }).trim();
-      const live = findLiveLease(readLeases(leaseFileIn(path.resolve(common))), targetWt);
+      const leaseFile = leaseFileIn(path.resolve(common));
+      // k5007: lease завершённого агента не блокирует respawn. Если у владельца нет открытого
+      // замера, а карточка не In Progress - lease устарел, снимаем его сами. Живой замер или
+      // карточка в работе lease защищают: один писатель на worktree остаётся правилом.
+      const { started } = liveTimers(readMetricsRawJournal().records);
+      const idle = releaseIfIdle({
+        file: leaseFile,
+        worktree: targetWt,
+        activeAgents: [...started.keys()],
+        cards: board?.cards || [],
+      });
+      if (idle.released) console.log(`lease устарел (${idle.lease.owner} не работает, карточка ${idle.lease.card || '-'} не In Progress) - снят с ${targetWt}`);
+      const live = findLiveLease(readLeases(leaseFile), targetWt);
       if (live && live.owner !== agent) {
         const force = String(arg('lease-force', '')).trim();
         // k4537: то же чтение разрешения, что у iteration-close; для lease-force глобальная
         // настройка одна не годится - разрешение должно быть привязано к карточке.
         const approval = force ? findOwnerApproval({ card, allowGlobal: false }) : null;
-        if (!force) fails.push(`worktree занят писателем ${live.owner} (карточка ${live.card || '-'}, heartbeat ${live.heartbeat}): сначала list_agents и release, respawn в тот же worktree запрещён`);
+        if (!force) fails.push(`worktree занят писателем ${live.owner} (карточка ${live.card || '-'}, heartbeat ${live.heartbeat}): сначала list_agents и release: node scripts/worktree-lease.mjs release --worktree "${targetWt}" --owner ${live.owner}; respawn в тот же worktree запрещён`);
         else if (!approval?.ok) {
           // k4599: при выключенном мастер-выключателе не действует и точечная запись.
           fails.push(approval?.ok === false
