@@ -6,6 +6,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { openStore } from '../store/index.mjs';
+import { readMigrationMarker } from '../store/settings.mjs';
 import { BoardIoError, DUMP_FORMAT, ERROR_CODES, createBoardIoTools } from './board-io.mjs';
 
 const RULES = 'test-rules-1';
@@ -240,6 +241,38 @@ describe('board_import', () => {
     expect(target.settings.get('board.theme')).toBe('dark');
     expect(target.measurements.list({ limit: 10 })).toHaveLength(1);
     expect(target.events.list({ limit: 10 })).toHaveLength(2);
+  });
+
+  it('полный импорт ставит маркер миграции, а дамп его не переносит', () => {
+    seed();
+    const file = exportToFile();
+    expect(readDump(file).tables.settings['migration.complete']).toBeUndefined();
+    const { store: target, tools: targetTools } = makeTarget('user');
+    const result = targetTools.boardImport({ path: file, confirm: true });
+    expect(result.report.countsMatch).toBe(true);
+    expect(readMigrationMarker(target.settings)).toEqual({
+      complete: true,
+      at: NOW.toISOString(),
+      counts: { cards: 4, comments: 1, measurements: 1 },
+    });
+    const again = makeTools(target, 'user').boardExport();
+    expect(again.dump.tables.settings['migration.complete']).toBeUndefined();
+  });
+
+  it('неполный импорт снимает старый маркер: числа не сошлись - CLI не должен верить', () => {
+    seed();
+    const file = exportToFile();
+    const { store: target, tools: targetTools } = makeTarget('user');
+    targetTools.boardImport({ path: file, confirm: true });
+    expect(readMigrationMarker(target.settings).complete).toBe(true);
+    target.cards.create({ id: 'extra', columnId: COLUMNS[0].id, title: 'Лишняя', createdAt: '2026-12-18T00:00:00.000Z' });
+    const second = path.join(dir, 'second.json');
+    const dump = readDump(file);
+    dump.exportedAt = '2026-12-18T10:00:00.000Z';
+    writeDump(second, dump);
+    const result = targetTools.boardImport({ path: second, confirm: true });
+    expect(result.report.countsMatch).toBe(false);
+    expect(readMigrationMarker(target.settings).complete).toBe(false);
   });
 
   it('parent/prev восстанавливаются даже когда ребёнок в дампе раньше родителя', () => {

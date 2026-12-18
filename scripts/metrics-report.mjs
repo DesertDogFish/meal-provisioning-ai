@@ -378,7 +378,7 @@ try {
       acc[g.trust] = (acc[g.trust] || 0) + 1;
       return acc;
     }, {});
-    console.log(`  пар в окне ${calibration.n} из ${calibration.withC} с C (окно ${calibrationWindowSize}) · исключено «включает разгон/blocked»: ${calibration.excludedWait} · глобальный k ${calibration.global}`);
+    console.log(`  пар в окне ${calibration.n} из ${calibration.withC} с C (окно ${calibrationWindowSize}) · исключено «включает разгон/blocked»: ${calibration.excludedWait} · исключено пустых: ${calibration.excludedEmpty} · глобальный k ${calibration.global}`);
     console.log(`  LOO: n=${loo.n} · медиана |ошибки| ${loo.medianAbsErrorPct ?? '—'}% · в пределах ±30% ${loo.within30}/${loo.n} (${loo.shareWithin30 ?? '—'}%)`);
     console.log('  доверие групп: ' + (Object.entries(trusts).map(([trust, count]) => trust + ' ×' + count).join(' · ') || 'групп нет'));
     const byFeature = calibration.features
@@ -388,7 +388,8 @@ try {
       .map((f) => f.label + ' ' + f.value + ' n=' + f.n + ' k=' + (f.k ?? '—'));
     if (byFeature.length) console.log('  k по признакам: ' + byFeature.join(' · '));
   } else {
-    console.log('  нет пар с оценкой, фактом и C - калибровать нечего');
+    console.log('  нет пар с оценкой, фактом и C - калибровать нечего'
+      + (calibration.excludedEmpty ? ` · исключено пустых: ${calibration.excludedEmpty}` : ''));
   }
 } catch (e) {
   console.log('калибровка оценок: недоступна (' + (e && e.message ? e.message : e) + ')');

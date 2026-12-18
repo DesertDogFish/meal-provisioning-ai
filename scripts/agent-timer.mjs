@@ -101,6 +101,7 @@ function diffVolume() {
 
 import { DEFAULT_IDLE_MIN, idleSince, pausedMinutes } from './lib/timer-idle.mjs';
 import { calibrateCoefficients, estimateMinutes, estimatePairs, formatCardEstimate, parseCardEstimate, predictFor } from './lib/estimate-calibration.mjs';
+import { isEmptyMeasure } from './lib/measure-empty.mjs';
 import { MIN_TRUST, estimateFor } from './lib/estimate/from-queries.mjs';
 import { openStore } from './lib/store/index.mjs';
 import { resolveDbPath } from './lib/store/db.mjs';
@@ -232,7 +233,7 @@ function buildFinishRecord(all, started, { outcome = '', closedBy = 'agent' } = 
   const beats = all.filter((r) => r.kind === 'heartbeat' && r.agent === startedAgent && within(r.ts));
   const pausedMin = pausedMinutes([started.ts, ...stages.map((s) => s.ts), ...beats.map((b) => b.ts), end.toISOString()]);
   const rawTotal = minutes(new Date(started.ts), end);
-  return {
+  const record = {
     kind: 'finish',
     ts: closedAt.toISOString(),
     start_ts: started.ts,
@@ -264,6 +265,10 @@ function buildFinishRecord(all, started, { outcome = '', closedBy = 'agent' } = 
     closed_by: closedBy,
     outcome,
   };
+  // k4982: пустой замер (меньше минуты без содержательной работы) помечается в журнале,
+  // чтобы перенос потока было видно, а калибровка его не считала.
+  if (isEmptyMeasure(record)) record.empty = true;
+  return record;
 }
 
 /**
@@ -364,7 +369,7 @@ if (cmd === 'start') {
   if (rec.complexity !== null) {
     const fromStore = storeForecast({ complexity: rec.complexity, model: rec.model });
     if (fromStore && fromStore.n >= MIN_TRUST) {
-      console.log(`  прогноз (БД): C${rec.complexity} · медиана ${fromStore.medianMin} мин · p90 ${fromStore.p90Min} мин (${fromStore.level}, n=${fromStore.n})`);
+      console.log(`  прогноз (БД): C${rec.complexity} · медиана ${fromStore.medianMin} мин · p90 ${fromStore.p90Min} мин (${fromStore.level}, n=${fromStore.n})${fromStore.excludedEmpty ? ' · исключено пустых: ' + fromStore.excludedEmpty : ''}`);
     } else {
       if (fromStore) console.log(`  прогноз по БД: мало замеров (n=${fromStore.n} < ${MIN_TRUST}) - старый путь`);
       const prediction = predictFor(rec.complexity, rec, calibrateCoefficients(readAll(), { window: calibrationWindowSize() }));
@@ -631,7 +636,7 @@ if (cmd === 'start') {
     .map(([k, v]) => `${k} ${v} мин`)
     .join(' · ');
   const estimateText = rec.estimate_min === null ? '' : ` | оценка ${rec.estimate_min} → факт ${rec.total_min} (${rec.delta_min >= 0 ? '+' : ''}${rec.delta_min})`;
-  console.log(`${rec.card} ${rec.role}: всего ${rec.total_min} мин (разгон ${rec.start_lag_min ?? '~'})${parts ? ' | ' + parts : ''}${estimateText}${rec.branch ? ' | ветка ' + rec.branch : ''}${rec.worktree ? ' | worktree ' + rec.worktree : ''}`);
+  console.log(`${rec.card} ${rec.role}: всего ${rec.total_min} мин (разгон ${rec.start_lag_min ?? '~'})${parts ? ' | ' + parts : ''}${estimateText}${rec.branch ? ' | ветка ' + rec.branch : ''}${rec.worktree ? ' | worktree ' + rec.worktree : ''}${rec.empty ? ' | пустой замер: в калибровку не войдёт' : ''}`);
 } else if (cmd === 'report') {
   const all = readAll();
   // Одна строка на карточку и роль: повторный finish не удваивает счёт в отчёте.
@@ -702,7 +707,7 @@ if (cmd === 'start') {
   }
   const calibration = calibrateCoefficients(all, { window: Number(get('last') || 0) || calibrationWindowSize() });
   if (calibration.n) {
-    console.log(`\nкалибровка (окно ${calibration.window} пар с C, период: ${calibration.period}, k = медиана факта/C с усадкой):`);
+    console.log(`\nкалибровка (окно ${calibration.window} пар с C, период: ${calibration.period}, k = медиана факта/C с усадкой, исключено пустых: ${calibration.excludedEmpty}):`);
     for (const g of calibration.groups) {
       console.log(`  ${g.key}: k=${g.k} (сырой ${g.kRaw}) · n=${g.n} · доверие: ${g.trust}`);
     }

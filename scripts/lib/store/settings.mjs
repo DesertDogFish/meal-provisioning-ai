@@ -24,6 +24,7 @@ const list = (item, { min = 0, max = 1000 } = {}) => ({ kind: 'array', item, min
 const obj = (shape = null, { required = [] } = {}) => ({ kind: 'object', shape, required });
 const secret = (schema = str()) => ({ ...schema, secret: true });
 const tokenHash = () => ({ kind: 'tokenHash' });
+const isoDate = () => ({ kind: 'isoDate' });
 
 const modelEntry = () => obj(
   { model: str(), count: int(1, 32), maxWorkers: int(1, 64), supportsImages: bool() },
@@ -97,6 +98,11 @@ const SETTING_SCHEMAS = new Map([
   ['orchestration.singleOrchestrator', bool()],
   ['access.dataAuth', bool()],
   ['access.tokenHash', tokenHash()],
+  // маркер полноты миграции доски в store (k4971): главный признак для гейта CLI,
+  // сравнение чисел остаётся страховкой для легаси-БД без маркера.
+  ['migration.complete', bool()],
+  ['migration.at', isoDate()],
+  ['migration.counts', obj({ cards: int(0), comments: int(0), measurements: int(0) }, { required: ['cards', 'comments', 'measurements'] })],
   // легаси-алиас единого свитча: его читает scripts/lib/role-soul.mjs до перехода на automation.*
   ['agentCannotChangeSettings', bool()],
 ]);
@@ -135,6 +141,12 @@ function validateAgainst(schema, value, at) {
     case 'tokenHash':
       if (value !== '' && !(typeof value === 'string' && /^[a-f0-9]{64}$/.test(value))) {
         throw new TypeError(at + ': sha256-хэш токена (64 hex) или пустая строка');
+      }
+      return;
+    case 'isoDate':
+      if (typeof value !== 'string' || Number.isNaN(Date.parse(value))
+        || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) {
+        throw new TypeError(at + ': ISO-8601 время обязательно (например 2026-12-18T00:00:00.000Z)');
       }
       return;
     case 'array':
@@ -184,6 +196,51 @@ export function settingWarnings(key, value) {
     warnings.push('orchestration.singleOrchestrator=false не поддерживается в v1');
   }
   return warnings;
+}
+
+// --- маркер полноты миграции (k4971) --------------------------------------
+
+export const MIGRATION_MARKER_KEYS = Object.freeze({
+  complete: 'migration.complete',
+  at: 'migration.at',
+  counts: 'migration.counts',
+});
+
+const MIGRATION_MARKER_KEY_SET = new Set(Object.values(MIGRATION_MARKER_KEYS));
+
+/** Ключ маркера - производное состояние миграции, а не данные доски: в дампы не попадает. */
+export function isMigrationMarkerSetting(key) {
+  return MIGRATION_MARKER_KEY_SET.has(key);
+}
+
+/** Маркер из settings или null: миграция его не писала (легаси-БД, гейт по числам). */
+export function readMigrationMarker(settings) {
+  const complete = settings.get(MIGRATION_MARKER_KEYS.complete, null);
+  if (complete === null) return null;
+  const counts = settings.get(MIGRATION_MARKER_KEYS.counts, null);
+  return {
+    complete: complete === true,
+    at: settings.get(MIGRATION_MARKER_KEYS.at, null),
+    counts: counts !== null && typeof counts === 'object' ? counts : null,
+  };
+}
+
+/**
+ * Маркер полной миграции: сначала числа и время, complete - последним, чтобы гейт
+ * не увидел половинчатый маркер. Атомарность даёт транзакция вызывающего (store.transaction).
+ */
+export function writeMigrationMarker(settings, { counts, at = nowIso() } = {}) {
+  settings.set(MIGRATION_MARKER_KEYS.at, at);
+  settings.set(MIGRATION_MARKER_KEYS.counts, counts);
+  settings.set(MIGRATION_MARKER_KEYS.complete, true);
+  return readMigrationMarker(settings);
+}
+
+/** Неполная миграция: явный false, чтобы гейт не поверил старому true. */
+export function clearMigrationMarker(settings) {
+  if (!settings.has(MIGRATION_MARKER_KEYS.complete)) return null;
+  settings.set(MIGRATION_MARKER_KEYS.complete, false);
+  return readMigrationMarker(settings);
 }
 
 // --- секреты (§6.8) -------------------------------------------------------

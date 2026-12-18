@@ -23,13 +23,3 @@ Created: 2026-12-18
 ## Проверки
 - npx vitest run --config vitest.scripts.config.ts scripts/cutover-check.test.mjs (Git-bash в PATH)
 - node scripts/guard.mjs --strict
-
-## Заметки
-- k4975: сделаны `scripts/cutover-check.mjs` и `scripts/cutover-check.test.mjs` (17 тестов). Скрипт только читает: БД открывается read-only соединением, доска и файлы задач не пишутся.
-- Контракт маркера (чеклист его читает, не пишет): settings `migration.complete` = true и
-  `migration.counts` = {cards, comments, measurements}. Карточки и комментарии сверяются с маркером И с доской,
-  замеры - с таблицей measurements. Маркер пишет миграция при cutover; `migrate-to-store.mjs` его пока не пишет,
-  ключей нет в реестре §6.6 - отдельная карточка.
-- CLI: `node scripts/cutover-check.mjs [--json] [--panel-off] [--quiet-min N] [--db f] [--board f] [--ci-status f] [--root d]`.
-  Порог тишины доски по умолчанию 10 минут; `--panel-off` - панель старой доски отключена явно, mtime не проверяется.
-- Проверки: db, marker, counts, status-drift, panel, in-progress, ci. Итог `ГОТОВО` / `НЕ ГОТОВО: <пункты>`, exit 1 при fail; warn (нет статуса CI) готовность не блокирует.

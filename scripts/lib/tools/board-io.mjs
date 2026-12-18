@@ -14,7 +14,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { SCHEMA_VERSION } from '../store/db.mjs';
-import { isSecretSetting, settingSchema } from '../store/settings.mjs';
+import {
+  clearMigrationMarker, isMigrationMarkerSetting, isSecretSetting, settingSchema, writeMigrationMarker,
+} from '../store/settings.mjs';
 
 /** Акторы вызова (§16.1): экспорт - всем, импорт - владельцу и оркестратору по настройке. */
 export const ACTORS = Object.freeze(['user', 'lead', 'agent', 'system']);
@@ -122,7 +124,8 @@ export function createBoardIoTools({ store, actor = 'lead', now = () => new Date
       cards: cards.length,
       card_comments: comments.length,
       card_comment_acks: comments.reduce((sum, comment) => sum + store.cards.listAcks(comment.id).length, 0),
-      settings: Object.keys(store.settings.all()).length,
+      // Маркер миграции - производное состояние, а не данные доски: в сверке N→N не считается.
+      settings: Object.keys(store.settings.all()).filter((key) => !isMigrationMarkerSetting(key)).length,
       events: store.events.list({ limit: COUNT_LIMIT }).length,
       measurements: store.measurements.list({ limit: COUNT_LIMIT }).length,
     };
@@ -144,9 +147,10 @@ export function createBoardIoTools({ store, actor = 'lead', now = () => new Date
       cards,
       card_comments: comments,
       card_comment_acks: comments.flatMap((comment) => store.cards.listAcks(comment.id)),
-      // Настройки - только нечувствительные ключи: секреты расшифрованы в памяти, но в файл не идут.
+      // Настройки - только нечувствительные ключи: секреты расшифрованы в памяти, но в файл не идут;
+      // маркер миграции - производное состояние, его ставит импорт после сверки, а не дамп.
       settings: Object.fromEntries(Object.entries(store.settings.all())
-        .filter(([key]) => !isSensitiveSetting(key))
+        .filter(([key]) => !isSensitiveSetting(key) && !isMigrationMarkerSetting(key))
         .sort(([a], [b]) => a.localeCompare(b))),
       events,
       measurements: store.measurements.list({ limit: measurementsLimit }),
@@ -257,6 +261,10 @@ export function createBoardIoTools({ store, actor = 'lead', now = () => new Date
       table.forEach((row, index) => {
         if (!isPlainObject(row)) fail(ERROR_CODES.INVALID_DUMP, 'tables.' + name + '[' + index + ']: объект обязателен');
       });
+    }
+    // Маркер миграции из дампа не восстанавливается: его ставит сам импорт после сверки N→N.
+    for (const key of Object.keys(dump.tables.settings)) {
+      if (isMigrationMarkerSetting(key)) delete dump.tables.settings[key];
     }
     assertReferences(dump);
     return dump;
@@ -375,15 +383,26 @@ export function createBoardIoTools({ store, actor = 'lead', now = () => new Date
     const pendingLinks = [];
     const plans = buildPlans(dump, { pendingLinks });
     const results = {};
+    let after = null;
     if (apply) {
       store.transaction(() => {
         for (const plan of plans) results[plan.name] = runPlan(plan, true);
         applyPendingLinks(pendingLinks);
+        // Числа - до записи маркера: сам маркер не должен менять отчёт сверки.
+        after = countCurrent();
+        // Полный импорт помечает БД; неполный снимает старый true, чтобы гейт CLI не поверил ему.
+        if (DUMP_TABLES.every((name) => after[name] === fileCounts[name])) {
+          writeMigrationMarker(store.settings, {
+            at: stamp(),
+            counts: { cards: after.cards, comments: after.card_comments, measurements: after.measurements },
+          });
+        } else {
+          clearMigrationMarker(store.settings);
+        }
       });
     } else {
       for (const plan of plans) results[plan.name] = runPlan(plan, false);
     }
-    const after = apply ? countCurrent() : null;
     const tables = {};
     for (const name of DUMP_TABLES) {
       const { inserted, skipped } = results[name];

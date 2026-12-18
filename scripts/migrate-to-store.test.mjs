@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { openStore } from './lib/store/index.mjs';
+import { readMigrationMarker } from './lib/store/settings.mjs';
 import {
   buildPlan, complexityFromNote, mapPriority, orderParentsFirst, parentFromNote, parseArgs,
   parseRetroLog, requiresAck, runMigration, taskFileFromNote, typeFromLabel,
@@ -319,6 +320,35 @@ describe('--apply', () => {
     expect(second.applied.events.created).toBe(0);
     expect(second.applied.settingsEvents).toBe(0);
     expect(dbCounts()).toEqual(first);
+  });
+
+  it('после сверки N→N пишет маркер полноты с числами и временем (k4971)', () => {
+    const report = run({ apply: true });
+    expect(report.exitCode).toBe(0);
+    expect(report.marker).toMatchObject({ complete: true, counts: { cards: 5, comments: 3, measurements: 2 } });
+    expect(report.marker.at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+    const store = openStore({ file: dbFile });
+    try {
+      expect(readMigrationMarker(store.settings)).toEqual(report.marker);
+    } finally {
+      store.close();
+    }
+  });
+
+  it('dry-run маркер не пишет', () => {
+    expect(run().marker).toBeNull();
+  });
+
+  it('откат транзакции не оставляет маркер: либо всё, либо ничего', () => {
+    // Невалидное значение настройки падает уже внутри транзакции - вместе с данными откатывается маркер.
+    fs.writeFileSync(configFile, JSON.stringify({ ...CONFIG, pool: { ...CONFIG.pool, branch: '' } }));
+    expect(() => run({ apply: true })).toThrow(/pool\.branch/);
+    const store = openStore({ file: dbFile });
+    try {
+      expect(readMigrationMarker(store.settings)).toBeNull();
+    } finally {
+      store.close();
+    }
   });
 
   it('уже заданную настройку не перезаписывает', () => {

@@ -119,6 +119,19 @@ describe('prune: по времени', () => {
     expect(archivedMeasurements[0]).toMatchObject({ agent: 'coder-1', start_ts: daysAgo(400) });
   });
 
+  it('пустая БД: удалять нечего, архив не создаётся, prune_run всё равно пишется', () => {
+    const result = prune({ store, now: NOW });
+
+    expect(result.removed).toEqual({ events: 0, measurements: 0 });
+    expect(result.removedRows).toBe(0);
+    expect(result.archived).toEqual([]);
+    expect(result.sizeBytesAfter).toBe(result.sizeBytesBefore);
+    expect(fs.existsSync(path.join(dir, 'archive'))).toBe(false);
+    const [event] = store.events.list({ kind: BACKUP_KINDS.pruneRun, limit: 10 });
+    expect(event.payload).toMatchObject({ removedRows: 0 });
+    expect(result.event.id).toBe(event.id);
+  });
+
   it('пишет prune_run с размерами до/после и числом удалённых строк', () => {
     addEvents(5, daysAgo(90));
     const result = prune({ store, now: NOW, keepDays: 30 });
@@ -160,6 +173,21 @@ describe('prune: по объёму', () => {
     expect(archived).toHaveLength(200);
     // Архив хранит строки таблицы как есть: payload - колонкой payload_json.
     expect(archived.every((row) => JSON.parse(row.payload_json).prefix === 'old')).toBe(true);
+  });
+
+  it('БД больше maxBytes: после старых событий режутся и старые замеры, свежие строки целы', () => {
+    addEvents(5, daysAgo(40), 'old');
+    for (let i = 0; i < 50; i += 1) store.measurements.add({ agent: 'coder-1', startTs: daysAgo(120 + i) });
+    store.measurements.add({ agent: 'coder-1', startTs: daysAgo(10) });
+
+    const result = prune({ store, now: NOW, keepDays: 3650, maxBytes: 1 });
+
+    expect(result.removed.events).toBe(5);
+    expect(result.removed.measurements).toBe(50);
+    expect(store.events.list({ kind: 'started', limit: 100 })).toHaveLength(0);
+    expect(store.measurements.list({ limit: 100 })).toHaveLength(1);
+    expect(result.archived.some((entry) => entry.path.endsWith('measurements.jsonl'))).toBe(true);
+    expect(result.sizeBytesAfter).toBeLessThanOrEqual(result.sizeBytesBefore);
   });
 
   it('когда удалять больше нечего, останавливается и честно отдаёт размер выше цели', () => {
@@ -215,6 +243,41 @@ describe('restore', () => {
     expect(error).toBeInstanceOf(BackupError);
     expect(error.code).toBe(ERROR_CODES.BACKUP_UNREADABLE);
     expect(store.events.list({ limit: 10 })).toEqual([]);
+  });
+
+  it('битая копия с confirm: отказ ДО подмены - файл живой БД не изменился, store работает', () => {
+    store.events.append({ kind: 'started', ts: daysAgo(0), actor: 'system', rulesVersion: 'v1' });
+    const before = fs.readFileSync(store.file);
+    const bad = path.join(dir, 'bad-backup');
+    fs.mkdirSync(bad);
+    fs.writeFileSync(path.join(bad, BACKUP_DB_NAME), 'это не база данных');
+
+    const error = catchError(() => restore({ store, path: bad, confirm: true, now: NOW }));
+
+    expect(error).toBeInstanceOf(BackupError);
+    expect(error.code).toBe(ERROR_CODES.BACKUP_UNREADABLE);
+    expect(fs.readFileSync(store.file).equals(before)).toBe(true);
+    expect(() => store.events.append({ kind: 'stage', ts: daysAgo(0), actor: 'agent', rulesVersion: 'v1' })).not.toThrow();
+  });
+
+  it('копия без обязательных таблиц - BACKUP_INVALID, живая БД не подменена', () => {
+    const before = fs.readFileSync(store.file);
+    const empty = path.join(dir, 'empty-backup');
+    fs.mkdirSync(empty);
+    const raw = new DatabaseSync(path.join(empty, BACKUP_DB_NAME));
+    try {
+      raw.exec('CREATE TABLE only_one (id INTEGER)');
+    } finally {
+      raw.close();
+    }
+
+    const error = catchError(() => restore({ store, path: empty, confirm: true, now: NOW }));
+
+    expect(error).toBeInstanceOf(BackupError);
+    expect(error.code).toBe(ERROR_CODES.BACKUP_INVALID);
+    expect(error.message).toMatch(/нет таблиц/);
+    expect(fs.readFileSync(store.file).equals(before)).toBe(true);
+    expect(() => store.events.append({ kind: 'stage', ts: daysAgo(0), actor: 'agent', rulesVersion: 'v1' })).not.toThrow();
   });
 
   it('копия новее кода - отказ SCHEMA_NEWER_THAN_CODE (downgrade запрещён)', () => {

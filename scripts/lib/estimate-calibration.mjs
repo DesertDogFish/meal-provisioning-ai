@@ -24,6 +24,8 @@
  *     и говорит, какой уровень доверия сработал.
  */
 
+import { isEmptyMeasure } from './measure-empty.mjs';
+
 const round1 = (n) => Math.round(n * 10) / 10;
 
 /** Положительное число или null: 0, '', '—' - это «не замерено», а не ноль. */
@@ -128,8 +130,12 @@ const BASIS = {
  *
  * C, модель, тип и lite - свойства карточки/роли, а не конкретной попытки: если последний
  * finish их не записал (старый замер до k3530), они добираются из более ранних записей.
+ *
+ * k4982: пустой замер (меньше минуты без содержательной работы) фактом не считается -
+ * это перенос потока; если раньше был содержательный finish, фактом остаётся он.
+ * includeEmpty: true возвращает журнал как есть (для счётчика исключённых).
  */
-export function lastFinishByCardAndRole(records = []) {
+export function lastFinishByCardAndRole(records = [], { includeEmpty = false } = {}) {
   const last = new Map();
   const facts = new Map();
   const remember = (key, fact) => {
@@ -145,7 +151,7 @@ export function lastFinishByCardAndRole(records = []) {
     if (!record.card) continue;
     const key = record.card + '|' + roleOf(record);
     remember(key, record);
-    if (record.kind === 'finish') last.set(key, record);
+    if (record.kind === 'finish' && (includeEmpty || !isEmptyMeasure(record))) last.set(key, record);
   }
   return [...last.entries()].map(([key, record]) => {
     const extra = facts.get(key) ?? {};
@@ -163,6 +169,11 @@ export function lastFinishByCardAndRole(records = []) {
 /** Последний finish кодера на карточку (тик-отчёт): ревью - отдельная работа. */
 export function lastFinishByCard(records = []) {
   return lastFinishByCardAndRole(records).filter((record) => roleOf(record) === 'coder');
+}
+
+/** Сколько последних finish-фактов (карточка и роль) отброшено как пустые. */
+function emptyFinishCount(records = []) {
+  return lastFinishByCardAndRole(records, { includeEmpty: true }).filter((record) => isEmptyMeasure(record)).length;
 }
 
 /**
@@ -432,7 +443,8 @@ function calibrateFromPairs(pairs, opts = {}) {
  * Коэффициенты «минут на единицу сложности» из факта (k4595): иерархия
  * группа → модель × тип → модель → C → глобальный k с усадкой на каждом уровне.
  * Окно - последние N чистых пар с C (свежий факт важнее старого); замеры
- * «включает разгон/blocked» в k не идут и видны числом excludedWait.
+ * «включает разгон/blocked» в k не идут и видны числом excludedWait, пустые
+ * замеры (<1 мин без содержательной работы) - числом excludedEmpty.
  */
 export function calibrateCoefficients(records = [], { window: size = DEFAULT_WINDOW, minTrust = MIN_TRUST, shrink = SHRINK } = {}) {
   const all = estimatePairs(records);
@@ -445,6 +457,7 @@ export function calibrateCoefficients(records = [], { window: size = DEFAULT_WIN
     withC: withC.length,
     withoutC: all.length - withC.length,
     excludedWait: withC.length - usable.length,
+    excludedEmpty: emptyFinishCount(records),
     windowRequested: Number.isFinite(size) && size > 0 ? size : null,
   };
 }
