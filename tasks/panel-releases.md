@@ -11,7 +11,7 @@ Created: 2026-12-18
 4. Тесты: рендер списка, выбор релиза, пусто, ошибка, KPI, таб.
 
 ## Файлы среза
-файлы: provisions/orchestrator-panel-app/src/api/releases.ts provisions/orchestrator-panel-app/src/screens/Releases.tsx provisions/orchestrator-panel-app/src/screens/Releases.test.tsx provisions/orchestrator-panel-app/src/App.tsx provisions/orchestrator-panel-app/src/components/ShellHeader.tsx tasks/panel-releases.md
+файлы: provisions/orchestrator-panel-app/src/api/releases.ts provisions/orchestrator-panel-app/src/screens/Releases.tsx provisions/orchestrator-panel-app/src/screens/Releases.test.tsx provisions/orchestrator-panel-app/src/App.tsx provisions/orchestrator-panel-app/src/App.test.tsx provisions/orchestrator-panel-app/src/components/ShellHeader.tsx provisions/orchestrator-panel-app/src/styles/app.css provisions/orchestrator-panel-app/src/styles/components.css tasks/panel-releases.md
 
 ## Проверки
 - npx vitest run (в provisions/orchestrator-panel-app)
