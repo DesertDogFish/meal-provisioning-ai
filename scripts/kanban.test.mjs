@@ -8,6 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { openStore } from './lib/store/index.mjs';
+
 const ROOT = process.cwd();
 let dir = null;
 let board = null;
@@ -60,6 +62,23 @@ function run(args) {
     json = null;
   }
   return { code, out, json };
+}
+
+/** Запуск с захватом stderr: предупреждения CLI не должны ломать JSON в stdout. */
+function captured(args) {
+  const r = spawnSync(process.execPath, ['scripts/kanban.mjs', ...args], {
+    cwd: dir,
+    encoding: 'utf8',
+    timeout: 60000,
+    env: { ...process.env, KANBAN_BOARD_FILE: board },
+  });
+  let json = null;
+  try {
+    json = JSON.parse(r.stdout);
+  } catch {
+    // stdout не JSON (ошибка команды) - оставляем null
+  }
+  return { code: r.status, stdout: r.stdout, stderr: r.stderr, json };
 }
 
 const CARD = (id, columnId = 'c1', extra = {}) => ({ id, columnId, title: id, note: '', comments: [], images: [], ...extra });
@@ -257,7 +276,74 @@ describe('kanban.mjs: status (Status файла = производное дос�
   });
 });
 
-describe('kanban.mjs: предупреждение о панели (k4576)', () => {
+/* ---------- store-режим (k4951): CLI - тонкий клиент .dsh/orchestrator.db ---------- */
+
+const STORE_FILE = () => path.join(dir, '.dsh', 'orchestrator.db');
+const stripFile = (json) => {
+  const copy = { ...json };
+  delete copy.file;
+  return copy;
+};
+
+/** Импорт-граф CLI в фикстуре: store нужен только когда БД есть (подключается динамически). */
+const copyStore = () => {
+  fs.cpSync(path.join(ROOT, 'scripts', 'lib', 'store'), path.join(dir, 'scripts', 'lib', 'store'), { recursive: true });
+};
+
+const storeCard = (id) => {
+  const store = openStore({ file: STORE_FILE() });
+  try {
+    return store.cards.get(id);
+  } finally {
+    store.close();
+  }
+};
+
+/**
+ * Temp-проект: доска-файл (2 карточки) и, если db, хранилище в одном из состояний:
+ * complete - та же доска (4 колонки, 2 карточки), incomplete - 1 колонка и 16 чужих карточек
+ * (как реальная БД главного checkout 18.12), empty - схема без колонок и карточек.
+ * Колонки store семантические (как после миграции среза F), CLI показывает их c1..c4.
+ */
+function makeProject({ db = '' } = {}) {
+  makeBoard([
+    CARD('k1', 'c1', { note: 'Задача: tasks/t.md', label: 'bug', priority: 'P2', createdAt: '2026-12-12T00:00:00.000Z' }),
+    CARD('k2', 'c2', {
+      priority: 'P2',
+      createdAt: '2026-12-12T00:01:00.000Z',
+      comments: [{ id: 'm1', content: 'заметка ревью', source: 'agent', author: 'subagent:lead', createdAt: '2026-12-12T00:02:00.000Z' }],
+    }),
+  ]);
+  if (!db) return;
+  copyStore();
+  const store = openStore({ file: STORE_FILE() });
+  try {
+    if (db === 'complete') {
+      [['todo', 'Todo'], ['in_progress', 'In Progress'], ['review', 'Review'], ['done', 'Done']]
+        .forEach(([id, title], position) => store.columns.save({ id, title, position }));
+      store.cards.create({
+        id: 'k1', columnId: 'todo', title: 'k1', priority: 'P2', note: 'Задача: tasks/t.md', tags: ['bug'],
+        createdAt: '2026-12-12T00:00:00.000Z',
+      });
+      store.cards.create({ id: 'k2', columnId: 'in_progress', title: 'k2', priority: 'P2', createdAt: '2026-12-12T00:01:00.000Z' });
+      store.cards.addComment({
+        id: 'm1', cardId: 'k2', author: 'subagent:lead', source: 'agent', text: 'заметка ревью',
+        createdAt: '2026-12-12T00:02:00.000Z',
+      });
+    } else if (db === 'incomplete') {
+      store.columns.save({ id: 'review', title: 'Review', position: 0 });
+      for (let i = 1; i <= 16; i++) {
+        store.cards.create({
+          id: 'k' + (100 + i), columnId: 'review', title: 'чужая карточка ' + i, createdAt: '2026-12-17T23:00:00.000Z',
+        });
+      }
+    }
+  } finally {
+    store.close();
+  }
+}
+
+describe('kanban.mjs: store-режим (k4951)', () => {
   beforeEach(() => {
     dir = null;
     board = null;
@@ -268,15 +354,172 @@ describe('kanban.mjs: предупреждение о панели (k4576)', () 
     board = null;
   });
 
-  const captured = (args) => {
-    const r = spawnSync(process.execPath, ['scripts/kanban.mjs', ...args], {
-      cwd: dir,
-      encoding: 'utf8',
-      timeout: 60000,
-      env: { ...process.env, KANBAN_BOARD_FILE: board },
-    });
-    return { code: r.status, stdout: r.stdout, stderr: r.stderr };
-  };
+  it('с БД list читает store, файл доски не меняется, вывод тот же, что из файла', () => {
+    makeProject({ db: 'complete' });
+    const raw = fs.readFileSync(board, 'utf8');
+    const viaStore = captured(['list']);
+    expect(viaStore.code).toBe(0);
+    expect(viaStore.json.file).toBe(STORE_FILE());
+    expect(viaStore.stderr).toBe('');
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+    fs.rmSync(path.join(dir, '.dsh'), { recursive: true, force: true });
+    const viaFile = captured(['list']);
+    expect(viaFile.code).toBe(0);
+    expect(viaFile.json.file).toBe(board);
+    expect(stripFile(viaStore.json)).toEqual(stripFile(viaFile.json));
+    expect(viaStore.json.text).toBe(viaFile.json.text);
+  });
+
+  it('неполная БД (1 колонка, 16 карточек) → работает по файлу с предупреждением', () => {
+    makeProject({ db: 'incomplete' });
+    const raw = fs.readFileSync(board, 'utf8');
+    const r = captured(['list']);
+    expect(r.code).toBe(0);
+    expect(r.json.file).toBe(board);
+    expect(r.stderr).toMatch(/перенесена неполно/);
+    expect(r.stderr).toMatch(/карточек в store 16, на доске 2/);
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+    // Запись тоже идёт в файл, а не в неполную БД.
+    expect(run(['move', 'k1', 'c2']).code).toBe(0);
+    expect(cardOf('k1').columnId).toBe('c2');
+    const store = openStore({ file: STORE_FILE() });
+    try {
+      expect(store.cards.list().length).toBe(16);
+      expect(store.cards.get('k1')).toBeNull();
+    } finally {
+      store.close();
+    }
+  });
+
+  it('пустая БД → работает по файлу с предупреждением', () => {
+    makeProject({ db: 'empty' });
+    const r = captured(['list']);
+    expect(r.code).toBe(0);
+    expect(r.json.file).toBe(board);
+    expect(r.stderr).toMatch(/перенесена неполно/);
+    expect(r.stderr).toMatch(/ни одной колонки/);
+  });
+
+  it('без БД list читает файл доски и не создаёт хранилище', () => {
+    makeProject();
+    const r = run(['list']);
+    expect(r.code).toBe(0);
+    expect(r.json.file).toBe(board);
+    expect(fs.existsSync(STORE_FILE())).toBe(false);
+  });
+
+  it('с БД move пишет в store (c2 -> in_progress), файл доски не меняется', () => {
+    makeProject({ db: 'complete' });
+    const raw = fs.readFileSync(board, 'utf8');
+    const r = run(['move', 'k1', 'c2']);
+    expect(r.code).toBe(0);
+    expect(r.json).toMatchObject({ id: 'k1', from: 'c1', to: 'c2' });
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+    expect(storeCard('k1').columnId).toBe('in_progress');
+  });
+
+  it('без БД move пишет в файл доски', () => {
+    makeProject();
+    const r = run(['move', 'k1', 'c2']);
+    expect(r.code).toBe(0);
+    expect(cardOf('k1').columnId).toBe('c2');
+    expect(fs.existsSync(STORE_FILE())).toBe(false);
+  });
+
+  it('с БД comment и done пишут только в store', () => {
+    makeProject({ db: 'complete' });
+    const raw = fs.readFileSync(board, 'utf8');
+    expect(run(['comment', 'k1', '--text', 'проверено', '--author', 'subagent:lead']).code).toBe(0);
+    const done = run(['done', 'k2', '--text', '12/12 тестов']);
+    expect(done.code).toBe(0);
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+    expect(cardOf('k1').comments.length).toBe(0);
+    const store = openStore({ file: STORE_FILE() });
+    try {
+      expect(store.cards.listComments('k1').map((c) => c.text)).toContain('проверено');
+      expect(store.cards.get('k2').columnId).toBe('done');
+      expect(store.cards.get('k2').doneAt).toBeTruthy();
+    } finally {
+      store.close();
+    }
+  });
+
+  it('с БД new создаёт карточку в todo store', () => {
+    makeProject({ db: 'complete' });
+    const raw = fs.readFileSync(board, 'utf8');
+    const r = run(['new', '--title', 'новая задача']);
+    expect(r.code).toBe(0);
+    expect(r.json).toMatchObject({ id: 'k3', columnId: 'c1', title: 'новая задача' });
+    expect(storeCard('k3').columnId).toBe('todo');
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+  });
+
+  it('с БД status --apply берёт колонки store, файл доски не трогает', () => {
+    makeProject({ db: 'complete' });
+    fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tasks', 't.md'), '# Задача\nStatus: READY\n', 'utf8');
+    const raw = fs.readFileSync(board, 'utf8');
+    const r = run(['status', '--apply']);
+    expect(r.code).toBe(0);
+    expect(r.json.changed).toBe(1);
+    expect(fs.readFileSync(path.join(dir, 'tasks', 't.md'), 'utf8')).toMatch(/Status: READY \(генерируется/);
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+  });
+
+  it('с БД summarize --apply дописывает «Кратко» в note store', () => {
+    makeProject({ db: 'complete' });
+    fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tasks', 't.md'), '# Задача\n\nТонкий клиент store для CLI доски: операции идут в репозитории.\n', 'utf8');
+    const raw = fs.readFileSync(board, 'utf8');
+    const r = run(['summarize', '--apply']);
+    expect(r.code).toBe(0);
+    expect(r.json.changed).toBe(1);
+    expect(storeCard('k1').note).toMatch(/Кратко: Тонкий клиент store для CLI доски/);
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+  });
+
+  it('с БД normalize схему БД не ломает и ничего не переписывает', () => {
+    makeProject({ db: 'complete' });
+    const raw = fs.readFileSync(board, 'utf8');
+    const r = run(['normalize']);
+    expect(r.code).toBe(0);
+    expect(r.json.comments).toBe(1);
+    expect(r.json.source).toBe(0);
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+  });
+
+  it('с БД verify отвечает по store без снимков файла', () => {
+    makeProject({ db: 'complete' });
+    const r = run(['verify']);
+    expect(r.code).toBe(0);
+    expect(r.json.valid).toBe(true);
+    expect(r.json.file).toBe(STORE_FILE());
+    expect(r.json.loss.ok).toBe(true);
+  });
+
+  it('БД есть, но не открывается → exit 1, файл доски не трогается', () => {
+    makeProject();
+    copyStore();
+    fs.mkdirSync(path.join(dir, '.dsh'), { recursive: true });
+    fs.writeFileSync(STORE_FILE(), 'это не база', 'utf8');
+    const raw = fs.readFileSync(board, 'utf8');
+    const r = run(['list']);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/не открывается/);
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+  });
+});
+
+describe('kanban.mjs: предупреждение о панели (k4576)', () => {
+  beforeEach(() => {
+    dir = null;
+    board = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+    board = null;
+  });
 
   it('пишущая команда предупреждает в stderr, stdout остаётся JSON', () => {
     makeBoard([CARD('k1')]);
