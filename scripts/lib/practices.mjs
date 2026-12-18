@@ -1,11 +1,15 @@
 /**
  * process-14.12: циклический файл практик docs/practices.md.
- * Активные записи — сверху вниз по подтверждённой полезности; бюджет по числу записей.
+ * Активные записи — сверху вниз по подтверждённой полезности; бюджет по числу записей и объёму.
  * Кандидаты дописывает кодер в конце работы; поднимает наверх и вытесняет лишнее снизу
  * один писатель на интеграции (оркестратор/ревьюер) — сам кодер файл не переставляет.
  */
 export const PRACTICES_MAX_ACTIVE = 60;
+// Бюджет объёма: 60 активных записей × ~300 Б ≈ 18 КБ (18432 Б) - запись это одна строка
+// с тегом, практикой и доказательством; короче ~300 Б без потери смысла не выходит.
+// Ограничения дополняют друг друга: 60 коротких записей влезают, 60 длинных - нет.
 export const PRACTICES_MAX_KB = 18;
+const PRACTICES_MAX_BYTES = PRACTICES_MAX_KB * 1024;
 
 const ENTRY = /^- \[([a-z-]+)\]\s+(.+)$/;
 
@@ -42,6 +46,48 @@ export function practicesBudgetProblems({ parsed = null, bytes = 0 } = {}) {
   return problems;
 }
 
+/** Байты файла практик как он ляжет на диск: CLI дописывает финальный перевод строки. */
+function practicesBytes(text) {
+  const s = String(text ?? '');
+  return Buffer.byteLength(s.endsWith('\n') ? s : s + '\n', 'utf8');
+}
+
+/**
+ * Вытеснить нижние активные записи (наименее полезные - в конце файла), пока активные
+ * не влезут в бюджет по числу и по объёму. keep - сколько верхних записей не вытеснять
+ * никогда (только что поднятые кандидаты: вытеснить их значит потерять смысл promote).
+ * Мутирует lines; вытесненные идут снизу вверх.
+ */
+function evictToBudget(lines, activeEnd, keep = 0) {
+  const activeIdx = lines.map((l, i) => (i < activeEnd && ENTRY.test(l) ? i : -1)).filter((i) => i >= 0);
+  const evicted = [];
+  let bytes = practicesBytes(lines.join('\n'));
+  while (activeIdx.length > keep && (activeIdx.length > PRACTICES_MAX_ACTIVE || bytes > PRACTICES_MAX_BYTES)) {
+    const idx = activeIdx.pop();
+    evicted.push(lines[idx]);
+    lines.splice(idx, 1);
+    bytes = practicesBytes(lines.join('\n'));
+  }
+  return { evicted, bytes };
+}
+
+/**
+ * Отчёт при нехватке места: исключение с числами (сколько занимают поднятые записи,
+ * сколько под них свободно). Молча писать файл сверх бюджета нельзя - guard покраснеет,
+ * а причина потеряется.
+ */
+function assertBudgetFits(promoted, bytes) {
+  if (bytes <= PRACTICES_MAX_BYTES) return;
+  const candidateBytes = promoted.reduce((sum, l) => sum + Buffer.byteLength(l, 'utf8') + 1, 0);
+  const overBytes = bytes - PRACTICES_MAX_BYTES;
+  const freeBytes = Math.max(0, candidateBytes - overBytes);
+  throw new Error(
+    `практики: поднятые записи не влезают в бюджет: кандидатов ${promoted.length} на ${candidateBytes} Б, ` +
+    `свободно ${freeBytes} Б (бюджет ${PRACTICES_MAX_BYTES} Б, не хватает ${overBytes} Б) - ` +
+    'сократи формулировки или подними PRACTICES_MAX_KB с записанной причиной',
+  );
+}
+
 /**
  * Поднять кандидата наверх активных; лишние снизу вытеснить в архивный список (возвращается).
  * Чистая функция над текстом файла: { text, promoted, evicted }.
@@ -56,19 +102,15 @@ export function promoteCandidate(text, needle) {
   const insertAt = activeHeader >= 0 ? activeHeader : lines.findIndex((l) => /^##\s+Активные/i.test(l)) + 1;
   lines.splice(insertAt, 0, line);
   const candHeader = lines.findIndex((l) => /^##\s+Кандидаты/i.test(l));
-  const end = candHeader >= 0 ? candHeader : lines.length;
-  const activeIdx = lines.map((l, i) => (i < end && ENTRY.test(l) ? i : -1)).filter((i) => i >= 0);
-  const evicted = [];
-  while (activeIdx.length > PRACTICES_MAX_ACTIVE) {
-    const idx = activeIdx.pop();
-    evicted.push(lines[idx]);
-    lines.splice(idx, 1);
-  }
+  const { evicted, bytes } = evictToBudget(lines, candHeader >= 0 ? candHeader : lines.length, 1);
+  assertBudgetFits([line], bytes);
   return { text: lines.join('\n'), promoted: line.trim(), evicted };
 }
 
 /**
- * Поднять всех кандидатов в активные (порядок сохраняется), лишние снизу — в вытесненные.
+ * Поднять всех кандидатов в активные (порядок сохраняется), лишние снизу - в вытесненные:
+ * сначала по числу записей, затем по объёму файла, пока он не влезет в PRACTICES_MAX_KB.
+ * Не влезло совсем - исключение с числами (кандидатов N байт, свободно M).
  * Нужна интеграции: после мержа кандидатов в файле оставаться не должно.
  */
 export function promoteAllCandidates(text) {
@@ -92,13 +134,8 @@ export function promoteAllCandidates(text) {
   const insertAt = firstActive >= 0 ? firstActive : activeHeader + 1;
   kept.splice(insertAt, 0, ...promoted);
   const end = kept.findIndex((l) => /^##\s+Кандидаты/i.test(l));
-  const activeIdx = kept.map((l, i) => (i < end && ENTRY.test(l) ? i : -1)).filter((i) => i >= 0);
-  const evicted = [];
-  while (activeIdx.length > PRACTICES_MAX_ACTIVE) {
-    const idx = activeIdx.pop();
-    evicted.push(kept[idx]);
-    kept.splice(idx, 1);
-  }
+  const { evicted, bytes } = evictToBudget(kept, end >= 0 ? end : kept.length, promoted.length);
+  assertBudgetFits(promoted, bytes);
   return { text: kept.join('\n'), promoted: promoted.map((l) => l.trim()), evicted };
 }
 
