@@ -1229,6 +1229,14 @@ frontend (nginx: SPA + прокси `/api`). Прод-сценарий: `SPRING_
     `Idempotency-Key` на пачку, повтор отдаёт сохранённый 201 и дублей не создаёт.
     Схема БД не менялась. Тест — `TripServiceBatchTest`.
 
+**ADR оркестратора (ряд `docs/adr/`, отдельный от нумерации ADR продукта выше):**
+[docs/adr/0001-sqlite-single-writer.md](docs/adr/0001-sqlite-single-writer.md) — SQLite
+(`.dsh/orchestrator.db`) единственный писатель состояния оркестратора. Store (`scripts/lib/store`) —
+единственный путь записи: `openStore()` отдаёт репозитории, транзакции и receipts, соединение SQLite
+не покидает store; WAL даёт много читателей, но одного писателя в момент времени. Ряд `docs/adr/`
+(0001…) ведётся отдельно и нумерацию 1…19 выше не продолжает: список выше — ADR продукта
+meal-provisioning.
+
 ## Известные ограничения
 
 - Refresh-токен в localStorage (XSS-риск) — httpOnly-cookie в задаче `tasks/done/2026-11/docker-nginx-hardening.md`; решение 08.12.2026 оставить пока как есть с компенсациями — ADR 15.
