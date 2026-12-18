@@ -3040,6 +3040,7 @@ table {
     color: var(--text);
   }
   .app-header .app-tabs[data-active="board"] .t-board,
+  .app-header .app-tabs[data-active="agents"] .t-agents,
   .app-header .app-tabs[data-active="metrics"] .t-metrics,
   .app-header .app-tabs[data-active="journal"] .t-journal,
   .app-header .app-tabs[data-active="settings"] .t-settings {

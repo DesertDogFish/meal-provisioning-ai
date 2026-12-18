@@ -3,7 +3,7 @@
    фильтр по статусу, пусто/ошибка, автообновление по курсору. */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import { ToolError } from '../api/errors';
 import {
@@ -19,7 +19,10 @@ import {
 } from '../api/agents';
 import { Agents } from './Agents';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 function setup(seed?: MockAgentSeed) {
   const transport = createMockAgentsTransport(seed ? { seed } : {});
@@ -154,12 +157,41 @@ describe('агенты: экран', () => {
     expect(screen.queryByText('lead')).toBeNull();
   });
 
-  it('маршрут /agents открывает экран внутри каркаса', async () => {
+  it('маршрут /agents открывает экран внутри каркаса, таб «Агенты» активен', async () => {
     render(
       <MemoryRouter initialEntries={['/agents']}>
         <App />
       </MemoryRouter>,
     );
     expect(await screen.findByRole('table', { name: 'Агенты' })).toBeTruthy();
+    const tabs = screen.getByRole('navigation', { name: 'Разделы оркестратора' });
+    expect(tabs.getAttribute('data-active')).toBe('agents');
+  });
+
+  it('таб «Агенты» в шапке ведёт на /agents и становится активным', async () => {
+    render(
+      <MemoryRouter initialEntries={['/board']}>
+        <App />
+      </MemoryRouter>,
+    );
+    const tabs = screen.getByRole('navigation', { name: 'Разделы оркестратора' });
+    expect(tabs.getAttribute('data-active')).toBe('board');
+
+    fireEvent.click(within(tabs).getByRole('link', { name: 'Агенты' }));
+
+    expect(await screen.findByRole('table', { name: 'Агенты' })).toBeTruthy();
+    expect(tabs.getAttribute('data-active')).toBe('agents');
+  });
+
+  it('скелетон загрузки StateView не даёт warning о дублях React-key', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { api } = setup();
+    render(<Agents api={api} refreshMs={0} />);
+    await screen.findByRole('table', { name: 'Агенты' });
+
+    const duplicateKeys = error.mock.calls
+      .map((call) => call.map(String).join(' '))
+      .filter((line) => line.includes('same key'));
+    expect(duplicateKeys).toEqual([]);
   });
 });
