@@ -13,6 +13,8 @@
 // с полем reason), по карточкам — из маркера «[блокеры: …]», который пишет metric.mjs.
 
 import fs from 'node:fs';
+// k4903: статистика метрик (медиана, перцентили) живёт в metrics/queries.mjs - своей копии не держим.
+import { median, nearestRankPercentile } from './lib/metrics/queries.mjs';
 
 const METRICS = 'tasks/metrics-log.md';
 const RAW = 'tasks/metrics-raw.jsonl';
@@ -28,17 +30,6 @@ const readIf = (p) => {
   }
 };
 
-const median = (arr) => {
-  if (!arr.length) return null;
-  const a = [...arr].sort((x, y) => x - y);
-  const mid = Math.floor(a.length / 2);
-  return a.length % 2 ? a[mid] : (a[mid - 1] + a[mid]) / 2;
-};
-const p90 = (arr) => {
-  if (!arr.length) return null;
-  const a = [...arr].sort((x, y) => x - y);
-  return a[Math.min(a.length - 1, Math.floor(a.length * 0.9))];
-};
 const num = (v) => {
   const s = String(v ?? '').trim();
   if (!s || /^~+$/.test(s)) return null;
@@ -264,8 +255,9 @@ const blockers = {
   },
 };
 
-const tCodeAll = cards.map((c) => c.tCode).filter((v) => v !== null);
-const tReviewAll = cards.map((c) => c.tReview).filter((v) => v !== null);
+// p90 - nearest-rank, поэтому массивы отсортированы заранее: медиане порядок безразличен.
+const tCodeAll = cards.map((c) => c.tCode).filter((v) => v !== null).sort((a, b) => a - b);
+const tReviewAll = cards.map((c) => c.tReview).filter((v) => v !== null).sort((a, b) => a - b);
 const emptyRuns = rows.filter((r) => r.files === 0 && r.tree === 0).length;
 // Заглушки: в колонке t_review массово стоит одно и то же значение («5» — 11 строк из 46).
 // Настоящие замеры ревью не могут повторяться ровно с такими же числами, поэтому признак —
@@ -283,10 +275,10 @@ const reviewReliable = reviewRawValues.length > 0 && !reviewSuspicious.dominant;
 const report = {
   rows: rows.length,
   cards: cards.length,
-  tCode: { median: median(tCodeAll), p90: p90(tCodeAll), n: tCodeAll.length },
+  tCode: { median: median(tCodeAll), p90: nearestRankPercentile(tCodeAll, 0.9), n: tCodeAll.length },
   tReview: {
     median: median(tReviewAll),
-    p90: p90(tReviewAll),
+    p90: nearestRankPercentile(tReviewAll, 0.9),
     n: tReviewAll.length,
     // t_review уходит в отчёт только если в колонке лежат настоящие замеры
     reliable: reviewReliable,
