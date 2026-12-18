@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
-  cardSummary, commentPayload, eventLine, groupBoard, movePayload, panelState, pickWorkspaceId,
+  ackPayload, cardSummary, commentAck, commentPayload, eventLine, flowDecision, flowPayload,
+  flowRefusal, groupBoard, movePayload, notePayload, panelState, pickWorkspaceId,
 } from './client-render.mjs'
 import { BOARD, BOARD_WITH_ORPHAN, CARD, EMPTY_BOARD } from './client/fixtures.mjs'
 
@@ -71,6 +72,55 @@ test('commentPayload: непустой текст в пределах 2000 си�
   assert.equal(commentPayload({ id: 'k1', content: 'x'.repeat(2000) }).ok, true)
   assert.equal(commentPayload({ id: 'k1', content: 'x'.repeat(2001) }).ok, false)
   assert.equal(commentPayload({ content: 'x' }).ok, false)
+})
+
+test('notePayload: id обязателен, описание - строка (пустая очищает)', () => {
+  assert.deepEqual(notePayload({ id: ' k1 ', note: 'текст' }), { ok: true, body: { id: 'k1', patch: { note: 'текст' } } })
+  assert.deepEqual(notePayload({ id: 'k1', note: '' }), { ok: true, body: { id: 'k1', patch: { note: '' } } })
+  assert.equal(notePayload({ note: 'x' }).ok, false)
+  assert.equal(notePayload({ id: 'k1' }).ok, false)
+})
+
+test('ackPayload: карточка и комментарий обязательны', () => {
+  assert.deepEqual(ackPayload({ id: ' k1 ', commentId: ' c1 ' }), { ok: true, body: { id: 'k1', commentId: 'c1' } })
+  assert.equal(ackPayload({ id: 'k1' }).ok, false)
+  assert.equal(ackPayload({ commentId: 'c1' }).ok, false)
+})
+
+test('flowPayload: decision уходит только булевым', () => {
+  assert.deepEqual(flowPayload({ card: ' k1 ', event: ' accept ' }), { ok: true, body: { card: 'k1', event: 'accept' } })
+  assert.deepEqual(flowPayload({ card: 'k1', event: 'accept', decision: false }), {
+    ok: true, body: { card: 'k1', event: 'accept', decision: false },
+  })
+  assert.equal(flowPayload({ card: 'k1', event: 'accept', decision: 'yes' }).body.decision, undefined)
+  assert.equal(flowPayload({ event: 'accept' }).ok, false)
+  assert.equal(flowPayload({ card: 'k1' }).ok, false)
+})
+
+test('flowDecision: на owner-этапе вперёд true, возврат false; на auto решения нет', () => {
+  assert.equal(flowDecision(true, 'accept'), true)
+  assert.equal(flowDecision(true, 'return'), false)
+  assert.equal(flowDecision(false, 'accept'), undefined)
+})
+
+test('flowRefusal: отказ из ответа роута и из ошибки запроса', () => {
+  const refusal = {
+    ok: false, reason: 'CHECKS_FAILED: нет ready_for_accept', state: 'coding',
+    checks: [{ id: 'report-numbers', ok: false, detail: 'нет ready_for_accept' }],
+  }
+  const expected = { reason: refusal.reason, state: 'coding', checks: refusal.checks }
+  assert.deepEqual(flowRefusal(refusal), expected)
+  assert.deepEqual(flowRefusal({ details: refusal }), expected)
+  assert.equal(flowRefusal({ ok: true }), null)
+  assert.equal(flowRefusal(null), null)
+})
+
+test('commentAck: обязательность, счётчик и подтверждение текущим агентом', () => {
+  assert.deepEqual(commentAck({ requiresAck: true, acks: [{ agent: 'lead' }, { agent: 'user' }] }), {
+    required: true, acked: true, count: 2,
+  })
+  assert.deepEqual(commentAck({ requiresAck: true, acks: [] }), { required: true, acked: false, count: 0 })
+  assert.deepEqual(commentAck({ text: 'обычный' }), { required: false, acked: false, count: 0 })
 })
 
 /** Доска store: 6 колонок и 219 карточек - рендер не должен терять ни одной. */

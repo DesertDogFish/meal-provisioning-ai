@@ -96,6 +96,62 @@ window.__ModuleLoader__.load({
       return { ok: true, body: { id, content } }
     }
 
+    /** Тело сохранения описания: id обязателен, note - строка (пустая очищает описание). */
+    function notePayload(input = {}) {
+      const id = typeof input.id === 'string' ? input.id.trim() : ''
+      const note = typeof input.note === 'string' ? input.note : null
+      if (!id) return { ok: false, message: 'id карточки обязателен' }
+      if (note === null) return { ok: false, message: 'описание должно быть строкой' }
+      return { ok: true, body: { id, patch: { note } } }
+    }
+
+    /** Тело подтверждения прочтения: карточка и комментарий обязательны. */
+    function ackPayload(input = {}) {
+      const id = typeof input.id === 'string' ? input.id.trim() : ''
+      const commentId = typeof input.commentId === 'string' ? input.commentId.trim() : ''
+      if (!id) return { ok: false, message: 'id карточки обязателен' }
+      if (!commentId) return { ok: false, message: 'id комментария обязателен' }
+      return { ok: true, body: { id, commentId } }
+    }
+
+    /** Тело события флоу: decision уходит только булевым (на owner-этапе решает оркестратор). */
+    function flowPayload(input = {}) {
+      const card = typeof input.card === 'string' ? input.card.trim() : ''
+      const event = typeof input.event === 'string' ? input.event.trim() : ''
+      if (!card) return { ok: false, message: 'id карточки обязателен' }
+      if (!event) return { ok: false, message: 'событие этапа обязательно' }
+      const body = { card, event }
+      if (input.decision === true || input.decision === false) body.decision = input.decision
+      return { ok: true, body }
+    }
+
+    /** Решение на owner-этапе: вперёд - true, возврат - false; на auto-этапе решения нет. */
+    function flowDecision(owner, event) {
+      if (!owner) return undefined
+      return event === 'return' ? false : true
+    }
+
+    /** Отказ флоу из ответа роута или из ошибки запроса: reason, этап и проверки этапа. */
+    function flowRefusal(value) {
+      const source = value?.details ?? value
+      if (!source || source.ok !== false) return null
+      return {
+        reason: String(source.reason ?? 'отказ флоу'),
+        state: source.state ?? null,
+        checks: Array.isArray(source.checks) ? source.checks : [],
+      }
+    }
+
+    /** Прочтение комментария: обязателен ли ack, сколько уже прочитало и подтвердил ли текущий агент. */
+    function commentAck(comment, agent = 'user') {
+      const acks = Array.isArray(comment?.acks) ? comment.acks : []
+      return {
+        required: comment?.requiresAck === true,
+        acked: acks.some((item) => item?.agent === agent),
+        count: acks.length,
+      }
+    }
+
     /* ---------- транспорт: только хост-роуты плагина ---------- */
 
     /** Рабочий каталог проекта из снимка воркспейсов: комната панели не привязана к сессии. */
@@ -120,8 +176,9 @@ window.__ModuleLoader__.load({
       const response = await fetch(url.href, init)
       const value = await response.json().catch(() => null)
       if (!response.ok || value?.ok === false) {
-        const error = new Error(value?.message ?? 'HTTP ' + response.status)
-        error.code = value?.code ?? 'HTTP_' + response.status
+        const error = new Error(value?.message ?? value?.reason ?? 'HTTP ' + response.status)
+        error.code = value?.code ?? (typeof value?.reason === 'string' ? value.reason.split(':')[0] : 'HTTP_' + response.status)
+        error.details = value
         throw error
       }
       return value
@@ -173,7 +230,18 @@ window.__ModuleLoader__.load({
       '.orch-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin:0}',
       '.orch-field dt{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-size:11px;text-transform:uppercase;letter-spacing:.04em}',
       '.orch-field dd{margin:0;overflow-wrap:anywhere}',
-      '.orch-note{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}',
+      '.orch-note-editor{display:flex;flex-direction:column;gap:6px}',
+      '.orch-note-area{font:inherit;color:inherit;background:var(--dsw-alias-bg-layer-2);border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md,8px);padding:6px 8px;resize:vertical;min-height:80px}',
+      '.orch-note-actions{display:flex;align-items:center;gap:8px}',
+      '.orch-note-actions .orch-muted{margin-right:auto}',
+      '.orch-dirty{color:var(--dsw-alias-state-warning-primary,var(--dsw-alias-label-secondary))}',
+      '.orch-flow{display:flex;flex-direction:column;gap:6px}',
+      '.orch-flow-actions{display:flex;flex-wrap:wrap;gap:6px}',
+      '.orch-checks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;font-size:12px}',
+      '.orch-check-ok{color:var(--dsw-alias-state-success-primary,var(--dsw-alias-label-secondary))}',
+      '.orch-check-fail{color:var(--dsw-alias-state-error-primary)}',
+      '.orch-badge{display:inline-block;padding:0 6px;border-radius:9px;background:var(--dsw-alias-bg-layer-2);font-size:11px;line-height:18px}',
+      '.orch-comment-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
       '.orch-move,.orch-comment{display:flex;gap:6px;align-items:flex-start;flex-wrap:wrap}',
       '.orch-move select,.orch-comment textarea{font:inherit;color:inherit;background:var(--dsw-alias-bg-layer-2);border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md,8px);padding:5px 7px}',
       '.orch-comment textarea{flex:1;min-width:160px;resize:vertical}',
@@ -273,6 +341,9 @@ window.__ModuleLoader__.load({
       const [columnId, setColumnId] = React.useState('')
       const [comment, setComment] = React.useState('')
       const [confirm, setConfirm] = React.useState(false)
+      const [note, setNote] = React.useState('')
+      const [savedNote, setSavedNote] = React.useState('')
+      const [flowError, setFlowError] = React.useState(null)
 
       /** Чтение карточки: при сбое детали не висят в загрузке - ошибка (нет данных) или тост поверх открытой. */
       const fetchCard = React.useCallback(async (id) => {
@@ -280,6 +351,9 @@ window.__ModuleLoader__.load({
           const value = await request('card?id=' + encodeURIComponent(id), { workspaceId })
           setCard(value)
           setColumnId(value.columnId ?? '')
+          setNote(value.note ?? '')
+          setSavedNote(value.note ?? '')
+          setFlowError(null)
           setCardError(null)
           return value
         } catch (reason) {
@@ -294,9 +368,15 @@ window.__ModuleLoader__.load({
         setSelected(id)
         setConfirm(false)
         setCardError(null)
+        setFlowError(null)
+        setNote('')
+        setSavedNote('')
         setCard((current) => (current?.id === id ? current : null))
         return fetchCard(id)
       }, [fetchCard])
+
+      /** Повтор чтения открытой карточки после ошибки (S10: error с повтором). */
+      const retry = () => (selected ? open(selected) : Promise.resolve(null))
 
       /** Выбор колонки сбрасывает подтверждение Done: оно относится к прежней цели. */
       const changeColumn = (id) => {
@@ -349,14 +429,67 @@ window.__ModuleLoader__.load({
         }
       }
 
+      /** Явное сохранение описания: только по кнопке, грязная правка уходит одним patch. */
+      const saveNote = async () => {
+        if (!card || note === savedNote) return
+        const payload = notePayload({ id: card.id, note })
+        if (!payload.ok) { setToast(payload.message); return }
+        try {
+          await mutate('card/change', payload.body)
+          setSavedNote(note)
+          setToast('Описание сохранено')
+          await refresh(card.id)
+        } catch (reason) {
+          setToast(errorMessage(reason))
+        }
+      }
+
+      /** Подтверждение прочтения обязательного комментария. */
+      const ackComment = async (commentId) => {
+        if (!card) return
+        const payload = ackPayload({ id: card.id, commentId })
+        if (!payload.ok) { setToast(payload.message); return }
+        try {
+          await mutate('card/ack', payload.body)
+          setToast('Прочтение подтверждено')
+          await refresh(card.id)
+        } catch (reason) {
+          setToast(errorMessage(reason))
+        }
+      }
+
+      /** Переход этапа: отказ флоу показывается причиной и проверками, а не только тостом. */
+      const runFlow = async (event) => {
+        if (!card) return
+        const decision = flowDecision(card.flow?.owner === true, event)
+        const payload = flowPayload({ card: card.id, event, decision })
+        if (!payload.ok) { setToast(payload.message); return }
+        setFlowError(null)
+        try {
+          const value = await mutate('flow/event', payload.body)
+          setToast(value?.from && value?.to ? 'Этап: ' + value.from + ' → ' + value.to : 'Этап изменён')
+          await refresh(card.id)
+        } catch (reason) {
+          const refusal = flowRefusal(reason)
+          if (refusal) setFlowError(refusal)
+          setToast(errorMessage(reason))
+        }
+      }
+
       const close = () => {
         setSelected(null)
         setCard(null)
         setCardError(null)
         setConfirm(false)
+        setNote('')
+        setSavedNote('')
+        setFlowError(null)
       }
 
-      return { selected, card, cardError, busy, toast, columnId, comment, confirm, setToast, changeColumn, setComment, open, move, send, close }
+      return {
+        selected, card, cardError, busy, toast, columnId, comment, confirm, note, noteDirty: note !== savedNote,
+        flowError, setToast, changeColumn, setComment, setNote, open, retry, move, send, saveNote, ackComment, runFlow, close,
+      }
     }
 
     /* ---------- компоненты ---------- */
@@ -373,10 +506,16 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** Состояния S10, у которых нет содержимого доски: загрузка и пусто. */
-    function StateBlock({ state }) {
+    /** Состояния S10 без данных: загрузка, пусто и ошибка с повтором (есть данные - ошибка идёт полосой). */
+    function StateBlock({ state, error, onRetry }) {
       if (state === 'loading') return h('div', { className: 'orch-skeleton', role: 'status', 'aria-busy': 'true' }, 'Загрузка доски…')
       if (state === 'empty') return h('div', { className: 'orch-empty', role: 'status' }, 'Доска пуста')
+      if (state === 'error') {
+        return h('div', { className: 'orch-empty', role: 'alert' },
+          h('div', null, error ?? 'Доска не загрузилась'),
+          h('button', { type: 'button', className: 'orch-button', onClick: onRetry }, 'Повторить'),
+        )
+      }
       return null
     }
 
@@ -445,17 +584,33 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'orch-field' }, h('dt', null, label), h('dd', null, text))
     }
 
-    /** Детали карточки: поля, перенос, комментарий, история и события. */
-    function CardDetail(props) {
-      const { summary, full, error, columns, columnId, onColumn, onMove, comment, onComment, onSend, busy, offline, confirm, onClose } = props
+    /** Подпись кнопки перехода флоу: канон O.3 по-русски, неизвестное событие - как есть. */
+    const FLOW_LABELS = {
+      start: 'Начать', submit: 'Отправить', accept: 'Принять', approve: 'Одобрить',
+      pass: 'Проверки пройдены', complete: 'Завершить', return: 'Вернуть',
+    }
+    const flowLabel = (event) => FLOW_LABELS[event] ?? event
+
+    /** Детали карточки: описание с явным Save, этап флоу, перенос, комментарий, история и события. */
+    function CardDetail({ card = {}, columns = [], actions = {}, offline = false }) {
+      const { summary, full, error } = card
+      const {
+        busy, columnId, comment, confirm, flowError, note, noteDirty,
+        changeColumn, setComment, setNote, move, send, saveNote, ackComment, runFlow, retry, close,
+      } = actions
       const head = h('header', { className: 'orch-detail-head' },
         h('h2', null, summary ? summary.id + ' · ' + summary.title : 'Карточка'),
-        h('button', { type: 'button', className: 'orch-button', onClick: onClose, 'aria-label': 'Закрыть карточку' }, '×'),
+        h('button', { type: 'button', className: 'orch-button', onClick: close, 'aria-label': 'Закрыть карточку' }, '×'),
       )
-      if (error && !full) return h('section', { className: 'orch-detail', role: 'alert' }, head, error)
+      if (error && !full) {
+        return h('section', { className: 'orch-detail', role: 'alert' }, head, error,
+          h('button', { type: 'button', className: 'orch-button', onClick: retry }, 'Повторить'))
+      }
       if (!full || !summary) return h('section', { className: 'orch-detail', 'aria-busy': 'true' }, head, 'Загрузка карточки…')
       const comments = Array.isArray(full.comments) ? full.comments : []
       const events = Array.isArray(full.events) ? full.events : []
+      const flow = full.flow && typeof full.flow === 'object' ? full.flow : null
+      const transitions = Array.isArray(flow?.transitions) ? flow.transitions : []
       return h('section', { className: 'orch-detail', 'aria-label': 'Карточка ' + summary.id },
         head,
         h('dl', { className: 'orch-fields' },
@@ -464,25 +619,70 @@ window.__ModuleLoader__.load({
           h(Field, { label: 'Приоритет', value: summary.priority }),
           h(Field, { label: 'Агент', value: summary.agent }),
         ),
-        full.note ? h('p', { className: 'orch-note' }, full.note) : null,
+        h('div', { className: 'orch-note-editor' },
+          h('label', { className: 'orch-muted', htmlFor: 'orch-note' }, 'Описание'),
+          h('textarea', {
+            id: 'orch-note', className: 'orch-note-area', value: note, rows: 5,
+            onChange: (event) => setNote(event.target.value),
+            disabled: busy || offline, 'aria-label': 'Описание карточки',
+          }),
+          h('div', { className: 'orch-note-actions' },
+            h('span', { className: noteDirty ? 'orch-muted orch-dirty' : 'orch-muted', role: 'status' },
+              noteDirty ? '● Не сохранено' : 'Сохранено'),
+            h('button', {
+              type: 'button', className: 'orch-button', onClick: saveNote, disabled: busy || offline || !noteDirty,
+            }, 'Сохранить'),
+          ),
+        ),
+        flow ? h('div', { className: 'orch-flow' },
+          h('h3', null, 'Этап: ' + flow.stage + (flow.owner ? ' · решает оркестратор' : '')),
+          transitions.length === 0
+            ? h('p', { className: 'orch-muted' }, 'Переходов нет')
+            : h('div', { className: 'orch-flow-actions' }, transitions.map((event) => h('button', {
+              key: event, type: 'button', className: 'orch-button', disabled: busy || offline, onClick: () => runFlow(event),
+            }, flowLabel(event)))),
+          flowError ? h('div', { className: 'orch-banner orch-banner-error', role: 'alert' },
+            h('span', null, flowError.reason),
+            flowError.checks.length === 0 ? null : h('ul', { className: 'orch-checks' }, flowError.checks.map((check) => h('li', {
+              key: check.id, className: check.ok ? 'orch-check-ok' : 'orch-check-fail',
+            }, (check.ok ? '✓ ' : '✗ ') + check.id + (check.detail ? ' · ' + check.detail : '')))),
+          ) : null,
+        ) : null,
         h('div', { className: 'orch-move' },
           h('select', {
-            value: columnId, onChange: (event) => onColumn(event.target.value), disabled: busy || offline, 'aria-label': 'Колонка переноса',
+            value: columnId, onChange: (event) => changeColumn(event.target.value), disabled: busy || offline, 'aria-label': 'Колонка переноса',
           }, columns.map((column) => h('option', { key: column.id, value: column.id }, column.title))),
-          h('button', { type: 'button', className: 'orch-button', onClick: onMove, disabled: busy || offline },
+          h('button', { type: 'button', className: 'orch-button', onClick: move, disabled: busy || offline },
             confirm ? 'Подтвердить перенос' : 'Перенести'),
         ),
         h('div', { className: 'orch-comment' },
           h('textarea', {
-            value: comment, onChange: (event) => onComment(event.target.value), placeholder: 'Комментарий',
+            value: comment, onChange: (event) => setComment(event.target.value), placeholder: 'Комментарий',
             rows: 3, maxLength: COMMENT_MAX, disabled: busy || offline, 'aria-label': 'Комментарий',
           }),
-          h('button', { type: 'button', className: 'orch-button', onClick: onSend, disabled: busy || offline || comment.trim() === '' }, 'Комментировать'),
+          h('button', { type: 'button', className: 'orch-button', onClick: send, disabled: busy || offline || comment.trim() === '' }, 'Комментировать'),
         ),
         h('h3', null, 'Комментарии (' + comments.length + ')'),
         comments.length === 0
           ? h('p', { className: 'orch-muted' }, 'Комментариев нет')
-          : h('ul', { className: 'orch-list' }, comments.map((item) => h('li', { key: item.id }, (item.author ?? '?') + ': ' + item.text))),
+          : h('ul', { className: 'orch-list' }, comments.map((item) => {
+            const ack = commentAck(item)
+            return h('li', { key: item.id },
+              h('div', { className: 'orch-comment-line' },
+                h('strong', null, item.author ?? '?'),
+                ack.required ? h('span', { className: 'orch-badge' }, 'обязательный') : null,
+                ack.required ? h('span', { className: 'orch-muted' }, 'прочитано ' + ack.count) : null,
+              ),
+              h('div', null, item.text),
+              ack.required
+                ? (ack.acked
+                  ? h('span', { className: 'orch-muted' }, '✓ Прочтение подтверждено')
+                  : h('button', {
+                    type: 'button', className: 'orch-button', disabled: busy || offline, onClick: () => ackComment(item.id),
+                  }, 'Подтвердить прочтение'))
+                : null,
+            )
+          })),
         h('h3', null, 'События (' + events.length + ')'),
         events.length === 0
           ? h('p', { className: 'orch-muted' }, 'Событий нет')
@@ -506,32 +706,25 @@ window.__ModuleLoader__.load({
         h('style', null, STYLE),
         h(PanelHeader, { total: grouped?.total ?? 0, onRefresh: () => feed.load(), busy: actions.busy || feed.loading }),
         feed.offline ? h('div', { className: 'orch-banner', role: 'status' }, 'Нет связи с плагином - изменения запрещены') : null,
-        feed.error ? h(ErrorBanner, { message: feed.error, onRetry: () => feed.load() }) : null,
+        feed.error && feed.board ? h(ErrorBanner, { message: feed.error, onRetry: () => feed.load() }) : null,
         actions.toast ? h(Toast, { message: actions.toast, onClose: () => actions.setToast(null) }) : null,
-        h(StateBlock, { state }),
+        h(StateBlock, { state, error: feed.error, onRetry: () => feed.load() }),
         grouped ? h(BoardView, { grouped, selected: actions.selected, onOpen: actions.open }) : null,
         actions.selected ? h(CardDetail, {
-          summary: cardSummary(actions.card),
-          full: actions.card,
-          error: actions.cardError,
+          card: { summary: cardSummary(actions.card), full: actions.card, error: actions.cardError },
           columns: grouped?.columns ?? [],
-          columnId: actions.columnId,
-          onColumn: actions.changeColumn,
-          onMove: actions.move,
-          comment: actions.comment,
-          onComment: actions.setComment,
-          onSend: actions.send,
-          busy: actions.busy,
+          actions,
           offline: feed.offline,
-          confirm: actions.confirm,
-          onClose: actions.close,
         }) : null,
       )
     }
 
     return {
       inject: ['slots'],
-      render: { groupBoard, panelState, cardSummary, eventLine, movePayload, commentPayload, pickWorkspaceId },
+      render: {
+        groupBoard, panelState, cardSummary, eventLine, movePayload, commentPayload,
+        notePayload, ackPayload, flowPayload, flowDecision, flowRefusal, commentAck, pickWorkspaceId,
+      },
       apply(ctx) {
         ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
           name: 'sidebar.panellist', id: 'orchestrator', order: 31, label: () => 'Оркестратор',

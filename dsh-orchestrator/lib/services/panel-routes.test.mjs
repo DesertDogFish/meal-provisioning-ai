@@ -16,6 +16,9 @@ const BOARD = '/api/orchestrator/board'
 const CARD = '/api/orchestrator/card'
 const MOVE = '/api/orchestrator/card/move'
 const COMMENT = '/api/orchestrator/card/comment'
+const CHANGE = '/api/orchestrator/card/change'
+const ACK = '/api/orchestrator/card/ack'
+const FLOW = '/api/orchestrator/flow/event'
 
 /** Фейковый connection: запоминает роуты и умеет их снимать, как fetch.register DSH. */
 function fakeConnection() {
@@ -100,14 +103,14 @@ async function call(routes, path, { method = 'GET', body, raw, headers = {} } = 
   return { status: response.status, body: text ? JSON.parse(text) : null }
 }
 
-test('регистрирует 5 роутов и снимает их disposer-ами', async () => {
+test('регистрирует 8 роутов и снимает их disposer-ами', async () => {
   await withRoutes(async ({ routes, disposers }) => {
-    assert.equal(routes.size, 5)
+    assert.equal(routes.size, 8)
     assert.deepEqual(
       [...routes.keys()].sort(),
       PANEL_ROUTES.map((route) => route.method + ' ' + route.path).sort(),
     )
-    assert.equal(disposers.length, 5)
+    assert.equal(disposers.length, 8)
     for (const dispose of disposers) dispose()
     assert.equal(routes.size, 0)
   })
@@ -122,7 +125,10 @@ test('без зависимостей - TypeError с именем парамет
   assert.throws(
     () => registerPanelRoutes({
       connection: { fetch: { register() {} } },
-      store: { cards: { list: () => [], get() {}, countByColumn: () => 0 }, columns: { list: () => [] } },
+      store: {
+        cards: { list: () => [], get() {}, countByColumn: () => 0, listAcks: () => [] },
+        columns: { list: () => [] },
+      },
     }),
     { name: 'TypeError', message: /tools/ },
   )
@@ -171,6 +177,8 @@ test('card отдаёт карточку, комментарии и хвост �
     assert.equal(status, 200)
     assert.equal(body.id, 'k1')
     assert.equal(body.comments.length, 1)
+    assert.deepEqual(body.comments[0].acks, [])
+    assert.deepEqual(body.flow, { stage: 'todo', owner: false, transitions: ['start'] })
     assert.ok(body.events.length > 0)
     assert.ok(body.events.length <= CARD_EVENT_WINDOW)
   })
@@ -272,6 +280,88 @@ test('POST с чужого origin - 403 и без записи, свой origin 
   })
 })
 
+test('change сохраняет описание через card_change и пишет card_updated от user', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    const { status, body } = await call(routes, CHANGE, { method: 'POST', body: { id: 'k1', patch: { note: 'Новое описание' } } })
+    assert.equal(status, 200)
+    assert.equal(body.ok, true)
+    assert.equal(body.card.note, 'Новое описание')
+    assert.equal(store.cards.get('k1').note, 'Новое описание')
+    const event = store.events.list({ cardId: 'k1', kind: 'card_updated', limit: 1 })[0]
+    assert.equal(event.actor, 'user')
+    assert.deepEqual(event.payload.changes, { note: 'Новое описание' })
+    const card = await call(routes, CARD + '?id=k1')
+    assert.equal(card.body.note, 'Новое описание')
+  })
+})
+
+test('change: без patch - 400, неизвестная карточка - 404', async () => {
+  await withRoutes(async ({ routes }) => {
+    const missing = await call(routes, CHANGE, { method: 'POST', body: { id: 'k1' } })
+    assert.equal(missing.status, 400)
+    assert.equal(missing.body.code, 'MISSING_FIELD')
+    const unknown = await call(routes, CHANGE, { method: 'POST', body: { id: 'k404', patch: { note: 'x' } } })
+    assert.equal(unknown.status, 404)
+    assert.equal(unknown.body.code, 'CARD_NOT_FOUND')
+  })
+})
+
+test('ack подтверждает прочтение через card_ack и пишет comment_ack', async () => {
+  await withRoutes(async ({ routes, store, tools }) => {
+    const comment = tools.comment('k1', 'Прочитай меня', { requiresAck: true })
+    const before = await call(routes, CARD + '?id=k1')
+    assert.equal(before.body.comments[0].requiresAck, true)
+    assert.deepEqual(before.body.comments[0].acks, [])
+    const { status, body } = await call(routes, ACK, { method: 'POST', body: { id: 'k1', commentId: comment.id } })
+    assert.equal(status, 200)
+    assert.equal(body.ok, true)
+    assert.deepEqual(body.ack.acks.map((ack) => ack.agent), ['user'])
+    assert.equal(store.cards.listAcks(comment.id).length, 1)
+    assert.equal(store.events.list({ cardId: 'k1', kind: 'comment_ack', limit: 1 }).length, 1)
+    const after = await call(routes, CARD + '?id=k1')
+    assert.deepEqual(after.body.comments[0].acks.map((ack) => ack.agent), ['user'])
+  })
+})
+
+test('ack: неизвестный комментарий - 404 конвертом', async () => {
+  await withRoutes(async ({ routes }) => {
+    const { status, body } = await call(routes, ACK, { method: 'POST', body: { id: 'k1', commentId: 'c404' } })
+    assert.equal(status, 404)
+    assert.equal(body.code, 'COMMENT_NOT_FOUND')
+  })
+})
+
+test('flow/event: переход идёт тем же инструментом, отказ - с reason, state и checks', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    const started = await call(routes, FLOW, { method: 'POST', body: { card: 'k1', event: 'start' } })
+    assert.equal(started.status, 200)
+    assert.equal(started.body.ok, true)
+    assert.equal(started.body.from, 'todo')
+    assert.equal(started.body.to, 'coding')
+    assert.equal(store.cards.get('k1').columnId, 'in_progress')
+
+    const refused = await call(routes, FLOW, { method: 'POST', body: { card: 'k1', event: 'submit' } })
+    assert.equal(refused.status, 200)
+    assert.equal(refused.body.ok, false)
+    assert.match(refused.body.reason, /^CHECKS_FAILED:/)
+    assert.equal(refused.body.state, 'coding')
+    assert.ok(refused.body.checks.some((check) => check.id === 'report-numbers' && check.ok === false))
+    assert.equal(store.cards.get('k1').columnId, 'in_progress')
+  })
+})
+
+test('flow/event: неизвестное событие и неверное decision - отказы конвертом', async () => {
+  await withRoutes(async ({ routes }) => {
+    const unknown = await call(routes, FLOW, { method: 'POST', body: { card: 'k1', event: 'nonsense' } })
+    assert.equal(unknown.status, 200)
+    assert.equal(unknown.body.ok, false)
+    assert.match(unknown.body.reason, /^UNKNOWN_EVENT:/)
+    const decision = await call(routes, FLOW, { method: 'POST', body: { card: 'k1', event: 'start', decision: 'yes' } })
+    assert.equal(decision.status, 400)
+    assert.equal(decision.body.code, 'INVALID_ARGUMENT')
+  })
+})
+
 test('чужой метод - 405 конвертом', async () => {
   await withRoutes(async ({ routes }) => {
     const route = routeOf(routes, BOARD, 'GET')
@@ -284,11 +374,11 @@ test('чужой метод - 405 конвертом', async () => {
 test('неожиданный сбой store - 500 конвертом, а не throw', async () => {
   const { connection, routes } = fakeConnection()
   const brokenStore = {
-    cards: { list() { throw new Error('boom') }, get() {}, countByColumn: () => 0 },
+    cards: { list() { throw new Error('boom') }, get() {}, countByColumn: () => 0, listAcks: () => [] },
     columns: { list: () => [] },
   }
   registerPanelRoutes({
-    connection, store: brokenStore, tools: { find() {}, get() {}, move() {}, comment() {} },
+    connection, store: brokenStore, tools: { find() {}, get() {}, move() {}, comment() {}, update() {}, ack() {} },
   })
   const response = await routeOf(routes, HEALTH, 'GET').fetch(new Request('http://localhost' + HEALTH))
   assert.equal(response.status, 500)
@@ -322,10 +412,13 @@ test('board: карточка колонки без записи в columns не
     { id: 'k9', columnId: 'ghost', title: 'Сирота' },
   ]
   const store = {
-    cards: { list: () => cards, get: () => null, countByColumn: (id) => cards.filter((card) => card.columnId === id).length },
+    cards: {
+      list: () => cards, get: () => null, countByColumn: (id) => cards.filter((card) => card.columnId === id).length,
+      listAcks: () => [],
+    },
     columns: { list: () => [{ id: 'todo', title: 'Todo', position: 0, wipLimit: null }] },
   }
-  const tools = { find: () => cards.map((card) => ({ ...card })), get() {}, move() {}, comment() {} }
+  const tools = { find: () => cards.map((card) => ({ ...card })), get() {}, move() {}, comment() {}, update() {}, ack() {} }
   registerPanelRoutes({ connection, store, tools })
   const { status, body } = await call(routes, BOARD)
   assert.equal(status, 200)
