@@ -866,6 +866,104 @@ describe('kanban.mjs: релизы (k5260)', () => {
   });
 });
 
+/* ---------- история карточки (k5284): kanban history ---------- */
+
+/** События store: три у k1 (разные виды и акторы) и одно у k2 - для порядка, --limit и пустой карточки. */
+const seedEvents = () => {
+  const store = openStore({ file: STORE_FILE() });
+  try {
+    store.events.append({
+      kind: 'started', cardId: 'k1', agent: 'coder-1', actor: 'agent', payload: { agent: 'coder-1' }, ts: '2026-12-18T10:00:00.000Z',
+    });
+    store.events.append({
+      kind: 'stage', cardId: 'k1', actor: 'agent', payload: { stage: 'implement', sec: 120 }, ts: '2026-12-18T10:05:00.000Z',
+    });
+    store.events.append({ kind: 'done', cardId: 'k1', actor: 'lead', ts: '2026-12-18T10:10:00.000Z' });
+    store.events.append({
+      kind: 'blocked', cardId: 'k2', actor: 'system', payload: { reason: 'стенд' }, ts: '2026-12-18T10:15:00.000Z',
+    });
+  } finally {
+    store.close();
+  }
+};
+
+describe('kanban.mjs: история карточки (k5284)', () => {
+  beforeEach(() => {
+    dir = null;
+    board = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+    board = null;
+  });
+
+  it('history - лента карточки по возрастанию id: время, тип, актор, payload', () => {
+    makeProject({ db: 'complete' });
+    seedEvents();
+    const r = run(['history', 'k1']);
+    expect(r.code).toBe(0);
+    expect(r.json.count).toBe(3);
+    expect(r.json.events.map((e) => e.id)).toEqual([1, 2, 3]);
+    expect(r.json.events.map((e) => e.kind)).toEqual(['started', 'stage', 'done']);
+    expect(r.json.text).toMatch(/#1\s+2026-12-18T10:00:00\.000Z\s+started\s+agent/);
+    expect(r.json.text).toMatch(/"stage":"implement"/);
+    expect(r.json.text).toMatch(/#3\s+\S+\s+done\s+lead/);
+    // Чужая карточка в ленту не попадает.
+    expect(r.json.text).not.toMatch(/blocked/);
+  });
+
+  it('history --limit отдаёт первые N событий', () => {
+    makeProject({ db: 'complete' });
+    seedEvents();
+    const r = run(['history', 'k1', '--limit', '2']);
+    expect(r.code).toBe(0);
+    expect(r.json.count).toBe(2);
+    expect(r.json.events.map((e) => e.kind)).toEqual(['started', 'stage']);
+  });
+
+  it('history --json отдаёт события без текстовой ленты', () => {
+    makeProject({ db: 'complete' });
+    seedEvents();
+    const r = run(['history', 'k1', '--json']);
+    expect(r.code).toBe(0);
+    expect(r.json.text).toBeUndefined();
+    expect(r.json.events).toHaveLength(3);
+    expect(r.json.events[1]).toMatchObject({ kind: 'stage', actor: 'agent', payload: { stage: 'implement', sec: 120 } });
+  });
+
+  it('history карточки без событий - «событий нет» и код 0', () => {
+    makeProject({ db: 'complete' });
+    const r = run(['history', 'k2']);
+    expect(r.code).toBe(0);
+    expect(r.json.count).toBe(0);
+    expect(r.json.events).toEqual([]);
+    expect(r.json.text).toMatch(/событий нет/);
+  });
+
+  it('history неизвестной карточки - отказ с кодом 2', () => {
+    makeProject({ db: 'complete' });
+    const r = run(['history', 'k404']);
+    expect(r.code).toBe(2);
+    expect(r.out).toMatch(/не найден/);
+  });
+
+  it('history --limit без числа - отказ код 2', () => {
+    makeProject({ db: 'complete' });
+    seedEvents();
+    const r = run(['history', 'k1', '--limit']);
+    expect(r.code).toBe(2);
+    expect(r.out).toMatch(/--limit/);
+  });
+
+  it('history без store - отказ: события живут только в store', () => {
+    makeProject();
+    const r = run(['history', 'k1']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/только в store/);
+  });
+});
+
 describe('kanban.mjs: предупреждение о панели (k4576)', () => {
   beforeEach(() => {
     dir = null;
