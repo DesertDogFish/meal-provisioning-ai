@@ -480,6 +480,15 @@ const SPECS = Object.freeze([
     call: (api, args) => api.cards.epicStack(args.parent),
   },
   {
+    name: 'epic_reorder',
+    description: 'Reorder the children of an epic: ids is the full new order.',
+    parameters: objectSchema({
+      parent: text('Parent card id.'),
+      ids: list('Child ids in the new order (a full permutation of the epic children).', { type: 'string' }),
+    }, ['parent', 'ids']),
+    call: (api, args) => api.cards.epicReorder({ parent: args.parent, ids: args.ids }),
+  },
+  {
     name: 'board_export',
     description: 'Export the board store as a JSON dump; returns the dump or writes it to path.',
     parameters: objectSchema({
