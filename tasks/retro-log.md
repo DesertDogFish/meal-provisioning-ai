@@ -476,3 +476,17 @@ k5018: practices.md 18477 → 18409 Б (≤18432, запас 23), 5 строк �
 k5007: lease-if-idle - releaseIfIdle снимает lease только если у владельца нет открытого замера и карточка не In Progress, releaseIdleForCard по всем lease карточки; CLI release-if-idle; spawn-guard снимает устаревший lease с сообщением (живой замер/In Progress защищают); хук после kanban move/done (в In Progress не освобождает). Числа: 42/42 passed (lease 7, kanban 35), живые сценарии: открытый замер не снят, Review+закрыт снят, In Progress не снят, move в Review released=true. Урок: lease должен жить по состоянию карточки, а не по памяти агента. цикл бьёт по study: 4 мин; tests: 1.4 мин
 
 - Фидбек: применено за итерацию 433: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 434 · k5030
+Снято: 2026-12-18T03:33:41.136Z
+
+k5030: тик + live-status - шаг checkLiveStatus между reconcile и TTL: collectAgentStatus по инфраструктуре → applyLiveStatus с store.agents.recordLive; пороги stalePingMin (10) и maxSessionMinutes; живой → запись, завис → шаблонный пинг без модели, мёртв → agent_fail + retired; agent_fail пишет сервис, поэтому шаг добирает события из журнала по afterId (инвариант не ломается). Числа: tick 47 passed (+5), tick+backup 69, eslint 0, guard 38. Урок: события, написанные сервисом мимо emit, надо добирать из журнала, иначе инвариант тихо ломается. цикл бьёт по study: 6 мин; tests: 2 мин
+
+- Фидбек: применено за итерацию 434: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 435 · k5027
+Снято: 2026-12-18T03:34:22.132Z
+
+k5027: план установки - docs/install-plan.md 253 строки: состояние профиля (DSH 0.2.2-rc.5 = engines.dsh, 49 бандлов, 232 plugin-записи, пресет 34 записи против 35 - нет orchestrator-mode), сборка бандла, установка, проверка, откат, риски. Профиль не менялся. guard 39. Блокер: пакета @local/dsh-orchestrator нет ни в профиле, ни на диске. Урок: план без мутации профиля - безопасный первый шаг. цикл бьёт по study: 7 мин; data: 6 мин
+
+- Фидбек: применено за итерацию 435: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
