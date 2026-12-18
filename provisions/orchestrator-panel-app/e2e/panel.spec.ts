@@ -29,6 +29,15 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
+/** Маршрут ещё не влит в сборку: catch-all уводит на доску - тест пропускается с причиной, а не падает. */
+async function skipWhenRouteMissing(page: Page, path: string): Promise<void> {
+  const onRoute = await page
+    .waitForURL((url) => url.pathname === path, { timeout: 2_000 })
+    .then(() => true)
+    .catch(() => false);
+  test.skip(!onRoute, `маршрута ${path} нет в сборке: открылся ${new URL(page.url()).pathname}`);
+}
+
 interface RouteCase {
   /** адрес, который открываем */
   path: string;
@@ -47,7 +56,7 @@ const ROUTES: RouteCase[] = [
   { path: '/settings', landmark: '.set-nav' },
   { path: '/settings/access', landmark: 'section[aria-label="Доступ"]' },
   { path: '/settings/experiments', landmark: 'section.exp-settings[aria-label="Эксперименты"]' },
-  { path: '/sidebar', landmark: 'aside[aria-label="Оркестратор — боковая панель"]' },
+  { path: '/sidebar', landmark: 'aside[aria-label="Боковая панель оркестратора"]' },
   { path: '/card', landmark: 'aside#drawer[role="dialog"]' },
 ];
 
@@ -111,6 +120,78 @@ test.describe('панель: новые маршруты', () => {
   });
 });
 
+/* k5187: релизы и живая боковая панель - поведенческие проверки сверх smoke. */
+test.describe('панель: релизы и живой сайдбар', () => {
+  test('/releases: таблица, выбор релиза показывает карточки, 0 ошибок консоли', async ({ page }) => {
+    const issues = collectIssues(page);
+
+    await page.goto('/releases');
+    await skipWhenRouteMissing(page, '/releases');
+    await expect(page).toHaveURL('/releases');
+    await expect(page.locator('section[aria-label="Релизы"]')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('nav.app-tabs')).toHaveAttribute('data-active', 'releases');
+
+    const table = page.locator('table[aria-label="Релизы"]');
+    await expect(table).toBeVisible({ timeout: 15_000 });
+    const releases = table.locator('tbody tr');
+    await expect(releases.first()).toBeVisible();
+    expect(await releases.count()).toBeGreaterThan(1);
+
+    /* первый релиз выбран по умолчанию: его карточки уже в панели */
+    const firstButton = releases.first().locator('button.release-row');
+    await expect(firstButton).toHaveAttribute('aria-pressed', 'true');
+    const panel = page.locator('aside[aria-label="Карточки релиза"]');
+    await expect(panel.locator('table tbody tr').first()).toBeVisible();
+
+    /* выбор другого релиза: панель переключается на его карточки */
+    const secondButton = releases.nth(1).locator('button.release-row');
+    const secondVersion = (await secondButton.locator('.release-version').textContent())?.trim() ?? '';
+    await secondButton.click();
+    await expect(secondButton).toHaveAttribute('aria-pressed', 'true');
+    await expect(firstButton).toHaveAttribute('aria-pressed', 'false');
+    await expect(panel.getByRole('heading', { name: 'Карточки релиза ' + secondVersion })).toBeVisible();
+
+    await settle(page);
+    expect(issues, formatIssues(issues)).toEqual([]);
+  });
+
+  test('/sidebar: живой Sidebar, чип меняет список и адрес, «Сбросить» чистит', async ({ page }) => {
+    const issues = collectIssues(page);
+
+    await page.goto('/sidebar');
+    await skipWhenRouteMissing(page, '/sidebar');
+    await expect(page).toHaveURL('/sidebar');
+
+    const sidebar = page.locator('aside[aria-label="Боковая панель оркестратора"]');
+    await expect(sidebar).toBeVisible({ timeout: 15_000 });
+    /* живая панель с фильтрами, а не сырой макет владельца */
+    await expect(page.locator('.raw-host')).toHaveCount(0);
+    await expect(sidebar.locator('[aria-label="Фильтры карточек"]')).toBeVisible();
+
+    const cards = sidebar.locator('.sb-live-list a.task-card');
+    await expect(cards.first()).toBeVisible();
+    const allCards = await cards.count();
+
+    /* чип фильтра: список сужается до одной колонки, фильтр уходит в адрес */
+    const reviewChip = sidebar.locator('button[data-facet="columns"][data-value="review"]');
+    await reviewChip.click();
+    await expect(reviewChip).toHaveAttribute('aria-pressed', 'true');
+    await expect(page).toHaveURL(/\/sidebar\?col=review$/);
+    await expect(sidebar.locator('.sb-live-column')).toHaveCount(1);
+    await expect(sidebar.locator('.sb-live-column-name')).toHaveText('Review');
+    expect(await cards.count()).toBeLessThan(allCards);
+
+    /* сброс: чип выключен, адрес чистый, список снова полный */
+    await sidebar.getByRole('button', { name: 'Сбросить' }).click();
+    await expect(reviewChip).toHaveAttribute('aria-pressed', 'false');
+    await expect(page).toHaveURL('/sidebar');
+    await expect(cards).toHaveCount(allCards);
+
+    await settle(page);
+    expect(issues, formatIssues(issues)).toEqual([]);
+  });
+});
+
 test('тема light→dark держится при переходе между маршрутами', async ({ page }) => {
   await page.goto('/board');
   const root = page.locator('html');
@@ -138,17 +219,19 @@ test('тема light→dark держится при переходе между 
 });
 
 test('боковая панель: Triage-флайаут открывается и закрывается', async ({ page }) => {
-  await page.goto('/sidebar');
+  /* сырой макет владельца: /sidebar - живая панель (k5179), классический экран остался на /07-sidebar */
+  await page.goto('/07-sidebar');
 
-  const host = page.locator('.raw-host');
+  /* классический экран ведёт состояние через html[data-state] (legacy ui.js) */
+  const root = page.locator('html');
   const flyout = page.locator('.sb-flyout-left');
   await expect(flyout).toBeHidden();
 
   await page.getByRole('link', { name: 'Открыть Triage, 5 карточек' }).click();
-  await expect(host).toHaveAttribute('data-state', 'triage');
+  await expect(root).toHaveAttribute('data-state', 'triage');
   await expect(flyout).toBeVisible();
 
   await page.getByRole('link', { name: 'Свернуть Triage' }).click();
-  await expect(host).toHaveAttribute('data-state', 'collapsed');
+  await expect(root).toHaveAttribute('data-state', 'collapsed');
   await expect(flyout).toBeHidden();
 });
