@@ -21,6 +21,8 @@
  *   done <id> [--text "..."] [--author ...]      комментарий (необязательно) + перенос в c4 + completedAt
  *   new --title "..." [--note @file | --note "..."] [--label L] [--priority high|medium|low]
  *                                                создать тикет в c1 и вывести его id
+ *   release list [--json]                        релизы из store: id / версия / статус / карточек / даты
+ *   release show <id> [--json]                   релиз и его карточки с колонками
  *
  * Переменные окружения:
  *   KANBAN_BOARD_FILE — путь к доске (по умолчанию <корень репозитория>/.dsh-kanban.json).
@@ -298,7 +300,7 @@ function applyBoardDiff(store, before, after, storeColumnId, context = {}) {
 }
 
 /** Store-бэкенд: чтение и запись через репозитории, файл доски не трогается вовсе. */
-function createStoreBackend(store, legacyColumnIds) {
+function createStoreBackend(store, legacyColumnIds, releases) {
   const reverse = Object.fromEntries(Object.entries(legacyColumnIds).map(([legacy, semantic]) => [semantic, legacy]));
   /** id колонки store -> имя колонки CLI: классические c1..c4 (и c3467=Triage) остаются прежними. */
   const cliColumnId = (storeId) => {
@@ -336,7 +338,15 @@ function createStoreBackend(store, legacyColumnIds) {
       throw new CliError(err && err.message ? err.message : String(err));
     }
   };
-  return { kind: 'store', file: store.file, readBoard, mutate, close: () => store.close() };
+  return {
+    kind: 'store',
+    file: store.file,
+    readBoard,
+    mutate,
+    releases,
+    columns: () => store.columns.list(),
+    close: () => store.close(),
+  };
 }
 
 /**
@@ -348,10 +358,11 @@ function createStoreBackend(store, legacyColumnIds) {
 async function createBackend() {
   const file = path.resolve(mainCheckoutRoot(process.cwd()), STORE_RELATIVE_PATH);
   if (!fs.existsSync(file)) return createFileBackend();
-  const [{ openStore }, { LEGACY_COLUMN_IDS }, { readMigrationMarker }] = await Promise.all([
+  const [{ openStore }, { LEGACY_COLUMN_IDS }, { readMigrationMarker }, { createReleasesRepository }] = await Promise.all([
     import('./lib/store/index.mjs'),
     import('./lib/store/db.mjs'),
     import('./lib/store/settings.mjs'),
+    import('./lib/store/releases.mjs'),
   ]);
   let store;
   try {
@@ -373,7 +384,7 @@ async function createBackend() {
     warnIncompleteStore(file, completeness.reason);
     return createFileBackend();
   }
-  return createStoreBackend(store, LEGACY_COLUMN_IDS);
+  return createStoreBackend(store, LEGACY_COLUMN_IDS, createReleasesRepository(store));
 }
 
 /* ---------- разбор аргументов ---------- */
@@ -951,6 +962,100 @@ function summaryOf2(text) {
     .slice(0, 400);
 }
 
+/* ---------- релизы (k5260): данные только из store ---------- */
+
+/** Релизы хранит store (§6.1): файловая доска их не знает - честный отказ лучше пустого списка. */
+function releasesOf(backend) {
+  if (!backend.releases) {
+    throw new CliError(
+      'Релизы есть только в store (' + STORE_RELATIVE_PATH + '): файловая доска их не хранит. '
+        + 'Полная миграция: node scripts/migrate-to-store.mjs --apply',
+    );
+  }
+  return backend.releases;
+}
+
+/** Строка списка: id, версия (name), статус, число карточек, даты создания и пуша. */
+function releaseRow(releases, release) {
+  return {
+    id: release.id,
+    name: release.name,
+    status: release.status,
+    blocked: release.blocked,
+    cards: releases.cards(release.id).length,
+    createdAt: release.createdAt,
+    pushedAt: release.pushedAt ?? null,
+  };
+}
+
+const RELEASE_HEADER = ['id', 'версия', 'статус', 'карточек', 'создан', 'отправлен'];
+
+function formatReleases(rows) {
+  const cells = (row) => [
+    row.id,
+    row.name,
+    row.status + (row.blocked ? ' (blocked)' : ''),
+    String(row.cards),
+    row.createdAt ?? '-',
+    row.pushedAt ?? '-',
+  ];
+  const lines = [RELEASE_HEADER, ...rows.map(cells)];
+  const widths = RELEASE_HEADER.map((_, index) => Math.max(...lines.map((line) => line[index].length)));
+  const fmt = (line) => line.map((value, index) => value.padEnd(widths[index])).join('  ').trimEnd();
+  const header = fmt(RELEASE_HEADER);
+  const body = rows.length
+    ? rows.map((row) => fmt(cells(row)))
+    : ['(релизов нет - создайте релиз в панели доски или инструментом release_create)'];
+  return [header, '-'.repeat(header.length), ...body].join('\n');
+}
+
+function cmdReleaseList(backend, flags) {
+  const releases = releasesOf(backend);
+  const rows = releases.list().map((release) => releaseRow(releases, release));
+  const payload = { command: 'release', action: 'list', file: backend.file, count: rows.length, releases: rows };
+  return flags.json === true ? payload : { ...payload, text: formatReleases(rows) };
+}
+
+function formatReleaseShow(release, cards) {
+  const lines = [
+    'Релиз ' + release.id + ' «' + release.name + '» [' + release.status + (release.blocked ? ', blocked' : '') + ']',
+    'Ветки: ' + release.sourceBranch + ' -> ' + release.releaseBranch + ' -> ' + release.targetBranch,
+    'Создан: ' + (release.createdAt ?? '?') + ' · Отправлен: ' + (release.pushedAt ?? 'нет'),
+    'Скоуп закреплён: ' + (release.scopeLockedAt ?? 'нет'),
+    'ПР: ' + (release.prUrl ?? 'нет'),
+    'Блокировка: ' + (release.blocked ? (release.blockReason ?? 'без причины') : 'нет'),
+    'Карточки (' + cards.length + '):',
+  ];
+  if (!cards.length) lines.push('  (в релизе нет карточек)');
+  for (const card of cards) lines.push('  ' + card.id + '  [' + card.columnId + '/' + card.columnTitle + ']  ' + card.title);
+  return lines.join('\n');
+}
+
+function cmdReleaseShow(backend, positional, flags) {
+  const releases = releasesOf(backend);
+  const id = String(positional[0] === undefined ? '' : positional[0]).trim();
+  if (!id) throw new CliError('Не указан id релиза. Пример: node scripts/kanban.mjs release show rel-1', 2);
+  const release = releases.get(id);
+  if (!release) throw new CliError('Релиз «' + id + '» не найден. Посмотрите id: node scripts/kanban.mjs release list', 2);
+  const titles = new Map(backend.columns().map((column) => [column.id, column.title]));
+  const cards = releases.cards(release.id).map((card) => ({
+    id: card.id,
+    columnId: card.columnId,
+    columnTitle: titles.get(card.columnId) ?? card.columnId,
+    title: card.title,
+    priority: card.priority ?? null,
+  }));
+  const payload = { command: 'release', action: 'show', file: backend.file, release, count: cards.length, cards };
+  return flags.json === true ? payload : { ...payload, text: formatReleaseShow(release, cards) };
+}
+
+function cmdRelease(backend, positional, flags) {
+  const sub = positional[0];
+  if (sub === 'list') return cmdReleaseList(backend, flags);
+  if (sub === 'show') return cmdReleaseShow(backend, positional.slice(1), flags);
+  throw new CliError('Неизвестная подкоманда release «' + (sub ?? '') + '». Допустимо: release list, release show <id>.', 2);
+}
+
 /* ---------- точка входа ---------- */
 
 function usage() {
@@ -970,6 +1075,8 @@ function usage() {
     '  note <id> --note "..." | --note @file     обновить note карточки (после переноса файла в done/)',
     '  status [--apply]                        Status файлов задач = колонка доски (--apply пишет; маркер «генерируется»)',
     '  align                                   алиас status (старое имя)',
+    '  release list [--json]                   релизы из store: id/версия/статус/карточек/даты',
+    '  release show <id> [--json]              релиз и его карточки с колонками',
   '  normalize                                привести доску к схеме плагина (source human|agent, id, поля)',
   '  new --title "..." [--note @file] [--key K] создать тикет в c1, вывести id (--key — идемпотентный повтор)',
   '  verify                                   проверить доску: схема, потеря карточек против снимка, битые id',
@@ -1059,6 +1166,8 @@ async function dispatch(command, rest, backend) {
       return await cmdDone(backend, positional, flags);
     case 'new':
       return await cmdNew(backend, flags);
+    case 'release':
+      return cmdRelease(backend, positional, flags);
     case 'verify':
       return cmdVerify(backend);
     case 'repair':

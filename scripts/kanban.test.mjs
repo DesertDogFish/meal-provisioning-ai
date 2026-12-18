@@ -617,6 +617,126 @@ describe('kanban.mjs: export', () => {
   });
 });
 
+/* ---------- релизы (k5260): kanban release list/show ---------- */
+
+/** Релизы store: два релиза, две карточки в первом - для чисел и колонок в выводе. */
+const seedReleases = () => {
+  const store = openStore({ file: STORE_FILE() });
+  try {
+    store.cards.releases.create({
+      id: 'rel-1', name: '2026-12', sourceBranch: 'dev', releaseBranch: 'release-2026-12', targetBranch: 'main',
+      status: 'running', createdAt: '2026-12-01T10:00:00.000Z',
+    });
+    store.cards.releases.create({
+      id: 'rel-2', name: '2026-11', sourceBranch: 'dev', releaseBranch: 'release-2026-11', targetBranch: 'main',
+      status: 'done', createdAt: '2026-11-01T10:00:00.000Z', pushedAt: '2026-11-05T12:00:00.000Z',
+    });
+    store.cards.update('k1', { releaseId: 'rel-1' });
+    store.cards.update('k2', { releaseId: 'rel-1' });
+  } finally {
+    store.close();
+  }
+};
+
+describe('kanban.mjs: релизы (k5260)', () => {
+  beforeEach(() => {
+    dir = null;
+    board = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+    board = null;
+  });
+
+  it('release list показывает релизы store с числом карточек и датами', () => {
+    makeProject({ db: 'complete' });
+    seedReleases();
+    const r = captured(['release', 'list']);
+    expect(r.code).toBe(0);
+    expect(r.json.file).toBe(STORE_FILE());
+    expect(r.json.count).toBe(2);
+    // store отдаёт релизы по created_at: старый rel-2 (2026-11) идёт первым.
+    expect(r.json.releases).toEqual([
+      expect.objectContaining({
+        id: 'rel-2', name: '2026-11', status: 'done', cards: 0, pushedAt: '2026-11-05T12:00:00.000Z',
+      }),
+      expect.objectContaining({
+        id: 'rel-1', name: '2026-12', status: 'running', cards: 2, createdAt: '2026-12-01T10:00:00.000Z', pushedAt: null,
+      }),
+    ]);
+    expect(r.json.text).toMatch(/rel-1/);
+    expect(r.json.text).toMatch(/2026-12/);
+    expect(r.json.text).toMatch(/2026-12-01T10:00:00.000Z/);
+  });
+
+  it('release list --json отдаёт данные без текстовой таблицы', () => {
+    makeProject({ db: 'complete' });
+    seedReleases();
+    const r = run(['release', 'list', '--json']);
+    expect(r.code).toBe(0);
+    expect(r.json.text).toBeUndefined();
+    expect(r.json.releases).toHaveLength(2);
+  });
+
+  it('release list без релизов - пустая таблица с подсказкой', () => {
+    makeProject({ db: 'complete' });
+    const r = run(['release', 'list']);
+    expect(r.code).toBe(0);
+    expect(r.json.count).toBe(0);
+    expect(r.json.releases).toEqual([]);
+    expect(r.json.text).toMatch(/id\s+версия\s+статус/);
+    expect(r.json.text).toMatch(/релизов нет/);
+  });
+
+  it('release show отдаёт релиз и его карточки с колонками', () => {
+    makeProject({ db: 'complete' });
+    seedReleases();
+    const r = run(['release', 'show', 'rel-1']);
+    expect(r.code).toBe(0);
+    expect(r.json.release).toMatchObject({
+      id: 'rel-1', name: '2026-12', status: 'running', sourceBranch: 'dev', releaseBranch: 'release-2026-12', targetBranch: 'main',
+    });
+    expect(r.json.cards).toEqual([
+      expect.objectContaining({ id: 'k1', columnId: 'todo', columnTitle: 'Todo' }),
+      expect.objectContaining({ id: 'k2', columnId: 'in_progress', columnTitle: 'In Progress' }),
+    ]);
+    expect(r.json.text).toMatch(/Релиз rel-1 «2026-12» \[running\]/);
+    expect(r.json.text).toMatch(/k1\s+\[todo\/Todo\]/);
+  });
+
+  it('release show --json без текста', () => {
+    makeProject({ db: 'complete' });
+    seedReleases();
+    const r = run(['release', 'show', 'rel-1', '--json']);
+    expect(r.code).toBe(0);
+    expect(r.json.text).toBeUndefined();
+    expect(r.json.cards).toHaveLength(2);
+  });
+
+  it('release show неизвестного id - отказ с кодом 2', () => {
+    makeProject({ db: 'complete' });
+    seedReleases();
+    const r = run(['release', 'show', 'rel-404']);
+    expect(r.code).toBe(2);
+    expect(r.out).toMatch(/не найден/);
+  });
+
+  it('release list без store - отказ: релизы живут только в store', () => {
+    makeProject();
+    const r = run(['release', 'list']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/только в store/);
+  });
+
+  it('release без подкоманды - отказ код 2', () => {
+    makeProject({ db: 'complete' });
+    const r = run(['release']);
+    expect(r.code).toBe(2);
+    expect(r.out).toMatch(/подкоманда release/);
+  });
+});
+
 describe('kanban.mjs: предупреждение о панели (k4576)', () => {
   beforeEach(() => {
     dir = null;
