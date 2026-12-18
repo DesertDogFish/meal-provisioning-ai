@@ -13,8 +13,10 @@ import { openStore } from '../store/index.mjs';
 import { AttachmentError, createAttachmentTools } from './attachments.mjs';
 import { BoardIoError, createBoardIoTools } from './board-io.mjs';
 import { CardToolError, createCardTools } from './cards.mjs';
+import { createFlowTools } from './flow.mjs';
 import { PoolToolError, createPoolTools } from './pool.mjs';
 import { SettingToolError, createSettingTools } from './settings.mjs';
+import { SoulToolError, createSoulTools } from './soul.mjs';
 
 /** Отказ уровня реестра: нет workspace, сервис не смонтирован, плагин выгружен. */
 export class RegistryToolError extends Error {
@@ -220,8 +222,18 @@ function renderBoardImport(_args, value) {
   return lines.join('\n');
 }
 
+/** flow_event: состоявшийся переход или отказ с причиной и непройденными проверками этапа. */
+function renderFlowEvent(_args, value) {
+  if (!value || typeof value !== 'object') return summarize(value);
+  if (value.ok !== false) return 'flow ' + value.from + ' → ' + value.to + ' · transition ' + value.eventId;
+  const failed = (value.checks ?? []).filter((check) => !check.ok);
+  return ['ОТКАЗ ' + (value.reason ?? 'без причины') + (value.state ? ' · этап ' + value.state : ''),
+    ...failed.map((check) => '· ' + check.id + (check.detail ? ': ' + check.detail : ''))].join('\n');
+}
+
 const RENDER_BY_NAME = Object.freeze({
   card_show: renderCardShow,
+  flow_event: renderFlowEvent,
   setting_show: renderSettingShow,
   pool_show: renderPoolShow,
   board_export: renderBoardExport,
@@ -262,7 +274,8 @@ export function defineTool({ name, description, parameters, invoke, render = (_a
         if (error?.name === 'AbortError') throw error;
         if (error instanceof CardToolError || error instanceof SettingToolError
           || error instanceof PoolToolError || error instanceof AttachmentError
-          || error instanceof BoardIoError || error instanceof RegistryToolError) {
+          || error instanceof BoardIoError || error instanceof SoulToolError
+          || error instanceof RegistryToolError) {
           return { ok: false, code: error.code, message: error.message };
         }
         if (error instanceof TypeError) return { ok: false, code: 'INVALID_ARGUMENT', message: error.message };
@@ -463,10 +476,54 @@ const SPECS = Object.freeze([
     }, ['path']),
     call: (api, args) => api.board.boardImport({ path: args.path, confirm: args.confirm === true }),
   },
+  {
+    name: 'flow_event',
+    description: 'Apply one flow event to a card: moves it along the preset, checks the stage, records the transition.',
+    parameters: objectSchema({
+      card: text('Card id.'),
+      event: text('Event name from the stage transitions.'),
+      decision: boolean('Owner-stage decision: true accepts, false returns.'),
+    }, ['card', 'event']),
+    call: (api, args) => api.flow.flowEvent(args),
+  },
+  {
+    name: 'soul_show',
+    description: 'Show the role Soul text, the orchestrator insertions and the version history.',
+    parameters: objectSchema({ role: text('Role: coder, reviewer, tester or orchestrator.') }, ['role']),
+    call: (api, args) => api.soul.soulShow(args),
+  },
+  {
+    name: 'soul_insert',
+    description: 'Insert an orchestrator note into a role Soul; the orchestrator role needs ownerInstruction.',
+    parameters: objectSchema({
+      role: text('Role: coder, reviewer, tester or orchestrator.'),
+      text: text('Insertion text.'),
+      ownerInstruction: text('Quote or paraphrase of the owner command (orchestrator role only).'),
+    }, ['role', 'text']),
+    call: (api, args) => api.soul.soulInsert(args),
+  },
+  {
+    name: 'soul_set',
+    description: 'Set the role Soul text; only the owner (actor user) may, and every write is a new version.',
+    parameters: objectSchema({
+      role: text('Role: coder, reviewer, tester or orchestrator.'),
+      text: text('New Soul text.'),
+    }, ['role', 'text']),
+    call: (api, args) => api.soul.soulSet(args),
+  },
+  {
+    name: 'soul_restore',
+    description: 'Restore a role Soul from a version; only the owner (actor user) may, and the restore is a new version.',
+    parameters: objectSchema({
+      role: text('Role: coder, reviewer, tester or orchestrator.'),
+      version: integer('Version to restore (1-based).', 1),
+    }, ['role', 'version']),
+    call: (api, args) => api.soul.soulRestore(args),
+  },
 ]);
 
 /**
- * 18 определений A-среза: актор и store разрешаются на каждом вызове из exec.
+ * 23 определения A-среза: актор и store разрешаются на каждом вызове из exec.
  *
  * @param {object} params
  *   workspace - createWorkspaceScope(); catalog - async () => string[] каталог моделей профиля.
@@ -486,6 +543,8 @@ export function createToolDefinitions({ workspace, catalog }) {
       settings: createSettingTools({ store, actor, agent }),
       attachments: createAttachmentTools({ store, root, actor, agent }),
       board: createBoardIoTools({ store, actor }),
+      flow: createFlowTools({ store, actor, agent }),
+      soul: createSoulTools({ store, actor, agent }),
       pool: async () => createPoolTools({ store, actor, modelCatalog: await catalog() }),
     };
   };

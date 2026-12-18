@@ -28,6 +28,7 @@ const CANONICAL = [
   'card_find', 'card_show', 'card_create', 'card_change', 'card_comment', 'card_ack', 'card_move',
   'card_status', 'setting_show', 'setting_change', 'pool_show', 'pool_change', 'card_attach',
   'card_detach', 'epic_children', 'epic_stack', 'board_export', 'board_import',
+  'flow_event', 'soul_show', 'soul_insert', 'soul_set', 'soul_restore',
 ]
 
 /**

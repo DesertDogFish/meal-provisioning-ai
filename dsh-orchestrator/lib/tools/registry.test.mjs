@@ -28,7 +28,7 @@ function execFor(dir, header = {}) {
   }
 }
 
-/** Workspace, board columns and the 18 definitions over a temporary store. */
+/** Workspace, board columns and the 23 definitions over a temporary store. */
 async function setup(dir) {
   const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
   const store = workspace.storeFor(dir)
@@ -39,12 +39,12 @@ async function setup(dir) {
   return { workspace, byName: new Map(definitions.map((tool) => [tool.name, tool])) }
 }
 
-test('definitions: 18 canonical names, unique, full DSH contract', () => {
+test('definitions: 23 canonical names, unique, full DSH contract', () => {
   const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
   try {
     const definitions = createToolDefinitions({ workspace, catalog: async () => ['sub/subq-savant-1.4'] })
-    assert.equal(definitions.length, 18)
-    assert.equal(new Set(definitions.map((tool) => tool.name)).size, 18)
+    assert.equal(definitions.length, 23)
+    assert.equal(new Set(definitions.map((tool) => tool.name)).size, 23)
     for (const tool of definitions) {
       assert.equal(typeof tool.description, 'string')
       assert.equal(tool.parameters.type, 'object')
@@ -236,6 +236,32 @@ test('pool_show uses the profile catalog and refuses CONFIG without it', async (
       const failed = await noCatalog.find((tool) => tool.name === 'pool_show').execute({}, execFor(dir))
       assert.equal(failed.ok, false)
       assert.equal(failed.code, 'CONFIG')
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+test('smoke: flow_event and soul tools keep the exec actor and the domain errors', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const exec = execFor(dir)
+      const inserted = await byName.get('soul_insert').execute({ role: 'coder', text: 'Сначала тесты.' }, exec)
+      assert.equal(inserted.ok, true)
+      assert.equal(inserted.result.insertion.author, 'lead')
+      const shown = await byName.get('soul_show').execute({ role: 'coder' }, exec)
+      assert.deepEqual(shown.result.insertions.map((item) => item.text), ['Сначала тесты.'])
+      const set = await byName.get('soul_set').execute({ role: 'coder', text: 'Ты кодер.' }, exec)
+      assert.deepEqual([set.ok, set.code], [false, 'SOUL_FORBIDDEN'])
+      const restored = await byName.get('soul_restore').execute({ role: 'coder', version: 1 }, exec)
+      assert.deepEqual([restored.ok, restored.code], [false, 'SOUL_FORBIDDEN'])
+
+      workspace.storeFor(dir).columns.save({ id: 'in_progress', title: 'In Progress', position: 2 })
+      const card = await byName.get('card_create').execute({ title: 'Flow' }, exec)
+      const moved = await byName.get('flow_event').execute({ card: card.result.id, event: 'start' }, exec)
+      assert.deepEqual([moved.result.ok, moved.result.from, moved.result.to], [true, 'todo', 'coding'])
+      assert.match(byName.get('flow_event').output.render({}, moved)[0].text, /^flow todo → coding/)
     } finally {
       workspace.dispose()
     }
