@@ -419,3 +419,10 @@ k5143: realtime в Experiments и Agents - общий usePanelRealtime (mux пе
 k5130: замеры в drawer карточки - api measures (тип Measure, канонический порядок этапов, контракт card_measures, строгий разбор с malformed на неизвестный/повторный этап и отрицательные минуты, мок-транспорт с сидом), секция через StateView/useAsyncQuery (скелет, пусто, ошибка с повтором, полоски этапов, чипы «идёт» и «пустой»), таб дописан в cardTransform, панель порталом; сырые экраны не тронуты; 19 тестов. Числа: панель 278 passed / 28 файлов, build ok, Playwright интерактив drawer 1 passed с 0 ошибок консоли, guard 36. Урок: строгий разбор ответа ловит контрактные ошибки до UI. цикл бьёт по study: 7.7 мин разбора контракта; tests: 0.8 мин
 
 - Фидбек: применено за итерацию 462: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
+
+## Итерация 463 · k5140
+Снято: 2026-12-18T06:56:33.864Z
+
+k5140: retention событий - storage.retentionDays (≥0, 0 = всё, дефолт 90) в реестре и storageLimits; pruneEvents удаляет старше отсечки, кроме card_created/iteration_closed/release_published и событий из receipts (явные ключи result_json), пачки по 500 в транзакции, retentionReport; вызов из backup раз в 10 запусков после снимка, сухой прогон по умолчанию, --apply делает VACUUM и пишет prune_run с размерами. Числа: 126 passed (prune 13, backup 22, store 78, events 13), eslint 0, guard 38. Урок: ретенция хранит карточные события и то, на что ссылаются receipts. цикл бьёт по study: 10.5 мин разбора receipts; gates: 5 мин
+
+- Фидбек: применено за итерацию 463: 5 (#1 → null, #2 → null, #3 → null, #29 → k3701, #36 → k3701)
