@@ -12,7 +12,7 @@ Created: 2026-12-18
 4. Если исключение ломает какой-то импорт из provisions в корневой код - честно записать (тогда изоляция только для проверки, а не для сборки).
 
 ## Файлы среза
-файлы: tsconfig.json tsconfig.node.json tasks/typecheck-provisions.md
+файлы: tsconfig.json tsconfig.node.json scripts/typecheck-scope.mjs scripts/typecheck-scope.test.mjs tasks/typecheck-provisions.md
 
 ## Проверки
 - npm run typecheck:all
