@@ -9,6 +9,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { openStore } from './lib/store/index.mjs';
+import { serializeBoard } from './lib/board.mjs';
 
 const ROOT = process.cwd();
 let dir = null;
@@ -534,6 +535,85 @@ describe('kanban.mjs: store-режим (k4951)', () => {
     expect(r.code).not.toBe(0);
     expect(r.out).toMatch(/не открывается/);
     expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+  });
+});
+
+/* ---------- export (k5252): доска через serializeBoard, фильтр колонки, файл ---------- */
+
+describe('kanban.mjs: export', () => {
+  beforeEach(() => {
+    dir = null;
+    board = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+    board = null;
+  });
+
+  it('полный экспорт байт-в-байт равен .dsh-kanban.json', () => {
+    makeBoard([
+      CARD('k1', 'c1'),
+      CARD('k2', 'c2', {
+        priority: 'P2',
+        comments: [{ id: 'm1', content: 'заметка ревью', source: 'agent', author: 'subagent:lead', createdAt: '2026-12-12T00:00:00.000Z' }],
+      }),
+    ]);
+    const raw = fs.readFileSync(board, 'utf8');
+    const r = captured(['export']);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toBe(raw);
+    expect(r.stdout).toBe(serializeBoard(JSON.parse(raw)));
+    expect(r.stderr).toBe('');
+  });
+
+  it('--column фильтрует карточки по id и по заголовку, колонки остаются', () => {
+    makeBoard([CARD('k1', 'c1'), CARD('k2', 'c2'), CARD('k3', 'c2')]);
+    const byId = JSON.parse(captured(['export', '--column', 'c2']).stdout);
+    expect(byId.cards.map((c) => c.id)).toEqual(['k2', 'k3']);
+    expect(byId.columns.length).toBe(4);
+    const byTitle = JSON.parse(captured(['export', '--column', 'In Progress']).stdout);
+    expect(byTitle.cards.map((c) => c.id)).toEqual(['k2', 'k3']);
+  });
+
+  it('неизвестная колонка отвергается со списком колонок', () => {
+    makeBoard([CARD('k1')]);
+    const r = captured(['export', '--column', 'c99']);
+    expect(r.code).not.toBe(0);
+    expect(r.stderr).toMatch(/Колонка «c99» не найдена/);
+    expect(r.stderr).toMatch(/c1 \(Todo\)/);
+  });
+
+  it('--json отдаёт валидный pretty JSON всей доски', () => {
+    makeBoard([CARD('k1', 'c1')]);
+    const r = captured(['export', '--json']);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain('\n  ');
+    expect(JSON.parse(r.stdout)).toEqual(readBoard());
+  });
+
+  it('--out пишет файл и не меняет доску', () => {
+    makeBoard([CARD('k1', 'c1'), CARD('k2', 'c2')]);
+    const raw = fs.readFileSync(board, 'utf8');
+    const out = path.join(dir, 'exported.json');
+    const r = captured(['export', '--out', out]);
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.stdout).out).toBe(out);
+    expect(fs.readFileSync(out, 'utf8')).toBe(raw);
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+    expect(readBoard().cards.length).toBe(2);
+  });
+
+  it('в store-режиме экспортирует доску store, файл доски не трогает', () => {
+    makeProject({ db: 'complete' });
+    const raw = fs.readFileSync(board, 'utf8');
+    const r = captured(['export']);
+    expect(r.code).toBe(0);
+    const exported = JSON.parse(r.stdout);
+    expect(exported.cards.map((c) => c.id)).toEqual(['k1', 'k2']);
+    expect(exported.columns.map((c) => c.id)).toEqual(['c1', 'c2', 'c3', 'c4']);
+    expect(fs.readFileSync(board, 'utf8')).toBe(raw);
+    expect(r.stderr).toBe('');
   });
 });
 
