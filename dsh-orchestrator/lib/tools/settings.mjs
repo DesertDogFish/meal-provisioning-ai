@@ -1,5 +1,5 @@
 /**
- * k4868: инструменты настроек - setting_show / setting_change (App K, §6.7, §O.6).
+ * k4868: инструменты настроек - setting_show / setting_change / setting_propose (App K, §6.7, §O.6).
  *
  * Слой не пишет SQL: чтение и запись - репозиторий store.settings (реестр §O.6,
  * шифрование секретов §6.8), журнал - store.events. Права акторов:
@@ -8,6 +8,7 @@
  *     без свитча он понижен до предложения, как воркер (§16.4);
  *   - агент потока (agent) не меняет: при automation.agentCannotChangeSettings - отказ,
  *     иначе предложение (событие setting_proposed), не запись.
+ * setting_propose не меняет значение ни для кого: актор только фиксирует предложение.
  * Секреты (secret.*, git.token, access.tokenHash) наружу не отдаются: только «задан/не задан».
  */
 import { isSecretSetting, settingSchema, validateSetting } from '../store/settings.mjs';
@@ -24,6 +25,8 @@ export const ERROR_CODES = Object.freeze({
   SETTINGS_FORBIDDEN: 'SETTINGS_FORBIDDEN',
   NEEDS_OWNER_INSTRUCTION: 'NEEDS_OWNER_INSTRUCTION',
   INVALID_SETTING: 'INVALID_SETTING',
+  INVALID_ARGUMENT: 'INVALID_ARGUMENT',
+  SETTING_UNKNOWN: 'SETTING_UNKNOWN',
 });
 
 export class SettingToolError extends Error {
@@ -112,14 +115,22 @@ export function createSettingTools({ store, actor = 'lead', rulesVersion = RULES
     return { key, value: store.settings.get(key, null) };
   };
 
-  /** Валидация по реестру §O.6 до прав и записи: невалидное не доходит ни до журнала, ни до SQL. */
-  const assertRegistryValue = (key, value) => {
-    if (value === undefined) fail(ERROR_CODES.INVALID_SETTING, 'setting_change.value: значение обязательно');
-    if (settingSchema(key) === null) fail(ERROR_CODES.INVALID_SETTING, 'ключ «' + key + '» вне реестра §O.6');
+  /**
+   * Валидация по реестру §O.6 до прав и записи: невалидное не доходит ни до журнала, ни до SQL.
+   * Коды отказа - параметр: setting_change отвечает INVALID_SETTING, setting_propose -
+   * INVALID_ARGUMENT (значение) и SETTING_UNKNOWN (ключ).
+   */
+  const assertRegistryValue = (key, value, {
+    name = 'setting_change',
+    invalid = ERROR_CODES.INVALID_SETTING,
+    unknown = ERROR_CODES.INVALID_SETTING,
+  } = {}) => {
+    if (value === undefined) fail(invalid, name + '.value: значение обязательно');
+    if (settingSchema(key) === null) fail(unknown, name + ': ключ «' + key + '» вне реестра §O.6');
     try {
       validateSetting(key, value);
     } catch (error) {
-      fail(ERROR_CODES.INVALID_SETTING, error.message);
+      fail(invalid, error.message);
     }
   };
 
@@ -136,9 +147,13 @@ export function createSettingTools({ store, actor = 'lead', rulesVersion = RULES
     });
   };
 
-  const proposeChange = (key, value, byAgent) => {
+  const proposeChange = (key, value, byAgent, reason = null) => {
     const shown = isSensitiveSetting(key) ? REDACTED : value;
-    const event = append('setting_proposed', { key, value: shown, byAgent: byAgent ?? null });
+    const payload = { key, value: shown, byAgent: byAgent ?? null };
+    // O.2 у setting_proposed знает key/value/byAgent; reason - поле писателя сверх схемы
+    // (validateEventPayload такие пропускает), реестр O.2 дополняется отдельной карточкой.
+    if (reason !== null) payload.reason = reason;
+    const event = append('setting_proposed', payload);
     return {
       ok: true, changed: false, proposed: true, key, value: shown, byAgent: byAgent ?? null, eventId: event.id,
     };
@@ -167,5 +182,32 @@ export function createSettingTools({ store, actor = 'lead', rulesVersion = RULES
     return proposeChange(key, value, agent);
   };
 
-  return Object.freeze({ settingShow, settingChange });
+  /**
+   * setting_propose: предложить значение, не меняя настройку. Доступен любому актору
+   * (воркер - основной потребитель), в событие пишется имя агента-исполнителя.
+   * reason - объяснение владельцу: необязательное, но если передано - непустая строка.
+   */
+  const settingPropose = (args = {}) => {
+    if (!isPlainObject(args)) fail(ERROR_CODES.INVALID_ARGUMENT, 'setting_propose: аргументы - объект');
+    const { key, value, reason } = args;
+    if (typeof key !== 'string' || !key.trim()) {
+      fail(ERROR_CODES.INVALID_ARGUMENT, 'setting_propose.key: непустая строка обязательна');
+    }
+    let why = null;
+    if (reason !== undefined && reason !== null) {
+      if (typeof reason !== 'string' || !reason.trim()) {
+        fail(ERROR_CODES.INVALID_ARGUMENT, 'setting_propose.reason: непустая строка или пропуск');
+      }
+      why = reason.trim();
+    }
+    assertRegistryValue(key, value, {
+      name: 'setting_propose',
+      invalid: ERROR_CODES.INVALID_ARGUMENT,
+      unknown: ERROR_CODES.SETTING_UNKNOWN,
+    });
+    const proposal = proposeChange(key, value, actor === 'agent' ? agent : null, why);
+    return { ok: true, proposed: true, key: proposal.key, value: proposal.value };
+  };
+
+  return Object.freeze({ settingShow, settingChange, settingPropose });
 }
