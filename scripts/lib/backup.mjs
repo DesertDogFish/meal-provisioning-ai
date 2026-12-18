@@ -2,7 +2,8 @@
  * k4925: обслуживание хранилища оркестратора (§6.6) - backup, prune, restore.
  *
  *   backup({ store, now })   - VACUUM INTO .dsh/backups/<ts>/orchestrator.db + attachments.json,
- *                              окно 7 копий, событие backup_created (sizeBytesBefore/After; путь - только в лог)
+ *                              integrity_check копии (битая удаляется, BACKUP_INVALID), окно 7 копий,
+ *                              событие backup_created (sizeBytesBefore/After; путь - только в лог)
  *   prune({ store, now, maxBytes, keepDays }) - события/замеры старше keepDays, затем самые старые
  *                              до maxBytes; удалённое - JSONL в .dsh/archive/<YYYY-MM>/, событие prune_run
  *   restore({ store, path, confirm }) - проверка копии (integrity_check, версия схемы, reconcile на
@@ -129,6 +130,69 @@ function openMaintenanceDb(file) {
   return db;
 }
 
+/** Заголовок файла SQLite: отличает «не БД» (BACKUP_UNREADABLE) от «битая БД» (BACKUP_INVALID). */
+const SQLITE_HEADER = 'SQLite format 3\u0000';
+
+function isSqliteFile(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+  } catch {
+    return false;
+  }
+  try {
+    const header = Buffer.alloc(SQLITE_HEADER.length);
+    const read = fs.readSync(fd, header, 0, header.length, 0);
+    return read === header.length && header.toString('latin1') === SQLITE_HEADER;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** PRAGMA integrity_check открытой БД: ['ok'] или список проблем; исключение чтения - тоже проблема. */
+function integrityProblems(db) {
+  try {
+    const rows = db.prepare('PRAGMA integrity_check').all();
+    const problems = rows.map((row) => String(Object.values(row)[0] ?? ''));
+    return problems.length ? problems : ['integrity_check: пустой ответ'];
+  } catch (error) {
+    return ['integrity_check не выполнился: ' + error.message];
+  }
+}
+
+const integrityOk = (problems) => problems.length === 1 && problems[0] === 'ok';
+
+/** Отказ BACKUP_INVALID с числами: сколько проблем и первые из них, а не одна строка. */
+function failIntegrity(context, problems) {
+  const shown = problems.slice(0, 5).join('; ');
+  const rest = problems.length > 5 ? ' … и ещё ' + (problems.length - 5) : '';
+  fail(ERROR_CODES.BACKUP_INVALID, context + ': integrity_check: ' + problems.length + ' проблем: ' + shown + rest);
+}
+
+/**
+ * Проверка только что снятой копии (после VACUUM INTO): битый снимок удаляется сразу - окно копий
+ * и restore не должны видеть файл, который не открылся бы как БД.
+ */
+export function assertCopyIntegrity(file) {
+  let copy;
+  try {
+    copy = new DatabaseSync(file, { readOnly: true });
+  } catch (error) {
+    fs.rmSync(file, { force: true, maxRetries: 5, retryDelay: 50 });
+    fail(ERROR_CODES.BACKUP_INVALID, 'backup: копия не открывается (' + file + '): ' + error.message);
+  }
+  let problems;
+  try {
+    problems = integrityProblems(copy);
+  } finally {
+    copy.close();
+  }
+  if (!integrityOk(problems)) {
+    fs.rmSync(file, { force: true, maxRetries: 5, retryDelay: 50 });
+    failIntegrity('backup: копия ' + path.basename(file), problems);
+  }
+}
+
 /** Размер БД по §6.6: PRAGMA page_count × page_size (не размер файла на диске). */
 export function dbSize(db) {
   const pages = Number(db.prepare('PRAGMA page_count').get().page_count);
@@ -207,13 +271,23 @@ function writeAttachmentIndex(db, dir, { createdAt }) {
   return { count: attachments.length };
 }
 
-/** Один снимок: каталог с консистентной копией БД (VACUUM INTO учитывает WAL) и индексом вложений. */
-function createSnapshot(db, dir, { createdAt }) {
+/**
+ * Один снимок: каталог с консистентной копией БД (VACUUM INTO учитывает WAL), проверенной
+ * integrity_check, и индексом вложений. Битый каталог не остаётся: копия удаляется целиком.
+ * Экспортируется для теста отказа: битый вывод VACUUM INTO иначе не воспроизвести.
+ */
+export function createSnapshot(db, dir, { createdAt }) {
   fs.mkdirSync(dir, { recursive: true });
   const dbFile = path.join(dir, BACKUP_DB_NAME);
-  db.prepare('VACUUM INTO ?').run(dbFile);
-  const index = writeAttachmentIndex(db, dir, { createdAt });
-  return { dir, dbFile, sizeBytes: fs.statSync(dbFile).size, attachments: index.count };
+  try {
+    db.prepare('VACUUM INTO ?').run(dbFile);
+    assertCopyIntegrity(dbFile);
+    const index = writeAttachmentIndex(db, dir, { createdAt });
+    return { dir, dbFile, sizeBytes: fs.statSync(dbFile).size, attachments: index.count };
+  } catch (error) {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    throw error;
+  }
 }
 
 /**
@@ -453,9 +527,11 @@ function backupDbFile(source) {
   return isDir ? path.join(resolved, BACKUP_DB_NAME) : resolved;
 }
 
-/** Проверка копии без записи: файл открывается, integrity_check ok, схема не новее кода, таблицы на месте. */
+/** Проверка копии без записи: файл - БД, integrity_check ok, схема не новее кода, таблицы на месте. */
 function validateBackup(file) {
   if (!fs.existsSync(file)) fail(ERROR_CODES.BACKUP_NOT_FOUND, 'restore: копии нет: ' + file);
+  // Не SQLite-файл - «не читается», а не «битая БД»: для разных случаев разные коды.
+  if (!isSqliteFile(file)) fail(ERROR_CODES.BACKUP_UNREADABLE, 'restore: копия не открывается как БД (' + file + ')');
   let db;
   try {
     db = new DatabaseSync(file, { readOnly: true });
@@ -463,13 +539,8 @@ function validateBackup(file) {
     fail(ERROR_CODES.BACKUP_UNREADABLE, 'restore: копия не открывается (' + file + '): ' + error.message);
   }
   try {
-    let integrity;
-    try {
-      integrity = Object.values(db.prepare('PRAGMA integrity_check').get())[0];
-    } catch (error) {
-      fail(ERROR_CODES.BACKUP_UNREADABLE, 'restore: файл не читается как БД (' + file + '): ' + error.message);
-    }
-    if (integrity !== 'ok') fail(ERROR_CODES.BACKUP_INVALID, 'restore: integrity_check копии: ' + integrity);
+    const problems = integrityProblems(db);
+    if (!integrityOk(problems)) failIntegrity('restore: копия ' + file, problems);
     const schemaVersion = Number(db.prepare('PRAGMA user_version').get().user_version ?? 0);
     if (schemaVersion > SCHEMA_VERSION) {
       fail(ERROR_CODES.SCHEMA_NEWER_THAN_CODE, 'restore: БД копии новее кода (v' + schemaVersion + ' > v' + SCHEMA_VERSION + '): обнови плагин или возьми другую копию');

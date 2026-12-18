@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   ATTACHMENTS_INDEX_NAME, BACKUP_DB_NAME, BACKUP_KINDS, BackupError, DAY_MS, DEFAULT_STORAGE_LIMITS,
-  ERROR_CODES, MIB, backup, prune, restore, storageLevel, storageLimits,
+  ERROR_CODES, MIB, assertCopyIntegrity, backup, createSnapshot, prune, restore, storageLevel, storageLimits,
 } from './backup.mjs';
 import { SCHEMA_VERSION } from './store/db.mjs';
 import { openStore } from './store/index.mjs';
@@ -53,6 +53,21 @@ const catchError = (fn) => {
     return error;
   }
   return null;
+};
+
+/** Подмена байтов в копии: заголовок второй страницы ломается - файл открывается, integrity_check - нет. */
+const corruptCopy = (file) => {
+  const probe = new DatabaseSync(file, { readOnly: true });
+  let pageSize;
+  try {
+    pageSize = Number(probe.prepare('PRAGMA page_size').get().page_size);
+  } finally {
+    probe.close();
+  }
+  const bytes = fs.readFileSync(file);
+  bytes[pageSize] = 0xff; // тип b-tree страницы невалиден
+  bytes[pageSize + 1] = 0xff; // первый freeblock за пределами страницы
+  fs.writeFileSync(file, bytes);
 };
 
 describe('backup: снимок, индекс вложений, событие', () => {
@@ -298,6 +313,68 @@ describe('restore', () => {
   it('отсутствующая копия - BACKUP_NOT_FOUND', () => {
     const error = catchError(() => restore({ store, path: path.join(dir, 'нет-такой'), now: NOW }));
     expect(error.code).toBe(ERROR_CODES.BACKUP_NOT_FOUND);
+  });
+});
+
+describe('integrity_check копии', () => {
+  it('целая копия проходит проверку, подменённые байты - BACKUP_INVALID и копия удалена', () => {
+    const saved = backup({ store, now: NOW });
+    expect(() => assertCopyIntegrity(saved.path)).not.toThrow();
+
+    const broken = path.join(dir, 'broken-copy.db');
+    fs.copyFileSync(saved.path, broken);
+    corruptCopy(broken);
+
+    const error = catchError(() => assertCopyIntegrity(broken));
+
+    expect(error).toBeInstanceOf(BackupError);
+    expect(error.code).toBe(ERROR_CODES.BACKUP_INVALID);
+    expect(error.message).toMatch(/integrity_check/);
+    expect(fs.existsSync(broken)).toBe(false);
+  });
+
+  it('backup: битая копия после VACUUM INTO удаляется, отказ BACKUP_INVALID', () => {
+    const saved = backup({ store, now: NOW });
+    const snapshotDir = path.join(dir, 'snapshot-check');
+    // Живое соединение обслуживания подменено: VACUUM INTO пишет валидную копию и портит её байты.
+    const db = {
+      prepare: (sql) => {
+        expect(sql).toBe('VACUUM INTO ?');
+        return {
+          run: (file) => {
+            fs.copyFileSync(saved.path, file);
+            corruptCopy(file);
+          },
+        };
+      },
+    };
+
+    const error = catchError(() => createSnapshot(db, snapshotDir, { createdAt: NOW.toISOString() }));
+
+    expect(error).toBeInstanceOf(BackupError);
+    expect(error.code).toBe(ERROR_CODES.BACKUP_INVALID);
+    expect(error.message).toMatch(/integrity_check/);
+    expect(fs.existsSync(snapshotDir)).toBe(false);
+  });
+
+  it('restore подменённой копии: отказ BACKUP_INVALID, рабочая БД побайтно та же и работает', () => {
+    store.events.append({ kind: 'started', ts: daysAgo(0), actor: 'system', rulesVersion: 'v1' });
+    const saved = backup({ store, now: NOW });
+    const bad = path.join(dir, 'tampered-backup');
+    fs.mkdirSync(bad);
+    fs.copyFileSync(saved.path, path.join(bad, BACKUP_DB_NAME));
+    corruptCopy(path.join(bad, BACKUP_DB_NAME));
+    const before = fs.readFileSync(store.file);
+
+    const error = catchError(() => restore({ store, path: bad, confirm: true, now: NOW }));
+
+    expect(error).toBeInstanceOf(BackupError);
+    expect(error.code).toBe(ERROR_CODES.BACKUP_INVALID);
+    expect(error.message).toMatch(/integrity_check/);
+    expect(fs.readFileSync(store.file).equals(before)).toBe(true);
+    // Копию пользователя не удаляем: битый файл остаётся уликой для разбора.
+    expect(fs.existsSync(path.join(bad, BACKUP_DB_NAME))).toBe(true);
+    expect(() => store.events.append({ kind: 'stage', ts: daysAgo(0), actor: 'agent', rulesVersion: 'v1' })).not.toThrow();
   });
 });
 
