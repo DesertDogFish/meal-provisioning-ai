@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -280,6 +281,88 @@ test('the model catalog is resolved lazily per pool call and degrades to unknown
         [['sub/subq-savant-1.4', 'active', 2]])
       assert.deepEqual(asked, ['sub'])
       assert.equal(resolved, 2, 'каталог разрешается на каждом вызове, а не один раз')
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+/** Journal line writer: one JSON record per line, as agent-timer writes tasks/metrics-raw.jsonl. */
+async function writeJournal(dir, records) {
+  await mkdir(join(dir, 'tasks'), { recursive: true })
+  await writeFile(join(dir, 'tasks', 'metrics-raw.jsonl'), records.map((record) => JSON.stringify(record)).join('\n') + '\n')
+}
+
+test('pool_show counts an open journal start and frees the slot after finish', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const start = { kind: 'start', ts: '2026-12-19T01:00:00.000Z', agent: 'coder-1', card: 'k1', model: 'sub/subq-savant-1.4', role: 'coder' }
+      await writeJournal(dir, [start])
+      const started = await byName.get('pool_show').execute({}, execFor(dir))
+      assert.deepEqual([started.result[0].busy, started.result[0].free], [1, 1])
+
+      await appendFile(join(dir, 'tasks', 'metrics-raw.jsonl'),
+        JSON.stringify({ kind: 'finish', ts: '2026-12-19T01:10:00.000Z', agent: 'coder-1', card: 'k1', start_ts: start.ts }) + '\n')
+      const finished = await byName.get('pool_show').execute({}, execFor(dir))
+      assert.deepEqual([finished.result[0].busy, finished.result[0].free], [0, 2])
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+test('pool_show counts one measurement seen in store and journal once and keeps store-only agents', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const store = workspace.storeFor(dir)
+      const startTs = '2026-12-19T02:00:00.000Z'
+      store.measurements.add({ agent: 'coder-1', model: 'sub/subq-savant-1.4', startTs })
+      await writeJournal(dir, [{ kind: 'start', ts: startTs, agent: 'coder-1', card: 'k1', model: 'sub/subq-savant-1.4', role: 'coder' }])
+      const doubled = await byName.get('pool_show').execute({}, execFor(dir))
+      assert.deepEqual([doubled.result[0].busy, doubled.result[0].free], [1, 1], 'один замер в двух источниках - один слот')
+
+      store.measurements.add({ agent: 'coder-2', model: 'sub/subq-savant-1.4', startTs: '2026-12-19T02:05:00.000Z' })
+      const union = await byName.get('pool_show').execute({}, execFor(dir))
+      assert.deepEqual([union.result[0].busy, union.result[0].free], [2, 0])
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+const REPO_SCRIPTS = new URL('../../../scripts/', import.meta.url)
+const hasSpawnGuardSources = existsSync(new URL('rules/timer-journal.mjs', REPO_SCRIPTS))
+  && existsSync(new URL('coder-pool.mjs', REPO_SCRIPTS))
+
+test('pool_show busy matches the spawn-guard view of the same journal', { skip: !hasSpawnGuardSources && 'scripts/ вне репозитория' }, async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const records = [
+        { kind: 'start', ts: '2026-12-19T03:00:00.000Z', agent: 'coder-1', card: 'k1', model: 'sub/subq-savant-1.4', role: 'coder' },
+        { kind: 'start', ts: '2026-12-19T03:01:00.000Z', agent: 'coder-2', card: 'k2', model: 'sub/subq-savant-1.4', role: 'coder' },
+        { kind: 'finish', ts: '2026-12-19T03:05:00.000Z', agent: 'coder-2', card: 'k2', start_ts: '2026-12-19T03:01:00.000Z' },
+        // Осиротевший старт: у агента был более поздний старт, и тот закрыт - слот не держит.
+        { kind: 'start', ts: '2026-12-19T03:02:00.000Z', agent: 'coder-3', card: 'k3', model: 'sub/subq-savant-1.4', role: 'coder' },
+        { kind: 'start', ts: '2026-12-19T03:03:00.000Z', agent: 'coder-3', card: 'k3', model: 'sub/subq-savant-1.4', role: 'coder' },
+        { kind: 'finish', ts: '2026-12-19T03:04:00.000Z', agent: 'coder-3', card: 'k3', start_ts: '2026-12-19T03:03:00.000Z' },
+      ]
+      await writeJournal(dir, records)
+      const shown = await byName.get('pool_show').execute({}, execFor(dir))
+
+      // Сверка с тем же счётом, что у spawn-guard: открытые старты журнала + штуки модели.
+      const { liveTimers } = await import(new URL('rules/timer-journal.mjs', REPO_SCRIPTS).href)
+      const { parsePool, poolModelLoad } = await import(new URL('coder-pool.mjs', REPO_SCRIPTS).href)
+      const { started } = liveTimers(records)
+      const active = [...started.entries()].map(([agent, record]) => ({ ...record, agent }))
+      const pool = parsePool(JSON.stringify({
+        models: [{ model: 'sub/subq-savant-1.4', count: 2 }], approvedBy: 'test', date: '2026-12-19', worktreePolicy: 'all-coders',
+      }), { maxWorkersWarn: 12 }).pool
+      const expected = poolModelLoad({ pool, active }).rows.find((row) => row.model === 'sub/subq-savant-1.4').busy
+      assert.equal(expected, 1)
+      assert.equal(shown.result[0].busy, expected)
     } finally {
       workspace.dispose()
     }

@@ -10,6 +10,9 @@
  * Без каталога (modelCatalog=null) pool_show отдаёт status unknown, а pool_change отказывает CONFIG:
  * состав пула из store виден, но регистрацию модели не определить.
  */
+import fs from 'node:fs';
+import path from 'node:path';
+
 import { validateSetting } from '../store/settings.mjs';
 
 export const RULES_VERSION = '1';
@@ -21,6 +24,8 @@ export const POOL_MODELS = 'pool.models';
  * Открытых замеров не больше, чем живых агентов, так что выборка всегда полная.
  */
 const OPEN_MEASUREMENTS_LIMIT = 1_000_000;
+/** Журнал замеров проекта: те же start/finish, что читает spawn-guard. */
+const METRICS_RAW = path.join('tasks', 'metrics-raw.jsonl');
 /** Модель в пуле - строка вида provider/id (O.6): один слэш, без пробелов. */
 const MODEL_PATTERN = /^[^/\s]+\/[^/\s]+$/;
 
@@ -69,6 +74,54 @@ function snippetFor(model) {
   ].join('\n');
 }
 
+/** Записи журнала: по JSON на строку; битая строка пропускается, а не роняет пул. */
+function parseJournal(text) {
+  return String(text ?? '')
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .flatMap((line) => {
+      try {
+        return [JSON.parse(line)];
+      } catch {
+        return [];
+      }
+    });
+}
+
+/**
+ * Открытые старты журнала по агентам - тот же разбор, что у spawn-guard (liveTimers):
+ * finish закрывает старт по start_ts, legacy finish без него - последний старт агента;
+ * старт, после которого у агента был более поздний, осиротел и слот не держит.
+ */
+function openStarts(records) {
+  const open = [];
+  const lastStart = new Map();
+  for (const record of records) {
+    if (!record || typeof record !== 'object') continue;
+    if (record.kind === 'start') {
+      open.push(record);
+      if (record.agent) lastStart.set(record.agent, record);
+      continue;
+    }
+    if (record.kind !== 'finish') continue;
+    if (record.start_ts) {
+      const index = open.findIndex((start) => start.ts === record.start_ts);
+      if (index >= 0) open.splice(index, 1);
+      continue;
+    }
+    if (!record.agent) continue;
+    const own = open.map((start, index) => ({ start, index })).filter(({ start }) => start.agent === record.agent);
+    const sameCard = record.card ? own.filter(({ start }) => start.card === record.card) : [];
+    const candidates = sameCard.length ? sameCard : own;
+    if (candidates.length) open.splice(candidates[candidates.length - 1].index, 1);
+  }
+  const started = new Map();
+  for (const start of open) {
+    if (start.agent && lastStart.get(start.agent) === start) started.set(start.agent, start);
+  }
+  return started;
+}
+
 /**
  * Инструменты пула над одним хранилищем.
  *
@@ -97,13 +150,51 @@ export function createPoolTools({ store, actor = 'lead', rulesVersion = RULES_VE
     return Array.isArray(value) ? value : [];
   };
 
-  /** Занятость по моделям: открытый замер (finish_ts IS NULL) держит слот. */
-  const busyByModel = () => {
-    const busy = new Map();
-    for (const measurement of store.measurements.list({ open: true, limit: OPEN_MEASUREMENTS_LIMIT })) {
-      if (!measurement.model) continue;
-      busy.set(measurement.model, (busy.get(measurement.model) ?? 0) + 1);
+  /**
+   * Журнал замеров рядом с БД главного checkout: <root>/.dsh/orchestrator.db -> <root>/tasks/metrics-raw.jsonl.
+   * БД открыта не из .dsh проекта - журнала нет, занятость остаётся только из store.
+   */
+  const journalFile = () => {
+    const dbFile = typeof store.file === 'string' ? store.file : '';
+    const dshDir = dbFile ? path.dirname(dbFile) : '';
+    return dshDir && path.basename(dshDir) === '.dsh' ? path.join(path.dirname(dshDir), METRICS_RAW) : null;
+  };
+
+  /** Открытые старты журнала; нет файла или он не рядом с проектом - пусто, а не падение. */
+  const journalStarts = () => {
+    const file = journalFile();
+    if (!file) return new Map();
+    try {
+      return openStarts(parseJournal(fs.readFileSync(file, 'utf8')));
+    } catch {
+      return new Map();
     }
+  };
+
+  /**
+   * Занятость по моделям: открытые замеры store и открытые старты журнала metrics-raw.
+   * Агент держит один слот, поэтому замер, видимый в обоих источниках, считается один раз;
+   * модель журнала важнее - её же видит spawn-guard.
+   */
+  const busyByModel = () => {
+    const byAgent = new Map();
+    for (const [agent, start] of journalStarts()) {
+      byAgent.set(agent, typeof start.model === 'string' ? start.model.trim() : '');
+    }
+    const busy = new Map();
+    const count = (model) => {
+      const name = typeof model === 'string' ? model.trim() : '';
+      if (name) busy.set(name, (busy.get(name) ?? 0) + 1);
+    };
+    for (const measurement of store.measurements.list({ open: true, limit: OPEN_MEASUREMENTS_LIMIT })) {
+      const agent = typeof measurement.agent === 'string' ? measurement.agent : '';
+      if (!agent) {
+        count(measurement.model);
+        continue;
+      }
+      if (!byAgent.get(agent)) byAgent.set(agent, typeof measurement.model === 'string' ? measurement.model.trim() : '');
+    }
+    for (const model of byAgent.values()) count(model);
     return busy;
   };
 
