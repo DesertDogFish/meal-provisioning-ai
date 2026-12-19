@@ -35,11 +35,11 @@ __export(entry_exports, {
   default: () => entry_default
 });
 module.exports = __toCommonJS(entry_exports);
-var import_react10 = __toESM(require("react"), 1);
+var import_react12 = __toESM(require("react"), 1);
 
 // client-src/shell.jsx
-var import_react8 = __toESM(require("react"), 1);
-var import_react9 = require("react");
+var import_react10 = __toESM(require("react"), 1);
+var import_react11 = require("react");
 
 // client-src/screens/board.jsx
 var import_react3 = __toESM(require("react"), 1);
@@ -2692,6 +2692,478 @@ function MetricsScreen({ transport }) {
   ))), /* @__PURE__ */ import_react6.default.createElement(LiveReport, { state, onReload: reload }), /* @__PURE__ */ import_react6.default.createElement("div", { className: "charts-row" }, /* @__PURE__ */ import_react6.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react6.default.createElement(MetricHead, { title: "Цикл-тайм по итерациям", sub: "мин · цель 30" }), /* @__PURE__ */ import_react6.default.createElement(NotConnected2, { what: "нет строк итераций для графика" })), /* @__PURE__ */ import_react6.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react6.default.createElement(MetricHead, { title: "Ошибка по C", sub: "ошибка, %" }), /* @__PURE__ */ import_react6.default.createElement(NotConnected2, { what: "нет пар оценка→факт по C" }))), /* @__PURE__ */ import_react6.default.createElement("div", { className: "bottom-row" }, /* @__PURE__ */ import_react6.default.createElement("article", { className: "metric-card table-card" }, /* @__PURE__ */ import_react6.default.createElement(MetricHead, { title: "Последние 20 итераций", sub: "metrics-report не подключён" }), /* @__PURE__ */ import_react6.default.createElement(NotConnected2, { what: "нет строк итераций" })), /* @__PURE__ */ import_react6.default.createElement("div", { className: "bottom-side" }, /* @__PURE__ */ import_react6.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react6.default.createElement(MetricHead, { title: "start_lag vs работа", sub: "медиана, мин" }), /* @__PURE__ */ import_react6.default.createElement(NotConnected2, { what: "нет строк итераций" })), /* @__PURE__ */ import_react6.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react6.default.createElement(MetricHead, { title: "Калибровка", sub: "k по модели × C" }), /* @__PURE__ */ import_react6.default.createElement(NotConnected2, { what: "/metrics не отдаёт калибровку" })))), /* @__PURE__ */ import_react6.default.createElement("section", { className: "exp-section", "aria-label": "Эксперименты" }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "exp-head" }, /* @__PURE__ */ import_react6.default.createElement("div", null, /* @__PURE__ */ import_react6.default.createElement("h2", null, "Эксперименты"), /* @__PURE__ */ import_react6.default.createElement("p", { className: "exp-sub" }, "Идущие, последние решения и бюджет ошибок")), /* @__PURE__ */ import_react6.default.createElement("span", { className: "exp-count" }, NOT_CONNECTED2)), /* @__PURE__ */ import_react6.default.createElement(NotConnected2, { what: "у панели нет роута экспериментов" }))));
 }
 
+// client-src/screens/journal.jsx
+var import_react8 = __toESM(require("react"), 1);
+var import_react9 = require("react");
+
+// client-src/styles/journal-css.js
+var journal_css_default = `/* S5 · Журнал событий - стили страницы 05-journal макета
+   provisions/orchestrator-panel-app (05-journal.css + недостающие примитивы app.css,
+   перенесены 1:1). Все селекторы скоупятся корнем .orch-journal: панель не красит
+   чужой DSH UI. Токены (--surface, --text, --accent, ...) приходят от .orch-panel-root
+   в shell.jsx, поэтому здесь только журнальные классы и их примитивы. */
+
+@scope (.orch-journal) {
+  :scope {
+    /* иконки ленты: в shell.jsx определены только search/x/chev-down */
+    --ic-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
+    --ic-arrow-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6'/%3E%3C/svg%3E");
+    --ic-pause: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M9 5v14M15 5v14'/%3E%3C/svg%3E");
+    --ic-play: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 5l11 7-11 7V5z'/%3E%3C/svg%3E");
+    --ic-clock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E");
+    --ic-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E");
+    --ic-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l9.5 17h-19L12 3zM12 9v5'/%3E%3Cpath d='M12 17.5h.01'/%3E%3C/svg%3E");
+    --ic-commit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='3.5'/%3E%3Cpath d='M2 12h6.5M15.5 12H22'/%3E%3C/svg%3E");
+    --ic-message: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a8 8 0 0 1-8 8H7l-4 3V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z'/%3E%3C/svg%3E");
+
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  h1, h2, p { margin: 0; }
+  ol, ul { margin: 0; padding: 0; list-style: none; }
+  button { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  input, select { font: inherit; color: inherit; }
+
+  /* ---------- иконки-маски ---------- */
+  .i { --sz: 16px; display: inline-block; width: var(--sz); height: var(--sz); flex: none; background-color: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
+  .i-plus { --icon: var(--ic-plus); }
+  .i-arrow-right { --icon: var(--ic-arrow-right); }
+  .i-pause { --icon: var(--ic-pause); }
+  .i-play { --icon: var(--ic-play); }
+  .i-clock { --icon: var(--ic-clock); }
+  .i-check { --icon: var(--ic-check); }
+  .i-alert { --icon: var(--ic-alert); }
+  .i-commit { --icon: var(--ic-commit); }
+  .i-message { --icon: var(--ic-message); }
+
+  /* ---------- примитивы app.css, которых нет в shell.jsx ---------- */
+  .mono { font-family: var(--font-mono); font-size: var(--fs-mono); line-height: var(--lh-mono); }
+  .code { display: inline-block; padding: 1px 5px; border-radius: 4px; background: var(--surface-2); color: var(--text); font-family: var(--font-mono); font-size: 12px; line-height: 18px; }
+
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .field-label { font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 500; color: var(--text-dim); }
+
+  .select-wrap { position: relative; min-width: 0; }
+  .select-wrap .i { position: absolute; top: 50%; right: 9px; --sz: 14px; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
+  .select { width: 100%; min-width: 0; height: 32px; padding: 0 28px 0 10px; appearance: none; -webkit-appearance: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); cursor: pointer; transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+  .select:hover { border-color: var(--border-strong); }
+  .select:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring); }
+
+  .seg { display: inline-flex; align-items: center; height: 32px; padding: 2px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface-2); }
+  .seg button { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--r-icon); color: var(--text-dim); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; white-space: nowrap; transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  .seg button:hover { color: var(--text); }
+  .seg button.is-active { border-color: var(--border); background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--r-card); font-family: var(--font-sans); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+  .btn .i { --sz: 16px; }
+  .btn:hover { border-color: var(--border-strong); background: var(--surface-2); }
+  .btn:active { transform: scale(0.98); }
+  .btn-secondary { background: var(--surface); border-color: var(--border); color: var(--text); }
+  .btn-secondary:hover { background: var(--surface-2); border-color: var(--border-strong); }
+  .btn-ghost { background: transparent; border-color: transparent; color: var(--text-muted); }
+  .btn-ghost:hover { background: var(--surface-2); border-color: transparent; color: var(--text); }
+  .btn-sm { height: 28px; padding: 0 10px; font-size: var(--fs-small); line-height: var(--lh-small); }
+  .btn-sm .i { --sz: 14px; }
+  .btn[disabled] { opacity: 0.4; pointer-events: none; cursor: not-allowed; }
+
+  .empty-found { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px 2px; }
+
+  /* ---------- страница S5 (05-journal.css) ---------- */
+  .journal { flex: 1; min-height: 0; }
+
+  .journal-filters { display: flex; align-items: flex-end; gap: 12px; flex: none; flex-wrap: wrap; padding: 12px 14px; border-bottom: 1px solid var(--border); background: var(--surface); }
+  .journal-filters .field { width: 150px; }
+  .journal-filters .field-search { flex: 1 1 220px; width: auto; min-width: 200px; }
+
+  .journal-live { display: flex; align-items: center; gap: 8px; flex: none; padding: 8px 14px; border-bottom: 1px solid var(--border); background: var(--surface); }
+  .live-status { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success); }
+  .journal-live.is-paused .live-dot { animation: none; background: var(--text-muted); }
+  .journal-live.is-down .live-dot { background: var(--warning); }
+  .journal-live.is-paused .live-status { color: var(--text-muted); }
+
+  .j-new { margin-left: auto; min-height: 24px; height: 24px; padding: 0 7px; border-radius: var(--r-chip); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; }
+
+  .journal-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 0 14px 16px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+
+  /* S10 внутри прокручиваемой ленты: свой скролл и фон не нужны */
+  .journal-scroll .orch-states { height: auto; min-height: 100%; padding: 16px 0; overflow: visible; background: transparent; }
+
+  .day-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: baseline; gap: 8px; padding: 12px 2px 8px; border-bottom: 1px solid var(--border); background: var(--surface); }
+  .day-head h2 { color: var(--text); font-size: var(--fs-h2); line-height: var(--lh-h2); font-weight: 600; }
+  .day-head span { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+
+  .j-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) 76px 68px 104px 44px; align-items: center; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--border); transition: background var(--dur-fast) var(--ease-out); }
+  .j-row:hover { background: var(--bg); }
+
+  .j-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--surface-2); color: var(--text-muted); }
+  .j-icon .i { --sz: 14px; }
+  .j-icon.is-success { background: var(--success-soft); color: var(--success); }
+  .j-icon.is-accent { background: var(--accent-soft); color: var(--accent-ink); }
+  .j-icon.is-warning { background: var(--warning-soft); color: var(--warning); }
+  .j-icon.is-danger { background: var(--danger-soft); color: var(--danger); }
+
+  .j-text { min-width: 0; color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
+  .j-text .code { font-size: var(--fs-small); }
+  .j-text .mono { font-size: var(--fs-small); line-height: var(--lh-small); }
+
+  .j-card { display: inline-flex; align-items: center; min-height: 24px; color: var(--accent-ink); font-family: var(--font-mono); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; white-space: nowrap; }
+  .j-card:hover { text-decoration: underline; text-underline-offset: 2px; }
+  .j-card-none { color: var(--text-dim); }
+
+  .j-actor { min-width: 0; overflow: hidden; color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); text-overflow: ellipsis; white-space: nowrap; }
+  .j-agent { min-width: 0; overflow: hidden; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); text-overflow: ellipsis; white-space: nowrap; }
+  .j-time { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  .feed-more { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 2px 0; }
+  .feed-count { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); font-variant-numeric: tabular-nums; }
+  .feed-hint { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+
+  /* ---------- новые элементы среза (в макете их ещё нет) ---------- */
+  .j-types-field { flex: 1 1 320px; width: auto; }
+  .j-types { flex-wrap: wrap; height: auto; min-height: 32px; }
+  .j-types-empty { color: var(--text-muted); font-size: var(--fs-small); }
+
+  @media (max-width: 1100px) {
+    .journal-filters .field { width: 140px; }
+    .j-row { grid-template-columns: 28px minmax(0, 1fr) 68px 58px 84px 40px; gap: 8px; }
+  }
+}`;
+
+// client-src/screens/journal.jsx
+var JOURNAL_PAGE_SIZE = 50;
+var MAX_PAGES = 100;
+var WINDOW_SIZE = 20;
+var POLL_INTERVAL_MS = 5e3;
+var ALL = "all";
+var EMPTY_FILTERS2 = Object.freeze({ types: [], card: ALL, actor: ALL, from: "", to: "", search: "" });
+function isObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function parseJournalEvent(value) {
+  if (!isObject(value)) throw new ToolError("MALFORMED", "Событие журнала - не объект");
+  const { id, ts, kind, agent, actor, arm, cardId, payload } = value;
+  if (typeof id !== "number" || !Number.isFinite(id)) throw new ToolError("MALFORMED", "У события журнала нет числового id");
+  if (typeof ts !== "string" || !ts) throw new ToolError("MALFORMED", "У события " + id + " нет времени ts");
+  if (typeof kind !== "string" || !kind) throw new ToolError("MALFORMED", "У события " + id + " нет типа kind");
+  return {
+    id,
+    ts,
+    type: kind,
+    actor: typeof agent === "string" && agent ? agent : typeof actor === "string" && actor ? actor : "system",
+    arm: arm === 0 || arm === 1 ? arm : null,
+    cardId: typeof cardId === "string" && cardId ? cardId : null,
+    payload: isObject(payload) ? payload : {}
+  };
+}
+function sortNewestFirst(events) {
+  return [...events].sort((a, b) => b.ts.localeCompare(a.ts) || b.id - a.id);
+}
+function dedupeById(events) {
+  const seen = /* @__PURE__ */ new Set();
+  return events.filter((event) => seen.has(event.id) ? false : seen.add(event.id));
+}
+var JOURNAL_TYPES = Object.freeze([
+  Object.freeze({ id: "transition", label: "Переход", icon: "i-arrow-right", tone: "is-accent" }),
+  Object.freeze({ id: "measure", label: "Замер", icon: "i-clock", tone: "" }),
+  Object.freeze({ id: "commit", label: "Коммит", icon: "i-commit", tone: "is-accent" }),
+  Object.freeze({ id: "ci", label: "CI", icon: "i-check", tone: "is-success" }),
+  Object.freeze({ id: "comment", label: "Комментарий", icon: "i-message", tone: "is-warning" }),
+  Object.freeze({ id: "create", label: "Создание", icon: "i-plus", tone: "is-accent" })
+]);
+var FALLBACK_TYPE = Object.freeze({ label: "Событие", icon: "i-arrow-right", tone: "" });
+function typeInfo(type) {
+  return JOURNAL_TYPES.find((info) => info.id === type) ?? { id: type, ...FALLBACK_TYPE, label: type };
+}
+function eventTitle(event) {
+  const text = event.payload.text ?? event.payload.message;
+  if (typeof text === "string" && text.trim()) return text;
+  const info = typeInfo(event.type);
+  const details = Object.entries(event.payload).map(([key, value]) => key + ": " + (typeof value === "string" ? value : JSON.stringify(value))).join(", ");
+  return details ? info.label + " · " + details : info.label;
+}
+var MONTHS = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+function dayKey(ts) {
+  return ts.slice(0, 10);
+}
+function localDayKey(date = /* @__PURE__ */ new Date()) {
+  const pad = (value) => String(value).padStart(2, "0");
+  return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate());
+}
+function dayLabel(day, today) {
+  const date = /* @__PURE__ */ new Date(day + "T00:00:00Z");
+  const now = /* @__PURE__ */ new Date(today + "T00:00:00Z");
+  const diff = Math.round((now.getTime() - date.getTime()) / 864e5);
+  if (diff === 0) return "Сегодня";
+  if (diff === 1) return "Вчера";
+  return date.getUTCDate() + " " + MONTHS[date.getUTCMonth()];
+}
+function timeLabel(ts) {
+  return ts.slice(11, 16);
+}
+function groupByDay(events) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const event of sortNewestFirst(events)) {
+    const key = dayKey(event.ts);
+    const list = groups.get(key) ?? [];
+    list.push(event);
+    groups.set(key, list);
+  }
+  return [...groups.entries()].map(([day, list]) => ({ day, events: list }));
+}
+function filterJournalEvents(events, filters) {
+  const search = filters.search.trim().toLowerCase();
+  return events.filter((event) => {
+    if (filters.types.length && !filters.types.includes(event.type)) return false;
+    if (filters.card !== ALL && event.cardId !== filters.card) return false;
+    if (filters.actor !== ALL && event.actor !== filters.actor) return false;
+    const day = dayKey(event.ts);
+    if (filters.from && day < filters.from) return false;
+    if (filters.to && day > filters.to) return false;
+    if (!search) return true;
+    const haystack = [event.type, event.actor, event.cardId ?? "", JSON.stringify(event.payload)].join(" ").toLowerCase();
+    return haystack.includes(search);
+  });
+}
+function hasJournalFilters(filters) {
+  return filters.types.length > 0 || filters.card !== ALL || filters.actor !== ALL || filters.from !== "" || filters.to !== "" || filters.search.trim() !== "";
+}
+function pageByCursor(events, cursor, limit) {
+  const size = Math.max(1, Math.floor(limit));
+  const index = cursor === null ? -1 : events.findIndex((event) => event.id === cursor);
+  const shownBefore = index + 1;
+  const end = Math.min(events.length, Math.max(size, shownBefore + size));
+  const shown = events.slice(0, end);
+  return {
+    events: shown,
+    nextCursor: end < events.length ? shown[shown.length - 1]?.id ?? null : null,
+    total: events.length
+  };
+}
+async function loadJournalEvents(transport, options = {}) {
+  const pageSize = Math.max(1, Math.floor(options.pageSize ?? JOURNAL_PAGE_SIZE));
+  const maxPages = Math.max(1, Math.floor(options.maxPages ?? MAX_PAGES));
+  const events = [];
+  let since;
+  let cursor = 0;
+  for (let page = 0; page < maxPages; page += 1) {
+    const response = await transport.journal({ ...since === void 0 ? {} : { since }, limit: pageSize });
+    if (!Array.isArray(response?.events)) throw new ToolError("MALFORMED", "Ответ журнала без списка events");
+    const batch = response.events.map(parseJournalEvent);
+    events.push(...batch);
+    if (typeof response.cursor === "number") cursor = response.cursor;
+    if (batch.length < pageSize) return { events, cursor, complete: true };
+    const last = batch[batch.length - 1];
+    if (since !== void 0 && last.id <= since) throw new ToolError("MALFORMED", "Журнал не двигает курсор since");
+    since = last.id;
+    cursor = last.id;
+  }
+  return { events, cursor, complete: false };
+}
+async function readJournalTail(transport, since) {
+  const response = await transport.journal({ since, limit: JOURNAL_PAGE_SIZE });
+  if (!Array.isArray(response?.events)) throw new ToolError("MALFORMED", "Ответ журнала без списка events");
+  return response.events.map(parseJournalEvent);
+}
+function describeError3(cause) {
+  const message = cause?.message ?? String(cause);
+  if (cause?.code === "NOT_CONNECTED") {
+    return {
+      title: "Журнал не подключён",
+      message,
+      hint: "У инструмента journal нет роута панели: проверьте, что плагин оркестратора загружен."
+    };
+  }
+  return { title: "Не удалось загрузить журнал", message };
+}
+function useJournalFeed(transport) {
+  const [state, setState] = (0, import_react9.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react9.useState)(0);
+  const reload = (0, import_react9.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react9.useEffect)(() => {
+    let alive = true;
+    setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
+    loadJournalEvents(transport).then((feed) => {
+      if (!alive) return;
+      setState(feed.events.length ? { status: "ready", data: feed } : { status: "empty", data: feed });
+    }).catch((cause) => {
+      if (!alive) return;
+      setState((prev) => ({
+        status: cause?.code === "OFFLINE" ? "offline" : "error",
+        error: describeError3(cause),
+        lastData: prev.data ?? prev.lastData
+      }));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [transport, attempt]);
+  return [state, reload];
+}
+function TypeFilter({ options, selected, onToggle }) {
+  return /* @__PURE__ */ import_react8.default.createElement("div", { className: "field j-types-field" }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "field-label" }, "Типы событий"), /* @__PURE__ */ import_react8.default.createElement("div", { className: "seg j-types", role: "group", "aria-label": "Типы событий" }, options.length === 0 ? /* @__PURE__ */ import_react8.default.createElement("span", { className: "j-types-empty" }, "нет событий") : null, options.map((type) => {
+    const info = typeInfo(type);
+    const on = selected.includes(type);
+    return /* @__PURE__ */ import_react8.default.createElement("button", { key: type, type: "button", className: on ? "is-active" : void 0, "aria-pressed": on, onClick: () => onToggle(type) }, info.label);
+  })));
+}
+function SelectFilter({ id, label, allLabel, value, options, onChange }) {
+  return /* @__PURE__ */ import_react8.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react8.default.createElement("label", { className: "field-label", htmlFor: id }, label), /* @__PURE__ */ import_react8.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react8.default.createElement("select", { className: "select", id, value, onChange: (event) => onChange(event.target.value) }, /* @__PURE__ */ import_react8.default.createElement("option", { value: ALL }, allLabel), options.map((option) => /* @__PURE__ */ import_react8.default.createElement("option", { key: option, value: option }, option))), /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })));
+}
+function DateFilter({ id, label, value, onChange }) {
+  return /* @__PURE__ */ import_react8.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react8.default.createElement("label", { className: "field-label", htmlFor: id }, label), /* @__PURE__ */ import_react8.default.createElement("input", { className: "input", type: "date", id, value, onChange: (event) => onChange(event.target.value) }));
+}
+function SearchFilter({ value, onChange }) {
+  return /* @__PURE__ */ import_react8.default.createElement("div", { className: "field field-search" }, /* @__PURE__ */ import_react8.default.createElement("label", { className: "field-label", htmlFor: "j-search" }, "Поиск"), /* @__PURE__ */ import_react8.default.createElement("div", { className: "search" }, /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react8.default.createElement(
+    "input",
+    {
+      className: "input",
+      type: "search",
+      id: "j-search",
+      placeholder: "Поиск по типу, агенту, тексту…",
+      value,
+      onChange: (event) => onChange(event.target.value)
+    }
+  ), value ? /* @__PURE__ */ import_react8.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => onChange("") }, /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null));
+}
+function Filters({ model }) {
+  const { filters, typeOptions, actorOptions, cardOptions, onPatch, onToggleType } = model;
+  return /* @__PURE__ */ import_react8.default.createElement("div", { className: "journal-filters" }, /* @__PURE__ */ import_react8.default.createElement(TypeFilter, { options: typeOptions, selected: filters.types, onToggle: onToggleType }), /* @__PURE__ */ import_react8.default.createElement(SelectFilter, { id: "j-card", label: "Карточка", allLabel: "Все карточки", value: filters.card, options: cardOptions, onChange: (value) => onPatch("card", value) }), /* @__PURE__ */ import_react8.default.createElement(SelectFilter, { id: "j-actor", label: "Агент", allLabel: "Все агенты", value: filters.actor, options: actorOptions, onChange: (value) => onPatch("actor", value) }), /* @__PURE__ */ import_react8.default.createElement(DateFilter, { id: "j-from", label: "С даты", value: filters.from, onChange: (value) => onPatch("from", value) }), /* @__PURE__ */ import_react8.default.createElement(DateFilter, { id: "j-to", label: "По дату", value: filters.to, onChange: (value) => onPatch("to", value) }), /* @__PURE__ */ import_react8.default.createElement(SearchFilter, { value: filters.search, onChange: (value) => onPatch("search", value) }));
+}
+function LiveBar({ model }) {
+  const { live, pending, error, onToggle, onFlush } = model;
+  return /* @__PURE__ */ import_react8.default.createElement("div", { className: "journal-live" + (live ? "" : " is-paused") + (error ? " is-down" : ""), "aria-label": "Живая лента" }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "live-status", title: error ?? void 0 }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "live-dot", "aria-hidden": "true" }), error ? "нет связи" : live ? "live" : "пауза"), /* @__PURE__ */ import_react8.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", "aria-pressed": !live, onClick: onToggle }, /* @__PURE__ */ import_react8.default.createElement("i", { className: "i " + (live ? "i-pause" : "i-play"), "aria-hidden": "true" }), live ? "Пауза" : "Продолжить"), pending.length ? /* @__PURE__ */ import_react8.default.createElement("button", { className: "btn btn-ghost btn-sm j-new", type: "button", onClick: onFlush }, "+", pending.length, " новых") : null);
+}
+function JournalRow({ event, onOpenCard }) {
+  const info = typeInfo(event.type);
+  return /* @__PURE__ */ import_react8.default.createElement("li", { className: "j-row" }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "j-icon" + (info.tone ? " " + info.tone : ""), "aria-hidden": "true" }, /* @__PURE__ */ import_react8.default.createElement("i", { className: "i " + info.icon })), /* @__PURE__ */ import_react8.default.createElement("p", { className: "j-text" }, eventTitle(event)), event.cardId ? /* @__PURE__ */ import_react8.default.createElement("button", { className: "j-card", type: "button", onClick: () => onOpenCard(event.cardId) }, event.cardId) : /* @__PURE__ */ import_react8.default.createElement("span", { className: "j-card j-card-none" }, "-"), /* @__PURE__ */ import_react8.default.createElement("span", { className: "j-actor" }, event.actor), /* @__PURE__ */ import_react8.default.createElement("span", { className: "j-agent" }, info.label, event.arm === null ? "" : " · arm " + event.arm), /* @__PURE__ */ import_react8.default.createElement("time", { className: "j-time", dateTime: event.ts }, timeLabel(event.ts)));
+}
+function JournalFeed({ model }) {
+  const { state, page, groups, filtered, filters, today, incomplete, onRetry, onReset, onLoadOlder, onOpenCard, scrollRef, onScroll } = model;
+  return /* @__PURE__ */ import_react8.default.createElement("div", { className: "journal-scroll", "aria-label": "Лента событий", ref: scrollRef, onScroll }, /* @__PURE__ */ import_react8.default.createElement("div", { className: "orch-states journal-state" }, /* @__PURE__ */ import_react8.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react8.default.createElement(
+    StateView,
+    {
+      state,
+      onRetry,
+      skeleton: "list",
+      empty: { title: "Журнал пуст", text: "Плагин ещё не записал ни одного события." }
+    },
+    () => filtered.length ? /* @__PURE__ */ import_react8.default.createElement(import_react8.default.Fragment, null, groups.map((group) => /* @__PURE__ */ import_react8.default.createElement("div", { key: group.day }, /* @__PURE__ */ import_react8.default.createElement("div", { className: "day-head" }, /* @__PURE__ */ import_react8.default.createElement("h2", null, dayLabel(group.day, today)), /* @__PURE__ */ import_react8.default.createElement("span", null, group.events.length, " событий")), /* @__PURE__ */ import_react8.default.createElement("ol", { className: "journal-list" }, group.events.map((event) => /* @__PURE__ */ import_react8.default.createElement(JournalRow, { key: event.id, event, onOpenCard }))))), /* @__PURE__ */ import_react8.default.createElement("div", { className: "feed-more" }, /* @__PURE__ */ import_react8.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: onLoadOlder, disabled: page.nextCursor === null }, page.nextCursor === null ? "Старых событий нет" : "Показать ещё"), /* @__PURE__ */ import_react8.default.createElement("span", { className: "feed-count" }, "Показано ", page.events.length, " из ", page.total, incomplete ? " · загружено не всё" : ""))) : /* @__PURE__ */ import_react8.default.createElement("div", { className: "empty-found" }, /* @__PURE__ */ import_react8.default.createElement("p", { className: "feed-hint" }, "Нет событий по фильтру."), hasJournalFilters(filters) ? /* @__PURE__ */ import_react8.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onReset }, "Сбросить фильтры") : null)
+  )));
+}
+function JournalView({
+  transport: provided,
+  today = localDayKey(),
+  windowSize = WINDOW_SIZE,
+  pollIntervalMs = POLL_INTERVAL_MS
+}) {
+  const transport = (0, import_react9.useMemo)(() => provided ?? createTransport(), [provided]);
+  const [state, reload] = useJournalFeed(transport);
+  const [filters, setFilters] = (0, import_react9.useState)(EMPTY_FILTERS2);
+  const [liveEvents, setLiveEvents] = (0, import_react9.useState)([]);
+  const [pending, setPending] = (0, import_react9.useState)([]);
+  const [live, setLive] = (0, import_react9.useState)(true);
+  const [liveError, setLiveError] = (0, import_react9.useState)(null);
+  const [shownCursor, setShownCursor] = (0, import_react9.useState)(null);
+  const [openCardId, setOpenCardId] = (0, import_react9.useState)(null);
+  const scrollRef = (0, import_react9.useRef)(null);
+  const loaded = state.data?.events ?? state.lastData?.events ?? [];
+  const incomplete = state.data?.complete === false || state.lastData?.complete === false;
+  const events = (0, import_react9.useMemo)(() => sortNewestFirst(dedupeById([...liveEvents, ...loaded])), [liveEvents, loaded]);
+  const typeOptions = (0, import_react9.useMemo)(() => {
+    const present = new Set(events.map((event) => event.type));
+    const known = JOURNAL_TYPES.map((info) => info.id).filter((id) => present.has(id));
+    const rest = [...present].filter((id) => !known.includes(id)).sort();
+    const selected = filters.types.filter((id) => !present.has(id));
+    return [...known, ...rest, ...selected];
+  }, [events, filters.types]);
+  const actorOptions = (0, import_react9.useMemo)(() => {
+    const options = new Set(events.map((event) => event.actor));
+    if (filters.actor !== ALL) options.add(filters.actor);
+    return [...options].sort();
+  }, [events, filters.actor]);
+  const cardOptions = (0, import_react9.useMemo)(() => {
+    const options = new Set(events.map((event) => event.cardId).filter((id) => id !== null));
+    if (filters.card !== ALL) options.add(filters.card);
+    return [...options].sort();
+  }, [events, filters.card]);
+  const filtered = (0, import_react9.useMemo)(() => filterJournalEvents(events, filters), [events, filters]);
+  const page = (0, import_react9.useMemo)(() => pageByCursor(filtered, shownCursor, windowSize), [filtered, shownCursor, windowSize]);
+  const groups = (0, import_react9.useMemo)(() => groupByDay(page.events), [page.events]);
+  (0, import_react9.useEffect)(() => {
+    setShownCursor(null);
+  }, [filters]);
+  const lastIdRef = (0, import_react9.useRef)(0);
+  const knownMax = [...events, ...pending].reduce((max, event) => Math.max(max, event.id), 0);
+  lastIdRef.current = Math.max(lastIdRef.current, knownMax);
+  const liveRef = (0, import_react9.useRef)(live);
+  liveRef.current = live;
+  const pollBusy = (0, import_react9.useRef)(false);
+  const pollable = state.status === "ready" || state.status === "empty";
+  (0, import_react9.useEffect)(() => {
+    if (!pollable) return void 0;
+    const timer = setInterval(async () => {
+      if (pollBusy.current) return;
+      pollBusy.current = true;
+      try {
+        const fresh = await readJournalTail(transport, lastIdRef.current);
+        setLiveError(null);
+        if (!fresh.length) return;
+        lastIdRef.current = Math.max(lastIdRef.current, ...fresh.map((event) => event.id));
+        if (liveRef.current) setLiveEvents((prev) => [...fresh, ...prev]);
+        else setPending((prev) => [...fresh, ...prev]);
+      } catch (cause) {
+        setLiveError(cause?.message ?? String(cause));
+      } finally {
+        pollBusy.current = false;
+      }
+    }, pollIntervalMs);
+    return () => clearInterval(timer);
+  }, [transport, pollIntervalMs, pollable]);
+  const patchFilter = (0, import_react9.useCallback)((key, value) => setFilters((prev) => ({ ...prev, [key]: value })), []);
+  const toggleType = (0, import_react9.useCallback)((type) => setFilters((prev) => ({
+    ...prev,
+    types: prev.types.includes(type) ? prev.types.filter((item) => item !== type) : [...prev.types, type]
+  })), []);
+  const resetFilters = (0, import_react9.useCallback)(() => setFilters(EMPTY_FILTERS2), []);
+  const flushPending = (0, import_react9.useCallback)(() => {
+    setLiveEvents((prev) => [...pending, ...prev]);
+    setPending([]);
+  }, [pending]);
+  const toggleLive = (0, import_react9.useCallback)(() => {
+    if (!live) flushPending();
+    setLive((value) => !value);
+  }, [live, flushPending]);
+  const loadOlder = (0, import_react9.useCallback)(() => {
+    if (page.nextCursor !== null) setShownCursor(page.nextCursor);
+  }, [page.nextCursor]);
+  const onScroll = (0, import_react9.useCallback)(() => {
+    const element = scrollRef.current;
+    if (element && element.scrollTop <= 8 && page.nextCursor !== null) setShownCursor(page.nextCursor);
+  }, [page.nextCursor]);
+  const feedState = state.status === "empty" && events.length ? { status: "ready" } : state;
+  return /* @__PURE__ */ import_react8.default.createElement(import_react8.default.Fragment, null, /* @__PURE__ */ import_react8.default.createElement("section", { className: "surface-panel journal orch-journal", "aria-label": "Журнал событий оркестратора" }, /* @__PURE__ */ import_react8.default.createElement("style", null, journal_css_default), /* @__PURE__ */ import_react8.default.createElement(Filters, { model: { filters, typeOptions, actorOptions, cardOptions, onPatch: patchFilter, onToggleType: toggleType } }), /* @__PURE__ */ import_react8.default.createElement(LiveBar, { model: { live, pending, error: liveError, onToggle: toggleLive, onFlush: flushPending } }), /* @__PURE__ */ import_react8.default.createElement(JournalFeed, { model: {
+    state: feedState,
+    incomplete,
+    page,
+    groups,
+    filtered,
+    filters,
+    today,
+    onRetry: reload,
+    onReset: resetFilters,
+    onLoadOlder: loadOlder,
+    onOpenCard: setOpenCardId,
+    scrollRef,
+    onScroll
+  } })), openCardId ? /* @__PURE__ */ import_react8.default.createElement(CardDrawer, { cardId: openCardId, transport, onClose: () => setOpenCardId(null), onOpenCard: setOpenCardId }) : null);
+}
+var Component = JournalView;
+
 // client-src/shell.jsx
 var PANEL_ID = "@local/dsh-orchestrator";
 var PROJECT_NAME = "meal-provisioning";
@@ -3938,13 +4410,13 @@ function currentPath(location = globalThis.location) {
   return path.startsWith("/") ? path : "/board";
 }
 function useRoute() {
-  const [path, setPath] = (0, import_react9.useState)(() => currentPath());
-  (0, import_react9.useEffect)(() => {
+  const [path, setPath] = (0, import_react11.useState)(() => currentPath());
+  (0, import_react11.useEffect)(() => {
     const onChange = () => setPath(currentPath());
     globalThis.addEventListener?.("hashchange", onChange);
     return () => globalThis.removeEventListener?.("hashchange", onChange);
   }, []);
-  const navigate = (0, import_react9.useCallback)((next) => {
+  const navigate = (0, import_react11.useCallback)((next) => {
     if (globalThis.location) globalThis.location.hash = next;
     setPath(next);
   }, []);
@@ -3962,22 +4434,22 @@ function systemTheme() {
   return globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 function usePanelTheme() {
-  const [choice, setChoice] = (0, import_react9.useState)(storedThemeChoice);
-  const [system, setSystem] = (0, import_react9.useState)(systemTheme);
-  (0, import_react9.useEffect)(() => {
+  const [choice, setChoice] = (0, import_react11.useState)(storedThemeChoice);
+  const [system, setSystem] = (0, import_react11.useState)(systemTheme);
+  (0, import_react11.useEffect)(() => {
     const media = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
     if (!media) return;
     const onChange = () => setSystem(media.matches ? "dark" : "light");
     media.addEventListener?.("change", onChange);
     return () => media.removeEventListener?.("change", onChange);
   }, []);
-  (0, import_react9.useEffect)(() => {
+  (0, import_react11.useEffect)(() => {
     try {
       globalThis.localStorage?.setItem(THEME_KEY, choice);
     } catch {
     }
   }, [choice]);
-  const cycle = (0, import_react9.useCallback)(() => {
+  const cycle = (0, import_react11.useCallback)(() => {
     setChoice((current) => current === "light" ? "dark" : current === "dark" ? "system" : "light");
   }, []);
   return { choice, resolved: choice === "system" ? system : choice, cycle };
@@ -3991,17 +4463,17 @@ function activeTab(path) {
   return "board";
 }
 function PanelLink({ to, navigate, children, ...rest }) {
-  return /* @__PURE__ */ import_react8.default.createElement("a", { href: "#" + to, ...rest, onClick: (event) => {
+  return /* @__PURE__ */ import_react10.default.createElement("a", { href: "#" + to, ...rest, onClick: (event) => {
     event.preventDefault();
     navigate(to);
   } }, children);
 }
 function BrandMark() {
-  return /* @__PURE__ */ import_react8.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react8.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react8.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react8.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react8.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react8.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react8.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
+  return /* @__PURE__ */ import_react10.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react10.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react10.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react10.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react10.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react10.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react10.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
 }
 var SEARCH_WRAP_STYLE = { position: "relative", flex: "0 1 200px", minWidth: 0 };
 function GlobalSearch({ search, onSearch }) {
-  return /* @__PURE__ */ import_react8.default.createElement("div", { className: "search", style: SEARCH_WRAP_STYLE }, /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react8.default.createElement(
+  return /* @__PURE__ */ import_react10.default.createElement("div", { className: "search", style: SEARCH_WRAP_STYLE }, /* @__PURE__ */ import_react10.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react10.default.createElement(
     "input",
     {
       className: "input",
@@ -4011,13 +4483,13 @@ function GlobalSearch({ search, onSearch }) {
       value: search,
       onChange: (event) => onSearch(event.target.value)
     }
-  ), search ? /* @__PURE__ */ import_react8.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => onSearch("") }, /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null);
+  ), search ? /* @__PURE__ */ import_react10.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => onSearch("") }, /* @__PURE__ */ import_react10.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null);
 }
 var HINT_STYLE = { margin: 0, padding: "8px 14px", color: "var(--text-muted)", fontSize: "var(--fs-small)", lineHeight: "var(--lh-small)" };
 function NotificationCenter() {
-  const [open, setOpen] = (0, import_react9.useState)(false);
-  const wrapRef = (0, import_react9.useRef)(null);
-  (0, import_react9.useEffect)(() => {
+  const [open, setOpen] = (0, import_react11.useState)(false);
+  const wrapRef = (0, import_react11.useRef)(null);
+  (0, import_react11.useEffect)(() => {
     if (!open) return;
     const onDown = (event) => {
       if (!wrapRef.current?.contains(event.target)) setOpen(false);
@@ -4032,7 +4504,7 @@ function NotificationCenter() {
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
-  return /* @__PURE__ */ import_react8.default.createElement("div", { ref: wrapRef, style: { position: "relative" } }, /* @__PURE__ */ import_react8.default.createElement(
+  return /* @__PURE__ */ import_react10.default.createElement("div", { ref: wrapRef, style: { position: "relative" } }, /* @__PURE__ */ import_react10.default.createElement(
     "button",
     {
       className: "app-bell",
@@ -4041,13 +4513,13 @@ function NotificationCenter() {
       "aria-expanded": open,
       onClick: () => setOpen((value) => !value)
     },
-    /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" })
-  ), open ? /* @__PURE__ */ import_react8.default.createElement("div", { className: "notif-center", style: { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 100 } }, /* @__PURE__ */ import_react8.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react8.default.createElement("button", { className: "notif-readall", type: "button", disabled: true }, "Прочитать все")), /* @__PURE__ */ import_react8.default.createElement("div", { className: "notif-list" }, /* @__PURE__ */ import_react8.default.createElement("p", { style: HINT_STYLE }, "Уведомлений нет"))) : null);
+    /* @__PURE__ */ import_react10.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" })
+  ), open ? /* @__PURE__ */ import_react10.default.createElement("div", { className: "notif-center", style: { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 100 } }, /* @__PURE__ */ import_react10.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react10.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react10.default.createElement("button", { className: "notif-readall", type: "button", disabled: true }, "Прочитать все")), /* @__PURE__ */ import_react10.default.createElement("div", { className: "notif-list" }, /* @__PURE__ */ import_react10.default.createElement("p", { style: HINT_STYLE }, "Уведомлений нет"))) : null);
 }
 function ShellHeader({ path, navigate, theme, search, onSearch }) {
   const active = activeTab(path);
   const themeLabel = theme.choice === "system" ? "системная" : theme.choice === "light" ? "светлая" : "тёмная";
-  return /* @__PURE__ */ import_react8.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react8.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react8.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react8.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react8.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react8.default.createElement(GlobalSearch, { search, onSearch })), /* @__PURE__ */ import_react8.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react8.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react8.default.createElement("div", { className: "app-header-right" }, /* @__PURE__ */ import_react8.default.createElement("button", { className: "app-project", type: "button", "aria-label": "Проект: " + PROJECT_NAME }, /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react8.default.createElement("span", { className: "app-project-name" }, PROJECT_NAME), /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react8.default.createElement(
+  return /* @__PURE__ */ import_react10.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react10.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react10.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react10.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react10.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react10.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react10.default.createElement(GlobalSearch, { search, onSearch })), /* @__PURE__ */ import_react10.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react10.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react10.default.createElement("div", { className: "app-header-right" }, /* @__PURE__ */ import_react10.default.createElement("button", { className: "app-project", type: "button", "aria-label": "Проект: " + PROJECT_NAME }, /* @__PURE__ */ import_react10.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react10.default.createElement("span", { className: "app-project-name" }, PROJECT_NAME), /* @__PURE__ */ import_react10.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react10.default.createElement(
     "button",
     {
       className: "btn-icon tip",
@@ -4056,11 +4528,11 @@ function ShellHeader({ path, navigate, theme, search, onSearch }) {
       "aria-label": "Переключить тему (сейчас " + themeLabel + ")",
       onClick: theme.cycle
     },
-    /* @__PURE__ */ import_react8.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
-  ), /* @__PURE__ */ import_react8.default.createElement(PanelLink, { className: "btn-icon tip", to: "/sidebar", navigate, "data-tip": "Боковая панель S7", "aria-label": "Боковая панель" }, /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-panel-right", "aria-hidden": "true" })), /* @__PURE__ */ import_react8.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react8.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react8.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react8.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react8.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react8.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react8.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react8.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react8.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react8.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react8.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
+    /* @__PURE__ */ import_react10.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
+  ), /* @__PURE__ */ import_react10.default.createElement(PanelLink, { className: "btn-icon tip", to: "/sidebar", navigate, "data-tip": "Боковая панель S7", "aria-label": "Боковая панель" }, /* @__PURE__ */ import_react10.default.createElement("i", { className: "i i-panel-right", "aria-hidden": "true" })), /* @__PURE__ */ import_react10.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react10.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react10.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react10.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react10.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react10.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react10.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react10.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react10.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react10.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react10.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react10.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react10.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react10.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
 }
 function PendingView({ tab }) {
-  return /* @__PURE__ */ import_react8.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react8.default.createElement(
+  return /* @__PURE__ */ import_react10.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react10.default.createElement(
     StateView2,
     {
       kind: "empty",
@@ -4071,23 +4543,26 @@ function PendingView({ tab }) {
 }
 function RouteContent({ path, transport, search, onSearch }) {
   if (path === "/board" || path.startsWith("/board/")) {
-    return /* @__PURE__ */ import_react8.default.createElement(BoardView, { transport, search, onSearch });
+    return /* @__PURE__ */ import_react10.default.createElement(BoardView, { transport, search, onSearch });
   }
   if (path === "/metrics" || path.startsWith("/metrics/")) {
-    return /* @__PURE__ */ import_react8.default.createElement(MetricsScreen, { transport });
+    return /* @__PURE__ */ import_react10.default.createElement(MetricsScreen, { transport });
+  }
+  if (path === "/journal" || path.startsWith("/journal/")) {
+    return /* @__PURE__ */ import_react10.default.createElement(Component, { transport });
   }
   const tab = TABS.find((item) => path === item.path || path.startsWith(item.path + "/"));
-  return /* @__PURE__ */ import_react8.default.createElement(PendingView, { tab: tab ?? TABS[0] });
+  return /* @__PURE__ */ import_react10.default.createElement(PendingView, { tab: tab ?? TABS[0] });
 }
 function SidebarView({ size = 16 }) {
-  return /* @__PURE__ */ import_react8.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ import_react8.default.createElement("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }), /* @__PURE__ */ import_react8.default.createElement("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" }));
+  return /* @__PURE__ */ import_react10.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ import_react10.default.createElement("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }), /* @__PURE__ */ import_react10.default.createElement("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" }));
 }
 function AppShell({ transport: provided, initialSearch = "" }) {
-  const transport = (0, import_react9.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react11.useMemo)(() => provided ?? createTransport(), [provided]);
   const [path, navigate] = useRoute();
-  const [search, setSearch] = (0, import_react9.useState)(initialSearch);
+  const [search, setSearch] = (0, import_react11.useState)(initialSearch);
   const theme = usePanelTheme();
-  return /* @__PURE__ */ import_react8.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react8.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react8.default.createElement(ShellHeader, { path, navigate, theme, search, onSearch: setSearch }), /* @__PURE__ */ import_react8.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react8.default.createElement(RouteContent, { path, transport, search, onSearch: setSearch }))));
+  return /* @__PURE__ */ import_react10.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react10.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react10.default.createElement(ShellHeader, { path, navigate, theme, search, onSearch: setSearch }), /* @__PURE__ */ import_react10.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react10.default.createElement(RouteContent, { path, transport, search, onSearch: setSearch }))));
 }
 
 // client-src/entry.jsx
