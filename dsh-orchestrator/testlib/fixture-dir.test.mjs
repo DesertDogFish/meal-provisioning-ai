@@ -82,8 +82,9 @@ describe('fixture-dir: переиспользование каталога и di
     expect(fs.existsSync(path.join(root, 'dsh-orchestrator', 'lib', 'store', 'index.test.mjs'))).toBe(false);
     expect(fs.existsSync(path.join(root, 'scripts', 'lib', 'store', 'store.test.mjs'))).toBe(false);
     expect(fs.existsSync(path.join(root, 'scripts', 'data'))).toBe(false);
-    // k5903: процессные CLI переехали в dsh-orchestrator/lib/cli - рантайм-подмножество выросло.
+    // k5903: процессные CLI переехали в dsh-orchestrator/lib/cli - рантайм-подмножество выросло
+    // (было <320 файлов и <2.6 МБ; сейчас ~410 файлов и ~3.3 МБ).
     expect(count.files).toBeLessThan(420);
-    expect(count.bytes).toBeLessThan(2_600_000);
+    expect(count.bytes).toBeLessThan(4_000_000);
   });
 });
