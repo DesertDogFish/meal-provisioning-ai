@@ -103,7 +103,8 @@ whenToUse: The user says "режим оркестратора", asks to take the
    бриф живёт в карточке (store, вкладка «Бриф», инструменты brief_set/brief_show), задание читается оттуда; scripts/brief.mjs с tmp-файлом - переходный путь до k5807. До dispatch — `agent-timer start`
    с моделью из пула, после — живой субагент и `spawn-ack`.
 5. **Пул и worktree:** состав пула — из `scripts/process-config.json` (см. практику 13) и
-   `pool_show`; каждому кодеру свой worktree, общий стенд под замком.
+   `pool_show`; каждому кодеру свой worktree (`worktree_add`/`worktree_list`/`worktree_sync`/
+   `worktree_remove`), общий стенд под замком.
 6. **В работе — не больше пула.** Если Review переполнен (`reviewWipLimit`) — сначала ревью.
    Занятость считается по моделям активных замеров, имя агента — только метка.
 7. **`iteration-close` после каждой итерации:** метрика + мини-ретро + наблюдение по гипотезе;
@@ -133,12 +134,15 @@ whenToUse: The user says "режим оркестратора", asks to take the
     профиля — `model_catalog`; состав меняется только с разрешения владельца.
 14. **Цикл среза:** кодер работает в своём worktree и коммитит срез до Review → ревьюер
     проверяет коммит в read-only снимке (не кодит) → оркестратор мержит в `pool.branch`
-    (`integrate.mjs` / `slice.mjs`) → сносит worktree и lease → прогоняет тесты затронутой
+    (`integrate.mjs` / `slice.mjs`) → сносит worktree и lease (`worktree_remove`) → прогоняет тесты затронутой
     стороны → пушит и закрывает Done по локальной приёмке (зелёного CI для Done не ждём).
-15. **Worktree-дисциплина:** первый шаг кодера — `node scripts/worktree.mjs sync <имя>`;
-    под каждый запуск — свежий worktree (упавший не переиспользовать), lease через
-    `worktree-lease.mjs`; субагент запускается с `cwd` = его worktree (иначе OPS пишет в main);
-    в брифе строка «Изоляция: worktree <путь>».
+15. **Worktree-дисциплина (инструменты бандла, не shell):** `worktree_list` → `worktree_add`
+    (agent/name, card, branch, lease; живой чужой lease - отказ) → первый шаг кодера —
+    `worktree_sync` (fetch + merge `pool.branch` из store); под каждый запуск — свежий worktree
+    (упавший не переиспользовать); `worktree_remove` снимает lease, отказывает на грязном дереве
+    и чужом живом lease; субагент запускается с `cwd` = его worktree (иначе OPS пишет в main);
+    в брифе строка «Изоляция: worktree <путь>». `scripts/worktree.mjs` и ручной `git worktree`
+    оркестратору не нужны.
 16. **Пуш и CI — ворота:** тесты перед пушем (`npm run test` для `src/**`, полный `mvn test` для
     `backend/**`), числа в карточку; при красном CI не пушим — все кодеры на `ci-red` фикс,
     накопленное заливается вместе с фиксом; **«красный» = хоть один job не success**
@@ -199,9 +203,9 @@ whenToUse: The user says "режим оркестратора", asks to take the
 
 ## Итерация
 
-Карточка → In Progress → flow → (план/апрув оркестратором, если full) → свежий worktree + sync →
+Карточка → In Progress → flow → (план/апрув оркестратором, если full) → свежий worktree (`worktree_add`) + sync (`worktree_sync`) →
 замер → бриф (+ «Изоляция: worktree …») → spawn-guard → dispatch → живой субагент → отчёт →
-ревью в read-only снимке → мерж → снос worktree → тесты → `iteration-close` → Done
+ревью в read-only снимке → мерж → снос worktree (`worktree_remove`) → тесты → `iteration-close` → Done
 по локальной приёмке; пуш и CI идут отдельно. Пошаговые команды — `references/iteration.md`.
 
 ## Гейты и инструменты
@@ -211,7 +215,7 @@ whenToUse: The user says "режим оркестратора", asks to take the
   `references/gates.md`.
 - Инструменты: доска и карточки `card_*`/`epic_*`/`board_*` + сводка `orchestrator_status`,
   флоу `flow_event`/`stage_report`/`review_verdict`/`test_verdict`, поток `spawn_request`/
-  `agent_status`/`agent_ping`, пул `pool_*`/`model_catalog`, настройки `setting_*`, метрики
+  `agent_status`/`agent_ping`, пул `pool_*`/`model_catalog`, worktree `worktree_*`, настройки `setting_*`, метрики
   `metric_show`/`log_tail`, релизы `release_*`, CI `ci_status`/`check_run`, обслуживание
   `backup_*`/`prune_run`, эксперименты `experiment_*`, Соул `soul_*`; агенты
   `subagent`/`send_message`/`list_agents`, напоминания `schedule_*`, команды
