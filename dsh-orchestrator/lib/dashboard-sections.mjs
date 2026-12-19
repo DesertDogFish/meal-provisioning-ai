@@ -13,6 +13,7 @@ import { DEFAULT_WINDOW, MIN_TRUST, calibrateCoefficients, estimateStats, looSta
 import { DEFAULT_POOL, poolLoad, poolUnits } from './guard/lib/coder-pool.mjs';
 import { FLAKE_MAX, FLAKE_WINDOW } from './guard/lib/flakes-counter.mjs';
 import { groupSettings } from './guard/lib/process-settings.mjs';
+import { PRACTICES_MAX_ACTIVE, PRACTICES_MAX_KB } from './guard/lib/practices.mjs';
 import { isProcessCard, processProductSplit } from './guard/lib/process-card.mjs'; 
 import { ago, formatDateTimeAgo, iterationsAgo } from './dashboard-time.mjs'; // владелец: «сколько минут назад»
 import { parseTheoryLog, pathLabel, summarizeTheories } from './guard/lib/theories.mjs';
@@ -1317,8 +1318,8 @@ export function sectionBudgets({
   if (practices?.active || practices?.candidates) {
     const pCount = practices.active?.length ?? 0;
     const pKb = practices.bytes != null ? Math.round((practices.bytes / 1024) * 10) / 10 : null;
-    out.push(`| practices: активные | циклический файл практик кодера (docs/practices.md) | ≤ 60 | ${pCount} | ${lastRun(practices?.at)} | нет — promote вручную, вытеснение снизу | ${INDUSTRY_STANDARDS.process} | ${budgetStatus(pCount > 60)} |`);
-    out.push(`| practices: размер | размер docs/practices.md | ≤ 6 КБ | ${pKb == null ? 'не измерено' : pKb + ' КБ'} | ${lastRun(practices?.at)} | нет — вытеснение при promote | ${INDUSTRY_STANDARDS.process} | ${budgetStatus(pKb == null ? null : pKb > 6)} |`);
+    out.push(`| practices: активные | циклический файл практик кодера (docs/practices.md) | ≤ ${PRACTICES_MAX_ACTIVE} | ${pCount} | ${lastRun(practices?.at)} | нет — promote вручную, вытеснение снизу | ${INDUSTRY_STANDARDS.process} | ${budgetStatus(pCount > PRACTICES_MAX_ACTIVE)} |`);
+    out.push(`| practices: размер | размер docs/practices.md | ≤ ${PRACTICES_MAX_KB} КБ | ${pKb == null ? 'не измерено' : pKb + ' КБ'} | ${lastRun(practices?.at)} | нет — вытеснение при promote | ${INDUSTRY_STANDARDS.process} | ${budgetStatus(pKb == null ? null : pKb > PRACTICES_MAX_KB)} |`);
   }
   if (bundle) {
     const stale = bundle.fact != null && bundle.at && now.getTime() - Date.parse(bundle.at) > 24 * 3600 * 1000;
@@ -1346,7 +1347,7 @@ export function sectionBudgets({
   out.push('', '### Практики (docs/practices.md)', '');
   if (practices?.at || practices?.active?.length || practices?.candidates?.length) {
     const kb = practices.bytes != null ? Math.round((practices.bytes / 1024) * 10) / 10 + ' КБ' : 'размер неизвестен';
-    out.push(`Обновлён: ${lastRun(practices?.at)} · активных ${practices.active?.length ?? 0}/60 · кандидатов ${practices.candidates?.length ?? 0} · ${kb}`);
+    out.push(`Обновлён: ${lastRun(practices?.at)} · активных ${practices.active?.length ?? 0}/${PRACTICES_MAX_ACTIVE} · кандидатов ${practices.candidates?.length ?? 0} · ${kb}`);
     out.push('', '| тег | практика |', '|---|---|');
     for (const p of practices.active ?? []) out.push(`| ${p.tag} | ${String(p.text).replace(/\|/g, '/')} |`);
     if (!practices.active?.length) out.push('| — | активных практик нет |');

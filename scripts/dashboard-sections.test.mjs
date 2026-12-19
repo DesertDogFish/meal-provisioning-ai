@@ -9,6 +9,7 @@ import {
   hypothesisSignals, parseHypothesisRows, summaryProblems, trendOf,
 } from './lib/dashboard-sections.mjs';
 import { parseCardEstimate } from './lib/estimate-calibration.mjs';
+import { PRACTICES_MAX_KB } from './lib/practices.mjs';
 
 const RETRO = [
   '# Ретро-журнал',
@@ -592,7 +593,15 @@ describe('dashboard-sections: бюджеты качества', () => {
     expect(md).toContain('| tests | практика про тесты');
     expect(md).toContain('кандидат про дебаг');
     expect(md).toContain('| practices: активные | циклический файл практик кодера (docs/practices.md) | ≤ 60 | 1 |');
-    expect(md).toContain('| practices: размер | размер docs/practices.md | ≤ 6 КБ |');
+    expect(md).toContain(`| practices: размер | размер docs/practices.md | ≤ ${PRACTICES_MAX_KB} КБ |`);
+  });
+
+  it('порог размера практик - тот же, что у guard-правила', () => {
+    const at = '2026-12-14T09:00:00.000Z';
+    const sizeLine = (bytes) => sectionBudgets({ practices: { at, bytes, active: [{ tag: 'tests', text: 'x' }], candidates: [] } })
+      .split('\n').find((line) => line.startsWith('| practices: размер'));
+    expect(sizeLine((PRACTICES_MAX_KB - 1) * 1024)).toContain('| ок |');
+    expect(sizeLine(PRACTICES_MAX_KB * 1024 + 1024)).toContain('| ПРЕВЫШЕН |');
   });
 });
 
