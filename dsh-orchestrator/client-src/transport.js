@@ -37,6 +37,9 @@ export const ROUTES = Object.freeze({
   journal: Object.freeze({ method: 'GET', path: '/journal' }),
   settings: Object.freeze({ method: 'GET', path: '/settings' }),
   soul: Object.freeze({ method: 'GET', path: '/soul' }),
+  soulInsert: Object.freeze({ method: 'POST', path: '/soul/insert' }),
+  soulSet: Object.freeze({ method: 'POST', path: '/soul/set' }),
+  soulRestore: Object.freeze({ method: 'POST', path: '/soul/restore' }),
 })
 
 /** Отказ инструмента, которого нет в ROUTES: одинаковый текст для всех неподключённых. */

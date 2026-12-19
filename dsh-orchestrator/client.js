@@ -35,11 +35,11 @@ __export(entry_exports, {
   default: () => entry_default
 });
 module.exports = __toCommonJS(entry_exports);
-var import_react12 = __toESM(require("react"), 1);
+var import_react18 = __toESM(require("react"), 1);
 
 // client-src/shell.jsx
-var import_react10 = __toESM(require("react"), 1);
-var import_react11 = require("react");
+var import_react16 = __toESM(require("react"), 1);
+var import_react17 = require("react");
 
 // client-src/screens/board.jsx
 var import_react3 = __toESM(require("react"), 1);
@@ -891,7 +891,10 @@ var ROUTES = Object.freeze({
   metrics: Object.freeze({ method: "GET", path: "/metrics" }),
   journal: Object.freeze({ method: "GET", path: "/journal" }),
   settings: Object.freeze({ method: "GET", path: "/settings" }),
-  soul: Object.freeze({ method: "GET", path: "/soul" })
+  soul: Object.freeze({ method: "GET", path: "/soul" }),
+  soulInsert: Object.freeze({ method: "POST", path: "/soul/insert" }),
+  soulSet: Object.freeze({ method: "POST", path: "/soul/set" }),
+  soulRestore: Object.freeze({ method: "POST", path: "/soul/restore" })
 });
 function notConnected(tool) {
   return new ToolError(NOT_CONNECTED, "Инструмент «" + tool + "» не подключён к панели: у него нет роута " + PANEL_BASE);
@@ -1114,8 +1117,8 @@ function ActionNotice({ error, message, onRetry }) {
 function NotConnected({ tool }) {
   return /* @__PURE__ */ import_react.default.createElement("div", { className: "notice", role: "status" }, /* @__PURE__ */ import_react.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), /* @__PURE__ */ import_react.default.createElement("span", null, notConnected(tool).message));
 }
-function MetaItem({ label, value }) {
-  return /* @__PURE__ */ import_react.default.createElement("div", { className: "meta-item" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "meta-label" }, label), /* @__PURE__ */ import_react.default.createElement("span", { className: "meta-value" }, value));
+function MetaItem({ label: label2, value }) {
+  return /* @__PURE__ */ import_react.default.createElement("div", { className: "meta-item" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "meta-label" }, label2), /* @__PURE__ */ import_react.default.createElement("span", { className: "meta-value" }, value));
 }
 function CardLink({ id, onOpenCard, children }) {
   if (!onOpenCard) return /* @__PURE__ */ import_react.default.createElement("span", { className: "link" }, children);
@@ -2197,7 +2200,7 @@ function BoardToolbar({ model }) {
   const options = (0, import_react4.useMemo)(() => filterOptions(data), [data]);
   const filtersRef = (0, import_react4.useRef)(null);
   const activeCount = FILTER_KEYS.filter((key) => filters[key]).length;
-  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "toolbar" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "toolbar-left" }, /* @__PURE__ */ import_react3.default.createElement("label", { className: "lever release-lever" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "lever-label" }, "Релиз"), /* @__PURE__ */ import_react3.default.createElement("span", { className: "select-wrap" }, /* @__PURE__ */ import_react3.default.createElement("select", { className: "select", "aria-label": "Активный релиз", defaultValue: "", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react3.default.createElement("option", { value: "" }, "Канбан")), /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "lever" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "lever-label" }, "Режим"), /* @__PURE__ */ import_react3.default.createElement("div", { className: "seg", role: "group", "aria-label": "Режим работы" }, /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", className: "is-active", "aria-pressed": "true", disabled: true, title: NOT_CONNECTED_TITLE }, "Канбан"), /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", "aria-pressed": "false", disabled: true, title: NOT_CONNECTED_TITLE }, "Релиз"))), /* @__PURE__ */ import_react3.default.createElement("label", { className: "switch", title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react3.default.createElement("input", { type: "checkbox", checked: false, readOnly: true, disabled: true, "aria-label": "Приём из Triage открыт" }), /* @__PURE__ */ import_react3.default.createElement("span", { className: "switch-track" }), /* @__PURE__ */ import_react3.default.createElement("span", null, "Приём из Triage")), /* @__PURE__ */ import_react3.default.createElement("label", { className: "switch", title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react3.default.createElement("input", { type: "checkbox", checked: false, readOnly: true, disabled: true, "aria-label": "Ручной режим" }), /* @__PURE__ */ import_react3.default.createElement("span", { className: "switch-track" }), /* @__PURE__ */ import_react3.default.createElement("span", null, "Ручной режим")), /* @__PURE__ */ import_react3.default.createElement("button", { className: "btn btn-secondary btn-sm stop-btn", type: "button", "aria-pressed": "false", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-stop", "aria-hidden": "true" }), "Стоп")), /* @__PURE__ */ import_react3.default.createElement("div", { className: "toolbar-right" }, AUTO_LEVERS.map((label) => /* @__PURE__ */ import_react3.default.createElement("button", { className: "tool-chip", key: label, type: "button", "aria-pressed": "false", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "dot", "aria-hidden": "true" }), label)), /* @__PURE__ */ import_react3.default.createElement("div", { className: "search toolbar-search" }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react3.default.createElement(
+  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "toolbar" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "toolbar-left" }, /* @__PURE__ */ import_react3.default.createElement("label", { className: "lever release-lever" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "lever-label" }, "Релиз"), /* @__PURE__ */ import_react3.default.createElement("span", { className: "select-wrap" }, /* @__PURE__ */ import_react3.default.createElement("select", { className: "select", "aria-label": "Активный релиз", defaultValue: "", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react3.default.createElement("option", { value: "" }, "Канбан")), /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "lever" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "lever-label" }, "Режим"), /* @__PURE__ */ import_react3.default.createElement("div", { className: "seg", role: "group", "aria-label": "Режим работы" }, /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", className: "is-active", "aria-pressed": "true", disabled: true, title: NOT_CONNECTED_TITLE }, "Канбан"), /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", "aria-pressed": "false", disabled: true, title: NOT_CONNECTED_TITLE }, "Релиз"))), /* @__PURE__ */ import_react3.default.createElement("label", { className: "switch", title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react3.default.createElement("input", { type: "checkbox", checked: false, readOnly: true, disabled: true, "aria-label": "Приём из Triage открыт" }), /* @__PURE__ */ import_react3.default.createElement("span", { className: "switch-track" }), /* @__PURE__ */ import_react3.default.createElement("span", null, "Приём из Triage")), /* @__PURE__ */ import_react3.default.createElement("label", { className: "switch", title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react3.default.createElement("input", { type: "checkbox", checked: false, readOnly: true, disabled: true, "aria-label": "Ручной режим" }), /* @__PURE__ */ import_react3.default.createElement("span", { className: "switch-track" }), /* @__PURE__ */ import_react3.default.createElement("span", null, "Ручной режим")), /* @__PURE__ */ import_react3.default.createElement("button", { className: "btn btn-secondary btn-sm stop-btn", type: "button", "aria-pressed": "false", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-stop", "aria-hidden": "true" }), "Стоп")), /* @__PURE__ */ import_react3.default.createElement("div", { className: "toolbar-right" }, AUTO_LEVERS.map((label2) => /* @__PURE__ */ import_react3.default.createElement("button", { className: "tool-chip", key: label2, type: "button", "aria-pressed": "false", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "dot", "aria-hidden": "true" }), label2)), /* @__PURE__ */ import_react3.default.createElement("div", { className: "search toolbar-search" }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react3.default.createElement(
     "input",
     {
       className: "input",
@@ -2315,7 +2318,7 @@ function BoardView({ transport, search = "", onSearch }) {
   const [dragId, setDragId] = (0, import_react4.useState)(null);
   const [dropColumn, setDropColumn] = (0, import_react4.useState)(null);
   const [pending, setPending] = (0, import_react4.useState)(null);
-  const [actionError, setActionError] = (0, import_react4.useState)(null);
+  const [actionError2, setActionError] = (0, import_react4.useState)(null);
   const [busy, setBusy] = (0, import_react4.useState)(false);
   const [openCardId, setOpenCardId] = (0, import_react4.useState)(null);
   const data = state.data ?? state.lastData;
@@ -2378,7 +2381,7 @@ function BoardView({ transport, search = "", onSearch }) {
         toggleColumn,
         dnd,
         busy,
-        actionError,
+        actionError: actionError2,
         dismissError: () => setActionError(null),
         pending,
         cancelPending: () => setPending(null),
@@ -2631,8 +2634,8 @@ function MetricHead({ title, sub }) {
 function NotConnected2({ what }) {
   return /* @__PURE__ */ import_react6.default.createElement("p", { className: "feed-hint", role: "status" }, NOT_CONNECTED2, ": ", what);
 }
-function Kpi({ label, value, unit, foot }) {
-  return /* @__PURE__ */ import_react6.default.createElement("article", { className: "kpi" }, /* @__PURE__ */ import_react6.default.createElement("span", { className: "kpi-label" }, label), /* @__PURE__ */ import_react6.default.createElement("span", { className: "kpi-value" }, value, " ", unit ? /* @__PURE__ */ import_react6.default.createElement("span", { className: "unit" }, unit) : null), /* @__PURE__ */ import_react6.default.createElement("span", { className: "kpi-foot" }, foot));
+function Kpi({ label: label2, value, unit, foot }) {
+  return /* @__PURE__ */ import_react6.default.createElement("article", { className: "kpi" }, /* @__PURE__ */ import_react6.default.createElement("span", { className: "kpi-label" }, label2), /* @__PURE__ */ import_react6.default.createElement("span", { className: "kpi-value" }, value, " ", unit ? /* @__PURE__ */ import_react6.default.createElement("span", { className: "unit" }, unit) : null), /* @__PURE__ */ import_react6.default.createElement("span", { className: "kpi-foot" }, foot));
 }
 function DistributionTable({ title, entries }) {
   return /* @__PURE__ */ import_react6.default.createElement("div", { className: "table-scroll live-table-scroll" }, /* @__PURE__ */ import_react6.default.createElement("table", { className: "iter-table live-table", "aria-label": title }, /* @__PURE__ */ import_react6.default.createElement("thead", null, /* @__PURE__ */ import_react6.default.createElement("tr", null, /* @__PURE__ */ import_react6.default.createElement("th", { scope: "col" }, title), /* @__PURE__ */ import_react6.default.createElement("th", { scope: "col", className: "ta-r" }, "шт"))), /* @__PURE__ */ import_react6.default.createElement("tbody", null, entries.length ? entries.map(([key, count]) => /* @__PURE__ */ import_react6.default.createElement("tr", { key }, /* @__PURE__ */ import_react6.default.createElement("td", { className: "model" }, key), /* @__PURE__ */ import_react6.default.createElement("td", { className: "ta-r" }, count))) : /* @__PURE__ */ import_react6.default.createElement("tr", { className: "is-empty" }, /* @__PURE__ */ import_react6.default.createElement("td", { colSpan: 2 }, "нет данных")))));
@@ -3011,11 +3014,11 @@ function TypeFilter({ options, selected, onToggle }) {
     return /* @__PURE__ */ import_react8.default.createElement("button", { key: type, type: "button", className: on ? "is-active" : void 0, "aria-pressed": on, onClick: () => onToggle(type) }, info.label);
   })));
 }
-function SelectFilter({ id, label, allLabel, value, options, onChange }) {
-  return /* @__PURE__ */ import_react8.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react8.default.createElement("label", { className: "field-label", htmlFor: id }, label), /* @__PURE__ */ import_react8.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react8.default.createElement("select", { className: "select", id, value, onChange: (event) => onChange(event.target.value) }, /* @__PURE__ */ import_react8.default.createElement("option", { value: ALL }, allLabel), options.map((option) => /* @__PURE__ */ import_react8.default.createElement("option", { key: option, value: option }, option))), /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })));
+function SelectFilter({ id, label: label2, allLabel, value, options, onChange }) {
+  return /* @__PURE__ */ import_react8.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react8.default.createElement("label", { className: "field-label", htmlFor: id }, label2), /* @__PURE__ */ import_react8.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react8.default.createElement("select", { className: "select", id, value, onChange: (event) => onChange(event.target.value) }, /* @__PURE__ */ import_react8.default.createElement("option", { value: ALL }, allLabel), options.map((option) => /* @__PURE__ */ import_react8.default.createElement("option", { key: option, value: option }, option))), /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })));
 }
-function DateFilter({ id, label, value, onChange }) {
-  return /* @__PURE__ */ import_react8.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react8.default.createElement("label", { className: "field-label", htmlFor: id }, label), /* @__PURE__ */ import_react8.default.createElement("input", { className: "input", type: "date", id, value, onChange: (event) => onChange(event.target.value) }));
+function DateFilter({ id, label: label2, value, onChange }) {
+  return /* @__PURE__ */ import_react8.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react8.default.createElement("label", { className: "field-label", htmlFor: id }, label2), /* @__PURE__ */ import_react8.default.createElement("input", { className: "input", type: "date", id, value, onChange: (event) => onChange(event.target.value) }));
 }
 function SearchFilter({ value, onChange }) {
   return /* @__PURE__ */ import_react8.default.createElement("div", { className: "field field-search" }, /* @__PURE__ */ import_react8.default.createElement("label", { className: "field-label", htmlFor: "j-search" }, "Поиск"), /* @__PURE__ */ import_react8.default.createElement("div", { className: "search" }, /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react8.default.createElement(
@@ -3163,6 +3166,5231 @@ function JournalView({
   } })), openCardId ? /* @__PURE__ */ import_react8.default.createElement(CardDrawer, { cardId: openCardId, transport, onClose: () => setOpenCardId(null), onOpenCard: setOpenCardId }) : null);
 }
 var Component = JournalView;
+
+// client-src/screens/sidebar.jsx
+var import_react10 = __toESM(require("react"), 1);
+var import_react11 = require("react");
+
+// client-src/styles/sidebar-css.js
+var sidebar_css_default = `@scope (.orch-sb) {
+  :scope {
+    --sb-w: 380px;
+    display: flex;
+    flex-direction: column;
+    width: var(--sb-w);
+    min-width: 320px;
+    max-width: 480px;
+    height: 100%;
+    max-height: 100vh;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--r-panel);
+    background: var(--surface);
+    box-shadow: var(--shadow-md);
+    color: var(--text);
+    font: var(--fs-body)/var(--lh-body) var(--font-sans);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  button { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  h2, p { margin: 0; }
+
+  /* ---------- шапка: пул, активный релиз, открыть полную ---------- */
+  .sb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; height: 48px; padding: 0 10px 0 12px; border-bottom: 1px solid var(--border); }
+  .sb-head-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .sb-pool { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .sb-pool-label { color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .sb-pool-group { display: inline-flex; align-items: center; gap: 4px; min-width: 0; cursor: default; }
+  .sb-pool-name { max-width: 72px; overflow: hidden; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); text-overflow: ellipsis; white-space: nowrap; }
+  .pdots { display: inline-flex; align-items: center; gap: 2px; }
+  .pd { display: inline-block; width: 6px; height: 6px; flex: none; border: 1px solid var(--border-strong); border-radius: 50%; background: transparent; }
+  .pd.on { border-color: var(--accent); background: var(--accent); }
+  .sb-release { display: inline-flex; align-items: center; flex: none; height: 22px; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sb-open { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 28px; padding: 0 8px; border-radius: var(--r-icon); color: var(--accent-ink); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; text-decoration: none; white-space: nowrap; }
+  .sb-open:hover { background: var(--accent-soft); }
+
+  /* ---------- каркас: стек, полосы, выезжающие панели ---------- */
+  .sb-main { position: relative; display: flex; flex: 1; min-height: 0; gap: 8px; padding: 8px 10px; }
+  .sb-board { flex: 1; min-width: 0; overflow-x: hidden; overflow-y: auto; padding-right: 2px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .sb-main.is-flyout .sb-board, .sb-main.is-flyout .sb-strip { visibility: hidden; }
+  .sb-strip { display: flex; flex-direction: column; align-items: center; gap: 8px; flex: none; width: 28px; padding: 10px 0; border: 1px solid var(--border); border-radius: var(--r-icon); background: var(--bg); color: var(--text-muted); transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  .sb-strip:hover { border-color: var(--border-strong); background: var(--surface-2); color: var(--text); }
+  .sb-strip-left { align-self: stretch; }
+  .sb-strip-n { display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 4px; border: 1px solid var(--border); border-radius: var(--r-chip); background: var(--surface); color: var(--text); font-size: var(--fs-micro); line-height: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .sb-strip-label { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; letter-spacing: 0.02em; writing-mode: vertical-rl; }
+  .sb-strip:hover .sb-strip-label { color: var(--text); }
+  .sb-strips-right { display: flex; flex-direction: column; gap: 8px; flex: none; width: 28px; }
+  .sb-strips-right .sb-strip { flex: 1; height: auto; }
+  .sb-scrim { position: absolute; inset: 0; z-index: 10; background: var(--overlay); }
+  .sb-flyout { position: absolute; top: 8px; bottom: 8px; z-index: 20; display: flex; flex-direction: column; width: 280px; max-width: calc(100% - 20px); overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-lg); }
+  .sb-flyout-left { left: 10px; }
+  .sb-flyout-right { right: 10px; }
+  .sb-flyout-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; min-height: 40px; padding: 4px 6px 4px 12px; border-bottom: 1px solid var(--border); }
+  .sb-flyout-title { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; }
+  .sb-flyout-tabs { display: flex; align-items: center; gap: 4px; flex: none; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  .sb-flyout-tab { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: var(--r-icon); color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; }
+  .sb-flyout-tab:hover { background: var(--surface-2); color: var(--text); }
+  .sb-flyout-tab.is-active { background: var(--accent-soft); color: var(--accent-ink); }
+  .sb-flyout-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; background: var(--bg); scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .sb-flyout-list { display: flex; flex-direction: column; gap: 8px; }
+  .sb-flyout-foot { flex: none; padding: 6px 8px; border-top: 1px solid var(--border); background: var(--surface); }
+  .sb-flyout-collapse { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 28px; border-radius: var(--r-icon); color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; }
+  .sb-flyout-collapse:hover { background: var(--surface-2); color: var(--text); }
+
+  /* ---------- стек колонок ---------- */
+  .sb-group + .sb-group { margin-top: 10px; }
+  .sb-group-head { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 2px 6px; }
+  .sb-group-head .sb-icon-btn { margin-left: auto; }
+  .sb-group-name { color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; white-space: nowrap; }
+  .sb-group-wip { color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sb-group-wip.is-over { color: var(--danger); font-weight: 600; }
+  .sb-cards { display: flex; flex-direction: column; gap: 8px; }
+  .sb-empty { padding: 8px 2px; color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+
+  /* ---------- компактная карточка (task-card app.css) ---------- */
+  .sb-card { position: relative; display: grid; gap: 6px; padding: 8px 8px 8px 12px; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); }
+  .sb-card::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 3px; background: var(--type-color, var(--border-strong)); }
+  .sb-card[data-type="feat"] { --type-color: var(--type-feat-strip); }
+  .sb-card[data-type="bug"] { --type-color: var(--type-bug-strip); }
+  .sb-card[data-type="process"] { --type-color: var(--type-process-strip); }
+  .sb-card[data-type="ci"] { --type-color: var(--type-ci-strip); }
+  .sb-card[data-type="docs"] { --type-color: var(--type-docs-strip); }
+  .sb-card[data-type="tech"] { --type-color: var(--type-tech-strip); }
+  .sb-card-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .sb-card-id { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .sb-card-priority { color: var(--text); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; }
+  .sb-card-c { display: inline-flex; align-items: center; height: 16px; padding: 0 4px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-dim); font-family: var(--font-mono); font-size: 10px; font-weight: 600; }
+  .sb-status { width: 8px; height: 8px; margin-left: auto; flex: none; border-radius: 50%; background: var(--st-waiting, var(--text-muted)); }
+  .sb-status[data-status="running"], .sb-status[data-status="done"] { background: var(--st-running, var(--success)); }
+  .sb-status[data-status="blocked"] { background: var(--st-blocked, var(--warning)); }
+  .sb-status[data-status="failed"] { background: var(--st-failed, var(--danger)); }
+  .sb-card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; overflow-wrap: anywhere; }
+  .sb-card-meta { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .sb-card-agent { overflow: hidden; font-family: var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
+  .sb-card-tags { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* ---------- низ: быстрые рычаги ---------- */
+  .sb-foot { display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex: none; height: 48px; padding: 0 10px; border-top: 1px solid var(--border); background: var(--surface); }
+  .sb-levers { display: inline-flex; align-items: center; gap: 2px; }
+  .sb-icon-btn { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border: 1px solid transparent; border-radius: var(--r-icon); background: transparent; color: var(--text-muted); transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  .sb-icon-btn:hover { background: var(--surface-2); color: var(--text); }
+  .sb-levers .sb-icon-btn.is-on { background: var(--accent-soft); color: var(--accent-ink); }
+  .sb-levers .sb-icon-btn.is-danger { background: var(--danger-soft); color: var(--danger-ink); }
+  .sb-levers .sb-icon-btn.is-danger:hover { background: var(--danger-soft); color: var(--danger-ink); }
+  .sb-levers .sb-icon-btn[disabled] { opacity: 0.75; cursor: default; }
+
+  /* ---------- чипы, тултипы, иконки ---------- */
+  .sb-count { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tip { position: relative; }
+  .tip::after { content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 8px); z-index: 80; padding: 6px 10px; border-radius: 8px; background: var(--tooltip-bg); color: var(--tooltip-fg); font-size: var(--fs-small); line-height: 16px; font-weight: 400; white-space: nowrap; opacity: 0; pointer-events: none; transform: translate(-50%, 2px); transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+  .tip:hover::after, .tip:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
+  .sb-head .tip::after { top: calc(100% + 8px); bottom: auto; }
+  .sb-icon { width: 16px; height: 16px; flex: none; }
+  .sb-open .sb-icon, .sb-strip .sb-icon, .sb-flyout-collapse .sb-icon { width: 14px; height: 14px; }
+
+  /* ---------- состояния S10 внутри контейнера ---------- */
+  .sb-state { flex: 1; min-height: 0; }
+  .sb-snapshot { display: flex; flex-direction: column; gap: 6px; }
+  .sb-snapshot-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); font-size: var(--fs-small); line-height: var(--lh-small); }
+}`;
+
+// client-src/screens/sidebar.jsx
+var TRIAGE_TITLE = "triage";
+var FINISHED_TITLES = Object.freeze(["done", "archive"]);
+var NOT_CONNECTED_TITLE2 = "Не подключено: у панели нет роута для этого действия";
+var ICON_PATHS = {
+  expand: /* @__PURE__ */ import_react10.default.createElement("path", { d: "M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4" }),
+  chevRight: /* @__PURE__ */ import_react10.default.createElement("path", { d: "M6 3l5 5-5 5" }),
+  chevLeft: /* @__PURE__ */ import_react10.default.createElement("path", { d: "M10 3L5 8l5 5" }),
+  plus: /* @__PURE__ */ import_react10.default.createElement("path", { d: "M8 2v12M2 8h12" }),
+  x: /* @__PURE__ */ import_react10.default.createElement("path", { d: "M3 3l10 10M13 3L3 13" }),
+  board: /* @__PURE__ */ import_react10.default.createElement(import_react10.default.Fragment, null, /* @__PURE__ */ import_react10.default.createElement("rect", { x: "2", y: "3", width: "12", height: "10", rx: "1.5" }), /* @__PURE__ */ import_react10.default.createElement("path", { d: "M2 6h12M6 6v7M10 6v7" })),
+  inbox: /* @__PURE__ */ import_react10.default.createElement(import_react10.default.Fragment, null, /* @__PURE__ */ import_react10.default.createElement("path", { d: "M2 9h3l1 2h4l1-2h3" }), /* @__PURE__ */ import_react10.default.createElement("path", { d: "M3 3h10l1 6v4H2V9l1-6z" })),
+  user: /* @__PURE__ */ import_react10.default.createElement(import_react10.default.Fragment, null, /* @__PURE__ */ import_react10.default.createElement("circle", { cx: "8", cy: "5.5", r: "2.5" }), /* @__PURE__ */ import_react10.default.createElement("path", { d: "M3 13c0-2.5 2.2-4 5-4s5 1.5 5 4" })),
+  stop: /* @__PURE__ */ import_react10.default.createElement("rect", { x: "4", y: "4", width: "8", height: "8", rx: "1.5" })
+};
+function Icon2({ name }) {
+  return /* @__PURE__ */ import_react10.default.createElement("svg", { className: "sb-icon", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, ICON_PATHS[name]);
+}
+function columnByTitle(columns, title) {
+  return columns.find((column) => String(column.title).trim().toLowerCase() === title) ?? null;
+}
+function modelKey(value) {
+  return String(value ?? "").toLowerCase().split("/").pop().replace(/[^a-z0-9]+/g, "");
+}
+function poolOf(settings, cards) {
+  const models = Array.isArray(settings?.pool?.models) ? settings.pool.models : [];
+  const running = cards.filter((card) => card.status === "running" && card.model);
+  const groups = models.map((entry) => {
+    const count = Math.max(1, Number(entry.count) || 1);
+    const key = modelKey(entry.model);
+    const busy = Math.min(count, running.filter((card) => modelKey(card.model) === key).length);
+    return { model: String(entry.model ?? ""), name: String(entry.model ?? "").split("/").pop(), count, busy };
+  });
+  return {
+    groups,
+    total: groups.reduce((sum, group) => sum + group.count, 0),
+    busy: groups.reduce((sum, group) => sum + group.busy, 0)
+  };
+}
+function activeRelease(columns, cards) {
+  const closed = new Set(FINISHED_TITLES.map((title) => columnByTitle(columns, title)?.id).filter(Boolean));
+  const counts = /* @__PURE__ */ new Map();
+  for (const card of cards) {
+    if (!card.release || closed.has(card.columnId)) continue;
+    counts.set(card.release, (counts.get(card.release) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0]?.[0] ?? null;
+}
+function PoolRow({ pool }) {
+  return /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-pool", "aria-label": pool.total ? "Пул: занято " + pool.busy + " из " + pool.total : "Пул: нет данных" }, /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-pool-label" }, pool.total ? "Пул " + pool.busy + "/" + pool.total : "Пул: нет данных"), pool.groups.map((group) => /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-pool-group tip", "data-tip": group.model + " — занято " + group.busy + " из " + group.count, key: group.model }, /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-pool-name" }, group.name), /* @__PURE__ */ import_react10.default.createElement("span", { className: "pdots", "aria-hidden": "true" }, Array.from({ length: group.count }, (_, index) => /* @__PURE__ */ import_react10.default.createElement("i", { className: "pd" + (index < group.busy ? " on" : ""), key: index }))))));
+}
+function CardRow({ card }) {
+  return /* @__PURE__ */ import_react10.default.createElement("article", { className: "sb-card", "data-type": card.type ?? "feat", "aria-label": card.id + ": " + card.title }, /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-card-top" }, /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-card-id" }, card.id), card.priority ? /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-card-priority" }, card.priority) : null, card.complexity ? /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-card-c" }, "C", card.complexity) : null, /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-status", "data-status": card.status ?? "waiting", "aria-hidden": "true" })), /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-card-title" }, card.title), card.agent || card.tags?.length ? /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-card-meta" }, card.agent ? /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-card-agent" }, card.agent) : null, card.tags?.length ? /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-card-tags" }, card.tags.join(" · ")) : null) : null);
+}
+function Group({ column, cards }) {
+  return /* @__PURE__ */ import_react10.default.createElement("section", { className: "sb-group", "aria-label": column.title }, /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-group-head" }, /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-group-name" }, column.title), /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-count" }, cards.length), column.wipLimit != null ? /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-group-wip" + (cards.length > column.wipLimit ? " is-over" : "") }, cards.length, " / ", column.wipLimit) : null, /* @__PURE__ */ import_react10.default.createElement("button", { className: "sb-icon-btn tip", type: "button", disabled: true, "data-tip": NOT_CONNECTED_TITLE2, "aria-label": "Добавить карточку в " + column.title }, /* @__PURE__ */ import_react10.default.createElement(Icon2, { name: "plus" }))), /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-cards" }, cards.map((card) => /* @__PURE__ */ import_react10.default.createElement(CardRow, { key: card.id, card })), !cards.length ? /* @__PURE__ */ import_react10.default.createElement("p", { className: "sb-empty" }, "Карточек нет") : null));
+}
+function Strip({ title, count, side, onOpen }) {
+  return /* @__PURE__ */ import_react10.default.createElement(
+    "button",
+    {
+      className: "sb-strip" + (side === "left" ? " sb-strip-left" : "") + " tip",
+      type: "button",
+      "data-strip": String(title).toLowerCase(),
+      "data-tip": "Открыть " + title + " — " + count + " карточек",
+      "aria-label": "Открыть " + title + ", " + count + " карточек",
+      onClick: onOpen
+    },
+    /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-strip-n" }, count),
+    /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-strip-label" }, title),
+    /* @__PURE__ */ import_react10.default.createElement(Icon2, { name: side === "left" ? "chevRight" : "chevLeft" })
+  );
+}
+function Flyout({ side, title, count, onClose, children }) {
+  return /* @__PURE__ */ import_react10.default.createElement("aside", { className: "sb-flyout sb-flyout-" + side, "aria-label": title }, /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-flyout-head" }, /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-flyout-title" }, title, count != null ? /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-count" }, count) : null), /* @__PURE__ */ import_react10.default.createElement("button", { className: "sb-icon-btn tip", type: "button", "data-tip": "Свернуть", "aria-label": "Свернуть " + title, onClick: onClose }, /* @__PURE__ */ import_react10.default.createElement(Icon2, { name: "x" }))), children, /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-flyout-foot" }, /* @__PURE__ */ import_react10.default.createElement("button", { className: "sb-flyout-collapse", type: "button", onClick: onClose }, /* @__PURE__ */ import_react10.default.createElement(Icon2, { name: side === "left" ? "chevLeft" : "chevRight" }), "Свернуть")));
+}
+function Levers({ settings }) {
+  const board = settings?.board ?? {};
+  const flow = settings?.flow ?? {};
+  const items = [
+    { id: "mode", icon: "board", on: board.mode !== "release", label: "Режим: " + (board.mode === "release" ? "Релизы" : "Канбан") },
+    { id: "intake", icon: "inbox", on: Boolean(board.intakeOpen), label: "Приём из Triage: " + (board.intakeOpen ? "открыт" : "закрыт") },
+    { id: "manual", icon: "user", on: Boolean(flow.manualMode), label: "Ручной режим: " + (flow.manualMode ? "включён" : "выключен") },
+    { id: "stop", icon: "stop", danger: true, on: Boolean(board.stop), label: board.stop ? "Стоп: этапы не берут новые карточки" : "Стоп выключен: этапы берут карточки" }
+  ];
+  return /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-levers", role: "group", "aria-label": "Быстрые рычаги" }, items.map((item) => /* @__PURE__ */ import_react10.default.createElement(
+    "button",
+    {
+      key: item.id,
+      className: "sb-icon-btn tip " + (item.danger ? "is-danger" : item.on ? "is-on" : "is-off"),
+      type: "button",
+      "data-lever": item.id,
+      "data-tip": item.label,
+      "aria-label": item.label,
+      "aria-pressed": item.on,
+      disabled: true
+    },
+    /* @__PURE__ */ import_react10.default.createElement(Icon2, { name: item.icon })
+  )));
+}
+function SidebarBoard({ board, settings }) {
+  const columns = board.columns;
+  const cards = board.cards;
+  const triage = columnByTitle(columns, TRIAGE_TITLE);
+  const finished = FINISHED_TITLES.map((title) => columnByTitle(columns, title)).filter(Boolean);
+  const stack = columns.filter((column) => ![...FINISHED_TITLES, TRIAGE_TITLE].includes(String(column.title).trim().toLowerCase()));
+  const [open, setOpen] = (0, import_react11.useState)(null);
+  const [tab, setTab] = (0, import_react11.useState)(null);
+  const pool = poolOf(settings, cards);
+  const release = activeRelease(columns, cards);
+  const cardsOf = (id) => cards.filter((card) => card.columnId === id);
+  const activeFinished = finished.find((column) => column.id === tab) ?? finished[0] ?? null;
+  (0, import_react11.useEffect)(() => {
+    if (!open) return void 0;
+    const onKey = (event) => {
+      if (event.key === "Escape") setOpen(null);
+    };
+    globalThis.addEventListener?.("keydown", onKey);
+    return () => globalThis.removeEventListener?.("keydown", onKey);
+  }, [open]);
+  return /* @__PURE__ */ import_react10.default.createElement(import_react10.default.Fragment, null, /* @__PURE__ */ import_react10.default.createElement("header", { className: "sb-head" }, /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-head-left" }, /* @__PURE__ */ import_react10.default.createElement(PoolRow, { pool }), /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-release tip", "data-tip": release ? "Активный релиз: " + release : "Активного релиза нет" }, release ?? "без релиза")), /* @__PURE__ */ import_react10.default.createElement("a", { className: "sb-open", href: "#/board" }, /* @__PURE__ */ import_react10.default.createElement(Icon2, { name: "expand" }), "Открыть полную")), /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-main" + (open ? " is-flyout" : "") }, triage ? /* @__PURE__ */ import_react10.default.createElement(Strip, { title: triage.title, count: cardsOf(triage.id).length, side: "left", onOpen: () => setOpen("triage") }) : null, /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-board", "aria-label": "Центральные колонки доски" }, stack.map((column) => /* @__PURE__ */ import_react10.default.createElement(Group, { key: column.id, column, cards: cardsOf(column.id) })), !stack.length ? /* @__PURE__ */ import_react10.default.createElement("p", { className: "sb-empty" }, "Центральных колонок нет.") : null), finished.length ? /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-strips-right" }, finished.map((column) => /* @__PURE__ */ import_react10.default.createElement(Strip, { key: column.id, title: column.title, count: cardsOf(column.id).length, side: "right", onOpen: () => {
+    setTab(column.id);
+    setOpen("finished");
+  } }))) : null, open ? /* @__PURE__ */ import_react10.default.createElement("button", { className: "sb-scrim", type: "button", tabIndex: -1, "aria-label": "Закрыть выезжающую панель", onClick: () => setOpen(null) }) : null, open === "triage" && triage ? /* @__PURE__ */ import_react10.default.createElement(Flyout, { side: "left", title: triage.title, count: cardsOf(triage.id).length, onClose: () => setOpen(null) }, /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-flyout-body" }, /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-flyout-list" }, cardsOf(triage.id).map((card) => /* @__PURE__ */ import_react10.default.createElement(CardRow, { key: card.id, card }))))) : null, open === "finished" && activeFinished ? /* @__PURE__ */ import_react10.default.createElement(Flyout, { side: "right", title: "Done / Archive", onClose: () => setOpen(null) }, /* @__PURE__ */ import_react10.default.createElement("nav", { className: "sb-flyout-tabs", role: "tablist", "aria-label": "Готовые и архив" }, finished.map((column) => /* @__PURE__ */ import_react10.default.createElement(
+    "button",
+    {
+      key: column.id,
+      className: "sb-flyout-tab" + (column.id === activeFinished.id ? " is-active" : ""),
+      type: "button",
+      role: "tab",
+      "aria-selected": column.id === activeFinished.id,
+      "data-tab": column.id,
+      onClick: () => setTab(column.id)
+    },
+    column.title,
+    /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-count" }, cardsOf(column.id).length)
+  ))), /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-flyout-body" }, /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-flyout-list" }, cardsOf(activeFinished.id).map((card) => /* @__PURE__ */ import_react10.default.createElement(CardRow, { key: card.id, card }))))) : null), /* @__PURE__ */ import_react10.default.createElement("footer", { className: "sb-foot" }, /* @__PURE__ */ import_react10.default.createElement(Levers, { settings })));
+}
+function describeError4(cause) {
+  const message = cause?.message ?? String(cause);
+  if (cause?.code === "NOT_CONNECTED") {
+    return {
+      title: "Боковая панель не подключена",
+      message,
+      hint: "У board или settings нет роута панели: проверьте, что плагин оркестратора загружен."
+    };
+  }
+  return { title: "Не удалось загрузить боковую панель", message };
+}
+function useSidebarData(transport) {
+  const [state, setState] = (0, import_react11.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react11.useState)(0);
+  const reload = (0, import_react11.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react11.useEffect)(() => {
+    let alive = true;
+    setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
+    Promise.all([transport.board(), transport.settings()]).then(([board, settings]) => {
+      if (!alive) return;
+      const safe = {
+        columns: Array.isArray(board?.columns) ? board.columns : [],
+        cards: Array.isArray(board?.cards) ? board.cards : []
+      };
+      const data = { board: safe, settings: settings?.settings ?? {} };
+      setState(safe.columns.length ? { status: "ready", data } : { status: "empty", data });
+    }).catch((cause) => {
+      if (!alive) return;
+      setState((prev) => ({
+        status: cause?.code === "OFFLINE" ? "offline" : "error",
+        error: describeError4(cause),
+        lastData: prev.data ?? prev.lastData
+      }));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [transport, attempt]);
+  return [state, reload];
+}
+function SidebarSnapshot({ board }) {
+  return /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-snapshot" }, board.columns.map((column) => /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-snapshot-row", key: column.id }, /* @__PURE__ */ import_react10.default.createElement("span", null, column.title), /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-count" }, column.cards))));
+}
+function SidebarScreen({ transport: provided }) {
+  const transport = (0, import_react11.useMemo)(() => provided ?? createTransport(), [provided]);
+  const [state, reload] = useSidebarData(transport);
+  const data = state.data ?? state.lastData;
+  return /* @__PURE__ */ import_react10.default.createElement("aside", { className: "orch-sb", "aria-label": "Боковая панель оркестратора" }, /* @__PURE__ */ import_react10.default.createElement("style", null, sidebar_css_default), state.status === "ready" ? /* @__PURE__ */ import_react10.default.createElement(SidebarBoard, { board: data.board, settings: data.settings }) : /* @__PURE__ */ import_react10.default.createElement("div", { className: "orch-states sb-state" }, /* @__PURE__ */ import_react10.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react10.default.createElement(
+    StateView,
+    {
+      state,
+      skeleton: "list",
+      onRetry: reload,
+      empty: { title: "Доска пуста", text: "В store нет ни одной колонки: боковая панель появится, когда появится доска." }
+    },
+    (last) => /* @__PURE__ */ import_react10.default.createElement(SidebarSnapshot, { board: last.board })
+  )));
+}
+var Component2 = SidebarScreen;
+
+// client-src/screens/settings.jsx
+var import_react12 = __toESM(require("react"), 1);
+var import_react13 = require("react");
+
+// client-src/styles/settings-css.js
+var settings_css_default = `@scope (.orch-settings) {
+  :scope {
+    /* иконки app.css макета: в shell.jsx объявлена только часть */
+    --ic-cpu: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='7' y='7' width='10' height='10' rx='2'/%3E%3Cpath d='M4 9h3M4 15h3M17 9h3M17 15h3M9 4v3M15 4v3M9 17v3M15 17v3'/%3E%3C/svg%3E");
+    --ic-key: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='15' r='4'/%3E%3Cpath d='M11 12l9-9M17 4l3 3M14 7l2 2'/%3E%3C/svg%3E");
+    --ic-board: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M9 4v16M15 4v16'/%3E%3C/svg%3E");
+    --ic-layers: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l9 5-9 5-9-5 9-5zM3 12l9 5 9-5M3 16l9 5 9-5'/%3E%3C/svg%3E");
+    --ic-flag: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 21V4M5 4h11l-2 4 2 4H5'/%3E%3C/svg%3E");
+    --ic-bolt: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 2L4 14h7l-1 8 9-12h-7l1-8z'/%3E%3C/svg%3E");
+    --ic-activity: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12h4l2.5-7 5 14 2.5-7h4'/%3E%3C/svg%3E");
+    --ic-database: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cellipse cx='12' cy='5' rx='8' ry='3'/%3E%3Cpath d='M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6'/%3E%3C/svg%3E");
+    --ic-user: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21c0-4 3.5-6 8-6s8 2 8 6'/%3E%3C/svg%3E");
+    --ic-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E");
+    --ic-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
+    --ic-trash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'/%3E%3C/svg%3E");
+    --ic-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E");
+    --ic-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l9.5 17h-19L12 3zM12 9v5'/%3E%3Cpath d='M12 17.5h.01'/%3E%3C/svg%3E");
+    --ic-arrow-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M6 13l6 6 6-6'/%3E%3C/svg%3E");
+    --ic-arrow-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12H5M11 18l-6-6 6-6'/%3E%3C/svg%3E");
+    --ic-arrow-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6'/%3E%3C/svg%3E");
+    --ic-upload: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16V4M7 9l5-5 5 5M4 20h16'/%3E%3C/svg%3E");
+    --ic-eye: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+    --ic-refresh: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6'/%3E%3C/svg%3E");
+    --ic-copy: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='9' width='12' height='12' rx='2'/%3E%3Cpath d='M5 15V5a2 2 0 0 1 2-2h10'/%3E%3C/svg%3E");
+    --ic-clock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E");
+    --ic-play: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 5l11 7-11 7V5z'/%3E%3C/svg%3E");
+    --ic-journal: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M8 6h12M8 12h12M8 18h12'/%3E%3Ccircle cx='4' cy='6' r='1'/%3E%3Ccircle cx='4' cy='12' r='1'/%3E%3Ccircle cx='4' cy='18' r='1'/%3E%3C/svg%3E");
+    --ic-shield: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z'/%3E%3C/svg%3E");
+    --ic-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E");
+
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+  }
+
+  .i-cpu { --icon: var(--ic-cpu); }
+  .i-key { --icon: var(--ic-key); }
+  .i-board { --icon: var(--ic-board); }
+  .i-layers { --icon: var(--ic-layers); }
+  .i-flag { --icon: var(--ic-flag); }
+  .i-bolt { --icon: var(--ic-bolt); }
+  .i-activity { --icon: var(--ic-activity); }
+  .i-database { --icon: var(--ic-database); }
+  .i-user { --icon: var(--ic-user); }
+  .i-check { --icon: var(--ic-check); }
+  .i-plus { --icon: var(--ic-plus); }
+  .i-trash { --icon: var(--ic-trash); }
+  .i-lock { --icon: var(--ic-lock); }
+  .i-alert { --icon: var(--ic-alert); }
+  .i-arrow-down { --icon: var(--ic-arrow-down); }
+  .i-arrow-left { --icon: var(--ic-arrow-left); }
+  .i-arrow-right { --icon: var(--ic-arrow-right); }
+  .i-upload { --icon: var(--ic-upload); }
+  .i-eye { --icon: var(--ic-eye); }
+  .i-refresh { --icon: var(--ic-refresh); }
+  .i-copy { --icon: var(--ic-copy); }
+  .i-clock { --icon: var(--ic-clock); }
+  .i-play { --icon: var(--ic-play); }
+  .i-journal { --icon: var(--ic-journal); }
+  .i-shield { --icon: var(--ic-shield); }
+  .i-x, .i-close { --icon: var(--ic-x); }
+/* Кнопки */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--r-card);
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.btn .i {
+  --sz: 16px;
+}
+
+.btn:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+.btn-primary {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--accent-contrast);
+}
+
+.btn-primary:hover {
+  background: var(--accent-fill-hover);
+  border-color: var(--accent-fill-hover);
+}
+
+.btn-secondary {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.btn-secondary:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-muted);
+}
+
+.btn-ghost:hover {
+  background: var(--surface-2);
+  border-color: transparent;
+  color: var(--text);
+}
+
+.btn-ghost-danger {
+  border-color: transparent;
+  background: transparent;
+  color: var(--danger-ink);
+}
+
+.btn-ghost-danger:hover {
+  border-color: transparent;
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.btn-danger {
+  background: var(--danger-fill);
+  border-color: var(--danger-fill);
+  color: var(--danger-contrast);
+}
+
+.btn-danger:hover {
+  background: var(--danger-fill-hover);
+  border-color: var(--danger-fill-hover);
+}
+
+.btn-sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.btn-sm .i {
+  --sz: 14px;
+}
+
+.btn[disabled],
+.is-disabled {
+  opacity: 0.4;
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
+.btn-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: var(--r-icon);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.btn-icon .i {
+  --sz: 16px;
+}
+
+.btn-icon:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.btn-icon:active {
+  transform: scale(0.92);
+}
+
+/* Поля и поиск */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.field-label {
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: 500;
+  color: var(--text-dim);
+}
+
+.input,
+.select,
+.textarea {
+  width: 100%;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  color: var(--text);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.input,
+.select {
+  height: 32px;
+  padding: 0 10px;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.textarea {
+  min-height: 72px;
+  padding: 8px 10px;
+  resize: vertical;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.input:hover,
+.select:hover,
+.textarea:hover {
+  border-color: var(--border-strong);
+}
+
+.input:focus,
+.select:focus,
+.textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+
+.input[readonly] {
+  background: var(--bg);
+  color: var(--text-dim);
+}
+
+.input-sm {
+  height: 28px;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  padding: 0 8px;
+}
+
+.select-wrap {
+  position: relative;
+  min-width: 0;
+}
+
+.select-wrap .i {
+  position: absolute;
+  top: 50%;
+  right: 9px;
+  --sz: 14px;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 28px;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  cursor: pointer;
+}
+
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.search > .i-search {
+  position: absolute;
+  left: 9px;
+  --sz: 14px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.search .input {
+  padding-left: 29px;
+  padding-right: 8px;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.search .input:not(:placeholder-shown) {
+  padding-right: 28px;
+}
+
+.search .input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search-clear {
+  position: absolute;
+  right: 2px;
+  display: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-icon);
+  color: var(--text-muted);
+}
+
+.search-clear:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.search .input:not(:placeholder-shown) + .search-clear {
+  display: grid;
+}
+
+/* Переключатели, чекбоксы */
+
+.switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.switch > input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  margin: 0;
+}
+
+.switch-track {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  transition:
+    background var(--dur-switch) var(--ease-out),
+    border-color var(--dur-switch) var(--ease-out);
+}
+
+.switch-track::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--switch-knob);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--dur-switch) var(--ease-spring);
+}
+
+.switch > input:checked + .switch-track {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.switch > input:checked + .switch-track::after {
+  transform: translateX(16px);
+}
+
+.switch > input:focus-visible + .switch-track {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.switch > input:disabled + .switch-track {
+  opacity: 0.4;
+}
+
+.cb {
+  display: inline-grid;
+  place-content: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background-color: var(--surface);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.cb:checked {
+  border-color: var(--accent-fill);
+  background-color: var(--accent-fill);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 12px 12px;
+}
+
+.cb:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Чипы, бейджи */
+
+.count-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--r-chip);
+  background: var(--surface-2);
+  color: var(--text-dim);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.c-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--r-chip);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  line-height: 1;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.type-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--r-chip);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.type-chip[data-type="feat"] { background: var(--type-feat-bg); color: var(--type-feat-ink); }
+.type-chip[data-type="bug"] { background: var(--type-bug-bg); color: var(--type-bug-ink); }
+.type-chip[data-type="process"] { background: var(--type-process-bg); color: var(--type-process-ink); }
+.type-chip[data-type="ci"] { background: var(--type-ci-bg); color: var(--type-ci-ink); }
+.type-chip[data-type="docs"] { background: var(--type-docs-bg); color: var(--type-docs-ink); }
+.type-chip[data-type="tech"] { background: var(--type-tech-bg); color: var(--type-tech-ink); }
+
+.crit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.crit-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--crit-p3);
+}
+
+.crit-dot[data-priority="P0"] { background: var(--crit-p0); }
+.crit-dot[data-priority="P1"] { background: var(--crit-p1); }
+.crit-dot[data-priority="P2"] { background: var(--crit-p2); }
+.crit-dot[data-priority="P3"] { background: var(--crit-p3); }
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-chip);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  white-space: nowrap;
+}
+
+.av {
+  display: inline-grid;
+  place-items: center;
+  width: var(--av, 28px);
+  height: var(--av, 28px);
+  flex: none;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: var(--fs-micro);
+  line-height: 1;
+  font-weight: 600;
+  user-select: none;
+}
+
+.av--accent {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.av-ring {
+  display: inline-grid;
+  place-items: center;
+  width: var(--av, 28px);
+  height: var(--av, 28px);
+  flex: none;
+  border-radius: 50%;
+  background: conic-gradient(var(--accent) 0 70%, var(--surface-2) 70% 100%);
+}
+
+.av-ring > .av {
+  width: calc(var(--av, 28px) - 4px);
+  height: calc(var(--av, 28px) - 4px);
+}
+
+.av-ring.is-running {
+  animation: st-pulse var(--dur-pulse) ease-in-out infinite;
+}
+
+/* Уведомления, тултипы */
+.seg {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--surface-2);
+}
+
+.seg button {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-icon);
+  color: var(--text-dim);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.seg button:hover {
+  color: var(--text);
+}
+
+.seg button.is-active {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+
+.md-editor {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.md-editor:focus-within {
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+
+.md-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.md-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-icon);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  line-height: 1;
+  font-weight: 600;
+}
+
+.md-btn .i {
+  --sz: 14px;
+}
+
+.md-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.md-hint {
+  margin-left: auto;
+  padding-right: 6px;
+  color: var(--text-muted);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.md-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  margin-left: 6px;
+  padding: 0 8px;
+  border-radius: var(--r-icon);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-weight: 500;
+}
+
+.md-reset:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.md-reset .i {
+  --sz: 13px;
+}
+
+.md-save {
+  margin-left: 6px;
+  height: 28px;
+  padding: 0 9px;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.md-save .i {
+  --sz: 12px;
+}
+
+.md-area {
+  display: block;
+  width: 100%;
+  height: 200px;
+  padding: 10px 12px;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+  line-height: 20px;
+}
+.modal-head-left {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .modal-sub {
+      overflow: hidden;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .settings-nav {
+      flex: none;
+      width: 216px;
+      overflow-y: auto;
+      padding: 12px;
+      border-right: 1px solid var(--border);
+      background: var(--bg);
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+
+    .set-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .set-nav-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 36px;
+      padding: 0 10px;
+      border-radius: var(--r-icon);
+      color: var(--text);
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+      white-space: nowrap;
+      transition:
+        background var(--dur-fast) var(--ease-out),
+        color var(--dur-fast) var(--ease-out);
+    }
+
+    .set-nav-item .i {
+      --sz: 16px;
+      color: var(--text-muted);
+    }
+
+    .set-nav-item:hover {
+      background: var(--surface-2);
+    }
+
+    [data-state="models"] .set-nav-item[data-nav="models"],
+    [data-state="access"] .set-nav-item[data-nav="access"],
+    [data-state="board"] .set-nav-item[data-nav="board"],
+    [data-state="flow"] .set-nav-item[data-nav="flow"],
+    [data-state="release"] .set-nav-item[data-nav="release"],
+    [data-state="automation"] .set-nav-item[data-nav="automation"],
+    [data-state="notifications"] .set-nav-item[data-nav="notifications"],
+    [data-state="experiments"] .set-nav-item[data-nav="experiments"],
+    [data-state="data"] .set-nav-item[data-nav="data"] {
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+      font-weight: 500;
+    }
+
+    [data-state="models"] .set-nav-item[data-nav="models"] .i,
+    [data-state="access"] .set-nav-item[data-nav="access"] .i,
+    [data-state="board"] .set-nav-item[data-nav="board"] .i,
+    [data-state="flow"] .set-nav-item[data-nav="flow"] .i,
+    [data-state="release"] .set-nav-item[data-nav="release"] .i,
+    [data-state="automation"] .set-nav-item[data-nav="automation"] .i,
+    [data-state="notifications"] .set-nav-item[data-nav="notifications"] .i,
+    [data-state="experiments"] .set-nav-item[data-nav="experiments"] .i,
+    [data-state="data"] .set-nav-item[data-nav="data"] .i {
+      color: currentColor;
+    }
+
+    .settings-content {
+      flex: 1;
+      min-width: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      padding: 20px 24px 24px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+
+    .set-pane {
+      display: none;
+    }
+
+    [data-state="models"] .set-pane[data-pane="models"],
+    [data-state="access"] .set-pane[data-pane="access"],
+    [data-state="board"] .set-pane[data-pane="board"],
+    [data-state="flow"] .set-pane[data-pane="flow"],
+    [data-state="release"] .set-pane[data-pane="release"],
+    [data-state="automation"] .set-pane[data-pane="automation"],
+    [data-state="notifications"] .set-pane[data-pane="notifications"],
+    [data-state="experiments"] .set-pane[data-pane="experiments"],
+    [data-state="data"] .set-pane[data-pane="data"] {
+      display: block;
+    }
+
+    .set-head {
+      margin-bottom: 16px;
+    }
+
+    .set-head h2 {
+      color: var(--text);
+      font-size: var(--fs-h2);
+      line-height: var(--lh-h2);
+      font-weight: 600;
+    }
+
+    .set-head p {
+      margin-top: 4px;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .model-head,
+    .model-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 56px 64px 80px 28px;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .model-head {
+      padding-bottom: 6px;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .model-head span:nth-child(2),
+    .model-head span:nth-child(3),
+    .model-head span:nth-child(4) {
+      text-align: center;
+    }
+
+    .model-row {
+      padding: 8px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .model-row .switch {
+      justify-self: center;
+    }
+
+    .model-count-input {
+      padding: 0 4px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .model-chip {
+      display: inline-flex;
+      align-items: center;
+      max-width: 100%;
+      height: 28px;
+      padding: 0 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: var(--r-chip);
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .bool {
+      display: inline-grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      justify-self: center;
+    }
+
+    .bool .i {
+      --sz: 14px;
+    }
+
+    .bool.is-on {
+      border-radius: 50%;
+      background: var(--success-soft);
+      color: var(--success);
+    }
+
+    .bool.is-off {
+      color: var(--text-muted);
+    }
+
+    .model-count {
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+    }
+
+    .model-delete {
+      justify-self: end;
+    }
+    .models-actions {
+      margin-top: 12px;
+    }
+
+    .models-summary {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      background: var(--bg);
+    }
+
+    .models-summary-label {
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .models-summary-value {
+      color: var(--text);
+      font-size: var(--fs-h2);
+      line-height: var(--lh-h2);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .models-summary-note {
+      margin-left: auto;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .dsh-catalog {
+      max-width: 560px;
+      margin-top: 18px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .dsh-catalog-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 600;
+    }
+
+    .dsh-provider {
+      margin-top: 10px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+
+    .dsh-model {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 5px 0;
+      border-top: 1px solid var(--border);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .dsh-model-name {
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+
+    .dsh-model-flag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      white-space: nowrap;
+    }
+
+    .dsh-model-flag.is-in {
+      color: var(--success-ink);
+    }
+
+    .dsh-model-flag .i {
+      --sz: 12px;
+    }
+
+    .dsh-catalog .field-hint {
+      margin-top: 8px;
+    }
+
+    .models-warning {
+      margin-top: 10px;
+    }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      align-items: start;
+    }
+
+    .field-hint {
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .unit-input {
+      position: relative;
+    }
+
+    .unit-input .input {
+      padding-right: 32px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .unit-input > span {
+      position: absolute;
+      top: 50%;
+      right: 9px;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      pointer-events: none;
+      transform: translateY(-50%);
+    }
+
+    .password-field {
+      position: relative;
+    }
+
+    .password-field .input {
+      padding-right: 40px;
+    }
+
+    .password-eye {
+      position: absolute;
+      top: 50%;
+      right: 2px;
+      transform: translateY(-50%);
+    }
+
+    .access-field {
+      max-width: 520px;
+    }
+
+    .access-encrypt {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      max-width: 520px;
+      margin-top: 16px;
+    }
+
+    .access-check {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+    }
+
+    .access-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--success-ink);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .access-card {
+      max-width: 560px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      background: var(--surface);
+    }
+
+    .access-card + .access-card {
+      margin-top: 12px;
+    }
+
+    .access-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .access-card-head .option-desc {
+      margin-top: 2px;
+    }
+
+    .access-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .access-flag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 24px;
+      color: var(--success-ink);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .access-storage {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 34px;
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .access-token-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      max-width: 360px;
+      margin-top: 12px;
+    }
+
+    .access-token-field {
+      max-width: 460px;
+      margin-top: 12px;
+    }
+
+    .access-token-row .field-label {
+      margin: 0;
+    }
+
+    .access-card .access-check {
+      margin-top: 12px;
+    }
+
+    .access-card .field-hint {
+      margin-top: 8px;
+    }
+
+    .hint-lock {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 8px;
+    }
+
+    .hint-lock .i {
+      --sz: 12px;
+      flex: none;
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--success);
+    }
+
+    .theme-row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      align-items: start;
+      margin-top: 16px;
+    }
+
+    .theme-row .field {
+      gap: 6px;
+    }
+
+    .theme-row .seg {
+      justify-self: start;
+    }
+
+    .checks-head,
+    .check-row {
+      display: grid;
+      grid-template-columns: 36px 104px minmax(0, 1fr) 78px 104px 28px;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .checks-head {
+      padding-bottom: 6px;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .check-row {
+      padding: 8px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .check-row .switch {
+      min-height: 28px;
+    }
+
+    .check-row .btn-icon {
+      justify-self: end;
+    }
+
+    .dense {
+      height: 32px;
+      padding: 0 8px;
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .cmd-input {
+      font-family: var(--font-mono);
+      font-size: var(--fs-small);
+    }
+
+    .checks-add {
+      margin-top: 12px;
+    }
+
+    .release-provider {
+      max-width: 360px;
+      margin-top: 16px;
+    }
+
+    .release-extra {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 190px;
+      gap: 16px;
+      align-items: start;
+      margin-top: 16px;
+    }
+
+    .option-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .option-row.no-line {
+      padding-top: 0;
+      border-bottom: 0;
+    }
+
+    .option-row.align-center {
+      align-items: center;
+    }
+
+    .option-row .switch {
+      margin-top: 1px;
+    }
+
+    .option-title {
+      color: var(--text);
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+      font-weight: 500;
+    }
+
+    .option-desc {
+      margin-top: 2px;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .automation-list .option-row:first-child {
+      padding-top: 0;
+    }
+
+    .session-field {
+      max-width: 220px;
+      margin-top: 16px;
+    }
+
+    .matrix {
+      width: 100%;
+      table-layout: auto;
+    }
+
+    .matrix th {
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 500;
+      text-align: left;
+    }
+
+    .matrix thead th {
+      padding: 0 0 6px;
+    }
+
+    .matrix thead th:not(:first-child) {
+      width: 64px;
+      text-align: center;
+    }
+
+    .matrix tbody th {
+      padding: 8px 8px 8px 0;
+      border-top: 1px solid var(--border);
+      color: var(--text);
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+      font-weight: 400;
+    }
+
+    .matrix td {
+      padding: 4px 0;
+      border-top: 1px solid var(--border);
+      text-align: center;
+    }
+
+    .matrix-label {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 36px;
+      margin: 0 auto;
+      border-radius: var(--r-icon);
+      cursor: pointer;
+    }
+
+    .matrix-label:hover {
+      background: var(--bg);
+    }
+
+    .matrix-input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    .matrix-box {
+      display: grid;
+      place-items: center;
+      width: 16px;
+      height: 16px;
+      flex: none;
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      background-color: var(--surface);
+      pointer-events: none;
+      transition:
+        background-color var(--dur-fast) var(--ease-out),
+        border-color var(--dur-fast) var(--ease-out);
+    }
+
+    .matrix-input:checked + .matrix-box {
+      border-color: var(--accent-fill);
+      background-color: var(--accent-fill);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E");
+      background-position: center;
+      background-repeat: no-repeat;
+      background-size: 12px 12px;
+    }
+
+    .matrix-input:focus-visible + .matrix-box {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .sound-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+    }
+
+    .sound-row .seg {
+      justify-self: start;
+    }
+
+    .sound-listen {
+      height: 28px;
+    }
+
+    .matrix-hint {
+      margin-top: 10px;
+    }
+
+    .db-path {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      max-width: 560px;
+    }
+
+    .db-path .input {
+      flex: 1;
+      font-family: var(--font-mono);
+      font-size: var(--fs-small);
+    }
+
+    .storage {
+      max-width: 560px;
+      margin-top: 18px;
+    }
+
+    .storage-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 6px;
+    }
+
+    .storage-size {
+      color: var(--text);
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .storage-bar {
+      height: 8px;
+      overflow: hidden;
+      border-radius: var(--r-pill);
+      background: var(--surface-2);
+    }
+
+    .storage-bar > i {
+      display: block;
+      width: 83%;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--warning);
+    }
+
+    .retention-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      max-width: 560px;
+      margin-top: 16px;
+    }
+
+    .storage-hint {
+      margin-top: 6px;
+    }
+
+    .col-settings {
+      max-width: 560px;
+      margin-top: 18px;
+    }
+
+    .col-settings-head,
+    .col-settings-row {
+      display: grid;
+      grid-template-columns: 150px 150px minmax(0, 1fr);
+      gap: 12px;
+      align-items: center;
+    }
+
+    .col-settings-head {
+      padding-bottom: 5px;
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+
+    .col-settings-row {
+      padding: 5px 0;
+      border-top: 1px solid var(--border);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .col-settings-row .col-id {
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+    }
+
+    .col-settings-row .input {
+      height: 28px;
+      font-size: var(--fs-small);
+    }
+
+    .sandbox-field {
+      max-width: 460px;
+      margin-top: 16px;
+    }
+
+    .automation-row {
+      margin-top: 16px;
+    }
+
+    .data-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 20px;
+    }
+
+    .data-note {
+      max-width: 560px;
+      margin-top: 12px;
+    }
+
+    .modal-hint {
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .modal-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .flow-presets {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 16px;
+      align-items: start;
+    }
+
+    .flow-preset {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      background: var(--bg);
+    }
+
+    .flow-preset-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .flow-preset-title {
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 600;
+    }
+
+    .flow-preset .tag {
+      height: 18px;
+      padding: 0 5px;
+      font-size: var(--fs-micro);
+      line-height: 18px;
+    }
+
+    .flow-stages {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .flow-stage {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+      color: var(--text);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+
+    .flow-stage strong {
+      font-weight: 600;
+    }
+
+    .flow-stage-arrow {
+      color: var(--text-muted);
+    }
+
+    .flow-stage-meta {
+      color: var(--text-muted);
+    }
+
+    .flow-subhead {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 4px 0 6px;
+    }
+
+    .flow-subhead h3 {
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 600;
+    }
+
+    .flow-subhead span {
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+
+    .type-head,
+    .type-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 52px 124px 64px 72px 28px;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .type-head {
+      padding-bottom: 5px;
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+
+    .type-head span:nth-child(2),
+    .type-head span:nth-child(4),
+    .type-head span:nth-child(5) {
+      text-align: center;
+    }
+
+    .type-row {
+      padding: 6px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .type-row .input,
+    .type-row .select {
+      height: 28px;
+      font-size: var(--fs-small);
+    }
+
+    .type-color {
+      width: 32px;
+      height: 28px;
+      padding: 2px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      cursor: pointer;
+    }
+
+    .type-row .switch {
+      justify-self: center;
+    }
+
+    .flow-actions {
+      margin-top: 12px;
+    }
+
+    .exp-weights,
+    .exp-fields {
+      display: grid;
+      gap: 12px;
+    }
+
+    .exp-weights {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .exp-fields {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      margin-top: 14px;
+    }
+
+    .exp-block-title {
+      margin-top: 16px;
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 600;
+    }
+
+    .exp-table-wrap {
+      margin-top: 8px;
+      overflow-x: auto;
+    }
+
+    .exp-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .exp-table th {
+      padding: 0 6px 6px 0;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-weight: 500;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    .exp-table td {
+      padding: 7px 6px 7px 0;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    .exp-table td.exp-id,
+    .exp-table td.exp-lever {
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      color: var(--text-muted);
+    }
+
+    .exp-table td.exp-dates {
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      white-space: nowrap;
+    }
+
+    .exp-state {
+      display: inline-flex;
+      align-items: center;
+      height: 20px;
+      padding: 0 6px;
+      border-radius: var(--r-chip);
+      background: var(--surface-2);
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .exp-state.is-running {
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+
+    .exp-state.is-adopted {
+      background: var(--success-soft);
+      color: var(--success-ink);
+    }
+
+    .exp-state.is-reverted {
+      background: var(--danger-soft);
+      color: var(--danger-ink);
+    }
+
+    .exp-ci {
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .exp-prereg {
+      margin-top: 10px;
+    }
+
+    .exp-prereg summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 36px;
+      padding: 0 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      background: var(--surface);
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 600;
+      cursor: pointer;
+      list-style: none;
+    }
+
+    .exp-prereg summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .exp-prereg-hint {
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-weight: 400;
+    }
+
+    .exp-prereg-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 16px;
+      margin: 0;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-top: 0;
+      border-radius: 0 0 var(--r-card) var(--r-card);
+      background: var(--bg);
+    }
+
+    .exp-prereg-grid > div {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .exp-prereg-grid dt {
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+
+    .exp-prereg-grid dd {
+      margin: 0;
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      overflow-wrap: anywhere;
+    }
+
+    .exp-prereg-grid code {
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+.rs-head-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .rs-back {
+      height: 28px;
+      padding: 0 6px;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .rs-back:hover {
+      color: var(--text);
+    }
+
+    .rs-body {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .rs-cols {
+      display: grid;
+      grid-template-columns: 200px minmax(0, 1fr) 272px;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .rs-roles {
+      min-width: 0;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      padding: 12px;
+      border-right: 1px solid var(--border);
+      background: var(--bg);
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+
+    .rs-roles-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .rs-kicker {
+      color: var(--text-dim);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .rs-role-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .role-item {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+      width: 100%;
+      padding: 8px;
+      border: 1px solid transparent;
+      border-radius: var(--r-card);
+      background: transparent;
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+      transition:
+        background var(--dur-fast) var(--ease-out),
+        border-color var(--dur-fast) var(--ease-out);
+    }
+
+    .role-item:hover {
+      background: var(--surface-2);
+    }
+
+    [data-state="default"] .role-item[data-role="coder"],
+    [data-state="empty"] .role-item[data-role="tester"] {
+      border-color: var(--accent-soft);
+      background: var(--accent-soft);
+    }
+
+    .role-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .role-icon {
+      display: grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      flex: none;
+      border-radius: var(--r-icon);
+      background: var(--surface-2);
+      color: var(--text-muted);
+      transition:
+        background var(--dur-fast) var(--ease-out),
+        color var(--dur-fast) var(--ease-out);
+    }
+
+    .role-icon .i {
+      --sz: 14px;
+    }
+
+    [data-state="default"] .role-item[data-role="coder"] .role-icon,
+    [data-state="empty"] .role-item[data-role="tester"] .role-icon {
+      background: var(--surface);
+      color: var(--accent-ink);
+    }
+
+    .role-name {
+      color: var(--text);
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .role-badges {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .role-badge {
+      display: inline-flex;
+      align-items: center;
+      height: 18px;
+      padding: 0 5px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-chip);
+      background: var(--surface);
+      color: var(--text-dim);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      white-space: nowrap;
+    }
+
+    .role-badge.is-empty {
+      border-color: transparent;
+      background: var(--warning-soft);
+      color: var(--warning-ink);
+    }
+
+    .role-count {
+      color: var(--text-dim);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      white-space: nowrap;
+    }
+
+    .rs-main {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      padding: 16px;
+      background: var(--surface);
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+
+    .rs-main-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 8px;
+      flex: none;
+    }
+
+    .rs-role-title {
+      margin-top: 2px;
+      color: var(--text);
+      font-size: var(--fs-h2);
+      line-height: var(--lh-h2);
+      font-weight: 600;
+    }
+
+    .role-name-empty {
+      display: none;
+    }
+
+    [data-state="empty"] .role-name-default {
+      display: none;
+    }
+
+    [data-state="empty"] .role-name-empty {
+      display: inline;
+    }
+
+    .rs-editor {
+      display: flex;
+      flex-direction: column;
+      height: 320px;
+      flex: none;
+    }
+
+    .rs-editor .md-area {
+      flex: 1;
+      height: auto;
+      min-height: 0;
+      line-height: 20px;
+    }
+
+    .soul-empty {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 320px;
+      flex: none;
+      padding: 24px;
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--r-card);
+      background: var(--bg);
+      text-align: center;
+    }
+
+    [data-state="empty"] .rs-editor-wrap {
+      display: none;
+    }
+
+    [data-state="empty"] .soul-empty {
+      display: flex;
+    }
+
+    .soul-empty-icon {
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: var(--surface-2);
+      color: var(--text-muted);
+    }
+
+    .soul-empty-icon .i {
+      --sz: 20px;
+    }
+
+    .soul-empty-text {
+      max-width: 32ch;
+      color: var(--text);
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+      font-weight: 500;
+    }
+
+    .rs-main-hint {
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .rs-feed {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      padding: 12px;
+      border-left: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .rs-feed-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: none;
+    }
+
+    .rs-feed-title {
+      color: var(--text);
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .feed-count-empty {
+      display: none;
+    }
+
+    [data-state="empty"] .feed-count-default {
+      display: none;
+    }
+
+    [data-state="empty"] .feed-count-empty {
+      display: inline-flex;
+    }
+
+    .insert-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      padding-right: 2px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+
+    .insert-card {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      background: var(--bg);
+    }
+
+    .insert-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .insert-author {
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .insert-time {
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      white-space: nowrap;
+    }
+
+    .insert-remove {
+      margin-left: auto;
+      height: 24px;
+      padding: 0 4px;
+      border-radius: var(--r-chip);
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .insert-remove:hover {
+      background: var(--danger-soft);
+      color: var(--danger-ink);
+    }
+
+    .insert-text {
+      color: var(--text);
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+      overflow-wrap: anywhere;
+    }
+
+    .insert-text .code {
+      font-size: var(--fs-small);
+    }
+
+    .insert-empty {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 16px;
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--r-card);
+      background: var(--bg);
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      text-align: center;
+    }
+
+    .insert-empty .i {
+      --sz: 20px;
+    }
+
+    [data-state="empty"] .insert-list {
+      display: none;
+    }
+
+    [data-state="empty"] .insert-empty {
+      display: flex;
+    }
+
+    .insert-add {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: none;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .rs-field-label {
+      color: var(--text-dim);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-weight: 500;
+    }
+
+    .insert-input {
+      display: block;
+      width: 100%;
+      min-height: 56px;
+      padding: 8px 10px;
+      resize: none;
+      border: 1px solid var(--border);
+      border-radius: var(--r-icon);
+      outline: 0;
+      background: var(--surface);
+      color: var(--text);
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+    }
+
+    .insert-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .insert-input:focus {
+      border-color: var(--accent);
+      box-shadow: var(--focus-ring);
+    }
+
+    .insert-add-row {
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .brief-preview {
+      flex: none;
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    .brief-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 40px;
+      padding: 0 16px;
+      list-style: none;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .brief-summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .brief-summary:hover {
+      background: var(--surface-2);
+    }
+
+    .brief-summary-main {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .brief-title {
+      color: var(--text);
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+      font-weight: 600;
+    }
+
+    .brief-meta {
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      white-space: nowrap;
+    }
+
+    .brief-meta-empty {
+      display: none;
+    }
+
+    [data-state="empty"] .brief-meta-default {
+      display: none;
+    }
+
+    [data-state="empty"] .brief-meta-empty {
+      display: inline;
+    }
+
+    .brief-chevron {
+      --sz: 16px;
+      color: var(--text-muted);
+      transition: transform var(--dur-switch) var(--ease-out);
+    }
+
+    .brief-preview[open] .brief-chevron {
+      transform: rotate(180deg);
+    }
+
+    .brief-body {
+      padding: 0 16px 12px;
+    }
+
+    .brief-flow {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+      gap: 8px;
+      align-items: stretch;
+    }
+
+    .brief-flow-empty {
+      display: none;
+    }
+
+    [data-state="empty"] .brief-flow-default {
+      display: none;
+    }
+
+    [data-state="empty"] .brief-flow-empty {
+      display: grid;
+    }
+
+    .brief-block {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      background: var(--surface);
+    }
+
+    .brief-label {
+      color: var(--text-dim);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .brief-text {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .brief-arrow {
+      align-self: center;
+      color: var(--text-muted);
+    }
+
+    .brief-arrow .i {
+      --sz: 16px;
+    }
+
+    .rs-history {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 28px;
+      cursor: pointer;
+      list-style: none;
+    }
+
+    .rs-history::-webkit-details-marker {
+      display: none;
+    }
+
+    .rs-history .i {
+      --sz: 14px;
+    }
+
+    .rs-history-drop {
+      position: relative;
+    }
+
+    .rs-history-drop:not([open]) .rs-history-pop {
+      display: none;
+    }
+
+    .rs-history-pop {
+      position: absolute;
+      left: 0;
+      bottom: calc(100% + 8px);
+      z-index: 60;
+      width: 380px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      background: var(--surface);
+      box-shadow: var(--shadow-lg);
+    }
+
+    .rs-history-pop-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 600;
+    }
+
+    .rs-history-pop-head .link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 24px;
+      font-weight: 500;
+    }
+
+    .rs-snapshot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .rs-snapshot:last-child {
+      padding-bottom: 0;
+      border-bottom: 0;
+    }
+
+    .rs-snapshot-main {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .rs-snapshot-ver {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 600;
+    }
+
+    .rs-snapshot-meta {
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .rs-snapshot .btn {
+      flex: none;
+      height: 24px;
+      padding: 0 7px;
+      font-size: var(--fs-micro);
+    }
+.hist-head-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .hist-back {
+      height: 28px;
+      padding: 0 6px;
+      color: var(--text-muted);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .hist-back:hover {
+      color: var(--text);
+    }
+
+    .hist-body {
+      display: grid;
+      grid-template-columns: 280px minmax(0, 1fr);
+      flex: 1;
+      min-height: 0;
+    }
+
+    .hist-list {
+      min-width: 0;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 16px 16px 16px 24px;
+      border-right: 1px solid var(--border);
+      background: var(--bg);
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+
+    .hist-kicker {
+      color: var(--text-dim);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .hist-list-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .hist-role {
+      color: var(--text);
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+      font-weight: 600;
+    }
+
+    .hist-list-hint {
+      margin-top: 6px;
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+
+    .hist-items {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 12px;
+    }
+
+    .hist-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      width: 100%;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      background: var(--surface);
+      color: var(--text);
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition:
+        background var(--dur-fast) var(--ease-out),
+        border-color var(--dur-fast) var(--ease-out);
+    }
+
+    .hist-item:hover {
+      border-color: var(--border-strong);
+    }
+
+    .hist-item.is-selected {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .hist-version {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 600;
+    }
+
+    .hist-meta {
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hist-summary {
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+
+    .hist-item.is-selected .hist-meta,
+    .hist-item.is-selected .hist-summary {
+      color: var(--text-dim);
+    }
+
+    .hist-detail {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 0;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 20px 24px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+
+    .hist-detail-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .hist-title {
+      margin-top: 4px;
+      color: var(--text);
+      font-size: var(--fs-h2);
+      line-height: var(--lh-h2);
+      font-weight: 600;
+    }
+
+    .hist-sub {
+      margin-top: 4px;
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hist-section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .hist-section-title {
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 600;
+    }
+
+    .hist-diff {
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      background: var(--bg);
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      line-height: 20px;
+    }
+
+    .hist-line {
+      display: flex;
+      gap: 8px;
+      padding: 1px 10px;
+      color: var(--text);
+      white-space: pre-wrap;
+    }
+
+    .hist-line.is-del {
+      background: var(--danger-soft);
+      color: var(--danger-ink);
+    }
+
+    .hist-line.is-add {
+      background: var(--success-soft);
+      color: var(--success-ink);
+    }
+
+    .hist-sign {
+      flex: none;
+      width: 10px;
+      color: inherit;
+      font-weight: 600;
+      user-select: none;
+    }
+
+    .hist-line code {
+      font: inherit;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .hist-same {
+      padding: 10px 12px;
+      border: 1px dashed var(--border);
+      border-radius: var(--r-card);
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+
+    .hist-detail-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: auto;
+      padding-top: 4px;
+    }
+
+    .hist-hint {
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+
+    .hist-foot-hint {
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }
+
+  /* ---------- страница настроек вместо модалки макета ---------- */
+  .settings-layout {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--r-panel);
+    background: var(--surface);
+  }
+
+  .settings-nav {
+    flex: none;
+    min-height: 0;
+  }
+
+  .settings-content {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .settings-content.is-route {
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .settings-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex: none;
+    padding: 8px 16px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .settings-foot .modal-hint {
+    color: var(--text-muted);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+  }
+
+  [data-state="all"] .set-nav-item[data-nav="all"],
+  [data-state="soul"] .set-nav-item[data-nav="soul"],
+  [data-state="soul-history"] .set-nav-item[data-nav="soul"] {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-weight: 500;
+  }
+
+  [data-state="all"] .set-nav-item[data-nav="all"] .i,
+  [data-state="soul"] .set-nav-item[data-nav="soul"] .i,
+  [data-state="soul-history"] .set-nav-item[data-nav="soul"] .i {
+    color: currentColor;
+  }
+
+  [data-state="all"] .set-pane[data-pane="all"] {
+    display: block;
+  }
+
+  .settings-route-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex: none;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .settings-route-head-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .settings-route-title {
+    color: var(--text);
+    font-size: var(--fs-h2);
+    line-height: var(--lh-h2);
+    font-weight: 600;
+  }
+
+  .settings-route-sub {
+    color: var(--text-muted);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+  }
+
+  /* ---------- реестр «Все настройки» (Settings.tsx макета) ---------- */
+  .setall { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+  .setall-head h2 { margin: 0; color: var(--text); font-size: var(--fs-h2); line-height: var(--lh-h2); font-weight: 600; }
+  .setall-head p { margin: 4px 0 0; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .setall-toolbar { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+  .setall-search { flex: 1; min-width: 180px; }
+  .setall-count { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .setall-group { border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+  .setall-group-title { display: flex; align-items: center; gap: var(--s2); margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-family: var(--font-mono); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; }
+  .setall-group-title .count-chip { margin-left: auto; }
+  .setall-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--border); }
+  .setall-row:first-of-type { border-top: 0; }
+  .setall-row.has-error { box-shadow: inset 3px 0 0 var(--danger); }
+  .setall-row-head { display: flex; align-items: baseline; gap: var(--s2); justify-content: space-between; }
+  .setall-key { color: var(--text); font-family: var(--font-mono); font-size: var(--fs-mono); line-height: var(--lh-mono); font-weight: 600; overflow-wrap: anywhere; }
+  .setall-kind { flex: none; color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .setall-desc { margin: 0; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .setall-control { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+  .setall-control .input, .setall-control .select { flex: 1; min-width: 0; }
+  .setall-unit { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+  .setall-unit .input { flex: 1; min-width: 0; }
+  .setall-unit span { color: var(--text-muted); font-size: var(--fs-micro); white-space: nowrap; }
+  .setall-default { margin: 0; color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .setall-default code { font-family: var(--font-mono); }
+  .setall-actions { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+  .setall-error { margin: 0; color: var(--danger-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .setall-secret { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; flex: 1; min-width: 0; }
+  .setall-secret-value { color: var(--text); font-family: var(--font-mono); font-size: var(--fs-mono); }
+  .setall-secret-value.is-empty { color: var(--text-muted); }
+  .setall-secret .input { flex: 1 1 220px; min-width: 0; }
+  .setall-state { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); color: var(--text-muted); font-size: var(--fs-small); }
+  .setall-state.is-error { border-color: var(--danger); color: var(--danger-ink); }
+  .setall-empty { margin: 0; padding: 16px 12px; border: 1px dashed var(--border); border-radius: var(--r-card); color: var(--text-muted); font-size: var(--fs-small); text-align: center; }
+  .setall-notice { margin: 0; color: var(--success-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+
+  /* ---------- общие куски формы S6 ---------- */
+  .set-dirty { color: var(--warning-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; }
+  .set-error-text { margin: 0; color: var(--danger-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .set-json { width: 100%; min-height: 88px; padding: 8px 10px; resize: vertical; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--bg); color: var(--text); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .set-json:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring); }
+  .set-json[aria-invalid="true"] { border-color: var(--danger); }
+  .set-value { margin: 0; padding: 8px 10px; overflow: auto; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--bg); color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: 16px; max-height: 160px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .set-row-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .set-models { display: flex; flex-direction: column; gap: 4px; }
+  .set-model-row { display: grid; grid-template-columns: minmax(120px, 1fr) 96px 88px 88px 28px; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--border); }
+  .set-model-head { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); border-top: 0; }
+  .set-model-name { font-family: var(--font-mono); font-size: var(--fs-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .set-inline-switch { justify-self: center; }
+  .set-pane-note { margin-top: 10px; }
+  .set-seg-field { justify-self: start; }
+  .set-mono { font-family: var(--font-mono); }
+  .set-muted { color: var(--text-muted); }
+  .set-warn { color: var(--warning-ink); }
+
+  /* ---------- тост и подтверждение ---------- */
+  .set-toast { position: fixed; right: 20px; bottom: 20px; z-index: 300; display: inline-flex; align-items: center; gap: 8px; max-width: min(460px, calc(100vw - 40px)); padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-lg); color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .set-toast.is-success { border-color: var(--success); color: var(--success-ink); }
+  .set-toast.is-error { border-color: var(--danger); color: var(--danger-ink); }
+  .set-toast .i { --sz: 14px; flex: none; }
+
+  .set-confirm-backdrop { position: fixed; inset: 0; z-index: 310; background: var(--overlay); }
+  .set-confirm { position: fixed; top: 50%; left: 50%; z-index: 320; display: flex; flex-direction: column; gap: 10px; width: min(440px, calc(100vw - 32px)); padding: 16px; border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--surface); box-shadow: var(--shadow-modal); transform: translate(-50%, -50%); }
+  .set-confirm h2 { color: var(--text); font-size: var(--fs-h2); line-height: var(--lh-h2); font-weight: 600; }
+  .set-confirm p { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .set-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+  /* ---------- экран настроек в панели: состояния и мелочи ---------- */
+  .settings-content .orch-states { height: auto; flex: 1; min-height: 0; overflow: visible; padding: 0; gap: 8px; background: transparent; }
+  .settings-state-view { display: flex; flex-direction: column; }
+  .set-group { margin-top: 16px; }
+  .set-group:first-of-type { margin-top: 12px; }
+  .setall-compact { max-width: 420px; }
+  .settings-content.is-sidebar { padding: 12px; }
+  .rs-body > .brief-preview { margin-top: 8px; }
+  .hist-detail .hist-back { align-self: flex-start; }
+
+}
+`;
+
+// client-src/screens/settings.jsx
+var ROLES = Object.freeze([
+  Object.freeze({ id: "coder", name: "Кодер", icon: "i-cpu" }),
+  Object.freeze({ id: "reviewer", name: "Ревьюер", icon: "i-eye" }),
+  Object.freeze({ id: "tester", name: "Тестировщик", icon: "i-shield" }),
+  Object.freeze({ id: "orchestrator", name: "Оркестратор", icon: "i-user" })
+]);
+var SECTIONS = Object.freeze([
+  Object.freeze({ id: "models", nav: "Модели и лимиты", icon: "i-cpu", title: "Модели и лимиты", description: "Пул воркеров: модели, число слотов и лимиты агентов. Значения можно править." }),
+  Object.freeze({ id: "access", nav: "Доступ", icon: "i-key", title: "Доступ", description: "Git-токен и доступ к данным. В UI показываются только флаги и источник секрета." }),
+  Object.freeze({ id: "board", nav: "Доска", icon: "i-board", title: "Доска", description: "Что показывать на доске и как выглядит интерфейс." }),
+  Object.freeze({ id: "flow", nav: "Флоу и типы", icon: "i-layers", title: "Флоу и типы", description: "Пресеты этапов и редактор типов карточек." }),
+  Object.freeze({ id: "release", nav: "Релиз и проверки", icon: "i-flag", title: "Релиз и проверки", description: "Проверки, которые должны пройти до перехода карточки в Pre-release." }),
+  Object.freeze({ id: "automation", nav: "Автоматизация", icon: "i-bolt", title: "Автоматизация", description: "Что оркестратор делает без участия человека." }),
+  Object.freeze({ id: "notifications", nav: "Уведомления", icon: "i-bell", title: "Уведомления", description: "Какие события и по каким каналам приходят. Строка - событие, столбец - канал." }),
+  Object.freeze({ id: "experiments", nav: "Эксперименты", icon: "i-activity", title: "Эксперименты", description: "Веса боли, параметры запуска и журнал экспериментов." }),
+  Object.freeze({ id: "data", nav: "Данные", icon: "i-database", title: "Данные", description: "Где лежит база оркестратора и сколько места она занимает." }),
+  Object.freeze({ id: "all", nav: "Все настройки", icon: "i-sliders", title: "Все настройки", description: "Реестр §6.6: значение, тип и описание каждого ключа. Секреты показываются флагом." }),
+  Object.freeze({ id: "soul", nav: "Роли и Соул", icon: "i-user", title: "Роли и Соул", description: "Соул владельца, вставки оркестратора и история версий." })
+]);
+var PATH_BY_SECTION = Object.freeze(Object.fromEntries(SECTIONS.map((section) => [
+  section.id,
+  section.id === "models" ? "/settings/models" : "/settings/" + section.id
+])));
+var SUBROUTES = Object.freeze([
+  ...SECTIONS.map((section) => Object.freeze({ path: PATH_BY_SECTION[section.id], label: section.nav })),
+  Object.freeze({ path: "/settings/soul/history", label: "История версий" }),
+  Object.freeze({ path: "/sidebar", label: "Все настройки в боковой панели" })
+]);
+var bool = (label2, hint) => ({ kind: "boolean", label: label2, hint });
+var int = (label2, hint, min, max) => ({ kind: "number", label: label2, hint, min, max, integer: true });
+var dec = (label2, hint, min, max) => ({ kind: "number", label: label2, hint, min, max });
+var str = (label2, hint, extra = {}) => ({ kind: "string", label: label2, hint, ...extra });
+var sel = (label2, hint, options, labels) => ({ kind: "select", label: label2, hint, options, labels });
+var secret = (label2, hint) => ({ kind: "secret", label: label2, hint });
+var json = (label2, hint, valueType) => ({ kind: "json", label: label2, hint, valueType });
+var readonly = (label2, hint) => ({ kind: "readonly", label: label2, hint });
+function registryOf(section, specs) {
+  return Object.entries(specs).map(([key, spec]) => [key, { section, ...spec }]);
+}
+var REGISTRY = new Map([
+  ...registryOf("models", {
+    "pool.models": json("Модели пула", "Имя модели, слоты, maxWorkers и поддержка картинок.", "array"),
+    "pool.branch": str("Ветка цикла среза", "Сюда интегрируются принятые срезы."),
+    "pool.slotSemantics": sel("Слот пула", "exclusive - один кодер, pair - кодер и ревьюер одной модели.", ["exclusive", "pair"], { exclusive: "Один кодер", pair: "Кодер + ревьюер" }),
+    "review.wipLimit": int("Лимит Review", "Сколько карточек в Review, пока новые старты кодеров запрещены.", 1, 10),
+    "agents.maxSessionMinutes": int("Максимальная сессия", "Минут жизни агента до пересоздания по TTL.", 1, 1440),
+    "agents.maxContextTokens": int("Контекст агента", "Порог контекста, после которого сессия сворачивается.", 0, Number.MAX_SAFE_INTEGER),
+    "agents.maxWorkersWarn": int("Порог воркеров", "Предупреждение о числе кодеров на модель.", 1, 64),
+    "agents.stalePingMin": int("Порог зависания", "Минут без контакта с агентом до пометки «завис».", 1, 120)
+  }),
+  ...registryOf("access", {
+    "git.token": secret("Git-токен", "Чтение и запись репозитория. Текущее значение не показывается."),
+    "access.dataAuth": bool("Требовать data-токен", "Токен обязателен даже с loopback-адреса."),
+    "access.tokenHash": readonly("Хэш data-токена", "Значение не отдаётся: только флаг «задан»."),
+    "secretKeySource": sel("Источник ключа секретов", "Откуда берётся ключ шифрования секретов.", ["env", ".dsh/.secret"])
+  }),
+  ...registryOf("board", {
+    "board.mode": sel("Режим доски", "kanban - обычный, release - по релизам.", ["kanban", "release"]),
+    "board.intakeOpen": bool("Принимать из Triage", "Открыт ли вход новым карточкам."),
+    "board.stop": bool("Стоп-кран доски", "Останавливает работу оркестратора до выключения."),
+    "board.doneLimit": int("Лимит Done", "Сколько завершённых карточек держать на доске.", 0, 1e3),
+    "board.archiveAfterDays": int("Архив: порог, дней", "После порога карточка уходит в архив.", 0, 3650),
+    "board.theme": sel("Тема", "Тема панели.", ["system", "light", "dark"], { system: "Системная", light: "Светлая", dark: "Тёмная" }),
+    "board.density": sel("Плотность", "Плотность интерфейса.", ["comfortable", "compact"], { comfortable: "Комфортная", compact: "Компактная" })
+  }),
+  ...registryOf("flow", {
+    "flow.presets": json("Пресеты флоу", "Этапы и переходы пресетов.", "array"),
+    "flow.types": json("Типы карточек", "Цвет, пресет, Testing и картинки каждого типа.", "array"),
+    "flow.manualMode": bool("Ручной режим флоу", "Останавливать переходы до решения оркестратора.")
+  }),
+  ...registryOf("release", {
+    "release.sourceBranch": str("Исходная ветка", "Интеграционная ветка, откуда берётся релиз."),
+    "release.branchPattern": str("Шаблон релизной ветки", "Имя релизной ветки по шаблону."),
+    "release.targetBranch": str("Целевая ветка", "Куда мержится релиз."),
+    "release.checks": json("Проверки релиза", "Команда, обязательность, таймаут и when каждой проверки.", "array"),
+    "release.ciTimeoutMin": int("Таймаут CI", "Сколько минут ждать CI релиза.", 1, 240),
+    "release.pushBy": sel("Кто пушит релиз", "Владелец, оркестратор или автоматически.", ["owner", "orchestrator", "auto"]),
+    "release.gitProvider": sel("Провайдер", "auto - GitHub при токене, иначе manual.", ["auto", "github", "manual"], { auto: "Авто", github: "GitHub", manual: "manual" }),
+    "release.autoPush": bool("Авто-пуш", "Пушить срез после зелёных проверок."),
+    "release.autoMergePr": bool("Авто-мерж ПР", "Мержить ПР после зелёного CI и approve."),
+    "release.blockRemindMin": int("Напоминание блокировки", "Как часто напоминать о заблокированных мержах.", 0, 1440),
+    "integrate.preCheck": bool("Проверки перед интеграцией", "Гонять проверки перед мержем среза.")
+  }),
+  ...registryOf("automation", {
+    "automation.autoRetry": bool("Авто-ретраи", "Повторять упавшие проверки до двух раз."),
+    "automation.failoverModels": bool("Failover моделей", "Переводить карточку на резервную модель при сбое провайдера."),
+    "automation.sandboxWrite": sel("Режим записи", "Права песочницы: full, confirm или readonly.", ["full", "confirm", "readonly"], { full: "Полный доступ", confirm: "С подтверждением", readonly: "Только чтение" }),
+    "automation.agentCannotChangeSettings": bool("Агент не меняет настройки", "Воркеры могут только предложить изменение."),
+    "automation.leadCanChangeSettings": bool("Оркестратор меняет по команде", "Только по явной команде владельца из чата."),
+    "automation.errorBudgetWindowCards": int("Окно бюджета ошибок", "Сколько карточек смотреть для доли красных.", 5, 200),
+    "automation.errorBudgetMaxRedPct": int("Бюджет ошибок, %", "Порог красных в окне бюджета.", 1, 100),
+    "tick.intervalSec": int("Интервал тика", "Период тика оркестратора, секунд.", 1, 3600),
+    "suspended.remindMin": int("Напоминание suspended", "Как часто напоминать о suspended-карточках.", 0, 1440),
+    "prev.waitRemindMin": int("Ожидание prev", "Сколько минут ждать prev-карточку перед напоминанием.", 1, 10080),
+    "orchestration.singleOrchestrator": bool("Один оркестратор", "Один оркестратор на проект."),
+    "stages.required": bool("Требовать замеры этапов", "Агент обязан писать stage-замеры."),
+    "slice.maxFiles": int("Файлов в срезе", "Сколько файлов может менять один срез.", 1, 20),
+    "retry.backoff": sel("Паузы повторов", "Интервалы повторов в секундах.", ["10/30/60", "30/60/120"]),
+    "brief.injectLimit": sel("Что в брифе", "Только id (ids) или полные тексты (full).", ["ids", "full"], { ids: "Только id", full: "Полные тексты" }),
+    "worktree.syncBeforeCommit": bool("Синхронизация worktree", "Синхронизировать с веткой перед коммитом."),
+    "agent.reuse": bool("Переиспользовать агентов", "Живой агент вместо нового на каждую карточку."),
+    "agentCannotChangeSettings": readonly("Легаси-алиас", "Устаревший ключ: читается только для старых БД.")
+  }),
+  ...registryOf("notifications", {
+    "notifications.events": json("Матрица уведомлений", "Событие × канал (чат, тост, звук).", "object"),
+    "notifications.sound": sel("Звук уведомления", "Щелчок, уву или без звука.", ["click", "uwu", "none"], { click: "Щелчок", uwu: "Уву", none: "Без" }),
+    "notifications.volume": dec("Громкость", "Громкость звука уведомлений, 0..1.", 0, 1)
+  }),
+  ...registryOf("experiments", {
+    "experiments.painWeights": json("Веса боли", "Вес каждой метрики в функции боли.", "object"),
+    "experiments.maxConcurrent": int("maxConcurrent", "Сколько экспериментов идёт одновременно.", 1, 16),
+    "experiments.nStopCards": int("nStop карточек", "Сколько карточек на руку до остановки.", 1, 1e3),
+    "experiments.nStopEvents": int("nStop событий", "Сколько событий на руку до остановки.", 1, 1e4),
+    "experiments.killCriterion": dec("kill-критерий", "Доля ухудшения, при которой эксперимент останавливается (0..1).", 0, 1),
+    "experiments.calibrationWindow": int("Окно калибровки", "Окно калибровки k, карточек.", 7, 180)
+  }),
+  ...registryOf("data", {
+    "storage.maxDbBytes": int("Предел базы", "Предел размера базы, байт.", 256 * 1024 * 1024, 1024 * 1024 * 1024),
+    "storage.backupKeep": int("Хранить backup", "Сколько backup-копий держать.", 1, 100),
+    "storage.eventsDays": int("События, дней", "Сколько дней хранить события.", 1, 3650),
+    "storage.measurementDays": int("Замеры, дней", "Сколько дней хранить замеры.", 1, 3650),
+    "storage.retentionDays": int("Ретенция журнала", "Общая ретенция событий, дней; 0 - хранить всё.", 0, Number.MAX_SAFE_INTEGER),
+    "storage.pruneToMb": int("Prune до", "До какого размера чистить базу, МБ; 0 - не чистить.", 0, Number.MAX_SAFE_INTEGER)
+  }),
+  ...registryOf("data", {
+    "migration.complete": readonly("Миграция завершена", "Маркер полноты переноса доски в store."),
+    "migration.at": readonly("Миграция: время", "Когда маркер записан."),
+    "migration.counts": readonly("Миграция: числа", "Карточки, комментарии и замеры на момент переноса.")
+  })
+]);
+var KEY_PATTERNS = Object.freeze([
+  { pattern: /^role\.soul\./, spec: { section: "soul", kind: "readonly", label: "Соул роли", hint: "Правится в разделе «Роли и Соул»." } },
+  { pattern: /^role\.insertions\./, spec: { section: "soul", kind: "readonly", label: "Вставки роли", hint: "Правятся в разделе «Роли и Соул»." } },
+  { pattern: /^secret\./, spec: { section: "access", kind: "secret", label: "Секрет", hint: "Значение не отдаётся: только флаг «задан»." } }
+]);
+function settingMeta(key, value) {
+  const known = REGISTRY.get(key);
+  if (known) return known;
+  const pattern = KEY_PATTERNS.find((rule) => rule.pattern.test(key));
+  if (pattern) return pattern.spec;
+  const section = SECTIONS.some((item) => item.id === key.split(".")[0]) ? key.split(".")[0] : "all";
+  return { section, kind: inferKind(value), label: key, hint: "Ключа нет в клиентском реестре: тип выведен из значения.", unknown: true };
+}
+function inferKind(value) {
+  if (typeof value === "boolean") return "boolean";
+  if (typeof value === "number") return "number";
+  if (typeof value === "string") return "string";
+  if (value !== null && typeof value === "object" && !Array.isArray(value) && typeof value.set === "boolean") return "secret";
+  return "json";
+}
+function isPlainObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function isSecretMark(value) {
+  return isPlainObject(value) && Object.keys(value).length === 1 && typeof value.set === "boolean";
+}
+function flattenSettings(tree, prefix = "") {
+  if (!isPlainObject(tree)) throw new ToolError("MALFORMED", "Дерево настроек - не объект");
+  const entries = [];
+  for (const [name, value] of Object.entries(tree)) {
+    const key = prefix ? prefix + "." + name : name;
+    const leaf = REGISTRY.has(key) || isSecretMark(value) || !isPlainObject(value) || Object.keys(value).length === 0;
+    if (leaf) entries.push({ key, value, secret: isSecretMark(value) });
+    else entries.push(...flattenSettings(value, key));
+  }
+  return entries.sort((left, right) => left.key.localeCompare(right.key));
+}
+function parseSettings(value) {
+  if (!isPlainObject(value)) throw new ToolError("MALFORMED", "Ответ настроек - не объект");
+  if (!isPlainObject(value.settings)) throw new ToolError("MALFORMED", "В ответе нет дерева settings");
+  return flattenSettings(value.settings);
+}
+async function loadSettings(transport) {
+  return parseSettings(await transport.settings());
+}
+function stableJson(value) {
+  if (Array.isArray(value)) return "[" + value.map(stableJson).join(",") + "]";
+  if (isPlainObject(value)) {
+    return "{" + Object.keys(value).sort().map((key) => JSON.stringify(key) + ":" + stableJson(value[key])).join(",") + "}";
+  }
+  return JSON.stringify(value);
+}
+function initialDraft(meta, entry) {
+  if (meta.kind === "secret") return "";
+  if (meta.kind === "json") return JSON.stringify(entry.value, null, 2);
+  if (meta.kind === "readonly") return "";
+  return entry.value;
+}
+function fieldView(entry, drafts) {
+  const meta = settingMeta(entry.key, entry.value);
+  const edited = Object.prototype.hasOwnProperty.call(drafts, entry.key);
+  const draft = edited ? drafts[entry.key] : initialDraft(meta, entry);
+  return { entry, meta, draft, edited, dirty: edited && isDirty(entry, meta, draft) };
+}
+function isDirty(entry, meta, draft) {
+  if (meta.kind === "readonly") return false;
+  if (meta.kind === "secret") return typeof draft === "string" && draft !== "";
+  try {
+    return stableJson(toValue(meta, draft)) !== stableJson(entry.value);
+  } catch {
+    return true;
+  }
+}
+function toValue(meta, draft) {
+  if (meta.kind === "number") {
+    if (typeof draft === "string" && draft.trim() === "") return Number.NaN;
+    return Number(draft);
+  }
+  if (meta.kind === "json") return typeof draft === "string" ? JSON.parse(draft) : draft;
+  return draft;
+}
+function validateDraft(meta, draft) {
+  switch (meta.kind) {
+    case "readonly":
+      return "Ключ только для чтения";
+    case "boolean":
+      return typeof draft === "boolean" ? null : "Включи или выключи";
+    case "number": {
+      if (draft === "" || draft === null || draft === void 0) return "Введи число";
+      const value = Number(draft);
+      if (!Number.isFinite(value)) return "Введи число";
+      if (meta.integer && !Number.isInteger(value)) return "Нужно целое число";
+      if (meta.min !== void 0 && value < meta.min) return "Не меньше " + meta.min;
+      if (meta.max !== void 0 && value > meta.max) return "Не больше " + meta.max;
+      return null;
+    }
+    case "select":
+      return (meta.options ?? []).includes(String(draft)) ? null : "Выбери значение из списка";
+    case "string":
+      return typeof draft === "string" && draft.trim() ? null : "Строка не может быть пустой";
+    case "secret":
+      return typeof draft === "string" && draft ? null : "Введи новый секрет";
+    case "json": {
+      let parsed;
+      try {
+        parsed = typeof draft === "string" ? JSON.parse(draft) : draft;
+      } catch {
+        return "Невалидный JSON";
+      }
+      if (meta.valueType === "array" && !Array.isArray(parsed)) return "Ожидается JSON-массив";
+      if (meta.valueType === "object" && !isPlainObject(parsed)) return "Ожидается JSON-объект";
+      return null;
+    }
+    default:
+      return null;
+  }
+}
+function formatSettingValue(value) {
+  if (isSecretMark(value)) return value.set ? "задан" : "не задан";
+  if (value === "") return "не задан";
+  if (value !== null && typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+function unitOf(key) {
+  if (/(Minutes|Min)$/.test(key)) return "мин";
+  if (/Sec$/.test(key)) return "сек";
+  if (/Tokens$/.test(key)) return "токенов";
+  if (/Days$/.test(key)) return "дней";
+  if (/Pct$/.test(key)) return "%";
+  if (/Bytes$/.test(key)) return "байт";
+  if (/Mb$/.test(key)) return "МБ";
+  if (key === "notifications.volume" || key === "experiments.killCriterion") return "доля";
+  return "";
+}
+function kindLabel(kind) {
+  switch (kind) {
+    case "boolean":
+      return "переключатель";
+    case "number":
+      return "число";
+    case "select":
+      return "выбор";
+    case "string":
+      return "строка";
+    case "secret":
+      return "секрет";
+    case "json":
+      return "JSON";
+    default:
+      return "только чтение";
+  }
+}
+function groupSettings(entries) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const entry of entries) {
+    const dot = entry.key.indexOf(".");
+    const prefix = dot > 0 ? entry.key.slice(0, dot) : "общие";
+    const list = groups.get(prefix) ?? [];
+    list.push(entry);
+    groups.set(prefix, list);
+  }
+  return [...groups.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([prefix, list]) => ({ prefix, entries: list }));
+}
+function describeError5(cause) {
+  const message = cause?.message ?? String(cause);
+  if (cause?.code === "NOT_CONNECTED") {
+    return { message, hint: "У инструмента нет роута панели: проверьте, что плагин оркестратора загружен." };
+  }
+  if (cause?.code === "MALFORMED") {
+    return { message, hint: "Ответ не совпал с контрактом: обновите панель и плагин." };
+  }
+  return { message };
+}
+async function changeSetting(transport, key, value) {
+  if (typeof transport?.call !== "function") throw notConnected("settingsChange");
+  return transport.call("settingsChange", { key, value });
+}
+async function callTool(transport, name, args) {
+  if (typeof transport?.call !== "function") throw notConnected(name);
+  return transport.call(name, args);
+}
+function readPath() {
+  const hash = String(globalThis.location?.hash ?? "").replace(/^#/, "");
+  return hash.startsWith("/") ? hash : "/settings";
+}
+function useRoutePath(initial) {
+  const [current, setCurrent] = (0, import_react13.useState)(() => initial ?? readPath());
+  (0, import_react13.useEffect)(() => {
+    const onChange = () => setCurrent(readPath());
+    globalThis.addEventListener?.("hashchange", onChange);
+    return () => globalThis.removeEventListener?.("hashchange", onChange);
+  }, []);
+  const navigate = (0, import_react13.useCallback)((next) => {
+    setCurrent(next);
+    if (!initial && globalThis.location) globalThis.location.hash = next;
+  }, [initial]);
+  return [current, navigate];
+}
+function sectionOfPath(path) {
+  const clean = String(path ?? "").replace(/\/+$/, "") || "/settings";
+  if (clean === "/sidebar") return "sidebar";
+  const match = /^\/settings(?:\/(.*))?$/.exec(clean);
+  if (!match) return "models";
+  const rest = match[1] ?? "";
+  if (!rest) return "models";
+  if (rest === "soul") return "soul";
+  if (rest === "soul/history") return "soul-history";
+  return SECTIONS.some((section) => section.id === rest) ? rest : "models";
+}
+function pathOfSection(id) {
+  if (id === "sidebar") return "/sidebar";
+  if (id === "soul-history") return "/settings/soul/history";
+  return PATH_BY_SECTION[id] ?? "/settings";
+}
+function useSettings(transport) {
+  const [state, setState] = (0, import_react13.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react13.useState)(0);
+  const [drafts, setDrafts] = (0, import_react13.useState)({});
+  const [errors, setErrors] = (0, import_react13.useState)({});
+  const [saving, setSaving] = (0, import_react13.useState)(false);
+  const [toast, setToast] = (0, import_react13.useState)(null);
+  const reload = (0, import_react13.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react13.useEffect)(() => {
+    let alive = true;
+    setState((prev) => prev.entries ? prev : { status: "loading" });
+    loadSettings(transport).then(
+      (entries2) => {
+        if (alive) setState({ status: entries2.length ? "ready" : "empty", entries: entries2 });
+      },
+      (cause) => {
+        if (!alive) return;
+        setState((prev) => ({
+          status: cause?.code === "OFFLINE" ? "offline" : "error",
+          error: describeError5(cause),
+          lastEntries: prev.entries ?? prev.lastEntries
+        }));
+      }
+    );
+    return () => {
+      alive = false;
+    };
+  }, [transport, attempt]);
+  (0, import_react13.useEffect)(() => {
+    if (!toast) return void 0;
+    const timer = setTimeout(() => setToast(null), 4e3);
+    return () => clearTimeout(timer);
+  }, [toast]);
+  const entries = state.entries ?? state.lastEntries ?? [];
+  const views = (0, import_react13.useMemo)(() => new Map(entries.map((entry) => [entry.key, fieldView(entry, drafts)])), [entries, drafts]);
+  const dirtyKeys = (0, import_react13.useMemo)(
+    () => [...views.values()].filter((view) => view.dirty).map((view) => view.entry.key).sort(),
+    [views]
+  );
+  const setDraft = (0, import_react13.useCallback)((key, value) => {
+    setDrafts((prev) => ({ ...prev, [key]: value }));
+    setErrors((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    setToast(null);
+  }, []);
+  const resetDraft = (0, import_react13.useCallback)((key) => {
+    setDrafts((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }, []);
+  const discard = (0, import_react13.useCallback)(() => {
+    setDrafts({});
+    setErrors({});
+  }, []);
+  const save = (0, import_react13.useCallback)(async (only) => {
+    const keys = (only ?? dirtyKeys).filter((key) => views.get(key)?.dirty);
+    if (!keys.length) return true;
+    const problems = {};
+    for (const key of keys) {
+      const problem = validateDraft(views.get(key).meta, views.get(key).draft);
+      if (problem) problems[key] = problem;
+    }
+    if (Object.keys(problems).length) {
+      setErrors((prev) => ({ ...prev, ...problems }));
+      setToast({ tone: "error", text: "Есть ошибки: исправь поля с красной отметкой" });
+      return false;
+    }
+    setSaving(true);
+    let saved = 0;
+    let failed = false;
+    for (const key of keys) {
+      const view = views.get(key);
+      try {
+        await changeSetting(transport, key, toValue(view.meta, view.draft));
+        saved += 1;
+        resetDraft(key);
+      } catch (cause) {
+        failed = true;
+        const message = cause?.message ?? String(cause);
+        setErrors((prev) => ({ ...prev, [key]: message }));
+        setToast({ tone: "error", text: message });
+        break;
+      }
+    }
+    setSaving(false);
+    if (saved) {
+      setToast({ tone: "success", text: "Сохранено настроек: " + saved });
+      reload();
+    }
+    return !failed;
+  }, [dirtyKeys, reload, resetDraft, transport, views]);
+  return { state, entries, views, dirtyKeys, errors, saving, toast, setToast, setDraft, resetDraft, discard, save, reload };
+}
+function parseSoul(value) {
+  if (!isPlainObject(value)) throw new ToolError("MALFORMED", "Ответ Соула - не объект");
+  return {
+    role: typeof value.role === "string" ? value.role : "",
+    soul: typeof value.soul === "string" ? value.soul : "",
+    insertions: Array.isArray(value.insertions) ? value.insertions : [],
+    versions: Array.isArray(value.versions) ? value.versions : []
+  };
+}
+function useSoul(transport, role) {
+  const [state, setState] = (0, import_react13.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react13.useState)(0);
+  const reload = (0, import_react13.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react13.useEffect)(() => {
+    let alive = true;
+    setState((prev) => prev.data ? prev : { status: "loading" });
+    if (typeof transport?.soul !== "function") {
+      setState({ status: "error", error: { message: "Транспорт не умеет читать Соул: нет метода soul" } });
+      return void 0;
+    }
+    transport.soul(role).then(
+      (value) => {
+        if (alive) setState({ status: "ready", data: parseSoul(value) });
+      },
+      (cause) => {
+        if (!alive) return;
+        setState((prev) => ({
+          status: cause?.code === "OFFLINE" ? "offline" : "error",
+          error: describeError5(cause),
+          lastData: prev.data ?? prev.lastData
+        }));
+      }
+    );
+    return () => {
+      alive = false;
+    };
+  }, [transport, role, attempt]);
+  return [state, reload];
+}
+function NotConnected3({ what }) {
+  return /* @__PURE__ */ import_react12.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "не подключено: ", what);
+}
+function Switch({ checked, onChange, label: label2, disabled }) {
+  return /* @__PURE__ */ import_react12.default.createElement("label", { className: "switch" }, /* @__PURE__ */ import_react12.default.createElement(
+    "input",
+    {
+      type: "checkbox",
+      checked: checked === true,
+      disabled,
+      "aria-label": label2,
+      onChange: (event) => onChange(event.target.checked)
+    }
+  ), /* @__PURE__ */ import_react12.default.createElement("span", { className: "switch-track" }));
+}
+function Seg({ label: label2, value, options, labels, onChange, disabled }) {
+  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "seg", role: "group", "aria-label": label2 }, options.map((option) => /* @__PURE__ */ import_react12.default.createElement(
+    "button",
+    {
+      key: option,
+      type: "button",
+      className: option === value ? "is-active" : void 0,
+      "aria-pressed": option === value,
+      disabled,
+      onClick: () => onChange(option)
+    },
+    labels?.[option] ?? option
+  )));
+}
+function NumberControl({ id, meta, draft, invalid, onChange }) {
+  const input = /* @__PURE__ */ import_react12.default.createElement(
+    "input",
+    {
+      id,
+      className: "input",
+      type: "number",
+      min: meta.min,
+      max: meta.max,
+      step: meta.integer ? 1 : "any",
+      value: draft,
+      "aria-invalid": invalid,
+      onChange: (event) => onChange(event.target.value)
+    }
+  );
+  const unit = meta.unit ?? "";
+  return unit ? /* @__PURE__ */ import_react12.default.createElement("div", { className: "unit-input" }, input, /* @__PURE__ */ import_react12.default.createElement("span", null, unit)) : input;
+}
+function SelectControl({ id, meta, draft, invalid, onChange }) {
+  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react12.default.createElement("select", { id, className: "select", value: String(draft), "aria-invalid": invalid, onChange: (event) => onChange(event.target.value) }, (meta.options ?? []).map((option) => /* @__PURE__ */ import_react12.default.createElement("option", { key: option, value: option }, meta.labels?.[option] ?? option))), /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }));
+}
+function TextControl({ id, draft, invalid, onChange }) {
+  return /* @__PURE__ */ import_react12.default.createElement(
+    "input",
+    {
+      id,
+      className: "input",
+      type: "text",
+      value: String(draft ?? ""),
+      "aria-invalid": invalid,
+      onChange: (event) => onChange(event.target.value)
+    }
+  );
+}
+function JsonControl({ id, meta, draft, invalid, onChange }) {
+  return /* @__PURE__ */ import_react12.default.createElement(
+    "textarea",
+    {
+      id,
+      className: "set-json",
+      "aria-label": meta.label,
+      "aria-invalid": invalid,
+      spellCheck: false,
+      value: String(draft ?? ""),
+      onChange: (event) => onChange(event.target.value)
+    }
+  );
+}
+function SecretControl({ id, entry, draft, invalid, onChange }) {
+  const set = isSecretMark(entry.value) && entry.value.set === true;
+  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "setall-secret" }, /* @__PURE__ */ import_react12.default.createElement("code", { className: "setall-secret-value" + (set ? "" : " is-empty") }, set ? "задан" : "не задан"), /* @__PURE__ */ import_react12.default.createElement(
+    "input",
+    {
+      id,
+      className: "input",
+      type: "password",
+      autoComplete: "off",
+      spellCheck: false,
+      placeholder: "Новое значение",
+      "aria-invalid": invalid,
+      value: typeof draft === "string" ? draft : "",
+      onChange: (event) => onChange(event.target.value)
+    }
+  ));
+}
+var LIST_SPECS = Object.freeze({
+  "pool.models": {
+    addLabel: "Добавить модель",
+    empty: { model: "", count: 1, maxWorkers: 1, supportsImages: false },
+    columns: [
+      { key: "model", label: "Модель", type: "text" },
+      { key: "supportsImages", label: "Картинки", type: "switch" },
+      { key: "count", label: "Слотов", type: "number", min: 1, max: 32 },
+      { key: "maxWorkers", label: "maxWorkers", type: "number", min: 1, max: 64 }
+    ]
+  },
+  "release.checks": {
+    addLabel: "Добавить проверку",
+    empty: { name: "", command: "", required: true, timeoutMin: 5, when: "pre-push" },
+    columns: [
+      { key: "required", label: "Обяз.", type: "switch" },
+      { key: "name", label: "Проверка", type: "text" },
+      { key: "command", label: "Команда", type: "text" },
+      { key: "timeoutMin", label: "Таймаут", type: "number", min: 1, max: 120 },
+      { key: "when", label: "when", type: "select", options: ["pre-push", "post-merge"] }
+    ]
+  },
+  "flow.types": {
+    addLabel: "Добавить тип",
+    empty: { name: "", color: "#93C5FD", preset: "standard", testing: false, needsImages: false },
+    columns: [
+      { key: "name", label: "Тип", type: "text" },
+      { key: "color", label: "Цвет", type: "color" },
+      { key: "preset", label: "Пресет", type: "text" },
+      { key: "testing", label: "Testing", type: "switch" },
+      { key: "needsImages", label: "Картинки", type: "switch" }
+    ]
+  }
+});
+function ListCell({ column, value, label: label2, onChange }) {
+  if (column.type === "switch") return /* @__PURE__ */ import_react12.default.createElement(Switch, { checked: value === true, label: label2, onChange });
+  if (column.type === "number") {
+    return /* @__PURE__ */ import_react12.default.createElement("input", { className: "input input-sm", type: "number", min: column.min, max: column.max, value, "aria-label": label2, onChange: (event) => onChange(Number(event.target.value)) });
+  }
+  if (column.type === "select") {
+    return /* @__PURE__ */ import_react12.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react12.default.createElement("select", { className: "select dense", value: String(value ?? ""), "aria-label": label2, onChange: (event) => onChange(event.target.value) }, (column.options ?? []).map((option) => /* @__PURE__ */ import_react12.default.createElement("option", { key: option, value: option }, option))), /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }));
+  }
+  if (column.type === "color") {
+    return /* @__PURE__ */ import_react12.default.createElement("input", { className: "type-color", type: "color", value: String(value ?? "#000000"), "aria-label": label2, onChange: (event) => onChange(event.target.value) });
+  }
+  return /* @__PURE__ */ import_react12.default.createElement("input", { className: "input input-sm", type: "text", value: String(value ?? ""), "aria-label": label2, onChange: (event) => onChange(event.target.value) });
+}
+function ListEditor({ keyName, spec, value, onChange }) {
+  const rows = Array.isArray(value) ? value : [];
+  const patch = (index, column, next) => onChange(rows.map((row, i) => i === index ? { ...row, [column]: next } : row));
+  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "set-models" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "set-model-row set-model-head" }, spec.columns.map((column) => /* @__PURE__ */ import_react12.default.createElement("span", { key: column.key }, column.label)), /* @__PURE__ */ import_react12.default.createElement("span", null)), rows.length === 0 ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "field-hint" }, "Список пуст.") : null, rows.map((row, index) => /* @__PURE__ */ import_react12.default.createElement("div", { className: "set-model-row", key: index, "data-row": index }, spec.columns.map((column) => /* @__PURE__ */ import_react12.default.createElement(
+    ListCell,
+    {
+      key: column.key,
+      column,
+      value: row?.[column.key],
+      label: keyName + "[" + index + "]." + column.key,
+      onChange: (next) => patch(index, column.key, next)
+    }
+  )), /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn-icon", type: "button", "aria-label": "Удалить строку " + (index + 1), onClick: () => onChange(rows.filter((_, i) => i !== index)) }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-trash", "aria-hidden": "true" })))), /* @__PURE__ */ import_react12.default.createElement("div", null, /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: () => onChange([...rows, { ...spec.empty }]) }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }), spec.addLabel)));
+}
+function SettingBlock({ view, error, onChange, onReset, onSave, saving }) {
+  const { entry, meta, draft, dirty } = view;
+  const id = "set-" + entry.key.replace(/[^a-z0-9]+/gi, "-");
+  const invalid = Boolean(error);
+  let control;
+  switch (meta.kind) {
+    case "boolean":
+      control = /* @__PURE__ */ import_react12.default.createElement(Switch, { checked: draft === true, label: meta.label, onChange });
+      break;
+    case "number":
+      control = /* @__PURE__ */ import_react12.default.createElement(NumberControl, { id, meta: { ...meta, unit: meta.unit ?? unitOf(entry.key) }, draft, invalid, onChange });
+      break;
+    case "select":
+      control = (meta.options ?? []).length <= 3 ? /* @__PURE__ */ import_react12.default.createElement(Seg, { label: meta.label, value: String(draft), options: meta.options ?? [], labels: meta.labels, onChange }) : /* @__PURE__ */ import_react12.default.createElement(SelectControl, { id, meta, draft, invalid, onChange });
+      break;
+    case "secret":
+      control = /* @__PURE__ */ import_react12.default.createElement(SecretControl, { id, entry, draft, invalid, onChange });
+      break;
+    case "readonly":
+      control = /* @__PURE__ */ import_react12.default.createElement("span", { className: "tag" }, formatSettingValue(entry.value));
+      break;
+    case "json":
+      control = LIST_SPECS[entry.key] && Array.isArray(entry.value) ? /* @__PURE__ */ import_react12.default.createElement(ListEditor, { keyName: entry.key, spec: LIST_SPECS[entry.key], value: draft, onChange }) : /* @__PURE__ */ import_react12.default.createElement(JsonControl, { id, meta, draft, invalid, onChange });
+      break;
+    default:
+      control = /* @__PURE__ */ import_react12.default.createElement(TextControl, { id, draft, invalid, onChange });
+  }
+  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "setall-row" + (error ? " has-error" : ""), "data-setting": entry.key }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "setall-row-head" }, /* @__PURE__ */ import_react12.default.createElement("label", { className: "setall-key", id: id + "-label", htmlFor: id }, meta.label ?? entry.key), /* @__PURE__ */ import_react12.default.createElement("span", { className: "setall-kind" }, kindLabel(meta.kind), meta.unknown ? " · вне реестра" : "")), meta.label && meta.label !== entry.key ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "setall-desc set-mono" }, entry.key) : null, meta.hint ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "setall-desc" }, meta.hint) : null, /* @__PURE__ */ import_react12.default.createElement("div", { className: "setall-control" }, control), error ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "setall-error", role: "alert" }, error) : null, dirty ? /* @__PURE__ */ import_react12.default.createElement("div", { className: "setall-actions" }, /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", disabled: saving, onClick: onSave }, "Сохранить"), /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", disabled: saving, onClick: onReset }, "Сбросить")) : null);
+}
+var GROUPS = Object.freeze({
+  models: [
+    { title: "Пул воркеров", keys: ["pool.models", "pool.branch", "pool.slotSemantics"] },
+    { title: "Лимиты", keys: ["review.wipLimit", "agents.maxSessionMinutes", "agents.maxContextTokens", "agents.maxWorkersWarn", "agents.stalePingMin", "agent.reuse"] }
+  ],
+  access: [
+    { title: "Секреты", keys: ["git.token", "secretKeySource"] },
+    { title: "Data-интерфейс", keys: ["access.dataAuth", "access.tokenHash"] }
+  ],
+  board: [
+    { title: "Поведение доски", keys: ["board.mode", "board.intakeOpen", "board.stop", "board.doneLimit", "board.archiveAfterDays"] },
+    { title: "Вид", keys: ["board.theme", "board.density"] }
+  ],
+  flow: [
+    { title: "Флоу", keys: ["flow.manualMode", "flow.presets"] },
+    { title: "Типы карточек", keys: ["flow.types"] }
+  ],
+  release: [
+    { title: "Ветки", keys: ["release.sourceBranch", "release.branchPattern", "release.targetBranch"] },
+    { title: "Проверки", keys: ["release.checks", "release.ciTimeoutMin", "integrate.preCheck"] },
+    { title: "Пуш и мерж", keys: ["release.pushBy", "release.gitProvider", "release.autoPush", "release.autoMergePr", "release.blockRemindMin"] }
+  ],
+  automation: [
+    { title: "Что делает оркестратор", keys: ["automation.autoRetry", "automation.failoverModels", "automation.sandboxWrite", "automation.agentCannotChangeSettings", "automation.leadCanChangeSettings", "automation.errorBudgetWindowCards", "automation.errorBudgetMaxRedPct"] },
+    { title: "Тик и ожидания", keys: ["tick.intervalSec", "suspended.remindMin", "prev.waitRemindMin", "orchestration.singleOrchestrator"] },
+    { title: "Срезы и брифы", keys: ["stages.required", "slice.maxFiles", "retry.backoff", "brief.injectLimit", "worktree.syncBeforeCommit", "agentCannotChangeSettings"] }
+  ],
+  notifications: [
+    { title: "Каналы", keys: ["notifications.events", "notifications.sound", "notifications.volume"] }
+  ],
+  experiments: [
+    { title: "Параметры", keys: ["experiments.maxConcurrent", "experiments.nStopCards", "experiments.nStopEvents", "experiments.killCriterion", "experiments.calibrationWindow", "experiments.painWeights"] }
+  ],
+  data: [
+    { title: "Хранилище", keys: ["storage.maxDbBytes", "storage.backupKeep", "storage.eventsDays", "storage.measurementDays", "storage.retentionDays", "storage.pruneToMb"] },
+    { title: "Миграция доски в store", keys: ["migration.complete", "migration.at", "migration.counts"] }
+  ]
+});
+function groupsOf(sectionId, entries) {
+  const present = new Set(entries.map((entry) => entry.key));
+  const explicit = GROUPS[sectionId] ?? [];
+  const used = new Set(explicit.flatMap((group) => group.keys));
+  const groups = explicit.map((group) => ({ title: group.title, entries: group.keys.filter((key) => present.has(key)).map((key) => entries.find((entry) => entry.key === key)) })).filter((group) => group.entries.length > 0);
+  const rest = entries.filter((entry) => !used.has(entry.key) && settingMeta(entry.key, entry.value).section === sectionId).sort((left, right) => left.key.localeCompare(right.key));
+  if (rest.length) groups.push({ title: "Прочее", entries: rest });
+  return groups;
+}
+function matchesSettingQuery(entry, query) {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const meta = settingMeta(entry.key, entry.value);
+  return [entry.key, meta.label ?? "", meta.hint ?? "", (meta.options ?? []).join(" ")].join(" ").toLowerCase().includes(q);
+}
+function SettingRows({ entries, model }) {
+  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "setall-group" }, entries.map((entry) => /* @__PURE__ */ import_react12.default.createElement(
+    SettingBlock,
+    {
+      key: entry.key,
+      view: model.views.get(entry.key),
+      error: model.errors[entry.key],
+      saving: model.saving,
+      onChange: (value) => model.setDraft(entry.key, value),
+      onReset: () => model.resetDraft(entry.key),
+      onSave: () => void model.save([entry.key])
+    }
+  )));
+}
+function Pane({ section, model, extra }) {
+  const groups = groupsOf(section.id, model.entries);
+  return /* @__PURE__ */ import_react12.default.createElement("section", { className: "set-pane", "data-pane": section.id, "aria-label": section.title }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "set-head" }, /* @__PURE__ */ import_react12.default.createElement("h2", null, section.title), /* @__PURE__ */ import_react12.default.createElement("p", null, section.description)), groups.map((group) => /* @__PURE__ */ import_react12.default.createElement("div", { className: "set-group", key: group.title }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "flow-subhead" }, /* @__PURE__ */ import_react12.default.createElement("h3", null, group.title), /* @__PURE__ */ import_react12.default.createElement("span", null, group.entries.length)), /* @__PURE__ */ import_react12.default.createElement(SettingRows, { entries: group.entries, model }))), groups.length === 0 ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "setall-empty" }, "В этом разделе нет настроек: реестр store пуст.") : null, extra);
+}
+function ModelsExtra({ model }) {
+  const view = model.views.get("pool.models");
+  const rows = Array.isArray(view?.draft) ? view.draft : [];
+  const slots = rows.reduce((sum, row) => sum + (Number(row?.count) || 0), 0);
+  return /* @__PURE__ */ import_react12.default.createElement(import_react12.default.Fragment, null, /* @__PURE__ */ import_react12.default.createElement("div", { className: "models-summary" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "models-summary-label" }, "Слотов в пуле"), /* @__PURE__ */ import_react12.default.createElement("span", { className: "models-summary-value" }, slots), /* @__PURE__ */ import_react12.default.createElement("span", { className: "models-summary-note" }, "порог WIP ", slots)), /* @__PURE__ */ import_react12.default.createElement("div", { className: "dsh-catalog" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "dsh-catalog-head" }, /* @__PURE__ */ import_react12.default.createElement("span", null, "Доступно в профиле DSH"), /* @__PURE__ */ import_react12.default.createElement("span", { className: "tag" }, "read-only")), /* @__PURE__ */ import_react12.default.createElement(NotConnected3, { what: "каталог моделей профиля DSH: панель не читает файл профиля" })));
+}
+function AccessExtra() {
+  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "access-card" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "access-card-head" }, /* @__PURE__ */ import_react12.default.createElement("div", null, /* @__PURE__ */ import_react12.default.createElement("div", { className: "option-title" }, "Data-токен"), /* @__PURE__ */ import_react12.default.createElement("p", { className: "option-desc" }, "Показ один раз, перевыпуск и копирование."))), /* @__PURE__ */ import_react12.default.createElement(NotConnected3, { what: "показ, перевыпуск и копирование data-токена: у панели нет роутов токена" }));
+}
+function BoardExtra() {
+  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "col-settings" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "col-settings-head", "aria-hidden": "true" }, /* @__PURE__ */ import_react12.default.createElement("span", null, "Колонка"), /* @__PURE__ */ import_react12.default.createElement("span", null, "id"), /* @__PURE__ */ import_react12.default.createElement("span", null, "WIP-лимит")), /* @__PURE__ */ import_react12.default.createElement(NotConnected3, { what: "WIP-лимиты колонок: колонки живут в таблице columns store" }));
+}
+function FlowExtra({ model }) {
+  const view = model.views.get("flow.presets");
+  const presets = Array.isArray(view?.draft) ? view.draft : [];
+  if (presets.length === 0) return null;
+  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "flow-presets" }, presets.map((preset, index) => /* @__PURE__ */ import_react12.default.createElement("article", { className: "flow-preset", key: String(preset?.name ?? index) }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "flow-preset-head" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "flow-preset-title" }, String(preset?.name ?? "пресет " + (index + 1))), /* @__PURE__ */ import_react12.default.createElement("span", { className: "tag" }, "read-only")), /* @__PURE__ */ import_react12.default.createElement("div", { className: "flow-stages" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "flow-stage" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "flow-stage-meta" }, "этапов: ", Array.isArray(preset?.stages) ? preset.stages.length : 0))))));
+}
+function ExperimentsExtra() {
+  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "setall-group" }, /* @__PURE__ */ import_react12.default.createElement("h3", { className: "setall-group-title" }, "Журнал экспериментов", /* @__PURE__ */ import_react12.default.createElement("span", { className: "count-chip" }, "не подключено")), /* @__PURE__ */ import_react12.default.createElement("div", { className: "setall-row" }, /* @__PURE__ */ import_react12.default.createElement(NotConnected3, { what: "журнал экспериментов: у панели нет роута experiments" })));
+}
+function DataExtra() {
+  return /* @__PURE__ */ import_react12.default.createElement(import_react12.default.Fragment, null, /* @__PURE__ */ import_react12.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "field-label" }, "База и обслуживание"), /* @__PURE__ */ import_react12.default.createElement(NotConnected3, { what: "путь и размер базы, экспорт, prune, backup и восстановление" })), /* @__PURE__ */ import_react12.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "Backup, prune и восстановление - только владелец."));
+}
+function extraOf(sectionId, model) {
+  switch (sectionId) {
+    case "models":
+      return /* @__PURE__ */ import_react12.default.createElement(ModelsExtra, { model });
+    case "access":
+      return /* @__PURE__ */ import_react12.default.createElement(AccessExtra, null);
+    case "board":
+      return /* @__PURE__ */ import_react12.default.createElement(BoardExtra, null);
+    case "flow":
+      return /* @__PURE__ */ import_react12.default.createElement(FlowExtra, { model });
+    case "experiments":
+      return /* @__PURE__ */ import_react12.default.createElement(ExperimentsExtra, null);
+    case "data":
+      return /* @__PURE__ */ import_react12.default.createElement(DataExtra, null);
+    default:
+      return null;
+  }
+}
+function AllRegistry({ model, compact = false }) {
+  const [query, setQuery] = (0, import_react13.useState)("");
+  const visible = (0, import_react13.useMemo)(() => model.entries.filter((entry) => matchesSettingQuery(entry, query)), [model.entries, query]);
+  const groups = (0, import_react13.useMemo)(() => groupSettings(visible), [visible]);
+  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "setall" + (compact ? " setall-compact" : ""), "aria-label": "Все настройки" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "setall-head" }, /* @__PURE__ */ import_react12.default.createElement("h2", null, "Все настройки"), /* @__PURE__ */ import_react12.default.createElement("p", null, "Реестр §6.6: значение, тип и описание каждого ключа. Секреты показываются флагом.")), /* @__PURE__ */ import_react12.default.createElement("div", { className: "setall-toolbar" }, /* @__PURE__ */ import_react12.default.createElement(
+    "input",
+    {
+      className: "input setall-search",
+      type: "search",
+      placeholder: "Поиск по ключу или описанию",
+      "aria-label": "Поиск по настройкам",
+      value: query,
+      onChange: (event) => setQuery(event.target.value)
+    }
+  ), /* @__PURE__ */ import_react12.default.createElement("span", { className: "setall-count", role: "status" }, model.entries.length ? visible.length + " из " + model.entries.length : "…")), /* @__PURE__ */ import_react12.default.createElement(NotConnected3, { what: "health-check реестра и перенос настроек файлом: у панели нет этих роутов" }), groups.length === 0 ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "setall-empty" }, "Ничего не найдено", query.trim() ? " по «" + query.trim() + "»" : "", ".") : groups.map((group) => /* @__PURE__ */ import_react12.default.createElement("section", { className: "setall-group", "aria-label": "Группа " + group.prefix, key: group.prefix }, /* @__PURE__ */ import_react12.default.createElement("h3", { className: "setall-group-title" }, group.prefix, /* @__PURE__ */ import_react12.default.createElement("span", { className: "count-chip" }, group.entries.length)), group.entries.map((entry) => /* @__PURE__ */ import_react12.default.createElement(
+    SettingBlock,
+    {
+      key: entry.key,
+      view: model.views.get(entry.key),
+      error: model.errors[entry.key],
+      saving: model.saving,
+      onChange: (value) => model.setDraft(entry.key, value),
+      onReset: () => model.resetDraft(entry.key),
+      onSave: () => void model.save([entry.key])
+    }
+  )))));
+}
+function roleName(role) {
+  return ROLES.find((item) => item.id === role)?.name ?? role;
+}
+function formatStamp(value) {
+  if (typeof value !== "string" || !value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const pad = (number) => String(number).padStart(2, "0");
+  return pad(date.getDate()) + "." + pad(date.getMonth() + 1) + "." + date.getFullYear() + ", " + pad(date.getHours()) + ":" + pad(date.getMinutes());
+}
+function insertionOf(value) {
+  if (typeof value === "string") return { text: value, author: "", at: null };
+  if (isPlainObject(value)) {
+    return {
+      text: typeof value.text === "string" ? value.text : JSON.stringify(value),
+      author: typeof value.author === "string" ? value.author : "",
+      at: typeof value.at === "string" ? value.at : null
+    };
+  }
+  return { text: JSON.stringify(value), author: "", at: null };
+}
+function actionError(cause) {
+  const message = cause?.message ?? String(cause);
+  if (cause?.code === "NOT_CONNECTED") return "не подключено: " + message;
+  return message;
+}
+function SoulScreen({ transport, onNavigate }) {
+  const [role, setRole] = (0, import_react13.useState)(ROLES[0].id);
+  const [state, reload] = useSoul(transport, role);
+  const [draft, setDraft] = (0, import_react13.useState)(null);
+  const [insertText, setInsertText] = (0, import_react13.useState)("");
+  const [busy, setBusy] = (0, import_react13.useState)(false);
+  const [notice, setNotice] = (0, import_react13.useState)(null);
+  const [error, setError] = (0, import_react13.useState)(null);
+  const areaRef = (0, import_react13.useRef)(null);
+  const data = state.data ?? state.lastData;
+  (0, import_react13.useEffect)(() => {
+    setDraft(null);
+    setInsertText("");
+    setNotice(null);
+    setError(null);
+  }, [role]);
+  (0, import_react13.useEffect)(() => {
+    setDraft(null);
+  }, [data?.soul]);
+  const run = async (action) => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const message = await action();
+      if (message) setNotice(message);
+      reload();
+    } catch (cause) {
+      setError(actionError(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const soulText = draft ?? data?.soul ?? "";
+  const insertions = data?.insertions ?? [];
+  const versions = data?.versions ?? [];
+  const surround = (before, after = before) => {
+    const area = areaRef.current;
+    const start = area?.selectionStart ?? soulText.length;
+    const end = area?.selectionEnd ?? soulText.length;
+    setDraft(soulText.slice(0, start) + before + soulText.slice(start, end) + after + soulText.slice(end));
+    area?.focus();
+  };
+  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "rs-body", "aria-label": "Роли и Соул" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "rs-cols" }, /* @__PURE__ */ import_react12.default.createElement("aside", { className: "rs-roles", "aria-label": "Роли" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "rs-roles-head" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "rs-kicker" }, "Роли"), /* @__PURE__ */ import_react12.default.createElement("span", { className: "count-chip" }, ROLES.length)), /* @__PURE__ */ import_react12.default.createElement("div", { className: "rs-role-list" }, ROLES.map((item) => /* @__PURE__ */ import_react12.default.createElement(
+    "button",
+    {
+      key: item.id,
+      className: "role-item",
+      type: "button",
+      "data-role": item.id,
+      "aria-pressed": item.id === role,
+      onClick: () => setRole(item.id)
+    },
+    /* @__PURE__ */ import_react12.default.createElement("span", { className: "role-top" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "role-icon", "aria-hidden": "true" }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i " + item.icon })), /* @__PURE__ */ import_react12.default.createElement("span", { className: "role-name" }, item.name)),
+    /* @__PURE__ */ import_react12.default.createElement("span", { className: "role-badges" }, item.id === role ? /* @__PURE__ */ import_react12.default.createElement("span", { className: "role-badge" }, "Открыта") : null, item.id === role ? /* @__PURE__ */ import_react12.default.createElement("span", { className: "role-count" }, insertions.length, " вставок") : null)
+  )))), /* @__PURE__ */ import_react12.default.createElement("section", { className: "rs-main", "aria-label": "Соул роли " + roleName(role) }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "rs-main-head" }, /* @__PURE__ */ import_react12.default.createElement("div", null, /* @__PURE__ */ import_react12.default.createElement("div", { className: "rs-kicker" }, "Соул владельца"), /* @__PURE__ */ import_react12.default.createElement("h2", { className: "rs-role-title" }, roleName(role))), /* @__PURE__ */ import_react12.default.createElement("span", { className: "tag" }, "Markdown")), data ? /* @__PURE__ */ import_react12.default.createElement(import_react12.default.Fragment, null, /* @__PURE__ */ import_react12.default.createElement("div", { className: "rs-editor-wrap" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "md-editor rs-editor" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "md-toolbar", role: "toolbar", "aria-label": "Форматирование Соула" }, /* @__PURE__ */ import_react12.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Жирный", onClick: () => surround("**") }, "B"), /* @__PURE__ */ import_react12.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Список", onClick: () => setDraft((soulText ? soulText + "\n" : "") + "- ") }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-journal", "aria-hidden": "true" })), /* @__PURE__ */ import_react12.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Код", onClick: () => surround("`") }, "</>")), /* @__PURE__ */ import_react12.default.createElement(
+    "textarea",
+    {
+      ref: areaRef,
+      className: "md-area",
+      "aria-label": "Соул владельца - " + roleName(role),
+      spellCheck: false,
+      value: soulText,
+      onChange: (event) => setDraft(event.target.value)
+    }
+  ))), /* @__PURE__ */ import_react12.default.createElement("div", { className: "set-row-actions" }, /* @__PURE__ */ import_react12.default.createElement(
+    "button",
+    {
+      className: "btn btn-primary btn-sm",
+      type: "button",
+      disabled: busy || draft === null || draft === data.soul,
+      onClick: () => void run(async () => {
+        await callTool(transport, "soulSet", { role, text: soulText });
+        setDraft(null);
+        return "Соул сохранён: новая версия в истории.";
+      })
+    },
+    /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }),
+    "Сохранить Соул"
+  ), draft !== null ? /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: () => setDraft(null) }, "Отмена") : null)) : /* @__PURE__ */ import_react12.default.createElement("div", { className: "orch-states" }, /* @__PURE__ */ import_react12.default.createElement(StateView, { state, onRetry: reload, skeleton: "list" })), /* @__PURE__ */ import_react12.default.createElement("p", { className: "rs-main-hint" }, "Порядок в итоговом брифе: Соул → вставки → инжект → задание.")), /* @__PURE__ */ import_react12.default.createElement("aside", { className: "rs-feed", "aria-label": "Вставки оркестратора" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "rs-feed-head" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "rs-feed-title" }, "Вставки оркестратора"), /* @__PURE__ */ import_react12.default.createElement("span", { className: "count-chip" }, insertions.length)), insertions.length ? /* @__PURE__ */ import_react12.default.createElement("div", { className: "insert-list" }, insertions.map((value, index) => {
+    const insertion = insertionOf(value);
+    return /* @__PURE__ */ import_react12.default.createElement("article", { className: "insert-card", key: index }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "insert-meta" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "insert-author" }, insertion.author || "оркестратор"), insertion.at ? /* @__PURE__ */ import_react12.default.createElement("span", { className: "insert-time" }, formatStamp(insertion.at)) : null, /* @__PURE__ */ import_react12.default.createElement("button", { className: "insert-remove", type: "button", disabled: true, title: "не подключено: у панели нет роута удаления вставки" }, "убрать")), /* @__PURE__ */ import_react12.default.createElement("p", { className: "insert-text" }, insertion.text));
+  })) : /* @__PURE__ */ import_react12.default.createElement("div", { className: "insert-empty", role: "status" }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-layers", "aria-hidden": "true" }), /* @__PURE__ */ import_react12.default.createElement("span", null, "Вставок пока нет - добавьте первую.")), /* @__PURE__ */ import_react12.default.createElement("div", { className: "insert-add" }, /* @__PURE__ */ import_react12.default.createElement("label", { className: "rs-field-label", htmlFor: "insert-text" }, "Добавить вставку"), /* @__PURE__ */ import_react12.default.createElement(
+    "textarea",
+    {
+      className: "insert-input",
+      id: "insert-text",
+      placeholder: "Короткое правило для роли…",
+      spellCheck: false,
+      value: insertText,
+      onChange: (event) => setInsertText(event.target.value)
+    }
+  ), /* @__PURE__ */ import_react12.default.createElement("div", { className: "insert-add-row" }, /* @__PURE__ */ import_react12.default.createElement(
+    "button",
+    {
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      disabled: busy || !insertText.trim(),
+      onClick: () => void run(async () => {
+        await callTool(transport, "soulInsert", { role, text: insertText });
+        setInsertText("");
+        return "Вставка добавлена.";
+      })
+    },
+    /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }),
+    "Добавить"
+  ))))), notice ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "setall-notice", role: "status" }, notice) : null, error ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "setall-error", role: "alert" }, error) : null, /* @__PURE__ */ import_react12.default.createElement("details", { className: "brief-preview", open: true }, /* @__PURE__ */ import_react12.default.createElement("summary", { className: "brief-summary" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "brief-summary-main" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "brief-title" }, "История версий"), /* @__PURE__ */ import_react12.default.createElement("span", { className: "brief-meta" }, versions.length, " версий")), /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-chev-down brief-chevron", "aria-hidden": "true" })), /* @__PURE__ */ import_react12.default.createElement("div", { className: "brief-body" }, versions.length === 0 ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "field-hint" }, "Версий нет.") : versions.slice(0, 6).map((version) => /* @__PURE__ */ import_react12.default.createElement("div", { className: "rs-snapshot", key: version.version }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "rs-snapshot-main" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "rs-snapshot-ver" }, "v", version.version), /* @__PURE__ */ import_react12.default.createElement("span", { className: "rs-snapshot-meta" }, formatStamp(version.changedAt), " · ", version.changedBy ?? "владелец")), /* @__PURE__ */ import_react12.default.createElement(
+    "button",
+    {
+      className: "btn btn-secondary",
+      type: "button",
+      disabled: busy,
+      onClick: () => void run(async () => {
+        await callTool(transport, "soulRestore", { role, version: version.version });
+        return "Восстановлено из v" + version.version + ": создана новая версия.";
+      })
+    },
+    "Восстановить"
+  ))), /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: () => onNavigate("/settings/soul/history") }, "Открыть историю полностью"))));
+}
+function SoulHistoryScreen({ transport, onNavigate }) {
+  const [role, setRole] = (0, import_react13.useState)(ROLES[0].id);
+  const [state, reload] = useSoul(transport, role);
+  const [selected, setSelected] = (0, import_react13.useState)(null);
+  const [busy, setBusy] = (0, import_react13.useState)(false);
+  const [notice, setNotice] = (0, import_react13.useState)(null);
+  const [error, setError] = (0, import_react13.useState)(null);
+  const data = state.data ?? state.lastData;
+  const versions = data?.versions ?? [];
+  (0, import_react13.useEffect)(() => {
+    setSelected(null);
+    setNotice(null);
+    setError(null);
+  }, [role]);
+  const current = versions.find((version) => version.version === selected) ?? versions[0] ?? null;
+  const restore = async () => {
+    if (!current) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await callTool(transport, "soulRestore", { role, version: current.version });
+      setNotice("Восстановлено из v" + current.version + ": создана новая версия, текущая не пропала.");
+      reload();
+    } catch (cause) {
+      setError(actionError(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "hist-body", "aria-label": "История версий Соула" }, /* @__PURE__ */ import_react12.default.createElement("aside", { className: "hist-list", "aria-label": "Версии роли " + roleName(role) }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "hist-list-head" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "hist-kicker" }, "Роль"), /* @__PURE__ */ import_react12.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react12.default.createElement("select", { className: "select", "aria-label": "Роль истории", value: role, onChange: (event) => setRole(event.target.value) }, ROLES.map((item) => /* @__PURE__ */ import_react12.default.createElement("option", { key: item.id, value: item.id }, item.name))), /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react12.default.createElement("span", { className: "tag" }, versions.length, " версий")), /* @__PURE__ */ import_react12.default.createElement("p", { className: "hist-list-hint" }, "Выберите версию, чтобы посмотреть метаданные."), /* @__PURE__ */ import_react12.default.createElement("div", { className: "hist-items" }, versions.map((version, index) => /* @__PURE__ */ import_react12.default.createElement(
+    "button",
+    {
+      key: version.version,
+      className: "hist-item" + (current?.version === version.version ? " is-selected" : ""),
+      type: "button",
+      "aria-current": current?.version === version.version ? "true" : void 0,
+      onClick: () => setSelected(version.version)
+    },
+    /* @__PURE__ */ import_react12.default.createElement("span", { className: "hist-version" }, "v", version.version, index === 0 ? /* @__PURE__ */ import_react12.default.createElement("span", { className: "tag" }, "текущая") : null),
+    /* @__PURE__ */ import_react12.default.createElement("span", { className: "hist-meta" }, formatStamp(version.changedAt), " · ", version.changedBy ?? "владелец")
+  )), versions.length === 0 ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "field-hint" }, "Версий нет.") : null)), /* @__PURE__ */ import_react12.default.createElement("section", { className: "hist-detail", "aria-label": current ? "Версия v" + current.version : "Версия не выбрана" }, current ? /* @__PURE__ */ import_react12.default.createElement(import_react12.default.Fragment, null, /* @__PURE__ */ import_react12.default.createElement("div", { className: "hist-detail-head" }, /* @__PURE__ */ import_react12.default.createElement("div", null, /* @__PURE__ */ import_react12.default.createElement("div", { className: "hist-kicker" }, "Версия v", current.version), /* @__PURE__ */ import_react12.default.createElement("h2", { className: "hist-title" }, roleName(role)), /* @__PURE__ */ import_react12.default.createElement("p", { className: "hist-sub" }, formatStamp(current.changedAt), " · ", current.changedBy ?? "владелец")), /* @__PURE__ */ import_react12.default.createElement("span", { className: "tag" }, "Соул и вставки")), /* @__PURE__ */ import_react12.default.createElement("section", { className: "hist-section", "aria-label": "Изменения Соула" }, /* @__PURE__ */ import_react12.default.createElement("h3", { className: "hist-section-title" }, "Соул"), /* @__PURE__ */ import_react12.default.createElement("div", { className: "hist-same" }, "Текст снапшота роут /soul не отдаёт: версия приходит номером, автором и временем. Восстановление соберёт новую версию из текста этой.")), /* @__PURE__ */ import_react12.default.createElement("section", { className: "hist-section", "aria-label": "Изменения вставок" }, /* @__PURE__ */ import_react12.default.createElement("h3", { className: "hist-section-title" }, "Вставки"), /* @__PURE__ */ import_react12.default.createElement("div", { className: "hist-same" }, "Текущих вставок: ", data?.insertions?.length ?? 0, ". История вставок по версиям не отдаётся.")), /* @__PURE__ */ import_react12.default.createElement("div", { className: "hist-detail-foot" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "hist-hint" }, "Восстановление создаст новую версию - текущая не пропадёт."), /* @__PURE__ */ import_react12.default.createElement("div", { className: "modal-actions" }, /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", disabled: busy, onClick: () => void restore() }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Восстановить")))) : /* @__PURE__ */ import_react12.default.createElement("div", { className: "orch-states" }, /* @__PURE__ */ import_react12.default.createElement(StateView, { state, onRetry: reload, skeleton: "list", empty: { title: "Версий нет", text: "Соул этой роли ещё не сохранялся." } })), notice ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "setall-notice", role: "status" }, notice) : null, error ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "setall-error", role: "alert" }, error) : null, /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn btn-ghost btn-sm hist-back", type: "button", onClick: () => onNavigate("/settings/soul") }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-arrow-left", "aria-hidden": "true" }), "Роли и Соул")));
+}
+function SettingsNav({ section, onNavigate }) {
+  return /* @__PURE__ */ import_react12.default.createElement("nav", { className: "settings-nav", "aria-label": "Разделы настроек" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "set-nav" }, SECTIONS.map((item) => /* @__PURE__ */ import_react12.default.createElement(
+    "a",
+    {
+      key: item.id,
+      className: "set-nav-item",
+      "data-nav": item.id,
+      href: "#" + pathOfSection(item.id),
+      "aria-current": section === item.id ? "page" : void 0,
+      onClick: (event) => {
+        event.preventDefault();
+        onNavigate(pathOfSection(item.id));
+      }
+    },
+    /* @__PURE__ */ import_react12.default.createElement("i", { className: "i " + item.icon, "aria-hidden": "true" }),
+    item.nav
+  ))));
+}
+function SettingsFooter({ model }) {
+  const dirty = model.dirtyKeys.length;
+  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "settings-foot" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "modal-hint", role: "status" }, dirty ? "Несохранённых изменений: " + dirty : "Изменения применяются после сохранения"), /* @__PURE__ */ import_react12.default.createElement("div", { className: "modal-actions" }, /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn btn-secondary", type: "button", disabled: !dirty || model.saving, onClick: model.discard }, "Отмена"), /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn btn-primary", type: "button", disabled: !dirty || model.saving, onClick: () => void model.save() }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }), model.saving ? "Сохраняю…" : "Сохранить")));
+}
+function SettingsApp({ transport: provided, route }) {
+  const transport = (0, import_react13.useMemo)(() => provided ?? createTransport(), [provided]);
+  const model = useSettings(transport);
+  const [current, navigate] = useRoutePath(route);
+  const [pending, setPending] = (0, import_react13.useState)(null);
+  const section = sectionOfPath(current);
+  const isSoulRoute = section === "soul" || section === "soul-history";
+  const activeSection = SECTIONS.find((item) => item.id === section);
+  const dirty = model.dirtyKeys.length;
+  const go = (0, import_react13.useCallback)((next) => {
+    if (next === current) return;
+    if (dirty) setPending(next);
+    else navigate(next);
+  }, [current, dirty, navigate]);
+  (0, import_react13.useEffect)(() => {
+    if (!dirty) return void 0;
+    const onLeave = (event) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    globalThis.addEventListener?.("beforeunload", onLeave);
+    return () => globalThis.removeEventListener?.("beforeunload", onLeave);
+  }, [dirty]);
+  const stateForView = { ...model.state, data: model.entries, lastData: model.state.lastEntries };
+  return /* @__PURE__ */ import_react12.default.createElement("section", { className: "orch-settings", "data-state": section, "aria-label": "Настройки оркестратора" }, /* @__PURE__ */ import_react12.default.createElement("style", null, settings_css_default), /* @__PURE__ */ import_react12.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react12.default.createElement("div", { className: "settings-layout" }, section === "sidebar" ? null : /* @__PURE__ */ import_react12.default.createElement(SettingsNav, { section, onNavigate: go }), /* @__PURE__ */ import_react12.default.createElement("div", { className: "settings-content" + (isSoulRoute ? " is-route" : "") + (section === "sidebar" ? " is-sidebar" : "") }, isSoulRoute ? /* @__PURE__ */ import_react12.default.createElement(import_react12.default.Fragment, null, /* @__PURE__ */ import_react12.default.createElement("div", { className: "settings-route-head" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "settings-route-head-left" }, /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: () => go(section === "soul-history" ? "/settings/soul" : "/settings") }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-arrow-left", "aria-hidden": "true" }), section === "soul-history" ? "Роли и Соул" : "Настройки"), /* @__PURE__ */ import_react12.default.createElement("span", { className: "settings-route-title" }, section === "soul-history" ? "История версий" : "Роли и Соул")), /* @__PURE__ */ import_react12.default.createElement("span", { className: "settings-route-sub" }, section === "soul-history" ? "версии Соула" : "GET /soul")), section === "soul-history" ? /* @__PURE__ */ import_react12.default.createElement(SoulHistoryScreen, { transport, onNavigate: go }) : /* @__PURE__ */ import_react12.default.createElement(SoulScreen, { transport, onNavigate: go })) : /* @__PURE__ */ import_react12.default.createElement("div", { className: "orch-states settings-state-view" }, /* @__PURE__ */ import_react12.default.createElement(
+    StateView,
+    {
+      state: stateForView,
+      onRetry: model.reload,
+      skeleton: "list",
+      empty: { title: "Настроек нет", text: "Store вернул пустой реестр настроек." }
+    },
+    () => section === "all" || section === "sidebar" ? /* @__PURE__ */ import_react12.default.createElement(AllRegistry, { model, compact: section === "sidebar" }) : /* @__PURE__ */ import_react12.default.createElement(Pane, { section: activeSection ?? SECTIONS[0], model, extra: extraOf(section, model) })
+  )))), isSoulRoute ? null : /* @__PURE__ */ import_react12.default.createElement(SettingsFooter, { model }), model.toast ? /* @__PURE__ */ import_react12.default.createElement("div", { className: "set-toast is-" + model.toast.tone, role: "status" }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i " + (model.toast.tone === "error" ? "i-alert" : "i-check"), "aria-hidden": "true" }), model.toast.text) : null, pending ? /* @__PURE__ */ import_react12.default.createElement(import_react12.default.Fragment, null, /* @__PURE__ */ import_react12.default.createElement("div", { className: "set-confirm-backdrop", "aria-hidden": "true", onClick: () => setPending(null) }), /* @__PURE__ */ import_react12.default.createElement("div", { className: "set-confirm", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "set-confirm-title" }, /* @__PURE__ */ import_react12.default.createElement("h2", { id: "set-confirm-title" }, "Уйти без сохранения?"), /* @__PURE__ */ import_react12.default.createElement("p", null, "Несохранённых изменений: ", dirty, ". Они пропадут."), /* @__PURE__ */ import_react12.default.createElement("div", { className: "set-confirm-actions" }, /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: () => setPending(null) }, "Остаться"), /* @__PURE__ */ import_react12.default.createElement(
+    "button",
+    {
+      className: "btn btn-primary",
+      type: "button",
+      onClick: () => {
+        const next = pending;
+        setPending(null);
+        model.discard();
+        navigate(next);
+      }
+    },
+    "Уйти"
+  )))) : null);
+}
+var Component3 = SettingsApp;
+
+// client-src/screens/soul.jsx
+var import_react14 = __toESM(require("react"), 1);
+var import_react15 = require("react");
+
+// client-src/styles/soul-css.js
+var SOUL_CSS = `@scope (.orch-soul) {
+  :scope {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    color: var(--text);
+    font: var(--fs-body)/var(--lh-body) var(--font-sans);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  button, textarea, input { font: inherit; color: inherit; }
+  button { border: 0; padding: 0; background: none; cursor: pointer; }
+  h1, h2, h3, p { margin: 0; }
+  a { color: inherit; }
+
+  /* ---------- иконки и примитивы app.css ---------- */
+  .i { --sz: 16px; display: inline-grid; place-items: center; width: var(--sz); height: var(--sz); flex: none; background: none; -webkit-mask: none; mask: none; }
+  .i svg { width: var(--sz); height: var(--sz); }
+
+  .link { color: var(--accent-ink); font-weight: 500; text-decoration: none; }
+  .link:hover { text-decoration: underline; text-underline-offset: 2px; }
+  .code { display: inline-block; padding: 1px 5px; border-radius: 4px; background: var(--surface-2); color: var(--text); font-family: var(--font-mono); font-size: 12px; line-height: 18px; }
+  .tag { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--r-chip); background: transparent; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; }
+  .count-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--r-card); font-family: var(--font-sans); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 500; white-space: nowrap; cursor: pointer; text-decoration: none; transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+  .btn .i { --sz: 16px; }
+  .btn:hover:not(:disabled) { border-color: var(--border-strong); background: var(--surface-2); }
+  .btn:active:not(:disabled) { transform: scale(0.98); }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .btn-primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-contrast); }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-fill-hover); border-color: var(--accent-fill-hover); }
+  .btn-secondary { background: var(--surface); border-color: var(--border); color: var(--text); }
+  .btn-secondary:hover:not(:disabled) { background: var(--surface-2); border-color: var(--border-strong); }
+  .btn-ghost { background: transparent; border-color: transparent; color: var(--text-muted); }
+  .btn-ghost:hover:not(:disabled) { background: var(--surface-2); border-color: transparent; color: var(--text); }
+  .btn-sm { height: 28px; padding: 0 10px; font-size: var(--fs-small); line-height: var(--lh-small); }
+  .btn-icon { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-icon); color: var(--text-muted); }
+  .btn-icon:hover { background: var(--surface-2); color: var(--text); }
+  .btn-icon .i { --sz: 16px; }
+
+  /* ---------- каркас: модалка макета как экран панели ---------- */
+  .soul-frame { display: flex; flex-direction: column; flex: 1; width: 100%; max-width: 960px; height: 100%; max-height: 720px; min-height: 0; margin: 0 auto; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--surface); box-shadow: var(--shadow-md); }
+  .soul-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; height: 56px; padding: 0 16px 0 24px; border-bottom: 1px solid var(--border); }
+  .soul-head-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .soul-title { font-size: var(--fs-h1); line-height: var(--lh-h1); font-weight: 600; }
+  .soul-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; min-height: 64px; padding: 8px 24px; border-top: 1px solid var(--border); background: var(--surface); }
+  .soul-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  /* S10 внутри каркаса: свой padding и фон не нужны (как .journal-scroll .orch-states) */
+  .rs-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .rs-body .rs-state { display: flex; flex-direction: column; flex: 1; min-height: 0; height: auto; padding: 0; gap: 0; overflow: hidden; background: transparent; }
+
+  /* ---------- Роли и Соул (06b-roles-soul.css) ---------- */
+  .rs-back { height: 28px; padding: 0 6px; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .rs-back:hover { color: var(--text); }
+
+  .rs-cols { display: grid; grid-template-columns: 200px minmax(0, 1fr) 272px; flex: 1; min-height: 0; overflow: hidden; }
+
+  .rs-roles { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 12px; border-right: 1px solid var(--border); background: var(--bg); scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .rs-roles-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+  .rs-kicker { color: var(--text-dim); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+  .rs-role-list { display: flex; flex-direction: column; gap: 4px; }
+  .role-item { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; padding: 8px; border: 1px solid transparent; border-radius: var(--r-card); background: transparent; color: var(--text); text-align: left; cursor: pointer; transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+  .role-item:hover { background: var(--surface-2); }
+  .role-item.is-active { border-color: var(--accent-soft); background: var(--accent-soft); }
+  .role-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .role-icon { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border-radius: var(--r-icon); background: var(--surface-2); color: var(--text-muted); transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  .role-icon .i { --sz: 14px; }
+  .role-item.is-active .role-icon { background: var(--surface); color: var(--accent-ink); }
+  .role-name { color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; white-space: nowrap; }
+  .role-badges { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .role-badge { display: inline-flex; align-items: center; height: 18px; padding: 0 5px; border: 1px solid var(--border); border-radius: var(--r-chip); background: var(--surface); color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; }
+  .role-badge.is-empty { border-color: transparent; background: var(--warning-soft); color: var(--warning-ink); }
+  .role-count { color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; }
+
+  .rs-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 16px; background: var(--surface); scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .rs-main-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; flex: none; }
+  .rs-role-title { margin-top: 2px; color: var(--text); font-size: var(--fs-h2); line-height: var(--lh-h2); font-weight: 600; }
+  .rs-editor-wrap { display: flex; flex-direction: column; flex: none; }
+  .rs-editor { display: flex; flex-direction: column; height: 320px; flex: none; }
+  .rs-editor .md-area { flex: 1; height: auto; min-height: 0; line-height: 20px; }
+  .rs-main-hint { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .rs-status { color: var(--success-ink); font-size: var(--fs-small); line-height: var(--lh-small); }
+
+  .soul-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: 320px; flex: none; padding: 24px; border: 1px dashed var(--border-strong); border-radius: var(--r-card); background: var(--bg); text-align: center; }
+  .soul-empty-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface-2); color: var(--text-muted); }
+  .soul-empty-icon .i { --sz: 20px; }
+  .soul-empty-text { max-width: 32ch; color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 500; }
+
+  .rs-feed { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; overflow: hidden; padding: 12px; border-left: 1px solid var(--border); background: var(--surface); }
+  .rs-feed-head { display: flex; align-items: center; gap: 6px; flex: none; }
+  .rs-feed-title { color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; white-space: nowrap; }
+  .insert-list { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding-right: 2px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .insert-card { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--bg); }
+  .insert-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .insert-author { color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; white-space: nowrap; }
+  .insert-time { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); white-space: nowrap; }
+  .insert-remove { margin-left: auto; height: 24px; padding: 0 4px; border-radius: var(--r-chip); color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .insert-remove:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger-ink); }
+  .insert-remove:disabled { opacity: .5; cursor: not-allowed; }
+  .insert-text { color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
+  .insert-text .code { font-size: var(--fs-small); }
+  .insert-empty { display: flex; flex: 1; min-height: 0; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 16px; border: 1px dashed var(--border-strong); border-radius: var(--r-card); background: var(--bg); color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); text-align: center; }
+  .insert-empty .i { --sz: 20px; }
+  .insert-add { display: flex; flex-direction: column; gap: 6px; flex: none; padding-top: 10px; border-top: 1px solid var(--border); }
+  .rs-field-label { color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 500; }
+  .insert-input { display: block; width: 100%; min-height: 56px; padding: 8px 10px; resize: none; border: 1px solid var(--border); border-radius: var(--r-icon); outline: 0; background: var(--surface); color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); }
+  .insert-input::placeholder { color: var(--text-muted); }
+  .insert-input:focus { border-color: var(--accent); box-shadow: var(--focus-ring); }
+  .insert-add-row { display: flex; justify-content: flex-end; }
+
+  .brief-preview { flex: none; border-top: 1px solid var(--border); background: var(--bg); }
+  .brief-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 0 16px; list-style: none; cursor: pointer; user-select: none; }
+  .brief-summary::-webkit-details-marker { display: none; }
+  .brief-summary:hover { background: var(--surface-2); }
+  .brief-summary-main { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-width: 0; }
+  .brief-title { color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; }
+  .brief-meta { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); white-space: nowrap; }
+  .brief-chevron { --sz: 16px; color: var(--text-muted); transition: transform var(--dur-switch) var(--ease-out); }
+  .brief-preview[open] .brief-chevron { transform: rotate(180deg); }
+  .brief-body { padding: 0 16px 12px; }
+  .brief-flow { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: stretch; }
+  .brief-block { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); }
+  .brief-label { color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
+  .brief-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .brief-arrow { align-self: center; color: var(--text-muted); }
+  .brief-arrow .i { --sz: 16px; }
+
+  .rs-history { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; cursor: pointer; list-style: none; }
+  .rs-history::-webkit-details-marker { display: none; }
+  .rs-history .i { --sz: 14px; }
+  .rs-history-drop { position: relative; }
+  .rs-history-drop:not([open]) .rs-history-pop { display: none; }
+  .rs-history-pop { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 60; width: 380px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-lg); }
+  .rs-history-pop-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border); color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; }
+  .rs-history-pop-head .link { display: inline-flex; align-items: center; min-height: 24px; font-weight: 500; }
+  .rs-snapshot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); }
+  .rs-snapshot:last-child { padding-bottom: 0; border-bottom: 0; }
+  .rs-snapshot-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .rs-snapshot-ver { display: flex; align-items: center; gap: 6px; color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; }
+  .rs-snapshot-meta { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; }
+  .rs-snapshot .btn { flex: none; height: 24px; padding: 0 7px; font-size: var(--fs-micro); }
+  .rs-snapshot-empty { padding: 9px 0; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+
+  /* ---------- markdown-редактор (app.css) ---------- */
+  .md-editor { overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+  .md-editor:focus-within { border-color: var(--accent); box-shadow: var(--focus-ring); }
+  .md-toolbar { display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 6px; border-bottom: 1px solid var(--border); background: var(--bg); }
+  .md-btn { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-icon); color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-small); line-height: 1; font-weight: 600; }
+  .md-btn .i { --sz: 14px; }
+  .md-btn:hover { background: var(--surface-2); color: var(--text); }
+  .md-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+  .md-area { display: block; width: 100%; height: 200px; padding: 10px 12px; border: 0; outline: 0; resize: none; background: var(--surface); color: var(--text); font-family: var(--font-mono); font-size: var(--fs-mono); line-height: 20px; }
+  .md-preview { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px; background: var(--surface); color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); }
+  .md-preview > * + * { margin-top: 8px; }
+  .md-preview h2 { font-size: var(--fs-h2); line-height: var(--lh-h2); font-weight: 600; }
+  .md-preview h3, .md-preview h4, .md-preview h5, .md-preview h6 { font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; }
+  .md-preview ul { margin: 0; padding-left: 20px; }
+  .md-preview pre { margin: 0; padding: 8px 10px; overflow: auto; border-radius: var(--r-icon); background: var(--bg); font-family: var(--font-mono); font-size: var(--fs-mono); }
+
+  /* ---------- История версий (06c-roles-history.css) ---------- */
+  .hist-body { display: grid; grid-template-columns: 280px minmax(0, 1fr); flex: 1; min-height: 0; }
+  .hist-list { min-width: 0; min-height: 0; overflow-y: auto; padding: 16px 16px 16px 24px; border-right: 1px solid var(--border); background: var(--bg); scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .hist-kicker { color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+  .hist-list-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .hist-role { color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; }
+  .hist-list-hint { margin-top: 6px; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .hist-items { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+  .hist-item { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); color: var(--text); font-family: inherit; text-align: left; cursor: pointer; transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+  .hist-item:hover { border-color: var(--border-strong); }
+  .hist-item.is-selected { border-color: var(--accent); background: var(--accent-soft); }
+  .hist-version { display: flex; align-items: center; gap: 6px; font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; }
+  .hist-meta { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; }
+  .hist-item.is-selected .hist-meta { color: var(--text-dim); }
+  .hist-detail { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; overflow-y: auto; padding: 20px 24px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .hist-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .hist-title { margin-top: 4px; color: var(--text); font-size: var(--fs-h2); line-height: var(--lh-h2); font-weight: 600; }
+  .hist-sub { margin-top: 4px; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; }
+  .hist-notice { padding: 8px 10px; border-radius: var(--r-card); background: var(--success-soft); color: var(--success-ink); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .hist-section { display: flex; flex-direction: column; gap: 6px; }
+  .hist-section-title { color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; }
+  .hist-diff { overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--bg); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: 20px; }
+  .hist-line { display: flex; gap: 8px; padding: 1px 10px; color: var(--text); white-space: pre-wrap; }
+  .hist-sign { flex: none; width: 10px; color: inherit; font-weight: 600; user-select: none; }
+  .hist-line code { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .hist-same { padding: 10px 12px; border: 1px dashed var(--border); border-radius: var(--r-card); color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .hist-detail-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
+  .hist-hint { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .hist-foot-hint { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+
+  /* ---------- узкий экран панели ---------- */
+  @media (max-width: 900px) {
+    .rs-cols { grid-template-columns: 1fr; overflow-y: auto; }
+    .rs-roles { border-right: 0; border-bottom: 1px solid var(--border); }
+    .rs-feed { border-left: 0; border-top: 1px solid var(--border); }
+    .brief-flow { grid-template-columns: 1fr; }
+    .brief-arrow { justify-self: center; transform: rotate(90deg); }
+    .hist-body { grid-template-columns: 1fr; }
+    .hist-list { border-right: 0; border-bottom: 1px solid var(--border); }
+  }
+}
+`;
+var soul_css_default = SOUL_CSS;
+
+// client-src/screens/soul.jsx
+var SOUL_PATH = "/settings/soul";
+var HISTORY_PATH = "/settings/soul/history";
+var ROLES2 = Object.freeze([
+  Object.freeze({ id: "coder", name: "Кодер", icon: "cpu" }),
+  Object.freeze({ id: "reviewer", name: "Ревьюер", icon: "eye" }),
+  Object.freeze({ id: "tester", name: "Тестировщик", icon: "shield" }),
+  Object.freeze({ id: "orchestrator", name: "Оркестратор", icon: "user" })
+]);
+var ROLE_IDS = Object.freeze(ROLES2.map((role) => role.id));
+var ROLE_BY_ID = new Map(ROLES2.map((role) => [role.id, role]));
+var INSERTION_FORMS = Object.freeze(["вставка", "вставки", "вставок"]);
+var PART_FORMS = Object.freeze(["часть", "части", "частей"]);
+var ICON_PATHS2 = {
+  cpu: /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, null, /* @__PURE__ */ import_react14.default.createElement("rect", { x: "5", y: "5", width: "6", height: "6", rx: "1" }), /* @__PURE__ */ import_react14.default.createElement("path", { d: "M6.5 2v3M9.5 2v3M6.5 11v3M9.5 11v3M2 6.5h3M2 9.5h3M11 6.5h3M11 9.5h3" })),
+  eye: /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, null, /* @__PURE__ */ import_react14.default.createElement("path", { d: "M1.5 8s2.5-4 6.5-4 6.5 4 6.5 4-2.5 4-6.5 4S1.5 8 1.5 8z" }), /* @__PURE__ */ import_react14.default.createElement("circle", { cx: "8", cy: "8", r: "2" })),
+  shield: /* @__PURE__ */ import_react14.default.createElement("path", { d: "M8 2l5 2v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4z" }),
+  user: /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, null, /* @__PURE__ */ import_react14.default.createElement("circle", { cx: "8", cy: "5.5", r: "2.5" }), /* @__PURE__ */ import_react14.default.createElement("path", { d: "M3 13.5c0-2.5 2.2-4 5-4s5 1.5 5 4" })),
+  list: /* @__PURE__ */ import_react14.default.createElement("path", { d: "M3 4h10M3 8h10M3 12h10" }),
+  plus: /* @__PURE__ */ import_react14.default.createElement("path", { d: "M8 3v10M3 8h10" }),
+  clock: /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, null, /* @__PURE__ */ import_react14.default.createElement("circle", { cx: "8", cy: "8", r: "6" }), /* @__PURE__ */ import_react14.default.createElement("path", { d: "M8 4.5V8l2.5 1.5" })),
+  layers: /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, null, /* @__PURE__ */ import_react14.default.createElement("path", { d: "M8 2l6 3-6 3-6-3z" }), /* @__PURE__ */ import_react14.default.createElement("path", { d: "M2 8l6 3 6-3M2 11l6 3 6-3" })),
+  arrowLeft: /* @__PURE__ */ import_react14.default.createElement("path", { d: "M13 8H3M7 4L3 8l4 4" }),
+  arrowRight: /* @__PURE__ */ import_react14.default.createElement("path", { d: "M3 8h10M9 4l4 4-4 4" }),
+  chevDown: /* @__PURE__ */ import_react14.default.createElement("path", { d: "M4 6l4 4 4-4" }),
+  check: /* @__PURE__ */ import_react14.default.createElement("path", { d: "M3 8.5l3 3 7-7" }),
+  copy: /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, null, /* @__PURE__ */ import_react14.default.createElement("rect", { x: "5", y: "5", width: "8", height: "8", rx: "1.5" }), /* @__PURE__ */ import_react14.default.createElement("path", { d: "M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5" })),
+  refresh: /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, null, /* @__PURE__ */ import_react14.default.createElement("path", { d: "M13 8a5 5 0 1 1-1.5-3.5" }), /* @__PURE__ */ import_react14.default.createElement("path", { d: "M13 2.5V5h-2.5" })),
+  x: /* @__PURE__ */ import_react14.default.createElement("path", { d: "M4 4l8 8M12 4l-8 8" })
+};
+function Icon3({ name, className }) {
+  return /* @__PURE__ */ import_react14.default.createElement("i", { className: "i" + (className ? " " + className : ""), "aria-hidden": "true" }, /* @__PURE__ */ import_react14.default.createElement("svg", { viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", focusable: "false" }, ICON_PATHS2[name] ?? ICON_PATHS2.user));
+}
+var isObject2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+function plural(count, forms) {
+  const n = Math.abs(Number(count) || 0) % 100;
+  const one = n % 10;
+  if (n > 10 && n < 20) return forms[2];
+  if (one === 1) return forms[0];
+  if (one >= 2 && one <= 4) return forms[1];
+  return forms[2];
+}
+function insertionCountLabel(count) {
+  return count + " " + plural(count, INSERTION_FORMS);
+}
+function roleInfo(id) {
+  return ROLE_BY_ID.get(id) ?? { id, name: String(id), icon: "user" };
+}
+function actorLabel(actor) {
+  switch (String(actor ?? "")) {
+    case "user":
+      return "владелец";
+    case "lead":
+      return "оркестратор";
+    case "agent":
+      return "агент";
+    case "system":
+      return "система";
+    default:
+      return String(actor || "неизвестный автор");
+  }
+}
+function formatStamp2(iso) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(iso ?? ""));
+  if (!match) return String(iso ?? "") || "—";
+  const [, year, month, day, hours, minutes] = match;
+  return day + "." + month + "." + year + ", " + hours + ":" + minutes;
+}
+function relativeTime(iso, now = Date.now()) {
+  const time = Date.parse(String(iso ?? ""));
+  if (!Number.isFinite(time)) return "";
+  const minutes = Math.floor(Math.max(0, now - time) / 6e4);
+  if (minutes < 1) return "только что";
+  if (minutes < 60) return minutes + " мин назад";
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours + " ч назад";
+  const days = Math.floor(hours / 24);
+  if (days === 1) return "вчера";
+  if (days < 30) return days + " дн назад";
+  return formatStamp2(iso);
+}
+function parseSoulRoute(hash = "") {
+  const raw = String(hash).replace(/^#/, "");
+  const [pathPart, query = ""] = raw.split("?");
+  const params = new URLSearchParams(query);
+  const requested = params.get("role");
+  const role = ROLE_IDS.includes(requested) ? requested : "coder";
+  const versionRaw = params.get("version");
+  const version = versionRaw !== null && /^\d+$/.test(versionRaw) ? Number(versionRaw) : null;
+  return pathPart === HISTORY_PATH ? { name: "history", role, version } : { name: "soul", role, version: null };
+}
+function soulApi(transport) {
+  if (!transport || typeof transport.call !== "function") {
+    throw new TypeError("soulApi.transport: нужен транспорт панели с call");
+  }
+  return Object.freeze({
+    show: (role) => transport.call("soul", { role }),
+    insert: (role, text) => transport.call("soulInsert", { role, text }),
+    remove: (role, index) => transport.call("soulRemove", { role, index }),
+    save: (role, text) => transport.call("soulSet", { role, text }),
+    restore: (role, version) => transport.call("soulRestore", { role, version })
+  });
+}
+function parseInsertion(item, index) {
+  if (!isObject2(item) || typeof item.text !== "string") {
+    throw new ToolError("MALFORMED", "Вставка " + (index + 1) + " без текста");
+  }
+  return {
+    author: typeof item.author === "string" && item.author.trim() ? item.author.trim() : "неизвестный автор",
+    text: item.text,
+    ts: typeof item.ts === "string" ? item.ts : ""
+  };
+}
+function parseVersion(item, index) {
+  if (!isObject2(item) || !Number.isInteger(item.version)) {
+    throw new ToolError("MALFORMED", "У версии " + (index + 1) + " нет номера");
+  }
+  return {
+    version: item.version,
+    changedBy: typeof item.changedBy === "string" ? item.changedBy : "system",
+    changedAt: typeof item.changedAt === "string" ? item.changedAt : ""
+  };
+}
+function parseRoleView(value, role) {
+  if (!isObject2(value)) throw new ToolError("MALFORMED", "Ответ Соула - не объект");
+  if (typeof value.soul !== "string") throw new ToolError("MALFORMED", "У ответа Соула нет строки soul");
+  if (!Array.isArray(value.insertions)) throw new ToolError("MALFORMED", "У ответа Соула нет списка insertions");
+  if (!Array.isArray(value.versions)) throw new ToolError("MALFORMED", "У ответа Соула нет списка versions");
+  return {
+    role: typeof value.role === "string" && value.role ? value.role : role,
+    soul: value.soul,
+    insertions: value.insertions.map(parseInsertion),
+    versions: value.versions.map(parseVersion)
+  };
+}
+var INLINE_PATTERN = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g;
+function inlineTokens(text) {
+  const source = String(text ?? "");
+  const tokens = [];
+  let last = 0;
+  for (const match of source.matchAll(INLINE_PATTERN)) {
+    if (match.index > last) tokens.push({ type: "text", text: source.slice(last, match.index) });
+    const raw = match[0];
+    if (raw.startsWith("**")) tokens.push({ type: "strong", text: raw.slice(2, -2) });
+    else if (raw.startsWith("`")) tokens.push({ type: "code", text: raw.slice(1, -1) });
+    else tokens.push({ type: "em", text: raw.slice(1, -1) });
+    last = match.index + raw.length;
+  }
+  if (last < source.length) tokens.push({ type: "text", text: source.slice(last) });
+  return tokens;
+}
+function parseMarkdown(source) {
+  const lines = String(source ?? "").replace(/\r\n?/g, "\n").split("\n");
+  const blocks = [];
+  let paragraph = [];
+  let list = null;
+  let fence = null;
+  const flushParagraph = () => {
+    if (!paragraph.length) return;
+    blocks.push({ type: "paragraph", text: paragraph.join("\n") });
+    paragraph = [];
+  };
+  const flushList = () => {
+    if (!list) return;
+    blocks.push(list);
+    list = null;
+  };
+  const flushFence = () => {
+    if (!fence) return;
+    blocks.push({ type: "code", text: fence.join("\n") });
+    fence = null;
+  };
+  for (const line of lines) {
+    if (fence) {
+      if (line.trim().startsWith("```")) flushFence();
+      else fence.push(line);
+      continue;
+    }
+    if (line.trim().startsWith("```")) {
+      flushParagraph();
+      flushList();
+      fence = [];
+      continue;
+    }
+    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+    if (heading) {
+      flushParagraph();
+      flushList();
+      blocks.push({ type: "heading", level: heading[1].length, text: heading[2] });
+      continue;
+    }
+    const item = /^\s*[-*]\s+(.*)$/.exec(line);
+    if (item) {
+      flushParagraph();
+      list = list ?? { type: "list", items: [] };
+      list.items.push(item[1]);
+      continue;
+    }
+    if (!line.trim()) {
+      flushParagraph();
+      flushList();
+      continue;
+    }
+    flushList();
+    paragraph.push(line);
+  }
+  flushParagraph();
+  flushList();
+  flushFence();
+  return blocks;
+}
+function Inline({ text }) {
+  return inlineTokens(text).map((token, index) => {
+    if (token.type === "strong") return /* @__PURE__ */ import_react14.default.createElement("strong", { key: index }, token.text);
+    if (token.type === "code") return /* @__PURE__ */ import_react14.default.createElement("code", { className: "code", key: index }, token.text);
+    if (token.type === "em") return /* @__PURE__ */ import_react14.default.createElement("em", { key: index }, token.text);
+    return /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, { key: index }, token.text);
+  });
+}
+function MarkdownBlocks({ text }) {
+  return parseMarkdown(text).map((block, index) => {
+    const key = block.type + "-" + index;
+    if (block.type === "heading") {
+      const Tag = "h" + Math.min(6, block.level + 1);
+      return /* @__PURE__ */ import_react14.default.createElement(Tag, { key }, /* @__PURE__ */ import_react14.default.createElement(Inline, { text: block.text }));
+    }
+    if (block.type === "code") return /* @__PURE__ */ import_react14.default.createElement("pre", { key }, /* @__PURE__ */ import_react14.default.createElement("code", null, block.text));
+    if (block.type === "list") {
+      return /* @__PURE__ */ import_react14.default.createElement("ul", { key }, block.items.map((item, itemIndex) => /* @__PURE__ */ import_react14.default.createElement("li", { key: itemIndex }, /* @__PURE__ */ import_react14.default.createElement(Inline, { text: item }))));
+    }
+    return /* @__PURE__ */ import_react14.default.createElement("p", { key }, /* @__PURE__ */ import_react14.default.createElement(Inline, { text: block.text }));
+  });
+}
+function applyToolbar(action, value, start, end) {
+  const text = String(value ?? "");
+  const from = Math.min(start ?? 0, end ?? 0);
+  const to = Math.max(start ?? 0, end ?? 0);
+  const selected = text.slice(from, to);
+  const wrap = (left, right, inner) => ({
+    value: text.slice(0, from) + left + inner + right + text.slice(to),
+    start: from + left.length,
+    end: from + left.length + inner.length
+  });
+  if (action === "bold") return wrap("**", "**", selected || "жирный текст");
+  if (action === "code") {
+    if (selected.includes("\n")) return wrap("```\n", "\n```", selected);
+    return wrap("`", "`", selected || "код");
+  }
+  if (action === "list") {
+    const lineStart = text.lastIndexOf("\n", from - 1) + 1;
+    const lineEnd = text.indexOf("\n", to);
+    const stop = lineEnd === -1 ? text.length : lineEnd;
+    const block = text.slice(lineStart, stop);
+    const prefixed = block.split("\n").map((line) => line.startsWith("- ") ? line.slice(2) : "- " + line).join("\n");
+    return { value: text.slice(0, lineStart) + prefixed + text.slice(stop), start: lineStart + prefixed.length, end: lineStart + prefixed.length };
+  }
+  return { value: text, start: from, end: to };
+}
+function describeError6(cause) {
+  const message = cause?.message ?? String(cause);
+  if (cause?.code === "NOT_CONNECTED") {
+    return {
+      title: "Соул не подключён",
+      message,
+      hint: "У инструмента нет роута панели: проверьте, что плагин оркестратора загружен и роут добавлен в транспорт."
+    };
+  }
+  return { title: "Не удалось загрузить Соул", message };
+}
+function useSoulData(transport, roleIds) {
+  const api = (0, import_react15.useMemo)(() => soulApi(transport), [transport]);
+  const [state, setState] = (0, import_react15.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react15.useState)(0);
+  const reload = (0, import_react15.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react15.useEffect)(() => {
+    let alive = true;
+    setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
+    Promise.all(roleIds.map((role) => api.show(role))).then((views) => {
+      if (!alive) return;
+      const data = {};
+      views.forEach((view, index) => {
+        data[roleIds[index]] = parseRoleView(view, roleIds[index]);
+      });
+      setState({ status: "ready", data });
+    }).catch((cause) => {
+      if (!alive) return;
+      setState((prev) => ({
+        status: cause?.code === "OFFLINE" ? "offline" : "error",
+        error: describeError6(cause),
+        lastData: prev.data ?? prev.lastData
+      }));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [api, roleIds, attempt]);
+  const patchRole = (0, import_react15.useCallback)((role, view) => {
+    setState((prev) => {
+      const base = prev.data ?? prev.lastData;
+      if (!base) return prev;
+      return { status: "ready", data: { ...base, [role]: view } };
+    });
+  }, []);
+  const refreshRole = (0, import_react15.useCallback)(async (role) => {
+    const view = parseRoleView(await api.show(role), role);
+    patchRole(role, view);
+    return view;
+  }, [api, patchRole]);
+  const reportError = (0, import_react15.useCallback)((cause) => {
+    setState((prev) => ({
+      status: cause?.code === "OFFLINE" ? "offline" : "error",
+      error: describeError6(cause),
+      lastData: prev.data ?? prev.lastData
+    }));
+  }, []);
+  return { state, api, reload, refreshRole, reportError };
+}
+function useSoulAction(onError) {
+  const [busy, setBusy] = (0, import_react15.useState)(false);
+  const run = (0, import_react15.useCallback)(async (task) => {
+    setBusy(true);
+    try {
+      return await task();
+    } catch (cause) {
+      onError(cause);
+      return void 0;
+    } finally {
+      setBusy(false);
+    }
+  }, [onError]);
+  return [busy, run];
+}
+function SoulHeader({ title, back, close }) {
+  return /* @__PURE__ */ import_react14.default.createElement("header", { className: "soul-head" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "soul-head-left" }, back ? /* @__PURE__ */ import_react14.default.createElement("a", { className: "btn btn-ghost btn-sm rs-back", href: "#" + back.to }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "arrowLeft" }), back.label) : null, /* @__PURE__ */ import_react14.default.createElement("h1", { className: "soul-title" }, title)), close ? /* @__PURE__ */ import_react14.default.createElement("a", { className: "btn-icon", href: "#" + close.to, "aria-label": close.label }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "x" })) : null);
+}
+function SoulState({ state, onRetry, empty, children }) {
+  return /* @__PURE__ */ import_react14.default.createElement("div", { className: "orch-states rs-state" }, /* @__PURE__ */ import_react14.default.createElement(StateView, { state, onRetry, skeleton: "list", empty }, () => children));
+}
+function RoleList({ selected, views, onSelect }) {
+  return /* @__PURE__ */ import_react14.default.createElement("aside", { className: "rs-roles", "aria-label": "Роли" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-roles-head" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "rs-kicker" }, "Роли"), /* @__PURE__ */ import_react14.default.createElement("span", { className: "count-chip" }, ROLES2.length)), /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-role-list" }, ROLES2.map((role) => {
+    const view = views[role.id];
+    const filled = Boolean(view?.soul.trim());
+    return /* @__PURE__ */ import_react14.default.createElement(
+      "button",
+      {
+        key: role.id,
+        className: "role-item" + (selected === role.id ? " is-active" : ""),
+        type: "button",
+        "data-role": role.id,
+        "aria-pressed": selected === role.id,
+        onClick: () => onSelect(role.id)
+      },
+      /* @__PURE__ */ import_react14.default.createElement("span", { className: "role-top" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "role-icon" }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: role.icon })), /* @__PURE__ */ import_react14.default.createElement("span", { className: "role-name" }, role.name)),
+      /* @__PURE__ */ import_react14.default.createElement("span", { className: "role-badges" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "role-badge" + (filled ? "" : " is-empty") }, filled ? "Соул владельца" : "Соул пуст"), /* @__PURE__ */ import_react14.default.createElement("span", { className: "role-count" }, insertionCountLabel(view?.insertions.length ?? 0)))
+    );
+  })));
+}
+function SoulEmpty({ onWrite }) {
+  return /* @__PURE__ */ import_react14.default.createElement("div", { className: "soul-empty", role: "status" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "soul-empty-icon", "aria-hidden": "true" }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "user" })), /* @__PURE__ */ import_react14.default.createElement("p", { className: "soul-empty-text" }, "Соул роли пуст — агент получит только инжект"), /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onWrite }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "plus" }), "Написать Соул"));
+}
+function MarkdownEditor({ value, onChange, label: label2 }) {
+  const areaRef = (0, import_react15.useRef)(null);
+  const pending = (0, import_react15.useRef)(null);
+  const [preview, setPreview] = (0, import_react15.useState)(false);
+  (0, import_react15.useLayoutEffect)(() => {
+    const next = pending.current;
+    if (!next || !areaRef.current) return;
+    pending.current = null;
+    areaRef.current.focus();
+    areaRef.current.setSelectionRange(next.start, next.end);
+  }, [value]);
+  const apply = (action) => {
+    const area = areaRef.current;
+    if (!area) return;
+    const result = applyToolbar(action, value, area.selectionStart, area.selectionEnd);
+    pending.current = { start: result.start, end: result.end };
+    onChange(result.value);
+  };
+  const keepFocus = (event) => event.preventDefault();
+  return /* @__PURE__ */ import_react14.default.createElement("div", { className: "md-editor rs-editor" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "md-toolbar", role: "toolbar", "aria-label": "Форматирование Соула" }, /* @__PURE__ */ import_react14.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Жирный", onMouseDown: keepFocus, onClick: () => apply("bold") }, "B"), /* @__PURE__ */ import_react14.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Список", onMouseDown: keepFocus, onClick: () => apply("list") }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "list" })), /* @__PURE__ */ import_react14.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Код", onMouseDown: keepFocus, onClick: () => apply("code") }, "</>"), /* @__PURE__ */ import_react14.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Предпросмотр", "aria-pressed": preview, onClick: () => setPreview((on) => !on) }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "eye" }))), preview ? /* @__PURE__ */ import_react14.default.createElement("div", { className: "md-preview", "aria-label": "Предпросмотр: " + label2 }, /* @__PURE__ */ import_react14.default.createElement(MarkdownBlocks, { text: value })) : /* @__PURE__ */ import_react14.default.createElement(
+    "textarea",
+    {
+      ref: areaRef,
+      className: "md-area",
+      "aria-label": label2,
+      spellCheck: "false",
+      value,
+      onChange: (event) => onChange(event.target.value)
+    }
+  ));
+}
+function InsertionFeed({ insertions, text, onTextChange, onAdd, onRemove, busy }) {
+  return /* @__PURE__ */ import_react14.default.createElement("aside", { className: "rs-feed", "aria-label": "Вставки оркестратора" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-feed-head" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "rs-feed-title" }, "Вставки оркестратора"), /* @__PURE__ */ import_react14.default.createElement("span", { className: "count-chip" }, insertions.length)), insertions.length ? /* @__PURE__ */ import_react14.default.createElement("div", { className: "insert-list" }, insertions.map((item, index) => /* @__PURE__ */ import_react14.default.createElement("article", { className: "insert-card", key: (item.ts || "ts") + "-" + index }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "insert-meta" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "insert-author" }, item.author), /* @__PURE__ */ import_react14.default.createElement("span", { className: "insert-time" }, relativeTime(item.ts)), /* @__PURE__ */ import_react14.default.createElement(
+    "button",
+    {
+      className: "insert-remove",
+      type: "button",
+      "aria-label": "Убрать вставку " + (index + 1),
+      disabled: busy,
+      onClick: () => onRemove(index)
+    },
+    "убрать"
+  )), /* @__PURE__ */ import_react14.default.createElement("p", { className: "insert-text" }, /* @__PURE__ */ import_react14.default.createElement(Inline, { text: item.text }))))) : /* @__PURE__ */ import_react14.default.createElement("div", { className: "insert-empty", role: "status" }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "layers" }), /* @__PURE__ */ import_react14.default.createElement("span", null, "Вставок пока нет — добавьте первую.")), /* @__PURE__ */ import_react14.default.createElement("div", { className: "insert-add" }, /* @__PURE__ */ import_react14.default.createElement("label", { className: "rs-field-label", htmlFor: "insert-text" }, "Добавить вставку"), /* @__PURE__ */ import_react14.default.createElement(
+    "textarea",
+    {
+      className: "insert-input",
+      id: "insert-text",
+      placeholder: "Короткое правило для роли…",
+      spellCheck: "false",
+      value: text,
+      onChange: (event) => onTextChange(event.target.value)
+    }
+  ), /* @__PURE__ */ import_react14.default.createElement("div", { className: "insert-add-row" }, /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onAdd, disabled: busy || !text.trim() }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "plus" }), "Добавить"))));
+}
+function briefBlocks(soul, insertions) {
+  const text = String(soul ?? "").trim();
+  const insertionText = insertions.length ? insertionCountLabel(insertions.length) + ": " + insertions.map((item) => item.text.trim()).join("; ") : "0 вставок";
+  return [
+    { id: "soul", label: "Соул", text: text || "не задан" },
+    { id: "insertions", label: "Вставки", text: insertionText },
+    { id: "inject", label: "Инжект", text: "Добавляется оркестратором при запуске: правила проекта и карточки." },
+    { id: "task", label: "Задание", text: "Добавляется оркестратором при запуске из карточки." }
+  ];
+}
+function BriefPreview({ soul, insertions }) {
+  const blocks = briefBlocks(soul, insertions);
+  const chars = blocks.reduce((sum, block) => sum + block.text.length, 0);
+  return /* @__PURE__ */ import_react14.default.createElement("details", { className: "brief-preview", open: true }, /* @__PURE__ */ import_react14.default.createElement("summary", { className: "brief-summary" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "brief-summary-main" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "brief-title" }, "Предпросмотр итогового брифа"), /* @__PURE__ */ import_react14.default.createElement("span", { className: "brief-meta" }, blocks.length, " ", plural(blocks.length, PART_FORMS), " · ", chars, " знаков")), /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "chevDown", className: "brief-chevron" })), /* @__PURE__ */ import_react14.default.createElement("div", { className: "brief-body" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "brief-flow" }, blocks.map((block, index) => /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, { key: block.id }, index ? /* @__PURE__ */ import_react14.default.createElement("span", { className: "brief-arrow", "aria-hidden": "true" }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "arrowRight" })) : null, /* @__PURE__ */ import_react14.default.createElement("section", { className: "brief-block" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "brief-label" }, block.label), /* @__PURE__ */ import_react14.default.createElement("p", { className: "brief-text" }, block.text)))))));
+}
+function Snapshots({ versions, busy, onRestore }) {
+  if (!versions.length) return /* @__PURE__ */ import_react14.default.createElement("p", { className: "rs-snapshot-empty" }, "Версий пока нет.");
+  return versions.slice(0, 4).map((snapshot, index) => /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-snapshot", key: snapshot.version }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-snapshot-main" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "rs-snapshot-ver" }, "v", snapshot.version, " ", index === 0 ? /* @__PURE__ */ import_react14.default.createElement("span", { className: "tag" }, "текущая") : null), /* @__PURE__ */ import_react14.default.createElement("span", { className: "rs-snapshot-meta" }, actorLabel(snapshot.changedBy), " · ", formatStamp2(snapshot.changedAt))), index === 0 ? null : /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", disabled: busy, onClick: () => onRestore(snapshot.version) }, "Восстановить")));
+}
+function HistoryDrop({ role, versions, busy, onRestore }) {
+  return /* @__PURE__ */ import_react14.default.createElement("details", { className: "rs-history-drop" }, /* @__PURE__ */ import_react14.default.createElement("summary", { className: "link rs-history" }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "clock" }), "История версий"), /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-history-pop" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-history-pop-head" }, /* @__PURE__ */ import_react14.default.createElement("span", null, "Снапшоты"), /* @__PURE__ */ import_react14.default.createElement("a", { className: "link", href: "#" + HISTORY_PATH + "?role=" + role }, "Открыть полностью")), /* @__PURE__ */ import_react14.default.createElement(Snapshots, { versions, busy, onRestore })));
+}
+function SoulView({ transport: provided, role: roleProp }) {
+  const transport = (0, import_react15.useMemo)(() => provided ?? createTransport(), [provided]);
+  const route = parseSoulRoute(globalThis.location?.hash ?? "");
+  const [selected, setSelected] = (0, import_react15.useState)(roleProp ?? route.role);
+  const [drafts, setDrafts] = (0, import_react15.useState)({});
+  const [writingRole, setWritingRole] = (0, import_react15.useState)(null);
+  const [insertText, setInsertText] = (0, import_react15.useState)("");
+  const [notice, setNotice] = (0, import_react15.useState)("");
+  const { state, api, reload, refreshRole, reportError } = useSoulData(transport, ROLE_IDS);
+  const [busy, run] = useSoulAction(reportError);
+  const data = state.data ?? state.lastData;
+  const current = data?.[selected];
+  const savedSoul = current?.soul ?? "";
+  const draft = drafts[selected] ?? savedSoul;
+  const dirty = draft !== savedSoul;
+  const writing = writingRole === selected;
+  const selectRole = (0, import_react15.useCallback)((role) => {
+    setSelected(role);
+    setNotice("");
+  }, []);
+  const editDraft = (0, import_react15.useCallback)((text) => {
+    setDrafts((prev) => ({ ...prev, [selected]: text }));
+    setNotice("");
+  }, [selected]);
+  const clearDraft = (0, import_react15.useCallback)(() => {
+    setDrafts((prev) => {
+      const next = { ...prev };
+      delete next[selected];
+      return next;
+    });
+    setWritingRole(null);
+    setNotice("");
+  }, [selected]);
+  const save = () => run(async () => {
+    const result = await api.save(selected, draft);
+    await refreshRole(selected);
+    clearDraft();
+    setNotice("Сохранено · v" + result.version);
+  });
+  const addInsertion = () => run(async () => {
+    const text = insertText.trim();
+    if (!text) return;
+    await api.insert(selected, text);
+    await refreshRole(selected);
+    setInsertText("");
+    setNotice("Вставка добавлена");
+  });
+  const removeInsertion = (index) => run(async () => {
+    await api.remove(selected, index);
+    await refreshRole(selected);
+    setNotice("Вставка убрана");
+  });
+  const restoreVersion = (version) => run(async () => {
+    const result = await api.restore(selected, version);
+    await refreshRole(selected);
+    setNotice("Восстановлено из v" + version + " как v" + result.version + " · история дописана");
+  });
+  return /* @__PURE__ */ import_react14.default.createElement("section", { className: "orch-soul", "aria-label": "Роли и Соул" }, /* @__PURE__ */ import_react14.default.createElement("style", null, soul_css_default), /* @__PURE__ */ import_react14.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react14.default.createElement("div", { className: "soul-frame" }, /* @__PURE__ */ import_react14.default.createElement(
+    SoulHeader,
+    {
+      title: "Роли и Соул",
+      back: { to: "/settings", label: "Настройки" },
+      close: { to: "/board", label: "Закрыть настройки" }
+    }
+  ), /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-body" }, /* @__PURE__ */ import_react14.default.createElement(SoulState, { state, onRetry: reload }, data ? /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, null, /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-cols" }, /* @__PURE__ */ import_react14.default.createElement(RoleList, { selected, views: data, onSelect: selectRole }), /* @__PURE__ */ import_react14.default.createElement("section", { className: "rs-main", "aria-label": "Соул владельца" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-main-head" }, /* @__PURE__ */ import_react14.default.createElement("div", null, /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-kicker" }, "Соул владельца"), /* @__PURE__ */ import_react14.default.createElement("h2", { className: "rs-role-title" }, roleInfo(selected).name)), /* @__PURE__ */ import_react14.default.createElement("span", { className: "tag" }, "Markdown")), current?.soul.trim() === "" && !writing ? /* @__PURE__ */ import_react14.default.createElement(SoulEmpty, { onWrite: () => setWritingRole(selected) }) : /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-editor-wrap" }, /* @__PURE__ */ import_react14.default.createElement(MarkdownEditor, { value: draft, onChange: editDraft, label: "Соул владельца — " + roleInfo(selected).name })), /* @__PURE__ */ import_react14.default.createElement("p", { className: "rs-main-hint" }, "Порядок в итоговом брифе: Соул → вставки → инжект → задание."), notice ? /* @__PURE__ */ import_react14.default.createElement("p", { className: "rs-status", role: "status" }, notice) : null), /* @__PURE__ */ import_react14.default.createElement(
+    InsertionFeed,
+    {
+      insertions: current?.insertions ?? [],
+      text: insertText,
+      onTextChange: setInsertText,
+      onAdd: addInsertion,
+      onRemove: removeInsertion,
+      busy
+    }
+  )), /* @__PURE__ */ import_react14.default.createElement(BriefPreview, { soul: draft, insertions: current?.insertions ?? [] })) : null)), /* @__PURE__ */ import_react14.default.createElement("footer", { className: "soul-foot" }, current ? /* @__PURE__ */ import_react14.default.createElement(HistoryDrop, { role: selected, versions: current.versions, busy, onRestore: restoreVersion }) : /* @__PURE__ */ import_react14.default.createElement("span", { className: "hist-foot-hint" }, "История появится после загрузки ролей"), /* @__PURE__ */ import_react14.default.createElement("div", { className: "soul-actions" }, /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: clearDraft, disabled: !dirty && !writing || busy }, "Отмена"), /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-primary", type: "button", onClick: save, disabled: !dirty || busy }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "check" }), "Сохранить")))));
+}
+function HistoryList({ role, insertionCount, versions, activeVersion, onSelect }) {
+  return /* @__PURE__ */ import_react14.default.createElement("aside", { className: "hist-list", "aria-label": "Версии роли " + roleInfo(role).name }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-list-head" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "hist-kicker" }, "Роль"), /* @__PURE__ */ import_react14.default.createElement("span", { className: "hist-role" }, roleInfo(role).name), /* @__PURE__ */ import_react14.default.createElement("span", { className: "tag" }, insertionCountLabel(insertionCount))), /* @__PURE__ */ import_react14.default.createElement("p", { className: "hist-list-hint" }, "Выберите версию, чтобы посмотреть изменения."), /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-items" }, versions.map((snapshot, index) => /* @__PURE__ */ import_react14.default.createElement(
+    "button",
+    {
+      key: snapshot.version,
+      className: "hist-item" + (snapshot.version === activeVersion ? " is-selected" : ""),
+      type: "button",
+      "aria-current": snapshot.version === activeVersion ? "true" : void 0,
+      onClick: () => onSelect(snapshot.version)
+    },
+    /* @__PURE__ */ import_react14.default.createElement("span", { className: "hist-version" }, "v", snapshot.version, " ", index === 0 ? /* @__PURE__ */ import_react14.default.createElement("span", { className: "tag" }, "текущая") : null),
+    /* @__PURE__ */ import_react14.default.createElement("span", { className: "hist-meta" }, formatStamp2(snapshot.changedAt), " · ", actorLabel(snapshot.changedBy))
+  ))));
+}
+function HistoryDetail({ snapshot, isCurrent, currentSoul, busy, notice, onRestore }) {
+  return /* @__PURE__ */ import_react14.default.createElement("section", { className: "hist-detail", "aria-label": snapshot ? "Версия v" + snapshot.version : "Версия не выбрана" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-detail-head" }, /* @__PURE__ */ import_react14.default.createElement("div", null, /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-kicker" }, snapshot ? "Версия v" + snapshot.version : "Версия"), /* @__PURE__ */ import_react14.default.createElement("h2", { className: "hist-title" }, snapshot ? isCurrent ? "Текущая версия" : "Снапшот v" + snapshot.version : "Версия не выбрана"), snapshot ? /* @__PURE__ */ import_react14.default.createElement("p", { className: "hist-sub" }, formatStamp2(snapshot.changedAt), " · ", actorLabel(snapshot.changedBy)) : null), /* @__PURE__ */ import_react14.default.createElement("span", { className: "tag" }, "Соул")), notice ? /* @__PURE__ */ import_react14.default.createElement("p", { className: "hist-notice", role: "status" }, notice) : null, /* @__PURE__ */ import_react14.default.createElement("section", { className: "hist-section", "aria-label": "Соул сейчас" }, /* @__PURE__ */ import_react14.default.createElement("h3", { className: "hist-section-title" }, "Соул сейчас"), /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-diff", role: "group", "aria-label": "Текущий текст Соула" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-line" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "hist-sign" }), /* @__PURE__ */ import_react14.default.createElement("code", null, currentSoul || "не задан")))), /* @__PURE__ */ import_react14.default.createElement("section", { className: "hist-section", "aria-label": "Содержимое версии" }, /* @__PURE__ */ import_react14.default.createElement("h3", { className: "hist-section-title" }, "Что изменилось"), /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-same" }, "Текст снапшота панель не получает: роут soul отдаёт версии без текста. Восстановление вернёт снапшот как новую версию.")), /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-detail-foot" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "hist-hint" }, "Восстановление создаст новую версию — текущая не пропадёт."), /* @__PURE__ */ import_react14.default.createElement("div", { className: "soul-actions" }, /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", disabled: true, title: "Текст снапшота не приходит: сравнивать нечего" }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "copy" }), "Сравнить с текущей"), /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", disabled: !snapshot || busy, onClick: () => onRestore(snapshot.version) }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "refresh" }), "Восстановить"))));
+}
+function SoulHistoryView({ transport: provided, role: roleProp, version: versionProp }) {
+  const transport = (0, import_react15.useMemo)(() => provided ?? createTransport(), [provided]);
+  const route = parseSoulRoute(globalThis.location?.hash ?? "");
+  const role = roleProp ?? route.role;
+  const roleIds = (0, import_react15.useMemo)(() => [role], [role]);
+  const [selectedVersion, setSelectedVersion] = (0, import_react15.useState)(versionProp ?? route.version);
+  const [notice, setNotice] = (0, import_react15.useState)("");
+  const { state, api, reload, refreshRole, reportError } = useSoulData(transport, roleIds);
+  const [busy, run] = useSoulAction(reportError);
+  const view = (state.data ?? state.lastData)?.[role];
+  const versions = view?.versions ?? [];
+  const activeVersion = selectedVersion ?? versions[0]?.version ?? null;
+  const snapshot = versions.find((item) => item.version === activeVersion) ?? null;
+  const isCurrent = versions[0]?.version === activeVersion;
+  const viewState = state.status === "ready" && view && versions.length === 0 ? { status: "empty" } : state;
+  const restore = (version) => run(async () => {
+    const result = await api.restore(role, version);
+    await refreshRole(role);
+    setNotice("Восстановлено из v" + version + " как v" + result.version + " · история дописана");
+  });
+  const empty = {
+    title: "Истории версий нет",
+    text: "Соул роли «" + roleInfo(role).name + "» ещё не сохранялся: первый снапшот появится после сохранения.",
+    action: /* @__PURE__ */ import_react14.default.createElement("a", { className: "btn btn-secondary", href: "#" + SOUL_PATH }, "К ролям")
+  };
+  return /* @__PURE__ */ import_react14.default.createElement("section", { className: "orch-soul", "aria-label": "История версий Соула" }, /* @__PURE__ */ import_react14.default.createElement("style", null, soul_css_default), /* @__PURE__ */ import_react14.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react14.default.createElement("div", { className: "soul-frame" }, /* @__PURE__ */ import_react14.default.createElement(
+    SoulHeader,
+    {
+      title: "История версий",
+      back: { to: SOUL_PATH, label: "Роли и Соул" },
+      close: { to: SOUL_PATH, label: "Закрыть историю версий" }
+    }
+  ), /* @__PURE__ */ import_react14.default.createElement(SoulState, { state: viewState, onRetry: reload, empty }, view ? /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-body" }, /* @__PURE__ */ import_react14.default.createElement(
+    HistoryList,
+    {
+      role,
+      insertionCount: view.insertions.length,
+      versions,
+      activeVersion,
+      onSelect: setSelectedVersion
+    }
+  ), /* @__PURE__ */ import_react14.default.createElement(
+    HistoryDetail,
+    {
+      snapshot,
+      isCurrent,
+      currentSoul: view.soul,
+      busy,
+      notice,
+      onRestore: restore
+    }
+  )) : null), /* @__PURE__ */ import_react14.default.createElement("footer", { className: "soul-foot" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "hist-foot-hint" }, "Восстановление пишет новую версию · история не переписывается"), /* @__PURE__ */ import_react14.default.createElement("div", { className: "soul-actions" }, /* @__PURE__ */ import_react14.default.createElement("a", { className: "btn btn-secondary", href: "#" + SOUL_PATH }, "Закрыть")))));
+}
+var label = "Роли и Соул";
+var Component4 = SoulView;
+var historyLabel = "История версий";
+var historyComponent = SoulHistoryView;
+var routes = Object.freeze([
+  Object.freeze({ path: SOUL_PATH, label, Component: Component4 }),
+  Object.freeze({ path: HISTORY_PATH, label: historyLabel, Component: historyComponent })
+]);
 
 // client-src/shell.jsx
 var PANEL_ID = "@local/dsh-orchestrator";
@@ -4410,13 +9638,13 @@ function currentPath(location = globalThis.location) {
   return path.startsWith("/") ? path : "/board";
 }
 function useRoute() {
-  const [path, setPath] = (0, import_react11.useState)(() => currentPath());
-  (0, import_react11.useEffect)(() => {
+  const [path, setPath] = (0, import_react17.useState)(() => currentPath());
+  (0, import_react17.useEffect)(() => {
     const onChange = () => setPath(currentPath());
     globalThis.addEventListener?.("hashchange", onChange);
     return () => globalThis.removeEventListener?.("hashchange", onChange);
   }, []);
-  const navigate = (0, import_react11.useCallback)((next) => {
+  const navigate = (0, import_react17.useCallback)((next) => {
     if (globalThis.location) globalThis.location.hash = next;
     setPath(next);
   }, []);
@@ -4434,22 +9662,22 @@ function systemTheme() {
   return globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 function usePanelTheme() {
-  const [choice, setChoice] = (0, import_react11.useState)(storedThemeChoice);
-  const [system, setSystem] = (0, import_react11.useState)(systemTheme);
-  (0, import_react11.useEffect)(() => {
+  const [choice, setChoice] = (0, import_react17.useState)(storedThemeChoice);
+  const [system, setSystem] = (0, import_react17.useState)(systemTheme);
+  (0, import_react17.useEffect)(() => {
     const media = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
     if (!media) return;
     const onChange = () => setSystem(media.matches ? "dark" : "light");
     media.addEventListener?.("change", onChange);
     return () => media.removeEventListener?.("change", onChange);
   }, []);
-  (0, import_react11.useEffect)(() => {
+  (0, import_react17.useEffect)(() => {
     try {
       globalThis.localStorage?.setItem(THEME_KEY, choice);
     } catch {
     }
   }, [choice]);
-  const cycle = (0, import_react11.useCallback)(() => {
+  const cycle = (0, import_react17.useCallback)(() => {
     setChoice((current) => current === "light" ? "dark" : current === "dark" ? "system" : "light");
   }, []);
   return { choice, resolved: choice === "system" ? system : choice, cycle };
@@ -4463,17 +9691,17 @@ function activeTab(path) {
   return "board";
 }
 function PanelLink({ to, navigate, children, ...rest }) {
-  return /* @__PURE__ */ import_react10.default.createElement("a", { href: "#" + to, ...rest, onClick: (event) => {
+  return /* @__PURE__ */ import_react16.default.createElement("a", { href: "#" + to, ...rest, onClick: (event) => {
     event.preventDefault();
     navigate(to);
   } }, children);
 }
 function BrandMark() {
-  return /* @__PURE__ */ import_react10.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react10.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react10.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react10.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react10.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react10.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react10.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
+  return /* @__PURE__ */ import_react16.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react16.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react16.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react16.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react16.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react16.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react16.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
 }
 var SEARCH_WRAP_STYLE = { position: "relative", flex: "0 1 200px", minWidth: 0 };
 function GlobalSearch({ search, onSearch }) {
-  return /* @__PURE__ */ import_react10.default.createElement("div", { className: "search", style: SEARCH_WRAP_STYLE }, /* @__PURE__ */ import_react10.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react10.default.createElement(
+  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "search", style: SEARCH_WRAP_STYLE }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react16.default.createElement(
     "input",
     {
       className: "input",
@@ -4483,13 +9711,13 @@ function GlobalSearch({ search, onSearch }) {
       value: search,
       onChange: (event) => onSearch(event.target.value)
     }
-  ), search ? /* @__PURE__ */ import_react10.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => onSearch("") }, /* @__PURE__ */ import_react10.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null);
+  ), search ? /* @__PURE__ */ import_react16.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => onSearch("") }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null);
 }
 var HINT_STYLE = { margin: 0, padding: "8px 14px", color: "var(--text-muted)", fontSize: "var(--fs-small)", lineHeight: "var(--lh-small)" };
 function NotificationCenter() {
-  const [open, setOpen] = (0, import_react11.useState)(false);
-  const wrapRef = (0, import_react11.useRef)(null);
-  (0, import_react11.useEffect)(() => {
+  const [open, setOpen] = (0, import_react17.useState)(false);
+  const wrapRef = (0, import_react17.useRef)(null);
+  (0, import_react17.useEffect)(() => {
     if (!open) return;
     const onDown = (event) => {
       if (!wrapRef.current?.contains(event.target)) setOpen(false);
@@ -4504,7 +9732,7 @@ function NotificationCenter() {
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
-  return /* @__PURE__ */ import_react10.default.createElement("div", { ref: wrapRef, style: { position: "relative" } }, /* @__PURE__ */ import_react10.default.createElement(
+  return /* @__PURE__ */ import_react16.default.createElement("div", { ref: wrapRef, style: { position: "relative" } }, /* @__PURE__ */ import_react16.default.createElement(
     "button",
     {
       className: "app-bell",
@@ -4513,13 +9741,13 @@ function NotificationCenter() {
       "aria-expanded": open,
       onClick: () => setOpen((value) => !value)
     },
-    /* @__PURE__ */ import_react10.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" })
-  ), open ? /* @__PURE__ */ import_react10.default.createElement("div", { className: "notif-center", style: { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 100 } }, /* @__PURE__ */ import_react10.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react10.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react10.default.createElement("button", { className: "notif-readall", type: "button", disabled: true }, "Прочитать все")), /* @__PURE__ */ import_react10.default.createElement("div", { className: "notif-list" }, /* @__PURE__ */ import_react10.default.createElement("p", { style: HINT_STYLE }, "Уведомлений нет"))) : null);
+    /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" })
+  ), open ? /* @__PURE__ */ import_react16.default.createElement("div", { className: "notif-center", style: { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 100 } }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react16.default.createElement("button", { className: "notif-readall", type: "button", disabled: true }, "Прочитать все")), /* @__PURE__ */ import_react16.default.createElement("div", { className: "notif-list" }, /* @__PURE__ */ import_react16.default.createElement("p", { style: HINT_STYLE }, "Уведомлений нет"))) : null);
 }
 function ShellHeader({ path, navigate, theme, search, onSearch }) {
   const active = activeTab(path);
   const themeLabel = theme.choice === "system" ? "системная" : theme.choice === "light" ? "светлая" : "тёмная";
-  return /* @__PURE__ */ import_react10.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react10.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react10.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react10.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react10.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react10.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react10.default.createElement(GlobalSearch, { search, onSearch })), /* @__PURE__ */ import_react10.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react10.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react10.default.createElement("div", { className: "app-header-right" }, /* @__PURE__ */ import_react10.default.createElement("button", { className: "app-project", type: "button", "aria-label": "Проект: " + PROJECT_NAME }, /* @__PURE__ */ import_react10.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react10.default.createElement("span", { className: "app-project-name" }, PROJECT_NAME), /* @__PURE__ */ import_react10.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react10.default.createElement(
+  return /* @__PURE__ */ import_react16.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react16.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react16.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react16.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react16.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react16.default.createElement(GlobalSearch, { search, onSearch })), /* @__PURE__ */ import_react16.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react16.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react16.default.createElement("div", { className: "app-header-right" }, /* @__PURE__ */ import_react16.default.createElement("button", { className: "app-project", type: "button", "aria-label": "Проект: " + PROJECT_NAME }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react16.default.createElement("span", { className: "app-project-name" }, PROJECT_NAME), /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react16.default.createElement(
     "button",
     {
       className: "btn-icon tip",
@@ -4528,11 +9756,11 @@ function ShellHeader({ path, navigate, theme, search, onSearch }) {
       "aria-label": "Переключить тему (сейчас " + themeLabel + ")",
       onClick: theme.cycle
     },
-    /* @__PURE__ */ import_react10.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
-  ), /* @__PURE__ */ import_react10.default.createElement(PanelLink, { className: "btn-icon tip", to: "/sidebar", navigate, "data-tip": "Боковая панель S7", "aria-label": "Боковая панель" }, /* @__PURE__ */ import_react10.default.createElement("i", { className: "i i-panel-right", "aria-hidden": "true" })), /* @__PURE__ */ import_react10.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react10.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react10.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react10.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react10.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react10.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react10.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react10.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react10.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react10.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react10.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react10.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react10.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react10.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
+    /* @__PURE__ */ import_react16.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
+  ), /* @__PURE__ */ import_react16.default.createElement(PanelLink, { className: "btn-icon tip", to: "/sidebar", navigate, "data-tip": "Боковая панель S7", "aria-label": "Боковая панель" }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-panel-right", "aria-hidden": "true" })), /* @__PURE__ */ import_react16.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react16.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react16.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react16.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react16.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react16.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react16.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react16.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react16.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react16.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
 }
 function PendingView({ tab }) {
-  return /* @__PURE__ */ import_react10.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react10.default.createElement(
+  return /* @__PURE__ */ import_react16.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react16.default.createElement(
     StateView2,
     {
       kind: "empty",
@@ -4543,26 +9771,38 @@ function PendingView({ tab }) {
 }
 function RouteContent({ path, transport, search, onSearch }) {
   if (path === "/board" || path.startsWith("/board/")) {
-    return /* @__PURE__ */ import_react10.default.createElement(BoardView, { transport, search, onSearch });
+    return /* @__PURE__ */ import_react16.default.createElement(BoardView, { transport, search, onSearch });
   }
   if (path === "/metrics" || path.startsWith("/metrics/")) {
-    return /* @__PURE__ */ import_react10.default.createElement(MetricsScreen, { transport });
+    return /* @__PURE__ */ import_react16.default.createElement(MetricsScreen, { transport });
   }
   if (path === "/journal" || path.startsWith("/journal/")) {
-    return /* @__PURE__ */ import_react10.default.createElement(Component, { transport });
+    return /* @__PURE__ */ import_react16.default.createElement(Component, { transport });
+  }
+  if (path === "/sidebar" || path.startsWith("/sidebar/")) {
+    return /* @__PURE__ */ import_react16.default.createElement(Component2, { transport });
+  }
+  if (path === "/settings/soul/history") {
+    return /* @__PURE__ */ import_react16.default.createElement(historyComponent, { transport });
+  }
+  if (path === "/settings/soul") {
+    return /* @__PURE__ */ import_react16.default.createElement(Component4, { transport });
+  }
+  if (path === "/settings" || path.startsWith("/settings/")) {
+    return /* @__PURE__ */ import_react16.default.createElement(Component3, { transport, route: path });
   }
   const tab = TABS.find((item) => path === item.path || path.startsWith(item.path + "/"));
-  return /* @__PURE__ */ import_react10.default.createElement(PendingView, { tab: tab ?? TABS[0] });
+  return /* @__PURE__ */ import_react16.default.createElement(PendingView, { tab: tab ?? TABS[0] });
 }
 function SidebarView({ size = 16 }) {
-  return /* @__PURE__ */ import_react10.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ import_react10.default.createElement("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }), /* @__PURE__ */ import_react10.default.createElement("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" }));
+  return /* @__PURE__ */ import_react16.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ import_react16.default.createElement("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }), /* @__PURE__ */ import_react16.default.createElement("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" }));
 }
 function AppShell({ transport: provided, initialSearch = "" }) {
-  const transport = (0, import_react11.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react17.useMemo)(() => provided ?? createTransport(), [provided]);
   const [path, navigate] = useRoute();
-  const [search, setSearch] = (0, import_react11.useState)(initialSearch);
+  const [search, setSearch] = (0, import_react17.useState)(initialSearch);
   const theme = usePanelTheme();
-  return /* @__PURE__ */ import_react10.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react10.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react10.default.createElement(ShellHeader, { path, navigate, theme, search, onSearch: setSearch }), /* @__PURE__ */ import_react10.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react10.default.createElement(RouteContent, { path, transport, search, onSearch: setSearch }))));
+  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react16.default.createElement(ShellHeader, { path, navigate, theme, search, onSearch: setSearch }), /* @__PURE__ */ import_react16.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react16.default.createElement(RouteContent, { path, transport, search, onSearch: setSearch }))));
 }
 
 // client-src/entry.jsx

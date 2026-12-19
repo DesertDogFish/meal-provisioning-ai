@@ -13,6 +13,9 @@ import { BoardView } from './screens/board.jsx'
 import { StateView } from './screens/placeholder.jsx'
 import { MetricsScreen } from './screens/metrics.jsx'
 import { Component as JournalScreen } from './screens/journal.jsx'
+import { Component as SidebarScreen } from './screens/sidebar.jsx'
+import { Component as SettingsScreen } from './screens/settings.jsx'
+import { Component as SoulView, historyComponent as SoulHistoryView } from './screens/soul.jsx'
 import { createTransport } from './transport.js'
 
 /** id клиента: им же помечается <style>, чтобы хост знал владельца. */
@@ -1509,6 +1512,18 @@ function RouteContent({ path, transport, search, onSearch }) {
   }
   if (path === '/journal' || path.startsWith('/journal/')) {
     return <JournalScreen transport={transport} />
+  }
+  if (path === '/sidebar' || path.startsWith('/sidebar/')) {
+    return <SidebarScreen transport={transport} />
+  }
+  if (path === '/settings/soul/history') {
+    return <SoulHistoryView transport={transport} />
+  }
+  if (path === '/settings/soul') {
+    return <SoulView transport={transport} />
+  }
+  if (path === '/settings' || path.startsWith('/settings/')) {
+    return <SettingsScreen transport={transport} route={path} />
   }
   const tab = TABS.find((item) => path === item.path || path.startsWith(item.path + '/'))
   return <PendingView tab={tab ?? TABS[0]} />
