@@ -40,6 +40,8 @@ const { ToolError, notConnected } = await import('../transport.js')
 const {
   AgentsScreen, AGENT_TOOLS, AGENT_STATUSES, AGENT_STATUS_LABELS,
   parseAgent, parseAgentsPage, dedupeById, formatContact, statusCounts,
+  POOL_TOOLS, PoolDataError, parsePoolResponse, parsePoolModel, formatRemaining,
+  formatUntil, formatProbeResult, describePoolError, AVAILABILITY_WINDOW_LABELS, POOL_STATE_LABELS,
 } = await import('./agents.jsx')
 const descriptor = (await import('./agents.jsx')).default
 const { default: AGENTS_CSS } = await import('../styles/agents-css.js')
@@ -540,4 +542,141 @@ test('перехват: причина обязательна, модалка ш
   assert.deepEqual(handoverCall.args, { card: 'k5088', reason: 'нет файлов 30 минут', agent: 'coder-new' })
   assert.equal(hostElement.querySelector('.agents-modal'), null)
   assert.equal(calls.filter((call) => call.tool === AGENT_TOOLS.list).length, 2)
+})
+
+
+/* ---------- k5935: подвкладка «Пул» ---------- */
+
+test('пул: словари, разбор ответа и форматирование остатка/until/пробы', () => {
+  assert.deepEqual(POOL_TOOLS, { list: 'pool', probe: 'poolProbe' })
+  assert.equal(AVAILABILITY_WINDOW_LABELS['5hour'], '5 часов')
+  assert.equal(POOL_STATE_LABELS.cooldown, 'cooldown')
+  assert.equal(formatRemaining(45), '45 с')
+  assert.equal(formatRemaining(90), '1 мин 30 с')
+  assert.equal(formatRemaining(3600), '1 ч')
+  assert.equal(formatRemaining(3660), '1 ч 1 мин')
+  assert.equal(formatRemaining(90000), '1 д 1 ч')
+  assert.equal(formatRemaining(null), '—')
+  assert.equal(formatProbeResult('ok'), 'ок')
+  assert.equal(formatProbeResult('fail'), 'сбой')
+  assert.equal(formatProbeResult('error'), 'ошибка')
+  assert.equal(formatProbeResult(null), '—')
+  const now = new Date(2026, 11, 19, 10, 0).getTime()
+  assert.equal(formatUntil(new Date(2026, 11, 19, 10, 5).toISOString(), now), '10:05')
+  assert.equal(formatUntil(new Date(2026, 11, 20, 9, 7).toISOString(), now), '20.12 09:07')
+  assert.equal(formatUntil('мусор', now), '—')
+
+  const parsed = parsePoolResponse({
+    at: '2026-12-19T10:00:00Z',
+    models: [{
+      model: 'sub/alpha', count: 2, maxWorkers: 2, busy: 0, free: 0, status: 'active',
+      availability: { available: false, state: 'cooldown', scope: 'model', until: '2026-12-19T10:02:00Z', remainingSec: 120, windowKind: '5min', reason: '429', detail: 'Too Many Requests', lastProbeAt: '2026-12-19T09:59:00Z', lastProbeResult: 'fail' },
+    }],
+  })
+  assert.equal(parsed.models[0].model, 'sub/alpha')
+  assert.equal(parsed.models[0].availability.available, false)
+  assert.equal(parsed.models[0].availability.state, 'cooldown')
+  assert.equal(parsed.models[0].availability.windowKind, '5min')
+  assert.equal(parsed.models[0].availability.remainingSec, 120)
+  assert.equal(parsed.models[0].availability.lastProbeResult, 'fail')
+  assert.equal(parsePoolModel({ model: 'sub/beta' }).availability.state, 'active')
+  assert.throws(() => parsePoolResponse(null), (error) => error instanceof PoolDataError && error.code === 'MALFORMED')
+  assert.throws(() => parsePoolResponse({ models: 'нет' }), /без списка моделей/)
+  assert.equal(describePoolError(notConnected('pool')).notConnected, true)
+  assert.equal(describePoolError(new PoolDataError('битый ответ')).title, 'Ответ пула не по контракту')
+})
+
+/** Фейковый транспорт пула: initial models, onProbe может подменить список после пробы. */
+function poolTransport({ initial, onProbe } = {}) {
+  const calls = []
+  let models = initial ?? []
+  const transport = {
+    call: async (tool, args = {}) => {
+      calls.push({ tool, args })
+      if (tool === AGENT_TOOLS.list) return { agents: [], cursor: null }
+      if (tool === POOL_TOOLS.list) return { ok: true, at: new Date().toISOString(), models: structuredClone(models) }
+      if (tool === POOL_TOOLS.probe) {
+        const answer = onProbe ? onProbe(args) : null
+        if (answer?.models) models = answer.models
+        return { ok: true, count: 1, results: [{ model: args.model ?? 'all', ok: true }] }
+      }
+      throw notConnected(tool)
+    },
+  }
+  return { transport, calls }
+}
+
+const poolRow = (overrides = {}) => ({
+  model: 'sub/alpha', count: 2, maxWorkers: 2, supportsImages: false, status: 'active', busy: 0, free: 0,
+  availability: {
+    available: false, state: 'cooldown', scope: 'model',
+    until: new Date(Date.now() + 120_000).toISOString(), remainingSec: 120,
+    windowKind: '5min', reason: '429', detail: 'Too Many Requests', source: 'auto', streak: 1,
+    lastProbeAt: new Date(Date.now() - 60_000).toISOString(), lastProbeResult: 'fail', lastProbeDetail: '429',
+  },
+  ...overrides,
+})
+
+test('пул: вкладка показывает модели, cooldown, окно, причину, последнюю пробу', async () => {
+  const models = [
+    poolRow(),
+    poolRow({
+      model: 'tokenrouter/beta', count: 1, maxWorkers: 1, free: 1,
+      availability: { available: true, state: 'active', scope: null, until: null, remainingSec: null, windowKind: null, reason: '', detail: '', source: null, streak: 0, lastProbeAt: null, lastProbeResult: null, lastProbeDetail: null },
+    }),
+  ]
+  const { transport } = poolTransport({ initial: models })
+  const hostElement = await mount(React.createElement(AgentsScreen, { transport, refreshMs: 0 }))
+  await click(buttonByText(hostElement, 'Пул'))
+  await wait(20)
+  const table = hostElement.querySelector('table[aria-label="Пул"]')
+  assert.ok(table, 'таблица пула отрисована')
+  assert.deepEqual([...table.querySelectorAll('th')].map((th) => th.textContent),
+    ['модель', 'слоты', 'статус', 'окно / до', 'причина', 'последняя проба', 'действия'])
+  const alpha = [...table.querySelectorAll('tbody tr')].find((tr) => tr.textContent.includes('sub/alpha'))
+  assert.ok(alpha.textContent.includes('cooldown'))
+  assert.ok(alpha.textContent.includes('5 минут'))
+  assert.ok(alpha.textContent.includes('осталось 2 мин'))
+  assert.ok(alpha.textContent.includes('429'))
+  assert.ok(alpha.textContent.includes('сбой'))
+  assert.ok(alpha.textContent.includes('Проверить сейчас'))
+  const beta = [...table.querySelectorAll('tbody tr')].find((tr) => tr.textContent.includes('tokenrouter/beta'))
+  assert.ok(beta.textContent.includes('активна'))
+  assert.ok(hostElement.textContent.includes('в cooldown 1'))
+})
+
+test('пул: «Проверить сейчас» в строке шлёт poolProbe с моделью и обновляет статус после пробы', async () => {
+  const active = {
+    model: 'sub/alpha', count: 2, maxWorkers: 2, supportsImages: false, status: 'active', busy: 0, free: 2,
+    availability: {
+      available: true, state: 'active', scope: null, until: null, remainingSec: null, windowKind: null,
+      reason: '', detail: '', source: null, streak: 0,
+      lastProbeAt: new Date().toISOString(), lastProbeResult: 'ok', lastProbeDetail: null,
+    },
+  }
+  const { transport, calls } = poolTransport({
+    initial: [poolRow()],
+    onProbe: () => ({ models: [active] }),
+  })
+  const hostElement = await mount(React.createElement(AgentsScreen, { transport, refreshMs: 0 }))
+  await click(buttonByText(hostElement, 'Пул'))
+  await wait(20)
+  const row = [...hostElement.querySelectorAll('table[aria-label="Пул"] tbody tr')]
+    .find((tr) => tr.textContent.includes('sub/alpha'))
+  await click(buttonByText(row, 'Проверить сейчас'))
+  await wait(30)
+  assert.ok(calls.some((entry) => entry.tool === POOL_TOOLS.probe && entry.args.model === 'sub/alpha'))
+  const updated = [...hostElement.querySelectorAll('table[aria-label="Пул"] tbody tr')]
+    .find((tr) => tr.textContent.includes('sub/alpha'))
+  assert.ok(updated.textContent.includes('активна'), 'после успешной пробы строка активна')
+  assert.ok(updated.textContent.includes('ок'), 'последняя проба ok')
+})
+
+test('пул: роут не подключён - честное состояние «Пул не подключён»', async () => {
+  const { transport } = fakeTransport()
+  const hostElement = await mount(React.createElement(AgentsScreen, { transport, refreshMs: 0 }))
+  await click(buttonByText(hostElement, 'Пул'))
+  await wait(20)
+  assert.ok(hostElement.textContent.includes('Пул не подключён'))
+  assert.equal(hostElement.querySelector('table[aria-label="Пул"]'), null)
 })

@@ -30,6 +30,7 @@ import { ExperimentToolError, createExperimentTools } from '../tools/experiments
 import { createFlowTools } from '../tools/flow.mjs';
 import { MetricToolError, createMetricTools } from '../tools/metrics.mjs';
 import { NotificationToolError, createNotificationTools } from '../tools/notifications.mjs';
+import { PoolToolError, createPoolTools } from '../tools/pool.mjs';
 import { ReleaseToolError, createReleaseTools } from '../tools/releases.mjs';
 import { SettingToolError, createSettingTools } from '../tools/settings.mjs';
 import { SoulToolError, createSoulTools } from '../tools/soul.mjs';
@@ -106,6 +107,9 @@ export const PANEL_ROUTES = Object.freeze([
   Object.freeze({ name: 'agentStop', method: 'POST', path: PANEL_BASE + '/agents/stop' }),
   Object.freeze({ name: 'agentHandover', method: 'POST', path: PANEL_BASE + '/agents/handover' }),
   Object.freeze({ name: 'agentRetire', method: 'POST', path: PANEL_BASE + '/agents/retire' }),
+  // k5935: подвкладка «Пул» экрана «Агенты» - доступность моделей и ручная проба.
+  Object.freeze({ name: 'pool', method: 'GET', path: PANEL_BASE + '/pool' }),
+  Object.freeze({ name: 'poolProbe', method: 'POST', path: PANEL_BASE + '/pool/probe' }),
   Object.freeze({ name: 'releaseList', method: 'GET', path: PANEL_BASE + '/releases' }),
   Object.freeze({ name: 'releaseShow', method: 'GET', path: PANEL_BASE + '/releases/show' }),
   Object.freeze({ name: 'releaseScope', method: 'POST', path: PANEL_BASE + '/releases/scope' }),
@@ -190,6 +194,11 @@ function errorResponse(error) {
   if (error instanceof SpawnToolError) {
     const notFound = error.code === 'AGENT_NOT_FOUND' || error.code === 'CARD_NOT_FOUND';
     return json(notFound ? 404 : (error.code === 'CONFIG' ? 500 : 400), failure(error.code, error.message));
+  }
+  // Пул: права - 403, конфигурация - 500, остальное - 400.
+  if (error instanceof PoolToolError) {
+    const status = error.code === 'POOL_FORBIDDEN' || error.code === 'NEEDS_OWNER_INSTRUCTION' ? 403 : (error.code === 'CONFIG' ? 500 : 400);
+    return json(status, failure(error.code, error.message));
   }
   // Эксперименты: неизвестный id - 404, конфигурация store - 500.
   if (error instanceof ExperimentToolError) {
@@ -1064,6 +1073,39 @@ function createHandlers(resolve) {
     return createSpawnTools({ store, actor: 'user', liveAgents: liveAgentsOf(store, liveAgents), root });
   };
 
+  /** Инструменты пула (k5935): модельный каталог профиля и адаптер реальной пробы из resolve. */
+  const poolToolsOf = async (request) => {
+    const resolved = resolve(request);
+    const catalog = typeof resolved.modelCatalog === 'function'
+      ? await resolved.modelCatalog()
+      : resolved.modelCatalog;
+    return createPoolTools({
+      store: resolved.store,
+      actor: 'user',
+      modelCatalog: Array.isArray(catalog) ? catalog : null,
+      probe: typeof resolved.modelProbe === 'function' ? resolved.modelProbe : null,
+      ...(typeof resolved.now === 'function' ? { now: resolved.now } : {}),
+    });
+  };
+
+  /** GET /pool: список моделей пула с доступностью (активна / cooldown до until, окно, причина, проба). */
+  const pool = async (request) => {
+    const rows = (await poolToolsOf(request)).poolShow();
+    return json(200, { ok: true, at: new Date().toISOString(), models: rows });
+  };
+
+  /** POST /pool/probe: ручная проба «Проверить сейчас» (модель или все недоступные). */
+  const poolProbe = async (request) => {
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    const model = body.model;
+    if (model !== undefined && model !== null && (typeof model !== 'string' || !model.trim())) {
+      throw new PanelHttpError(400, PANEL_ERROR_CODES.INVALID_ARGUMENT, 'model: строка provider/id или null');
+    }
+    const result = await (await poolToolsOf(request)).poolProbe(model ? { model } : {});
+    return json(200, { ok: true, ...result });
+  };
+
   /** Агенты страницами: курсор - смещение в списке активных, его же клиент передаёт обратно. */
   const agentStatus = async (request) => {
     const { cursor, limit } = queryArgs(request, { cursor: 'integer', limit: 'integer' });
@@ -1386,7 +1428,7 @@ function createHandlers(resolve) {
   return {
     health, board, card, brief, briefs, measures, move, comment, change, ack, attach, detach, attachment, flowEvent, metrics, journal,
     settings, settingsChange, soul, soulInsert, soulRemove, soulSet, soulRestore,
-    agentStatus, agentPing, agentStop, agentHandover, agentRetire, releaseList, releaseShow, releaseScope, releaseChecks, releasePush,
+    agentStatus, agentPing, agentStop, agentHandover, agentRetire, pool, poolProbe, releaseList, releaseShow, releaseScope, releaseChecks, releasePush,
     releaseBlock, releaseCancel,
     experimentList, experimentStart, experimentStop, search, notifications, notificationAck, notificationsAck,
   };

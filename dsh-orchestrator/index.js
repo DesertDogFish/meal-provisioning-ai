@@ -15,6 +15,7 @@ import { TICK_KINDS, tick } from './lib/services/tick.mjs'
 import { projectRootOfStore } from './lib/services/guard.mjs'
 import { refreshAllSessionLiveness } from './lib/services/agent-live.mjs'
 import { mainCheckoutRoot } from './lib/session-files.mjs'
+import { createLlmModelProbe, runAvailabilityProbes } from './lib/services/availability-probe.mjs'
 
 export const name = 'dsh-orchestrator'
 export const inject = ['tools']
@@ -214,8 +215,13 @@ export function apply(ctx) {
     subagents: () => ctx.get?.('subagents') ?? null,
     agents: () => ctx.get?.('agents') ?? null,
   })
+  // k5935: проба модели - реальный минимальный запрос через llm профиля (без контекста/инструментов).
+  const modelProbe = createLlmModelProbe(() => ctx.get?.('llm'))
+  const catalogOrNull = async () => {
+    try { return await catalog() } catch { return null }
+  }
 
-  for (const definition of createToolDefinitions({ workspace, catalog, liveAgents })) {
+  for (const definition of createToolDefinitions({ workspace, catalog, liveAgents, modelProbe })) {
     ctx.tools.register(definition)
   }
   ctx.tools.register(createStatusTool(workspace))
@@ -237,7 +243,8 @@ export function apply(ctx) {
         const root = resolvePanelRoot(ctx, workspace, registry, request)
         const store = workspace.storeFor(root)
         // k5899: панельный agentStatus видит живых субагентов сессии, как DSH-тулы.
-        return { store, root, tools: toolsFor(store), liveAgents }
+        // k5935: панель пула получает каталог моделей и адаптер реальной пробы.
+        return { store, root, tools: toolsFor(store), liveAgents, modelCatalog: catalogOrNull, modelProbe }
       }
       const disposers = registerPanelRoutes({ connection: connectionCtx.connection, resolve })
       return () => { for (const dispose of disposers) dispose() }
@@ -257,10 +264,24 @@ export function apply(ctx) {
         return refreshAllSessionLiveness({ store, adapter: liveAgents, root }).catch(() => {})
       }
       refreshLiveSnapshot()
+      // k5935: фоновая проба просроченных cooldown - в тике, без наложения проходов.
+      let availabilityProbing = false
       const runTick = (params) => {
         refreshLiveSnapshot()
         // k5931: корень проекта нужен тику для обнаружения зависших агентов (lease/worktree).
-        return tick({ ...params, config: { ...(params.config ?? {}), root: params.config?.root ?? root } })
+        const result = tick({ ...params, config: { ...(params.config ?? {}), root: params.config?.root ?? root } })
+        if (!availabilityProbing) {
+          availabilityProbing = true
+          let models = []
+          try {
+            const rows = store.settings?.get?.('pool.models', [])
+            models = Array.isArray(rows) ? rows.map((row) => row?.model).filter((model) => typeof model === 'string' && model) : []
+          } catch { models = [] }
+          void runAvailabilityProbes({ store, probe: modelProbe, models, now: new Date() })
+            .catch(() => {})
+            .finally(() => { availabilityProbing = false })
+        }
+        return result
       }
       // k5891: жизненный цикл замера из session-событий DSH (§10.4, §14.1).
       // Плагин пресета видит события родительской и дочерних сессий; subagent/catalog

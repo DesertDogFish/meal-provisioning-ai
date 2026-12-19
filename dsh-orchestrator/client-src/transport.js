@@ -51,6 +51,9 @@ export const ROUTES = Object.freeze({
   agentStop: Object.freeze({ method: 'POST', path: '/agents/stop' }),
   agentHandover: Object.freeze({ method: 'POST', path: '/agents/handover' }),
   agentRetire: Object.freeze({ method: 'POST', path: '/agents/retire' }),
+  // k5935: подвкладка «Пул» - доступность моделей и ручная проба.
+  pool: Object.freeze({ method: 'GET', path: '/pool' }),
+  poolProbe: Object.freeze({ method: 'POST', path: '/pool/probe' }),
   releaseList: Object.freeze({ method: 'GET', path: '/releases' }),
   releaseShow: Object.freeze({ method: 'GET', path: '/releases/show' }),
   releaseScope: Object.freeze({ method: 'POST', path: '/releases/scope' }),
@@ -172,5 +175,7 @@ export function createTransport({ fetchImpl, baseUrl = PANEL_BASE, location = gl
     notifications: (params = {}) => call('notifications', params),
     notificationAck: (id) => call('notificationAck', { id }),
     notificationsAck: () => call('notificationsAck'),
+    pool: () => call('pool'),
+    poolProbe: (params = {}) => call('poolProbe', params),
   })
 }

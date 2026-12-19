@@ -8,6 +8,7 @@
 // Этапы и счётчики - из session-событий DSH (turn/step/tool-call/ptc-dispatch):
 // stages_source = 'hooks' (оба источника -> 'mixed', только self-report -> 'agent').
 import { STAGE_NAMES } from '../process/stages.mjs';
+import { recordProviderFailure, recordProviderSuccess } from '../process/model-availability.mjs';
 import { readEstimate } from '../estimate.mjs';
 
 const TOOL_STAGES = Object.freeze({
@@ -323,6 +324,37 @@ export function createMeasurementLifecycle({ store, now = () => new Date() } = {
       || Boolean(session?.header?.parentSession)
       || agentBySession.has(sessionId);
     if (!isChild) return;
+    // k5935: сбои/успехи реальных запросов субагента обновляют доступность модели пула.
+    try {
+      const agentName = agentBySession.get(sessionId) ?? null;
+      const model = agentName && typeof store.agents?.get === 'function' ? (store.agents.get(agentName)?.model ?? null) : null;
+      if (model && store?.modelAvailability) {
+        if (event.type === 'llm/retry' && event.data?.failure) {
+          recordProviderFailure({
+            store, model, error: event.data.failure, now: now(), source: 'auto',
+            evidence: { agent: agentName, sessionId, event: 'llm/retry' },
+          });
+        } else if (event.type === 'turn/end') {
+          const reason = event.data?.reason ?? null;
+          if (reason?.kind === 'error' && reason.error) {
+            recordProviderFailure({
+              store, model, error: reason.error, now: now(), source: 'auto',
+              evidence: { agent: agentName, sessionId, event: 'turn/end' },
+            });
+          } else if (reason && reason.kind !== 'error' && reason.kind !== 'aborted') {
+            recordProviderSuccess({
+              store, model, now: now(), source: 'auto',
+              evidence: { agent: agentName, sessionId, event: 'turn/end' },
+            });
+          }
+        } else if (event.type === 'assistant/message') {
+          recordProviderSuccess({
+            store, model, now: now(), source: 'auto',
+            evidence: { agent: agentName, sessionId, event: 'assistant/message' },
+          });
+        }
+      }
+    } catch { /* учёт доступности не должен ронять сбор этапов замера */ }
     const list = eventsBySession.get(sessionId) ?? [];
     list.push(event);
     eventsBySession.set(sessionId, list);

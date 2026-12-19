@@ -15,6 +15,8 @@ import path from 'node:path';
 
 import { validateSetting } from '../store/settings.mjs';
 import { busyAgents } from '../services/spawn.mjs';
+import { availabilityForModel, splitModelRoute } from '../process/model-availability.mjs';
+import { probeModel } from '../services/availability-probe.mjs';
 
 export const RULES_VERSION = '1';
 /** Акторы инструмента (§16.1). */
@@ -133,7 +135,7 @@ function openStarts(records) {
  *     когда каталог не получен: по нему считается status в pool_show и честный registered
  *     в pool_change (§13.7); без каталога pool_change отказывает CONFIG.
  */
-export function createPoolTools({ store, actor = 'lead', rulesVersion = RULES_VERSION, modelCatalog = null } = {}) {
+export function createPoolTools({ store, actor = 'lead', rulesVersion = RULES_VERSION, modelCatalog = null, probe = null, now = () => new Date() } = {}) {
   if (!store || typeof store.settings?.get !== 'function' || typeof store.settings?.set !== 'function'
     || typeof store.events?.append !== 'function' || typeof store.measurements?.list !== 'function') {
     throw new TypeError('createPoolTools.store: нужен открытый store (settings, events, measurements)');
@@ -144,6 +146,14 @@ export function createPoolTools({ store, actor = 'lead', rulesVersion = RULES_VE
     && (!Array.isArray(modelCatalog) || modelCatalog.some((model) => typeof model !== 'string' || !model.trim()))) {
     throw new TypeError('createPoolTools.modelCatalog: массив зарегистрированных моделей профиля (provider/id) или null обязателен');
   }
+  if (probe !== null && typeof probe !== 'function') throw new TypeError('createPoolTools.probe: функция пробы или null');
+  if (typeof now !== 'function') throw new TypeError('createPoolTools.now: функция часов обязательна');
+  const nowDate = () => {
+    const value = now();
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) throw new TypeError('createPoolTools.now: дата не разобрана');
+    return date;
+  };
   const registered = modelCatalog === null ? null : new Set(modelCatalog.map((model) => model.trim()));
 
   const entries = () => {
@@ -215,12 +225,19 @@ export function createPoolTools({ store, actor = 'lead', rulesVersion = RULES_VE
     return registered.has(model) ? 'active' : 'unregistered';
   };
 
-  /** pool_show: read-only для всех акторов, событий не пишет. status - active|unregistered|unknown (§13.7). */
+  /**
+   * pool_show: read-only для всех акторов, событий не пишет. status - active|unregistered|unknown (§13.7).
+   * k5935: availability - состояние модели (active|cooldown, until, countdown, окно, причина,
+   * последняя проба); в cooldown свободных слотов нет (free=0), даже если busy неполный.
+   */
   const poolShow = () => {
     const busy = busyByModel();
+    const at = nowDate();
     return entries().map((entry) => {
       const maxWorkers = effectiveMaxWorkers(entry);
       const busyCount = busy.get(entry.model) ?? 0;
+      const availability = availabilityForModel({ store, model: entry.model, now: at });
+      const available = availability.available !== false;
       return {
         model: entry.model,
         count: entry.count,
@@ -228,9 +245,60 @@ export function createPoolTools({ store, actor = 'lead', rulesVersion = RULES_VE
         supportsImages: entry.supportsImages === true,
         status: statusOf(entry.model),
         busy: busyCount,
-        free: Math.max(0, maxWorkers - busyCount),
+        free: available ? Math.max(0, maxWorkers - busyCount) : 0,
+        availability,
       };
     });
+  };
+
+  /** Права ручной пробы: владелец или оркестратор; агент потока - отказ. */
+  const assertCanProbe = (instruction) => {
+    if (actor === 'user' || actor === 'lead') return;
+    fail(ERROR_CODES.POOL_FORBIDDEN, 'pool_probe: ручная проба - владелец или оркестратор; агент потока только смотрит pool_show');
+  };
+
+  /**
+   * pool_probe (k5935): ручная принудительная проба реальным минимальным запросом.
+   * model - одна модель пула; без model - все модели пула, которые сейчас недоступны
+   * (активный cooldown или state != ok). Успех снимает недоступность, неудача обновляет окно.
+   */
+  const poolProbe = async ({ model = null } = {}) => {
+    assertCanProbe();
+    if (typeof probe !== 'function') {
+      fail(ERROR_CODES.CONFIG, 'pool_probe: реальная проба недоступна - в профиле DSH нет сервиса llm');
+    }
+    const at = nowDate();
+    const targets = [];
+    if (model !== null && model !== undefined) {
+      const name = requireText(model, 'pool_probe.model');
+      if (!MODEL_PATTERN.test(name)) fail(ERROR_CODES.INVALID_POOL, 'pool_probe.model: ожидается provider/id, получено «' + name + '»');
+      targets.push(name);
+    } else {
+      for (const entry of entries()) {
+        const info = availabilityForModel({ store, model: entry.model, now: at });
+        let rowState = null;
+        try {
+          const route = splitModelRoute(entry.model);
+          rowState = store.modelAvailability?.get
+            ? (store.modelAvailability.get(route.provider, route.model)?.state ?? store.modelAvailability.get(route.provider, null)?.state ?? null)
+            : null;
+        } catch { /* невалидный маршрут в пуле пропускаем */ }
+        if (info.available === false || (rowState !== null && rowState !== 'ok')) {
+          if (!targets.includes(entry.model)) targets.push(entry.model);
+        }
+      }
+    }
+    const results = [];
+    for (const target of targets) {
+      results.push(await probeModel({
+        store, model: target, probe, now: at, trigger: 'manual', evidence: { actor },
+      }));
+    }
+    return {
+      probedAt: at.toISOString(),
+      count: results.length,
+      results,
+    };
   };
 
   const append = (payload) => store.events.append({
@@ -318,5 +386,5 @@ export function createPoolTools({ store, actor = 'lead', rulesVersion = RULES_VE
     };
   };
 
-  return Object.freeze({ poolShow, poolChange });
+  return Object.freeze({ poolShow, poolChange, poolProbe });
 }

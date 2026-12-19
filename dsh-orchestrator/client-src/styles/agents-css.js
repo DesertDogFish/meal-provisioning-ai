@@ -229,5 +229,24 @@ export default `
   .agents-retire-reason { min-height: 76px; resize: vertical; }
   .agents-retire-error { margin: 6px 0 0; color: var(--danger-ink); font-size: var(--fs-small); line-height: var(--lh-small); }
   .agents-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+  /* ---------- k5935: подвкладки Агенты/Пул и таблица пула ---------- */
+  .agents-tabs { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; padding: 2px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface-2); }
+  .agents-tab { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: var(--r-card); color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; white-space: nowrap; }
+  .agents-tab:hover { color: var(--text); }
+  .agents-tab.is-active { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+  .pool-toolbar { margin: 0 0 10px; }
+  .pool-scroll { max-height: 420px; }
+  .pool-table td { vertical-align: top; white-space: normal; }
+  .pool-model { white-space: nowrap; }
+  .pool-slots { color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .pool-status { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; white-space: nowrap; }
+  .pool-status.is-active { background: var(--accent-soft); color: var(--accent-ink); }
+  .pool-status.is-cooldown { background: var(--warning-soft); color: var(--warning-ink); }
+  .pool-scope { margin-left: 6px; padding: 1px 5px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; }
+  .pool-window { min-width: 150px; }
+  .pool-until { display: block; margin-top: 2px; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; }
+  .pool-reason { font-variant-numeric: tabular-nums; }
+  .pool-probe { color: var(--text-muted); white-space: nowrap; }
 }
 `

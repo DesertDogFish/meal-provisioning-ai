@@ -1232,6 +1232,9 @@ var ROUTES = Object.freeze({
   agentStop: Object.freeze({ method: "POST", path: "/agents/stop" }),
   agentHandover: Object.freeze({ method: "POST", path: "/agents/handover" }),
   agentRetire: Object.freeze({ method: "POST", path: "/agents/retire" }),
+  // k5935: подвкладка «Пул» - доступность моделей и ручная проба.
+  pool: Object.freeze({ method: "GET", path: "/pool" }),
+  poolProbe: Object.freeze({ method: "POST", path: "/pool/probe" }),
   releaseList: Object.freeze({ method: "GET", path: "/releases" }),
   releaseShow: Object.freeze({ method: "GET", path: "/releases/show" }),
   releaseScope: Object.freeze({ method: "POST", path: "/releases/scope" }),
@@ -1332,7 +1335,9 @@ function createTransport({ fetchImpl, baseUrl = PANEL_BASE, location = globalThi
     soul: (role) => call("soul", { role }),
     notifications: (params = {}) => call("notifications", params),
     notificationAck: (id) => call("notificationAck", { id }),
-    notificationsAck: () => call("notificationsAck")
+    notificationsAck: () => call("notificationsAck"),
+    pool: () => call("pool"),
+    poolProbe: (params = {}) => call("poolProbe", params)
   });
 }
 
@@ -13596,6 +13601,25 @@ var agents_css_default = `
   .agents-retire-reason { min-height: 76px; resize: vertical; }
   .agents-retire-error { margin: 6px 0 0; color: var(--danger-ink); font-size: var(--fs-small); line-height: var(--lh-small); }
   .agents-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+  /* ---------- k5935: подвкладки Агенты/Пул и таблица пула ---------- */
+  .agents-tabs { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; padding: 2px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface-2); }
+  .agents-tab { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: var(--r-card); color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; white-space: nowrap; }
+  .agents-tab:hover { color: var(--text); }
+  .agents-tab.is-active { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+  .pool-toolbar { margin: 0 0 10px; }
+  .pool-scroll { max-height: 420px; }
+  .pool-table td { vertical-align: top; white-space: normal; }
+  .pool-model { white-space: nowrap; }
+  .pool-slots { color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .pool-status { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; white-space: nowrap; }
+  .pool-status.is-active { background: var(--accent-soft); color: var(--accent-ink); }
+  .pool-status.is-cooldown { background: var(--warning-soft); color: var(--warning-ink); }
+  .pool-scope { margin-left: 6px; padding: 1px 5px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; }
+  .pool-window { min-width: 150px; }
+  .pool-until { display: block; margin-top: 2px; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; }
+  .pool-reason { font-variant-numeric: tabular-nums; }
+  .pool-probe { color: var(--text-muted); white-space: nowrap; }
 }
 `;
 
@@ -13616,6 +13640,144 @@ var AGENT_TOOLS = Object.freeze({
   handover: "agentHandover",
   retire: "agentRetire"
 });
+var POOL_TOOLS = Object.freeze({
+  list: "pool",
+  probe: "poolProbe"
+});
+var AVAILABILITY_WINDOW_LABELS = Object.freeze({
+  minute: "минута",
+  "5min": "5 минут",
+  hour: "час",
+  "5hour": "5 часов",
+  day: "день",
+  week: "неделя",
+  month: "месяц",
+  custom: "своё окно"
+});
+var POOL_STATE_LABELS = Object.freeze({
+  active: "активна",
+  cooldown: "cooldown"
+});
+var PoolDataError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "PoolDataError";
+    this.code = "MALFORMED";
+  }
+};
+var poolMalformed = (message) => {
+  throw new PoolDataError(message);
+};
+function formatRemaining(seconds) {
+  if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) return "—";
+  const total = Math.round(seconds);
+  if (total < 60) return total + " с";
+  if (total < 3600) {
+    const min = Math.floor(total / 60);
+    const sec = total % 60;
+    return sec ? min + " мин " + sec + " с" : min + " мин";
+  }
+  if (total < 86400) {
+    const hours2 = Math.floor(total / 3600);
+    const min = Math.floor(total % 3600 / 60);
+    return min ? hours2 + " ч " + min + " мин" : hours2 + " ч";
+  }
+  const days = Math.floor(total / 86400);
+  const hours = Math.floor(total % 86400 / 3600);
+  return hours ? days + " д " + hours + " ч" : days + " д";
+}
+var pad2 = (n) => String(n).padStart(2, "0");
+function formatUntil(iso, now = Date.now()) {
+  const ms = Date.parse(iso ?? "");
+  if (!Number.isFinite(ms)) return "—";
+  const date = new Date(ms);
+  const current = new Date(now);
+  const time = pad2(date.getHours()) + ":" + pad2(date.getMinutes());
+  if (date.getFullYear() === current.getFullYear() && date.getMonth() === current.getMonth() && date.getDate() === current.getDate()) {
+    return time;
+  }
+  return pad2(date.getDate()) + "." + pad2(date.getMonth() + 1) + " " + time;
+}
+function formatProbeResult(result) {
+  if (result === "ok") return "ок";
+  if (result === "fail") return "сбой";
+  if (result === "error") return "ошибка";
+  return "—";
+}
+function parsePoolAvailability(value) {
+  if (value === void 0 || value === null) {
+    return {
+      available: true,
+      state: "active",
+      scope: null,
+      until: null,
+      remainingSec: null,
+      windowKind: null,
+      reason: "",
+      detail: "",
+      source: null,
+      streak: 0,
+      lastProbeAt: null,
+      lastProbeResult: null,
+      lastProbeDetail: null
+    };
+  }
+  if (!isObject6(value)) poolMalformed("Доступность модели - не объект");
+  const state = value.state === "cooldown" || value.available === false ? "cooldown" : "active";
+  const remainingSec = typeof value.remainingSec === "number" && Number.isFinite(value.remainingSec) ? value.remainingSec : null;
+  const until = textOf2(value.until);
+  return {
+    available: state === "active",
+    state,
+    scope: textOf2(value.scope),
+    until,
+    remainingSec: state === "cooldown" ? remainingSec : null,
+    windowKind: textOf2(value.windowKind),
+    reason: typeof value.reason === "string" ? value.reason : "",
+    detail: typeof value.detail === "string" ? value.detail : "",
+    source: textOf2(value.source),
+    streak: typeof value.streak === "number" && Number.isFinite(value.streak) ? value.streak : 0,
+    lastProbeAt: textOf2(value.lastProbeAt),
+    lastProbeResult: textOf2(value.lastProbeResult),
+    lastProbeDetail: textOf2(value.lastProbeDetail)
+  };
+}
+function parsePoolModel(value) {
+  if (!isObject6(value)) poolMalformed("Модель пула - не объект");
+  const model = textOf2(value.model);
+  if (!model) poolMalformed("У модели пула нет имени");
+  const count = Number.isFinite(value.count) ? value.count : 0;
+  return {
+    model,
+    count,
+    maxWorkers: Number.isFinite(value.maxWorkers) ? value.maxWorkers : count,
+    supportsImages: value.supportsImages === true,
+    status: textOf2(value.status) ?? "unknown",
+    busy: Number.isFinite(value.busy) ? value.busy : 0,
+    free: Number.isFinite(value.free) ? value.free : 0,
+    availability: parsePoolAvailability(value.availability)
+  };
+}
+function parsePoolResponse(payload) {
+  if (!isObject6(payload)) poolMalformed("Ответ пула - не объект");
+  if (!Array.isArray(payload.models)) poolMalformed("Ответ пула без списка моделей");
+  return { at: textOf2(payload.at), models: payload.models.map(parsePoolModel) };
+}
+function describePoolError(cause) {
+  const message = cause?.message ?? String(cause);
+  if (isNotConnected(cause)) {
+    return {
+      title: "Пул не подключён",
+      message,
+      hint: "У пуловых роутов нет панели: экран заполнится, когда оркестратор подключит pool/poolProbe.",
+      notConnected: true
+    };
+  }
+  if (cause?.code === "MALFORMED") {
+    return { title: "Ответ пула не по контракту", message, hint: "Обновите панель и плагин оркестратора." };
+  }
+  return { message };
+}
 var AgentDataError = class extends Error {
   constructor(message) {
     super(message);
@@ -13995,9 +14157,126 @@ function HandoverDialog({ agent, onClose, onSubmit }) {
     void submit();
   }, disabled: busy, "aria-busy": busy }, busy ? "Перехват…" : "Перехватить")))));
 }
+function PoolRow2({ entry, pending, onProbe }) {
+  const a = entry.availability;
+  const cooldown = a.state === "cooldown";
+  const busyHere = pending === entry.model;
+  const windowLabel = a.windowKind ? AVAILABILITY_WINDOW_LABELS[a.windowKind] ?? a.windowKind : "—";
+  const probeText = a.lastProbeAt ? formatProbeResult(a.lastProbeResult) + " · " + formatContact(a.lastProbeAt) : "—";
+  return /* @__PURE__ */ import_react25.default.createElement("tr", null, /* @__PURE__ */ import_react25.default.createElement("td", { className: "mono pool-model" }, entry.model), /* @__PURE__ */ import_react25.default.createElement("td", { className: "pool-slots" }, entry.count, "/", entry.maxWorkers, " · занято ", entry.busy, " · свободно ", entry.free), /* @__PURE__ */ import_react25.default.createElement("td", null, /* @__PURE__ */ import_react25.default.createElement("span", { className: "pool-status is-" + a.state }, POOL_STATE_LABELS[a.state]), cooldown && a.scope === "provider" ? /* @__PURE__ */ import_react25.default.createElement("span", { className: "pool-scope" }, "весь провайдер") : null), /* @__PURE__ */ import_react25.default.createElement("td", { className: "pool-window" }, cooldown ? /* @__PURE__ */ import_react25.default.createElement(import_react25.default.Fragment, null, /* @__PURE__ */ import_react25.default.createElement("span", null, windowLabel), /* @__PURE__ */ import_react25.default.createElement("span", { className: "pool-until" }, "до ", formatUntil(a.until), " · осталось ", formatRemaining(a.remainingSec))) : "—"), /* @__PURE__ */ import_react25.default.createElement("td", { className: "pool-reason", title: a.detail || a.reason || void 0 }, cooldown ? a.reason || "limit" : "—"), /* @__PURE__ */ import_react25.default.createElement("td", { className: "pool-probe", title: a.lastProbeDetail || void 0 }, probeText), /* @__PURE__ */ import_react25.default.createElement("td", { className: "agents-actions" }, /* @__PURE__ */ import_react25.default.createElement(
+    "button",
+    {
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      onClick: () => onProbe(entry.model),
+      disabled: Boolean(pending),
+      "aria-busy": busyHere
+    },
+    busyHere ? "Проверяю…" : "Проверить сейчас"
+  )));
+}
+function PoolPanel({ transport, refreshMs }) {
+  const [state, setState] = (0, import_react26.useState)({ status: "loading" });
+  const [refreshing, setRefreshing] = (0, import_react26.useState)(false);
+  const [pending, setPending] = (0, import_react26.useState)(null);
+  const [actionError2, setActionError] = (0, import_react26.useState)(null);
+  const aliveRef = (0, import_react26.useRef)(true);
+  const inFlightRef = (0, import_react26.useRef)(false);
+  const pendingRef = (0, import_react26.useRef)(null);
+  const load = (0, import_react26.useCallback)(async (silent) => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    if (silent) setRefreshing(true);
+    else setState((prev) => ({ status: "loading", lastData: prev.status === "ready" ? prev.data : prev.lastData }));
+    try {
+      const page = parsePoolResponse(await transport.call(POOL_TOOLS.list, {}));
+      if (!aliveRef.current) return;
+      if (pendingRef.current) return;
+      setState(page.models.length ? { status: "ready", data: page.models, at: page.at } : { status: "empty" });
+    } catch (cause) {
+      if (!aliveRef.current) return;
+      setState((prev) => ({
+        status: cause?.code === "OFFLINE" ? "offline" : "error",
+        error: describePoolError(cause),
+        lastData: prev.status === "ready" ? prev.data : prev.lastData
+      }));
+    } finally {
+      inFlightRef.current = false;
+      if (aliveRef.current) setRefreshing(false);
+    }
+  }, [transport]);
+  (0, import_react26.useEffect)(() => {
+    aliveRef.current = true;
+    void load(false);
+    return () => {
+      aliveRef.current = false;
+    };
+  }, [load]);
+  (0, import_react26.useEffect)(() => {
+    if (refreshMs <= 0 || pending) return void 0;
+    const timer = window.setInterval(() => {
+      void load(true);
+    }, refreshMs);
+    return () => window.clearInterval(timer);
+  }, [load, pending, refreshMs]);
+  const probe = (0, import_react26.useCallback)(async (model = null) => {
+    if (pendingRef.current) return;
+    const key = model ?? "__all__";
+    pendingRef.current = key;
+    setPending(key);
+    setActionError(null);
+    try {
+      await transport.call(POOL_TOOLS.probe, model ? { model } : {});
+    } catch (error) {
+      if (aliveRef.current) setActionError(toToolError(error).message);
+    } finally {
+      pendingRef.current = null;
+      if (aliveRef.current) setPending(null);
+    }
+    if (aliveRef.current) await load(true);
+  }, [load, transport]);
+  const reload = (0, import_react26.useCallback)(() => {
+    void load(false);
+  }, [load]);
+  const data = state.status === "ready" ? state.data : state.lastData;
+  const cooldownCount = Array.isArray(data) ? data.filter((entry) => !entry.availability.available).length : 0;
+  return /* @__PURE__ */ import_react25.default.createElement("div", { className: "orch-states agents-state pool-state" }, /* @__PURE__ */ import_react25.default.createElement(
+    StateView,
+    {
+      state,
+      onRetry: reload,
+      skeleton: "table",
+      empty: { title: "Пул пуст", text: "В настройках pool.models нет моделей — список слотов появится после добавления." }
+    },
+    (models) => /* @__PURE__ */ import_react25.default.createElement(import_react25.default.Fragment, null, /* @__PURE__ */ import_react25.default.createElement("div", { className: "agents-toolbar pool-toolbar" }, /* @__PURE__ */ import_react25.default.createElement("span", { className: "feed-hint" }, "моделей ", models.length, " · в cooldown ", models.filter((entry) => !entry.availability.available).length), /* @__PURE__ */ import_react25.default.createElement(
+      "button",
+      {
+        className: "btn btn-secondary btn-sm",
+        type: "button",
+        onClick: () => {
+          void probe(null);
+        },
+        disabled: Boolean(pending) || cooldownCount === 0,
+        "aria-busy": pending === "__all__"
+      },
+      pending === "__all__" ? "Проверяю…" : "Проверить сейчас"
+    ), /* @__PURE__ */ import_react25.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: reload, disabled: refreshing, "aria-busy": refreshing }, /* @__PURE__ */ import_react25.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Обновить")), actionError2 ? /* @__PURE__ */ import_react25.default.createElement("div", { className: "agents-action-error", role: "alert" }, /* @__PURE__ */ import_react25.default.createElement("span", null, actionError2), /* @__PURE__ */ import_react25.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: () => setActionError(null) }, "Понятно")) : null, /* @__PURE__ */ import_react25.default.createElement("div", { className: "table-scroll agents-scroll pool-scroll" }, /* @__PURE__ */ import_react25.default.createElement("table", { className: "agents-table pool-table", "aria-label": "Пул" }, /* @__PURE__ */ import_react25.default.createElement("thead", null, /* @__PURE__ */ import_react25.default.createElement("tr", null, /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "модель"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "слоты"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "статус"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "окно / до"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "причина"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "последняя проба"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "действия"))), /* @__PURE__ */ import_react25.default.createElement("tbody", null, models.map((entry) => /* @__PURE__ */ import_react25.default.createElement(
+      PoolRow2,
+      {
+        key: entry.model,
+        entry,
+        pending,
+        onProbe: (model) => {
+          void probe(model);
+        }
+      }
+    ))))))
+  ));
+}
 function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
   const api = (0, import_react26.useMemo)(() => transport ?? createTransport(), [transport]);
   const { state, cursor, refreshing, reload, pending, actionError: actionError2, dismissActionError, ping, stop, handover, retire } = useAgentsFeed(api, refreshMs);
+  const [tab, setTab] = (0, import_react26.useState)("agents");
   const [status, setStatus] = (0, import_react26.useState)(() => readUiPrefs().agentsStatus);
   const changeStatus = (0, import_react26.useCallback)((value) => {
     setStatus(value);
@@ -14007,7 +14286,27 @@ function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
   const [handoverTarget, setHandoverTarget] = (0, import_react26.useState)(null);
   const countLabel = state.status === "ready" ? state.data.length + " агентов" : state.status === "empty" ? "0 агентов" : state.error?.notConnected ? "не подключено" : "…";
   const refreshLabel = refreshMs > 0 ? "каждые " + Math.round(refreshMs / 1e3) + " с" : "вручную";
-  return /* @__PURE__ */ import_react25.default.createElement("section", { className: "surface-panel orch-agents", "aria-label": "Агенты" }, /* @__PURE__ */ import_react25.default.createElement("style", null, agents_css_default), /* @__PURE__ */ import_react25.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react25.default.createElement("div", { className: "dash" }, /* @__PURE__ */ import_react25.default.createElement("div", { className: "dash-head" }, /* @__PURE__ */ import_react25.default.createElement("div", null, /* @__PURE__ */ import_react25.default.createElement("h1", null, "Агенты"), /* @__PURE__ */ import_react25.default.createElement("p", { className: "dash-sub" }, "live-статус пула · ", countLabel, " · обновление ", refreshLabel, cursor === null ? "" : " · курсор " + cursor)), /* @__PURE__ */ import_react25.default.createElement("div", { className: "agents-toolbar", style: { margin: 0 } }, /* @__PURE__ */ import_react25.default.createElement("span", { role: "status", "aria-live": "polite", title: CHANNEL_BADGE2.title, style: CHANNEL_BADGE2.style }, CHANNEL_BADGE2.label), /* @__PURE__ */ import_react25.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: reload, disabled: refreshing, "aria-busy": refreshing }, /* @__PURE__ */ import_react25.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Обновить"))), /* @__PURE__ */ import_react25.default.createElement("div", { className: "orch-states agents-state" }, /* @__PURE__ */ import_react25.default.createElement(
+  return /* @__PURE__ */ import_react25.default.createElement("section", { className: "surface-panel orch-agents", "aria-label": "Агенты" }, /* @__PURE__ */ import_react25.default.createElement("style", null, agents_css_default), /* @__PURE__ */ import_react25.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react25.default.createElement("div", { className: "dash" }, /* @__PURE__ */ import_react25.default.createElement("div", { className: "dash-head" }, /* @__PURE__ */ import_react25.default.createElement("div", null, /* @__PURE__ */ import_react25.default.createElement("h1", null, "Агенты"), /* @__PURE__ */ import_react25.default.createElement("p", { className: "dash-sub" }, tab === "agents" ? /* @__PURE__ */ import_react25.default.createElement(import_react25.default.Fragment, null, "live-статус пула · ", countLabel, " · обновление ", refreshLabel, cursor === null ? "" : " · курсор " + cursor) : /* @__PURE__ */ import_react25.default.createElement(import_react25.default.Fragment, null, "модели пула · доступность и проба · обновление ", refreshLabel))), tab === "agents" ? /* @__PURE__ */ import_react25.default.createElement("div", { className: "agents-toolbar", style: { margin: 0 } }, /* @__PURE__ */ import_react25.default.createElement("span", { role: "status", "aria-live": "polite", title: CHANNEL_BADGE2.title, style: CHANNEL_BADGE2.style }, CHANNEL_BADGE2.label), /* @__PURE__ */ import_react25.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: reload, disabled: refreshing, "aria-busy": refreshing }, /* @__PURE__ */ import_react25.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Обновить")) : null), /* @__PURE__ */ import_react25.default.createElement("div", { className: "agents-tabs", role: "tablist", "aria-label": "Разделы агентов" }, /* @__PURE__ */ import_react25.default.createElement(
+    "button",
+    {
+      type: "button",
+      role: "tab",
+      "aria-selected": tab === "agents",
+      className: tab === "agents" ? "agents-tab is-active" : "agents-tab",
+      onClick: () => setTab("agents")
+    },
+    "Агенты"
+  ), /* @__PURE__ */ import_react25.default.createElement(
+    "button",
+    {
+      type: "button",
+      role: "tab",
+      "aria-selected": tab === "pool",
+      className: tab === "pool" ? "agents-tab is-active" : "agents-tab",
+      onClick: () => setTab("pool")
+    },
+    "Пул"
+  )), tab === "agents" ? /* @__PURE__ */ import_react25.default.createElement("div", { className: "orch-states agents-state" }, /* @__PURE__ */ import_react25.default.createElement(
     StateView,
     {
       state,
@@ -14046,7 +14345,7 @@ function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
         }
       ) : /* @__PURE__ */ import_react25.default.createElement("div", { className: "agents-filter-empty", role: "status" }, /* @__PURE__ */ import_react25.default.createElement("p", { className: "feed-hint" }, status === "all" ? "Агентов нет" : "Нет агентов со статусом «" + AGENT_STATUS_LABELS[status] + "»"), /* @__PURE__ */ import_react25.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: () => changeStatus("all") }, "Сбросить фильтр")));
     }
-  ))), retireTarget ? /* @__PURE__ */ import_react25.default.createElement(
+  )) : /* @__PURE__ */ import_react25.default.createElement(PoolPanel, { transport: api, refreshMs })), retireTarget ? /* @__PURE__ */ import_react25.default.createElement(
     RetireDialog,
     {
       agent: retireTarget,

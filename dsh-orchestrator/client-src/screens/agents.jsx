@@ -50,6 +50,156 @@ export const AGENT_TOOLS = Object.freeze({
   retire: 'agentRetire',
 })
 
+/** Роуты подвкладки «Пул» (k5935): список доступности моделей и ручная проба. */
+export const POOL_TOOLS = Object.freeze({
+  list: 'pool',
+  probe: 'poolProbe',
+})
+
+/** Подписи видов окна лимита провайдера. */
+export const AVAILABILITY_WINDOW_LABELS = Object.freeze({
+  minute: 'минута',
+  '5min': '5 минут',
+  hour: 'час',
+  '5hour': '5 часов',
+  day: 'день',
+  week: 'неделя',
+  month: 'месяц',
+  custom: 'своё окно',
+})
+
+/** Статусы модели в подвкладке «Пул». */
+export const POOL_STATE_LABELS = Object.freeze({
+  active: 'активна',
+  cooldown: 'cooldown',
+})
+
+export class PoolDataError extends Error {
+  constructor(message) {
+    super(message)
+    this.name = 'PoolDataError'
+    this.code = 'MALFORMED'
+  }
+}
+
+const poolMalformed = (message) => {
+  throw new PoolDataError(message)
+}
+
+/** Число секунд остатка -> компактная строка «1 мин 30 с», «2 ч 5 мин», «3 д 4 ч». */
+export function formatRemaining(seconds) {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) return '—'
+  const total = Math.round(seconds)
+  if (total < 60) return total + ' с'
+  if (total < 3600) {
+    const min = Math.floor(total / 60)
+    const sec = total % 60
+    return sec ? min + ' мин ' + sec + ' с' : min + ' мин'
+  }
+  if (total < 86400) {
+    const hours = Math.floor(total / 3600)
+    const min = Math.floor((total % 3600) / 60)
+    return min ? hours + ' ч ' + min + ' мин' : hours + ' ч'
+  }
+  const days = Math.floor(total / 86400)
+  const hours = Math.floor((total % 86400) / 3600)
+  return hours ? days + ' д ' + hours + ' ч' : days + ' д'
+}
+
+const pad2 = (n) => String(n).padStart(2, '0')
+
+/** Момент until: сегодня - HH:MM, другой день - DD.MM HH:MM (локальное время). */
+export function formatUntil(iso, now = Date.now()) {
+  const ms = Date.parse(iso ?? '')
+  if (!Number.isFinite(ms)) return '—'
+  const date = new Date(ms)
+  const current = new Date(now)
+  const time = pad2(date.getHours()) + ':' + pad2(date.getMinutes())
+  if (date.getFullYear() === current.getFullYear() && date.getMonth() === current.getMonth() && date.getDate() === current.getDate()) {
+    return time
+  }
+  return pad2(date.getDate()) + '.' + pad2(date.getMonth() + 1) + ' ' + time
+}
+
+/** Итог последней пробы для строки пула. */
+export function formatProbeResult(result) {
+  if (result === 'ok') return 'ок'
+  if (result === 'fail') return 'сбой'
+  if (result === 'error') return 'ошибка'
+  return '—'
+}
+
+function parsePoolAvailability(value) {
+  if (value === undefined || value === null) {
+    return {
+      available: true, state: 'active', scope: null, until: null, remainingSec: null,
+      windowKind: null, reason: '', detail: '', source: null, streak: 0,
+      lastProbeAt: null, lastProbeResult: null, lastProbeDetail: null,
+    }
+  }
+  if (!isObject(value)) poolMalformed('Доступность модели - не объект')
+  const state = value.state === 'cooldown' || value.available === false ? 'cooldown' : 'active'
+  const remainingSec = typeof value.remainingSec === 'number' && Number.isFinite(value.remainingSec) ? value.remainingSec : null
+  const until = textOf(value.until)
+  return {
+    available: state === 'active',
+    state,
+    scope: textOf(value.scope),
+    until,
+    remainingSec: state === 'cooldown' ? remainingSec : null,
+    windowKind: textOf(value.windowKind),
+    reason: typeof value.reason === 'string' ? value.reason : '',
+    detail: typeof value.detail === 'string' ? value.detail : '',
+    source: textOf(value.source),
+    streak: typeof value.streak === 'number' && Number.isFinite(value.streak) ? value.streak : 0,
+    lastProbeAt: textOf(value.lastProbeAt),
+    lastProbeResult: textOf(value.lastProbeResult),
+    lastProbeDetail: textOf(value.lastProbeDetail),
+  }
+}
+
+/** Строка модели пула из GET /pool. */
+export function parsePoolModel(value) {
+  if (!isObject(value)) poolMalformed('Модель пула - не объект')
+  const model = textOf(value.model)
+  if (!model) poolMalformed('У модели пула нет имени')
+  const count = Number.isFinite(value.count) ? value.count : 0
+  return {
+    model,
+    count,
+    maxWorkers: Number.isFinite(value.maxWorkers) ? value.maxWorkers : count,
+    supportsImages: value.supportsImages === true,
+    status: textOf(value.status) ?? 'unknown',
+    busy: Number.isFinite(value.busy) ? value.busy : 0,
+    free: Number.isFinite(value.free) ? value.free : 0,
+    availability: parsePoolAvailability(value.availability),
+  }
+}
+
+/** Ответ GET /pool: {at, models: [...]}. */
+export function parsePoolResponse(payload) {
+  if (!isObject(payload)) poolMalformed('Ответ пула - не объект')
+  if (!Array.isArray(payload.models)) poolMalformed('Ответ пула без списка моделей')
+  return { at: textOf(payload.at), models: payload.models.map(parsePoolModel) }
+}
+
+/** Ошибка транспорта подвкладки «Пул» -> состояние S10. */
+export function describePoolError(cause) {
+  const message = cause?.message ?? String(cause)
+  if (isNotConnected(cause)) {
+    return {
+      title: 'Пул не подключён',
+      message,
+      hint: 'У пуловых роутов нет панели: экран заполнится, когда оркестратор подключит pool/poolProbe.',
+      notConnected: true,
+    }
+  }
+  if (cause?.code === 'MALFORMED') {
+    return { title: 'Ответ пула не по контракту', message, hint: 'Обновите панель и плагин оркестратора.' }
+  }
+  return { message }
+}
+
 /** Ошибка разбора ответа агентов: код MALFORMED, как у остальных экранов панели. */
 export class AgentDataError extends Error {
   constructor(message) {
@@ -608,6 +758,189 @@ function HandoverDialog({ agent, onClose, onSubmit }) {
   )
 }
 
+/* ---------- подвкладка «Пул» (k5935) ---------- */
+
+function PoolRow({ entry, pending, onProbe }) {
+  const a = entry.availability
+  const cooldown = a.state === 'cooldown'
+  const busyHere = pending === entry.model
+  const windowLabel = a.windowKind ? (AVAILABILITY_WINDOW_LABELS[a.windowKind] ?? a.windowKind) : '—'
+  const probeText = a.lastProbeAt
+    ? formatProbeResult(a.lastProbeResult) + ' · ' + formatContact(a.lastProbeAt)
+    : '—'
+  return (
+    <tr>
+      <td className="mono pool-model">{entry.model}</td>
+      <td className="pool-slots">
+        {entry.count}/{entry.maxWorkers} · занято {entry.busy} · свободно {entry.free}
+      </td>
+      <td>
+        <span className={'pool-status is-' + a.state}>
+          {POOL_STATE_LABELS[a.state]}
+        </span>
+        {cooldown && a.scope === 'provider' ? <span className="pool-scope">весь провайдер</span> : null}
+      </td>
+      <td className="pool-window">
+        {cooldown ? (
+          <>
+            <span>{windowLabel}</span>
+            <span className="pool-until">
+              до {formatUntil(a.until)} · осталось {formatRemaining(a.remainingSec)}
+            </span>
+          </>
+        ) : '—'}
+      </td>
+      <td className="pool-reason" title={a.detail || a.reason || undefined}>
+        {cooldown ? (a.reason || 'limit') : '—'}
+      </td>
+      <td className="pool-probe" title={a.lastProbeDetail || undefined}>{probeText}</td>
+      <td className="agents-actions">
+        <button
+          className="btn btn-secondary btn-sm"
+          type="button"
+          onClick={() => onProbe(entry.model)}
+          disabled={Boolean(pending)}
+          aria-busy={busyHere}
+        >
+          {busyHere ? 'Проверяю…' : 'Проверить сейчас'}
+        </button>
+      </td>
+    </tr>
+  )
+}
+
+function PoolPanel({ transport, refreshMs }) {
+  const [state, setState] = useState({ status: 'loading' })
+  const [refreshing, setRefreshing] = useState(false)
+  const [pending, setPending] = useState(null)
+  const [actionError, setActionError] = useState(null)
+  const aliveRef = useRef(true)
+  const inFlightRef = useRef(false)
+  const pendingRef = useRef(null)
+
+  const load = useCallback(async (silent) => {
+    if (inFlightRef.current) return
+    inFlightRef.current = true
+    if (silent) setRefreshing(true)
+    else setState((prev) => ({ status: 'loading', lastData: prev.status === 'ready' ? prev.data : prev.lastData }))
+    try {
+      const page = parsePoolResponse(await transport.call(POOL_TOOLS.list, {}))
+      if (!aliveRef.current) return
+      if (pendingRef.current) return
+      setState(page.models.length ? { status: 'ready', data: page.models, at: page.at } : { status: 'empty' })
+    } catch (cause) {
+      if (!aliveRef.current) return
+      setState((prev) => ({
+        status: cause?.code === 'OFFLINE' ? 'offline' : 'error',
+        error: describePoolError(cause),
+        lastData: prev.status === 'ready' ? prev.data : prev.lastData,
+      }))
+    } finally {
+      inFlightRef.current = false
+      if (aliveRef.current) setRefreshing(false)
+    }
+  }, [transport])
+
+  useEffect(() => {
+    aliveRef.current = true
+    void load(false)
+    return () => { aliveRef.current = false }
+  }, [load])
+
+  useEffect(() => {
+    if (refreshMs <= 0 || pending) return undefined
+    const timer = window.setInterval(() => { void load(true) }, refreshMs)
+    return () => window.clearInterval(timer)
+  }, [load, pending, refreshMs])
+
+  const probe = useCallback(async (model = null) => {
+    if (pendingRef.current) return
+    const key = model ?? '__all__'
+    pendingRef.current = key
+    setPending(key)
+    setActionError(null)
+    try {
+      await transport.call(POOL_TOOLS.probe, model ? { model } : {})
+    } catch (error) {
+      if (aliveRef.current) setActionError(toToolError(error).message)
+    } finally {
+      pendingRef.current = null
+      if (aliveRef.current) setPending(null)
+    }
+    if (aliveRef.current) await load(true)
+  }, [load, transport])
+
+  const reload = useCallback(() => { void load(false) }, [load])
+  const data = state.status === 'ready' ? state.data : state.lastData
+  const cooldownCount = Array.isArray(data) ? data.filter((entry) => !entry.availability.available).length : 0
+
+  return (
+    <div className="orch-states agents-state pool-state">
+      <StateView
+        state={state}
+        onRetry={reload}
+        skeleton="table"
+        empty={{ title: 'Пул пуст', text: 'В настройках pool.models нет моделей — список слотов появится после добавления.' }}
+      >
+        {(models) => (
+          <>
+            <div className="agents-toolbar pool-toolbar">
+              <span className="feed-hint">
+                моделей {models.length} · в cooldown {models.filter((entry) => !entry.availability.available).length}
+              </span>
+              <button
+                className="btn btn-secondary btn-sm"
+                type="button"
+                onClick={() => { void probe(null) }}
+                disabled={Boolean(pending) || cooldownCount === 0}
+                aria-busy={pending === '__all__'}
+              >
+                {pending === '__all__' ? 'Проверяю…' : 'Проверить сейчас'}
+              </button>
+              <button className="btn btn-secondary btn-sm" type="button" onClick={reload} disabled={refreshing} aria-busy={refreshing}>
+                <i className="i i-refresh" aria-hidden="true" />Обновить
+              </button>
+            </div>
+            {actionError ? (
+              <div className="agents-action-error" role="alert">
+                <span>{actionError}</span>
+                <button className="btn btn-secondary btn-sm" type="button" onClick={() => setActionError(null)}>
+                  Понятно
+                </button>
+              </div>
+            ) : null}
+            <div className="table-scroll agents-scroll pool-scroll">
+              <table className="agents-table pool-table" aria-label="Пул">
+                <thead>
+                  <tr>
+                    <th scope="col">модель</th>
+                    <th scope="col">слоты</th>
+                    <th scope="col">статус</th>
+                    <th scope="col">окно / до</th>
+                    <th scope="col">причина</th>
+                    <th scope="col">последняя проба</th>
+                    <th scope="col">действия</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {models.map((entry) => (
+                    <PoolRow
+                      key={entry.model}
+                      entry={entry}
+                      pending={pending}
+                      onProbe={(model) => { void probe(model) }}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </StateView>
+    </div>
+  )
+}
+
 /* ---------- экран ---------- */
 
 /**
@@ -620,6 +953,7 @@ function HandoverDialog({ agent, onClose, onSubmit }) {
 export function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
   const api = useMemo(() => transport ?? createTransport(), [transport])
   const { state, cursor, refreshing, reload, pending, actionError, dismissActionError, ping, stop, handover, retire } = useAgentsFeed(api, refreshMs)
+  const [tab, setTab] = useState('agents')
   // Выбранный статус-фильтр переживает уход с экрана и перезагрузку панели (panel.ui).
   const [status, setStatus] = useState(() => readUiPrefs().agentsStatus)
   const changeStatus = useCallback((value) => {
@@ -644,18 +978,48 @@ export function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
           <div>
             <h1>Агенты</h1>
             <p className="dash-sub">
-              live-статус пула · {countLabel} · обновление {refreshLabel}
-              {cursor === null ? '' : ' · курсор ' + cursor}
+              {tab === 'agents' ? (
+                <>
+                  live-статус пула · {countLabel} · обновление {refreshLabel}
+                  {cursor === null ? '' : ' · курсор ' + cursor}
+                </>
+              ) : (
+                <>модели пула · доступность и проба · обновление {refreshLabel}</>
+              )}
             </p>
           </div>
-          <div className="agents-toolbar" style={{ margin: 0 }}>
-            <span role="status" aria-live="polite" title={CHANNEL_BADGE.title} style={CHANNEL_BADGE.style}>{CHANNEL_BADGE.label}</span>
-            <button className="btn btn-secondary btn-sm" type="button" onClick={reload} disabled={refreshing} aria-busy={refreshing}>
-              <i className="i i-refresh" aria-hidden="true" />Обновить
-            </button>
-          </div>
+          {tab === 'agents' ? (
+            <div className="agents-toolbar" style={{ margin: 0 }}>
+              <span role="status" aria-live="polite" title={CHANNEL_BADGE.title} style={CHANNEL_BADGE.style}>{CHANNEL_BADGE.label}</span>
+              <button className="btn btn-secondary btn-sm" type="button" onClick={reload} disabled={refreshing} aria-busy={refreshing}>
+                <i className="i i-refresh" aria-hidden="true" />Обновить
+              </button>
+            </div>
+          ) : null}
         </div>
 
+        <div className="agents-tabs" role="tablist" aria-label="Разделы агентов">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'agents'}
+            className={tab === 'agents' ? 'agents-tab is-active' : 'agents-tab'}
+            onClick={() => setTab('agents')}
+          >
+            Агенты
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'pool'}
+            className={tab === 'pool' ? 'agents-tab is-active' : 'agents-tab'}
+            onClick={() => setTab('pool')}
+          >
+            Пул
+          </button>
+        </div>
+
+        {tab === 'agents' ? (
         <div className="orch-states agents-state">
           <StateView
             state={state}
@@ -714,6 +1078,9 @@ export function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
             }}
           </StateView>
         </div>
+        ) : (
+          <PoolPanel transport={api} refreshMs={refreshMs} />
+        )}
       </div>
       {retireTarget ? (
         <RetireDialog

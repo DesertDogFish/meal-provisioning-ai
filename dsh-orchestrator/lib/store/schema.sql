@@ -482,5 +482,53 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_improvement_candidates_live ON improvement
 CREATE INDEX IF NOT EXISTS idx_improvement_candidates_status ON improvement_candidates(status, window_to);
 CREATE INDEX IF NOT EXISTS idx_improvement_candidates_path ON improvement_candidates(path) WHERE path IS NOT NULL;
 
+-- k5935: временная недоступность моделей/провайдеров пула по лимитам провайдера.
+-- provider + model (NULL = весь провайдер, аккаунтный/провайдерский лимит).
+-- until - когда окно истекает; state unavailable|probing|ok; streak - ступень лестницы.
+CREATE TABLE IF NOT EXISTS model_availability (
+  provider          TEXT NOT NULL,
+  model             TEXT,
+  state             TEXT NOT NULL DEFAULT 'unavailable'
+                    CHECK (state IN ('unavailable','probing','ok')),
+  window_kind       TEXT
+                    CHECK (window_kind IS NULL OR window_kind IN ('minute','5min','hour','5hour','day','week','month','custom')),
+  until             TEXT,
+  reason            TEXT NOT NULL DEFAULT '',
+  detail            TEXT NOT NULL DEFAULT '',
+  source            TEXT NOT NULL DEFAULT 'auto'
+                    CHECK (source IN ('auto','probe','owner','orchestrator')),
+  evidence_json     TEXT NOT NULL DEFAULT '{}',
+  streak            INTEGER NOT NULL DEFAULT 0 CHECK (streak >= 0),
+  last_probe_at     TEXT,
+  last_probe_result TEXT,
+  last_probe_detail TEXT,
+  created_at        TEXT NOT NULL,
+  updated_at        TEXT NOT NULL,
+  CHECK (model IS NULL OR length(model) > 0)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_model_availability_provider
+  ON model_availability(provider) WHERE model IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_model_availability_model
+  ON model_availability(provider, model) WHERE model IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_model_availability_until
+  ON model_availability(until) WHERE until IS NOT NULL;
 
-
+-- История сбоев и проб моделей (k5935): append-only, хранится 60 дней.
+CREATE TABLE IF NOT EXISTS model_availability_history (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  provider     TEXT NOT NULL,
+  model        TEXT,
+  ts           TEXT NOT NULL,
+  event        TEXT NOT NULL CHECK (event IN ('failure','probe_fail','probe_ok','recovered')),
+  window_kind  TEXT,
+  until        TEXT,
+  reason       TEXT NOT NULL DEFAULT '',
+  detail       TEXT NOT NULL DEFAULT '',
+  source       TEXT NOT NULL DEFAULT 'auto',
+  result       TEXT,
+  evidence_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_model_availability_history_subject
+  ON model_availability_history(provider, model, ts);
+CREATE INDEX IF NOT EXISTS idx_model_availability_history_ts
+  ON model_availability_history(ts);
