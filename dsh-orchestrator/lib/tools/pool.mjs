@@ -2,6 +2,8 @@
  * k4868: инструменты пула - pool_show / pool_change (App K, §13, §O.6, §16.4).
  *
  * Пул - настройка store pool.models: [{ model, count, maxWorkers, supportsImages }].
+ * k5947: count 0 - модель выключена (запись остаётся, слотов и свободных мест у неё нет),
+ * поэтому владельцу не нужно удалять запись, чтобы поставить «пул 0».
  * pool_show read-only: состав, занятость (открытые замеры) и свободные слоты.
  * pool_change меняет ОДНУ модель: владелец всегда, оркестратор - по инструкции владельца,
  * агент потока - отказ. Модель сверяется с каталогом профиля DSH (modelCatalog): не
@@ -216,8 +218,15 @@ export function createPoolTools({ store, actor = 'lead', rulesVersion = RULES_VE
     return busy;
   };
 
-  /** O.6: maxWorkers необязателен; без него предел кодера равен объявленному count. */
-  const effectiveMaxWorkers = (entry) => (Number.isInteger(entry.maxWorkers) ? entry.maxWorkers : entry.count);
+  /**
+   * O.6: maxWorkers необязателен; без него предел кодера равен объявленному count.
+   * k5947: count 0 - модель выключена: действующий предел 0, даже если в записи остался
+   * старый maxWorkers (он вернётся, когда владелец снова включит модель).
+   */
+  const effectiveMaxWorkers = (entry) => {
+    if (entry.count === 0) return 0;
+    return Number.isInteger(entry.maxWorkers) ? entry.maxWorkers : entry.count;
+  };
 
   /** status модели: без каталога честно unknown, а не выдуманный unregistered (§13.7). */
   const statusOf = (model) => {

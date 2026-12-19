@@ -820,8 +820,8 @@ const LIST_SPECS = Object.freeze({
     columns: [
       { key: 'model', label: 'Модель', type: 'text' },
       { key: 'supportsImages', label: 'Картинки', type: 'switch' },
-      { key: 'count', label: 'Слотов', type: 'number', min: 1, max: 32 },
-      { key: 'maxWorkers', label: 'maxWorkers', type: 'number', min: 1, max: 64 },
+      { key: 'count', label: 'Слотов', type: 'number', min: 0, max: 32 },
+      { key: 'maxWorkers', label: 'maxWorkers', type: 'number', min: 0, max: 64 },
     ],
   },
   'release.checks': {

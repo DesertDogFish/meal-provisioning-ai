@@ -67,6 +67,11 @@
 
 ### Fixed
 
+- k5947: модель пула выключается штатно, без удаления записи через `setting_change`:
+  `pool.models[].count` и `maxWorkers` принимают 0, `pool_change({model, count: 0})` меняет
+  настройку и пишет `settings_change`. Выключенная модель не даёт слотов: `pool_show` отдаёт
+  `maxWorkers 0, free 0`, спавн её не выбирает (и в pair-семантике), в панели она помечена
+  «выключена», а guard считает `pool.size` по включённым моделям (все выключены - 0 слотов).
 - k5907: флоу карточки совпадает с фактическим циклом. Пресеты `lite`/`standard`/`full`
   ведут `todo → coding(in_progress) → [review] → [testing] → done` без фантомных
   plan/approve/pre_release и обязательных checks; переходы по фактам `start`/`accept`/`return`

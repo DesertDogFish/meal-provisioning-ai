@@ -486,12 +486,14 @@ function poolFromStore(store) {
   const models = entries.map((entry) => {
     const maxWorkers = Number.isInteger(entry.maxWorkers) ? entry.maxWorkers : entry.count;
     const occupied = busy.get(entry.model) ?? 0;
+    const enabled = entry.count > 0;
     return {
       model: entry.model,
       count: entry.count,
       supportsImages: entry.supportsImages === true,
       occupied: Math.min(entry.count, occupied),
-      free: Math.max(0, maxWorkers - occupied),
+      // k5947: выключенная модель (count 0) свободных мест не даёт.
+      free: enabled ? Math.max(0, maxWorkers - occupied) : 0,
     };
   });
   const inPool = new Set(entries.map((entry) => entry.model));

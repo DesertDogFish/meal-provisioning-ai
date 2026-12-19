@@ -71,9 +71,11 @@ function warnLimit(explicit) {
  * предупреждается (warnings в parsePool), а не отклоняется.
  */
 export function maxWorkersOf(unit = {}) {
+  const count = Number(unit?.count);
+  // k5947: count 0 - модель выключена: кодеров не держит, maxWorkers из записи не действует.
+  if (Number.isInteger(count) && count === 0) return 0;
   const n = Number(unit?.maxWorkers);
   if (Number.isInteger(n) && n >= 0) return n;
-  const count = Number(unit?.count);
   return Number.isInteger(count) && count > 0 ? count : 0;
 }
 
@@ -83,8 +85,11 @@ export function maxWorkersOf(unit = {}) {
  * безопасный дефолт 1, чтобы пул не был нулевым.
  */
 export function poolSizeOf(units = []) {
-  const sum = (Array.isArray(units) ? units : []).reduce((n, u) => n + maxWorkersOf(u), 0);
-  return sum > 0 ? sum : 1;
+  const list = Array.isArray(units) ? units : [];
+  const sum = list.reduce((n, u) => n + maxWorkersOf(u), 0);
+  if (sum > 0) return sum;
+  // k5947: все модели выключены (count 0) - ёмкости нет; иначе безопасный дефолт 1.
+  return list.length && list.every((u) => Number(u?.count) === 0) ? 0 : 1;
 }
 
 /**
@@ -116,7 +121,8 @@ export function parsePool(text, { maxWorkersWarn } = {}) {
       const model = typeof u?.model === 'string' ? u.model.trim() : '';
       const count = Number(u?.count);
       if (!model) { problems.push(`models[${i}]: нужна модель (model)`); continue; }
-      if (!Number.isInteger(count) || count < 1) { problems.push(`models[${i}] (${model}): count - целое >= 1`); continue; }
+      // k5947: count 0 - модель выключена (запись остаётся в пуле).
+      if (!Number.isInteger(count) || count < 0) { problems.push(`models[${i}] (${model}): count - целое >= 0`); continue; }
       // k4670: maxWorkers - кап кодеров на модель; дефолт count, 0 = только ревью.
       let maxWorkers = count;
       if (u?.maxWorkers != null) {
@@ -130,7 +136,9 @@ export function parsePool(text, { maxWorkersWarn } = {}) {
     }
     const total = modelUnits.reduce((n, u) => n + u.count, 0);
     const workers = modelUnits.reduce((n, u) => n + maxWorkersOf(u), 0);
-    if (!total) problems.push('models: ни одной штуки модели');
+    if (!modelUnits.length) problems.push('models: ни одной модели');
+    // k5947: полностью выключенный пул - легальное (временное) состояние, но нулевой ёмкости: предупреждение.
+    else if (!total) warnings.push('models: все модели выключены (count 0) - 0 слотов пула');
     // k4691: потолка нет - большую сумму владельца только предупреждаем
     // (ресурсы машины), конфиг не отклоняем: предел задают числа, а не код.
     if (workers > warnAt) warnings.push(`models: сумма maxWorkers ${workers} > ${warnAt} - проверь ресурсы машины (agents.maxWorkersWarn)`);
@@ -188,7 +196,8 @@ export function parsePool(text, { maxWorkersWarn } = {}) {
   }
   return {
     pool: {
-      size: Number.isInteger(size) && size >= 1 ? size : DEFAULT_POOL.size,
+      // k5947: 0 - все модели выключены; иначе прежний дефолт для неразобранного пула.
+      size: Number.isInteger(size) && size >= 0 ? size : DEFAULT_POOL.size,
       members,
       models,
       modelUnits,

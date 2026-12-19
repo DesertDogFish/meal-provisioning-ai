@@ -92,10 +92,12 @@ export function normalizePool(pool) {
     if (!Number.isInteger(maxWorkers) || maxWorkers < 0) {
       throw new TypeError('pool.models[' + index + '].maxWorkers: целое число >= 0');
     }
+    // k5947: count 0 - модель выключена: слотов не даёт, поэтому и заявленный
+    // maxWorkers не действует (при включении обратно сохранённое значение вернётся).
     return {
       model: entry.model,
       count: entry.count,
-      maxWorkers,
+      maxWorkers: entry.count === 0 ? 0 : maxWorkers,
       supportsImages: Boolean(entry.supportsImages),
       index,
     };
@@ -304,6 +306,8 @@ function limitsGate({ store, card, role, settings, at, attribution }) {
 function pickSlot({ store, card, role, settings, pool, now = new Date(), resumeAgent = null }) {
   const models = normalizePool(pool ?? value(settings, 'pool.models', []));
   if (!models.length) return { idle: true, detail: 'пул моделей пуст' };
+  // k5947: записи с count 0 остаются в пуле как выключенные - причина простоя честная.
+  if (models.every((model) => model.count === 0)) return { idle: true, detail: 'все модели пула выключены (count 0)' };
   const busyAll = busyAgents(store, { now });
   // k5958: агент этой же карточки с открытым замером уже занимает слот (handover его
   // продолжил), но сессия могла быть потеряна. Его собственный слот не считаем чужим.
