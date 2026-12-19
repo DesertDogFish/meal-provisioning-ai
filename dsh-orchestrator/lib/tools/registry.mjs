@@ -18,6 +18,7 @@ import { BoardIoError, createBoardIoTools } from './board-io.mjs';
 import { BriefToolError, createBriefTools } from './briefs.mjs';
 import { CardToolError, createCardTools } from './cards.mjs';
 import { CiToolError, createCiTools } from './ci.mjs';
+import { ConfigToolError, createConfigTools } from './config.mjs';
 import { EXPERIMENT_STATUSES, ExperimentToolError, createExperimentTools } from './experiments.mjs';
 import { MAX_STAGE_SEC, STAGE_NAMES, createFlowTools } from './flow.mjs';
 import { JournalToolError, createJournalTools } from './journals.mjs';
@@ -248,6 +249,44 @@ function renderSettingShow(_args, value) {
   return summarize(value);
 }
 
+function renderConfigShow(_args, value) {
+  if (!value || typeof value !== 'object') return summarize(value);
+  const keys = Array.isArray(value.keys) ? value.keys : [];
+  const lines = [
+    'config: ключей ' + keys.length + ' · store ' + (value.file ?? '—'),
+    'источники: ' + Object.entries(value.sources ?? {}).map(([section, source]) => section + '=' + source).join(' · '),
+  ];
+  for (const entry of keys.slice(0, MAX_KEYS)) {
+    const shown = entry.value !== null && typeof entry.value === 'object' ? JSON.stringify(entry.value) : scalar(entry.value);
+    lines.push('· ' + entry.key + ' = ' + shown + ' [' + entry.source + ']');
+  }
+  if (keys.length > MAX_KEYS) lines.push('… ещё ' + (keys.length - MAX_KEYS));
+  for (const problem of value.problems ?? []) lines.push('! ' + (problem.path || 'config') + ': ' + problem.message);
+  return lines.join('\n');
+}
+
+function renderConfigImport(_args, value) {
+  if (!value || typeof value !== 'object') return summarize(value);
+  const changed = Array.isArray(value.applied) ? value.applied : [];
+  const unchanged = Array.isArray(value.unchanged) ? value.unchanged : [];
+  const head = value.dryRun
+    ? 'config import dry-run: к применению ' + changed.length + ', без изменений ' + unchanged.length + ' (нужен confirm:true)'
+    : 'config import: применено ' + changed.length + ', без изменений ' + unchanged.length;
+  const lines = [head, 'from ' + (value.from ?? '?') + ' · ключей ' + (value.keys ?? 0)];
+  for (const change of changed.slice(0, MAX_KEYS)) {
+    lines.push('· ' + change.key + ': ' + JSON.stringify(change.old) + ' -> ' + JSON.stringify(change.new));
+  }
+  if (changed.length > MAX_KEYS) lines.push('… ещё ' + (changed.length - MAX_KEYS));
+  return lines.join('\n');
+}
+
+function renderConfigExport(_args, value) {
+  if (!value || typeof value !== 'object') return summarize(value);
+  if (!value.target) return 'config export: ключей ' + (value.keys ?? 0) + '\n' + JSON.stringify(value.config ?? {}, null, 2);
+  return 'config export: ключей ' + (value.keys ?? 0) + ' -> ' + value.target
+    + (value.dryRun ? ' (dry-run, не записано)' : '');
+}
+
 function renderPoolShow(_args, rows) {
   if (!Array.isArray(rows)) return summarize(rows);
   return rows.map((row) => row.model + ' ' + row.count + '/' + row.maxWorkers
@@ -460,6 +499,9 @@ const RENDER_BY_NAME = Object.freeze({
   card_show: renderCardShow,
   flow_event: renderFlowEvent,
   setting_show: renderSettingShow,
+  config_show: renderConfigShow,
+  config_import: renderConfigImport,
+  config_export: renderConfigExport,
   pool_show: renderPoolShow,
   board_export: renderBoardExport,
   board_import: renderBoardImport,
@@ -507,6 +549,7 @@ export function defineTool({ name, description, parameters, invoke, render = (_a
       } catch (error) {
         if (error?.name === 'AbortError') throw error;
         if (error instanceof BriefToolError || error instanceof CardToolError || error instanceof SettingToolError
+          || error instanceof ConfigToolError
           || error instanceof PoolToolError || error instanceof AttachmentError
           || error instanceof BoardIoError || error instanceof SoulToolError
           || error instanceof MetricToolError || error instanceof ModelToolError
@@ -682,6 +725,30 @@ const SPECS = Object.freeze([
       reason: text('Why the value is proposed (optional).'),
     }, ['key', 'value']),
     call: (api, args) => api.settings.settingPropose(args),
+  },
+  {
+    name: 'config_show',
+    description: 'Show the effective process config with per-key sources (store or package defaults) and schema problems.',
+    parameters: objectSchema(),
+    call: (api) => api.config.configShow(),
+  },
+  {
+    name: 'config_import',
+    description: 'Import process config from a JSON file into the store; dry-run by default, writes only with confirm.',
+    parameters: objectSchema({
+      from: text('Path of the JSON file to import (relative to the project root or absolute).'),
+      confirm: boolean('Write the import (default false = dry-run).'),
+    }, ['from']),
+    call: (api, args) => api.config.configImport({ from: args.from, confirm: args.confirm === true }),
+  },
+  {
+    name: 'config_export',
+    description: 'Export process settings from the store as a process config JSON; returns it or writes it to a file.',
+    parameters: objectSchema({
+      to: text('Write the export to this file; omit to return it in the answer.'),
+      dryRun: boolean('Do not write the file (default false).'),
+    }),
+    call: (api, args) => api.config.configExport({ to: args.to ?? null, dryRun: args.dryRun === true }),
   },
   {
     name: 'pool_show',
@@ -1297,7 +1364,7 @@ const SPECS = Object.freeze([
 ]);
 
 /**
- * 77 определений A-среза: актор и store разрешаются на каждом вызове из exec.
+ * 80 определений A-среза: актор и store разрешаются на каждом вызове из exec.
  *
  * @param {object} params
  *   workspace - createWorkspaceScope(); catalog - async () => string[] каталог моделей профиля;
@@ -1353,6 +1420,7 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
       cards: createCardTools({ store, actor, agent, root }),
       briefs: createBriefTools({ store, agent }),
       settings: createSettingTools({ store, actor, agent }),
+      config: createConfigTools({ store, actor, agent, root }),
       experiments: createExperimentTools({ store, actor }),
       improvements: createImprovementTools({ store, actor }),
       attachments: createAttachmentTools({ store, root, actor, agent }),

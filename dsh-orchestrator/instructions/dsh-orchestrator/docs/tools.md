@@ -150,6 +150,24 @@ store (или `target`/`branch`), файлы среза - `files`, «файлы:
 | `setting_change` | Change one setting; the lead needs ownerInstruction, an agent is refused or downgraded to a proposal. | по явной команде владельца; валидация реестра ключей, свитч прав, событие settings_change; lead при automation.leadCanChangeSettings=false получает предложение; agent при automation.agentCannotChangeSettings=true — SETTINGS_FORBIDDEN | `key`*, `value`*, `ownerInstruction` | `{ok:true, changed:true, key, old, new, ownerInstruction, eventId}` или `{ok:true, changed:false, proposed:true, ...}` для предложения | user; lead — с ownerInstruction; agent — отказ |
 | `setting_propose` | Propose a setting value without changing it; any actor may, the owner decides. | воркер видит проблему настройки; значение не меняет, пишет setting_proposed с причиной | `key`*, `value`*, `reason` | `{ok:true, proposed:true, key, value}` | все |
 
+## Конфигурация процесса
+
+Настройки процесса (pool, workers, gates, liteWork, agents, ownerApprovals — `PROCESS_SETTING_KEYS`)
+живут в store; файл — только формат импорта/экспорта, рантайм его не читает. Инструменты
+универсальны: корень проекта берут из workspace, путь файла — из аргумента, имён и путей
+конкретного проекта не знают. Импорт по умолчанию dry-run, запись только с `confirm: true`;
+повтор идемпотентен (пишутся лишь изменившиеся ключи одной транзакцией, на каждый —
+событие `settings_change` с `source: config_import`). Права: владелец всегда; оркестратор —
+по свитчу `automation.leadCanChangeSettings`; агент потока и system — отказ `CONFIG_FORBIDDEN`.
+Ошибки: `CONFIG_FORBIDDEN`, `INVALID_CONFIG` (нет файла, битый JSON, схема, реестр §O.6),
+`EXPORT_FAILED`, `INVALID_ARGUMENT`.
+
+| Инструмент | Что делает (tool definition) | Когда звать и детали | Аргументы | Ответ | Права |
+|---|---|---|---|---|---|
+| `config_show` | Show the effective process config with per-key sources (store or package defaults) and schema problems. | посмотреть действующие настройки процесса без shell/CLI; действующий конфиг = дефолты пакета под объявленным в store, плоские ключи с источником store/defaults, источники секций и проблемы схемы; read-only | — | `{ok:true, file, config, declared, keys:[{key, value, source}], sources:{pool, workers, gates, liteWork, agents, ownerApprovals}, problems[]}` | user; lead — при automation.leadCanChangeSettings != false; agent/system — CONFIG_FORBIDDEN |
+| `config_import` | Import process config from a JSON file into the store; dry-run by default, writes only with confirm. | перенос файла настроек процесса в store вместо CLI; dry-run по умолчанию (confirmRequired:true, store не меняется), confirm:true пишет изменившиеся ключи и событие settings_change на ключ; невалидный файл отклоняется до записи; повтор идемпотентен | `from`*, `confirm` | `{ok:true, file, from, dryRun, confirmRequired, keys, applied:[{key, old, new}], unchanged[], changed, eventIds[]}` | user; lead — при automation.leadCanChangeSettings != false; agent/system — CONFIG_FORBIDDEN |
+| `config_export` | Export process settings from the store as a process config JSON; returns it or writes it to a file. | снять настройки процесса из store в файл формата process-config или получить объектом; без to или с dryRun:true файл не пишется; пути журналов и чужие ключи store не выгружаются | `to`, `dryRun` | `{ok:true, file, target, dryRun, config, keys}` | user; lead — при automation.leadCanChangeSettings != false; agent/system — CONFIG_FORBIDDEN |
+
 ## Метрики, эксперименты и улучшения
 
 | Инструмент | Что делает (tool definition) | Когда звать и детали | Аргументы | Ответ | Права |
