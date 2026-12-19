@@ -243,7 +243,7 @@ Triage → Todo → In Progress → Review → Testing → Pre-release → Done 
 
 ## 6.3 Миграции
 - `PRAGMA user_version`; v3 — одна транзакция (ALTER TABLE ADD COLUMN для отсутствующих — существующий механизм db.mjs, применённый теперь ко всем таблицам, не только measurements).
-- Текущая версия схемы — 10 (`SCHEMA_VERSION`, `dsh-orchestrator/lib/store/db.mjs:12`): v4 пересобрал `agents` (stale/dead), v5 — `measurements` (stages_json NOT NULL), v6 — таблица `notifications` (центр уведомлений S8), v7 — `hypotheses`/`hypothesis_observations` (k5841), v8 — `ci_status` (k5843), v9 — `iterations`/`retros`/`theories`/`experiment_journal` (k5842), v10 — `briefs` (k5868); подробно — O.1 «Миграция v3→v10».
+- Текущая версия схемы — 18 (`SCHEMA_VERSION`, `dsh-orchestrator/lib/store/db.mjs:13`): v4 пересобрал `agents` (stale/dead), v5 — `measurements` (stages_json NOT NULL), v6 — таблица `notifications` (центр уведомлений S8), v7 — `hypotheses`/`hypothesis_observations` (k5841), v8 — `ci_status` (k5843), v9 — `iterations`/`retros`/`theories`/`experiment_journal` (k5842), v10 — `briefs` (k5868), v11–v18 — колонки и таблицы сигналов, бюджета инжекта, улучшений, сегментов замеров, `agent_live` и доступности моделей (k5891–k5935); подробно — O.1 «Миграция v3→v18».
 - **Downgrade запрещён молча**: если версия БД > поддерживаемой кодом — стартовать с явной ошибкой «БД новее кода: обнови плагин или откати backup», а не работать вслепую (исправление поведения v2).
 - Перед миграцией — автоматический backup (§6.6) в `.dsh/backups/`.
 - Старые строки: новые поля null/дефолт; `complexity` TEXT→INTEGER с конвертацией нечисловых в null + запись числа таких строк в отчёт миграции (лог, не событие тика — миграция идёт до старта тика).
@@ -1064,9 +1064,9 @@ TTL tmp-проекта: старше 24 ч или сверх бюджета (н�
 
 DDL в спеке не дублируется (k5886): единственный источник формы таблиц (колонки, CHECK, индексы) — `dsh-orchestrator/lib/store/schema.sql`, применяется он из `dsh-orchestrator/lib/store/db.mjs` (`schemaSql()`, `migrate()`). Изменение формы таблиц — правкой schema.sql, не спеки; расхождение кода со схемой = баг кода.
 
-Текущая версия схемы: `PRAGMA user_version = 10` (`SCHEMA_VERSION = 10`, `dsh-orchestrator/lib/store/db.mjs:12`).
+Текущая версия схемы: `PRAGMA user_version = 18` (`SCHEMA_VERSION = 18`, `dsh-orchestrator/lib/store/db.mjs:13`).
 
-Таблицы (23):
+Таблицы (31):
 
 | Версия | Таблицы | Карточка |
 |---|---|---|
@@ -1076,6 +1076,14 @@ DDL в спеке не дублируется (k5886): единственный 
 | v8 | `ci_status` | k5843 |
 | v9 | `iterations` (+ `idx_iterations_number`), `retros` (+ `idx_retros_iteration`), `theories` (+ `idx_theories_id`), `experiment_journal` | k5842 |
 | v10 | `briefs` | k5868 |
+| v11 | `iterations.source` (колонка: происхождение строки журнала measured/manual/unreliable) | k5891 |
+| v12 | `inject_rules` (+ `idx_inject_rules_status`) | k5902 |
+| v13 | `signal_observations` (+ `idx_signal_observations_signal`), `signal_candidates` (+ `idx_signal_candidates_open`, `idx_signal_candidates_status`), `signal_runs` | k5893 |
+| v14 | `inject_rules.reason`, `inject_rules.core`, `inject_rules.included_at`, `inject_rules.effect_at` (колонки бюджета инжекта) | k5895 |
+| v15 | `improvement_candidates` (+ `idx_improvement_candidates_live`, `idx_improvement_candidates_status`, `idx_improvement_candidates_path`) | k5894 |
+| v16 | `measurements.segments_json`, `measurements.collapsed_into` (колонки сегментов и сведения дублей) | k5930 |
+| v17 | `agent_live` (+ `idx_agent_live_name`, `idx_agent_live_seen`) | k5932 |
+| v18 | `model_availability` (+ `idx_model_availability_provider`, `idx_model_availability_model`, `idx_model_availability_until`), `model_availability_history` (+ `idx_model_availability_history_subject`, `idx_model_availability_history_ts`) | k5935 |
 
 Форма колонок (nullable/NOT NULL, CHECK, DEFAULT), индексы и внешние ключи — только в `schema.sql`; сверка O.1 с кодом — `scripts/spec-drift.mjs` (режим ссылки: путь и версия).
 ### Миграция v2→v3 (одна транзакция, backup до неё)
@@ -1086,18 +1094,26 @@ DDL в спеке не дублируется (k5886): единственный 
    - `ALTER TABLE cards ADD COLUMN` для всех отсутствующих полей §6.1; `measurements.complexity TEXT→INTEGER`: новая колонка `complexity_int`, `UPDATE … CAST` только для строк, где `complexity GLOB '[1-5]'`, остальные null + счётчик в отчёт; затем rebuild таблицы rename-способом (SQLite: create new, copy, drop, rename) уже внутри транзакции.
    - Новые таблицы `IF NOT EXISTS`; индексы; `PRAGMA user_version=3`.
 3. `foreign_key_check` чист; сверка отчёта: число карточек до=после, колонок стало 8, нечисловых complexity — N (лог).
-4. Downgrade: `user_version > SCHEMA_VERSION` (10) → ошибка старта (§6.3; в коде `SchemaDowngradeError`, `dsh-orchestrator/lib/store/db.mjs:29-34, 348-352`; на момент v3 порог был 3).
+4. Downgrade: `user_version > SCHEMA_VERSION` (18) → ошибка старта (§6.3; в коде `SchemaDowngradeError`, `dsh-orchestrator/lib/store/db.mjs:32-36, 467-471`; на момент v3 порог был 3).
 
-### Миграция v3→v10 (фактический код)
-- v4: CHECK `agents.status` расширен (`stale`, `dead`) - таблица `agents` пересобирается по schema.sql с переносом строк и проверкой счётчика потерь (`dsh-orchestrator/lib/store/db.mjs:276-294`).
-- v5: `measurements.stages_json` NOT NULL - пересборка `measurements`; при NULL миграция отказывает с именем колонки и числом строк, ничего не подставляя (`db.mjs:162-183, 247-273`).
-- v6: `notifications` и два индекса - `db.exec(schemaSql())` создаёт их `IF NOT EXISTS`, отдельной пересборки нет (`schema.sql:238-248`).
-- v7: `hypotheses`, `hypothesis_observations`, `idx_hypothesis_observations_h` - `db.exec(schemaSql())`, `IF NOT EXISTS` (`schema.sql:253-273`).
-- v8: `ci_status` - `db.exec(schemaSql())`, `IF NOT EXISTS` (`schema.sql:188-196`).
-- v9: `iterations`, `retros`, `theories`, `experiment_journal` и их индексы - `db.exec(schemaSql())`, `IF NOT EXISTS` (`schema.sql:278-337`).
-- v10: `briefs` - `db.exec(schemaSql())`, `IF NOT EXISTS` (`schema.sql:342-351`).
-- Недостающие колонки добираются `ALTER TABLE ADD COLUMN` по `REQUIRED_COLUMNS` (`db.mjs:42-87, 148-160`).
-- `PRAGMA user_version = ${SCHEMA_VERSION}` ставится в конце транзакции (`db.mjs:370`); база новее кода не открывается - `SchemaDowngradeError` (`db.mjs:29-34, 348-352`).
+### Миграция v3→v18 (фактический код)
+- v4: CHECK `agents.status` расширен (`stale`, `dead`) - таблица `agents` пересобирается по schema.sql с переносом строк и проверкой счётчика потерь (`db.mjs`, `rebuildAgents`).
+- v5: `measurements.stages_json` NOT NULL - пересборка `measurements`; при NULL миграция отказывает с именем колонки и числом строк, ничего не подставляя (`db.mjs`, `rebuildMeasurements`).
+- v6: `notifications` и два индекса - `db.exec(schemaSql())` создаёт их `IF NOT EXISTS`, отдельной пересборки нет (`schema.sql`, `notifications`).
+- v7: `hypotheses`, `hypothesis_observations`, `idx_hypothesis_observations_h` - `db.exec(schemaSql())`, `IF NOT EXISTS`.
+- v8: `ci_status` - `db.exec(schemaSql())`, `IF NOT EXISTS`.
+- v9: `iterations`, `retros`, `theories`, `experiment_journal` и их индексы - `db.exec(schemaSql())`, `IF NOT EXISTS`.
+- v10: `briefs` - `db.exec(schemaSql())`, `IF NOT EXISTS`.
+- v11: `iterations.source` (колонка) - `applyMissingColumns` по `REQUIRED_COLUMNS` (k5891).
+- v12: `inject_rules` и `idx_inject_rules_status` - `db.exec(schemaSql())`, `IF NOT EXISTS` (k5902).
+- v13: `signal_observations`, `signal_candidates`, `signal_runs` и их индексы - `db.exec(schemaSql())`, `IF NOT EXISTS` (k5893).
+- v14: колонки бюджета инжекта `inject_rules.reason/core/included_at/effect_at` - `applyMissingColumns` (k5895).
+- v15: `improvement_candidates` и три индекса - `db.exec(schemaSql())`, `IF NOT EXISTS` (k5894).
+- v16: `measurements.segments_json`, `measurements.collapsed_into` - `applyMissingColumns`, затем `backfillMeasurementSegments` заполняет сегменты открытых замеров (k5930).
+- v17: `agent_live` и два индекса - `db.exec(schemaSql())`, `IF NOT EXISTS` (k5932).
+- v18: `model_availability`, `model_availability_history` и пять индексов - `db.exec(schemaSql())`, `IF NOT EXISTS` (k5935).
+- Недостающие колонки добираются `ALTER TABLE ADD COLUMN` по `REQUIRED_COLUMNS` (`db.mjs`, `applyMissingColumns`).
+- `PRAGMA user_version = ${SCHEMA_VERSION}` ставится в конце транзакции (`db.mjs:491`); база новее кода не открывается - `SchemaDowngradeError` (`db.mjs:32-36, 467-471`).
 
 
 ## O.2 Payload-контракты событий (все kind)
@@ -1124,6 +1140,7 @@ DDL в спеке не дублируется (k5886): единственный 
 | gate_run / gate_failed | name: string, ok: bool, numbers: object, durationSec?: int, commitRef?: string | релиз: null или карта | checks-сервис |
 | integrate_attempt / integrate_ok | branch: string, commitRef: string | да | integrate |
 | integrate_refusal | reason: 'dirty'\|'files'\|'ci'\|'conflict', detail?: string, retryAfterSec?: int | да | integrate |
+| worktree_cleanup_failed | worktree, owner?: string\|null, code?: string, message?: string | да | закрытие карточки |
 | review_return | verdict: 'reject', remarksCount | да | runner (производное от review_verdict) |
 | guard_hit | rule: string, fixedMin?: number (дозапись тика) | null допустим | guard-сервис |
 | ci_red | branch: string, sha: string, failedJobs?: string[], runUrl?: string, releaseId?: string | null | CI-адаптер/тик |
@@ -1136,6 +1153,9 @@ DDL в спеке не дублируется (k5886): единственный 
 | agent_fail | reason: 'crashed'\|'unavailable'\|'timeout', agent, worktree? | да | spawn/live-status |
 | agent_ttl | agent, ageMin: number, reason: 'time'\|'context' | null допустим | spawn |
 | agent_respawn | oldAgent, newAgent, worktree | да | spawn |
+| agent_handover | fromAgent, toAgent, worktree: string\|null, reason?: string\|null, branch?: string\|null, files?: string[], closedMeasurementIds?: array, measurementId?: int\|null, handoverFile?: string\|null, wipCommit?: string\|null, stopSession?: bool, model?: string\|null | да | handover агента |
+| agent_stall | agent, stallMin: number, minutes: number, cardId?: string\|null, lastActivityAt?: string\|null, lastFileChangeAt?: string\|null, worktree?: string\|null, files?: string[], reason?: string\|null | null допустим | тик |
+| agent_stop | agent, accepted: bool, sessionId?: string\|null, reason?: string\|null, error?: string\|null | null | tools |
 | spawn_idle | reason: enum (§O.4), detail?: string | null | spawn |
 | spawn_assigned | agent, model, role, worktree, slot | да | spawn |
 | board_rollback | source: 'panel'\|'tick'\|'unknown', detail: string | null допустим | reconcile тика |
@@ -1143,6 +1163,8 @@ DDL в спеке не дублируется (k5886): единственный 
 | release_created / release_add / release_block / release_cancelled | releaseId, cards?: string[], reason?: string | null (release_add — по карточке отдельно не пишется) | release-сервис |
 | settings_change | key: string, old: any, new: any, ownerInstruction?: string | null | settings-сервис |
 | setting_proposed | key, value?, byAgent: string | null | агент (предложение) |
+| inject_over_budget | excluded: array, bytes: int, blocks: int, limitBytes: int, limitBlocks: int, excludedIds?: string[], limitKb?: number | null | инжект-бюджет брифа |
+| inject_swapped | entered, exited, bytesBefore: int, bytesAfter: int, score: number, enteredId?: string, exitedId?: string, exitedScore?: number, reason?: string | null | инжект-бюджет брифа |
 | soul_saved / soul_inserted | role, version?: int | null | UI/tools |
 | soul_remove | role, index: int≥0 | null | tools/UI |
 | tick_error | step: string, message: string | null | тик |
@@ -1161,7 +1183,7 @@ DDL в спеке не дублируется (k5886): единственный 
 | tool_call | tool: string | да | тесты services |
 
 ### Виды вне O.2 (`NON_O2_EVENT_KINDS`)
-Реестр держит только виды, которые живут в коде, но ещё не внесены в таблицу выше, - каждый с причиной, почему его нет в O.2 (`NON_O2_EVENT_KINDS` в `dsh-orchestrator/lib/store/event-registry.mjs`). `soul_remove` перенесён в O.2 (k5908). Раньше вне O.2 жили шесть видов - `comment_deleted`, `integrate_files_augmented`, `integrate_tasks_resolved`, `tick`, `release_published`, `tool_call`; их контракты перенесены в O.2, поля сверены с реальными писателями.
+Реестр держит только виды, которые живут в коде, но ещё не внесены в таблицу выше, - каждый с причиной, почему его нет в O.2 (`NON_O2_EVENT_KINDS` в `dsh-orchestrator/lib/store/event-registry.mjs`). Сейчас он пуст: `soul_remove` перенесён в O.2 (k5908), шесть инструментальных видов механизмов бюджета инжекта, перехвата зависшего потока и сноса worktree - `inject_over_budget`, `inject_swapped`, `agent_handover`, `agent_stall`, `agent_stop`, `worktree_cleanup_failed` - внесены в O.2 (k5937). Раньше вне O.2 жили ещё шесть видов - `comment_deleted`, `integrate_files_augmented`, `integrate_tasks_resolved`, `tick`, `release_published`, `tool_call`; их контракты перенесены в O.2, поля сверены с реальными писателями.
 
 Новый вид вне O.2 добавляется в реестр только вместе с причиной, а затем вносится в O.2: новый O.2-вид добавляется только записью в O.2 + тестом валидатора (правило ниже).
 
@@ -1289,10 +1311,27 @@ todo/done остаются auto всегда. Тест: manualMode=true на ful
 | pool.models | массив {model: непустая строка вида provider/id, count: int 0..64, maxWorkers: int 0..64, supportsImages: bool}; непустой состав с суммой maxWorkers=0 → эффективный потолок кодеров 1 + предупреждение; пустой состав → idle(no_slots) | 1×savant + 2×flash (из текущего пула проекта при импорте) |
 | pool.slotSemantics | enum exclusive\|pair | exclusive [Q1] |
 | pool.branch | непустая строка | dev |
+| pool.approvedBy / date / worktreePolicy | строка | '' (worktreePolicy - политика изоляции, напр. all-coders) |
+| pool.deliverySince / reviewSince | строка\|null | null (с какого момента считать поставку / ревью) |
+| pool.reviewRequiredForUi / uiCardsOnlyForImageModels | bool | true / true |
+| pool.reviewMinPriority | low\|medium\|high\|critical | high |
+| pool.reviewMinLines | int ≥0 | 10 |
+| pool.midSessionChange / ciReserve | объект | {} |
+| workers.processWipLimit / reviewWipLimit / reviewFirst | int 1..64 / int 0..64 / bool | 1 / 2 / true |
+| gates.unpushedMainMinutes | int ≥0 | 30 |
+| liteWork.enabled / skipPlan / skipReview / nonUiOnly | bool | false / true / true / true |
+| liteWork.brief | minimal | minimal |
+| liteWork.maxFiles / maxLines | int 1..1000 / int 1..100000 | 3 / 40 |
+| ownerApprovals.enabled | bool | false |
+| ownerApprovals.by / quote | строка | owner / '' |
+| ownerApprovals.since | строка\|null | null |
+| ownerApprovals.maxAgeHours | int 1..8760 | 24 |
+| journals.metrics / retro / cycle / raw / reviews / archive | непустая строка | пути журналов проекта |
 | agents.maxSessionMinutes | int 1..1440 (было 5..480) | 60 |
 | agents.maxContextTokens | int ≥0 (0=выкл) | 0 |
 | agents.maxWorkersWarn | int 1..64 (было 1..128) | 12 |
 | agents.stalePingMin | int 1..120 | 10 |
+| agents.stallMin | int 1..1440 | 20 (порог зависания: тишина агента с карточкой в работе) |
 | board.mode | kanban\|release | kanban |
 | board.intakeOpen / board.stop / flow.manualMode | bool / bool (читается spawn.mjs:348; в реестре settings нет) / bool | true / false / false |
 | board.doneLimit | int 0..1000 (было 1..200) | 15 |
@@ -1312,7 +1351,7 @@ todo/done остаются auto всегда. Тест: manualMode=true на ful
 | flow.types[] | {name, color #RRGGBB, preset ∈ flow.presets, testing bool, needsImages bool} | feat, bug, process, docs, ci (testing=true у feat/bug) |
 | notifications.events | объект kind→{chat:bool,toast:bool,sound:bool}; дефолты — матрица App G | по App G |
 | notifications.sound / notifications.volume | непустая строка (в коде str(); прежние значения click\|uwu\|none) / число 0..1 | click / 0.6 |
-| experiments.calibrationWindow | int 7..180 (дней) | 30 |
+| experiments.calibrationWindow | int 0..180 (дней; 0 = вся история пар «оценка→факт») | 180 |
 | release.checks[] | {name непуст, command непуст, required bool, timeoutMin 1..180, when?: pre-push\|post-merge} | база проекта при импорте |
 | automation.failoverModels / autoRetry | bool | false / true |
 | automation.sandboxWrite | full\|confirm\|readonly | full (confirm для настроек — правило §6.7, не значение) |
@@ -1323,6 +1362,7 @@ todo/done остаются auto всегда. Тест: manualMode=true на ful
 | experiments.painWeights | объект metric→вес 0..10 | {integrate_refusal_rate:1.0, rework_rate:1.0, guard_hits:1.0, ci_red:0.8, agent_churn:0.8, start_lag:0.6, queue_time:0.6, provider_errors:0.5, board_rollback_rate:0.5, test_run_failure_rate:0.5} |
 | experiments.maxConcurrent / nStopCards / nStopEvents | int 1..16 (было 1..10) / int 1..1000 (было 5..200) / int 1..10000 (было 10..1000) | 2 / 15 / 50 |
 | experiments.killCriterion | число 0..1 | 0.4 |
+| improvements.injectLimit / openWindowHours / effectWindowDays / minSamples | int 1..50 / int 1..720 / int 1..90 / int 2..100 | 10 / 48 / 7 / 3 |
 | storage.maxDbBytes | int 268435456..1073741824 (256 МБ..1 ГБ — жёсткий лимит владельца) | 1073741824 (1 ГБ) |
 | storage.eventsDays / measurementDays | int 1..3650 | 180 / 365 |
 | storage.pruneToMb | int ≥0 (в коде int(0); прежняя форма - 64..1024 и проверка < maxDbBytes/МБ, правило ниже) | 700 |
@@ -1333,6 +1373,8 @@ todo/done остаются auto всегда. Тест: manualMode=true на ful
 | slice.maxFiles | int 1..20 (рычаг №4) | 5 |
 | retry.backoff | enum '10/30/60' \| '30/60/120' (рычаг №5) | '10/30/60' |
 | brief.injectLimit | enum 'ids' \| 'full' (рычаг №6: номера H / с текстом) | 'ids' |
+| brief.injectKb / brief.injectBlocks | число 0..1024 / int 0..10000 | 8 / 32 |
+| injectKb / injectBlocks | число 0..1024 / int 0..10000 | 8 / 32 (фолбэк бюджета инжекта, если brief.* не заданы) |
 | integrate.preCheck | bool авто-список файлов по git diff (рычаг №7) | true |
 | worktree.syncBeforeCommit | bool (рычаг №8) | true |
 | agent.reuse | bool переиспользовать агента на той же роли (рычаг №11) | true |
@@ -1344,12 +1386,12 @@ todo/done остаются auto всегда. Тест: manualMode=true на ful
 | migration.complete / migration.at / migration.counts | bool / ISO-дата / объект {cards:int≥0, comments:int≥0, measurements:int≥0} | — |
 | agentCannotChangeSettings | bool (легаси-алиас automation.agentCannotChangeSettings) | — |
 
-### Сверка O.6 с реестром settings.mjs (18.12.2026)
-Диапазоны выше сверены с `SETTING_SCHEMAS` в `dsh-orchestrator/lib/store/settings.mjs:38-112`; прежние значения O.6 сохранены в скобках. Добавлены строки ключей, которые реестр принимает, а O.6 не называл: `git.token`, `secretKeySource`, `storage.backupKeep`, `storage.retentionDays`, `access.tokenHash`, `migration.complete/at/counts`, `agentCannotChangeSettings` (`settings.mjs:47-48, 93, 97, 104, 107-111`).
-- `board.stop` - читается `dsh-orchestrator/lib/services/spawn.mjs:348` (idle-причина `stop`), но в `SETTING_SCHEMAS` не зарегистрирован: `set` через реестр его не принимает.
-- `release.gitProvider` - читается `dsh-orchestrator/lib/git-provider/factory.mjs:10-25` (auto|github|manual), в `SETTING_SCHEMAS` не зарегистрирован.
-- `notifications.sound` в коде - любая непустая строка (`settings.mjs:75`), не enum click|uwu|none.
-- `storage.pruneToMb` в коде - `int(0)` (`settings.mjs:98`); правило `< storage.maxDbBytes/1MiB` проверяется отдельно.
+### Сверка O.6 с реестром settings.mjs (19.12.2026)
+Диапазоны выше сверены с `SETTING_SCHEMAS` в `dsh-orchestrator/lib/store/settings.mjs:40-167`; прежние значения O.6 сохранены в скобках. В O.6 названы все ключи реестра: ключи процесса `pool.*` (включая `approvedBy`, `date`, `deliverySince`, `reviewSince`, `worktreePolicy`, `review*`, `midSessionChange`, `ciReserve`), `workers.*`, `gates.*`, `liteWork.*`, `ownerApprovals.*`, `journals.*`, `agents.stallMin`, `improvements.*`, бюджет инжекта `brief.injectKb/injectBlocks` и `injectKb/injectBlocks`, а также прежние `git.token`, `secretKeySource`, `storage.backupKeep`, `storage.retentionDays`, `access.tokenHash`, `migration.complete/at/counts`, `agentCannotChangeSettings` (k5937).
+- `board.stop` и `release.gitProvider` теперь зарегистрированы в `SETTING_SCHEMAS` (`settings.mjs:92, 107`): прежняя пометка «в реестре нет» снята.
+- `experiments.calibrationWindow` - `int(0,180)` (k5924): 0 - штатное «вся история», а не откат к 180.
+- `notifications.sound` в коде - любая непустая строка (`settings.mjs:119`), не enum click|uwu|none.
+- `storage.pruneToMb` в коде - `int(0)` (`settings.mjs:153`); правило `< storage.maxDbBytes/1MiB` проверяется отдельно.
 
 Общее правило: неизвестный ключ в `set` — отклоняется (реестр закрыт); `get` неизвестного — null. Секретные ключи (`secret.*`, `access.tokenHash`) никогда не отдаются в UI-ответах целиком (только `*Set: boolean`). Ключи `notifications.events`/`flow.*` меняются владельцем или оркестратором с ownerInstruction (§6.7); `status` модели пула (active|unregistered|broken) — вычисляемый сервисом из каталога профиля DSH (§13.7), в settings не хранится; не-active модель не участвует в chooseForStage; `storage.pruneToMb` валидируется как < storage.maxDbBytes/1MiB.
 
@@ -1382,10 +1424,10 @@ restoreState(store, cardId, flow):
 
 Дополнение к спеке: сверка с фактическим кодом 19.12.2026 (k5886). O.1 больше не дублирует DDL: источник формы таблиц — `dsh-orchestrator/lib/store/schema.sql` (ссылка и список таблиц/версий — O.1); O.2 и O.6 синхронизированы с кодом в своих разделах; каждый факт ниже - с путём к коду. Живые числа доски, пула и store — в `docs/STATUS.md` (снимок со временем).
 
-- **SCHEMA_VERSION = 10** - версия схемы store (`dsh-orchestrator/lib/store/db.mjs:12`); в БД проекта `PRAGMA user_version` = 10. Таблиц 23: v3 (ядро, 14 таблиц), v6 - `notifications` (k5812), v7 - `hypotheses`, `hypothesis_observations` (k5841), v8 - `ci_status` (k5843), v9 - `iterations`, `retros`, `theories`, `experiment_journal` (k5842), v10 - `briefs` (k5868); полный DDL - `schema.sql`.
+- **SCHEMA_VERSION = 18** - версия схемы store (`dsh-orchestrator/lib/store/db.mjs:13`); в БД проекта `PRAGMA user_version` = 18. Таблиц 31: v3 (ядро, 14 таблиц), v6 - `notifications` (k5812), v7 - `hypotheses`, `hypothesis_observations` (k5841), v8 - `ci_status` (k5843), v9 - `iterations`, `retros`, `theories`, `experiment_journal` (k5842), v10 - `briefs` (k5868), v12 - `inject_rules` (k5902), v13 - `signal_observations`, `signal_candidates`, `signal_runs` (k5893), v15 - `improvement_candidates` (k5894), v17 - `agent_live` (k5932), v18 - `model_availability`, `model_availability_history` (k5935); v11 и v14 - колонки (`iterations.source`, бюджет инжекта), v16 - сегменты замеров (k5930); полный DDL - `schema.sql`.
 - **`agents.status` расширен** значениями `stale` и `dead`: `CHECK (status IN ('running','idle','stale','dead','retired'))` (`dsh-orchestrator/lib/store/schema.sql:139-140`; причина - различение живого статуса §13.6, отклонение от ранней формы O.1 зафиксировано в шапке `schema.sql:8-13`).
 - **`storage.backupKeep`** - ключ реестра настроек, int 1..100 (`dsh-orchestrator/lib/store/settings.mjs:97`); окно копий §6.6 - 7.
-- **Виды событий вне реестра O.2** (`NON_O2_EVENT_KINDS`): виды, введённые механизмами k5895 (бюджет инжекта), k5931 (перехват зависшего потока) и k5904 (снос worktree), живут в реестре с причиной; `soul_remove` (k5824) перенесён в O.2 (k5908). Шесть прежних видов - `comment_deleted`, `integrate_files_augmented`, `integrate_tasks_resolved`, `tick`, `release_published`, `tool_call` - перенесены в O.2. `scripts/spec-drift.mjs` показывает оставшиеся виды как «вне O.2».
+- **Виды событий вне реестра O.2** (`NON_O2_EVENT_KINDS`): реестр пуст - `soul_remove` (k5824) перенесён в O.2 (k5908), шесть инструментальных видов механизмов k5895 (бюджет инжекта), k5931 (перехват зависшего потока) и k5904 (снос worktree) - `inject_over_budget`, `inject_swapped`, `agent_handover`, `agent_stall`, `agent_stop`, `worktree_cleanup_failed` - внесены в O.2 (k5937); шесть прежних видов - `comment_deleted`, `integrate_files_augmented`, `integrate_tasks_resolved`, `tick`, `release_published`, `tool_call` - перенесены туда же раньше. `scripts/spec-drift.mjs` больше не показывает видов «вне O.2».
 - **Маршруты панели**: `/settings` (`dsh-orchestrator/client-src/screens/settings.jsx:33`, вкладка `dsh-orchestrator/client-src/shell.jsx:44`; хост-роуты `GET /api/orchestrator/settings` и `POST /api/orchestrator/settings/change` - `dsh-orchestrator/lib/services/panel-routes.mjs:87-88`, реестр `PANEL_ROUTES` с :73) и `/card/:id` (`dsh-orchestrator/client-src/shell.jsx:1303` - `cardIdFromPath`, drawer карточки поверх доски :1499-1501; хост-роуты карточки - `panel-routes.mjs:76-83`). Макет `provisions/orchestrator-panel-app/` - только эталон вида (k5885).
 - **Cutover store завершён**: маркер `migration.complete = true` (вместе с `migration.at` и `migration.counts = {cards: 219, comments: 101, measurements: 52}`) в `.dsh/orchestrator.db`; маркер пишет `writeMigrationMarker` (`dsh-orchestrator/lib/store/settings.mjs:306-310`) при применении миграции (`scripts/migrate-to-store.mjs:1321`), читает `readMigrationMarker` (`settings.mjs:291`).
 - **59 инструментов в реестре**: 58 определений `SPECS` (`dsh-orchestrator/lib/tools/registry.mjs:350`) плюс `orchestrator_status`, который регистрируется отдельно (`dsh-orchestrator/index.js:119`, регистрация :220).

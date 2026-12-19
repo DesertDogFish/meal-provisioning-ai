@@ -404,94 +404,73 @@ export const O2_EVENT_REGISTRY = Object.freeze({
   tick: contract(false, {}),
   release_published: contract(false, {}),
   tool_call: contract(true, { tool: req('text') }),
+  // k5937: инструментальные виды механизмов бюджета инжекта (k5895), перехвата зависшего
+  // потока (k5931) и сноса worktree (k5904) - перенесены из NON_O2_EVENT_KINDS в O.2.
+  inject_over_budget: contract(false, {
+    excluded: req('array'),
+    excludedIds: opt('stringArray'),
+    bytes: req('integer'),
+    blocks: req('integer'),
+    limitBytes: req('integer'),
+    limitBlocks: req('integer'),
+    limitKb: opt('number'),
+  }),
+  inject_swapped: contract(false, {
+    entered: req('text'),
+    exited: req('text'),
+    enteredId: opt('text'),
+    exitedId: opt('text'),
+    bytesBefore: req('integer'),
+    bytesAfter: req('integer'),
+    score: req('number'),
+    exitedScore: opt('number'),
+    reason: opt('text'),
+  }),
+  agent_handover: contract(true, {
+    fromAgent: req('text'),
+    toAgent: req('text'),
+    reason: opt('textOrNull'),
+    worktree: req('stringOrNull'),
+    branch: opt('textOrNull'),
+    files: opt('stringArray'),
+    closedMeasurementIds: opt('array'),
+    measurementId: opt('integerOrNull'),
+    handoverFile: opt('textOrNull'),
+    wipCommit: opt('textOrNull'),
+    stopSession: opt('boolean'),
+    model: opt('textOrNull'),
+  }),
+  agent_stall: contract(false, {
+    agent: req('text'),
+    cardId: opt('textOrNull'),
+    stallMin: req('number'),
+    minutes: req('number'),
+    lastActivityAt: opt('textOrNull'),
+    lastFileChangeAt: opt('textOrNull'),
+    worktree: opt('textOrNull'),
+    files: opt('stringArray'),
+    reason: opt('text'),
+  }),
+  agent_stop: contract(false, {
+    agent: req('text'),
+    accepted: req('boolean'),
+    sessionId: opt('textOrNull'),
+    reason: opt('textOrNull'),
+    error: opt('textOrNull'),
+  }),
+  worktree_cleanup_failed: contract(true, {
+    worktree: req('text'),
+    owner: opt('textOrNull'),
+    code: opt('text'),
+    message: opt('text'),
+  }),
 });
 
 /**
  * Виды вне таблицы O.2. Новый вид сюда добавляется только вместе с причиной, почему его нет в O.2.
+ * k5937: реестр пуст - все прежние виды внесены в O.2; механизм остаётся для будущих видов.
  */
-export const NON_O2_EVENT_KINDS = Object.freeze({
-  // k5895: бюджет инжекта - исключение не влезших и замена слабейшей включённой.
-  inject_over_budget: Object.freeze({
-    reason: 'k5895: событие бюджета инжекта введено вместе с механизмом; O.2 дополняется отдельно',
-    contract: contract(false, {
-      excluded: req('array'),
-      excludedIds: opt('stringArray'),
-      bytes: req('integer'),
-      blocks: req('integer'),
-      limitBytes: req('integer'),
-      limitBlocks: req('integer'),
-      limitKb: opt('number'),
-    }),
-  }),
-  // k5931: штатный перехват зависшего потока - кто→кому, причина, worktree, файлы, замеры.
-  agent_handover: Object.freeze({
-    reason: 'k5931: событие перехвата карточки (handover) введено с механизмом зависших агентов; O.2 дополняется отдельно',
-    contract: contract(true, {
-      fromAgent: req('text'),
-      toAgent: req('text'),
-      reason: opt('textOrNull'),
-      worktree: req('stringOrNull'),
-      branch: opt('textOrNull'),
-      files: opt('stringArray'),
-      closedMeasurementIds: opt('array'),
-      measurementId: opt('integerOrNull'),
-      handoverFile: opt('textOrNull'),
-      wipCommit: opt('textOrNull'),
-      stopSession: opt('boolean'),
-      model: opt('textOrNull'),
-    }),
-  }),
-  // k5931: признак «завис» из тика: агент с карточкой в работе молчит дольше agents.stallMin.
-  agent_stall: Object.freeze({
-    reason: 'k5931: событие обнаружения зависшего потока (видно в tick/журнале); O.2 дополняется отдельно',
-    contract: contract(false, {
-      agent: req('text'),
-      cardId: opt('textOrNull'),
-      stallMin: req('number'),
-      minutes: req('number'),
-      lastActivityAt: opt('textOrNull'),
-      lastFileChangeAt: opt('textOrNull'),
-      worktree: opt('textOrNull'),
-      files: opt('stringArray'),
-      reason: opt('text'),
-    }),
-  }),
-  // k5931: остановка живой сессии агента через ctx.subagents.interrupt.
-  agent_stop: Object.freeze({
-    reason: 'k5931: событие остановки/прерывания живой сессии агента; O.2 дополняется отдельно',
-    contract: contract(false, {
-      agent: req('text'),
-      accepted: req('boolean'),
-      sessionId: opt('textOrNull'),
-      reason: opt('textOrNull'),
-      error: opt('textOrNull'),
-    }),
-  }),
-  inject_swapped: Object.freeze({
-    reason: 'k5895: событие замены в бюджете инжекта введено вместе с механизмом; O.2 дополняется отдельно',
-    contract: contract(false, {
-      entered: req('text'),
-      exited: req('text'),
-      enteredId: opt('text'),
-      exitedId: opt('text'),
-      bytesBefore: req('integer'),
-      bytesAfter: req('integer'),
-      score: req('number'),
-      exitedScore: opt('number'),
-      reason: opt('text'),
-    }),
-  }),
-  // k5904: Done не смог снести worktree/lease (грязное дерево, чужой живой lease, git) - работа не потеряна молча.
-  worktree_cleanup_failed: Object.freeze({
-    reason: 'k5904: событие отказа сноса worktree при закрытии карточки введено вместе с сервисом запуска; O.2 дополняется отдельно',
-    contract: contract(true, {
-      worktree: req('text'),
-      owner: opt('textOrNull'),
-      code: opt('text'),
-      message: opt('text'),
-    }),
-  }),
-});
+export const NON_O2_EVENT_KINDS = Object.freeze({});
 
 /**
  * Единая таблица для валидатора: O.2-виды и (если появятся) виды вне O.2 с причинами.
