@@ -5,9 +5,11 @@
 // card_ack/flow_event, §16.4). Поэтому актор мутации задаётся вызывающим: index.js передаёт
 // createCardTools({ actor: 'user' }).
 // Зависимости приходят параметрами (connection, store, tools) - сервис проверяется фейком.
+import { exec, execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 
 import { calibrationRecordsFromStore } from '../estimate.mjs';
 import { needsOwner } from '../flow-engine/engine.mjs';
@@ -104,6 +106,8 @@ export const PANEL_ROUTES = Object.freeze([
   Object.freeze({ name: 'releaseList', method: 'GET', path: PANEL_BASE + '/releases' }),
   Object.freeze({ name: 'releaseShow', method: 'GET', path: PANEL_BASE + '/releases/show' }),
   Object.freeze({ name: 'releaseScope', method: 'POST', path: PANEL_BASE + '/releases/scope' }),
+  Object.freeze({ name: 'releaseChecks', method: 'POST', path: PANEL_BASE + '/releases/checks' }),
+  Object.freeze({ name: 'releasePush', method: 'POST', path: PANEL_BASE + '/releases/push' }),
   Object.freeze({ name: 'releaseBlock', method: 'POST', path: PANEL_BASE + '/releases/block' }),
   Object.freeze({ name: 'releaseCancel', method: 'POST', path: PANEL_BASE + '/releases/cancel' }),
   Object.freeze({ name: 'experimentList', method: 'GET', path: PANEL_BASE + '/experiments' }),
@@ -1035,10 +1039,61 @@ function createHandlers(resolve) {
     return releaseRepos.get(store);
   };
 
-  /** Релизные инструменты: правила §12 живут в tools/releases.mjs, git-адаптер панели - manual. */
-  const releaseToolsOf = (request) => createReleaseTools({
-    store: resolve(request).store, releases: releaseRepoOf(request), provider: createManualProvider(), actor: 'user',
-  });
+  /** Адаптеры релиза: команды проверок и git-пуш исполняет хост, инструмент только ведёт правила. */
+  const execAsync = promisify(exec);
+  const execFileAsync = promisify(execFile);
+  /** Таймаут команды проверки, если у неё нет своего timeoutMin (реестр §O.6 требует его, это запас). */
+  const RELEASE_COMMAND_TIMEOUT_MIN = 10;
+  const RELEASE_PUSH_TIMEOUT_MS = 5 * 60_000;
+
+  /** Прогон проверок релиза: release.checks[i].command в корне проекта, итог - ok/numbers/секунды (§12.4). */
+  const runReleaseChecks = (root) => async ({ checks }) => {
+    const results = [];
+    for (const check of checks) {
+      const startedAt = Date.now();
+      let ok = false;
+      try {
+        await execAsync(check.command, {
+          cwd: root,
+          timeout: Math.max(1, Number(check.timeoutMin) || RELEASE_COMMAND_TIMEOUT_MIN) * 60_000,
+          maxBuffer: 8 * 1024 * 1024,
+          windowsHide: true,
+        });
+        ok = true;
+      } catch {
+        // Ненулевой код, таймаут и отсутствие команды - одинаково «проверка не прошла», причина в ok.
+        ok = false;
+      }
+      results.push({ name: check.name, ok, numbers: {}, durationSec: Math.round((Date.now() - startedAt) / 1000) });
+    }
+    return results;
+  };
+
+  /** Пуш релизной ветки: git push origin <branch> в корне проекта; отказ - строкой для PUSH_FAILED. */
+  const pushReleaseBranch = (root) => async ({ branch }) => {
+    try {
+      const { stdout, stderr } = await execFileAsync('git', ['push', 'origin', branch], {
+        cwd: root, timeout: RELEASE_PUSH_TIMEOUT_MS, windowsHide: true,
+      });
+      return { pushed: true, message: (stdout + stderr).trim() || undefined };
+    } catch (error) {
+      return { pushed: false, message: String(error?.stderr ?? error?.message ?? error).trim() };
+    }
+  };
+
+  /** Релизные инструменты: правила §12 живут в tools/releases.mjs, провайдер панели - manual. */
+  const releaseToolsOf = (request) => {
+    const { store } = resolve(request);
+    const root = projectRoot(store);
+    return createReleaseTools({
+      store,
+      releases: releaseRepoOf(request),
+      provider: createManualProvider(),
+      actor: 'user',
+      pushBranch: pushReleaseBranch(root),
+      runChecks: runReleaseChecks(root),
+    });
+  };
 
   const releaseList = (request) => json(200, { releases: releaseRepoOf(request).list() });
 
@@ -1058,6 +1113,22 @@ function createHandlers(resolve) {
       throw new PanelHttpError(400, PANEL_ERROR_CODES.MISSING_FIELD, 'cards: непустой массив id карточек обязателен');
     }
     return json(200, releaseToolsOf(request).scope({ release, cards: body.cards }));
+  };
+
+  /** Прогон проверок релиза: тот же release_checks, что в чате, команды исполняет адаптер хоста. */
+  const releaseChecks = async (request) => {
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    return json(200, await releaseToolsOf(request).checks({ release: field(body, 'release') }));
+  };
+
+  /** Пуш релиза: confirm обязателен - ветка и ПР меняют внешнее состояние (§12.6). */
+  const releasePush = async (request) => {
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    return json(200, await releaseToolsOf(request).push({
+      release: field(body, 'release'), confirm: body.confirm === true,
+    }));
   };
 
   const releaseBlock = async (request) => {
@@ -1174,7 +1245,8 @@ function createHandlers(resolve) {
   return {
     health, board, card, brief, briefs, measures, move, comment, change, ack, attach, detach, attachment, flowEvent, metrics, journal,
     settings, settingsChange, soul, soulInsert, soulRemove, soulSet, soulRestore,
-    agentStatus, agentPing, agentRetire, releaseList, releaseShow, releaseScope, releaseBlock, releaseCancel,
+    agentStatus, agentPing, agentRetire, releaseList, releaseShow, releaseScope, releaseChecks, releasePush,
+    releaseBlock, releaseCancel,
     experimentList, experimentStart, experimentStop, search, notifications, notificationAck, notificationsAck,
   };
 }

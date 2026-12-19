@@ -40,11 +40,22 @@ const FILTER_LABELS = Object.freeze({
 /** Шаг прокрутки стрелками доски: ширина стандартной колонки. */
 const ARROW_STEP = 288
 
-/** Подпись отключённого контрола: действие макета без роута панели не притворяется живым. */
+/** Подпись отключённого контрола: действие без роута панели не притворяется живым. */
 const NOT_CONNECTED_TITLE = 'Не подключено: у панели нет роута для этого действия'
 
-/** Рычаги авто-режима макета: показываются, но без роута - отключены. */
-const AUTO_LEVERS = Object.freeze(['Авто-пуш', 'Авто-мерж ПР', 'Авто-ретраи', 'Failover модели'])
+/** Рычаги авто-режима тулбара: подпись макета -> ключ реестра настроек store (§O.6). */
+const AUTO_LEVERS = Object.freeze([
+  Object.freeze({ label: 'Авто-пуш', key: 'release.autoPush' }),
+  Object.freeze({ label: 'Авто-мерж ПР', key: 'release.autoMergePr' }),
+  Object.freeze({ label: 'Авто-ретраи', key: 'automation.autoRetry' }),
+  Object.freeze({ label: 'Failover модели', key: 'automation.failoverModels' }),
+])
+
+/** Переключатели тулбара: подпись -> ключ реестра настроек store. */
+const SWITCH_LEVERS = Object.freeze([
+  Object.freeze({ title: 'Приём из Triage', key: 'board.intakeOpen', aria: 'Приём из Triage открыт' }),
+  Object.freeze({ title: 'Ручной режим', key: 'flow.manualMode', aria: 'Ручной режим' }),
+])
 
 /** Колонка с действиями релиза (Pre-release) - по заголовку, как Done в card tools. */
 const PRE_RELEASE_TITLE = 'pre-release'
@@ -170,6 +181,7 @@ export const BOARD_CSS = `
   .tool-chip:disabled { opacity: 0.55; cursor: not-allowed; }
   .stop-btn { gap: 4px; height: 28px; padding: 0 8px; font-size: var(--fs-small); }
   .stop-btn .i { --sz: 14px; color: var(--danger); }
+  .stop-btn[aria-pressed="true"] { border-color: var(--danger); background: var(--danger-soft); color: var(--danger-ink); }
   .filter-btn { gap: 6px; }
   .filter-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-micro); line-height: 18px; font-weight: 600; }
 
@@ -281,10 +293,12 @@ export const BOARD_CSS = `
   .status-i[data-status="failed"] { --icon: var(--ic-x); color: var(--st-failed); }
 
   /* ---------- полосы ошибки и подтверждения ---------- */
-  .board-alert, .board-confirm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 12px; border-bottom: 1px solid var(--danger); background: var(--danger-soft); color: var(--danger-ink); font-size: var(--fs-small); line-height: var(--lh-small); }
-  .board-alert .i, .board-confirm .i { --sz: 14px; }
-  .board-alert .btn, .board-confirm .btn { margin-left: auto; }
-  .board-confirm { border-bottom-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+  .board-alert, .board-confirm, .board-note, .board-release { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 12px; border-bottom: 1px solid var(--danger); background: var(--danger-soft); color: var(--danger-ink); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .board-alert .i, .board-confirm .i, .board-note .i, .board-release .i { --sz: 14px; }
+  .board-alert .btn, .board-confirm .btn, .board-note .btn, .board-release .btn { margin-left: auto; }
+  .board-confirm, .board-release { border-bottom-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+  .board-note { border-bottom-color: var(--success); background: color-mix(in srgb, var(--success) 10%, var(--surface)); color: var(--text); }
+  .board-release .input { flex: 1 1 200px; min-width: 160px; height: 28px; }
 
   /* ---------- футер ---------- */
   .panel-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; height: 40px; padding: 0 12px; border-top: 1px solid var(--border); background: var(--surface); }
@@ -401,6 +415,176 @@ function activeFilterItems(filters, search, options) {
     })
   if (search.trim()) items.push({ key: 'search', label: 'Поиск: ' + search.trim() })
   return items
+}
+
+/** Значение настройки из дерева GET /settings: 'board.mode' -> settings.board.mode. */
+function settingValue(settings, key, fallback) {
+  let node = settings
+  for (const part of key.split('.')) {
+    if (node === null || typeof node !== 'object') return fallback
+    node = node[part]
+  }
+  return node === undefined || node === null ? fallback : node
+}
+
+/** Активный релиз store: тот, что уже в пуше/ПР; иначе релиз выбирается вручную. */
+function activeRelease(releases) {
+  return releases.find((release) => release.status === 'pushing' && !release.blocked) ?? null
+}
+
+/** Текст исхода действия релиза: итог проверок, пуша или блокировки мержей. */
+function releaseMessage(tool, result) {
+  if (tool === 'releaseChecks') {
+    const failed = Array.isArray(result?.failedRequired) && result.failedRequired.length
+      ? ' (обязательные: ' + result.failedRequired.join(', ') + ')'
+      : ''
+    return 'Проверки: пройдено ' + (result?.passed ?? 0) + ', упало ' + (result?.failed ?? 0) + failed
+  }
+  if (tool === 'releasePush') {
+    if (result?.ok === false) return 'Пуш остановлен: ' + (result?.message ?? result?.code ?? 'причина не указана')
+    if (result?.merged) return 'Релиз отправлен: ПР смержен'
+    if (result?.prUrl) return 'Релиз отправлен, ПР создан: ' + result.prUrl
+    return result?.message ?? 'Релиз отправлен'
+  }
+  if (tool === 'releaseBlock') {
+    return 'Мержи в релиз ' + (result?.id ?? '') + ' заблокированы' + (result?.blockReason ? ': ' + result.blockReason : '')
+  }
+  return 'Готово'
+}
+
+/** Строка режима в сводке доски: канбан или релизы; без данных - честно «не подключено». */
+function modeTitle(settings) {
+  if (settings === null) return 'режим не подключён'
+  return settingValue(settings, 'board.mode', 'kanban') === 'release' ? 'Режим: релизы' : 'Режим: канбан'
+}
+
+/** Строка релиза в сводке: id и статус выбранного релиза, иначе «не выбран». */
+function releaseLine(release) {
+  if (!release) return 'релиз не выбран'
+  return 'релиз ' + release.id + ' · ' + (release.status ?? 'без статуса')
+}
+
+/**
+ * Рычаги тулбара и действия релиза: состояние - GET /settings и GET /releases,
+ * мутации - settingsChange и release-инструменты. После каждой мутации состояние
+ * перечитывается из store, поэтому кнопки показывают сохранённое, а не догадку.
+ */
+function useLevers(transport) {
+  const supported = useMemo(() => ({
+    settings: typeof transport?.settings === 'function',
+    change: typeof transport?.settingsChange === 'function',
+    releases: typeof transport?.releases === 'function',
+    checks: typeof transport?.releaseChecks === 'function',
+    push: typeof transport?.releasePush === 'function',
+    block: typeof transport?.releaseBlock === 'function',
+  }), [transport])
+  const [loaded, setLoaded] = useState({ settings: null, releases: [] })
+  const [pending, setPending] = useState(null)
+  const [error, setError] = useState(null)
+  const [notice, setNotice] = useState(null)
+  const [selected, setSelected] = useState(null)
+  const [confirm, setConfirm] = useState(null)
+
+  const refresh = useCallback(async () => {
+    if (!supported.settings && !supported.releases) return
+    const [settingsAnswer, releasesAnswer] = await Promise.all([
+      supported.settings ? transport.settings() : Promise.resolve(null),
+      supported.releases ? transport.releases() : Promise.resolve(null),
+    ])
+    setLoaded({
+      settings: supported.settings ? (settingsAnswer?.settings ?? {}) : null,
+      releases: supported.releases && Array.isArray(releasesAnswer?.releases) ? releasesAnswer.releases : [],
+    })
+  }, [transport, supported])
+
+  useEffect(() => {
+    let alive = true
+    refresh().catch((cause) => {
+      if (alive) setError('Не удалось загрузить рычаги и релизы: ' + (cause?.message ?? cause))
+    })
+    return () => { alive = false }
+  }, [refresh])
+
+  const currentRelease = useMemo(() => {
+    const id = selected ?? activeRelease(loaded.releases)?.id ?? ''
+    return loaded.releases.find((release) => release.id === id) ?? null
+  }, [loaded.releases, selected])
+
+  const change = useCallback(async (key, value) => {
+    if (!supported.change) {
+      setError(NOT_CONNECTED_TITLE)
+      return false
+    }
+    setPending(key)
+    setError(null)
+    setNotice(null)
+    try {
+      await transport.settingsChange({ key, value, ownerInstruction: null })
+      await refresh()
+      return true
+    } catch (cause) {
+      setError('Не удалось сохранить «' + key + '»: ' + (cause?.message ?? cause))
+      return false
+    } finally {
+      setPending(null)
+    }
+  }, [transport, supported.change, refresh])
+
+  const runRelease = useCallback(async (tool, args) => {
+    if (typeof transport?.[tool] !== 'function') {
+      setError(NOT_CONNECTED_TITLE)
+      return false
+    }
+    setPending(tool)
+    setError(null)
+    setNotice(null)
+    try {
+      const result = await transport[tool](args)
+      if (result?.ok === false) setError(releaseMessage(tool, result))
+      else setNotice(releaseMessage(tool, result))
+      await refresh()
+      return result?.ok !== false
+    } catch (cause) {
+      setError('Не удалось выполнить «' + tool + '»: ' + (cause?.message ?? cause))
+      return false
+    } finally {
+      setPending(null)
+    }
+  }, [transport, refresh])
+
+  const request = useCallback((kind) => {
+    if (currentRelease) setConfirm({ kind, release: currentRelease, reason: '' })
+  }, [currentRelease])
+
+  const confirmAction = useCallback(async () => {
+    if (!confirm) return
+    const ok = confirm.kind === 'push'
+      ? await runRelease('releasePush', { release: confirm.release.id, confirm: true })
+      : await runRelease('releaseBlock', { release: confirm.release.id, reason: confirm.reason.trim() || null })
+    if (ok) setConfirm(null)
+  }, [confirm, runRelease])
+
+  return {
+    ready: loaded.settings !== null,
+    settings: loaded.settings,
+    releases: loaded.releases,
+    currentRelease,
+    selectedReleaseId: currentRelease?.id ?? '',
+    selectRelease: setSelected,
+    pending,
+    busy: pending !== null,
+    error,
+    notice,
+    confirm,
+    setConfirmReason: (reason) => setConfirm((prev) => (prev ? { ...prev, reason } : prev)),
+    dismiss: () => { setError(null); setNotice(null) },
+    change,
+    runRelease,
+    request,
+    confirmAction,
+    cancelConfirm: () => setConfirm(null),
+    supported,
+  }
 }
 
 /** Карточка доски: id, приоритет, сложность, заголовок, статус, агент, теги. */
@@ -623,6 +807,13 @@ function BoardColumn({ model, column, cards, epics }) {
     .filter((card) => epics.children.get(card.id)?.length)
     .map((card) => card.id))
   const visibleCards = cards.filter((card) => !(card.parent && epicHere.has(card.parent)))
+  const isPreRelease = column.title.trim().toLowerCase() === PRE_RELEASE_TITLE
+  const levers = model.levers
+  const release = levers.currentRelease
+  // Кнопка релиза отключена только без данных: нет релиза, нет роута или идёт запрос.
+  const releaseTitle = (supported) => (
+    !supported ? NOT_CONNECTED_TITLE : (release ? undefined : 'Выберите релиз в тулбаре')
+  )
   return (
     <section
       className={'column ' + (column.id === 'triage' ? 'col-triage' : 'col-standard')}
@@ -656,15 +847,33 @@ function BoardColumn({ model, column, cards, epics }) {
           <i className="i i-chev-left" aria-hidden="true" />
         </button>
       </div>
-      {column.title.trim().toLowerCase() === PRE_RELEASE_TITLE ? (
+      {isPreRelease ? (
         <div className="pre-actions" role="group" aria-label="Действия релиза в Pre-release">
-          <button className="btn btn-secondary btn-sm" type="button" disabled title={NOT_CONNECTED_TITLE}>
+          <button
+            className="btn btn-secondary btn-sm"
+            type="button"
+            disabled={levers.busy || !release || !levers.supported.checks}
+            title={releaseTitle(levers.supported.checks)}
+            onClick={() => { if (release) levers.runRelease('releaseChecks', { release: release.id }) }}
+          >
             <i className="i i-check" aria-hidden="true" />Проверить
           </button>
-          <button className="btn btn-secondary btn-sm" type="button" disabled title={NOT_CONNECTED_TITLE}>
+          <button
+            className="btn btn-secondary btn-sm"
+            type="button"
+            disabled={levers.busy || !release || !levers.supported.push}
+            title={releaseTitle(levers.supported.push)}
+            onClick={() => levers.request('push')}
+          >
             <i className="i i-arrow-up" aria-hidden="true" />Залить
           </button>
-          <button className="btn btn-secondary btn-sm" type="button" disabled title={NOT_CONNECTED_TITLE}>
+          <button
+            className="btn btn-secondary btn-sm"
+            type="button"
+            disabled={levers.busy || !release || !levers.supported.block}
+            title={releaseTitle(levers.supported.block)}
+            onClick={() => levers.request('block')}
+          >
             <i className="i i-lock" aria-hidden="true" />Заблокировать мержи
           </button>
         </div>
@@ -695,12 +904,22 @@ function BoardColumn({ model, column, cards, epics }) {
   )
 }
 
-/** Тулбар доски: счётчики, поиск и выпадающая панель фильтров. */
+/**
+ * Тулбар доски: рычаги процесса из store (режим, приём, ручной режим, стоп, авто-рычаги),
+ * выбор релиза, поиск и выпадающая панель фильтров. Кнопки отключены только пока нет
+ * данных настроек/релиза или идёт запрос - сохранённое состояние читается из GET /settings.
+ */
 function BoardToolbar({ model }) {
-  const { data, filters } = model
+  const { data, filters, levers } = model
   const options = useMemo(() => filterOptions(data), [data])
   const filtersRef = useRef(null)
   const activeCount = FILTER_KEYS.filter((key) => filters[key]).length
+  const settings = levers.settings
+  const ready = levers.ready && levers.supported.change
+  const disabled = !ready || levers.busy
+  const disabledTitle = ready ? undefined : NOT_CONNECTED_TITLE
+  const mode = settingValue(settings, 'board.mode', 'kanban') === 'release' ? 'release' : 'kanban'
+  const stopped = settingValue(settings, 'board.stop', false) === true
 
   return (
     <div className="toolbar">
@@ -708,8 +927,20 @@ function BoardToolbar({ model }) {
         <label className="lever release-lever">
           <span className="lever-label">Релиз</span>
           <span className="select-wrap">
-            <select className="select" aria-label="Активный релиз" defaultValue="" disabled title={NOT_CONNECTED_TITLE}>
+            <select
+              className="select"
+              aria-label="Активный релиз"
+              value={levers.selectedReleaseId}
+              disabled={!levers.supported.releases || levers.busy}
+              title={levers.supported.releases ? undefined : NOT_CONNECTED_TITLE}
+              onChange={(event) => levers.selectRelease(event.target.value)}
+            >
               <option value="">Канбан</option>
+              {levers.releases.map((release) => (
+                <option key={release.id} value={release.id}>
+                  {release.id} · {release.name}{release.blocked ? ' (мержи заблокированы)' : ''}
+                </option>
+              ))}
             </select>
             <i className="i i-chev-down" aria-hidden="true" />
           </span>
@@ -717,32 +948,74 @@ function BoardToolbar({ model }) {
         <div className="lever">
           <span className="lever-label">Режим</span>
           <div className="seg" role="group" aria-label="Режим работы">
-            <button type="button" className="is-active" aria-pressed="true" disabled title={NOT_CONNECTED_TITLE}>Канбан</button>
-            <button type="button" aria-pressed="false" disabled title={NOT_CONNECTED_TITLE}>Релиз</button>
+            <button
+              type="button"
+              className={mode === 'kanban' ? 'is-active' : undefined}
+              aria-pressed={mode === 'kanban'}
+              disabled={disabled}
+              title={disabledTitle}
+              onClick={() => levers.change('board.mode', 'kanban')}
+            >
+              Канбан
+            </button>
+            <button
+              type="button"
+              className={mode === 'release' ? 'is-active' : undefined}
+              aria-pressed={mode === 'release'}
+              disabled={disabled}
+              title={disabledTitle}
+              onClick={() => levers.change('board.mode', 'release')}
+            >
+              Релиз
+            </button>
           </div>
         </div>
-        <label className="switch" title={NOT_CONNECTED_TITLE}>
-          <input type="checkbox" checked={false} readOnly disabled aria-label="Приём из Triage открыт" />
-          <span className="switch-track" />
-          <span>Приём из Triage</span>
-        </label>
-        <label className="switch" title={NOT_CONNECTED_TITLE}>
-          <input type="checkbox" checked={false} readOnly disabled aria-label="Ручной режим" />
-          <span className="switch-track" />
-          <span>Ручной режим</span>
-        </label>
-        <button className="btn btn-secondary btn-sm stop-btn" type="button" aria-pressed="false" disabled title={NOT_CONNECTED_TITLE}>
+        {SWITCH_LEVERS.map((lever) => {
+          const on = settingValue(settings, lever.key, false) === true
+          return (
+            <label className="switch" key={lever.key} title={disabledTitle}>
+              <input
+                type="checkbox"
+                checked={on}
+                disabled={disabled}
+                aria-label={lever.aria}
+                onChange={() => levers.change(lever.key, !on)}
+              />
+              <span className="switch-track" />
+              <span>{lever.title}</span>
+            </label>
+          )
+        })}
+        <button
+          className="btn btn-secondary btn-sm stop-btn"
+          type="button"
+          aria-pressed={stopped}
+          disabled={disabled}
+          title={disabledTitle}
+          onClick={() => levers.change('board.stop', !stopped)}
+        >
           <i className="i i-stop" aria-hidden="true" />
           Стоп
         </button>
       </div>
       <div className="toolbar-right">
-        {AUTO_LEVERS.map((label) => (
-          <button className="tool-chip" key={label} type="button" aria-pressed="false" disabled title={NOT_CONNECTED_TITLE}>
-            <span className="dot" aria-hidden="true" />
-            {label}
-          </button>
-        ))}
+        {AUTO_LEVERS.map((lever) => {
+          const on = settingValue(settings, lever.key, false) === true
+          return (
+            <button
+              className={'tool-chip' + (on ? ' is-on' : '')}
+              key={lever.key}
+              type="button"
+              aria-pressed={on}
+              disabled={disabled}
+              title={disabledTitle}
+              onClick={() => levers.change(lever.key, !on)}
+            >
+              <span className="dot" aria-hidden="true" />
+              {lever.label}
+            </button>
+          )
+        })}
         <div className="search toolbar-search">
           <i className="i i-search" aria-hidden="true" />
           <input
@@ -885,11 +1158,10 @@ function BoardContent({ model }) {
       <BoardToolbar model={model} />
       <div className="scope-line" aria-label="Сводка доски">
         <span className="scope-dot" aria-hidden="true" />
-        <span>Канбан</span>
+        <span>{modeTitle(model.levers.settings)}</span>
         <span className="sep">·</span>
-        <span>релизы не подключены</span>
-        <span className="sep">·</span>
-        <span>проверки не подключены</span>
+        <span>{releaseLine(model.levers.currentRelease)}</span>
+        {model.levers.currentRelease?.blocked ? <><span className="sep">·</span><span>мержи заблокированы</span></> : null}
         {filtered.length !== data.cards.length ? <><span className="sep">·</span><span>показано {filtered.length}</span></> : null}
       </div>
       {model.actionError ? (
@@ -905,6 +1177,42 @@ function BoardContent({ model }) {
           <span>Перенести {model.pending.cardId} в «{model.pending.columnTitle}»?</span>
           <button className="btn btn-primary btn-sm" type="button" disabled={model.busy} onClick={model.confirmPending}>Подтвердить</button>
           <button className="btn btn-secondary btn-sm" type="button" onClick={model.cancelPending}>Отмена</button>
+        </div>
+      ) : null}
+      {model.levers.error ? (
+        <div className="board-alert" role="alert">
+          <i className="i i-alert" aria-hidden="true" />
+          <span>{model.levers.error}</span>
+          <button className="btn btn-secondary btn-sm" type="button" onClick={model.levers.dismiss}>Скрыть</button>
+        </div>
+      ) : null}
+      {model.levers.notice ? (
+        <div className="board-note" role="status">
+          <i className="i i-check" aria-hidden="true" />
+          <span>{model.levers.notice}</span>
+          <button className="btn btn-secondary btn-sm" type="button" onClick={model.levers.dismiss}>Скрыть</button>
+        </div>
+      ) : null}
+      {model.levers.confirm ? (
+        <div className="board-release" role="alertdialog" aria-label="Подтверждение действия релиза">
+          <i className="i i-alert" aria-hidden="true" />
+          <span>{model.levers.confirm.kind === 'push'
+            ? 'Залить релиз ' + model.levers.confirm.release.id + '? Ветка уйдёт в origin, затем создастся ПР.'
+            : 'Заблокировать мержи в релиз ' + model.levers.confirm.release.id + '?'}</span>
+          {model.levers.confirm.kind === 'block' ? (
+            <input
+              className="input"
+              type="text"
+              aria-label="Причина блокировки"
+              placeholder="Причина (необязательно)"
+              value={model.levers.confirm.reason}
+              onChange={(event) => model.levers.setConfirmReason(event.target.value)}
+            />
+          ) : null}
+          <button className="btn btn-primary btn-sm" type="button" disabled={model.levers.busy} onClick={model.levers.confirmAction}>
+            {model.levers.busy ? 'Выполняю…' : 'Подтвердить'}
+          </button>
+          <button className="btn btn-secondary btn-sm" type="button" onClick={model.levers.cancelConfirm}>Отмена</button>
         </div>
       ) : null}
       <FilterBar model={model} />
@@ -972,6 +1280,7 @@ function BoardContent({ model }) {
 export function BoardView({ transport, search = '', onSearch }) {
   const api = useMemo(() => transport ?? createTransport(), [transport])
   const [state, reload] = useBoard(api)
+  const levers = useLevers(api)
   // Поиск контролируемый, когда его держит шапка панели; без onSearch - свой state.
   const [ownSearch, setOwnSearch] = useState(() => readUiPrefs().boardSearch)
   const activeSearch = onSearch ? search : ownSearch
@@ -1069,6 +1378,7 @@ export function BoardView({ transport, search = '', onSearch }) {
             cancelPending: () => setPending(null),
             confirmPending: () => pending && moveCard(pending.cardId, pending.columnId, true),
             refresh: reload,
+            levers,
           }}
         />
       ) : (
