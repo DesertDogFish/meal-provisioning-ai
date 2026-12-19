@@ -1,20 +1,20 @@
 # Расхождения спеки и кода (spec drift)
 
-- Дата: 2026-12-19
-- Спека: tasks/orchestrator-plugin-epic.md (sha256: 15faa3c65649e888e04904857df97660f6ffc38501fb59f774d01c0e6d3ab345)
+- Дата: 2026-12-20
+- Спека: tasks/orchestrator-plugin-epic.md (sha256: f544c7ef4c18b24cebbe20245bb6a2d2e2881891d82c32bb1f1e54da4b57e7ef)
 - Код: dsh-orchestrator\lib\store\schema.sql, dsh-orchestrator\lib\store\event-registry.mjs, dsh-orchestrator\lib\store\settings.mjs, dsh-orchestrator\lib\store\db.mjs, scripts/lib/backup.mjs
 - Сгенерировано: node scripts/spec-drift.mjs --write
 
-Сводка: элементов 193, расхождений 0.
+Сводка: элементов 195, расхождений 0.
 
 ## O.1 DDL (0 расхождений из 2)
 
 | элемент | спека | код | статус |
 |---|---|---|---|
 | источник DDL | dsh-orchestrator/lib/store/schema.sql | dsh-orchestrator\lib\store\schema.sql | совпадает |
-| PRAGMA user_version | 18 | 18 | совпадает |
+| PRAGMA user_version | 19 | 19 | совпадает |
 
-## O.2 события (0 расхождений из 73)
+## O.2 события (0 расхождений из 74)
 
 | элемент | спека | код | статус |
 |---|---|---|---|
@@ -60,6 +60,7 @@
 | agent_handover | вид, card_id: да, полей 12 | вид, card_id: true, полей 12 | совпадает |
 | agent_stall | вид, card_id: null допустим, полей 9 | вид, card_id: false, полей 9 | совпадает |
 | agent_stop | вид, card_id: null, полей 5 | вид, card_id: false, полей 5 | совпадает |
+| agent_resume | вид, card_id: да, полей 9 | вид, card_id: true, полей 9 | совпадает |
 | spawn_idle | вид, card_id: null, полей 2 | вид, card_id: false, полей 2 | совпадает |
 | spawn_assigned | вид, card_id: да, полей 5 | вид, card_id: true, полей 5 | совпадает |
 | board_rollback | вид, card_id: null допустим, полей 2 | вид, card_id: false, полей 9 | совпадает |
@@ -92,7 +93,7 @@
 | release_published | вид, card_id: null, полей 0 | вид, card_id: false, полей 0 | совпадает |
 | tool_call | вид, card_id: да, полей 1 | вид, card_id: true, полей 1 | совпадает |
 
-## §6.6 / O.6 настройки (0 расхождений из 118)
+## §6.6 / O.6 настройки (0 расхождений из 119)
 
 | элемент | спека | код | статус |
 |---|---|---|---|
@@ -114,6 +115,7 @@
 | workers.reviewWipLimit | int 0..64 | int 0..64 | совпадает |
 | workers.reviewFirst | bool | bool | совпадает |
 | gates.unpushedMainMinutes | int ≥0 | int 0..∞ | совпадает |
+| gates.forbidBypass | bool | bool | совпадает |
 | liteWork.enabled | bool | bool | совпадает |
 | liteWork.skipPlan | bool | bool | совпадает |
 | liteWork.skipReview | bool | bool | совпадает |

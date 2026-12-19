@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises'
 
 import { createToolDefinitions, createWorkspaceScope } from './registry.mjs'
 import { createStatusTool } from '../../index.js'
+import { PRESET_NAMES, preset } from '../flow-engine/presets.mjs'
+import { SEMANTIC_COLUMN_IDS } from '../store/db.mjs'
 
 const DOCS = new URL('../../instructions/dsh-orchestrator/docs/tools.md', import.meta.url)
 const SKILL = new URL('../../instructions/dsh-orchestrator/SKILL.md', import.meta.url)
@@ -151,3 +153,32 @@ test('SKILL.md и README.md: называют каждый зарегистри�
     assert.deepEqual(unknown.sort(), [], label + ': упомянуты инструменты вне реестра (или обновите allowlist не-инструментов): ' + unknown.join(', '))
   }
 })
+
+/** Rows of the «Флоу карточки» preset table: preset name -> stage ids from the second cell. */
+function parseFlowPresetTable(markdown) {
+  const lines = markdown.split(/\r?\n/)
+  const start = lines.findIndex((line) => line.trim() === '## Флоу карточки')
+  assert.notEqual(start, -1, 'в docs/tools.md есть раздел «Флоу карточки»')
+  const rows = new Map()
+  for (let index = start + 1; index < lines.length && !/^## /.test(lines[index]); index += 1) {
+    const match = /^\|\s*`([a-z]+)`\s*\|([^|]*)\|/.exec(lines[index])
+    if (!match) continue
+    // «(In Progress)» - пояснение колонки, не этап: скобки из цепочки убираются.
+    const chain = match[2].replace(/\([^)]*\)/g, '')
+    rows.set(match[1], [...chain.matchAll(/[a-z][a-z0-9_]*/g)].map((token) => token[0]))
+  }
+  return rows
+}
+
+test('docs/tools.md: таблица флоу совпадает с пресетами движка', async () => {
+  const rows = parseFlowPresetTable(await readFile(DOCS, 'utf8'))
+  assert.deepEqual([...rows.keys()].sort(), [...PRESET_NAMES].sort(), 'пресеты в доке = пресеты движка')
+  for (const name of PRESET_NAMES) {
+    // Этапы пресета - в порядке колонок доски (§6.2): так цепочку читает оркестратор.
+    const chain = Object.values(preset(name).stages)
+      .sort((left, right) => SEMANTIC_COLUMN_IDS.indexOf(left.column) - SEMANTIC_COLUMN_IDS.indexOf(right.column))
+      .map((stage) => stage.id)
+    assert.deepEqual(rows.get(name), chain, name + ': цепочка этапов в доке = цепочка пресета')
+  }
+})
+

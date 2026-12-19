@@ -243,7 +243,7 @@ Triage → Todo → In Progress → Review → Testing → Pre-release → Done 
 
 ## 6.3 Миграции
 - `PRAGMA user_version`; v3 — одна транзакция (ALTER TABLE ADD COLUMN для отсутствующих — существующий механизм db.mjs, применённый теперь ко всем таблицам, не только measurements).
-- Текущая версия схемы — 18 (`SCHEMA_VERSION`, `dsh-orchestrator/lib/store/db.mjs:13`): v4 пересобрал `agents` (stale/dead), v5 — `measurements` (stages_json NOT NULL), v6 — таблица `notifications` (центр уведомлений S8), v7 — `hypotheses`/`hypothesis_observations` (k5841), v8 — `ci_status` (k5843), v9 — `iterations`/`retros`/`theories`/`experiment_journal` (k5842), v10 — `briefs` (k5868), v11–v18 — колонки и таблицы сигналов, бюджета инжекта, улучшений, сегментов замеров, `agent_live` и доступности моделей (k5891–k5935); подробно — O.1 «Миграция v3→v18».
+- Текущая версия схемы — 19 (`SCHEMA_VERSION`, `dsh-orchestrator/lib/store/db.mjs:13`): v4 пересобрал `agents` (stale/dead), v5 — `measurements` (stages_json NOT NULL), v6 — таблица `notifications` (центр уведомлений S8), v7 — `hypotheses`/`hypothesis_observations` (k5841), v8 — `ci_status` (k5843), v9 — `iterations`/`retros`/`theories`/`experiment_journal` (k5842), v10 — `briefs` (k5868), v11–v19 — колонки и таблицы сигналов, бюджета инжекта, улучшений, сегментов замеров, `agent_live`, доступности моделей и телеметрии сессий (k5891–k5970); подробно — O.1 «Миграция v3→v19».
 - **Downgrade запрещён молча**: если версия БД > поддерживаемой кодом — стартовать с явной ошибкой «БД новее кода: обнови плагин или откати backup», а не работать вслепую (исправление поведения v2).
 - Перед миграцией — автоматический backup (§6.6) в `.dsh/backups/`.
 - Старые строки: новые поля null/дефолт; `complexity` TEXT→INTEGER с конвертацией нечисловых в null + запись числа таких строк в отчёт миграции (лог, не событие тика — миграция идёт до старта тика).
@@ -1064,9 +1064,9 @@ TTL tmp-проекта: старше 24 ч или сверх бюджета (н�
 
 DDL в спеке не дублируется (k5886): единственный источник формы таблиц (колонки, CHECK, индексы) — `dsh-orchestrator/lib/store/schema.sql`, применяется он из `dsh-orchestrator/lib/store/db.mjs` (`schemaSql()`, `migrate()`). Изменение формы таблиц — правкой schema.sql, не спеки; расхождение кода со схемой = баг кода.
 
-Текущая версия схемы: `PRAGMA user_version = 18` (`SCHEMA_VERSION = 18`, `dsh-orchestrator/lib/store/db.mjs:13`).
+Текущая версия схемы: `PRAGMA user_version = 19` (`SCHEMA_VERSION = 19`, `dsh-orchestrator/lib/store/db.mjs:13`).
 
-Таблицы (31):
+Таблицы (32):
 
 | Версия | Таблицы | Карточка |
 |---|---|---|
@@ -1084,6 +1084,7 @@ DDL в спеке не дублируется (k5886): единственный 
 | v16 | `measurements.segments_json`, `measurements.collapsed_into` (колонки сегментов и сведения дублей) | k5930 |
 | v17 | `agent_live` (+ `idx_agent_live_name`, `idx_agent_live_seen`) | k5932 |
 | v18 | `model_availability` (+ `idx_model_availability_provider`, `idx_model_availability_model`, `idx_model_availability_until`), `model_availability_history` (+ `idx_model_availability_history_subject`, `idx_model_availability_history_ts`) | k5935 |
+| v19 | `session_telemetry` (+ `idx_session_telemetry_agent`) | k5970 |
 
 Форма колонок (nullable/NOT NULL, CHECK, DEFAULT), индексы и внешние ключи — только в `schema.sql`; сверка O.1 с кодом — `scripts/spec-drift.mjs` (режим ссылки: путь и версия).
 ### Миграция v2→v3 (одна транзакция, backup до неё)
@@ -1094,9 +1095,9 @@ DDL в спеке не дублируется (k5886): единственный 
    - `ALTER TABLE cards ADD COLUMN` для всех отсутствующих полей §6.1; `measurements.complexity TEXT→INTEGER`: новая колонка `complexity_int`, `UPDATE … CAST` только для строк, где `complexity GLOB '[1-5]'`, остальные null + счётчик в отчёт; затем rebuild таблицы rename-способом (SQLite: create new, copy, drop, rename) уже внутри транзакции.
    - Новые таблицы `IF NOT EXISTS`; индексы; `PRAGMA user_version=3`.
 3. `foreign_key_check` чист; сверка отчёта: число карточек до=после, колонок стало 8, нечисловых complexity — N (лог).
-4. Downgrade: `user_version > SCHEMA_VERSION` (18) → ошибка старта (§6.3; в коде `SchemaDowngradeError`, `dsh-orchestrator/lib/store/db.mjs:32-36, 467-471`; на момент v3 порог был 3).
+4. Downgrade: `user_version > SCHEMA_VERSION` (19) → ошибка старта (§6.3; в коде `SchemaDowngradeError`, `dsh-orchestrator/lib/store/db.mjs:32-36, 467-471`; на момент v3 порог был 3).
 
-### Миграция v3→v18 (фактический код)
+### Миграция v3→v19 (фактический код)
 - v4: CHECK `agents.status` расширен (`stale`, `dead`) - таблица `agents` пересобирается по schema.sql с переносом строк и проверкой счётчика потерь (`db.mjs`, `rebuildAgents`).
 - v5: `measurements.stages_json` NOT NULL - пересборка `measurements`; при NULL миграция отказывает с именем колонки и числом строк, ничего не подставляя (`db.mjs`, `rebuildMeasurements`).
 - v6: `notifications` и два индекса - `db.exec(schemaSql())` создаёт их `IF NOT EXISTS`, отдельной пересборки нет (`schema.sql`, `notifications`).
@@ -1112,6 +1113,7 @@ DDL в спеке не дублируется (k5886): единственный 
 - v16: `measurements.segments_json`, `measurements.collapsed_into` - `applyMissingColumns`, затем `backfillMeasurementSegments` заполняет сегменты открытых замеров (k5930).
 - v17: `agent_live` и два индекса - `db.exec(schemaSql())`, `IF NOT EXISTS` (k5932).
 - v18: `model_availability`, `model_availability_history` и пять индексов - `db.exec(schemaSql())`, `IF NOT EXISTS` (k5935).
+- v19: `session_telemetry` и `idx_session_telemetry_agent` - `db.exec(schemaSql())`, `IF NOT EXISTS` (k5970).
 - Недостающие колонки добираются `ALTER TABLE ADD COLUMN` по `REQUIRED_COLUMNS` (`db.mjs`, `applyMissingColumns`).
 - `PRAGMA user_version = ${SCHEMA_VERSION}` ставится в конце транзакции (`db.mjs:491`); база новее кода не открывается - `SchemaDowngradeError` (`db.mjs:32-36, 467-471`).
 
@@ -1321,6 +1323,7 @@ todo/done остаются auto всегда. Тест: manualMode=true на ful
 | pool.midSessionChange / ciReserve | объект | {} |
 | workers.processWipLimit / reviewWipLimit / reviewFirst | int 1..64 / int 0..64 / bool | 1 / 2 / true |
 | gates.unpushedMainMinutes | int ≥0 | 30 |
+| gates.forbidBypass | bool | false (true = guard/инструменты/CLI отказывают в известных обходах, k5949) |
 | liteWork.enabled / skipPlan / skipReview / nonUiOnly | bool | false / true / true / true |
 | liteWork.brief | minimal | minimal |
 | liteWork.maxFiles / maxLines | int 1..1000 / int 1..100000 | 3 / 40 |
@@ -1426,10 +1429,10 @@ restoreState(store, cardId, flow):
 
 Дополнение к спеке: сверка с фактическим кодом 19.12.2026 (k5886). O.1 больше не дублирует DDL: источник формы таблиц — `dsh-orchestrator/lib/store/schema.sql` (ссылка и список таблиц/версий — O.1); O.2 и O.6 синхронизированы с кодом в своих разделах; каждый факт ниже - с путём к коду. Живые числа доски, пула и store — в `docs/STATUS.md` (снимок со временем).
 
-- **SCHEMA_VERSION = 18** - версия схемы store (`dsh-orchestrator/lib/store/db.mjs:13`); в БД проекта `PRAGMA user_version` = 18. Таблиц 31: v3 (ядро, 14 таблиц), v6 - `notifications` (k5812), v7 - `hypotheses`, `hypothesis_observations` (k5841), v8 - `ci_status` (k5843), v9 - `iterations`, `retros`, `theories`, `experiment_journal` (k5842), v10 - `briefs` (k5868), v12 - `inject_rules` (k5902), v13 - `signal_observations`, `signal_candidates`, `signal_runs` (k5893), v15 - `improvement_candidates` (k5894), v17 - `agent_live` (k5932), v18 - `model_availability`, `model_availability_history` (k5935); v11 и v14 - колонки (`iterations.source`, бюджет инжекта), v16 - сегменты замеров (k5930); полный DDL - `schema.sql`.
+- **SCHEMA_VERSION = 19** - версия схемы store (`dsh-orchestrator/lib/store/db.mjs:13`); в БД проекта `PRAGMA user_version` = 19. Таблиц 32: v3 (ядро, 14 таблиц), v6 - `notifications` (k5812), v7 - `hypotheses`, `hypothesis_observations` (k5841), v8 - `ci_status` (k5843), v9 - `iterations`, `retros`, `theories`, `experiment_journal` (k5842), v10 - `briefs` (k5868), v12 - `inject_rules` (k5902), v13 - `signal_observations`, `signal_candidates`, `signal_runs` (k5893), v15 - `improvement_candidates` (k5894), v17 - `agent_live` (k5932), v18 - `model_availability`, `model_availability_history` (k5935), v19 - `session_telemetry` (k5970); v11 и v14 - колонки (`iterations.source`, бюджет инжекта), v16 - сегменты замеров (k5930); полный DDL - `schema.sql`.
 - **`agents.status` расширен** значениями `stale` и `dead`: `CHECK (status IN ('running','idle','stale','dead','retired'))` (`dsh-orchestrator/lib/store/schema.sql:139-140`; причина - различение живого статуса §13.6, отклонение от ранней формы O.1 зафиксировано в шапке `schema.sql:8-13`).
 - **`storage.backupKeep`** - ключ реестра настроек, int 1..100 (`dsh-orchestrator/lib/store/settings.mjs:97`); окно копий §6.6 - 7.
 - **Виды событий вне реестра O.2** (`NON_O2_EVENT_KINDS`): реестр пуст - `soul_remove` (k5824) перенесён в O.2 (k5908), шесть инструментальных видов механизмов k5895 (бюджет инжекта), k5931 (перехват зависшего потока) и k5904 (снос worktree) - `inject_over_budget`, `inject_swapped`, `agent_handover`, `agent_stall`, `agent_stop`, `worktree_cleanup_failed` - внесены в O.2 (k5937); шесть прежних видов - `comment_deleted`, `integrate_files_augmented`, `integrate_tasks_resolved`, `tick`, `release_published`, `tool_call` - перенесены туда же раньше. `scripts/spec-drift.mjs` больше не показывает видов «вне O.2».
 - **Маршруты панели**: `/settings` (`dsh-orchestrator/client-src/screens/settings.jsx:33`, вкладка `dsh-orchestrator/client-src/shell.jsx:44`; хост-роуты `GET /api/orchestrator/settings` и `POST /api/orchestrator/settings/change` - `dsh-orchestrator/lib/services/panel-routes.mjs:87-88`, реестр `PANEL_ROUTES` с :73) и `/card/:id` (`dsh-orchestrator/client-src/shell.jsx:1303` - `cardIdFromPath`, drawer карточки поверх доски :1499-1501; хост-роуты карточки - `panel-routes.mjs:76-83`). Макет `provisions/orchestrator-panel-app/` - только эталон вида (k5885).
 - **Cutover store завершён**: маркер `migration.complete = true` (вместе с `migration.at` и `migration.counts = {cards: 219, comments: 101, measurements: 52}`) в `.dsh/orchestrator.db`; маркер пишет `writeMigrationMarker` (`dsh-orchestrator/lib/store/settings.mjs:306-310`) при применении миграции (`scripts/migrate-to-store.mjs:1321`), читает `readMigrationMarker` (`settings.mjs:291`).
-- **59 инструментов в реестре**: 58 определений `SPECS` (`dsh-orchestrator/lib/tools/registry.mjs:350`) плюс `orchestrator_status`, который регистрируется отдельно (`dsh-orchestrator/index.js:119`, регистрация :220).
+- **84 инструмента в реестре**: 83 определения `SPECS` (`dsh-orchestrator/lib/tools/registry.mjs:615`) плюс `orchestrator_status`, который регистрируется отдельно (`dsh-orchestrator/index.js:122`, регистрация :230).
