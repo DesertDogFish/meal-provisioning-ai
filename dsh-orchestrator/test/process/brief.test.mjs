@@ -140,7 +140,8 @@ describe('brief.mjs', () => {
   it('--inject-only: только инжект, backend не вызывается', () => {
     const r = runBrief(['--inject-only']);
     expect(r.code).toBe(0);
-    expect(r.out).toMatch(/Гипотеза цикла: H1/);
+    // k5896: гипотезы выведены в экспорт-архив - бриф их больше не несёт.
+    expect(r.out).not.toMatch(/Гипотеза цикла/);
     expect(r.out).toMatch(/Практики \(docs\/practices\.md/);
     expect(r.calls).toEqual([]); 
     expect(r.ms).toBeLessThan(5000);
@@ -218,35 +219,17 @@ describe('brief.mjs', () => {
     expect(r.brief).toContain('[правило-один]');
   });
 
-  it('блок отчёта «Теория для проверки»: 4 поля в каждом брифе', () => {
+  it('архивное знание не попадает в бриф: нет блока теории и записей архива', () => {
+    fs.mkdirSync(path.join(dir, 'tasks', 'archive'), { recursive: true });
+    const archivedH = '| H999 | 12.12 | архивная гипотеза | p | m | подтверждена | прогон 1/1 |';
+    const archivedT = JSON.stringify({ id: 'T-9999', status: 'ждёт проверки', observed: 'архивная теория' });
+    fs.writeFileSync(path.join(dir, 'tasks', 'archive', 'improvement-cycle-export.md'), archivedH + '\n', 'utf8');
+    fs.writeFileSync(path.join(dir, 'tasks', 'archive', 'theories-export.jsonl'), archivedT + '\n', 'utf8');
     const r = runBrief([]);
     expect(r.code).toBe(0);
-    expect(r.brief).toContain('### Теория для проверки');
-    for (const label of ['наблюдал', 'объясняет', 'как проверить', 'если подтвердится']) {
-      expect(r.brief).toContain('- ' + label + ':');
-    }
-    expect(r.brief).toContain('мерить:');
-  });
-
-  it('явная гипотеза вне реестра — отказ до сборки брифа (кейс H68)', () => {
-    const r = runBrief(['--inject-only', '--hypothesis', 'H999']);
-    expect(r.code).not.toBe(0);
-    expect(r.out).toMatch(/нет в реестре/);
-  });
-
-  it('явная закрытая гипотеза — отказ exit 3 с причиной и подсказкой', () => {
-    const r = runBrief(['--inject-only', '--hypothesis', 'H3']);
-    expect(r.code).toBe(3);
-    expect(r.out).toMatch(/H3 не открыта \(статус подтверждена\)/);
-    expect(r.out).toMatch(/hypotheses\.mjs/);
-    expect(r.brief).toBe('');
-  });
-
-  it('явная открытая гипотеза — бриф собирается и помечает её явной', () => {
-    const r = runBrief(['--hypothesis', 'H2']);
-    expect(r.code).toBe(0);
-    expect(r.brief).toMatch(/Гипотеза цикла: H2/);
-    expect(r.brief).toMatch(/указана явно/);
+    expect(r.brief).not.toContain('### Теория для проверки');
+    expect(r.brief).not.toContain(archivedH);
+    expect(r.brief).not.toContain(archivedT);
   });
 
   it('карточка ссылается на tasks/<файл>.md, а файл перенесён в tasks/done - путь резолвится из архива', () => {
@@ -258,13 +241,6 @@ describe('brief.mjs', () => {
     expect(r.brief).toContain('Файл задачи: tasks/done/2026-12/t.md');
     expect(r.brief).not.toContain('файла задачи нет на диске');
     expect(r.brief).toContain('пути «файлы:»: 1 на месте');
-  });
-
-  it('без флага берётся движущаяся гипотеза (H1), а не вторая открытая (H2)', () => {
-    const r = runBrief(['--inject-only']);
-    expect(r.code).toBe(0);
-    expect(r.out).toMatch(/Гипотеза цикла: H1/);
-    expect(r.out).not.toMatch(/Гипотеза цикла: H2/);
   });
 
   it('блок «Правила среза»: контракт + режимы из --mode и строка отчёта', () => {

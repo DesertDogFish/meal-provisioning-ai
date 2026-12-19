@@ -65,6 +65,7 @@ import { tmpHygiene } from './lib/tmp-clean.mjs';
 import { sectionForRule } from './sections.mjs';
 import { legacyStageCount, modeFindings } from './lib/mode-guard.mjs';
 import { projectExecFileSync, projectExecSync, projectFs, projectRoot, withProjectRoot } from './context.mjs';
+import { isKnowledgeArchived } from '../process/knowledge-archive.mjs';
 /**
  * k5805: движок guard. Тело перенесено из scripts/guard.mjs дословно - правила и пороги
  * не менялись. runGuard синхронный: проектный корень задаётся на время вызова
@@ -123,6 +124,8 @@ const closingIteration = (() => {
 })();
 const processBudget = loadProcessBudget();
 const guardSettings = processSettings(processBudget);
+// k5896: гипотезы/теории выведены в экспорт-архив - их правила больше не судят живой процесс.
+const knowledgeArchived = isKnowledgeArchived({ fs: projectFs });
 const POOL_SRC = 'store → pool';
 const WORKERS_SRC = 'store → workers';
 const problems = []; // { rule, text, fix }
@@ -991,7 +994,7 @@ const confirmedHypotheses = () => {
   return confirmedHypothesisIds({ rows: cycRows, archiveText });
 };
 const injectSync = driftReport?.inject;
-if (injectSync && !injectSync.error) {
+if (!knowledgeArchived && injectSync && !injectSync.error) {
   if (injectSync.missing.length) {
     add('инжект', `scripts/inject-template.md не обновлён после проверки гипотез: ${injectSync.missing.join(', ')} подтверждены, но не упомянуты в инжекте`, 'добавить гипотезу в строку «Гипотезы в инжекте» и при необходимости ее правило');
   } else {
@@ -1007,7 +1010,8 @@ if (injectSync && !injectSync.error) {
 
 // --------------------------- 4г) теории: подтверждённая не остаётся без пути
 // Ретро-шаг: подтверждённая теория обязана получить ровно один путь (карточка / инжект / практики).
-try {
+// k5896: после экспорт-архива теории - не действующие сущности, правило не применяется.
+if (!knowledgeArchived) try {
   const theoryProblems = theoryGateProblems(parseTheoryLog(projectFs.readFileSync('tasks/theories.jsonl', 'utf8')));
   if (theoryProblems.length) {
     for (const p of theoryProblems) {
@@ -1020,6 +1024,7 @@ try {
 
 // k5891: правило «каждая итерация даёт новую гипотезу или наблюдение» снято (§15):
 // гипотезы/теории - архив, а не действующая сущность; метрика не зависит от H.
+
 
 // 7л) открытые замеры из сводного дрейфа (scripts/drift.mjs, класс 4).
 // Доска↔файлы, номера итераций и инжект уже разобраны выше (7з, 4д, 4б) из того же отчёта -
@@ -1158,6 +1163,7 @@ if (closingCard && projectFs.existsSync('tasks/metrics-log.md')) {
 
 // k5891: проверка «итерация дала новую H или наблюдение» снята (§15).
 
+
 // 7м) ротация гипотез: за последние раунды проверялись РАЗНЫЕ гипотезы, а не одна и та же.
 // Правило «каждый раунд — новая гипотеза» иначе живёт только в brief.mjs, а его можно обойти,
 // записав наблюдение руками. Смотрю, какие H получили наблюдения в последних ROUNDS итерациях:
@@ -1264,7 +1270,7 @@ if (projectFs.existsSync('tasks/retro-log.md')) {
   }
 }
 
-if (projectFs.existsSync(cyc) && projectFs.existsSync('tasks/retro-log.md') && projectFs.existsSync('scripts/inject-template.md')) {
+if (!knowledgeArchived && projectFs.existsSync(cyc) && projectFs.existsSync('tasks/retro-log.md') && projectFs.existsSync('scripts/inject-template.md')) {
   const retro = projectFs.readFileSync('tasks/retro-log.md', 'utf8');
   const inject = projectFs.readFileSync('scripts/inject-template.md', 'utf8');
   const iters = [...retro.matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1]));

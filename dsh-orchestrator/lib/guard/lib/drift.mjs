@@ -35,6 +35,7 @@ import { boardStatusDrift } from '../rules/task-status.mjs';
 import { openTimerSummary } from '../rules/timer-journal.mjs';
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
 import { projectFs, projectRoot } from '../context.mjs';
+import { isKnowledgeArchived } from '../../process/knowledge-archive.mjs';
 
 let argv = process.argv.slice(2);
 const has = (f) => argv.includes('--' + f);
@@ -82,6 +83,8 @@ function driftIterations() {
 }
 
 function driftInject() {
+  // k5896: гипотезы/теории в экспорт-архиве - не действующие сущности, сверять инжект не с чем.
+  if (isKnowledgeArchived({ fs: projectFs })) return { archived: true, confirmed: 0, missing: [], dead: [], rev: 0, listed: 0 };
   const cycle = readIf('tasks/improvement-cycle.md');
   const inject = readIf('scripts/inject-template.md');
   if (cycle == null || inject == null) return { error: 'нет реестра или инжекта' };
