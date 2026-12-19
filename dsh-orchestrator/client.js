@@ -10233,13 +10233,39 @@ function FlowExtra({ model }) {
   if (presets.length === 0) return null;
   return /* @__PURE__ */ import_react16.default.createElement("div", { className: "flow-presets" }, presets.map((preset, index) => /* @__PURE__ */ import_react16.default.createElement("article", { className: "flow-preset", key: String(preset?.name ?? index) }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "flow-preset-head" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "flow-preset-title" }, String(preset?.name ?? "пресет " + (index + 1))), /* @__PURE__ */ import_react16.default.createElement("span", { className: "tag" }, "read-only")), /* @__PURE__ */ import_react16.default.createElement("div", { className: "flow-stages" }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "flow-stage" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "flow-stage-meta" }, "этапов: ", Array.isArray(preset?.stages) ? preset.stages.length : 0))))));
 }
-function ExperimentsExtra() {
-  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "setall-group" }, /* @__PURE__ */ import_react16.default.createElement("h3", { className: "setall-group-title" }, "Журнал экспериментов", /* @__PURE__ */ import_react16.default.createElement("span", { className: "count-chip" }, "не подключено")), /* @__PURE__ */ import_react16.default.createElement("div", { className: "setall-row" }, /* @__PURE__ */ import_react16.default.createElement(NotConnected3, { what: "журнал экспериментов: у панели нет роута experiments" })));
+function ExperimentsExtra({ transport }) {
+  const [state, setState] = (0, import_react17.useState)({ status: "loading" });
+  (0, import_react17.useEffect)(() => {
+    let alive = true;
+    callTool2(transport, "experimentList", {}).then(
+      (value) => {
+        if (!alive) return;
+        setState({
+          status: "ready",
+          experiments: Array.isArray(value?.experiments) ? value.experiments : [],
+          history: Array.isArray(value?.history) ? value.history : []
+        });
+      },
+      (cause) => {
+        if (!alive) return;
+        setState({
+          status: cause?.code === "NOT_CONNECTED" ? "not-connected" : "error",
+          error: cause?.message ?? String(cause)
+        });
+      }
+    );
+    return () => {
+      alive = false;
+    };
+  }, [transport]);
+  const experiments = state.experiments ?? [];
+  const history = state.history ?? [];
+  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "setall-group" }, /* @__PURE__ */ import_react16.default.createElement("h3", { className: "setall-group-title" }, "Журнал экспериментов", /* @__PURE__ */ import_react16.default.createElement("span", { className: "count-chip" }, state.status === "ready" ? experiments.length + " акт. · " + history.length : "…")), /* @__PURE__ */ import_react16.default.createElement("div", { className: "setall-row" }, state.status === "loading" ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "field-hint" }, "Загрузка журнала экспериментов…") : null, state.status === "not-connected" ? /* @__PURE__ */ import_react16.default.createElement(NotConnected3, { what: "журнал экспериментов" }) : null, state.status === "error" ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "field-hint hint-lock" }, state.error) : null, state.status === "ready" && experiments.length === 0 && history.length === 0 ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "field-hint" }, "Экспериментов пока нет - журнал пуст.") : null, experiments.map((item) => /* @__PURE__ */ import_react16.default.createElement("p", { className: "field-hint", key: "exp-" + item.id }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "tag" }, item.status ?? "?"), " ", item.ruleId ?? item.flagKey ?? item.id, item.decision ? " · решение: " + item.decision : "", item.decisionReason ? " · " + item.decisionReason : "")), history.slice(-5).reverse().map((item) => /* @__PURE__ */ import_react16.default.createElement("p", { className: "field-hint", key: "hist-" + item.id }, formatStamp(item.at), " · ", item.kind, " · ", item.text))));
 }
 function DataExtra() {
   return /* @__PURE__ */ import_react16.default.createElement(import_react16.default.Fragment, null, /* @__PURE__ */ import_react16.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "field-label" }, "База и обслуживание"), /* @__PURE__ */ import_react16.default.createElement(NotConnected3, { what: "путь и размер базы, экспорт, prune, backup и восстановление" })), /* @__PURE__ */ import_react16.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "Backup, prune и восстановление - только владелец."));
 }
-function extraOf(sectionId, model) {
+function extraOf(sectionId, model, transport) {
   switch (sectionId) {
     case "models":
       return /* @__PURE__ */ import_react16.default.createElement(ModelsExtra, { model });
@@ -10250,7 +10276,7 @@ function extraOf(sectionId, model) {
     case "flow":
       return /* @__PURE__ */ import_react16.default.createElement(FlowExtra, { model });
     case "experiments":
-      return /* @__PURE__ */ import_react16.default.createElement(ExperimentsExtra, null);
+      return /* @__PURE__ */ import_react16.default.createElement(ExperimentsExtra, { transport });
     case "data":
       return /* @__PURE__ */ import_react16.default.createElement(DataExtra, null);
     default:
@@ -10394,7 +10420,20 @@ function SoulScreen({ transport, onNavigate }) {
     "Сохранить Соул"
   ), draft !== null ? /* @__PURE__ */ import_react16.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: () => setDraft(null) }, "Отмена") : null)) : /* @__PURE__ */ import_react16.default.createElement("div", { className: "orch-states" }, /* @__PURE__ */ import_react16.default.createElement(StateView, { state, onRetry: reload, skeleton: "list" })), /* @__PURE__ */ import_react16.default.createElement("p", { className: "rs-main-hint" }, "Порядок в итоговом брифе: Соул → вставки → инжект → задание.")), /* @__PURE__ */ import_react16.default.createElement("aside", { className: "rs-feed", "aria-label": "Вставки оркестратора" }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "rs-feed-head" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "rs-feed-title" }, "Вставки оркестратора"), /* @__PURE__ */ import_react16.default.createElement("span", { className: "count-chip" }, insertions.length)), insertions.length ? /* @__PURE__ */ import_react16.default.createElement("div", { className: "insert-list" }, insertions.map((value, index) => {
     const insertion = insertionOf(value);
-    return /* @__PURE__ */ import_react16.default.createElement("article", { className: "insert-card", key: index }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "insert-meta" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "insert-author" }, insertion.author || "оркестратор"), insertion.at ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "insert-time" }, formatStamp(insertion.at)) : null, /* @__PURE__ */ import_react16.default.createElement("button", { className: "insert-remove", type: "button", disabled: true, title: "не подключено: у панели нет роута удаления вставки" }, "убрать")), /* @__PURE__ */ import_react16.default.createElement("p", { className: "insert-text" }, insertion.text));
+    return /* @__PURE__ */ import_react16.default.createElement("article", { className: "insert-card", key: index }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "insert-meta" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "insert-author" }, insertion.author || "оркестратор"), insertion.at ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "insert-time" }, formatStamp(insertion.at)) : null, /* @__PURE__ */ import_react16.default.createElement(
+      "button",
+      {
+        className: "insert-remove",
+        type: "button",
+        disabled: busy,
+        "aria-label": "Убрать вставку " + (index + 1),
+        onClick: () => void run(async () => {
+          await callTool2(transport, "soulRemove", { role, index });
+          return "Вставка удалена.";
+        })
+      },
+      "убрать"
+    )), /* @__PURE__ */ import_react16.default.createElement("p", { className: "insert-text" }, insertion.text));
   })) : /* @__PURE__ */ import_react16.default.createElement("div", { className: "insert-empty", role: "status" }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-layers", "aria-hidden": "true" }), /* @__PURE__ */ import_react16.default.createElement("span", null, "Вставок пока нет - добавьте первую.")), /* @__PURE__ */ import_react16.default.createElement("div", { className: "insert-add" }, /* @__PURE__ */ import_react16.default.createElement("label", { className: "rs-field-label", htmlFor: "insert-text" }, "Добавить вставку"), /* @__PURE__ */ import_react16.default.createElement(
     "textarea",
     {
@@ -10530,7 +10569,7 @@ function SettingsApp({ transport: provided, route }) {
       skeleton: "list",
       empty: { title: "Настроек нет", text: "Store вернул пустой реестр настроек." }
     },
-    () => section === "all" || section === "sidebar" ? /* @__PURE__ */ import_react16.default.createElement(AllRegistry, { model, compact: section === "sidebar" }) : /* @__PURE__ */ import_react16.default.createElement(Pane, { section: activeSection ?? SECTIONS[0], model, extra: extraOf(section, model) })
+    () => section === "all" || section === "sidebar" ? /* @__PURE__ */ import_react16.default.createElement(AllRegistry, { model, compact: section === "sidebar" }) : /* @__PURE__ */ import_react16.default.createElement(Pane, { section: activeSection ?? SECTIONS[0], model, extra: extraOf(section, model, transport) })
   )))), isSoulRoute ? null : /* @__PURE__ */ import_react16.default.createElement(SettingsFooter, { model }), model.toast ? /* @__PURE__ */ import_react16.default.createElement("div", { className: "set-toast is-" + model.toast.tone, role: "status" }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i " + (model.toast.tone === "error" ? "i-alert" : "i-check"), "aria-hidden": "true" }), model.toast.text) : null, pending ? /* @__PURE__ */ import_react16.default.createElement(import_react16.default.Fragment, null, /* @__PURE__ */ import_react16.default.createElement("div", { className: "set-confirm-backdrop", "aria-hidden": "true", onClick: () => setPending(null) }), /* @__PURE__ */ import_react16.default.createElement("div", { className: "set-confirm", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "set-confirm-title" }, /* @__PURE__ */ import_react16.default.createElement("h2", { id: "set-confirm-title" }, "Уйти без сохранения?"), /* @__PURE__ */ import_react16.default.createElement("p", null, "Несохранённых изменений: ", dirty, ". Они пропадут."), /* @__PURE__ */ import_react16.default.createElement("div", { className: "set-confirm-actions" }, /* @__PURE__ */ import_react16.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: () => setPending(null) }, "Остаться"), /* @__PURE__ */ import_react16.default.createElement(
     "button",
     {

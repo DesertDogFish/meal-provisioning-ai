@@ -66,7 +66,7 @@ const SOUL = {
  * Фейковый транспорт панели: settings/soul отдают фикстуры, call пишет вызовы.
  * failSettings/failChange/failSoul подменяют сбой без сети.
  */
-function fakeTransport({ tree = TREE, registry = null, soul = SOUL, failSettings = null, failChange = null, failSoul = null } = {}) {
+function fakeTransport({ tree = TREE, registry = null, soul = SOUL, experiments = null, failSettings = null, failChange = null, failSoul = null } = {}) {
   const calls = []
   const transport = {
     settings: async () => {
@@ -85,6 +85,7 @@ function fakeTransport({ tree = TREE, registry = null, soul = SOUL, failSettings
         if (failChange) throw failChange
         return { ok: true, changed: true, key: args.key, new: args.value }
       }
+      if (name === 'experimentList') return structuredClone(experiments ?? { experiments: [], history: [] })
       return { ok: true }
     },
   }
@@ -331,6 +332,39 @@ test('Соул: текст роли из GET /soul, сохранение ухо�
   assert.deepEqual(calls.map((call) => call.name), ['soulSet'])
   assert.equal(calls[0].args.role, 'coder')
   assert.ok(calls[0].args.text.includes('Новое правило.'))
+})
+
+test('Эксперименты: журнал из GET /experiments вместо «не подключено»', async () => {
+  const { transport } = fakeTransport({
+    experiments: {
+      experiments: [{ id: 'e1', ruleId: 'experiments.maxConcurrent', status: 'running' }],
+      history: [{ id: 7, at: '2026-12-19T10:00:00.000Z', kind: 'start', text: 'старт: experiments.e1' }],
+    },
+  })
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/experiments' }))
+
+  assert.equal(hostElement.textContent.includes('не подключено'), false)
+  assert.ok(hostElement.textContent.includes('1 акт. · 1'))
+  assert.ok(hostElement.textContent.includes('experiments.maxConcurrent'))
+  assert.ok(hostElement.textContent.includes('старт: experiments.e1'))
+})
+
+test('Эксперименты: пустой store - пустой журнал, а не «не подключено»', async () => {
+  const { transport } = fakeTransport()
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/experiments' }))
+
+  assert.ok(hostElement.textContent.includes('Экспериментов пока нет'))
+  assert.equal(hostElement.textContent.includes('не подключено'), false)
+})
+
+test('Соул: вставка удаляется через soulRemove', async () => {
+  const { transport, calls } = fakeTransport()
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/soul' }))
+
+  await click(hostElement.querySelector('.insert-remove'))
+  await flush()
+
+  assert.deepEqual(calls, [{ name: 'soulRemove', args: { role: 'coder', index: 0 } }])
 })
 
 test('Соул не подключён: честная ошибка вместо выдуманного текста', async () => {

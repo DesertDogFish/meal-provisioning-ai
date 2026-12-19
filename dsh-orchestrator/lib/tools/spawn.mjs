@@ -339,7 +339,8 @@ export function createSpawnTools({
    */
   const agentStatus = async ({ agent: requested = null, card = null } = {}) => {
     const cardId = optionalText(card, 'agent_status.card');
-    const named = optionalText(requested, 'agent_status.agent') ?? agent;
+    const explicitName = optionalText(requested, 'agent_status.agent');
+    const named = explicitName ?? agent;
     const cardRow = cardId === null ? null : store.cards.get(cardId);
     if (cardId !== null && !cardRow) {
       fail(ERROR_CODES.CARD_NOT_FOUND, 'agent_status.card: карточка «' + cardId + '» не найдена');
@@ -397,10 +398,11 @@ export function createSpawnTools({
     }
     let agents = [...merged.values()];
     if (named !== null) {
-      if (!agents.some((item) => item.name === named)) {
-        fail(ERROR_CODES.AGENT_NOT_FOUND, 'agent_status.agent: живого агента «' + named + '» нет');
-      }
-      agents = agents.filter((item) => item.name === named);
+      // Вызывающий субагент известен DSH как sessionId (header.id), а не именем агента:
+      // без сопоставления по sessionId agent_status({})/{card} падал на своём же id.
+      const match = agents.find((item) => item.name === named || item.sessionId === named);
+      if (match) agents = agents.filter((item) => item.name === match.name);
+      else if (explicitName !== null) fail(ERROR_CODES.AGENT_NOT_FOUND, 'agent_status.agent: живого агента «' + named + '» нет');
     }
     if (cardRow) agents = agents.filter((item) => item.cardId === cardRow.id);
     const names = new Set(agents.map((item) => item.name));
