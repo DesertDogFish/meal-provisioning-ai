@@ -1,11 +1,11 @@
 # Расхождения спеки и кода (spec drift)
 
 - Дата: 2026-12-19
-- Спека: tasks/orchestrator-plugin-epic.md (sha256: acf9c69ed137a1f8bbbc94a8f8b8be0b6ab46b216ea24abfb36f18f3dba54882)
+- Спека: tasks/orchestrator-plugin-epic.md (sha256: 15faa3c65649e888e04904857df97660f6ffc38501fb59f774d01c0e6d3ab345)
 - Код: dsh-orchestrator\lib\store\schema.sql, dsh-orchestrator\lib\store\event-registry.mjs, dsh-orchestrator\lib\store\settings.mjs, dsh-orchestrator\lib\store\db.mjs, scripts/lib/backup.mjs
 - Сгенерировано: node scripts/spec-drift.mjs --write
 
-Сводка: элементов 192, расхождений 0.
+Сводка: элементов 193, расхождений 0.
 
 ## O.1 DDL (0 расхождений из 2)
 
@@ -14,14 +14,14 @@
 | источник DDL | dsh-orchestrator/lib/store/schema.sql | dsh-orchestrator\lib\store\schema.sql | совпадает |
 | PRAGMA user_version | 18 | 18 | совпадает |
 
-## O.2 события (0 расхождений из 72)
+## O.2 события (0 расхождений из 73)
 
 | элемент | спека | код | статус |
 |---|---|---|---|
 | started | вид, card_id: да, полей 2 | вид, card_id: true, полей 7 | совпадает |
 | stage | вид, card_id: да, полей 3 | вид, card_id: true, полей 4 | совпадает |
 | ready_for_accept | вид, card_id: да, полей 4 | вид, card_id: true, полей 4 | совпадает |
-| review_verdict | вид, card_id: да, полей 4 | вид, card_id: true, полей 4 | совпадает |
+| review_verdict | вид, card_id: да, полей 4 | вид, card_id: true, полей 5 | совпадает |
 | test_verdict | вид, card_id: да, полей 4 | вид, card_id: true, полей 4 | совпадает |
 | blocked | вид, card_id: да, полей 1 | вид, card_id: true, полей 1 | совпадает |
 | done | вид, card_id: да, полей 0 | вид, card_id: true, полей 0 | совпадает |
@@ -79,6 +79,7 @@
 | backup_created | вид, card_id: null, полей 4 | вид, card_id: false, полей 4 | совпадает |
 | prune_run | вид, card_id: null, полей 4 | вид, card_id: false, полей 6 | совпадает |
 | iteration_closed | вид, card_id: да/null (lite), полей 3 | вид, card_id: false, полей 8 | совпадает |
+| journal_row_changed | вид, card_id: null, полей 6 | вид, card_id: false, полей 6 | совпадает |
 | attachment_added | вид, card_id: да, полей 4 | вид, card_id: true, полей 4 | совпадает |
 | children_added | вид, card_id: да (parentId), полей 2 | вид, card_id: true, полей 2 | совпадает |
 | order_changed | вид, card_id: да (parentId), полей 2 | вид, card_id: true, полей 2 | совпадает |

@@ -10,6 +10,12 @@
 
 ### Added
 
+- k5906: ошибочную строку журнала итераций можно исправить или удалить штатно:
+  `store.journals.iterations.get/update/remove(id)` и `retros.get/update/remove(id)`,
+  инструмент `journal_fix` (или `dsh-orchestrator journals fix --id …`) меняет строку в store,
+  пишет событие `journal_row_changed` в той же транзакции и перерендеривает
+  `tasks/metrics-log.md` / `tasks/retro-log.md` из store — прямой SQL и ручная резка файла
+  больше не нужны.
 - k5917: реестр инструментов сверен с доками бандла. В `lib/tools/registry.mjs` зарегистрированы
   обещанные в `SKILL.md` инструменты брифа `brief_set` / `brief_show` / `brief_list`
   (полный текст брифа в render, доменные отказы `CARD_NOT_FOUND` / `BRIEF_NOT_FOUND` через

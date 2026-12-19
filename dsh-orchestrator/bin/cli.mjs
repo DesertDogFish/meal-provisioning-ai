@@ -4,7 +4,7 @@
  *   dsh-orchestrator hook <pre-commit|commit-msg|pre-push> [аргументы git]
  *   dsh-orchestrator knowledge archive [--dry-run]
  *   dsh-orchestrator reviews import|render|list [--file/--out/--card …]
- *   dsh-orchestrator journals import|render|check|list [--store …]
+ *   dsh-orchestrator journals import|render|check|list|fix [--store …]
  * Проверки те же, что у guard и валидатора заголовка: без scripts/ проекта.
  * knowledge archive: перенос старых гипотез/теорий в экспорт-архив (k5896).
  * reviews: вердикты ревью в store; tasks/reviews.jsonl - только импорт хвоста и экспорт (k5887).

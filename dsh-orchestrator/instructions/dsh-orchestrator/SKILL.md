@@ -75,7 +75,8 @@ whenToUse: The user says "режим оркестратора", asks to take the
   `ownerInstruction` и свитчу), `setting_propose` (значение не меняет).
 - **Метрики и журнал:** `metric_show` (агрегаты за окно), `log_tail` (хвост журнала по курсору),
   `tick_report` (отчёт тика), `journal_rotate` (ротация журнала процесса),
-  `iteration_close` (закрытие итерации: метрика, ретро, guard).
+  `iteration_close` (закрытие итерации: метрика, ретро, guard),
+  `journal_fix` (правка/удаление ошибочной строки журнала по id с событием и перерендером).
 - **Релизы, CI и проверки:** `release_create`, `release_scope`, `release_show`, `release_checks`,
   `release_push`, `release_block`, `release_cancel`; `ci_status`, `check_run`;
   `guard_check`; git-хуки — `hook_install`, `hook_uninstall`.

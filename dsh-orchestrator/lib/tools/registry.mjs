@@ -917,6 +917,17 @@ const SPECS = Object.freeze([
     call: (api, args) => api.journals.iterationClose(args),
   },
   {
+    name: 'journal_fix',
+    description: 'Fix or remove one journal row by id: the store row changes, a journal_row_changed event is written and the markdown journals are re-rendered from the store.',
+    parameters: objectSchema({
+      journal: text('Journal: iterations (metrics, default) or retros (retro log).'),
+      id: integer('Row id in the journal store (see journals list --json).', 1),
+      remove: boolean('Remove the row instead of updating it.'),
+      set: json('Fields to change: iterations card/date/tCode/... ; retros iteration/card/lesson/ts.'),
+    }, ['id']),
+    call: (api, args) => api.journals.journalFix(args),
+  },
+  {
     name: 'tick_report',
     description: 'Render the orchestrator tick report: work in progress, last iteration, calibration, hypotheses, next card and pool.',
     parameters: objectSchema({
