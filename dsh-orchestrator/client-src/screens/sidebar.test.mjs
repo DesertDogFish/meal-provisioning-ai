@@ -38,7 +38,7 @@ Object.defineProperty(globalThis, 'navigator', { value: window.navigator, config
 
 const { act } = await import('react')
 const { createRoot } = await import('react-dom/client')
-const { ToolError } = await import('../transport.js')
+const { ToolError, createTransport } = await import('../transport.js')
 const { SidebarScreen, path, label, Component, default: descriptor } = await import('./sidebar.jsx')
 const { default: SIDEBAR_CSS } = await import('../styles/sidebar-css.js')
 
@@ -92,6 +92,35 @@ function fakeTransport({ failBoard = 0 } = {}) {
     },
     async settings() { calls.push('settings'); return { settings: SETTINGS } },
   }
+}
+
+/** Транспорт-фейк с живыми настройками: settingsChange меняет store, settings отдаёт новое состояние. */
+function leverTransport({ failChange = null } = {}) {
+  const calls = []
+  const current = {
+    pool: SETTINGS.pool,
+    board: { ...SETTINGS.board },
+    flow: { ...SETTINGS.flow },
+  }
+  return {
+    calls,
+    async board() { calls.push({ name: 'board' }); return { columns: COLUMNS, cards: CARDS } },
+    async settings() {
+      calls.push({ name: 'settings' })
+      return { settings: { pool: current.pool, board: { ...current.board }, flow: { ...current.flow } } }
+    },
+    async settingsChange(args) {
+      calls.push({ name: 'settingsChange', args })
+      if (failChange) throw failChange
+      const [section, field] = args.key.split('.')
+      current[section][field] = args.value
+      return { ok: true, changed: true, key: args.key }
+    },
+  }
+}
+
+async function flush() {
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
 }
 
 async function mount(transport) {
@@ -222,6 +251,75 @@ test('S10: ошибка связи показана, повтор перезаг
   await view.click(retry)
   assert.equal(transport.calls.filter((call) => call === 'board').length, 2)
   assert.ok(view.host.querySelector('.sb-head'), 'после повтора панель не отрисовалась')
+  await view.unmount()
+})
+
+test('транспорт: settingsChange шлёт POST /api/orchestrator/settings/change с телом', async () => {
+  const requests = []
+  const transport = createTransport({
+    location: { search: '' },
+    fetchImpl: async (url, init) => {
+      requests.push({ url, init })
+      return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, changed: true, key: 'board.mode' }) }
+    },
+  })
+  const answer = await transport.settingsChange({ key: 'board.mode', value: 'release', ownerInstruction: null })
+  assert.equal(answer.changed, true)
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].url, '/api/orchestrator/settings/change')
+  assert.equal(requests[0].init.method, 'POST')
+  assert.equal(requests[0].init.headers['content-type'], 'application/json')
+  assert.deepEqual(JSON.parse(requests[0].init.body), { key: 'board.mode', value: 'release', ownerInstruction: null })
+})
+
+test('рычаги: клик меняет настройку через settingsChange и перезагружает состояние', async () => {
+  const transport = leverTransport()
+  const view = await mount(transport)
+  const lever = (id) => view.host.querySelector('[data-lever="' + id + '"]')
+
+  await view.click(lever('mode'))
+  await flush()
+  assert.match(lever('mode').getAttribute('data-tip'), /Режим: Релизы/)
+  assert.equal(lever('mode').getAttribute('aria-pressed'), 'false')
+
+  await view.click(lever('intake'))
+  await flush()
+  assert.match(lever('intake').getAttribute('data-tip'), /закрыт/)
+  assert.equal(lever('intake').getAttribute('aria-pressed'), 'false')
+
+  await view.click(lever('manual'))
+  await flush()
+  assert.match(lever('manual').getAttribute('data-tip'), /включён/)
+  assert.equal(lever('manual').getAttribute('aria-pressed'), 'true')
+
+  await view.click(lever('stop'))
+  await flush()
+  assert.match(lever('stop').getAttribute('data-tip'), /Стоп: этапы не берут новые карточки/)
+  assert.equal(lever('stop').getAttribute('aria-pressed'), 'true')
+  const toggles = transport.calls.filter((call) => call.name === 'settingsChange')
+  assert.deepEqual(toggles.map((call) => call.args), [
+    { key: 'board.mode', value: 'release', ownerInstruction: null },
+    { key: 'board.intakeOpen', value: false, ownerInstruction: null },
+    { key: 'flow.manualMode', value: true, ownerInstruction: null },
+    { key: 'board.stop', value: true, ownerInstruction: null },
+  ])
+  assert.equal(transport.calls.filter((call) => call.name === 'settings').length, 5)
+  await view.unmount()
+})
+
+test('рычаги: отказ settingsChange показан в alert, состояние не меняется', async () => {
+  const transport = leverTransport({ failChange: new ToolError('SETTINGS_FORBIDDEN', 'нет права менять настройку') })
+  const view = await mount(transport)
+  const lever = (id) => view.host.querySelector('[data-lever="' + id + '"]')
+  await view.click(lever('manual'))
+  await flush()
+  const alert = view.host.querySelector('[role="alert"]')
+  assert.ok(alert, 'нет сообщения об отказе')
+  assert.match(alert.textContent, /Не удалось переключить «Ручной режим»: нет права менять настройку/)
+  assert.match(lever('manual').getAttribute('data-tip'), /выключен/)
+  assert.equal(lever('manual').hasAttribute('disabled'), false)
+  assert.equal(transport.calls.filter((call) => call.name === 'settingsChange').length, 1)
+  assert.equal(transport.calls.filter((call) => call.name === 'settings').length, 1)
   await view.unmount()
 })
 

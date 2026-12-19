@@ -120,6 +120,7 @@ export default `@scope (.orch-sb) {
   .sb-levers .sb-icon-btn.is-danger { background: var(--danger-soft); color: var(--danger-ink); }
   .sb-levers .sb-icon-btn.is-danger:hover { background: var(--danger-soft); color: var(--danger-ink); }
   .sb-levers .sb-icon-btn[disabled] { cursor: default; }
+  .sb-lever-error { flex: 1; min-width: 0; overflow: hidden; color: var(--danger); font-size: var(--fs-micro); line-height: var(--lh-micro); text-overflow: ellipsis; white-space: nowrap; }
 
   /* ---------- чипы, тултипы, иконки ---------- */
   .sb-count { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
