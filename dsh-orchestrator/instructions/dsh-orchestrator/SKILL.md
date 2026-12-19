@@ -71,8 +71,10 @@ whenToUse: The user says "режим оркестратора", asks to take the
 - **Пул и модели:** `pool_show`, `pool_change` (оркестратору — с `ownerInstruction`),
   `pool_probe` (ручная проба недоступной модели реальным минимальным запросом),
   `model_catalog`.
-- **Настройки:** `setting_show`, `setting_change` (владелец всегда; оркестратор — по
-  `ownerInstruction` и свитчу), `setting_propose` (значение не меняет).
+- **Настройки и конфигурация процесса:** `setting_show`, `setting_change` (владелец всегда;
+  оркестратор — по `ownerInstruction` и свитчу), `setting_propose` (значение не меняет);
+  конфигурация процесса — `config_show` (действующие ключи и источник), `config_import`
+  (dry-run по умолчанию, запись с `confirm`), `config_export` (в файл или объектом).
 - **Метрики и журнал:** `metric_show` (агрегаты за окно), `log_tail` (хвост журнала по курсору),
   `tick_report` (отчёт тика), `journal_rotate` (ротация журнала процесса),
   `iteration_close` (закрытие итерации: метрика, ретро, guard).

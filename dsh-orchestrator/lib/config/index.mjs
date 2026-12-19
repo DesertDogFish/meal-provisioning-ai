@@ -134,6 +134,69 @@ export function settingsFromConfig(config = {}) {
   return settings;
 }
 
+/** Плоские настройки -> вложенный объект конфига ('workers.reviewWipLimit' -> workers.reviewWipLimit). */
+function nestFlatSettings(flat) {
+  const config = {};
+  for (const [key, value] of Object.entries(flat)) nestSetting(config, key, value);
+  return config;
+}
+
+/**
+ * Объявленный конфиг процесса из снимка store (k5916): только PROCESS_SETTING_KEYS,
+ * без путей журналов и чужих store-ключей. Один владелец проекции для show/export/import.
+ */
+export function processConfigFromSnapshot(snapshot = {}) {
+  return nestFlatSettings(settingsFromConfig(configFromSettings(snapshot ?? {})));
+}
+
+/**
+ * Плоские процессные ключи из снимка store с действующим значением и источником:
+ * [{ key, value, source: 'store' | 'defaults' }]. Ключи без значения и без дефолта опускаются.
+ */
+export function processKeysWithSources(snapshot = {}) {
+  const storeFlat = settingsFromConfig(configFromSettings(snapshot ?? {}));
+  const effective = mergeConfig(DEFAULT_CONFIG, nestFlatSettings(storeFlat));
+  const keys = [];
+  for (const key of PROCESS_SETTING_KEYS) {
+    const value = valueAt(effective, key);
+    if (value === undefined) continue;
+    keys.push({ key, value, source: Object.hasOwn(storeFlat, key) ? 'store' : 'defaults' });
+  }
+  return keys;
+}
+
+/** Источник секций процесса: 'store', если хоть один её процессный ключ записан в store, иначе 'defaults'. */
+export function processSectionSources(snapshot = {}) {
+  const storeFlat = settingsFromConfig(configFromSettings(snapshot ?? {}));
+  const sections = [...new Set(PROCESS_SETTING_KEYS.map((key) => key.split('.')[0]))];
+  return Object.fromEntries(sections.map((name) => [
+    name, Object.keys(storeFlat).some((key) => key.startsWith(name + '.')) ? 'store' : 'defaults',
+  ]));
+}
+
+/**
+ * План импорта по уже разобранному значению файла и снимку store: проверка схемы,
+ * классификация ключей на applied [{key, old, new}] и unchanged [key]. Общий для CLI и инструмента.
+ */
+export function planProjectConfigImport(value, snapshot = {}) {
+  const problems = validateConfig(value).filter((problem) => problem.level === 'error');
+  if (problems.length) {
+    return {
+      ok: false,
+      message: 'источник не прошёл схему: ' + problems.map((p) => (p.path || 'config') + ': ' + p.message).join('; '),
+      problems,
+    };
+  }
+  const wanted = settingsFromConfig(value ?? {});
+  const applied = [];
+  const unchanged = [];
+  for (const [key, next] of Object.entries(wanted)) {
+    if (Object.hasOwn(snapshot, key) && stableStringify(snapshot[key]) === stableStringify(next)) unchanged.push(key);
+    else applied.push({ key, old: snapshot[key] ?? null, new: next });
+  }
+  return { ok: true, wanted, applied, unchanged };
+}
+
 /**
  * Разрешённая конфигурация из store: config - дефолты пакета под объявленным,
  * declared - только записанное в store (без дефолтов): старые читатели так отличают
@@ -180,20 +243,12 @@ export function importProjectConfig({ root = currentProjectRoot(), storeFile = '
   if (source.value === null) {
     return { ok: false, message: 'нет источника: ' + from + (source.problem ? ' (' + source.problem.message + ')' : '') };
   }
-  const problems = validateConfig(source.value).filter((problem) => problem.level === 'error');
-  if (problems.length) {
-    return { ok: false, message: 'источник не прошёл схему: ' + problems.map((p) => (p.path || 'config') + ': ' + p.message).join('; '), problems };
-  }
-  const wanted = settingsFromConfig(source.value);
   const file = storeFileOf({ root, storeFile });
   // План строится по снимку: dry-run не создаёт БД и ничего не открывает на запись.
   const snapshot = readSettingsSnapshot({ file }) ?? {};
-  const applied = [];
-  const unchanged = [];
-  for (const [key, value] of Object.entries(wanted)) {
-    if (Object.hasOwn(snapshot, key) && stableStringify(snapshot[key]) === stableStringify(value)) unchanged.push(key);
-    else applied.push({ key, old: snapshot[key] ?? null, new: value });
-  }
+  const planned = planProjectConfigImport(source.value, snapshot);
+  if (!planned.ok) return { ok: false, message: planned.message, problems: planned.problems };
+  const { wanted, applied, unchanged } = planned;
   const plan = { ok: true, file, from: source.file, dryRun, keys: Object.keys(wanted).length, applied, unchanged };
   if (dryRun || !applied.length) return plan;
   let store;
@@ -222,13 +277,13 @@ export function exportProjectConfig({ root = currentProjectRoot(), storeFile = '
   const file = storeFileOf({ root, storeFile });
   const snapshot = readSettingsSnapshot({ file });
   if (snapshot === null) return { ok: false, message: 'store не найден: ' + file, file };
-  const config = configFromSettings(snapshot);
-  // journals - конфиг проекта, но не формат process-config: в файл процесса не выгружается.
-  delete config.journals;
+  const config = processConfigFromSnapshot(snapshot);
   const target = to ? path.resolve(root, to) : '';
   if (target && !dryRun) {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, JSON.stringify(config, null, 2) + '\n', 'utf8');
   }
-  return { ok: true, file, target: target || null, dryRun, config, keys: Object.keys(config).length };
+  return {
+    ok: true, file, target: target || null, dryRun, config, keys: Object.keys(settingsFromConfig(config)).length,
+  };
 }

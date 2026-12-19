@@ -38,6 +38,7 @@ plugin_manager { action: "install_bundle", target: "<repo>/skills/dsh-orchestrat
 | `worktree_list`, `worktree_add`, `worktree_sync`, `worktree_remove` | worktree и lease: осмотр, создание/переиспользование, синхронизация с веткой цикла, снос |
 | `git_status`, `git_diff`, `slice_commit`, `slice_merge`, `git_push` | git-цикл среза: состояние/дифф, коммит только файлов среза, мерж в ветку цикла, пуш |
 | `setting_show`, `setting_change`, `setting_propose` | настроечные ключи: чтение, смена по свитчу прав, предложение |
+| `config_show`, `config_import`, `config_export` | конфигурация процесса в store: действующие ключи с источником, импорт файла (dry-run/confirm), экспорт в файл или объектом |
 | `metric_show`, `log_tail`, `tick_report` | метрики из журнала, хвост событий и отчёт тика |
 | `journal_rotate`, `iteration_close` | ротация журнала процесса и закрытие итерации (метрика + ретро + guard) |
 | `experiment_list`, `experiment_start`, `experiment_stop` | петля A/B: список экспериментов, старт, стоп |
