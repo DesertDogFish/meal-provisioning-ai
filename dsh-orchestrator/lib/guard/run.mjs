@@ -55,7 +55,7 @@ import { confirmedHypothesisIds, declaredHypothesisIds, injectRevision } from '.
 import { TRIAGE_COLUMN, taskFileFromNote } from './rules/task-status.mjs';
 import { liveTimers } from './rules/timer-journal.mjs';
 import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
-import { deliveryProblems, reviewProblems, worktreeProblems } from './lib/cycle-guard.mjs';
+import { reviewProblems, worktreeProblems } from './lib/cycle-guard.mjs';
 import { reviewPolicy, reviewSettings } from './lib/review-policy.mjs';
 import { scanCommits } from './lib/git-scan.mjs';
 import { CI_RESERVE_FILE, parseReserve, poolOverflow, reserveProblems } from './lib/ci-reserve.mjs';
@@ -1597,34 +1597,6 @@ if (projectFs.existsSync('src')) {
     ok.push('тесты: заглушек нет (' + rep.checked + ' тестов, подозрений ' + rep.suspects.length + ' — не гейт)');
   }
 }
-// ------------------------------------------------------- доставка карточки (цикл: мерж → пуш → CI)
-// Правило включается только при закрытии итерации (--closing-card передаёт iteration-close.mjs):
-// карточка не считается закрытой, пока принятый коммит не в origin/<branch> и CI по нему не зелёный.
-// Исторические Done-карточки без --closing-card не судятся; deliverySince отсекает старые записи.
-if (closingCard && board) {
-  const card = (board.cards || []).find((c) => c.id === closingCard);
-  if (card && card.columnId === board.completedColumnId) {
-    const cyclePool = parsePool(poolConfig().text).pool;
-    const reviews = readReviews();
-    let ciStatus;
-    try { ciStatus = JSON.parse(readSessionFile('tmp/ci-status.json') ?? 'null'); } catch { ciStatus = null; }
-    const commitExists = (sha) => {
-      try { projectExecFileSync('git', ['cat-file', '-e', String(sha) + '^{commit}'], { stdio: 'ignore' }); return true; } catch { return false; }
-    };
-    const isAncestor = (a, b) => {
-      try { projectExecFileSync('git', ['merge-base', '--is-ancestor', String(a), String(b)], { stdio: 'ignore' }); return true; }
-      catch (e) { return e && e.status === 1 ? false : null; }
-    };
-    const remoteRefExists = (ref) => {
-      try { projectExecFileSync('git', ['show-ref', '--verify', '--quiet', 'refs/remotes/' + ref], { stdio: 'ignore' }); return true; } catch { return false; }
-    };
-    const dep = deliveryProblems({ card, reviews, ciStatus, branch: cyclePool.branch || 'main', deliverySince: cyclePool.deliverySince, commitExists, isAncestor, remoteRefExists });
-    for (const p of dep.problems) add(p.rule, p.text, p.fix, { cards: p.cards || [] });
-    if (dep.skipped) write('доставка: ' + dep.skipped);
-    else if (!dep.problems.length) ok.push(`доставка: ${card.id} - коммит в origin/${cyclePool.branch || 'main'}, CI зелёный`);
-  }
-}
-
 // ------------------------------------------------------- дашборд (k2244)
 // Дашборд только генерируется. Проверяем маркер, строку даты, свежесть относительно
 // последней метрики и СОДЕРЖИМОЕ: регенерация в память и diff ловит ручную правку

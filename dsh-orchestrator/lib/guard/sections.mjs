@@ -29,7 +29,6 @@ export const RULE_SECTION = Object.freeze({
   // доставка
   'ci': 'delivery',
   'пуш': 'delivery',
-  'доставка': 'delivery',
   // гигиена проекта
   'дерево': 'hygiene',
   'задачи': 'hygiene',

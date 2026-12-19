@@ -1281,5 +1281,36 @@ describe('k4586: подсказка guard «доска записана CLI»', 
   });
 });
 
+describe('k5851: Done по локальной приёмке - origin и CI не гейтят закрытие', () => {
+  beforeEach(() => { dir = null; });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('Done-карточка с approve, но без origin/<branch> и без CI закрывается', () => {
+    makeProject({
+      cards: [CARD('k1', 'c4', 'Задача: tasks/t.md\nОценка: C2 · 10 мин', { completedAt: '2026-12-16T09:00:00Z', priority: 'low' })],
+      taskFiles: { 't.md': 'Status: DONE\n' },
+      retro: '## Итерация 1 · k1\nx\nпростой обоснован до 2099-01-01T00:00:00Z: тест\n',
+    });
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'coder-pool.json'), JSON.stringify({
+      size: 1, members: ['coder-1'], reviewer: 1, approvedBy: 'owner', date: '2026-12-15',
+      worktreePolicy: 'all-coders', deliverySince: '2026-12-16',
+    }), 'utf8');
+    const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
+    fs.writeFileSync(path.join(dir, 'tasks', 'reviews.jsonl'), JSON.stringify({
+      at: '2026-12-16T10:00:00.000Z', card: 'k1', reviewer: 'review-1', verdict: 'approve', commit: sha, notes: '',
+    }) + '\n', 'utf8');
+    fs.appendFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| 2026-12-16 | k1 | 20 | 5 | 1 | 2 | 0 | 5 | 10 | PASS | [этапы: study 2 · итого 2] |\n');
+
+    const r = guard(['--closing-card', 'k1', '--closing-iteration', '1']);
+    expect(r.out).toMatch(/метрика: k1 .*этап/);
+    expect(has(r.out, 'доставка')).toBe(false);
+    expect(r.out).not.toMatch(/пуш не доказан|CI не доказан|не отправлен в origin/);
+  });
+});
+
 
 

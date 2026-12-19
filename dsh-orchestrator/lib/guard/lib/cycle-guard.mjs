@@ -1,12 +1,11 @@
 /**
- * Правила нового цикла: кодинг → ревью → мерж → пуш → CI.
+ * Правила нового цикла: кодинг → ревью → мерж.
  *
- * Три вещи, которые нельзя держать «в памяти оркестратора»:
+ * Две вещи, которые нельзя держать «в памяти оркестратора»:
  *  - ревью идёт по коммиту кодера из его worktree, а не по незакоммиченному диффу;
- *  - ревьюер не кодит: approve от того, кто сам кодил карточку, не считается;
- *  - карточка не закрыта, пока коммит не отправлен в ремоут-ветку и CI по нему не зелёный.
+ *  - ревьюер не кодит: approve от того, кто сам кодил карточку, не считается.
  *
- * Модуль чистый: git-проверки (коммит есть, коммит в ветке) и статус CI передаёт вызывающий,
+ * Модуль чистый: проверку «коммит есть» передаёт вызывающий,
  * поэтому правила тестируются без реального репозитория и сети.
  */
 import { isLeaseLive } from '../../worktree-lease.mjs';
@@ -37,56 +36,6 @@ export function reviewProblems({ reviews = [], coderStarts = [], commitExists = 
     }
   }
   return problems;
-}
-
-/**
- * Доставка: Done только после пуша и зелёного CI.
- * deliverySince обязателен: без него правило выключено (карточки до введения правила не судим).
- * isAncestor(a, b) - true/false, a предок b; remoteRefExists(ref) - есть ли ссылка origin/<branch>.
- */
-export function deliveryProblems({
-  card = null, reviews = [], ciStatus = null, branch = 'main', deliverySince = null,
-  commitExists = () => true, isAncestor = () => null, remoteRefExists = () => true,
-} = {}) {
-  if (!card) return { problems: [], skipped: 'нет карточки' };
-  if (!deliverySince) return { problems: [], skipped: 'правило доставки не включено (нет deliverySince)' };
-  const completed = String(card.completedAt ?? '');
-  if (completed && completed < deliverySince) return { problems: [], skipped: `${card.id} закрыта до ${deliverySince}` };
-
-  const problems = [];
-  const approve = reviews.filter((r) => r && r.card === card.id && r.verdict === 'approve').at(-1);
-  if (!approve) {
-    problems.push(problem('доставка', `${card.id} в Done без approve-ревью с коммитом`, 'сначала ревью и approve: node scripts/review-record.mjs --card ' + card.id + ' --reviewer <кто> --verdict approve --commit <sha>', card.id));
-    return { problems, skipped: null };
-  }
-  if (!approve.commit) {
-    problems.push(problem('доставка', `${card.id}: approve без коммита`, 'перезапиши ревью с --commit <sha>', card.id));
-  } else if (!commitExists(approve.commit)) {
-    problems.push(problem('доставка', `${card.id}: коммит ${String(approve.commit).slice(0, 10)} не найден в репозитории`, 'проверь sha ревью', card.id));
-  } else {
-    const ref = 'origin/' + branch;
-    if (!remoteRefExists(ref)) {
-      problems.push(problem('доставка', `${card.id}: пуш не доказан - ветки ${ref} нет`, `сначала пуш: git push origin <ветка> (настрой pool.branch, если ветка другая)`, card.id));
-    } else {
-      const pushed = isAncestor(approve.commit, ref);
-      if (pushed === false) problems.push(problem('доставка', `${card.id}: коммит ${String(approve.commit).slice(0, 10)} не отправлен в ${ref}`, 'запушь принятый коммит (или дождись мержа в ветку) прежде чем закрывать карточку', card.id));
-      else if (pushed == null) problems.push(problem('доставка', `${card.id}: пуш не проверен - git не ответил про ${ref}`, 'проверь git: git merge-base --is-ancestor <sha> ' + ref, card.id));
-    }
-  }
-  if (!ciStatus) {
-    problems.push(problem('доставка', `${card.id}: CI не доказан - нет tmp/ci-status.json`, 'собери статус: node scripts/ci-status.mjs (нужен GH_TOKEN) или дождись CI', card.id));
-  } else if (!ciStatus.sha) {
-    problems.push(problem('доставка', `${card.id}: в статусе CI нет sha - зелёный не доказан`, 'пересобери: node scripts/ci-status.mjs', card.id));
-  } else if (ciStatus.red || !/^success$/i.test(String(ciStatus.conclusion ?? ''))) {
-    problems.push(problem('доставка', `${card.id}: CI не зелёный (${ciStatus.conclusion ?? (ciStatus.red ? 'red' : '?')})`, 'дождись зелёного CI или почини его до закрытия карточки', card.id));
-  } else {
-    const same = String(ciStatus.sha).toLowerCase() === String(approve.commit).toLowerCase();
-    const covers = same ? true : isAncestor(approve.commit, ciStatus.sha);
-    if (covers !== true) {
-      problems.push(problem('доставка', `${card.id}: CI зелёный, но по другому коммиту (${String(ciStatus.sha).slice(0, 10)})`, 'дождись CI по отправленному коммиту: node scripts/ci-status.mjs', card.id));
-    }
-  }
-  return { problems, skipped: null };
 }
 
 /** Worktree после мержа: карточка в Done, а lease всё ещё живой - worktree не снесён. */
