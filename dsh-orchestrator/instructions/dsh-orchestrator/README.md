@@ -20,25 +20,33 @@ plugin_manager { action: "install_bundle", target: "<repo>/skills/dsh-orchestrat
 
 ## Инструменты
 
+Полный канонический список с аргументами, ответом и правами - [`docs/tools.md`](docs/tools.md);
+таблица ниже - краткая сводка по группам.
+
 | Инструмент | Что делает |
 |---|---|
-| `card_find`, `card_show` | поиск по доске; полная карточка: поля, комментарии, дети, события |
+| `card_find`, `card_show` | поиск по доске; полная карточка: поля, комментарии, дети, события; сводка по колонкам - `orchestrator_status` |
 | `card_create`, `card_change`, `card_move`, `card_status` | создать/изменить карточку, перенести в колонку, сменить статус |
-| `card_comment`, `card_ack`, `card_attach` | комментарий (в т.ч. `requiresAck`), подтверждение прочтения, вложение |
+| `card_comment`, `card_ack`, `card_attach`, `card_detach` | комментарий (в т.ч. `requiresAck`), подтверждение прочтения, вложение и его удаление |
 | `epic_children`, `epic_stack`, `epic_reorder` | дети эпика с ордером, стек, переупорядочивание |
+| `brief_set`, `brief_show`, `brief_list` | бриф карточки в store: новая версия, текущая версия, история версий |
+| `board_export`, `board_import` | JSON-дамп store; импорт старой доски с отчётом сверки N→N |
 | `flow_event` | переход флоу; на owner-этапе `decision` принимает или возвращает |
 | `stage_report`, `review_verdict`, `test_verdict` | отчёты потоков: этап и тайминг, вердикты ревью и тестов |
 | `spawn_request`, `agent_status`, `agent_ping`, `agent_stop`, `agent_handover` | просьба поднять поток (решает сервис), живой статус/завис, пинг, остановка сессии и штатный перехват в том же worktree |
-| `pool_show`, `pool_change` | состав пула: модель, слоты, `maxWorkers`, статус active/unregistered/broken |
+| `pool_show`, `pool_change`, `pool_probe`, `model_catalog` | состав пула, смена модели, ручная проба недоступной модели, каталог моделей профиля (read-only) |
+| `worktree_list`, `worktree_add`, `worktree_sync`, `worktree_remove` | worktree и lease: осмотр, создание/переиспользование, синхронизация с веткой цикла, снос |
+| `git_status`, `git_diff`, `slice_commit`, `slice_merge`, `git_push` | git-цикл среза: состояние/дифф, коммит только файлов среза, мерж в ветку цикла, пуш |
 | `setting_show`, `setting_change`, `setting_propose` | настроечные ключи: чтение, смена по свитчу прав, предложение |
-| `metric_show`, `experiment_list`, `experiment_start`, `experiment_stop` | метрики из журнала, отчёт и петля A/B: список, старт, стоп |
-| `log_tail`, `tick_report` | журнал событий и отчёт тика |
-| `check_run`, `ci_status` | проверки этапа/релиза; статус CI ветки или ПР |
+| `metric_show`, `log_tail`, `tick_report` | метрики из журнала, хвост событий и отчёт тика |
+| `journal_rotate`, `iteration_close` | ротация журнала процесса и закрытие итерации (метрика + ретро + guard) |
+| `experiment_list`, `experiment_start`, `experiment_stop` | петля A/B: список экспериментов, старт, стоп |
+| `improvement_list`, `improvement_choose`, `improvement_close` | кандидаты улучшения: список, выбор пути, закрытие/оценка эффекта |
+| `check_run`, `ci_status`, `guard_check`, `hook_install`, `hook_uninstall` | проверки этапа/релиза; статус CI; вердикт guard; установка и снятие git-хуков бандла |
 | `release_create`, `release_scope`, `release_show`, `release_checks`, `release_push`, `release_block`, `release_cancel` | релизный конвейер: ветки, скоуп, проверки, push/PR/merge, блокировка, отмена |
-| `soul_show`, `soul_insert`, `soul_set`, `soul_restore` | Соул ролей, вставки оркестратора, версии и откат |
-| `board_export`, `board_import` | JSON-дамп store; импорт старой доски с отчётом сверки N→N |
-| `model_catalog`, `notification_ack` | каталог моделей профиля (read-only); отметить уведомление прочитанным |
+| `soul_show`, `soul_insert`, `soul_remove`, `soul_set`, `soul_restore` | Соул ролей, вставки оркестратора и их удаление, версии и откат |
 | `backup_create`, `backup_restore`, `prune_run` | бэкап, восстановление (confirm), чистка журналов (confirm) |
+| `notification_list`, `notification_ack`, `notification_ack_all` | уведомления и счётчик непрочитанных; отметить прочитанным одно или все |
 
 Guard, решение о спавне, интеграция срезов, замеры этапов и iteration-close, релизные
 проверки и CI-наблюдение, петля метрик, live-status, уведомления, backup/prune - это

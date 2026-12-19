@@ -15,6 +15,7 @@ import { openStore } from '../store/index.mjs';
 import { buildTickReport } from '../tick-report.mjs';
 import { AttachmentError, createAttachmentTools } from './attachments.mjs';
 import { BoardIoError, createBoardIoTools } from './board-io.mjs';
+import { BriefToolError, createBriefTools } from './briefs.mjs';
 import { CardToolError, createCardTools } from './cards.mjs';
 import { CiToolError, createCiTools } from './ci.mjs';
 import { EXPERIMENT_STATUSES, ExperimentToolError, createExperimentTools } from './experiments.mjs';
@@ -216,6 +217,27 @@ function renderCardShow(_args, card) {
     .filter((key) => Array.isArray(card[key]))
     .map((key) => key + '=' + card[key].length);
   return [head, ...(counts.length ? [counts.join(' · ')] : [])].join('\n');
+}
+
+/** brief_set / brief_show: шапка версии и полный текст брифа (текст не режется). */
+function renderBriefRow(_args, row) {
+  if (!row || typeof row !== 'object') return summarize(row);
+  const head = 'brief ' + (row.card ?? '?') + ' v' + (row.version ?? '?')
+    + (row.agent ? ' · agent=' + row.agent : '')
+    + (row.hash ? ' · hash=' + String(row.hash).slice(0, 12) : '')
+    + (row.createdAt ? ' · ' + row.createdAt : '');
+  return head + '\n' + String(row.text ?? '');
+}
+
+/** brief_list: по строке на версию (новые первыми), текст доступен через brief_show. */
+function renderBriefList(_args, value) {
+  if (!value || typeof value !== 'object') return summarize(value);
+  const rows = Array.isArray(value.briefs) ? value.briefs : [];
+  if (!rows.length) return 'brief ' + (value.card ?? '?') + ': версий нет';
+  return ['brief ' + value.card + ': версий ' + rows.length,
+    ...rows.map((row) => '· v' + row.version + (row.agent ? ' · agent=' + row.agent : '')
+      + (row.hash ? ' · hash=' + String(row.hash).slice(0, 12) : '')
+      + (row.createdAt ? ' · ' + row.createdAt : '') + ' · ' + (row.text ?? '').split('\n')[0].slice(0, 80))].join('\n');
 }
 
 function renderSettingShow(_args, value) {
@@ -428,6 +450,9 @@ function renderAgentStop(_args, value) {
 }
 
 const RENDER_BY_NAME = Object.freeze({
+  brief_set: renderBriefRow,
+  brief_show: renderBriefRow,
+  brief_list: renderBriefList,
   agent_handover: renderAgentHandover,
   agent_stop: renderAgentStop,
   guard_check: renderGuardCheck,
@@ -481,7 +506,7 @@ export function defineTool({ name, description, parameters, invoke, render = (_a
         return { ok: true, result: result ?? null };
       } catch (error) {
         if (error?.name === 'AbortError') throw error;
-        if (error instanceof CardToolError || error instanceof SettingToolError
+        if (error instanceof BriefToolError || error instanceof CardToolError || error instanceof SettingToolError
           || error instanceof PoolToolError || error instanceof AttachmentError
           || error instanceof BoardIoError || error instanceof SoulToolError
           || error instanceof MetricToolError || error instanceof ModelToolError
@@ -609,6 +634,28 @@ const SPECS = Object.freeze([
       confirm: boolean('Confirm release_block.'),
     }, ['id', 'status']),
     call: (api, args) => api.cards.status(args.id, args.status, args.reason ?? null, { confirm: args.confirm === true }),
+  },
+  {
+    name: 'brief_set',
+    description: 'Save a new version of a card brief; version and hash are assigned by the store.',
+    parameters: objectSchema({
+      card: text('Card id.'),
+      text: text('Brief text.'),
+      agent: text('Target agent name; defaults to the calling agent.'),
+    }, ['card', 'text']),
+    call: (api, args) => api.briefs.briefSet(args),
+  },
+  {
+    name: 'brief_show',
+    description: 'Show the current (latest) version of a card brief.',
+    parameters: objectSchema({ card: text('Card id.') }, ['card']),
+    call: (api, args) => api.briefs.briefShow(args),
+  },
+  {
+    name: 'brief_list',
+    description: 'List all versions of a card brief, newest first.',
+    parameters: objectSchema({ card: text('Card id.') }, ['card']),
+    call: (api, args) => api.briefs.briefList(args),
   },
   {
     name: 'setting_show',
@@ -1241,10 +1288,16 @@ const SPECS = Object.freeze([
     parameters: objectSchema({ id: text('Notification id.') }, ['id']),
     call: (api, args) => api.notifications.notificationAck(args),
   },
+  {
+    name: 'notification_ack_all',
+    description: 'Mark every unread notification as read; repeating it is idempotent (empty acked, counter 0).',
+    parameters: objectSchema(),
+    call: (api, args) => api.notifications.notificationAckAll(args),
+  },
 ]);
 
 /**
- * 70 определений A-среза: актор и store разрешаются на каждом вызове из exec.
+ * 77 определений A-среза: актор и store разрешаются на каждом вызове из exec.
  *
  * @param {object} params
  *   workspace - createWorkspaceScope(); catalog - async () => string[] каталог моделей профиля;
@@ -1298,6 +1351,7 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
     let release;
     return {
       cards: createCardTools({ store, actor, agent, root }),
+      briefs: createBriefTools({ store, agent }),
       settings: createSettingTools({ store, actor, agent }),
       experiments: createExperimentTools({ store, actor }),
       improvements: createImprovementTools({ store, actor }),
