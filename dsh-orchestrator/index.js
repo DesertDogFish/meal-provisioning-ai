@@ -10,6 +10,7 @@ import {
 import { createCardTools } from './lib/tools/cards.mjs'
 import { registerPanelRoutes } from './lib/services/panel-routes.mjs'
 import { createSessionAgents } from './lib/services/session-agents.mjs'
+import { createMeasurementLifecycle } from './lib/services/measurement-lifecycle.mjs'
 import { TICK_KINDS, tick } from './lib/services/tick.mjs'
 import { projectRootOfStore } from './lib/services/guard.mjs'
 import { writeLiveAgentsSnapshot } from './lib/live-agents-snapshot.mjs'
@@ -260,6 +261,25 @@ export function apply(ctx) {
         refreshLiveSnapshot()
         return tick(params)
       }
+      // k5891: жизненный цикл замера из session-событий DSH (§10.4, §14.1).
+      // Плагин пресета видит события родительской и дочерних сессий; subagent/catalog
+      // даёт имя агента для session id, subagent/end (или disposal) закрывает замер.
+      const lifecycle = createMeasurementLifecycle({ store })
+      const safely = (label, fn) => {
+        try { fn() } catch (error) { console.error('[dsh-orchestrator] ' + label + ':', error) }
+      }
+      const offSession = typeof ctx.on === 'function'
+        ? ctx.on('session/event', (session, event) => safely('measurement session/event', () => lifecycle.onSessionEvent(session, event)))
+        : null
+      const offSubagentEnd = typeof ctx.on === 'function'
+        ? ctx.on('subagent/end', (info) => safely('measurement subagent/end', () => lifecycle.onSubagentEnd(info)))
+        : null
+      const offDisposed = typeof ctx.on === 'function'
+        ? ctx.on('session/disposed', (session) => safely('measurement session/disposed', () => lifecycle.onSessionDisposed(session)))
+        : null
+      registryCtx.effect(() => () => {
+        for (const off of [offSession, offSubagentEnd, offDisposed]) if (typeof off === 'function') off()
+      })
       return startTickLoop({ fiber: registryCtx, store, runTick })
     })
   })

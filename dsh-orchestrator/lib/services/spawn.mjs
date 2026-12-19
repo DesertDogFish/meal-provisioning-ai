@@ -4,6 +4,7 @@
 // транзакцией пишет событие, карточку и агента. Кто поднимает сабагента - хост (App L.4),
 // не этот модуль. Свободные слоты считаются по моделям (имена агентов - метки, k3670).
 import { nextAgentName } from '../agent-lifecycle.mjs';
+import { openMeasurementForAssignment } from './measurement-lifecycle.mjs';
 import { attributionContext, effectiveSettings } from '../experiments/effective-settings.mjs';
 
 /** Причины простоя спавна: enum O.5 (порядок - порядок проверок алгоритма). */
@@ -120,7 +121,12 @@ export function busyAgents(store) {
   }
   if (store.measurements) {
     for (const agent of active) {
-      if (store.measurements.activeFor(agent.name)) busy.set(agent.name, agent);
+      const measurement = store.measurements.activeFor(agent.name);
+      if (!measurement) continue;
+      // k5891: открытый замер карточки в Done/Archive не держит слот (Done сбрасывает агента).
+      const measuredCard = measurement.cardId ? store.cards.get(measurement.cardId) : null;
+      if (measuredCard && isClosedCard(store, measuredCard)) continue;
+      busy.set(agent.name, agent);
     }
   }
   return [...busy.values()].map((agent) => ({
@@ -320,6 +326,14 @@ function applyAssignment({ store, card, role, slot, slotLabel, choice, worktree,
       ...attribution,
       payload: { agent: choice.name, model: slot.model, role, worktree, slot: slotLabel },
     });
+    // k5891: замер открывается сервисом при назначении (spawn_assigned), а не
+    // ручным agent-timer start; закрытие - по событию завершения субагента DSH.
+    if (store.measurements?.add) {
+      openMeasurementForAssignment({
+        store, cardId: card.id, agent: choice.name, model: slot.model,
+        startTs: iso(at), estimateMin: card.estimateMin ?? null, complexity: card.complexity ?? null,
+      });
+    }
   });
   return {
     assigned: {

@@ -23,6 +23,9 @@ import { describeProblem, naValue, parseNaSpecs, validateMetricFields } from './
 import { parseRawRecords, stagesForCard } from './lib/metrics-raw.mjs';
 import { openStore } from './lib/store/index.mjs';
 import { recordMetric } from '../dsh-orchestrator/lib/services/iteration.mjs';
+import {
+  MEASURED_VALUE_FIELDS, manualFieldError, measuredFieldValues, metricsForCard, stageTotals,
+} from '../dsh-orchestrator/lib/services/iteration-metrics.mjs';
 
 /**
  * k1908: «не замерено» в человекочитаемой таблице. Тильда `~` читалась двояко
@@ -42,6 +45,14 @@ const card = get('card');
 if (!card) {
   console.error('нужно --card <id|имя>');
   process.exit(2);
+}
+// k5891: обязательные t-code/t-review/rounds/gates не принимаются из рук -
+// только из закрытых замеров store (metricsForCard).
+for (const key of MEASURED_VALUE_FIELDS) {
+  if (get(key).trim()) {
+    console.error(manualFieldError(key));
+    process.exit(4);
+  }
 }
 
 const RAW = path.join(process.cwd(), 'tasks', 'metrics-raw.jsonl');
@@ -113,7 +124,6 @@ function stageTotalsForCard(target) {
   };
 }
 
-const stages = stageTotalsForCard(card);
 // «Этапов нет» и «этапы не применимы» - разные факты: guard проверяет явность.
 // k2501: «не применимо» требует причины - иначе это забытый замер под другим словом.
 const stagesNa = args.includes('--stages-na');
@@ -141,11 +151,27 @@ if (reviewNa) {
   na.set('t-review', reviewNa);
 }
 
+// k5891: метрика и этапы - из store (events+measurements), ручные значения
+// t-code/t-review/rounds/gates отклонены выше; причина --na остаётся только
+// для случая, когда замер не дал значения.
+let store;
+try {
+  store = openStore();
+} catch (e) {
+  console.error('store: метрика не записана: ' + (e?.message || e));
+  process.exit(5);
+}
+const measured = metricsForCard(store, card);
+const measuredValues = measuredFieldValues(measured, na, naValue);
+for (const key of MEASURED_VALUE_FIELDS) na.delete(key);
+const storedStages = stageTotals(measured.stageEntries);
+const stages = storedStages ?? stageTotalsForCard(card);
+
 const cell = (k, def = DASH) => (na.has(k) ? naValue(na.get(k)) : get(k) || def);
 const flakeCellValue = () => {
   if (na.has('flakes')) return naValue(na.get('flakes'));
   const raw = get('flakes').trim();
-  const gatesRaw = get('gates').trim();
+  const gatesRaw = String(measuredValues.gates ?? '');
   const gatesN = /^\d+$/.test(gatesRaw) && Number(gatesRaw) > 0 ? gatesRaw : '';
   if (!raw) return gatesN ? '0 из ' + gatesN : DASH;
   if (/^0$/.test(raw)) return gatesN ? '0 из ' + gatesN : DASH;
@@ -160,11 +186,12 @@ const row = {
   // локальная дата: UTC-срез сдвигал ночные итерации на предыдущий день
   date: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
   card,
-  tCode: cell('t-code'),
-  tReview: cell('t-review'),
-  rounds: cell('rounds'),
-  gates: cell('gates'),
+  tCode: measuredValues['t-code'],
+  tReview: measuredValues['t-review'],
+  rounds: measuredValues.rounds,
+  gates: measuredValues.gates,
   flakes: flakeCellValue(),
+  source: measured.coderCount > 0 ? 'measured' : 'manual',
   files: cell('files'),
   tree: get('tree') || DASH,
   outcome: get('outcome') || DASH,
@@ -192,8 +219,8 @@ const row = {
 };
 
 const incomplete = validateMetricFields({
-  't-code': get('t-code'), 't-review': get('t-review'), files: get('files'), lines: get('lines'),
-  rounds: get('rounds'), gates: get('gates'), model: get('model'), kind: get('kind'),
+  't-code': measuredValues['t-code'], 't-review': measuredValues['t-review'], files: get('files'), lines: get('lines'),
+  rounds: measuredValues.rounds, gates: measuredValues.gates, model: get('model'), kind: get('kind'),
 }, { na });
 if (incomplete.length) {
   console.error('МЕТРИКА НЕПОЛНАЯ: строка не записана.');
@@ -203,9 +230,7 @@ if (incomplete.length) {
 // k5842: сначала store, потом файл - строка рендерится из записанной строки, а не из argv:
 // metrics-log.md не может разойтись с источником правды (запись журнала - сервис итерации).
 let result;
-let store;
 try {
-  store = openStore();
   result = recordMetric({
     store, row, iteration: get('iteration') || null, model: get('model') || null, kind: get('kind') || null,
   });

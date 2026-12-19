@@ -2,7 +2,7 @@
 // «каждая итерация приносит новую гипотезу или проверку, а не раз в год».
 // Ключевое: отказ (exit 6) должен случаться ДО записи метрики и ретро — иначе «не закрыта»
 // ничего не значит, файлы уже изменены.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,7 +16,7 @@ import { seedCiStatus } from './tests/seed-ci-status.mjs';
 const ROOT = process.cwd();
 let dir = null;
 
-const BASE = ['--t-code', '10', '--t-review', '5', '--files', '2', '--lines', '12', '--rounds', '1', '--gates', '2', '--model', 'm/x', '--kind', 'tech'];
+const BASE = ['--files', '2', '--lines', '12', '--model', 'm/x', '--kind', 'tech'];
 const POOL_MODEL = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'process-config.json'), 'utf8')).pool.models[0].model;
 
 const REGISTRY = '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n';
@@ -61,16 +61,35 @@ const snapshot = () => ({
   metrics: fs.readFileSync(path.join(dir, 'tasks', 'metrics-log.md'), 'utf8'),
 });
 
-function run(args) {
-  let out;
-  let code = 0;
+// k5891: замер в store - источник t-code/t-review/rounds/gates и этапов.
+function seedMeasurement(targetDir, {
+  card = 'k2', tCode = 10, tReview = 5, rounds = 1, gates = 2, model = 'm/x', stages = null,
+} = {}) {
+  const store = openStore({ file: path.join(targetDir, '.dsh', 'orchestrator.db') });
   try {
-    out = execFileSync('node', ['scripts/iteration-close.mjs', ...args], { cwd: dir, encoding: 'utf8', timeout: 60000 });
-  } catch (e) {
-    code = e.status ?? 1;
-    out = `${e.stdout || ''}${e.stderr || ''}`;
+    if (!store.columns.list().length) store.columns.save({ id: 'todo', title: 'Todo', position: 0 });
+    if (!store.cards.get(card)) store.cards.create({ id: card, columnId: 'todo', title: card, complexity: 2, estimateMin: tCode });
+    const start = Date.parse('2026-12-19T10:00:00.000Z');
+    const iso = (min) => new Date(start + min * 60000).toISOString();
+    const coderStages = stages ?? Array.from({ length: gates }, () => ({ name: 'gates', sec: 60 }));
+    store.measurements.add({
+      cardId: card, agent: 'coder-1t', model, startTs: iso(0), finishTs: iso(tCode),
+      estimateMin: tCode, complexity: 2, rounds, stages: coderStages, stagesSource: 'hooks',
+    });
+    if (tReview > 0) {
+      store.measurements.add({
+        cardId: card, agent: 'review-1t', model, startTs: iso(tCode + 10), finishTs: iso(tCode + 10 + tReview),
+        stages: [], stagesSource: 'agent',
+      });
+    }
+  } finally {
+    store.close();
   }
-  return { code, out };
+}
+
+function run(args) {
+  const r = spawnSync('node', ['scripts/iteration-close.mjs', ...args], { cwd: dir, encoding: 'utf8', timeout: 60000 });
+  return { code: r.status ?? 1, out: `${r.stdout || ''}${r.stderr || ''}` };
 }
 
 describeBash('iteration-close.mjs: правило гипотез', () => {
@@ -82,15 +101,11 @@ describeBash('iteration-close.mjs: правило гипотез', () => {
     dir = null;
   });
 
-  it('без гипотезы и без наблюдения — exit 6 и файлы НЕ изменены', () => {
+  it('k5891: правило гипотезы на итерацию снято — без H не exit 6', () => {
     makeProject();
-    const before = snapshot();
     const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--dry-run']);
-    expect(r.code).toBe(6);
-    expect(r.out).toMatch(/ИТЕРАЦИЯ НЕ ЗАКРЫТА/);
-    expect(snapshot().retro).toBe(before.retro);
-    expect(snapshot().cycle).toBe(before.cycle);
-    expect(snapshot().metrics).toBe(before.metrics);
+    expect(r.code).not.toBe(6);
+    expect(r.out).toMatch(/H не требуется: правило гипотезы/);
   });
 
   it('--new-hypothesis требует --prediction', () => {
@@ -106,45 +121,16 @@ describeBash('iteration-close.mjs: правило гипотез', () => {
     execFileSync(bashPath(), ['-lc', 'git add -A && git commit -q -m "k2: docs"'], { cwd: dir, encoding: 'utf8' });
     const r = run(['--card', 'k2', '--retro', 'обновил документацию', ...BASE, '--dry-run']);
     expect(r.code).not.toBe(6);
-    expect(r.out).toMatch(/H не требуется: срез нулевой/);
+    expect(r.out).toMatch(/H не требуется: правило гипотезы/);
   });
 
   it('P-18: ретро с числами замера закрывает без H', () => {
     makeProject();
     const r = run(['--card', 'k2', '--retro', 'срез 2 файла, 12 строк; тесты 90/90 passed, 15 мин', ...BASE, '--dry-run']);
     expect(r.code).not.toBe(6);
-    expect(r.out).toMatch(/H не требуется: в ретро есть числа замера/);
+    expect(r.out).toMatch(/H не требуется: правило гипотезы/);
   });
 
-  it('P-18: кодовый срез без H и без чисел - прежний отказ', () => {
-    makeProject();
-    fs.writeFileSync(path.join(dir, 'scripts', 'extra.mjs'), 'export const x = 1;\n', 'utf8');
-    execFileSync(bashPath(), ['-lc', 'git add -A && git commit -q -m "k2: code"'], { cwd: dir, encoding: 'utf8' });
-    const r = run(['--card', 'k2', '--retro', 'ретро без чисел', ...BASE, '--dry-run']);
-    expect(r.code).toBe(6);
-    expect(r.out).toMatch(/ИТЕРАЦИЯ НЕ ЗАКРЫТА/);
-  });
-
-  it('авто-H: отказ содержит готовую H из отчёта (что проверялось + числа в предсказании)', () => {
-    makeProject();
-    const report = path.join(dir, 'report.md');
-    fs.writeFileSync(report, '# Отчёт\n\nПроверял review-prep: снимок и evidence одним вызовом.\n\nТесты: 12 passed, 0 failed; guard --strict чист.\n', 'utf8');
-    const r = run(['--card', 'k2', '--retro', 'ретро без чисел', ...BASE, '--report', report, '--dry-run']);
-    expect(r.code).toBe(6);
-    expect(r.out).toMatch(/--new-hypothesis "Срез k2: .*12 passed/);
-    expect(r.out).toMatch(/--prediction "повторный прогон тех же проверок не хуже: .*12 passed/);
-    expect(r.out).toMatch(/готовая H для копирования \(отчёт\)/);
-  });
-
-  it('авто-H: при лимите открытых H предлагает наблюдение, а не новую', () => {
-    const rows = Array.from({ length: 5 }, (_, i) => `| H${i + 1} | 12.12 | гипотеза ${i + 1} | p | проверяется |`).join('\n');
-    makeProject({ cycle: REGISTRY + rows + '\n' });
-    const r = run(['--card', 'k2', '--retro', 'ретро без чисел', ...BASE, '--dry-run']);
-    expect(r.code).toBe(6);
-    expect(r.out).toMatch(/открытых H уже 5\/5/);
-    expect(r.out).toMatch(/--observation/);
-    expect(r.out).not.toMatch(/--new-hypothesis "/);
-  });
 
   it('новая гипотеза вставляется в реестр с номером = максимум + 1', () => {
     makeProject();
@@ -330,87 +316,6 @@ describeBash('k2230: свежесть журналов по записи ите�
   });
 });
 
-describeBash('k2230: пул гипотез исчерпан - явный режим', () => {
-  it('--no-hypothesis без причины - отказ (причина обязательна)', () => {
-    makeProject();
-    const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--no-hypothesis', '--dry-run']);
-    expect(r.code).toBe(4);
-    expect(r.out).toMatch(/причин/i);
-  });
-
-  it('--no-hypothesis вместе с наблюдением - отказ (режим исключает формальные наблюдения)', () => {
-    makeProject();
-    const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--no-hypothesis', 'пул исчерпан', '--observation', 'x', '--dry-run']);
-    expect(r.code).toBe(4);
-  });
-
-  it('--no-hypothesis с причиной и разрешением владельца: обе строки уходят в ретро', () => {
-    makeProject({ cycle: REGISTRY }); 
-    const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--no-hypothesis', 'пул исчерпан: новые H только после вердикта', '--owner-ok', 'владелец: можно без H', '--dry-run']);
-    expect(r.out).toMatch(/Без гипотезы: пул исчерпан/);
-    expect(r.out).toMatch(/Владелец разрешил: владелец: можно без H/);
-    expect(r.code).not.toBe(6);
-  });
-
-  it('--no-hypothesis без разрешения владельца - exit 4 и журналы не тронуты', () => {
-    makeProject({ cycle: REGISTRY });
-    const before = snapshot();
-    const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--no-hypothesis', 'пул исчерпан']);
-    expect(r.code).toBe(4);
-    expect(r.out).toMatch(/сначала спроси владельца/);
-    expect(snapshot().retro).toBe(before.retro);
-    expect(snapshot().metrics).toBe(before.metrics);
-    expect(snapshot().cycle).toBe(before.cycle);
-  });
-
-  it('разрешение владельца берётся из tmp/owner-approvals.json по карточке', () => {
-    makeProject({ cycle: REGISTRY });
-    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'tmp', 'owner-approvals.json'), JSON.stringify([
-      { card: 'k9', at: '2026-12-13T10:00:00Z', quote: 'чужая карточка' },
-      { card: 'k2', at: '2026-12-13T11:00:00Z', quote: 'разрешаю закрыть без гипотезы' },
-    ]), 'utf8');
-    const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--no-hypothesis', 'пул исчерпан', '--dry-run']);
-    expect(r.out).toMatch(/Владелец разрешил: разрешаю закрыть без гипотезы/);
-    expect(r.out).not.toMatch(/чужая карточка/);
-  });
-
-  it('ownerApprovals.enabled=false: --owner-ok отклоняется с причиной', () => {
-    makeProject({ cycle: REGISTRY, ownerApprovals: false });
-    const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--no-hypothesis', 'пул исчерпан', '--owner-ok', 'владелец: можно без H', '--dry-run']);
-    expect(r.code).toBe(4);
-    expect(r.out).toMatch(/обходы выключены настройкой ownerApprovals/);
-    expect(r.out).not.toMatch(/Владелец разрешил/);
-  });
-
-  it('ownerApprovals.enabled=false: tmp-запись отклоняется с причиной', () => {
-    makeProject({ cycle: REGISTRY, ownerApprovals: false });
-    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'tmp', 'owner-approvals.json'), JSON.stringify([
-      { card: 'k2', at: '2026-12-13T11:00:00Z', quote: 'разрешаю закрыть без гипотезы' },
-    ]), 'utf8');
-    const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--no-hypothesis', 'пул исчерпан', '--dry-run']);
-    expect(r.code).toBe(4);
-    expect(r.out).toMatch(/обходы выключены настройкой ownerApprovals/);
-  });
-
-  it('запись разрешения на другую карточку не считается', () => {
-    makeProject({ cycle: REGISTRY });
-    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'tmp', 'owner-approvals.json'), JSON.stringify({ card: 'k9', at: '2026-12-13T11:00:00Z', quote: 'не та карточка' }), 'utf8');
-    const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--no-hypothesis', 'пул исчерпан', '--dry-run']);
-    expect(r.code).toBe(4);
-    expect(r.out).toMatch(/сначала спроси владельца/);
-  });
-
-  it('формальное наблюдение без открытых гипотез не засчитывается', () => {
-    makeProject({ cycle: REGISTRY });
-    const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--observation', 'x', '--dry-run']);
-    expect(r.code).toBe(6);
-    expect(r.out).toMatch(/не засчитано/);
-  });
-});
-
 function makeCleanProject({ ownerApprovals = true } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clean-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
@@ -474,8 +379,9 @@ describeBash('k2230: закрытие своей итерации при чуж�
 
   it('открытый замер другого кодера на другой карточке не блокирует iteration-close', () => {
     makeCleanProject();
-    const r = run(['--card', 'k2', '--retro', 'ретро k2230', ...BASE, '--observation', 'x', '--stages-na', 'таймер не запускался', '--owner-ok', 'владелец: этапы не применимы']);
-    expect(r.code).toBe(0);
+    seedMeasurement(dir, { card: 'k2', tCode: 10, tReview: 5, rounds: 1, gates: 1 });
+    const r = run(['--card', 'k2', '--retro', 'ретро k2230', ...BASE, '--observation', 'x']);
+    expect(r.code, r.out).toBe(0);
     expect(r.out).toMatch(/guard --strict чист/);
   });
 
@@ -487,22 +393,11 @@ describeBash('k2230: закрытие своей итерации при чуж�
     expect(r.out).toMatch(/ЭТАПЫ НЕ СНЯТЫ/);
   });
 
-  it('--no-hypothesis с разрешением владельца: итерация закрыта, обе строки в ретро', () => {
-    makeCleanProject();
-    const r = run(['--card', 'k2', '--retro', 'ретро k2498', ...BASE, '--no-hypothesis', 'пул исчерпан', '--owner-ok', 'владелец: можно без H', '--stages-na', 'таймер не запускался']);
-    expect(r.code).toBe(0);
-    expect(r.out).toMatch(/guard --strict чист/);
-    const retro = fs.readFileSync(path.join(dir, 'tasks', 'retro-log.md'), 'utf8');
-    expect(retro).toMatch(/- Без гипотезы: пул исчерпан/);
-    expect(retro).toMatch(/- Владелец разрешил: владелец: можно без H/);
-  });
 });
 
 describeBash('k2501: обязательный минимум метрики и автосбор', () => {
   const BASE_MIN = BASE;
-  const BASE_NO_REVIEW = BASE.filter((x, i) => !(i >= 2 && i <= 3)); 
-  const BASE_NO_FILES = BASE.filter((x, i) => !(i >= 4 && i <= 7)); 
-  const BASE_NO_GATES_MODEL = ['--t-code', '10', '--t-review', '5', '--files', '2', '--lines', '12', '--rounds', '1', '--kind', 'tech'];
+  const BASE_NO_FILES = ['--lines', '12', '--model', 'm/x', '--kind', 'tech'];
   const write = (name, text) => fs.writeFileSync(path.join(dir, name), text, 'utf8');
 
   beforeEach(() => { dir = null; });
@@ -519,16 +414,18 @@ describeBash('k2501: обязательный минимум метрики и �
     const errorLines = r.out.split('\n').filter((l) => l.includes('МЕТРИКА НЕПОЛНАЯ'));
     expect(errorLines).toHaveLength(1);
     expect(errorLines[0]).toMatch(/--na "<поле>: причина"/);
-    for (const field of ['t-code', 't-review', 'files', 'lines', 'rounds', 'gates', 'kind']) expect(errorLines[0]).toContain(field);
+    // измеряемые поля уже заполнены из замера (нет данных), отсутствуют только ручные files/lines/kind.
+    for (const field of ['files', 'lines', 'kind']) expect(errorLines[0]).toContain(field);
+    expect(errorLines[0]).not.toContain('t-code');
     expect(r.out).toContain('model=m/x');
     expect(snapshot().retro).toBe(before.retro);
     expect(snapshot().metrics).toBe(before.metrics);
     expect(snapshot().cycle).toBe(before.cycle);
   });
 
-  it('--review-na закрывает t-review причиной', () => {
+  it('--review-na задаёт причину отсутствия замера ревьюера', () => {
     makeProject();
-    const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE_NO_REVIEW, '--review-na', 'ревью не было', '--observation', 'x', '--dry-run']);
+    const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--review-na', 'ревью не было', '--observation', 'x', '--dry-run']);
     expect(r.code).not.toBe(4);
     expect(r.out).toContain('t-review: ревью не было');
     expect(r.out).not.toMatch(/--t-review /);
@@ -556,46 +453,31 @@ describeBash('k2501: обязательный минимум метрики и �
     expect(r.out).toMatch(/ЭТАПЫ НЕ СНЯТЫ/);
   });
 
-  it('t-review собирается из finish ревьюера в metrics-raw', () => {
+  it('t-code/t-review/rounds/gates считаются из замера store, а не из metrics-raw', () => {
     makeProject();
-    const extra = [
-      JSON.stringify({ kind: 'start', ts: '2026-12-13T11:00:00Z', agent: 'rev', card: 'k2', role: 'reviewer', model: 'm/x', brief: 'b.md' }),
-      JSON.stringify({ kind: 'finish', ts: '2026-12-13T11:07:00Z', agent: 'rev', card: 'k2', role: 'reviewer', total_min: 7 }),
-      '',
-    ].join('\n');
-    fs.appendFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), extra, 'utf8');
-    const later = new Date(Date.now() + 60_000);
-    for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) fs.utimesSync(path.join(dir, f), later, later);
-    const r = run(['--card', 'k2', '--retro', 'ретро', '--t-code', '10', '--files', '2', '--lines', '12', '--rounds', '1', '--gates', '2', '--model', 'm/x', '--kind', 'tech', '--observation', 'x', '--dry-run']);
-    expect(r.out).toContain('--t-review 7');
+    seedMeasurement(dir, { card: 'k2', tCode: 10, tReview: 7, rounds: 1, gates: 2 });
+    const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--observation', 'x', '--dry-run']);
+    expect(r.out).toContain('[замер] t-code=10 · t-review=7 · rounds=1 · gates=2');
+    expect(r.out).not.toMatch(/--t-code|--t-review|--rounds|--gates/);
   });
 
-  it('t-review и rounds собираются из tasks/reviews.jsonl по карточке', () => {
+  it('нет замера ревьюера - t-review «нет данных», а не ноль', () => {
     makeProject();
-    write('tasks/reviews.jsonl', [
-      { at: '2026-12-13T10:00:00Z', card: 'k2', verdict: 'block' },
-      { at: '2026-12-13T10:14:00Z', card: 'k2', verdict: 'approve' },
-      { at: '2026-12-13T11:00:00Z', card: 'k9', verdict: 'approve' },
-    ].map((x) => JSON.stringify(x)).join('\n') + '\n');
-    const r = run(['--card', 'k2', '--retro', 'ретро', '--t-code', '10', '--files', '2', '--lines', '12', '--gates', '2', '--model', 'm/x', '--kind', 'tech', '--observation', 'x', '--dry-run']);
-    expect(r.out).toContain('--t-review 14');
-    expect(r.out).toContain('--rounds 2');
-    expect(r.out).not.toContain('--t-review 0');
+    seedMeasurement(dir, { card: 'k2', tCode: 10, tReview: 0, rounds: 1, gates: 2 });
+    const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--observation', 'x', '--dry-run']);
+    expect(r.out).toContain('[замер] t-code=10 · rounds=1 · gates=2');
+    expect(r.out).not.toContain('t-review=0');
   });
 
-  it('gates и model собираются из tasks/metrics-raw.jsonl', () => {
+  it('gates и model: gates из этапов замера, model из бриф-замера', () => {
     makeProject();
+    seedMeasurement(dir, { card: 'k2', tCode: 10, tReview: 5, rounds: 1, gates: 2, model: 'sub/x' });
     write('tasks/metrics-raw.jsonl', [
       { kind: 'start', ts: '2026-12-13T10:00:00Z', card: 'k2', agent: 'a', model: 'sub/x' },
-      { kind: 'stage', ts: '2026-12-13T10:05:00Z', agent: 'a', name: 'gates', sec: 120 },
-      { kind: 'stage', ts: '2026-12-13T10:06:00Z', agent: 'a', name: 'gates', sec: 60 },
-      { kind: 'start', ts: '2026-12-13T11:00:00Z', card: 'k9', agent: 'b', model: 'other/y' },
-      { kind: 'stage', ts: '2026-12-13T11:05:00Z', agent: 'b', name: 'gates', sec: 60 },
     ].map((x) => JSON.stringify(x)).join('\n') + '\n');
-    const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE_NO_GATES_MODEL, '--observation', 'x', '--dry-run']);
-    expect(r.out).toContain('--gates 2');
+    const r = run(['--card', 'k2', '--retro', 'ретро', '--files', '2', '--lines', '12', '--kind', 'tech', '--observation', 'x', '--dry-run']);
+    expect(r.out).toContain('[замер] t-code=10 · t-review=5 · rounds=1 · gates=2');
     expect(r.out).toContain('--model sub/x');
-    expect(r.out).not.toContain('other/y');
   });
 
   it('flakes собираются из e2e/flakes.json', () => {
@@ -616,36 +498,28 @@ describeBash('k2501: обязательный минимум метрики и �
     expect(r.out).toMatch(/--lines 1/);
   });
 
-  it('явное значение сильнее автосбора', () => {
+  it('ручные t-code/t-review/rounds/gates отклоняются', () => {
     makeProject();
-    write('tasks/reviews.jsonl', [
-      { at: '2026-12-13T10:00:00Z', card: 'k2', verdict: 'block' },
-      { at: '2026-12-13T10:14:00Z', card: 'k2', verdict: 'approve' },
-    ].map((x) => JSON.stringify(x)).join('\n') + '\n');
-    const r = run(['--card', 'k2', '--retro', 'ретро', '--t-code', '10', '--files', '2', '--lines', '12', '--gates', '2', '--model', 'm/x', '--kind', 'tech', '--t-review', '7', '--rounds', '1', '--observation', 'x', '--dry-run']);
-    expect(r.out).toContain('--t-review 7');
-    expect(r.out).toContain('--rounds 1');
-    expect(r.out).not.toContain('--t-review 14');
+    for (const [flag, value] of [['--t-code', '10'], ['--t-review', '7'], ['--rounds', '1'], ['--gates', '2']]) {
+      const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, flag, value, '--observation', 'x', '--dry-run']);
+      expect(r.code).toBe(4);
+      expect(r.out).toMatch(new RegExp('ручной ввод ' + flag.slice(2) + ' запрещён'));
+    }
   });
 
-  it('значение и --review-na одного поля вместе - exit 4', () => {
+  it('--review-na без значения не конфликтует: причина уходит в metric.mjs', () => {
     makeProject();
     const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE_MIN, '--review-na', 'и значение есть', '--observation', 'x', '--dry-run']);
-    expect(r.code).toBe(4);
-    expect(r.out).toMatch(/одновременно/);
+    expect(r.code).not.toBe(4);
+    expect(r.out).toContain('t-review: и значение есть');
   });
 
-  it('полный замер закрывается без флагов: значения из metrics-raw, reviews и коммита среза', () => {
+  it('полный замер закрывается без ручных полей: значения из store-замера, файлы из коммита', () => {
     makeProject();
+    seedMeasurement(dir, { card: 'k2', tCode: 20, tReview: 14, rounds: 2, gates: 1, model: 'm/x' });
     write('tasks/metrics-raw.jsonl', [
       { kind: 'start', ts: '2026-12-13T10:00:00Z', agent: 'a', card: 'k2', role: 'coder', model: 'm/x' },
-      { kind: 'stage', ts: '2026-12-13T10:05:00Z', agent: 'a', name: 'implement', sec: 600 },
-      { kind: 'stage', ts: '2026-12-13T10:20:00Z', agent: 'a', name: 'gates', sec: 120 },
-      { kind: 'finish', ts: '2026-12-13T10:30:00Z', agent: 'a', card: 'k2', role: 'coder', start_ts: '2026-12-13T10:00:00Z', total_min: 20, work_min: 18, task_kind: 'tech' },
-    ].map((x) => JSON.stringify(x)).join('\n') + '\n');
-    write('tasks/reviews.jsonl', [
-      { at: '2026-12-13T10:00:00Z', card: 'k2', verdict: 'block' },
-      { at: '2026-12-13T10:14:00Z', card: 'k2', verdict: 'approve' },
+      { kind: 'finish', ts: '2026-12-13T10:30:00Z', agent: 'a', card: 'k2', role: 'coder', start_ts: '2026-12-13T10:00:00Z', total_min: 20, task_kind: 'tech' },
     ].map((x) => JSON.stringify(x)).join('\n') + '\n');
     write('scripts/auto-note.txt', 'одна строка\n');
     execFileSync(bashPath(), ['-lc', 'git add scripts/auto-note.txt && git commit -q -m "k2: правка среза"'], { cwd: dir, encoding: 'utf8' });
@@ -654,23 +528,23 @@ describeBash('k2501: обязательный минимум метрики и �
     write('scripts/guard.mjs', 'process.exit(0);');
     const r = run(['--card', 'k2', '--retro', 'ретро', '--observation', 'x', '--dry-run']);
     expect(r.code, r.out).toBe(0);
-    for (const part of ['--t-code 20', '--t-review 14', '--files 1', '--lines 1', '--rounds 2', '--gates 1', '--model m/x', '--kind tech']) expect(r.out).toContain(part);
-    expect(r.out).not.toContain('--na');
+    for (const part of [
+      '[замер] t-code=20 · t-review=14 · rounds=2 · gates=1',
+      '--files 1', '--lines 1', '--model m/x', '--kind tech',
+    ]) expect(r.out).toContain(part);
+    expect(r.out).not.toMatch(/--t-code|--t-review|--rounds|--gates/);
   });
 
-  it('t-code и model берутся от кодера, а не от ревьюера', () => {
+  it('t-code и model берутся из замера кодера, а не ревьюера', () => {
     makeProject();
+    seedMeasurement(dir, { card: 'k2', tCode: 30, tReview: 7, rounds: 1, gates: 1, model: 'm/x' });
     write('tasks/metrics-raw.jsonl', [
       { kind: 'start', ts: '2026-12-13T10:00:00Z', agent: 'a', card: 'k2', role: 'coder', model: 'm/x' },
-      { kind: 'stage', ts: '2026-12-13T10:05:00Z', agent: 'a', name: 'gates', sec: 60 },
-      { kind: 'finish', ts: '2026-12-13T10:30:00Z', agent: 'a', card: 'k2', role: 'coder', total_min: 30 },
       { kind: 'start', ts: '2026-12-13T10:40:00Z', agent: 'rev', card: 'k2', role: 'reviewer', model: 'rev/y' },
-      { kind: 'finish', ts: '2026-12-13T10:47:00Z', agent: 'rev', card: 'k2', role: 'reviewer', total_min: 7 },
     ].map((x) => JSON.stringify(x)).join('\n') + '\n');
-    const r = run(['--card', 'k2', '--retro', 'ретро', '--t-review', '5', '--files', '2', '--lines', '12', '--rounds', '1', '--gates', '1', '--kind', 'tech', '--observation', 'x', '--dry-run']);
-    expect(r.out).toContain('--t-code 30');
+    const r = run(['--card', 'k2', '--retro', 'ретро', '--files', '2', '--lines', '12', '--kind', 'tech', '--observation', 'x', '--dry-run']);
+    expect(r.out).toContain('[замер] t-code=30 · t-review=7 · rounds=1 · gates=1');
     expect(r.out).toContain('--model m/x');
-    expect(r.out).not.toContain('--t-code 7');
     expect(r.out).not.toContain('rev/y');
   });
 });

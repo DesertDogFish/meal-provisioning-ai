@@ -1,0 +1,319 @@
+// k5891: жизненный цикл замера из событий без ручного self-report (§10.4, §14.1).
+//
+// start - при spawn_assigned (пишет spawn-сервис), finish - по событию DSH
+// завершения субагента (subagent/end) или disposal его сессии: агент реально
+// перестал работать, а не оркестратор решил закрыть таймер.
+// Этапы и счётчики - из session-событий DSH (turn/step/tool-call/ptc-dispatch):
+// stages_source = 'hooks' (оба источника -> 'mixed', только self-report -> 'agent').
+import { STAGE_NAMES } from '../process/stages.mjs';
+
+const TOOL_STAGES = Object.freeze({
+  working_directory: 'bootstrap',
+  read: 'study',
+  grep: 'study',
+  glob: 'study',
+  list: 'study',
+  list_files: 'study',
+  find: 'study',
+  read_page: 'study',
+  web_fetch: 'study',
+  web_search: 'study',
+  x_search: 'study',
+  edit: 'implement',
+  write: 'implement',
+  apply_patch: 'implement',
+  multi_edit: 'implement',
+  ops_read_files: 'study',
+  ops_glob: 'study',
+  ops_grep: 'study',
+  ops_inspect_local_file: 'study',
+  ops_edit: 'implement',
+  ops_write: 'implement',
+});
+
+const TEST_CMD = /\b(node\s+--test|vitest|npm\s+(run\s+)?test|mvn\b[^\n]*\b(test|verify)|pytest|jest|playwright\s+test|npm\s+run\s+typecheck|tsc\b|eslint\b|npm\s+run\s+lint)\b/i;
+const GATE_CMD = /(guard(\.mjs)?\b|parity|ci-local|check-[a-z-]+\.mjs|check:coverage|check:csp|semgrep|knip|gates?\b)/i;
+const INTERACTIVE_CMD = /(playwright|browser|curl\b|invoke-webrequest|http:\/\/localhost|localhost:\d+)/i;
+const STUDY_CMD = /(git\s+(status|diff|log|branch)|get-childitem|select-string|get-content|\brg\b)/i;
+
+function argsObject(args) {
+  if (args && typeof args === 'object') return args;
+  if (typeof args === 'string') {
+    try {
+      const parsed = JSON.parse(args);
+      return parsed && typeof parsed === 'object' ? parsed : { command: args };
+    } catch {
+      return { command: args };
+    }
+  }
+  return {};
+}
+
+/** Этап по имени инструмента и аргументам (команда shell определяет tests/gates/interactive). */
+export function stageForTool(name, args) {
+  const tool = String(name ?? '').toLowerCase();
+  if (Object.hasOwn(TOOL_STAGES, tool)) return TOOL_STAGES[tool];
+  if (['pwsh', 'bash', 'shell', 'run_shell', 'ops_bash'].includes(tool)) {
+    const options = argsObject(args);
+    const command = String(options.command ?? options.cmd ?? options.script ?? '');
+    if (!command.trim()) return 'other';
+    if (TEST_CMD.test(command)) return 'tests';
+    if (GATE_CMD.test(command)) return 'gates';
+    if (INTERACTIVE_CMD.test(command)) return 'interactive';
+    if (STUDY_CMD.test(command)) return 'study';
+    return 'other';
+  }
+  if (/^ops_/.test(tool)) return 'implement';
+  return STAGE_NAMES.includes(tool) ? tool : 'other';
+}
+
+const numberOrNull = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+const roundSec = (ms) => (Number.isFinite(ms) && ms > 0 ? Math.round(ms / 1000) : 0);
+const eventTime = (event) => numberOrNull(event?.time);
+
+/**
+ * Проекция этапов и счётчиков из журнала session-событий DSH.
+ * Тайминги инструментов - из tool/ptc-dispatch-start -> tool/ptc-dispatch (а если
+ * PTC-событий нет - из tool/call -> tool/result); остаток шага модели относится
+ * к этапу первого инструмента шага (или other). Неизвестное - null, не ноль.
+ */
+export function projectSessionTrace(events = []) {
+  const list = [...(Array.isArray(events) ? events : [])]
+    .filter((event) => event && typeof event.type === 'string')
+    .sort((a, b) => (Number.isFinite(a.seq) && Number.isFinite(b.seq) ? a.seq - b.seq : 0));
+
+  const toolIntervals = [];
+  const ptcStarts = new Map();
+  for (const event of list) {
+    const data = event.data ?? {};
+    if (event.type === 'tool/ptc-dispatch-start') {
+      const id = data.subCallId ?? data.callId;
+      if (id) ptcStarts.set(String(id), { name: data.name, args: data.arguments, start: eventTime(event), turn: data.turn, step: data.step });
+      continue;
+    }
+    if (event.type === 'tool/ptc-dispatch') {
+      const id = data.subCallId ?? data.callId;
+      const started = id ? ptcStarts.get(String(id)) : null;
+      const start = started?.start ?? eventTime(event);
+      const end = eventTime(event);
+      if (start !== null && end !== null) {
+        toolIntervals.push({
+          name: data.name ?? started?.name ?? 'tool',
+          args: data.arguments ?? started?.args,
+          start, end,
+          turn: data.turn ?? started?.turn,
+          step: data.step ?? started?.step,
+        });
+      }
+    }
+  }
+  if (!toolIntervals.length) {
+    const openCalls = new Map();
+    for (const event of list) {
+      const data = event.data ?? {};
+      if (event.type === 'tool/call') {
+        const id = data.callId ?? data.id;
+        if (id) openCalls.set(String(id), { name: data.name, args: data.arguments, start: eventTime(event), turn: data.turn, step: data.step });
+      } else if (event.type === 'tool/result') {
+        const id = data.message?.toolCallId ?? data.toolCallId ?? data.callId;
+        const started = id ? openCalls.get(String(id)) : null;
+        const start = started?.start ?? null;
+        const end = eventTime(event);
+        if (start !== null && end !== null) {
+          toolIntervals.push({
+            name: started?.name ?? 'tool', args: started?.args, start, end,
+            turn: data.turn ?? started?.turn, step: data.step ?? started?.step,
+          });
+        }
+      }
+    }
+  }
+  // if ptc started but no matching dispatch until now - use start only, no duration.
+  const intervals = toolIntervals
+    .filter((item) => Number.isFinite(item.start) && Number.isFinite(item.end) && item.end >= item.start)
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+
+  const stepOpen = new Map();
+  const steps = [];
+  for (const event of list) {
+    const data = event.data ?? {};
+    const key = data.turn !== undefined && data.step !== undefined ? `${data.turn}:${data.step}` : null;
+    if (event.type === 'step/start' && key) {
+      stepOpen.set(key, { key, turn: data.turn, step: data.step, start: eventTime(event), end: null });
+      continue;
+    }
+    if (event.type === 'step/end' && key && stepOpen.has(key)) {
+      const step = stepOpen.get(key);
+      step.end = eventTime(event);
+      steps.push(step);
+      stepOpen.delete(key);
+    }
+  }
+  const lastTime = eventTime(list[list.length - 1]);
+  for (const step of stepOpen.values()) {
+    if (step.end === null) step.end = lastTime;
+    if (step.start !== null && step.end !== null) steps.push(step);
+  }
+  steps.sort((a, b) => a.start - b.start);
+
+  const stages = [];
+  const addStage = (name, sec) => {
+    if (!name || !(sec > 0)) return;
+    stages.push({ name, sec });
+  };
+  const coveredByStep = new Map();
+  for (const tool of intervals) {
+    const stage = stageForTool(tool.name, tool.args);
+    const sec = roundSec(tool.end - tool.start);
+    addStage(stage, sec);
+    let step = steps.find((item) => item.turn === tool.turn && item.step === tool.step);
+    if (!step) step = steps.find((item) => tool.start >= item.start && tool.start <= item.end);
+    if (!step) continue;
+    const listForStep = coveredByStep.get(step.key) ?? [];
+    listForStep.push([tool.start, tool.end]);
+    coveredByStep.set(step.key, listForStep);
+  }
+  for (const step of steps) {
+    const stepMs = step.end - step.start;
+    if (!(stepMs > 0)) continue;
+    const intervalsIn = (coveredByStep.get(step.key) ?? [])
+      .map(([start, end]) => [Math.max(start, step.start), Math.min(end, step.end)])
+      .filter(([start, end]) => end > start)
+      .sort((a, b) => a[0] - b[0]);
+    let covered = 0;
+    let cursor = -Infinity;
+    for (const [start, end] of intervalsIn) {
+      covered += Math.max(0, end - Math.max(start, cursor));
+      cursor = Math.max(cursor, end);
+    }
+    const residualMs = stepMs - covered;
+    if (residualMs <= 0) continue;
+    const stepTools = intervals.filter((tool) => (tool.turn === step.turn && tool.step === step.step)
+      || (tool.start >= step.start && tool.start <= step.end));
+    const dominant = stepTools.length ? stageForTool(stepTools[0].name, stepTools[0].args) : 'other';
+    addStage(dominant, roundSec(residualMs));
+  }
+  // if no step events - tool intervals already produce stages; if no tools and no steps, stages empty.
+  stages.sort((a, b) => STAGE_NAMES.indexOf(a.name) - STAGE_NAMES.indexOf(b.name) || b.sec - a.sec);
+
+  let tokensIn = null;
+  let tokensOut = null;
+  let usageSeen = false;
+  for (const event of list) {
+    if (event.type !== 'assistant/message') continue;
+    const usage = event.data?.usage;
+    if (!usage || typeof usage !== 'object') continue;
+    const input = numberOrNull(usage.inputTokens);
+    const output = numberOrNull(usage.outputTokens);
+    if (input === null && output === null) continue;
+    usageSeen = true;
+    tokensIn = (tokensIn ?? 0) + (input ?? 0);
+    tokensOut = (tokensOut ?? 0) + (output ?? 0);
+  }
+  const turns = list.filter((event) => event.type === 'turn/start').length;
+  const retries = list.filter((event) => event.type === 'llm/retry').length;
+  return {
+    stages,
+    stagesSource: stages.length ? 'hooks' : (list.length ? 'hooks' : 'agent'),
+    toolCalls: list.length ? intervals.length : null,
+    retries: list.length ? retries : null,
+    rounds: turns > 0 ? turns : null,
+    tokensIn: usageSeen ? tokensIn : null,
+    tokensOut: usageSeen ? tokensOut : null,
+    eventCount: list.length,
+  };
+}
+
+/** Открыть замер при spawn_assigned: идемпотентно по открытому замеру агента на той же карточке. */
+export function openMeasurementForAssignment({ store, cardId, agent, model = null, startTs = new Date().toISOString(), estimateMin = null, complexity = null }) {
+  if (!store?.measurements?.add) throw new TypeError('openMeasurementForAssignment: нужен store.measurements');
+  if (!cardId || !agent) throw new TypeError('openMeasurementForAssignment: нужны cardId и agent');
+  const active = store.measurements.activeFor?.(agent) ?? null;
+  if (active && active.cardId === cardId) return active;
+  return store.measurements.add({
+    cardId, agent, model, startTs,
+    estimateMin: Number.isFinite(Number(estimateMin)) && Number(estimateMin) > 0 ? Number(estimateMin) : null,
+    complexity: Number.isInteger(complexity) && complexity >= 1 && complexity <= 5 ? complexity : null,
+    stages: [], stagesSource: 'agent',
+  });
+}
+
+const sessionIdOf = (session) => (typeof session === 'string'
+  ? session
+  : (session?.id ?? session?.header?.id ?? session?.sessionId ?? null)?.toString?.() ?? null);
+
+/**
+ * Сервис жизненного цикла замера: копит session-события DSH и закрывает замер
+ * по subagent/end (или disposal сессии), перенося этапы из событий.
+ */
+export function createMeasurementLifecycle({ store, now = () => new Date() } = {}) {
+  if (!store?.measurements?.finish) throw new TypeError('createMeasurementLifecycle: нужен store.measurements');
+  const agentBySession = new Map();
+  const eventsBySession = new Map();
+
+  const iso = (at) => {
+    const date = at instanceof Date ? at : new Date(at ?? now());
+    return Number.isNaN(date.getTime()) ? now().toISOString() : date.toISOString();
+  };
+
+  const onSessionEvent = (session, event) => {
+    if (!event || typeof event.type !== 'string') return;
+    const sessionId = sessionIdOf(session);
+    if (event.type === 'subagent/catalog') {
+      const data = event.data ?? {};
+      if (data.childId && typeof data.name === 'string' && data.name.trim()) {
+        agentBySession.set(String(data.childId), data.name.trim());
+      }
+      return;
+    }
+    if (!sessionId) return;
+    const isChild = session?.header?.origin === 'subagent'
+      || Boolean(session?.header?.parentSession)
+      || agentBySession.has(sessionId);
+    if (!isChild) return;
+    const list = eventsBySession.get(sessionId) ?? [];
+    list.push(event);
+    eventsBySession.set(sessionId, list);
+  };
+
+  const finishSession = (sessionId, at = now()) => {
+    const id = String(sessionId ?? '');
+    if (!id) return null;
+    const agent = agentBySession.get(id);
+    if (!agent) return null;
+    const measurement = store.measurements.activeFor(agent);
+    if (!measurement) return null;
+    const events = eventsBySession.get(id) ?? [];
+    const trace = projectSessionTrace(events);
+    const existingStages = Array.isArray(measurement.stages) ? measurement.stages : [];
+    let stages;
+    let stagesSource;
+    if (trace.stages.length) {
+      stages = trace.stages;
+      stagesSource = existingStages.length ? 'mixed' : 'hooks';
+    } else if (existingStages.length) {
+      stages = existingStages;
+      stagesSource = 'agent';
+    } else {
+      stages = [];
+      stagesSource = events.length ? 'hooks' : 'agent';
+    }
+    const finished = store.measurements.finish(measurement.id, {
+      finishTs: iso(at),
+      stages,
+      stagesSource,
+      tokensIn: trace.tokensIn,
+      tokensOut: trace.tokensOut,
+      toolCalls: trace.toolCalls,
+      retries: trace.retries,
+      rounds: trace.rounds,
+    });
+    eventsBySession.delete(id);
+    return finished;
+  };
+
+  const onSubagentEnd = (info, at = now()) => finishSession(info?.id ?? info?.sessionId, at);
+  const onSessionDisposed = (session, at = now()) => finishSession(sessionIdOf(session), at);
+
+  return Object.freeze({ onSessionEvent, onSubagentEnd, onSessionDisposed, finishSession, agentBySession });
+}

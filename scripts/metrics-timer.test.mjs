@@ -6,11 +6,36 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
+import { openStore } from './lib/store/index.mjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 let dir = null;
 
-const COMPLETE = ['--t-code', '10', '--t-review', '5', '--files', '2', '--lines', '12', '--rounds', '1', '--gates', '2', '--model', 'm/x', '--kind', 'tech'];
+const COMPLETE = ['--files', '2', '--lines', '12', '--model', 'm/x', '--kind', 'tech'];
+
+/** k5891: замер в store - обязательные поля метрики считаются из него, не из флагов. */
+function seedMeasured(target, { card = 'k1', gates = 2, tCode = 10, tReview = 5, rounds = 1 } = {}) {
+  const store = openStore({ file: path.join(target, '.dsh', 'orchestrator.db') });
+  try {
+    store.columns.save({ id: 'todo', title: 'Todo', position: 0 });
+    store.cards.create({ id: card, columnId: 'todo', title: card });
+    store.measurements.add({
+      cardId: card, agent: 'coder-1t', model: 'm/x', startTs: '2026-12-19T10:00:00.000Z',
+      finishTs: new Date(Date.parse('2026-12-19T10:00:00.000Z') + tCode * 60000).toISOString(),
+      estimateMin: tCode, complexity: 2, rounds,
+      stages: Array.from({ length: gates }, () => ({ name: 'gates', sec: 60 })), stagesSource: 'hooks',
+    });
+    if (tReview > 0) {
+      store.measurements.add({
+        cardId: card, agent: 'review-1t', model: 'm/x', startTs: '2026-12-19T10:20:00.000Z',
+        finishTs: new Date(Date.parse('2026-12-19T10:20:00.000Z') + tReview * 60000).toISOString(),
+        stages: [], stagesSource: 'agent',
+      });
+    }
+  } finally {
+    store.close();
+  }
+}
 
 function makeProject() {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'metrics-'));
@@ -128,25 +153,34 @@ describe('metric.mjs', () => {
     expect(metricsText()).not.toContain('[этапы:');
   });
 
-  it('неполная строка: exit 4, журнал не создан', () => {
+  it('ручной --t-code отклоняется: exit 4, журнал не создан', () => {
     makeProject();
     const r = run('metric.mjs', ['--card', 'k1', '--t-code', '10']);
     expect(r.code).toBe(4);
+    expect(r.out).toMatch(/ручной ввод t-code запрещён/);
+    expect(fs.existsSync(path.join(dir, 'tasks', 'metrics-log.md'))).toBe(false);
+  });
+
+  it('неполная строка без files/lines/model/kind: exit 4, журнал не создан', () => {
+    makeProject();
+    seedMeasured(dir);
+    const r = run('metric.mjs', ['--card', 'k1']);
+    expect(r.code).toBe(4);
     expect(r.out).toMatch(/МЕТРИКА НЕПОЛНАЯ/);
-    expect(r.out).toMatch(/t-review/);
+    expect(r.out).toMatch(/files/);
     expect(fs.existsSync(path.join(dir, 'tasks', 'metrics-log.md'))).toBe(false);
   });
 
   it('--na пишет причину вместо значения', () => {
     makeProject();
-    const r = run('metric.mjs', ['--card', 'k1', '--t-code', '10', '--files', '2', '--lines', '12', '--rounds', '1', '--gates', '2', '--model', 'm/x', '--kind', 'tech', '--na', 't-review: ревью не было']);
+    const r = run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--na', 't-review: ревью не было']);
     expect(r.code).toBe(0);
     expect(metricsText()).toContain('| нет данных: ревью не было |');
   });
 
   it('--review-na: сокращение для причины t-review', () => {
     makeProject();
-    const r = run('metric.mjs', ['--card', 'k1', '--t-code', '10', '--files', '2', '--lines', '12', '--rounds', '1', '--gates', '2', '--model', 'm/x', '--kind', 'tech', '--review-na', 'вердикта не было']);
+    const r = run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--review-na', 'вердикта не было']);
     expect(r.code).toBe(0);
     expect(metricsText()).toContain('нет данных: вердикта не было');
   });
@@ -165,11 +199,11 @@ describe('metric.mjs', () => {
     expect(r.out).toMatch(/неизвестное поле/);
   });
 
-  it('значение и причина одного поля вместе - exit 4', () => {
+  it('ручной --t-review отклоняется даже с --review-na: exit 4', () => {
     makeProject();
-    const r = run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--review-na', 'и значение есть']);
+    const r = run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--review-na', 'и значение есть', '--t-review', '5']);
     expect(r.code).toBe(4);
-    expect(r.out).toMatch(/одновременно/);
+    expect(r.out).toMatch(/ручной ввод t-review запрещён/);
   });
 
   it('--stages-na без причины - exit 4', () => {
@@ -190,6 +224,7 @@ describe('metric.mjs', () => {
 
   it('флейки по умолчанию — явный «0 из N», а не голое 0', () => {
     makeProject();
+    seedMeasured(dir, { gates: 2 });
     run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--outcome', 'PASS']);
     const cells = metricsText().trim().split('\n').at(-1).split('|').map((c) => c.trim());
     expect(cells[7]).toBe('0 из 2');
@@ -197,6 +232,7 @@ describe('metric.mjs', () => {
 
   it('явное --flakes 0 нормализуется в «0 из N», голое положительное остаётся карантином', () => {
     makeProject();
+    seedMeasured(dir, { gates: 2 });
     run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--flakes', '0', '--outcome', 'PASS']);
     let cells = metricsText().trim().split('\n').at(-1).split('|').map((c) => c.trim());
     expect(cells[7]).toBe('0 из 2');

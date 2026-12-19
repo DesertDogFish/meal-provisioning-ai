@@ -22,7 +22,7 @@ function run(args = []) {
 }
 
 const START = { kind: 'start', ts: '2026-12-12T10:00:00Z', agent: 'a1', card: 'k1' };
-const BASE = ['--t-code', '10', '--t-review', '5', '--files', '2', '--lines', '12', '--rounds', '1', '--gates', '2', '--model', 'm/x', '--kind', 'tech'];
+const BASE = ['--files', '2', '--lines', '12', '--model', 'm/x', '--kind', 'tech'];
 
 describe('metric.mjs: режимы среза', () => {
   beforeEach(() => { dir = null; });
