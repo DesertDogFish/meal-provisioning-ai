@@ -86,7 +86,8 @@ export default `@scope (.orch-epic) {
   .epic-states > * { flex: 1; }
 
   /* ---------- карточка-стопка: TaskCard + EpicStack ---------- */
-  .d1-epic { display: flex; flex-direction: column; }
+  /* flex: none - эпик не сжимается в колонке доски (и в .epic-stack): иначе раскрытые дети вылезают на соседние карточки */
+  .d1-epic, :scope.d1-epic { display: flex; flex-direction: column; flex: none; min-height: auto; background: none; }
   .d1-epic + .d1-epic { margin-top: 16px; }
 
   .task-card { position: relative; display: block; width: 100%; border-radius: var(--r-card); color: var(--text); outline: none; transition: transform var(--dur-fast) var(--ease-out); }
@@ -94,7 +95,7 @@ export default `@scope (.orch-epic) {
   .task-card:has(.tc-stack-n:not(:empty)) { margin-top: 8px; }
   .d1-stack-card:has(.tc-stack-n:empty) .tc-layers,
   .d1-stack-card:has(.tc-stack-n:empty) .tc-stack { display: none; }
-  .task-card:hover { transform: translateY(-1px); }
+  /* hover не двигает карточку: transform на :hover ломает hit-area и даёт мигание у края */
   .task-card:active { transform: scale(0.99); }
   .task-card:focus-visible .task-card__surface { outline: 2px solid var(--accent); outline-offset: 2px; }
   .task-card .task-card__surface { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 6px; min-height: 84px; padding: 10px 10px 10px 14px; border: 2px solid var(--border); border-radius: var(--r-card); background: var(--surface); transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out); }
@@ -158,6 +159,7 @@ export default `@scope (.orch-epic) {
   .d1-epic-child-card:hover { border-color: var(--border-strong); }
   .d1-epic-child-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .d1-epic-child.is-locked .d1-epic-child-card { background: var(--bg); }
+  .d1-epic-child.is-dragging .d1-epic-child-card { opacity: 0.35; }
   .d1-epic-child.is-current .d1-epic-child-card { border-color: var(--accent); background: var(--accent-soft); }
   .d1-child-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .d1-child-top .tc-id { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: var(--lh-micro); }

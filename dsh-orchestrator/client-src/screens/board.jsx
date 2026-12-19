@@ -241,7 +241,7 @@ export const BOARD_CSS = `
   .task-card { position: relative; display: block; width: 100%; border-radius: var(--r-card); color: var(--text); outline: none; cursor: grab; user-select: none; -webkit-user-select: none; transition: transform var(--dur-fast) var(--ease-out); }
   .task-card:active { cursor: grabbing; }
   .task-card.is-dragging { opacity: 0.35; }
-  .task-card:hover { transform: translateY(-1px); }
+  /* hover меняет только цвет рамки: без transform, чтобы карточка не дёргалась под курсором */
   .task-card:active { transform: scale(0.99); }
   .task-card:focus-visible .task-card__surface { outline: 2px solid var(--accent); outline-offset: 2px; }
   .task-card .task-card__surface { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 6px; min-height: 84px; padding: 10px 10px 10px 14px; border: 2px solid var(--border); border-radius: var(--r-card); background: var(--surface); transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out); }
@@ -470,10 +470,11 @@ function EpicProgress({ progress }) {
 }
 
 /** Ребёнок эпика в стеке доски: ордер, статус, колонка, заголовок; недоступный - с замком. */
-function EpicChildRow({ child, order, lock, onOpen }) {
+function EpicChildRow({ child, order, lock, onOpen, dnd }) {
   const current = child.status === 'running'
+  const dragging = dnd?.dragId === child.id
   return (
-    <div className={'d1-epic-child' + (lock.locked ? ' is-locked' : '') + (current ? ' is-current' : '')}>
+    <div className={'d1-epic-child' + (lock.locked ? ' is-locked' : '') + (current ? ' is-current' : '') + (dragging ? ' is-dragging' : '')}>
       <span className={'d1-order' + (lock.locked ? ' is-locked' : '')} aria-hidden="true">
         {lock.locked ? <i className="i i-lock" /> : order}
       </span>
@@ -481,8 +482,15 @@ function EpicChildRow({ child, order, lock, onOpen }) {
         className="d1-epic-child-card"
         role="button"
         tabIndex={0}
+        draggable
         aria-label={'Открыть карточку ' + child.id + ': ' + child.title}
         onClick={onOpen}
+        onDragStart={(event) => {
+          event.dataTransfer?.setData('text/plain', child.id)
+          if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
+          dnd?.onDragStart?.(child.id)
+        }}
+        onDragEnd={dnd?.onDragEnd}
         onKeyDown={(event) => {
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault()
@@ -514,7 +522,7 @@ function EpicChildRow({ child, order, lock, onOpen }) {
  * раскрытие вниз в детей по orderNo с прогрессом и замками. Дети и прогресс -
  * из GET /board, без моков.
  */
-function EpicStack({ epic, stack, flags, onOpenCard }) {
+function EpicStack({ epic, stack, flags, onOpenCard, dnd }) {
   const [open, setOpen] = useState(() => Boolean(readUiPrefs().openEpics[epic.id]))
   const toggle = useCallback(() => {
     setOpen((value) => !value)
@@ -572,6 +580,7 @@ function EpicStack({ epic, stack, flags, onOpenCard }) {
                 order={index + 1}
                 lock={lockOf(stack, index, flags.free)}
                 onOpen={() => onOpenCard?.(child.id)}
+                dnd={dnd}
               />
             ))}
             <div className="epic-foot">
@@ -608,6 +617,12 @@ function BoardColumn({ model, column, cards, epics }) {
   }
 
   const isDrop = dnd.dropColumn === column.id
+  // Дети эпика из этой же колонки живут в его стеке, а не отдельными карточками (S9):
+  // иначе один и тот же ребёнок рисуется дважды и перекрывает соседей.
+  const epicHere = new Set(cards
+    .filter((card) => epics.children.get(card.id)?.length)
+    .map((card) => card.id))
+  const visibleCards = cards.filter((card) => !(card.parent && epicHere.has(card.parent)))
   return (
     <section
       className={'column ' + (column.id === 'triage' ? 'col-triage' : 'col-standard')}
@@ -668,13 +683,13 @@ function BoardColumn({ model, column, cards, epics }) {
           dnd.onDrop(column.id)
         }}
       >
-        {cards.map((card) => {
+        {visibleCards.map((card) => {
           const stack = epics.children.get(card.id)
           return stack?.length
-            ? <EpicStack key={card.id} epic={card} stack={stack} flags={epics.flags} onOpenCard={dnd.onOpen} />
+            ? <EpicStack key={card.id} epic={card} stack={stack} flags={epics.flags} onOpenCard={dnd.onOpen} dnd={dnd} />
             : <BoardCard key={card.id} card={card} dnd={dnd} />
         })}
-        {cards.length === 0 ? <p className="col-empty">Карточек нет</p> : null}
+        {visibleCards.length === 0 ? <p className="col-empty">Карточек нет</p> : null}
       </div>
     </section>
   )
