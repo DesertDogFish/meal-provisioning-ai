@@ -23,7 +23,8 @@ import { checkFront } from '../process/port-ready.mjs';
 import { COMMON_CONTRACT, MODE_RULES, renderRulesReportLine, renderSliceRulesBlock } from '../process/slice-rules.mjs';
 import { parseAllowedFiles } from '../process/staged-scope.mjs';
 import {
-  CODER_NO_PROCESS_LINE, CODER_REPORT_LINE, renderCoderTestLines, sliceTestCommands,
+  CODER_BOUNDARY_LINE, CODER_NO_PROCESS_LINE, CODER_REPORT_LINE, cardBriefDigest,
+  renderCoderTestLines, sliceTestCommands,
 } from '../process/coder-brief.mjs';
 import { loadProcessConfig } from '../session-settings.mjs';
 import { DEFAULT_WINDOW, calibrateCoefficients, calibrationWindowOf, parseCardEstimate, predictFor } from '../guard/lib/estimate-calibration.mjs';
@@ -378,13 +379,17 @@ const minimal = argv.includes('--minimal');
 // чтобы бриф и валидация agent-timer не разъезжались.
 const blockedCategories = BLOCKED_REASONS.map((r) => `\`${r}\` (${BLOCKED_REASON_HINTS[r]})`).join(', ');
 // k5966: хвост брифа кодера - тесты среза и отчёт, без процессной обвязки.
+// k5967: одна строка на смысл, без повтора правил отчёта из режимов.
 const coderTail = isCoder
   ? [
-      '- границы: правь только файлы среза; чужие файлы не трогай.',
-      ['## Тесты среза', ...renderCoderTestLines(testCommands)].join('\n'),
-      ['## Отчёт', '- что изменено (файл:строка), числа прогонов, что «не применимо»/«не проверял»', '- ' + renderRulesReportLine(modeValue), CODER_REPORT_LINE].join('\n'),
+      CODER_BOUNDARY_LINE,
+      '## Тесты среза',
+      ...renderCoderTestLines(testCommands),
+      '',
+      '## Отчёт',
+      CODER_REPORT_LINE,
       CODER_NO_PROCESS_LINE,
-    ].join('\n\n')
+    ].join('\n')
   : [
       '## Проверки',
       '- стенд: `node scripts/backend.mjs status` (:8080); при ожидании читать `node scripts/backend.mjs logs --tail 50` и не ждать дольше 2 минут без лога',
@@ -409,17 +414,29 @@ const coderTail = isCoder
       'Не коммить в main: срез коммитится в свою ветку кодера (node scripts/slice.mjs commit); мерж/пуш - оркестратор.',
     ].join('\n');
 
+// k5967: кодер получает сжатую выжимку карточки вместо note целиком и без процессных
+// блоков (снимок фактов, калибровка, пути задачи, Aegis, правила режимов): их ведёт
+// оркестратор. Ревьюер и тестировщик получают прежний полный бриф.
+const coderTask = isCoder
+  ? cardBriefDigest({ card, id: cardId, title: card.title, note: card.note || '' }).body
+  : '';
+const taskBlock = isCoder
+  ? coderTask
+  : [
+      card.title,
+      '',
+      `Файл задачи: ${taskFile}`,
+      '',
+      'Правило: флейк не перезапускается «просто так» - причина и число повторов пишутся в e2e/flakes.json.',
+      card.note ? '\n' + card.note.split('\n').slice(1).join('\n').trim() : '',
+    ].join('\n');
+
 const brief = `сгенерировано brief.mjs
 # Бриф: ${agent} (карточка ${cardId})${minimal ? ' · минимальный' : ''}
 
 ## Задание
-${card.title}
-
-Файл задачи: ${taskFile}
-
-Правило: флейк не перезапускается «просто так» - причина и число повторов пишутся в e2e/flakes.json.
-${card.note ? '\n' + card.note.split('\n').slice(1).join('\n').trim() : ''}
-
+${taskBlock}
+${isCoder ? '' : `
 ## Снимок фактов на ${nowIso} (снят машиной, не бери из текста выше)
 - последний коммит кода: ${lastCommit}
 - дерево: ${treeVerdict}
@@ -430,16 +447,16 @@ ${envBlock}
 
 ${modeBlock}
 
-${sliceBlock}
+${sliceBlock}`}
 
-${injectBlock}${observationsBlock}
+${injectBlock}${isCoder ? '' : observationsBlock}
 
 ## Практики (docs/practices.md, выборка под карточку)
 ${practiceLines.join('\n')}
 
-${minimal ? '' : `## Прочитать скилы (обязательно для этой карточки)\n${[...skills].map((s) => `- ${s}`).join('\n')}`}
-
-${aegis.size ? '\n## Aegis-практики (если скилы доступны)\n' + [...aegis].map((a) => '- ' + a).join('\n') + '\n' : ''}
+${minimal ? '' : `## ${isCoder ? 'Проектные скилы (по нужде: процесс бандл не пересказывает)' : 'Прочитать скилы (обязательно для этой карточки)'}\n${[...skills].map((s) => `- ${s}`).join('\n')}`}
+${isCoder ? '' : `
+${aegis.size ? '\n## Aegis-практики (если скилы доступны)\n' + [...aegis].map((a) => '- ' + a).join('\n') + '\n' : ''}`}
 ${coderTail}
 `;
 

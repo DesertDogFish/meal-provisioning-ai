@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
-  CODER_NO_PROCESS_LINE, coderBriefProblems, normalizeTestCommands, processStepsInBrief,
-  renderCoderTestLines, sliceTestCommands,
+  CODER_NO_PROCESS_LINE, briefSize, cardBriefDigest, coderBriefProblems, mentionedFiles,
+  normalizeTestCommands, processStepsInBrief, renderCoderTestLines, sliceTestCommands,
 } from './coder-brief.mjs';
 
 const CLEAN_BRIEF = [
@@ -132,3 +132,88 @@ describe('renderCoderTestLines', () => {
     assert.match(lines[0], /не заданы/);
   });
 });
+
+describe('cardBriefDigest', () => {
+  const LONG = [
+    'Цель (владелец, 19.12): починить срез и не раздувать бриф.',
+    '',
+    'Факты: ' + 'длинный контекст решения, который кодеру не нужен. '.repeat(20),
+    '',
+    'Задачи: 1) найти владельца правила; 2) минимальный фикс; 3) тест на регрессию.',
+    '',
+    'Критерий: тесты зелёные, срез принят без ручной обвязки. Оценка C2 · 45 мин.',
+    '',
+    'Ограничения: не трогать чужие файлы; не менять схему store.',
+    '',
+    'Не делать: не коммитить в main, не писать журналы.',
+  ].join('\n');
+
+  it('цель, критерий и ограничения остаются целиком, контекст и план - ссылкой на карточку', () => {
+    const digest = cardBriefDigest({ id: 'k6905', title: 'Длинная карточка', note: LONG });
+    assert.match(digest.text, /^## Задание \(k6905\)/);
+    assert.match(digest.text, /Цель \(владелец, 19\.12\): починить срез и не раздувать бриф\./);
+    assert.match(digest.text, /Критерий: тесты зелёные, срез принят без ручной обвязки\./);
+    assert.doesNotMatch(digest.text, /Оценка C2/);
+    assert.match(digest.text, /Ограничения: не трогать чужие файлы; не менять схему store\./);
+    assert.match(digest.text, /Не делать: не коммитить в main, не писать журналы\./);
+    assert.doesNotMatch(digest.text, /длинный контекст решения/);
+    assert.doesNotMatch(digest.text, /Задачи:/);
+    assert.match(digest.text, /Полное описание - в карточке k6905 \(card_show\): сжато факты, задачи\./);
+    assert.deepEqual(processStepsInBrief(digest.text), []);
+    assert.ok(digest.text.length * 3 < LONG.length, digest.text.length + ' из ' + LONG.length);
+  });
+
+  it('короткую карточку не режет: заголовок и note целиком', () => {
+    const note = 'Задача: tasks/t.md\nКратко: починить парсер дат';
+    const digest = cardBriefDigest({ id: 'k1', title: 'Парсер дат', note });
+    assert.match(digest.text, /Парсер дат/);
+    assert.match(digest.text, /Кратко: починить парсер дат/);
+    assert.doesNotMatch(digest.text, /Задача: tasks\/t\.md/);
+  });
+
+  it('карточку без опознанных секций не теряет: возвращает note как есть', () => {
+    const note = 'свободный текст задания без меток. '.repeat(20);
+    const digest = cardBriefDigest({ id: 'k2', note });
+    assert.ok(digest.text.includes(note.trim().slice(0, 120)));
+    assert.deepEqual(digest.dropped, []);
+  });
+
+  it('когда нечего оставить, огромный note ограничен maxChars с честным многоточием', () => {
+    const digest = cardBriefDigest({ id: 'k3', note: 'Факты: ' + 'я'.repeat(1000), maxChars: 100 });
+    assert.ok(digest.body.length <= 100);
+    assert.match(digest.body, /…$/);
+  });
+});
+
+describe('briefSize', () => {
+  it('считает символы, байты UTF-8, строки, слова и оценку токенов', () => {
+    const size = briefSize('привет мир\nвторая строка');
+    assert.equal(size.chars, 24);
+    assert.equal(size.bytes, Buffer.byteLength('привет мир\nвторая строка', 'utf8'));
+    assert.equal(size.lines, 2);
+    assert.equal(size.words, 4);
+    assert.equal(size.approxTokens, 8);
+  });
+
+  it('пустой текст - нули, а не одна пустая строка', () => {
+    assert.deepEqual(briefSize(''), { chars: 0, bytes: 0, lines: 0, words: 0, approxTokens: 0 });
+  });
+});
+
+describe('mentionedFiles', () => {
+  it('берёт явные «файлы:», пути и имена в код-спанах, дубли убирает', () => {
+    const text = 'файлы: src/app.ts\nправь lib/services/flow-launch.mjs и `dates.test.ts`; ещё раз lib/services/flow-launch.mjs';
+    assert.deepEqual(mentionedFiles(text), ['src/app.ts', 'lib/services/flow-launch.mjs', 'dates.test.ts']);
+  });
+
+  it('URL, служебные каталоги и lock-файлы - не файлы среза', () => {
+    const text = 'см. https://nodejs.org/api/fs.html, tasks/done/2026-12/t.md, node_modules/x/y.js, package-lock.json, src/ok.ts';
+    assert.deepEqual(mentionedFiles(text), ['src/ok.ts']);
+  });
+
+  it('лимит списка соблюдается', () => {
+    const text = Array.from({ length: 12 }, (_, i) => 'src/f' + i + '.ts').join(' ');
+    assert.equal(mentionedFiles(text, { limit: 5 }).length, 5);
+  });
+});
+

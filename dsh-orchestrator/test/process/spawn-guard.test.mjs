@@ -157,6 +157,26 @@ describeBash('spawn-guard.mjs', () => {
     expect(r.out).toMatch(/Снимок фактов/);
   });
 
+  it('k5967: бриф кодера без снимка фактов не блокируется - процессные блоки не его контракт', () => {
+    makeProject();
+    startTimer('coder-x');
+    const brief = writeBrief([
+      '# Бриф: coder-x (карточка k1)',
+      '',
+      '## Задание (k1)',
+      'починить парсер дат',
+      '',
+      '## Карточка k1',
+      '- Изоляция: worktree D:/wt/x',
+      '- границы: только свой worktree и файлы среза; чужие файлы не трогай.',
+      '- тесты среза: npm test -- src/dates.test.ts',
+      '- ничего не коммить, не мержить, не пушить: обвязку делает оркестратор.',
+      '- отчёт: файлы (файл:строка), тесты passed/failed.',
+    ].join('\n'));
+    const r = run({ brief });
+    expect(r.out).not.toMatch(/Снимок фактов/);
+  });
+
   it('грязное дерево без изоляции → запрет; с «Изоляция: worktree» изоляция не мешает', () => {
     makeProject({ dirty: true });
     startTimer('coder-x');

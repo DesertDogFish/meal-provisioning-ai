@@ -1,7 +1,7 @@
 // k5904: сервис запуска и закрытия потока по решению spawn_assigned.
 //
-// Запуск (buildFlowLaunch): собирает бриф из card note + Соул/вставки роли и
-// активных инжект-правил store (k5895/k5902), сохраняет версию брифа в store.briefs
+// Запуск (buildFlowLaunch): собирает бриф из карточки (k5967: сжатая выжимка для кодера) +
+// Соул/вставки роли и активных инжект-правил store (k5895/k5902), сохраняет версию брифа в store.briefs
 // и отдаёт готовые данные для субагента (name/cwd/prompt/agentOptions). Worktree+lease
 // выделяет spawn-сервис до назначения (allocateWorktree в chooseForStage), замер
 // открывается в applyAssignment; закрытие замера - lifecycle по subagent/end, снос
@@ -12,10 +12,9 @@ import {
 } from '../role-soul.mjs';
 import { createWorktreeTools } from '../tools/worktree.mjs';
 import { readLeases } from '../worktree-lease.mjs';
-import { parseAllowedFiles } from '../process/staged-scope.mjs';
 import {
-  CODER_BOUNDARY_LINE, CODER_NO_PROCESS_LINE, CODER_REPORT_LINE,
-  renderCoderTestLines, sliceTestCommands,
+  CODER_BOUNDARY_LINE, CODER_NO_PROCESS_LINE, CODER_REPORT_LINE, cardBriefDigest,
+  mentionedFiles, renderCoderTestLines, sliceTestCommands,
 } from '../process/coder-brief.mjs';
 import { resolveLeaseFile } from './handover.mjs';
 import { storeInjectSource } from './inject-source.mjs';
@@ -84,18 +83,19 @@ export function buildFlowLaunch({
   const pending = Array.isArray(pendingAck) ? pendingAck.filter((id) => typeof id === 'string' && id.trim()) : [];
   // k5966: кодер только код - ему не нужны коммит/мерж/guard/журналы, а нужны границы,
   // команда тестов среза и формат отчёта. Ревьюер и тестировщик получают прежние строки.
+  // k5967: карточка в брифе - сжатая выжимка (цель/критерий/ограничения/файлы), без
+  // дублирования note целиком и без процессных наблюдений.
   const isCoderStage = stageRole === 'coder';
+  const sliceFiles = isCoderStage ? mentionedFiles(note) : [];
   const cardLines = isCoderStage
     ? [
         '## Карточка ' + current.id,
-        '- роль: coder' + (model ? ' · модель: ' + model : ''),
-        '- агент: ' + agentName + ' · ветка: ' + branchName,
         ...(wtNormalized ? ['- Изоляция: worktree ' + wtNormalized] : []),
         CODER_BOUNDARY_LINE,
+        ...(sliceFiles.length ? ['- файлы из карточки: ' + sliceFiles.join(', ')] : []),
         ...(pending.length ? ['- непрочитанные комментарии (подтверди прочтение, card_ack): ' + pending.join(', ')] : []),
-        ...(inject.observations?.length ? inject.observations : []),
         ...renderCoderTestLines(sliceTestCommands({
-          explicit: testCommands, taskText: note, card: current, files: parseAllowedFiles(note),
+          explicit: testCommands, taskText: note, card: current, files: sliceFiles,
         })),
         CODER_NO_PROCESS_LINE,
         CODER_REPORT_LINE,
@@ -109,8 +109,9 @@ export function buildFlowLaunch({
         ...(pending.length ? ['- непрочитанные комментарии (подтверди прочтение, card_ack): ' + pending.join(', ')] : []),
         ...(inject.observations?.length ? inject.observations : []),
       ];
-  const taskBlock = '## Задание (' + current.id + ')\n' + current.title
-    + (note.trim() ? '\n\n' + note.trim() : '');
+  const taskBlock = isCoderStage
+    ? cardBriefDigest({ card: current, id: current.id, note }).text
+    : '## Задание (' + current.id + ')\n' + current.title + (note.trim() ? '\n\n' + note.trim() : '');
   const injectBlock = inject.text ? '## Инжект (store.injects)\n' + inject.text : '';
   const brief = composeBrief({
     soul,

@@ -11,7 +11,7 @@ import { copyBaseRepo, commitRepo } from '../../testlib/repo-fixture.mjs';
 import { resolveLeaseFile } from './handover.mjs';
 import { normalizeWorktree, readLeases } from '../worktree-lease.mjs';
 import { buildFlowLaunch, cleanupCardWorktrees, modelAgentOptions } from './flow-launch.mjs';
-import { coderBriefProblems, processStepsInBrief } from '../process/coder-brief.mjs';
+import { briefSize, cardBriefDigest, coderBriefProblems, processStepsInBrief } from '../process/coder-brief.mjs';
 
 const CARD = 'k6904';
 const MODEL = 'test/subq';
@@ -71,7 +71,7 @@ describe('buildFlowLaunch', () => {
     assert.doesNotMatch(launch.brief, /ЧУЖОЙ-МАРКЕР/);
     assert.deepEqual(launch.markers, ['inj-6904']);
     assert.match(launch.brief, /Изоляция: worktree D:\/wt\/coder-1s/);
-    assert.match(launch.brief, /ветка: coder-1s/);
+    assert.doesNotMatch(launch.brief, /- роль:|- ветка:|- замеры карточки/);
     assert.match(launch.brief, /c-pending/);
     assert.equal(launch.cwd, 'D:/wt/coder-1s');
     assert.equal(launch.prompt, launch.brief);
@@ -111,6 +111,56 @@ describe('buildFlowLaunch', () => {
     assert.doesNotMatch(launch.brief, /срез коммить в свою ветку/);
     assert.deepEqual(coderBriefProblems(launch.brief), []);
     assert.deepEqual(processStepsInBrief(launch.brief), []);
+  });
+
+  it('k5967: карточка в брифе - сжатая выжимка: критерий и ограничения целиком, контекст и план - ссылкой', () => {
+    const note = [
+      'Цель: починить срез и не раздувать бриф.',
+      '',
+      'Факты: ' + 'длинный контекст решения, который кодеру не нужен. '.repeat(20),
+      '',
+      'Задачи: 1) найти владельца правила; 2) минимальный фикс; 3) тест на регрессию.',
+      '',
+      'Критерий: тесты зелёные, срез принят без ручной обвязки.',
+      '',
+      'Ограничения: не трогать чужие файлы; не менять схему store.',
+      '',
+      'файлы: dsh-orchestrator/lib/services/flow-launch.mjs',
+    ].join('\n');
+    store.cards.create({ id: 'k6905', columnId: 'todo', type: 'feat', title: 'Длинная карточка', note });
+
+    const launch = buildFlowLaunch({
+      store, cardId: 'k6905', role: 'coder', agent: 'coder-1s', worktree: 'D:/wt/coder-1s',
+      testCommands: 'npm test -- lib/services/flow-launch.test.mjs',
+    });
+
+    assert.match(launch.brief, /Критерий: тесты зелёные, срез принят без ручной обвязки\./);
+    assert.match(launch.brief, /Ограничения: не трогать чужие файлы; не менять схему store\./);
+    assert.doesNotMatch(launch.brief, /длинный контекст решения/);
+    assert.doesNotMatch(launch.brief, /Задачи:/);
+    assert.match(launch.brief, /Полное описание - в карточке k6905 \(card_show\)/);
+    assert.match(launch.brief, /- файлы из карточки: dsh-orchestrator\/lib\/services\/flow-launch\.mjs/);
+    assert.deepEqual(processStepsInBrief(launch.brief), []);
+    assert.deepEqual(coderBriefProblems(launch.brief), []);
+  });
+
+  it('k5967: бриф кодера как минимум вдвое короче полного дублирования карточки', () => {
+    const note = [
+      'Цель: починить срез и не раздувать бриф.',
+      'Факты: ' + 'повторяющийся процессный шум карточки. '.repeat(30),
+      'Задачи: 1) разобрать; 2) починить; 3) проверить.',
+      'Критерий: тесты зелёные, срез принят.',
+    ].join('\n');
+    store.cards.create({ id: 'k6906', columnId: 'todo', type: 'feat', title: 'Карточка с шумом', note });
+    const launch = buildFlowLaunch({ store, cardId: 'k6906', role: 'coder', agent: 'coder-1s', worktree: 'D:/wt/coder-1s' });
+
+    // Сколько занял бы прежний бриф: тот же хвост, но задание - title + note целиком.
+    const digest = cardBriefDigest({ card: store.cards.get('k6906'), id: 'k6906', note });
+    const fullTask = '## Задание (k6906)\nКарточка с шумом\n\n' + note;
+    const before = launch.brief.length - digest.text.length + fullTask.length;
+
+    assert.ok(launch.brief.length * 2 <= before, `бриф ${launch.brief.length} не вдвое короче ${before}`);
+    assert.ok(briefSize(launch.brief).approxTokens <= 400, JSON.stringify(briefSize(launch.brief)));
   });
 
   it('k5966: бриф кодера без команды в карточке не выдумывает прогон', () => {

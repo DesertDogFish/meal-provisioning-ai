@@ -275,6 +275,21 @@ describe('brief.mjs', () => {
     expect(processStepsInBrief(r.brief)).toEqual([]);
   });
 
+  it('k5967: бриф кодера - выжимка карточки без процессных блоков и без обязательных скилов', () => {
+    const r = runBrief([], {}, 'coder-62h');
+    expect(r.code).toBe(0);
+    expect(r.brief).not.toContain('## Снимок фактов');
+    expect(r.brief).not.toContain('## Aegis-практики');
+    expect(r.brief).not.toContain('Прочитать скилы (обязательно');
+    expect(r.brief).toContain('Проектные скилы (по нужде');
+    expect(r.brief).not.toContain('Файл задачи:');
+    expect(r.brief).not.toContain('Правило: флейк');
+    expect(r.brief).not.toContain('## Правила среза');
+    expect(r.brief).not.toContain('agent-timer.mjs stage');
+    expect(processStepsInBrief(r.brief)).toEqual([]);
+    expect(r.brief.length).toBeLessThan(1400);
+  });
+
   it('k5966: бриф кодера короче общего - минимум токенов', () => {
     const coder = runBrief([], {}, 'coder-62h');
     const reviewer = runBrief([], {}, 'review-62h');
