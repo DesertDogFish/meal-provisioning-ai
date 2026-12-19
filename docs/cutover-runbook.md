@@ -51,11 +51,11 @@ node scripts/cutover-check.mjs --panel-off
 ## Ш4. Пуш и зелёный CI
 
 ```bash
-node scripts/ci-status.mjs   # нужен GH_TOKEN; пишет tmp/ci-status.json, печатает conclusion и run URL
+node scripts/ci-status.mjs   # нужен GH_TOKEN; пишет статус в store (ci_status), печатает conclusion и run URL
 git push origin dev          # делает оркестратор/владелец, не кодер
 ```
 
-Пуш при красном CI запрещён: «красный» = хоть один job не `success` (failure, cancelled, timed_out). Смотреть `tmp/ci-status.json` (поля `red`, `jobs`, `sha`) или `gh run list --branch dev`. Ждать зелёный прогон именно своего sha.
+Пуш при красном CI запрещён: «красный» = хоть один job не `success` (failure, cancelled, timed_out). Смотреть store `ci_status` (поля `red`, `jobs`, `sha`; `--out` выгрузит файл) или `gh run list --branch dev`. Ждать зелёный прогон именно своего sha.
 
 ## Ш5. Откат
 
