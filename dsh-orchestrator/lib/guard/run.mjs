@@ -1639,7 +1639,8 @@ if (board) {
       if (!cm || typeof cm.id !== 'string' || !cm.id) bad.push(`${c.id}: комментарий без id`);
       else if (commentIds.has(cm.id)) bad.push(`${c.id}: дубль id ${cm.id}`);
       else commentIds.add(cm.id);
-      if (!cm || typeof cm.content !== 'string' || !cm.content.trim() || cm.content.length > 2000) bad.push(`${c.id}: некорректный текст комментария`);
+      // k5934: плагин длину не ограничивает (отчёты бывают >2000) — проверяем только непустую строку.
+      if (!cm || typeof cm.content !== 'string' || !cm.content.trim()) bad.push(`${c.id}: некорректный текст комментария`);
       if (!cm || !['human', 'agent'].includes(cm.source)) bad.push(`${c.id}: source=${cm && cm.source}`);
       if (!cm || typeof cm.createdAt !== 'string' || !cm.createdAt) bad.push(`${c.id}: нет createdAt`);
     }

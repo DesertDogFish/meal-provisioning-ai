@@ -105,6 +105,17 @@ describe('guard.mjs: доска и хвосты ротации Done (k4334)', ()
   });
 });
 
+describe('guard.mjs: комментарии длиннее 2000 символов (k5934)', () => {
+  it('длинный комментарий - не нарушение схемы (плагин длину не ограничивает)', () => {
+    makeProject({ cards: [CARD('k1')] });
+    const board = readBoard();
+    board.cards[0].comments = [{ id: 'c-long', content: 'x'.repeat(2500), source: 'agent', author: 'lead', createdAt: new Date().toISOString() }];
+    writeBoard(board);
+    const r = guard();
+    expect(r.out).not.toMatch(/схема комментариев/);
+  });
+});
+
 describe('guard.mjs: подсказки ведут на существующие скрипты', () => {
   // Тест в пакете: корень репозитория - на 4 уровня выше test/guard/legacy.
   const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
