@@ -32,6 +32,7 @@ import { JOURNAL_FILES, journalCommitMessage, journalCommitPlan } from './lib/st
 import { REQUIRED_FIELDS, describeProblem, parseNaSpecs, validateMetricFields } from './lib/metrics-fields.mjs';
 import { parseRawRecords, reviewerMinutesForCard, stagesForCard } from './lib/metrics-raw.mjs';
 import { parseReviewLog, reviewAutoForCard } from './lib/reviews-log.mjs';
+import { openStore, renderRetroEntry } from './lib/store/index.mjs';
 import { onlyIterationDebt } from './lib/guard-verdict.mjs';
 import { freshnessProblems } from './lib/iteration-freshness.mjs';
 import { analyzeIterations } from './rules/iteration-log.mjs';
@@ -400,7 +401,8 @@ if (metricProblems.length) {
   process.exit(missing.length ? 1 : 4);
 }
 
-const metricArgv = ['--card', card];
+// k5842: номер итерации уходит в store вместе со строкой метрики (metric.mjs пишет iterations).
+const metricArgv = ['--card', card, '--iteration', String(iteration)];
 for (const { key } of REQUIRED_FIELDS) if (resolved[key]) metricArgv.push('--' + key, resolved[key]);
 for (const [field, reason] of na) metricArgv.push('--na', `${field}: ${reason}`);
 for (const k of ['tree', 'outcome', 'note']) if (get(k)) metricArgv.push('--' + k, get(k));
@@ -422,7 +424,22 @@ const stagesNaLines = stagesNaReason
   : '';
 const appliedNow = appliedInIterations(feedbackRows, { iterations: [iteration], cardMap: feedbackCardMap });
 const feedbackLine = `\n- Фидбек: применено за итерацию ${iteration}: ${appliedNow.length}${appliedNow.length ? ` (${appliedNow.map((r) => `#${r.n} → ${r.card}`).join(', ')})` : ''}\n`;
-const retroBlock = `\n## Итерация ${iteration} · ${card}\nСнято: ${new Date().toISOString()}\n\n${retro.trim()}\n` + stagesNaLines + noHypothesisLines + feedbackLine;
+// k5842: тело ретро пишется в store (retros), а tasks/retro-log.md получает его рендер.
+const retroBody = `${retro.trim()}\n` + stagesNaLines + noHypothesisLines + feedbackLine;
+let retroEntry = { iteration: String(iteration), card, lesson: retroBody, ts: new Date().toISOString() };
+if (!dry) {
+  let store;
+  try {
+    store = openStore();
+    retroEntry = store.journals.retros.add(retroEntry);
+  } catch (e) {
+    console.error('store: ретро не записано: ' + (e?.message || e));
+    process.exit(5);
+  } finally {
+    store?.close();
+  }
+}
+const retroBlock = renderRetroEntry(retroEntry);
 if (dry) console.log(`[dry-run] дописал бы в ${FILES.retro}:\n${retroBlock}`);
 else fs.appendFileSync(FILES.retro, retroBlock);
 
@@ -648,6 +665,28 @@ function commitJournals() {
   }
 }
 
+/** Откат незакрытой итерации: файлы из снимка и строки этой итерации из store (иначе повтор даст дубль). */
+function rollbackWrites() {
+  for (const [f, buf] of snapshot) {
+    try {
+      if (buf === null) fs.unlinkSync(f);
+      else fs.writeFileSync(f, buf);
+    } catch { continue; }
+  }
+  if (dry) return;
+  try {
+    const store = openStore();
+    try {
+      store.journals.iterations.removeByIteration(String(iteration));
+      store.journals.retros.removeByIteration(String(iteration));
+    } finally {
+      store.close();
+    }
+  } catch (e) {
+    console.warn('store: записи итерации не откатились: ' + (e?.message || e));
+  }
+}
+
 const runGuard = () => {
 try {
   let g = '';
@@ -657,12 +696,7 @@ try {
   } catch (e) {
     const out = String((e && e.stdout) || '') + String((e && e.stderr) || '');
     if (!onlyIterationDebt(out)) {
-      for (const [f, buf] of snapshot) {
-        try {
-          if (buf === null) fs.unlinkSync(f);
-          else fs.writeFileSync(f, buf);
-        } catch { continue; }
-      }
+      rollbackWrites();
       console.error('guard НЕ чист — итерация НЕ закрыта' + (dry ? '' : ': записи откатаны, повтор безопасен') + '. Разберись с замечаниями:\n' + guardFailureExcerpt(out));
       process.exit(1);
     }
@@ -679,12 +713,7 @@ try {
   commitJournals();
 } catch (e) {
   const out = String((e && e.stdout) || '') + String((e && e.stderr) || '');
-  for (const [f, buf] of snapshot) {
-    try {
-      if (buf === null) fs.unlinkSync(f);
-      else fs.writeFileSync(f, buf);
-    } catch { continue; }
-  }
+  rollbackWrites();
   console.error('guard НЕ чист — итерация НЕ закрыта' + (dry ? '' : ': записи откатаны, повтор безопасен') + '. Разберись с замечаниями:\n' + guardFailureExcerpt(out));
   process.exit(1);
 }

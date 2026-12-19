@@ -472,7 +472,7 @@ describe('db: миграция схемы', () => {
     expect(fs.readdirSync(path.join(dir, 'backups')).filter((name) => name.endsWith('.db'))).toHaveLength(1);
   });
 
-  it('v5 -> v6: notifications добавлена, строки N->N, backup остаётся версии 5', () => {
+  it('v5 -> v7: notifications и журналы добавлены, строки N->N, backup остаётся версии 5', () => {
     // v5-эквивалент: полная схема текущего кода без новой таблицы и с user_version = 5.
     const v5File = path.join(dir, 'v5.db');
     const seed = openStore({ file: v5File });
@@ -487,7 +487,7 @@ describe('db: миграция схемы', () => {
       seed.close();
     }
     const raw = new DatabaseSync(v5File);
-    raw.exec('DROP TABLE notifications');
+    for (const table of ['notifications', 'iterations', 'retros', 'theories', 'experiment_journal']) raw.exec('DROP TABLE ' + table);
     raw.exec('PRAGMA user_version = 5');
     const before = {
       version: raw.prepare('PRAGMA user_version').get().user_version,
@@ -502,12 +502,15 @@ describe('db: миграция схемы', () => {
     try {
       expect(schemaVersion(db)).toBe(SCHEMA_VERSION);
       expect(SCHEMA_VERSION).toBe(8);
+      expect(SCHEMA_VERSION).toBe(7);
       expect(db.prepare("SELECT type, name FROM sqlite_master WHERE name = 'notifications' OR name LIKE 'idx_notifications%' ORDER BY name").all()
         .map((row) => ({ type: row.type, name: row.name }))).toEqual([
         { type: 'index', name: 'idx_notifications_card' },
         { type: 'index', name: 'idx_notifications_unacked' },
         { type: 'table', name: 'notifications' },
       ]);
+      expect(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('iterations','retros','theories','experiment_journal') ORDER BY name").all()
+        .map((row) => row.name)).toEqual(['experiment_journal', 'iterations', 'retros', 'theories']);
       expect({
         cards: db.prepare('SELECT COUNT(*) AS n FROM cards').get().n,
         comments: db.prepare('SELECT COUNT(*) AS n FROM card_comments').get().n,
@@ -1458,3 +1461,61 @@ describe('hypotheses: реестр гипотез в store (k5841)', () => {
     expect(() => store.hypotheses.create({ id: 'H1', text: '  ' })).toThrow(/text/);
   });
 });
+describe('journals: журналы процесса в store (k5842)', () => {
+  const METRIC = {
+    iteration: '13b', card: 'k1', date: '2026-12-19', tCode: '10', tReview: '5', rounds: '1',
+    gates: '2', flakes: '0 из 2', files: '2', tree: '1', outcome: 'PASS', note: '[модель: m/x]',
+    model: 'm/x', kind: 'tech',
+  };
+
+  it('iterations: metrics-log.md рендерится из store, повторный рендер идемпотентен', () => {
+    const row = store.journals.iterations.add(METRIC);
+    expect(row.iteration).toBe('13b');
+    const line = '| 2026-12-19 | k1 | 10 | 5 | 1 | 2 | 0 из 2 | 2 | 1 | PASS | [модель: m/x] |';
+    expect(store.journals.iterations.render()).toBe(line + '\n');
+    expect(store.journals.iterations.render()).toBe(store.journals.iterations.render());
+    expect(store.journals.iterations.removeByIteration('13b')).toBe(1);
+    expect(store.journals.iterations.render()).toBe('');
+    // прямая запись metric.mjs идёт без номера итерации - строка всё равно сохраняется
+    expect(store.journals.iterations.add({ ...METRIC, iteration: null }).iteration).toBeNull();
+    expect(store.journals.iterations.list()).toHaveLength(1);
+  });
+
+  it('retros: запись рендерится в блок retro-log.md, повтор идемпотентен', () => {
+    store.journals.retros.add({
+      iteration: '13', card: 'k1', ts: '2026-12-19T10:00:00.000Z', lesson: 'урок\n\n- Фидбек: применено за итерацию 13: 0\n',
+    });
+    const block = '\n## Итерация 13 · k1\nСнято: 2026-12-19T10:00:00.000Z\n\nурок\n\n- Фидбек: применено за итерацию 13: 0\n';
+    expect(store.journals.retros.render()).toBe(block);
+  });
+
+  it('theories: последняя строка по id - истина, JSONL восстанавливается из payload', () => {
+    const first = { id: 'T-0001', at: '2026-12-18T10:00:00.000Z', card: 'k1', agent: 'a', status: 'ждёт проверки', observed: 'x' };
+    const second = { ...first, at: '2026-12-19T10:00:00.000Z', status: 'подтверждена', evidence: '5 из 5', path: 'card' };
+    store.journals.theories.add(first);
+    store.journals.theories.add(second);
+    expect(store.journals.theories.latest().map((r) => r.status)).toEqual(['подтверждена']);
+    expect(store.journals.theories.render()).toBe(JSON.stringify(first) + '\n' + JSON.stringify(second) + '\n');
+  });
+
+  it('experiment_journal: канонический порядок полей, дубль id отклонён, рендер идемпотентен', () => {
+    const entry = {
+      id: 'e1', ruleId: 'H1', decision: 'adopt', effectPct: 12.5, ci: [3, 20], nCards: 4, nEvents: 9,
+      startedAt: '2026-12-18T10:00:00.000Z', stoppedAt: '2026-12-19T10:00:00.000Z', reason: 'сработало',
+    };
+    store.journals.experiments.add(entry);
+    const line = '{"id":"e1","ruleId":"H1","decision":"adopt","effectPct":12.5,"ci":[3,20],"nCards":4,"nEvents":9,'
+      + '"startedAt":"2026-12-18T10:00:00.000Z","stoppedAt":"2026-12-19T10:00:00.000Z","reason":"сработало"}';
+    expect(store.journals.experiments.render()).toBe(line + '\n');
+    expect(store.journals.experiments.get('e1').ci).toEqual([3, 20]);
+    expect(() => store.journals.experiments.add(entry)).toThrow(/уже записан/);
+  });
+
+  it('experiment_journal: решение вне набора отклоняется до записи', () => {
+    expect(() => store.journals.experiments.add({ id: 'e2', ruleId: 'H1', decision: 'maybe', startedAt: '2026-12-18T10:00:00.000Z' }))
+      .toThrow(/decision/);
+    expect(store.journals.experiments.list()).toHaveLength(0);
+  });
+});
+
+
