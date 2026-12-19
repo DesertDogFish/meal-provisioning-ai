@@ -84,6 +84,44 @@ describe('agent-timer: калибровка оценок по факту (k2503)
     expect(records().find((r) => r.kind === 'estimate')).toMatchObject({ min: 22, complexity: 4 });
   });
 
+  it('k5924: окно 0 в store - калибровка по всей истории, а не последние 10 пар', () => {
+    makeProject();
+    fs.mkdirSync(path.join(dir, '.dsh'), { recursive: true });
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      store.columns.save({ id: 'todo', title: 'Todo', position: 1 });
+      // 20 старых пар C2 × 10 мин (unit 5) и 10 новых C2 × 100 мин (unit 50).
+      for (let i = 0; i < 20; i += 1) {
+        store.cards.create({ id: 'old' + i, columnId: 'todo', title: 'old' + i });
+        const start = Date.UTC(2026, 0, 1, 0, i * 20, 0);
+        store.measurements.add({
+          cardId: 'old' + i, agent: 'coder-2', model: 'm-a', complexity: 2, estimateMin: 6,
+          startTs: new Date(start).toISOString(), finishTs: new Date(start + 10 * 60000).toISOString(),
+        });
+      }
+      for (let i = 0; i < 10; i += 1) {
+        store.cards.create({ id: 'new' + i, columnId: 'todo', title: 'new' + i });
+        const start = Date.UTC(2026, 0, 2, 0, i * 5, 0);
+        store.measurements.add({
+          cardId: 'new' + i, agent: 'coder-2', model: 'm-a', complexity: 2, estimateMin: 6,
+          startTs: new Date(start).toISOString(), finishTs: new Date(start + 100 * 60000).toISOString(),
+        });
+      }
+      store.settings.set('experiments.calibrationWindow', 10);
+    } finally {
+      store.close();
+    }
+    expect(run(['estimate', '--agent', 'coder-1', '--complexity', '2'])).toContain('из факта: C2 · P50 100 мин');
+
+    const all = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      all.settings.set('experiments.calibrationWindow', 0);
+    } finally {
+      all.close();
+    }
+    expect(run(['estimate', '--agent', 'coder-1', '--complexity', '2'])).toContain('из факта: C2 · P50 10 мин');
+  });
+
   it('estimate с ручной оценкой показывает расхождение с калибровкой', () => {
     makeProject();
     seed(HISTORY);

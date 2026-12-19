@@ -13,6 +13,14 @@ describe('реестр settings: ключи читателей', () => {
     assert.throws(() => validateSetting('board.stop', 'true'), TypeError);
   });
 
+  it('k5924: experiments.calibrationWindow - 0 значит «вся история», 180 - предел окна', () => {
+    assert.equal(validateSetting('experiments.calibrationWindow', 0), 0);
+    assert.equal(validateSetting('experiments.calibrationWindow', 180), 180);
+    assert.throws(() => validateSetting('experiments.calibrationWindow', 181), RangeError);
+    assert.throws(() => validateSetting('experiments.calibrationWindow', -1), RangeError);
+    assert.throws(() => validateSetting('experiments.calibrationWindow', 1.5), TypeError);
+  });
+
   it('release.gitProvider - enum auto|github|manual: factory.mjs читает его с дефолтом auto', () => {
     assert.deepEqual(settingSchema('release.gitProvider'), { kind: 'enum', values: ['auto', 'github', 'manual'] });
     for (const mode of ['auto', 'github', 'manual']) assert.equal(validateSetting('release.gitProvider', mode), mode);

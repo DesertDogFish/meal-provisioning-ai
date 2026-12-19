@@ -901,6 +901,26 @@ test('metrics: битые параметры - 400 конвертом с код�
   }, { seed: seedWindow })
 })
 
+test('metrics: окно калибровки 0 из store - вся история, не подменяется дефолтом 180', async () => {
+  const seed = (store) => {
+    seedWindow(store)
+    store.settings.set('experiments.calibrationWindow', 0)
+    for (let i = 0; i < 3; i += 1) {
+      store.cards.create({ id: 'cal' + i, columnId: 'todo', title: 'Замер ' + i })
+      store.measurements.add({
+        cardId: 'cal' + i, agent: 'coder-1', model: 'pool/model', complexity: 2, estimateMin: 6,
+        startTs: `2026-01-01T0${i}:00:00.000Z`, finishTs: `2026-01-01T0${i}:20:00.000Z`,
+      })
+    }
+  }
+  await withRoutes(async ({ routes }) => {
+    const { status, body } = await call(routes, METRICS + windowQuery)
+    assert.equal(status, 200)
+    assert.equal(body.calibration.window, 0)
+    assert.equal(body.calibration.n, 3)
+  }, { seed })
+})
+
 test('journal отдаёт хвост по возрастанию id, курсор и фильтры kind/card', async () => {
   await withRoutes(async ({ routes }) => {
     const first = await call(routes, JOURNAL + '?limit=2')

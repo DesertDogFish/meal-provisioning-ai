@@ -1147,9 +1147,10 @@ export function sectionEstimateCalibration(records = [], { window: size = DEFAUL
     return out.join('\n');
   }
   const source = 'замеры: finish/measurements (estimate_min, работа по stage_min, complexity, model, task_kind, role; дедуп: последняя пара карточка×роль)';
-  const period = 'окно: последние ' + stats.n + ' пар из ' + stats.total + ' · период: ' + stats.period;
+  const fullHistory = !(Number.isFinite(size) && size > 0);
+  const period = (fullHistory ? 'окно: вся история (' + stats.n + ' пар из ' + stats.total + ')' : 'окно: последние ' + stats.n + ' пар из ' + stats.total) + ' · период: ' + stats.period;
   const withC = calibration.total - calibration.withoutC;
-  const calPeriod = 'окно: последние ' + calibration.n + ' пар с C из ' + withC + ' · период: ' + calibration.period;
+  const calPeriod = (fullHistory ? 'окно: вся история (' + calibration.n + ' пар с C из ' + withC + ')' : 'окно: последние ' + calibration.n + ' пар с C из ' + withC) + ' · период: ' + calibration.period;
   out.push(metricLine({
     label: 'медиана |ошибки| базы', value: stats.medianAbsError, unit: 'мин', period, source, n: stats.n,
     reading: 'меньше - точнее; 0 значит «оценка = факт»',
@@ -1171,7 +1172,7 @@ export function sectionEstimateCalibration(records = [], { window: size = DEFAUL
     value: backtest.n ? backtest.medApe : displayValue(null, 'нужно ≥11 пар с C для честного бэктеста'),
     unit: backtest.n ? '%' : '',
     period: calPeriod,
-    source: source + ' · прогноз только по предыдущим парам (окно ' + size + ')',
+    source: source + ' · прогноз только по предыдущим парам (окно ' + (fullHistory ? 'вся история' : size) + ')',
     n: backtest.n,
     reading: backtest.n
       ? 'честная ошибка P50; ±30%: ' + backtest.shareWithin30 + '% (' + backtest.within30 + '/' + backtest.n + '), bias медиана ' + backtest.biasMedian + '% / среднее ' + backtest.biasMean + '%, покрытие [P10;P90] ' + (backtest.coverage80 ?? '—') + '%, P80 ' + (backtest.coverageP80 ?? '—') + '%'
@@ -1190,7 +1191,7 @@ export function sectionEstimateCalibration(records = [], { window: size = DEFAUL
     out.push('- **базовые линии rolling-origin (MedAPE):** сырая база estimate ' + backtest.baselines.base.medApe + '% · C×глобальный k ' + backtest.baselines.globalK.medApe + '% · P50 ' + backtest.medApe + '% · P50 должен быть не хуже обеих линий');
   }
   out.push('', '### Честный rolling-origin бэктест (прогноз по прошлым парам)', '',
-    'Период: ' + (backtest.n ? backtest.period : calPeriod) + ' · n=' + backtest.n + ' из ' + backtest.totalPairs + ' пар · окно ' + size + ' · источник: ' + source, '',
+    'Период: ' + (backtest.n ? backtest.period : calPeriod) + ' · n=' + backtest.n + ' из ' + backtest.totalPairs + ' пар · окно ' + (fullHistory ? 'вся история' : size) + ' · источник: ' + source, '',
     '| карточка | C | роль | модель | P50 | P80 | [P10;P90] | факт | APE % | bias % | промах |',
     '|---|---|---|---|---|---|---|---|---|---|---|');
   const sign = (n) => (n > 0 ? '+' : '') + n;

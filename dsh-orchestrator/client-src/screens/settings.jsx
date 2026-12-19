@@ -161,7 +161,7 @@ const REGISTRY = new Map([
     'experiments.nStopCards': int('nStop карточек', 'Сколько карточек на руку до остановки.', 1, 1000),
     'experiments.nStopEvents': int('nStop событий', 'Сколько событий на руку до остановки.', 1, 10000),
     'experiments.killCriterion': dec('kill-критерий', 'Доля ухудшения, при которой эксперимент останавливается (0..1).', 0, 1),
-    'experiments.calibrationWindow': int('Окно калибровки', 'Окно калибровки k, карточек.', 7, 180),
+    'experiments.calibrationWindow': int('Окно калибровки', 'Окно калибровки k, карточек; 0 — вся история.', 0, 180),
   }),
   ...registryOf('data', {
     'storage.maxDbBytes': int('Предел базы', 'Предел размера базы, байт.', 256 * 1024 * 1024, 1024 * 1024 * 1024),

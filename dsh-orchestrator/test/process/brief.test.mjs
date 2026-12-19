@@ -354,6 +354,45 @@ describe('brief.mjs', () => {
     expect(r.brief).toContain('если работа подходит к P80 (24 мин)');
   });
 
+  it('k5924: окно 0 в store учитывает всю историю, а не последние 10 пар', () => {
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      // 20 старых пар C2 × 10 мин (unit 5) и 10 новых C2 × 100 мин (unit 50).
+      for (let i = 0; i < 20; i += 1) {
+        store.cards.create({ id: 'old' + i, columnId: 'todo', title: 'old' + i, type: 'feat' });
+        const start = Date.UTC(2026, 0, 1, 0, i * 20, 0);
+        store.measurements.add({
+          cardId: 'old' + i, agent: 'coder-2', model: 'm-a', complexity: 2, estimateMin: 6,
+          startTs: new Date(start).toISOString(), finishTs: new Date(start + 10 * 60000).toISOString(),
+        });
+      }
+      for (let i = 0; i < 10; i += 1) {
+        store.cards.create({ id: 'new' + i, columnId: 'todo', title: 'new' + i, type: 'feat' });
+        const start = Date.UTC(2026, 0, 2, 0, i * 5, 0);
+        store.measurements.add({
+          cardId: 'new' + i, agent: 'coder-2', model: 'm-a', complexity: 2, estimateMin: 6,
+          startTs: new Date(start).toISOString(), finishTs: new Date(start + 100 * 60000).toISOString(),
+        });
+      }
+      store.settings.set('experiments.calibrationWindow', 10);
+    } finally {
+      store.close();
+    }
+    const recent = runBrief();
+    expect(recent.code).toBe(0);
+    expect(recent.brief).toContain('P50 100 мин');
+
+    const all = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      all.settings.set('experiments.calibrationWindow', 0);
+    } finally {
+      all.close();
+    }
+    const full = runBrief();
+    expect(full.code).toBe(0);
+    expect(full.brief).toContain('P50 10 мин');
+  });
+
   it('lite: только задание, файлы и правила текстом - без skills, карточки и гипотезы', () => {
     writeProcessConfig();
     const r = runLite(['--task-text', 'починить падающий парсер дат в отчёте', '--files', 'a.mjs,b.mjs', '--lines', '12', '--branch', 'coder-x']);

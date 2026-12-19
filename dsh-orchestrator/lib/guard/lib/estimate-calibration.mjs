@@ -81,7 +81,7 @@ export const MODE_UNKNOWN = 'режим не указан';
 export const MIN_TRUST = 5;
 /** Сила усадки: сколько «весит» коэффициент родителя рядом с медианой корзины. */
 export const SHRINK = 4;
-/** Окно калибровки по умолчанию: последние N валидных пар; настройка - store. */
+/** Окно калибровки по умолчанию: последние N валидных пар; 0 - вся история (k5924); настройка - store. */
 export const DEFAULT_WINDOW = 180;
 /** Ключ настройки окна в store → settings. */
 export const CALIBRATION_WINDOW_SETTING = 'experiments.calibrationWindow';
@@ -104,12 +104,12 @@ const TRUST_LEVEL = TRUST.level;
 
 /**
  * Окно калибровки из store (единственный источник настройки). store недоступен -
- * DEFAULT_WINDOW; значение проверяется как целое > 0.
+ * DEFAULT_WINDOW; значение проверяется как целое >= 0, где 0 - вся история (k5924).
  */
 export function calibrationWindowOf(store, fallback = DEFAULT_WINDOW) {
   try {
     const value = Number(store?.settings?.get?.(CALIBRATION_WINDOW_SETTING, fallback));
-    return Number.isInteger(value) && value > 0 ? value : fallback;
+    return Number.isInteger(value) && value >= 0 ? value : fallback;
   } catch {
     return fallback;
   }
@@ -345,7 +345,7 @@ export function estimatePairs(records = []) {
   return pairs.sort((a, b) => timeOf(a) - timeOf(b));
 }
 
-/** Окно: последние N элементов; N не задано - вся выборка. */
+/** Окно: последние N элементов; N = 0 или не задано - вся выборка (k5924). */
 function windowOf(list, size) {
   return Number.isFinite(size) && size > 0 ? list.slice(-size) : list;
 }
@@ -785,7 +785,7 @@ function calibrateFromPairs(pairs, opts = {}) {
 /**
  * Коэффициенты «минут на единицу сложности» из факта (k4595/k5929): иерархия
  * C×модель×тип×роль×режим → C×модель×тип×роль → C×модель×роль → C×роль → C → глобальный k.
- * Окно - последние N валидных пар с C (по умолчанию 180); факт - работа, ожидание и
+ * Окно - последние N валидных пар с C (по умолчанию 180; 0 - вся история); факт - работа, ожидание и
  * авто-other не входят и видны счётчиками excludedWait/excludedUnknownWork, пустые -
  * excludedEmpty, дубли - excludedDuplicate.
  */
@@ -810,7 +810,7 @@ export function calibrateCoefficients(records = [], { window: size = DEFAULT_WIN
     excludedEmpty: emptyFinishCount(records),
     excludedUnknownWork,
     excludedDuplicate: duplicateFinishCount(records),
-    windowRequested: Number.isFinite(size) && size > 0 ? size : null,
+    windowRequested: Number.isFinite(size) && size >= 0 ? size : null,
   };
 }
 

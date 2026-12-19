@@ -919,6 +919,20 @@ describe('dashboard-sections: сводка проблем (k4606)', () => {
   });
 });
 
+describe('dashboard-sections: окно калибровки 0 - вся история (k5924)', () => {
+  const records = [
+    { kind: 'finish', ts: '2026-12-15T10:00:00Z', card: 'k1', complexity: 2, estimate_min: 20, total_min: 10 },
+    { kind: 'finish', ts: '2026-12-15T10:05:00Z', card: 'k2', complexity: 3, estimate_min: 30, total_min: 20 },
+  ];
+
+  it('подписи говорят «вся история», а не «последние N» и не «окно 0»', () => {
+    const md = sectionEstimateCalibration(records, { window: 0 });
+    expect(md).toContain('окно: вся история');
+    expect(md).not.toContain('окно: последние');
+    expect(md).not.toContain('окно 0');
+  });
+});
+
 describe('dashboard-sections: реестр гипотез (k4606)', () => {
   const TABLE = [
     '| # | дата | гипотеза | предсказание | метрика | статус | доказательство |',

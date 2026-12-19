@@ -388,8 +388,8 @@ export function validateExperimentsSettings(draft) {
   if (!Number.isFinite(draft.killCriterionPct) || draft.killCriterionPct < 0 || draft.killCriterionPct > 100) {
     errors.killCriterionPct = 'Процент от 0 до 100'
   }
-  if (!Number.isInteger(draft.calibrationWindowCards) || draft.calibrationWindowCards < 1) {
-    errors.calibrationWindowCards = 'Целое ≥ 1'
+  if (!Number.isInteger(draft.calibrationWindowCards) || draft.calibrationWindowCards < 0) {
+    errors.calibrationWindowCards = 'Целое ≥ 0 (0 — вся история)'
   }
   if (!Number.isFinite(draft.errorBudgetThresholdPct) || draft.errorBudgetThresholdPct < 0 || draft.errorBudgetThresholdPct > 100) {
     errors.errorBudgetThresholdPct = 'Процент от 0 до 100'
@@ -1050,7 +1050,7 @@ function SettingsForm({ initial, transport }) {
         <NumberField id="exp-stop-cards" label="nStop карточек" value={model.nStopCards} error={errors.nStopCards} min={1} onChange={(raw) => patchNumber('nStopCards', raw)} />
         <NumberField id="exp-stop-events" label="nStop событий" value={model.nStopEvents} error={errors.nStopEvents} min={1} onChange={(raw) => patchNumber('nStopEvents', raw)} />
         <NumberField id="exp-kill" label="kill-критерий" value={model.killCriterionPct} error={errors.killCriterionPct} unit="%" min={0} max={100} onChange={(raw) => patchNumber('killCriterionPct', raw)} />
-        <NumberField id="exp-calibration" label="окно калибровки" value={model.calibrationWindowCards} error={errors.calibrationWindowCards} unit="карточек" min={1} onChange={(raw) => patchNumber('calibrationWindowCards', raw)} />
+        <NumberField id="exp-calibration" label="окно калибровки (0 — вся история)" value={model.calibrationWindowCards} error={errors.calibrationWindowCards} unit="карточек" min={0} onChange={(raw) => patchNumber('calibrationWindowCards', raw)} />
         <NumberField id="exp-budget" label="порог бюджета ошибок" value={model.errorBudgetThresholdPct} error={errors.errorBudgetThresholdPct} unit="%" min={0} max={100} onChange={(raw) => patchNumber('errorBudgetThresholdPct', raw)} />
       </div>
 

@@ -136,6 +136,17 @@ describe('tick-report: разделы из store', () => {
     assert.match(text, /новые: H1/);
     assert.match(text, /в правила: H1 · в практики: нет · в инжект: нет/);
   });
+
+  it('k5924: окно 0 из store - вся история, без «из 0» и без подмены на 180', () => {
+    store.settings.set('experiments.calibrationWindow', 0);
+    try {
+      const text = report();
+      assert.match(text, /глобальный k: 15 \(окно 15 пар\)/);
+      assert.doesNotMatch(text, /окно 15 пар из/);
+    } finally {
+      store.settings.set('experiments.calibrationWindow', 180);
+    }
+  });
 });
 
 describe('tick-report: крайние случаи', () => {
