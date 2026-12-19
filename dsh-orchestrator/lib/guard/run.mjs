@@ -32,7 +32,8 @@ import { OPEN_HYPOTHESES_MAX, VERDICT_N, duplicateNumbers, observationState } fr
 import { REGISTRY_MD, duplicateOf, isOpen, loadRegistry, removedWithNumericObservations, similarHypothesis } from './lib/hypothesis-registry.mjs';
 import { hypothesisStatus } from './lib/hypothesis-status.mjs';
 import { detectLoss, lastWriteWasCli } from './lib/board.mjs';
-import { readBoardSourceSafe } from './lib/board-source.mjs';
+import { readBoardSourceSafe, readImprovementsSource } from './lib/board-source.mjs';
+import { improvementProblems } from '../process/improvements.mjs';
 import { dashboardOkLine } from './lib/iteration-tail.mjs';
 import { hookBodyProblem } from './lib/hooks.mjs';
 import { reviewFirstIssue } from './lib/review-first.mjs';
@@ -462,6 +463,24 @@ let boardRead = null;
       const reasons = [parsed.storeError, ...problems].filter(Boolean);
       add('доска', `доска не читается (${parsed.source}: ${parsed.path}): ` + reasons.slice(0, 3).join('; '), 'восстановить из tmp/kanban-valid-backup.json');
     }
+  }
+}
+// k5894: улучшения (§15.6) - подтверждённое без пути, кандидат без пути/эффекта/даты,
+// мёртвое не в архиве, переполненный бюджет инжекта. Store читается readOnly и без
+// миграции (board-source.readImprovementsSource): нет store или другая версия схемы -
+// правило молчит, а не красит чужим долгом.
+{
+  const improvements = readImprovementsSource();
+  if (improvements.available) {
+    const configuredInject = Number(improvements.settings?.['improvements.injectLimit']);
+    const configuredOpen = Number(improvements.settings?.['improvements.openWindowHours']);
+    const improvementVerdict = improvementProblems(improvements.rows, {
+      now: Date.now(),
+      ...(Number.isInteger(configuredInject) && configuredInject > 0 ? { injectLimit: configuredInject } : {}),
+      ...(Number.isInteger(configuredOpen) && configuredOpen > 0 ? { openWindowHours: configuredOpen } : {}),
+    });
+    for (const problem of improvementVerdict.problems) add(problem.rule, problem.text, problem.fix);
+    if (!improvementVerdict.problems.length) ok.push(improvementVerdict.okLine);
   }
 }
 // В linked worktree доска — из главного checkout: файлы задач её карточек могут лежать

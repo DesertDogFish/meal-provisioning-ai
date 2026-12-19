@@ -32,6 +32,7 @@ import { SoulToolError, createSoulTools } from './soul.mjs';
 import { SpawnToolError, createSpawnTools } from './spawn.mjs';
 import { GuardToolError, createGuardTools } from './guard.mjs';
 import { HookToolError, createHookTools } from './hooks.mjs';
+import { ImprovementToolError, createImprovementTools } from './improvements.mjs';
 import { GUARD_SECTIONS } from '../guard/index.mjs';
 
 /** Отказ уровня реестра: нет workspace, сервис не смонтирован, плагин выгружен. */
@@ -270,8 +271,24 @@ function renderGuardCheck(_args, value) {
   return [head, ...shown].join('\n');
 }
 
+/** improvement_list: одна строка на кандидата - id, сигнал, путь, статус, окно, эффект. */
+function renderImprovementList(_args, value) {
+  const rows = Array.isArray(value?.candidates) ? value.candidates : [];
+  const counts = value?.counts && typeof value.counts === 'object'
+    ? Object.entries(value.counts).map(([status, n]) => status + '=' + n).join(' ')
+    : '';
+  if (!rows.length) return 'кандидатов улучшения нет' + (counts ? ' (' + counts + ')' : '');
+  return rows.map((row) => '#' + row.id + ' ' + row.signal
+    + ' · ' + (row.path ? row.path + (row.pathRef ? ':' + row.pathRef : '') : 'без пути')
+    + ' · ' + row.status
+    + (row.windowTo ? ' · окно до ' + row.windowTo : '')
+    + (row.effect?.decision ? ' · эффект ' + row.effect.decision : '')
+    + (row.epitaph ? ' · эпитафия: ' + row.epitaph : '')).join('\n') + (counts ? '\n(' + counts + ')' : '');
+}
+
 const RENDER_BY_NAME = Object.freeze({
   guard_check: renderGuardCheck,
+  improvement_list: renderImprovementList,
   card_show: renderCardShow,
   flow_event: renderFlowEvent,
   setting_show: renderSettingShow,
@@ -322,7 +339,7 @@ export function defineTool({ name, description, parameters, invoke, render = (_a
           || error instanceof MaintenanceToolError || error instanceof NotificationToolError
           || error instanceof JournalToolError
           || error instanceof RegistryToolError || error instanceof GuardToolError
-          || error instanceof HookToolError) {
+          || error instanceof HookToolError || error instanceof ImprovementToolError) {
           return { ok: false, code: error.code, message: error.message };
         }
         if (error instanceof TypeError) return { ok: false, code: 'INVALID_ARGUMENT', message: error.message };
@@ -876,6 +893,38 @@ const SPECS = Object.freeze([
     call: (api, args) => api.experiments.experimentStop(args),
   },
   {
+    name: 'improvement_list',
+    description: 'List improvement candidates with path, status, effect and archive; filters by status and path.',
+    parameters: objectSchema({
+      status: text('Status: open, active, confirmed, reverted, archived.'),
+      path: text('Path: inject, card, practice.'),
+      limit: integer('Maximum candidates to return (default 100).', 1),
+    }),
+    call: (api, args) => api.improvements.improvementList(args),
+  },
+  {
+    name: 'improvement_choose',
+    description: 'Choose exactly one path for a candidate (inject | card | practice) and pre-register its metric and effect window; the §15.6 inject budget is enforced.',
+    parameters: objectSchema({
+      id: integer('Improvement candidate id.', 1),
+      path: text('inject | card | practice.'),
+      ref: text('Concrete artifact: inject rule id, card id or practice tag.'),
+      metric: text('Metric to measure (default: the source signal).'),
+      windowFrom: text('Measurement window start ISO-8601 (default: now).'),
+      windowTo: text('Measurement window end ISO-8601 (default: now + effect window).'),
+    }, ['id', 'path', 'ref']),
+    call: (api, args) => api.improvements.improvementChoose(args),
+  },
+  {
+    name: 'improvement_close',
+    description: 'Close an improvement: evaluate its effect (confirmed stays, no effect/expired is archived with an epitaph) or archive it with an explicit epitaph.',
+    parameters: objectSchema({
+      id: integer('Improvement candidate id.', 1),
+      epitaph: text('Archive reason; without it the effect is evaluated.'),
+    }, ['id']),
+    call: (api, args) => api.improvements.improvementClose(args),
+  },
+  {
     name: 'notification_list',
     description: 'List orchestrator notifications, newest first, with the unread count; unackedOnly hides acknowledged ones.',
     parameters: objectSchema({
@@ -892,7 +941,7 @@ const SPECS = Object.freeze([
 ]);
 
 /**
- * 53 определения A-среза: актор и store разрешаются на каждом вызове из exec.
+ * 61 определение A-среза: актор и store разрешаются на каждом вызове из exec.
  *
  * @param {object} params
  *   workspace - createWorkspaceScope(); catalog - async () => string[] каталог моделей профиля;
@@ -940,6 +989,7 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
       cards: createCardTools({ store, actor, agent }),
       settings: createSettingTools({ store, actor, agent }),
       experiments: createExperimentTools({ store, actor }),
+      improvements: createImprovementTools({ store, actor }),
       attachments: createAttachmentTools({ store, root, actor, agent }),
       board: createBoardIoTools({ store, actor }),
       flow: createFlowTools({ store, actor, agent }),

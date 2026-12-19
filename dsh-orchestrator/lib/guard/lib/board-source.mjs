@@ -3,8 +3,10 @@
 // spawn-guard и dispatch не должны видеть доску по-своему. Старый .dsh-kanban.json
 // в рантайме не читается: его импорт - отдельная команда migrate-to-store.
 import fs from 'node:fs';
-import { LEGACY_COLUMN_IDS, runtimeDbPath } from '../../store/db.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { DEFAULT_BUSY_TIMEOUT_MS, LEGACY_COLUMN_IDS, SCHEMA_VERSION, runtimeDbPath } from '../../store/db.mjs';
 import { openStore } from '../../store/index.mjs';
+import { createImprovementsRepository } from '../../store/improvements.mjs';
 import { readMigrationMarker } from '../../store/settings.mjs';
 import { projectFs } from '../context.mjs';
 
@@ -112,4 +114,43 @@ export function readBoardCard(cardId, options = {}) {
   const { board, source, path } = readBoardSource(options);
   const card = board.cards.find((c) => c && c.id === cardId) ?? null;
   return { card, source, path };
+}
+
+/**
+ * k5894: улучшения для guard - ТОЛЬКО чтение: БД открывается readOnly и без миграции.
+ * Guard не имеет права мигрировать общий store главного checkout из непромерженного
+ * worktree: downgrade запрещён, и старый код перестал бы открывать базу. Нет store,
+ * другая версия схемы или ошибка - available:false с причиной: правило молчит, а не
+ * красит чужим долгом.
+ * @returns {{available: boolean, rows: object[], settings: object, path: string, reason?: string}}
+ */
+export function readImprovementsSource({ storeFile } = {}) {
+  const file = runtimeDbPath({ file: storeFile });
+  if (!projectFs.existsSync(file)) return { available: false, rows: [], settings: {}, path: file, reason: 'store нет' };
+  let db;
+  try {
+    db = new DatabaseSync(file, { readOnly: true });
+    db.exec('PRAGMA busy_timeout = ' + DEFAULT_BUSY_TIMEOUT_MS);
+    const version = Number(db.prepare('PRAGMA user_version').get().user_version ?? 0);
+    if (version !== SCHEMA_VERSION) {
+      return { available: false, rows: [], settings: {}, path: file, reason: 'схема v' + version + ', код v' + SCHEMA_VERSION };
+    }
+    const settings = {};
+    for (const row of db.prepare("SELECT key, value_json FROM settings WHERE key LIKE 'improvements.%'").all()) {
+      try {
+        settings[row.key] = JSON.parse(row.value_json);
+      } catch {
+        // битое значение настройки не должно ронять guard: остаётся дефолт
+      }
+    }
+    return { available: true, rows: createImprovementsRepository(db).list({ limit: 1000 }), settings, path: file };
+  } catch (error) {
+    return { available: false, rows: [], settings: {}, path: file, reason: String(error?.message ?? error) };
+  } finally {
+    try {
+      db?.close();
+    } catch {
+      // соединение уже закрыто - нечего делать
+    }
+  }
 }

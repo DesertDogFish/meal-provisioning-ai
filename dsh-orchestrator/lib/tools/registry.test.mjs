@@ -29,7 +29,7 @@ function execFor(dir, header = {}) {
   }
 }
 
-/** Workspace, board columns and the 52 definitions over a temporary store. */
+/** Workspace, board columns and the 61 definitions over a temporary store. */
 async function setup(dir) {
   const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
   const store = workspace.storeFor(dir)
@@ -40,12 +40,12 @@ async function setup(dir) {
   return { workspace, byName: new Map(definitions.map((tool) => [tool.name, tool])) }
 }
 
-test('definitions: 58 canonical names, unique, full DSH contract', () => {
+test('definitions: 61 canonical names, unique, full DSH contract', () => {
   const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
   try {
     const definitions = createToolDefinitions({ workspace, catalog: async () => ['sub/subq-savant-1.4'] })
-    assert.equal(definitions.length, 58)
-    assert.equal(new Set(definitions.map((tool) => tool.name)).size, 58)
+    assert.equal(definitions.length, 61)
+    assert.equal(new Set(definitions.map((tool) => tool.name)).size, 61)
     for (const tool of definitions) {
       assert.equal(typeof tool.description, 'string')
       assert.equal(tool.parameters.type, 'object')
