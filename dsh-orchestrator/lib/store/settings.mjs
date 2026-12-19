@@ -123,7 +123,8 @@ const SETTING_SCHEMAS = new Map([
   ['experiments.nStopCards', int(1, 1000)],
   ['experiments.nStopEvents', int(1, 10000)],
   ['experiments.killCriterion', num(0, 1)],
-  ['experiments.calibrationWindow', int(7, 180)],
+  // k5924: 0 - вся история пар «оценка→факт», положительное - последние N пар.
+  ['experiments.calibrationWindow', int(0, 180)],
   // k5894: жизненный цикл улучшения §15.6 - лимит инжекта, окно выбора пути и окно эффекта.
   ['improvements.injectLimit', int(1, 50)],
   ['improvements.openWindowHours', int(1, 720)],

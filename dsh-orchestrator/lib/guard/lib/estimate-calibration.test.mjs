@@ -35,6 +35,35 @@ describe('k5929: константы и окно', () => {
     assert.equal(calibrationWindowOf({ settings: { get: () => 'bad' } }), 180);
     assert.equal(calibrationWindowOf(null), 180);
   });
+
+  it('k5924: 0 - штатное значение «вся история», а не откат к дефолту', () => {
+    assert.equal(calibrationWindowOf({ settings: { get: () => 0 } }), 0);
+    assert.equal(calibrationWindowOf({ settings: { get: () => -1 } }), 180);
+    assert.equal(calibrationWindowOf({ settings: { get: () => 2.5 } }), 180);
+  });
+});
+
+describe('k5924: окно 0 считается по всей истории пар', () => {
+  // 20 старых пар с unit=5 (C2 × 10 мин) и 10 новых с unit=50 (C2 × 100 мин).
+  const history = [
+    ...Array.from({ length: 20 }, (_, i) => work('old' + i, 2, 10, { ts: new Date(Date.UTC(2026, 11, 1, i)).toISOString() })),
+    ...Array.from({ length: 10 }, (_, i) => work('new' + i, 2, 100, { ts: new Date(Date.UTC(2026, 11, 2, i)).toISOString() })),
+  ];
+
+  it('window=0 берёт все пары, window=20 - только последние; k разный', () => {
+    const all = calibrateCoefficients(history, { window: 0 });
+    const recent = calibrateCoefficients(history, { window: 20 });
+    assert.equal(all.n, 30);
+    assert.equal(recent.n, 20);
+    assert.ok(all.global < recent.global, 'старая история должна тянуть k вниз: ' + all.global + ' vs ' + recent.global);
+  });
+
+  it('window=0 не ломает метрики, LOO и rolling-origin', () => {
+    assert.equal(estimateStats(history, { window: 0 }).n, 30);
+    assert.equal(looStats(history, { window: 0 }).n, 30);
+    assert.equal(backtestStats(history, { window: 0 }).totalPairs, 30);
+    assert.equal(backtestStats(history, { window: 0 }).window, 0);
+  });
 });
 
 describe('k5929: работа против ожидания и other', () => {

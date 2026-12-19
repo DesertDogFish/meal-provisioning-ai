@@ -358,10 +358,18 @@ test('валидация S6: n_stop §15.3, границы чисел, веса;
   const smallStop = validateExperimentsSettings({ ...valid, nStopCards: 5, nStopEvents: 10 })
   assert.match(smallStop.nStopCards, /§15.3: не меньше 15 карточек или 50 событий/)
 
-  const bad = validateExperimentsSettings({ ...valid, maxConcurrent: 0, killCriterionPct: 120, calibrationWindowCards: 0 })
+  const bad = validateExperimentsSettings({ ...valid, maxConcurrent: 0, killCriterionPct: 120, calibrationWindowCards: -1 })
   assert.equal(bad.maxConcurrent, 'Целое от 1 до 10')
   assert.equal(bad.killCriterionPct, 'Процент от 0 до 100')
-  assert.equal(bad.calibrationWindowCards, 'Целое ≥ 1')
+  assert.equal(bad.calibrationWindowCards, 'Целое ≥ 0 (0 — вся история)')
+
+  // k5924: 0 - штатное «вся история», не ошибка валидации и не подмена дефолтом 180.
+  assert.equal(validateExperimentsSettings({ ...valid, calibrationWindowCards: 0 }).calibrationWindowCards, undefined)
+  const allHistory = parseSettings({ ok: true, settings: { experiments: { calibrationWindow: 0 } } })
+  assert.equal(allHistory.calibrationWindowCards, 0)
+  assert.deepEqual(settingsChanges({ ...valid, calibrationWindowCards: 0 }, { ...valid, calibrationWindowCards: 180 }), [
+    { key: 'experiments.calibrationWindow', value: 0 },
+  ])
 
   const noWeight = validateExperimentsSettings({ ...valid, painWeights: { t_code: 0, t_review: 0, error: 0, flow_efficiency: 0 } })
   assert.equal(noWeight['painWeights.t_code'], 'Хотя бы один вес больше нуля')
