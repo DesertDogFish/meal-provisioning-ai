@@ -25,7 +25,8 @@ import { pathToFileURL } from 'node:url';
 
 import { boardPath } from './board.mjs';
 import { dispatchedAgents, readMetricsRawJournal } from './metrics-raw.mjs';
-import { resolveProjectFile } from '../../session-files.mjs';
+import { mainCheckoutRoot, resolveProjectFile } from '../../session-files.mjs';
+import { readLiveAgentsSnapshot } from '../../live-agents-snapshot.mjs';
 import { injectDeadIds } from './inject-hygiene.mjs';
 import { loadRegistry } from './hypothesis-registry.mjs';
 import { analyzeIterations } from '../rules/iteration-log.mjs';
@@ -33,7 +34,7 @@ import { injectSyncReport, readRuleIds } from '../rules/inject-sync.mjs';
 import { boardStatusDrift } from '../rules/task-status.mjs';
 import { openTimerSummary } from '../rules/timer-journal.mjs';
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
-import { projectFs } from '../context.mjs';
+import { projectFs, projectRoot } from '../context.mjs';
 
 let argv = process.argv.slice(2);
 const has = (f) => argv.includes('--' + f);
@@ -105,9 +106,13 @@ function driftMetrics() {
   const approximate = rows.filter((l) => /^\|[^|]*\|[^|]*\|\s*~/.test(l)).length;
   // Живость - тем же порогом, что у guard: один разбор журнала, а не второй цикл.
   const records = readMetricsRawJournal().records;
+  // k5890: живой субагент сессии DSH (снимок плагина) - тоже признак live,
+  // как и активный dispatch; для отсутствующих в сессии остаётся порог по давности.
+  const sessionLiveAgents = readLiveAgentsSnapshot({ root: mainCheckoutRoot(projectRoot()) });
+  const activeAgents = new Set([...dispatchedAgents(records), ...sessionLiveAgents]);
   const journal = openTimerSummary(records, {
     staleMin: processSettings(loadProcessBudget()).staleMin,
-    activeAgents: dispatchedAgents(records),
+    activeAgents,
   });
   return {
     rows: rows.length,

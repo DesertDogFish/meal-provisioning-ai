@@ -68,6 +68,20 @@ describe('createSessionAgents.list', () => {
     assert.deepEqual(await createSessionAgents({}).list(host.caller), []);
   });
 
+  it('k5890: запомненный вызывающий позволяет фоновый list без явного caller', async () => {
+    const host = fakeHost({ entries: [{ kind: 'child', mode: 'continuable', id: 's-1', path: 'coder-1s' }] });
+    const adapter = createSessionAgents({ subagents: host.runtime, agents: host.agents });
+
+    adapter.remember(host.caller);
+    const rows = await adapter.list();
+
+    assert.deepEqual(rows.map((row) => row.name), ['coder-1s']);
+    assert.equal(host.calls[0][0], 'rootOf');
+    assert.equal(host.calls[0][1], host.caller);
+  });
+});
+
+describe('createSessionAgents.list lazy services', () => {
   it('сервисы читаются лениво: геттер вызывается в момент list', async () => {
     const host = fakeHost({ entries: [{ kind: 'child', mode: 'continuable', id: 's-1', path: 'coder-1' }] });
     let ready = false;
