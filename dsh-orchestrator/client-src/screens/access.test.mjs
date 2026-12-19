@@ -251,7 +251,8 @@ test('адаптер: статус из GET /settings, показа и пере�
   assert.deepEqual(await tools.status(), { tokenSet: true, dataAuth: false })
   await assert.rejects(tools.showTokenOnce(), (error) => error instanceof ToolError && error.code === 'NOT_CONNECTED')
   await assert.rejects(tools.reissueToken(), (error) => error.code === 'NOT_CONNECTED')
-  await assert.rejects(tools.setDataAuth(true), (error) => error.code === 'NOT_CONNECTED')
+  // тумблер теперь подключён: /settings/change есть в транспорте (раньше роута не было)
+  await tools.setDataAuth(true).then(() => {}, (error) => assert.notEqual(error.code, 'NOT_CONNECTED'))
 })
 
 test('адаптер: ответ без дерева или без группы access - MALFORMED', async () => {

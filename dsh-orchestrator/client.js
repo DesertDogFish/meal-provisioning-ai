@@ -35,11 +35,11 @@ __export(entry_exports, {
   default: () => entry_default
 });
 module.exports = __toCommonJS(entry_exports);
-var import_react30 = __toESM(require("react"), 1);
+var import_react31 = __toESM(require("react"), 1);
 
 // client-src/shell.jsx
-var import_react28 = __toESM(require("react"), 1);
-var import_react29 = require("react");
+var import_react29 = __toESM(require("react"), 1);
+var import_react30 = require("react");
 
 // client-src/screens/board.jsx
 var import_react4 = __toESM(require("react"), 1);
@@ -1079,6 +1079,7 @@ var ROUTES = Object.freeze({
   board: Object.freeze({ method: "GET", path: "/board" }),
   card: Object.freeze({ method: "GET", path: "/card" }),
   change: Object.freeze({ method: "POST", path: "/card/change" }),
+  settingsChange: Object.freeze({ method: "POST", path: "/settings/change" }),
   move: Object.freeze({ method: "POST", path: "/card/move" }),
   comment: Object.freeze({ method: "POST", path: "/card/comment" }),
   ack: Object.freeze({ method: "POST", path: "/card/ack" }),
@@ -4143,8 +4144,8 @@ function SidebarScreen({ transport: provided }) {
 var Component3 = SidebarScreen;
 
 // client-src/screens/settings.jsx
-var import_react13 = __toESM(require("react"), 1);
-var import_react14 = require("react");
+var import_react14 = __toESM(require("react"), 1);
+var import_react15 = require("react");
 
 // client-src/styles/settings-css.js
 var settings_css_default = `@scope (.orch-settings) {
@@ -7171,6 +7172,217 @@ var settings_css_default = `@scope (.orch-settings) {
 }
 `;
 
+// client-src/screens/access.jsx
+var import_react13 = __toESM(require("react"), 1);
+
+// client-src/styles/access-css.js
+var access_css_default = `@scope (.orch-panel-root) {
+  .modal-backdrop { position: fixed; inset: 0; z-index: 40; background: var(--overlay); }
+
+  .modal { position: fixed; top: 50%; left: 50%; z-index: 50; display: flex; flex-direction: column; width: 960px; height: 720px; max-width: calc(100vw - 32px); max-height: 100vh; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-panel); box-shadow: var(--shadow-modal); transform: translate(-50%, -50%); }
+
+  .nc-modal { width: 640px; }
+
+  .nc-modal.confirm-modal { width: 460px; height: auto; max-height: 80vh; }
+
+  .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; height: 56px; padding: 0 16px 0 24px; border-bottom: 1px solid var(--border); }
+
+  .modal-title { font-size: var(--fs-h1); line-height: var(--lh-h1); font-weight: 600; }
+
+  .nc-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px 24px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+
+  .modal-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; height: 64px; padding: 0 24px; border-top: 1px solid var(--border); background: var(--surface); }
+}
+`;
+
+// client-src/screens/access.jsx
+var DATA_TOKEN_HEADER = "X-Orchestrator-Token";
+var DATA_AUTH_SETTING = "access.dataAuth";
+var EMPTY_STATUS = { tokenSet: false, dataAuth: false };
+function errorText(error) {
+  return error instanceof Error && error.message ? error.message : "Не удалось выполнить действие";
+}
+function statusLine(loaded, tokenSet, error) {
+  if (loaded) return "Data-интерфейс: " + (tokenSet ? "токен задан" : "токен не задан");
+  if (error) return "Data-интерфейс: статус не загружен";
+  return "Data-интерфейс: проверяю токен…";
+}
+async function copyText(text) {
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+  }
+  return false;
+}
+function accessStatusOf(tree) {
+  if (!tree || typeof tree !== "object" || Array.isArray(tree)) {
+    throw new ToolError("MALFORMED", "Ответ настроек - не дерево ключей");
+  }
+  const access = tree.access;
+  if (!access || typeof access !== "object" || Array.isArray(access)) {
+    throw new ToolError("MALFORMED", "В ответе настроек нет группы access");
+  }
+  const mark = access.tokenHash;
+  const tokenSet = typeof mark === "boolean" ? mark : mark !== null && typeof mark === "object" && mark.set === true;
+  if (typeof access.dataAuth !== "boolean") {
+    throw new ToolError("MALFORMED", "В настройках нет флага " + DATA_AUTH_SETTING);
+  }
+  return { tokenSet, dataAuth: access.dataAuth };
+}
+function createAccessTools(transport) {
+  const status = async () => accessStatusOf((await transport.settings())?.settings);
+  return Object.freeze({
+    status,
+    async showTokenOnce() {
+      const envelope = await transport.call("accessTokenShow");
+      if (envelope?.token === null) return null;
+      if (typeof envelope?.token !== "string" || !envelope.token) {
+        throw new ToolError("MALFORMED", "Ответ показа токена без токена");
+      }
+      return envelope.token;
+    },
+    async reissueToken() {
+      const envelope = await transport.call("accessTokenReissue");
+      if (typeof envelope?.token !== "string" || !envelope.token) {
+        throw new ToolError("MALFORMED", "Перевыпуск не вернул токен");
+      }
+      return envelope.token;
+    },
+    async setDataAuth(enabled) {
+      await transport.call("settingsChange", { key: DATA_AUTH_SETTING, value: enabled });
+      return status();
+    }
+  });
+}
+function SettingsAccess({ tools }) {
+  const access = (0, import_react13.useMemo)(() => tools ?? createAccessTools(createTransport()), [tools]);
+  const [status, setStatus] = (0, import_react13.useState)(EMPTY_STATUS);
+  const [loaded, setLoaded] = (0, import_react13.useState)(false);
+  const [reloadNo, setReloadNo] = (0, import_react13.useState)(0);
+  const [token, setToken] = (0, import_react13.useState)(null);
+  const [confirmOpen, setConfirmOpen] = (0, import_react13.useState)(false);
+  const [busy, setBusy] = (0, import_react13.useState)(false);
+  const [notice, setNotice] = (0, import_react13.useState)(null);
+  const [error, setError] = (0, import_react13.useState)(null);
+  const [copied, setCopied] = (0, import_react13.useState)(false);
+  (0, import_react13.useEffect)(() => {
+    let cancelled = false;
+    setLoaded(false);
+    access.status().then(
+      (next) => {
+        if (cancelled) return;
+        setStatus(next);
+        setError(null);
+        setLoaded(true);
+      },
+      (failure) => {
+        if (cancelled) return;
+        setError(errorText(failure));
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [access, reloadNo]);
+  const run = async (action) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (failure) {
+      setError(errorText(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const showOnce = () => run(async () => {
+    setNotice(null);
+    const shown = await access.showTokenOnce();
+    if (!shown) {
+      setNotice("Токен уже задан: значение не восстанавливается - только перевыпуск.");
+      return;
+    }
+    setToken(shown);
+    setCopied(false);
+    setStatus((prev) => ({ ...prev, tokenSet: true }));
+    setNotice("Токен покажется один раз: сохрани его - после закрытия поля его не вернуть.");
+  });
+  const reissue = () => run(async () => {
+    setConfirmOpen(false);
+    setNotice(null);
+    const shown = await access.reissueToken();
+    setToken(shown);
+    setCopied(false);
+    setStatus((prev) => ({ ...prev, tokenSet: true }));
+    setNotice("Старый токен больше не работает. Новый покажется один раз.");
+  });
+  const hideToken = () => {
+    setToken(null);
+    setCopied(false);
+    setNotice("Токен скрыт: снова его покажет только перевыпуск.");
+  };
+  const toggleDataAuth = (enabled) => run(async () => {
+    setNotice(null);
+    const next = await access.setDataAuth(enabled);
+    setStatus(next);
+    setNotice(enabled ? "access.dataAuth включён: токен обязателен и с loopback." : "access.dataAuth выключен: loopback ходит без токена.");
+  });
+  const copy = async () => {
+    if (!token) return;
+    const done = await copyText(token);
+    setCopied(done);
+    if (!done) setError("Не удалось скопировать: выдели токен в поле и скопируй вручную.");
+  };
+  return /* @__PURE__ */ import_react13.default.createElement("section", { className: "set-pane", "data-pane": "access", "aria-label": "Доступ" }, /* @__PURE__ */ import_react13.default.createElement("style", null, access_css_default), /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-head" }, /* @__PURE__ */ import_react13.default.createElement("h2", null, "Доступ"), /* @__PURE__ */ import_react13.default.createElement("p", null, "Токен data-интерфейса и тумблер access.dataAuth. Значение показывается один раз, на сервере хранится только его хэш.")), /* @__PURE__ */ import_react13.default.createElement("div", { className: "access-card" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "access-card-head" }, /* @__PURE__ */ import_react13.default.createElement("div", null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "option-title" }, "Data-интерфейс"), /* @__PURE__ */ import_react13.default.createElement("p", { className: "option-desc" }, "Доступ к данным оркестратора по заголовку ", DATA_TOKEN_HEADER, "."))), /* @__PURE__ */ import_react13.default.createElement("p", { className: "access-status" }, statusLine(loaded, status.tokenSet, error)), token ? /* @__PURE__ */ import_react13.default.createElement("div", { className: "field access-token-field" }, /* @__PURE__ */ import_react13.default.createElement("label", { className: "field-label", htmlFor: "data-token" }, "Токен (показывается один раз)"), /* @__PURE__ */ import_react13.default.createElement("div", { className: "password-field" }, /* @__PURE__ */ import_react13.default.createElement(
+    "input",
+    {
+      id: "data-token",
+      className: "input",
+      type: "password",
+      value: token,
+      readOnly: true,
+      autoComplete: "off",
+      spellCheck: false
+    }
+  ), /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn-icon password-eye", type: "button", onClick: hideToken, "aria-label": "Скрыть токен" }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-close", "aria-hidden": "true" }))), /* @__PURE__ */ import_react13.default.createElement("span", { className: "field-hint" }, "Закрой поле - и значение не вернуть: на сервере только хэш.")) : /* @__PURE__ */ import_react13.default.createElement("p", { className: "field-hint" }, status.tokenSet ? "Токен задан: значение не показывается, сервер хранит его хэшем." : "Токен ещё не создан."), /* @__PURE__ */ import_react13.default.createElement("div", { className: "access-check" }, /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: showOnce, disabled: busy || !loaded || status.tokenSet }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-eye", "aria-hidden": "true" }), "Показать один раз"), /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: () => setConfirmOpen(true), disabled: busy || !loaded }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Перевыпустить"), /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: copy, disabled: !token || busy }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-copy", "aria-hidden": "true" }), copied ? "Скопировано" : "Скопировать")), status.tokenSet && !token && /* @__PURE__ */ import_react13.default.createElement("p", { className: "field-hint" }, "Токен уже задан: показ погаснет - значение не восстанавливается, только перевыпуск."), notice && /* @__PURE__ */ import_react13.default.createElement("p", { className: "field-hint", role: "status" }, notice), error && /* @__PURE__ */ import_react13.default.createElement("p", { className: "field-hint", role: "alert" }, error, !loaded && /* @__PURE__ */ import_react13.default.createElement(
+    "button",
+    {
+      className: "btn btn-secondary",
+      type: "button",
+      onClick: () => {
+        setError(null);
+        setReloadNo((n) => n + 1);
+      }
+    },
+    "Повторить"
+  ))), /* @__PURE__ */ import_react13.default.createElement("div", { className: "access-card" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "access-card-head" }, /* @__PURE__ */ import_react13.default.createElement("div", null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "option-title" }, "Требовать токен"), /* @__PURE__ */ import_react13.default.createElement("p", { className: "option-desc" }, "Тумблер access.dataAuth: токен обязателен даже с loopback-адреса. Выключен - loopback ходит без токена.")), /* @__PURE__ */ import_react13.default.createElement("label", { className: "switch" }, /* @__PURE__ */ import_react13.default.createElement(
+    "input",
+    {
+      type: "checkbox",
+      checked: status.dataAuth,
+      disabled: busy || !loaded || !status.tokenSet,
+      onChange: (event) => toggleDataAuth(event.target.checked),
+      "aria-label": "access.dataAuth: требовать токен для data-интерфейса"
+    }
+  ), /* @__PURE__ */ import_react13.default.createElement("span", { className: "switch-track" }))), !status.tokenSet && /* @__PURE__ */ import_react13.default.createElement("p", { className: "field-hint" }, "Сначала задай токен: включённый тумблер без токена закроет доступ даже с loopback.")), confirmOpen && /* @__PURE__ */ import_react13.default.createElement(import_react13.default.Fragment, null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "modal-backdrop", "aria-hidden": "true", onClick: () => setConfirmOpen(false) }), /* @__PURE__ */ import_react13.default.createElement(
+    "div",
+    {
+      className: "modal nc-modal confirm-modal",
+      role: "alertdialog",
+      "aria-modal": "true",
+      "aria-labelledby": "reissue-token-title",
+      "aria-describedby": "reissue-token-text"
+    },
+    /* @__PURE__ */ import_react13.default.createElement("div", { className: "modal-head" }, /* @__PURE__ */ import_react13.default.createElement("h1", { className: "modal-title", id: "reissue-token-title" }, "Перевыпустить токен?")),
+    /* @__PURE__ */ import_react13.default.createElement("div", { className: "nc-body" }, /* @__PURE__ */ import_react13.default.createElement("p", { id: "reissue-token-text" }, "Старый токен перестанет работать: клиенты с ним получат 401."), /* @__PURE__ */ import_react13.default.createElement("p", { className: "muted" }, "Новый токен покажется один раз - сохрани его сразу.")),
+    /* @__PURE__ */ import_react13.default.createElement("div", { className: "modal-foot" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "modal-actions" }, /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: () => setConfirmOpen(false) }, "Отмена"), /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-primary", type: "button", onClick: reissue, disabled: busy }, "Перевыпустить")))
+  )));
+}
+var Component4 = SettingsAccess;
+
 // client-src/screens/settings.jsx
 var ROLES = Object.freeze([
   Object.freeze({ id: "coder", name: "Кодер", icon: "i-cpu" }),
@@ -7307,11 +7519,36 @@ var KEY_PATTERNS = Object.freeze([
   { pattern: /^role\.insertions\./, spec: { section: "soul", kind: "readonly", label: "Вставки роли", hint: "Правятся в разделе «Роли и Соул»." } },
   { pattern: /^secret\./, spec: { section: "access", kind: "secret", label: "Секрет", hint: "Значение не отдаётся: только флаг «задан»." } }
 ]);
-function settingMeta(key, value) {
+function kindOfType(type, editable) {
+  if (editable === false) return "readonly";
+  switch (type) {
+    case "boolean":
+      return "boolean";
+    case "number":
+      return "number";
+    case "select":
+      return "select";
+    case "secret":
+      return "secret";
+    case "json":
+      return "json";
+    default:
+      return "string";
+  }
+}
+function settingMeta(key, value, entry) {
   const known = REGISTRY.get(key);
   if (known) return known;
   const pattern = KEY_PATTERNS.find((rule) => rule.pattern.test(key));
   if (pattern) return pattern.spec;
+  if (entry?.section || entry?.type) {
+    return {
+      section: SECTIONS.some((item) => item.id === entry.section) ? entry.section : "all",
+      kind: kindOfType(entry.type, entry.editable),
+      label: String(key).replace(/^process\./, ""),
+      hint: entry.description || (entry.source && entry.source !== "store" ? "Настройка процесса: значение из " + entry.source + "." : void 0)
+    };
+  }
   const section = SECTIONS.some((item) => item.id === key.split(".")[0]) ? key.split(".")[0] : "all";
   return { section, kind: inferKind(value), label: key, hint: "Ключа нет в клиентском реестре: тип выведен из значения.", unknown: true };
 }
@@ -7339,10 +7576,34 @@ function flattenSettings(tree, prefix = "") {
   }
   return entries.sort((left, right) => left.key.localeCompare(right.key));
 }
+function registryEntryOf(raw) {
+  if (!isPlainObject(raw) || typeof raw.key !== "string" || !raw.key) return null;
+  return {
+    key: raw.key,
+    value: raw.value,
+    secret: isSecretMark(raw.value),
+    source: typeof raw.source === "string" ? raw.source : "store",
+    type: typeof raw.type === "string" ? raw.type : null,
+    section: typeof raw.section === "string" ? raw.section : null,
+    editable: raw.editable !== false,
+    description: typeof raw.description === "string" ? raw.description : ""
+  };
+}
 function parseSettings(value) {
   if (!isPlainObject(value)) throw new ToolError("MALFORMED", "Ответ настроек - не объект");
-  if (!isPlainObject(value.settings)) throw new ToolError("MALFORMED", "В ответе нет дерева settings");
-  return flattenSettings(value.settings);
+  const registry = Array.isArray(value.registry) ? value.registry.map(registryEntryOf).filter(Boolean) : null;
+  if (registry === null && !isPlainObject(value.settings)) throw new ToolError("MALFORMED", "В ответе нет дерева settings");
+  const entries = /* @__PURE__ */ new Map();
+  for (const entry of registry ?? []) entries.set(entry.key, entry);
+  if (isPlainObject(value.settings)) {
+    for (const entry of flattenSettings(value.settings)) if (!entries.has(entry.key)) entries.set(entry.key, entry);
+  }
+  if (registry !== null) {
+    for (const key of REGISTRY.keys()) {
+      if (!entries.has(key)) entries.set(key, { key, value: void 0, missing: true, source: "store", editable: false });
+    }
+  }
+  return [...entries.values()].sort((left, right) => left.key.localeCompare(right.key));
 }
 async function loadSettings(transport) {
   return parseSettings(await transport.settings());
@@ -7361,7 +7622,7 @@ function initialDraft(meta, entry) {
   return entry.value;
 }
 function fieldView(entry, drafts) {
-  const meta = settingMeta(entry.key, entry.value);
+  const meta = settingMeta(entry.key, entry.value, entry);
   const edited = Object.prototype.hasOwnProperty.call(drafts, entry.key);
   const draft = edited ? drafts[entry.key] : initialDraft(meta, entry);
   return { entry, meta, draft, edited, dirty: edited && isDirty(entry, meta, draft) };
@@ -7420,6 +7681,7 @@ function validateDraft(meta, draft) {
   }
 }
 function formatSettingValue(value) {
+  if (value === void 0) return "не задано";
   if (isSecretMark(value)) return value.set ? "задан" : "не задан";
   if (value === "") return "не задан";
   if (value !== null && typeof value === "object") return JSON.stringify(value);
@@ -7475,9 +7737,11 @@ function describeError6(cause) {
   }
   return { message };
 }
-async function changeSetting(transport, key, value) {
+async function changeSetting(transport, key, value, ownerInstruction) {
   if (typeof transport?.call !== "function") throw notConnected("settingsChange");
-  return transport.call("settingsChange", { key, value });
+  const args = { key, value };
+  if (typeof ownerInstruction === "string" && ownerInstruction.trim()) args.ownerInstruction = ownerInstruction.trim();
+  return transport.call("settingsChange", args);
 }
 async function callTool(transport, name, args) {
   if (typeof transport?.call !== "function") throw notConnected(name);
@@ -7488,13 +7752,13 @@ function readPath() {
   return hash.startsWith("/") ? hash : "/settings";
 }
 function useRoutePath(initial) {
-  const [current, setCurrent] = (0, import_react14.useState)(() => initial ?? readPath());
-  (0, import_react14.useEffect)(() => {
+  const [current, setCurrent] = (0, import_react15.useState)(() => initial ?? readPath());
+  (0, import_react15.useEffect)(() => {
     const onChange = () => setCurrent(readPath());
     globalThis.addEventListener?.("hashchange", onChange);
     return () => globalThis.removeEventListener?.("hashchange", onChange);
   }, []);
-  const navigate = (0, import_react14.useCallback)((next) => {
+  const navigate = (0, import_react15.useCallback)((next) => {
     setCurrent(next);
     if (!initial && globalThis.location) globalThis.location.hash = next;
   }, [initial]);
@@ -7517,14 +7781,16 @@ function pathOfSection(id) {
   return PATH_BY_SECTION[id] ?? "/settings";
 }
 function useSettings(transport) {
-  const [state, setState] = (0, import_react14.useState)({ status: "loading" });
-  const [attempt, setAttempt] = (0, import_react14.useState)(0);
-  const [drafts, setDrafts] = (0, import_react14.useState)({});
-  const [errors, setErrors] = (0, import_react14.useState)({});
-  const [saving, setSaving] = (0, import_react14.useState)(false);
-  const [toast, setToast] = (0, import_react14.useState)(null);
-  const reload = (0, import_react14.useCallback)(() => setAttempt((value) => value + 1), []);
-  (0, import_react14.useEffect)(() => {
+  const [state, setState] = (0, import_react15.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react15.useState)(0);
+  const [drafts, setDrafts] = (0, import_react15.useState)({});
+  const [errors, setErrors] = (0, import_react15.useState)({});
+  const [saving, setSaving] = (0, import_react15.useState)(false);
+  const [toast, setToast] = (0, import_react15.useState)(null);
+  const [instructions, setInstructions] = (0, import_react15.useState)({});
+  const [needsInstruction, setNeedsInstruction] = (0, import_react15.useState)({});
+  const reload = (0, import_react15.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react15.useEffect)(() => {
     let alive = true;
     setState((prev) => prev.entries ? prev : { status: "loading" });
     loadSettings(transport).then(
@@ -7544,18 +7810,18 @@ function useSettings(transport) {
       alive = false;
     };
   }, [transport, attempt]);
-  (0, import_react14.useEffect)(() => {
+  (0, import_react15.useEffect)(() => {
     if (!toast) return void 0;
     const timer = setTimeout(() => setToast(null), 4e3);
     return () => clearTimeout(timer);
   }, [toast]);
   const entries = state.entries ?? state.lastEntries ?? [];
-  const views = (0, import_react14.useMemo)(() => new Map(entries.map((entry) => [entry.key, fieldView(entry, drafts)])), [entries, drafts]);
-  const dirtyKeys = (0, import_react14.useMemo)(
+  const views = (0, import_react15.useMemo)(() => new Map(entries.map((entry) => [entry.key, fieldView(entry, drafts)])), [entries, drafts]);
+  const dirtyKeys = (0, import_react15.useMemo)(
     () => [...views.values()].filter((view) => view.dirty).map((view) => view.entry.key).sort(),
     [views]
   );
-  const setDraft = (0, import_react14.useCallback)((key, value) => {
+  const setDraft = (0, import_react15.useCallback)((key, value) => {
     setDrafts((prev) => ({ ...prev, [key]: value }));
     setErrors((prev) => {
       if (!(key in prev)) return prev;
@@ -7565,7 +7831,7 @@ function useSettings(transport) {
     });
     setToast(null);
   }, []);
-  const resetDraft = (0, import_react14.useCallback)((key) => {
+  const resetDraft = (0, import_react15.useCallback)((key) => {
     setDrafts((prev) => {
       if (!(key in prev)) return prev;
       const next = { ...prev };
@@ -7573,11 +7839,30 @@ function useSettings(transport) {
       return next;
     });
   }, []);
-  const discard = (0, import_react14.useCallback)(() => {
+  const discard = (0, import_react15.useCallback)(() => {
     setDrafts({});
     setErrors({});
+    setInstructions({});
+    setNeedsInstruction({});
   }, []);
-  const save = (0, import_react14.useCallback)(async (only) => {
+  const setInstruction = (0, import_react15.useCallback)((key, text) => {
+    setInstructions((prev) => ({ ...prev, [key]: text }));
+  }, []);
+  const clearInstruction = (0, import_react15.useCallback)((key) => {
+    setInstructions((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    setNeedsInstruction((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }, []);
+  const save = (0, import_react15.useCallback)(async (only) => {
     const keys = (only ?? dirtyKeys).filter((key) => views.get(key)?.dirty);
     if (!keys.length) return true;
     const problems = {};
@@ -7596,13 +7881,15 @@ function useSettings(transport) {
     for (const key of keys) {
       const view = views.get(key);
       try {
-        await changeSetting(transport, key, toValue(view.meta, view.draft));
+        await changeSetting(transport, key, toValue(view.meta, view.draft), instructions[key]);
         saved += 1;
         resetDraft(key);
+        clearInstruction(key);
       } catch (cause) {
         failed = true;
         const message = cause?.message ?? String(cause);
         setErrors((prev) => ({ ...prev, [key]: message }));
+        if (cause?.code === "NEEDS_OWNER_INSTRUCTION") setNeedsInstruction((prev) => ({ ...prev, [key]: true }));
         setToast({ tone: "error", text: message });
         break;
       }
@@ -7613,8 +7900,25 @@ function useSettings(transport) {
       reload();
     }
     return !failed;
-  }, [dirtyKeys, reload, resetDraft, transport, views]);
-  return { state, entries, views, dirtyKeys, errors, saving, toast, setToast, setDraft, resetDraft, discard, save, reload };
+  }, [clearInstruction, dirtyKeys, instructions, reload, resetDraft, transport, views]);
+  return {
+    state,
+    entries,
+    views,
+    dirtyKeys,
+    errors,
+    saving,
+    toast,
+    instructions,
+    needsInstruction,
+    setToast,
+    setDraft,
+    resetDraft,
+    setInstruction,
+    discard,
+    save,
+    reload
+  };
 }
 function parseSoul(value) {
   if (!isPlainObject(value)) throw new ToolError("MALFORMED", "Ответ Соула - не объект");
@@ -7626,10 +7930,10 @@ function parseSoul(value) {
   };
 }
 function useSoul(transport, role) {
-  const [state, setState] = (0, import_react14.useState)({ status: "loading" });
-  const [attempt, setAttempt] = (0, import_react14.useState)(0);
-  const reload = (0, import_react14.useCallback)(() => setAttempt((value) => value + 1), []);
-  (0, import_react14.useEffect)(() => {
+  const [state, setState] = (0, import_react15.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react15.useState)(0);
+  const reload = (0, import_react15.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react15.useEffect)(() => {
     let alive = true;
     setState((prev) => prev.data ? prev : { status: "loading" });
     if (typeof transport?.soul !== "function") {
@@ -7656,10 +7960,10 @@ function useSoul(transport, role) {
   return [state, reload];
 }
 function NotConnected3({ what }) {
-  return /* @__PURE__ */ import_react13.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "не подключено: ", what);
+  return /* @__PURE__ */ import_react14.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react14.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "не подключено: ", what);
 }
 function Switch({ checked, onChange, label: label3, disabled }) {
-  return /* @__PURE__ */ import_react13.default.createElement("label", { className: "switch" }, /* @__PURE__ */ import_react13.default.createElement(
+  return /* @__PURE__ */ import_react14.default.createElement("label", { className: "switch" }, /* @__PURE__ */ import_react14.default.createElement(
     "input",
     {
       type: "checkbox",
@@ -7668,10 +7972,10 @@ function Switch({ checked, onChange, label: label3, disabled }) {
       "aria-label": label3,
       onChange: (event) => onChange(event.target.checked)
     }
-  ), /* @__PURE__ */ import_react13.default.createElement("span", { className: "switch-track" }));
+  ), /* @__PURE__ */ import_react14.default.createElement("span", { className: "switch-track" }));
 }
 function Seg({ label: label3, value, options, labels, onChange, disabled }) {
-  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "seg", role: "group", "aria-label": label3 }, options.map((option) => /* @__PURE__ */ import_react13.default.createElement(
+  return /* @__PURE__ */ import_react14.default.createElement("div", { className: "seg", role: "group", "aria-label": label3 }, options.map((option) => /* @__PURE__ */ import_react14.default.createElement(
     "button",
     {
       key: option,
@@ -7685,7 +7989,7 @@ function Seg({ label: label3, value, options, labels, onChange, disabled }) {
   )));
 }
 function NumberControl({ id, meta, draft, invalid, onChange }) {
-  const input = /* @__PURE__ */ import_react13.default.createElement(
+  const input = /* @__PURE__ */ import_react14.default.createElement(
     "input",
     {
       id,
@@ -7700,13 +8004,13 @@ function NumberControl({ id, meta, draft, invalid, onChange }) {
     }
   );
   const unit = meta.unit ?? "";
-  return unit ? /* @__PURE__ */ import_react13.default.createElement("div", { className: "unit-input" }, input, /* @__PURE__ */ import_react13.default.createElement("span", null, unit)) : input;
+  return unit ? /* @__PURE__ */ import_react14.default.createElement("div", { className: "unit-input" }, input, /* @__PURE__ */ import_react14.default.createElement("span", null, unit)) : input;
 }
 function SelectControl({ id, meta, draft, invalid, onChange }) {
-  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react13.default.createElement("select", { id, className: "select", value: String(draft), "aria-invalid": invalid, onChange: (event) => onChange(event.target.value) }, (meta.options ?? []).map((option) => /* @__PURE__ */ import_react13.default.createElement("option", { key: option, value: option }, meta.labels?.[option] ?? option))), /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }));
+  return /* @__PURE__ */ import_react14.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react14.default.createElement("select", { id, className: "select", value: String(draft), "aria-invalid": invalid, onChange: (event) => onChange(event.target.value) }, (meta.options ?? []).map((option) => /* @__PURE__ */ import_react14.default.createElement("option", { key: option, value: option }, meta.labels?.[option] ?? option))), /* @__PURE__ */ import_react14.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }));
 }
 function TextControl({ id, draft, invalid, onChange }) {
-  return /* @__PURE__ */ import_react13.default.createElement(
+  return /* @__PURE__ */ import_react14.default.createElement(
     "input",
     {
       id,
@@ -7719,7 +8023,7 @@ function TextControl({ id, draft, invalid, onChange }) {
   );
 }
 function JsonControl({ id, meta, draft, invalid, onChange }) {
-  return /* @__PURE__ */ import_react13.default.createElement(
+  return /* @__PURE__ */ import_react14.default.createElement(
     "textarea",
     {
       id,
@@ -7734,7 +8038,7 @@ function JsonControl({ id, meta, draft, invalid, onChange }) {
 }
 function SecretControl({ id, entry, draft, invalid, onChange }) {
   const set = isSecretMark(entry.value) && entry.value.set === true;
-  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "setall-secret" }, /* @__PURE__ */ import_react13.default.createElement("code", { className: "setall-secret-value" + (set ? "" : " is-empty") }, set ? "задан" : "не задан"), /* @__PURE__ */ import_react13.default.createElement(
+  return /* @__PURE__ */ import_react14.default.createElement("div", { className: "setall-secret" }, /* @__PURE__ */ import_react14.default.createElement("code", { className: "setall-secret-value" + (set ? "" : " is-empty") }, set ? "задан" : "не задан"), /* @__PURE__ */ import_react14.default.createElement(
     "input",
     {
       id,
@@ -7784,22 +8088,22 @@ var LIST_SPECS = Object.freeze({
   }
 });
 function ListCell({ column, value, label: label3, onChange }) {
-  if (column.type === "switch") return /* @__PURE__ */ import_react13.default.createElement(Switch, { checked: value === true, label: label3, onChange });
+  if (column.type === "switch") return /* @__PURE__ */ import_react14.default.createElement(Switch, { checked: value === true, label: label3, onChange });
   if (column.type === "number") {
-    return /* @__PURE__ */ import_react13.default.createElement("input", { className: "input input-sm", type: "number", min: column.min, max: column.max, value, "aria-label": label3, onChange: (event) => onChange(Number(event.target.value)) });
+    return /* @__PURE__ */ import_react14.default.createElement("input", { className: "input input-sm", type: "number", min: column.min, max: column.max, value, "aria-label": label3, onChange: (event) => onChange(Number(event.target.value)) });
   }
   if (column.type === "select") {
-    return /* @__PURE__ */ import_react13.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react13.default.createElement("select", { className: "select dense", value: String(value ?? ""), "aria-label": label3, onChange: (event) => onChange(event.target.value) }, (column.options ?? []).map((option) => /* @__PURE__ */ import_react13.default.createElement("option", { key: option, value: option }, option))), /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }));
+    return /* @__PURE__ */ import_react14.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react14.default.createElement("select", { className: "select dense", value: String(value ?? ""), "aria-label": label3, onChange: (event) => onChange(event.target.value) }, (column.options ?? []).map((option) => /* @__PURE__ */ import_react14.default.createElement("option", { key: option, value: option }, option))), /* @__PURE__ */ import_react14.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }));
   }
   if (column.type === "color") {
-    return /* @__PURE__ */ import_react13.default.createElement("input", { className: "type-color", type: "color", value: String(value ?? "#000000"), "aria-label": label3, onChange: (event) => onChange(event.target.value) });
+    return /* @__PURE__ */ import_react14.default.createElement("input", { className: "type-color", type: "color", value: String(value ?? "#000000"), "aria-label": label3, onChange: (event) => onChange(event.target.value) });
   }
-  return /* @__PURE__ */ import_react13.default.createElement("input", { className: "input input-sm", type: "text", value: String(value ?? ""), "aria-label": label3, onChange: (event) => onChange(event.target.value) });
+  return /* @__PURE__ */ import_react14.default.createElement("input", { className: "input input-sm", type: "text", value: String(value ?? ""), "aria-label": label3, onChange: (event) => onChange(event.target.value) });
 }
 function ListEditor({ keyName, spec, value, onChange }) {
   const rows = Array.isArray(value) ? value : [];
   const patch = (index, column, next) => onChange(rows.map((row, i) => i === index ? { ...row, [column]: next } : row));
-  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-models" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-model-row set-model-head" }, spec.columns.map((column) => /* @__PURE__ */ import_react13.default.createElement("span", { key: column.key }, column.label)), /* @__PURE__ */ import_react13.default.createElement("span", null)), rows.length === 0 ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "field-hint" }, "Список пуст.") : null, rows.map((row, index) => /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-model-row", key: index, "data-row": index }, spec.columns.map((column) => /* @__PURE__ */ import_react13.default.createElement(
+  return /* @__PURE__ */ import_react14.default.createElement("div", { className: "set-models" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "set-model-row set-model-head" }, spec.columns.map((column) => /* @__PURE__ */ import_react14.default.createElement("span", { key: column.key }, column.label)), /* @__PURE__ */ import_react14.default.createElement("span", null)), rows.length === 0 ? /* @__PURE__ */ import_react14.default.createElement("p", { className: "field-hint" }, "Список пуст.") : null, rows.map((row, index) => /* @__PURE__ */ import_react14.default.createElement("div", { className: "set-model-row", key: index, "data-row": index }, spec.columns.map((column) => /* @__PURE__ */ import_react14.default.createElement(
     ListCell,
     {
       key: column.key,
@@ -7808,36 +8112,50 @@ function ListEditor({ keyName, spec, value, onChange }) {
       label: keyName + "[" + index + "]." + column.key,
       onChange: (next) => patch(index, column.key, next)
     }
-  )), /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn-icon", type: "button", "aria-label": "Удалить строку " + (index + 1), onClick: () => onChange(rows.filter((_, i) => i !== index)) }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-trash", "aria-hidden": "true" })))), /* @__PURE__ */ import_react13.default.createElement("div", null, /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: () => onChange([...rows, { ...spec.empty }]) }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }), spec.addLabel)));
+  )), /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn-icon", type: "button", "aria-label": "Удалить строку " + (index + 1), onClick: () => onChange(rows.filter((_, i) => i !== index)) }, /* @__PURE__ */ import_react14.default.createElement("i", { className: "i i-trash", "aria-hidden": "true" })))), /* @__PURE__ */ import_react14.default.createElement("div", null, /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: () => onChange([...rows, { ...spec.empty }]) }, /* @__PURE__ */ import_react14.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }), spec.addLabel)));
 }
-function SettingBlock({ view, error, onChange, onReset, onSave, saving }) {
+var SOURCE_LABELS = Object.freeze({ store: "store", "process-config": "process-config", pool: "pool" });
+function SettingBlock({ view, error, onChange, onReset, onSave, saving, needsInstruction, instruction, onInstruction }) {
   const { entry, meta, draft, dirty } = view;
   const id = "set-" + entry.key.replace(/[^a-z0-9]+/gi, "-");
   const invalid = Boolean(error);
   let control;
+  if (entry.missing) {
+    return /* @__PURE__ */ import_react14.default.createElement("div", { className: "setall-row", "data-setting": entry.key }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "setall-row-head" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "setall-key" }, meta.label ?? entry.key), /* @__PURE__ */ import_react14.default.createElement("span", { className: "setall-kind" }, kindLabel(meta.kind))), meta.hint ? /* @__PURE__ */ import_react14.default.createElement("p", { className: "setall-desc" }, meta.hint) : null, /* @__PURE__ */ import_react14.default.createElement("div", { className: "setall-control" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "tag" }, "не задано")));
+  }
   switch (meta.kind) {
     case "boolean":
-      control = /* @__PURE__ */ import_react13.default.createElement(Switch, { checked: draft === true, label: meta.label, onChange });
+      control = /* @__PURE__ */ import_react14.default.createElement(Switch, { checked: draft === true, label: meta.label, onChange });
       break;
     case "number":
-      control = /* @__PURE__ */ import_react13.default.createElement(NumberControl, { id, meta: { ...meta, unit: meta.unit ?? unitOf(entry.key) }, draft, invalid, onChange });
+      control = /* @__PURE__ */ import_react14.default.createElement(NumberControl, { id, meta: { ...meta, unit: meta.unit ?? unitOf(entry.key) }, draft, invalid, onChange });
       break;
     case "select":
-      control = (meta.options ?? []).length <= 3 ? /* @__PURE__ */ import_react13.default.createElement(Seg, { label: meta.label, value: String(draft), options: meta.options ?? [], labels: meta.labels, onChange }) : /* @__PURE__ */ import_react13.default.createElement(SelectControl, { id, meta, draft, invalid, onChange });
+      control = (meta.options ?? []).length <= 3 ? /* @__PURE__ */ import_react14.default.createElement(Seg, { label: meta.label, value: String(draft), options: meta.options ?? [], labels: meta.labels, onChange }) : /* @__PURE__ */ import_react14.default.createElement(SelectControl, { id, meta, draft, invalid, onChange });
       break;
     case "secret":
-      control = /* @__PURE__ */ import_react13.default.createElement(SecretControl, { id, entry, draft, invalid, onChange });
+      control = /* @__PURE__ */ import_react14.default.createElement(SecretControl, { id, entry, draft, invalid, onChange });
       break;
     case "readonly":
-      control = /* @__PURE__ */ import_react13.default.createElement("span", { className: "tag" }, formatSettingValue(entry.value));
+      control = /* @__PURE__ */ import_react14.default.createElement("span", { className: "tag" }, formatSettingValue(entry.value));
       break;
     case "json":
-      control = LIST_SPECS[entry.key] && Array.isArray(entry.value) ? /* @__PURE__ */ import_react13.default.createElement(ListEditor, { keyName: entry.key, spec: LIST_SPECS[entry.key], value: draft, onChange }) : /* @__PURE__ */ import_react13.default.createElement(JsonControl, { id, meta, draft, invalid, onChange });
+      control = LIST_SPECS[entry.key] && Array.isArray(entry.value) ? /* @__PURE__ */ import_react14.default.createElement(ListEditor, { keyName: entry.key, spec: LIST_SPECS[entry.key], value: draft, onChange }) : /* @__PURE__ */ import_react14.default.createElement(JsonControl, { id, meta, draft, invalid, onChange });
       break;
     default:
-      control = /* @__PURE__ */ import_react13.default.createElement(TextControl, { id, draft, invalid, onChange });
+      control = /* @__PURE__ */ import_react14.default.createElement(TextControl, { id, draft, invalid, onChange });
   }
-  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "setall-row" + (error ? " has-error" : ""), "data-setting": entry.key }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "setall-row-head" }, /* @__PURE__ */ import_react13.default.createElement("label", { className: "setall-key", id: id + "-label", htmlFor: id }, meta.label ?? entry.key), /* @__PURE__ */ import_react13.default.createElement("span", { className: "setall-kind" }, kindLabel(meta.kind), meta.unknown ? " · вне реестра" : "")), meta.label && meta.label !== entry.key ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "setall-desc set-mono" }, entry.key) : null, meta.hint ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "setall-desc" }, meta.hint) : null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "setall-control" }, control), error ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "setall-error", role: "alert" }, error) : null, dirty ? /* @__PURE__ */ import_react13.default.createElement("div", { className: "setall-actions" }, /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", disabled: saving, onClick: onSave }, "Сохранить"), /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", disabled: saving, onClick: onReset }, "Сбросить")) : null);
+  return /* @__PURE__ */ import_react14.default.createElement("div", { className: "setall-row" + (error ? " has-error" : ""), "data-setting": entry.key }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "setall-row-head" }, /* @__PURE__ */ import_react14.default.createElement("label", { className: "setall-key", id: id + "-label", htmlFor: id }, meta.label ?? entry.key), /* @__PURE__ */ import_react14.default.createElement("span", { className: "setall-kind" }, kindLabel(meta.kind), meta.unknown ? " · вне реестра" : "", entry.source && entry.source !== "store" ? " · " + (SOURCE_LABELS[entry.source] ?? entry.source) : "")), meta.label && meta.label !== entry.key ? /* @__PURE__ */ import_react14.default.createElement("p", { className: "setall-desc set-mono" }, entry.key) : null, meta.hint ? /* @__PURE__ */ import_react14.default.createElement("p", { className: "setall-desc" }, meta.hint) : null, /* @__PURE__ */ import_react14.default.createElement("div", { className: "setall-control" }, control), error ? /* @__PURE__ */ import_react14.default.createElement("p", { className: "setall-error", role: "alert" }, error) : null, needsInstruction ? /* @__PURE__ */ import_react14.default.createElement("div", { className: "setall-actions" }, /* @__PURE__ */ import_react14.default.createElement(
+    "input",
+    {
+      className: "input",
+      type: "text",
+      "aria-label": "Команда владельца для " + entry.key,
+      placeholder: "Команда владельца: цитата или пересказ",
+      value: instruction ?? "",
+      onChange: (event) => onInstruction(event.target.value)
+    }
+  ), /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", disabled: saving || !String(instruction ?? "").trim(), onClick: onSave }, "Повторить с командой")) : null, dirty ? /* @__PURE__ */ import_react14.default.createElement("div", { className: "setall-actions" }, /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", disabled: saving, onClick: onSave }, "Сохранить"), /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", disabled: saving, onClick: onReset }, "Сбросить")) : null);
 }
 var GROUPS = Object.freeze({
   models: [
@@ -7882,24 +8200,27 @@ function groupsOf(sectionId, entries) {
   const explicit = GROUPS[sectionId] ?? [];
   const used = new Set(explicit.flatMap((group) => group.keys));
   const groups = explicit.map((group) => ({ title: group.title, entries: group.keys.filter((key) => present.has(key)).map((key) => entries.find((entry) => entry.key === key)) })).filter((group) => group.entries.length > 0);
-  const rest = entries.filter((entry) => !used.has(entry.key) && settingMeta(entry.key, entry.value).section === sectionId).sort((left, right) => left.key.localeCompare(right.key));
+  const rest = entries.filter((entry) => !used.has(entry.key) && settingMeta(entry.key, entry.value, entry).section === sectionId).sort((left, right) => left.key.localeCompare(right.key));
   if (rest.length) groups.push({ title: "Прочее", entries: rest });
   return groups;
 }
 function matchesSettingQuery(entry, query) {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  const meta = settingMeta(entry.key, entry.value);
-  return [entry.key, meta.label ?? "", meta.hint ?? "", (meta.options ?? []).join(" ")].join(" ").toLowerCase().includes(q);
+  const meta = settingMeta(entry.key, entry.value, entry);
+  return [entry.key, meta.label ?? "", meta.hint ?? "", (meta.options ?? []).join(" "), entry.source ?? ""].join(" ").toLowerCase().includes(q);
 }
 function SettingRows({ entries, model }) {
-  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "setall-group" }, entries.map((entry) => /* @__PURE__ */ import_react13.default.createElement(
+  return /* @__PURE__ */ import_react14.default.createElement("div", { className: "setall-group" }, entries.map((entry) => /* @__PURE__ */ import_react14.default.createElement(
     SettingBlock,
     {
       key: entry.key,
       view: model.views.get(entry.key),
       error: model.errors[entry.key],
       saving: model.saving,
+      needsInstruction: Boolean(model.needsInstruction[entry.key]),
+      instruction: model.instructions[entry.key] ?? "",
+      onInstruction: (value) => model.setInstruction(entry.key, value),
       onChange: (value) => model.setDraft(entry.key, value),
       onReset: () => model.resetDraft(entry.key),
       onSave: () => void model.save([entry.key])
@@ -7908,52 +8229,56 @@ function SettingRows({ entries, model }) {
 }
 function Pane({ section, model, extra }) {
   const groups = groupsOf(section.id, model.entries);
-  return /* @__PURE__ */ import_react13.default.createElement("section", { className: "set-pane", "data-pane": section.id, "aria-label": section.title }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-head" }, /* @__PURE__ */ import_react13.default.createElement("h2", null, section.title), /* @__PURE__ */ import_react13.default.createElement("p", null, section.description)), groups.map((group) => /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-group", key: group.title }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "flow-subhead" }, /* @__PURE__ */ import_react13.default.createElement("h3", null, group.title), /* @__PURE__ */ import_react13.default.createElement("span", null, group.entries.length)), /* @__PURE__ */ import_react13.default.createElement(SettingRows, { entries: group.entries, model }))), groups.length === 0 ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "setall-empty" }, "В этом разделе нет настроек: реестр store пуст.") : null, extra);
+  return /* @__PURE__ */ import_react14.default.createElement("section", { className: "set-pane", "data-pane": section.id, "aria-label": section.title }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "set-head" }, /* @__PURE__ */ import_react14.default.createElement("h2", null, section.title), /* @__PURE__ */ import_react14.default.createElement("p", null, section.description)), groups.map((group) => /* @__PURE__ */ import_react14.default.createElement("div", { className: "set-group", key: group.title }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "flow-subhead" }, /* @__PURE__ */ import_react14.default.createElement("h3", null, group.title), /* @__PURE__ */ import_react14.default.createElement("span", null, group.entries.length)), /* @__PURE__ */ import_react14.default.createElement(SettingRows, { entries: group.entries, model }))), groups.length === 0 ? /* @__PURE__ */ import_react14.default.createElement("p", { className: "setall-empty" }, "В этом разделе нет настроек: реестр не отдал ни одного ключа.") : null, extra);
 }
 function ModelsExtra({ model }) {
   const view = model.views.get("pool.models");
   const rows = Array.isArray(view?.draft) ? view.draft : [];
   const slots = rows.reduce((sum, row) => sum + (Number(row?.count) || 0), 0);
-  return /* @__PURE__ */ import_react13.default.createElement(import_react13.default.Fragment, null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "models-summary" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "models-summary-label" }, "Слотов в пуле"), /* @__PURE__ */ import_react13.default.createElement("span", { className: "models-summary-value" }, slots), /* @__PURE__ */ import_react13.default.createElement("span", { className: "models-summary-note" }, "порог WIP ", slots)), /* @__PURE__ */ import_react13.default.createElement("div", { className: "dsh-catalog" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "dsh-catalog-head" }, /* @__PURE__ */ import_react13.default.createElement("span", null, "Доступно в профиле DSH"), /* @__PURE__ */ import_react13.default.createElement("span", { className: "tag" }, "read-only")), /* @__PURE__ */ import_react13.default.createElement(NotConnected3, { what: "каталог моделей профиля DSH: панель не читает файл профиля" })));
+  const processWip = model.views.get("process.processWipLimit")?.entry.value;
+  const wip = typeof processWip === "number" ? processWip : slots;
+  return /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, null, /* @__PURE__ */ import_react14.default.createElement("div", { className: "models-summary" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "models-summary-label" }, "Слотов в пуле"), /* @__PURE__ */ import_react14.default.createElement("span", { className: "models-summary-value" }, slots), /* @__PURE__ */ import_react14.default.createElement("span", { className: "models-summary-note" }, "порог WIP ", wip)), /* @__PURE__ */ import_react14.default.createElement("div", { className: "dsh-catalog" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "dsh-catalog-head" }, /* @__PURE__ */ import_react14.default.createElement("span", null, "Доступно в профиле DSH"), /* @__PURE__ */ import_react14.default.createElement("span", { className: "tag" }, "read-only")), /* @__PURE__ */ import_react14.default.createElement(NotConnected3, { what: "каталог моделей профиля DSH: панель не читает файл профиля" })));
 }
-function BoardExtra() {
-  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "col-settings" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "col-settings-head", "aria-hidden": "true" }, /* @__PURE__ */ import_react13.default.createElement("span", null, "Колонка"), /* @__PURE__ */ import_react13.default.createElement("span", null, "id"), /* @__PURE__ */ import_react13.default.createElement("span", null, "WIP-лимит")), /* @__PURE__ */ import_react13.default.createElement(NotConnected3, { what: "WIP-лимиты колонок: колонки живут в таблице columns store" }));
+function BoardExtra({ model }) {
+  const columns = model.views.get("board.columns")?.entry.value;
+  const rows = Array.isArray(columns) ? columns : [];
+  return /* @__PURE__ */ import_react14.default.createElement("div", { className: "col-settings" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "col-settings-head", "aria-hidden": "true" }, /* @__PURE__ */ import_react14.default.createElement("span", null, "Колонка"), /* @__PURE__ */ import_react14.default.createElement("span", null, "id"), /* @__PURE__ */ import_react14.default.createElement("span", null, "WIP-лимит")), rows.length === 0 ? /* @__PURE__ */ import_react14.default.createElement(NotConnected3, { what: "WIP-лимиты колонок: колонки не пришли в реестре" }) : rows.map((column) => /* @__PURE__ */ import_react14.default.createElement("div", { className: "col-settings-row", key: column.id }, /* @__PURE__ */ import_react14.default.createElement("span", null, column.title ?? column.id), /* @__PURE__ */ import_react14.default.createElement("span", { className: "col-id" }, column.id), /* @__PURE__ */ import_react14.default.createElement("input", { className: "input", type: "number", value: column.wipLimit ?? 0, readOnly: true, "aria-label": "WIP-лимит колонки " + column.id }))));
 }
 function FlowExtra({ model }) {
   const view = model.views.get("flow.presets");
   const presets = Array.isArray(view?.draft) ? view.draft : [];
   if (presets.length === 0) return null;
-  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "flow-presets" }, presets.map((preset, index) => /* @__PURE__ */ import_react13.default.createElement("article", { className: "flow-preset", key: String(preset?.name ?? index) }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "flow-preset-head" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "flow-preset-title" }, String(preset?.name ?? "пресет " + (index + 1))), /* @__PURE__ */ import_react13.default.createElement("span", { className: "tag" }, "read-only")), /* @__PURE__ */ import_react13.default.createElement("div", { className: "flow-stages" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "flow-stage" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "flow-stage-meta" }, "этапов: ", Array.isArray(preset?.stages) ? preset.stages.length : 0))))));
+  return /* @__PURE__ */ import_react14.default.createElement("div", { className: "flow-presets" }, presets.map((preset, index) => /* @__PURE__ */ import_react14.default.createElement("article", { className: "flow-preset", key: String(preset?.name ?? index) }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "flow-preset-head" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "flow-preset-title" }, String(preset?.name ?? "пресет " + (index + 1))), /* @__PURE__ */ import_react14.default.createElement("span", { className: "tag" }, "read-only")), /* @__PURE__ */ import_react14.default.createElement("div", { className: "flow-stages" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "flow-stage" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "flow-stage-meta" }, "этапов: ", Array.isArray(preset?.stages) ? preset.stages.length : 0))))));
 }
 function ExperimentsExtra() {
-  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "setall-group" }, /* @__PURE__ */ import_react13.default.createElement("h3", { className: "setall-group-title" }, "Журнал экспериментов", /* @__PURE__ */ import_react13.default.createElement("span", { className: "count-chip" }, "не подключено")), /* @__PURE__ */ import_react13.default.createElement("div", { className: "setall-row" }, /* @__PURE__ */ import_react13.default.createElement(NotConnected3, { what: "журнал экспериментов: у панели нет роута experiments" })));
+  return /* @__PURE__ */ import_react14.default.createElement("div", { className: "setall-group" }, /* @__PURE__ */ import_react14.default.createElement("h3", { className: "setall-group-title" }, "Журнал экспериментов", /* @__PURE__ */ import_react14.default.createElement("span", { className: "count-chip" }, "не подключено")), /* @__PURE__ */ import_react14.default.createElement("div", { className: "setall-row" }, /* @__PURE__ */ import_react14.default.createElement(NotConnected3, { what: "журнал экспериментов: у панели нет роута experiments" })));
 }
 function DataExtra() {
-  return /* @__PURE__ */ import_react13.default.createElement(import_react13.default.Fragment, null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "field-label" }, "База и обслуживание"), /* @__PURE__ */ import_react13.default.createElement(NotConnected3, { what: "путь и размер базы, экспорт, prune, backup и восстановление" })), /* @__PURE__ */ import_react13.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "Backup, prune и восстановление - только владелец."));
+  return /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, null, /* @__PURE__ */ import_react14.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "field-label" }, "База и обслуживание"), /* @__PURE__ */ import_react14.default.createElement(NotConnected3, { what: "путь и размер базы, экспорт, prune, backup и восстановление" })), /* @__PURE__ */ import_react14.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react14.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "Backup, prune и восстановление - только владелец."));
 }
 function extraOf(sectionId, model) {
   switch (sectionId) {
     case "models":
-      return /* @__PURE__ */ import_react13.default.createElement(ModelsExtra, { model });
+      return /* @__PURE__ */ import_react14.default.createElement(ModelsExtra, { model });
     case "access":
-      return /* @__PURE__ */ import_react13.default.createElement(SettingsAccess, null);
+      return /* @__PURE__ */ import_react14.default.createElement(Component4, null);
     case "board":
-      return /* @__PURE__ */ import_react13.default.createElement(BoardExtra, null);
+      return /* @__PURE__ */ import_react14.default.createElement(BoardExtra, { model });
     case "flow":
-      return /* @__PURE__ */ import_react13.default.createElement(FlowExtra, { model });
+      return /* @__PURE__ */ import_react14.default.createElement(FlowExtra, { model });
     case "experiments":
-      return /* @__PURE__ */ import_react13.default.createElement(ExperimentsExtra, null);
+      return /* @__PURE__ */ import_react14.default.createElement(ExperimentsExtra, null);
     case "data":
-      return /* @__PURE__ */ import_react13.default.createElement(DataExtra, null);
+      return /* @__PURE__ */ import_react14.default.createElement(DataExtra, null);
     default:
       return null;
   }
 }
 function AllRegistry({ model, compact = false }) {
-  const [query, setQuery] = (0, import_react14.useState)("");
-  const visible = (0, import_react14.useMemo)(() => model.entries.filter((entry) => matchesSettingQuery(entry, query)), [model.entries, query]);
-  const groups = (0, import_react14.useMemo)(() => groupSettings(visible), [visible]);
-  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "setall" + (compact ? " setall-compact" : ""), "aria-label": "Все настройки" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "setall-head" }, /* @__PURE__ */ import_react13.default.createElement("h2", null, "Все настройки"), /* @__PURE__ */ import_react13.default.createElement("p", null, "Реестр §6.6: значение, тип и описание каждого ключа. Секреты показываются флагом.")), /* @__PURE__ */ import_react13.default.createElement("div", { className: "setall-toolbar" }, /* @__PURE__ */ import_react13.default.createElement(
+  const [query, setQuery] = (0, import_react15.useState)("");
+  const visible = (0, import_react15.useMemo)(() => model.entries.filter((entry) => matchesSettingQuery(entry, query)), [model.entries, query]);
+  const groups = (0, import_react15.useMemo)(() => groupSettings(visible), [visible]);
+  return /* @__PURE__ */ import_react14.default.createElement("div", { className: "setall" + (compact ? " setall-compact" : ""), "aria-label": "Все настройки" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "setall-head" }, /* @__PURE__ */ import_react14.default.createElement("h2", null, "Все настройки"), /* @__PURE__ */ import_react14.default.createElement("p", null, "Реестр §6.6: значение, тип и описание каждого ключа. Секреты показываются флагом.")), /* @__PURE__ */ import_react14.default.createElement("div", { className: "setall-toolbar" }, /* @__PURE__ */ import_react14.default.createElement(
     "input",
     {
       className: "input setall-search",
@@ -7963,13 +8288,16 @@ function AllRegistry({ model, compact = false }) {
       value: query,
       onChange: (event) => setQuery(event.target.value)
     }
-  ), /* @__PURE__ */ import_react13.default.createElement("span", { className: "setall-count", role: "status" }, model.entries.length ? visible.length + " из " + model.entries.length : "…")), /* @__PURE__ */ import_react13.default.createElement(NotConnected3, { what: "health-check реестра и перенос настроек файлом: у панели нет этих роутов" }), groups.length === 0 ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "setall-empty" }, "Ничего не найдено", query.trim() ? " по «" + query.trim() + "»" : "", ".") : groups.map((group) => /* @__PURE__ */ import_react13.default.createElement("section", { className: "setall-group", "aria-label": "Группа " + group.prefix, key: group.prefix }, /* @__PURE__ */ import_react13.default.createElement("h3", { className: "setall-group-title" }, group.prefix, /* @__PURE__ */ import_react13.default.createElement("span", { className: "count-chip" }, group.entries.length)), group.entries.map((entry) => /* @__PURE__ */ import_react13.default.createElement(
+  ), /* @__PURE__ */ import_react14.default.createElement("span", { className: "setall-count", role: "status" }, model.entries.length ? visible.length + " из " + model.entries.length : "…")), /* @__PURE__ */ import_react14.default.createElement(NotConnected3, { what: "health-check реестра и перенос настроек файлом: у панели нет этих роутов" }), groups.length === 0 ? /* @__PURE__ */ import_react14.default.createElement("p", { className: "setall-empty" }, "Ничего не найдено", query.trim() ? " по «" + query.trim() + "»" : "", ".") : groups.map((group) => /* @__PURE__ */ import_react14.default.createElement("section", { className: "setall-group", "aria-label": "Группа " + group.prefix, key: group.prefix }, /* @__PURE__ */ import_react14.default.createElement("h3", { className: "setall-group-title" }, group.prefix, /* @__PURE__ */ import_react14.default.createElement("span", { className: "count-chip" }, group.entries.length)), group.entries.map((entry) => /* @__PURE__ */ import_react14.default.createElement(
     SettingBlock,
     {
       key: entry.key,
       view: model.views.get(entry.key),
       error: model.errors[entry.key],
       saving: model.saving,
+      needsInstruction: Boolean(model.needsInstruction[entry.key]),
+      instruction: model.instructions[entry.key] ?? "",
+      onInstruction: (value) => model.setInstruction(entry.key, value),
       onChange: (value) => model.setDraft(entry.key, value),
       onReset: () => model.resetDraft(entry.key),
       onSave: () => void model.save([entry.key])
@@ -8003,22 +8331,22 @@ function actionError(cause) {
   return message;
 }
 function SoulScreen({ transport, onNavigate }) {
-  const [role, setRole] = (0, import_react14.useState)(ROLES[0].id);
+  const [role, setRole] = (0, import_react15.useState)(ROLES[0].id);
   const [state, reload] = useSoul(transport, role);
-  const [draft, setDraft] = (0, import_react14.useState)(null);
-  const [insertText, setInsertText] = (0, import_react14.useState)("");
-  const [busy, setBusy] = (0, import_react14.useState)(false);
-  const [notice, setNotice] = (0, import_react14.useState)(null);
-  const [error, setError] = (0, import_react14.useState)(null);
-  const areaRef = (0, import_react14.useRef)(null);
+  const [draft, setDraft] = (0, import_react15.useState)(null);
+  const [insertText, setInsertText] = (0, import_react15.useState)("");
+  const [busy, setBusy] = (0, import_react15.useState)(false);
+  const [notice, setNotice] = (0, import_react15.useState)(null);
+  const [error, setError] = (0, import_react15.useState)(null);
+  const areaRef = (0, import_react15.useRef)(null);
   const data = state.data ?? state.lastData;
-  (0, import_react14.useEffect)(() => {
+  (0, import_react15.useEffect)(() => {
     setDraft(null);
     setInsertText("");
     setNotice(null);
     setError(null);
   }, [role]);
-  (0, import_react14.useEffect)(() => {
+  (0, import_react15.useEffect)(() => {
     setDraft(null);
   }, [data?.soul]);
   const run = async (action) => {
@@ -8045,7 +8373,7 @@ function SoulScreen({ transport, onNavigate }) {
     setDraft(soulText.slice(0, start) + before + soulText.slice(start, end) + after + soulText.slice(end));
     area?.focus();
   };
-  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "rs-body", "aria-label": "Роли и Соул" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "rs-cols" }, /* @__PURE__ */ import_react13.default.createElement("aside", { className: "rs-roles", "aria-label": "Роли" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "rs-roles-head" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "rs-kicker" }, "Роли"), /* @__PURE__ */ import_react13.default.createElement("span", { className: "count-chip" }, ROLES.length)), /* @__PURE__ */ import_react13.default.createElement("div", { className: "rs-role-list" }, ROLES.map((item) => /* @__PURE__ */ import_react13.default.createElement(
+  return /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-body", "aria-label": "Роли и Соул" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-cols" }, /* @__PURE__ */ import_react14.default.createElement("aside", { className: "rs-roles", "aria-label": "Роли" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-roles-head" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "rs-kicker" }, "Роли"), /* @__PURE__ */ import_react14.default.createElement("span", { className: "count-chip" }, ROLES.length)), /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-role-list" }, ROLES.map((item) => /* @__PURE__ */ import_react14.default.createElement(
     "button",
     {
       key: item.id,
@@ -8055,9 +8383,9 @@ function SoulScreen({ transport, onNavigate }) {
       "aria-pressed": item.id === role,
       onClick: () => setRole(item.id)
     },
-    /* @__PURE__ */ import_react13.default.createElement("span", { className: "role-top" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "role-icon", "aria-hidden": "true" }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i " + item.icon })), /* @__PURE__ */ import_react13.default.createElement("span", { className: "role-name" }, item.name)),
-    /* @__PURE__ */ import_react13.default.createElement("span", { className: "role-badges" }, item.id === role ? /* @__PURE__ */ import_react13.default.createElement("span", { className: "role-badge" }, "Открыта") : null, item.id === role ? /* @__PURE__ */ import_react13.default.createElement("span", { className: "role-count" }, insertions.length, " вставок") : null)
-  )))), /* @__PURE__ */ import_react13.default.createElement("section", { className: "rs-main", "aria-label": "Соул роли " + roleName(role) }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "rs-main-head" }, /* @__PURE__ */ import_react13.default.createElement("div", null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "rs-kicker" }, "Соул владельца"), /* @__PURE__ */ import_react13.default.createElement("h2", { className: "rs-role-title" }, roleName(role))), /* @__PURE__ */ import_react13.default.createElement("span", { className: "tag" }, "Markdown")), data ? /* @__PURE__ */ import_react13.default.createElement(import_react13.default.Fragment, null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "rs-editor-wrap" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "md-editor rs-editor" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "md-toolbar", role: "toolbar", "aria-label": "Форматирование Соула" }, /* @__PURE__ */ import_react13.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Жирный", onClick: () => surround("**") }, "B"), /* @__PURE__ */ import_react13.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Список", onClick: () => setDraft((soulText ? soulText + "\n" : "") + "- ") }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-journal", "aria-hidden": "true" })), /* @__PURE__ */ import_react13.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Код", onClick: () => surround("`") }, "</>")), /* @__PURE__ */ import_react13.default.createElement(
+    /* @__PURE__ */ import_react14.default.createElement("span", { className: "role-top" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "role-icon", "aria-hidden": "true" }, /* @__PURE__ */ import_react14.default.createElement("i", { className: "i " + item.icon })), /* @__PURE__ */ import_react14.default.createElement("span", { className: "role-name" }, item.name)),
+    /* @__PURE__ */ import_react14.default.createElement("span", { className: "role-badges" }, item.id === role ? /* @__PURE__ */ import_react14.default.createElement("span", { className: "role-badge" }, "Открыта") : null, item.id === role ? /* @__PURE__ */ import_react14.default.createElement("span", { className: "role-count" }, insertions.length, " вставок") : null)
+  )))), /* @__PURE__ */ import_react14.default.createElement("section", { className: "rs-main", "aria-label": "Соул роли " + roleName(role) }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-main-head" }, /* @__PURE__ */ import_react14.default.createElement("div", null, /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-kicker" }, "Соул владельца"), /* @__PURE__ */ import_react14.default.createElement("h2", { className: "rs-role-title" }, roleName(role))), /* @__PURE__ */ import_react14.default.createElement("span", { className: "tag" }, "Markdown")), data ? /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, null, /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-editor-wrap" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "md-editor rs-editor" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "md-toolbar", role: "toolbar", "aria-label": "Форматирование Соула" }, /* @__PURE__ */ import_react14.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Жирный", onClick: () => surround("**") }, "B"), /* @__PURE__ */ import_react14.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Список", onClick: () => setDraft((soulText ? soulText + "\n" : "") + "- ") }, /* @__PURE__ */ import_react14.default.createElement("i", { className: "i i-journal", "aria-hidden": "true" })), /* @__PURE__ */ import_react14.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Код", onClick: () => surround("`") }, "</>")), /* @__PURE__ */ import_react14.default.createElement(
     "textarea",
     {
       ref: areaRef,
@@ -8067,7 +8395,7 @@ function SoulScreen({ transport, onNavigate }) {
       value: soulText,
       onChange: (event) => setDraft(event.target.value)
     }
-  ))), /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-row-actions" }, /* @__PURE__ */ import_react13.default.createElement(
+  ))), /* @__PURE__ */ import_react14.default.createElement("div", { className: "set-row-actions" }, /* @__PURE__ */ import_react14.default.createElement(
     "button",
     {
       className: "btn btn-primary btn-sm",
@@ -8079,12 +8407,12 @@ function SoulScreen({ transport, onNavigate }) {
         return "Соул сохранён: новая версия в истории.";
       })
     },
-    /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }),
+    /* @__PURE__ */ import_react14.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }),
     "Сохранить Соул"
-  ), draft !== null ? /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: () => setDraft(null) }, "Отмена") : null)) : /* @__PURE__ */ import_react13.default.createElement("div", { className: "orch-states" }, /* @__PURE__ */ import_react13.default.createElement(StateView, { state, onRetry: reload, skeleton: "list" })), /* @__PURE__ */ import_react13.default.createElement("p", { className: "rs-main-hint" }, "Порядок в итоговом брифе: Соул → вставки → инжект → задание.")), /* @__PURE__ */ import_react13.default.createElement("aside", { className: "rs-feed", "aria-label": "Вставки оркестратора" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "rs-feed-head" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "rs-feed-title" }, "Вставки оркестратора"), /* @__PURE__ */ import_react13.default.createElement("span", { className: "count-chip" }, insertions.length)), insertions.length ? /* @__PURE__ */ import_react13.default.createElement("div", { className: "insert-list" }, insertions.map((value, index) => {
+  ), draft !== null ? /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: () => setDraft(null) }, "Отмена") : null)) : /* @__PURE__ */ import_react14.default.createElement("div", { className: "orch-states" }, /* @__PURE__ */ import_react14.default.createElement(StateView, { state, onRetry: reload, skeleton: "list" })), /* @__PURE__ */ import_react14.default.createElement("p", { className: "rs-main-hint" }, "Порядок в итоговом брифе: Соул → вставки → инжект → задание.")), /* @__PURE__ */ import_react14.default.createElement("aside", { className: "rs-feed", "aria-label": "Вставки оркестратора" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-feed-head" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "rs-feed-title" }, "Вставки оркестратора"), /* @__PURE__ */ import_react14.default.createElement("span", { className: "count-chip" }, insertions.length)), insertions.length ? /* @__PURE__ */ import_react14.default.createElement("div", { className: "insert-list" }, insertions.map((value, index) => {
     const insertion = insertionOf(value);
-    return /* @__PURE__ */ import_react13.default.createElement("article", { className: "insert-card", key: index }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "insert-meta" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "insert-author" }, insertion.author || "оркестратор"), insertion.at ? /* @__PURE__ */ import_react13.default.createElement("span", { className: "insert-time" }, formatStamp(insertion.at)) : null, /* @__PURE__ */ import_react13.default.createElement("button", { className: "insert-remove", type: "button", disabled: true, title: "не подключено: у панели нет роута удаления вставки" }, "убрать")), /* @__PURE__ */ import_react13.default.createElement("p", { className: "insert-text" }, insertion.text));
-  })) : /* @__PURE__ */ import_react13.default.createElement("div", { className: "insert-empty", role: "status" }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-layers", "aria-hidden": "true" }), /* @__PURE__ */ import_react13.default.createElement("span", null, "Вставок пока нет - добавьте первую.")), /* @__PURE__ */ import_react13.default.createElement("div", { className: "insert-add" }, /* @__PURE__ */ import_react13.default.createElement("label", { className: "rs-field-label", htmlFor: "insert-text" }, "Добавить вставку"), /* @__PURE__ */ import_react13.default.createElement(
+    return /* @__PURE__ */ import_react14.default.createElement("article", { className: "insert-card", key: index }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "insert-meta" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "insert-author" }, insertion.author || "оркестратор"), insertion.at ? /* @__PURE__ */ import_react14.default.createElement("span", { className: "insert-time" }, formatStamp(insertion.at)) : null, /* @__PURE__ */ import_react14.default.createElement("button", { className: "insert-remove", type: "button", disabled: true, title: "не подключено: у панели нет роута удаления вставки" }, "убрать")), /* @__PURE__ */ import_react14.default.createElement("p", { className: "insert-text" }, insertion.text));
+  })) : /* @__PURE__ */ import_react14.default.createElement("div", { className: "insert-empty", role: "status" }, /* @__PURE__ */ import_react14.default.createElement("i", { className: "i i-layers", "aria-hidden": "true" }), /* @__PURE__ */ import_react14.default.createElement("span", null, "Вставок пока нет - добавьте первую.")), /* @__PURE__ */ import_react14.default.createElement("div", { className: "insert-add" }, /* @__PURE__ */ import_react14.default.createElement("label", { className: "rs-field-label", htmlFor: "insert-text" }, "Добавить вставку"), /* @__PURE__ */ import_react14.default.createElement(
     "textarea",
     {
       className: "insert-input",
@@ -8094,7 +8422,7 @@ function SoulScreen({ transport, onNavigate }) {
       value: insertText,
       onChange: (event) => setInsertText(event.target.value)
     }
-  ), /* @__PURE__ */ import_react13.default.createElement("div", { className: "insert-add-row" }, /* @__PURE__ */ import_react13.default.createElement(
+  ), /* @__PURE__ */ import_react14.default.createElement("div", { className: "insert-add-row" }, /* @__PURE__ */ import_react14.default.createElement(
     "button",
     {
       className: "btn btn-secondary btn-sm",
@@ -8106,9 +8434,9 @@ function SoulScreen({ transport, onNavigate }) {
         return "Вставка добавлена.";
       })
     },
-    /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }),
+    /* @__PURE__ */ import_react14.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }),
     "Добавить"
-  ))))), notice ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "setall-notice", role: "status" }, notice) : null, error ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "setall-error", role: "alert" }, error) : null, /* @__PURE__ */ import_react13.default.createElement("details", { className: "brief-preview", open: true }, /* @__PURE__ */ import_react13.default.createElement("summary", { className: "brief-summary" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "brief-summary-main" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "brief-title" }, "История версий"), /* @__PURE__ */ import_react13.default.createElement("span", { className: "brief-meta" }, versions.length, " версий")), /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-chev-down brief-chevron", "aria-hidden": "true" })), /* @__PURE__ */ import_react13.default.createElement("div", { className: "brief-body" }, versions.length === 0 ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "field-hint" }, "Версий нет.") : versions.slice(0, 6).map((version) => /* @__PURE__ */ import_react13.default.createElement("div", { className: "rs-snapshot", key: version.version }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "rs-snapshot-main" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "rs-snapshot-ver" }, "v", version.version), /* @__PURE__ */ import_react13.default.createElement("span", { className: "rs-snapshot-meta" }, formatStamp(version.changedAt), " · ", version.changedBy ?? "владелец")), /* @__PURE__ */ import_react13.default.createElement(
+  ))))), notice ? /* @__PURE__ */ import_react14.default.createElement("p", { className: "setall-notice", role: "status" }, notice) : null, error ? /* @__PURE__ */ import_react14.default.createElement("p", { className: "setall-error", role: "alert" }, error) : null, /* @__PURE__ */ import_react14.default.createElement("details", { className: "brief-preview", open: true }, /* @__PURE__ */ import_react14.default.createElement("summary", { className: "brief-summary" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "brief-summary-main" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "brief-title" }, "История версий"), /* @__PURE__ */ import_react14.default.createElement("span", { className: "brief-meta" }, versions.length, " версий")), /* @__PURE__ */ import_react14.default.createElement("i", { className: "i i-chev-down brief-chevron", "aria-hidden": "true" })), /* @__PURE__ */ import_react14.default.createElement("div", { className: "brief-body" }, versions.length === 0 ? /* @__PURE__ */ import_react14.default.createElement("p", { className: "field-hint" }, "Версий нет.") : versions.slice(0, 6).map((version) => /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-snapshot", key: version.version }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-snapshot-main" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "rs-snapshot-ver" }, "v", version.version), /* @__PURE__ */ import_react14.default.createElement("span", { className: "rs-snapshot-meta" }, formatStamp(version.changedAt), " · ", version.changedBy ?? "владелец")), /* @__PURE__ */ import_react14.default.createElement(
     "button",
     {
       className: "btn btn-secondary",
@@ -8120,18 +8448,18 @@ function SoulScreen({ transport, onNavigate }) {
       })
     },
     "Восстановить"
-  ))), /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: () => onNavigate("/settings/soul/history") }, "Открыть историю полностью"))));
+  ))), /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: () => onNavigate("/settings/soul/history") }, "Открыть историю полностью"))));
 }
 function SoulHistoryScreen({ transport, onNavigate }) {
-  const [role, setRole] = (0, import_react14.useState)(ROLES[0].id);
+  const [role, setRole] = (0, import_react15.useState)(ROLES[0].id);
   const [state, reload] = useSoul(transport, role);
-  const [selected, setSelected] = (0, import_react14.useState)(null);
-  const [busy, setBusy] = (0, import_react14.useState)(false);
-  const [notice, setNotice] = (0, import_react14.useState)(null);
-  const [error, setError] = (0, import_react14.useState)(null);
+  const [selected, setSelected] = (0, import_react15.useState)(null);
+  const [busy, setBusy] = (0, import_react15.useState)(false);
+  const [notice, setNotice] = (0, import_react15.useState)(null);
+  const [error, setError] = (0, import_react15.useState)(null);
   const data = state.data ?? state.lastData;
   const versions = data?.versions ?? [];
-  (0, import_react14.useEffect)(() => {
+  (0, import_react15.useEffect)(() => {
     setSelected(null);
     setNotice(null);
     setError(null);
@@ -8152,7 +8480,7 @@ function SoulHistoryScreen({ transport, onNavigate }) {
       setBusy(false);
     }
   };
-  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "hist-body", "aria-label": "История версий Соула" }, /* @__PURE__ */ import_react13.default.createElement("aside", { className: "hist-list", "aria-label": "Версии роли " + roleName(role) }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "hist-list-head" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "hist-kicker" }, "Роль"), /* @__PURE__ */ import_react13.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react13.default.createElement("select", { className: "select", "aria-label": "Роль истории", value: role, onChange: (event) => setRole(event.target.value) }, ROLES.map((item) => /* @__PURE__ */ import_react13.default.createElement("option", { key: item.id, value: item.id }, item.name))), /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react13.default.createElement("span", { className: "tag" }, versions.length, " версий")), /* @__PURE__ */ import_react13.default.createElement("p", { className: "hist-list-hint" }, "Выберите версию, чтобы посмотреть метаданные."), /* @__PURE__ */ import_react13.default.createElement("div", { className: "hist-items" }, versions.map((version, index) => /* @__PURE__ */ import_react13.default.createElement(
+  return /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-body", "aria-label": "История версий Соула" }, /* @__PURE__ */ import_react14.default.createElement("aside", { className: "hist-list", "aria-label": "Версии роли " + roleName(role) }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-list-head" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "hist-kicker" }, "Роль"), /* @__PURE__ */ import_react14.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react14.default.createElement("select", { className: "select", "aria-label": "Роль истории", value: role, onChange: (event) => setRole(event.target.value) }, ROLES.map((item) => /* @__PURE__ */ import_react14.default.createElement("option", { key: item.id, value: item.id }, item.name))), /* @__PURE__ */ import_react14.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react14.default.createElement("span", { className: "tag" }, versions.length, " версий")), /* @__PURE__ */ import_react14.default.createElement("p", { className: "hist-list-hint" }, "Выберите версию, чтобы посмотреть метаданные."), /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-items" }, versions.map((version, index) => /* @__PURE__ */ import_react14.default.createElement(
     "button",
     {
       key: version.version,
@@ -8161,12 +8489,12 @@ function SoulHistoryScreen({ transport, onNavigate }) {
       "aria-current": current?.version === version.version ? "true" : void 0,
       onClick: () => setSelected(version.version)
     },
-    /* @__PURE__ */ import_react13.default.createElement("span", { className: "hist-version" }, "v", version.version, index === 0 ? /* @__PURE__ */ import_react13.default.createElement("span", { className: "tag" }, "текущая") : null),
-    /* @__PURE__ */ import_react13.default.createElement("span", { className: "hist-meta" }, formatStamp(version.changedAt), " · ", version.changedBy ?? "владелец")
-  )), versions.length === 0 ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "field-hint" }, "Версий нет.") : null)), /* @__PURE__ */ import_react13.default.createElement("section", { className: "hist-detail", "aria-label": current ? "Версия v" + current.version : "Версия не выбрана" }, current ? /* @__PURE__ */ import_react13.default.createElement(import_react13.default.Fragment, null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "hist-detail-head" }, /* @__PURE__ */ import_react13.default.createElement("div", null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "hist-kicker" }, "Версия v", current.version), /* @__PURE__ */ import_react13.default.createElement("h2", { className: "hist-title" }, roleName(role)), /* @__PURE__ */ import_react13.default.createElement("p", { className: "hist-sub" }, formatStamp(current.changedAt), " · ", current.changedBy ?? "владелец")), /* @__PURE__ */ import_react13.default.createElement("span", { className: "tag" }, "Соул и вставки")), /* @__PURE__ */ import_react13.default.createElement("section", { className: "hist-section", "aria-label": "Изменения Соула" }, /* @__PURE__ */ import_react13.default.createElement("h3", { className: "hist-section-title" }, "Соул"), /* @__PURE__ */ import_react13.default.createElement("div", { className: "hist-same" }, "Текст снапшота роут /soul не отдаёт: версия приходит номером, автором и временем. Восстановление соберёт новую версию из текста этой.")), /* @__PURE__ */ import_react13.default.createElement("section", { className: "hist-section", "aria-label": "Изменения вставок" }, /* @__PURE__ */ import_react13.default.createElement("h3", { className: "hist-section-title" }, "Вставки"), /* @__PURE__ */ import_react13.default.createElement("div", { className: "hist-same" }, "Текущих вставок: ", data?.insertions?.length ?? 0, ". История вставок по версиям не отдаётся.")), /* @__PURE__ */ import_react13.default.createElement("div", { className: "hist-detail-foot" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "hist-hint" }, "Восстановление создаст новую версию - текущая не пропадёт."), /* @__PURE__ */ import_react13.default.createElement("div", { className: "modal-actions" }, /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", disabled: busy, onClick: () => void restore() }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Восстановить")))) : /* @__PURE__ */ import_react13.default.createElement("div", { className: "orch-states" }, /* @__PURE__ */ import_react13.default.createElement(StateView, { state, onRetry: reload, skeleton: "list", empty: { title: "Версий нет", text: "Соул этой роли ещё не сохранялся." } })), notice ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "setall-notice", role: "status" }, notice) : null, error ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "setall-error", role: "alert" }, error) : null, /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-ghost btn-sm hist-back", type: "button", onClick: () => onNavigate("/settings/soul") }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-arrow-left", "aria-hidden": "true" }), "Роли и Соул")));
+    /* @__PURE__ */ import_react14.default.createElement("span", { className: "hist-version" }, "v", version.version, index === 0 ? /* @__PURE__ */ import_react14.default.createElement("span", { className: "tag" }, "текущая") : null),
+    /* @__PURE__ */ import_react14.default.createElement("span", { className: "hist-meta" }, formatStamp(version.changedAt), " · ", version.changedBy ?? "владелец")
+  )), versions.length === 0 ? /* @__PURE__ */ import_react14.default.createElement("p", { className: "field-hint" }, "Версий нет.") : null)), /* @__PURE__ */ import_react14.default.createElement("section", { className: "hist-detail", "aria-label": current ? "Версия v" + current.version : "Версия не выбрана" }, current ? /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, null, /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-detail-head" }, /* @__PURE__ */ import_react14.default.createElement("div", null, /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-kicker" }, "Версия v", current.version), /* @__PURE__ */ import_react14.default.createElement("h2", { className: "hist-title" }, roleName(role)), /* @__PURE__ */ import_react14.default.createElement("p", { className: "hist-sub" }, formatStamp(current.changedAt), " · ", current.changedBy ?? "владелец")), /* @__PURE__ */ import_react14.default.createElement("span", { className: "tag" }, "Соул и вставки")), /* @__PURE__ */ import_react14.default.createElement("section", { className: "hist-section", "aria-label": "Изменения Соула" }, /* @__PURE__ */ import_react14.default.createElement("h3", { className: "hist-section-title" }, "Соул"), /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-same" }, "Текст снапшота роут /soul не отдаёт: версия приходит номером, автором и временем. Восстановление соберёт новую версию из текста этой.")), /* @__PURE__ */ import_react14.default.createElement("section", { className: "hist-section", "aria-label": "Изменения вставок" }, /* @__PURE__ */ import_react14.default.createElement("h3", { className: "hist-section-title" }, "Вставки"), /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-same" }, "Текущих вставок: ", data?.insertions?.length ?? 0, ". История вставок по версиям не отдаётся.")), /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-detail-foot" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "hist-hint" }, "Восстановление создаст новую версию - текущая не пропадёт."), /* @__PURE__ */ import_react14.default.createElement("div", { className: "modal-actions" }, /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", disabled: busy, onClick: () => void restore() }, /* @__PURE__ */ import_react14.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Восстановить")))) : /* @__PURE__ */ import_react14.default.createElement("div", { className: "orch-states" }, /* @__PURE__ */ import_react14.default.createElement(StateView, { state, onRetry: reload, skeleton: "list", empty: { title: "Версий нет", text: "Соул этой роли ещё не сохранялся." } })), notice ? /* @__PURE__ */ import_react14.default.createElement("p", { className: "setall-notice", role: "status" }, notice) : null, error ? /* @__PURE__ */ import_react14.default.createElement("p", { className: "setall-error", role: "alert" }, error) : null, /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-ghost btn-sm hist-back", type: "button", onClick: () => onNavigate("/settings/soul") }, /* @__PURE__ */ import_react14.default.createElement("i", { className: "i i-arrow-left", "aria-hidden": "true" }), "Роли и Соул")));
 }
 function SettingsNav({ section, onNavigate }) {
-  return /* @__PURE__ */ import_react13.default.createElement("nav", { className: "settings-nav", "aria-label": "Разделы настроек" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-nav" }, SECTIONS.map((item) => /* @__PURE__ */ import_react13.default.createElement(
+  return /* @__PURE__ */ import_react14.default.createElement("nav", { className: "settings-nav", "aria-label": "Разделы настроек" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "set-nav" }, SECTIONS.map((item) => /* @__PURE__ */ import_react14.default.createElement(
     "a",
     {
       key: item.id,
@@ -8179,29 +8507,29 @@ function SettingsNav({ section, onNavigate }) {
         onNavigate(pathOfSection(item.id));
       }
     },
-    /* @__PURE__ */ import_react13.default.createElement("i", { className: "i " + item.icon, "aria-hidden": "true" }),
+    /* @__PURE__ */ import_react14.default.createElement("i", { className: "i " + item.icon, "aria-hidden": "true" }),
     item.nav
   ))));
 }
 function SettingsFooter({ model }) {
   const dirty = model.dirtyKeys.length;
-  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "settings-foot" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "modal-hint", role: "status" }, dirty ? "Несохранённых изменений: " + dirty : "Изменения применяются после сохранения"), /* @__PURE__ */ import_react13.default.createElement("div", { className: "modal-actions" }, /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-secondary", type: "button", disabled: !dirty || model.saving, onClick: model.discard }, "Отмена"), /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-primary", type: "button", disabled: !dirty || model.saving, onClick: () => void model.save() }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }), model.saving ? "Сохраняю…" : "Сохранить")));
+  return /* @__PURE__ */ import_react14.default.createElement("div", { className: "settings-foot" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "modal-hint", role: "status" }, dirty ? "Несохранённых изменений: " + dirty : "Изменения применяются после сохранения"), /* @__PURE__ */ import_react14.default.createElement("div", { className: "modal-actions" }, /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-secondary", type: "button", disabled: !dirty || model.saving, onClick: model.discard }, "Отмена"), /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-primary", type: "button", disabled: !dirty || model.saving, onClick: () => void model.save() }, /* @__PURE__ */ import_react14.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }), model.saving ? "Сохраняю…" : "Сохранить")));
 }
 function SettingsApp({ transport: provided, route }) {
-  const transport = (0, import_react14.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react15.useMemo)(() => provided ?? createTransport(), [provided]);
   const model = useSettings(transport);
   const [current, navigate] = useRoutePath(route);
-  const [pending, setPending] = (0, import_react14.useState)(null);
+  const [pending, setPending] = (0, import_react15.useState)(null);
   const section = sectionOfPath(current);
   const isSoulRoute = section === "soul" || section === "soul-history";
   const activeSection = SECTIONS.find((item) => item.id === section);
   const dirty = model.dirtyKeys.length;
-  const go = (0, import_react14.useCallback)((next) => {
+  const go = (0, import_react15.useCallback)((next) => {
     if (next === current) return;
     if (dirty) setPending(next);
     else navigate(next);
   }, [current, dirty, navigate]);
-  (0, import_react14.useEffect)(() => {
+  (0, import_react15.useEffect)(() => {
     if (!dirty) return void 0;
     const onLeave = (event) => {
       event.preventDefault();
@@ -8211,7 +8539,7 @@ function SettingsApp({ transport: provided, route }) {
     return () => globalThis.removeEventListener?.("beforeunload", onLeave);
   }, [dirty]);
   const stateForView = { ...model.state, data: model.entries, lastData: model.state.lastEntries };
-  return /* @__PURE__ */ import_react13.default.createElement("section", { className: "orch-settings", "data-state": section, "aria-label": "Настройки оркестратора" }, /* @__PURE__ */ import_react13.default.createElement("style", null, settings_css_default), /* @__PURE__ */ import_react13.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react13.default.createElement("div", { className: "settings-layout" }, section === "sidebar" ? null : /* @__PURE__ */ import_react13.default.createElement(SettingsNav, { section, onNavigate: go }), /* @__PURE__ */ import_react13.default.createElement("div", { className: "settings-content" + (isSoulRoute ? " is-route" : "") + (section === "sidebar" ? " is-sidebar" : "") }, isSoulRoute ? /* @__PURE__ */ import_react13.default.createElement(import_react13.default.Fragment, null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "settings-route-head" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "settings-route-head-left" }, /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: () => go(section === "soul-history" ? "/settings/soul" : "/settings") }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-arrow-left", "aria-hidden": "true" }), section === "soul-history" ? "Роли и Соул" : "Настройки"), /* @__PURE__ */ import_react13.default.createElement("span", { className: "settings-route-title" }, section === "soul-history" ? "История версий" : "Роли и Соул")), /* @__PURE__ */ import_react13.default.createElement("span", { className: "settings-route-sub" }, section === "soul-history" ? "версии Соула" : "GET /soul")), section === "soul-history" ? /* @__PURE__ */ import_react13.default.createElement(SoulHistoryScreen, { transport, onNavigate: go }) : /* @__PURE__ */ import_react13.default.createElement(SoulScreen, { transport, onNavigate: go })) : /* @__PURE__ */ import_react13.default.createElement("div", { className: "orch-states settings-state-view" }, /* @__PURE__ */ import_react13.default.createElement(
+  return /* @__PURE__ */ import_react14.default.createElement("section", { className: "orch-settings", "data-state": section, "aria-label": "Настройки оркестратора" }, /* @__PURE__ */ import_react14.default.createElement("style", null, settings_css_default), /* @__PURE__ */ import_react14.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react14.default.createElement("div", { className: "settings-layout" }, section === "sidebar" ? null : /* @__PURE__ */ import_react14.default.createElement(SettingsNav, { section, onNavigate: go }), /* @__PURE__ */ import_react14.default.createElement("div", { className: "settings-content" + (isSoulRoute ? " is-route" : "") + (section === "sidebar" ? " is-sidebar" : "") }, isSoulRoute ? /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, null, /* @__PURE__ */ import_react14.default.createElement("div", { className: "settings-route-head" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "settings-route-head-left" }, /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: () => go(section === "soul-history" ? "/settings/soul" : "/settings") }, /* @__PURE__ */ import_react14.default.createElement("i", { className: "i i-arrow-left", "aria-hidden": "true" }), section === "soul-history" ? "Роли и Соул" : "Настройки"), /* @__PURE__ */ import_react14.default.createElement("span", { className: "settings-route-title" }, section === "soul-history" ? "История версий" : "Роли и Соул")), /* @__PURE__ */ import_react14.default.createElement("span", { className: "settings-route-sub" }, section === "soul-history" ? "версии Соула" : "GET /soul")), section === "soul-history" ? /* @__PURE__ */ import_react14.default.createElement(SoulHistoryScreen, { transport, onNavigate: go }) : /* @__PURE__ */ import_react14.default.createElement(SoulScreen, { transport, onNavigate: go })) : /* @__PURE__ */ import_react14.default.createElement("div", { className: "orch-states settings-state-view" }, /* @__PURE__ */ import_react14.default.createElement(
     StateView,
     {
       state: stateForView,
@@ -8219,8 +8547,8 @@ function SettingsApp({ transport: provided, route }) {
       skeleton: "list",
       empty: { title: "Настроек нет", text: "Store вернул пустой реестр настроек." }
     },
-    () => section === "all" || section === "sidebar" ? /* @__PURE__ */ import_react13.default.createElement(AllRegistry, { model, compact: section === "sidebar" }) : /* @__PURE__ */ import_react13.default.createElement(Pane, { section: activeSection ?? SECTIONS[0], model, extra: extraOf(section, model) })
-  )))), isSoulRoute ? null : /* @__PURE__ */ import_react13.default.createElement(SettingsFooter, { model }), model.toast ? /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-toast is-" + model.toast.tone, role: "status" }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i " + (model.toast.tone === "error" ? "i-alert" : "i-check"), "aria-hidden": "true" }), model.toast.text) : null, pending ? /* @__PURE__ */ import_react13.default.createElement(import_react13.default.Fragment, null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-confirm-backdrop", "aria-hidden": "true", onClick: () => setPending(null) }), /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-confirm", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "set-confirm-title" }, /* @__PURE__ */ import_react13.default.createElement("h2", { id: "set-confirm-title" }, "Уйти без сохранения?"), /* @__PURE__ */ import_react13.default.createElement("p", null, "Несохранённых изменений: ", dirty, ". Они пропадут."), /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-confirm-actions" }, /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: () => setPending(null) }, "Остаться"), /* @__PURE__ */ import_react13.default.createElement(
+    () => section === "all" || section === "sidebar" ? /* @__PURE__ */ import_react14.default.createElement(AllRegistry, { model, compact: section === "sidebar" }) : /* @__PURE__ */ import_react14.default.createElement(Pane, { section: activeSection ?? SECTIONS[0], model, extra: extraOf(section, model) })
+  )))), isSoulRoute ? null : /* @__PURE__ */ import_react14.default.createElement(SettingsFooter, { model }), model.toast ? /* @__PURE__ */ import_react14.default.createElement("div", { className: "set-toast is-" + model.toast.tone, role: "status" }, /* @__PURE__ */ import_react14.default.createElement("i", { className: "i " + (model.toast.tone === "error" ? "i-alert" : "i-check"), "aria-hidden": "true" }), model.toast.text) : null, pending ? /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, null, /* @__PURE__ */ import_react14.default.createElement("div", { className: "set-confirm-backdrop", "aria-hidden": "true", onClick: () => setPending(null) }), /* @__PURE__ */ import_react14.default.createElement("div", { className: "set-confirm", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "set-confirm-title" }, /* @__PURE__ */ import_react14.default.createElement("h2", { id: "set-confirm-title" }, "Уйти без сохранения?"), /* @__PURE__ */ import_react14.default.createElement("p", null, "Несохранённых изменений: ", dirty, ". Они пропадут."), /* @__PURE__ */ import_react14.default.createElement("div", { className: "set-confirm-actions" }, /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: () => setPending(null) }, "Остаться"), /* @__PURE__ */ import_react14.default.createElement(
     "button",
     {
       className: "btn btn-primary",
@@ -8235,11 +8563,11 @@ function SettingsApp({ transport: provided, route }) {
     "Уйти"
   )))) : null);
 }
-var Component4 = SettingsApp;
+var Component5 = SettingsApp;
 
 // client-src/screens/soul.jsx
-var import_react15 = __toESM(require("react"), 1);
-var import_react16 = require("react");
+var import_react16 = __toESM(require("react"), 1);
+var import_react17 = require("react");
 
 // client-src/styles/soul-css.js
 var SOUL_CSS = `@scope (.orch-soul) {
@@ -8462,24 +8790,24 @@ var ROLE_BY_ID = new Map(ROLES2.map((role) => [role.id, role]));
 var INSERTION_FORMS = Object.freeze(["вставка", "вставки", "вставок"]);
 var PART_FORMS = Object.freeze(["часть", "части", "частей"]);
 var ICON_PATHS2 = {
-  cpu: /* @__PURE__ */ import_react15.default.createElement(import_react15.default.Fragment, null, /* @__PURE__ */ import_react15.default.createElement("rect", { x: "5", y: "5", width: "6", height: "6", rx: "1" }), /* @__PURE__ */ import_react15.default.createElement("path", { d: "M6.5 2v3M9.5 2v3M6.5 11v3M9.5 11v3M2 6.5h3M2 9.5h3M11 6.5h3M11 9.5h3" })),
-  eye: /* @__PURE__ */ import_react15.default.createElement(import_react15.default.Fragment, null, /* @__PURE__ */ import_react15.default.createElement("path", { d: "M1.5 8s2.5-4 6.5-4 6.5 4 6.5 4-2.5 4-6.5 4S1.5 8 1.5 8z" }), /* @__PURE__ */ import_react15.default.createElement("circle", { cx: "8", cy: "8", r: "2" })),
-  shield: /* @__PURE__ */ import_react15.default.createElement("path", { d: "M8 2l5 2v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4z" }),
-  user: /* @__PURE__ */ import_react15.default.createElement(import_react15.default.Fragment, null, /* @__PURE__ */ import_react15.default.createElement("circle", { cx: "8", cy: "5.5", r: "2.5" }), /* @__PURE__ */ import_react15.default.createElement("path", { d: "M3 13.5c0-2.5 2.2-4 5-4s5 1.5 5 4" })),
-  list: /* @__PURE__ */ import_react15.default.createElement("path", { d: "M3 4h10M3 8h10M3 12h10" }),
-  plus: /* @__PURE__ */ import_react15.default.createElement("path", { d: "M8 3v10M3 8h10" }),
-  clock: /* @__PURE__ */ import_react15.default.createElement(import_react15.default.Fragment, null, /* @__PURE__ */ import_react15.default.createElement("circle", { cx: "8", cy: "8", r: "6" }), /* @__PURE__ */ import_react15.default.createElement("path", { d: "M8 4.5V8l2.5 1.5" })),
-  layers: /* @__PURE__ */ import_react15.default.createElement(import_react15.default.Fragment, null, /* @__PURE__ */ import_react15.default.createElement("path", { d: "M8 2l6 3-6 3-6-3z" }), /* @__PURE__ */ import_react15.default.createElement("path", { d: "M2 8l6 3 6-3M2 11l6 3 6-3" })),
-  arrowLeft: /* @__PURE__ */ import_react15.default.createElement("path", { d: "M13 8H3M7 4L3 8l4 4" }),
-  arrowRight: /* @__PURE__ */ import_react15.default.createElement("path", { d: "M3 8h10M9 4l4 4-4 4" }),
-  chevDown: /* @__PURE__ */ import_react15.default.createElement("path", { d: "M4 6l4 4 4-4" }),
-  check: /* @__PURE__ */ import_react15.default.createElement("path", { d: "M3 8.5l3 3 7-7" }),
-  copy: /* @__PURE__ */ import_react15.default.createElement(import_react15.default.Fragment, null, /* @__PURE__ */ import_react15.default.createElement("rect", { x: "5", y: "5", width: "8", height: "8", rx: "1.5" }), /* @__PURE__ */ import_react15.default.createElement("path", { d: "M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5" })),
-  refresh: /* @__PURE__ */ import_react15.default.createElement(import_react15.default.Fragment, null, /* @__PURE__ */ import_react15.default.createElement("path", { d: "M13 8a5 5 0 1 1-1.5-3.5" }), /* @__PURE__ */ import_react15.default.createElement("path", { d: "M13 2.5V5h-2.5" })),
-  x: /* @__PURE__ */ import_react15.default.createElement("path", { d: "M4 4l8 8M12 4l-8 8" })
+  cpu: /* @__PURE__ */ import_react16.default.createElement(import_react16.default.Fragment, null, /* @__PURE__ */ import_react16.default.createElement("rect", { x: "5", y: "5", width: "6", height: "6", rx: "1" }), /* @__PURE__ */ import_react16.default.createElement("path", { d: "M6.5 2v3M9.5 2v3M6.5 11v3M9.5 11v3M2 6.5h3M2 9.5h3M11 6.5h3M11 9.5h3" })),
+  eye: /* @__PURE__ */ import_react16.default.createElement(import_react16.default.Fragment, null, /* @__PURE__ */ import_react16.default.createElement("path", { d: "M1.5 8s2.5-4 6.5-4 6.5 4 6.5 4-2.5 4-6.5 4S1.5 8 1.5 8z" }), /* @__PURE__ */ import_react16.default.createElement("circle", { cx: "8", cy: "8", r: "2" })),
+  shield: /* @__PURE__ */ import_react16.default.createElement("path", { d: "M8 2l5 2v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4z" }),
+  user: /* @__PURE__ */ import_react16.default.createElement(import_react16.default.Fragment, null, /* @__PURE__ */ import_react16.default.createElement("circle", { cx: "8", cy: "5.5", r: "2.5" }), /* @__PURE__ */ import_react16.default.createElement("path", { d: "M3 13.5c0-2.5 2.2-4 5-4s5 1.5 5 4" })),
+  list: /* @__PURE__ */ import_react16.default.createElement("path", { d: "M3 4h10M3 8h10M3 12h10" }),
+  plus: /* @__PURE__ */ import_react16.default.createElement("path", { d: "M8 3v10M3 8h10" }),
+  clock: /* @__PURE__ */ import_react16.default.createElement(import_react16.default.Fragment, null, /* @__PURE__ */ import_react16.default.createElement("circle", { cx: "8", cy: "8", r: "6" }), /* @__PURE__ */ import_react16.default.createElement("path", { d: "M8 4.5V8l2.5 1.5" })),
+  layers: /* @__PURE__ */ import_react16.default.createElement(import_react16.default.Fragment, null, /* @__PURE__ */ import_react16.default.createElement("path", { d: "M8 2l6 3-6 3-6-3z" }), /* @__PURE__ */ import_react16.default.createElement("path", { d: "M2 8l6 3 6-3M2 11l6 3 6-3" })),
+  arrowLeft: /* @__PURE__ */ import_react16.default.createElement("path", { d: "M13 8H3M7 4L3 8l4 4" }),
+  arrowRight: /* @__PURE__ */ import_react16.default.createElement("path", { d: "M3 8h10M9 4l4 4-4 4" }),
+  chevDown: /* @__PURE__ */ import_react16.default.createElement("path", { d: "M4 6l4 4 4-4" }),
+  check: /* @__PURE__ */ import_react16.default.createElement("path", { d: "M3 8.5l3 3 7-7" }),
+  copy: /* @__PURE__ */ import_react16.default.createElement(import_react16.default.Fragment, null, /* @__PURE__ */ import_react16.default.createElement("rect", { x: "5", y: "5", width: "8", height: "8", rx: "1.5" }), /* @__PURE__ */ import_react16.default.createElement("path", { d: "M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5" })),
+  refresh: /* @__PURE__ */ import_react16.default.createElement(import_react16.default.Fragment, null, /* @__PURE__ */ import_react16.default.createElement("path", { d: "M13 8a5 5 0 1 1-1.5-3.5" }), /* @__PURE__ */ import_react16.default.createElement("path", { d: "M13 2.5V5h-2.5" })),
+  x: /* @__PURE__ */ import_react16.default.createElement("path", { d: "M4 4l8 8M12 4l-8 8" })
 };
 function Icon3({ name, className }) {
-  return /* @__PURE__ */ import_react15.default.createElement("i", { className: "i" + (className ? " " + className : ""), "aria-hidden": "true" }, /* @__PURE__ */ import_react15.default.createElement("svg", { viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", focusable: "false" }, ICON_PATHS2[name] ?? ICON_PATHS2.user));
+  return /* @__PURE__ */ import_react16.default.createElement("i", { className: "i" + (className ? " " + className : ""), "aria-hidden": "true" }, /* @__PURE__ */ import_react16.default.createElement("svg", { viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", focusable: "false" }, ICON_PATHS2[name] ?? ICON_PATHS2.user));
 }
 var isObject2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function plural(count, forms) {
@@ -8661,10 +8989,10 @@ function parseMarkdown(source) {
 }
 function Inline({ text }) {
   return inlineTokens(text).map((token, index) => {
-    if (token.type === "strong") return /* @__PURE__ */ import_react15.default.createElement("strong", { key: index }, token.text);
-    if (token.type === "code") return /* @__PURE__ */ import_react15.default.createElement("code", { className: "code", key: index }, token.text);
-    if (token.type === "em") return /* @__PURE__ */ import_react15.default.createElement("em", { key: index }, token.text);
-    return /* @__PURE__ */ import_react15.default.createElement(import_react15.default.Fragment, { key: index }, token.text);
+    if (token.type === "strong") return /* @__PURE__ */ import_react16.default.createElement("strong", { key: index }, token.text);
+    if (token.type === "code") return /* @__PURE__ */ import_react16.default.createElement("code", { className: "code", key: index }, token.text);
+    if (token.type === "em") return /* @__PURE__ */ import_react16.default.createElement("em", { key: index }, token.text);
+    return /* @__PURE__ */ import_react16.default.createElement(import_react16.default.Fragment, { key: index }, token.text);
   });
 }
 function MarkdownBlocks({ text }) {
@@ -8672,13 +9000,13 @@ function MarkdownBlocks({ text }) {
     const key = block.type + "-" + index;
     if (block.type === "heading") {
       const Tag = "h" + Math.min(6, block.level + 1);
-      return /* @__PURE__ */ import_react15.default.createElement(Tag, { key }, /* @__PURE__ */ import_react15.default.createElement(Inline, { text: block.text }));
+      return /* @__PURE__ */ import_react16.default.createElement(Tag, { key }, /* @__PURE__ */ import_react16.default.createElement(Inline, { text: block.text }));
     }
-    if (block.type === "code") return /* @__PURE__ */ import_react15.default.createElement("pre", { key }, /* @__PURE__ */ import_react15.default.createElement("code", null, block.text));
+    if (block.type === "code") return /* @__PURE__ */ import_react16.default.createElement("pre", { key }, /* @__PURE__ */ import_react16.default.createElement("code", null, block.text));
     if (block.type === "list") {
-      return /* @__PURE__ */ import_react15.default.createElement("ul", { key }, block.items.map((item, itemIndex) => /* @__PURE__ */ import_react15.default.createElement("li", { key: itemIndex }, /* @__PURE__ */ import_react15.default.createElement(Inline, { text: item }))));
+      return /* @__PURE__ */ import_react16.default.createElement("ul", { key }, block.items.map((item, itemIndex) => /* @__PURE__ */ import_react16.default.createElement("li", { key: itemIndex }, /* @__PURE__ */ import_react16.default.createElement(Inline, { text: item }))));
     }
-    return /* @__PURE__ */ import_react15.default.createElement("p", { key }, /* @__PURE__ */ import_react15.default.createElement(Inline, { text: block.text }));
+    return /* @__PURE__ */ import_react16.default.createElement("p", { key }, /* @__PURE__ */ import_react16.default.createElement(Inline, { text: block.text }));
   });
 }
 function applyToolbar(action, value, start, end) {
@@ -8718,11 +9046,11 @@ function describeError7(cause) {
   return { title: "Не удалось загрузить Соул", message };
 }
 function useSoulData(transport, roleIds) {
-  const api = (0, import_react16.useMemo)(() => soulApi(transport), [transport]);
-  const [state, setState] = (0, import_react16.useState)({ status: "loading" });
-  const [attempt, setAttempt] = (0, import_react16.useState)(0);
-  const reload = (0, import_react16.useCallback)(() => setAttempt((value) => value + 1), []);
-  (0, import_react16.useEffect)(() => {
+  const api = (0, import_react17.useMemo)(() => soulApi(transport), [transport]);
+  const [state, setState] = (0, import_react17.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react17.useState)(0);
+  const reload = (0, import_react17.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react17.useEffect)(() => {
     let alive = true;
     setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
     Promise.all(roleIds.map((role) => api.show(role))).then((views) => {
@@ -8744,19 +9072,19 @@ function useSoulData(transport, roleIds) {
       alive = false;
     };
   }, [api, roleIds, attempt]);
-  const patchRole = (0, import_react16.useCallback)((role, view) => {
+  const patchRole = (0, import_react17.useCallback)((role, view) => {
     setState((prev) => {
       const base = prev.data ?? prev.lastData;
       if (!base) return prev;
       return { status: "ready", data: { ...base, [role]: view } };
     });
   }, []);
-  const refreshRole = (0, import_react16.useCallback)(async (role) => {
+  const refreshRole = (0, import_react17.useCallback)(async (role) => {
     const view = parseRoleView(await api.show(role), role);
     patchRole(role, view);
     return view;
   }, [api, patchRole]);
-  const reportError = (0, import_react16.useCallback)((cause) => {
+  const reportError = (0, import_react17.useCallback)((cause) => {
     setState((prev) => ({
       status: cause?.code === "OFFLINE" ? "offline" : "error",
       error: describeError7(cause),
@@ -8766,8 +9094,8 @@ function useSoulData(transport, roleIds) {
   return { state, api, reload, refreshRole, reportError };
 }
 function useSoulAction(onError) {
-  const [busy, setBusy] = (0, import_react16.useState)(false);
-  const run = (0, import_react16.useCallback)(async (task) => {
+  const [busy, setBusy] = (0, import_react17.useState)(false);
+  const run = (0, import_react17.useCallback)(async (task) => {
     setBusy(true);
     try {
       return await task();
@@ -8781,16 +9109,16 @@ function useSoulAction(onError) {
   return [busy, run];
 }
 function SoulHeader({ title, back, close }) {
-  return /* @__PURE__ */ import_react15.default.createElement("header", { className: "soul-head" }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "soul-head-left" }, back ? /* @__PURE__ */ import_react15.default.createElement("a", { className: "btn btn-ghost btn-sm rs-back", href: "#" + back.to }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "arrowLeft" }), back.label) : null, /* @__PURE__ */ import_react15.default.createElement("h1", { className: "soul-title" }, title)), close ? /* @__PURE__ */ import_react15.default.createElement("a", { className: "btn-icon", href: "#" + close.to, "aria-label": close.label }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "x" })) : null);
+  return /* @__PURE__ */ import_react16.default.createElement("header", { className: "soul-head" }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "soul-head-left" }, back ? /* @__PURE__ */ import_react16.default.createElement("a", { className: "btn btn-ghost btn-sm rs-back", href: "#" + back.to }, /* @__PURE__ */ import_react16.default.createElement(Icon3, { name: "arrowLeft" }), back.label) : null, /* @__PURE__ */ import_react16.default.createElement("h1", { className: "soul-title" }, title)), close ? /* @__PURE__ */ import_react16.default.createElement("a", { className: "btn-icon", href: "#" + close.to, "aria-label": close.label }, /* @__PURE__ */ import_react16.default.createElement(Icon3, { name: "x" })) : null);
 }
 function SoulState({ state, onRetry, empty, children }) {
-  return /* @__PURE__ */ import_react15.default.createElement("div", { className: "orch-states rs-state" }, /* @__PURE__ */ import_react15.default.createElement(StateView, { state, onRetry, skeleton: "list", empty }, () => children));
+  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "orch-states rs-state" }, /* @__PURE__ */ import_react16.default.createElement(StateView, { state, onRetry, skeleton: "list", empty }, () => children));
 }
 function RoleList({ selected, views, onSelect }) {
-  return /* @__PURE__ */ import_react15.default.createElement("aside", { className: "rs-roles", "aria-label": "Роли" }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-roles-head" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "rs-kicker" }, "Роли"), /* @__PURE__ */ import_react15.default.createElement("span", { className: "count-chip" }, ROLES2.length)), /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-role-list" }, ROLES2.map((role) => {
+  return /* @__PURE__ */ import_react16.default.createElement("aside", { className: "rs-roles", "aria-label": "Роли" }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "rs-roles-head" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "rs-kicker" }, "Роли"), /* @__PURE__ */ import_react16.default.createElement("span", { className: "count-chip" }, ROLES2.length)), /* @__PURE__ */ import_react16.default.createElement("div", { className: "rs-role-list" }, ROLES2.map((role) => {
     const view = views[role.id];
     const filled = Boolean(view?.soul.trim());
-    return /* @__PURE__ */ import_react15.default.createElement(
+    return /* @__PURE__ */ import_react16.default.createElement(
       "button",
       {
         key: role.id,
@@ -8800,19 +9128,19 @@ function RoleList({ selected, views, onSelect }) {
         "aria-pressed": selected === role.id,
         onClick: () => onSelect(role.id)
       },
-      /* @__PURE__ */ import_react15.default.createElement("span", { className: "role-top" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "role-icon" }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: role.icon })), /* @__PURE__ */ import_react15.default.createElement("span", { className: "role-name" }, role.name)),
-      /* @__PURE__ */ import_react15.default.createElement("span", { className: "role-badges" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "role-badge" + (filled ? "" : " is-empty") }, filled ? "Соул владельца" : "Соул пуст"), /* @__PURE__ */ import_react15.default.createElement("span", { className: "role-count" }, insertionCountLabel(view?.insertions.length ?? 0)))
+      /* @__PURE__ */ import_react16.default.createElement("span", { className: "role-top" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "role-icon" }, /* @__PURE__ */ import_react16.default.createElement(Icon3, { name: role.icon })), /* @__PURE__ */ import_react16.default.createElement("span", { className: "role-name" }, role.name)),
+      /* @__PURE__ */ import_react16.default.createElement("span", { className: "role-badges" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "role-badge" + (filled ? "" : " is-empty") }, filled ? "Соул владельца" : "Соул пуст"), /* @__PURE__ */ import_react16.default.createElement("span", { className: "role-count" }, insertionCountLabel(view?.insertions.length ?? 0)))
     );
   })));
 }
 function SoulEmpty({ onWrite }) {
-  return /* @__PURE__ */ import_react15.default.createElement("div", { className: "soul-empty", role: "status" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "soul-empty-icon", "aria-hidden": "true" }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "user" })), /* @__PURE__ */ import_react15.default.createElement("p", { className: "soul-empty-text" }, "Соул роли пуст — агент получит только инжект"), /* @__PURE__ */ import_react15.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onWrite }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "plus" }), "Написать Соул"));
+  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "soul-empty", role: "status" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "soul-empty-icon", "aria-hidden": "true" }, /* @__PURE__ */ import_react16.default.createElement(Icon3, { name: "user" })), /* @__PURE__ */ import_react16.default.createElement("p", { className: "soul-empty-text" }, "Соул роли пуст — агент получит только инжект"), /* @__PURE__ */ import_react16.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onWrite }, /* @__PURE__ */ import_react16.default.createElement(Icon3, { name: "plus" }), "Написать Соул"));
 }
 function MarkdownEditor({ value, onChange, label: label3 }) {
-  const areaRef = (0, import_react16.useRef)(null);
-  const pending = (0, import_react16.useRef)(null);
-  const [preview, setPreview] = (0, import_react16.useState)(false);
-  (0, import_react16.useLayoutEffect)(() => {
+  const areaRef = (0, import_react17.useRef)(null);
+  const pending = (0, import_react17.useRef)(null);
+  const [preview, setPreview] = (0, import_react17.useState)(false);
+  (0, import_react17.useLayoutEffect)(() => {
     const next = pending.current;
     if (!next || !areaRef.current) return;
     pending.current = null;
@@ -8827,7 +9155,7 @@ function MarkdownEditor({ value, onChange, label: label3 }) {
     onChange(result.value);
   };
   const keepFocus = (event) => event.preventDefault();
-  return /* @__PURE__ */ import_react15.default.createElement("div", { className: "md-editor rs-editor" }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "md-toolbar", role: "toolbar", "aria-label": "Форматирование Соула" }, /* @__PURE__ */ import_react15.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Жирный", onMouseDown: keepFocus, onClick: () => apply("bold") }, "B"), /* @__PURE__ */ import_react15.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Список", onMouseDown: keepFocus, onClick: () => apply("list") }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "list" })), /* @__PURE__ */ import_react15.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Код", onMouseDown: keepFocus, onClick: () => apply("code") }, "</>"), /* @__PURE__ */ import_react15.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Предпросмотр", "aria-pressed": preview, onClick: () => setPreview((on) => !on) }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "eye" }))), preview ? /* @__PURE__ */ import_react15.default.createElement("div", { className: "md-preview", "aria-label": "Предпросмотр: " + label3 }, /* @__PURE__ */ import_react15.default.createElement(MarkdownBlocks, { text: value })) : /* @__PURE__ */ import_react15.default.createElement(
+  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "md-editor rs-editor" }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "md-toolbar", role: "toolbar", "aria-label": "Форматирование Соула" }, /* @__PURE__ */ import_react16.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Жирный", onMouseDown: keepFocus, onClick: () => apply("bold") }, "B"), /* @__PURE__ */ import_react16.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Список", onMouseDown: keepFocus, onClick: () => apply("list") }, /* @__PURE__ */ import_react16.default.createElement(Icon3, { name: "list" })), /* @__PURE__ */ import_react16.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Код", onMouseDown: keepFocus, onClick: () => apply("code") }, "</>"), /* @__PURE__ */ import_react16.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Предпросмотр", "aria-pressed": preview, onClick: () => setPreview((on) => !on) }, /* @__PURE__ */ import_react16.default.createElement(Icon3, { name: "eye" }))), preview ? /* @__PURE__ */ import_react16.default.createElement("div", { className: "md-preview", "aria-label": "Предпросмотр: " + label3 }, /* @__PURE__ */ import_react16.default.createElement(MarkdownBlocks, { text: value })) : /* @__PURE__ */ import_react16.default.createElement(
     "textarea",
     {
       ref: areaRef,
@@ -8840,7 +9168,7 @@ function MarkdownEditor({ value, onChange, label: label3 }) {
   ));
 }
 function InsertionFeed({ insertions, text, onTextChange, onAdd, onRemove, busy }) {
-  return /* @__PURE__ */ import_react15.default.createElement("aside", { className: "rs-feed", "aria-label": "Вставки оркестратора" }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-feed-head" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "rs-feed-title" }, "Вставки оркестратора"), /* @__PURE__ */ import_react15.default.createElement("span", { className: "count-chip" }, insertions.length)), insertions.length ? /* @__PURE__ */ import_react15.default.createElement("div", { className: "insert-list" }, insertions.map((item, index) => /* @__PURE__ */ import_react15.default.createElement("article", { className: "insert-card", key: (item.ts || "ts") + "-" + index }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "insert-meta" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "insert-author" }, item.author), /* @__PURE__ */ import_react15.default.createElement("span", { className: "insert-time" }, relativeTime(item.ts)), /* @__PURE__ */ import_react15.default.createElement(
+  return /* @__PURE__ */ import_react16.default.createElement("aside", { className: "rs-feed", "aria-label": "Вставки оркестратора" }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "rs-feed-head" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "rs-feed-title" }, "Вставки оркестратора"), /* @__PURE__ */ import_react16.default.createElement("span", { className: "count-chip" }, insertions.length)), insertions.length ? /* @__PURE__ */ import_react16.default.createElement("div", { className: "insert-list" }, insertions.map((item, index) => /* @__PURE__ */ import_react16.default.createElement("article", { className: "insert-card", key: (item.ts || "ts") + "-" + index }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "insert-meta" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "insert-author" }, item.author), /* @__PURE__ */ import_react16.default.createElement("span", { className: "insert-time" }, relativeTime(item.ts)), /* @__PURE__ */ import_react16.default.createElement(
     "button",
     {
       className: "insert-remove",
@@ -8850,7 +9178,7 @@ function InsertionFeed({ insertions, text, onTextChange, onAdd, onRemove, busy }
       onClick: () => onRemove(index)
     },
     "убрать"
-  )), /* @__PURE__ */ import_react15.default.createElement("p", { className: "insert-text" }, /* @__PURE__ */ import_react15.default.createElement(Inline, { text: item.text }))))) : /* @__PURE__ */ import_react15.default.createElement("div", { className: "insert-empty", role: "status" }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "layers" }), /* @__PURE__ */ import_react15.default.createElement("span", null, "Вставок пока нет — добавьте первую.")), /* @__PURE__ */ import_react15.default.createElement("div", { className: "insert-add" }, /* @__PURE__ */ import_react15.default.createElement("label", { className: "rs-field-label", htmlFor: "insert-text" }, "Добавить вставку"), /* @__PURE__ */ import_react15.default.createElement(
+  )), /* @__PURE__ */ import_react16.default.createElement("p", { className: "insert-text" }, /* @__PURE__ */ import_react16.default.createElement(Inline, { text: item.text }))))) : /* @__PURE__ */ import_react16.default.createElement("div", { className: "insert-empty", role: "status" }, /* @__PURE__ */ import_react16.default.createElement(Icon3, { name: "layers" }), /* @__PURE__ */ import_react16.default.createElement("span", null, "Вставок пока нет — добавьте первую.")), /* @__PURE__ */ import_react16.default.createElement("div", { className: "insert-add" }, /* @__PURE__ */ import_react16.default.createElement("label", { className: "rs-field-label", htmlFor: "insert-text" }, "Добавить вставку"), /* @__PURE__ */ import_react16.default.createElement(
     "textarea",
     {
       className: "insert-input",
@@ -8860,7 +9188,7 @@ function InsertionFeed({ insertions, text, onTextChange, onAdd, onRemove, busy }
       value: text,
       onChange: (event) => onTextChange(event.target.value)
     }
-  ), /* @__PURE__ */ import_react15.default.createElement("div", { className: "insert-add-row" }, /* @__PURE__ */ import_react15.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onAdd, disabled: busy || !text.trim() }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "plus" }), "Добавить"))));
+  ), /* @__PURE__ */ import_react16.default.createElement("div", { className: "insert-add-row" }, /* @__PURE__ */ import_react16.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onAdd, disabled: busy || !text.trim() }, /* @__PURE__ */ import_react16.default.createElement(Icon3, { name: "plus" }), "Добавить"))));
 }
 function briefBlocks(soul, insertions) {
   const text = String(soul ?? "").trim();
@@ -8875,23 +9203,23 @@ function briefBlocks(soul, insertions) {
 function BriefPreview({ soul, insertions }) {
   const blocks = briefBlocks(soul, insertions);
   const chars = blocks.reduce((sum, block) => sum + block.text.length, 0);
-  return /* @__PURE__ */ import_react15.default.createElement("details", { className: "brief-preview", open: true }, /* @__PURE__ */ import_react15.default.createElement("summary", { className: "brief-summary" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "brief-summary-main" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "brief-title" }, "Предпросмотр итогового брифа"), /* @__PURE__ */ import_react15.default.createElement("span", { className: "brief-meta" }, blocks.length, " ", plural(blocks.length, PART_FORMS), " · ", chars, " знаков")), /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "chevDown", className: "brief-chevron" })), /* @__PURE__ */ import_react15.default.createElement("div", { className: "brief-body" }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "brief-flow" }, blocks.map((block, index) => /* @__PURE__ */ import_react15.default.createElement(import_react15.default.Fragment, { key: block.id }, index ? /* @__PURE__ */ import_react15.default.createElement("span", { className: "brief-arrow", "aria-hidden": "true" }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "arrowRight" })) : null, /* @__PURE__ */ import_react15.default.createElement("section", { className: "brief-block" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "brief-label" }, block.label), /* @__PURE__ */ import_react15.default.createElement("p", { className: "brief-text" }, block.text)))))));
+  return /* @__PURE__ */ import_react16.default.createElement("details", { className: "brief-preview", open: true }, /* @__PURE__ */ import_react16.default.createElement("summary", { className: "brief-summary" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "brief-summary-main" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "brief-title" }, "Предпросмотр итогового брифа"), /* @__PURE__ */ import_react16.default.createElement("span", { className: "brief-meta" }, blocks.length, " ", plural(blocks.length, PART_FORMS), " · ", chars, " знаков")), /* @__PURE__ */ import_react16.default.createElement(Icon3, { name: "chevDown", className: "brief-chevron" })), /* @__PURE__ */ import_react16.default.createElement("div", { className: "brief-body" }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "brief-flow" }, blocks.map((block, index) => /* @__PURE__ */ import_react16.default.createElement(import_react16.default.Fragment, { key: block.id }, index ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "brief-arrow", "aria-hidden": "true" }, /* @__PURE__ */ import_react16.default.createElement(Icon3, { name: "arrowRight" })) : null, /* @__PURE__ */ import_react16.default.createElement("section", { className: "brief-block" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "brief-label" }, block.label), /* @__PURE__ */ import_react16.default.createElement("p", { className: "brief-text" }, block.text)))))));
 }
 function Snapshots({ versions, busy, onRestore }) {
-  if (!versions.length) return /* @__PURE__ */ import_react15.default.createElement("p", { className: "rs-snapshot-empty" }, "Версий пока нет.");
-  return versions.slice(0, 4).map((snapshot, index) => /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-snapshot", key: snapshot.version }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-snapshot-main" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "rs-snapshot-ver" }, "v", snapshot.version, " ", index === 0 ? /* @__PURE__ */ import_react15.default.createElement("span", { className: "tag" }, "текущая") : null), /* @__PURE__ */ import_react15.default.createElement("span", { className: "rs-snapshot-meta" }, actorLabel(snapshot.changedBy), " · ", formatStamp2(snapshot.changedAt))), index === 0 ? null : /* @__PURE__ */ import_react15.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", disabled: busy, onClick: () => onRestore(snapshot.version) }, "Восстановить")));
+  if (!versions.length) return /* @__PURE__ */ import_react16.default.createElement("p", { className: "rs-snapshot-empty" }, "Версий пока нет.");
+  return versions.slice(0, 4).map((snapshot, index) => /* @__PURE__ */ import_react16.default.createElement("div", { className: "rs-snapshot", key: snapshot.version }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "rs-snapshot-main" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "rs-snapshot-ver" }, "v", snapshot.version, " ", index === 0 ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "tag" }, "текущая") : null), /* @__PURE__ */ import_react16.default.createElement("span", { className: "rs-snapshot-meta" }, actorLabel(snapshot.changedBy), " · ", formatStamp2(snapshot.changedAt))), index === 0 ? null : /* @__PURE__ */ import_react16.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", disabled: busy, onClick: () => onRestore(snapshot.version) }, "Восстановить")));
 }
 function HistoryDrop({ role, versions, busy, onRestore }) {
-  return /* @__PURE__ */ import_react15.default.createElement("details", { className: "rs-history-drop" }, /* @__PURE__ */ import_react15.default.createElement("summary", { className: "link rs-history" }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "clock" }), "История версий"), /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-history-pop" }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-history-pop-head" }, /* @__PURE__ */ import_react15.default.createElement("span", null, "Снапшоты"), /* @__PURE__ */ import_react15.default.createElement("a", { className: "link", href: "#" + HISTORY_PATH + "?role=" + role }, "Открыть полностью")), /* @__PURE__ */ import_react15.default.createElement(Snapshots, { versions, busy, onRestore })));
+  return /* @__PURE__ */ import_react16.default.createElement("details", { className: "rs-history-drop" }, /* @__PURE__ */ import_react16.default.createElement("summary", { className: "link rs-history" }, /* @__PURE__ */ import_react16.default.createElement(Icon3, { name: "clock" }), "История версий"), /* @__PURE__ */ import_react16.default.createElement("div", { className: "rs-history-pop" }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "rs-history-pop-head" }, /* @__PURE__ */ import_react16.default.createElement("span", null, "Снапшоты"), /* @__PURE__ */ import_react16.default.createElement("a", { className: "link", href: "#" + HISTORY_PATH + "?role=" + role }, "Открыть полностью")), /* @__PURE__ */ import_react16.default.createElement(Snapshots, { versions, busy, onRestore })));
 }
 function SoulView({ transport: provided, role: roleProp }) {
-  const transport = (0, import_react16.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react17.useMemo)(() => provided ?? createTransport(), [provided]);
   const route = parseSoulRoute(globalThis.location?.hash ?? "");
-  const [selected, setSelected] = (0, import_react16.useState)(roleProp ?? route.role);
-  const [drafts, setDrafts] = (0, import_react16.useState)({});
-  const [writingRole, setWritingRole] = (0, import_react16.useState)(null);
-  const [insertText, setInsertText] = (0, import_react16.useState)("");
-  const [notice, setNotice] = (0, import_react16.useState)("");
+  const [selected, setSelected] = (0, import_react17.useState)(roleProp ?? route.role);
+  const [drafts, setDrafts] = (0, import_react17.useState)({});
+  const [writingRole, setWritingRole] = (0, import_react17.useState)(null);
+  const [insertText, setInsertText] = (0, import_react17.useState)("");
+  const [notice, setNotice] = (0, import_react17.useState)("");
   const { state, api, reload, refreshRole, reportError } = useSoulData(transport, ROLE_IDS);
   const [busy, run] = useSoulAction(reportError);
   const data = state.data ?? state.lastData;
@@ -8900,15 +9228,15 @@ function SoulView({ transport: provided, role: roleProp }) {
   const draft = drafts[selected] ?? savedSoul;
   const dirty = draft !== savedSoul;
   const writing = writingRole === selected;
-  const selectRole = (0, import_react16.useCallback)((role) => {
+  const selectRole = (0, import_react17.useCallback)((role) => {
     setSelected(role);
     setNotice("");
   }, []);
-  const editDraft = (0, import_react16.useCallback)((text) => {
+  const editDraft = (0, import_react17.useCallback)((text) => {
     setDrafts((prev) => ({ ...prev, [selected]: text }));
     setNotice("");
   }, [selected]);
-  const clearDraft = (0, import_react16.useCallback)(() => {
+  const clearDraft = (0, import_react17.useCallback)(() => {
     setDrafts((prev) => {
       const next = { ...prev };
       delete next[selected];
@@ -8941,14 +9269,14 @@ function SoulView({ transport: provided, role: roleProp }) {
     await refreshRole(selected);
     setNotice("Восстановлено из v" + version + " как v" + result.version + " · история дописана");
   });
-  return /* @__PURE__ */ import_react15.default.createElement("section", { className: "orch-soul", "aria-label": "Роли и Соул" }, /* @__PURE__ */ import_react15.default.createElement("style", null, soul_css_default), /* @__PURE__ */ import_react15.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react15.default.createElement("div", { className: "soul-frame" }, /* @__PURE__ */ import_react15.default.createElement(
+  return /* @__PURE__ */ import_react16.default.createElement("section", { className: "orch-soul", "aria-label": "Роли и Соул" }, /* @__PURE__ */ import_react16.default.createElement("style", null, soul_css_default), /* @__PURE__ */ import_react16.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react16.default.createElement("div", { className: "soul-frame" }, /* @__PURE__ */ import_react16.default.createElement(
     SoulHeader,
     {
       title: "Роли и Соул",
       back: { to: "/settings", label: "Настройки" },
       close: { to: "/board", label: "Закрыть настройки" }
     }
-  ), /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-body" }, /* @__PURE__ */ import_react15.default.createElement(SoulState, { state, onRetry: reload }, data ? /* @__PURE__ */ import_react15.default.createElement(import_react15.default.Fragment, null, /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-cols" }, /* @__PURE__ */ import_react15.default.createElement(RoleList, { selected, views: data, onSelect: selectRole }), /* @__PURE__ */ import_react15.default.createElement("section", { className: "rs-main", "aria-label": "Соул владельца" }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-main-head" }, /* @__PURE__ */ import_react15.default.createElement("div", null, /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-kicker" }, "Соул владельца"), /* @__PURE__ */ import_react15.default.createElement("h2", { className: "rs-role-title" }, roleInfo(selected).name)), /* @__PURE__ */ import_react15.default.createElement("span", { className: "tag" }, "Markdown")), current?.soul.trim() === "" && !writing ? /* @__PURE__ */ import_react15.default.createElement(SoulEmpty, { onWrite: () => setWritingRole(selected) }) : /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-editor-wrap" }, /* @__PURE__ */ import_react15.default.createElement(MarkdownEditor, { value: draft, onChange: editDraft, label: "Соул владельца — " + roleInfo(selected).name })), /* @__PURE__ */ import_react15.default.createElement("p", { className: "rs-main-hint" }, "Порядок в итоговом брифе: Соул → вставки → инжект → задание."), notice ? /* @__PURE__ */ import_react15.default.createElement("p", { className: "rs-status", role: "status" }, notice) : null), /* @__PURE__ */ import_react15.default.createElement(
+  ), /* @__PURE__ */ import_react16.default.createElement("div", { className: "rs-body" }, /* @__PURE__ */ import_react16.default.createElement(SoulState, { state, onRetry: reload }, data ? /* @__PURE__ */ import_react16.default.createElement(import_react16.default.Fragment, null, /* @__PURE__ */ import_react16.default.createElement("div", { className: "rs-cols" }, /* @__PURE__ */ import_react16.default.createElement(RoleList, { selected, views: data, onSelect: selectRole }), /* @__PURE__ */ import_react16.default.createElement("section", { className: "rs-main", "aria-label": "Соул владельца" }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "rs-main-head" }, /* @__PURE__ */ import_react16.default.createElement("div", null, /* @__PURE__ */ import_react16.default.createElement("div", { className: "rs-kicker" }, "Соул владельца"), /* @__PURE__ */ import_react16.default.createElement("h2", { className: "rs-role-title" }, roleInfo(selected).name)), /* @__PURE__ */ import_react16.default.createElement("span", { className: "tag" }, "Markdown")), current?.soul.trim() === "" && !writing ? /* @__PURE__ */ import_react16.default.createElement(SoulEmpty, { onWrite: () => setWritingRole(selected) }) : /* @__PURE__ */ import_react16.default.createElement("div", { className: "rs-editor-wrap" }, /* @__PURE__ */ import_react16.default.createElement(MarkdownEditor, { value: draft, onChange: editDraft, label: "Соул владельца — " + roleInfo(selected).name })), /* @__PURE__ */ import_react16.default.createElement("p", { className: "rs-main-hint" }, "Порядок в итоговом брифе: Соул → вставки → инжект → задание."), notice ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "rs-status", role: "status" }, notice) : null), /* @__PURE__ */ import_react16.default.createElement(
     InsertionFeed,
     {
       insertions: current?.insertions ?? [],
@@ -8958,10 +9286,10 @@ function SoulView({ transport: provided, role: roleProp }) {
       onRemove: removeInsertion,
       busy
     }
-  )), /* @__PURE__ */ import_react15.default.createElement(BriefPreview, { soul: draft, insertions: current?.insertions ?? [] })) : null)), /* @__PURE__ */ import_react15.default.createElement("footer", { className: "soul-foot" }, current ? /* @__PURE__ */ import_react15.default.createElement(HistoryDrop, { role: selected, versions: current.versions, busy, onRestore: restoreVersion }) : /* @__PURE__ */ import_react15.default.createElement("span", { className: "hist-foot-hint" }, "История появится после загрузки ролей"), /* @__PURE__ */ import_react15.default.createElement("div", { className: "soul-actions" }, /* @__PURE__ */ import_react15.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: clearDraft, disabled: !dirty && !writing || busy }, "Отмена"), /* @__PURE__ */ import_react15.default.createElement("button", { className: "btn btn-primary", type: "button", onClick: save, disabled: !dirty || busy }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "check" }), "Сохранить")))));
+  )), /* @__PURE__ */ import_react16.default.createElement(BriefPreview, { soul: draft, insertions: current?.insertions ?? [] })) : null)), /* @__PURE__ */ import_react16.default.createElement("footer", { className: "soul-foot" }, current ? /* @__PURE__ */ import_react16.default.createElement(HistoryDrop, { role: selected, versions: current.versions, busy, onRestore: restoreVersion }) : /* @__PURE__ */ import_react16.default.createElement("span", { className: "hist-foot-hint" }, "История появится после загрузки ролей"), /* @__PURE__ */ import_react16.default.createElement("div", { className: "soul-actions" }, /* @__PURE__ */ import_react16.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: clearDraft, disabled: !dirty && !writing || busy }, "Отмена"), /* @__PURE__ */ import_react16.default.createElement("button", { className: "btn btn-primary", type: "button", onClick: save, disabled: !dirty || busy }, /* @__PURE__ */ import_react16.default.createElement(Icon3, { name: "check" }), "Сохранить")))));
 }
 function HistoryList({ role, insertionCount, versions, activeVersion, onSelect }) {
-  return /* @__PURE__ */ import_react15.default.createElement("aside", { className: "hist-list", "aria-label": "Версии роли " + roleInfo(role).name }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "hist-list-head" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "hist-kicker" }, "Роль"), /* @__PURE__ */ import_react15.default.createElement("span", { className: "hist-role" }, roleInfo(role).name), /* @__PURE__ */ import_react15.default.createElement("span", { className: "tag" }, insertionCountLabel(insertionCount))), /* @__PURE__ */ import_react15.default.createElement("p", { className: "hist-list-hint" }, "Выберите версию, чтобы посмотреть изменения."), /* @__PURE__ */ import_react15.default.createElement("div", { className: "hist-items" }, versions.map((snapshot, index) => /* @__PURE__ */ import_react15.default.createElement(
+  return /* @__PURE__ */ import_react16.default.createElement("aside", { className: "hist-list", "aria-label": "Версии роли " + roleInfo(role).name }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "hist-list-head" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "hist-kicker" }, "Роль"), /* @__PURE__ */ import_react16.default.createElement("span", { className: "hist-role" }, roleInfo(role).name), /* @__PURE__ */ import_react16.default.createElement("span", { className: "tag" }, insertionCountLabel(insertionCount))), /* @__PURE__ */ import_react16.default.createElement("p", { className: "hist-list-hint" }, "Выберите версию, чтобы посмотреть изменения."), /* @__PURE__ */ import_react16.default.createElement("div", { className: "hist-items" }, versions.map((snapshot, index) => /* @__PURE__ */ import_react16.default.createElement(
     "button",
     {
       key: snapshot.version,
@@ -8970,20 +9298,20 @@ function HistoryList({ role, insertionCount, versions, activeVersion, onSelect }
       "aria-current": snapshot.version === activeVersion ? "true" : void 0,
       onClick: () => onSelect(snapshot.version)
     },
-    /* @__PURE__ */ import_react15.default.createElement("span", { className: "hist-version" }, "v", snapshot.version, " ", index === 0 ? /* @__PURE__ */ import_react15.default.createElement("span", { className: "tag" }, "текущая") : null),
-    /* @__PURE__ */ import_react15.default.createElement("span", { className: "hist-meta" }, formatStamp2(snapshot.changedAt), " · ", actorLabel(snapshot.changedBy))
+    /* @__PURE__ */ import_react16.default.createElement("span", { className: "hist-version" }, "v", snapshot.version, " ", index === 0 ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "tag" }, "текущая") : null),
+    /* @__PURE__ */ import_react16.default.createElement("span", { className: "hist-meta" }, formatStamp2(snapshot.changedAt), " · ", actorLabel(snapshot.changedBy))
   ))));
 }
 function HistoryDetail({ snapshot, isCurrent, currentSoul, busy, notice, onRestore }) {
-  return /* @__PURE__ */ import_react15.default.createElement("section", { className: "hist-detail", "aria-label": snapshot ? "Версия v" + snapshot.version : "Версия не выбрана" }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "hist-detail-head" }, /* @__PURE__ */ import_react15.default.createElement("div", null, /* @__PURE__ */ import_react15.default.createElement("div", { className: "hist-kicker" }, snapshot ? "Версия v" + snapshot.version : "Версия"), /* @__PURE__ */ import_react15.default.createElement("h2", { className: "hist-title" }, snapshot ? isCurrent ? "Текущая версия" : "Снапшот v" + snapshot.version : "Версия не выбрана"), snapshot ? /* @__PURE__ */ import_react15.default.createElement("p", { className: "hist-sub" }, formatStamp2(snapshot.changedAt), " · ", actorLabel(snapshot.changedBy)) : null), /* @__PURE__ */ import_react15.default.createElement("span", { className: "tag" }, "Соул")), notice ? /* @__PURE__ */ import_react15.default.createElement("p", { className: "hist-notice", role: "status" }, notice) : null, /* @__PURE__ */ import_react15.default.createElement("section", { className: "hist-section", "aria-label": "Соул сейчас" }, /* @__PURE__ */ import_react15.default.createElement("h3", { className: "hist-section-title" }, "Соул сейчас"), /* @__PURE__ */ import_react15.default.createElement("div", { className: "hist-diff", role: "group", "aria-label": "Текущий текст Соула" }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "hist-line" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "hist-sign" }), /* @__PURE__ */ import_react15.default.createElement("code", null, currentSoul || "не задан")))), /* @__PURE__ */ import_react15.default.createElement("section", { className: "hist-section", "aria-label": "Содержимое версии" }, /* @__PURE__ */ import_react15.default.createElement("h3", { className: "hist-section-title" }, "Что изменилось"), /* @__PURE__ */ import_react15.default.createElement("div", { className: "hist-same" }, "Текст снапшота панель не получает: роут soul отдаёт версии без текста. Восстановление вернёт снапшот как новую версию.")), /* @__PURE__ */ import_react15.default.createElement("div", { className: "hist-detail-foot" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "hist-hint" }, "Восстановление создаст новую версию — текущая не пропадёт."), /* @__PURE__ */ import_react15.default.createElement("div", { className: "soul-actions" }, /* @__PURE__ */ import_react15.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", disabled: true, title: "Текст снапшота не приходит: сравнивать нечего" }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "copy" }), "Сравнить с текущей"), /* @__PURE__ */ import_react15.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", disabled: !snapshot || busy, onClick: () => onRestore(snapshot.version) }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "refresh" }), "Восстановить"))));
+  return /* @__PURE__ */ import_react16.default.createElement("section", { className: "hist-detail", "aria-label": snapshot ? "Версия v" + snapshot.version : "Версия не выбрана" }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "hist-detail-head" }, /* @__PURE__ */ import_react16.default.createElement("div", null, /* @__PURE__ */ import_react16.default.createElement("div", { className: "hist-kicker" }, snapshot ? "Версия v" + snapshot.version : "Версия"), /* @__PURE__ */ import_react16.default.createElement("h2", { className: "hist-title" }, snapshot ? isCurrent ? "Текущая версия" : "Снапшот v" + snapshot.version : "Версия не выбрана"), snapshot ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "hist-sub" }, formatStamp2(snapshot.changedAt), " · ", actorLabel(snapshot.changedBy)) : null), /* @__PURE__ */ import_react16.default.createElement("span", { className: "tag" }, "Соул")), notice ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "hist-notice", role: "status" }, notice) : null, /* @__PURE__ */ import_react16.default.createElement("section", { className: "hist-section", "aria-label": "Соул сейчас" }, /* @__PURE__ */ import_react16.default.createElement("h3", { className: "hist-section-title" }, "Соул сейчас"), /* @__PURE__ */ import_react16.default.createElement("div", { className: "hist-diff", role: "group", "aria-label": "Текущий текст Соула" }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "hist-line" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "hist-sign" }), /* @__PURE__ */ import_react16.default.createElement("code", null, currentSoul || "не задан")))), /* @__PURE__ */ import_react16.default.createElement("section", { className: "hist-section", "aria-label": "Содержимое версии" }, /* @__PURE__ */ import_react16.default.createElement("h3", { className: "hist-section-title" }, "Что изменилось"), /* @__PURE__ */ import_react16.default.createElement("div", { className: "hist-same" }, "Текст снапшота панель не получает: роут soul отдаёт версии без текста. Восстановление вернёт снапшот как новую версию.")), /* @__PURE__ */ import_react16.default.createElement("div", { className: "hist-detail-foot" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "hist-hint" }, "Восстановление создаст новую версию — текущая не пропадёт."), /* @__PURE__ */ import_react16.default.createElement("div", { className: "soul-actions" }, /* @__PURE__ */ import_react16.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", disabled: true, title: "Текст снапшота не приходит: сравнивать нечего" }, /* @__PURE__ */ import_react16.default.createElement(Icon3, { name: "copy" }), "Сравнить с текущей"), /* @__PURE__ */ import_react16.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", disabled: !snapshot || busy, onClick: () => onRestore(snapshot.version) }, /* @__PURE__ */ import_react16.default.createElement(Icon3, { name: "refresh" }), "Восстановить"))));
 }
 function SoulHistoryView({ transport: provided, role: roleProp, version: versionProp }) {
-  const transport = (0, import_react16.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react17.useMemo)(() => provided ?? createTransport(), [provided]);
   const route = parseSoulRoute(globalThis.location?.hash ?? "");
   const role = roleProp ?? route.role;
-  const roleIds = (0, import_react16.useMemo)(() => [role], [role]);
-  const [selectedVersion, setSelectedVersion] = (0, import_react16.useState)(versionProp ?? route.version);
-  const [notice, setNotice] = (0, import_react16.useState)("");
+  const roleIds = (0, import_react17.useMemo)(() => [role], [role]);
+  const [selectedVersion, setSelectedVersion] = (0, import_react17.useState)(versionProp ?? route.version);
+  const [notice, setNotice] = (0, import_react17.useState)("");
   const { state, api, reload, refreshRole, reportError } = useSoulData(transport, roleIds);
   const [busy, run] = useSoulAction(reportError);
   const view = (state.data ?? state.lastData)?.[role];
@@ -9000,16 +9328,16 @@ function SoulHistoryView({ transport: provided, role: roleProp, version: version
   const empty = {
     title: "Истории версий нет",
     text: "Соул роли «" + roleInfo(role).name + "» ещё не сохранялся: первый снапшот появится после сохранения.",
-    action: /* @__PURE__ */ import_react15.default.createElement("a", { className: "btn btn-secondary", href: "#" + SOUL_PATH }, "К ролям")
+    action: /* @__PURE__ */ import_react16.default.createElement("a", { className: "btn btn-secondary", href: "#" + SOUL_PATH }, "К ролям")
   };
-  return /* @__PURE__ */ import_react15.default.createElement("section", { className: "orch-soul", "aria-label": "История версий Соула" }, /* @__PURE__ */ import_react15.default.createElement("style", null, soul_css_default), /* @__PURE__ */ import_react15.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react15.default.createElement("div", { className: "soul-frame" }, /* @__PURE__ */ import_react15.default.createElement(
+  return /* @__PURE__ */ import_react16.default.createElement("section", { className: "orch-soul", "aria-label": "История версий Соула" }, /* @__PURE__ */ import_react16.default.createElement("style", null, soul_css_default), /* @__PURE__ */ import_react16.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react16.default.createElement("div", { className: "soul-frame" }, /* @__PURE__ */ import_react16.default.createElement(
     SoulHeader,
     {
       title: "История версий",
       back: { to: SOUL_PATH, label: "Роли и Соул" },
       close: { to: SOUL_PATH, label: "Закрыть историю версий" }
     }
-  ), /* @__PURE__ */ import_react15.default.createElement(SoulState, { state: viewState, onRetry: reload, empty }, view ? /* @__PURE__ */ import_react15.default.createElement("div", { className: "hist-body" }, /* @__PURE__ */ import_react15.default.createElement(
+  ), /* @__PURE__ */ import_react16.default.createElement(SoulState, { state: viewState, onRetry: reload, empty }, view ? /* @__PURE__ */ import_react16.default.createElement("div", { className: "hist-body" }, /* @__PURE__ */ import_react16.default.createElement(
     HistoryList,
     {
       role,
@@ -9018,7 +9346,7 @@ function SoulHistoryView({ transport: provided, role: roleProp, version: version
       activeVersion,
       onSelect: setSelectedVersion
     }
-  ), /* @__PURE__ */ import_react15.default.createElement(
+  ), /* @__PURE__ */ import_react16.default.createElement(
     HistoryDetail,
     {
       snapshot,
@@ -9028,20 +9356,20 @@ function SoulHistoryView({ transport: provided, role: roleProp, version: version
       notice,
       onRestore: restore
     }
-  )) : null), /* @__PURE__ */ import_react15.default.createElement("footer", { className: "soul-foot" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "hist-foot-hint" }, "Восстановление пишет новую версию · история не переписывается"), /* @__PURE__ */ import_react15.default.createElement("div", { className: "soul-actions" }, /* @__PURE__ */ import_react15.default.createElement("a", { className: "btn btn-secondary", href: "#" + SOUL_PATH }, "Закрыть")))));
+  )) : null), /* @__PURE__ */ import_react16.default.createElement("footer", { className: "soul-foot" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "hist-foot-hint" }, "Восстановление пишет новую версию · история не переписывается"), /* @__PURE__ */ import_react16.default.createElement("div", { className: "soul-actions" }, /* @__PURE__ */ import_react16.default.createElement("a", { className: "btn btn-secondary", href: "#" + SOUL_PATH }, "Закрыть")))));
 }
 var label = "Роли и Соул";
-var Component5 = SoulView;
+var Component6 = SoulView;
 var historyLabel = "История версий";
 var historyComponent = SoulHistoryView;
 var routes = Object.freeze([
-  Object.freeze({ path: SOUL_PATH, label, Component: Component5 }),
+  Object.freeze({ path: SOUL_PATH, label, Component: Component6 }),
   Object.freeze({ path: HISTORY_PATH, label: historyLabel, Component: historyComponent })
 ]);
 
 // client-src/screens/notifications.jsx
-var import_react17 = __toESM(require("react"), 1);
-var import_react18 = require("react");
+var import_react18 = __toESM(require("react"), 1);
+var import_react19 = require("react");
 
 // client-src/styles/notifications-css.js
 var notifications_css_default = `/* S8 · Уведомления - стили страницы 08-notifications макета
@@ -9316,12 +9644,12 @@ function actionErrorText(cause) {
   return describeNotificationsError(cause).title + ": " + (cause?.message ?? cause);
 }
 function useNotifications(transport) {
-  const [state, setState] = (0, import_react18.useState)({ status: "loading" });
-  const [attempt, setAttempt] = (0, import_react18.useState)(0);
-  const [actionError2, setActionError] = (0, import_react18.useState)(null);
-  const [busy, setBusy] = (0, import_react18.useState)(null);
-  const reload = (0, import_react18.useCallback)(() => setAttempt((value) => value + 1), []);
-  (0, import_react18.useEffect)(() => {
+  const [state, setState] = (0, import_react19.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react19.useState)(0);
+  const [actionError2, setActionError] = (0, import_react19.useState)(null);
+  const [busy, setBusy] = (0, import_react19.useState)(null);
+  const reload = (0, import_react19.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react19.useEffect)(() => {
     let alive = true;
     setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
     loadNotifications(transport).then((list) => {
@@ -9338,7 +9666,7 @@ function useNotifications(transport) {
       alive = false;
     };
   }, [transport, attempt]);
-  const markRead = (0, import_react18.useCallback)(async (id) => {
+  const markRead = (0, import_react19.useCallback)(async (id) => {
     setBusy(id);
     setActionError(null);
     try {
@@ -9353,7 +9681,7 @@ function useNotifications(transport) {
       setBusy(null);
     }
   }, [transport]);
-  const readAll = (0, import_react18.useCallback)(async () => {
+  const readAll = (0, import_react19.useCallback)(async () => {
     setBusy("all");
     setActionError(null);
     try {
@@ -9389,21 +9717,21 @@ function dedupeToasts(toasts, now = Date.now(), windowMs = TOAST_DEDUPE_MS) {
   return groups;
 }
 function useToastQueue(limit = TOAST_LIMIT) {
-  const [toasts, setToasts] = (0, import_react18.useState)([]);
-  const nextId = (0, import_react18.useRef)(1);
-  const push = (0, import_react18.useCallback)((toast) => {
+  const [toasts, setToasts] = (0, import_react19.useState)([]);
+  const nextId = (0, import_react19.useRef)(1);
+  const push = (0, import_react19.useCallback)((toast) => {
     const item = { ...toast, id: nextId.current, at: Date.now() };
     nextId.current += 1;
     setToasts((prev) => [...prev, item].slice(-limit));
   }, [limit]);
-  const dismiss = (0, import_react18.useCallback)((id) => setToasts((prev) => prev.filter((toast) => toast.id !== id)), []);
+  const dismiss = (0, import_react19.useCallback)((id) => setToasts((prev) => prev.filter((toast) => toast.id !== id)), []);
   return { toasts, push, dismiss };
 }
 function ToastActionButton({ action, onDismiss, onOpenCard }) {
   if (action.href) {
-    return /* @__PURE__ */ import_react17.default.createElement("a", { className: "btn btn-ghost btn-accent", href: action.href }, action.label);
+    return /* @__PURE__ */ import_react18.default.createElement("a", { className: "btn btn-ghost btn-accent", href: action.href }, action.label);
   }
-  return /* @__PURE__ */ import_react17.default.createElement(
+  return /* @__PURE__ */ import_react18.default.createElement(
     "button",
     {
       className: "btn btn-ghost" + (action.cardId ? " btn-accent" : ""),
@@ -9418,18 +9746,18 @@ function ToastActionButton({ action, onDismiss, onOpenCard }) {
 }
 function ToastItem({ group, hideMs, onDismiss, onOpenCard }) {
   const { toast, count } = group;
-  const dismissRef = (0, import_react18.useRef)(onDismiss);
+  const dismissRef = (0, import_react19.useRef)(onDismiss);
   dismissRef.current = onDismiss;
-  (0, import_react18.useEffect)(() => {
+  (0, import_react19.useEffect)(() => {
     const timer = window.setTimeout(() => dismissRef.current(), hideMs);
     return () => window.clearTimeout(timer);
   }, [toast.id, hideMs]);
   const actions = toast.actions?.length ? toast.actions.slice(0, 2) : [...toast.cardId ? [{ label: "Открыть", cardId: toast.cardId }] : [], { label: "Скрыть" }].slice(0, 2);
-  return /* @__PURE__ */ import_react17.default.createElement("div", { className: "toast toast--" + toast.kind, role: "status" }, /* @__PURE__ */ import_react17.default.createElement("button", { className: "toast-close", type: "button", "aria-label": "Закрыть уведомление", onClick: onDismiss }, /* @__PURE__ */ import_react17.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })), /* @__PURE__ */ import_react17.default.createElement("div", { className: "toast-head" }, /* @__PURE__ */ import_react17.default.createElement("i", { className: "i toast-icon " + KIND_ICON[toast.kind], "aria-hidden": "true" }), /* @__PURE__ */ import_react17.default.createElement("span", { className: "toast-title" }, toast.title, count > 1 ? /* @__PURE__ */ import_react17.default.createElement("span", { className: "toast-count" }, "×", count) : null)), toast.text || actions.length ? /* @__PURE__ */ import_react17.default.createElement("div", { className: "toast-row" }, toast.text ? /* @__PURE__ */ import_react17.default.createElement("span", { className: "toast-text" }, toast.text) : null, actions.length ? /* @__PURE__ */ import_react17.default.createElement("span", { className: "toast-actions" }, actions.map((action) => /* @__PURE__ */ import_react17.default.createElement(ToastActionButton, { key: action.label, action, onDismiss, onOpenCard }))) : null) : null);
+  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "toast toast--" + toast.kind, role: "status" }, /* @__PURE__ */ import_react18.default.createElement("button", { className: "toast-close", type: "button", "aria-label": "Закрыть уведомление", onClick: onDismiss }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })), /* @__PURE__ */ import_react18.default.createElement("div", { className: "toast-head" }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i toast-icon " + KIND_ICON[toast.kind], "aria-hidden": "true" }), /* @__PURE__ */ import_react18.default.createElement("span", { className: "toast-title" }, toast.title, count > 1 ? /* @__PURE__ */ import_react18.default.createElement("span", { className: "toast-count" }, "×", count) : null)), toast.text || actions.length ? /* @__PURE__ */ import_react18.default.createElement("div", { className: "toast-row" }, toast.text ? /* @__PURE__ */ import_react18.default.createElement("span", { className: "toast-text" }, toast.text) : null, actions.length ? /* @__PURE__ */ import_react18.default.createElement("span", { className: "toast-actions" }, actions.map((action) => /* @__PURE__ */ import_react18.default.createElement(ToastActionButton, { key: action.label, action, onDismiss, onOpenCard }))) : null) : null);
 }
 function ToastStack({ toasts, onDismiss, onOpenCard, hideMs = TOAST_HIDE_MS }) {
   const groups = dedupeToasts(toasts);
-  return /* @__PURE__ */ import_react17.default.createElement("div", { className: "toast-stack", "aria-live": "polite", "aria-label": "Уведомления" }, groups.map((group) => /* @__PURE__ */ import_react17.default.createElement(
+  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "toast-stack", "aria-live": "polite", "aria-label": "Уведомления" }, groups.map((group) => /* @__PURE__ */ import_react18.default.createElement(
     ToastItem,
     {
       key: group.toast.id,
@@ -9441,16 +9769,16 @@ function ToastStack({ toasts, onDismiss, onOpenCard, hideMs = TOAST_HIDE_MS }) {
   )));
 }
 function ChatLine({ kind = "accent", text }) {
-  return /* @__PURE__ */ import_react17.default.createElement("div", { className: "chat-line is-" + kind }, /* @__PURE__ */ import_react17.default.createElement("i", { className: "i " + KIND_ICON[kind], "aria-hidden": "true" }), /* @__PURE__ */ import_react17.default.createElement("span", null, text));
+  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "chat-line is-" + kind }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i " + KIND_ICON[kind], "aria-hidden": "true" }), /* @__PURE__ */ import_react18.default.createElement("span", null, text));
 }
 function unreadOf(list) {
   return list.filter((item) => !item.read).length;
 }
 function NotifHead({ unread, busy, onReadAll }) {
-  return /* @__PURE__ */ import_react17.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react17.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react17.default.createElement("button", { className: "notif-readall", type: "button", onClick: onReadAll, disabled: !unread || busy }, "Прочитать все"));
+  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react18.default.createElement("button", { className: "notif-readall", type: "button", onClick: onReadAll, disabled: !unread || busy }, "Прочитать все"));
 }
 function NotificationList({ notifications, onOpen, busyId = null }) {
-  return /* @__PURE__ */ import_react17.default.createElement("div", { className: "notif-list" }, notifications.map((item) => /* @__PURE__ */ import_react17.default.createElement(
+  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "notif-list" }, notifications.map((item) => /* @__PURE__ */ import_react18.default.createElement(
     "button",
     {
       key: item.id,
@@ -9459,21 +9787,21 @@ function NotificationList({ notifications, onOpen, busyId = null }) {
       disabled: busyId === item.id,
       onClick: () => onOpen(item)
     },
-    /* @__PURE__ */ import_react17.default.createElement("span", { className: "notif-icon is-" + item.kind, "aria-hidden": "true" }, /* @__PURE__ */ import_react17.default.createElement("i", { className: "i " + KIND_ICON[item.kind] })),
-    /* @__PURE__ */ import_react17.default.createElement("span", { className: "notif-body" }, /* @__PURE__ */ import_react17.default.createElement("span", { className: "notif-text" }, item.text), /* @__PURE__ */ import_react17.default.createElement("span", { className: "notif-time" }, item.time)),
-    item.read ? null : /* @__PURE__ */ import_react17.default.createElement("span", { className: "notif-dot", "aria-label": "Непрочитанное" })
+    /* @__PURE__ */ import_react18.default.createElement("span", { className: "notif-icon is-" + item.kind, "aria-hidden": "true" }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i " + KIND_ICON[item.kind] })),
+    /* @__PURE__ */ import_react18.default.createElement("span", { className: "notif-body" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "notif-text" }, item.text), /* @__PURE__ */ import_react18.default.createElement("span", { className: "notif-time" }, item.time)),
+    item.read ? null : /* @__PURE__ */ import_react18.default.createElement("span", { className: "notif-dot", "aria-label": "Непрочитанное" })
   )));
 }
 function NotificationCenterPanel({ model, onOpen }) {
-  return /* @__PURE__ */ import_react17.default.createElement("div", { className: "notif-center" }, /* @__PURE__ */ import_react17.default.createElement(NotifHead, { unread: unreadOf(model.list), busy: model.busy !== null, onReadAll: model.readAll }), /* @__PURE__ */ import_react17.default.createElement("div", { className: "orch-states notif-state" }, /* @__PURE__ */ import_react17.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react17.default.createElement(
+  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "notif-center" }, /* @__PURE__ */ import_react18.default.createElement(NotifHead, { unread: unreadOf(model.list), busy: model.busy !== null, onReadAll: model.readAll }), /* @__PURE__ */ import_react18.default.createElement("div", { className: "orch-states notif-state" }, /* @__PURE__ */ import_react18.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react18.default.createElement(
     StateView,
     {
       state: model.state,
       onRetry: model.reload,
       empty: { title: "Уведомлений нет", text: "Панель ещё не записала ни одного события." }
     },
-    (list) => /* @__PURE__ */ import_react17.default.createElement(NotificationList, { notifications: list, onOpen, busyId: model.busy })
-  )), model.actionError ? /* @__PURE__ */ import_react17.default.createElement("p", { className: "notif-hint is-error", role: "alert" }, model.actionError) : null);
+    (list) => /* @__PURE__ */ import_react18.default.createElement(NotificationList, { notifications: list, onOpen, busyId: model.busy })
+  )), model.actionError ? /* @__PURE__ */ import_react18.default.createElement("p", { className: "notif-hint is-error", role: "alert" }, model.actionError) : null);
 }
 var NOTIF_EVENTS = Object.freeze([
   Object.freeze({ id: "decision_needed", label: "Нужно решение оркестратора", example: "нужно решение · Pre-release", tone: "warning" }),
@@ -9586,8 +9914,8 @@ function shouldPlaySound(unlocked, channels, sound) {
   return unlocked && channels.sound && sound !== "none";
 }
 function useAudioUnlock() {
-  const [unlocked, setUnlocked] = (0, import_react18.useState)(false);
-  (0, import_react18.useEffect)(() => {
+  const [unlocked, setUnlocked] = (0, import_react19.useState)(false);
+  (0, import_react19.useEffect)(() => {
     if (unlocked) return void 0;
     const onGesture = () => setUnlocked(true);
     document.addEventListener("pointerdown", onGesture, { once: true });
@@ -9617,10 +9945,10 @@ function emptyChatText(status, error) {
   return "уведомлений нет";
 }
 function ChatSurface({ lines, status, error }) {
-  return /* @__PURE__ */ import_react17.default.createElement("div", { className: "chat-surface" }, lines.length ? lines.map((line) => /* @__PURE__ */ import_react17.default.createElement(ChatLine, { key: line.key, kind: line.kind, text: line.text })) : /* @__PURE__ */ import_react17.default.createElement("div", { className: "chat-line" }, /* @__PURE__ */ import_react17.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), /* @__PURE__ */ import_react17.default.createElement("span", null, emptyChatText(status, error))));
+  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "chat-surface" }, lines.length ? lines.map((line) => /* @__PURE__ */ import_react18.default.createElement(ChatLine, { key: line.key, kind: line.kind, text: line.text })) : /* @__PURE__ */ import_react18.default.createElement("div", { className: "chat-line" }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), /* @__PURE__ */ import_react18.default.createElement("span", null, emptyChatText(status, error))));
 }
 function MatrixTable({ prefs, onToggle, onShow }) {
-  return /* @__PURE__ */ import_react17.default.createElement("table", { className: "notif-matrix" }, /* @__PURE__ */ import_react17.default.createElement("thead", null, /* @__PURE__ */ import_react17.default.createElement("tr", null, /* @__PURE__ */ import_react17.default.createElement("th", { scope: "col" }, "событие"), CHANNELS.map((channel) => /* @__PURE__ */ import_react17.default.createElement("th", { key: channel.id, scope: "col" }, channel.label)), /* @__PURE__ */ import_react17.default.createElement("th", { scope: "col" }, /* @__PURE__ */ import_react17.default.createElement("span", { className: "orch-visually-hidden" }, "действие")))), /* @__PURE__ */ import_react17.default.createElement("tbody", null, NOTIF_EVENTS.map((event) => /* @__PURE__ */ import_react17.default.createElement("tr", { key: event.id }, /* @__PURE__ */ import_react17.default.createElement("td", null, event.label), CHANNELS.map((channel) => /* @__PURE__ */ import_react17.default.createElement("td", { key: channel.id }, /* @__PURE__ */ import_react17.default.createElement(
+  return /* @__PURE__ */ import_react18.default.createElement("table", { className: "notif-matrix" }, /* @__PURE__ */ import_react18.default.createElement("thead", null, /* @__PURE__ */ import_react18.default.createElement("tr", null, /* @__PURE__ */ import_react18.default.createElement("th", { scope: "col" }, "событие"), CHANNELS.map((channel) => /* @__PURE__ */ import_react18.default.createElement("th", { key: channel.id, scope: "col" }, channel.label)), /* @__PURE__ */ import_react18.default.createElement("th", { scope: "col" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "orch-visually-hidden" }, "действие")))), /* @__PURE__ */ import_react18.default.createElement("tbody", null, NOTIF_EVENTS.map((event) => /* @__PURE__ */ import_react18.default.createElement("tr", { key: event.id }, /* @__PURE__ */ import_react18.default.createElement("td", null, event.label), CHANNELS.map((channel) => /* @__PURE__ */ import_react18.default.createElement("td", { key: channel.id }, /* @__PURE__ */ import_react18.default.createElement(
     "input",
     {
       type: "checkbox",
@@ -9628,14 +9956,14 @@ function MatrixTable({ prefs, onToggle, onShow }) {
       checked: prefs.matrix[event.id][channel.id],
       onChange: () => onToggle(event.id, channel.id)
     }
-  ))), /* @__PURE__ */ import_react17.default.createElement("td", { className: "notif-matrix-action" }, /* @__PURE__ */ import_react17.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: () => onShow(event.id) }, "Показать"))))));
+  ))), /* @__PURE__ */ import_react18.default.createElement("td", { className: "notif-matrix-action" }, /* @__PURE__ */ import_react18.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: () => onShow(event.id) }, "Показать"))))));
 }
 function deliveryText(result) {
   if (!result) return "нажми «Показать» - каналы возьмутся из матрицы";
   return "последняя доставка: чат " + (result.chat ? "да" : "нет") + " · тост " + (result.toast ? "да" : "нет") + " · звук " + (result.sound ? "да" : "нет");
 }
 function SoundControls({ prefs, onChange, onPlay }) {
-  return /* @__PURE__ */ import_react17.default.createElement("div", { className: "notif-sound" }, /* @__PURE__ */ import_react17.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react17.default.createElement("label", { className: "field-label", htmlFor: "sound-id" }, "Сигнал"), /* @__PURE__ */ import_react17.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react17.default.createElement("select", { className: "select", id: "sound-id", value: prefs.sound, onChange: (event) => onChange({ ...prefs, sound: event.target.value }) }, SOUND_OPTIONS.map((option) => /* @__PURE__ */ import_react17.default.createElement("option", { key: option.id, value: option.id }, option.label))), /* @__PURE__ */ import_react17.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }))), /* @__PURE__ */ import_react17.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react17.default.createElement("label", { className: "field-label", htmlFor: "sound-volume" }, "Громкость ", Math.round(prefs.volume * 100), "%"), /* @__PURE__ */ import_react17.default.createElement(
+  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "notif-sound" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react18.default.createElement("label", { className: "field-label", htmlFor: "sound-id" }, "Сигнал"), /* @__PURE__ */ import_react18.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react18.default.createElement("select", { className: "select", id: "sound-id", value: prefs.sound, onChange: (event) => onChange({ ...prefs, sound: event.target.value }) }, SOUND_OPTIONS.map((option) => /* @__PURE__ */ import_react18.default.createElement("option", { key: option.id, value: option.id }, option.label))), /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }))), /* @__PURE__ */ import_react18.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react18.default.createElement("label", { className: "field-label", htmlFor: "sound-volume" }, "Громкость ", Math.round(prefs.volume * 100), "%"), /* @__PURE__ */ import_react18.default.createElement(
     "input",
     {
       id: "sound-volume",
@@ -9646,25 +9974,25 @@ function SoundControls({ prefs, onChange, onPlay }) {
       value: prefs.volume,
       onChange: (event) => onChange({ ...prefs, volume: Number(event.target.value) })
     }
-  )), /* @__PURE__ */ import_react17.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onPlay }, /* @__PURE__ */ import_react17.default.createElement("i", { className: "i i-play", "aria-hidden": "true" }), "Прослушать"));
+  )), /* @__PURE__ */ import_react18.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onPlay }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-play", "aria-hidden": "true" }), "Прослушать"));
 }
 function ChannelsSection({ model }) {
   const { lines, status, error, prefs, lastDelivery, unlocked, onToggle, onShow, onChange, onPlay } = model;
-  return /* @__PURE__ */ import_react17.default.createElement("section", { className: "spec-col", "aria-label": "Чат-строки, каналы и звук" }, /* @__PURE__ */ import_react17.default.createElement("div", { className: "spec-label" }, "Чат-строки"), /* @__PURE__ */ import_react17.default.createElement(ChatSurface, { lines, status, error }), /* @__PURE__ */ import_react17.default.createElement("div", { className: "spec-label" }, "Матрица «событие × канал»"), /* @__PURE__ */ import_react17.default.createElement(MatrixTable, { prefs, onToggle, onShow }), /* @__PURE__ */ import_react17.default.createElement("p", { className: "notif-hint" }, deliveryText(lastDelivery)), /* @__PURE__ */ import_react17.default.createElement("div", { className: "spec-label" }, "Звук"), /* @__PURE__ */ import_react17.default.createElement(SoundControls, { prefs, onChange, onPlay }), /* @__PURE__ */ import_react17.default.createElement("p", { className: "notif-hint" }, unlocked ? "жест был: звук разрешён" : "звук молчит до первого клика - это ограничение браузера"));
+  return /* @__PURE__ */ import_react18.default.createElement("section", { className: "spec-col", "aria-label": "Чат-строки, каналы и звук" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "spec-label" }, "Чат-строки"), /* @__PURE__ */ import_react18.default.createElement(ChatSurface, { lines, status, error }), /* @__PURE__ */ import_react18.default.createElement("div", { className: "spec-label" }, "Матрица «событие × канал»"), /* @__PURE__ */ import_react18.default.createElement(MatrixTable, { prefs, onToggle, onShow }), /* @__PURE__ */ import_react18.default.createElement("p", { className: "notif-hint" }, deliveryText(lastDelivery)), /* @__PURE__ */ import_react18.default.createElement("div", { className: "spec-label" }, "Звук"), /* @__PURE__ */ import_react18.default.createElement(SoundControls, { prefs, onChange, onPlay }), /* @__PURE__ */ import_react18.default.createElement("p", { className: "notif-hint" }, unlocked ? "жест был: звук разрешён" : "звук молчит до первого клика - это ограничение браузера"));
 }
 function CenterColumn({ model, toasts, onOpen, onOpenCard, onDismiss }) {
-  return /* @__PURE__ */ import_react17.default.createElement("div", { className: "notif-col" }, /* @__PURE__ */ import_react17.default.createElement("section", { "aria-label": "Центр уведомлений" }, /* @__PURE__ */ import_react17.default.createElement("div", { className: "spec-label" }, "Центр уведомлений"), /* @__PURE__ */ import_react17.default.createElement(NotificationCenterPanel, { model, onOpen })), /* @__PURE__ */ import_react17.default.createElement("section", { "aria-label": "Тост" }, /* @__PURE__ */ import_react17.default.createElement("div", { className: "spec-label" }, "Тост"), /* @__PURE__ */ import_react17.default.createElement(ToastStack, { toasts, onDismiss, onOpenCard }), toasts.length ? null : /* @__PURE__ */ import_react17.default.createElement("p", { className: "notif-hint" }, "Тостов нет: включи событие в матрице и нажми «Показать» - тост появится здесь и скроется через 6 с.")));
+  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "notif-col" }, /* @__PURE__ */ import_react18.default.createElement("section", { "aria-label": "Центр уведомлений" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "spec-label" }, "Центр уведомлений"), /* @__PURE__ */ import_react18.default.createElement(NotificationCenterPanel, { model, onOpen })), /* @__PURE__ */ import_react18.default.createElement("section", { "aria-label": "Тост" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "spec-label" }, "Тост"), /* @__PURE__ */ import_react18.default.createElement(ToastStack, { toasts, onDismiss, onOpenCard }), toasts.length ? null : /* @__PURE__ */ import_react18.default.createElement("p", { className: "notif-hint" }, "Тостов нет: включи событие в матрице и нажми «Показать» - тост появится здесь и скроется через 6 с.")));
 }
 function NotificationsPage({ transport: provided }) {
-  const transport = (0, import_react18.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react19.useMemo)(() => provided ?? createTransport(), [provided]);
   const model = useNotifications(transport);
-  const [openCardId, setOpenCardId] = (0, import_react18.useState)(null);
-  const [prefs, setPrefs] = (0, import_react18.useState)(readPrefs);
+  const [openCardId, setOpenCardId] = (0, import_react19.useState)(null);
+  const [prefs, setPrefs] = (0, import_react19.useState)(readPrefs);
   const { unlocked, unlock } = useAudioUnlock();
   const { toasts, push, dismiss } = useToastQueue();
-  const [lines, setLines] = (0, import_react18.useState)([]);
-  const [lastDelivery, setLastDelivery] = (0, import_react18.useState)(null);
-  const lineSeq = (0, import_react18.useRef)(0);
+  const [lines, setLines] = (0, import_react19.useState)([]);
+  const [lastDelivery, setLastDelivery] = (0, import_react19.useState)(null);
+  const lineSeq = (0, import_react19.useRef)(0);
   function update(next) {
     setPrefs(next);
     writePrefs(next);
@@ -9691,7 +10019,7 @@ function NotificationsPage({ transport: provided }) {
     ...lines,
     ...model.list.slice(0, 3).map((item) => ({ key: item.id, kind: item.kind, text: item.text }))
   ];
-  return /* @__PURE__ */ import_react17.default.createElement("main", { className: "orch-notif-ui notif-page" }, /* @__PURE__ */ import_react17.default.createElement("style", null, notifications_css_default), /* @__PURE__ */ import_react17.default.createElement("div", { className: "notif-wrap" }, /* @__PURE__ */ import_react17.default.createElement("header", { className: "notif-page-head" }, /* @__PURE__ */ import_react17.default.createElement("span", { className: "eyebrow" }, "S8 · уведомления"), /* @__PURE__ */ import_react17.default.createElement("h1", null, "Уведомления"), /* @__PURE__ */ import_react17.default.createElement("p", null, "Тост, чат-строка и центр уведомлений.")), /* @__PURE__ */ import_react17.default.createElement("div", { className: "notif-grid" }, /* @__PURE__ */ import_react17.default.createElement(
+  return /* @__PURE__ */ import_react18.default.createElement("main", { className: "orch-notif-ui notif-page" }, /* @__PURE__ */ import_react18.default.createElement("style", null, notifications_css_default), /* @__PURE__ */ import_react18.default.createElement("div", { className: "notif-wrap" }, /* @__PURE__ */ import_react18.default.createElement("header", { className: "notif-page-head" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "eyebrow" }, "S8 · уведомления"), /* @__PURE__ */ import_react18.default.createElement("h1", null, "Уведомления"), /* @__PURE__ */ import_react18.default.createElement("p", null, "Тост, чат-строка и центр уведомлений.")), /* @__PURE__ */ import_react18.default.createElement("div", { className: "notif-grid" }, /* @__PURE__ */ import_react18.default.createElement(
     ChannelsSection,
     {
       model: {
@@ -9710,7 +10038,7 @@ function NotificationsPage({ transport: provided }) {
         }
       }
     }
-  ), /* @__PURE__ */ import_react17.default.createElement(
+  ), /* @__PURE__ */ import_react18.default.createElement(
     CenterColumn,
     {
       model,
@@ -9719,13 +10047,13 @@ function NotificationsPage({ transport: provided }) {
       onOpenCard: setOpenCardId,
       onDismiss: dismiss
     }
-  ))), openCardId ? /* @__PURE__ */ import_react17.default.createElement(CardDrawer, { cardId: openCardId, transport, onClose: () => setOpenCardId(null) }) : null);
+  ))), openCardId ? /* @__PURE__ */ import_react18.default.createElement(CardDrawer, { cardId: openCardId, transport, onClose: () => setOpenCardId(null) }) : null);
 }
-var Component6 = NotificationsPage;
+var Component7 = NotificationsPage;
 
 // client-src/screens/review-queue.jsx
-var import_react19 = __toESM(require("react"), 1);
-var import_react20 = require("react");
+var import_react20 = __toESM(require("react"), 1);
+var import_react21 = require("react");
 
 // client-src/styles/review-queue-css.js
 var review_queue_css_default = `
@@ -10028,10 +10356,10 @@ function describeError8(cause) {
   return { message };
 }
 function useReviewQueue(transport) {
-  const [state, setState] = (0, import_react20.useState)({ status: "loading" });
-  const [attempt, setAttempt] = (0, import_react20.useState)(0);
-  const reload = (0, import_react20.useCallback)(() => setAttempt((value) => value + 1), []);
-  (0, import_react20.useEffect)(() => {
+  const [state, setState] = (0, import_react21.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react21.useState)(0);
+  const reload = (0, import_react21.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react21.useEffect)(() => {
     let alive = true;
     setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
     loadReviewQueue(transport).then((cards) => {
@@ -10052,9 +10380,9 @@ function useReviewQueue(transport) {
   return [state, reload];
 }
 function useCardDetail(cardId, transport) {
-  const [state, setState] = (0, import_react20.useState)({ status: "loading", card: null, error: null });
-  const request = (0, import_react20.useRef)(0);
-  const reload = (0, import_react20.useCallback)(async () => {
+  const [state, setState] = (0, import_react21.useState)({ status: "loading", card: null, error: null });
+  const request = (0, import_react21.useRef)(0);
+  const reload = (0, import_react21.useCallback)(async () => {
     const token = ++request.current;
     setState((prev) => ({ status: prev.card ? "ready" : "loading", card: prev.card, error: null }));
     try {
@@ -10064,7 +10392,7 @@ function useCardDetail(cardId, transport) {
       if (token === request.current) setState((prev) => ({ status: prev.card ? "ready" : "error", card: prev.card, error }));
     }
   }, [cardId, transport]);
-  (0, import_react20.useEffect)(() => {
+  (0, import_react21.useEffect)(() => {
     void reload();
     return () => {
       request.current += 1;
@@ -10073,8 +10401,8 @@ function useCardDetail(cardId, transport) {
   return { ...state, reload };
 }
 function useVerdict(cardId, transport, onChanged) {
-  const [state, setState] = (0, import_react20.useState)({ pending: false, notice: null, error: null });
-  const send = (0, import_react20.useCallback)(async (event, decision) => {
+  const [state, setState] = (0, import_react21.useState)({ pending: false, notice: null, error: null });
+  const send = (0, import_react21.useCallback)(async (event, decision) => {
     setState({ pending: true, notice: null, error: null });
     try {
       const result = await transport.flowEvent({ card: cardId, event, decision });
@@ -10095,7 +10423,7 @@ function useVerdict(cardId, transport, onChanged) {
   return { ...state, send };
 }
 function ReviewChip({ state }) {
-  return /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-klass is-" + state }, REVIEW_STATE_LABELS[state]);
+  return /* @__PURE__ */ import_react20.default.createElement("span", { className: "review-klass is-" + state }, REVIEW_STATE_LABELS[state]);
 }
 function ReviewKpi({ summary }) {
   const items = [
@@ -10104,13 +10432,13 @@ function ReviewKpi({ summary }) {
     { label: "block", value: summary.blocked, foot: "последний вердикт - block" },
     { label: "без вердикта", value: summary.pending, foot: "ждут ревьюера" }
   ];
-  return /* @__PURE__ */ import_react19.default.createElement("div", { className: "kpi-grid", role: "group", "aria-label": "Сводка очереди Review" }, items.map((item) => /* @__PURE__ */ import_react19.default.createElement("article", { className: "kpi", key: item.label }, /* @__PURE__ */ import_react19.default.createElement("span", { className: "kpi-label" }, item.label), /* @__PURE__ */ import_react19.default.createElement("span", { className: "kpi-value" }, item.value), /* @__PURE__ */ import_react19.default.createElement("span", { className: "kpi-foot" }, item.foot))));
+  return /* @__PURE__ */ import_react20.default.createElement("div", { className: "kpi-grid", role: "group", "aria-label": "Сводка очереди Review" }, items.map((item) => /* @__PURE__ */ import_react20.default.createElement("article", { className: "kpi", key: item.label }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "kpi-label" }, item.label), /* @__PURE__ */ import_react20.default.createElement("span", { className: "kpi-value" }, item.value), /* @__PURE__ */ import_react20.default.createElement("span", { className: "kpi-foot" }, item.foot))));
 }
 function ComplexitySpectrum({ cards, active, onPick }) {
   const counts = complexityCounts(cards);
   const max = Math.max(1, ...counts.map((item) => item.count));
   const unrated = cards.filter((card) => card.complexity === null).length;
-  return /* @__PURE__ */ import_react19.default.createElement("div", { className: "review-spectrum", role: "group", "aria-label": "Спектр сложности C1-C5" }, counts.map(({ complexity, count }) => /* @__PURE__ */ import_react19.default.createElement(
+  return /* @__PURE__ */ import_react20.default.createElement("div", { className: "review-spectrum", role: "group", "aria-label": "Спектр сложности C1-C5" }, counts.map(({ complexity, count }) => /* @__PURE__ */ import_react20.default.createElement(
     "button",
     {
       key: complexity,
@@ -10120,16 +10448,16 @@ function ComplexitySpectrum({ cards, active, onPick }) {
       "aria-label": complexity + ": " + count,
       onClick: () => onPick(active === complexity ? "all" : complexity)
     },
-    /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-spectrum-head" }, /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-spectrum-name" }, complexity), /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-count" }, count)),
-    /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-spectrum-bar", "aria-hidden": "true" }, /* @__PURE__ */ import_react19.default.createElement("i", { style: { "--w": Math.round(count / max * 100) + "%" } }))
-  )), unrated ? /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-spectrum-foot" }, "без оценки: ", unrated) : null);
+    /* @__PURE__ */ import_react20.default.createElement("span", { className: "review-spectrum-head" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "review-spectrum-name" }, complexity), /* @__PURE__ */ import_react20.default.createElement("span", { className: "review-count" }, count)),
+    /* @__PURE__ */ import_react20.default.createElement("span", { className: "review-spectrum-bar", "aria-hidden": "true" }, /* @__PURE__ */ import_react20.default.createElement("i", { style: { "--w": Math.round(count / max * 100) + "%" } }))
+  )), unrated ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "review-spectrum-foot" }, "без оценки: ", unrated) : null);
 }
 function CandidateTable({ cards, onOpen }) {
-  return /* @__PURE__ */ import_react19.default.createElement("div", { className: "table-scroll review-scroll" }, /* @__PURE__ */ import_react19.default.createElement("table", { className: "review-table", "aria-label": "Очередь Review" }, /* @__PURE__ */ import_react19.default.createElement("thead", null, /* @__PURE__ */ import_react19.default.createElement("tr", null, /* @__PURE__ */ import_react19.default.createElement("th", { scope: "col" }, "сложность"), /* @__PURE__ */ import_react19.default.createElement("th", { scope: "col" }, "карточка"), /* @__PURE__ */ import_react19.default.createElement("th", { scope: "col" }, "ревью"))), /* @__PURE__ */ import_react19.default.createElement("tbody", null, cards.map((card) => /* @__PURE__ */ import_react19.default.createElement("tr", { key: card.id }, /* @__PURE__ */ import_react19.default.createElement("td", null, /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-c" }, card.complexity ?? "—")), /* @__PURE__ */ import_react19.default.createElement("td", null, /* @__PURE__ */ import_react19.default.createElement("button", { className: "review-card-link", type: "button", onClick: () => onOpen(card) }, /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-card-id mono" }, card.id), /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-card-title" }, card.title || "Без названия"))), /* @__PURE__ */ import_react19.default.createElement("td", null, /* @__PURE__ */ import_react19.default.createElement(ReviewChip, { state: card.state })))))));
+  return /* @__PURE__ */ import_react20.default.createElement("div", { className: "table-scroll review-scroll" }, /* @__PURE__ */ import_react20.default.createElement("table", { className: "review-table", "aria-label": "Очередь Review" }, /* @__PURE__ */ import_react20.default.createElement("thead", null, /* @__PURE__ */ import_react20.default.createElement("tr", null, /* @__PURE__ */ import_react20.default.createElement("th", { scope: "col" }, "сложность"), /* @__PURE__ */ import_react20.default.createElement("th", { scope: "col" }, "карточка"), /* @__PURE__ */ import_react20.default.createElement("th", { scope: "col" }, "ревью"))), /* @__PURE__ */ import_react20.default.createElement("tbody", null, cards.map((card) => /* @__PURE__ */ import_react20.default.createElement("tr", { key: card.id }, /* @__PURE__ */ import_react20.default.createElement("td", null, /* @__PURE__ */ import_react20.default.createElement("span", { className: "review-c" }, card.complexity ?? "—")), /* @__PURE__ */ import_react20.default.createElement("td", null, /* @__PURE__ */ import_react20.default.createElement("button", { className: "review-card-link", type: "button", onClick: () => onOpen(card) }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "review-card-id mono" }, card.id), /* @__PURE__ */ import_react20.default.createElement("span", { className: "review-card-title" }, card.title || "Без названия"))), /* @__PURE__ */ import_react20.default.createElement("td", null, /* @__PURE__ */ import_react20.default.createElement(ReviewChip, { state: card.state })))))));
 }
 function ReviewerQueue({ cards, onOpen }) {
   const queue = reviewerQueue(cards);
-  return /* @__PURE__ */ import_react19.default.createElement("section", { className: "metric-card review-rail", "aria-label": "Очередь ревьюера" }, /* @__PURE__ */ import_react19.default.createElement("div", { className: "metric-head" }, /* @__PURE__ */ import_react19.default.createElement("h3", null, "Очередь ревьюера"), /* @__PURE__ */ import_react19.default.createElement("span", { className: "metric-sub" }, queue.length, " ждут")), queue.length ? /* @__PURE__ */ import_react19.default.createElement("ol", { className: "review-rail-list" }, queue.map((card) => /* @__PURE__ */ import_react19.default.createElement("li", { key: card.id }, /* @__PURE__ */ import_react19.default.createElement("button", { className: "review-rail-item", type: "button", onClick: () => onOpen(card) }, /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-c" }, card.complexity ?? "—"), /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-rail-title" }, card.title || "Без названия"), /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-rail-meta" }, card.priority ?? "без P", " · ", card.id))))) : /* @__PURE__ */ import_react19.default.createElement("p", { className: "feed-hint" }, "Очередь пуста: у всех карточек Review есть approve."));
+  return /* @__PURE__ */ import_react20.default.createElement("section", { className: "metric-card review-rail", "aria-label": "Очередь ревьюера" }, /* @__PURE__ */ import_react20.default.createElement("div", { className: "metric-head" }, /* @__PURE__ */ import_react20.default.createElement("h3", null, "Очередь ревьюера"), /* @__PURE__ */ import_react20.default.createElement("span", { className: "metric-sub" }, queue.length, " ждут")), queue.length ? /* @__PURE__ */ import_react20.default.createElement("ol", { className: "review-rail-list" }, queue.map((card) => /* @__PURE__ */ import_react20.default.createElement("li", { key: card.id }, /* @__PURE__ */ import_react20.default.createElement("button", { className: "review-rail-item", type: "button", onClick: () => onOpen(card) }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "review-c" }, card.complexity ?? "—"), /* @__PURE__ */ import_react20.default.createElement("span", { className: "review-rail-title" }, card.title || "Без названия"), /* @__PURE__ */ import_react20.default.createElement("span", { className: "review-rail-meta" }, card.priority ?? "без P", " · ", card.id))))) : /* @__PURE__ */ import_react20.default.createElement("p", { className: "feed-hint" }, "Очередь пуста: у всех карточек Review есть approve."));
 }
 var GATE_ICON = Object.freeze({ ok: "i-check", missing: "i-x", unknown: "i-lock" });
 function gateRows(candidate, card, status) {
@@ -10168,7 +10496,7 @@ function VerdictPanel({ candidate, transitions, ready, pending, notice, error, o
     if (!ready) return "Карточка ещё не загружена";
     return allowed ? "Записать " + event : "На этапе карточки нет перехода " + event;
   };
-  return /* @__PURE__ */ import_react19.default.createElement("section", { className: "review-verdict", "aria-label": "Вердикт ревью" }, /* @__PURE__ */ import_react19.default.createElement("div", { className: "review-verdict-head" }, /* @__PURE__ */ import_react19.default.createElement("h3", null, "Вердикт"), /* @__PURE__ */ import_react19.default.createElement(ReviewChip, { state: candidate.state })), /* @__PURE__ */ import_react19.default.createElement("div", { className: "review-verdict-actions" }, /* @__PURE__ */ import_react19.default.createElement(
+  return /* @__PURE__ */ import_react20.default.createElement("section", { className: "review-verdict", "aria-label": "Вердикт ревью" }, /* @__PURE__ */ import_react20.default.createElement("div", { className: "review-verdict-head" }, /* @__PURE__ */ import_react20.default.createElement("h3", null, "Вердикт"), /* @__PURE__ */ import_react20.default.createElement(ReviewChip, { state: candidate.state })), /* @__PURE__ */ import_react20.default.createElement("div", { className: "review-verdict-actions" }, /* @__PURE__ */ import_react20.default.createElement(
     "button",
     {
       className: "btn btn-primary btn-sm",
@@ -10177,9 +10505,9 @@ function VerdictPanel({ candidate, transitions, ready, pending, notice, error, o
       title: reason(canApprove, "approve"),
       onClick: () => onVerdict("approve", true)
     },
-    /* @__PURE__ */ import_react19.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }),
+    /* @__PURE__ */ import_react20.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }),
     "approve"
-  ), /* @__PURE__ */ import_react19.default.createElement(
+  ), /* @__PURE__ */ import_react20.default.createElement(
     "button",
     {
       className: "btn btn-ghost-danger btn-sm",
@@ -10188,23 +10516,23 @@ function VerdictPanel({ candidate, transitions, ready, pending, notice, error, o
       title: reason(canBlock, "return"),
       onClick: () => onVerdict("return", false)
     },
-    /* @__PURE__ */ import_react19.default.createElement("i", { className: "i i-x", "aria-hidden": "true" }),
+    /* @__PURE__ */ import_react20.default.createElement("i", { className: "i i-x", "aria-hidden": "true" }),
     "block"
-  )), /* @__PURE__ */ import_react19.default.createElement("p", { className: "field-hint" }, "Панель пишет переход этапа approve/return; запись review_verdict делает оркестратор."), notice ? /* @__PURE__ */ import_react19.default.createElement("p", { className: "field-hint", role: "status" }, notice) : null, error ? /* @__PURE__ */ import_react19.default.createElement("p", { className: "field-hint is-danger", role: "alert" }, error.message ?? String(error)) : null);
+  )), /* @__PURE__ */ import_react20.default.createElement("p", { className: "field-hint" }, "Панель пишет переход этапа approve/return; запись review_verdict делает оркестратор."), notice ? /* @__PURE__ */ import_react20.default.createElement("p", { className: "field-hint", role: "status" }, notice) : null, error ? /* @__PURE__ */ import_react20.default.createElement("p", { className: "field-hint is-danger", role: "alert" }, error.message ?? String(error)) : null);
 }
 function ReviewDrawer({ candidate, transport, onClose, onChanged }) {
   const { status, card, error, reload } = useCardDetail(candidate.id, transport);
   const verdict = useVerdict(candidate.id, transport, onChanged);
   const transitions = Array.isArray(card?.flow?.transitions) ? card.flow.transitions : [];
   const gates = gateRows(candidate, card, status);
-  (0, import_react20.useEffect)(() => {
+  (0, import_react21.useEffect)(() => {
     const onKey = (event) => {
       if (event.key === "Escape") onClose();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
-  return /* @__PURE__ */ import_react19.default.createElement(import_react19.default.Fragment, null, /* @__PURE__ */ import_react19.default.createElement("div", { className: "backdrop", "aria-hidden": "true", onClick: onClose }), /* @__PURE__ */ import_react19.default.createElement("aside", { className: "drawer review-drawer", role: "dialog", "aria-modal": "true", "aria-label": "Карточка " + candidate.id }, /* @__PURE__ */ import_react19.default.createElement("div", { className: "drawer-head" }, /* @__PURE__ */ import_react19.default.createElement("button", { className: "btn-icon drawer-close", type: "button", "aria-label": "Закрыть", onClick: onClose, autoFocus: true }, /* @__PURE__ */ import_react19.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })), /* @__PURE__ */ import_react19.default.createElement("div", { className: "drawer-top" }, /* @__PURE__ */ import_react19.default.createElement("span", { className: "drawer-id" }, candidate.id), /* @__PURE__ */ import_react19.default.createElement(ReviewChip, { state: candidate.state }), candidate.complexity ? /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-c" }, candidate.complexity) : null, candidate.priority ? /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-p" }, candidate.priority) : null), /* @__PURE__ */ import_react19.default.createElement("h2", { className: "drawer-title" }, candidate.title || "Без названия")), /* @__PURE__ */ import_react19.default.createElement("div", { className: "drawer-body" }, status === "loading" ? /* @__PURE__ */ import_react19.default.createElement("p", { className: "drawer-loading", role: "status" }, /* @__PURE__ */ import_react19.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Загрузка карточки…") : null, error ? /* @__PURE__ */ import_react19.default.createElement("div", { className: "review-notice" + (isNotConnected(error) ? "" : " is-danger"), role: "alert" }, /* @__PURE__ */ import_react19.default.createElement("i", { className: "i " + (isNotConnected(error) ? "i-lock" : "i-alert"), "aria-hidden": "true" }), /* @__PURE__ */ import_react19.default.createElement("span", null, error.message), isNotConnected(error) ? null : /* @__PURE__ */ import_react19.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: reload }, "Повторить")) : null, /* @__PURE__ */ import_react19.default.createElement("ul", { className: "review-gates", "aria-label": "Гейты карточки" }, gates.map((gate) => /* @__PURE__ */ import_react19.default.createElement("li", { className: "review-gate is-" + gate.tone, key: gate.key }, /* @__PURE__ */ import_react19.default.createElement("i", { className: "i " + GATE_ICON[gate.tone], "aria-hidden": "true" }), /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-gate-label" }, gate.label), /* @__PURE__ */ import_react19.default.createElement("span", null, gate.text)))), card ? /* @__PURE__ */ import_react19.default.createElement("p", { className: "review-drawer-row" }, /* @__PURE__ */ import_react19.default.createElement("strong", null, "Этап:"), " ", card.flow?.stage ?? "не отдаётся", transitions.length ? " · переходы: " + transitions.join(", ") : "") : null, /* @__PURE__ */ import_react19.default.createElement(
+  return /* @__PURE__ */ import_react20.default.createElement(import_react20.default.Fragment, null, /* @__PURE__ */ import_react20.default.createElement("div", { className: "backdrop", "aria-hidden": "true", onClick: onClose }), /* @__PURE__ */ import_react20.default.createElement("aside", { className: "drawer review-drawer", role: "dialog", "aria-modal": "true", "aria-label": "Карточка " + candidate.id }, /* @__PURE__ */ import_react20.default.createElement("div", { className: "drawer-head" }, /* @__PURE__ */ import_react20.default.createElement("button", { className: "btn-icon drawer-close", type: "button", "aria-label": "Закрыть", onClick: onClose, autoFocus: true }, /* @__PURE__ */ import_react20.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })), /* @__PURE__ */ import_react20.default.createElement("div", { className: "drawer-top" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "drawer-id" }, candidate.id), /* @__PURE__ */ import_react20.default.createElement(ReviewChip, { state: candidate.state }), candidate.complexity ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "review-c" }, candidate.complexity) : null, candidate.priority ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "review-p" }, candidate.priority) : null), /* @__PURE__ */ import_react20.default.createElement("h2", { className: "drawer-title" }, candidate.title || "Без названия")), /* @__PURE__ */ import_react20.default.createElement("div", { className: "drawer-body" }, status === "loading" ? /* @__PURE__ */ import_react20.default.createElement("p", { className: "drawer-loading", role: "status" }, /* @__PURE__ */ import_react20.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Загрузка карточки…") : null, error ? /* @__PURE__ */ import_react20.default.createElement("div", { className: "review-notice" + (isNotConnected(error) ? "" : " is-danger"), role: "alert" }, /* @__PURE__ */ import_react20.default.createElement("i", { className: "i " + (isNotConnected(error) ? "i-lock" : "i-alert"), "aria-hidden": "true" }), /* @__PURE__ */ import_react20.default.createElement("span", null, error.message), isNotConnected(error) ? null : /* @__PURE__ */ import_react20.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: reload }, "Повторить")) : null, /* @__PURE__ */ import_react20.default.createElement("ul", { className: "review-gates", "aria-label": "Гейты карточки" }, gates.map((gate) => /* @__PURE__ */ import_react20.default.createElement("li", { className: "review-gate is-" + gate.tone, key: gate.key }, /* @__PURE__ */ import_react20.default.createElement("i", { className: "i " + GATE_ICON[gate.tone], "aria-hidden": "true" }), /* @__PURE__ */ import_react20.default.createElement("span", { className: "review-gate-label" }, gate.label), /* @__PURE__ */ import_react20.default.createElement("span", null, gate.text)))), card ? /* @__PURE__ */ import_react20.default.createElement("p", { className: "review-drawer-row" }, /* @__PURE__ */ import_react20.default.createElement("strong", null, "Этап:"), " ", card.flow?.stage ?? "не отдаётся", transitions.length ? " · переходы: " + transitions.join(", ") : "") : null, /* @__PURE__ */ import_react20.default.createElement(
     VerdictPanel,
     {
       candidate,
@@ -10218,19 +10546,19 @@ function ReviewDrawer({ candidate, transport, onClose, onChanged }) {
   ))));
 }
 function ReviewQueueScreen({ transport }) {
-  const api = (0, import_react20.useMemo)(() => transport ?? createTransport(), [transport]);
+  const api = (0, import_react21.useMemo)(() => transport ?? createTransport(), [transport]);
   const [state, reload] = useReviewQueue(api);
-  const [stateFilter, setStateFilter] = (0, import_react20.useState)("all");
-  const [complexity, setComplexity] = (0, import_react20.useState)("all");
-  const [query, setQuery] = (0, import_react20.useState)("");
-  const [sort, setSort] = (0, import_react20.useState)("queue");
-  const [selected, setSelected] = (0, import_react20.useState)(null);
+  const [stateFilter, setStateFilter] = (0, import_react21.useState)("all");
+  const [complexity, setComplexity] = (0, import_react21.useState)("all");
+  const [query, setQuery] = (0, import_react21.useState)("");
+  const [sort, setSort] = (0, import_react21.useState)("queue");
+  const [selected, setSelected] = (0, import_react21.useState)(null);
   const resetFilters = () => {
     setStateFilter("all");
     setComplexity("all");
     setQuery("");
   };
-  return /* @__PURE__ */ import_react19.default.createElement("section", { className: "surface-panel orch-review", "aria-label": "Очередь Review" }, /* @__PURE__ */ import_react19.default.createElement("style", null, review_queue_css_default), /* @__PURE__ */ import_react19.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react19.default.createElement("div", { className: "dash" }, /* @__PURE__ */ import_react19.default.createElement("div", { className: "dash-head" }, /* @__PURE__ */ import_react19.default.createElement("div", null, /* @__PURE__ */ import_react19.default.createElement("h1", null, "Очередь Review"), /* @__PURE__ */ import_react19.default.createElement("p", { className: "dash-sub" }, "разгрузка Review · кандидаты, вердикты и гейты")), /* @__PURE__ */ import_react19.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: reload }, /* @__PURE__ */ import_react19.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Обновить")), /* @__PURE__ */ import_react19.default.createElement("div", { className: "orch-states review-state" }, /* @__PURE__ */ import_react19.default.createElement(
+  return /* @__PURE__ */ import_react20.default.createElement("section", { className: "surface-panel orch-review", "aria-label": "Очередь Review" }, /* @__PURE__ */ import_react20.default.createElement("style", null, review_queue_css_default), /* @__PURE__ */ import_react20.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react20.default.createElement("div", { className: "dash" }, /* @__PURE__ */ import_react20.default.createElement("div", { className: "dash-head" }, /* @__PURE__ */ import_react20.default.createElement("div", null, /* @__PURE__ */ import_react20.default.createElement("h1", null, "Очередь Review"), /* @__PURE__ */ import_react20.default.createElement("p", { className: "dash-sub" }, "разгрузка Review · кандидаты, вердикты и гейты")), /* @__PURE__ */ import_react20.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: reload }, /* @__PURE__ */ import_react20.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Обновить")), /* @__PURE__ */ import_react20.default.createElement("div", { className: "orch-states review-state" }, /* @__PURE__ */ import_react20.default.createElement(
     StateView,
     {
       state,
@@ -10248,7 +10576,7 @@ function ReviewQueueScreen({ transport }) {
       if (stateFilter !== "all") filterParts.push("вердикт «" + REVIEW_STATE_LABELS[stateFilter] + "»");
       if (complexity !== "all") filterParts.push("сложность " + complexity);
       if (query.trim()) filterParts.push("запрос «" + query.trim() + "»");
-      return /* @__PURE__ */ import_react19.default.createElement(import_react19.default.Fragment, null, /* @__PURE__ */ import_react19.default.createElement(ReviewKpi, { summary }), /* @__PURE__ */ import_react19.default.createElement(ComplexitySpectrum, { cards, active: complexity, onPick: setComplexity }), /* @__PURE__ */ import_react19.default.createElement("div", { className: "review-toolbar" }, /* @__PURE__ */ import_react19.default.createElement("div", { className: "seg review-filter", role: "group", "aria-label": "Фильтр по вердикту" }, /* @__PURE__ */ import_react19.default.createElement(
+      return /* @__PURE__ */ import_react20.default.createElement(import_react20.default.Fragment, null, /* @__PURE__ */ import_react20.default.createElement(ReviewKpi, { summary }), /* @__PURE__ */ import_react20.default.createElement(ComplexitySpectrum, { cards, active: complexity, onPick: setComplexity }), /* @__PURE__ */ import_react20.default.createElement("div", { className: "review-toolbar" }, /* @__PURE__ */ import_react20.default.createElement("div", { className: "seg review-filter", role: "group", "aria-label": "Фильтр по вердикту" }, /* @__PURE__ */ import_react20.default.createElement(
         "button",
         {
           type: "button",
@@ -10257,8 +10585,8 @@ function ReviewQueueScreen({ transport }) {
           onClick: () => setStateFilter("all")
         },
         "все ",
-        /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-count" }, cards.length)
-      ), REVIEW_STATES.map((value) => /* @__PURE__ */ import_react19.default.createElement(
+        /* @__PURE__ */ import_react20.default.createElement("span", { className: "review-count" }, cards.length)
+      ), REVIEW_STATES.map((value) => /* @__PURE__ */ import_react20.default.createElement(
         "button",
         {
           key: value,
@@ -10269,8 +10597,8 @@ function ReviewQueueScreen({ transport }) {
         },
         REVIEW_STATE_LABELS[value],
         " ",
-        /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-count" }, summary[value])
-      ))), /* @__PURE__ */ import_react19.default.createElement("div", { className: "search review-search" }, /* @__PURE__ */ import_react19.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react19.default.createElement(
+        /* @__PURE__ */ import_react20.default.createElement("span", { className: "review-count" }, summary[value])
+      ))), /* @__PURE__ */ import_react20.default.createElement("div", { className: "search review-search" }, /* @__PURE__ */ import_react20.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react20.default.createElement(
         "input",
         {
           className: "input",
@@ -10280,9 +10608,9 @@ function ReviewQueueScreen({ transport }) {
           value: query,
           onChange: (event) => setQuery(event.target.value)
         }
-      ), query ? /* @__PURE__ */ import_react19.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => setQuery("") }, /* @__PURE__ */ import_react19.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null), /* @__PURE__ */ import_react19.default.createElement("label", { className: "review-sort" }, "Сортировка", /* @__PURE__ */ import_react19.default.createElement("select", { value: sort, "aria-label": "Сортировка", onChange: (event) => setSort(event.target.value) }, REVIEW_SORTS.map((option) => /* @__PURE__ */ import_react19.default.createElement("option", { key: option.id, value: option.id }, option.label))))), /* @__PURE__ */ import_react19.default.createElement("div", { className: "review-layout" }, /* @__PURE__ */ import_react19.default.createElement("div", { className: "review-main" }, visible.length ? /* @__PURE__ */ import_react19.default.createElement(CandidateTable, { cards: visible, onOpen: setSelected }) : /* @__PURE__ */ import_react19.default.createElement("div", { className: "review-filter-empty", role: "status" }, /* @__PURE__ */ import_react19.default.createElement("p", { className: "feed-hint" }, "Ничего не найдено", filterParts.length ? ": " + filterParts.join(", ") : "", "."), /* @__PURE__ */ import_react19.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: resetFilters }, "Сбросить фильтр"))), /* @__PURE__ */ import_react19.default.createElement(ReviewerQueue, { cards, onOpen: setSelected })));
+      ), query ? /* @__PURE__ */ import_react20.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => setQuery("") }, /* @__PURE__ */ import_react20.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null), /* @__PURE__ */ import_react20.default.createElement("label", { className: "review-sort" }, "Сортировка", /* @__PURE__ */ import_react20.default.createElement("select", { value: sort, "aria-label": "Сортировка", onChange: (event) => setSort(event.target.value) }, REVIEW_SORTS.map((option) => /* @__PURE__ */ import_react20.default.createElement("option", { key: option.id, value: option.id }, option.label))))), /* @__PURE__ */ import_react20.default.createElement("div", { className: "review-layout" }, /* @__PURE__ */ import_react20.default.createElement("div", { className: "review-main" }, visible.length ? /* @__PURE__ */ import_react20.default.createElement(CandidateTable, { cards: visible, onOpen: setSelected }) : /* @__PURE__ */ import_react20.default.createElement("div", { className: "review-filter-empty", role: "status" }, /* @__PURE__ */ import_react20.default.createElement("p", { className: "feed-hint" }, "Ничего не найдено", filterParts.length ? ": " + filterParts.join(", ") : "", "."), /* @__PURE__ */ import_react20.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: resetFilters }, "Сбросить фильтр"))), /* @__PURE__ */ import_react20.default.createElement(ReviewerQueue, { cards, onOpen: setSelected })));
     }
-  ))), selected ? /* @__PURE__ */ import_react19.default.createElement(
+  ))), selected ? /* @__PURE__ */ import_react20.default.createElement(
     ReviewDrawer,
     {
       key: selected.id,
@@ -10293,10 +10621,10 @@ function ReviewQueueScreen({ transport }) {
     }
   ) : null);
 }
-var Component7 = ReviewQueueScreen;
+var Component8 = ReviewQueueScreen;
 
 // client-src/screens/releases.jsx
-var import_react21 = __toESM(require("react"), 1);
+var import_react22 = __toESM(require("react"), 1);
 
 // client-src/styles/releases-css.js
 var releases_css_default = `
@@ -10840,10 +11168,10 @@ function describeError9(cause) {
   return { message };
 }
 function useReleaseList(transport) {
-  const [state, setState] = (0, import_react21.useState)({ status: "loading" });
-  const [attempt, setAttempt] = (0, import_react21.useState)(0);
-  const reload = (0, import_react21.useCallback)(() => setAttempt((value) => value + 1), []);
-  (0, import_react21.useEffect)(() => {
+  const [state, setState] = (0, import_react22.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react22.useState)(0);
+  const reload = (0, import_react22.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react22.useEffect)(() => {
     let alive = true;
     setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
     loadReleaseList(transport).then((releases) => {
@@ -10864,9 +11192,9 @@ function useReleaseList(transport) {
   return [state, reload];
 }
 function useReleaseDetail(transport, releaseId) {
-  const [state, setState] = (0, import_react21.useState)({ status: "idle", detail: null, error: null });
-  const request = (0, import_react21.useRef)(0);
-  const reload = (0, import_react21.useCallback)(async () => {
+  const [state, setState] = (0, import_react22.useState)({ status: "idle", detail: null, error: null });
+  const request = (0, import_react22.useRef)(0);
+  const reload = (0, import_react22.useCallback)(async () => {
     if (!releaseId) {
       setState({ status: "idle", detail: null, error: null });
       return;
@@ -10885,7 +11213,7 @@ function useReleaseDetail(transport, releaseId) {
       }));
     }
   }, [transport, releaseId]);
-  (0, import_react21.useEffect)(() => {
+  (0, import_react22.useEffect)(() => {
     void reload();
     return () => {
       request.current += 1;
@@ -10894,8 +11222,8 @@ function useReleaseDetail(transport, releaseId) {
   return { ...state, reload };
 }
 function useReleaseAction(transport) {
-  const [state, setState] = (0, import_react21.useState)({ pending: false, notice: null });
-  const run = (0, import_react21.useCallback)(async (tool, args, interpret) => {
+  const [state, setState] = (0, import_react22.useState)({ pending: false, notice: null });
+  const run = (0, import_react22.useCallback)(async (tool, args, interpret) => {
     setState({ pending: true, notice: null });
     try {
       const payload = await callTool2(transport, tool, args);
@@ -10908,11 +11236,11 @@ function useReleaseAction(transport) {
       return { ok: false, error: cause };
     }
   }, [transport]);
-  const reset = (0, import_react21.useCallback)(() => setState({ pending: false, notice: null }), []);
+  const reset = (0, import_react22.useCallback)(() => setState({ pending: false, notice: null }), []);
   return { ...state, run, reset };
 }
 function ReleaseStatusChip({ status }) {
-  return /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-status is-" + status }, statusLabel(status));
+  return /* @__PURE__ */ import_react22.default.createElement("span", { className: "release-status is-" + status }, statusLabel(status));
 }
 function ReleaseKpi({ kpi }) {
   const items = [
@@ -10920,17 +11248,17 @@ function ReleaseKpi({ kpi }) {
     { label: "активный релиз", value: kpi.active, foot: kpi.activeId ?? "нет активного" },
     { label: "карточек в текущем", value: kpi.cards ?? "—", foot: kpi.cardsFoot }
   ];
-  return /* @__PURE__ */ import_react21.default.createElement("div", { className: "kpi-grid release-kpi", role: "group", "aria-label": "Сводка релизов" }, items.map((item) => /* @__PURE__ */ import_react21.default.createElement("article", { className: "kpi", key: item.label }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "kpi-label" }, item.label), /* @__PURE__ */ import_react21.default.createElement("span", { className: "kpi-value" }, item.value), /* @__PURE__ */ import_react21.default.createElement("span", { className: "kpi-foot" }, item.foot))));
+  return /* @__PURE__ */ import_react22.default.createElement("div", { className: "kpi-grid release-kpi", role: "group", "aria-label": "Сводка релизов" }, items.map((item) => /* @__PURE__ */ import_react22.default.createElement("article", { className: "kpi", key: item.label }, /* @__PURE__ */ import_react22.default.createElement("span", { className: "kpi-label" }, item.label), /* @__PURE__ */ import_react22.default.createElement("span", { className: "kpi-value" }, item.value), /* @__PURE__ */ import_react22.default.createElement("span", { className: "kpi-foot" }, item.foot))));
 }
 function ReleaseTable({ releases, selectedId, activeId, onSelect }) {
-  return /* @__PURE__ */ import_react21.default.createElement("div", { className: "table-scroll release-scroll" }, /* @__PURE__ */ import_react21.default.createElement("table", { className: "release-table", "aria-label": "Релизы" }, /* @__PURE__ */ import_react21.default.createElement("thead", null, /* @__PURE__ */ import_react21.default.createElement("tr", null, /* @__PURE__ */ import_react21.default.createElement("th", { scope: "col" }, "релиз"), /* @__PURE__ */ import_react21.default.createElement("th", { scope: "col" }, "статус"), /* @__PURE__ */ import_react21.default.createElement("th", { scope: "col" }, "ветка"), /* @__PURE__ */ import_react21.default.createElement("th", { scope: "col" }, "создан"), /* @__PURE__ */ import_react21.default.createElement("th", { scope: "col" }, "запушен"))), /* @__PURE__ */ import_react21.default.createElement("tbody", null, releases.map((release) => /* @__PURE__ */ import_react21.default.createElement(
+  return /* @__PURE__ */ import_react22.default.createElement("div", { className: "table-scroll release-scroll" }, /* @__PURE__ */ import_react22.default.createElement("table", { className: "release-table", "aria-label": "Релизы" }, /* @__PURE__ */ import_react22.default.createElement("thead", null, /* @__PURE__ */ import_react22.default.createElement("tr", null, /* @__PURE__ */ import_react22.default.createElement("th", { scope: "col" }, "релиз"), /* @__PURE__ */ import_react22.default.createElement("th", { scope: "col" }, "статус"), /* @__PURE__ */ import_react22.default.createElement("th", { scope: "col" }, "ветка"), /* @__PURE__ */ import_react22.default.createElement("th", { scope: "col" }, "создан"), /* @__PURE__ */ import_react22.default.createElement("th", { scope: "col" }, "запушен"))), /* @__PURE__ */ import_react22.default.createElement("tbody", null, releases.map((release) => /* @__PURE__ */ import_react22.default.createElement(
     "tr",
     {
       key: release.id,
       className: release.id === selectedId ? "is-selected" : void 0,
       onClick: () => onSelect(release.id)
     },
-    /* @__PURE__ */ import_react21.default.createElement("td", null, /* @__PURE__ */ import_react21.default.createElement(
+    /* @__PURE__ */ import_react22.default.createElement("td", null, /* @__PURE__ */ import_react22.default.createElement(
       "button",
       {
         className: "release-row",
@@ -10941,14 +11269,14 @@ function ReleaseTable({ releases, selectedId, activeId, onSelect }) {
           onSelect(release.id);
         }
       },
-      /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-version mono" }, release.name),
-      /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-id" }, release.id),
-      release.id === activeId ? /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-active" }, "активный") : null
+      /* @__PURE__ */ import_react22.default.createElement("span", { className: "release-version mono" }, release.name),
+      /* @__PURE__ */ import_react22.default.createElement("span", { className: "release-id" }, release.id),
+      release.id === activeId ? /* @__PURE__ */ import_react22.default.createElement("span", { className: "release-active" }, "активный") : null
     )),
-    /* @__PURE__ */ import_react21.default.createElement("td", null, /* @__PURE__ */ import_react21.default.createElement(ReleaseStatusChip, { status: release.status })),
-    /* @__PURE__ */ import_react21.default.createElement("td", { className: "mono release-branch-cell" }, release.releaseBranch ?? "—"),
-    /* @__PURE__ */ import_react21.default.createElement("td", null, /* @__PURE__ */ import_react21.default.createElement("time", { dateTime: release.createdAt ?? void 0 }, formatReleaseDate(release.createdAt))),
-    /* @__PURE__ */ import_react21.default.createElement("td", null, /* @__PURE__ */ import_react21.default.createElement("time", { dateTime: release.pushedAt ?? void 0 }, formatReleaseDate(release.pushedAt)))
+    /* @__PURE__ */ import_react22.default.createElement("td", null, /* @__PURE__ */ import_react22.default.createElement(ReleaseStatusChip, { status: release.status })),
+    /* @__PURE__ */ import_react22.default.createElement("td", { className: "mono release-branch-cell" }, release.releaseBranch ?? "—"),
+    /* @__PURE__ */ import_react22.default.createElement("td", null, /* @__PURE__ */ import_react22.default.createElement("time", { dateTime: release.createdAt ?? void 0 }, formatReleaseDate(release.createdAt))),
+    /* @__PURE__ */ import_react22.default.createElement("td", null, /* @__PURE__ */ import_react22.default.createElement("time", { dateTime: release.pushedAt ?? void 0 }, formatReleaseDate(release.pushedAt)))
   )))));
 }
 function ReleaseBranches({ release }) {
@@ -10957,22 +11285,22 @@ function ReleaseBranches({ release }) {
     { key: "release", label: "релизная", value: release.releaseBranch },
     { key: "target", label: "цель", value: release.targetBranch }
   ];
-  return /* @__PURE__ */ import_react21.default.createElement("dl", { className: "release-branches", "aria-label": "Ветки релиза" }, rows.map((row) => /* @__PURE__ */ import_react21.default.createElement("div", { key: row.key }, /* @__PURE__ */ import_react21.default.createElement("dt", null, row.label), /* @__PURE__ */ import_react21.default.createElement("dd", { className: "mono" }, row.value ?? "—"))));
+  return /* @__PURE__ */ import_react22.default.createElement("dl", { className: "release-branches", "aria-label": "Ветки релиза" }, rows.map((row) => /* @__PURE__ */ import_react22.default.createElement("div", { key: row.key }, /* @__PURE__ */ import_react22.default.createElement("dt", null, row.label), /* @__PURE__ */ import_react22.default.createElement("dd", { className: "mono" }, row.value ?? "—"))));
 }
 function ReleaseWarnings({ warnings }) {
   if (!warnings.length) return null;
-  return /* @__PURE__ */ import_react21.default.createElement("ul", { className: "release-warnings", "aria-label": "Предупреждения релиза" }, warnings.map((warning, index) => /* @__PURE__ */ import_react21.default.createElement("li", { className: "release-warning is-" + warning.tone, key: warning.tone + "-" + index }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i " + (warning.tone === "danger" ? "i-alert" : warning.tone === "warning" ? "i-lock" : "i-flag"), "aria-hidden": "true" }), /* @__PURE__ */ import_react21.default.createElement("span", null, warning.text))));
+  return /* @__PURE__ */ import_react22.default.createElement("ul", { className: "release-warnings", "aria-label": "Предупреждения релиза" }, warnings.map((warning, index) => /* @__PURE__ */ import_react22.default.createElement("li", { className: "release-warning is-" + warning.tone, key: warning.tone + "-" + index }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i " + (warning.tone === "danger" ? "i-alert" : warning.tone === "warning" ? "i-lock" : "i-flag"), "aria-hidden": "true" }), /* @__PURE__ */ import_react22.default.createElement("span", null, warning.text))));
 }
 function ScopeCards({ cards, loading }) {
-  if (loading) return /* @__PURE__ */ import_react21.default.createElement("p", { className: "release-loading", role: "status" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Загружаю карточки релиза…");
-  if (cards === null) return /* @__PURE__ */ import_react21.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "не подключено: роут не отдаёт карточки релиза");
-  if (!cards.length) return /* @__PURE__ */ import_react21.default.createElement("p", { className: "feed-hint" }, "В релизе нет карточек.");
-  return /* @__PURE__ */ import_react21.default.createElement("div", { className: "table-scroll release-cards-scroll" }, /* @__PURE__ */ import_react21.default.createElement("table", { className: "release-cards-table", "aria-label": "Карточки релиза" }, /* @__PURE__ */ import_react21.default.createElement("thead", null, /* @__PURE__ */ import_react21.default.createElement("tr", null, /* @__PURE__ */ import_react21.default.createElement("th", { scope: "col" }, "карточка"), /* @__PURE__ */ import_react21.default.createElement("th", { scope: "col" }, "название"), /* @__PURE__ */ import_react21.default.createElement("th", { scope: "col" }, "колонка"))), /* @__PURE__ */ import_react21.default.createElement("tbody", null, cards.map((card) => /* @__PURE__ */ import_react21.default.createElement("tr", { key: card.id }, /* @__PURE__ */ import_react21.default.createElement("td", { className: "mono release-card-id" }, card.id), /* @__PURE__ */ import_react21.default.createElement("td", { className: "release-card-title" }, card.title || "Без названия"), /* @__PURE__ */ import_react21.default.createElement("td", null, /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-column" }, columnLabel(card.column))))))));
+  if (loading) return /* @__PURE__ */ import_react22.default.createElement("p", { className: "release-loading", role: "status" }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Загружаю карточки релиза…");
+  if (cards === null) return /* @__PURE__ */ import_react22.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "не подключено: роут не отдаёт карточки релиза");
+  if (!cards.length) return /* @__PURE__ */ import_react22.default.createElement("p", { className: "feed-hint" }, "В релизе нет карточек.");
+  return /* @__PURE__ */ import_react22.default.createElement("div", { className: "table-scroll release-cards-scroll" }, /* @__PURE__ */ import_react22.default.createElement("table", { className: "release-cards-table", "aria-label": "Карточки релиза" }, /* @__PURE__ */ import_react22.default.createElement("thead", null, /* @__PURE__ */ import_react22.default.createElement("tr", null, /* @__PURE__ */ import_react22.default.createElement("th", { scope: "col" }, "карточка"), /* @__PURE__ */ import_react22.default.createElement("th", { scope: "col" }, "название"), /* @__PURE__ */ import_react22.default.createElement("th", { scope: "col" }, "колонка"))), /* @__PURE__ */ import_react22.default.createElement("tbody", null, cards.map((card) => /* @__PURE__ */ import_react22.default.createElement("tr", { key: card.id }, /* @__PURE__ */ import_react22.default.createElement("td", { className: "mono release-card-id" }, card.id), /* @__PURE__ */ import_react22.default.createElement("td", { className: "release-card-title" }, card.title || "Без названия"), /* @__PURE__ */ import_react22.default.createElement("td", null, /* @__PURE__ */ import_react22.default.createElement("span", { className: "release-column" }, columnLabel(card.column))))))));
 }
 function ScopePicker({ transport, pending, onAdd }) {
-  const [state, setState] = (0, import_react21.useState)({ status: "loading" });
-  const [picked, setPicked] = (0, import_react21.useState)([]);
-  (0, import_react21.useEffect)(() => {
+  const [state, setState] = (0, import_react22.useState)({ status: "loading" });
+  const [picked, setPicked] = (0, import_react22.useState)([]);
+  (0, import_react22.useEffect)(() => {
     let alive = true;
     setState({ status: "loading" });
     transport.board().then((board) => {
@@ -10986,13 +11314,13 @@ function ScopePicker({ transport, pending, onAdd }) {
     };
   }, [transport]);
   const toggle = (id) => setPicked((list) => list.includes(id) ? list.filter((item) => item !== id) : [...list, id]);
-  if (state.status === "loading") return /* @__PURE__ */ import_react21.default.createElement("p", { className: "release-loading", role: "status" }, "Загружаю карточки доски…");
-  if (state.status === "not-connected") return /* @__PURE__ */ import_react21.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "не подключено: ", state.message);
-  if (state.status === "error") return /* @__PURE__ */ import_react21.default.createElement("p", { className: "field-hint is-danger", role: "alert" }, state.message);
+  if (state.status === "loading") return /* @__PURE__ */ import_react22.default.createElement("p", { className: "release-loading", role: "status" }, "Загружаю карточки доски…");
+  if (state.status === "not-connected") return /* @__PURE__ */ import_react22.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "не подключено: ", state.message);
+  if (state.status === "error") return /* @__PURE__ */ import_react22.default.createElement("p", { className: "field-hint is-danger", role: "alert" }, state.message);
   if (!state.candidates.length) {
-    return /* @__PURE__ */ import_react21.default.createElement("p", { className: "feed-hint" }, "Нет карточек для добавления: в Triage и Todo нет карточек без релиза.");
+    return /* @__PURE__ */ import_react22.default.createElement("p", { className: "feed-hint" }, "Нет карточек для добавления: в Triage и Todo нет карточек без релиза.");
   }
-  return /* @__PURE__ */ import_react21.default.createElement("div", { className: "release-picker" }, /* @__PURE__ */ import_react21.default.createElement("ul", { className: "release-candidates", "aria-label": "Кандидаты в релиз" }, state.candidates.map((card) => /* @__PURE__ */ import_react21.default.createElement("li", { key: card.id }, /* @__PURE__ */ import_react21.default.createElement("label", { className: "release-candidate" }, /* @__PURE__ */ import_react21.default.createElement("input", { type: "checkbox", checked: picked.includes(card.id), onChange: () => toggle(card.id) }), /* @__PURE__ */ import_react21.default.createElement("span", { className: "mono release-card-id" }, card.id), /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-candidate-title" }, card.title || "Без названия"), /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-column" }, card.columnLabel))))), /* @__PURE__ */ import_react21.default.createElement("div", { className: "release-picker-foot" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "field-hint" }, "выбрано: ", picked.length), /* @__PURE__ */ import_react21.default.createElement(
+  return /* @__PURE__ */ import_react22.default.createElement("div", { className: "release-picker" }, /* @__PURE__ */ import_react22.default.createElement("ul", { className: "release-candidates", "aria-label": "Кандидаты в релиз" }, state.candidates.map((card) => /* @__PURE__ */ import_react22.default.createElement("li", { key: card.id }, /* @__PURE__ */ import_react22.default.createElement("label", { className: "release-candidate" }, /* @__PURE__ */ import_react22.default.createElement("input", { type: "checkbox", checked: picked.includes(card.id), onChange: () => toggle(card.id) }), /* @__PURE__ */ import_react22.default.createElement("span", { className: "mono release-card-id" }, card.id), /* @__PURE__ */ import_react22.default.createElement("span", { className: "release-candidate-title" }, card.title || "Без названия"), /* @__PURE__ */ import_react22.default.createElement("span", { className: "release-column" }, card.columnLabel))))), /* @__PURE__ */ import_react22.default.createElement("div", { className: "release-picker-foot" }, /* @__PURE__ */ import_react22.default.createElement("span", { className: "field-hint" }, "выбрано: ", picked.length), /* @__PURE__ */ import_react22.default.createElement(
     "button",
     {
       className: "btn btn-secondary btn-sm",
@@ -11000,12 +11328,12 @@ function ScopePicker({ transport, pending, onAdd }) {
       disabled: pending || !picked.length,
       onClick: () => onAdd(picked)
     },
-    /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }),
+    /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }),
     "Добавить в релиз"
   )));
 }
 function ReleaseScope({ release, detailState, transport, pending, onAdd }) {
-  const [open, setOpen] = (0, import_react21.useState)(false);
+  const [open, setOpen] = (0, import_react22.useState)(false);
   const detail = detailState.detail;
   const locked = detail?.scopeLocked ?? null;
   const loading = detailState.status === "loading";
@@ -11014,7 +11342,7 @@ function ReleaseScope({ release, detailState, transport, pending, onAdd }) {
     const ok = await onAdd(cards);
     if (ok) setOpen(false);
   };
-  return /* @__PURE__ */ import_react21.default.createElement("section", { className: "release-section", "aria-label": "Скоуп релиза" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "release-section-head" }, /* @__PURE__ */ import_react21.default.createElement("h3", null, "Скоуп карточек"), locked === null ? /* @__PURE__ */ import_react21.default.createElement("span", { className: "metric-sub" }, loading ? "…" : "не подключено") : /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-flag" + (locked ? " is-locked" : "") }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i " + (locked ? "i-lock" : "i-alert"), "aria-hidden": "true" }), locked ? "закреплён" : "не закреплён"), /* @__PURE__ */ import_react21.default.createElement(
+  return /* @__PURE__ */ import_react22.default.createElement("section", { className: "release-section", "aria-label": "Скоуп релиза" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "release-section-head" }, /* @__PURE__ */ import_react22.default.createElement("h3", null, "Скоуп карточек"), locked === null ? /* @__PURE__ */ import_react22.default.createElement("span", { className: "metric-sub" }, loading ? "…" : "не подключено") : /* @__PURE__ */ import_react22.default.createElement("span", { className: "release-flag" + (locked ? " is-locked" : "") }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i " + (locked ? "i-lock" : "i-alert"), "aria-hidden": "true" }), locked ? "закреплён" : "не закреплён"), /* @__PURE__ */ import_react22.default.createElement(
     "button",
     {
       className: "btn btn-secondary btn-sm",
@@ -11023,18 +11351,18 @@ function ReleaseScope({ release, detailState, transport, pending, onAdd }) {
       onClick: () => setOpen((value) => !value),
       "aria-expanded": open
     },
-    /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }),
+    /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }),
     "Добавить карточки"
-  )), locked === false && detail?.scopeReason ? /* @__PURE__ */ import_react21.default.createElement("p", { className: "field-hint" }, detail.scopeReason) : null, /* @__PURE__ */ import_react21.default.createElement(ScopeCards, { cards: detail?.cards ?? null, loading }), open ? /* @__PURE__ */ import_react21.default.createElement(ScopePicker, { transport, pending, onAdd: add }) : null);
+  )), locked === false && detail?.scopeReason ? /* @__PURE__ */ import_react22.default.createElement("p", { className: "field-hint" }, detail.scopeReason) : null, /* @__PURE__ */ import_react22.default.createElement(ScopeCards, { cards: detail?.cards ?? null, loading }), open ? /* @__PURE__ */ import_react22.default.createElement(ScopePicker, { transport, pending, onAdd: add }) : null);
 }
 function ReleaseChecks({ detailState, pending, onRun }) {
   const checks = detailState.detail?.checks ?? null;
   const loading = detailState.status === "loading";
   const summary = checksSummary(checks);
-  return /* @__PURE__ */ import_react21.default.createElement("section", { className: "release-section", "aria-label": "Проверки релиза" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "release-section-head" }, /* @__PURE__ */ import_react21.default.createElement("h3", null, "Проверки"), /* @__PURE__ */ import_react21.default.createElement("span", { className: "metric-sub" }, checks === null ? loading ? "…" : "не подключено" : summary.total ? summary.passed + " ok · " + summary.failed + " упало" : "не запускались"), /* @__PURE__ */ import_react21.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onRun, disabled: pending }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }), "Прогнать")), checks === null ? loading ? /* @__PURE__ */ import_react21.default.createElement("p", { className: "release-loading", role: "status" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Загружаю проверки…") : /* @__PURE__ */ import_react21.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "не подключено: роут не отдаёт проверки") : checks.length ? /* @__PURE__ */ import_react21.default.createElement("ul", { className: "release-checks" }, checks.map((check) => /* @__PURE__ */ import_react21.default.createElement("li", { className: "release-check " + (check.ok ? "is-ok" : "is-fail"), key: check.id ?? check.name }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i " + (check.ok ? "i-check" : "i-x"), "aria-hidden": "true" }), /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-check-name" }, check.name), /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-check-num" }, Object.entries(check.numbers).map(([key, value]) => key + ": " + value).join(" · ")), /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-check-meta" }, check.durationSec === null ? null : check.durationSec + " с", check.ts ? " · " + formatReleaseDate(check.ts) : null)))) : /* @__PURE__ */ import_react21.default.createElement("p", { className: "feed-hint" }, "Проверки не запускались."));
+  return /* @__PURE__ */ import_react22.default.createElement("section", { className: "release-section", "aria-label": "Проверки релиза" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "release-section-head" }, /* @__PURE__ */ import_react22.default.createElement("h3", null, "Проверки"), /* @__PURE__ */ import_react22.default.createElement("span", { className: "metric-sub" }, checks === null ? loading ? "…" : "не подключено" : summary.total ? summary.passed + " ok · " + summary.failed + " упало" : "не запускались"), /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onRun, disabled: pending }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }), "Прогнать")), checks === null ? loading ? /* @__PURE__ */ import_react22.default.createElement("p", { className: "release-loading", role: "status" }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Загружаю проверки…") : /* @__PURE__ */ import_react22.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "не подключено: роут не отдаёт проверки") : checks.length ? /* @__PURE__ */ import_react22.default.createElement("ul", { className: "release-checks" }, checks.map((check) => /* @__PURE__ */ import_react22.default.createElement("li", { className: "release-check " + (check.ok ? "is-ok" : "is-fail"), key: check.id ?? check.name }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i " + (check.ok ? "i-check" : "i-x"), "aria-hidden": "true" }), /* @__PURE__ */ import_react22.default.createElement("span", { className: "release-check-name" }, check.name), /* @__PURE__ */ import_react22.default.createElement("span", { className: "release-check-num" }, Object.entries(check.numbers).map(([key, value]) => key + ": " + value).join(" · ")), /* @__PURE__ */ import_react22.default.createElement("span", { className: "release-check-meta" }, check.durationSec === null ? null : check.durationSec + " с", check.ts ? " · " + formatReleaseDate(check.ts) : null)))) : /* @__PURE__ */ import_react22.default.createElement("p", { className: "feed-hint" }, "Проверки не запускались."));
 }
 function ReleaseBlock({ release, reason, onReason, onBlock, pending }) {
-  return /* @__PURE__ */ import_react21.default.createElement("section", { className: "release-section", "aria-label": "Блокировка мержей" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "release-section-head" }, /* @__PURE__ */ import_react21.default.createElement("h3", null, "Блокировка мержей"), /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-flag" + (release.blocked ? " is-blocked" : "") }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i " + (release.blocked ? "i-lock" : "i-check"), "aria-hidden": "true" }), release.blocked ? "заблокированы" : "открыты")), release.blocked ? /* @__PURE__ */ import_react21.default.createElement("div", { className: "notice notice--warning" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), /* @__PURE__ */ import_react21.default.createElement("span", null, "Мержи заблокированы", release.blockReason ? ": " + release.blockReason : "", ". Разблокировка - только владелец: у панели нет роута release_unblock.")) : /* @__PURE__ */ import_react21.default.createElement("div", { className: "release-block-form" }, /* @__PURE__ */ import_react21.default.createElement(
+  return /* @__PURE__ */ import_react22.default.createElement("section", { className: "release-section", "aria-label": "Блокировка мержей" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "release-section-head" }, /* @__PURE__ */ import_react22.default.createElement("h3", null, "Блокировка мержей"), /* @__PURE__ */ import_react22.default.createElement("span", { className: "release-flag" + (release.blocked ? " is-blocked" : "") }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i " + (release.blocked ? "i-lock" : "i-check"), "aria-hidden": "true" }), release.blocked ? "заблокированы" : "открыты")), release.blocked ? /* @__PURE__ */ import_react22.default.createElement("div", { className: "notice notice--warning" }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), /* @__PURE__ */ import_react22.default.createElement("span", null, "Мержи заблокированы", release.blockReason ? ": " + release.blockReason : "", ". Разблокировка - только владелец: у панели нет роута release_unblock.")) : /* @__PURE__ */ import_react22.default.createElement("div", { className: "release-block-form" }, /* @__PURE__ */ import_react22.default.createElement(
     "input",
     {
       className: "input",
@@ -11044,11 +11372,11 @@ function ReleaseBlock({ release, reason, onReason, onBlock, pending }) {
       "aria-label": "Причина блокировки",
       onChange: (event) => onReason(event.target.value)
     }
-  ), /* @__PURE__ */ import_react21.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onBlock, disabled: pending }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "Заблокировать мержи")));
+  ), /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onBlock, disabled: pending }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "Заблокировать мержи")));
 }
 function ReleaseActions({ release, pending, onPush, onCancel }) {
   const disabled = isTerminal(release);
-  return /* @__PURE__ */ import_react21.default.createElement("div", { className: "release-actions" }, /* @__PURE__ */ import_react21.default.createElement(
+  return /* @__PURE__ */ import_react22.default.createElement("div", { className: "release-actions" }, /* @__PURE__ */ import_react22.default.createElement(
     "button",
     {
       className: "btn btn-primary",
@@ -11057,9 +11385,9 @@ function ReleaseActions({ release, pending, onPush, onCancel }) {
       disabled: pending || disabled,
       title: disabled ? "Релиз уже " + statusLabel(release.status) : void 0
     },
-    /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-arrow-up", "aria-hidden": "true" }),
+    /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-arrow-up", "aria-hidden": "true" }),
     "Залить релиз"
-  ), /* @__PURE__ */ import_react21.default.createElement(
+  ), /* @__PURE__ */ import_react22.default.createElement(
     "button",
     {
       className: "btn btn-ghost-danger",
@@ -11068,24 +11396,24 @@ function ReleaseActions({ release, pending, onPush, onCancel }) {
       disabled: pending || disabled,
       title: disabled ? "Релиз уже " + statusLabel(release.status) : void 0
     },
-    /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-x", "aria-hidden": "true" }),
+    /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-x", "aria-hidden": "true" }),
     "Отменить релиз"
   ));
 }
 function ActionNotice2({ notice }) {
   if (!notice) return null;
   const tone = notice.tone === "success" ? "notice--success" : notice.tone === "warning" ? "notice--warning" : notice.tone === "danger" ? "notice--danger" : notice.tone === "info" ? "notice--info" : "";
-  return /* @__PURE__ */ import_react21.default.createElement("div", { className: "notice " + tone, role: "status" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i " + (notice.tone === "success" ? "i-check" : notice.tone === "lock" ? "i-lock" : "i-alert"), "aria-hidden": "true" }), /* @__PURE__ */ import_react21.default.createElement("span", null, /* @__PURE__ */ import_react21.default.createElement("strong", null, notice.title, "."), " ", notice.text));
+  return /* @__PURE__ */ import_react22.default.createElement("div", { className: "notice " + tone, role: "status" }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i " + (notice.tone === "success" ? "i-check" : notice.tone === "lock" ? "i-lock" : "i-alert"), "aria-hidden": "true" }), /* @__PURE__ */ import_react22.default.createElement("span", null, /* @__PURE__ */ import_react22.default.createElement("strong", null, notice.title, "."), " ", notice.text));
 }
 function DetailStatus({ detailState, onRetry }) {
   if (detailState.status === "loading") {
-    return /* @__PURE__ */ import_react21.default.createElement("p", { className: "release-loading", role: "status" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Загружаю карточку релиза…");
+    return /* @__PURE__ */ import_react22.default.createElement("p", { className: "release-loading", role: "status" }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Загружаю карточку релиза…");
   }
   if (detailState.status === "not-connected") {
-    return /* @__PURE__ */ import_react21.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "не подключено: ", detailState.error?.message);
+    return /* @__PURE__ */ import_react22.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "не подключено: ", detailState.error?.message);
   }
   if (detailState.status === "error") {
-    return /* @__PURE__ */ import_react21.default.createElement("div", { className: "notice notice--danger", role: "alert" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), /* @__PURE__ */ import_react21.default.createElement("span", null, detailState.error?.message), /* @__PURE__ */ import_react21.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onRetry }, "Повторить"));
+    return /* @__PURE__ */ import_react22.default.createElement("div", { className: "notice notice--danger", role: "alert" }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), /* @__PURE__ */ import_react22.default.createElement("span", null, detailState.error?.message), /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onRetry }, "Повторить"));
   }
   return null;
 }
@@ -11093,7 +11421,7 @@ function ReleasePanel({ release, detailState, transport, handlers }) {
   const detail = detailState.detail;
   const shown = detail?.release ?? release;
   const active = detail?.active === true || isActiveRelease(shown);
-  return /* @__PURE__ */ import_react21.default.createElement("aside", { className: "release-panel", "aria-label": "Карточка релиза" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "release-panel-head" }, /* @__PURE__ */ import_react21.default.createElement("h2", null, "Релиз ", shown.name), /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-panel-chips" }, active ? /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-active" }, "активный") : null, /* @__PURE__ */ import_react21.default.createElement(ReleaseStatusChip, { status: shown.status }))), /* @__PURE__ */ import_react21.default.createElement("p", { className: "release-panel-sub" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "mono" }, shown.id), " · создан " + formatReleaseDate(shown.createdAt), " · запушен " + formatReleaseDate(shown.pushedAt), shown.prUrl ? /* @__PURE__ */ import_react21.default.createElement(import_react21.default.Fragment, null, " · ", /* @__PURE__ */ import_react21.default.createElement("a", { href: shown.prUrl, target: "_blank", rel: "noreferrer" }, "ПР")) : null), /* @__PURE__ */ import_react21.default.createElement(DetailStatus, { detailState, onRetry: handlers.retry }), /* @__PURE__ */ import_react21.default.createElement(ReleaseBranches, { release: shown }), /* @__PURE__ */ import_react21.default.createElement(ReleaseWarnings, { warnings: handlers.warnings }), /* @__PURE__ */ import_react21.default.createElement(
+  return /* @__PURE__ */ import_react22.default.createElement("aside", { className: "release-panel", "aria-label": "Карточка релиза" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "release-panel-head" }, /* @__PURE__ */ import_react22.default.createElement("h2", null, "Релиз ", shown.name), /* @__PURE__ */ import_react22.default.createElement("span", { className: "release-panel-chips" }, active ? /* @__PURE__ */ import_react22.default.createElement("span", { className: "release-active" }, "активный") : null, /* @__PURE__ */ import_react22.default.createElement(ReleaseStatusChip, { status: shown.status }))), /* @__PURE__ */ import_react22.default.createElement("p", { className: "release-panel-sub" }, /* @__PURE__ */ import_react22.default.createElement("span", { className: "mono" }, shown.id), " · создан " + formatReleaseDate(shown.createdAt), " · запушен " + formatReleaseDate(shown.pushedAt), shown.prUrl ? /* @__PURE__ */ import_react22.default.createElement(import_react22.default.Fragment, null, " · ", /* @__PURE__ */ import_react22.default.createElement("a", { href: shown.prUrl, target: "_blank", rel: "noreferrer" }, "ПР")) : null), /* @__PURE__ */ import_react22.default.createElement(DetailStatus, { detailState, onRetry: handlers.retry }), /* @__PURE__ */ import_react22.default.createElement(ReleaseBranches, { release: shown }), /* @__PURE__ */ import_react22.default.createElement(ReleaseWarnings, { warnings: handlers.warnings }), /* @__PURE__ */ import_react22.default.createElement(
     ReleaseScope,
     {
       release: shown,
@@ -11102,7 +11430,7 @@ function ReleasePanel({ release, detailState, transport, handlers }) {
       pending: handlers.pending,
       onAdd: handlers.addScope
     }
-  ), /* @__PURE__ */ import_react21.default.createElement(ReleaseChecks, { detailState, pending: handlers.pending, onRun: handlers.runChecks }), /* @__PURE__ */ import_react21.default.createElement(
+  ), /* @__PURE__ */ import_react22.default.createElement(ReleaseChecks, { detailState, pending: handlers.pending, onRun: handlers.runChecks }), /* @__PURE__ */ import_react22.default.createElement(
     ReleaseBlock,
     {
       release: shown,
@@ -11111,19 +11439,19 @@ function ReleasePanel({ release, detailState, transport, handlers }) {
       onBlock: handlers.block,
       pending: handlers.pending
     }
-  ), /* @__PURE__ */ import_react21.default.createElement(ReleaseActions, { release: shown, pending: handlers.pending, onPush: handlers.push, onCancel: handlers.cancel }), /* @__PURE__ */ import_react21.default.createElement(ActionNotice2, { notice: handlers.notice }));
+  ), /* @__PURE__ */ import_react22.default.createElement(ReleaseActions, { release: shown, pending: handlers.pending, onPush: handlers.push, onCancel: handlers.cancel }), /* @__PURE__ */ import_react22.default.createElement(ActionNotice2, { notice: handlers.notice }));
 }
 function ReleaseConfirm({ request, warnings, action, onConfirm, onClose }) {
   const cancel = request.kind === "cancel";
   const titleId = "release-confirm-title";
-  (0, import_react21.useEffect)(() => {
+  (0, import_react22.useEffect)(() => {
     const onKey = (event) => {
       if (event.key === "Escape" && !action.pending) onClose();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [action.pending, onClose]);
-  return /* @__PURE__ */ import_react21.default.createElement(import_react21.default.Fragment, null, /* @__PURE__ */ import_react21.default.createElement("div", { className: "modal-backdrop", "aria-hidden": "true", onClick: action.pending ? void 0 : onClose }), /* @__PURE__ */ import_react21.default.createElement("div", { className: "modal release-confirm", role: "dialog", "aria-modal": "true", "aria-labelledby": titleId }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "modal-head" }, /* @__PURE__ */ import_react21.default.createElement("h2", { className: "modal-title", id: titleId }, cancel ? "Отменить релиз " : "Залить релиз ", request.release.name, "?")), /* @__PURE__ */ import_react21.default.createElement("div", { className: "modal-body release-confirm-body" }, /* @__PURE__ */ import_react21.default.createElement("p", { className: "release-confirm-text" }, cancel ? "Релиз перейдёт в статус cancelled: карточки останутся на доске, ветку и worktree удаляет только владелец." : "Релизная ветка будет отправлена в origin, затем создастся ПР в целевую ветку. Мерж - по release.autoMergePr или владельцем."), !cancel ? /* @__PURE__ */ import_react21.default.createElement(ReleaseWarnings, { warnings }) : null, /* @__PURE__ */ import_react21.default.createElement(ActionNotice2, { notice: action.notice })), /* @__PURE__ */ import_react21.default.createElement("div", { className: "modal-foot" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "field-hint" }, cancel ? "Действие меняет статус релиза." : "Пуш и ПР меняют внешнее состояние."), /* @__PURE__ */ import_react21.default.createElement("div", { className: "modal-actions" }, /* @__PURE__ */ import_react21.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: onClose, disabled: action.pending, autoFocus: cancel }, "Закрыть"), /* @__PURE__ */ import_react21.default.createElement(
+  return /* @__PURE__ */ import_react22.default.createElement(import_react22.default.Fragment, null, /* @__PURE__ */ import_react22.default.createElement("div", { className: "modal-backdrop", "aria-hidden": "true", onClick: action.pending ? void 0 : onClose }), /* @__PURE__ */ import_react22.default.createElement("div", { className: "modal release-confirm", role: "dialog", "aria-modal": "true", "aria-labelledby": titleId }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "modal-head" }, /* @__PURE__ */ import_react22.default.createElement("h2", { className: "modal-title", id: titleId }, cancel ? "Отменить релиз " : "Залить релиз ", request.release.name, "?")), /* @__PURE__ */ import_react22.default.createElement("div", { className: "modal-body release-confirm-body" }, /* @__PURE__ */ import_react22.default.createElement("p", { className: "release-confirm-text" }, cancel ? "Релиз перейдёт в статус cancelled: карточки останутся на доске, ветку и worktree удаляет только владелец." : "Релизная ветка будет отправлена в origin, затем создастся ПР в целевую ветку. Мерж - по release.autoMergePr или владельцем."), !cancel ? /* @__PURE__ */ import_react22.default.createElement(ReleaseWarnings, { warnings }) : null, /* @__PURE__ */ import_react22.default.createElement(ActionNotice2, { notice: action.notice })), /* @__PURE__ */ import_react22.default.createElement("div", { className: "modal-foot" }, /* @__PURE__ */ import_react22.default.createElement("span", { className: "field-hint" }, cancel ? "Действие меняет статус релиза." : "Пуш и ПР меняют внешнее состояние."), /* @__PURE__ */ import_react22.default.createElement("div", { className: "modal-actions" }, /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: onClose, disabled: action.pending, autoFocus: cancel }, "Закрыть"), /* @__PURE__ */ import_react22.default.createElement(
     "button",
     {
       className: "btn " + (cancel ? "btn-ghost-danger" : "btn-primary"),
@@ -11168,9 +11496,9 @@ async function submitConfirm(run, current, confirm) {
 }
 function useReleaseCommands({ transport, current, refresh }) {
   const action = useReleaseAction(transport);
-  const [confirm, setConfirm] = (0, import_react21.useState)(null);
-  const [blockReason, setBlockReason] = (0, import_react21.useState)("");
-  const run = (0, import_react21.useCallback)(async (tool, args, interpret) => {
+  const [confirm, setConfirm] = (0, import_react22.useState)(null);
+  const [blockReason, setBlockReason] = (0, import_react22.useState)("");
+  const run = (0, import_react22.useCallback)(async (tool, args, interpret) => {
     const result = await action.run(tool, args, interpret);
     if (!result.error) refresh();
     return result;
@@ -11199,10 +11527,10 @@ function useReleaseCommands({ transport, current, refresh }) {
   };
 }
 function ReleasesScreen({ transport }) {
-  const api = (0, import_react21.useMemo)(() => transport ?? createTransport(), [transport]);
+  const api = (0, import_react22.useMemo)(() => transport ?? createTransport(), [transport]);
   const [listState, reloadList] = useReleaseList(api);
   const releases = listState.data ?? listState.lastData ?? [];
-  const [selectedId, setSelectedId] = (0, import_react21.useState)(null);
+  const [selectedId, setSelectedId] = (0, import_react22.useState)(null);
   const current = selectedRelease(releases, selectedId);
   const detailState = useReleaseDetail(api, current?.id ?? null);
   const active = activeRelease2(releases);
@@ -11215,7 +11543,7 @@ function ReleasesScreen({ transport }) {
     activeOther: active && active.id !== shown?.id ? active : null,
     failedRequired: detail?.failedRequired ?? []
   });
-  const refresh = (0, import_react21.useCallback)(() => {
+  const refresh = (0, import_react22.useCallback)(() => {
     reloadList();
     void detailState.reload();
   }, [reloadList, detailState.reload]);
@@ -11235,7 +11563,7 @@ function ReleasesScreen({ transport }) {
     push: commands.openPush,
     cancel: commands.openCancel
   };
-  return /* @__PURE__ */ import_react21.default.createElement("section", { className: "surface-panel orch-releases", "aria-label": "Релизы" }, /* @__PURE__ */ import_react21.default.createElement("style", null, releases_css_default), /* @__PURE__ */ import_react21.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react21.default.createElement("div", { className: "dash" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "dash-head" }, /* @__PURE__ */ import_react21.default.createElement("div", null, /* @__PURE__ */ import_react21.default.createElement("h1", null, "Релизы"), /* @__PURE__ */ import_react21.default.createElement("p", { className: "dash-sub" }, "список релизов и карточка релиза · ", countLabel)), /* @__PURE__ */ import_react21.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: reloadList }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Обновить")), /* @__PURE__ */ import_react21.default.createElement("div", { className: "orch-states releases-state" }, /* @__PURE__ */ import_react21.default.createElement(
+  return /* @__PURE__ */ import_react22.default.createElement("section", { className: "surface-panel orch-releases", "aria-label": "Релизы" }, /* @__PURE__ */ import_react22.default.createElement("style", null, releases_css_default), /* @__PURE__ */ import_react22.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react22.default.createElement("div", { className: "dash" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "dash-head" }, /* @__PURE__ */ import_react22.default.createElement("div", null, /* @__PURE__ */ import_react22.default.createElement("h1", null, "Релизы"), /* @__PURE__ */ import_react22.default.createElement("p", { className: "dash-sub" }, "список релизов и карточка релиза · ", countLabel)), /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: reloadList }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Обновить")), /* @__PURE__ */ import_react22.default.createElement("div", { className: "orch-states releases-state" }, /* @__PURE__ */ import_react22.default.createElement(
     StateView,
     {
       state: listState,
@@ -11243,7 +11571,7 @@ function ReleasesScreen({ transport }) {
       skeleton: "table",
       empty: { title: "Релизов нет", text: "Релиз появится, когда оркестратор его создаст." }
     },
-    (list) => /* @__PURE__ */ import_react21.default.createElement(import_react21.default.Fragment, null, /* @__PURE__ */ import_react21.default.createElement(ReleaseKpi, { kpi }), /* @__PURE__ */ import_react21.default.createElement("div", { className: "release-layout" }, /* @__PURE__ */ import_react21.default.createElement(
+    (list) => /* @__PURE__ */ import_react22.default.createElement(import_react22.default.Fragment, null, /* @__PURE__ */ import_react22.default.createElement(ReleaseKpi, { kpi }), /* @__PURE__ */ import_react22.default.createElement("div", { className: "release-layout" }, /* @__PURE__ */ import_react22.default.createElement(
       ReleaseTable,
       {
         releases: list,
@@ -11251,8 +11579,8 @@ function ReleasesScreen({ transport }) {
         activeId: active?.id ?? null,
         onSelect: setSelectedId
       }
-    ), shown ? /* @__PURE__ */ import_react21.default.createElement(ReleasePanel, { release: shown, detailState: { ...detailState, detail }, transport: api, handlers }) : null))
-  ))), commands.confirm && shown ? /* @__PURE__ */ import_react21.default.createElement(
+    ), shown ? /* @__PURE__ */ import_react22.default.createElement(ReleasePanel, { release: shown, detailState: { ...detailState, detail }, transport: api, handlers }) : null))
+  ))), commands.confirm && shown ? /* @__PURE__ */ import_react22.default.createElement(
     ReleaseConfirm,
     {
       request: commands.confirm,
@@ -11263,11 +11591,11 @@ function ReleasesScreen({ transport }) {
     }
   ) : null);
 }
-var Component8 = ReleasesScreen;
+var Component9 = ReleasesScreen;
 
 // client-src/screens/experiments.jsx
-var import_react22 = __toESM(require("react"), 1);
-var import_react23 = require("react");
+var import_react23 = __toESM(require("react"), 1);
+var import_react24 = require("react");
 
 // client-src/styles/experiments-css.js
 var experiments_css_default = `
@@ -11815,13 +12143,13 @@ function dataOf(state) {
   return state.lastData;
 }
 function useQuery(load, deps, options = {}) {
-  const [state, setState] = (0, import_react23.useState)({ status: "loading" });
-  const [nonce, setNonce] = (0, import_react23.useState)(0);
-  const loadRef = (0, import_react23.useRef)(load);
+  const [state, setState] = (0, import_react24.useState)({ status: "loading" });
+  const [nonce, setNonce] = (0, import_react24.useState)(0);
+  const loadRef = (0, import_react24.useRef)(load);
   loadRef.current = load;
-  const emptyRef = (0, import_react23.useRef)(options.emptyWhen);
+  const emptyRef = (0, import_react24.useRef)(options.emptyWhen);
   emptyRef.current = options.emptyWhen ?? ((data) => Array.isArray(data) && data.length === 0);
-  (0, import_react23.useEffect)(() => {
+  (0, import_react24.useEffect)(() => {
     let alive = true;
     setState((prev) => prev.data !== void 0 || prev.lastData !== void 0 ? prev : { status: "loading" });
     loadRef.current().then(
@@ -11842,7 +12170,7 @@ function useQuery(load, deps, options = {}) {
       alive = false;
     };
   }, [nonce, ...deps]);
-  const reload = (0, import_react23.useCallback)(() => setNonce((value) => value + 1), []);
+  const reload = (0, import_react24.useCallback)(() => setNonce((value) => value + 1), []);
   return [state, reload];
 }
 async function callTool3(transport, tool, args) {
@@ -11865,22 +12193,22 @@ async function saveSettings(transport, model, baseline) {
   return loadSettings2(transport);
 }
 function StartForm({ busy, onStart, onCancel }) {
-  const [ruleId, setRuleId] = (0, import_react23.useState)(EXPERIMENT_LEVERS[0].key);
-  const [note, setNote] = (0, import_react23.useState)("");
+  const [ruleId, setRuleId] = (0, import_react24.useState)(EXPERIMENT_LEVERS[0].key);
+  const [note, setNote] = (0, import_react24.useState)("");
   const lever = leverOf(ruleId);
   function submit(event) {
     event.preventDefault();
     onStart(ruleId, note.trim());
   }
-  return /* @__PURE__ */ import_react22.default.createElement("form", { className: "exp-start", onSubmit: submit, "aria-label": "Запустить эксперимент" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react22.default.createElement("label", { className: "field-label", htmlFor: "exp-lever" }, "Рычаг"), /* @__PURE__ */ import_react22.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react22.default.createElement("select", { className: "select", id: "exp-lever", value: ruleId, onChange: (event) => setRuleId(event.target.value) }, EXPERIMENT_LEVERS.map((item) => /* @__PURE__ */ import_react22.default.createElement("option", { key: item.key, value: item.key }, item.no, ". ", item.key, " · ", item.metric))), /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }))), /* @__PURE__ */ import_react22.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react22.default.createElement("label", { className: "field-label", htmlFor: "exp-note" }, "Заметка"), /* @__PURE__ */ import_react22.default.createElement("input", { className: "input", id: "exp-note", value: note, onChange: (event) => setNote(event.target.value), placeholder: "что меняем и зачем" })), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-card-actions", style: { marginTop: 0 } }, /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-primary btn-sm", type: "submit", disabled: busy }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-play", "aria-hidden": "true" }), "Запустить"), /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: onCancel }, "Отмена")), lever ? /* @__PURE__ */ import_react22.default.createElement("p", { className: "exp-meta", style: { gridColumn: "1 / -1" } }, "правило: ", lever.rule, " · варианты: ", lever.variants) : null);
+  return /* @__PURE__ */ import_react23.default.createElement("form", { className: "exp-start", onSubmit: submit, "aria-label": "Запустить эксперимент" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react23.default.createElement("label", { className: "field-label", htmlFor: "exp-lever" }, "Рычаг"), /* @__PURE__ */ import_react23.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react23.default.createElement("select", { className: "select", id: "exp-lever", value: ruleId, onChange: (event) => setRuleId(event.target.value) }, EXPERIMENT_LEVERS.map((item) => /* @__PURE__ */ import_react23.default.createElement("option", { key: item.key, value: item.key }, item.no, ". ", item.key, " · ", item.metric))), /* @__PURE__ */ import_react23.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }))), /* @__PURE__ */ import_react23.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react23.default.createElement("label", { className: "field-label", htmlFor: "exp-note" }, "Заметка"), /* @__PURE__ */ import_react23.default.createElement("input", { className: "input", id: "exp-note", value: note, onChange: (event) => setNote(event.target.value), placeholder: "что меняем и зачем" })), /* @__PURE__ */ import_react23.default.createElement("div", { className: "exp-card-actions", style: { marginTop: 0 } }, /* @__PURE__ */ import_react23.default.createElement("button", { className: "btn btn-primary btn-sm", type: "submit", disabled: busy }, /* @__PURE__ */ import_react23.default.createElement("i", { className: "i i-play", "aria-hidden": "true" }), "Запустить"), /* @__PURE__ */ import_react23.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: onCancel }, "Отмена")), lever ? /* @__PURE__ */ import_react23.default.createElement("p", { className: "exp-meta", style: { gridColumn: "1 / -1" } }, "правило: ", lever.rule, " · варианты: ", lever.variants) : null);
 }
 function StopForm({ experiment, busy, onStop, onCancel }) {
-  const [reason, setReason] = (0, import_react23.useState)("");
+  const [reason, setReason] = (0, import_react24.useState)("");
   function submit(event) {
     event.preventDefault();
     onStop(experiment.id, reason.trim());
   }
-  return /* @__PURE__ */ import_react22.default.createElement("form", { className: "exp-stop", onSubmit: submit, "aria-label": "Остановить " + experiment.id }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react22.default.createElement("label", { className: "field-label", htmlFor: "stop-" + experiment.id }, "Причина остановки"), /* @__PURE__ */ import_react22.default.createElement(
+  return /* @__PURE__ */ import_react23.default.createElement("form", { className: "exp-stop", onSubmit: submit, "aria-label": "Остановить " + experiment.id }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react23.default.createElement("label", { className: "field-label", htmlFor: "stop-" + experiment.id }, "Причина остановки"), /* @__PURE__ */ import_react23.default.createElement(
     "input",
     {
       className: "input",
@@ -11889,13 +12217,13 @@ function StopForm({ experiment, busy, onStop, onCancel }) {
       onChange: (event) => setReason(event.target.value),
       placeholder: "почему останавливаем - попадёт в журнал"
     }
-  )), /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-danger btn-sm", type: "submit", disabled: busy || !reason.trim() }, "Остановить эксперимент"), /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: onCancel }, "Отмена"));
+  )), /* @__PURE__ */ import_react23.default.createElement("button", { className: "btn btn-danger btn-sm", type: "submit", disabled: busy || !reason.trim() }, "Остановить эксперимент"), /* @__PURE__ */ import_react23.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: onCancel }, "Отмена"));
 }
 function RunningCard({ experiment, busy, onStop }) {
-  const [stopOpen, setStopOpen] = (0, import_react23.useState)(false);
+  const [stopOpen, setStopOpen] = (0, import_react24.useState)(false);
   const progress = experimentProgress(experiment);
   const lever = leverOf(experiment.ruleId);
-  return /* @__PURE__ */ import_react22.default.createElement("article", { className: "metric-card exp-card", "aria-label": "Эксперимент " + experiment.id + ": " + experiment.ruleId }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "metric-head" }, /* @__PURE__ */ import_react22.default.createElement("h3", null, experiment.ruleId), /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-status is-running" }, STATUS_LABELS3[experiment.status])), /* @__PURE__ */ import_react22.default.createElement("p", { className: "exp-meta" }, lever?.metric ?? experiment.decisionRule.metric, " · n_stop ", experiment.decisionRule.nStopCards, " карточек / ", experiment.decisionRule.nStopEvents, " событий"), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-arms" }, /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-arm" }, "A ", /* @__PURE__ */ import_react22.default.createElement("strong", null, experiment.evaluation?.nA ?? 0)), /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-arm" }, "B ", /* @__PURE__ */ import_react22.default.createElement("strong", null, experiment.evaluation?.nB ?? 0))), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-effect" }, /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-effect-value" }, signedPctOf(experiment.evaluation?.effectPct ?? null)), /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-ci" }, formatCi(experiment.evaluation?.ciPct))), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-progress", "aria-label": "Прогресс до n_stop: " + experiment.id }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-progress-row" }, /* @__PURE__ */ import_react22.default.createElement("span", null, "карточки ", progress.cards, "/", experiment.decisionRule.nStopCards), /* @__PURE__ */ import_react22.default.createElement("span", null, Math.round(progress.cardsPct), "%")), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-bar", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(progress.cardsPct), "aria-label": "карточек на руку: " + progress.cards + " из " + experiment.decisionRule.nStopCards }, /* @__PURE__ */ import_react22.default.createElement("i", { style: { width: progress.cardsPct + "%" } })), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-progress-row" }, /* @__PURE__ */ import_react22.default.createElement("span", null, "события ", progress.events, "/", experiment.decisionRule.nStopEvents), /* @__PURE__ */ import_react22.default.createElement("span", null, Math.round(progress.eventsPct), "%")), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-bar", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(progress.eventsPct), "aria-label": "событий на руку: " + progress.events + " из " + experiment.decisionRule.nStopEvents }, /* @__PURE__ */ import_react22.default.createElement("i", { style: { width: progress.eventsPct + "%" } })), progress.reached ? /* @__PURE__ */ import_react22.default.createElement("p", { className: "exp-meta" }, "n_stop достигнут - можно принимать решение") : null), stopOpen ? /* @__PURE__ */ import_react22.default.createElement(
+  return /* @__PURE__ */ import_react23.default.createElement("article", { className: "metric-card exp-card", "aria-label": "Эксперимент " + experiment.id + ": " + experiment.ruleId }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "metric-head" }, /* @__PURE__ */ import_react23.default.createElement("h3", null, experiment.ruleId), /* @__PURE__ */ import_react23.default.createElement("span", { className: "exp-status is-running" }, STATUS_LABELS3[experiment.status])), /* @__PURE__ */ import_react23.default.createElement("p", { className: "exp-meta" }, lever?.metric ?? experiment.decisionRule.metric, " · n_stop ", experiment.decisionRule.nStopCards, " карточек / ", experiment.decisionRule.nStopEvents, " событий"), /* @__PURE__ */ import_react23.default.createElement("div", { className: "exp-arms" }, /* @__PURE__ */ import_react23.default.createElement("span", { className: "exp-arm" }, "A ", /* @__PURE__ */ import_react23.default.createElement("strong", null, experiment.evaluation?.nA ?? 0)), /* @__PURE__ */ import_react23.default.createElement("span", { className: "exp-arm" }, "B ", /* @__PURE__ */ import_react23.default.createElement("strong", null, experiment.evaluation?.nB ?? 0))), /* @__PURE__ */ import_react23.default.createElement("div", { className: "exp-effect" }, /* @__PURE__ */ import_react23.default.createElement("span", { className: "exp-effect-value" }, signedPctOf(experiment.evaluation?.effectPct ?? null)), /* @__PURE__ */ import_react23.default.createElement("span", { className: "exp-ci" }, formatCi(experiment.evaluation?.ciPct))), /* @__PURE__ */ import_react23.default.createElement("div", { className: "exp-progress", "aria-label": "Прогресс до n_stop: " + experiment.id }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "exp-progress-row" }, /* @__PURE__ */ import_react23.default.createElement("span", null, "карточки ", progress.cards, "/", experiment.decisionRule.nStopCards), /* @__PURE__ */ import_react23.default.createElement("span", null, Math.round(progress.cardsPct), "%")), /* @__PURE__ */ import_react23.default.createElement("div", { className: "exp-bar", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(progress.cardsPct), "aria-label": "карточек на руку: " + progress.cards + " из " + experiment.decisionRule.nStopCards }, /* @__PURE__ */ import_react23.default.createElement("i", { style: { width: progress.cardsPct + "%" } })), /* @__PURE__ */ import_react23.default.createElement("div", { className: "exp-progress-row" }, /* @__PURE__ */ import_react23.default.createElement("span", null, "события ", progress.events, "/", experiment.decisionRule.nStopEvents), /* @__PURE__ */ import_react23.default.createElement("span", null, Math.round(progress.eventsPct), "%")), /* @__PURE__ */ import_react23.default.createElement("div", { className: "exp-bar", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(progress.eventsPct), "aria-label": "событий на руку: " + progress.events + " из " + experiment.decisionRule.nStopEvents }, /* @__PURE__ */ import_react23.default.createElement("i", { style: { width: progress.eventsPct + "%" } })), progress.reached ? /* @__PURE__ */ import_react23.default.createElement("p", { className: "exp-meta" }, "n_stop достигнут - можно принимать решение") : null), stopOpen ? /* @__PURE__ */ import_react23.default.createElement(
     StopForm,
     {
       experiment,
@@ -11903,31 +12231,31 @@ function RunningCard({ experiment, busy, onStop }) {
       onStop,
       onCancel: () => setStopOpen(false)
     }
-  ) : /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-card-actions" }, /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: () => setStopOpen(true) }, "Остановить")));
+  ) : /* @__PURE__ */ import_react23.default.createElement("div", { className: "exp-card-actions" }, /* @__PURE__ */ import_react23.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: () => setStopOpen(true) }, "Остановить")));
 }
 function ErrorBudgetCard({ budget }) {
   const share = errorBudgetShare(budget);
   const exceeded = errorBudgetExceeded(budget);
-  return /* @__PURE__ */ import_react22.default.createElement("article", { className: "metric-card exp-card" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "metric-head" }, /* @__PURE__ */ import_react22.default.createElement("h3", null, "Бюджет ошибок"), /* @__PURE__ */ import_react22.default.createElement("span", { className: "metric-sub" }, "доля красных / окно")), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-budget" }, /* @__PURE__ */ import_react22.default.createElement("strong", null, budget.red), /* @__PURE__ */ import_react22.default.createElement("span", null, "/ ", budget.windowCards, " · ", Math.round(share), "% при пороге ", budget.thresholdPct, "%")), /* @__PURE__ */ import_react22.default.createElement(
+  return /* @__PURE__ */ import_react23.default.createElement("article", { className: "metric-card exp-card" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "metric-head" }, /* @__PURE__ */ import_react23.default.createElement("h3", null, "Бюджет ошибок"), /* @__PURE__ */ import_react23.default.createElement("span", { className: "metric-sub" }, "доля красных / окно")), /* @__PURE__ */ import_react23.default.createElement("div", { className: "exp-budget" }, /* @__PURE__ */ import_react23.default.createElement("strong", null, budget.red), /* @__PURE__ */ import_react23.default.createElement("span", null, "/ ", budget.windowCards, " · ", Math.round(share), "% при пороге ", budget.thresholdPct, "%")), /* @__PURE__ */ import_react23.default.createElement(
     "div",
     {
       className: "exp-bar",
       role: "img",
       "aria-label": "Бюджет ошибок: " + budget.red + " красных из " + budget.windowCards + ", порог " + budget.thresholdPct + "%"
     },
-    /* @__PURE__ */ import_react22.default.createElement("i", { style: { width: Math.min(100, share) + "%" } })
-  ), /* @__PURE__ */ import_react22.default.createElement("p", { className: "exp-meta" }, exceeded ? "порог превышен - новые эксперименты не стартуют" : "в пределах порога"));
+    /* @__PURE__ */ import_react23.default.createElement("i", { style: { width: Math.min(100, share) + "%" } })
+  ), /* @__PURE__ */ import_react23.default.createElement("p", { className: "exp-meta" }, exceeded ? "порог превышен - новые эксперименты не стартуют" : "в пределах порога"));
 }
 function HistoryList2({ entries }) {
-  return /* @__PURE__ */ import_react22.default.createElement("article", { className: "metric-card", "aria-label": "История экспериментов" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "metric-head" }, /* @__PURE__ */ import_react22.default.createElement("h3", null, "История экспериментов"), /* @__PURE__ */ import_react22.default.createElement("span", { className: "metric-sub" }, entries.length, " записей")), entries.length ? /* @__PURE__ */ import_react22.default.createElement("ol", { className: "exp-history" }, entries.map((entry) => /* @__PURE__ */ import_react22.default.createElement("li", { key: entry.id }, /* @__PURE__ */ import_react22.default.createElement("time", { dateTime: entry.at }, formatDay(entry.at)), /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-history-kind" }, entry.kind), /* @__PURE__ */ import_react22.default.createElement("span", null, entry.text), /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-history-actor" }, entry.actor)))) : /* @__PURE__ */ import_react22.default.createElement("p", { className: "feed-hint" }, "История пуста"));
+  return /* @__PURE__ */ import_react23.default.createElement("article", { className: "metric-card", "aria-label": "История экспериментов" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "metric-head" }, /* @__PURE__ */ import_react23.default.createElement("h3", null, "История экспериментов"), /* @__PURE__ */ import_react23.default.createElement("span", { className: "metric-sub" }, entries.length, " записей")), entries.length ? /* @__PURE__ */ import_react23.default.createElement("ol", { className: "exp-history" }, entries.map((entry) => /* @__PURE__ */ import_react23.default.createElement("li", { key: entry.id }, /* @__PURE__ */ import_react23.default.createElement("time", { dateTime: entry.at }, formatDay(entry.at)), /* @__PURE__ */ import_react23.default.createElement("span", { className: "exp-history-kind" }, entry.kind), /* @__PURE__ */ import_react23.default.createElement("span", null, entry.text), /* @__PURE__ */ import_react23.default.createElement("span", { className: "exp-history-actor" }, entry.actor)))) : /* @__PURE__ */ import_react23.default.createElement("p", { className: "feed-hint" }, "История пуста"));
 }
 function DecisionsHistory({ transport }) {
   const [state, reload] = useQuery(() => loadDecisionReport(transport), [transport], {
     emptyWhen: (data) => data.records.length === 0
   });
-  const [filter, setFilter] = (0, import_react23.useState)("all");
+  const [filter, setFilter] = (0, import_react24.useState)("all");
   const summary = dataOf(state)?.summary;
-  return /* @__PURE__ */ import_react22.default.createElement("article", { className: "metric-card exp-history-card", "aria-label": "История решений" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-history-head" }, /* @__PURE__ */ import_react22.default.createElement("h3", null, "История решений"), /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-history-kpi" }, "средний эффект принятых ", /* @__PURE__ */ import_react22.default.createElement("strong", null, summary ? formatPct(summary.avgEffect) : "…"), summary ? /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-meta" }, "принято ", summary.adopted, " · откачено ", summary.reverted, " · продлено ", summary.extended) : null)), /* @__PURE__ */ import_react22.default.createElement("div", { className: "orch-states exp-states" }, /* @__PURE__ */ import_react22.default.createElement(
+  return /* @__PURE__ */ import_react23.default.createElement("article", { className: "metric-card exp-history-card", "aria-label": "История решений" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "exp-history-head" }, /* @__PURE__ */ import_react23.default.createElement("h3", null, "История решений"), /* @__PURE__ */ import_react23.default.createElement("span", { className: "exp-history-kpi" }, "средний эффект принятых ", /* @__PURE__ */ import_react23.default.createElement("strong", null, summary ? formatPct(summary.avgEffect) : "…"), summary ? /* @__PURE__ */ import_react23.default.createElement("span", { className: "exp-meta" }, "принято ", summary.adopted, " · откачено ", summary.reverted, " · продлено ", summary.extended) : null)), /* @__PURE__ */ import_react23.default.createElement("div", { className: "orch-states exp-states" }, /* @__PURE__ */ import_react23.default.createElement(
     StateView,
     {
       state,
@@ -11937,7 +12265,7 @@ function DecisionsHistory({ transport }) {
     },
     (data) => {
       const shown = filter === "all" ? data.records : data.records.filter((record) => record.decision === filter);
-      return /* @__PURE__ */ import_react22.default.createElement(import_react22.default.Fragment, null, /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-history-toolbar" }, /* @__PURE__ */ import_react22.default.createElement("label", { className: "field-label", htmlFor: "exp-history-filter" }, "Решение"), /* @__PURE__ */ import_react22.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react22.default.createElement(
+      return /* @__PURE__ */ import_react23.default.createElement(import_react23.default.Fragment, null, /* @__PURE__ */ import_react23.default.createElement("div", { className: "exp-history-toolbar" }, /* @__PURE__ */ import_react23.default.createElement("label", { className: "field-label", htmlFor: "exp-history-filter" }, "Решение"), /* @__PURE__ */ import_react23.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react23.default.createElement(
         "select",
         {
           className: "select",
@@ -11945,9 +12273,9 @@ function DecisionsHistory({ transport }) {
           value: filter,
           onChange: (event) => setFilter(event.target.value)
         },
-        /* @__PURE__ */ import_react22.default.createElement("option", { value: "all" }, "Все решения"),
-        EXPERIMENT_DECISIONS.map((decision) => /* @__PURE__ */ import_react22.default.createElement("option", { key: decision, value: decision }, DECISION_CHIP_LABELS[decision]))
-      ), /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-history-count" }, shown.length, " из ", data.records.length)), shown.length ? /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-history-table-wrap" }, /* @__PURE__ */ import_react22.default.createElement("table", { className: "exp-history-table", "aria-label": "История решений по экспериментам" }, /* @__PURE__ */ import_react22.default.createElement("thead", null, /* @__PURE__ */ import_react22.default.createElement("tr", null, /* @__PURE__ */ import_react22.default.createElement("th", { scope: "col" }, "Правило"), /* @__PURE__ */ import_react22.default.createElement("th", { scope: "col" }, "Решение"), /* @__PURE__ */ import_react22.default.createElement("th", { scope: "col" }, "Эффект, CI"), /* @__PURE__ */ import_react22.default.createElement("th", { scope: "col", className: "exp-num" }, "Карточек"), /* @__PURE__ */ import_react22.default.createElement("th", { scope: "col" }, "Дата"))), /* @__PURE__ */ import_react22.default.createElement("tbody", null, shown.map((record) => /* @__PURE__ */ import_react22.default.createElement("tr", { key: record.id }, /* @__PURE__ */ import_react22.default.createElement("td", { className: "exp-rule" }, record.ruleId), /* @__PURE__ */ import_react22.default.createElement("td", null, /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-history-chip is-" + record.decision }, DECISION_CHIP_LABELS[record.decision])), /* @__PURE__ */ import_react22.default.createElement("td", null, formatPct(record.effectPct), " ", /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-ci" }, formatCi(record.ci))), /* @__PURE__ */ import_react22.default.createElement("td", { className: "exp-num" }, record.nCards), /* @__PURE__ */ import_react22.default.createElement("td", { className: "exp-date" }, record.stoppedAt ? formatDay(record.stoppedAt) : "идёт")))))) : /* @__PURE__ */ import_react22.default.createElement("p", { className: "exp-history-count" }, "Нет решений с этим фильтром"));
+        /* @__PURE__ */ import_react23.default.createElement("option", { value: "all" }, "Все решения"),
+        EXPERIMENT_DECISIONS.map((decision) => /* @__PURE__ */ import_react23.default.createElement("option", { key: decision, value: decision }, DECISION_CHIP_LABELS[decision]))
+      ), /* @__PURE__ */ import_react23.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react23.default.createElement("span", { className: "exp-history-count" }, shown.length, " из ", data.records.length)), shown.length ? /* @__PURE__ */ import_react23.default.createElement("div", { className: "exp-history-table-wrap" }, /* @__PURE__ */ import_react23.default.createElement("table", { className: "exp-history-table", "aria-label": "История решений по экспериментам" }, /* @__PURE__ */ import_react23.default.createElement("thead", null, /* @__PURE__ */ import_react23.default.createElement("tr", null, /* @__PURE__ */ import_react23.default.createElement("th", { scope: "col" }, "Правило"), /* @__PURE__ */ import_react23.default.createElement("th", { scope: "col" }, "Решение"), /* @__PURE__ */ import_react23.default.createElement("th", { scope: "col" }, "Эффект, CI"), /* @__PURE__ */ import_react23.default.createElement("th", { scope: "col", className: "exp-num" }, "Карточек"), /* @__PURE__ */ import_react23.default.createElement("th", { scope: "col" }, "Дата"))), /* @__PURE__ */ import_react23.default.createElement("tbody", null, shown.map((record) => /* @__PURE__ */ import_react23.default.createElement("tr", { key: record.id }, /* @__PURE__ */ import_react23.default.createElement("td", { className: "exp-rule" }, record.ruleId), /* @__PURE__ */ import_react23.default.createElement("td", null, /* @__PURE__ */ import_react23.default.createElement("span", { className: "exp-history-chip is-" + record.decision }, DECISION_CHIP_LABELS[record.decision])), /* @__PURE__ */ import_react23.default.createElement("td", null, formatPct(record.effectPct), " ", /* @__PURE__ */ import_react23.default.createElement("span", { className: "exp-ci" }, formatCi(record.ci))), /* @__PURE__ */ import_react23.default.createElement("td", { className: "exp-num" }, record.nCards), /* @__PURE__ */ import_react23.default.createElement("td", { className: "exp-date" }, record.stoppedAt ? formatDay(record.stoppedAt) : "идёт")))))) : /* @__PURE__ */ import_react23.default.createElement("p", { className: "exp-history-count" }, "Нет решений с этим фильтром"));
     }
   )));
 }
@@ -11969,14 +12297,14 @@ var CHANNEL_BADGE = Object.freeze({
   })
 });
 function ExperimentsScreen({ transport: provided } = {}) {
-  const transport = (0, import_react23.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react24.useMemo)(() => provided ?? createTransport(), [provided]);
   const [state, reload] = useQuery(() => loadOverview(transport), [transport], {
     emptyWhen: (data) => data.experiments.length === 0
   });
-  const [startOpen, setStartOpen] = (0, import_react23.useState)(false);
-  const [historyOpen, setHistoryOpen] = (0, import_react23.useState)(false);
-  const [busy, setBusy] = (0, import_react23.useState)(false);
-  const [actionError2, setActionError] = (0, import_react23.useState)(null);
+  const [startOpen, setStartOpen] = (0, import_react24.useState)(false);
+  const [historyOpen, setHistoryOpen] = (0, import_react24.useState)(false);
+  const [busy, setBusy] = (0, import_react24.useState)(false);
+  const [actionError2, setActionError] = (0, import_react24.useState)(null);
   const overview = dataOf(state);
   const experiments = dedupeById2(overview?.experiments ?? []);
   const running = experiments.filter((experiment) => experiment.status === "running");
@@ -12003,7 +12331,7 @@ function ExperimentsScreen({ transport: provided } = {}) {
   async function stop(id, reason) {
     await run(() => callTool3(transport, EXPERIMENT_TOOLS.stop, { id, reason }));
   }
-  return /* @__PURE__ */ import_react22.default.createElement("section", { className: "exp-section orch-experiments", "aria-label": "Эксперименты" }, /* @__PURE__ */ import_react22.default.createElement("style", null, experiments_css_default), /* @__PURE__ */ import_react22.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-head" }, /* @__PURE__ */ import_react22.default.createElement("div", null, /* @__PURE__ */ import_react22.default.createElement("h2", null, "Эксперименты"), /* @__PURE__ */ import_react22.default.createElement("p", { className: "exp-sub" }, "Идущие, последние решения и бюджет ошибок")), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-head-actions" }, /* @__PURE__ */ import_react22.default.createElement("span", { role: "status", "aria-live": "polite", title: CHANNEL_BADGE.title, style: CHANNEL_BADGE.style }, CHANNEL_BADGE.label), /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-count" }, runningLabel), /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", "aria-expanded": startOpen, onClick: () => setStartOpen((value) => !value) }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-play", "aria-hidden": "true" }), "Запустить эксперимент"), /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", "aria-expanded": historyOpen, onClick: () => setHistoryOpen((value) => !value) }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-clock", "aria-hidden": "true" }), "Посмотреть историю"))), actionError2 ? /* @__PURE__ */ import_react22.default.createElement("div", { className: "calib-error", role: "alert", style: { display: "flex" } }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), /* @__PURE__ */ import_react22.default.createElement("div", { className: "calib-error-copy" }, /* @__PURE__ */ import_react22.default.createElement("strong", null, "Действие не выполнено"), /* @__PURE__ */ import_react22.default.createElement("p", null, actionError2))) : null, startOpen ? /* @__PURE__ */ import_react22.default.createElement(StartForm, { busy, onStart: start, onCancel: () => setStartOpen(false) }) : null, /* @__PURE__ */ import_react22.default.createElement("div", { className: "orch-states exp-states" }, /* @__PURE__ */ import_react22.default.createElement(
+  return /* @__PURE__ */ import_react23.default.createElement("section", { className: "exp-section orch-experiments", "aria-label": "Эксперименты" }, /* @__PURE__ */ import_react23.default.createElement("style", null, experiments_css_default), /* @__PURE__ */ import_react23.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react23.default.createElement("div", { className: "exp-head" }, /* @__PURE__ */ import_react23.default.createElement("div", null, /* @__PURE__ */ import_react23.default.createElement("h2", null, "Эксперименты"), /* @__PURE__ */ import_react23.default.createElement("p", { className: "exp-sub" }, "Идущие, последние решения и бюджет ошибок")), /* @__PURE__ */ import_react23.default.createElement("div", { className: "exp-head-actions" }, /* @__PURE__ */ import_react23.default.createElement("span", { role: "status", "aria-live": "polite", title: CHANNEL_BADGE.title, style: CHANNEL_BADGE.style }, CHANNEL_BADGE.label), /* @__PURE__ */ import_react23.default.createElement("span", { className: "exp-count" }, runningLabel), /* @__PURE__ */ import_react23.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", "aria-expanded": startOpen, onClick: () => setStartOpen((value) => !value) }, /* @__PURE__ */ import_react23.default.createElement("i", { className: "i i-play", "aria-hidden": "true" }), "Запустить эксперимент"), /* @__PURE__ */ import_react23.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", "aria-expanded": historyOpen, onClick: () => setHistoryOpen((value) => !value) }, /* @__PURE__ */ import_react23.default.createElement("i", { className: "i i-clock", "aria-hidden": "true" }), "Посмотреть историю"))), actionError2 ? /* @__PURE__ */ import_react23.default.createElement("div", { className: "calib-error", role: "alert", style: { display: "flex" } }, /* @__PURE__ */ import_react23.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), /* @__PURE__ */ import_react23.default.createElement("div", { className: "calib-error-copy" }, /* @__PURE__ */ import_react23.default.createElement("strong", null, "Действие не выполнено"), /* @__PURE__ */ import_react23.default.createElement("p", null, actionError2))) : null, startOpen ? /* @__PURE__ */ import_react23.default.createElement(StartForm, { busy, onStart: start, onCancel: () => setStartOpen(false) }) : null, /* @__PURE__ */ import_react23.default.createElement("div", { className: "orch-states exp-states" }, /* @__PURE__ */ import_react23.default.createElement(
     StateView,
     {
       state,
@@ -12014,11 +12342,11 @@ function ExperimentsScreen({ transport: provided } = {}) {
         text: "Запустится по боли из журнала - или запусти вручную кнопкой выше."
       }
     },
-    (data) => /* @__PURE__ */ import_react22.default.createElement(import_react22.default.Fragment, null, /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-grid" }, running.map((experiment) => /* @__PURE__ */ import_react22.default.createElement(RunningCard, { key: experiment.id, experiment, busy, onStop: stop })), /* @__PURE__ */ import_react22.default.createElement(ErrorBudgetCard, { budget: data.errorBudget })), decided.length ? /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-decisions", "aria-label": "Последние решения по экспериментам" }, decided.map((experiment) => /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-decision" + (experiment.status === "reverted" ? " is-reverted" : ""), key: experiment.id }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i " + (experiment.status === "adopted" ? "i-check" : "i-x"), "aria-hidden": "true" }), experiment.ruleId, " - ", STATUS_LABELS3[experiment.status], " ", decisionText(experiment)))) : null, historyOpen ? /* @__PURE__ */ import_react22.default.createElement(HistoryList2, { entries: data.history }) : null)
-  )), /* @__PURE__ */ import_react22.default.createElement(DecisionsHistory, { transport }));
+    (data) => /* @__PURE__ */ import_react23.default.createElement(import_react23.default.Fragment, null, /* @__PURE__ */ import_react23.default.createElement("div", { className: "exp-grid" }, running.map((experiment) => /* @__PURE__ */ import_react23.default.createElement(RunningCard, { key: experiment.id, experiment, busy, onStop: stop })), /* @__PURE__ */ import_react23.default.createElement(ErrorBudgetCard, { budget: data.errorBudget })), decided.length ? /* @__PURE__ */ import_react23.default.createElement("div", { className: "exp-decisions", "aria-label": "Последние решения по экспериментам" }, decided.map((experiment) => /* @__PURE__ */ import_react23.default.createElement("span", { className: "exp-decision" + (experiment.status === "reverted" ? " is-reverted" : ""), key: experiment.id }, /* @__PURE__ */ import_react23.default.createElement("i", { className: "i " + (experiment.status === "adopted" ? "i-check" : "i-x"), "aria-hidden": "true" }), experiment.ruleId, " - ", STATUS_LABELS3[experiment.status], " ", decisionText(experiment)))) : null, historyOpen ? /* @__PURE__ */ import_react23.default.createElement(HistoryList2, { entries: data.history }) : null)
+  )), /* @__PURE__ */ import_react23.default.createElement(DecisionsHistory, { transport }));
 }
 function NumberField({ id, label: label3, value, error, unit, min, max, step, onChange }) {
-  const input = /* @__PURE__ */ import_react22.default.createElement(
+  const input = /* @__PURE__ */ import_react23.default.createElement(
     "input",
     {
       className: "input",
@@ -12033,14 +12361,14 @@ function NumberField({ id, label: label3, value, error, unit, min, max, step, on
       onChange: (event) => onChange(event.target.value)
     }
   );
-  return /* @__PURE__ */ import_react22.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react22.default.createElement("label", { className: "field-label", htmlFor: id }, label3), unit ? /* @__PURE__ */ import_react22.default.createElement("div", { className: "unit-input" }, input, /* @__PURE__ */ import_react22.default.createElement("span", null, unit)) : input, error ? /* @__PURE__ */ import_react22.default.createElement("p", { className: "exp-field-error", id: id + "-error" }, error) : null);
+  return /* @__PURE__ */ import_react23.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react23.default.createElement("label", { className: "field-label", htmlFor: id }, label3), unit ? /* @__PURE__ */ import_react23.default.createElement("div", { className: "unit-input" }, input, /* @__PURE__ */ import_react23.default.createElement("span", null, unit)) : input, error ? /* @__PURE__ */ import_react23.default.createElement("p", { className: "exp-field-error", id: id + "-error" }, error) : null);
 }
 function SettingsForm({ initial, transport }) {
-  const [baseline, setBaseline] = (0, import_react23.useState)(initial);
-  const [draft, setDraft] = (0, import_react23.useState)(null);
-  const [saving, setSaving] = (0, import_react23.useState)(false);
-  const [notice, setNotice] = (0, import_react23.useState)(null);
-  const [saveError, setSaveError] = (0, import_react23.useState)(null);
+  const [baseline, setBaseline] = (0, import_react24.useState)(initial);
+  const [draft, setDraft] = (0, import_react24.useState)(null);
+  const [saving, setSaving] = (0, import_react24.useState)(false);
+  const [notice, setNotice] = (0, import_react24.useState)(null);
+  const [saveError, setSaveError] = (0, import_react24.useState)(null);
   const model = draft ?? baseline;
   const errors = validateExperimentsSettings(model);
   const dirty = !settingsEqual(model, baseline);
@@ -12075,7 +12403,7 @@ function SettingsForm({ initial, transport }) {
     setNotice(null);
     setSaveError(null);
   }
-  return /* @__PURE__ */ import_react22.default.createElement(import_react22.default.Fragment, null, /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-block-title" }, "Веса боли"), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-weights" }, PAIN_METRICS.map((metric) => /* @__PURE__ */ import_react22.default.createElement(
+  return /* @__PURE__ */ import_react23.default.createElement(import_react23.default.Fragment, null, /* @__PURE__ */ import_react23.default.createElement("div", { className: "exp-block-title" }, "Веса боли"), /* @__PURE__ */ import_react23.default.createElement("div", { className: "exp-weights" }, PAIN_METRICS.map((metric) => /* @__PURE__ */ import_react23.default.createElement(
     NumberField,
     {
       key: metric,
@@ -12087,12 +12415,12 @@ function SettingsForm({ initial, transport }) {
       step: 0.1,
       onChange: (raw) => patchWeight(metric, raw)
     }
-  ))), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-block-title" }, "Параметры"), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-fields" }, /* @__PURE__ */ import_react22.default.createElement(NumberField, { id: "exp-concurrent", label: "maxConcurrent", value: model.maxConcurrent, error: errors.maxConcurrent, min: 1, max: 10, onChange: (raw) => patchNumber("maxConcurrent", raw) }), /* @__PURE__ */ import_react22.default.createElement(NumberField, { id: "exp-stop-cards", label: "nStop карточек", value: model.nStopCards, error: errors.nStopCards, min: 1, onChange: (raw) => patchNumber("nStopCards", raw) }), /* @__PURE__ */ import_react22.default.createElement(NumberField, { id: "exp-stop-events", label: "nStop событий", value: model.nStopEvents, error: errors.nStopEvents, min: 1, onChange: (raw) => patchNumber("nStopEvents", raw) }), /* @__PURE__ */ import_react22.default.createElement(NumberField, { id: "exp-kill", label: "kill-критерий", value: model.killCriterionPct, error: errors.killCriterionPct, unit: "%", min: 0, max: 100, onChange: (raw) => patchNumber("killCriterionPct", raw) }), /* @__PURE__ */ import_react22.default.createElement(NumberField, { id: "exp-calibration", label: "окно калибровки", value: model.calibrationWindowCards, error: errors.calibrationWindowCards, unit: "карточек", min: 1, onChange: (raw) => patchNumber("calibrationWindowCards", raw) }), /* @__PURE__ */ import_react22.default.createElement(NumberField, { id: "exp-budget", label: "порог бюджета ошибок", value: model.errorBudgetThresholdPct, error: errors.errorBudgetThresholdPct, unit: "%", min: 0, max: 100, onChange: (raw) => patchNumber("errorBudgetThresholdPct", raw) })), saveError ? /* @__PURE__ */ import_react22.default.createElement("div", { className: "calib-error exp-save-error", role: "alert", style: { display: "flex" } }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), /* @__PURE__ */ import_react22.default.createElement("div", { className: "calib-error-copy" }, /* @__PURE__ */ import_react22.default.createElement("strong", null, "Не сохранено"), /* @__PURE__ */ import_react22.default.createElement("p", null, saveError))) : null, /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-settings-actions" }, /* @__PURE__ */ import_react22.default.createElement("span", { className: "modal-hint", role: "status" }, notice ?? (hasSettingsErrors(errors) ? "Есть ошибки - Save заблокирован" : dirty ? "Есть несохранённые изменения" : "Изменений нет")), dirty ? /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: cancel }, "Отмена") : null, /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-primary", type: "button", onClick: save, disabled: !canSave }, "Сохранить")));
+  ))), /* @__PURE__ */ import_react23.default.createElement("div", { className: "exp-block-title" }, "Параметры"), /* @__PURE__ */ import_react23.default.createElement("div", { className: "exp-fields" }, /* @__PURE__ */ import_react23.default.createElement(NumberField, { id: "exp-concurrent", label: "maxConcurrent", value: model.maxConcurrent, error: errors.maxConcurrent, min: 1, max: 10, onChange: (raw) => patchNumber("maxConcurrent", raw) }), /* @__PURE__ */ import_react23.default.createElement(NumberField, { id: "exp-stop-cards", label: "nStop карточек", value: model.nStopCards, error: errors.nStopCards, min: 1, onChange: (raw) => patchNumber("nStopCards", raw) }), /* @__PURE__ */ import_react23.default.createElement(NumberField, { id: "exp-stop-events", label: "nStop событий", value: model.nStopEvents, error: errors.nStopEvents, min: 1, onChange: (raw) => patchNumber("nStopEvents", raw) }), /* @__PURE__ */ import_react23.default.createElement(NumberField, { id: "exp-kill", label: "kill-критерий", value: model.killCriterionPct, error: errors.killCriterionPct, unit: "%", min: 0, max: 100, onChange: (raw) => patchNumber("killCriterionPct", raw) }), /* @__PURE__ */ import_react23.default.createElement(NumberField, { id: "exp-calibration", label: "окно калибровки", value: model.calibrationWindowCards, error: errors.calibrationWindowCards, unit: "карточек", min: 1, onChange: (raw) => patchNumber("calibrationWindowCards", raw) }), /* @__PURE__ */ import_react23.default.createElement(NumberField, { id: "exp-budget", label: "порог бюджета ошибок", value: model.errorBudgetThresholdPct, error: errors.errorBudgetThresholdPct, unit: "%", min: 0, max: 100, onChange: (raw) => patchNumber("errorBudgetThresholdPct", raw) })), saveError ? /* @__PURE__ */ import_react23.default.createElement("div", { className: "calib-error exp-save-error", role: "alert", style: { display: "flex" } }, /* @__PURE__ */ import_react23.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), /* @__PURE__ */ import_react23.default.createElement("div", { className: "calib-error-copy" }, /* @__PURE__ */ import_react23.default.createElement("strong", null, "Не сохранено"), /* @__PURE__ */ import_react23.default.createElement("p", null, saveError))) : null, /* @__PURE__ */ import_react23.default.createElement("div", { className: "exp-settings-actions" }, /* @__PURE__ */ import_react23.default.createElement("span", { className: "modal-hint", role: "status" }, notice ?? (hasSettingsErrors(errors) ? "Есть ошибки - Save заблокирован" : dirty ? "Есть несохранённые изменения" : "Изменений нет")), dirty ? /* @__PURE__ */ import_react23.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: cancel }, "Отмена") : null, /* @__PURE__ */ import_react23.default.createElement("button", { className: "btn btn-primary", type: "button", onClick: save, disabled: !canSave }, "Сохранить")));
 }
 function ExperimentsSettingsScreen({ transport: provided } = {}) {
-  const transport = (0, import_react23.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react24.useMemo)(() => provided ?? createTransport(), [provided]);
   const [state, reload] = useQuery(() => loadSettings2(transport), [transport]);
-  return /* @__PURE__ */ import_react22.default.createElement("section", { className: "exp-settings orch-experiments", "aria-label": "Эксперименты" }, /* @__PURE__ */ import_react22.default.createElement("style", null, experiments_css_default), /* @__PURE__ */ import_react22.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react22.default.createElement("div", { className: "set-head" }, /* @__PURE__ */ import_react22.default.createElement("h2", null, "Эксперименты"), /* @__PURE__ */ import_react22.default.createElement("p", null, "Веса боли, параметры запуска и журнал экспериментов.")), /* @__PURE__ */ import_react22.default.createElement("div", { className: "orch-states exp-states" }, /* @__PURE__ */ import_react22.default.createElement(
+  return /* @__PURE__ */ import_react23.default.createElement("section", { className: "exp-settings orch-experiments", "aria-label": "Эксперименты" }, /* @__PURE__ */ import_react23.default.createElement("style", null, experiments_css_default), /* @__PURE__ */ import_react23.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react23.default.createElement("div", { className: "set-head" }, /* @__PURE__ */ import_react23.default.createElement("h2", null, "Эксперименты"), /* @__PURE__ */ import_react23.default.createElement("p", null, "Веса боли, параметры запуска и журнал экспериментов.")), /* @__PURE__ */ import_react23.default.createElement("div", { className: "orch-states exp-states" }, /* @__PURE__ */ import_react23.default.createElement(
     StateView,
     {
       state,
@@ -12100,23 +12428,23 @@ function ExperimentsSettingsScreen({ transport: provided } = {}) {
       skeleton: "list",
       empty: { title: "Настроек нет", text: "Сервер вернул пустой ответ - повтори запрос." }
     },
-    (initial) => /* @__PURE__ */ import_react22.default.createElement(SettingsForm, { initial, transport })
+    (initial) => /* @__PURE__ */ import_react23.default.createElement(SettingsForm, { initial, transport })
   )));
 }
 var path = "/metrics/experiments";
 var label2 = "Эксперименты";
-var Component9 = ExperimentsScreen;
+var Component10 = ExperimentsScreen;
 var settingsPath = "/settings/experiments";
 var settingsLabel = "Эксперименты";
 var settingsComponent = ExperimentsSettingsScreen;
 var routes2 = Object.freeze([
-  Object.freeze({ path, label: label2, Component: Component9 }),
+  Object.freeze({ path, label: label2, Component: Component10 }),
   Object.freeze({ path: settingsPath, label: settingsLabel, Component: settingsComponent })
 ]);
 
 // client-src/screens/agents.jsx
-var import_react24 = __toESM(require("react"), 1);
-var import_react25 = require("react");
+var import_react25 = __toESM(require("react"), 1);
+var import_react26 = require("react");
 
 // client-src/styles/agents-css.js
 var agents_css_default = `
@@ -12444,16 +12772,16 @@ function replaceAgent(state, next) {
   return { ...state, data: state.data.map((agent) => agent.id === next.id ? next : agent) };
 }
 function useAgentsFeed(transport, refreshMs) {
-  const [state, setState] = (0, import_react25.useState)({ status: "loading" });
-  const [cursor, setCursor] = (0, import_react25.useState)(null);
-  const [refreshing, setRefreshing] = (0, import_react25.useState)(false);
-  const [pending, setPending] = (0, import_react25.useState)({});
-  const [actionError2, setActionError] = (0, import_react25.useState)(null);
-  const cursorRef = (0, import_react25.useRef)(null);
-  const aliveRef = (0, import_react25.useRef)(true);
-  const inFlightRef = (0, import_react25.useRef)(false);
-  const pendingRef = (0, import_react25.useRef)({});
-  const load = (0, import_react25.useCallback)(async (silent) => {
+  const [state, setState] = (0, import_react26.useState)({ status: "loading" });
+  const [cursor, setCursor] = (0, import_react26.useState)(null);
+  const [refreshing, setRefreshing] = (0, import_react26.useState)(false);
+  const [pending, setPending] = (0, import_react26.useState)({});
+  const [actionError2, setActionError] = (0, import_react26.useState)(null);
+  const cursorRef = (0, import_react26.useRef)(null);
+  const aliveRef = (0, import_react26.useRef)(true);
+  const inFlightRef = (0, import_react26.useRef)(false);
+  const pendingRef = (0, import_react26.useRef)({});
+  const load = (0, import_react26.useCallback)(async (silent) => {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
     if (silent) setRefreshing(true);
@@ -12478,17 +12806,17 @@ function useAgentsFeed(transport, refreshMs) {
       if (aliveRef.current) setRefreshing(false);
     }
   }, [transport]);
-  const setPendingFor = (0, import_react25.useCallback)((id, action) => {
+  const setPendingFor = (0, import_react26.useCallback)((id, action) => {
     const next = { ...pendingRef.current };
     if (action) next[id] = action;
     else delete next[id];
     pendingRef.current = next;
     setPending(next);
   }, []);
-  const applyAgent = (0, import_react25.useCallback)((agent) => {
+  const applyAgent = (0, import_react26.useCallback)((agent) => {
     setState((prev) => replaceAgent(prev, agent));
   }, []);
-  const runAgentAction = (0, import_react25.useCallback)(async (agent, action, run) => {
+  const runAgentAction = (0, import_react26.useCallback)(async (agent, action, run) => {
     if (pendingRef.current[agent.id]) return null;
     setActionError(null);
     setPendingFor(agent.id, action);
@@ -12508,15 +12836,15 @@ function useAgentsFeed(transport, refreshMs) {
     await load(true);
     return null;
   }, [applyAgent, load, setPendingFor]);
-  const ping = (0, import_react25.useCallback)(async (agent) => {
+  const ping = (0, import_react26.useCallback)(async (agent) => {
     const failure = await runAgentAction(agent, "ping", () => transport.call(AGENT_TOOLS.ping, { agent: agent.id }));
     if (failure) setActionError(failure.message);
   }, [runAgentAction, transport]);
-  const retire = (0, import_react25.useCallback)(
+  const retire = (0, import_react26.useCallback)(
     (agent, reason) => runAgentAction(agent, "retire", () => transport.call(AGENT_TOOLS.retire, { agent: agent.id, reason })),
     [runAgentAction, transport]
   );
-  (0, import_react25.useEffect)(() => {
+  (0, import_react26.useEffect)(() => {
     aliveRef.current = true;
     void load(false);
     return () => {
@@ -12524,17 +12852,17 @@ function useAgentsFeed(transport, refreshMs) {
     };
   }, [load]);
   const pendingCount = Object.keys(pending).length;
-  (0, import_react25.useEffect)(() => {
+  (0, import_react26.useEffect)(() => {
     if (refreshMs <= 0 || pendingCount > 0) return void 0;
     const timer = window.setInterval(() => {
       void load(true);
     }, refreshMs);
     return () => window.clearInterval(timer);
   }, [load, refreshMs, pendingCount]);
-  const reload = (0, import_react25.useCallback)(() => {
+  const reload = (0, import_react26.useCallback)(() => {
     void load(false);
   }, [load]);
-  const dismissActionError = (0, import_react25.useCallback)(() => setActionError(null), []);
+  const dismissActionError = (0, import_react26.useCallback)(() => setActionError(null), []);
   return { state, cursor, refreshing, reload, pending, actionError: actionError2, dismissActionError, ping, retire };
 }
 var CHANNEL_BADGE2 = Object.freeze({
@@ -12555,10 +12883,10 @@ var CHANNEL_BADGE2 = Object.freeze({
   })
 });
 function AgentStatusCell({ agent, pending }) {
-  return /* @__PURE__ */ import_react24.default.createElement(import_react24.default.Fragment, null, /* @__PURE__ */ import_react24.default.createElement("span", { className: "agent-status is-" + agent.status }, AGENT_STATUS_LABELS[agent.status]), pending === "ping" ? /* @__PURE__ */ import_react24.default.createElement("span", { className: "agents-pending", "aria-live": "polite" }, "пинг…") : null);
+  return /* @__PURE__ */ import_react25.default.createElement(import_react25.default.Fragment, null, /* @__PURE__ */ import_react25.default.createElement("span", { className: "agent-status is-" + agent.status }, AGENT_STATUS_LABELS[agent.status]), pending === "ping" ? /* @__PURE__ */ import_react25.default.createElement("span", { className: "agents-pending", "aria-live": "polite" }, "пинг…") : null);
 }
 function AgentTable({ agents, pending, onPing, onRetire }) {
-  return /* @__PURE__ */ import_react24.default.createElement("div", { className: "table-scroll agents-scroll" }, /* @__PURE__ */ import_react24.default.createElement("table", { className: "agents-table", "aria-label": "Агенты" }, /* @__PURE__ */ import_react24.default.createElement("thead", null, /* @__PURE__ */ import_react24.default.createElement("tr", null, /* @__PURE__ */ import_react24.default.createElement("th", { scope: "col" }, "агент"), /* @__PURE__ */ import_react24.default.createElement("th", { scope: "col" }, "статус"), /* @__PURE__ */ import_react24.default.createElement("th", { scope: "col" }, "карточка"), /* @__PURE__ */ import_react24.default.createElement("th", { scope: "col" }, "модель"), /* @__PURE__ */ import_react24.default.createElement("th", { scope: "col" }, "последний контакт"), /* @__PURE__ */ import_react24.default.createElement("th", { scope: "col" }, "действия"))), /* @__PURE__ */ import_react24.default.createElement("tbody", null, agents.map((agent) => /* @__PURE__ */ import_react24.default.createElement("tr", { key: agent.id }, /* @__PURE__ */ import_react24.default.createElement("td", { className: "mono agents-name" }, agent.id, agent.arm === null ? null : /* @__PURE__ */ import_react24.default.createElement("span", { className: "agents-arm" }, "arm ", agent.arm)), /* @__PURE__ */ import_react24.default.createElement("td", null, /* @__PURE__ */ import_react24.default.createElement(AgentStatusCell, { agent, pending: pending[agent.id] })), /* @__PURE__ */ import_react24.default.createElement("td", { className: "mono" }, agent.cardId ?? "—"), /* @__PURE__ */ import_react24.default.createElement("td", { className: "agents-model" }, agent.model ?? "—"), /* @__PURE__ */ import_react24.default.createElement("td", null, /* @__PURE__ */ import_react24.default.createElement("time", { dateTime: agent.lastContactAt ?? void 0, title: agent.lastContactAt ?? "контакта не было" }, formatContact(agent.lastContactAt))), /* @__PURE__ */ import_react24.default.createElement("td", { className: "agents-actions" }, agent.status === "retired" ? null : /* @__PURE__ */ import_react24.default.createElement(import_react24.default.Fragment, null, /* @__PURE__ */ import_react24.default.createElement(
+  return /* @__PURE__ */ import_react25.default.createElement("div", { className: "table-scroll agents-scroll" }, /* @__PURE__ */ import_react25.default.createElement("table", { className: "agents-table", "aria-label": "Агенты" }, /* @__PURE__ */ import_react25.default.createElement("thead", null, /* @__PURE__ */ import_react25.default.createElement("tr", null, /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "агент"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "статус"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "карточка"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "модель"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "последний контакт"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "действия"))), /* @__PURE__ */ import_react25.default.createElement("tbody", null, agents.map((agent) => /* @__PURE__ */ import_react25.default.createElement("tr", { key: agent.id }, /* @__PURE__ */ import_react25.default.createElement("td", { className: "mono agents-name" }, agent.id, agent.arm === null ? null : /* @__PURE__ */ import_react25.default.createElement("span", { className: "agents-arm" }, "arm ", agent.arm)), /* @__PURE__ */ import_react25.default.createElement("td", null, /* @__PURE__ */ import_react25.default.createElement(AgentStatusCell, { agent, pending: pending[agent.id] })), /* @__PURE__ */ import_react25.default.createElement("td", { className: "mono" }, agent.cardId ?? "—"), /* @__PURE__ */ import_react25.default.createElement("td", { className: "agents-model" }, agent.model ?? "—"), /* @__PURE__ */ import_react25.default.createElement("td", null, /* @__PURE__ */ import_react25.default.createElement("time", { dateTime: agent.lastContactAt ?? void 0, title: agent.lastContactAt ?? "контакта не было" }, formatContact(agent.lastContactAt))), /* @__PURE__ */ import_react25.default.createElement("td", { className: "agents-actions" }, agent.status === "retired" ? null : /* @__PURE__ */ import_react25.default.createElement(import_react25.default.Fragment, null, /* @__PURE__ */ import_react25.default.createElement(
     "button",
     {
       className: "btn btn-secondary btn-sm",
@@ -12568,7 +12896,7 @@ function AgentTable({ agents, pending, onPing, onRetire }) {
       "aria-busy": pending[agent.id] === "ping"
     },
     pending[agent.id] === "ping" ? "Пинг…" : "Пинг"
-  ), /* @__PURE__ */ import_react24.default.createElement(
+  ), /* @__PURE__ */ import_react25.default.createElement(
     "button",
     {
       className: "btn btn-secondary btn-sm",
@@ -12580,10 +12908,10 @@ function AgentTable({ agents, pending, onPing, onRetire }) {
   ))))))));
 }
 function RetireDialog({ agent, onClose, onSubmit }) {
-  const [reason, setReason] = (0, import_react25.useState)("");
-  const [error, setError] = (0, import_react25.useState)(null);
-  const [busy, setBusy] = (0, import_react25.useState)(false);
-  (0, import_react25.useEffect)(() => {
+  const [reason, setReason] = (0, import_react26.useState)("");
+  const [error, setError] = (0, import_react26.useState)(null);
+  const [busy, setBusy] = (0, import_react26.useState)(false);
+  (0, import_react26.useEffect)(() => {
     const onKey = (event) => {
       if (event.key === "Escape" && !busy) onClose();
     };
@@ -12603,9 +12931,9 @@ function RetireDialog({ agent, onClose, onSubmit }) {
     if (failure) setError(failure.message);
     else onClose();
   }
-  return /* @__PURE__ */ import_react24.default.createElement(import_react24.default.Fragment, null, /* @__PURE__ */ import_react24.default.createElement("div", { className: "modal-backdrop", "aria-hidden": "true", onClick: () => {
+  return /* @__PURE__ */ import_react25.default.createElement(import_react25.default.Fragment, null, /* @__PURE__ */ import_react25.default.createElement("div", { className: "modal-backdrop", "aria-hidden": "true", onClick: () => {
     if (!busy) onClose();
-  } }), /* @__PURE__ */ import_react24.default.createElement("div", { className: "modal agents-modal", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "agents-retire-title" }, /* @__PURE__ */ import_react24.default.createElement("div", { className: "modal-head" }, /* @__PURE__ */ import_react24.default.createElement("h1", { className: "modal-title", id: "agents-retire-title" }, "Вывести агента")), /* @__PURE__ */ import_react24.default.createElement("div", { className: "modal-body" }, /* @__PURE__ */ import_react24.default.createElement("p", null, "Агент ", /* @__PURE__ */ import_react24.default.createElement("span", { className: "mono" }, agent.id), " получит статус «выведен»: строка останется в пуле, а действия станут недоступны."), /* @__PURE__ */ import_react24.default.createElement("div", null, /* @__PURE__ */ import_react24.default.createElement("label", { className: "field-label", htmlFor: "agents-retire-reason" }, "Причина"), /* @__PURE__ */ import_react24.default.createElement(
+  } }), /* @__PURE__ */ import_react25.default.createElement("div", { className: "modal agents-modal", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "agents-retire-title" }, /* @__PURE__ */ import_react25.default.createElement("div", { className: "modal-head" }, /* @__PURE__ */ import_react25.default.createElement("h1", { className: "modal-title", id: "agents-retire-title" }, "Вывести агента")), /* @__PURE__ */ import_react25.default.createElement("div", { className: "modal-body" }, /* @__PURE__ */ import_react25.default.createElement("p", null, "Агент ", /* @__PURE__ */ import_react25.default.createElement("span", { className: "mono" }, agent.id), " получит статус «выведен»: строка останется в пуле, а действия станут недоступны."), /* @__PURE__ */ import_react25.default.createElement("div", null, /* @__PURE__ */ import_react25.default.createElement("label", { className: "field-label", htmlFor: "agents-retire-reason" }, "Причина"), /* @__PURE__ */ import_react25.default.createElement(
     "textarea",
     {
       className: "input agents-retire-reason",
@@ -12619,18 +12947,18 @@ function RetireDialog({ agent, onClose, onSubmit }) {
       disabled: busy,
       autoFocus: true
     }
-  )), error ? /* @__PURE__ */ import_react24.default.createElement("p", { className: "agents-retire-error", role: "alert" }, error) : null), /* @__PURE__ */ import_react24.default.createElement("div", { className: "modal-foot" }, /* @__PURE__ */ import_react24.default.createElement("div", { className: "agents-modal-actions" }, /* @__PURE__ */ import_react24.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: onClose, disabled: busy }, "Отмена"), /* @__PURE__ */ import_react24.default.createElement("button", { className: "btn btn-danger", type: "button", onClick: () => {
+  )), error ? /* @__PURE__ */ import_react25.default.createElement("p", { className: "agents-retire-error", role: "alert" }, error) : null), /* @__PURE__ */ import_react25.default.createElement("div", { className: "modal-foot" }, /* @__PURE__ */ import_react25.default.createElement("div", { className: "agents-modal-actions" }, /* @__PURE__ */ import_react25.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: onClose, disabled: busy }, "Отмена"), /* @__PURE__ */ import_react25.default.createElement("button", { className: "btn btn-danger", type: "button", onClick: () => {
     void submit();
   }, disabled: busy, "aria-busy": busy }, busy ? "Ретайр…" : "Ретайр")))));
 }
 function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
-  const api = (0, import_react25.useMemo)(() => transport ?? createTransport(), [transport]);
+  const api = (0, import_react26.useMemo)(() => transport ?? createTransport(), [transport]);
   const { state, cursor, refreshing, reload, pending, actionError: actionError2, dismissActionError, ping, retire } = useAgentsFeed(api, refreshMs);
-  const [status, setStatus] = (0, import_react25.useState)("all");
-  const [retireTarget, setRetireTarget] = (0, import_react25.useState)(null);
+  const [status, setStatus] = (0, import_react26.useState)("all");
+  const [retireTarget, setRetireTarget] = (0, import_react26.useState)(null);
   const countLabel = state.status === "ready" ? state.data.length + " агентов" : state.status === "empty" ? "0 агентов" : state.error?.notConnected ? "не подключено" : "…";
   const refreshLabel = refreshMs > 0 ? "каждые " + Math.round(refreshMs / 1e3) + " с" : "вручную";
-  return /* @__PURE__ */ import_react24.default.createElement("section", { className: "surface-panel orch-agents", "aria-label": "Агенты" }, /* @__PURE__ */ import_react24.default.createElement("style", null, agents_css_default), /* @__PURE__ */ import_react24.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react24.default.createElement("div", { className: "dash" }, /* @__PURE__ */ import_react24.default.createElement("div", { className: "dash-head" }, /* @__PURE__ */ import_react24.default.createElement("div", null, /* @__PURE__ */ import_react24.default.createElement("h1", null, "Агенты"), /* @__PURE__ */ import_react24.default.createElement("p", { className: "dash-sub" }, "live-статус пула · ", countLabel, " · обновление ", refreshLabel, cursor === null ? "" : " · курсор " + cursor)), /* @__PURE__ */ import_react24.default.createElement("div", { className: "agents-toolbar", style: { margin: 0 } }, /* @__PURE__ */ import_react24.default.createElement("span", { role: "status", "aria-live": "polite", title: CHANNEL_BADGE2.title, style: CHANNEL_BADGE2.style }, CHANNEL_BADGE2.label), /* @__PURE__ */ import_react24.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: reload, disabled: refreshing, "aria-busy": refreshing }, /* @__PURE__ */ import_react24.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Обновить"))), /* @__PURE__ */ import_react24.default.createElement("div", { className: "orch-states agents-state" }, /* @__PURE__ */ import_react24.default.createElement(
+  return /* @__PURE__ */ import_react25.default.createElement("section", { className: "surface-panel orch-agents", "aria-label": "Агенты" }, /* @__PURE__ */ import_react25.default.createElement("style", null, agents_css_default), /* @__PURE__ */ import_react25.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react25.default.createElement("div", { className: "dash" }, /* @__PURE__ */ import_react25.default.createElement("div", { className: "dash-head" }, /* @__PURE__ */ import_react25.default.createElement("div", null, /* @__PURE__ */ import_react25.default.createElement("h1", null, "Агенты"), /* @__PURE__ */ import_react25.default.createElement("p", { className: "dash-sub" }, "live-статус пула · ", countLabel, " · обновление ", refreshLabel, cursor === null ? "" : " · курсор " + cursor)), /* @__PURE__ */ import_react25.default.createElement("div", { className: "agents-toolbar", style: { margin: 0 } }, /* @__PURE__ */ import_react25.default.createElement("span", { role: "status", "aria-live": "polite", title: CHANNEL_BADGE2.title, style: CHANNEL_BADGE2.style }, CHANNEL_BADGE2.label), /* @__PURE__ */ import_react25.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: reload, disabled: refreshing, "aria-busy": refreshing }, /* @__PURE__ */ import_react25.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Обновить"))), /* @__PURE__ */ import_react25.default.createElement("div", { className: "orch-states agents-state" }, /* @__PURE__ */ import_react25.default.createElement(
     StateView,
     {
       state,
@@ -12641,7 +12969,7 @@ function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
     (data) => {
       const counts = statusCounts(data);
       const visible = status === "all" ? data : data.filter((agent) => agent.status === status);
-      return /* @__PURE__ */ import_react24.default.createElement(import_react24.default.Fragment, null, /* @__PURE__ */ import_react24.default.createElement("div", { className: "agents-toolbar" }, /* @__PURE__ */ import_react24.default.createElement("div", { className: "seg", role: "group", "aria-label": "Фильтр по статусу" }, /* @__PURE__ */ import_react24.default.createElement("button", { type: "button", className: status === "all" ? "is-active" : void 0, "aria-pressed": status === "all", onClick: () => setStatus("all") }, "все ", /* @__PURE__ */ import_react24.default.createElement("span", { className: "agents-count" }, data.length)), AGENT_STATUSES.map((value) => /* @__PURE__ */ import_react24.default.createElement(
+      return /* @__PURE__ */ import_react25.default.createElement(import_react25.default.Fragment, null, /* @__PURE__ */ import_react25.default.createElement("div", { className: "agents-toolbar" }, /* @__PURE__ */ import_react25.default.createElement("div", { className: "seg", role: "group", "aria-label": "Фильтр по статусу" }, /* @__PURE__ */ import_react25.default.createElement("button", { type: "button", className: status === "all" ? "is-active" : void 0, "aria-pressed": status === "all", onClick: () => setStatus("all") }, "все ", /* @__PURE__ */ import_react25.default.createElement("span", { className: "agents-count" }, data.length)), AGENT_STATUSES.map((value) => /* @__PURE__ */ import_react25.default.createElement(
         "button",
         {
           key: value,
@@ -12652,8 +12980,8 @@ function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
         },
         AGENT_STATUS_LABELS[value],
         " ",
-        /* @__PURE__ */ import_react24.default.createElement("span", { className: "agents-count" }, counts[value])
-      )))), actionError2 ? /* @__PURE__ */ import_react24.default.createElement("div", { className: "agents-action-error", role: "alert" }, /* @__PURE__ */ import_react24.default.createElement("span", null, actionError2), /* @__PURE__ */ import_react24.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: dismissActionError }, "Понятно")) : null, visible.length ? /* @__PURE__ */ import_react24.default.createElement(
+        /* @__PURE__ */ import_react25.default.createElement("span", { className: "agents-count" }, counts[value])
+      )))), actionError2 ? /* @__PURE__ */ import_react25.default.createElement("div", { className: "agents-action-error", role: "alert" }, /* @__PURE__ */ import_react25.default.createElement("span", null, actionError2), /* @__PURE__ */ import_react25.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: dismissActionError }, "Понятно")) : null, visible.length ? /* @__PURE__ */ import_react25.default.createElement(
         AgentTable,
         {
           agents: visible,
@@ -12663,9 +12991,9 @@ function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
           },
           onRetire: setRetireTarget
         }
-      ) : /* @__PURE__ */ import_react24.default.createElement("div", { className: "agents-filter-empty", role: "status" }, /* @__PURE__ */ import_react24.default.createElement("p", { className: "feed-hint" }, status === "all" ? "Агентов нет" : "Нет агентов со статусом «" + AGENT_STATUS_LABELS[status] + "»"), /* @__PURE__ */ import_react24.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: () => setStatus("all") }, "Сбросить фильтр")));
+      ) : /* @__PURE__ */ import_react25.default.createElement("div", { className: "agents-filter-empty", role: "status" }, /* @__PURE__ */ import_react25.default.createElement("p", { className: "feed-hint" }, status === "all" ? "Агентов нет" : "Нет агентов со статусом «" + AGENT_STATUS_LABELS[status] + "»"), /* @__PURE__ */ import_react25.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: () => setStatus("all") }, "Сбросить фильтр")));
     }
-  ))), retireTarget ? /* @__PURE__ */ import_react24.default.createElement(
+  ))), retireTarget ? /* @__PURE__ */ import_react25.default.createElement(
     RetireDialog,
     {
       agent: retireTarget,
@@ -12674,11 +13002,11 @@ function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
     }
   ) : null);
 }
-var Component10 = AgentsScreen;
+var Component11 = AgentsScreen;
 
 // client-src/screens/new-card.jsx
-var import_react26 = __toESM(require("react"), 1);
-var import_react27 = require("react");
+var import_react27 = __toESM(require("react"), 1);
+var import_react28 = require("react");
 
 // client-src/styles/new-card-css.js
 var new_card_css_default = `
@@ -12787,10 +13115,10 @@ function describeError12(cause) {
   return { title: "Форма не подключена", message, hint: "У board или settings нет роута панели: проверьте, что плагин оркестратора загружен." };
 }
 function useNewCardData(transport) {
-  const [state, setState] = (0, import_react27.useState)({ status: "loading" });
-  const [attempt, setAttempt] = (0, import_react27.useState)(0);
-  const reload = (0, import_react27.useCallback)(() => setAttempt((value) => value + 1), []);
-  (0, import_react27.useEffect)(() => {
+  const [state, setState] = (0, import_react28.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react28.useState)(0);
+  const reload = (0, import_react28.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react28.useEffect)(() => {
     let alive = true;
     setState((prev) => ({ status: "loading", lastData: prev.data ?? prev.lastData }));
     Promise.all([transport.board(), transport.settings()]).then(([board, settings]) => {
@@ -12807,17 +13135,17 @@ function useNewCardData(transport) {
 }
 function SelectField({ id, label: label3, value, onChange, options, disabled = false, hint }) {
   const change = onChange && ((event) => onChange(event.target.value));
-  return /* @__PURE__ */ import_react26.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react26.default.createElement("label", { className: "field-label", htmlFor: id }, label3), /* @__PURE__ */ import_react26.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react26.default.createElement("select", { className: "select", id, value, disabled, title: hint, onChange: change }, options.map((option) => /* @__PURE__ */ import_react26.default.createElement("option", { key: option.value, value: option.value }, option.label))), /* @__PURE__ */ import_react26.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })));
+  return /* @__PURE__ */ import_react27.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react27.default.createElement("label", { className: "field-label", htmlFor: id }, label3), /* @__PURE__ */ import_react27.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react27.default.createElement("select", { className: "select", id, value, disabled, title: hint, onChange: change }, options.map((option) => /* @__PURE__ */ import_react27.default.createElement("option", { key: option.value, value: option.value }, option.label))), /* @__PURE__ */ import_react27.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })));
 }
 function TextField({ id, label: label3, value, onChange, ...rest }) {
-  return /* @__PURE__ */ import_react26.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react26.default.createElement("label", { className: "field-label", htmlFor: id }, label3), /* @__PURE__ */ import_react26.default.createElement("input", { className: "input", id, value, onChange: (event) => onChange(event.target.value), ...rest }));
+  return /* @__PURE__ */ import_react27.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react27.default.createElement("label", { className: "field-label", htmlFor: id }, label3), /* @__PURE__ */ import_react27.default.createElement("input", { className: "input", id, value, onChange: (event) => onChange(event.target.value), ...rest }));
 }
 function ChipPicker({ id, label: label3, name, values, value, onChange, kind, dot = false }) {
-  return /* @__PURE__ */ import_react26.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react26.default.createElement("span", { className: "field-label", id: id + "-label" }, label3), /* @__PURE__ */ import_react26.default.createElement("div", { className: kind + "-picker", role: "radiogroup", "aria-labelledby": id + "-label" }, values.map((item) => /* @__PURE__ */ import_react26.default.createElement("label", { className: kind + "-option", key: item }, /* @__PURE__ */ import_react26.default.createElement("input", { type: "radio", name, value: item, checked: value === item, onChange: () => onChange(item) }), /* @__PURE__ */ import_react26.default.createElement("span", { className: kind + "-chip", "data-type": kind === "type" ? item : void 0 }, dot ? /* @__PURE__ */ import_react26.default.createElement("i", { className: "crit-dot", "data-priority": item, "aria-hidden": "true" }) : null, item)))));
+  return /* @__PURE__ */ import_react27.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react27.default.createElement("span", { className: "field-label", id: id + "-label" }, label3), /* @__PURE__ */ import_react27.default.createElement("div", { className: kind + "-picker", role: "radiogroup", "aria-labelledby": id + "-label" }, values.map((item) => /* @__PURE__ */ import_react27.default.createElement("label", { className: kind + "-option", key: item }, /* @__PURE__ */ import_react27.default.createElement("input", { type: "radio", name, value: item, checked: value === item, onChange: () => onChange(item) }), /* @__PURE__ */ import_react27.default.createElement("span", { className: kind + "-chip", "data-type": kind === "type" ? item : void 0 }, dot ? /* @__PURE__ */ import_react27.default.createElement("i", { className: "crit-dot", "data-priority": item, "aria-hidden": "true" }) : null, item)))));
 }
 function MarkdownEditor2({ value, onChange }) {
-  const areaRef = (0, import_react27.useRef)(null);
-  const [preview, setPreview] = (0, import_react27.useState)(false);
+  const areaRef = (0, import_react28.useRef)(null);
+  const [preview, setPreview] = (0, import_react28.useState)(false);
   const insert = (kind) => {
     const area = areaRef.current;
     if (!area) return;
@@ -12828,23 +13156,23 @@ function MarkdownEditor2({ value, onChange }) {
     onChange(area.value);
     area.focus();
   };
-  const button = (kind, label3, content) => /* @__PURE__ */ import_react26.default.createElement("button", { className: "md-btn", type: "button", "aria-label": label3, onClick: () => insert(kind) }, content);
-  return /* @__PURE__ */ import_react26.default.createElement("div", { className: "md-editor nc-editor" }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "md-toolbar", role: "toolbar", "aria-label": "Форматирование описания" }, button("bold", "Жирный", "B"), button("list", "Список", /* @__PURE__ */ import_react26.default.createElement("i", { className: "i i-journal", "aria-hidden": "true" })), button("code", "Код", /* @__PURE__ */ import_react26.default.createElement(import_react26.default.Fragment, null, "</>")), /* @__PURE__ */ import_react26.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Предпросмотр", "aria-pressed": preview, onClick: () => setPreview((on) => !on) }, /* @__PURE__ */ import_react26.default.createElement("i", { className: "i i-eye", "aria-hidden": "true" }))), preview ? /* @__PURE__ */ import_react26.default.createElement("pre", { className: "md-area", role: "document" }, value || "Пусто") : /* @__PURE__ */ import_react26.default.createElement("textarea", { ref: areaRef, className: "md-area", id: "new-card-desc", "aria-label": "Описание карточки", spellCheck: false, value, onChange: (event) => onChange(event.target.value) }));
+  const button = (kind, label3, content) => /* @__PURE__ */ import_react27.default.createElement("button", { className: "md-btn", type: "button", "aria-label": label3, onClick: () => insert(kind) }, content);
+  return /* @__PURE__ */ import_react27.default.createElement("div", { className: "md-editor nc-editor" }, /* @__PURE__ */ import_react27.default.createElement("div", { className: "md-toolbar", role: "toolbar", "aria-label": "Форматирование описания" }, button("bold", "Жирный", "B"), button("list", "Список", /* @__PURE__ */ import_react27.default.createElement("i", { className: "i i-journal", "aria-hidden": "true" })), button("code", "Код", /* @__PURE__ */ import_react27.default.createElement(import_react27.default.Fragment, null, "</>")), /* @__PURE__ */ import_react27.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Предпросмотр", "aria-pressed": preview, onClick: () => setPreview((on) => !on) }, /* @__PURE__ */ import_react27.default.createElement("i", { className: "i i-eye", "aria-hidden": "true" }))), preview ? /* @__PURE__ */ import_react27.default.createElement("pre", { className: "md-area", role: "document" }, value || "Пусто") : /* @__PURE__ */ import_react27.default.createElement("textarea", { ref: areaRef, className: "md-area", id: "new-card-desc", "aria-label": "Описание карточки", spellCheck: false, value, onChange: (event) => onChange(event.target.value) }));
 }
 function NewCardDialog({ columns, cards, settings }) {
-  const [form, setForm] = (0, import_react27.useState)(INITIAL_FORM);
+  const [form, setForm] = (0, import_react28.useState)(INITIAL_FORM);
   const update = (patch) => setForm((current) => ({ ...current, ...patch }));
   const epics = epicOptions(cards);
   const models = modelOptions(settings);
-  return /* @__PURE__ */ import_react26.default.createElement("div", { className: "modal nc-modal", role: "dialog", "aria-modal": "true", "aria-labelledby": "nc-modal-title" }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "modal-head" }, /* @__PURE__ */ import_react26.default.createElement("h1", { className: "modal-title", id: "nc-modal-title" }, "Новая карточка"), /* @__PURE__ */ import_react26.default.createElement("a", { className: "btn-icon", href: "#/board", "aria-label": "Закрыть форму" }, /* @__PURE__ */ import_react26.default.createElement("i", { className: "i i-x", "aria-hidden": "true" }))), /* @__PURE__ */ import_react26.default.createElement("div", { className: "nc-body" }, /* @__PURE__ */ import_react26.default.createElement("form", { className: "nc-form", id: "new-card-form", onSubmit: (event) => event.preventDefault() }, /* @__PURE__ */ import_react26.default.createElement(TextField, { id: "new-card-title", label: "Заголовок", type: "text", value: form.title, onChange: (title) => update({ title }), required: true }), /* @__PURE__ */ import_react26.default.createElement(ChipPicker, { id: "new-card-type", label: "Тип", name: "new-card-type", values: TYPES, value: form.type, onChange: (type) => update({ type }), kind: "type" }), /* @__PURE__ */ import_react26.default.createElement("div", { className: "nc-grid nc-grid--2" }, /* @__PURE__ */ import_react26.default.createElement(ChipPicker, { id: "new-card-prio", label: "Критичность", name: "new-card-prio", values: PRIORITIES2, value: form.priority, onChange: (priority) => update({ priority }), kind: "prio", dot: true }), /* @__PURE__ */ import_react26.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react26.default.createElement("span", { className: "field-label", id: "new-card-size-label" }, "Сложность"), /* @__PURE__ */ import_react26.default.createElement("div", { className: "seg", role: "group", "aria-labelledby": "new-card-size-label" }, SIZES.map((size) => /* @__PURE__ */ import_react26.default.createElement("button", { key: size, type: "button", className: form.size === size ? "is-active" : "", "aria-pressed": form.size === size, onClick: () => update({ size }) }, size))))), /* @__PURE__ */ import_react26.default.createElement("div", { className: "nc-grid nc-grid--3" }, /* @__PURE__ */ import_react26.default.createElement(SelectField, { id: "new-card-column", label: "Колонка", value: form.column || defaultColumnId(columns), onChange: (value) => update({ column: value }), options: columns.map((item) => ({ value: item.id, label: item.title })) }), /* @__PURE__ */ import_react26.default.createElement(SelectField, { id: "new-card-agent", label: "Агент", value: "", options: NOT_CONNECTED_OPTIONS, disabled: true, hint: NOT_CONNECTED_TITLE3 }), /* @__PURE__ */ import_react26.default.createElement(SelectField, { id: "new-card-model", label: "Модель", value: form.model || models[0]?.value || "", onChange: (value) => update({ model: value }), options: models.length ? models : NOT_CONNECTED_OPTIONS, disabled: !models.length, hint: models.length ? void 0 : NOT_CONNECTED_TITLE3 })), /* @__PURE__ */ import_react26.default.createElement("div", { className: "nc-grid nc-grid--epic" }, /* @__PURE__ */ import_react26.default.createElement(SelectField, { id: "new-card-epic", label: "Эпик", value: form.epic, onChange: (epic) => update({ epic }), options: [{ value: "", label: "Без эпика" }, ...epics] }), /* @__PURE__ */ import_react26.default.createElement(TextField, { id: "new-card-order", label: "№ в эпике", type: "number", min: "1", placeholder: "—", value: form.order, onChange: (order) => update({ order }) }), /* @__PURE__ */ import_react26.default.createElement(TextField, { id: "new-card-release", label: "Релиз", type: "text", placeholder: "Без релиза", value: form.release, onChange: (release) => update({ release }) })), /* @__PURE__ */ import_react26.default.createElement(TextField, { id: "new-card-tags", label: "Теги", type: "text", placeholder: "через запятую", value: form.tags, onChange: (tags) => update({ tags }) }), /* @__PURE__ */ import_react26.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react26.default.createElement("label", { className: "field-label", htmlFor: "new-card-desc" }, "Описание"), /* @__PURE__ */ import_react26.default.createElement(MarkdownEditor2, { value: form.description, onChange: (description) => update({ description }) })))), /* @__PURE__ */ import_react26.default.createElement("div", { className: "modal-foot" }, /* @__PURE__ */ import_react26.default.createElement("span", { className: "nc-foot-hint" }, "Не подключено: создание карточки появится с роутом панели."), /* @__PURE__ */ import_react26.default.createElement("div", { className: "modal-actions" }, /* @__PURE__ */ import_react26.default.createElement("a", { className: "btn btn-secondary", href: "#/board" }, "Отмена"), /* @__PURE__ */ import_react26.default.createElement("button", { className: "btn btn-primary", type: "button", disabled: true, title: NOT_CONNECTED_TITLE3 }, /* @__PURE__ */ import_react26.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }), "Создать карточку"))));
+  return /* @__PURE__ */ import_react27.default.createElement("div", { className: "modal nc-modal", role: "dialog", "aria-modal": "true", "aria-labelledby": "nc-modal-title" }, /* @__PURE__ */ import_react27.default.createElement("div", { className: "modal-head" }, /* @__PURE__ */ import_react27.default.createElement("h1", { className: "modal-title", id: "nc-modal-title" }, "Новая карточка"), /* @__PURE__ */ import_react27.default.createElement("a", { className: "btn-icon", href: "#/board", "aria-label": "Закрыть форму" }, /* @__PURE__ */ import_react27.default.createElement("i", { className: "i i-x", "aria-hidden": "true" }))), /* @__PURE__ */ import_react27.default.createElement("div", { className: "nc-body" }, /* @__PURE__ */ import_react27.default.createElement("form", { className: "nc-form", id: "new-card-form", onSubmit: (event) => event.preventDefault() }, /* @__PURE__ */ import_react27.default.createElement(TextField, { id: "new-card-title", label: "Заголовок", type: "text", value: form.title, onChange: (title) => update({ title }), required: true }), /* @__PURE__ */ import_react27.default.createElement(ChipPicker, { id: "new-card-type", label: "Тип", name: "new-card-type", values: TYPES, value: form.type, onChange: (type) => update({ type }), kind: "type" }), /* @__PURE__ */ import_react27.default.createElement("div", { className: "nc-grid nc-grid--2" }, /* @__PURE__ */ import_react27.default.createElement(ChipPicker, { id: "new-card-prio", label: "Критичность", name: "new-card-prio", values: PRIORITIES2, value: form.priority, onChange: (priority) => update({ priority }), kind: "prio", dot: true }), /* @__PURE__ */ import_react27.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react27.default.createElement("span", { className: "field-label", id: "new-card-size-label" }, "Сложность"), /* @__PURE__ */ import_react27.default.createElement("div", { className: "seg", role: "group", "aria-labelledby": "new-card-size-label" }, SIZES.map((size) => /* @__PURE__ */ import_react27.default.createElement("button", { key: size, type: "button", className: form.size === size ? "is-active" : "", "aria-pressed": form.size === size, onClick: () => update({ size }) }, size))))), /* @__PURE__ */ import_react27.default.createElement("div", { className: "nc-grid nc-grid--3" }, /* @__PURE__ */ import_react27.default.createElement(SelectField, { id: "new-card-column", label: "Колонка", value: form.column || defaultColumnId(columns), onChange: (value) => update({ column: value }), options: columns.map((item) => ({ value: item.id, label: item.title })) }), /* @__PURE__ */ import_react27.default.createElement(SelectField, { id: "new-card-agent", label: "Агент", value: "", options: NOT_CONNECTED_OPTIONS, disabled: true, hint: NOT_CONNECTED_TITLE3 }), /* @__PURE__ */ import_react27.default.createElement(SelectField, { id: "new-card-model", label: "Модель", value: form.model || models[0]?.value || "", onChange: (value) => update({ model: value }), options: models.length ? models : NOT_CONNECTED_OPTIONS, disabled: !models.length, hint: models.length ? void 0 : NOT_CONNECTED_TITLE3 })), /* @__PURE__ */ import_react27.default.createElement("div", { className: "nc-grid nc-grid--epic" }, /* @__PURE__ */ import_react27.default.createElement(SelectField, { id: "new-card-epic", label: "Эпик", value: form.epic, onChange: (epic) => update({ epic }), options: [{ value: "", label: "Без эпика" }, ...epics] }), /* @__PURE__ */ import_react27.default.createElement(TextField, { id: "new-card-order", label: "№ в эпике", type: "number", min: "1", placeholder: "—", value: form.order, onChange: (order) => update({ order }) }), /* @__PURE__ */ import_react27.default.createElement(TextField, { id: "new-card-release", label: "Релиз", type: "text", placeholder: "Без релиза", value: form.release, onChange: (release) => update({ release }) })), /* @__PURE__ */ import_react27.default.createElement(TextField, { id: "new-card-tags", label: "Теги", type: "text", placeholder: "через запятую", value: form.tags, onChange: (tags) => update({ tags }) }), /* @__PURE__ */ import_react27.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react27.default.createElement("label", { className: "field-label", htmlFor: "new-card-desc" }, "Описание"), /* @__PURE__ */ import_react27.default.createElement(MarkdownEditor2, { value: form.description, onChange: (description) => update({ description }) })))), /* @__PURE__ */ import_react27.default.createElement("div", { className: "modal-foot" }, /* @__PURE__ */ import_react27.default.createElement("span", { className: "nc-foot-hint" }, "Не подключено: создание карточки появится с роутом панели."), /* @__PURE__ */ import_react27.default.createElement("div", { className: "modal-actions" }, /* @__PURE__ */ import_react27.default.createElement("a", { className: "btn btn-secondary", href: "#/board" }, "Отмена"), /* @__PURE__ */ import_react27.default.createElement("button", { className: "btn btn-primary", type: "button", disabled: true, title: NOT_CONNECTED_TITLE3 }, /* @__PURE__ */ import_react27.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }), "Создать карточку"))));
 }
 function NewCardScreen({ transport: provided }) {
-  const transport = (0, import_react27.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react28.useMemo)(() => provided ?? createTransport(), [provided]);
   const [state, reload] = useNewCardData(transport);
-  const renderForm = (data) => /* @__PURE__ */ import_react26.default.createElement(NewCardDialog, { columns: data.columns, cards: data.cards, settings: data.settings });
-  return /* @__PURE__ */ import_react26.default.createElement("section", { className: "orch-nc", "aria-label": "Новая карточка" }, /* @__PURE__ */ import_react26.default.createElement("style", null, new_card_css_default), state.status === "ready" ? renderForm(state.data) : /* @__PURE__ */ import_react26.default.createElement("div", { className: "orch-states nc-state" }, /* @__PURE__ */ import_react26.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react26.default.createElement(StateView, { state, skeleton: "list", onRetry: reload, empty: { title: "Нет колонок", text: "Доска пуста: форме некуда положить карточку." } }, renderForm)));
+  const renderForm = (data) => /* @__PURE__ */ import_react27.default.createElement(NewCardDialog, { columns: data.columns, cards: data.cards, settings: data.settings });
+  return /* @__PURE__ */ import_react27.default.createElement("section", { className: "orch-nc", "aria-label": "Новая карточка" }, /* @__PURE__ */ import_react27.default.createElement("style", null, new_card_css_default), state.status === "ready" ? renderForm(state.data) : /* @__PURE__ */ import_react27.default.createElement("div", { className: "orch-states nc-state" }, /* @__PURE__ */ import_react27.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react27.default.createElement(StateView, { state, skeleton: "list", onRetry: reload, empty: { title: "Нет колонок", text: "Доска пуста: форме некуда положить карточку." } }, renderForm)));
 }
-var Component11 = NewCardScreen;
+var Component12 = NewCardScreen;
 
 // client-src/shell.jsx
 var PANEL_ID = "@local/dsh-orchestrator";
@@ -14092,13 +14420,13 @@ function currentPath(location = globalThis.location) {
   return path2.startsWith("/") ? path2 : "/board";
 }
 function useRoute() {
-  const [path2, setPath] = (0, import_react29.useState)(() => currentPath());
-  (0, import_react29.useEffect)(() => {
+  const [path2, setPath] = (0, import_react30.useState)(() => currentPath());
+  (0, import_react30.useEffect)(() => {
     const onChange = () => setPath(currentPath());
     globalThis.addEventListener?.("hashchange", onChange);
     return () => globalThis.removeEventListener?.("hashchange", onChange);
   }, []);
-  const navigate = (0, import_react29.useCallback)((next) => {
+  const navigate = (0, import_react30.useCallback)((next) => {
     if (globalThis.location) globalThis.location.hash = next;
     setPath(next);
   }, []);
@@ -14116,22 +14444,22 @@ function systemTheme() {
   return globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 function usePanelTheme() {
-  const [choice, setChoice] = (0, import_react29.useState)(storedThemeChoice);
-  const [system, setSystem] = (0, import_react29.useState)(systemTheme);
-  (0, import_react29.useEffect)(() => {
+  const [choice, setChoice] = (0, import_react30.useState)(storedThemeChoice);
+  const [system, setSystem] = (0, import_react30.useState)(systemTheme);
+  (0, import_react30.useEffect)(() => {
     const media = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
     if (!media) return;
     const onChange = () => setSystem(media.matches ? "dark" : "light");
     media.addEventListener?.("change", onChange);
     return () => media.removeEventListener?.("change", onChange);
   }, []);
-  (0, import_react29.useEffect)(() => {
+  (0, import_react30.useEffect)(() => {
     try {
       globalThis.localStorage?.setItem(THEME_KEY, choice);
     } catch {
     }
   }, [choice]);
-  const cycle = (0, import_react29.useCallback)(() => {
+  const cycle = (0, import_react30.useCallback)(() => {
     setChoice((current) => current === "light" ? "dark" : current === "dark" ? "system" : "light");
   }, []);
   return { choice, resolved: choice === "system" ? system : choice, cycle };
@@ -14145,17 +14473,17 @@ function activeTab(path2) {
   return "board";
 }
 function PanelLink({ to, navigate, children, ...rest }) {
-  return /* @__PURE__ */ import_react28.default.createElement("a", { href: "#" + to, ...rest, onClick: (event) => {
+  return /* @__PURE__ */ import_react29.default.createElement("a", { href: "#" + to, ...rest, onClick: (event) => {
     event.preventDefault();
     navigate(to);
   } }, children);
 }
 function BrandMark() {
-  return /* @__PURE__ */ import_react28.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react28.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react28.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react28.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react28.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react28.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react28.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
+  return /* @__PURE__ */ import_react29.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react29.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react29.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react29.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react29.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react29.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react29.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
 }
 var SEARCH_WRAP_STYLE = { position: "relative", flex: "0 1 200px", minWidth: 0 };
 function GlobalSearch({ search, onSearch }) {
-  return /* @__PURE__ */ import_react28.default.createElement("div", { className: "search", style: SEARCH_WRAP_STYLE }, /* @__PURE__ */ import_react28.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react28.default.createElement(
+  return /* @__PURE__ */ import_react29.default.createElement("div", { className: "search", style: SEARCH_WRAP_STYLE }, /* @__PURE__ */ import_react29.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react29.default.createElement(
     "input",
     {
       className: "input",
@@ -14165,13 +14493,13 @@ function GlobalSearch({ search, onSearch }) {
       value: search,
       onChange: (event) => onSearch(event.target.value)
     }
-  ), search ? /* @__PURE__ */ import_react28.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => onSearch("") }, /* @__PURE__ */ import_react28.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null);
+  ), search ? /* @__PURE__ */ import_react29.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => onSearch("") }, /* @__PURE__ */ import_react29.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null);
 }
 var HINT_STYLE = { margin: 0, padding: "8px 14px", color: "var(--text-muted)", fontSize: "var(--fs-small)", lineHeight: "var(--lh-small)" };
 function NotificationCenter() {
-  const [open, setOpen] = (0, import_react29.useState)(false);
-  const wrapRef = (0, import_react29.useRef)(null);
-  (0, import_react29.useEffect)(() => {
+  const [open, setOpen] = (0, import_react30.useState)(false);
+  const wrapRef = (0, import_react30.useRef)(null);
+  (0, import_react30.useEffect)(() => {
     if (!open) return;
     const onDown = (event) => {
       if (!wrapRef.current?.contains(event.target)) setOpen(false);
@@ -14186,7 +14514,7 @@ function NotificationCenter() {
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
-  return /* @__PURE__ */ import_react28.default.createElement("div", { ref: wrapRef, style: { position: "relative" } }, /* @__PURE__ */ import_react28.default.createElement(
+  return /* @__PURE__ */ import_react29.default.createElement("div", { ref: wrapRef, style: { position: "relative" } }, /* @__PURE__ */ import_react29.default.createElement(
     "button",
     {
       className: "app-bell",
@@ -14195,13 +14523,13 @@ function NotificationCenter() {
       "aria-expanded": open,
       onClick: () => setOpen((value) => !value)
     },
-    /* @__PURE__ */ import_react28.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" })
-  ), open ? /* @__PURE__ */ import_react28.default.createElement("div", { className: "notif-center", style: { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 100 } }, /* @__PURE__ */ import_react28.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react28.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react28.default.createElement("button", { className: "notif-readall", type: "button", disabled: true }, "Прочитать все")), /* @__PURE__ */ import_react28.default.createElement("div", { className: "notif-list" }, /* @__PURE__ */ import_react28.default.createElement("p", { style: HINT_STYLE }, "Уведомлений нет"))) : null);
+    /* @__PURE__ */ import_react29.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" })
+  ), open ? /* @__PURE__ */ import_react29.default.createElement("div", { className: "notif-center", style: { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 100 } }, /* @__PURE__ */ import_react29.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react29.default.createElement("button", { className: "notif-readall", type: "button", disabled: true }, "Прочитать все")), /* @__PURE__ */ import_react29.default.createElement("div", { className: "notif-list" }, /* @__PURE__ */ import_react29.default.createElement("p", { style: HINT_STYLE }, "Уведомлений нет"))) : null);
 }
 function ShellHeader({ path: path2, navigate, theme, search, onSearch }) {
   const active = activeTab(path2);
   const themeLabel = theme.choice === "system" ? "системная" : theme.choice === "light" ? "светлая" : "тёмная";
-  return /* @__PURE__ */ import_react28.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react28.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react28.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react28.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react28.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react28.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react28.default.createElement(GlobalSearch, { search, onSearch })), /* @__PURE__ */ import_react28.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react28.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react28.default.createElement("div", { className: "app-header-right" }, /* @__PURE__ */ import_react28.default.createElement("button", { className: "app-project", type: "button", "aria-label": "Проект: " + PROJECT_NAME }, /* @__PURE__ */ import_react28.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react28.default.createElement("span", { className: "app-project-name" }, PROJECT_NAME), /* @__PURE__ */ import_react28.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react28.default.createElement(
+  return /* @__PURE__ */ import_react29.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react29.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react29.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react29.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react29.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react29.default.createElement(GlobalSearch, { search, onSearch })), /* @__PURE__ */ import_react29.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react29.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react29.default.createElement("div", { className: "app-header-right" }, /* @__PURE__ */ import_react29.default.createElement("button", { className: "app-project", type: "button", "aria-label": "Проект: " + PROJECT_NAME }, /* @__PURE__ */ import_react29.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react29.default.createElement("span", { className: "app-project-name" }, PROJECT_NAME), /* @__PURE__ */ import_react29.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react29.default.createElement(
     "button",
     {
       className: "btn-icon tip",
@@ -14210,11 +14538,11 @@ function ShellHeader({ path: path2, navigate, theme, search, onSearch }) {
       "aria-label": "Переключить тему (сейчас " + themeLabel + ")",
       onClick: theme.cycle
     },
-    /* @__PURE__ */ import_react28.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
-  ), /* @__PURE__ */ import_react28.default.createElement(PanelLink, { className: "btn-icon tip", to: "/sidebar", navigate, "data-tip": "Боковая панель S7", "aria-label": "Боковая панель" }, /* @__PURE__ */ import_react28.default.createElement("i", { className: "i i-panel-right", "aria-hidden": "true" })), /* @__PURE__ */ import_react28.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react28.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react28.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react28.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react28.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react28.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react28.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react28.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react28.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react28.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react28.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react28.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react28.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react28.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
+    /* @__PURE__ */ import_react29.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
+  ), /* @__PURE__ */ import_react29.default.createElement(PanelLink, { className: "btn-icon tip", to: "/sidebar", navigate, "data-tip": "Боковая панель S7", "aria-label": "Боковая панель" }, /* @__PURE__ */ import_react29.default.createElement("i", { className: "i i-panel-right", "aria-hidden": "true" })), /* @__PURE__ */ import_react29.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react29.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react29.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react29.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react29.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react29.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react29.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react29.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react29.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react29.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react29.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react29.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react29.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
 }
 function PendingView({ tab }) {
-  return /* @__PURE__ */ import_react28.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react28.default.createElement(
+  return /* @__PURE__ */ import_react29.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react29.default.createElement(
     StateView2,
     {
       kind: "empty",
@@ -14225,62 +14553,62 @@ function PendingView({ tab }) {
 }
 function RouteContent({ path: path2, transport, search, onSearch }) {
   if (path2 === "/board" || path2.startsWith("/board/")) {
-    return /* @__PURE__ */ import_react28.default.createElement(BoardView, { transport, search, onSearch });
+    return /* @__PURE__ */ import_react29.default.createElement(BoardView, { transport, search, onSearch });
   }
   if (path2 === "/metrics/experiments") {
-    return /* @__PURE__ */ import_react28.default.createElement(Component9, { transport });
+    return /* @__PURE__ */ import_react29.default.createElement(Component10, { transport });
   }
   if (path2 === "/agents" || path2.startsWith("/agents/")) {
-    return /* @__PURE__ */ import_react28.default.createElement(Component10, { transport });
+    return /* @__PURE__ */ import_react29.default.createElement(Component11, { transport });
   }
   if (path2 === "/new-card" || path2.startsWith("/new-card/")) {
-    return /* @__PURE__ */ import_react28.default.createElement(Component11, { transport });
+    return /* @__PURE__ */ import_react29.default.createElement(Component12, { transport });
   }
   if (path2 === "/settings/experiments") {
-    return /* @__PURE__ */ import_react28.default.createElement(settingsComponent, { transport });
+    return /* @__PURE__ */ import_react29.default.createElement(settingsComponent, { transport });
   }
   if (path2 === "/metrics" || path2.startsWith("/metrics/")) {
-    return /* @__PURE__ */ import_react28.default.createElement(MetricsScreen, { transport });
+    return /* @__PURE__ */ import_react29.default.createElement(MetricsScreen, { transport });
   }
   if (path2 === "/journal" || path2.startsWith("/journal/")) {
-    return /* @__PURE__ */ import_react28.default.createElement(Component2, { transport });
+    return /* @__PURE__ */ import_react29.default.createElement(Component2, { transport });
   }
   if (path2 === "/sidebar" || path2.startsWith("/sidebar/")) {
-    return /* @__PURE__ */ import_react28.default.createElement(Component3, { transport });
+    return /* @__PURE__ */ import_react29.default.createElement(Component3, { transport });
   }
   if (path2 === "/notifications" || path2.startsWith("/notifications/")) {
-    return /* @__PURE__ */ import_react28.default.createElement(Component6, { transport });
+    return /* @__PURE__ */ import_react29.default.createElement(Component7, { transport });
   }
   if (path2 === "/epic" || path2.startsWith("/epic/")) {
-    return /* @__PURE__ */ import_react28.default.createElement(Component, { transport });
+    return /* @__PURE__ */ import_react29.default.createElement(Component, { transport });
   }
   if (path2 === "/review-queue" || path2.startsWith("/review-queue/")) {
-    return /* @__PURE__ */ import_react28.default.createElement(Component7, { transport });
+    return /* @__PURE__ */ import_react29.default.createElement(Component8, { transport });
   }
   if (path2 === "/releases" || path2.startsWith("/releases/")) {
-    return /* @__PURE__ */ import_react28.default.createElement(Component8, { transport });
+    return /* @__PURE__ */ import_react29.default.createElement(Component9, { transport });
   }
   if (path2 === "/settings/soul/history") {
-    return /* @__PURE__ */ import_react28.default.createElement(historyComponent, { transport });
+    return /* @__PURE__ */ import_react29.default.createElement(historyComponent, { transport });
   }
   if (path2 === "/settings/soul") {
-    return /* @__PURE__ */ import_react28.default.createElement(Component5, { transport });
+    return /* @__PURE__ */ import_react29.default.createElement(Component6, { transport });
   }
   if (path2 === "/settings" || path2.startsWith("/settings/")) {
-    return /* @__PURE__ */ import_react28.default.createElement(Component4, { transport, route: path2 });
+    return /* @__PURE__ */ import_react29.default.createElement(Component5, { transport, route: path2 });
   }
   const tab = TABS.find((item) => path2 === item.path || path2.startsWith(item.path + "/"));
-  return /* @__PURE__ */ import_react28.default.createElement(PendingView, { tab: tab ?? TABS[0] });
+  return /* @__PURE__ */ import_react29.default.createElement(PendingView, { tab: tab ?? TABS[0] });
 }
 function SidebarView({ size = 16 }) {
-  return /* @__PURE__ */ import_react28.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ import_react28.default.createElement("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }), /* @__PURE__ */ import_react28.default.createElement("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" }));
+  return /* @__PURE__ */ import_react29.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ import_react29.default.createElement("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }), /* @__PURE__ */ import_react29.default.createElement("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" }));
 }
 function AppShell({ transport: provided, initialSearch = "" }) {
-  const transport = (0, import_react29.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react30.useMemo)(() => provided ?? createTransport(), [provided]);
   const [path2, navigate] = useRoute();
-  const [search, setSearch] = (0, import_react29.useState)(initialSearch);
+  const [search, setSearch] = (0, import_react30.useState)(initialSearch);
   const theme = usePanelTheme();
-  return /* @__PURE__ */ import_react28.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react28.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react28.default.createElement(ShellHeader, { path: path2, navigate, theme, search, onSearch: setSearch }), /* @__PURE__ */ import_react28.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react28.default.createElement(RouteContent, { path: path2, transport, search, onSearch: setSearch }))));
+  return /* @__PURE__ */ import_react29.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react29.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react29.default.createElement(ShellHeader, { path: path2, navigate, theme, search, onSearch: setSearch }), /* @__PURE__ */ import_react29.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react29.default.createElement(RouteContent, { path: path2, transport, search, onSearch: setSearch }))));
 }
 
 // client-src/entry.jsx
@@ -14310,10 +14638,10 @@ var plugin = {
             id: "dsh-orchestrator:orchestrator",
             title: () => "Оркестратор",
             description: () => "Доска, пул и настройки оркестратора",
-            icon: (size) => /* @__PURE__ */ import_react30.default.createElement(SidebarView, { size }),
+            icon: (size) => /* @__PURE__ */ import_react31.default.createElement(SidebarView, { size }),
             order: 31,
             single: true,
-            component: () => /* @__PURE__ */ import_react30.default.createElement(Component3, null)
+            component: () => /* @__PURE__ */ import_react31.default.createElement(Component3, null)
           }));
         }
       });
