@@ -69,6 +69,44 @@ export function createSessionAgents({ subagents = null, agents = null } = {}) {
   };
 
   /**
+   * k5904: запустить субагента потока через ctx.subagents.startActivation
+   * (provider spawn по умолчанию, delivery: parent - итог придёт уведомлением).
+   * parent - живой Agent вызывающего (exec.agent), cwd/name/prompt/agentOptions
+   * передаются готовыми из сервиса запуска. Возвращает идентификаторы публикации,
+   * не дожидаясь завершения ребёнка.
+   */
+  const start = async (caller, spec = {}, signal) => {
+    const runtime = serviceOf(subagents);
+    if (!caller) {
+      throw new Error('запуск субагента: нужен вызывающий агент (exec.agent)');
+    }
+    if (!runtime || typeof runtime.startActivation !== 'function') {
+      throw new Error('запуск субагента недоступен: сервис subagents не даёт startActivation');
+    }
+    if (!spec || typeof spec !== 'object' || typeof spec.prompt !== 'string' || !spec.prompt.trim()) {
+      throw new Error('запуск субагента: нужен непустой prompt');
+    }
+    const provider = typeof spec.provider === 'string' && spec.provider.trim() ? spec.provider.trim() : 'spawn';
+    const label = typeof spec.label === 'string' && spec.label.trim() ? spec.label.trim().slice(0, 120) : 'subagent';
+    const activation = await runtime.startActivation({
+      provider,
+      label,
+      ...(typeof spec.name === 'string' && spec.name.trim() ? { name: spec.name.trim() } : {}),
+      prompt: [{ type: 'text', text: spec.prompt }],
+      parent: caller,
+      ...(typeof spec.cwd === 'string' && spec.cwd.trim() ? { cwd: spec.cwd } : {}),
+      ...(spec.agentOptions && typeof spec.agentOptions === 'object' ? { agentOptions: spec.agentOptions } : {}),
+      signal,
+      delivery: 'parent',
+    });
+    return {
+      started: true,
+      name: activation?.name ?? spec.name ?? null,
+      childId: activation?.childId ?? null,
+    };
+  };
+
+  /**
    * k5931: остановить текущую работу живой сессии агента через DSH API
    * ctx.subagents.interrupt(targetId, { kind: 'user' }). Имя резолвится через
    * дерево вызывающего (или запомненного lead), а без него - по строке list()
@@ -109,5 +147,5 @@ export function createSessionAgents({ subagents = null, agents = null } = {}) {
     return { accepted: true, sessionId };
   };
 
-  return Object.freeze({ list, send, stop, stopById, remember });
+  return Object.freeze({ list, send, start, stop, stopById, remember });
 }

@@ -227,7 +227,9 @@ export function apply(ctx) {
       const registry = connectionCtx.workspaceRegistry
       const toolCache = new Map()
       const toolsFor = (store) => {
-        if (!toolCache.has(store)) toolCache.set(store, createCardTools({ store, actor: 'user' }))
+        if (!toolCache.has(store)) {
+          toolCache.set(store, createCardTools({ store, actor: 'user', root: projectRootOfStore(store) }))
+        }
         return toolCache.get(store)
       }
       // Панель без сессии: проект из workspaceId запроса, иначе workspace с готовым store.

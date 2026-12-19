@@ -21,6 +21,7 @@ import { FAIL_EVENT, RETURN_EVENT, needsOwner, nextState } from '../flow-engine/
 import {
   ACTORS, FLOW_EVENT, evaluateChecks, flowForCard, restoreState,
 } from '../flow-runner.mjs';
+import { cleanupCardWorktrees, closeCardMeasurements } from '../services/flow-launch.mjs';
 
 export const ERROR_CODES = Object.freeze({
   CARD_NOT_FOUND: 'CARD_NOT_FOUND',
@@ -66,11 +67,14 @@ const refusal = (code, message, state = null, checks = []) => ({
  * Инструменты флоу над одним хранилищем.
  *
  * @param {{store: object, actor?: 'user'|'lead'|'agent'|'system',
- *   agent?: string|null, rulesVersion?: string}} params
+ *   agent?: string|null, rulesVersion?: string, root?: string|null}} params
  *   store - результат openStore; actor - кто вызывает (колонка events.actor);
- *   agent - имя агента-исполнителя (колонка events.agent); rulesVersion - версия правил.
+ *   agent - имя агента-исполнителя (колонка events.agent); rulesVersion - версия правил;
+ *   root - корень репозитория для сноса worktree/lease при переходе в финальный этап (k5904).
  */
-export function createFlowTools({ store, actor = 'lead', agent = null, rulesVersion = RULES_VERSION } = {}) {
+export function createFlowTools({
+  store, actor = 'lead', agent = null, rulesVersion = RULES_VERSION, root = null,
+} = {}) {
   if (!store || typeof store.cards?.get !== 'function' || typeof store.events?.append !== 'function'
     || typeof store.receipts?.once !== 'function' || typeof store.settings?.all !== 'function') {
     throw new TypeError('createFlowTools.store: нужен открытый store (openStore)');
@@ -82,6 +86,9 @@ export function createFlowTools({ store, actor = 'lead', agent = null, rulesVers
   if (agent !== null && !isFilled(agent)) throw new TypeError('createFlowTools.agent: непустая строка или null');
   if (actor === 'agent' && agent === null) {
     throw new TypeError('createFlowTools.agent: для actor=agent имя агента обязательно');
+  }
+  if (root !== null && (typeof root !== 'string' || !root.trim())) {
+    throw new TypeError('createFlowTools.root: непустая строка или null');
   }
 
   const journalOf = (cardId) => store.events.list({ cardId, kind: FLOW_EVENT, limit: JOURNAL_LIMIT });
@@ -128,6 +135,7 @@ export function createFlowTools({ store, actor = 'lead', agent = null, rulesVers
       });
     }
     if (flow.stages[to].final) {
+      closeCardMeasurements(store, card.id, ts);
       store.cards.update(card.id, {
         status: 'done', statusReason: null, blockedReason: null, doneAt: ts, currentAgent: null, currentModel: null,
       });
@@ -189,7 +197,7 @@ export function createFlowTools({ store, actor = 'lead', agent = null, rulesVers
       return refusal(ERROR_CODES.INVALID_ARGUMENT,
         'событие «' + resolved + '» не меняет этап «' + state.stage + '»', state.stage, checks);
     }
-    return store.receipts.once({
+    const result = store.receipts.once({
       tool: RECEIPT_TOOL,
       args: { cardId: card, event, decision: decision ?? null },
       actor,
@@ -198,6 +206,14 @@ export function createFlowTools({ store, actor = 'lead', agent = null, rulesVers
         card: cardRow, flow, from: state.stage, to: next.stage, event: resolved, decision,
       }),
     }).receipt.result;
+    // k5904: финальный этап - карточка в Done; worktree/lease снимает сервис после коммита
+    // транзакции (ошибка сноса не откатывает переход, пишется worktree_cleanup_failed).
+    if (result?.ok && root && flow.stages[result.to]?.final) {
+      try {
+        cleanupCardWorktrees({ store, root, cardId: card, agent: cardRow.currentAgent ?? null, actor });
+      } catch { /* снос не должен откатывать переход */ }
+    }
+    return result;
   };
 
   /** Имя агента-исполнителя обязательно: отчёт пишет агент своего потока, а не безымянный. */

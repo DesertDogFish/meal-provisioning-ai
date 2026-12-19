@@ -869,7 +869,7 @@ function createHandlers(resolve) {
    * того же store, что и card tools: index.js передаёт в resolve только card tools.
    */
   const flowEvent = async (request) => {
-    const { store } = resolve(request);
+    const { store, root = null } = resolve(request);
     assertSameOrigin(request);
     const body = await readJsonBody(request);
     const card = field(body, 'card');
@@ -878,7 +878,7 @@ function createHandlers(resolve) {
     if (decision !== undefined && typeof decision !== 'boolean') {
       throw new PanelHttpError(400, PANEL_ERROR_CODES.INVALID_ARGUMENT, 'decision: true или false');
     }
-    const result = createFlowTools({ store, actor: 'user' }).flowEvent({ card, event, decision });
+    const result = createFlowTools({ store, actor: 'user', root }).flowEvent({ card, event, decision });
     return json(200, result);
   };
 

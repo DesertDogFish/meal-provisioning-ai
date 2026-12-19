@@ -20,6 +20,8 @@ import { collectAgentStatus, pingMessage } from '../services/live-status.mjs';
 import {
   HANDOVER_ERROR_CODES, HandoverError, detectStalled, handover, resolveLeaseFile,
 } from '../services/handover.mjs';
+import { buildFlowLaunch } from '../services/flow-launch.mjs';
+import { WorktreeToolError, createWorktreeTools } from './worktree.mjs';
 import { EVENT_ACTORS } from '../store/events.mjs';
 
 export const RULES_VERSION = '1';
@@ -124,7 +126,47 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
   };
 
   /**
-   * spawn_request: решение сервиса assigned|idle с причиной, слотом и моделью.
+   * k5904: worktree+lease под выбранного агента ДО транзакции назначения.
+   * Не git-репозиторий (конфигурация тестов/чужой root) - без worktree, не роняя назначение.
+   */
+  const canAllocateWorktree = Boolean(projectRoot && projectRoot.trim())
+    && (actor === 'user' || actor === 'lead');
+  // k5904: если транзакция назначения не прошла после выделения worktree, снимаем
+  // выделенное дерево/lease, чтобы не оставить полуназначенную карточку с сиротой.
+  let pendingWorktree = null;
+  const rollbackWorktree = () => {
+    if (!pendingWorktree) return;
+    const target = pendingWorktree;
+    pendingWorktree = null;
+    try {
+      createWorktreeTools({ root: projectRoot, store, actor, now })
+        .worktreeRemove({ path: target.path, agent: target.owner });
+    } catch { /* откат не должен скрывать исходную ошибку */ }
+  };
+  const allocateWorktree = canAllocateWorktree
+    ? (info) => {
+      const tools = createWorktreeTools({ root: projectRoot, store, actor, now });
+      try {
+        const added = tools.worktreeAdd({
+          agent: info.choice.name,
+          name: info.choice.name,
+          card: info.card.id,
+        });
+        pendingWorktree = { path: added.path, owner: info.choice.name };
+        return added.path;
+      } catch (error) {
+        if (error instanceof WorktreeToolError && error.code === 'CONFIG') return null;
+        throw error;
+      }
+    }
+    : null;
+
+  /**
+   * spawn_request (k5904): решение сервиса assigned|idle с причиной, слотом и моделью,
+   * плюс запуск потока целиком: worktree+lease (до назначения), замер (в транзакции
+   * назначения), бриф из карточки/Соула/вставок/инжекта store и (если хост даёт API)
+   * запуск субагента с готовым промптом и cwd=worktree. Без хост-API возвращает
+   * result.launch.subagent - готовые name/cwd/prompt для вызова subagent без ручной сборки.
    * Без cardId решение принимается для карточки null (сервис отвечает idle not_found),
    * role по умолчанию - кодер.
    */
@@ -138,10 +180,74 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
     if (cardId !== null && !cardRow) {
       fail(ERROR_CODES.CARD_NOT_FOUND, 'spawn_request.card: карточка «' + cardId + '» не найдена');
     }
-    const outcome = configCall('spawn_request', () => chooseForStage(cardRow, stageRole, { store, now: now() }));
+    let outcome;
+    try {
+      outcome = configCall('spawn_request', () => chooseForStage(cardRow, stageRole, {
+        store, now: now(), allocateWorktree,
+      }));
+    } catch (error) {
+      rollbackWorktree();
+      if (error instanceof WorktreeToolError) fail(error.code, error.message);
+      throw error;
+    }
+    if (!outcome.assigned) pendingWorktree = null;
     const provenance = { requestedBy: actor, rulesVersion };
-    if (outcome.assigned) return { decision: 'assigned', ...outcome.assigned, ...provenance };
-    return { decision: 'idle', reason: outcome.idle.reason, detail: outcome.idle.detail ?? null, ...provenance };
+    if (!outcome.assigned) {
+      return { decision: 'idle', reason: outcome.idle.reason, detail: outcome.idle.detail ?? null, ...provenance };
+    }
+    const assigned = outcome.assigned;
+    pendingWorktree = null;
+    let launch;
+    try {
+      launch = buildFlowLaunch({
+        store,
+        cardId: assigned.cardId,
+        role: stageRole,
+        agent: assigned.agent,
+        model: assigned.model,
+        worktree: assigned.worktree,
+        branch: assigned.agent,
+        pendingAck: assigned.pendingAck,
+        now: now(),
+      });
+    } catch (error) {
+      if (error instanceof TypeError || error instanceof RangeError) {
+        fail(ERROR_CODES.CONFIG, 'spawn_request: бриф не собран - ' + error.message);
+      }
+      throw error;
+    }
+    const result = { decision: 'assigned', ...assigned, launch, ...provenance };
+    if (typeof liveAgents?.start !== 'function') return result;
+    const title = typeof cardRow?.title === 'string' && cardRow.title.trim() ? cardRow.title.trim() : assigned.cardId;
+    let starting;
+    try {
+      starting = liveAgents.start({
+        provider: 'spawn',
+        name: assigned.agent,
+        label: title.slice(0, 120),
+        cwd: launch.cwd ?? projectRoot ?? undefined,
+        prompt: launch.prompt,
+        model: assigned.model,
+        ...(launch.subagent.agentOptions ? { agentOptions: launch.subagent.agentOptions } : {}),
+      });
+    } catch (error) {
+      if (error?.name === 'AbortError') throw error;
+      return { ...result, subagent: { started: false, error: String(error?.message ?? error) } };
+    }
+    return Promise.resolve(starting).then(
+      (started) => ({
+        ...result,
+        subagent: {
+          started: true,
+          name: started?.name ?? assigned.agent,
+          childId: started?.childId ?? null,
+        },
+      }),
+      (error) => {
+        if (error?.name === 'AbortError') throw error;
+        return { ...result, subagent: { started: false, error: String(error?.message ?? error) } };
+      },
+    );
   };
 
   /**
