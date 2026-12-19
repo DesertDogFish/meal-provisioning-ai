@@ -93,6 +93,95 @@ describe('flow_event: auto-этап', () => {
   });
 });
 
+describe('k5959: полный цикл full-пресета: Todo→coding→review→testing→Done', () => {
+  let coder;
+  let lead;
+  let measurement;
+
+  beforeEach(() => {
+    store.settings.set('flow.types', [
+      { name: 'feat', color: '#111111', preset: 'full', testing: true, needsImages: false },
+    ]);
+    store.cards.update(CARD, { type: 'feat' });
+    coder = createFlowTools({ store, actor: 'agent', agent: 'coder-1' });
+    lead = createFlowTools({ store, actor: 'lead' });
+    measurement = store.measurements.add({ cardId: CARD, agent: 'coder-1', startTs: '2026-12-20T00:00:00.000Z' });
+  });
+
+  const enteredColumns = () => store.events.list({ cardId: CARD, kind: 'column_enter' })
+    .reverse().map((event) => event.payload?.to);
+
+  it('все этапы идут штатно: переходы, колонки, стадии замера, Done', () => {
+    coder.stageReport({ card: CARD, stage: 'implement', sec: 300, summary: 'код по плану' });
+    const started = coder.flowEvent({ card: CARD, event: 'start' });
+    const submitted = coder.flowEvent({ card: CARD, event: 'submit' });
+    const approved = lead.flowEvent({ card: CARD, event: 'approve' });
+    coder.stageReport({ card: CARD, stage: 'tests', sec: 120, summary: 'целевые тесты' });
+    const tested = lead.flowEvent({ card: CARD, event: 'pass' });
+
+    assert.deepEqual(
+      [started, submitted, approved, tested].map((result) => [result.ok, result.from, result.to]),
+      [
+        [true, 'todo', 'coding'],
+        [true, 'coding', 'review'],
+        [true, 'review', 'testing'],
+        [true, 'testing', 'done'],
+      ],
+    );
+    assert.deepEqual(enteredColumns(), ['in_progress', 'review', 'testing', 'done']);
+    assert.equal(card().columnId, 'done');
+    assert.equal(card().status, 'done');
+    assert.notEqual(card().doneAt, null);
+    // Каждый переход оставил пару column_leave/column_enter и flow_transition.
+    assert.equal(store.events.list({ cardId: CARD, kind: 'column_leave' }).length, 4);
+    assert.deepEqual(
+      transitions().reverse().map((event) => [event.payload.from, event.payload.to, event.payload.event]),
+      [
+        ['todo', 'coding', 'start'],
+        ['coding', 'review', 'submit'],
+        ['review', 'testing', 'approve'],
+        ['testing', 'done', 'pass'],
+      ],
+    );
+    // Стадии замера записаны, Done закрыл замер и записал событие done.
+    assert.deepEqual(store.measurements.get(measurement.id).stages.map((stage) => stage.name), ['implement', 'tests']);
+    assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 0);
+    assert.equal(store.events.list({ cardId: CARD, kind: 'done' }).length, 1);
+  });
+
+  it('повтор события на финальном этапе идемпотентен', () => {
+    coder.flowEvent({ card: CARD, event: 'start' });
+    coder.flowEvent({ card: CARD, event: 'submit' });
+    lead.flowEvent({ card: CARD, event: 'approve' });
+    const done = lead.flowEvent({ card: CARD, event: 'pass' });
+    const count = transitions().length;
+
+    const repeated = lead.flowEvent({ card: CARD, event: 'pass' });
+
+    assert.deepEqual(repeated, done);
+    assert.equal(transitions().length, count);
+  });
+
+  it('возвраты не ломают цикл: review→coding и testing→coding, потом снова до Done', () => {
+    coder.flowEvent({ card: CARD, event: 'start' });
+    coder.flowEvent({ card: CARD, event: 'submit' });
+    const fromReview = lead.flowEvent({ card: CARD, event: 'accept', decision: false });
+    assert.deepEqual([fromReview.ok, fromReview.from, fromReview.to], [true, 'review', 'coding']);
+    assert.equal(card().columnId, 'in_progress');
+
+    coder.flowEvent({ card: CARD, event: 'submit' });
+    lead.flowEvent({ card: CARD, event: 'approve' });
+    const fromTesting = lead.flowEvent({ card: CARD, event: 'pass', decision: false });
+    assert.deepEqual([fromTesting.ok, fromTesting.from, fromTesting.to], [true, 'testing', 'coding']);
+    assert.equal(card().columnId, 'in_progress');
+
+    coder.flowEvent({ card: CARD, event: 'submit' });
+    lead.flowEvent({ card: CARD, event: 'approve' });
+    assert.equal(lead.flowEvent({ card: CARD, event: 'pass' }).to, 'done');
+    assert.equal(card().columnId, 'done');
+  });
+});
+
 describe('flow_event: owner-этап', () => {
   beforeEach(() => {
     store.settings.set('flow.manualMode', true);
