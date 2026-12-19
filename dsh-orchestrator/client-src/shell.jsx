@@ -26,6 +26,7 @@ import { Component as AgentsScreen } from './screens/agents.jsx'
 import { Component as NewCardScreen } from './screens/new-card.jsx'
 import { Component as TickReportScreen } from './screens/tick-report.jsx'
 import { Component as ModelWizardScreen } from './screens/model-wizard.jsx'
+import { Component as ImprovementsScreen } from './screens/improvements.jsx'
 import { GlobalSearch } from './screens/search.jsx'
 import { createTransport } from './transport.js'
 import { readUiPrefs, updateUiPrefs } from './ui-prefs.js'
@@ -1343,7 +1344,7 @@ function usePanelTheme() {
 function activeTab(path) {
   if (path.startsWith('/agents')) return 'agents'
   if (path.startsWith('/releases')) return 'releases'
-  if (path.startsWith('/metrics')) return 'metrics'
+  if (path.startsWith('/metrics') || path.startsWith('/improvements')) return 'metrics'
   if (path.startsWith('/journal')) return 'journal'
   if (path.startsWith('/settings')) return 'settings'
   return 'board'
@@ -1515,6 +1516,9 @@ function RouteContent({ path, transport, search, onSearch }) {
   }
   if (path === '/settings/experiments') {
     return <ExperimentsSettingsScreen transport={transport} />
+  }
+  if (path === '/improvements' || path.startsWith('/improvements/')) {
+    return <ImprovementsScreen transport={transport} />
   }
   if (path === '/metrics' || path.startsWith('/metrics/')) {
     return <MetricsScreen transport={transport} />

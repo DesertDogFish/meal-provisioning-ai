@@ -1674,4 +1674,191 @@ test('pool/probe: POST «Проверить сейчас» пробует мод
   })
 })
 
+/* ---------- k5897: экран улучшений - сигналы, кандидаты, инжект, архив ---------- */
+
+const IMPROVEMENTS = '/api/orchestrator/improvements'
+const IMPROVEMENTS_SIGNALS = IMPROVEMENTS + '/signals'
+const IMPROVEMENTS_CANDIDATES = IMPROVEMENTS + '/candidates'
+const IMPROVEMENTS_INJECT = IMPROVEMENTS + '/inject'
+const IMPROVEMENTS_ARCHIVE = IMPROVEMENTS + '/archive'
+
+/**
+ * Фикстура петли улучшения в store: наблюдение сигнала и открытый сигнал-кандидат,
+ * правила инжекта (active/paused/archived), кандидат с путём inject и подтверждённым
+ * эффектом, открытый кандидат без пути и архивный кандидат пути card с эпитафией.
+ */
+function seedImprovements(store) {
+  const NOW_ISO = '2026-12-19T10:00:00.000Z'
+  const EARLIER = '2026-12-18T10:00:00.000Z'
+  const observation = store.signals.addObservation({
+    signal: 'rework', bucket: '2026-12-19T10',
+    windowFrom: '2026-12-12T10:00:00.000Z', windowTo: NOW_ISO,
+    n: 4, value: 0.5, share: 0.5, trend: 'up', unit: 'ratio',
+    evidence: [1, 2], detail: {}, repeatable: true, createdAt: EARLIER,
+  }).row
+  const signalCandidate = store.signals.openCandidate({
+    signal: 'rework', observationId: observation.id, title: 'Возвраты с ревью',
+    value: 0.5, n: 4, threshold: 0.2, evidence: [1, 2], createdAt: EARLIER,
+  }).row
+  store.injects.add({
+    id: 'inj-rework', text: 'Правило: проверять возвраты до ready_for_accept',
+    condition: { role: 'coder' }, status: 'active', evidence: 'rework n=4', score: 2.5, createdAt: EARLIER,
+  })
+  store.injects.add({
+    id: 'inj-old', text: 'Старое правило', condition: {}, status: 'archived',
+    evidence: 'old', score: 0, reason: 'нет эффекта за окно', createdAt: EARLIER,
+  })
+  store.injects.add({
+    id: 'inj-paused', text: 'Вытесненное правило', condition: { type: 'bug' }, status: 'paused',
+    evidence: 'x', score: 0.5, reason: 'вытеснено бюджетом', createdAt: EARLIER,
+  })
+  const confirmed = store.improvements.open({
+    signal: 'rework', signalCandidateId: signalCandidate.id, title: 'Возвраты с ревью',
+    metric: 'rework', direction: 'down', unit: 'ratio',
+    baselineFrom: '2026-12-12T10:00:00.000Z', baselineTo: EARLIER, evidence: [1, 2], createdAt: EARLIER,
+  }).row
+  store.improvements.choosePath(confirmed.id, {
+    path: 'inject', pathRef: 'inj-rework', metric: 'rework', direction: 'down',
+    windowFrom: NOW_ISO, windowTo: '2026-12-26T10:00:00.000Z', activatedAt: NOW_ISO,
+  })
+  store.improvements.recordEffect(confirmed.id, {
+    decision: 'confirmed', effect: 0.1, ci: [0.02, 0.2], relativePct: -12.5, pPositive: 0.97,
+    nA: 4, nB: 5, reason: 'CI не пересекает 0 в пользу', decidedAt: NOW_ISO,
+  })
+  const open = store.improvements.open({
+    signal: 'respawn', title: 'Переспавны агентов', metric: 'respawn', direction: 'down',
+    unit: 'events', evidence: [3], createdAt: EARLIER,
+  }).row
+  const archived = store.improvements.open({
+    signal: 'test_failure', title: 'Провалы тестов', metric: 'test_failure', direction: 'down',
+    unit: 'ratio', baselineFrom: '2026-12-12T10:00:00.000Z', baselineTo: EARLIER,
+    evidence: [4], createdAt: EARLIER,
+  }).row
+  store.improvements.choosePath(archived.id, {
+    path: 'card', pathRef: 'k1', metric: 'test_failure', direction: 'down',
+    windowFrom: NOW_ISO, windowTo: '2026-12-26T10:00:00.000Z', activatedAt: NOW_ISO,
+  })
+  store.improvements.recordEffect(archived.id, {
+    decision: 'reverted', effect: -0.05, ci: [-0.2, 0.1], relativePct: -3.2, pPositive: 0.4,
+    nA: 4, nB: 4, reason: 'эффект не подтверждён', decidedAt: NOW_ISO,
+    archive: true, epitaph: 'эффект не подтверждён: -3.2% CI [-0.2, 0.1] - откатить card k1',
+  })
+  return { observation, signalCandidate, confirmed, open, archived }
+}
+
+/** withRoutes с детерминированным now для роутов улучшений. */
+async function withImprovements(run) {
+  const NOW = new Date('2026-12-19T10:00:00.000Z')
+  return withRoutes(async (ctx) => {
+    const seeded = seedImprovements(ctx.store)
+    return run({ ...ctx, seeded, NOW })
+  }, {
+    deps: ({ store, tools }) => ({
+      resolve: () => ({ store, tools, now: () => NOW }),
+    }),
+  })
+}
+
+test('улучшения/сигналы: реальные наблюдения store, открытые сигнал-кандидаты и числа окна', async () => {
+  await withImprovements(async ({ routes, seeded, NOW }) => {
+    const { status, body } = await call(routes, IMPROVEMENTS_SIGNALS)
+    assert.equal(status, 200)
+    assert.equal(body.ok, true)
+    assert.equal(body.at, NOW.toISOString())
+    assert.ok(Array.isArray(body.signals) && body.signals.length >= 10)
+    assert.ok(body.signals.every((signal) => typeof signal.id === 'string' && typeof signal.n === 'number'))
+    assert.ok(Date.parse(body.window.since) < Date.parse(body.window.until))
+    const observation = body.observations.find((row) => row.id === seeded.observation.id)
+    assert.ok(observation)
+    assert.equal(observation.signal, 'rework')
+    assert.equal(observation.value, 0.5)
+    assert.equal(observation.n, 4)
+    const candidate = body.candidates.find((row) => row.id === seeded.signalCandidate.id)
+    assert.ok(candidate)
+    assert.equal(candidate.signal, 'rework')
+    assert.equal(candidate.status, 'open')
+    assert.equal(candidate.title, 'Возвраты с ревью')
+  })
+})
+
+test('улучшения/кандидаты: реальные строки store, фильтр по статусу и пути, отказ на чужой статус', async () => {
+  await withImprovements(async ({ routes, seeded }) => {
+    const all = await call(routes, IMPROVEMENTS_CANDIDATES)
+    assert.equal(all.status, 200)
+    assert.equal(all.body.ok, true)
+    assert.equal(all.body.candidates.length, 3)
+    assert.deepEqual(all.body.counts, { open: 1, confirmed: 1, archived: 1 })
+    assert.deepEqual(all.body.paths, ['inject', 'card', 'practice'])
+    assert.deepEqual(all.body.statuses, ['open', 'active', 'confirmed', 'reverted', 'archived'])
+
+    const archived = await call(routes, IMPROVEMENTS_CANDIDATES + '?status=archived')
+    assert.equal(archived.status, 200)
+    assert.deepEqual(archived.body.candidates.map((row) => row.id), [seeded.archived.id])
+    assert.equal(archived.body.candidates[0].path, 'card')
+    assert.equal(archived.body.candidates[0].pathRef, 'k1')
+    assert.equal(archived.body.candidates[0].effect.decision, 'reverted')
+    assert.match(archived.body.candidates[0].epitaph, /эффект не подтверждён/)
+
+    const inject = await call(routes, IMPROVEMENTS_CANDIDATES + '?path=inject')
+    assert.equal(inject.status, 200)
+    assert.deepEqual(inject.body.candidates.map((row) => row.id), [seeded.confirmed.id])
+    assert.equal(inject.body.candidates[0].effect.decision, 'confirmed')
+    assert.equal(inject.body.candidates[0].effect.effect, 0.1)
+
+    const both = await call(routes, IMPROVEMENTS_CANDIDATES + '?status=open&path=card')
+    assert.equal(both.status, 200)
+    assert.deepEqual(both.body.candidates, [])
+
+    const invalid = await call(routes, IMPROVEMENTS_CANDIDATES + '?status=unknown')
+    assert.equal(invalid.status, 400)
+    assert.equal(invalid.body.code, 'INVALID_ARGUMENT')
+    assert.match(invalid.body.message, /improvement_list\.status/)
+
+    const badPath = await call(routes, IMPROVEMENTS_CANDIDATES + '?path=teleport')
+    assert.equal(badPath.status, 400)
+    assert.equal(badPath.body.code, 'INVALID_ARGUMENT')
+  })
+})
+
+test('улучшения/инжект: правила inject_rules, бюджет k5895 и эффект кандидатов пути inject', async () => {
+  await withImprovements(async ({ routes, seeded, NOW }) => {
+    const { status, body } = await call(routes, IMPROVEMENTS_INJECT)
+    assert.equal(status, 200)
+    assert.equal(body.ok, true)
+    assert.equal(body.at, NOW.toISOString())
+    assert.ok(body.budget && typeof body.budget === 'object')
+    assert.equal(typeof body.budget.limitBlocks, 'number')
+    assert.equal(typeof body.budget.blocks, 'number')
+    assert.equal(typeof body.budget.pct, 'number')
+    assert.ok(Array.isArray(body.budget.excluded))
+    assert.deepEqual(body.rules.map((rule) => rule.id).sort(), ['inj-old', 'inj-paused', 'inj-rework'])
+    const active = body.rules.find((rule) => rule.id === 'inj-rework')
+    assert.equal(active.status, 'active')
+    assert.equal(active.score, 2.5)
+    assert.deepEqual(active.condition.role, ['coder'])
+    assert.deepEqual(body.injections.map((row) => row.id), [seeded.confirmed.id])
+    assert.equal(body.injections[0].status, 'confirmed')
+    assert.equal(body.injections[0].pathRef, 'inj-rework')
+    assert.equal(body.injections[0].effect.decision, 'confirmed')
+    assert.equal(body.injections[0].effect.relativePct, -12.5)
+    assert.equal(body.counts.confirmed, 1)
+  })
+})
+
+test('улучшения/архив: только archived-кандидаты с эпитафией и архивные правила инжекта', async () => {
+  await withImprovements(async ({ routes, seeded }) => {
+    const { status, body } = await call(routes, IMPROVEMENTS_ARCHIVE)
+    assert.equal(status, 200)
+    assert.equal(body.ok, true)
+    assert.deepEqual(body.improvements.map((row) => row.id), [seeded.archived.id])
+    assert.equal(body.improvements[0].status, 'archived')
+    assert.match(body.improvements[0].epitaph, /откатить card k1/)
+    assert.equal(body.improvements[0].effect.decision, 'reverted')
+    assert.deepEqual(body.injectRules.map((rule) => rule.id), ['inj-old'])
+    assert.equal(body.injectRules[0].status, 'archived')
+    assert.equal(body.injectRules[0].reason, 'нет эффекта за окно')
+    assert.equal(body.counts.archived, 1)
+  })
+})
+
 

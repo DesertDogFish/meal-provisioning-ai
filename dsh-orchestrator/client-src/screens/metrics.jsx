@@ -603,6 +603,7 @@ function ExperimentsSection({ transport }) {
           <h2>Эксперименты</h2>
           <p className="exp-sub">Идущие, последние решения и бюджет ошибок</p>
         </div>
+        <a className="btn btn-secondary btn-sm" href="#/improvements">Улучшения</a>
         <span className="exp-count">{count}</span>
       </div>
       {state.status === 'not-connected' ? <NotConnected what="у панели нет роута экспериментов" /> : null}
