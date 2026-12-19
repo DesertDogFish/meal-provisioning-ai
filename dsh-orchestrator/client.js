@@ -13577,6 +13577,8 @@ var agents_css_default = `
   .agents-name { font-variant-numeric: tabular-nums; }
   .agents-arm { margin-left: 6px; padding: 1px 5px; border-radius: var(--r-chip); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); }
   .agents-model { color: var(--text-muted); }
+  .agents-owner { color: var(--text-muted); }
+  .agents-remote { margin-left: 6px; padding: 1px 5px; border-radius: var(--r-chip); background: var(--warning-soft); color: var(--warning-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); }
   .agents-table time { color: var(--text-muted); font-variant-numeric: tabular-nums; }
   .agent-status { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; white-space: nowrap; }
   .agent-status.is-running { background: var(--accent-soft); color: var(--accent-ink); }
@@ -13637,6 +13639,17 @@ function parseAgent(value) {
     stalled: true,
     stallMinutes: typeof value.stallMinutes === "number" && Number.isFinite(value.stallMinutes) ? value.stallMinutes : null
   } : {};
+  const owner = textOf2(value.owner);
+  const ownerLabel = textOf2(value.ownerLabel) ?? owner;
+  const sessionId = textOf2(value.sessionId);
+  const ownership = {
+    ...owner ? { owner } : {},
+    ...ownerLabel ? { ownerLabel } : {},
+    ...sessionId ? { sessionId } : {},
+    ...value.remote === true ? { remote: true } : {},
+    ...value.live === false ? { live: false } : {},
+    ...value.heartbeatStale === true ? { heartbeatStale: true } : {}
+  };
   return {
     id,
     status: value.status,
@@ -13644,6 +13657,7 @@ function parseAgent(value) {
     model: textOf2(value.model),
     lastContactAt: textOf2(value.lastContactAt) ?? textOf2(value.lastSeenAt) ?? textOf2(value.lastActionAt),
     arm: arm === 0 || arm === 1 ? arm : null,
+    ...ownership,
     ...stalled
   };
 }
@@ -13843,7 +13857,7 @@ function AgentStatusCell({ agent, pending }) {
   return /* @__PURE__ */ import_react25.default.createElement(import_react25.default.Fragment, null, /* @__PURE__ */ import_react25.default.createElement("span", { className: "agent-status is-" + agent.status }, AGENT_STATUS_LABELS[agent.status]), agent.stalled ? /* @__PURE__ */ import_react25.default.createElement("span", { className: "agent-stall", title: "Нет действий, файлов и отчёта дольше порога agents.stallMin" }, "завис ", agent.stallMinutes ?? "?", " мин") : null, pending === "ping" ? /* @__PURE__ */ import_react25.default.createElement("span", { className: "agents-pending", "aria-live": "polite" }, "пинг…") : null, pending === "stop" ? /* @__PURE__ */ import_react25.default.createElement("span", { className: "agents-pending", "aria-live": "polite" }, "стоп…") : null, pending === "handover" ? /* @__PURE__ */ import_react25.default.createElement("span", { className: "agents-pending", "aria-live": "polite" }, "перехват…") : null);
 }
 function AgentTable({ agents, pending, onPing, onStop, onHandover, onRetire }) {
-  return /* @__PURE__ */ import_react25.default.createElement("div", { className: "table-scroll agents-scroll" }, /* @__PURE__ */ import_react25.default.createElement("table", { className: "agents-table", "aria-label": "Агенты" }, /* @__PURE__ */ import_react25.default.createElement("thead", null, /* @__PURE__ */ import_react25.default.createElement("tr", null, /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "агент"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "статус"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "карточка"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "модель"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "последний контакт"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "действия"))), /* @__PURE__ */ import_react25.default.createElement("tbody", null, agents.map((agent) => /* @__PURE__ */ import_react25.default.createElement("tr", { key: agent.id }, /* @__PURE__ */ import_react25.default.createElement("td", { className: "mono agents-name" }, agent.id, agent.arm === null ? null : /* @__PURE__ */ import_react25.default.createElement("span", { className: "agents-arm" }, "arm ", agent.arm)), /* @__PURE__ */ import_react25.default.createElement("td", null, /* @__PURE__ */ import_react25.default.createElement(AgentStatusCell, { agent, pending: pending[agent.id] })), /* @__PURE__ */ import_react25.default.createElement("td", { className: "mono" }, agent.cardId ?? "—"), /* @__PURE__ */ import_react25.default.createElement("td", { className: "agents-model" }, agent.model ?? "—"), /* @__PURE__ */ import_react25.default.createElement("td", null, /* @__PURE__ */ import_react25.default.createElement("time", { dateTime: agent.lastContactAt ?? void 0, title: agent.lastContactAt ?? "контакта не было" }, formatContact(agent.lastContactAt))), /* @__PURE__ */ import_react25.default.createElement("td", { className: "agents-actions" }, agent.status === "retired" ? null : /* @__PURE__ */ import_react25.default.createElement(import_react25.default.Fragment, null, /* @__PURE__ */ import_react25.default.createElement(
+  return /* @__PURE__ */ import_react25.default.createElement("div", { className: "table-scroll agents-scroll" }, /* @__PURE__ */ import_react25.default.createElement("table", { className: "agents-table", "aria-label": "Агенты" }, /* @__PURE__ */ import_react25.default.createElement("thead", null, /* @__PURE__ */ import_react25.default.createElement("tr", null, /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "агент"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "статус"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "сессия / лид"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "карточка"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "модель"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "последний контакт"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "действия"))), /* @__PURE__ */ import_react25.default.createElement("tbody", null, agents.map((agent) => /* @__PURE__ */ import_react25.default.createElement("tr", { key: agent.id }, /* @__PURE__ */ import_react25.default.createElement("td", { className: "mono agents-name" }, agent.id, agent.arm === null ? null : /* @__PURE__ */ import_react25.default.createElement("span", { className: "agents-arm" }, "arm ", agent.arm)), /* @__PURE__ */ import_react25.default.createElement("td", null, /* @__PURE__ */ import_react25.default.createElement(AgentStatusCell, { agent, pending: pending[agent.id] })), /* @__PURE__ */ import_react25.default.createElement("td", { className: "mono agents-owner", title: agent.owner || agent.sessionId || "сессия не указана" }, agent.ownerLabel ?? agent.owner ?? agent.sessionId ?? "—", agent.remote ? /* @__PURE__ */ import_react25.default.createElement("span", { className: "agents-remote" }, "другая сессия") : null), /* @__PURE__ */ import_react25.default.createElement("td", { className: "mono" }, agent.cardId ?? "—"), /* @__PURE__ */ import_react25.default.createElement("td", { className: "agents-model" }, agent.model ?? "—"), /* @__PURE__ */ import_react25.default.createElement("td", null, /* @__PURE__ */ import_react25.default.createElement("time", { dateTime: agent.lastContactAt ?? void 0, title: agent.lastContactAt ?? "контакта не было" }, formatContact(agent.lastContactAt))), /* @__PURE__ */ import_react25.default.createElement("td", { className: "agents-actions" }, agent.status === "retired" ? null : /* @__PURE__ */ import_react25.default.createElement(import_react25.default.Fragment, null, /* @__PURE__ */ import_react25.default.createElement(
     "button",
     {
       className: "btn btn-secondary btn-sm",

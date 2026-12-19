@@ -1010,27 +1010,47 @@ function createHandlers(resolve) {
    * отдал непустой список (по запомненному ведущему), иначе свежий снимок
    * .dsh/agents-live.json, который пишет тик (k5890). Нет живых - пустой список, статус из store.
    */
-  const liveAgentsOf = (store, sessionAgents) => ({
-    list: async () => {
+  const liveAgentsOf = (store, sessionAgents) => {
+    const ownList = async () => {
       if (sessionAgents && typeof sessionAgents.list === 'function') {
         try {
           const rows = await sessionAgents.list();
-          if (Array.isArray(rows) && rows.length) return rows;
+          return Array.isArray(rows) ? rows : [];
         } catch (error) {
           if (error?.name === 'AbortError') throw error;
+          return [];
         }
       }
-      const root = projectRoot(store);
-      return [...readLiveAgentsSnapshot({ root })].map((name) => ({ name, status: 'running' }));
-    },
-    // k5931: остановка живой сессии из панели (агентский экран/перехват) через DSH interrupt.
-    stop: async (name) => {
-      if (sessionAgents && typeof sessionAgents.stop === 'function') {
-        return sessionAgents.stop(undefined, name);
-      }
-      throw new Error('живые субагенты сессии недоступны в панели: кнопка «Стоп» недоступна');
-    },
-  });
+      return [];
+    };
+    return {
+      list: async () => {
+        const rows = await ownList();
+        if (rows.length) return rows;
+        // k5932: если в общем store уже есть свежие heartbeat-строки (другие сессии),
+        // старый общий снимок не подменяет их; без свежих строк - прежний фолбэк снимка.
+        let freshStore = false;
+        try {
+          if (typeof store.agentLive?.list === 'function') {
+            freshStore = store.agentLive.list({ now: new Date().toISOString() }).some((row) => row.fresh === true);
+          }
+        } catch { freshStore = false; }
+        if (freshStore) return [];
+        const root = projectRoot(store);
+        return [...readLiveAgentsSnapshot({ root })]
+          .map((name) => ({ name, status: 'running', source: 'snapshot' }));
+      },
+      ownList,
+      ownerOf: () => (sessionAgents && typeof sessionAgents.ownerOf === 'function' ? sessionAgents.ownerOf() : null),
+      // k5931: остановка живой сессии из панели (агентский экран/перехват) через DSH interrupt.
+      stop: async (name) => {
+        if (sessionAgents && typeof sessionAgents.stop === 'function') {
+          return sessionAgents.stop(undefined, name);
+        }
+        throw new Error('живые субагенты сессии недоступны в панели: кнопка «Стоп» недоступна');
+      },
+    };
+  };
 
   /** Инструменты спавна: live-статус, пинг и перехват те же, что у DSH-тулов; root - для lease/handover-файла. */
   const spawnToolsOf = (request) => {
@@ -1116,18 +1136,32 @@ function createHandlers(resolve) {
     const body = await readJsonBody(request);
     const name = field(body, 'agent');
     const reason = field(body, 'reason');
-    const current = store.agents.get(name);
+    // k5932: агент другой сессии проекта может не иметь строки в agents (только heartbeat).
+    const liveRows = typeof store.agentLive?.find === 'function' ? store.agentLive.find(name) : [];
+    let current = store.agents.get(name);
+    if (!current && liveRows.length) {
+      const freshest = liveRows.find((row) => row.fresh) ?? liveRows[0];
+      store.agents.register({
+        name, baseName: null, model: freshest.model ?? null, createdAt: freshest.seenAt ?? new Date().toISOString(),
+      });
+      current = store.agents.get(name);
+    }
     if (!current) throw new PanelHttpError(404, 'AGENT_NOT_FOUND', 'агент «' + name + '» не найден');
     if (current.retiredAt) {
       throw new PanelHttpError(409, 'AGENT_ALREADY_RETIRED', 'агент «' + name + '» уже выведен ' + current.retiredAt);
     }
     const ageMin = Math.max(0, Math.round((Date.now() - Date.parse(current.createdAt)) / 60000));
     const agent = store.agents.retire(name);
+    try { store.agentLive?.remove?.(name); } catch { /* heartbeat протухнет по TTL */ }
+    const owner = liveRows.find((row) => row.fresh) ?? liveRows[0] ?? null;
     store.events.append({
       kind: 'agent_ttl',
       agent: name,
       actor: 'user',
-      payload: { agent: name, ageMin, reason: 'выведен из пула: ' + reason, model: current.model ?? null },
+      payload: {
+        agent: name, ageMin, reason: 'выведен из пула: ' + reason, model: current.model ?? null,
+        ...(owner?.owner ? { owner: owner.owner, sessionId: owner.sessionId ?? null } : {}),
+      },
     });
     return json(200, { ok: true, agent });
   };

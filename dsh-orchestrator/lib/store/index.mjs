@@ -7,6 +7,7 @@ import { createCardsRepository, createColumnsRepository } from './cards.mjs';
 import { createReleasesRepository } from './releases.mjs';
 import { createEventsRepository } from './events.mjs';
 import { createAgentsRepository } from './agents.mjs';
+import { createAgentLiveRepository } from './agent-live.mjs';
 import { createMeasurementsRepository } from './measurements.mjs';
 import { createNotificationsRepository } from './notifications.mjs';
 import { createHypothesesRepository } from './hypotheses.mjs';
@@ -370,6 +371,8 @@ export function openStore({ file = '', root } = {}) {
     reviews: createReviewsRepository(db),
     briefs: createBriefsRepository(db),
     agents: createAgentsRepository(db),
+    // k5932: heartbeat живых субагентов всех сессий проекта (общий источник liveness).
+    agentLive: createAgentLiveRepository(db),
     measurements: createMeasurementsRepository(db),
     notifications: createNotificationsRepository(db),
     injects: createInjectsRepository(db),

@@ -13,7 +13,7 @@ import { createSessionAgents } from './lib/services/session-agents.mjs'
 import { createMeasurementLifecycle } from './lib/services/measurement-lifecycle.mjs'
 import { TICK_KINDS, tick } from './lib/services/tick.mjs'
 import { projectRootOfStore } from './lib/services/guard.mjs'
-import { writeLiveAgentsSnapshot } from './lib/live-agents-snapshot.mjs'
+import { refreshAllSessionLiveness } from './lib/services/agent-live.mjs'
 import { mainCheckoutRoot } from './lib/session-files.mjs'
 
 export const name = 'dsh-orchestrator'
@@ -251,10 +251,8 @@ export function apply(ctx) {
       // обновляем на каждом тике (и сразу при старте), пока плагин жив.
       const root = projectRootOfStore(store)
       const refreshLiveSnapshot = () => {
-        if (!root) return Promise.resolve()
-        return liveAgents.list()
-          .then((rows) => writeLiveAgentsSnapshot({ root, rows }))
-          .catch(() => {})
+        // k5932: heartbeat всех запомненных сессий в общий store + снимок объединением.
+        return refreshAllSessionLiveness({ store, adapter: liveAgents, root }).catch(() => {})
       }
       refreshLiveSnapshot()
       const runTick = (params) => {
