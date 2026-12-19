@@ -1518,4 +1518,58 @@ describe('journals: журналы процесса в store (k5842)', () => {
   });
 });
 
+describe('reviews: вердикты ревью в журнале событий (k5840)', () => {
+  const TS = '2026-12-13T08:00:13.264Z';
+  const row = (over = {}) => ({
+    at: TS, card: 'k1', reviewer: 'reviewer-1', verdict: 'approve', notes: 'ок', commit: 'abc123', ...over,
+  });
+  // Карточка в доске нужна, чтобы card_id события ссылался на существующую строку (FK).
+  const seedCard = (id) => {
+    const db = openDatabase({ file });
+    try {
+      db.prepare('INSERT OR IGNORE INTO columns (id, title, position) VALUES (?, ?, ?)').run('todo', 'Todo', 1);
+      db.prepare('INSERT INTO cards (id, column_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run(id, 'todo', 'c', TS, TS);
+    } finally {
+      db.close();
+    }
+  };
+
+  it('импорт идемпотентен: ключ card+commit+verdict, повтор только считает', () => {
+    seedCard('k1');
+    const rows = [row(), row({ card: 'k9', commit: 'def456', verdict: 'block' })];
+    expect(store.reviews.importRows(rows)).toEqual({ imported: 2, skipped: 0, invalid: 0 });
+    expect(store.reviews.importRows(rows)).toEqual({ imported: 0, skipped: 2, invalid: 0 });
+    expect(store.events.list({ kind: 'review_verdict' })).toHaveLength(2);
+  });
+
+  it('list отдаёт строки в форме файла, approved - approve по карточке', () => {
+    seedCard('k1');
+    store.reviews.importRows([row(), row({ commit: 'zzz', verdict: 'block', notes: 'не ок' })]);
+    expect(store.reviews.list({ card: 'k1' }).map((r) => [r.card, r.reviewer, r.verdict, r.commit]))
+      .toEqual([['k1', 'reviewer-1', 'approve', 'abc123'], ['k1', 'reviewer-1', 'block', 'zzz']]);
+    expect(store.reviews.approved('k1')).toBe(true);
+    expect(store.reviews.approved('k2')).toBe(false);
+  });
+
+  it('карточки нет в доске: card_id пустой, а строка и рендер не теряются', () => {
+    expect(store.reviews.importRows([row({ card: 'k2244' })])).toEqual({ imported: 1, skipped: 0, invalid: 0 });
+    expect(store.events.list({ kind: 'review_verdict' })[0].cardId).toBeNull();
+    expect(store.reviews.approved('k2244')).toBe(true);
+    expect(JSON.parse(store.reviews.render().trim())).toMatchObject({ card: 'k2244', verdict: 'approve', commit: 'abc123' });
+  });
+
+  it('неполная строка не пишется и считается', () => {
+    expect(store.reviews.importRows([{ card: 'k1', verdict: 'approve' }])).toEqual({ imported: 0, skipped: 0, invalid: 1 });
+    expect(store.reviews.list()).toHaveLength(0);
+  });
+
+  it('метаданные ревью (minutes) переживают импорт и рендер', () => {
+    seedCard('k1');
+    store.reviews.importRows([row({ minutes: 7 })]);
+    expect(store.reviews.list({ card: 'k1' })[0].minutes).toBe(7);
+    expect(JSON.parse(store.reviews.render().trim()).minutes).toBe(7);
+  });
+});
+
+
 

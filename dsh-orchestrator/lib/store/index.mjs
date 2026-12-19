@@ -187,6 +187,115 @@ export function createExperimentJournalRepository(db) {
   };
 }
 
+// --- вердикты ревью (k5840): журнал review_verdict - единственный реестр approve/block ---
+// Строка tasks/reviews.jsonl - рендер события. Поля файла, которых нет в контракте O.2
+// (minutes, reviewDir, treeHash, tests), едут в payload: рендер и t-review без них теряли бы данные.
+
+/** Вердикт файла -> канонический вердикт O.2: block и reject - один отказ. */
+const REVIEW_VERDICT_TO_O2 = Object.freeze({ approve: 'approve', block: 'reject', reject: 'reject' });
+/** Обратно для рендера: журнал хранит O.2, файл и его потребители знают approve/block. */
+const O2_VERDICT_TO_FILE = Object.freeze({ approve: 'approve', reject: 'block' });
+/** Поля строки файла: остальные сохраняются в payload как метаданные ревью. */
+const REVIEW_ROW_FIELDS = Object.freeze(['at', 'card', 'reviewer', 'verdict', 'notes', 'commit']);
+/** Поля payload события: остальное - метаданные строки файла. */
+const REVIEW_PAYLOAD_FIELDS = Object.freeze(['verdict', 'commitRef', 'notes', 'card']);
+
+/**
+ * Строка reviews.jsonl -> данные события review_verdict.
+ * Обязательны card, commit и verdict (approve|block|reject); at - время вердикта.
+ * null - строка неполная: импорт её считает и не пишет.
+ */
+export function reviewRowToEvent(row = {}) {
+  const card = typeof row.card === 'string' ? row.card.trim() : '';
+  const commit = typeof row.commit === 'string' ? row.commit.trim() : '';
+  const verdict = REVIEW_VERDICT_TO_O2[String(row.verdict ?? '').trim()];
+  if (!card || !commit || !verdict) return null;
+  const payload = { verdict, commitRef: commit };
+  if (typeof row.notes === 'string' && row.notes.trim()) payload.notes = row.notes;
+  for (const [key, value] of Object.entries(row)) {
+    if (!REVIEW_ROW_FIELDS.includes(key)) payload[key] = value;
+  }
+  const ts = typeof row.at === 'string' && !Number.isNaN(Date.parse(row.at)) ? row.at : undefined;
+  return { ts, card, agent: typeof row.reviewer === 'string' && row.reviewer.trim() ? row.reviewer : null, payload };
+}
+
+/** Событие review_verdict -> строка в форме прежнего reviews.jsonl. */
+function toReviewRow(event) {
+  const payload = event.payload ?? {};
+  const row = {
+    at: event.ts,
+    card: event.cardId ?? payload.card ?? '',
+    reviewer: event.agent ?? '',
+    verdict: O2_VERDICT_TO_FILE[payload.verdict] ?? payload.verdict,
+    notes: payload.notes ?? '',
+    commit: payload.commitRef ?? '',
+  };
+  for (const [key, value] of Object.entries(payload)) {
+    if (!REVIEW_PAYLOAD_FIELDS.includes(key)) row[key] = value;
+  }
+  return row;
+}
+
+const reviewKey = (card, commit, verdict) => [card ?? '', commit ?? '', verdict ?? ''].join('\u0000');
+
+/**
+ * Вердикты ревью в журнале событий. list отдаёт строки в форме файла (потребители
+ * переходят на них без правки разбора), approved - единственная проверка spawn-guard,
+ * importRows переносит файл в store идемпотентно, render собирает архив обратно.
+ */
+export function createReviewsRepository(db) {
+  const allStmt = db.prepare("SELECT * FROM events WHERE kind = 'review_verdict' ORDER BY ts, id");
+  const byCardStmt = db.prepare(
+    "SELECT * FROM events WHERE kind = 'review_verdict' AND (card_id = ? OR json_extract(payload_json, '$.card') = ?) ORDER BY ts, id",
+  );
+  const cardStmt = db.prepare('SELECT 1 FROM cards WHERE id = ?');
+  const insertStmt = db.prepare(
+    'INSERT INTO events (ts, kind, card_id, agent, actor, rules_version, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  );
+  // Строка журнала -> событие в форме events.list: репозиторий ревью читает только эти поля.
+  const toEvent = (row) => ({
+    ts: row.ts, cardId: row.card_id, agent: row.agent,
+    payload: row.payload_json === null ? null : JSON.parse(row.payload_json),
+  });
+  const list = ({ card } = {}) => (card ? byCardStmt.all(card, card) : allStmt.all()).map(toEvent).map(toReviewRow);
+  return {
+    list,
+    /** Approve по карточке: есть ли среди её вердиктов хотя бы один approve. */
+    approved: (card) => list({ card }).some((row) => row.verdict === 'approve'),
+    /**
+     * Импорт строк файла: ключ идемпотентности - card+commit+verdict, повтор только
+     * считает skipped. Карточки может уже не быть в доске - тогда card_id пустой
+     * (FK на cards не нарушается), а id карточки остаётся в payload.card.
+     */
+    importRows(rows = []) {
+      const known = new Set(allStmt.all().map((event) => {
+        const payload = JSON.parse(event.payload_json) ?? {};
+        return reviewKey(event.card_id ?? payload.card, payload.commitRef, payload.verdict);
+      }));
+      const result = { imported: 0, skipped: 0, invalid: 0 };
+      withTransaction(db, () => {
+        for (const row of rows) {
+          const event = reviewRowToEvent(row);
+          if (!event) { result.invalid += 1; continue; }
+          const key = reviewKey(event.card, event.payload.commitRef, event.payload.verdict);
+          if (known.has(key)) { result.skipped += 1; continue; }
+          const cardExists = Boolean(cardStmt.get(event.card));
+          const payload = cardExists ? event.payload : { card: event.card, ...event.payload };
+          insertStmt.run(event.ts ?? nowIso(), 'review_verdict', cardExists ? event.card : null, event.agent, 'agent', '', JSON.stringify(payload));
+          known.add(key);
+          result.imported += 1;
+        }
+      });
+      return result;
+    },
+    /** tasks/reviews.jsonl из журнала: файл - архив/шим, а не второй источник правды. */
+    render: () => {
+      const rows = allStmt.all().map(toEvent).map(toReviewRow);
+      return rows.map((row) => JSON.stringify(row)).join('\n') + (rows.length ? '\n' : '');
+    },
+  };
+}
+
 /** Открыть хранилище в файле (по умолчанию .dsh/orchestrator.db проекта) и собрать репозитории. */
 export function openStore({ file = '', root } = {}) {
   const dbFile = resolveDbPath({ root, file });
@@ -198,6 +307,7 @@ export function openStore({ file = '', root } = {}) {
     cards: createCardsRepository(db),
     releases: createReleasesRepository(db),
     events: createEventsRepository(db),
+    reviews: createReviewsRepository(db),
     agents: createAgentsRepository(db),
     measurements: createMeasurementsRepository(db),
     notifications: createNotificationsRepository(db),

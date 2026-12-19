@@ -40,6 +40,8 @@ import { reviewPolicy, reviewSettings } from './lib/review-policy.mjs';
 import { liveTimers } from './rules/timer-journal.mjs'; 
 import { checkTaskPaths } from './lib/task-paths.mjs';
 import { liteScopeProblems, parseAllowedFiles, parseBriefSlice } from './lib/staged-scope.mjs';
+import { openStore } from './lib/store/index.mjs';
+import { resolveDbPath } from './lib/store/db.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -85,6 +87,17 @@ function liteBriefProblems(brief, cfg = {}, { card = '' } = {}) {
     if (ui.length) problems.push(`lite только для не-UI, а в срезе UI: ${ui.join(', ')}`);
   }
   return problems;
+}
+
+/**
+ * k5840: approve по карточке из журнала store (review_verdict) - tasks/reviews.jsonl
+ * больше не читается. Store нет - approve не подтверждён (fail-closed, файл не открываем).
+ */
+function storeApproved(cardId) {
+  const file = resolveDbPath({});
+  if (!fs.existsSync(file)) return false;
+  const store = openStore({ file });
+  try { return store.reviews.approved(cardId); } finally { store.close(); }
 }
 
 const agent = arg('agent');
@@ -259,12 +272,10 @@ if (board) {
     if (inReview && !/^review/i.test(agent)) {
       let approved = false;
       try {
-        for (const line of fs.readFileSync('tasks/reviews.jsonl', 'utf8').split('\n')) {
-          const t = line.trim();
-          if (!t) continue;
-          try { const r = JSON.parse(t); if (r.verdict === 'approve' && r.card === card) approved = true; } catch { /* битая строка не ломает проверку */ }
-        }
-      } catch { /* нет лога ревью */ }
+        approved = storeApproved(card);
+      } catch (e) {
+        fails.push('вердикты ревью не читаются из store (' + resolveDbPath({}) + '): ' + (e?.message ?? e));
+      }
       if (!approved) {
         // Одна политика ревью (lib/review-policy.mjs): мелкий не-UI фикс без approve не блокирует,
         // но только когда объём среза измерен - без чисел освобождать нечего.

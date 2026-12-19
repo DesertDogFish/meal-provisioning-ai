@@ -11,6 +11,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 import { bashPath, describeBash } from './lib/test-bash.mjs';
+import { openStore } from '../dsh-orchestrator/lib/store/index.mjs';
 import { seedBoardStore } from './tests/seed-board-store.mjs';
 import { seedCiStatus } from './tests/seed-ci-status.mjs';
 
@@ -52,6 +53,16 @@ function makeProject({ cards = [BOARD_CARD], dirty = false, timerCli = false } =
   }
   if (dirty) fs.writeFileSync(path.join(dir, 'src', 'dirty.ts'), 'export const d = 2;\n', 'utf8');
   return dir;
+}
+
+/** Вердикт ревью в store - то же событие review_verdict, что пишет инструмент плагина. */
+function seedReview({ card = 'k1', verdict = 'approve', commit = 'abc', reviewer = 'r1' } = {}) {
+  const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+  try {
+    store.events.append({ kind: 'review_verdict', cardId: card, agent: reviewer, actor: 'agent', payload: { verdict, commitRef: commit } });
+  } finally {
+    store.close();
+  }
 }
 
 function writeBrief(content) {
@@ -310,9 +321,16 @@ describeBash('k2147: Review без approve', () => {
 
   it('карточка в Review с approve - правило не блокирует', () => {
     makeProject({ cards: [{ ...BOARD_CARD, columnId: 'c3' }] });
-    fs.writeFileSync(path.join(dir, 'tasks', 'reviews.jsonl'), '{"card":"k1","reviewer":"r1","verdict":"approve","commit":"abc"}\n', 'utf8');
+    seedReview({ card: 'k1' });
     const r = run({ brief: writeBrief(GOOD_BRIEF) });
     expect(r.out).not.toMatch(/Review без approve/);
+  });
+
+  it('approve только в tasks/reviews.jsonl больше не считается: источник - store', () => {
+    makeProject({ cards: [{ ...BOARD_CARD, columnId: 'c3' }] });
+    fs.writeFileSync(path.join(dir, 'tasks', 'reviews.jsonl'), '{"card":"k1","reviewer":"r1","verdict":"approve","commit":"abc"}\n', 'utf8');
+    const r = run({ brief: writeBrief(GOOD_BRIEF) });
+    expect(r.out).toMatch(/Review без approve/);
   });
 
   it('ревьюер стартует на Review-карточке без approve: approve выдаёт он сам (k2230)', () => {
@@ -382,7 +400,7 @@ describeBash('k2277: ревью-первым - при Review больше лим
   it('Review=5, но старт на карточке из Review - разрешён', () => {
     makeProject({ cards: [BOARD_CARD, ...inReview(5)] });
     writeSettings(2);
-    fs.writeFileSync(path.join(dir, 'tasks', 'reviews.jsonl'), '{"card":"r1","reviewer":"x","verdict":"approve","commit":"abc"}\n', 'utf8');
+    seedReview({ card: 'r1', reviewer: 'x' });
     startTimer('coder-x', 'r1');
     const r = run({ card: 'r1', brief: writeBrief(GOOD_BRIEF) });
     expect(r.code).toBe(0);
