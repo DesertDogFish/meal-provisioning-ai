@@ -1752,7 +1752,7 @@ export function SettingsApp({ transport: provided, route }) {
     <section className="orch-settings" data-state={section} aria-label="Настройки оркестратора">
       <style>{SETTINGS_CSS}</style>
       <style>{STATES_CSS}</style>
-      <div className="settings-layout">
+      <div className="settings-layout" data-state={section}>
         {section === 'sidebar' ? null : <SettingsNav section={section} onNavigate={go} />}
         <div className={'settings-content' + (isSoulRoute ? ' is-route' : '') + (section === 'sidebar' ? ' is-sidebar' : '')}>
           {isSoulRoute ? (
