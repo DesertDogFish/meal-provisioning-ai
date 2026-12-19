@@ -13,6 +13,7 @@
 
 import fs from 'node:fs';
 import { readBoardCard } from '../guard/lib/board-source.mjs';
+import { taskFileFromNote } from '../guard/rules/task-status.mjs';
 import { execFileSync, execSync } from 'node:child_process';
 import { BLOCKED_REASONS, BLOCKED_REASON_HINTS } from '../process/blocked-reasons.mjs';
 import { parseModes, renderEnvironmentBlock, renderModeBlock } from '../process/brief-env.mjs';
@@ -38,6 +39,23 @@ const arg = (n, d = '') => {
   const i = argv.indexOf('--' + n);
   return i >= 0 && argv[i + 1] ? argv[i + 1] : d;
 };
+
+/**
+ * Путь файла задачи из note карточки. Закрытые файлы переносятся в tasks/done/<месяц>/, а note
+ * может ещё указывать на старый tasks/<файл>.md: ищем файл в архиве по имени, свежий месяц первым.
+ * Нет нигде - возвращаем исходный путь, чтобы вызывающий сказал «файла нет на диске» честно.
+ */
+function resolveTaskFile(note) {
+  const ref = taskFileFromNote(note);
+  if (!ref || fs.existsSync(ref)) return ref;
+  const [, base, ...rest] = ref.split('/');
+  if (rest.length) return ref;
+  try {
+    const month = fs.readdirSync('tasks/done').sort().reverse().find((m) => fs.existsSync(`tasks/done/${m}/${base}`));
+    if (month) return `tasks/done/${month}/${base}`;
+  } catch { /* tasks/done нет - путь остаётся исходным */ }
+  return ref;
+}
 
 /** CLI брифа: тот же порядок, что у scripts/brief.mjs; argv - аргументы без имени процесса. */
 export async function main(cliArgs = process.argv.slice(2)) {
@@ -90,7 +108,7 @@ if (lite) {
       process.exit(2);
     }
     liteCard = card;
-    const taskRel = String(card.note ?? '').match(/tasks\/[A-Za-z0-9_./-]+\.md/)?.[0] || '';
+    const taskRel = resolveTaskFile(card.note) || '';
     if (taskRel && fs.existsSync(taskRel)) taskFileText = fs.readFileSync(taskRel, 'utf8');
     else if (taskRel) console.error(`предупреждение: файла задачи нет на диске (${taskRel}) - бриф по note карточки`);
   }
@@ -339,7 +357,7 @@ if (injectOnly) {
   process.exit(0);
 }
 
-const taskFile = (card.note || '').match(/Задача:\s*(tasks\/[A-Za-z0-9_./-]+\.md)/)?.[1] || 'tasks/<файл>.md';
+const taskFile = resolveTaskFile(card.note) || 'tasks/<файл>.md';
 
 // k4892: пути из «файлы:» задачи сверяются с диском до запуска потока - опечатку
 // (dsh-orchestrator/ вместо skills/dsh-orchestrator/) видно в брифе, а не у кодера.

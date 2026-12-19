@@ -189,6 +189,17 @@ describe('brief.mjs', () => {
     expect(r.brief).toMatch(/указана явно/);
   });
 
+  it('карточка ссылается на tasks/<файл>.md, а файл перенесён в tasks/done - путь резолвится из архива', () => {
+    fs.mkdirSync(path.join(dir, 'tasks', 'done', '2026-12'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tasks', 'done', '2026-12', 't.md'), 'Status: READY\nфайлы: scripts/brief.mjs\n', 'utf8');
+    fs.rmSync(path.join(dir, 'tasks', 't.md'));
+    const r = runBrief([]);
+    expect(r.code).toBe(0);
+    expect(r.brief).toContain('Файл задачи: tasks/done/2026-12/t.md');
+    expect(r.brief).not.toContain('файла задачи нет на диске');
+    expect(r.brief).toContain('пути «файлы:»: 1 на месте');
+  });
+
   it('без флага берётся движущаяся гипотеза (H1), а не вторая открытая (H2)', () => {
     const r = runBrief(['--inject-only']);
     expect(r.code).toBe(0);
@@ -282,6 +293,18 @@ describe('brief.mjs', () => {
     expect(r.out).toContain('файла задачи нет');
     expect(r.brief).toContain('Файлы среза: 1');
     expect(r.brief).not.toContain('k1');
+  });
+
+  it('lite+карточка: файл задачи в tasks/done - читается оттуда, файлы среза не теряются', () => {
+    writeProcessConfig();
+    fs.mkdirSync(path.join(dir, 'tasks', 'done', '2026-12'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tasks', 'done', '2026-12', 't.md'), 'Status: DONE\nфайлы: a.mjs,b.mjs\n', 'utf8');
+    fs.rmSync(path.join(dir, 'tasks', 't.md'));
+    const r = runLite(['--card', 'k1', '--lines', '12']);
+    expect(r.code).toBe(0);
+    expect(r.out).not.toContain('файла задачи нет');
+    expect(r.brief).toContain('Файлы среза: 2');
+    expect(r.brief).toContain('- b.mjs');
   });
 
   it('lite+карточка: неизвестная карточка - отказ', () => {
