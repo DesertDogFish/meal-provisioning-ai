@@ -1,5 +1,7 @@
 // Публичный фасад хранилища оркестратора (k4636): наружу отдаются только репозитории.
 // Соединение SQLite не покидает scripts/lib/store/ - слой можно заменить на HTTP/MCP.
+import { createHash, randomUUID } from 'node:crypto';
+
 import { createReceiptsRepository, nowIso, openDatabase, resolveDbPath, withTransaction } from './db.mjs';
 import { createCardsRepository, createColumnsRepository, createReleasesRepository } from './cards.mjs';
 import { createEventsRepository } from './events.mjs';
@@ -296,6 +298,54 @@ export function createReviewsRepository(db) {
   };
 }
 
+// --- брифы карточек (k5868): бриф живёт в store, а не в tmp-файле ---
+
+const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
+
+const toBrief = (row) => (row ? {
+  id: row.id, cardId: row.card_id, agent: row.agent, version: Number(row.version),
+  text: row.text, hash: row.hash, createdAt: row.created_at,
+} : null);
+
+/**
+ * Версии брифа карточки: бриф - история, текущая версия - максимальная.
+ * hash считается здесь: он описывает сохранённый текст, а не то, что передал вызывающий.
+ */
+export function createBriefsRepository(db) {
+  const getStmt = db.prepare('SELECT * FROM briefs WHERE id = ?');
+  const listStmt = db.prepare('SELECT * FROM briefs WHERE card_id = ? ORDER BY version DESC');
+  const currentStmt = db.prepare('SELECT * FROM briefs WHERE card_id = ? ORDER BY version DESC LIMIT 1');
+  const cardStmt = db.prepare('SELECT 1 FROM cards WHERE id = ?');
+  // Версия вычисляется в том же INSERT: два читателя не получат один номер.
+  const insertStmt = db.prepare(
+    'INSERT INTO briefs (id, card_id, agent, version, text, hash, created_at) '
+    + 'SELECT ?, ?, ?, COALESCE(MAX(version), 0) + 1, ?, ?, ? FROM briefs WHERE card_id = ?',
+  );
+
+  const requireCardId = (cardId) => {
+    requireText(cardId, 'briefs.cardId');
+    if (!cardStmt.get(cardId)) throw new TypeError('briefs.cardId: карточка «' + cardId + '» не найдена');
+    return cardId;
+  };
+
+  return {
+    /** Новая версия брифа; agent - для кого бриф, null - общий бриф карточки. */
+    add({ id = randomUUID(), cardId, agent = null, text, createdAt = nowIso() } = {}) {
+      requireCardId(cardId);
+      requireText(text, 'briefs.text');
+      if (agent !== null) requireText(agent, 'briefs.agent');
+      requireText(id, 'briefs.id');
+      requireText(createdAt, 'briefs.createdAt');
+      insertStmt.run(id, cardId, agent, text, sha256(text), createdAt, cardId);
+      return toBrief(getStmt.get(id));
+    },
+    /** Текущая версия карточки или null. */
+    current: (cardId) => toBrief(currentStmt.get(requireCardId(cardId))),
+    /** Все версии, новые первыми. */
+    list: (cardId) => listStmt.all(requireCardId(cardId)).map(toBrief),
+  };
+}
+
 /** Открыть хранилище в файле (по умолчанию .dsh/orchestrator.db проекта) и собрать репозитории. */
 export function openStore({ file = '', root } = {}) {
   const dbFile = resolveDbPath({ root, file });
@@ -308,6 +358,7 @@ export function openStore({ file = '', root } = {}) {
     releases: createReleasesRepository(db),
     events: createEventsRepository(db),
     reviews: createReviewsRepository(db),
+    briefs: createBriefsRepository(db),
     agents: createAgentsRepository(db),
     measurements: createMeasurementsRepository(db),
     notifications: createNotificationsRepository(db),
