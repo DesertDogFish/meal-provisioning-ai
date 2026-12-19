@@ -201,12 +201,13 @@ export function errorBudget(store, { windowCards = 20 } = {}) {
   const all = store.cards.list();
   const size = Math.max(1, windowCards);
   const window = all.slice(-size);
+  // Одна карточка считается один раз, сколько бы red-событий (guard_hit и др.) у неё ни было.
   let redEvents = 0;
   for (const card of window) {
-    redEvents += store.events
+    const red = store.events
       .list({ cardId: card.id, limit: 1000 })
-      .filter((event) => ERROR_BUDGET_RED_KINDS.includes(event.kind))
-      .length;
+      .some((event) => ERROR_BUDGET_RED_KINDS.includes(event.kind));
+    if (red) redEvents += 1;
   }
   const redPct = window.length ? (redEvents / window.length) * 100 : 0;
   return { redPct, redEvents, cards: window.length, windowCards: size };
