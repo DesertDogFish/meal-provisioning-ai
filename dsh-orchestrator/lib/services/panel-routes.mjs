@@ -11,17 +11,22 @@ import path from 'node:path';
 
 import { needsOwner } from '../flow-engine/engine.mjs';
 import { FLOW_EVENT, flowForCard, restoreState } from '../flow-runner.mjs';
+import { createManualProvider } from '../git-provider/manual.mjs';
 import { withProjectRoot } from '../guard/context.mjs';
 import { collectSettings } from '../guard/lib/process-settings.mjs';
 import { AttachmentError, createAttachmentsRepository } from '../store/attachments.mjs';
 import { ATTACHMENT_MAX_BYTES } from '../store/cards.mjs';
 import { SCHEMA_VERSION } from '../store/db.mjs';
+import { ReleaseStoreError, createReleasesRepository } from '../store/releases.mjs';
 import { createAttachmentTools } from '../tools/attachments.mjs';
 import { CardToolError } from '../tools/cards.mjs';
+import { ExperimentToolError, createExperimentTools } from '../tools/experiments.mjs';
 import { createFlowTools } from '../tools/flow.mjs';
 import { MetricToolError, createMetricTools } from '../tools/metrics.mjs';
+import { ReleaseToolError, createReleaseTools } from '../tools/releases.mjs';
 import { SettingToolError, createSettingTools } from '../tools/settings.mjs';
 import { SoulToolError, createSoulTools } from '../tools/soul.mjs';
+import { SpawnToolError, createSpawnTools } from '../tools/spawn.mjs';
 
 /** Префикс клиентских роутов плагина (его же ждёт панель из provisions/orchestrator-panel-app). */
 export const PANEL_BASE = '/api/orchestrator';
@@ -40,6 +45,13 @@ export const COMMENT_MAX_LENGTH = 2000;
 
 /** Окно журнала флоу для реплея этапа: тот же предел, что у flow_event (JOURNAL_LIMIT). */
 export const FLOW_JOURNAL_LIMIT = 1000;
+
+/** Страница агентов и предел поиска: ответ не раздувается, клиент листает курсором. */
+export const AGENT_PAGE_LIMIT = 50;
+export const SEARCH_MAX_RESULTS = 50;
+
+/** Окно истории экспериментов в ответе списка: журнал петли, а не весь журнал событий. */
+export const EXPERIMENT_HISTORY_LIMIT = 200;
 
 /** Коды ошибок самой границы; коды инструментов (CardToolError) проходят как есть. */
 export const PANEL_ERROR_CODES = Object.freeze({
@@ -76,6 +88,19 @@ export const PANEL_ROUTES = Object.freeze([
   Object.freeze({ name: 'soulRemove', method: 'POST', path: PANEL_BASE + '/soul/remove' }),
   Object.freeze({ name: 'soulSet', method: 'POST', path: PANEL_BASE + '/soul/set' }),
   Object.freeze({ name: 'soulRestore', method: 'POST', path: PANEL_BASE + '/soul/restore' }),
+  // §5A.16: инструменты, которых ждут экраны агентов, релизов, экспериментов и поиска.
+  Object.freeze({ name: 'agentStatus', method: 'GET', path: PANEL_BASE + '/agents' }),
+  Object.freeze({ name: 'agentPing', method: 'POST', path: PANEL_BASE + '/agents/ping' }),
+  Object.freeze({ name: 'agentRetire', method: 'POST', path: PANEL_BASE + '/agents/retire' }),
+  Object.freeze({ name: 'releaseList', method: 'GET', path: PANEL_BASE + '/releases' }),
+  Object.freeze({ name: 'releaseShow', method: 'GET', path: PANEL_BASE + '/releases/show' }),
+  Object.freeze({ name: 'releaseScope', method: 'POST', path: PANEL_BASE + '/releases/scope' }),
+  Object.freeze({ name: 'releaseBlock', method: 'POST', path: PANEL_BASE + '/releases/block' }),
+  Object.freeze({ name: 'releaseCancel', method: 'POST', path: PANEL_BASE + '/releases/cancel' }),
+  Object.freeze({ name: 'experimentList', method: 'GET', path: PANEL_BASE + '/experiments' }),
+  Object.freeze({ name: 'experimentStart', method: 'POST', path: PANEL_BASE + '/experiments/start' }),
+  Object.freeze({ name: 'experimentStop', method: 'POST', path: PANEL_BASE + '/experiments/stop' }),
+  Object.freeze({ name: 'search', method: 'GET', path: PANEL_BASE + '/search' }),
 ]);
 
 /** Ожидаемый отказ роута: HTTP-код и машинный код в конверте, без throw наружу. */
@@ -130,6 +155,26 @@ function errorResponse(error) {
   // Метрики: неверные параметры - 400, негодная конфигурация store - 500.
   if (error instanceof MetricToolError) {
     return json(error.code === 'CONFIG' ? 500 : 400, failure(error.code, error.message));
+  }
+  // Агенты: неизвестный агент/карточка - 404, конфигурация хоста - 500, остальное - 400.
+  if (error instanceof SpawnToolError) {
+    const notFound = error.code === 'AGENT_NOT_FOUND' || error.code === 'CARD_NOT_FOUND';
+    return json(notFound ? 404 : (error.code === 'CONFIG' ? 500 : 400), failure(error.code, error.message));
+  }
+  // Эксперименты: неизвестный id - 404, конфигурация store - 500.
+  if (error instanceof ExperimentToolError) {
+    return json(error.code === 'EXPERIMENT_NOT_FOUND' ? 404 : (error.code === 'CONFIG' ? 500 : 400), failure(error.code, error.message));
+  }
+  // Релизы: права - 403, конфликт активного релиза - 409, отсутствие - 404.
+  if (error instanceof ReleaseToolError) {
+    const status = error.code === 'RELEASE_NOT_FOUND' ? 404
+      : error.code === 'RELEASE_FORBIDDEN' ? 403
+        : error.code === 'RELEASE_ACTIVE_CONFLICT' ? 409
+          : error.code === 'CONFIG' ? 500 : 400;
+    return json(status, failure(error.code, error.message));
+  }
+  if (error instanceof ReleaseStoreError) {
+    return json(error.code === 'RELEASE_NOT_FOUND' ? 404 : 400, failure(error.code, error.message));
   }
   if (error instanceof TypeError) return json(400, failure(PANEL_ERROR_CODES.INVALID_ARGUMENT, error.message));
   console.error('orchestrator panel route:', error);
@@ -319,6 +364,57 @@ function flowView(store, cardId) {
   return { stage: state.stage, owner: needsOwner(flow, state), transitions };
 }
 
+/** Решение эксперимента по его статусу store: ручной стоп - откат (tools/experiments.mjs). */
+const EXPERIMENT_DECISION_BY_STATUS = Object.freeze({
+  adopted: 'adopt', reverted: 'revert', extended: 'extend', set_aside: 'set_aside',
+});
+
+/** Строка эксперимента в контракте панели: ruleId - ключ рычага, окончание - stoppedAt. */
+function experimentView(row) {
+  return {
+    id: row.id,
+    ruleId: row.leverId,
+    flagKey: row.flagKey,
+    status: row.status,
+    startedAt: row.startedAt,
+    endedAt: row.stoppedAt,
+    decisionRule: row.decisionRule,
+    evaluation: null,
+    decision: EXPERIMENT_DECISION_BY_STATUS[row.status] ?? null,
+    decisionReason: row.result?.reason ?? null,
+    stopReason: row.result?.reason ?? null,
+  };
+}
+
+/** Маркер жизненного цикла эксперимента в payload settings_change -> вид строки истории. */
+const EXPERIMENT_HISTORY_KINDS = Object.freeze({
+  experiment_started: 'start', experiment_stopped: 'stop', experiment_note: 'settings',
+});
+
+function experimentHistoryText(event, kind) {
+  if (kind === 'start') return 'старт: ' + (event.payload?.key ?? '');
+  if (kind === 'stop') return 'стоп: ' + (event.payload?.new?.result?.reason ?? '');
+  return 'заметка: ' + String(event.payload?.new ?? '');
+}
+
+/** История петли из событий settings_change с маркером experimentEvent (их пишет tools/experiments.mjs). */
+function experimentHistory(store) {
+  return store.events.list({ kind: 'settings_change', limit: EXPERIMENT_HISTORY_LIMIT })
+    .filter((event) => event.payload?.experimentEvent)
+    .map((event) => {
+      const kind = EXPERIMENT_HISTORY_KINDS[event.payload.experimentEvent] ?? 'settings';
+      return {
+        id: event.id,
+        at: event.ts,
+        expId: event.expId,
+        kind,
+        actor: event.actor === 'user' || event.actor === 'lead' ? event.actor : 'system',
+        text: experimentHistoryText(event, kind),
+      };
+    })
+    .reverse();
+}
+
 /**
  * Обработчики роутов поверх store и card tools.
  * @param {(request: Request) => {store: object, tools: object}} resolve - store/tools для каждого запроса:
@@ -370,19 +466,22 @@ function createHandlers(resolve) {
 
   /** Перенос - тот же путь, что card_move: tools.move пишет manual_move/flow_transition от актора tools. */
   const move = async (request) => {
-    const { tools } = resolve(request);
+    const { store, tools } = resolve(request);
     assertSameOrigin(request);
     const body = await readJsonBody(request);
     const id = field(body, 'id');
     const columnId = field(body, 'columnId');
     const reason = body.reason === undefined ? 'panel' : field(body, 'reason');
+    const from = store.cards.get(id)?.columnId ?? null;
     const card = tools.move(id, columnId, reason, { confirm: body.confirm === true });
-    return json(200, { ok: true, card });
+    // Контракт card_move панели: откуда/куда и id события переноса (доменный tools.move отдаёт карточку).
+    const event = store.events.list({ cardId: id, kind: 'manual_move', limit: 1 })[0] ?? null;
+    return json(200, { ok: true, from, to: card.columnId, event: event?.id ?? null });
   };
 
   /** Комментарий - тот же путь, что card_comment: tools.comment пишет comment_added. */
   const comment = async (request) => {
-    const { tools } = resolve(request)
+    const { store, tools } = resolve(request)
     assertSameOrigin(request);
     const body = await readJsonBody(request);
     const id = field(body, 'id');
@@ -390,7 +489,9 @@ function createHandlers(resolve) {
     if (content.length > COMMENT_MAX_LENGTH) {
       throw new PanelHttpError(400, PANEL_ERROR_CODES.COMMENT_TOO_LONG, 'комментарий длиннее ' + COMMENT_MAX_LENGTH + ' символов');
     }
-    return json(200, { ok: true, comment: tools.comment(id, content) });
+    const created = tools.comment(id, content);
+    const event = store.events.list({ cardId: id, kind: 'comment_added', limit: 1 })[0] ?? null;
+    return json(200, { ok: true, commentId: created.id, event: event?.id ?? null });
   };
 
   /** Правка полей - тот же путь, что card_change: tools.update пишет card_updated от актора user. */
@@ -407,12 +508,17 @@ function createHandlers(resolve) {
 
   /** Подтверждение прочтения - тот же путь, что card_ack: tools.ack пишет comment_ack. */
   const ack = async (request) => {
-    const { tools } = resolve(request);
+    const { store, tools } = resolve(request);
     assertSameOrigin(request);
     const body = await readJsonBody(request);
     const id = field(body, 'id');
     const commentId = field(body, 'commentId');
-    return json(200, { ok: true, ack: tools.ack(id, commentId) });
+    tools.ack(id, commentId);
+    // Контракт card_ack панели: что ещё ждёт подтверждения после этой отметки.
+    const ackPending = store.cards.listComments(id)
+      .filter((item) => item.requiresAck && store.cards.listAcks(item.id).length === 0)
+      .map((item) => item.id);
+    return json(200, { ok: true, ackPending });
   };
 
   /** Вложение из base64: временный файл -> card_attach -> файл удаляется в любом исходе. */
@@ -587,9 +693,190 @@ function createHandlers(resolve) {
     return json(200, soulTools.soulRestore({ role: field(body, 'role'), version: body.version }));
   };
 
+  /* ---------- §5A.16: агенты, релизы, эксперименты, поиск ---------- */
+
+  /** Инструменты спавна: live-статус и шаблон пинга те же, что у DSH-тулов; доставка пинга - не граница панели. */
+  const spawnToolsOf = (request) => createSpawnTools({ store: resolve(request).store, actor: 'user' });
+
+  /** Агенты страницами: курсор - смещение в списке активных, его же клиент передаёт обратно. */
+  const agentStatus = (request) => {
+    const { cursor, limit } = queryArgs(request, { cursor: 'integer', limit: 'integer' });
+    const start = cursor ?? 0;
+    const size = limit ?? AGENT_PAGE_LIMIT;
+    if (start < 0) throw new PanelHttpError(400, PANEL_ERROR_CODES.INVALID_ARGUMENT, 'cursor: целое >= 0');
+    if (size < 1 || size > AGENT_PAGE_LIMIT) {
+      throw new PanelHttpError(400, PANEL_ERROR_CODES.INVALID_ARGUMENT, 'limit: от 1 до ' + AGENT_PAGE_LIMIT);
+    }
+    const report = spawnToolsOf(request).agentStatus({});
+    const page = report.agents.slice(start, start + size);
+    const names = new Set(page.map((agent) => agent.name));
+    const next = start + page.length;
+    return json(200, {
+      at: report.at,
+      agents: page,
+      pings: report.pings.filter((ping) => names.has(ping.agent)),
+      failures: report.failures.filter((failure) => names.has(failure.agent)),
+      cursor: next < report.agents.length ? next : null,
+    });
+  };
+
+  /** Пинг: инструмент возвращает готовое сообщение; отправку делает оркестратор, панель её не подменяет. */
+  const agentPing = async (request) => {
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    return json(200, { ok: true, ...spawnToolsOf(request).agentPing({ agent: field(body, 'agent') }) });
+  };
+
+  /**
+   * Вывод агента из пула: retired_at и терминальный статус пишет store. Отдельного вида
+   * события вывода в O.2 нет, а причина не должна пропасть: agent_ttl (жизненный цикл
+   * агента) получает причину в payload.
+   */
+  const agentRetire = async (request) => {
+    const { store } = resolve(request);
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    const name = field(body, 'agent');
+    const reason = field(body, 'reason');
+    const current = store.agents.get(name);
+    if (!current) throw new PanelHttpError(404, 'AGENT_NOT_FOUND', 'агент «' + name + '» не найден');
+    if (current.retiredAt) {
+      throw new PanelHttpError(409, 'AGENT_ALREADY_RETIRED', 'агент «' + name + '» уже выведен ' + current.retiredAt);
+    }
+    const ageMin = Math.max(0, Math.round((Date.now() - Date.parse(current.createdAt)) / 60000));
+    const agent = store.agents.retire(name);
+    store.events.append({
+      kind: 'agent_ttl',
+      agent: name,
+      actor: 'user',
+      payload: { agent: name, ageMin, reason: 'выведен из пула: ' + reason, model: current.model ?? null },
+    });
+    return json(200, { ok: true, agent });
+  };
+
+  /** Доменный репозиторий релизов: openStore отдаёт базовый CRUD, правила §12 - в store/releases.mjs. */
+  const releaseRepos = new WeakMap();
+  const releaseRepoOf = (request) => {
+    const { store } = resolve(request);
+    if (!releaseRepos.has(store)) releaseRepos.set(store, createReleasesRepository(store));
+    return releaseRepos.get(store);
+  };
+
+  /** Релизные инструменты: правила §12 живут в tools/releases.mjs, git-адаптер панели - manual. */
+  const releaseToolsOf = (request) => createReleaseTools({
+    store: resolve(request).store, releases: releaseRepoOf(request), provider: createManualProvider(), actor: 'user',
+  });
+
+  const releaseList = (request) => json(200, { releases: releaseRepoOf(request).list() });
+
+  const releaseShow = (request) => {
+    const { release } = queryArgs(request, { release: 'text' });
+    if (release === undefined) {
+      throw new PanelHttpError(400, PANEL_ERROR_CODES.MISSING_FIELD, 'release: параметр запроса обязателен');
+    }
+    return json(200, releaseToolsOf(request).show({ release }));
+  };
+
+  const releaseScope = async (request) => {
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    const release = field(body, 'release');
+    if (!Array.isArray(body.cards) || !body.cards.length) {
+      throw new PanelHttpError(400, PANEL_ERROR_CODES.MISSING_FIELD, 'cards: непустой массив id карточек обязателен');
+    }
+    return json(200, releaseToolsOf(request).scope({ release, cards: body.cards }));
+  };
+
+  const releaseBlock = async (request) => {
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    const reason = body.reason === undefined || body.reason === null ? null : field(body, 'reason');
+    return json(200, releaseToolsOf(request).block({ release: field(body, 'release'), reason }));
+  };
+
+  /** Отмена: инструмента release_cancel нет, поэтому статус ставит store, а событие - O.2 release_cancelled. */
+  const releaseCancel = async (request) => {
+    const { store } = resolve(request);
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    const id = field(body, 'release');
+    if (body.confirm !== true) {
+      throw new PanelHttpError(400, 'CONFIRM_REQUIRED', 'releaseCancel: confirm:true обязателен - отмена меняет релиз');
+    }
+    const repo = releaseRepoOf(request);
+    const current = repo.get(id);
+    if (!current) throw new PanelHttpError(404, 'RELEASE_NOT_FOUND', 'релиз «' + id + '» не найден');
+    if (['done', 'cancelled'].includes(current.status)) {
+      throw new PanelHttpError(400, 'INVALID_STATE', 'релиз «' + id + '» уже ' + current.status);
+    }
+    const release = repo.setStatus(id, 'cancelled');
+    store.events.append({ kind: 'release_cancelled', actor: 'user', payload: { releaseId: id } });
+    return json(200, release);
+  };
+
+  /** Инструменты эксперимента: жизненный цикл пишет tools/experiments.mjs, заметка старта - в журнал. */
+  const experimentToolsOf = (request) => createExperimentTools({ store: resolve(request).store, actor: 'user' });
+
+  const experimentList = (request) => {
+    const { store } = resolve(request);
+    const { status } = queryArgs(request, { status: 'text' });
+    const rows = experimentToolsOf(request).experimentList(status === undefined ? {} : { status });
+    return json(200, { experiments: rows.map(experimentView), history: experimentHistory(store) });
+  };
+
+  const experimentStart = async (request) => {
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    const ruleId = field(body, 'ruleId');
+    const note = body.note === undefined ? null : field(body, 'note');
+    const result = experimentToolsOf(request).experimentStart({ name: ruleId });
+    if (note !== null) {
+      // У записи эксперимента нет поля заметки: она живёт в журнале тем же settings_change, что и старт.
+      resolve(request).store.events.append({
+        kind: 'settings_change',
+        actor: 'user',
+        expId: result.experiment.id,
+        payload: {
+          key: 'experiments.' + result.experiment.id + '.note', old: null, new: note, experimentEvent: 'experiment_note',
+        },
+      });
+    }
+    return json(200, { ok: true, experiment: experimentView(result.experiment), eventId: result.eventId });
+  };
+
+  const experimentStop = async (request) => {
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    const result = experimentToolsOf(request).experimentStop({ id: field(body, 'id'), reason: field(body, 'reason') });
+    return json(200, { ok: true, experiment: experimentView(result.experiment), eventId: result.eventId });
+  };
+
+  /** Поиск карточек: тот же card_find, что в чате; ответ - контракт card_search панели. */
+  const search = (request) => {
+    const { tools } = resolve(request);
+    const { query, limit } = queryArgs(request, { query: 'text', limit: 'integer' });
+    if (query === undefined) {
+      throw new PanelHttpError(400, PANEL_ERROR_CODES.MISSING_FIELD, 'query: параметр запроса обязателен');
+    }
+    const size = limit ?? SEARCH_MAX_RESULTS;
+    if (size < 1 || size > SEARCH_MAX_RESULTS) {
+      throw new PanelHttpError(400, PANEL_ERROR_CODES.INVALID_ARGUMENT, 'limit: от 1 до ' + SEARCH_MAX_RESULTS);
+    }
+    const needle = query.toLowerCase();
+    const cards = tools.find({ query, limit: size }).map((card) => ({
+      cardId: card.id,
+      title: card.title ?? '',
+      column: card.columnId ?? '',
+      matchType: String(card.id).toLowerCase().includes(needle) ? 'id' : 'title',
+    }));
+    return json(200, { cards });
+  };
+
   return {
     health, board, card, move, comment, change, ack, attach, detach, attachment, flowEvent, metrics, journal,
     settings, settingsChange, soul, soulInsert, soulRemove, soulSet, soulRestore,
+    agentStatus, agentPing, agentRetire, releaseList, releaseShow, releaseScope, releaseBlock, releaseCancel,
+    experimentList, experimentStart, experimentStop, search,
   };
 }
 
@@ -606,6 +893,10 @@ function assertDeps({ connection, store, tools }) {
   if (!storeReady) throw new TypeError('registerPanelRoutes.store: нужен открытый store (openStore)');
   const toolsReady = ['find', 'get', 'move', 'comment', 'update', 'ack'].every((name) => typeof tools?.[name] === 'function');
   if (!toolsReady) throw new TypeError('registerPanelRoutes.tools: нужны card tools (find/get/move/comment/update/ack)');
+  // Роуты §5A.16 читают агентов, релизы и эксперименты прямо из store.
+  const reposReady = typeof store.agents?.list === 'function' && typeof store.releases?.list === 'function'
+    && typeof store.settings?.experiments?.list === 'function';
+  if (!reposReady) throw new TypeError('registerPanelRoutes.store: нужны репозитории agents, releases и settings.experiments');
 }
 
 /**
