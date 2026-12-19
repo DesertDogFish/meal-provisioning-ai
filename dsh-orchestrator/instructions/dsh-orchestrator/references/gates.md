@@ -38,13 +38,15 @@
 
 ## Ревью
 - **Весь новый функционал и правки гейтов** (`guard`, `spawn-guard`, `iteration-close`, `flow`,
-  `mode-guard`) идут через независимого ревьюера: approve в `tasks/reviews.jsonl`; автор кода себя
-  не ревьюит.
+  `mode-guard`) идут через независимого ревьюера: вердикт пишется в store инструментом
+  `review_verdict` (approve/block, commitRef среза, numbers, notes); автор кода себя не ревьюит.
+  `tasks/reviews.jsonl` — рендер store (`reviews render`), не источник и не обязательный шаг.
 - Ревью идёт по коммиту в read-only снимке:
   `node scripts/review-checkout.mjs create --card <id> --commit <sha> --reviewer <имя> --from <worktree кодера>`.
   Ревьюер не кодит — только чтение, проверки, вердикт.
-- Вердикт: `node scripts/review-record.mjs --card <id> --reviewer <имя> --verdict approve|block
-  --notes "…" --commit <sha> --review-dir <снимок>`. Approve без целого снимка или от того, кто
+- Вердикт: штатный инструмент `review_verdict` (субагент — `agent` из контекста; lead — явный
+  `agent`/`reviewer` или роль `lead`), block пишет `review_return`, повтор по тому же срезу
+  идемпотентен. Approve без целого снимка или от того, кто
   стартовал кодером по карточке, отклоняется механически.
 - Пороги из `scripts/process-config.json` → `pool`: `reviewRequiredForUi`, `reviewMinPriority: high`,
   `reviewMinLines: 10`, `reviewSince`; UI-ревью — моделью с картинками.

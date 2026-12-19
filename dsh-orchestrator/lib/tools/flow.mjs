@@ -238,6 +238,60 @@ export function createFlowTools({
     : refusal(ERROR_CODES.INVALID_ARGUMENT, 'agent: имя агента обязательно (отчёт пишет агент потока)'));
 
   /**
+   * Автор вердикта (k5948). Субагент пишет от своего agent из контекста сессии -
+   * подменить имя аргументом нельзя. Lead/user без агента-исполнителя называют
+   * автора явно (agent или reviewer) либо получают роль вызывающего: оркестратор = lead.
+   */
+  const verdictAuthor = (requestedAgent, reviewer) => {
+    const explicit = [];
+    if (requestedAgent !== undefined) {
+      if (!isFilled(requestedAgent)) {
+        return { error: refusal(ERROR_CODES.INVALID_ARGUMENT, 'agent: непустая строка или без поля') };
+      }
+      explicit.push(requestedAgent.trim());
+    }
+    if (reviewer !== undefined) {
+      if (!isFilled(reviewer)) {
+        return { error: refusal(ERROR_CODES.INVALID_ARGUMENT, 'reviewer: непустая строка или без поля') };
+      }
+      explicit.push(reviewer.trim());
+    }
+    if (explicit.length === 2 && explicit[0] !== explicit[1]) {
+      return { error: refusal(ERROR_CODES.INVALID_ARGUMENT, 'agent и reviewer называют разных авторов вердикта') };
+    }
+    const named = explicit[0] ?? null;
+    if (isFilled(agent)) {
+      if (named !== null && named !== agent) {
+        return {
+          error: refusal(ERROR_CODES.INVALID_ARGUMENT,
+            'agent «' + named + '» не совпадает с агентом контекста «' + agent + '»'),
+        };
+      }
+      return { name: agent };
+    }
+    if (named !== null) return { name: named };
+    if (actor === 'lead' || actor === 'user') return { name: actor };
+    return { error: refusal(ERROR_CODES.INVALID_ARGUMENT, 'agent: имя агента обязательно (отчёт пишет агент потока)') };
+  };
+
+  /**
+   * Повтор вердикта тем же автором по тому же срезу: card + commitRef + verdict + agent.
+   * Другой ревьюер - отдельная запись; повтор того же вызова не плодит дублей.
+   */
+  const existingVerdict = (kind, cardId, canonical, commitRef, verdictAgent) => store.events
+    .list({ cardId, kind, limit: JOURNAL_LIMIT })
+    .find((event) => event.agent === verdictAgent
+      && event.payload?.verdict === canonical
+      && (event.payload?.commitRef ?? null) === (commitRef ?? null)) ?? null;
+
+  /** review_return, записанный следом за вердиктом: для идемпотентного повтора block. */
+  const returnEventIdOf = (verdictEvent, canonical, expectedRemarks) => store.events
+    .list({ cardId: verdictEvent.cardId, kind: 'review_return', afterId: verdictEvent.id })
+    .find((event) => event.agent === verdictEvent.agent
+      && event.payload?.verdict === canonical
+      && event.payload?.remarksCount === expectedRemarks)?.id ?? null;
+
+  /**
    * Длительность этапа: sec или timestamps {start, end} (ISO-8601) - ровно один источник.
    * timestamps дают ещё и маркер старта (at) и время события (end).
    */
@@ -335,7 +389,9 @@ export function createFlowTools({
    * commitRef берётся у карточки (срез, к которому относится вердикт). Пишет
    * событие kind с каноническим значением вердикта O.2.
    */
-  const verdictReport = (kind, { card, verdict, numbers, remarksCount, notes } = {}) => {
+  const verdictReport = (kind, {
+    card, verdict, numbers, remarksCount, notes, agent: requestedAgent, reviewer,
+  } = {}) => {
     if (!isFilled(card)) return refusal(ERROR_CODES.INVALID_ARGUMENT, 'card: непустая строка обязательна');
     if (!isFilled(verdict)) return refusal(ERROR_CODES.INVALID_ARGUMENT, 'verdict: approve|block обязателен');
     if (!VERDICTS.includes(verdict)) {
@@ -352,8 +408,9 @@ export function createFlowTools({
     }
     const cardRow = store.cards.get(card);
     if (!cardRow) return refusal(ERROR_CODES.CARD_NOT_FOUND, 'карточка «' + card + '» не найдена');
-    const noAgent = agentRefusal();
-    if (noAgent) return noAgent;
+    const author = verdictAuthor(requestedAgent, reviewer);
+    if (author.error) return author.error;
+    const verdictAgent = author.name;
     const canonical = EVENT_VERDICT[kind][verdict];
     // k5887: commitRef - поле вердикта. Поле карточки заполняется не всегда, поэтому
     // источник тот же, к которому вердикт относится: последний сданный срез (ready_for_accept).
@@ -362,40 +419,55 @@ export function createFlowTools({
       : store.events.list({ cardId: cardRow.id, kind: 'ready_for_accept', limit: 1 })
         .map((event) => event.payload?.commitRef)
         .find(isFilled) ?? null;
-    const record = store.events.append({
-      kind,
-      cardId: cardRow.id,
-      agent,
-      actor,
-      rulesVersion,
-      payload: {
-        verdict: canonical,
-        ...(commitRef ? { commitRef } : {}),
-        ...(numbers !== undefined ? { numbers } : {}),
-        ...(remarksCount !== undefined ? { remarksCount } : {}),
-        ...(notes !== undefined ? { notes } : {}),
-      },
-    });
-    // k5911: возврат с ревью пишет review_return (явное событие для rework_rate/signals).
-    // Число замечаний - из аргумента или numbers.remarksCount; иначе 0 (число неизвестно, но возврат есть).
-    let returnRecord = null;
-    if (kind === 'review_verdict' && canonical === 'reject') {
-      const derived = isPlainObject(numbers) && Number.isInteger(numbers.remarksCount) && numbers.remarksCount >= 0
-        ? numbers.remarksCount
-        : 0;
-      returnRecord = store.events.append({
-        kind: 'review_return',
+    // Число замечаний возврата: из аргумента или numbers.remarksCount; иначе 0.
+    const derived = isPlainObject(numbers) && Number.isInteger(numbers.remarksCount) && numbers.remarksCount >= 0
+      ? numbers.remarksCount
+      : 0;
+    const returnRemarks = remarksCount ?? derived;
+    return store.transaction(() => {
+      // k5948: повтор того же вердикта по тому же срезу не пишет второе событие -
+      // отдаём прежний eventId (как повтор flow_event), guard/панель видят одну запись.
+      const existing = existingVerdict(kind, cardRow.id, canonical, commitRef, verdictAgent);
+      if (existing) {
+        const returnEventId = kind === 'review_verdict' && canonical === 'reject'
+          ? returnEventIdOf(existing, canonical, returnRemarks)
+          : null;
+        return {
+          ok: true, eventId: existing.id, kind, verdict: canonical,
+          ...(returnEventId === null ? {} : { returnEventId }),
+        };
+      }
+      const record = store.events.append({
+        kind,
         cardId: cardRow.id,
-        agent,
+        agent: verdictAgent,
         actor,
         rulesVersion,
-        payload: { verdict: canonical, remarksCount: remarksCount ?? derived },
+        payload: {
+          verdict: canonical,
+          ...(commitRef ? { commitRef } : {}),
+          ...(numbers !== undefined ? { numbers } : {}),
+          ...(remarksCount !== undefined ? { remarksCount } : {}),
+          ...(notes !== undefined ? { notes } : {}),
+        },
       });
-    }
-    return {
-      ok: true, eventId: record.id, kind, verdict: canonical,
-      ...(returnRecord ? { returnEventId: returnRecord.id } : {}),
-    };
+      // k5911: возврат с ревью пишет review_return (явное событие для rework_rate/signals).
+      let returnRecord = null;
+      if (kind === 'review_verdict' && canonical === 'reject') {
+        returnRecord = store.events.append({
+          kind: 'review_return',
+          cardId: cardRow.id,
+          agent: verdictAgent,
+          actor,
+          rulesVersion,
+          payload: { verdict: canonical, remarksCount: returnRemarks },
+        });
+      }
+      return {
+        ok: true, eventId: record.id, kind, verdict: canonical,
+        ...(returnRecord ? { returnEventId: returnRecord.id } : {}),
+      };
+    });
   };
 
   const reviewVerdict = (args = {}) => verdictReport('review_verdict', args);
