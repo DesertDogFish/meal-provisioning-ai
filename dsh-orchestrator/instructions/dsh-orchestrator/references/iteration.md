@@ -46,38 +46,36 @@ node scripts/flow.mjs approve --card <id>
 ```
 План вне scope карточки, с изменением архитектуры или данных владельца — сначала вопрос владельцу.
 
-## 3. Подготовка запуска
+## 3. Запуск потока — `spawn_request`
 ```bash
-node scripts/card-context.mjs --card <id>              # история, файлы, k-id
-node scripts/worktree.mjs add <coder>                  # свежий worktree от текущего main
-node scripts/worktree-lease.mjs acquire ...            # lease дерева
+node scripts/card-context.mjs --card <id>              # история, файлы, k-id (по желанию)
 node scripts/stand-lock.mjs acquire --owner <coder> --reason "<зачем>"   # если нужен общий стенд
-node scripts/brief.mjs --card <id> --agent <coder>     # -> tmp/brief-<coder>.md
 ```
-Правила запуска (14–16.12.2026):
+Поток запускает сервис: `spawn_request {card, role}` → `idle` (с причиной — не ошибка) или
+`assigned`. При `assigned` сервис сам:
+- выделяет свежий worktree+lease под выбранного агента (путь в `worktree`, событие `spawn_assigned`);
+- открывает замер агента (модель, оценка, сложность из карточки);
+- собирает бриф из note карточки, Соула/вставок роли и активного инжекта store (k5895/k5902),
+  сохраняет версию брифа в store, добавляет строку «Изоляция: worktree <путь>» и непрочитанные
+  комментарии;
+- запускает субагента с готовым промптом и `cwd` = worktree; без хост-API возвращает
+  `launch.subagent` (name/cwd/prompt/agentOptions) — промпт с нуля оркестратор не пишет.
+Правила запуска:
+- руками worktree (`worktree_add`/`scripts/worktree.mjs add`), замер (`agent-timer start`), бриф и
+  промпт не собираются — это делает `spawn_request`; legacy `scripts/worktree.mjs sync`
+  (fetch + merge origin/main) остаётся только для старых скриптов; при необходимости кодер
+  синхронизирует дерево через `worktree_sync`;
 - под каждый запуск — свежий worktree; worktree упавшего кодера не переиспользовать;
-- первый шаг кодера в дереве — `node scripts/worktree.mjs sync <имя>` (fetch + merge origin/main);
-- в брифе сам дописать/проверить строку «Изоляция: worktree <путь>` (`brief.mjs` её не генерирует);
-- бриф обязан содержать блоки `Гипотеза цикла: H…` (ровно одна открытая), `Правила`, `Проверки`,
-  `Не коммить`; задания пишутся файлом `tmp/task-<coder>.md` (шаблон — `skills/subagent-brief.md`);
-- замер открывает `spawn_request`/`spawn_assigned` ДО spawn-guard (модель из пула, оценка из
-  карточки); ручной `node scripts/agent-timer.mjs start …` не нужен — если позван, он идемпотентен
-  и привязывается к уже открытому замеру; стоп агента = пауза, закрытие — по Done карточки;
-- UI-карточки — только модель с `supportsImages: true`;
+- UI-карточки — только модель с `supportsImages: true` (учитывается сервисом при выборе слота);
 - `node scripts/ci-status.mjs` при сомнениях (sha + упавшие job'ы; нужен GH_TOKEN).
 
-## 4. Проверка, dispatch и реальный агент
-```bash
-node scripts/spawn-guard.mjs --agent <coder> --card <id> --brief tmp/brief-<coder>.md
-node scripts/dispatch.mjs --agent <coder> --card <id> --brief tmp/brief-<coder>.md --task tmp/task-<coder>.md
-```
-- Красный spawn-guard/dispatch → чинить причину, не обходить.
-- Зелёный → запустить реального субагента **с `cwd` = его worktree** (иначе OPS-инструменты пишут в
-  main и получают `ACCESS_DENIED`), напечатанное dispatch сообщение — как есть.
-- Проверить `list_agents`, затем `node scripts/spawn-ack.mjs` — dispatch без живого субагента =
-  задание в пустоту (guard ловит).
-- Решение о потоке и живой статус: `spawn_request` (assigned или idle с причиной) и
-  `agent_status`; пинг зависшему готовит `agent_ping`.
+## 4. Проверка и живой агент
+`spawn_request` уже запустил субагента (при хост-API `subagent.started: true`); ручные
+`scripts/dispatch.mjs`/`scripts/spawn-guard.mjs`/`spawn-ack` для нового потока не нужны.
+- Проверить `list_agents`/`agent_status`: субагент жив и привязан к карточке, `launch` содержит
+  готовый промпт и `cwd` = worktree.
+- Красное решение сервиса (`idle`) — разобрать причину, не обходить.
+- Живой статус: `agent_status`; пинг зависшему готовит `agent_ping`; штатный перехват — `agent_handover`.
 
 ## 5. Работа кодера, коммит и отчёт
 - Кодер сохраняет каждый файл сразу; работает в своём worktree; не трогает чужие незакоммиченные
@@ -108,8 +106,9 @@ node scripts/flow.mjs review --card <id> --commit <sha>
 ## 7. Мерж, снос, тесты и пуш
 - Принято → оркестратор мержит в `pool.branch` (`node scripts/integrate.mjs` / `node scripts/slice.mjs merge`);
   `integrate.mjs` не мержит при свежем красном CI на main (кроме `ci-red`).
-- Сразу после мержа: worktree снести (`worktree.mjs remove`), lease освободить; целевые тесты среза —
-  в main сразу после merge.
+- При переводе карточки в Done сервис сам закрывает открытый замер и сносит worktree/lease
+  (`worktree_cleanup_failed` в журнале, если дерево грязное); если срез закрыт вручную раньше —
+  `worktree_remove`. Целевые тесты среза — в main сразу после merge.
 - Тесты перед пушем (оркестратор): `npm run test` для `src/**`, полный `mvn test` для `backend/**`,
   при сомнении оба; числа — в карточку. Красный прогон — не пушим.
 - Пуш: `"/d/Program Files/Git/cmd/git.exe" -C <repo> push origin main` (Git for Windows).

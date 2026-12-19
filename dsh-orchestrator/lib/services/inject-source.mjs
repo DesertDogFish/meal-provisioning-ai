@@ -185,6 +185,42 @@ export function loadInjectSource({
 }
 
 /**
+ * Инжект-правила прямо из открытого store (k5904): тот же отбор по условию и бюджету,
+ * что у loadInjectSource, но без чтения файлов/открытия второй БД. Нужен сервису запуска
+ * потока и тестам на store в памяти. Пустой store.injects -> пустая секция (source: 'empty').
+ */
+export function storeInjectSource({
+  store = null, role = '', card = null, cardId = '', taskText = '', note = '',
+  now = new Date(), processBudget, apply = false,
+} = {}) {
+  const rules = store?.injects?.list?.() ?? [];
+  const id = cardId || card?.id || '';
+  const observations = collectCardObservations(store, id);
+  if (!rules.length) {
+    return {
+      source: 'empty', rules: [], text: '', markers: [], plan: null, budget: null,
+      observations, applied: { changed: false, changes: [], events: [] },
+    };
+  }
+  const context = buildInjectContext({ role, card, taskText, note });
+  const limits = resolveInjectBudget(store, { processBudget });
+  const plan = planInjectSelection(rules, context, { now, ...limits });
+  const applied = apply
+    ? applyInjectPlan(store, plan, { cardId: id, now })
+    : { changed: false, changes: [], events: [] };
+  return {
+    source: 'store',
+    rules: plan.selected,
+    text: renderInjectRules(plan.selected),
+    markers: plan.selected.map((rule) => rule.id),
+    plan,
+    budget: injectPlanSummary(plan),
+    observations,
+    applied,
+  };
+}
+
+/**
  * Статус бюджета инжекта для guard/тик/панели (k5895): занято/лимит КБ и блоков,
  * % использования, warn при >80%, активные/исключённые/кандидаты на замену.
  */

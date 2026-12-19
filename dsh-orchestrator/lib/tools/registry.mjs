@@ -878,7 +878,7 @@ const SPECS = Object.freeze([
   },
   {
     name: 'spawn_request',
-    description: 'Request a flow for a card stage: the spawn service decides assigned (agent, model, slot) or idle with a reason.',
+    description: 'Request a flow for a card stage: the spawn service decides assigned (agent, model, slot) or idle with a reason; on assigned it launches the flow itself - allocates worktree+lease, opens the measurement, builds the brief from the card/Soul/insertions/store inject rules and starts the subagent (or returns launch.subagent with ready name/cwd/prompt when the host API is unavailable). Do not assemble the brief, worktree, timer or prompt manually.',
     parameters: objectSchema({
       card: text('Card id; omit to ask the service without a card.'),
       role: text('Stage role: coder, reviewer or tester (default coder).'),
@@ -1267,7 +1267,9 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
       list: () => liveAgents.list(caller, signal),
       send: (name, text) => liveAgents.send(caller, name, text, signal),
       // k5932: владелец (корневая сессия/лид) для heartbeat в общем store.
-      ownerOf: () => (typeof liveAgents.ownerOf === 'function' ? liveAgents.ownerOf(caller ?? undefined) : null),
+      ownerOf: () => (typeof liveAgents.ownerOf === 'function' ? liveAgents.ownerOf(caller ?? undefined) : null),      ...(typeof liveAgents.start === 'function'
+        ? { start: (spec) => liveAgents.start(caller, spec, signal) }
+        : {}),
       ...(typeof liveAgents.stop === 'function'
         ? { stop: (name) => liveAgents.stop(caller, name, signal) }
         : {}),
@@ -1279,13 +1281,13 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
     const store = workspace.storeFor(root);
     let release;
     return {
-      cards: createCardTools({ store, actor, agent }),
+      cards: createCardTools({ store, actor, agent, root }),
       settings: createSettingTools({ store, actor, agent }),
       experiments: createExperimentTools({ store, actor }),
       improvements: createImprovementTools({ store, actor }),
       attachments: createAttachmentTools({ store, root, actor, agent }),
       board: createBoardIoTools({ store, actor }),
-      flow: createFlowTools({ store, actor, agent }),
+      flow: createFlowTools({ store, actor, agent, root }),
       // Лениво: runtime требует store.releases, и его отсутствие не должно ломать остальные инструменты.
       get release() {
         return (release ??= createReleaseRuntime({ store, actor, provider }));

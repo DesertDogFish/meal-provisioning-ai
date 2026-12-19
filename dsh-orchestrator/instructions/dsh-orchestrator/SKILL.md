@@ -62,7 +62,7 @@ whenToUse: The user says "режим оркестратора", asks to take the
   `epic_children`, `epic_stack`, `epic_reorder`; сводка доски — `orchestrator_status`.
 - **Флоу и отчёты потоков:** `flow_event` (owner-этап — решение оркестратора/владельца, auto —
   по checks), `stage_report`, `review_verdict`, `test_verdict`.
-- **Поток и агенты:** `spawn_request` (решение сервиса, а не действие), `agent_status`, `agent_ping`.
+- **Поток и агенты:** `spawn_request` (запускает поток целиком: решение сервиса assigned|idle; при assigned — свежий worktree+lease, замер, бриф из карточки/Соула/вставок/инжекта store и старт субагента с готовым промптом, либо `launch.subagent` без хост-API), `agent_status`, `agent_ping`, `agent_stop`, `agent_handover`.
 - **Пул и модели:** `pool_show`, `pool_change` (оркестратору — с `ownerInstruction`),
   `model_catalog`.
 - **Настройки:** `setting_show`, `setting_change` (владелец всегда; оркестратор — по
@@ -101,11 +101,16 @@ whenToUse: The user says "режим оркестратора", asks to take the
    metric.mjs не нужны. Старый план/апрув/ревью из `flow.mjs` в живом цикле не требуется.
 3. **Guard и spawn-guard до старта агента.** Читать `node scripts/guard-api.mjs --measure --strict`
    и `node scripts/process-settings.mjs --key <ключ>`; красный гейт → выполнить `nextActions`/`починить:`.
-4. **Dispatch только через `scripts/dispatch.mjs`** (он прогоняет spawn-guard до отправки);
-   бриф живёт в карточке (store, вкладка «Бриф», инструменты brief_set/brief_show), задание читается оттуда; scripts/brief.mjs с tmp-файлом - переходный путь до k5807. Замер работы открывает сам `spawn_request`/`spawn_assigned` (модель из пула, оценка из карточки) — вручную `agent-timer start` не нужен; после dispatch — живой субагент и `spawn-ack`.
+4. **Запуск потока — `spawn_request` (k5904), сервис делает всё сам:** при `assigned` он выделяет
+   свежий worktree+lease, открывает замер, собирает бриф (note карточки + Соул/вставки роли +
+   активный инжект store; версия брифа сохраняется в store) и запускает субагента с `cwd` = worktree
+   (без хост-API возвращает `launch.subagent` с готовыми name/cwd/prompt). Оркестратор не собирает
+   worktree/agent-timer/промпт руками: ручные `scripts/worktree.mjs`, `scripts/agent-timer.mjs`,
+   `scripts/dispatch.mjs`, `scripts/spawn-guard.mjs` устарели и в новой схеме не используются.
 5. **Пул и worktree:** состав пула — из `scripts/process-config.json` (см. практику 13) и
-   `pool_show`; каждому кодеру свой worktree (`worktree_add`/`worktree_list`/`worktree_sync`/
-   `worktree_remove`), общий стенд под замком.
+   `pool_show`; каждому кодеру свой worktree (в штатном запуске его создаёт `spawn_request`;
+   `worktree_list`/`worktree_add`/`worktree_sync`/`worktree_remove` — для ручного осмотра/сноса),
+   общий стенд под замком.
 6. **В работе — не больше пула.** Если Review переполнен (`reviewWipLimit`) — сначала ревью.
    Занятость считается по моделям активных замеров, имя агента — только метка.
 7. **`iteration-close` после каждой итерации:** метрика + мини-ретро + наблюдение по гипотезе;
@@ -137,13 +142,13 @@ whenToUse: The user says "режим оркестратора", asks to take the
     проверяет коммит в read-only снимке (не кодит) → оркестратор мержит в `pool.branch`
     (`integrate.mjs` / `slice.mjs`) → сносит worktree и lease (`worktree_remove`) → прогоняет тесты затронутой
     стороны → пушит и закрывает Done по локальной приёмке (зелёного CI для Done не ждём).
-15. **Worktree-дисциплина (инструменты бандла, не shell):** `worktree_list` → `worktree_add`
-    (agent/name, card, branch, lease; живой чужой lease - отказ) → первый шаг кодера —
-    `worktree_sync` (fetch + merge `pool.branch` из store); под каждый запуск — свежий worktree
-    (упавший не переиспользовать); `worktree_remove` снимает lease, отказывает на грязном дереве
-    и чужом живом lease; субагент запускается с `cwd` = его worktree (иначе OPS пишет в main);
-    в брифе строка «Изоляция: worktree <путь>». `scripts/worktree.mjs` и ручной `git worktree`
-    оркестратору не нужны.
+15. **Worktree-дисциплина (инструменты бандла, не shell):** в штатном запуске свежий worktree+lease
+    под назначенного агента создаёт `spawn_request` (путь и строка «Изоляция: worktree <путь>»
+    попадают в бриф, `cwd` субагента = worktree); `worktree_add`/`worktree_list`/`worktree_sync`/
+    `worktree_remove` — для ручного осмотра, синхронизации и сноса (живой чужой lease - отказ,
+    грязное дерево - `WORKTREE_DIRTY`); под каждый запуск — свежий worktree (упавший не
+    переиспользовать); при Done сервис сам снимает worktree/lease (`worktree_cleanup_failed` в
+    журнале, если дерево грязное). `scripts/worktree.mjs` и ручной `git worktree` оркестратору не нужны.
 16. **Пуш и CI — ворота:** тесты перед пушем (`npm run test` для `src/**`, полный `mvn test` для
     `backend/**`), числа в карточку; при красном CI не пушим — все кодеры на `ci-red` фикс,
     накопленное заливается вместе с фиксом; **«красный» = хоть один job не success**
@@ -171,15 +176,12 @@ whenToUse: The user says "режим оркестратора", asks to take the
     кандидат старше окна `practicesCandidateWindow` (1 итерация) — красный guard. Теория из отчёта
     проходит `theories.mjs check` с числами и получает ровно один путь: карточка / инжект /
     практики; подтверждённая без пути — красный guard.
-22. **Замеры и обрыв агента:** замер открывает `spawn_request`/`spawn_assigned` (до spawn-guard,
-    с моделью из пула и оценкой из карточки) — ручной `agent-timer start` не нужен, а если позван,
-    идемпотентен: второй замер не создаётся, он привязывается к открытому. Стоп агента = ПАУЗА
-    (сегмент закрыт, время паузы в работу не идёт), старт/перезапуск = продолжение того же замера;
-    закрывается замер только по Done/отмене карточки. Этап замера докладывается `stage_report`,
-    живой статус читается `agent_status`, пинг готовит `agent_ping`, поток просится `spawn_request`
-    (решает сервис; idle — не ошибка). Молчаливый обрыв — сначала пинг того же агента на продолжение
-    (до 10 неответов), новый спавн только после лимита с причиной в карточке; оценка времени (C1–C5) — в каждом ответе.
-
+22. **Замеры и обрыв агента:** замер открывает `spawn_request` при назначении (ручной `agent-timer start` не нужен; стоп агента = пауза (сегмент закрыт, время паузы в работу не идёт), старт/перезапуск = продолжение того же замера; закрытие — сервисом по `subagent/end` или при Done, тогда же
+    снимается worktree/lease); этап замера докладывается `stage_report`, живой статус читается
+    `agent_status`, пинг готовит `agent_ping`, поток просится `spawn_request` (решает сервис;
+    idle — не ошибка). Молчаливый
+    обрыв — сначала пинг того же агента на продолжение (до 10 неответов), новый спавн только
+    после лимита с причиной в карточке; оценка времени (C1–C5) — в каждом ответе.
     **Порядок «завис → перехват» (k5931):** признак «завис» виден в `agent_status` (`stalled`,
     `stalls`), тике (событие `agent_stall`) и панели: карточка в работе (running, не Suspended/
     Blocked), а у агента дольше `agents.stallMin` (дефолт 20 мин) нет событий/действий/замера и
@@ -220,10 +222,11 @@ whenToUse: The user says "режим оркестратора", asks to take the
 
 ## Итерация
 
-Карточка → In Progress → flow → (план/апрув оркестратором, если full) → свежий worktree (`worktree_add`) + sync (`worktree_sync`) →
-замер → бриф (+ «Изоляция: worktree …») → spawn-guard → dispatch → живой субагент → отчёт →
-ревью в read-only снимке → мерж → снос worktree (`worktree_remove`) → тесты → `iteration-close` → Done
-по локальной приёмке; пуш и CI идут отдельно. Пошаговые команды — `references/iteration.md`.
+Карточка → In Progress → flow → (план/апрув оркестратором, если full) → `spawn_request` (сервис:
+свежий worktree+lease, замер, бриф из карточки/Соула/инжекта, живой субагент с `cwd` = worktree) →
+отчёт → ревью в read-only снимке → мерж → тесты → `iteration-close` → Done по локальной приёмке
+(Done закрывает замер и сносит worktree/lease сервисом); пуш и CI идут отдельно. Ручные worktree,
+agent-timer, dispatch и сборка промпта не нужны. Пошаговые команды — `references/iteration.md`.
 
 ## Гейты и инструменты
 

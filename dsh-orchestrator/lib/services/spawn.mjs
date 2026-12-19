@@ -380,13 +380,22 @@ function applyAssignment({ store, card, role, slot, slotLabel, choice, worktree,
  * @param {object|null} card карточка из store.cards (null - not_found)
  * @param {'coder'|'reviewer'|'tester'} role роль этапа
  * @param {{store: object, pool?: object|Array, settings?: object, now?: Date|string,
- *   worktree?: string|null, contextTokens?: object|Function}} options
+ *   worktree?: string|null, contextTokens?: object|Function,
+ *   allocateWorktree?: (info: {card: object, role: string, model: string, slot: object,
+ *     slotLabel: string, choice: {name: string, baseName: string, reused: boolean}}
+ *   ) => string|null}} options
+ *   allocateWorktree (k5904) - синхронное выделение worktree+lease под выбранного агента
+ *   ДО транзакции назначения: путь попадает в spawn_assigned; отказ не оставляет
+ *   полуназначенную карточку.
  * @returns {{assigned: {cardId: string, agent: string, model: string, role: string,
  *   worktree: string|null, slot: string, pendingAck: string[], reused: boolean}}
  *   | {idle: {reason: string, detail?: string}}}
  */
 export function chooseForStage(card, role, options = {}) {
-  const { store, pool, settings, now = new Date(), worktree = null, contextTokens = null } = options;
+  const {
+    store, pool, settings, now = new Date(), worktree = null, contextTokens = null,
+    allocateWorktree = null,
+  } = options;
   if (!SPAWN_ROLES.includes(role)) {
     throw new TypeError('chooseForStage.role: одно из ' + SPAWN_ROLES.join('|') + ', получено «' + role + '»');
   }
@@ -404,7 +413,15 @@ export function chooseForStage(card, role, options = {}) {
   const picked = pickSlot({ store, card, role, settings: effective, pool, now: at });
   if (picked.idle) return spawnIdle(store, card, 'no_slots', picked.detail, at, attribution);
   const choice = resolveAgent({ store, card, role, slot: picked.slot, slotNumber: picked.slotNumber, settings: effective, contextTokens, now: at });
-  return applyAssignment({ store, card, role, slot: picked.slot, slotLabel: picked.slotLabel, choice, worktree, at, attribution });
+  let workspace = worktree;
+  if (typeof allocateWorktree === 'function') {
+    const allocated = allocateWorktree({
+      card, role, model: picked.slot.model, slot: picked.slot,
+      slotLabel: picked.slotLabel, choice,
+    });
+    if (allocated !== undefined && allocated !== null) workspace = allocated;
+  }
+  return applyAssignment({ store, card, role, slot: picked.slot, slotLabel: picked.slotLabel, choice, worktree: workspace, at, attribution });
 }
 
 // --- Сбои провайдера при спавне (§13.4) --------------------------------------

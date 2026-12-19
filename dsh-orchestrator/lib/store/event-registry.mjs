@@ -477,6 +477,16 @@ export const NON_O2_EVENT_KINDS = Object.freeze({
       reason: opt('text'),
     }),
   }),
+  // k5904: Done не смог снести worktree/lease (грязное дерево, чужой живой lease, git) - работа не потеряна молча.
+  worktree_cleanup_failed: Object.freeze({
+    reason: 'k5904: событие отказа сноса worktree при закрытии карточки введено вместе с сервисом запуска; O.2 дополняется отдельно',
+    contract: contract(true, {
+      worktree: req('text'),
+      owner: opt('textOrNull'),
+      code: opt('text'),
+      message: opt('text'),
+    }),
+  }),
 });
 
 /**

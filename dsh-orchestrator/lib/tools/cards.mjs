@@ -8,6 +8,7 @@
  * (у lead/user/system агента нет).
  */
 import { isSecretSetting } from '../store/settings.mjs';
+import { cleanupCardWorktrees, closeCardMeasurements } from '../services/flow-launch.mjs';
 
 /** Акторы записи (O.2): владелец, оркестратор, агент потока, система. */
 export const ACTORS = Object.freeze(['user', 'lead', 'agent', 'system']);
@@ -169,12 +170,16 @@ const isSensitiveSetting = (key) => isSecretSetting(key) || key === 'access.toke
 /**
  * Инструменты карточки над одним хранилищем.
  *
- * @param {{store: object, actor?: 'user'|'lead'|'agent'|'system', rulesVersion?: string, agent?: string|null}} params
+ * @param {{store: object, actor?: 'user'|'lead'|'agent'|'system', rulesVersion?: string,
+ *   agent?: string|null, root?: string|null}} params
  *   store - результат openStore; actor - кто вызывает (пишется в колонку events.actor);
  *   rulesVersion - версия набора правил мутации (колонка events.rules_version);
- *   agent - имя агента-исполнителя для колонки events.agent (обязательно при actor='agent').
+ *   agent - имя агента-исполнителя для колонки events.agent (обязательно при actor='agent');
+ *   root - корень репозитория для сноса worktree/lease при переводе карточки в Done (k5904).
  */
-export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VERSION, agent = null } = {}) {
+export function createCardTools({
+  store, actor = 'lead', rulesVersion = RULES_VERSION, agent = null, root = null,
+} = {}) {
   if (!store || typeof store.cards?.get !== 'function' || typeof store.events?.append !== 'function'
     || typeof store.settings?.get !== 'function' || typeof store.columns?.list !== 'function') {
     throw new TypeError('createCardTools.store: нужен открытый store (openStore)');
@@ -185,6 +190,17 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
   if (actor === 'agent' && agent === null) {
     throw new TypeError('createCardTools.agent: для actor=agent имя агента обязательно');
   }
+  if (root !== null && (typeof root !== 'string' || !root.trim())) {
+    throw new TypeError('createCardTools.root: непустая строка или null');
+  }
+
+  /** k5904: при Done сервис сносит worktree+lease запущенных потоков карточки (ошибки не ломают Done). */
+  const cleanupDoneWorktrees = (id, agentName) => {
+    if (!root) return;
+    try {
+      cleanupCardWorktrees({ store, root, cardId: id, agent: agentName ?? null, actor });
+    } catch { /* снос не должен откатывать закрытие карточки */ }
+  };
 
   /* ---------- чтение ---------- */
 
@@ -212,15 +228,7 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
   const isDoneColumn = (column) => column.title.trim().toLowerCase() === DONE_TITLE;
 
   /** Завершение карточки: status done, агент и модель сняты, история назначений остаётся в событиях. */
-  /** k5891: карточка в Done больше не держит открытый замер (слот пула свободен). */
-function closeOpenMeasurements(store, cardId, ts) {
-  if (!store.measurements?.list || !store.measurements?.finish) return;
-  for (const measurement of store.measurements.list({ cardId, open: true })) {
-    store.measurements.finish(measurement.id, { finishTs: ts });
-  }
-}
-
-const donePatch = (ts) => ({
+  const donePatch = (ts) => ({
     status: 'done', statusReason: null, blockedReason: null, doneAt: ts, currentAgent: null, currentModel: null,
   });
 
@@ -529,11 +537,16 @@ const donePatch = (ts) => ({
       if (storePatch.statusReason === undefined) storePatch.statusReason = null;
       if (storePatch.blockedReason === undefined) storePatch.blockedReason = null;
     }
-    return store.transaction(() => {
+    const updated = store.transaction(() => {
       store.cards.update(id, storePatch);
+      if (storePatch.status === 'done') {
+        closeCardMeasurements(store, id, storePatch.doneAt ?? new Date().toISOString());
+      }
       append(EVENT_KIND.cardUpdated, id, { changes: storePatch });
       return get(id);
     });
+    if (storePatch.status === 'done') cleanupDoneWorktrees(id, card.currentAgent);
+    return updated;
   };
 
   const comment = (id, text, options = {}) => {
@@ -577,13 +590,14 @@ const donePatch = (ts) => ({
       fail(ERROR_CODES.CONFIRM_REQUIRED, 'перемещение в Done требует confirm: true (карточка «' + id + '»)');
     }
     if (card.columnId === target.id) return get(id);
-    return store.transaction(() => {
+    const done = isDoneColumn(target);
+    const moved = store.transaction(() => {
       const ts = new Date().toISOString();
       store.cards.move(id, target.id);
       // Карточка в Done завершена: status done, агент/модель сняты (история - в событиях spawn_assigned).
-      if (isDoneColumn(target)) {
+      if (done) {
         store.cards.update(id, donePatch(ts));
-        closeOpenMeasurements(store, id, ts);
+        closeCardMeasurements(store, id, ts);
       }
       store.events.columnMove({
         cardId: id, from: card.columnId, to: target.id, reason: text, agent, actor, rulesVersion, ts,
@@ -597,6 +611,8 @@ const donePatch = (ts) => ({
       if (isDoneColumn(target)) append(EVENT_KIND.done, id, {}, { ts });
       return get(id);
     });
+    if (done) cleanupDoneWorktrees(id, card.currentAgent);
+    return moved;
   };
 
   const status = (id, value, reason = null, options = {}) => {
@@ -606,11 +622,11 @@ const donePatch = (ts) => ({
     if (text === 'release_block' && options?.confirm !== true) {
       fail(ERROR_CODES.CONFIRM_REQUIRED, 'release_block требует confirm: true (карточка «' + id + '»)');
     }
-    return store.transaction(() => {
+    const updated = store.transaction(() => {
       if (value === 'done') {
         const ts = new Date().toISOString();
         store.cards.update(id, { ...donePatch(ts), statusReason: text });
-        closeOpenMeasurements(store, id, ts);
+        closeCardMeasurements(store, id, ts);
       } else {
         store.cards.setStatus(id, value, text);
       }
@@ -618,6 +634,8 @@ const donePatch = (ts) => ({
       if (value === 'done') append(EVENT_KIND.done, id, {}, { ts: new Date().toISOString() });
       return get(id);
     });
+    if (value === 'done') cleanupDoneWorktrees(id, card.currentAgent);
+    return updated;
   };
 
   const epicChildren = (parent, children) => {

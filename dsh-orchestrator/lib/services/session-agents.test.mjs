@@ -34,6 +34,10 @@ function fakeHost({ entries = [], live = {}, rootId = 's-root' } = {}) {
       interrupt: (targetId, authority) => {
         calls.push(['interrupt', targetId, authority]);
       },
+      startActivation: async (spec) => {
+        calls.push(['startActivation', spec]);
+        return { name: spec.name ?? 'agent-1', childId: 's-child-new', result: Promise.resolve({}), dispose: async () => {} };
+      },
     },
     agents: { get: (id) => live[id] ?? null },
   };
@@ -96,6 +100,40 @@ describe('createSessionAgents.list lazy services', () => {
     assert.deepEqual(await adapter.list(host.caller), []);
     ready = true;
     assert.deepEqual((await adapter.list(host.caller)).map((row) => row.name), ['coder-1']);
+  });
+});
+
+describe('createSessionAgents.start', () => {
+  it('k5904: startActivation с parent=caller, prompt-блоком, cwd/name/agentOptions и delivery parent', async () => {
+    const host = fakeHost();
+    const adapter = createSessionAgents({ subagents: host.runtime, agents: host.agents });
+    const signal = new AbortController().signal;
+
+    const result = await adapter.start(host.caller, {
+      name: 'coder-1s', label: 'Поток k5904', cwd: '/wt/coder-1s', prompt: 'бриф потока',
+      agentOptions: { provider: 'test', model: 'subq' },
+    }, signal);
+
+    assert.deepEqual(result, { started: true, name: 'coder-1s', childId: 's-child-new' });
+    const call = host.calls.find((entry) => entry[0] === 'startActivation');
+    const spec = call[1];
+    assert.equal(spec.provider, 'spawn');
+    assert.equal(spec.parent, host.caller);
+    assert.equal(spec.name, 'coder-1s');
+    assert.equal(spec.label, 'Поток k5904');
+    assert.equal(spec.cwd, '/wt/coder-1s');
+    assert.deepEqual(spec.prompt, [{ type: 'text', text: 'бриф потока' }]);
+    assert.deepEqual(spec.agentOptions, { provider: 'test', model: 'subq' });
+    assert.equal(spec.delivery, 'parent');
+    assert.equal(spec.signal, signal);
+  });
+
+  it('без вызывающего агента, сервиса или prompt - понятная ошибка', async () => {
+    const host = fakeHost();
+    const adapter = createSessionAgents({ subagents: host.runtime, agents: host.agents });
+    await assert.rejects(() => adapter.start(null, { prompt: 'x' }), /вызывающий агент/);
+    await assert.rejects(() => adapter.start(host.caller, { prompt: '  ' }), /prompt/);
+    await assert.rejects(() => createSessionAgents({}).start(host.caller, { prompt: 'x' }), /startActivation/);
   });
 });
 
