@@ -27,6 +27,13 @@ function sh(cmd, cwd) {
 
 const BOARD_CARD = { id: 'k1', columnId: 'c1', title: 't', note: 'Задача: tasks/t.md\nОценка: C2 · 20 мин' };
 
+const SELF_CONTAINED_NOTE = [
+  'Цель: научить spawn-guard принимать самодостаточную карточку без файла задачи.',
+  'Декомпозиция: 1) проверка note; 2) тесты; 3) сообщения и комментарии.',
+  'Критерий: запуск по самодостаточной карточке без ссылки на файл проходит.',
+  'Оценка: C3 · 30 мин',
+].join('\n');
+
 /** Мини-проект: пустая доска, свежие журналы, инжект без маркеров, чистый git. */
 function makeProject({ cards = [BOARD_CARD], dirty = false, timerCli = false } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sguard-'));
@@ -663,6 +670,51 @@ describeBash('k4400: lite-поток без карточки', () => {
     const r = run({ lite: true, liteCard: 'k1', brief: writeBrief(LITE_BRIEF), extraArgs: ['--worktree', 'D:/wt/x'] });
     expect(r.code).not.toBe(0);
     expect(r.out).toMatch(/вне списка «файлы:» карточки/);
+  });
+
+  it('k5900: lite с самодостаточной карточкой без tasks-файла - запуск разрешён', () => {
+    makeProject({ cards: [{ id: 'k1', columnId: 'c1', title: 't', note: SELF_CONTAINED_NOTE }] });
+    writeConfig();
+    startTimer('coder-x', 'k1');
+    const r = run({ lite: true, liteCard: 'k1', brief: writeBrief(LITE_BRIEF), extraArgs: ['--worktree', 'D:/wt/x'] });
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain('разрешён по карточке k1');
+    expect(r.out).toMatch(/без tasks-файла/);
+  });
+});
+
+describeBash('k5900: самодостаточная карточка без ссылки на файл задачи', () => {
+  it('полное описание в note (≥160 символов, цель/декомпозиция/критерий) - запуск разрешён', () => {
+    makeProject({ cards: [{ id: 'k1', columnId: 'c1', title: 't', note: SELF_CONTAINED_NOTE }] });
+    startTimer('coder-x');
+    const r = run({ brief: writeBrief(GOOD_BRIEF) });
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toMatch(/разрешён/);
+    expect(r.out).not.toMatch(/нет самодостаточного описания/);
+  });
+
+  it('пустая note без ссылки на файл - отказ', () => {
+    makeProject({ cards: [{ ...BOARD_CARD, note: '' }] });
+    startTimer('coder-x');
+    const r = run({ brief: writeBrief(GOOD_BRIEF) });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/нет самодостаточного описания в note/);
+  });
+
+  it('короткая note без ссылки на файл - отказ', () => {
+    makeProject({ cards: [{ ...BOARD_CARD, note: 'Цель: коротко\nОценка: C2 · 20 мин' }] });
+    startTimer('coder-x');
+    const r = run({ brief: writeBrief(GOOD_BRIEF) });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/нет самодостаточного описания в note/);
+  });
+
+  it('длинная note без цели/декомпозиции/критерия - отказ', () => {
+    makeProject({ cards: [{ ...BOARD_CARD, note: 'просто текст ' + 'а'.repeat(160) + '\nОценка: C2 · 20 мин' }] });
+    startTimer('coder-x');
+    const r = run({ brief: writeBrief(GOOD_BRIEF) });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/нет самодостаточного описания в note/);
   });
 });
 
