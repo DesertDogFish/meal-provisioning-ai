@@ -7,6 +7,7 @@
 // репозиторий живого статуса - слой хранилища, а не сервис.
 import { attributionContext } from '../experiments/effective-settings.mjs';
 import { readLeases } from '../worktree-lease.mjs';
+import { AGENT_LIVE_DEFAULT_TTL_MIN } from '../store/agent-live.mjs';
 
 /** Статусы живого агента в панели: идёт / ждёт / висит / упал. */
 export const LIVE_STATUSES = Object.freeze(['running', 'idle', 'stale', 'dead']);
@@ -126,6 +127,7 @@ export function collectAgentStatus(options = {}) {
   const {
     store, now = new Date(), stalePingMin = DEFAULT_STALE_PING_MIN, ttlMin = DEFAULT_TTL_MIN,
     leases = [], leaseFile = null, sessions = {}, eventLimit = 1000,
+    heartbeatTtlMin = AGENT_LIVE_DEFAULT_TTL_MIN,
   } = options;
   if (!store) throw new TypeError('collectAgentStatus.store: хранилище обязательно');
   const at = toDate(now);
@@ -133,6 +135,20 @@ export function collectAgentStatus(options = {}) {
   const lastByAgent = new Map();
   for (const event of store.events.list({ limit: eventLimit })) {
     if (event.agent && !lastByAgent.has(event.agent)) lastByAgent.set(event.agent, event);
+  }
+  // k5932: свежий heartbeat из общего store - сессия агента жива, даже если её запустила
+  // другая сессия/лид проекта (иначе тик новой сессии мог вывести чужих агентов в dead).
+  const liveSessions = new Map();
+  if (typeof store.agentLive?.list === 'function') {
+    try {
+      for (const row of store.agentLive.list({ now: at.toISOString(), ttlMin: heartbeatTtlMin })) {
+        if (!row || row.fresh !== true) continue;
+        liveSessions.set(row.name, {
+          status: row.status === 'running' ? 'running' : 'idle',
+          lastSeenAt: row.seenAt,
+        });
+      }
+    } catch { /* сбой heartbeat-таблицы не должен ронять отчёт store */ }
   }
 
   const agents = [];
@@ -145,7 +161,7 @@ export function collectAgentStatus(options = {}) {
       lease: (allLeases ?? []).find((item) => item.owner === agent.name) ?? null,
       event: lastByAgent.get(agent.name) ?? null,
       measurement: store.measurements.list({ agent: agent.name, limit: 1 })[0] ?? null,
-      session: sessions[agent.name] ?? null,
+      session: sessions[agent.name] ?? liveSessions.get(agent.name) ?? null,
       at, stalePingMin, ttlMin,
     });
     if (snapshot.failure && !AGENT_FAIL_REASONS.includes(snapshot.failure.reason)) {

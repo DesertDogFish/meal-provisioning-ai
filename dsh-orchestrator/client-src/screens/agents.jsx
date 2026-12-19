@@ -45,6 +45,8 @@ export const AGENT_STATUS_LABELS = Object.freeze({
 export const AGENT_TOOLS = Object.freeze({
   list: 'agentStatus',
   ping: 'agentPing',
+  stop: 'agentStop',
+  handover: 'agentHandover',
   retire: 'agentRetire',
 })
 
@@ -79,6 +81,23 @@ export function parseAgent(value) {
   if (!id) malformed('У агента нет id')
   if (!isAgentStatus(value.status)) malformed('У агента ' + id + ' неизвестный статус')
   const arm = value.arm
+  const stalled = value.stalled === true
+    ? {
+      stalled: true,
+      stallMinutes: typeof value.stallMinutes === 'number' && Number.isFinite(value.stallMinutes) ? value.stallMinutes : null,
+    }
+    : {}
+  const owner = textOf(value.owner)
+  const ownerLabel = textOf(value.ownerLabel) ?? owner
+  const sessionId = textOf(value.sessionId)
+  const ownership = {
+    ...(owner ? { owner } : {}),
+    ...(ownerLabel ? { ownerLabel } : {}),
+    ...(sessionId ? { sessionId } : {}),
+    ...(value.remote === true ? { remote: true } : {}),
+    ...(value.live === false ? { live: false } : {}),
+    ...(value.heartbeatStale === true ? { heartbeatStale: true } : {}),
+  }
   return {
     id,
     status: value.status,
@@ -86,6 +105,8 @@ export function parseAgent(value) {
     model: textOf(value.model),
     lastContactAt: textOf(value.lastContactAt) ?? textOf(value.lastSeenAt) ?? textOf(value.lastActionAt),
     arm: arm === 0 || arm === 1 ? arm : null,
+    ...ownership,
+    ...stalled,
   }
 }
 
@@ -256,6 +277,32 @@ function useAgentsFeed(transport, refreshMs) {
     [runAgentAction, transport],
   )
 
+  const stop = useCallback(
+    (agent) => runAgentAction(agent, 'stop', () => transport.call(AGENT_TOOLS.stop, { agent: agent.id })),
+    [runAgentAction, transport],
+  )
+
+  const handover = useCallback(async (agent, { reason, nextAgent }) => {
+    if (pendingRef.current[agent.id]) return null
+    setActionError(null)
+    setPendingFor(agent.id, 'handover')
+    let failure = null
+    try {
+      await transport.call(AGENT_TOOLS.handover, {
+        card: agent.cardId,
+        reason,
+        ...(nextAgent ? { agent: nextAgent } : {}),
+      })
+    } catch (error) {
+      failure = toToolError(error)
+    } finally {
+      setPendingFor(agent.id, null)
+    }
+    if (failure) return failure
+    await load(true)
+    return null
+  }, [load, setPendingFor, transport])
+
   useEffect(() => {
     aliveRef.current = true
     void load(false)
@@ -279,7 +326,7 @@ function useAgentsFeed(transport, refreshMs) {
 
   const dismissActionError = useCallback(() => setActionError(null), [])
 
-  return { state, cursor, refreshing, reload, pending, actionError, dismissActionError, ping, retire }
+  return { state, cursor, refreshing, reload, pending, actionError, dismissActionError, ping, stop, handover, retire }
 }
 
 /* ---------- части экрана ---------- */
@@ -310,12 +357,19 @@ function AgentStatusCell({ agent, pending }) {
   return (
     <>
       <span className={'agent-status is-' + agent.status}>{AGENT_STATUS_LABELS[agent.status]}</span>
+      {agent.stalled ? (
+        <span className="agent-stall" title="Нет действий, файлов и отчёта дольше порога agents.stallMin">
+          завис {agent.stallMinutes ?? '?'} мин
+        </span>
+      ) : null}
       {pending === 'ping' ? <span className="agents-pending" aria-live="polite">пинг…</span> : null}
+      {pending === 'stop' ? <span className="agents-pending" aria-live="polite">стоп…</span> : null}
+      {pending === 'handover' ? <span className="agents-pending" aria-live="polite">перехват…</span> : null}
     </>
   )
 }
 
-function AgentTable({ agents, pending, onPing, onRetire }) {
+function AgentTable({ agents, pending, onPing, onStop, onHandover, onRetire }) {
   return (
     <div className="table-scroll agents-scroll">
       <table className="agents-table" aria-label="Агенты">
@@ -323,6 +377,7 @@ function AgentTable({ agents, pending, onPing, onRetire }) {
           <tr>
             <th scope="col">агент</th>
             <th scope="col">статус</th>
+            <th scope="col">сессия / лид</th>
             <th scope="col">карточка</th>
             <th scope="col">модель</th>
             <th scope="col">последний контакт</th>
@@ -337,6 +392,10 @@ function AgentTable({ agents, pending, onPing, onRetire }) {
                 {agent.arm === null ? null : <span className="agents-arm">arm {agent.arm}</span>}
               </td>
               <td><AgentStatusCell agent={agent} pending={pending[agent.id]} /></td>
+              <td className="mono agents-owner" title={agent.owner || agent.sessionId || 'сессия не указана'}>
+                {agent.ownerLabel ?? agent.owner ?? agent.sessionId ?? '—'}
+                {agent.remote ? <span className="agents-remote">другая сессия</span> : null}
+              </td>
               <td className="mono">{agent.cardId ?? '—'}</td>
               <td className="agents-model">{agent.model ?? '—'}</td>
               <td>
@@ -356,6 +415,24 @@ function AgentTable({ agents, pending, onPing, onRetire }) {
                     >
                       {pending[agent.id] === 'ping' ? 'Пинг…' : 'Пинг'}
                     </button>
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      type="button"
+                      onClick={() => onStop(agent)}
+                      disabled={Boolean(pending[agent.id])}
+                    >
+                      {pending[agent.id] === 'stop' ? 'Стоп…' : 'Стоп'}
+                    </button>
+                    {agent.cardId ? (
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        type="button"
+                        onClick={() => onHandover(agent)}
+                        disabled={Boolean(pending[agent.id])}
+                      >
+                        Перехват
+                      </button>
+                    ) : null}
                     <button
                       className="btn btn-secondary btn-sm"
                       type="button"
@@ -447,6 +524,90 @@ function RetireDialog({ agent, onClose, onSubmit }) {
   )
 }
 
+/** Перехват: причина обязательна, имя нового агента можно оставить пустым (следующий суффикс). */
+function HandoverDialog({ agent, onClose, onSubmit }) {
+  const [reason, setReason] = useState('')
+  const [nextAgent, setNextAgent] = useState('')
+  const [error, setError] = useState(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key === 'Escape' && !busy) onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [busy, onClose])
+
+  async function submit() {
+    const trimmed = reason.trim()
+    if (!trimmed) {
+      setError('Причина обязательна: без неё перехват не выполняется')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    const failure = await onSubmit({ reason: trimmed, nextAgent: nextAgent.trim() })
+    setBusy(false)
+    if (failure) setError(failure.message)
+    else onClose()
+  }
+
+  return (
+    <>
+      <div className="modal-backdrop" aria-hidden="true" onClick={() => { if (!busy) onClose() }} />
+      <div className="modal agents-modal" role="alertdialog" aria-modal="true" aria-labelledby="agents-handover-title">
+        <div className="modal-head">
+          <h1 className="modal-title" id="agents-handover-title">Перехват потока</h1>
+        </div>
+        <div className="modal-body">
+          <p>
+            Карточка <span className="mono">{agent.cardId}</span> перейдёт к новому агенту в том же worktree:
+            правки и lease сохраняются, замеры старого агента закрываются, его сессия останавливается.
+          </p>
+          <div>
+            <label className="field-label" htmlFor="agents-handover-reason">Причина</label>
+            <textarea
+              className="input agents-retire-reason"
+              id="agents-handover-reason"
+              value={reason}
+              placeholder="Например: нет действий и файлов дольше 20 минут"
+              onChange={(event) => {
+                setReason(event.target.value)
+                if (error) setError(null)
+              }}
+              disabled={busy}
+              autoFocus
+            />
+          </div>
+          <div>
+            <label className="field-label" htmlFor="agents-handover-name">Новый агент (необязательно)</label>
+            <input
+              className="input"
+              id="agents-handover-name"
+              value={nextAgent}
+              placeholder="пусто - следующий суффикс"
+              onChange={(event) => setNextAgent(event.target.value)}
+              disabled={busy}
+            />
+          </div>
+          {error ? <p className="agents-retire-error" role="alert">{error}</p> : null}
+        </div>
+        <div className="modal-foot">
+          <div className="agents-modal-actions">
+            <button className="btn btn-secondary" type="button" onClick={onClose} disabled={busy}>
+              Отмена
+            </button>
+            <button className="btn btn-primary" type="button" onClick={() => { void submit() }} disabled={busy} aria-busy={busy}>
+              {busy ? 'Перехват…' : 'Перехватить'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </>
+  )
+}
+
 /* ---------- экран ---------- */
 
 /**
@@ -458,7 +619,7 @@ function RetireDialog({ agent, onClose, onSubmit }) {
  */
 export function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
   const api = useMemo(() => transport ?? createTransport(), [transport])
-  const { state, cursor, refreshing, reload, pending, actionError, dismissActionError, ping, retire } = useAgentsFeed(api, refreshMs)
+  const { state, cursor, refreshing, reload, pending, actionError, dismissActionError, ping, stop, handover, retire } = useAgentsFeed(api, refreshMs)
   // Выбранный статус-фильтр переживает уход с экрана и перезагрузку панели (panel.ui).
   const [status, setStatus] = useState(() => readUiPrefs().agentsStatus)
   const changeStatus = useCallback((value) => {
@@ -466,6 +627,7 @@ export function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
     updateUiPrefs((prefs) => ({ ...prefs, agentsStatus: value }))
   }, [])
   const [retireTarget, setRetireTarget] = useState(null)
+  const [handoverTarget, setHandoverTarget] = useState(null)
   const countLabel = state.status === 'ready'
     ? state.data.length + ' агентов'
     : state.status === 'empty'
@@ -537,6 +699,8 @@ export function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
                       agents={visible}
                       pending={pending}
                       onPing={(agent) => { void ping(agent) }}
+                      onStop={(agent) => { void stop(agent) }}
+                      onHandover={setHandoverTarget}
                       onRetire={setRetireTarget}
                     />
                   ) : (
@@ -556,6 +720,13 @@ export function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
           agent={retireTarget}
           onClose={() => setRetireTarget(null)}
           onSubmit={(reason) => retire(retireTarget, reason)}
+        />
+      ) : null}
+      {handoverTarget ? (
+        <HandoverDialog
+          agent={handoverTarget}
+          onClose={() => setHandoverTarget(null)}
+          onSubmit={(options) => handover(handoverTarget, options)}
         />
       ) : null}
     </section>

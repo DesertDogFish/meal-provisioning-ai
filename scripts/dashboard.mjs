@@ -24,7 +24,9 @@ import {
 import { readyTodoCards } from './lib/idle-justification.mjs';
 import { BUDGET_FILE, loadProcessBudget, measureProcess, processSettings } from './process-budget.mjs';
 import { DEFAULT_POOL, parsePool, poolLoad, poolModelLoad } from './coder-pool.mjs';
-import { parseCardEstimate } from './lib/estimate-calibration.mjs';
+import { DEFAULT_WINDOW, calibrationWindowOf, parseCardEstimate } from './lib/estimate-calibration.mjs';
+import { openStore } from '../dsh-orchestrator/lib/store/index.mjs';
+import { calibrationRecordsFromStore } from '../dsh-orchestrator/lib/estimate.mjs';
 import { parseTheoryLog, summarizeTheories } from './lib/theories.mjs';
 import { loadWaivers } from './lib/waivers.mjs';
 import { collectSettings } from './lib/process-settings.mjs';
@@ -59,6 +61,23 @@ const reviews = read('tasks/reviews.jsonl').split(/\r?\n/).filter(Boolean).map((
 const retroLines = read('tasks/retro-log.md').split(/\r?\n/).filter((l) => l.trim());
 const theories = read('tasks/theories.jsonl');
 const rawRecords = parseRawRecords(read('tasks/metrics-raw.jsonl'));
+// k5929: записи и окно калибровки - из store (один расчёт/окно), журнал - фолбэк.
+const calibrationSource = (() => {
+  const file = path.resolve('.dsh/orchestrator.db');
+  if (fs.existsSync(file)) {
+    let store;
+    try {
+      store = openStore({ file });
+      const records = calibrationRecordsFromStore(store);
+      const window = calibrationWindowOf(store, DEFAULT_WINDOW);
+      if (records.length) return { records, window };
+      return { records: rawRecords, window };
+    } catch { /* store недоступен - журнал */ } finally {
+      store?.close();
+    }
+  }
+  return { records: rawRecords, window: DEFAULT_WINDOW };
+})();
 // Настройки процесса — один загрузчик (process-budget.json, дефолты = прежние числа).
 const guardSettings = processSettings(loadProcessBudget());
 const activeCoders = activeAgents(rawRecords, { staleMin: guardSettings.staleMin }).filter((a) => a.role === 'coder').map((a) => a.agent);
@@ -298,7 +317,7 @@ const out = renderDashboard({
     sectionImprovement({ cards, lastRetro: retroLines.at(-1) ?? '' }),
     sectionTails({ guardText, guardError, flakeSum, flakeRuns, flakeQuarantine: flakeCounts.quarantine, flakeQuarantineRows: flakeCounts.quarantineRows, flakesMax: guardSettings.flakesMax, flakesWindow: guardSettings.flakesWindow, notRun: ['parity', 'bundle', 'e2e'] }),
     sectionFeedback(feedback, { retroText: read('tasks/retro-log.md'), openMax: guardSettings.feedbackOpenMax }),
-    sectionEstimateCalibration(rawRecords, { window: guardSettings.calibrationWindow }),
+    sectionEstimateCalibration(calibrationSource.records, { window: calibrationSource.window }),
     budgetsSection,
     sectionSettings(collectSettings({ bundleBaseline: DEFAULT_BASELINE, bundleLimitFactor: LIMIT_FACTOR })),
   ],

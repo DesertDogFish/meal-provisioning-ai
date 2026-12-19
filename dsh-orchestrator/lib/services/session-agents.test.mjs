@@ -31,6 +31,9 @@ function fakeHost({ entries = [], live = {}, rootId = 's-root' } = {}) {
         sent.push({ sender, targetId, content, options });
         return 'msg-1';
       },
+      interrupt: (targetId, authority) => {
+        calls.push(['interrupt', targetId, authority]);
+      },
     },
     agents: { get: (id) => live[id] ?? null },
   };
@@ -119,5 +122,44 @@ describe('createSessionAgents.send', () => {
 
     await assert.rejects(() => adapter.send(null, 'coder-84h', 'ping'), /живые субагенты сессии недоступны/);
     await assert.rejects(() => createSessionAgents({}).send(host.caller, 'coder-84h', 'ping'), /недоступны/);
+  });
+});
+describe('createSessionAgents.stop', () => {
+  it('резолвит имя в дереве и шлёт ctx.subagents.interrupt с authority user', async () => {
+    const host = fakeHost();
+    const adapter = createSessionAgents({ subagents: host.runtime, agents: host.agents });
+
+    const result = await adapter.stop(host.caller, 'coder-84h');
+
+    assert.deepEqual(result, { accepted: true, sessionId: 's-child-1' });
+    const call = host.calls.find((entry) => entry[0] === 'interrupt');
+    assert.deepEqual(call, ['interrupt', 's-child-1', { kind: 'user' }]);
+  });
+
+  it('без интерфейса interrupt - понятная ошибка, а не тихий no-op', async () => {
+    const host = fakeHost();
+    delete host.runtime.interrupt;
+    const adapter = createSessionAgents({ subagents: host.runtime, agents: host.agents });
+
+    await assert.rejects(() => adapter.stop(host.caller, 'coder-84h'), /interrupt/);
+  });
+
+  it('резолв имени не удался - находит sessionId по list и всё равно прерывает', async () => {
+    const host = fakeHost({ entries: [{ kind: 'child', mode: 'continuable', id: 's-child-9', path: 'coder-9' }] });
+    host.runtime.resolveName = async () => { throw new Error('path not found'); };
+    const adapter = createSessionAgents({ subagents: host.runtime, agents: host.agents });
+
+    const result = await adapter.stop(host.caller, 'coder-9');
+
+    assert.deepEqual(result, { accepted: true, sessionId: 's-child-9' });
+    assert.deepEqual(host.calls.find((entry) => entry[0] === 'interrupt'), ['interrupt', 's-child-9', { kind: 'user' }]);
+  });
+
+  it('stopById прерывает известный sessionId', () => {
+    const host = fakeHost();
+    const adapter = createSessionAgents({ subagents: host.runtime, agents: host.agents });
+
+    assert.deepEqual(adapter.stopById('s-child-1'), { accepted: true, sessionId: 's-child-1' });
+    assert.deepEqual(host.calls.find((entry) => entry[0] === 'interrupt'), ['interrupt', 's-child-1', { kind: 'user' }]);
   });
 });

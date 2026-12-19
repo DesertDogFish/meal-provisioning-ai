@@ -5,8 +5,9 @@
 import { ago, formatDateTime } from './dashboard-time.mjs';
 import { shortTitle } from './dashboard-sections.mjs';
 import { injectBudgetStatus } from './services/inject-source.mjs';
-import { DEFAULT_WINDOW, calibrateCoefficients, predictFor } from './guard/lib/estimate-calibration.mjs';
+import { DEFAULT_WINDOW, backtestStats, calibrateCoefficients, calibrationWindowOf, predictFor } from './guard/lib/estimate-calibration.mjs';
 import { calibrationRecordsFromStore } from './estimate.mjs';
+import { detectStalled, resolveLeaseFile } from './services/handover.mjs';
 
 const MISSING = (reason) => 'нет данных: ' + reason;
 
@@ -28,7 +29,7 @@ function names(items, empty = 'нет') {
   return items.map((item) => (typeof item === 'string' ? item : [item.id, item.text ? '— ' + item.text : ''].filter(Boolean).join(' '))).join(', ');
 }
 
-function estimateText(card) {
+function estimateText(card, now) {
   const noData = card.complexity == null && card.calibratedMin == null && card.baseMin == null;
   if (noData) return MISSING(card.estimateReason ?? 'оценка не указана');
   const parts = [];
@@ -38,7 +39,19 @@ function estimateText(card) {
     if (card.k != null) notes.push('k=' + card.k);
     notes.push('n=' + (card.n ?? 0));
     if (card.trust) notes.push('доверие: ' + card.trust);
-    parts.push('прогноз ' + card.calibratedMin + ' мин (' + notes.join(', ') + ')');
+    if (card.group) notes.push('группа: ' + card.group);
+    const interval = card.p10 != null && card.p90 != null ? ` · [${card.p10};${card.p90}]` : '';
+    const p80 = card.p80 != null ? ` · P80 ${card.p80} мин` : '';
+    parts.push(`P50 ${card.calibratedMin} мин${p80}${interval} (${notes.join(', ')})`);
+    if (card.startedAt && Number.isFinite(Date.parse(card.startedAt)) && card.p80 != null) {
+      const elapsed = Math.max(0, Math.round((new Date(now).getTime() - Date.parse(card.startedAt)) / 60000));
+      const status = elapsed >= card.p80
+        ? `у/за P80 (${elapsed} мин) — остановиться, переоценить остаток`
+        : elapsed >= card.calibratedMin
+          ? `между P50 и P80 (${elapsed} мин)`
+          : `в пределах P50 (${elapsed} мин)`;
+      parts.push('статус: ' + status);
+    }
   } else {
     parts.push('прогноз ' + MISSING(card.calibrationReason ?? 'калибровка пуста'));
   }
@@ -73,8 +86,8 @@ function sectionInProgress(progress, now) {
       c.agent || MISSING(c.agentReason ?? 'замер не открыт'),
       c.model || MISSING('модель не записана'),
       c.stage || 'этап не заявлен',
-      estimateText(c),
-      elapsedText(c, now),
+      estimateText(c, now),
+      elapsedText(c, now) + (c.stalled ? ' · завис ' + (c.stallMinutes ?? '?') + ' мин' : ''),
     ].map(cell).join(' | ') + ' |');
   }
   return lines.join('\n');
@@ -161,6 +174,23 @@ function sectionCalibration(cal) {
     return 'C' + level + ' ' + (item?.trust ?? '—') + ' (n=' + (item?.n ?? 0) + ')';
   });
   lines.push('- доверие уровней: ' + trust.join(' · '));
+  if (Array.isArray(cal.groups) && cal.groups.length) {
+    lines.push('- группы (k · P80 · n): ' + cal.groups.slice(0, 8).map((g) => `${g.key} k=${g.k} P80=${g.q80 ?? '—'} n=${g.n}`).join(' · '));
+  }
+  const q = cal.quality;
+  if (q && q.n > 0) {
+    lines.push(`- качество прогноза (${q.basis ?? 'rolling-origin'}, n=${q.n} из ${q.totalPairs ?? '—'}, период: ${q.period}): MedAPE ${q.medApe}% · ±30% ${q.shareWithin30}% (${q.within30}/${q.n}) · bias медиана ${q.biasMedian}% / среднее ${q.biasMean}% · покрытие [P10;P90] ${q.coverage80 ?? '—'}% · P80 ${q.coverageP80 ?? '—'}%`);
+    if (q.baselines) {
+      lines.push(`- базовые линии (MedAPE): сырая база ${q.baselines.base?.medApe ?? '—'}% · C×глобальный k ${q.baselines.globalK?.medApe ?? '—'}%`);
+    }
+  } else {
+    lines.push('- качество прогноза: ' + MISSING('честный rolling-origin бэктест пуст — нужно ≥11 пар с C'));
+  }
+  if (Array.isArray(cal.misses) && cal.misses.length) {
+    lines.push('- промахи (факт > P80 или вне [P10;P90]): ' + cal.misses.slice(0, 6).map((m) => `${m.card} C${m.complexity ?? '?'} факт ${m.fact} vs P50 ${m.forecast} P80 ${m.p80 ?? '—'} [${m.p10 ?? '—'};${m.p90 ?? '—'}] (${m.reasons?.join(',') ?? ''})`).join(' · '));
+  } else {
+    lines.push('- промахи: нет' + (q && q.n > 0 ? '' : ' (бэктеста нет)'));
+  }
   return lines.join('\n');
 }
 
@@ -318,14 +348,10 @@ function calibrationFromStore(store, { closedBefore = null, window: size = DEFAU
     previousGlobal = prev;
     previousReason = prev === null ? 'до итерации не было пар оценка→факт с C' : undefined;
   }
-  return { ...calibration, window: size, previousGlobal, previousReason };
+  const quality = backtestStats(records, { window: size });
+  return { ...calibration, window: size, previousGlobal, previousReason, quality, misses: quality.misses };
 }
 
-/** Окно калибровки из настроек store (experiments.calibrationWindow). */
-function calibrationWindowOf(store) {
-  const value = Number(store.settings.get('experiments.calibrationWindow', DEFAULT_WINDOW));
-  return Number.isInteger(value) && value > 0 ? value : DEFAULT_WINDOW;
-}
 
 /** Последний открытый замер на карточку: свежая строка побеждает. */
 function openByCard(measurements) {
@@ -342,13 +368,15 @@ function openByCard(measurements) {
  * Раздел 1: карточки колонки In Progress и их открытые замеры; прогноз - тот же
  * predictFor, что в брифе/guard/панели: группа → модель×тип → модель → C → глобальный k.
  */
-function inProgressFromStore(store, calibration) {
+function inProgressFromStore(store, calibration, stalls = []) {
   const column = columnByTitle(store, 'In Progress');
   if (!column) return { error: 'на доске нет колонки In Progress' };
   const byCard = openByCard(openMeasurements(store));
+  const stallByCard = new Map((stalls ?? []).map((stall) => [stall.cardId, stall]));
   return {
     cards: store.cards.listByColumn(column.id).map((card) => {
       const measurement = byCard.get(card.id) ?? null;
+      const stall = stallByCard.get(card.id) ?? null;
       const complexity = card.complexity ?? measurement?.complexity ?? null;
       const baseMin = card.estimateMin ?? measurement?.estimateMin ?? null;
       const agent = measurement?.agent ?? card.currentAgent ?? null;
@@ -374,14 +402,21 @@ function inProgressFromStore(store, calibration) {
         complexity,
         baseMin,
         calibratedMin: hasPrediction ? prediction.minutes : null,
+        p50: hasPrediction ? prediction.minutes : null,
+        p80: hasPrediction ? prediction.p80 : null,
+        p10: hasPrediction ? prediction.p10 : null,
+        p90: hasPrediction ? prediction.p90 : null,
         k: hasPrediction ? prediction.k : null,
         n: hasPrediction ? prediction.n : null,
         trust: hasPrediction ? prediction.trust : null,
         group: hasPrediction ? prediction.group : null,
+        source: prediction?.source ?? null,
+        lowData: prediction?.lowData ?? null,
         calibrationReason: hasPrediction
           ? undefined
           : (complexity === null ? 'нет сложности C' : (prediction?.source === 'нет данных' ? 'нет калибровки' : prediction?.source ?? 'нет калибровки')),
         estimateReason: noEstimate ? 'у карточки и её замера нет оценки' : undefined,
+        ...(stall ? { stalled: true, stallMinutes: stall.minutes, stallAgent: stall.agent } : {}),
       };
     }),
   };
@@ -489,7 +524,7 @@ const REQUIRED_REPOS = [['columns', 'list'], ['cards', 'listByColumn'], ['events
  * @param {object} [params.pool] - переопределение раздела 9.
  * @returns {string} markdown-блок с теми же 9 разделами, что у renderTickReport
  */
-export function buildTickReport({ store, now = new Date(), ...sources } = {}) {
+export function buildTickReport({ store, now = new Date(), root = null, ...sources } = {}) {
   const missing = REQUIRED_REPOS
     .filter(([repo, method]) => typeof store?.[repo]?.[method] !== 'function')
     .map(([repo]) => repo);
@@ -499,11 +534,17 @@ export function buildTickReport({ store, now = new Date(), ...sources } = {}) {
   const lastIteration = mergeIteration(lastIterationFromStore(store), sources.lastIteration);
   const calibration = sources.calibration ?? calibrationFromStore(store, {
     closedBefore: lastIteration?.error ? null : lastIteration?.closedAt ?? null,
-    window: calibrationWindowOf(store),
+    window: calibrationWindowOf(store, DEFAULT_WINDOW),
   });
+  let stalls = Array.isArray(sources.stalls) ? sources.stalls : null;
+  if (stalls === null && typeof store.agents?.listActive === 'function') {
+    try {
+      stalls = detectStalled({ store, now: at, leaseFile: root ? resolveLeaseFile(root) : null });
+    } catch { stalls = []; }
+  }
   return renderTickReport({
     now: at,
-    inProgress: sources.inProgress ?? inProgressFromStore(store, calibration),
+    inProgress: sources.inProgress ?? inProgressFromStore(store, calibration, stalls ?? []),
     lastIteration,
     practices: sources.practices,
     calibration,

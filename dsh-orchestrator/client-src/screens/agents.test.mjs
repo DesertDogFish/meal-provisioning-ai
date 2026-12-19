@@ -148,7 +148,7 @@ test('статусы пула: словарь, подписи и агентск�
   assert.deepEqual([...AGENT_STATUSES], ['running', 'idle', 'stale', 'dead', 'retired'])
   assert.equal(AGENT_STATUS_LABELS.stale, 'висит')
   assert.equal(AGENT_STATUS_LABELS.retired, 'выведен')
-  assert.deepEqual(AGENT_TOOLS, { list: 'agentStatus', ping: 'agentPing', retire: 'agentRetire' })
+  assert.deepEqual(AGENT_TOOLS, { list: 'agentStatus', ping: 'agentPing', stop: 'agentStop', handover: 'agentHandover', retire: 'agentRetire' })
 })
 
 test('формат контакта: минуты, часы, дни и прочерк вместо мусора', () => {
@@ -179,6 +179,14 @@ test('разбор агента: строка макета и строка agent
 
   assert.throws(() => parseAgent(null), /не объект/)
   assert.throws(() => parseAgent({ status: 'idle' }), /нет id/)
+  const remote = parseAgent({
+    id: 'coder-2s', status: 'running', owner: 'lead-2s', ownerLabel: 'lead-2s',
+    sessionId: 's-2s', remote: true,
+  })
+  assert.deepEqual(
+    [remote.owner, remote.ownerLabel, remote.sessionId, remote.remote, remote.live],
+    ['lead-2s', 'lead-2s', 's-2s', true, undefined],
+  )
   assert.throws(() => parseAgent({ id: 'x', status: 'sleeping' }), /неизвестный статус/)
 })
 
@@ -252,7 +260,7 @@ test('таблица: колонки, статусы, рука, карточка
   assert.ok(table)
   assert.deepEqual(
     [...table.querySelectorAll('th')].map((th) => th.textContent),
-    ['агент', 'статус', 'карточка', 'модель', 'последний контакт', 'действия'],
+    ['агент', 'статус', 'сессия / лид', 'карточка', 'модель', 'последний контакт', 'действия'],
   )
   assert.equal(table.querySelectorAll('tbody tr').length, AGENTS.length)
   for (const agent of AGENTS) {
@@ -479,4 +487,57 @@ test('модалка ретайра закрывается Escape', async () => 
   assert.ok(hostElement.querySelector('.agents-modal'))
   await pressEscape()
   assert.equal(hostElement.querySelector('.agents-modal'), null)
+})
+
+/* ---------- k5931: зависший агент, стоп и перехват ---------- */
+
+test('признак «завис»: parseAgent сохраняет stalled и экран показывает бейдж', async () => {
+  const parsed = parseAgent({ id: 'coder-hang', status: 'running', cardId: 'k5931', stalled: true, stallMinutes: 32 })
+  assert.equal(parsed.stalled, true)
+  assert.equal(parsed.stallMinutes, 32)
+  assert.equal(parseAgent(AGENTS[0]).stalled, undefined)
+
+  const { transport } = fakeTransport({ agents: [{ ...AGENTS[0], stalled: true, stallMinutes: 32 }] })
+  const hostElement = await mount(React.createElement(AgentsScreen, { transport, refreshMs: 0 }))
+  const badge = hostElement.querySelector('.agent-stall')
+  assert.ok(badge)
+  assert.equal(badge.textContent, 'завис 32 мин')
+})
+
+test('кнопка Стоп вызывает agentStop и тихо обновляет список', async () => {
+  const { transport, calls } = fakeTransport({
+    handlers: { [AGENT_TOOLS.stop]: () => ({ ok: true, agent: 'lead', stopped: true, accepted: true, sessionId: 's-1' }) },
+  })
+  const hostElement = await mount(React.createElement(AgentsScreen, { transport, refreshMs: 0 }))
+
+  await click(buttonByText(hostElement.querySelector('.agents-table tbody tr'), 'Стоп'))
+  await flush()
+
+  const stopCall = calls.find((call) => call.tool === AGENT_TOOLS.stop)
+  assert.deepEqual(stopCall.args, { agent: 'lead' })
+  assert.equal(calls.filter((call) => call.tool === AGENT_TOOLS.list).length, 2)
+})
+
+test('перехват: причина обязательна, модалка шлёт agentHandover и закрывается', async () => {
+  const { transport, calls } = fakeTransport({
+    handlers: { [AGENT_TOOLS.handover]: () => ({ ok: true, fromAgent: 'coder-3au', toAgent: 'coder-3au-2' }) },
+  })
+  const hostElement = await mount(React.createElement(AgentsScreen, { transport, refreshMs: 0 }))
+
+  const row = [...hostElement.querySelectorAll('.agents-table tbody tr')].find((tr) => tr.textContent.includes('coder-3au'))
+  await click(buttonByText(row, 'Перехват'))
+  const modal = hostElement.querySelector('.agents-modal')
+  assert.ok(modal)
+  await click(buttonByText(modal, 'Перехватить'))
+  assert.ok(modal.textContent.includes('Причина обязательна'))
+
+  await type(modal.querySelector('#agents-handover-reason'), 'нет файлов 30 минут')
+  await type(modal.querySelector('#agents-handover-name'), 'coder-new')
+  await click(buttonByText(modal, 'Перехватить'))
+  await flush()
+
+  const handoverCall = calls.find((call) => call.tool === AGENT_TOOLS.handover)
+  assert.deepEqual(handoverCall.args, { card: 'k5088', reason: 'нет файлов 30 минут', agent: 'coder-new' })
+  assert.equal(hostElement.querySelector('.agents-modal'), null)
+  assert.equal(calls.filter((call) => call.tool === AGENT_TOOLS.list).length, 2)
 })

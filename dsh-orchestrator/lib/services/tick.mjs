@@ -37,6 +37,7 @@ import { maxSessionMinutes, shouldRecreate } from '../agent-lifecycle.mjs';
 import { attributionContext } from '../experiments/effective-settings.mjs';
 import { pushGateProblems, unpushedMainMinutesOf } from '../push-gate.mjs';
 import { DEFAULT_STALE_PING_MIN, applyLiveStatus, collectAgentStatus } from './live-status.mjs';
+import { detectStalled, resolveLeaseFile } from './handover.mjs';
 import { checkGuard } from './guard.mjs';
 import { collectSignalsOnce } from './signals.mjs';
 import { archiveStaleInjects } from '../inject-rules.mjs';
@@ -47,6 +48,7 @@ import { sweepImprovements } from './improvements.mjs';
 /** Виды событий тика из канонического реестра O.2 (Приложение O.2 спеки). */
 export const TICK_KINDS = Object.freeze({
   boardRollback: 'board_rollback',
+  agentStall: 'agent_stall',
   statusChange: 'status_change',
   agentTtl: 'agent_ttl',
   pushOverdue: 'push_overdue',
@@ -244,6 +246,45 @@ function checkLiveStatus({ store, nowMs, config, emitted }) {
     sendPing: typeof live.sendPing === 'function' ? live.sendPing : null,
   });
   emitted.push(...store.events.list({ afterId }));
+}
+
+/**
+ * k5931: зависший агент (agents.stallMin) - событие agent_stall раз в окно порога.
+ * Detection - handover.detectStalled: карточка running, нет событий/замера/файлов
+ * worktree дольше порога; пауза/стоп и retired/dead не считаются зависанием.
+ */
+function checkStalls({ store, nowMs, config, emit, hasRecent }) {
+  if (typeof store.agents?.listActive !== 'function' || typeof store.cards?.list !== 'function') return;
+  const live = config?.liveStatus ?? {};
+  const leaseFile = typeof live.leaseFile === 'string' && live.leaseFile
+    ? live.leaseFile
+    : (typeof config?.root === 'string' && config.root ? resolveLeaseFile(config.root) : null);
+  const stalls = detectStalled({
+    store,
+    now: new Date(nowMs),
+    settings: config?.settings ?? null,
+    leases: Array.isArray(live.leases) ? live.leases : null,
+    leaseFile,
+  });
+  for (const stall of stalls) {
+    if (hasRecent(TICK_KINDS.agentStall, stall.stallMin, (event) => event.agent === stall.agent && event.cardId === stall.cardId)) continue;
+    emit({
+      kind: TICK_KINDS.agentStall,
+      cardId: stall.cardId,
+      agent: stall.agent,
+      payload: {
+        agent: stall.agent,
+        cardId: stall.cardId,
+        stallMin: stall.stallMin,
+        minutes: stall.minutes,
+        lastActivityAt: stall.lastActivityAt,
+        lastFileChangeAt: stall.lastFileChangeAt,
+        worktree: stall.worktree,
+        files: stall.files,
+        reason: stall.reason,
+      },
+    });
+  }
 }
 
 /** Агент мёртв по live-status: retired терминален, dead - до retire того же тика. */
@@ -569,6 +610,7 @@ export const TICK_CHECKS = Object.freeze([
   ['reconcile_board', reconcileBoard],
   ['reconcile_measurements', reconcileMeasurements],
   ['live_status', checkLiveStatus],
+  ['stall_detect', checkStalls],
   ['auto_close_measurements', autoCloseMeasurements],
   ['agent_ttl', checkAgentTtl],
   ['push_tail', checkPushTail],

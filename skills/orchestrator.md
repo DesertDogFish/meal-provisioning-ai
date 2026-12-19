@@ -127,8 +127,10 @@ spawn-guard до замера, чужой worktree в брифе и протух
    «Изоляция: worktree <путь>» вписываю/проверяю САМ — brief.mjs её не генерирует, — путь обязан
    быть деревом из п.2. Гипотез в брифе ровно одна («Гипотеза цикла: H…»), число открытых H —
    предупреждение, не отказ.
-4. **Замер ДО spawn-guard:**
-   `node scripts/agent-timer.mjs start --card <id> --agent <имя> --model <свободная модель из смеси пула> --brief <бриф> --estimate <мин из карточки>`.
+4. **Замер ДО spawn-guard:** его открывает сам `spawn_request`/`spawn_assigned` (модель из смеси
+   пула, оценка из карточки) — вручную `agent-timer start` не зову. Если позвал, он идемпотентен:
+   второй замер не создаётся, старт привязывается к открытому. Стоп агента = пауза, замер
+   закрывается по Done карточки.
    Модель — из смеси пула (`process-settings.mjs --json` → `pool.models:*`), не из памяти: `spawn-guard`
    откажет, если на модель уже занято объявленное число, и подскажет «свободен слот на <модель>».
 5. **CI при сомнениях:** `node scripts/ci-status.mjs` освежает статус в store
@@ -157,7 +159,7 @@ spawn-guard до замера, чужой worktree в брифе и протух
 Простая не-UI правка (фикс, мелкий код) не требует плана и ревью - если объём в лимитах `liteWork`
 (`node scripts/process-settings.mjs --key liteWork`; значения - в `scripts/process-config.json`, не запоминай их).
 Порядок:
-1. Свежий worktree этого запуска (как выше) и замер: `node scripts/agent-timer.mjs start --card <id карточки|lite-<имя>> --agent <имя> --model <модель> --brief tmp/brief-<имя>.md --estimate <мин> --complexity <1-5>` - без карточки метка служебная (`lite-<имя>`), с карточкой - её id: учёт идёт на карточку.
+1. Свежий worktree этого запуска (как выше); замер открывает спавн (ручной `agent-timer start` не нужен, а если позван - идемпотентен, без карточки метка служебная `lite-<имя>`, с карточкой - её id: учёт идёт на карточку).
 2. Бриф: `node scripts/brief.mjs --lite [--card <id>] --agent <имя> [--task-text "<проблема и критерий>"] [--files "a.mjs,b.mjs"] [--lines <N>] --branch <ветка worktree>` - с карточкой задание и файлы берутся из неё, бриф остаётся минимальным и карточку не называет.
 3. `node scripts/dispatch.mjs --lite [--card <id>] --agent <имя> --brief tmp/brief-<имя>.md [--task-text "<то же>"] --worktree <worktree>` → `tmp/dispatch-<имя>.json` с `lite:true` (и `card` при карточке); spawn-guard проверяет объём/scope и замер на карточке, плана не требует.
 4. Агент кодит в своей ветке; коммит среза: `node scripts/slice.mjs commit --lite --card <id> --agent <имя> --brief <бриф>` (или прежний полный путь по файлу задачи).
@@ -212,7 +214,7 @@ node scripts/theories.mjs route --id T-0001 --path card|inject|practices --reaso
 node scripts/theories.mjs gate                    # подтверждённая без пути = exit 1
 node scripts/iteration-close.mjs --card <id> --t-code <мин> --retro "…" [--observation "…" | --new-hypothesis "…" --prediction "…"] \
   [--auto-scan] [--review-na "причина" | --t-review <мин>] [--stages-na "причина"]   # обязательны files, lines, rounds, gates, model, kind
-node scripts/agent-timer.mjs start|stage|finish|report|diagnose
+node scripts/agent-timer.mjs start|stage|finish|report|diagnose|collapse   # start идемпотентен; finish = пауза; collapse сводит дубли
 node scripts/worktree.mjs add|sync|remove <имя>    # worktree кодера: создать / синхронизировать с origin/main / снести
 node scripts/worktree.mjs prune [--dry-run]        # убрать брошенные wt-*, влитые деревья, старые снимки ревью и tmp
 node scripts/typecheck-scope.mjs                   # typecheck только своих файлов, не чужих

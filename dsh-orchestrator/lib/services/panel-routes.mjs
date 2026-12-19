@@ -17,7 +17,7 @@ import { flowForCard } from '../flow-runner.mjs';
 import { createManualProvider } from '../git-provider/manual.mjs';
 import { withProjectRoot } from '../guard/context.mjs';
 import { readLiveAgentsSnapshot } from '../live-agents-snapshot.mjs';
-import { DEFAULT_WINDOW, calibrateCoefficients } from '../guard/lib/estimate-calibration.mjs';
+import { DEFAULT_WINDOW, backtestStats, calibrateCoefficients, calibrationWindowOf, predictFor } from '../guard/lib/estimate-calibration.mjs';
 import { collectSettings } from '../guard/lib/process-settings.mjs';
 import { AttachmentError, createAttachmentsRepository } from '../store/attachments.mjs';
 import { ATTACHMENT_MAX_BYTES } from '../store/cards.mjs';
@@ -35,6 +35,7 @@ import { SettingToolError, createSettingTools } from '../tools/settings.mjs';
 import { SoulToolError, createSoulTools } from '../tools/soul.mjs';
 import { SpawnToolError, createSpawnTools } from '../tools/spawn.mjs';
 import { injectBudgetStatus } from './inject-source.mjs';
+import { segmentSummary, workMinutes } from '../measurement-segments.mjs';
 
 /** Префикс клиентских роутов плагина (его же ждёт панель @local/dsh-orchestrator из client-src). */
 export const PANEL_BASE = '/api/orchestrator';
@@ -102,6 +103,8 @@ export const PANEL_ROUTES = Object.freeze([
   // §5A.16: инструменты, которых ждут экраны агентов, релизов, экспериментов и поиска.
   Object.freeze({ name: 'agentStatus', method: 'GET', path: PANEL_BASE + '/agents' }),
   Object.freeze({ name: 'agentPing', method: 'POST', path: PANEL_BASE + '/agents/ping' }),
+  Object.freeze({ name: 'agentStop', method: 'POST', path: PANEL_BASE + '/agents/stop' }),
+  Object.freeze({ name: 'agentHandover', method: 'POST', path: PANEL_BASE + '/agents/handover' }),
   Object.freeze({ name: 'agentRetire', method: 'POST', path: PANEL_BASE + '/agents/retire' }),
   Object.freeze({ name: 'releaseList', method: 'GET', path: PANEL_BASE + '/releases' }),
   Object.freeze({ name: 'releaseShow', method: 'GET', path: PANEL_BASE + '/releases/show' }),
@@ -451,21 +454,69 @@ function iterationRows(store, window) {
   })).filter((row) => row.date >= from && row.date <= to);
 }
 
-/** Калибровка оценок из замеров store: k по модели × C и пары оценка→факт. */
+/** Активные карточки In Progress: тот же predictFor, что у брифа/guard/тика/таймера. */
+function activePredictions(store, calibration) {
+  try {
+    const column = store.columns.list().find((c) => /in progress/i.test(String(c.title ?? '')));
+    if (!column) return [];
+    const open = store.measurements.list({ open: true, limit: 100000 });
+    const byCard = new Map();
+    for (const measurement of open) {
+      if (!measurement.cardId) continue;
+      const prev = byCard.get(measurement.cardId);
+      if (!prev || String(measurement.startTs) > String(prev.startTs)) byCard.set(measurement.cardId, measurement);
+    }
+    return store.cards.listByColumn(column.id).map((card) => {
+      const measurement = byCard.get(card.id) ?? null;
+      const complexity = card.complexity ?? measurement?.complexity ?? null;
+      const baseMin = card.estimateMin ?? measurement?.estimateMin ?? null;
+      const agent = measurement?.agent ?? card.currentAgent ?? null;
+      const model = measurement?.model || card.currentModel || null;
+      const prediction = complexity == null ? null : predictFor(complexity, {
+        model, kind: card.type || null, role: /^review/i.test(String(agent ?? '')) ? 'reviewer' : 'coder',
+      }, calibration);
+      return {
+        card: card.id, title: card.title ?? '', complexity, baseMin, agent, model,
+        startedAt: measurement?.startTs ?? null,
+        p50: prediction?.minutes ?? null, p80: prediction?.p80 ?? null,
+        p10: prediction?.p10 ?? null, p90: prediction?.p90 ?? null,
+        k: prediction?.k ?? null, n: prediction?.n ?? null,
+        trust: prediction?.trust ?? null, group: prediction?.group ?? null,
+        source: prediction?.source ?? null, lowData: prediction?.lowData ?? null,
+      };
+    });
+  } catch { return []; }
+}
+
+/** Калибровка оценок из замеров store: иерархия k, квантили, качество и активные прогнозы. */
 function calibrationView(store) {
-  const size = Number(store.settings.get('experiments.calibrationWindow', DEFAULT_WINDOW)) || DEFAULT_WINDOW;
-  const calibration = calibrateCoefficients(calibrationRecordsFromStore(store), { window: size });
+  const size = calibrationWindowOf(store, DEFAULT_WINDOW);
+  const records = calibrationRecordsFromStore(store);
+  const calibration = calibrateCoefficients(records, { window: size });
+  const quality = backtestStats(records, { window: size });
   return {
-    global: calibration.global, n: calibration.n, period: calibration.period,
+    global: calibration.global, n: calibration.n, period: calibration.period, window: size,
+    excludedEmpty: calibration.excludedEmpty, excludedWait: calibration.excludedWait,
+    excludedUnknownWork: calibration.excludedUnknownWork, excludedDuplicate: calibration.excludedDuplicate,
     levels: calibration.levels,
     groups: calibration.groups.map((group) => ({
       key: group.key, model: group.model, kind: group.kind, role: group.role, complexity: group.complexity,
-      n: group.n, k: group.k, kRaw: group.kRaw, trust: group.trust,
+      n: group.n, k: group.k, kRaw: group.kRaw, q10: group.q10, q80: group.q80, q90: group.q90, trust: group.trust,
     })),
     pairs: calibration.pairs.map((pair) => ({
-      card: pair.card, complexity: pair.complexity, estimate: pair.estimate, fact: pair.fact,
-      errorPct: pair.errorPct, model: pair.model,
+      card: pair.card, complexity: pair.complexity, role: pair.role, model: pair.model, kind: pair.kind,
+      estimate: pair.estimate, fact: pair.fact, errorPct: pair.errorPct, within30: pair.within30,
+      basis: pair.basis, workUnknown: pair.workUnknown,
     })),
+    quality: {
+      basis: quality.basis, n: quality.n, totalPairs: quality.totalPairs, period: quality.period, window: quality.window,
+      medApe: quality.medApe, shareWithin30: quality.shareWithin30, within30: quality.within30,
+      biasMedian: quality.biasMedian, biasMean: quality.biasMean,
+      coverage80: quality.coverage80, coverageP80: quality.coverageP80,
+      baselines: quality.baselines, misses: quality.misses,
+      byComplexity: quality.byComplexity, byRole: quality.byRole, byModel: quality.byModel,
+    },
+    active: activePredictions(store, calibration),
   };
 }
 
@@ -486,7 +537,7 @@ function startLagSamples(store, window) {
     if (!row.cardId || !Number.isFinite(start) || start >= (first.get(row.cardId)?.start ?? Infinity)) continue;
     const finish = row.finishTs === null ? NaN : Date.parse(row.finishTs);
     first.set(row.cardId, {
-      start, ts: row.startTs, workMin: Number.isFinite(finish) && finish >= start ? round1((finish - start) / 60000) : null,
+      start, ts: row.startTs, workMin: Number.isFinite(finish) && finish >= start ? workMinutes(row, row.finishTs) : null,
     });
   }
   return [...first.entries()]
@@ -602,6 +653,8 @@ function measurementView(row) {
   const stages = (Array.isArray(row.stages) ? row.stages : []).map(measurementStageView);
   const workSec = stages.reduce((sum, stage) => sum + (stage.name === 'blocked' ? 0 : stage.sec), 0);
   const workMin = workSec > 0 ? round1(workSec / 60) : null;
+  // k5930: работа - сумма сегментов (запуски), паузы - отдельно: calendar = работа + паузы.
+  const summary = segmentSummary(row);
   return {
     id: row.id,
     card: row.cardId,
@@ -611,8 +664,11 @@ function measurementView(row) {
     finishTs: row.finishTs,
     estimateMin: row.estimateMin,
     complexity: row.complexity,
-    totalMin,
+    totalMin: closed ? summary.workMin : null,
     workMin,
+    pauseMin: summary.pauseMin,
+    segmentCount: summary.segments,
+    paused: summary.paused,
     stages,
     stagesSource: row.stagesSource,
     open: !closed,
@@ -960,25 +1016,52 @@ function createHandlers(resolve) {
    * отдал непустой список (по запомненному ведущему), иначе свежий снимок
    * .dsh/agents-live.json, который пишет тик (k5890). Нет живых - пустой список, статус из store.
    */
-  const liveAgentsOf = (store, sessionAgents) => ({
-    list: async () => {
+  const liveAgentsOf = (store, sessionAgents) => {
+    const ownList = async () => {
       if (sessionAgents && typeof sessionAgents.list === 'function') {
         try {
           const rows = await sessionAgents.list();
-          if (Array.isArray(rows) && rows.length) return rows;
+          return Array.isArray(rows) ? rows : [];
         } catch (error) {
           if (error?.name === 'AbortError') throw error;
+          return [];
         }
       }
-      const root = projectRoot(store);
-      return [...readLiveAgentsSnapshot({ root })].map((name) => ({ name, status: 'running' }));
-    },
-  });
+      return [];
+    };
+    return {
+      list: async () => {
+        const rows = await ownList();
+        if (rows.length) return rows;
+        // k5932: если в общем store уже есть свежие heartbeat-строки (другие сессии),
+        // старый общий снимок не подменяет их; без свежих строк - прежний фолбэк снимка.
+        let freshStore = false;
+        try {
+          if (typeof store.agentLive?.list === 'function') {
+            freshStore = store.agentLive.list({ now: new Date().toISOString() }).some((row) => row.fresh === true);
+          }
+        } catch { freshStore = false; }
+        if (freshStore) return [];
+        const root = projectRoot(store);
+        return [...readLiveAgentsSnapshot({ root })]
+          .map((name) => ({ name, status: 'running', source: 'snapshot' }));
+      },
+      ownList,
+      ownerOf: () => (sessionAgents && typeof sessionAgents.ownerOf === 'function' ? sessionAgents.ownerOf() : null),
+      // k5931: остановка живой сессии из панели (агентский экран/перехват) через DSH interrupt.
+      stop: async (name) => {
+        if (sessionAgents && typeof sessionAgents.stop === 'function') {
+          return sessionAgents.stop(undefined, name);
+        }
+        throw new Error('живые субагенты сессии недоступны в панели: кнопка «Стоп» недоступна');
+      },
+    };
+  };
 
-  /** Инструменты спавна: live-статус и шаблон пинга те же, что у DSH-тулов; доставка пинга - не граница панели. */
+  /** Инструменты спавна: live-статус, пинг и перехват те же, что у DSH-тулов; root - для lease/handover-файла. */
   const spawnToolsOf = (request) => {
-    const { store, liveAgents } = resolve(request);
-    return createSpawnTools({ store, actor: 'user', liveAgents: liveAgentsOf(store, liveAgents) });
+    const { store, liveAgents, root = null } = resolve(request);
+    return createSpawnTools({ store, actor: 'user', liveAgents: liveAgentsOf(store, liveAgents), root });
   };
 
   /** Агенты страницами: курсор - смещение в списке активных, его же клиент передаёт обратно. */
@@ -1010,6 +1093,44 @@ function createHandlers(resolve) {
     return json(200, { ok: true, ...(await spawnToolsOf(request).agentPing({ agent: field(body, 'agent') })) });
   };
 
+  /** Остановка живой сессии агента (k5931): DSH interrupt через адаптер, событие agent_stop пишет инструмент. */
+  const agentStop = async (request) => {
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    const reason = body.reason;
+    if (reason !== undefined && reason !== null && typeof reason !== 'string') {
+      throw new PanelHttpError(400, PANEL_ERROR_CODES.INVALID_ARGUMENT, 'reason: строка или null');
+    }
+    return json(200, { ok: true, ...(await spawnToolsOf(request).agentStop({ agent: field(body, 'agent'), reason: reason ?? null })) });
+  };
+
+  /** Штатный перехват зависшего потока (k5931): новый агент в том же worktree + остановка старой сессии. */
+  const agentHandover = async (request) => {
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    const optional = (name) => {
+      const value = body[name];
+      if (value === undefined || value === null || value === '') return null;
+      if (typeof value !== 'string') throw new PanelHttpError(400, PANEL_ERROR_CODES.INVALID_ARGUMENT, name + ': строка или null');
+      return value;
+    };
+    const flags = ['wipCommit', 'stopSession'];
+    for (const name of flags) {
+      if (body[name] !== undefined && body[name] !== null && typeof body[name] !== 'boolean') {
+        throw new PanelHttpError(400, PANEL_ERROR_CODES.INVALID_ARGUMENT, name + ': true или false');
+      }
+    }
+    const result = await spawnToolsOf(request).agentHandover({
+      card: field(body, 'card'),
+      agent: optional('agent'),
+      reason: optional('reason'),
+      worktree: optional('worktree'),
+      ...(body.wipCommit === true ? { wipCommit: true } : {}),
+      ...(body.stopSession === false ? { stopSession: false } : {}),
+    });
+    return json(200, { ok: true, ...result });
+  };
+
   /**
    * Вывод агента из пула: retired_at и терминальный статус пишет store. Отдельного вида
    * события вывода в O.2 нет, а причина не должна пропасть: agent_ttl (жизненный цикл
@@ -1021,18 +1142,32 @@ function createHandlers(resolve) {
     const body = await readJsonBody(request);
     const name = field(body, 'agent');
     const reason = field(body, 'reason');
-    const current = store.agents.get(name);
+    // k5932: агент другой сессии проекта может не иметь строки в agents (только heartbeat).
+    const liveRows = typeof store.agentLive?.find === 'function' ? store.agentLive.find(name) : [];
+    let current = store.agents.get(name);
+    if (!current && liveRows.length) {
+      const freshest = liveRows.find((row) => row.fresh) ?? liveRows[0];
+      store.agents.register({
+        name, baseName: null, model: freshest.model ?? null, createdAt: freshest.seenAt ?? new Date().toISOString(),
+      });
+      current = store.agents.get(name);
+    }
     if (!current) throw new PanelHttpError(404, 'AGENT_NOT_FOUND', 'агент «' + name + '» не найден');
     if (current.retiredAt) {
       throw new PanelHttpError(409, 'AGENT_ALREADY_RETIRED', 'агент «' + name + '» уже выведен ' + current.retiredAt);
     }
     const ageMin = Math.max(0, Math.round((Date.now() - Date.parse(current.createdAt)) / 60000));
     const agent = store.agents.retire(name);
+    try { store.agentLive?.remove?.(name); } catch { /* heartbeat протухнет по TTL */ }
+    const owner = liveRows.find((row) => row.fresh) ?? liveRows[0] ?? null;
     store.events.append({
       kind: 'agent_ttl',
       agent: name,
       actor: 'user',
-      payload: { agent: name, ageMin, reason: 'выведен из пула: ' + reason, model: current.model ?? null },
+      payload: {
+        agent: name, ageMin, reason: 'выведен из пула: ' + reason, model: current.model ?? null,
+        ...(owner?.owner ? { owner: owner.owner, sessionId: owner.sessionId ?? null } : {}),
+      },
     });
     return json(200, { ok: true, agent });
   };
@@ -1251,7 +1386,7 @@ function createHandlers(resolve) {
   return {
     health, board, card, brief, briefs, measures, move, comment, change, ack, attach, detach, attachment, flowEvent, metrics, journal,
     settings, settingsChange, soul, soulInsert, soulRemove, soulSet, soulRestore,
-    agentStatus, agentPing, agentRetire, releaseList, releaseShow, releaseScope, releaseChecks, releasePush,
+    agentStatus, agentPing, agentStop, agentHandover, agentRetire, releaseList, releaseShow, releaseScope, releaseChecks, releasePush,
     releaseBlock, releaseCancel,
     experimentList, experimentStart, experimentStop, search, notifications, notificationAck, notificationsAck,
   };

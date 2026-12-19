@@ -8,7 +8,7 @@ import path from 'node:path';
 
 import { GUARD_SECTIONS, runGuard } from '../guard/index.mjs';
 import { mainCheckoutRoot } from '../session-files.mjs';
-import { writeLiveAgentsSnapshot } from '../live-agents-snapshot.mjs';
+import { refreshSessionLiveness } from '../services/agent-live.mjs';
 
 /** Отказ инструмента: неизвестная секция или сбой чтения аргументов. */
 export class GuardToolError extends Error {
@@ -39,7 +39,7 @@ function projectRootOf(exec, fallback) {
  *   liveAgents - адаптер живых субагентов сессии: перед прогоном обновляет снимок,
  *   чтобы guard/drift видел running-агентов, а не только давность metrics-raw.
  */
-export function createGuardTools({ root, exec, run = runGuard, liveAgents = null } = {}) {
+export function createGuardTools({ root, exec, run = runGuard, liveAgents = null, store = null } = {}) {
   const projectRoot = () => projectRootOf(exec, root);
   return {
     /**
@@ -55,8 +55,8 @@ export function createGuardTools({ root, exec, run = runGuard, liveAgents = null
       if (!root) throw new GuardToolError('NO_WORKSPACE', 'guard_check требует корень проекта');
       if (liveAgents && typeof liveAgents.list === 'function') {
         try {
-          const rows = await liveAgents.list();
-          writeLiveAgentsSnapshot({ root: mainCheckoutRoot(root), rows });
+          // k5932: свой heartbeat в общий store + снимок объединением всех сессий.
+          await refreshSessionLiveness({ store, adapter: liveAgents, root: mainCheckoutRoot(root) });
         } catch (error) {
           if (error?.name === 'AbortError') throw error;
           // Сбой снимка не валит guard: живость просто не доказана, остаётся порог по давности.

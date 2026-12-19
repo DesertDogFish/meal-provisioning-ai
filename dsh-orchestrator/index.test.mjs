@@ -15,6 +15,7 @@ const CANONICAL = [
   'flow_event', 'stage_report', 'review_verdict', 'test_verdict',
   'soul_show', 'soul_insert', 'soul_remove', 'soul_set', 'soul_restore',
   'metric_show', 'journal_rotate', 'iteration_close', 'tick_report', 'log_tail', 'spawn_request', 'agent_status', 'agent_ping',
+  'agent_stop', 'agent_handover',
   'release_create', 'release_scope', 'release_show', 'release_checks', 'release_push',
   'release_block', 'release_cancel',
   'ci_status', 'check_run', 'backup_create', 'backup_restore', 'prune_run',
@@ -22,6 +23,8 @@ const CANONICAL = [
   'worktree_list', 'worktree_add', 'worktree_sync', 'worktree_remove',
   'experiment_list', 'experiment_start', 'experiment_stop',
   'notification_list', 'notification_ack',
+  'git_status', 'git_diff', 'slice_commit', 'slice_merge', 'git_push', 'guard_check',
+  'improvement_list', 'improvement_choose', 'improvement_close',
 ]
 
 /**
@@ -133,7 +136,8 @@ test('apply registers the canonical tool set with JSON Schemas and executors', (
   apply(ctx)
   assert.equal(name, 'dsh-orchestrator')
   assert.deepEqual(inject, ['tools'])
-  assert.equal(registered.length, CANONICAL.length + 2)
+  // +1: orchestrator_status регистрирует apply(), остальные - слои tools/registry.
+  assert.equal(registered.length, CANONICAL.length + 1)
   assert.equal(new Set(registered.map((tool) => tool.name)).size, registered.length)
   const names = registered.map((tool) => tool.name)
   for (const expected of CANONICAL) assert.ok(names.includes(expected), expected)

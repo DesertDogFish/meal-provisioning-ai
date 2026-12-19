@@ -210,6 +210,8 @@ export default `
   .agents-name { font-variant-numeric: tabular-nums; }
   .agents-arm { margin-left: 6px; padding: 1px 5px; border-radius: var(--r-chip); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); }
   .agents-model { color: var(--text-muted); }
+  .agents-owner { color: var(--text-muted); }
+  .agents-remote { margin-left: 6px; padding: 1px 5px; border-radius: var(--r-chip); background: var(--warning-soft); color: var(--warning-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); }
   .agents-table time { color: var(--text-muted); font-variant-numeric: tabular-nums; }
   .agent-status { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; white-space: nowrap; }
   .agent-status.is-running { background: var(--accent-soft); color: var(--accent-ink); }
@@ -217,6 +219,7 @@ export default `
   .agent-status.is-stale { background: var(--warning-soft); color: var(--warning-ink); }
   .agent-status.is-dead { background: var(--danger-soft); color: var(--danger-ink); }
   .agent-status.is-retired { background: var(--surface-2); color: var(--text-dim); }
+  .agent-stall { display: inline-flex; align-items: center; margin-left: 6px; padding: 1px 6px; border-radius: var(--r-chip); background: var(--warning-soft); color: var(--warning-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; white-space: nowrap; }
   .agents-filter-empty { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px 0; }
   .agents-actions { display: flex; align-items: center; gap: 6px; }
   .agents-actions .btn { white-space: nowrap; }

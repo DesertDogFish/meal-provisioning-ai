@@ -13,6 +13,7 @@ import {
 import { openTimerSummary } from '../../lib/guard/rules/timer-journal.mjs';
 import { buildDriftReport } from '../../lib/guard/lib/drift.mjs';
 import { withProjectRoot } from '../../lib/guard/context.mjs';
+import { openStore } from '../../lib/store/index.mjs';
 
 let dir = null;
 beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'drift-live-')); });
@@ -73,5 +74,24 @@ describe('k5890 снимок живых субагентов сессии', () =
     expect(report.metrics.openStale).toBe(2);
     expect(report.metrics.liveByCard).toEqual({ k1: 1 });
     expect(report.metrics.staleByCard).toEqual({ k2: 1, k3: 1 });
+  });
+
+  it('k5930: замер на паузе в store - не мёртвый старт в drift', () => {
+    fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '', 'utf8');
+    const raw = [{ kind: 'start', agent: 'coder-p', card: 'k9', ts: ago(40) }];
+    fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), raw.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+    fs.mkdirSync(path.join(dir, '.dsh'), { recursive: true });
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      const measurement = store.measurements.add({ cardId: null, agent: 'coder-p', startTs: ago(40) });
+      store.measurements.closeSegment(measurement.id, ago(20));
+    } finally {
+      store.close();
+    }
+    const report = withProjectRoot(dir, () => buildDriftReport({ boardFile: path.join(dir, '.dsh-kanban.json') }));
+    expect(report.metrics.openPaused).toBe(1);
+    expect(report.metrics.openStale).toBe(0);
+    expect(report.metrics.pausedByCard).toEqual({ k9: 1 });
   });
 });

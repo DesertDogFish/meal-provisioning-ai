@@ -60,8 +60,9 @@ node scripts/brief.mjs --card <id> --agent <coder>     # -> tmp/brief-<coder>.md
 - в брифе сам дописать/проверить строку «Изоляция: worktree <путь>` (`brief.mjs` её не генерирует);
 - бриф обязан содержать блоки `Гипотеза цикла: H…` (ровно одна открытая), `Правила`, `Проверки`,
   `Не коммить`; задания пишутся файлом `tmp/task-<coder>.md` (шаблон — `skills/subagent-brief.md`);
-- замер — ДО spawn-guard, с моделью из пула:
-  `node scripts/agent-timer.mjs start --card <id> --agent <имя> --model <модель из pool.models> --brief <бриф> --estimate <мин>`;
+- замер открывает `spawn_request`/`spawn_assigned` ДО spawn-guard (модель из пула, оценка из
+  карточки); ручной `node scripts/agent-timer.mjs start …` не нужен — если позван, он идемпотентен
+  и привязывается к уже открытому замеру; стоп агента = пауза, закрытие — по Done карточки;
 - UI-карточки — только модель с `supportsImages: true`;
 - `node scripts/ci-status.mjs` при сомнениях (sha + упавшие job'ы; нужен GH_TOKEN).
 

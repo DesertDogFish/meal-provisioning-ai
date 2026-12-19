@@ -48,6 +48,12 @@ before(async () => {
     { card: 'h7', complexity: 3, minutes: 60, model: 'm-a' },
     { card: 'h8', complexity: 3, minutes: 60, model: 'm-b' },
     { card: 'h9', complexity: 3, minutes: 60, model: 'm-c' },
+    { card: 'h10', complexity: 1, minutes: 15, model: 'm-d' },
+    { card: 'h11', complexity: 1, minutes: 15, model: 'm-e' },
+    { card: 'h12', complexity: 2, minutes: 12, model: 'm-d' },
+    { card: 'h13', complexity: 2, minutes: 12, model: 'm-e' },
+    { card: 'h14', complexity: 3, minutes: 60, model: 'm-d' },
+    { card: 'h15', complexity: 3, minutes: 60, model: 'm-e' },
   ];
   closed.forEach((item, index) => {
     store.cards.create({ id: item.card, columnId: 'c1', title: item.card, type: 'feat' });
@@ -99,17 +105,20 @@ describe('tick-report: разделы из store', () => {
 
   it('карточки, замеры и журнал дают числа разделов 1, 2, 5, 8, 9', () => {
     const text = report();
-    // 1: карточка в работе и её открытый замер: C2 берёт k уровня C2 (9.6), а не глобальный 15.
+    // 1: карточка в работе и её открытый замер: прогноз с ролью, интервалом и статусом.
     assert.match(text, /\| k1 \| Карточка в работе \| coder-1 \| m-a \| implement \|/);
-    assert.match(text, /C2 · прогноз 19 мин \(k=9\.6, n=3, доверие: C\) · база 20 мин/);
+    assert.match(text, /C2 · P50 \d+ мин · P80 \d+ мин · \[\d+;\d+\] \(k=\d+(\.\d+)?, n=\d+, доверие: [^,]+, группа: [^)]+\)/);
+    assert.match(text, /статус: (у\/за P80|между P50 и P80|в пределах P50)/);
     assert.match(text, /30 мин \(с /);
     // 2: последняя итерация и факт против оценки из события.
     assert.match(text, /итерация 42 · k7/);
     assert.match(text, /25 мин против 20 мин \(Δ \+5 мин, \+25%\)/);
-    // 5: k - из тех же пар и тем же расчётом; глобальный 15, C2 9.6, C3 18.
-    assert.match(text, /глобальный k: 15 \(окно 9 пар из 20\)/);
-    assert.match(text, /по сложности: C1 15 · C2 9\.6 · C3 18 · C4 15 · C5 15/);
-    assert.match(text, /доверие уровней: C1 C \(n=3\) · C2 C \(n=3\) · C3 C \(n=3\) · C4 глобальный \(n=0\)/);
+    // 5: k - из тех же пар и тем же расчётом; окно store 180, C2 усажен к глобальному.
+    assert.match(text, /глобальный k: 15 \(окно 15 пар из 180\)/);
+    assert.match(text, /по сложности: C1 15 · C2 10 · C3 17\.8 · C4 15 · C5 15/);
+    assert.match(text, /доверие уровней: C1 C \(n=5\) · C2 C \(n=5\) · C3 C \(n=5\)/);
+    assert.match(text, /- качество прогноза \(rolling-origin, n=5 из 15/);
+    assert.match(text, /- промахи/);
     // 8: первая карточка Todo.
     assert.match(text, /k2 · Следующая задача · почему: первая в Todo по порядку доски; приоритет P1/);
     // 9: 3 слота пула, один занят открытым замером m-a.
@@ -159,7 +168,7 @@ describe('tick-report: крайние случаи', () => {
         cardId: 'k1', agent: 'coder-1', model: 'm-a', startTs: '2026-12-18T11:30:00.000Z',
         complexity: 2, estimateMin: 20,
       });
-      // Две пары C2 (мало, n<3) и три пары C3: глобальный k = 10.
+      // Две пары C2 (мало, n<5) и три пары C3: глобальный k = 10.
       const closed = [
         { card: 'h1', complexity: 2, minutes: 8, model: 'm-a' },
         { card: 'h2', complexity: 2, minutes: 8, model: 'm-b' },
@@ -176,8 +185,8 @@ describe('tick-report: крайние случаи', () => {
         });
       });
       const text = buildTickReport({ store: small, now: NOW });
-      assert.match(text, /глобальный k: 10 \(окно 5 пар из 20\)/);
-      assert.match(text, /C2 · прогноз 20 мин \(k=10, n=1, доверие: глобальный\) · база 20 мин/);
+      assert.match(text, /глобальный k: 10 \(окно 5 пар из 180\)/);
+      assert.match(text, /C2 · P50 20 мин · P80 20 мин · \[8;20\] \(k=10, n=5, доверие: глобальный k, группа: глобальный k\)/);
     } finally {
       small.close();
       await rm(smallDir, { recursive: true, force: true });

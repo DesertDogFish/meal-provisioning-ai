@@ -1372,12 +1372,14 @@ describe('k5923: guard берёт прогноз по иерархии и печ
         { card: 'h7', complexity: 3, minutes: 60, model: 'm-a' },
         { card: 'h8', complexity: 3, minutes: 60, model: 'm-b' },
         { card: 'h9', complexity: 3, minutes: 60, model: 'm-c' },
+        { card: 'h10', complexity: 2, minutes: 12, model: 'm-d' },
+        { card: 'h11', complexity: 2, minutes: 12, model: 'm-e', agent: 'review-2' },
       ];
       closed.forEach((item, index) => {
         store.cards.create({ id: item.card, columnId, title: item.card, type: 'feat' });
         const start = Date.UTC(2026, 11, 18, 8, index * 2, 0);
         store.measurements.add({
-          cardId: item.card, agent: 'coder-2', model: item.model, complexity: item.complexity,
+          cardId: item.card, agent: item.agent || 'coder-2', model: item.model, complexity: item.complexity,
           estimateMin: item.complexity * 3,
           startTs: new Date(start).toISOString(), finishTs: new Date(start + item.minutes * 60000).toISOString(),
         });
@@ -1391,7 +1393,49 @@ describe('k5923: guard берёт прогноз по иерархии и печ
     }) + '\n');
     const j = JSON.parse(guard(['--json']).out.trim().split('\n').at(-1));
     expect(j.ok.join('\n')).toMatch(/замечание калибровки/);
-    expect(j.ok.join('\n')).toMatch(/скорректированного прогноза 19 мин \(C, n=3\)/);
+    expect(j.ok.join('\n')).toMatch(/P50 20 мин, P80 24 мин, \[12;24\] мин, доверие: C, n=5/);
+  });
+
+  it('двустороннее предупреждение: заниженная оценка < P10/1.5 тоже ловится', () => {
+    makeProject({
+      cards: [CARD('k1', 'c2', 'Задача: tasks/t.md\nОценка: C2 · 5 мин')],
+      taskFiles: { 't.md': 'Status: IN_PROGRESS\n' },
+    });
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      const columnId = store.columns.list()[0].id;
+      const closed = [
+        { card: 'h1', complexity: 1, minutes: 15, model: 'm-a' },
+        { card: 'h2', complexity: 1, minutes: 15, model: 'm-b' },
+        { card: 'h3', complexity: 1, minutes: 15, model: 'm-c' },
+        { card: 'h4', complexity: 2, minutes: 12, model: 'm-a' },
+        { card: 'h5', complexity: 2, minutes: 12, model: 'm-b' },
+        { card: 'h6', complexity: 2, minutes: 12, model: 'm-c' },
+        { card: 'h7', complexity: 3, minutes: 60, model: 'm-a' },
+        { card: 'h8', complexity: 3, minutes: 60, model: 'm-b' },
+        { card: 'h9', complexity: 3, minutes: 60, model: 'm-c' },
+        { card: 'h10', complexity: 2, minutes: 12, model: 'm-d' },
+        { card: 'h11', complexity: 2, minutes: 12, model: 'm-e', agent: 'review-2' },
+      ];
+      closed.forEach((item, index) => {
+        store.cards.create({ id: item.card, columnId, title: item.card, type: 'feat' });
+        const start = Date.UTC(2026, 11, 18, 8, index * 2, 0);
+        store.measurements.add({
+          cardId: item.card, agent: item.agent || 'coder-2', model: item.model, complexity: item.complexity,
+          estimateMin: item.complexity * 3,
+          startTs: new Date(start).toISOString(), finishTs: new Date(start + item.minutes * 60000).toISOString(),
+        });
+      });
+    } finally {
+      store.close();
+    }
+    fs.appendFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), JSON.stringify({
+      kind: 'start', ts: new Date().toISOString(), card: 'k1', agent: 'coder-x', role: 'coder',
+      model: 'm-a', brief: 'tmp/b.md', estimate_min: 5, complexity: 2, task_kind: 'feat',
+    }) + '\n');
+    const j = JSON.parse(guard(['--json']).out.trim().split('\n').at(-1));
+    expect(j.ok.join('\n')).toMatch(/занижено/);
+    expect(j.ok.join('\n')).toMatch(/P50 20 мин, P80 24 мин, \[12;24\] мин, доверие: C, n=5/);
   });
 });
 
