@@ -35,11 +35,11 @@ __export(entry_exports, {
   default: () => entry_default
 });
 module.exports = __toCommonJS(entry_exports);
-var import_react36 = __toESM(require("react"), 1);
+var import_react37 = __toESM(require("react"), 1);
 
 // client-src/shell.jsx
-var import_react34 = __toESM(require("react"), 1);
-var import_react35 = require("react");
+var import_react35 = __toESM(require("react"), 1);
+var import_react36 = require("react");
 
 // client-src/screens/board.jsx
 var import_react4 = __toESM(require("react"), 1);
@@ -1259,7 +1259,12 @@ var ROUTES = Object.freeze({
   // S8: уведомления - те же имена, что ждёт экран (NOTIFICATION_ROUTES).
   notifications: Object.freeze({ method: "GET", path: "/notifications" }),
   notificationAck: Object.freeze({ method: "POST", path: "/notifications/ack" }),
-  notificationsAck: Object.freeze({ method: "POST", path: "/notifications/ack-all" })
+  notificationsAck: Object.freeze({ method: "POST", path: "/notifications/ack-all" }),
+  // k5897: экран улучшений - те же пути, что у PANEL_ROUTES хоста.
+  improvementSignals: Object.freeze({ method: "GET", path: "/improvements/signals" }),
+  improvementCandidates: Object.freeze({ method: "GET", path: "/improvements/candidates" }),
+  improvementInject: Object.freeze({ method: "GET", path: "/improvements/inject" }),
+  improvementArchive: Object.freeze({ method: "GET", path: "/improvements/archive" })
   // search не подключён: экран поиска (search.test.mjs) всё ещё ждёт NOT_CONNECTED, а тест вне среза.
 });
 function notConnected(tool) {
@@ -1348,7 +1353,11 @@ function createTransport({ fetchImpl, baseUrl = PANEL_BASE, location = globalThi
     notificationAck: (id) => call("notificationAck", { id }),
     notificationsAck: () => call("notificationsAck"),
     pool: () => call("pool"),
-    poolProbe: (params = {}) => call("poolProbe", params)
+    poolProbe: (params = {}) => call("poolProbe", params),
+    improvementSignals: (params = {}) => call("improvementSignals", params),
+    improvementCandidates: (params = {}) => call("improvementCandidates", params),
+    improvementInject: (params = {}) => call("improvementInject", params),
+    improvementArchive: (params = {}) => call("improvementArchive", params)
   });
 }
 
@@ -5179,7 +5188,7 @@ function ExperimentsSection({ transport }) {
   const running = state.data?.experiments.filter((experiment) => experiment.status === "running") ?? [];
   const decisions = (state.data?.history ?? []).filter((entry) => entry.kind === "stop" || entry.kind === "decision").slice(-4).reverse();
   const count = state.status === "ready" ? running.length + " идут" : state.status === "not-connected" ? NOT_CONNECTED2 : "загрузка";
-  return /* @__PURE__ */ import_react9.default.createElement("section", { className: "exp-section", "aria-label": "Эксперименты" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "exp-head" }, /* @__PURE__ */ import_react9.default.createElement("div", null, /* @__PURE__ */ import_react9.default.createElement("h2", null, "Эксперименты"), /* @__PURE__ */ import_react9.default.createElement("p", { className: "exp-sub" }, "Идущие, последние решения и бюджет ошибок")), /* @__PURE__ */ import_react9.default.createElement("span", { className: "exp-count" }, count)), state.status === "not-connected" ? /* @__PURE__ */ import_react9.default.createElement(NotConnected2, { what: "у панели нет роута экспериментов" }) : null, state.status === "error" ? /* @__PURE__ */ import_react9.default.createElement("p", { className: "feed-hint", role: "alert" }, state.error.message) : null, state.status === "ready" && !running.length && !decisions.length ? /* @__PURE__ */ import_react9.default.createElement("p", { className: "feed-hint", role: "status" }, "Экспериментов нет: журнал петли пуст.") : null, running.map((experiment) => /* @__PURE__ */ import_react9.default.createElement("p", { className: "live-note", key: experiment.id }, experiment.ruleId, " · ", STATUS_LABELS3[experiment.status], " · с ", isoMinute(experiment.startedAt))), decisions.map((entry) => /* @__PURE__ */ import_react9.default.createElement("p", { className: "live-note", key: entry.id }, entry.text)));
+  return /* @__PURE__ */ import_react9.default.createElement("section", { className: "exp-section", "aria-label": "Эксперименты" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "exp-head" }, /* @__PURE__ */ import_react9.default.createElement("div", null, /* @__PURE__ */ import_react9.default.createElement("h2", null, "Эксперименты"), /* @__PURE__ */ import_react9.default.createElement("p", { className: "exp-sub" }, "Идущие, последние решения и бюджет ошибок")), /* @__PURE__ */ import_react9.default.createElement("a", { className: "btn btn-secondary btn-sm", href: "#/improvements" }, "Улучшения"), /* @__PURE__ */ import_react9.default.createElement("span", { className: "exp-count" }, count)), state.status === "not-connected" ? /* @__PURE__ */ import_react9.default.createElement(NotConnected2, { what: "у панели нет роута экспериментов" }) : null, state.status === "error" ? /* @__PURE__ */ import_react9.default.createElement("p", { className: "feed-hint", role: "alert" }, state.error.message) : null, state.status === "ready" && !running.length && !decisions.length ? /* @__PURE__ */ import_react9.default.createElement("p", { className: "feed-hint", role: "status" }, "Экспериментов нет: журнал петли пуст.") : null, running.map((experiment) => /* @__PURE__ */ import_react9.default.createElement("p", { className: "live-note", key: experiment.id }, experiment.ruleId, " · ", STATUS_LABELS3[experiment.status], " · с ", isoMinute(experiment.startedAt))), decisions.map((entry) => /* @__PURE__ */ import_react9.default.createElement("p", { className: "live-note", key: entry.id }, entry.text)));
 }
 function MetricsScreen({ transport }) {
   const api = (0, import_react10.useMemo)(() => transport ?? createTransport(), [transport]);
@@ -15109,8 +15118,666 @@ function ModelWizardScreen({ transport: provided }) {
 }
 var Component14 = ModelWizardScreen;
 
-// client-src/screens/search.jsx
+// client-src/screens/improvements.jsx
 var import_react33 = __toESM(require("react"), 1);
+
+// client-src/styles/improvements-css.js
+var improvements_css_default = `
+@scope (.orch-improvements) {
+  :scope {
+    --imp-bg: var(--orch-bg, #F7F8FA);
+    --imp-surface: var(--orch-surface, #FFFFFF);
+    --imp-surface-2: var(--orch-surface-2, #F1F3F6);
+    --imp-text: var(--orch-text, #1B1F24);
+    --imp-muted: var(--orch-muted, #6B7280);
+    --imp-dim: var(--orch-dim, #5E6672);
+    --imp-border: var(--orch-border, #E5E7EB);
+    --imp-border-strong: var(--orch-border-strong, #D2D7DE);
+    --imp-accent: var(--orch-accent, #2F6FED);
+    --imp-accent-soft: var(--orch-accent-soft, #E8F0FF);
+    --imp-accent-ink: var(--orch-accent-ink, #1D4FBF);
+    --imp-success: var(--orch-success, #16A34A);
+    --imp-warning: var(--orch-warning, #D97706);
+    --imp-danger: var(--orch-danger, #DC2626);
+    --imp-radius: var(--orch-radius, 14px);
+    --imp-radius-card: var(--orch-radius-md, 10px);
+    --imp-radius-sm: var(--orch-radius-sm, 6px);
+    --imp-font: var(--orch-font, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
+
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    height: 100%;
+    background: var(--imp-bg);
+    color: var(--imp-text);
+    font: 14px/20px var(--imp-font);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  h1, h2, h3, p, dl, dd, dt { margin: 0; }
+  button, select { font: inherit; color: inherit; }
+
+  .imp-page { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; padding: 20px 24px 24px; overflow: auto; }
+  .imp-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .imp-head h1 { font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; }
+  .eyebrow { color: var(--imp-dim); font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+  .imp-sub { margin-top: 2px; color: var(--imp-muted); font-size: 12px; line-height: 16px; }
+  .imp-summary { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .imp-chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border: 1px solid var(--imp-border); border-radius: var(--imp-radius-sm); background: var(--imp-surface); color: var(--imp-muted); font-size: 12px; line-height: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .imp-chip[data-summary="inject"] { border-color: var(--imp-accent-soft); background: var(--imp-accent-soft); color: var(--imp-accent-ink); }
+  .imp-chip-x { display: inline-grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--imp-muted); cursor: pointer; line-height: 1; }
+  .imp-chip-x:hover { background: var(--imp-surface-2); color: var(--imp-text); }
+
+  .imp-tabs { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; border-bottom: 1px solid var(--imp-border); }
+  .imp-tab { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--imp-muted); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+  .imp-tab:hover { color: var(--imp-text); }
+  .imp-tab.is-active { border-bottom-color: var(--imp-accent); color: var(--imp-accent-ink); }
+  .imp-tab-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--imp-surface-2); color: var(--imp-muted); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  .orch-states.imp-state { flex: 1; min-height: 0; height: auto; padding: 0; background: transparent; color: var(--imp-text); font: inherit; }
+  .imp-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .imp-window { color: var(--imp-muted); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .imp-note { color: var(--imp-muted); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+  .imp-empty { color: var(--imp-muted); font-size: 13px; line-height: 18px; }
+  .imp-warn { padding: 8px 10px; border: 1px solid var(--imp-warning); border-left-width: 4px; border-radius: var(--imp-radius-sm); background: color-mix(in srgb, var(--imp-warning) 14%, transparent); color: var(--imp-text); font-size: 12px; line-height: 16px; }
+
+  .imp-filters { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+  .imp-field { display: inline-flex; flex-direction: column; gap: 4px; color: var(--imp-muted); font-size: 12px; line-height: 16px; }
+  .imp-field select { height: 30px; padding: 0 24px 0 8px; border: 1px solid var(--imp-border-strong); border-radius: var(--imp-radius-sm); background: var(--imp-surface); color: var(--imp-text); font-size: 13px; }
+
+  .imp-list { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .imp-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px 14px; border: 1px solid var(--imp-border); border-radius: var(--imp-radius-card); background: var(--imp-surface); }
+  .imp-card.is-highlight, .imp-rule.is-highlight { border-color: var(--imp-accent); box-shadow: 0 0 0 2px var(--imp-accent-soft); }
+  .imp-card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+  .imp-card-id { color: var(--imp-muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .imp-card-title { flex: 1 1 180px; min-width: 0; color: var(--imp-text); font-size: 14px; line-height: 20px; font-weight: 600; overflow-wrap: anywhere; }
+  .imp-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border: 1px solid var(--imp-border); border-radius: 10px; background: var(--imp-surface-2); color: var(--imp-muted); font-size: 11px; line-height: 14px; font-weight: 600; white-space: nowrap; }
+  .imp-badge[data-tone="accent"] { border-color: var(--imp-accent-soft); background: var(--imp-accent-soft); color: var(--imp-accent-ink); }
+  .imp-badge[data-status="active"], .imp-badge[data-status="confirmed"] { border-color: color-mix(in srgb, var(--imp-success) 35%, transparent); background: color-mix(in srgb, var(--imp-success) 14%, transparent); color: var(--imp-success); }
+  .imp-badge[data-status="reverted"], .imp-badge[data-status="archived"] { border-color: var(--imp-border-strong); background: var(--imp-surface-2); color: var(--imp-dim); }
+  .imp-score { margin-left: auto; color: var(--imp-muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  .imp-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 6px 14px; margin: 0; }
+  .imp-meta > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .imp-meta dt { color: var(--imp-dim); font-size: 11px; line-height: 14px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+  .imp-meta dd { color: var(--imp-text); font-size: 12px; line-height: 17px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .imp-ref { color: var(--imp-muted); }
+  .imp-link { color: var(--imp-accent-ink); text-decoration: underline; text-underline-offset: 2px; }
+  .imp-epitaph { padding: 8px 10px; border-left: 3px solid var(--imp-border-strong); border-radius: 4px; background: var(--imp-surface-2); color: var(--imp-muted); font-size: 12px; line-height: 17px; overflow-wrap: anywhere; }
+  .imp-rule-text { color: var(--imp-text); font-size: 13px; line-height: 19px; overflow-wrap: anywhere; }
+
+  .imp-section { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .imp-section-title { color: var(--imp-text); font-size: 15px; line-height: 22px; font-weight: 600; }
+  .imp-sub-title { margin-top: 4px; color: var(--imp-muted); font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+  .imp-budget-line { color: var(--imp-text); font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+  .imp-table-wrap { overflow-x: auto; border: 1px solid var(--imp-border); border-radius: var(--imp-radius-card); background: var(--imp-surface); }
+  .imp-table { width: 100%; border-collapse: collapse; font-size: 12px; line-height: 17px; }
+  .imp-table th { padding: 8px 10px; border-bottom: 1px solid var(--imp-border); color: var(--imp-muted); font-weight: 500; text-align: left; white-space: nowrap; }
+  .imp-table td { padding: 8px 10px; border-bottom: 1px solid var(--imp-border); color: var(--imp-text); vertical-align: top; }
+  .imp-table tbody tr:last-child td { border-bottom: 0; }
+  .imp-row.is-repeatable { background: color-mix(in srgb, var(--imp-accent) 6%, transparent); }
+  .imp-title { display: block; font-weight: 600; }
+  .imp-id { display: inline-block; margin-right: 6px; color: var(--imp-muted); font-size: 11px; }
+  .imp-num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .imp-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+
+  .imp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--imp-border-strong); border-radius: var(--imp-radius-sm); background: var(--imp-surface); color: var(--imp-text); font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+  .imp-btn:hover { background: var(--imp-surface-2); }
+  .imp-btn-sm { height: 24px; padding: 0 8px; font-size: 11px; }
+  .imp-btn-ghost { border-color: var(--imp-border); background: transparent; color: var(--imp-muted); }
+  .imp-btn-ghost:hover { color: var(--imp-text); }
+}
+`;
+
+// client-src/screens/improvements.jsx
+var STATUS_LABELS4 = Object.freeze({
+  open: "открыт",
+  active: "активен",
+  confirmed: "подтверждён",
+  reverted: "откачен",
+  archived: "в архиве"
+});
+var PATH_LABELS = Object.freeze({
+  inject: "инжект",
+  card: "карточка",
+  practice: "практика"
+});
+var DECISION_LABELS2 = Object.freeze({
+  confirmed: "подтверждён",
+  reverted: "откачен",
+  expired: "просрочен",
+  extend: "наблюдение"
+});
+var DEFAULT_PATHS = Object.freeze(["inject", "card", "practice"]);
+var DEFAULT_STATUSES = Object.freeze(["open", "active", "confirmed", "reverted", "archived"]);
+var IMPROVEMENT_TABS = Object.freeze([
+  Object.freeze({ id: "signals", label: "Сигналы" }),
+  Object.freeze({ id: "candidates", label: "Кандидаты" }),
+  Object.freeze({ id: "inject", label: "Активный инжект" }),
+  Object.freeze({ id: "archive", label: "Архив" })
+]);
+var isObject8 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+var malformed4 = (message) => new ToolError("MALFORMED", message);
+var textOrNull3 = (value) => typeof value === "string" && value !== "" ? value : null;
+var finiteOrNull2 = (value) => typeof value === "number" && Number.isFinite(value) ? value : null;
+var numberOrNull5 = (value) => {
+  const n = finiteOrNull2(value);
+  return n !== null && n >= 0 ? n : null;
+};
+var idList = (value) => Array.isArray(value) ? value.filter((item) => typeof item === "number" && Number.isFinite(item) || typeof item === "string" && item !== "") : [];
+var stringList = (value) => Array.isArray(value) ? value.filter((item) => typeof item === "string" && item !== "") : [];
+function rowsOf(value, name, map) {
+  if (value === void 0 || value === null) return [];
+  if (!Array.isArray(value)) throw malformed4(name + " - не массив");
+  return value.filter(isObject8).map(map);
+}
+function countsOf(value) {
+  if (!isObject8(value)) return {};
+  const out = {};
+  for (const [key, raw] of Object.entries(value)) {
+    const n = numberOrNull5(raw);
+    if (n !== null) out[key] = n;
+  }
+  return out;
+}
+function parseSignal(row) {
+  return {
+    id: textOrNull3(row.id) ?? "",
+    title: textOrNull3(row.title) ?? textOrNull3(row.id) ?? "сигнал",
+    unit: textOrNull3(row.unit) ?? "",
+    n: numberOrNull5(row.n) ?? 0,
+    value: finiteOrNull2(row.value),
+    share: finiteOrNull2(row.share),
+    trend: textOrNull3(row.trend),
+    delta: finiteOrNull2(row.delta),
+    threshold: finiteOrNull2(row.threshold),
+    minN: numberOrNull5(row.minN),
+    repeatable: row.repeatable === true,
+    evidence: idList(row.evidence)
+  };
+}
+function parseObservation(row) {
+  return {
+    id: finiteOrNull2(row.id),
+    signal: textOrNull3(row.signal) ?? "",
+    bucket: textOrNull3(row.bucket),
+    windowFrom: textOrNull3(row.windowFrom),
+    windowTo: textOrNull3(row.windowTo),
+    n: numberOrNull5(row.n) ?? 0,
+    value: finiteOrNull2(row.value),
+    share: finiteOrNull2(row.share),
+    trend: textOrNull3(row.trend),
+    unit: textOrNull3(row.unit) ?? "",
+    evidence: idList(row.evidence),
+    repeatable: row.repeatable === true,
+    createdAt: textOrNull3(row.createdAt)
+  };
+}
+function parseSignalCandidate(row) {
+  return {
+    id: finiteOrNull2(row.id),
+    signal: textOrNull3(row.signal) ?? "",
+    observationId: finiteOrNull2(row.observationId),
+    title: textOrNull3(row.title) ?? "",
+    value: finiteOrNull2(row.value),
+    n: numberOrNull5(row.n) ?? 0,
+    threshold: finiteOrNull2(row.threshold),
+    status: textOrNull3(row.status) ?? "open",
+    evidence: idList(row.evidence),
+    createdAt: textOrNull3(row.createdAt),
+    updatedAt: textOrNull3(row.updatedAt)
+  };
+}
+function parseEffect(value) {
+  if (!isObject8(value)) return null;
+  const decision = textOrNull3(value.decision);
+  if (!decision) return null;
+  const ci = Array.isArray(value.ci) && value.ci.length === 2 ? [finiteOrNull2(value.ci[0]), finiteOrNull2(value.ci[1])] : null;
+  return {
+    decision,
+    effect: finiteOrNull2(value.effect),
+    ci,
+    relativePct: finiteOrNull2(value.relativePct),
+    pPositive: finiteOrNull2(value.pPositive),
+    nA: numberOrNull5(value.nA) ?? 0,
+    nB: numberOrNull5(value.nB) ?? 0,
+    reason: textOrNull3(value.reason) ?? "",
+    at: textOrNull3(value.at)
+  };
+}
+function parseImprovement(row) {
+  const pathValue = textOrNull3(row.path);
+  return {
+    id: finiteOrNull2(row.id),
+    signal: textOrNull3(row.signal) ?? "",
+    signalCandidateId: finiteOrNull2(row.signalCandidateId),
+    title: textOrNull3(row.title) ?? "кандидат",
+    metric: textOrNull3(row.metric) ?? "",
+    direction: textOrNull3(row.direction),
+    unit: textOrNull3(row.unit) ?? "",
+    baselineFrom: textOrNull3(row.baselineFrom),
+    baselineTo: textOrNull3(row.baselineTo),
+    windowFrom: textOrNull3(row.windowFrom),
+    windowTo: textOrNull3(row.windowTo),
+    path: pathValue && DEFAULT_PATHS.includes(pathValue) ? pathValue : null,
+    pathRef: textOrNull3(row.pathRef),
+    status: textOrNull3(row.status) ?? "open",
+    activatedAt: textOrNull3(row.activatedAt),
+    decidedAt: textOrNull3(row.decidedAt),
+    evidence: idList(row.evidence),
+    effect: parseEffect(row.effect),
+    epitaph: textOrNull3(row.epitaph),
+    archivedAt: textOrNull3(row.archivedAt),
+    createdAt: textOrNull3(row.createdAt),
+    updatedAt: textOrNull3(row.updatedAt)
+  };
+}
+function parseInjectRule(row) {
+  return {
+    id: textOrNull3(row.id) ?? "",
+    text: textOrNull3(row.text) ?? "",
+    condition: isObject8(row.condition) ? row.condition : {},
+    status: textOrNull3(row.status) ?? "active",
+    evidence: textOrNull3(row.evidence) ?? "",
+    score: finiteOrNull2(row.score),
+    reason: textOrNull3(row.reason) ?? "",
+    core: row.core === true,
+    includedAt: textOrNull3(row.includedAt),
+    effectAt: textOrNull3(row.effectAt),
+    createdAt: textOrNull3(row.createdAt),
+    updatedAt: textOrNull3(row.updatedAt)
+  };
+}
+function parseBudget(value) {
+  if (!isObject8(value)) return null;
+  const out = {
+    limitKb: finiteOrNull2(value.limitKb),
+    limitBytes: finiteOrNull2(value.limitBytes),
+    limitBlocks: finiteOrNull2(value.limitBlocks),
+    bytes: finiteOrNull2(value.bytes),
+    usedBytes: finiteOrNull2(value.usedBytes),
+    blocks: numberOrNull5(value.blocks),
+    usedBlocks: numberOrNull5(value.usedBlocks),
+    usedKb: finiteOrNull2(value.usedKb),
+    renderedBytes: finiteOrNull2(value.renderedBytes),
+    bytesPct: finiteOrNull2(value.bytesPct),
+    blocksPct: finiteOrNull2(value.blocksPct),
+    pct: finiteOrNull2(value.pct),
+    warn: value.warn === true,
+    activeCount: numberOrNull5(value.activeCount) ?? 0,
+    excludedCount: numberOrNull5(value.excludedCount) ?? 0,
+    pausedCount: numberOrNull5(value.pausedCount) ?? 0,
+    archivedCount: numberOrNull5(value.archivedCount) ?? 0,
+    excluded: rowsOf(value.excluded, "budget.excluded", (row) => ({
+      id: textOrNull3(row.id) ?? "",
+      score: finiteOrNull2(row.score),
+      bytes: finiteOrNull2(row.bytes),
+      reason: textOrNull3(row.reason) ?? "",
+      replaceCandidate: row.replaceCandidate === true
+    })),
+    paused: rowsOf(value.paused, "budget.paused", (row) => ({
+      id: textOrNull3(row.id) ?? "",
+      reason: textOrNull3(row.reason) ?? ""
+    })),
+    candidates: stringList(value.candidates),
+    at: textOrNull3(value.at)
+  };
+  return out;
+}
+function parseSignalsResponse(value) {
+  if (!isObject8(value)) throw malformed4("Ответ сигналов - не объект");
+  const window2 = isObject8(value.window) ? value.window : {};
+  return {
+    at: textOrNull3(value.at),
+    window: {
+      since: textOrNull3(window2.since),
+      until: textOrNull3(window2.until),
+      previousSince: textOrNull3(window2.previousSince)
+    },
+    signals: rowsOf(value.signals, "signals", parseSignal),
+    suggested: rowsOf(value.suggested, "suggested", parseSignal),
+    candidates: rowsOf(value.candidates, "signals.candidates", parseSignalCandidate),
+    observations: rowsOf(value.observations, "observations", parseObservation)
+  };
+}
+function parseCandidatesResponse(value) {
+  if (!isObject8(value)) throw malformed4("Ответ кандидатов - не объект");
+  const paths = stringList(value.paths);
+  const statuses = stringList(value.statuses);
+  return {
+    candidates: rowsOf(value.candidates, "candidates", parseImprovement),
+    counts: countsOf(value.counts),
+    paths: paths.length ? paths : [...DEFAULT_PATHS],
+    statuses: statuses.length ? statuses : [...DEFAULT_STATUSES]
+  };
+}
+function parseInjectResponse(value) {
+  if (!isObject8(value)) throw malformed4("Ответ инжекта - не объект");
+  return {
+    at: textOrNull3(value.at),
+    budget: parseBudget(value.budget),
+    rules: rowsOf(value.rules, "rules", parseInjectRule),
+    injections: rowsOf(value.injections, "injections", parseImprovement),
+    counts: countsOf(value.counts)
+  };
+}
+function parseArchiveResponse(value) {
+  if (!isObject8(value)) throw malformed4("Ответ архива - не объект");
+  return {
+    improvements: rowsOf(value.improvements, "improvements", parseImprovement),
+    injectRules: rowsOf(value.injectRules, "injectRules", parseInjectRule),
+    counts: countsOf(value.counts)
+  };
+}
+function parseImprovementsSnapshot({ signals, candidates, inject, archive }) {
+  return {
+    signals: parseSignalsResponse(signals),
+    candidates: parseCandidatesResponse(candidates),
+    inject: parseInjectResponse(inject),
+    archive: parseArchiveResponse(archive)
+  };
+}
+function formatDate(value) {
+  const ms = Date.parse(String(value ?? ""));
+  if (!Number.isFinite(ms)) return "—";
+  return new Date(ms).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+}
+function formatNumber2(value) {
+  if (value === null || value === void 0 || !Number.isFinite(value)) return "—";
+  return Number.isInteger(value) ? String(value) : String(Math.round(value * 100) / 100);
+}
+function formatSignalValue(signal) {
+  if (!signal || signal.value === null || signal.value === void 0) return "нет данных";
+  return formatNumber2(signal.value) + (signal.unit ? " " + signal.unit : "");
+}
+function formatCondition(condition) {
+  if (!isObject8(condition)) return "—";
+  const parts = Object.entries(condition).filter(([, value]) => value !== void 0 && value !== null && value !== "" && !(Array.isArray(value) && value.length === 0)).map(([key, value]) => key + "=" + (Array.isArray(value) ? value.join("|") : String(value)));
+  return parts.length ? parts.join(" · ") : "все карточки";
+}
+function formatEffect(effect) {
+  if (!effect) return "эффект не записан";
+  const parts = [DECISION_LABELS2[effect.decision] ?? effect.decision];
+  if (effect.effect !== null) parts.push("эффект " + formatNumber2(effect.effect));
+  if (effect.ci) parts.push("CI [" + formatNumber2(effect.ci[0]) + "; " + formatNumber2(effect.ci[1]) + "]");
+  if (effect.relativePct !== null) parts.push(formatNumber2(effect.relativePct) + "%");
+  if (effect.nA || effect.nB) parts.push("n " + effect.nA + "/" + effect.nB);
+  return parts.join(" · ");
+}
+function summarize(data) {
+  if (!data) return null;
+  const counts = data.candidates.counts ?? {};
+  const budget = data.inject.budget;
+  return {
+    live: (counts.open ?? 0) + (counts.active ?? 0),
+    confirmed: counts.confirmed ?? 0,
+    archived: counts.archived ?? (data.archive.improvements.length || 0),
+    injectBlocks: budget?.blocks ?? null,
+    injectLimitBlocks: budget?.limitBlocks ?? null,
+    injectWarn: budget?.warn === true,
+    repeatableSignals: data.signals.signals.filter((signal) => signal.repeatable).length
+  };
+}
+function isEmptyImprovements(data) {
+  if (!data) return true;
+  const hasSignalData = data.signals.signals.some((signal) => signal.n > 0 || signal.value !== null);
+  return !hasSignalData && data.signals.suggested.length === 0 && data.signals.candidates.length === 0 && data.signals.observations.length === 0 && data.candidates.candidates.length === 0 && data.inject.rules.length === 0 && data.inject.injections.length === 0 && data.archive.improvements.length === 0 && data.archive.injectRules.length === 0;
+}
+function tabCount(data, tabId) {
+  if (!data) return 0;
+  switch (tabId) {
+    case "signals":
+      return data.signals.signals.filter((signal) => signal.n > 0).length;
+    case "candidates":
+      return data.candidates.candidates.length;
+    case "inject":
+      return data.inject.rules.filter((rule) => rule.status === "active").length;
+    case "archive":
+      return data.archive.improvements.length + data.archive.injectRules.length;
+    default:
+      return 0;
+  }
+}
+function describeError15(cause) {
+  const code = cause?.code ?? "ERROR";
+  const message = cause?.message ?? String(cause);
+  if (code !== "MALFORMED") return { code, message };
+  return { code, message, hint: "Ответ роута улучшений не совпал с контрактом: обновите панель и плагин." };
+}
+var EMPTY_FILTER = Object.freeze({ status: "", path: "" });
+function filterQuery(filter) {
+  const query = {};
+  if (filter.status) query.status = filter.status;
+  if (filter.path) query.path = filter.path;
+  return query;
+}
+function useImprovements(transport) {
+  const api = (0, import_react33.useMemo)(() => transport ?? createTransport(), [transport]);
+  const [state, setState] = (0, import_react33.useState)({ status: "loading" });
+  const [filter, setFilterState] = (0, import_react33.useState)(EMPTY_FILTER);
+  const [attempt, setAttempt] = (0, import_react33.useState)(0);
+  const [filtering, setFiltering] = (0, import_react33.useState)(false);
+  const filterRef = (0, import_react33.useRef)(EMPTY_FILTER);
+  const seqRef = (0, import_react33.useRef)(0);
+  const lastFilterKey = (0, import_react33.useRef)("|");
+  const reload = (0, import_react33.useCallback)(() => setAttempt((value) => value + 1), []);
+  const setFilter = (0, import_react33.useCallback)((next) => {
+    const safe = { status: next?.status ?? "", path: next?.path ?? "" };
+    filterRef.current = safe;
+    setFilterState(safe);
+  }, []);
+  (0, import_react33.useEffect)(() => {
+    let alive = true;
+    const seq = ++seqRef.current;
+    setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
+    Promise.all([
+      api.improvementSignals(),
+      api.improvementCandidates(filterQuery(filterRef.current)),
+      api.improvementInject(),
+      api.improvementArchive()
+    ]).then(([signals, candidates, inject, archive]) => {
+      if (!alive || seq !== seqRef.current) return;
+      const data = parseImprovementsSnapshot({ signals, candidates, inject, archive });
+      setState(isEmptyImprovements(data) ? { status: "empty", data } : { status: "ready", data });
+    }).catch((cause) => {
+      if (!alive || seq !== seqRef.current) return;
+      setState((prev) => ({
+        status: cause?.code === "OFFLINE" ? "offline" : "error",
+        error: describeError15(cause),
+        lastData: prev.data ?? prev.lastData
+      }));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [api, attempt]);
+  const filterKey = filter.status + "|" + filter.path;
+  (0, import_react33.useEffect)(() => {
+    if (lastFilterKey.current === filterKey) return;
+    lastFilterKey.current = filterKey;
+    const seq = ++seqRef.current;
+    setFiltering(true);
+    api.improvementCandidates(filterQuery(filter)).then((value) => {
+      if (seq !== seqRef.current) return;
+      const parsed = parseCandidatesResponse(value);
+      setState((prev) => {
+        const base = prev.data ?? prev.lastData;
+        if (!base) return prev;
+        return { status: isEmptyImprovements({ ...base, candidates: parsed }) ? "empty" : "ready", data: { ...base, candidates: parsed } };
+      });
+    }).catch((cause) => {
+      if (seq !== seqRef.current) return;
+      setState((prev) => ({
+        status: cause?.code === "OFFLINE" ? "offline" : "error",
+        error: describeError15(cause),
+        lastData: prev.data ?? prev.lastData
+      }));
+    }).finally(() => {
+      if (seq === seqRef.current) setFiltering(false);
+    });
+  }, [api, filter, filterKey]);
+  return { state, filter, setFilter, reload, filtering };
+}
+function CandidateCard({ candidate, onOpenInject }) {
+  let refNode;
+  if (!candidate.pathRef) {
+    refNode = /* @__PURE__ */ import_react33.default.createElement("span", { className: "imp-ref" }, "путь не выбран");
+  } else if (candidate.path === "card") {
+    refNode = /* @__PURE__ */ import_react33.default.createElement("a", { className: "imp-link", href: "#/card/" + candidate.pathRef }, "карточка " + candidate.pathRef);
+  } else if (candidate.path === "inject") {
+    refNode = /* @__PURE__ */ import_react33.default.createElement(
+      "button",
+      {
+        type: "button",
+        className: "imp-btn imp-btn-sm imp-btn-ghost",
+        "data-action": "candidate-inject",
+        onClick: () => onOpenInject?.(candidate.pathRef)
+      },
+      "инжект: " + candidate.pathRef
+    );
+  } else {
+    refNode = /* @__PURE__ */ import_react33.default.createElement("span", { className: "imp-ref" }, "практика " + candidate.pathRef);
+  }
+  return /* @__PURE__ */ import_react33.default.createElement("article", { className: "imp-card", "data-candidate": candidate.id, "aria-label": "Кандидат #" + candidate.id + ": " + candidate.title }, /* @__PURE__ */ import_react33.default.createElement("header", { className: "imp-card-head" }, /* @__PURE__ */ import_react33.default.createElement("span", { className: "imp-card-id" }, "#", candidate.id), /* @__PURE__ */ import_react33.default.createElement("h2", { className: "imp-card-title" }, candidate.title), /* @__PURE__ */ import_react33.default.createElement("span", { className: "imp-badge", "data-status": candidate.status }, STATUS_LABELS4[candidate.status] ?? candidate.status)), /* @__PURE__ */ import_react33.default.createElement("dl", { className: "imp-meta" }, /* @__PURE__ */ import_react33.default.createElement("div", null, /* @__PURE__ */ import_react33.default.createElement("dt", null, "Сигнал"), /* @__PURE__ */ import_react33.default.createElement("dd", null, candidate.signal, candidate.metric && candidate.metric !== candidate.signal ? " · метрика " + candidate.metric : "")), /* @__PURE__ */ import_react33.default.createElement("div", null, /* @__PURE__ */ import_react33.default.createElement("dt", null, "Путь"), /* @__PURE__ */ import_react33.default.createElement("dd", null, candidate.path ? PATH_LABELS[candidate.path] ?? candidate.path : "без пути", " · ", refNode)), /* @__PURE__ */ import_react33.default.createElement("div", null, /* @__PURE__ */ import_react33.default.createElement("dt", null, "База"), /* @__PURE__ */ import_react33.default.createElement("dd", null, formatDate(candidate.baselineFrom), " — ", formatDate(candidate.baselineTo))), /* @__PURE__ */ import_react33.default.createElement("div", null, /* @__PURE__ */ import_react33.default.createElement("dt", null, "Окно эффекта"), /* @__PURE__ */ import_react33.default.createElement("dd", null, candidate.windowFrom || candidate.windowTo ? formatDate(candidate.windowFrom) + " — " + formatDate(candidate.windowTo) : "—")), /* @__PURE__ */ import_react33.default.createElement("div", null, /* @__PURE__ */ import_react33.default.createElement("dt", null, "Включено"), /* @__PURE__ */ import_react33.default.createElement("dd", null, formatDate(candidate.activatedAt))), /* @__PURE__ */ import_react33.default.createElement("div", null, /* @__PURE__ */ import_react33.default.createElement("dt", null, "Эффект"), /* @__PURE__ */ import_react33.default.createElement("dd", null, formatEffect(candidate.effect)))), candidate.effect?.reason ? /* @__PURE__ */ import_react33.default.createElement("p", { className: "imp-note" }, "Причина: ", candidate.effect.reason) : null, candidate.epitaph ? /* @__PURE__ */ import_react33.default.createElement("p", { className: "imp-epitaph" }, "Эпитафия: ", candidate.epitaph) : null);
+}
+function InjectRuleCard({ rule, highlighted = false }) {
+  return /* @__PURE__ */ import_react33.default.createElement(
+    "article",
+    {
+      className: "imp-card imp-rule" + (highlighted ? " is-highlight" : ""),
+      "data-rule": rule.id,
+      "data-highlighted": highlighted ? "true" : void 0,
+      "aria-label": "Правило инжекта " + rule.id
+    },
+    /* @__PURE__ */ import_react33.default.createElement("header", { className: "imp-card-head" }, /* @__PURE__ */ import_react33.default.createElement("span", { className: "imp-card-id" }, rule.id), /* @__PURE__ */ import_react33.default.createElement("span", { className: "imp-badge", "data-status": rule.status }, rule.status), /* @__PURE__ */ import_react33.default.createElement("span", { className: "imp-score" }, "score ", formatNumber2(rule.score))),
+    /* @__PURE__ */ import_react33.default.createElement("p", { className: "imp-rule-text" }, rule.text),
+    /* @__PURE__ */ import_react33.default.createElement("dl", { className: "imp-meta" }, /* @__PURE__ */ import_react33.default.createElement("div", null, /* @__PURE__ */ import_react33.default.createElement("dt", null, "Условие"), /* @__PURE__ */ import_react33.default.createElement("dd", null, formatCondition(rule.condition))), /* @__PURE__ */ import_react33.default.createElement("div", null, /* @__PURE__ */ import_react33.default.createElement("dt", null, "Доказательство"), /* @__PURE__ */ import_react33.default.createElement("dd", null, rule.evidence || "—")), /* @__PURE__ */ import_react33.default.createElement("div", null, /* @__PURE__ */ import_react33.default.createElement("dt", null, "Включено"), /* @__PURE__ */ import_react33.default.createElement("dd", null, formatDate(rule.includedAt))), /* @__PURE__ */ import_react33.default.createElement("div", null, /* @__PURE__ */ import_react33.default.createElement("dt", null, "Замер эффекта"), /* @__PURE__ */ import_react33.default.createElement("dd", null, formatDate(rule.effectAt)))),
+    rule.reason ? /* @__PURE__ */ import_react33.default.createElement("p", { className: "imp-note" }, "Причина: ", rule.reason) : null
+  );
+}
+function SignalsSection({ data, onOpenCandidates, onOpenInject }) {
+  const { signals, candidates, observations, suggested, window: window2 } = data.signals;
+  const openCandidate = new Map(candidates.map((candidate) => [candidate.signal, candidate]));
+  const latestObservation = new Map(observations.map((observation) => [observation.signal, observation]));
+  const injectionsBySignal = /* @__PURE__ */ new Map();
+  for (const injection of data.inject.injections) {
+    if (!injectionsBySignal.has(injection.signal)) injectionsBySignal.set(injection.signal, []);
+    injectionsBySignal.get(injection.signal).push(injection);
+  }
+  return /* @__PURE__ */ import_react33.default.createElement(import_react33.default.Fragment, null, /* @__PURE__ */ import_react33.default.createElement("p", { className: "imp-window" }, "Окно: ", formatDate(window2.since), " — ", formatDate(window2.until), window2.previousSince ? " · предыдущее с " + formatDate(window2.previousSince) : "", " · ", "предложено кандидатов: ", suggested.length, " · ", "открытых сигнал-кандидатов: ", candidates.length), signals.length ? /* @__PURE__ */ import_react33.default.createElement("div", { className: "imp-table-wrap" }, /* @__PURE__ */ import_react33.default.createElement("table", { className: "imp-table", "aria-label": "Сигналы улучшения" }, /* @__PURE__ */ import_react33.default.createElement("thead", null, /* @__PURE__ */ import_react33.default.createElement("tr", null, /* @__PURE__ */ import_react33.default.createElement("th", null, "Сигнал"), /* @__PURE__ */ import_react33.default.createElement("th", null, "Значение"), /* @__PURE__ */ import_react33.default.createElement("th", null, "n"), /* @__PURE__ */ import_react33.default.createElement("th", null, "Порог"), /* @__PURE__ */ import_react33.default.createElement("th", null, "Тренд"), /* @__PURE__ */ import_react33.default.createElement("th", null, "Наблюдение"), /* @__PURE__ */ import_react33.default.createElement("th", null, "Переход"))), /* @__PURE__ */ import_react33.default.createElement("tbody", null, signals.map((signal) => {
+    const candidate = openCandidate.get(signal.id);
+    const observation = latestObservation.get(signal.id);
+    const injections = injectionsBySignal.get(signal.id) ?? [];
+    return /* @__PURE__ */ import_react33.default.createElement("tr", { key: signal.id, "data-signal": signal.id, className: signal.repeatable ? "imp-row is-repeatable" : "imp-row" }, /* @__PURE__ */ import_react33.default.createElement("td", null, /* @__PURE__ */ import_react33.default.createElement("span", { className: "imp-title" }, signal.title), /* @__PURE__ */ import_react33.default.createElement("span", { className: "imp-id" }, signal.id), signal.repeatable ? /* @__PURE__ */ import_react33.default.createElement("span", { className: "imp-badge", "data-tone": "accent" }, "порог") : null), /* @__PURE__ */ import_react33.default.createElement("td", { className: "imp-num" }, formatSignalValue(signal)), /* @__PURE__ */ import_react33.default.createElement("td", { className: "imp-num" }, signal.n), /* @__PURE__ */ import_react33.default.createElement("td", { className: "imp-num" }, formatNumber2(signal.threshold)), /* @__PURE__ */ import_react33.default.createElement("td", null, signal.trend ?? "—", signal.delta === null ? "" : " (" + (signal.delta > 0 ? "+" : "") + formatNumber2(signal.delta) + ")"), /* @__PURE__ */ import_react33.default.createElement("td", null, observation ? formatDate(observation.createdAt) + " · " + formatSignalValue(observation) : "—"), /* @__PURE__ */ import_react33.default.createElement("td", { className: "imp-actions" }, /* @__PURE__ */ import_react33.default.createElement(
+      "button",
+      {
+        type: "button",
+        className: "imp-btn imp-btn-sm",
+        "data-action": "signal-candidates",
+        onClick: () => onOpenCandidates(signal.id)
+      },
+      "Кандидаты",
+      candidate ? " · #" + candidate.id : ""
+    ), injections.map((injection) => /* @__PURE__ */ import_react33.default.createElement(
+      "button",
+      {
+        key: injection.id,
+        type: "button",
+        className: "imp-btn imp-btn-sm imp-btn-ghost",
+        "data-action": "signal-inject",
+        onClick: () => onOpenInject(injection.pathRef)
+      },
+      "Инжект: ",
+      injection.pathRef ?? "—",
+      " · #",
+      injection.id
+    ))));
+  })))) : /* @__PURE__ */ import_react33.default.createElement("p", { className: "imp-empty", role: "status" }, "Сервис не вернул ни одного сигнала."));
+}
+function CandidatesSection({ data, filter, signalFilter, onFilter, onClearSignal, onOpenInject, onReload }) {
+  const counts = data.candidates.counts ?? {};
+  const visible = signalFilter ? data.candidates.candidates.filter((candidate) => candidate.signal === signalFilter) : data.candidates.candidates;
+  return /* @__PURE__ */ import_react33.default.createElement(import_react33.default.Fragment, null, /* @__PURE__ */ import_react33.default.createElement("div", { className: "imp-filters", role: "group", "aria-label": "Фильтры кандидатов" }, /* @__PURE__ */ import_react33.default.createElement("label", { className: "imp-field" }, "Статус", /* @__PURE__ */ import_react33.default.createElement("select", { "aria-label": "Фильтр по статусу", value: filter.status, onChange: (event) => onFilter({ ...filter, status: event.target.value }) }, /* @__PURE__ */ import_react33.default.createElement("option", { value: "" }, "все"), data.candidates.statuses.map((status) => /* @__PURE__ */ import_react33.default.createElement("option", { key: status, value: status }, STATUS_LABELS4[status] ?? status, " (", counts[status] ?? 0, ")")))), /* @__PURE__ */ import_react33.default.createElement("label", { className: "imp-field" }, "Путь", /* @__PURE__ */ import_react33.default.createElement("select", { "aria-label": "Фильтр по пути", value: filter.path, onChange: (event) => onFilter({ ...filter, path: event.target.value }) }, /* @__PURE__ */ import_react33.default.createElement("option", { value: "" }, "все"), data.candidates.paths.map((pathValue) => /* @__PURE__ */ import_react33.default.createElement("option", { key: pathValue, value: pathValue }, PATH_LABELS[pathValue] ?? pathValue)))), signalFilter ? /* @__PURE__ */ import_react33.default.createElement("span", { className: "imp-chip", "data-filter-signal": signalFilter }, "сигнал: " + signalFilter, /* @__PURE__ */ import_react33.default.createElement("button", { type: "button", className: "imp-chip-x", "aria-label": "Снять фильтр сигнала " + signalFilter, onClick: onClearSignal }, "×")) : null, /* @__PURE__ */ import_react33.default.createElement("button", { type: "button", className: "imp-btn imp-btn-sm imp-btn-ghost", onClick: onReload }, "Обновить")), visible.length ? /* @__PURE__ */ import_react33.default.createElement("div", { className: "imp-list" }, visible.map((candidate) => /* @__PURE__ */ import_react33.default.createElement(CandidateCard, { key: candidate.id, candidate, onOpenInject }))) : /* @__PURE__ */ import_react33.default.createElement("p", { className: "imp-empty", role: "status" }, "Кандидатов нет под выбранным фильтром."));
+}
+function InjectSection({ data, highlightRule }) {
+  const { budget, rules, injections } = data.inject;
+  const activeRules = rules.filter((rule) => rule.status === "active");
+  const pausedRules = rules.filter((rule) => rule.status === "paused");
+  return /* @__PURE__ */ import_react33.default.createElement(import_react33.default.Fragment, null, /* @__PURE__ */ import_react33.default.createElement("section", { className: "imp-section", "aria-label": "Бюджет инжекта" }, /* @__PURE__ */ import_react33.default.createElement("h2", { className: "imp-section-title" }, "Бюджет инжекта"), budget ? /* @__PURE__ */ import_react33.default.createElement(import_react33.default.Fragment, null, /* @__PURE__ */ import_react33.default.createElement("p", { className: "imp-budget-line" }, formatNumber2(budget.usedKb), " / ", formatNumber2(budget.limitKb), " КБ", " · ", budget.blocks ?? 0, " / ", budget.limitBlocks ?? 0, " блоков", " · ", formatNumber2(budget.pct), "%", " · ", "активно ", budget.activeCount, " · ", "исключено ", budget.excludedCount, " · ", "paused ", budget.pausedCount, " · ", "архив ", budget.archivedCount), budget.warn ? /* @__PURE__ */ import_react33.default.createElement("p", { className: "imp-warn", role: "status" }, "Внимание: использование бюджета инжекта выше 80%.") : null, budget.excluded.length ? /* @__PURE__ */ import_react33.default.createElement("p", { className: "imp-note" }, "Исключены бюджетом: ", budget.excluded.map((item) => item.id + " (score " + formatNumber2(item.score) + (item.reason ? ", " + item.reason : "") + ")").join("; ")) : null) : /* @__PURE__ */ import_react33.default.createElement("p", { className: "imp-empty", role: "status" }, "Бюджет инжекта недоступен.")), /* @__PURE__ */ import_react33.default.createElement("section", { className: "imp-section", "aria-label": "Активные правила инжекта" }, /* @__PURE__ */ import_react33.default.createElement("h2", { className: "imp-section-title" }, "Активные правила (", activeRules.length, ")"), activeRules.length ? /* @__PURE__ */ import_react33.default.createElement("div", { className: "imp-list" }, activeRules.map((rule) => /* @__PURE__ */ import_react33.default.createElement(InjectRuleCard, { key: rule.id, rule, highlighted: highlightRule === rule.id }))) : null, pausedRules.length ? /* @__PURE__ */ import_react33.default.createElement(import_react33.default.Fragment, null, /* @__PURE__ */ import_react33.default.createElement("h3", { className: "imp-sub-title" }, "Вытесненные (", pausedRules.length, ")"), /* @__PURE__ */ import_react33.default.createElement("div", { className: "imp-list" }, pausedRules.map((rule) => /* @__PURE__ */ import_react33.default.createElement(InjectRuleCard, { key: rule.id, rule, highlighted: highlightRule === rule.id })))) : null, !activeRules.length && !pausedRules.length ? /* @__PURE__ */ import_react33.default.createElement("p", { className: "imp-empty", role: "status" }, "Правил инжекта нет.") : null), /* @__PURE__ */ import_react33.default.createElement("section", { className: "imp-section", "aria-label": "Эффект инжекта" }, /* @__PURE__ */ import_react33.default.createElement("h2", { className: "imp-section-title" }, "Улучшения на пути «инжект» (", injections.length, ")"), injections.length ? /* @__PURE__ */ import_react33.default.createElement("div", { className: "imp-list" }, injections.map((candidate) => /* @__PURE__ */ import_react33.default.createElement(CandidateCard, { key: candidate.id, candidate }))) : /* @__PURE__ */ import_react33.default.createElement("p", { className: "imp-empty", role: "status" }, "Улучшений на пути «инжект» нет.")));
+}
+function ArchiveSection({ data }) {
+  const { improvements, injectRules } = data.archive;
+  return /* @__PURE__ */ import_react33.default.createElement(import_react33.default.Fragment, null, /* @__PURE__ */ import_react33.default.createElement("section", { className: "imp-section", "aria-label": "Архив улучшений" }, /* @__PURE__ */ import_react33.default.createElement("h2", { className: "imp-section-title" }, "Архивные улучшения (", improvements.length, ")"), improvements.length ? /* @__PURE__ */ import_react33.default.createElement("div", { className: "imp-list" }, improvements.map((candidate) => /* @__PURE__ */ import_react33.default.createElement(CandidateCard, { key: candidate.id, candidate }))) : /* @__PURE__ */ import_react33.default.createElement("p", { className: "imp-empty", role: "status" }, "Архив улучшений пуст: мёртвое не архивировалось.")), /* @__PURE__ */ import_react33.default.createElement("section", { className: "imp-section", "aria-label": "Архив правил инжекта" }, /* @__PURE__ */ import_react33.default.createElement("h2", { className: "imp-section-title" }, "Архивные правила инжекта (", injectRules.length, ")"), injectRules.length ? /* @__PURE__ */ import_react33.default.createElement("div", { className: "imp-list" }, injectRules.map((rule) => /* @__PURE__ */ import_react33.default.createElement(InjectRuleCard, { key: rule.id, rule }))) : /* @__PURE__ */ import_react33.default.createElement("p", { className: "imp-empty", role: "status" }, "Архивных правил инжекта нет.")));
+}
+function ImprovementsScreen({ transport: provided }) {
+  const { state, filter, setFilter, reload, filtering } = useImprovements(provided);
+  const [tab, setTab] = (0, import_react33.useState)("signals");
+  const [signalFilter, setSignalFilter] = (0, import_react33.useState)(null);
+  const [highlightRule, setHighlightRule] = (0, import_react33.useState)(null);
+  const data = state.data ?? state.lastData ?? null;
+  const summary = summarize(data);
+  const openCandidates = (0, import_react33.useCallback)((signalId) => {
+    setSignalFilter(signalId);
+    setTab("candidates");
+  }, []);
+  const openInject = (0, import_react33.useCallback)((ruleId) => {
+    if (ruleId) setHighlightRule(ruleId);
+    setTab("inject");
+  }, []);
+  return /* @__PURE__ */ import_react33.default.createElement("section", { className: "surface-panel orch-improvements", "aria-label": "Улучшения" }, /* @__PURE__ */ import_react33.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react33.default.createElement("style", null, improvements_css_default), /* @__PURE__ */ import_react33.default.createElement("div", { className: "imp-page" }, /* @__PURE__ */ import_react33.default.createElement("header", { className: "imp-head" }, /* @__PURE__ */ import_react33.default.createElement("div", null, /* @__PURE__ */ import_react33.default.createElement("span", { className: "eyebrow" }, "Петля улучшения · §15.6"), /* @__PURE__ */ import_react33.default.createElement("h1", null, "Улучшения"), /* @__PURE__ */ import_react33.default.createElement("p", { className: "imp-sub" }, "Сигналы с числами, кандидаты и их путь, активный инжект с эффектом, архив.")), summary ? /* @__PURE__ */ import_react33.default.createElement("div", { className: "imp-summary", "aria-label": "Сводка улучшений" }, /* @__PURE__ */ import_react33.default.createElement("span", { className: "imp-chip", "data-summary": "live" }, "в работе ", summary.live), /* @__PURE__ */ import_react33.default.createElement("span", { className: "imp-chip", "data-summary": "confirmed" }, "подтверждено ", summary.confirmed), /* @__PURE__ */ import_react33.default.createElement("span", { className: "imp-chip", "data-summary": "signals" }, "сигналов у порога ", summary.repeatableSignals), /* @__PURE__ */ import_react33.default.createElement("span", { className: "imp-chip", "data-summary": "inject" }, "инжект ", summary.injectBlocks ?? "—", " / ", summary.injectLimitBlocks ?? "—", " блоков"), /* @__PURE__ */ import_react33.default.createElement("span", { className: "imp-chip", "data-summary": "archive" }, "в архиве ", summary.archived)) : null), /* @__PURE__ */ import_react33.default.createElement("nav", { className: "imp-tabs", role: "tablist", "aria-label": "Разделы улучшений" }, IMPROVEMENT_TABS.map((item) => /* @__PURE__ */ import_react33.default.createElement(
+    "button",
+    {
+      key: item.id,
+      type: "button",
+      role: "tab",
+      "data-tab": item.id,
+      id: "imp-tab-" + item.id,
+      "aria-selected": tab === item.id,
+      "aria-controls": "imp-panel-" + item.id,
+      className: tab === item.id ? "imp-tab is-active" : "imp-tab",
+      onClick: () => setTab(item.id)
+    },
+    item.label,
+    data ? /* @__PURE__ */ import_react33.default.createElement("span", { className: "imp-tab-count" }, tabCount(data, item.id)) : null
+  ))), /* @__PURE__ */ import_react33.default.createElement(
+    "div",
+    {
+      className: "orch-states imp-state",
+      id: "imp-panel-" + tab,
+      role: "tabpanel",
+      "aria-labelledby": "imp-tab-" + tab
+    },
+    /* @__PURE__ */ import_react33.default.createElement(
+      StateView,
+      {
+        state,
+        skeleton: "list",
+        onRetry: reload,
+        empty: {
+          title: "Данных петли улучшения пока нет",
+          text: "Сигналы появятся, когда в журнале store накопятся события окна; кандидаты и инжект - после первого сработавшего сигнала."
+        }
+      },
+      (loaded) => /* @__PURE__ */ import_react33.default.createElement("div", { className: "imp-body" }, filtering ? /* @__PURE__ */ import_react33.default.createElement("p", { className: "imp-note", role: "status" }, "Обновляем список кандидатов…") : null, tab === "signals" ? /* @__PURE__ */ import_react33.default.createElement(SignalsSection, { data: loaded, onOpenCandidates: openCandidates, onOpenInject: openInject }) : null, tab === "candidates" ? /* @__PURE__ */ import_react33.default.createElement(
+        CandidatesSection,
+        {
+          data: loaded,
+          filter,
+          signalFilter,
+          onFilter: setFilter,
+          onClearSignal: () => setSignalFilter(null),
+          onOpenInject: openInject,
+          onReload: reload
+        }
+      ) : null, tab === "inject" ? /* @__PURE__ */ import_react33.default.createElement(InjectSection, { data: loaded, highlightRule }) : null, tab === "archive" ? /* @__PURE__ */ import_react33.default.createElement(ArchiveSection, { data: loaded }) : null)
+    )
+  )));
+}
+var Component15 = ImprovementsScreen;
+
+// client-src/screens/search.jsx
+var import_react34 = __toESM(require("react"), 1);
 
 // client-src/styles/search-css.js
 var search_css_default = `@scope (.orch-gsearch) {
@@ -15182,10 +15849,10 @@ function problemOf(error) {
   return "поиск недоступен";
 }
 function useCardSearch(api, query, debounceMs) {
-  const [hits, setHits] = (0, import_react33.useState)([]);
-  const [status, setStatus] = (0, import_react33.useState)("idle");
-  const [problem, setProblem] = (0, import_react33.useState)(null);
-  (0, import_react33.useEffect)(() => {
+  const [hits, setHits] = (0, import_react34.useState)([]);
+  const [status, setStatus] = (0, import_react34.useState)("idle");
+  const [problem, setProblem] = (0, import_react34.useState)(null);
+  (0, import_react34.useEffect)(() => {
     const text = query.trim();
     if (!text) {
       setHits([]);
@@ -15228,24 +15895,24 @@ function hintOf(status, hits, problem) {
 function Highlight({ text, query }) {
   const parts = matchParts(text, query);
   if (!parts.match) return text;
-  return /* @__PURE__ */ import_react33.default.createElement(import_react33.default.Fragment, null, parts.before, /* @__PURE__ */ import_react33.default.createElement("mark", { className: "gs-mark" }, parts.match), parts.after);
+  return /* @__PURE__ */ import_react34.default.createElement(import_react34.default.Fragment, null, parts.before, /* @__PURE__ */ import_react34.default.createElement("mark", { className: "gs-mark" }, parts.match), parts.after);
 }
 var optionId = (listId, index) => listId + "-option-" + index;
 function GlobalSearch({ transport, navigate, onSearch, debounceMs = SEARCH_DEBOUNCE_MS }) {
-  const [api] = (0, import_react33.useState)(() => createSearchApi(transport ?? createTransport()));
-  const [query, setQuery] = (0, import_react33.useState)("");
-  const [open, setOpen] = (0, import_react33.useState)(false);
-  const [active, setActive] = (0, import_react33.useState)(0);
-  const wrapRef = (0, import_react33.useRef)(null);
-  const inputRef = (0, import_react33.useRef)(null);
-  const listId = "global-search-" + (0, import_react33.useId)().replace(/:/g, "");
+  const [api] = (0, import_react34.useState)(() => createSearchApi(transport ?? createTransport()));
+  const [query, setQuery] = (0, import_react34.useState)("");
+  const [open, setOpen] = (0, import_react34.useState)(false);
+  const [active, setActive] = (0, import_react34.useState)(0);
+  const wrapRef = (0, import_react34.useRef)(null);
+  const inputRef = (0, import_react34.useRef)(null);
+  const listId = "global-search-" + (0, import_react34.useId)().replace(/:/g, "");
   const { hits, status, problem } = useCardSearch(api, query, debounceMs);
   const showList = open && query.trim().length > 0;
   const hint = hintOf(status, hits, problem);
-  (0, import_react33.useEffect)(() => {
+  (0, import_react34.useEffect)(() => {
     setActive(0);
   }, [hits]);
-  (0, import_react33.useEffect)(() => {
+  (0, import_react34.useEffect)(() => {
     if (!open) return;
     const onDown = (event) => {
       if (!wrapRef.current?.contains(event.target)) setOpen(false);
@@ -15253,7 +15920,7 @@ function GlobalSearch({ transport, navigate, onSearch, debounceMs = SEARCH_DEBOU
     document.addEventListener("pointerdown", onDown);
     return () => document.removeEventListener("pointerdown", onDown);
   }, [open]);
-  (0, import_react33.useEffect)(() => {
+  (0, import_react34.useEffect)(() => {
     const onShortcut = (event) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== "k") return;
       event.preventDefault();
@@ -15286,7 +15953,7 @@ function GlobalSearch({ transport, navigate, onSearch, debounceMs = SEARCH_DEBOU
       if (hit) pick(hit);
     }
   }
-  return /* @__PURE__ */ import_react33.default.createElement("div", { className: "search orch-gsearch", ref: wrapRef }, /* @__PURE__ */ import_react33.default.createElement("style", null, search_css_default), /* @__PURE__ */ import_react33.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react33.default.createElement(
+  return /* @__PURE__ */ import_react34.default.createElement("div", { className: "search orch-gsearch", ref: wrapRef }, /* @__PURE__ */ import_react34.default.createElement("style", null, search_css_default), /* @__PURE__ */ import_react34.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react34.default.createElement(
     "input",
     {
       ref: inputRef,
@@ -15309,10 +15976,10 @@ function GlobalSearch({ transport, navigate, onSearch, debounceMs = SEARCH_DEBOU
       },
       onKeyDown
     }
-  ), query ? /* @__PURE__ */ import_react33.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => {
+  ), query ? /* @__PURE__ */ import_react34.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => {
     setQuery("");
     setOpen(false);
-  } }, /* @__PURE__ */ import_react33.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null, showList ? /* @__PURE__ */ import_react33.default.createElement("div", { id: listId, role: "listbox", "aria-label": "Результаты поиска", className: "gs-list" }, hint ? /* @__PURE__ */ import_react33.default.createElement("p", { className: "gs-hint" }, hint) : null, hits.map((hit, index) => /* @__PURE__ */ import_react33.default.createElement(
+  } }, /* @__PURE__ */ import_react34.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null, showList ? /* @__PURE__ */ import_react34.default.createElement("div", { id: listId, role: "listbox", "aria-label": "Результаты поиска", className: "gs-list" }, hint ? /* @__PURE__ */ import_react34.default.createElement("p", { className: "gs-hint" }, hint) : null, hits.map((hit, index) => /* @__PURE__ */ import_react34.default.createElement(
     "button",
     {
       key: hit.cardId,
@@ -15325,8 +15992,8 @@ function GlobalSearch({ transport, navigate, onSearch, debounceMs = SEARCH_DEBOU
       onMouseEnter: () => setActive(index),
       onClick: () => pick(hit)
     },
-    /* @__PURE__ */ import_react33.default.createElement("span", null, /* @__PURE__ */ import_react33.default.createElement(Highlight, { text: hit.matchType === "id" ? hit.cardId : hit.title, query })),
-    /* @__PURE__ */ import_react33.default.createElement("span", { className: "gs-meta" }, hit.matchType === "id" ? "id" : "текст", " · ", COLUMN_LABELS2[hit.column] ?? hit.column)
+    /* @__PURE__ */ import_react34.default.createElement("span", null, /* @__PURE__ */ import_react34.default.createElement(Highlight, { text: hit.matchType === "id" ? hit.cardId : hit.title, query })),
+    /* @__PURE__ */ import_react34.default.createElement("span", { className: "gs-meta" }, hit.matchType === "id" ? "id" : "текст", " · ", COLUMN_LABELS2[hit.column] ?? hit.column)
   ))) : null);
 }
 
@@ -16576,13 +17243,13 @@ function currentPath(location = globalThis.location) {
   return path2.startsWith("/") ? path2 : "/board";
 }
 function useRoute() {
-  const [path2, setPath] = (0, import_react35.useState)(() => currentPath());
-  (0, import_react35.useEffect)(() => {
+  const [path2, setPath] = (0, import_react36.useState)(() => currentPath());
+  (0, import_react36.useEffect)(() => {
     const onChange = () => setPath(currentPath());
     globalThis.addEventListener?.("hashchange", onChange);
     return () => globalThis.removeEventListener?.("hashchange", onChange);
   }, []);
-  const navigate = (0, import_react35.useCallback)((next) => {
+  const navigate = (0, import_react36.useCallback)((next) => {
     if (globalThis.location) globalThis.location.hash = next;
     setPath(next);
   }, []);
@@ -16604,22 +17271,22 @@ function systemTheme() {
   return globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 function usePanelTheme() {
-  const [choice, setChoice] = (0, import_react35.useState)(storedThemeChoice);
-  const [system, setSystem] = (0, import_react35.useState)(systemTheme);
-  (0, import_react35.useEffect)(() => {
+  const [choice, setChoice] = (0, import_react36.useState)(storedThemeChoice);
+  const [system, setSystem] = (0, import_react36.useState)(systemTheme);
+  (0, import_react36.useEffect)(() => {
     const media = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
     if (!media) return;
     const onChange = () => setSystem(media.matches ? "dark" : "light");
     media.addEventListener?.("change", onChange);
     return () => media.removeEventListener?.("change", onChange);
   }, []);
-  (0, import_react35.useEffect)(() => {
+  (0, import_react36.useEffect)(() => {
     try {
       globalThis.localStorage?.setItem(THEME_KEY2, choice);
     } catch {
     }
   }, [choice]);
-  const cycle = (0, import_react35.useCallback)(() => {
+  const cycle = (0, import_react36.useCallback)(() => {
     setChoice((current) => current === "light" ? "dark" : current === "dark" ? "system" : "light");
   }, []);
   return { choice, resolved: choice === "system" ? system : choice, cycle };
@@ -16627,25 +17294,25 @@ function usePanelTheme() {
 function activeTab(path2) {
   if (path2.startsWith("/agents")) return "agents";
   if (path2.startsWith("/releases")) return "releases";
-  if (path2.startsWith("/metrics")) return "metrics";
+  if (path2.startsWith("/metrics") || path2.startsWith("/improvements")) return "metrics";
   if (path2.startsWith("/journal")) return "journal";
   if (path2.startsWith("/settings")) return "settings";
   return "board";
 }
 function PanelLink({ to, navigate, children, ...rest }) {
-  return /* @__PURE__ */ import_react34.default.createElement("a", { href: "#" + to, ...rest, onClick: (event) => {
+  return /* @__PURE__ */ import_react35.default.createElement("a", { href: "#" + to, ...rest, onClick: (event) => {
     event.preventDefault();
     navigate(to);
   } }, children);
 }
 function BrandMark() {
-  return /* @__PURE__ */ import_react34.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react34.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react34.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react34.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react34.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react34.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react34.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
+  return /* @__PURE__ */ import_react35.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react35.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react35.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react35.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react35.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react35.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react35.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
 }
 var HINT_STYLE = { margin: 0, padding: "8px 14px", color: "var(--text-muted)", fontSize: "var(--fs-small)", lineHeight: "var(--lh-small)" };
 function NotificationCenter() {
-  const [open, setOpen] = (0, import_react35.useState)(false);
-  const wrapRef = (0, import_react35.useRef)(null);
-  (0, import_react35.useEffect)(() => {
+  const [open, setOpen] = (0, import_react36.useState)(false);
+  const wrapRef = (0, import_react36.useRef)(null);
+  (0, import_react36.useEffect)(() => {
     if (!open) return;
     const onDown = (event) => {
       if (!wrapRef.current?.contains(event.target)) setOpen(false);
@@ -16660,7 +17327,7 @@ function NotificationCenter() {
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
-  return /* @__PURE__ */ import_react34.default.createElement("div", { ref: wrapRef, style: { position: "relative" } }, /* @__PURE__ */ import_react34.default.createElement(
+  return /* @__PURE__ */ import_react35.default.createElement("div", { ref: wrapRef, style: { position: "relative" } }, /* @__PURE__ */ import_react35.default.createElement(
     "button",
     {
       className: "app-bell",
@@ -16669,13 +17336,13 @@ function NotificationCenter() {
       "aria-expanded": open,
       onClick: () => setOpen((value) => !value)
     },
-    /* @__PURE__ */ import_react34.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" })
-  ), open ? /* @__PURE__ */ import_react34.default.createElement("div", { className: "notif-center", style: { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 100 } }, /* @__PURE__ */ import_react34.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react34.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react34.default.createElement("button", { className: "notif-readall", type: "button", disabled: true }, "Прочитать все")), /* @__PURE__ */ import_react34.default.createElement("div", { className: "notif-list" }, /* @__PURE__ */ import_react34.default.createElement("p", { style: HINT_STYLE }, "Уведомлений нет"))) : null);
+    /* @__PURE__ */ import_react35.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" })
+  ), open ? /* @__PURE__ */ import_react35.default.createElement("div", { className: "notif-center", style: { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 100 } }, /* @__PURE__ */ import_react35.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react35.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react35.default.createElement("button", { className: "notif-readall", type: "button", disabled: true }, "Прочитать все")), /* @__PURE__ */ import_react35.default.createElement("div", { className: "notif-list" }, /* @__PURE__ */ import_react35.default.createElement("p", { style: HINT_STYLE }, "Уведомлений нет"))) : null);
 }
 function ShellHeader({ path: path2, navigate, theme, transport, onSearch }) {
   const active = activeTab(path2);
   const themeLabel = theme.choice === "system" ? "системная" : theme.choice === "light" ? "светлая" : "тёмная";
-  return /* @__PURE__ */ import_react34.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react34.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react34.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react34.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react34.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react34.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react34.default.createElement(GlobalSearch, { transport, navigate, onSearch })), /* @__PURE__ */ import_react34.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react34.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react34.default.createElement("div", { className: "app-header-right" }, /* @__PURE__ */ import_react34.default.createElement("button", { className: "app-project", type: "button", "aria-label": "Проект: " + PROJECT_NAME }, /* @__PURE__ */ import_react34.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react34.default.createElement("span", { className: "app-project-name" }, PROJECT_NAME), /* @__PURE__ */ import_react34.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react34.default.createElement(
+  return /* @__PURE__ */ import_react35.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react35.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react35.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react35.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react35.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react35.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react35.default.createElement(GlobalSearch, { transport, navigate, onSearch })), /* @__PURE__ */ import_react35.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react35.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react35.default.createElement("div", { className: "app-header-right" }, /* @__PURE__ */ import_react35.default.createElement("button", { className: "app-project", type: "button", "aria-label": "Проект: " + PROJECT_NAME }, /* @__PURE__ */ import_react35.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react35.default.createElement("span", { className: "app-project-name" }, PROJECT_NAME), /* @__PURE__ */ import_react35.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react35.default.createElement(
     "button",
     {
       className: "btn-icon tip",
@@ -16684,11 +17351,11 @@ function ShellHeader({ path: path2, navigate, theme, transport, onSearch }) {
       "aria-label": "Переключить тему (сейчас " + themeLabel + ")",
       onClick: theme.cycle
     },
-    /* @__PURE__ */ import_react34.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
-  ), /* @__PURE__ */ import_react34.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react34.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react34.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react34.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react34.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react34.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react34.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react34.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react34.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react34.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react34.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react34.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react34.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react34.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
+    /* @__PURE__ */ import_react35.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
+  ), /* @__PURE__ */ import_react35.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react35.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react35.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react35.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react35.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react35.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react35.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react35.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react35.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react35.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react35.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react35.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react35.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react35.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
 }
 function PendingView({ tab }) {
-  return /* @__PURE__ */ import_react34.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react34.default.createElement(
+  return /* @__PURE__ */ import_react35.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react35.default.createElement(
     StateView2,
     {
       kind: "empty",
@@ -16699,73 +17366,76 @@ function PendingView({ tab }) {
 }
 function RouteContent({ path: path2, transport, search, onSearch }) {
   if (cardIdFromPath(path2) || path2 === "/board" || path2.startsWith("/board/")) {
-    return /* @__PURE__ */ import_react34.default.createElement(BoardView, { transport, search, onSearch });
+    return /* @__PURE__ */ import_react35.default.createElement(BoardView, { transport, search, onSearch });
   }
   if (path2 === "/metrics/experiments") {
-    return /* @__PURE__ */ import_react34.default.createElement(Component2, { transport });
+    return /* @__PURE__ */ import_react35.default.createElement(Component2, { transport });
   }
   if (path2 === "/agents" || path2.startsWith("/agents/")) {
-    return /* @__PURE__ */ import_react34.default.createElement(Component11, { transport });
+    return /* @__PURE__ */ import_react35.default.createElement(Component11, { transport });
   }
   if (path2 === "/new-card" || path2.startsWith("/new-card/")) {
-    return /* @__PURE__ */ import_react34.default.createElement(Component12, { transport });
+    return /* @__PURE__ */ import_react35.default.createElement(Component12, { transport });
   }
   if (path2 === "/tick-report" || path2.startsWith("/tick-report/")) {
-    return /* @__PURE__ */ import_react34.default.createElement(Component13, { transport });
+    return /* @__PURE__ */ import_react35.default.createElement(Component13, { transport });
   }
   if (path2 === "/model-wizard" || path2.startsWith("/model-wizard/")) {
-    return /* @__PURE__ */ import_react34.default.createElement(Component14, { transport });
+    return /* @__PURE__ */ import_react35.default.createElement(Component14, { transport });
   }
   if (path2 === "/settings/experiments") {
-    return /* @__PURE__ */ import_react34.default.createElement(settingsComponent, { transport });
+    return /* @__PURE__ */ import_react35.default.createElement(settingsComponent, { transport });
+  }
+  if (path2 === "/improvements" || path2.startsWith("/improvements/")) {
+    return /* @__PURE__ */ import_react35.default.createElement(Component15, { transport });
   }
   if (path2 === "/metrics" || path2.startsWith("/metrics/")) {
-    return /* @__PURE__ */ import_react34.default.createElement(MetricsScreen, { transport });
+    return /* @__PURE__ */ import_react35.default.createElement(MetricsScreen, { transport });
   }
   if (path2 === "/journal" || path2.startsWith("/journal/")) {
-    return /* @__PURE__ */ import_react34.default.createElement(Component3, { transport });
+    return /* @__PURE__ */ import_react35.default.createElement(Component3, { transport });
   }
   if (path2 === "/sidebar" || path2.startsWith("/sidebar/")) {
-    return /* @__PURE__ */ import_react34.default.createElement(Component4, { transport });
+    return /* @__PURE__ */ import_react35.default.createElement(Component4, { transport });
   }
   if (path2 === "/notifications" || path2.startsWith("/notifications/")) {
-    return /* @__PURE__ */ import_react34.default.createElement(Component8, { transport });
+    return /* @__PURE__ */ import_react35.default.createElement(Component8, { transport });
   }
   if (path2 === "/epic" || path2.startsWith("/epic/")) {
-    return /* @__PURE__ */ import_react34.default.createElement(Component, { transport });
+    return /* @__PURE__ */ import_react35.default.createElement(Component, { transport });
   }
   if (path2 === "/review-queue" || path2.startsWith("/review-queue/")) {
-    return /* @__PURE__ */ import_react34.default.createElement(Component9, { transport });
+    return /* @__PURE__ */ import_react35.default.createElement(Component9, { transport });
   }
   if (path2 === "/releases" || path2.startsWith("/releases/")) {
-    return /* @__PURE__ */ import_react34.default.createElement(Component10, { transport });
+    return /* @__PURE__ */ import_react35.default.createElement(Component10, { transport });
   }
   if (path2 === "/settings/soul/history") {
-    return /* @__PURE__ */ import_react34.default.createElement(historyComponent, { transport });
+    return /* @__PURE__ */ import_react35.default.createElement(historyComponent, { transport });
   }
   if (path2 === "/settings/soul") {
-    return /* @__PURE__ */ import_react34.default.createElement(Component7, { transport });
+    return /* @__PURE__ */ import_react35.default.createElement(Component7, { transport });
   }
   if (path2 === "/settings" || path2.startsWith("/settings/")) {
-    return /* @__PURE__ */ import_react34.default.createElement(Component6, { transport, route: path2 });
+    return /* @__PURE__ */ import_react35.default.createElement(Component6, { transport, route: path2 });
   }
   const tab = TABS.find((item) => path2 === item.path || path2.startsWith(item.path + "/"));
-  return /* @__PURE__ */ import_react34.default.createElement(PendingView, { tab: tab ?? TABS[0] });
+  return /* @__PURE__ */ import_react35.default.createElement(PendingView, { tab: tab ?? TABS[0] });
 }
 function SidebarView({ size = 16 }) {
-  return /* @__PURE__ */ import_react34.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ import_react34.default.createElement("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }), /* @__PURE__ */ import_react34.default.createElement("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" }));
+  return /* @__PURE__ */ import_react35.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ import_react35.default.createElement("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }), /* @__PURE__ */ import_react35.default.createElement("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" }));
 }
 function AppShell({ transport: provided, initialSearch = "" }) {
-  const transport = (0, import_react35.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react36.useMemo)(() => provided ?? createTransport(), [provided]);
   const [path2, navigate] = useRoute();
-  const [search, setSearchState] = (0, import_react35.useState)(() => initialSearch || readUiPrefs().boardSearch);
-  const setSearch = (0, import_react35.useCallback)((value) => {
+  const [search, setSearchState] = (0, import_react36.useState)(() => initialSearch || readUiPrefs().boardSearch);
+  const setSearch = (0, import_react36.useCallback)((value) => {
     setSearchState(value);
     updateUiPrefs((prefs) => ({ ...prefs, boardSearch: typeof value === "string" ? value : "" }));
   }, []);
   const theme = usePanelTheme();
   const cardId = cardIdFromPath(path2);
-  return /* @__PURE__ */ import_react34.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react34.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react34.default.createElement(ShellHeader, { path: path2, navigate, theme, transport, onSearch: setSearch }), /* @__PURE__ */ import_react34.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react34.default.createElement(RouteContent, { path: path2, transport, search, onSearch: setSearch })), cardId ? /* @__PURE__ */ import_react34.default.createElement(
+  return /* @__PURE__ */ import_react35.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react35.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react35.default.createElement(ShellHeader, { path: path2, navigate, theme, transport, onSearch: setSearch }), /* @__PURE__ */ import_react35.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react35.default.createElement(RouteContent, { path: path2, transport, search, onSearch: setSearch })), cardId ? /* @__PURE__ */ import_react35.default.createElement(
     CardDrawer,
     {
       cardId,
@@ -16803,10 +17473,10 @@ var plugin = {
             id: "dsh-orchestrator:orchestrator",
             title: () => "Оркестратор",
             description: () => "Доска, пул и настройки оркестратора",
-            icon: (size) => /* @__PURE__ */ import_react36.default.createElement(SidebarView, { size }),
+            icon: (size) => /* @__PURE__ */ import_react37.default.createElement(SidebarView, { size }),
             order: 31,
             single: true,
-            component: () => /* @__PURE__ */ import_react36.default.createElement(Component4, { standalone: true })
+            component: () => /* @__PURE__ */ import_react37.default.createElement(Component4, { standalone: true })
           }));
         }
       });
