@@ -341,6 +341,61 @@ describe('measurement lifecycle: один замер на работу', () => {
   });
 });
 
+describe('k5976: test_run и этапы после паузы сегмента и рестарта плагина', () => {
+  const SESSION = 's-keep';
+  const AGENT = 'coder-keep';
+  const catalog = (lifecycle) => lifecycle.onSessionEvent({ id: 's-lead' }, {
+    type: 'subagent/catalog', seq: 1, time: Date.parse(T0),
+    data: { version: 3, childId: SESSION, childCreatedAt: Date.parse(T0), mode: 'continuable', label: 'x', name: AGENT },
+  });
+  /** Один шаг с прогоном тестов: tool/ptc-dispatch с выводом node --test. */
+  const testRun = (lifecycle, { seq, offset, passed }) => {
+    const session = childSession(SESSION);
+    const time = Date.parse(iso(offset));
+    lifecycle.onSessionEvent(session, { type: 'turn/start', seq, time, data: { turn: 1 } });
+    lifecycle.onSessionEvent(session, {
+      type: 'tool/ptc-dispatch-start', seq: seq + 1, time,
+      data: { subCallId: 't' + seq, name: 'pwsh', arguments: { command: 'node --test x.test.mjs' } },
+    });
+    lifecycle.onSessionEvent(session, {
+      type: 'tool/ptc-dispatch', seq: seq + 2, time: time + 2000,
+      data: {
+        subCallId: 't' + seq, name: 'pwsh', arguments: { command: 'node --test x.test.mjs' },
+        content: [{ type: 'text', text: 'ℹ tests 4\nℹ pass ' + passed + '\nℹ fail 1\nℹ duration_ms 12\n' }],
+        isError: false,
+      },
+    });
+  };
+
+  it('после закрытия сегмента и после рестарта прогоны остаются с карточкой и агентом', () => {
+    const opened = openMeasurementForAssignment({ store, cardId: CARD, agent: AGENT, model: MODEL, startTs: T0, estimateMin: 20, complexity: 2 });
+    const first = createMeasurementLifecycle({ store });
+    catalog(first);
+    testRun(first, { seq: 2, offset: 0, passed: 2 });
+    const afterFirst = store.events.list({ kind: 'test_run', cardId: CARD });
+    assert.equal(afterFirst.length, 1);
+    assert.equal(afterFirst[0].agent, AGENT);
+
+    // Сегмент закрыт (subagent/end), замер открыт: следующий ход - тот же замер.
+    const paused = first.onSubagentEnd({ id: SESSION }, at(5));
+    assert.equal(paused.finishTs, null);
+    assert.equal(paused.segments[0].endTs, at(5));
+    testRun(first, { seq: 10, offset: 10, passed: 3 });
+
+    // Рестарт плагина: in-memory карты потеряны, subagent/catalog повторно не приходит.
+    const second = createMeasurementLifecycle({ store });
+    testRun(second, { seq: 20, offset: 20, passed: 4 });
+
+    const runs = store.events.list({ kind: 'test_run', cardId: CARD });
+    assert.equal(runs.length, 3, 'все прогоны привязаны к карточке');
+    assert.ok(runs.every((run) => run.agent === AGENT), 'у каждого прогона есть агент');
+    assert.equal(runs[0].payload.passed, 4, 'финальный прогон первым: finalize_slice видит его');
+    const measurement = store.measurements.get(opened.id);
+    assert.ok(measurement.stages.length > 0, 'этапы после рестарта тоже в замере');
+    assert.equal(measurement.toolCalls, 3);
+  });
+});
+
 describe('k5911: test_run, provider_error и счётчики из session-событий', () => {
   it('testRunFromTool разбирает node --test, vitest, maven и не трогает не-тесты', () => {
     const nodeRun = testRunFromTool({

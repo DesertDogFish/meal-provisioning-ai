@@ -535,6 +535,42 @@ describe('k5911: slice_commit пишет ready_for_accept (сдача среза
     assert.deepEqual(event.payload.artifacts, ['src/a.ts']);
   });
 
+  it('k5976: числа - из финального прогона кодера среза, а не из более свежего чужого test_run', () => {
+    const { repo } = makeRepo();
+    const store = makeStore({ cards: { k10: { id: 'k10', note: 'файлы: src/a.ts', currentAgent: 'coder-a' } } });
+    store.events.list = ({ kind, cardId }) => (kind === 'test_run' && cardId === 'k10'
+      ? [
+        { agent: 'reviewer-x', payload: { passed: 3, failed: 2 } },
+        { agent: 'coder-a', payload: { passed: 9, failed: 0 } },
+        { agent: 'coder-a', payload: { passed: 5, failed: 0 } },
+      ]
+      : store.eventsList);
+    const tools = makeTools(repo, { store });
+    fs.appendFileSync(path.join(repo, 'src', 'a.ts'), 'export const a5 = 5;\n', 'utf8');
+
+    const committed = tools.sliceCommit({ card: 'k10', message: 'feat(k10): a4' });
+
+    assert.equal(committed.ok, true);
+    const [event] = store.eventsList.filter((item) => item.kind === 'ready_for_accept');
+    assert.deepEqual(event.payload.numbers, { passed: 9, failed: 0 });
+  });
+
+  it('k5976: без агента у карточки берётся последний test_run', () => {
+    const { repo } = makeRepo();
+    const store = makeStore({ cards: { k10: { id: 'k10', note: 'файлы: src/a.ts' } } });
+    store.events.list = ({ kind, cardId }) => (kind === 'test_run' && cardId === 'k10'
+      ? [{ agent: 'reviewer-x', payload: { passed: 3, failed: 2 } }, { agent: 'coder-a', payload: { passed: 5, failed: 0 } }]
+      : store.eventsList);
+    const tools = makeTools(repo, { store });
+    fs.appendFileSync(path.join(repo, 'src', 'a.ts'), 'export const a6 = 6;\n', 'utf8');
+
+    const committed = tools.sliceCommit({ card: 'k10', message: 'feat(k10): a5' });
+
+    assert.equal(committed.ok, true);
+    const [event] = store.eventsList.filter((item) => item.kind === 'ready_for_accept');
+    assert.deepEqual(event.payload.numbers, { passed: 3, failed: 2 });
+  });
+
   it('без карточки ready_for_accept не пишется (карточка обязательна контрактом)', () => {
     const { repo } = makeRepo();
     const store = makeStore();

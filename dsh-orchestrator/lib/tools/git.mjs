@@ -487,7 +487,11 @@ export function createGitTools({
       if (runNumbers === undefined && typeof store?.events?.list === 'function') {
         try {
           const runs = store.events.list({ kind: 'test_run', cardId: card, limit: 50 });
-          const last = runs.find((event) => Number.isInteger(event.payload?.passed) && Number.isInteger(event.payload?.failed));
+          // k5976: финальный прогон - прогон самого кодера среза: test_run пишут и ревьюер,
+          // и финализация, а порядок store - свежие первыми. Без известного агента - последний.
+          const owner = typeof store?.cards?.get === 'function' ? (store.cards.get(card)?.currentAgent ?? null) : null;
+          const measured = runs.filter((event) => Number.isInteger(event.payload?.passed) && Number.isInteger(event.payload?.failed));
+          const last = (owner ? measured.find((event) => event.agent === owner) : null) ?? measured[0];
           if (last) runNumbers = { passed: last.payload.passed, failed: last.payload.failed };
         } catch { /* журнал недоступен - запишем пустые числа */ }
       }
