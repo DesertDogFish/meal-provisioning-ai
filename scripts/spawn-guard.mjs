@@ -26,7 +26,8 @@ import { DEFAULT_REVIEW_WIP_LIMIT, pickReviewHint, reviewSettingsOf } from './li
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
 import { cardCategory, categorySource, ciRepairContext, isCiGateRepairCard, isProcessCard, isUiCard, processWipIssue } from './lib/process-card.mjs';
 import { CI_RESERVE_FILE, poolOverflow } from './lib/ci-reserve.mjs'; 
-import { ciRedDecision } from './lib/ci-red.mjs'; 
+import { ciRedDecision } from './lib/ci-red.mjs';
+import { readCiStatus } from './lib/ci-status.mjs'; 
 import { LOCAL_QUEUE_FILE, readLocalQueue } from './lib/local-queue.mjs';
 import { findOwnerApproval } from './lib/owner-approval.mjs';
 import { parseCardEstimate } from './lib/estimate-calibration.mjs';
@@ -210,8 +211,7 @@ if (board) {
   // (карточка бюджетных гейтов dep/lint/dup — категория ci-red: блокировать саму
   // починку красного гейта нельзя, кейс k3172 14.12.2026). Статус не от текущего
   // HEAD — мягкое решение (см. ci-red.mjs), причину видно в выводе ниже.
-  let ciStatus = null;
-  try { ciStatus = JSON.parse(fs.readFileSync('tmp/ci-status.json', 'utf8')); } catch { /* статуса нет — мягко */ }
+  const ciStatus = readCiStatus();
   let ciHeadSha = null;
   try { ciHeadSha = execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim() || null; } catch { /* нет git — sha не сверяем */ }
   const ciFixCard = processRepair || (c ? cardCategory(c) === 'ci-red' : false);

@@ -142,7 +142,7 @@ export function panelVerdict({ panelOff = false, mtimeMs = null, now = new Date(
 
 /** Статус CI: красный по свежему коммиту - fail; устаревший/чужой/отсутствующий - warn, не блокирует. */
 export function ciVerdict(status, { now = new Date(), headSha = '' } = {}) {
-  if (!status) return { status: 'warn', detail: 'статуса CI нет (tmp/ci-status.json): CI не проверен, гейт мягкий' };
+  if (!status) return { status: 'warn', detail: 'статуса CI нет (store): CI не проверен, гейт мягкий' };
   const at = Date.parse(String(status.at ?? ''));
   if (!Number.isFinite(at)) {
     return { status: 'warn', detail: 'у статуса CI нет времени «at»: свежесть не определить, пересобери node scripts/ci-status.mjs' };
@@ -228,7 +228,7 @@ export function runCutoverCheck({
     root,
     db: resolveDbPath({ root, file: dbFile }),
     board: boardPath(boardFile),
-    ciStatus: ciStatusFile ? path.resolve(ciStatusFile) : '(tmp/ci-status.json главного checkout)',
+    ciStatus: ciStatusFile ? path.resolve(ciStatusFile) : resolveDbPath({ root }) + ' → ci_status',
   };
   const checks = [];
   const add = (id, title, status, detail) => checks.push({ id, title, status, detail });
@@ -325,7 +325,7 @@ export function runCutoverCheck({
     }
 
     // 7) CI последнего пуша.
-    const ciStatus = ciStatusFile ? readCiStatusFile(paths.ciStatus) : readCiStatus();
+    const ciStatus = ciStatusFile ? readCiStatusFile(paths.ciStatus) : readCiStatus({ root });
     const ci = ciVerdict(ciStatus, { now, headSha });
     add('ci', 'последний пуш CI зелёный', ci.status,
       ciStatusFile && !ciStatus ? 'файл статуса CI не читается: ' + paths.ciStatus : ci.detail);

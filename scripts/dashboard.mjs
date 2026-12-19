@@ -30,6 +30,7 @@ import { loadWaivers } from './lib/waivers.mjs';
 import { collectSettings } from './lib/process-settings.mjs';
 import { parsePractices } from './lib/practices.mjs';
 import { poolConfig } from './lib/session-settings.mjs';
+import { readCiStatus } from './lib/ci-status.mjs';
 import { measure as measureCoverage } from './coverage-gate.mjs';
 import { DEFAULT_BASELINE, LIMIT_FACTOR, summarizeSizes } from './bundle-size.mjs';
 
@@ -50,7 +51,7 @@ const metrics = parseMetricsRows(read('tasks/metrics-log.md'));
 const board = parseJson(read(boardPath()) || '{}', {});
 const poolInfo = parsePool(poolConfig().text);
 const pool = poolInfo.pool;
-const ciStatus = parseJson(read('tmp/ci-status.json') || 'null', null);
+const ciStatus = readCiStatus();
 const improvement = read('tasks/improvement-cycle.md');
 const inject = read('scripts/inject-template.md');
 const feedback = read('tasks/agent-feedback.md');
