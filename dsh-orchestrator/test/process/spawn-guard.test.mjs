@@ -16,6 +16,7 @@ import { bashPath, describeBash } from '../../testlib/test-bash.mjs';
 import { openStore } from '../../lib/store/index.mjs';
 import { seedBoardStore } from '../../testlib/seed-board-store.mjs';
 import { seedCiStatus } from '../../testlib/seed-ci-status.mjs';
+import { commitRepo, copyBaseRepo } from '../../testlib/repo-fixture.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 let dir = null;
@@ -29,15 +30,17 @@ const BOARD_CARD = { id: 'k1', columnId: 'c1', title: 't', note: 'Задача: 
 /** Мини-проект: пустая доска, свежие журналы, инжект без маркеров, чистый git. */
 function makeProject({ cards = [BOARD_CARD], dirty = false, timerCli = false } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sguard-'));
-  fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   // timerCli: настоящий agent-timer рядом со spawn-guard - для --auto-close-dead (одна команда, один писатель журнала).
   const scripts = ['spawn-guard.mjs', 'coder-pool.mjs', 'process-budget.mjs'];
   if (timerCli) scripts.push('agent-timer.mjs', 'mode-guard.mjs', 'brief-env.mjs', 'blocked-reasons.mjs');
-  for (const f of scripts) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
-  fs.cpSync(path.join(ROOT, 'scripts', 'lib'), path.join(dir, 'scripts', 'lib'), { recursive: true });
-  fs.cpSync(path.join(ROOT, 'scripts', 'rules'), path.join(dir, 'scripts', 'rules'), { recursive: true });
-  fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(dir, 'dsh-orchestrator'), { recursive: true });
+  copyBaseRepo(dir, 'spawn-guard-' + timerCli, (tpl) => {
+    fs.mkdirSync(path.join(tpl, 'scripts', 'lib'), { recursive: true });
+    for (const f of scripts) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(tpl, 'scripts', f));
+    fs.cpSync(path.join(ROOT, 'scripts', 'lib'), path.join(tpl, 'scripts', 'lib'), { recursive: true });
+    fs.cpSync(path.join(ROOT, 'scripts', 'rules'), path.join(tpl, 'scripts', 'rules'), { recursive: true });
+    fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(tpl, 'dsh-orchestrator'), { recursive: true });
+  });
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards, completedColumnId: 'c4' }), 'utf8');
   // Рантайм читает доску из store: импортируем фикстуру тем же путём, что и migrate-to-store.
   seedBoardStore({ boardFile: path.join(dir, '.dsh-kanban.json'), storeFile: path.join(dir, '.dsh', 'orchestrator.db') });
@@ -48,7 +51,7 @@ function makeProject({ cards = [BOARD_CARD], dirty = false, timerCli = false } =
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), '', 'utf8');
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;\n', 'utf8');
-  sh('git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m base', dir);
+  commitRepo(dir, 'base');
   const later = new Date(Date.now() + 60_000);
   for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md', 'tasks/improvement-cycle.md']) {
     fs.utimesSync(path.join(dir, f), later, later);

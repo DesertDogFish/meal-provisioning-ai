@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { copyScriptsFixture } from '../../../testlib/fixtures.mjs';
+import { commitRepo, copyBaseRepo } from '../../../testlib/repo-fixture.mjs';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { expect } from '../../../testlib/expect.mjs';
 
@@ -19,7 +20,7 @@ function makeProject({ cards = [CARD('k1')], extraFiles = {} } = {}) {
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
-  copyScriptsFixture(dir, ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs', 'mode-guard.mjs', 'process-budget.mjs', 'install-hooks.mjs', 'check-staged-scope.mjs', 'worktree.mjs']);
+  copyBaseRepo(dir, 'guard-board', (tpl) => copyScriptsFixture(tpl, ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs', 'mode-guard.mjs', 'process-budget.mjs', 'install-hooks.mjs', 'check-staged-scope.mjs', 'worktree.mjs']));
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ schemaVersion: 6, completedColumnId: 'c4', columns: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }], labels: [], cards }), 'utf8');
   for (const c of cards) fs.writeFileSync(path.join(dir, 'tasks', c.id + '.md'), 'Status: READY\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), '', 'utf8');
@@ -33,12 +34,7 @@ function makeProject({ cards = [CARD('k1')], extraFiles = {} } = {}) {
     fs.mkdirSync(path.dirname(full), { recursive: true });
     fs.writeFileSync(full, body, 'utf8');
   }
-  const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
-  git('init', '-q');
-  git('config', 'user.email', 't@t');
-  git('config', 'user.name', 't');
-  git('add', '-A');
-  git('commit', '-q', '-m', 'k1: base');
+  commitRepo(dir, 'k1: base');
   execFileSync('node', ['scripts/install-hooks.mjs'], { cwd: dir, encoding: 'utf8' });
   const later = new Date(Date.now() + 60_000);
   for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md', 'tasks/improvement-cycle.md']) {

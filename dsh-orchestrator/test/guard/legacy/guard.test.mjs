@@ -9,6 +9,7 @@ import { UPDATED_PREFIX, contentHash, markerWithHash } from '../../../lib/dashbo
 import { withBoard } from '../../../lib/guard/lib/board.mjs';
 import { openStore } from '../../../lib/store/index.mjs';
 import { seedBoardStore } from '../../../testlib/seed-board-store.mjs';
+import { commitRepo, copyBaseRepo } from '../../../testlib/repo-fixture.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -24,11 +25,13 @@ const CARD = (id, columnId, note = 'Задача: tasks/t.md\nОценка: C2 �
 
 function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6, completedColumnId = 'c4', taskFiles = {}, feedback = null, cycle = null, cycleJson = null, retro = null } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-'));
-  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
-  fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(dir, 'dsh-orchestrator'), { recursive: true });
-  fs.rmSync(path.join(dir, 'scripts', 'process-config.json'), { force: true });
+  copyBaseRepo(dir, 'guard', (tpl) => {
+    fs.mkdirSync(path.join(tpl, 'scripts'), { recursive: true });
+    fs.cpSync(path.join(ROOT, 'scripts'), path.join(tpl, 'scripts'), { recursive: true });
+    fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(tpl, 'dsh-orchestrator'), { recursive: true });
+    fs.rmSync(path.join(tpl, 'scripts', 'process-config.json'), { force: true });
+  });
   fs.writeFileSync(
     path.join(dir, '.dsh-kanban.json'),
     JSON.stringify({ schemaVersion, completedColumnId, columns: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }], labels, cards }),
@@ -49,12 +52,7 @@ function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6
   fs.writeFileSync(path.join(dir, 'docs', 'dashboard.md'), markerWithHash(contentHash(dashDraft)) + '\n' + dashDate + dashBody, 'utf8');
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;\n', 'utf8');
-  const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
-  git('init', '-q');
-  git('config', 'user.email', 't@t');
-  git('config', 'user.name', 't');
-  git('add', '-A');
-  git('commit', '-q', '-m', 'k1: base');
+  commitRepo(dir, 'k1: base');
   execFileSync('node', ['scripts/install-hooks.mjs'], { cwd: dir, encoding: 'utf8' });
   const later = new Date(Date.now() + 60_000);
   for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) {

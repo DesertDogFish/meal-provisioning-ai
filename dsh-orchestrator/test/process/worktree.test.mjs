@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { copyScriptsFixture } from '../../testlib/fixtures.mjs';
+import { commitRepo, copyBaseRepo } from '../../testlib/repo-fixture.mjs';
 import { afterEach, beforeEach, it } from 'node:test';
 import { expect } from '../../testlib/expect.mjs';
 
@@ -17,13 +18,15 @@ let repo = null;
 function makeRepo() {
   base = fs.mkdtempSync(path.join(os.tmpdir(), 'wtbase-'));
   repo = path.join(base, 'proj');
-  fs.mkdirSync(path.join(repo, 'scripts'), { recursive: true });
-  fs.mkdirSync(path.join(repo, 'node_modules'), { recursive: true });
-  fs.writeFileSync(path.join(repo, 'node_modules', 'x.js'), 'module.exports = 1;\n', 'utf8');
-  fs.writeFileSync(path.join(repo, 'a.txt'), 'x\n', 'utf8');
-  fs.writeFileSync(path.join(repo, '.env'), 'JWT_SECRET=t\n', 'utf8');
-  copyScriptsFixture(repo, ['worktree.mjs', 'install-hooks.mjs', 'worktree-lease.mjs', 'coder-pool.mjs', 'review-checkout.mjs']);
-  execFileSync(bashPath(), ['-lc', 'git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m base'], { cwd: repo, encoding: 'utf8' });
+  copyBaseRepo(repo, 'worktree', (tpl) => {
+    fs.mkdirSync(path.join(tpl, 'scripts'), { recursive: true });
+    fs.mkdirSync(path.join(tpl, 'node_modules'), { recursive: true });
+    fs.writeFileSync(path.join(tpl, 'node_modules', 'x.js'), 'module.exports = 1;\n', 'utf8');
+    fs.writeFileSync(path.join(tpl, 'a.txt'), 'x\n', 'utf8');
+    fs.writeFileSync(path.join(tpl, '.env'), 'JWT_SECRET=t\n', 'utf8');
+    copyScriptsFixture(tpl, ['worktree.mjs', 'install-hooks.mjs', 'worktree-lease.mjs', 'coder-pool.mjs', 'review-checkout.mjs']);
+  });
+  commitRepo(repo, 'base');
   return repo;
 }
 
