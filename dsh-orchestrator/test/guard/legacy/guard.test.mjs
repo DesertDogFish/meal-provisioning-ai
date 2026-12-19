@@ -785,6 +785,23 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     expect(r.out).toMatch(/пересобери: node scripts\/ci-status\.mjs/);
   });
 
+  it('k5909: статус CI из store главнее legacy tmp/ci-status.json; tmp — фолбэк, когда в store пусто', () => {
+    makeProject();
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try { store.ciStatus.save({ branch: 'main', sha: 'abcdef1234567890', red: false, conclusion: 'success', jobs: [], at: new Date().toISOString() }); } finally { store.close(); }
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'ci-status.json'), JSON.stringify({ sha: 'deadbeef12345678', red: true, conclusion: 'failure', jobs: ['Old'], at: new Date().toISOString() }), 'utf8');
+    const fromStore = guard();
+    expect(fromStore.out).toMatch(/ci: статус success по abcdef12 .*store → ci_status\[main\]/);
+    expect(fromStore.out).not.toMatch(/deadbeef/);
+
+    makeProject();
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'ci-status.json'), JSON.stringify({ sha: 'deadbeef12345678', red: false, conclusion: 'success', jobs: [], at: new Date().toISOString() }), 'utf8');
+    const fromTmp = guard();
+    expect(fromTmp.out).toMatch(/ci: статус success по deadbeef .*tmp\/ci-status\.json \(legacy\)/);
+  });
+
   it('k2167: флейк без причины - замечание', () => {
     makeProject();
     fs.mkdirSync(path.join(dir, 'e2e'), { recursive: true });
