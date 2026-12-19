@@ -1,6 +1,6 @@
 // Номера итераций: один разбор, два контракта счёта (drift и iterations.mjs).
 import { describe, it } from 'node:test';
-import { expect } from '../../support/expect.mjs';
+import { expect } from '../../../testlib/expect.mjs';
 
 import { analyzeIterations, parseIterationEntries } from '../../../lib/guard/rules/iteration-log.mjs';
 

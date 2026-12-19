@@ -14,7 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Тест живёт в пакете: корень репозитория - на 3 уровня выше test/support.
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPTS = path.join(ROOT, 'scripts');
 
 /** Расширения, в которых имеет смысл искать импорты (бинарь/данные не парсим). */

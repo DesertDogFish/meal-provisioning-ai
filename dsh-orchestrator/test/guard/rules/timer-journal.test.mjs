@@ -1,6 +1,6 @@
 // Журнал замеров: один инвариант открытых стартов для guard, drift, spawn-guard и iteration-close.
 import { describe, it } from 'node:test';
-import { expect } from '../../support/expect.mjs';
+import { expect } from '../../../testlib/expect.mjs';
 
 import { analyzeTimerJournal, liveTimers, openTimerSummary } from '../../../lib/guard/rules/timer-journal.mjs';
 

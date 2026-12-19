@@ -5,11 +5,11 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { copyScriptsFixture } from '../../support/fixtures.mjs';
+import { copyScriptsFixture } from '../../../testlib/fixtures.mjs';
 import { afterEach, beforeEach, it } from 'node:test';
-import { expect } from '../../support/expect.mjs';
+import { expect } from '../../../testlib/expect.mjs';
 
-import { bashPath, describeBash } from '../../support/test-bash.mjs';
+import { bashPath, describeBash } from '../../../testlib/test-bash.mjs';
 
 let dir = null;
 
@@ -17,7 +17,8 @@ function sh(cmd) {
   return execFileSync(bashPath(), ['-lc', cmd], { cwd: dir, encoding: 'utf8' });
 }
 
-const CARD = (id, columnId = 'c1') => ({ id, columnId, title: id, note: `Задача: tasks/${id}.md\nОценка: C2 · 10 мин`, comments: [], images: [] });
+// createdAt обязателен store-схеме: без него migrate-to-store отказывает и guard видит пустую доску.
+const CARD = (id, columnId = 'c1') => ({ id, columnId, title: id, note: `Задача: tasks/${id}.md\nОценка: C2 · 10 мин`, comments: [], images: [], createdAt: '2026-12-01T00:00:00.000Z' });
 const START = (card, agent, extra = {}) => ({
   kind: 'start', ts: new Date().toISOString(), card, agent, role: 'coder',
   model: 'provider/model', brief: 'tmp/brief-' + agent + '.md', estimate_min: 10, complexity: 2, ...extra,
@@ -29,7 +30,7 @@ function makeProject({ cards = [CARD('k1')], commitMsg = 'k1: base', extraFiles 
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
-  copyScriptsFixture(dir, ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs', 'mode-guard.mjs', 'process-budget.mjs', 'install-hooks.mjs', 'check-staged-scope.mjs', 'worktree.mjs']);
+  copyScriptsFixture(dir, ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs', 'mode-guard.mjs', 'process-budget.mjs', 'install-hooks.mjs', 'check-staged-scope.mjs', 'worktree.mjs', 'migrate-to-store.mjs']);
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ schemaVersion: 6, completedColumnId: 'c4', columns: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }], labels: [], cards }), 'utf8');
   for (const c of cards) fs.writeFileSync(path.join(dir, 'tasks', `${c.id}.md`), `Status: ${statuses[c.id] ?? 'READY'}\n`, 'utf8');
   if (pool) {
@@ -49,6 +50,12 @@ function makeProject({ cards = [CARD('k1')], commitMsg = 'k1: base', extraFiles 
   }
   sh(`git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m "${commitMsg}"`);
   execFileSync('node', ['scripts/install-hooks.mjs'], { cwd: dir, encoding: 'utf8' });
+  // Рантайм читает доску из store: тестовая доска импортируется тем же migrate-to-store,
+  // что и в жизни (как в guard.test.mjs). Без этого guard видит пустую bootstrap-доску.
+  try {
+    fs.appendFileSync(path.join(dir, '.git', 'info', 'exclude'), '\n.dsh/\n');
+    execFileSync('node', ['scripts/migrate-to-store.mjs', '--apply'], { cwd: dir, encoding: 'utf8', timeout: 60000 });
+  } catch { /* доска не мигрирует - guard увидит пустую доску и это заметно в тесте */ }
   const t = journalAfter ? new Date(Date.now() + 60_000) : new Date(Date.now() - 60_000);
   for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md', 'tasks/improvement-cycle.md']) {
     try {
@@ -114,9 +121,13 @@ describeBash('guard.mjs: git-правила', () => {
     const past = new Date(Date.now() - 120_000);
     fs.utimesSync(path.join(dir, 'tasks', 'retro-log.md'), past, past);
     fs.utimesSync(path.join(dir, 'tasks', 'metrics-log.md'), past, past);
-    const r = guard();
-    expect(r.out).toMatch(/Правило:\s*итерации/);
-    expect(r.out).toMatch(/Done без итерации/);
+    // k2429 сгруппировал проблемы одной карточки: правило в строке «Правило: ревью+итерации+доска»,
+    // поэтому проверяем машинный контракт --json, а не подстроку после «Правило:».
+    const r = guard(['--json']);
+    const j = JSON.parse(r.out.trim().split('\n').at(-1));
+    const problem = j.problems.find((p) => (p.rules ?? [p.rule]).includes('итерации'));
+    expect(problem).toBeTruthy();
+    expect(problem.text).toMatch(/Done без итерации/);
   });
 
   it('Done-карточка с записью в журнале метрик → косяка «итерации» нет', () => {

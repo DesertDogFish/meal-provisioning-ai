@@ -4,9 +4,10 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { copyScriptsFixture } from '../../support/fixtures.mjs';
+import { fileURLToPath } from 'node:url';
+import { copyScriptsFixture } from '../../../testlib/fixtures.mjs';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { expect } from '../../support/expect.mjs';
+import { expect } from '../../../testlib/expect.mjs';
 
 let dir = null;
 
@@ -103,7 +104,8 @@ describe('guard.mjs: доска и хвосты ротации Done (k4334)', ()
 });
 
 describe('guard.mjs: подсказки ведут на существующие скрипты', () => {
-  const ROOT = process.cwd();
+  // Тест в пакете: корень репозитория - на 4 уровня выше test/guard/legacy.
+  const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
   // Команда вида `node scripts/foo.mjs`: шаблоны `${…}` не ловятся, проверяется только конкретный путь.
   const commandsIn = (text) => [...String(text ?? '').matchAll(/node\s+(scripts\/[A-Za-z0-9_./-]+\.mjs)/g)].map((m) => m[1]);
   const missingScripts = (commands) => [...new Set(commands)].filter((rel) => !fs.existsSync(path.join(ROOT, rel)));

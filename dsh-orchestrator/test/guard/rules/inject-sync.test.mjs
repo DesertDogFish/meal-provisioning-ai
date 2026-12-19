@@ -1,6 +1,6 @@
 // Реестр гипотез ↔ инжект: одно правило для drift, guard и iteration-close.
 import { describe, it } from 'node:test';
-import { expect } from '../../support/expect.mjs';
+import { expect } from '../../../testlib/expect.mjs';
 
 import { confirmedHypothesisIds, declaredHypothesisIds, injectRevision, injectSyncReport, listedHypothesisIds, missingFromInject, ruleHypothesisIds } from '../../../lib/guard/rules/inject-sync.mjs';
 

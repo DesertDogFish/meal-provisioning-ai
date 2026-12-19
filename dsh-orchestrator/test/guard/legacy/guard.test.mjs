@@ -8,13 +8,13 @@ import { execFileSync } from 'node:child_process';
 import { UPDATED_PREFIX, contentHash, markerWithHash } from '../../../lib/dashboard-sections.mjs';
 import { withBoard } from '../../../lib/guard/lib/board.mjs';
 import { openStore } from '../../../lib/store/index.mjs';
-import { seedBoardStore } from '../../support/seed-board-store.mjs';
+import { seedBoardStore } from '../../../testlib/seed-board-store.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { expect } from '../../support/expect.mjs';
+import { expect } from '../../../testlib/expect.mjs';
 
 // Тест в пакете: корень репозитория - на 4 уровня выше test/guard/legacy.
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');

@@ -1,6 +1,6 @@
 // Правило «колонка доски ↔ Status: файла задачи»: одна нормализация для guard и drift.
 import { describe, it } from 'node:test';
-import { expect } from '../../support/expect.mjs';
+import { expect } from '../../../testlib/expect.mjs';
 
 import { boardStatusDrift, formatStatusLine, isGeneratedStatusLine, normalizeTaskStatus, statusFromTaskText, taskFileFromNote } from '../../../lib/guard/rules/task-status.mjs';
 

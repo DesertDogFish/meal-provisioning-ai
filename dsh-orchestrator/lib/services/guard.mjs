@@ -118,8 +118,19 @@ const services = new WeakMap();
  *
  * @param {{store: object, emit: Function, config?: object}} ctx контекст тика.
  */
+/**
+ * Корень проекта по файлу store: только <root>/.dsh/orchestrator.db.
+ * Store вне .dsh (временный файл в тестах) корня проекта не даёт - guard пропускается.
+ */
+export function projectRootOfStore(store) {
+  const file = store?.file;
+  if (typeof file !== 'string' || !path.isAbsolute(file)) return '';
+  const stateDir = path.dirname(file);
+  return path.basename(stateDir) === '.dsh' ? path.dirname(stateDir) : '';
+}
+
 export function checkGuard({ store, emit, config }) {
-  const root = config?.guardRoot ?? (store?.file ? path.dirname(path.dirname(store.file)) : '');
+  const root = config?.guardRoot ?? projectRootOfStore(store);
   if (!root) return;
   let service = services.get(store);
   if (!service) {

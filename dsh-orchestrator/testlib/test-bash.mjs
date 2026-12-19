@@ -4,9 +4,9 @@
 // пропускаются с причиной, когда bash нет.
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, it } from 'vitest';
+import { describe, it } from 'node:test';
 
-import { findGitBash } from '../git-bash-path.mjs';
+import { findGitBash } from '../../scripts/git-bash-path.mjs';
 
 /** Причина пропуска - одна на все тесты: в отчёте видно, почему тесты не гонялись. */
 export const BASH_SKIP_REASON = 'нет Git-bash в PATH (нужен для git-тестов)';
@@ -41,10 +41,10 @@ export function bashLabel(name, bash = bashPath()) {
 
 /** describe, который без bash пропускается (с причиной в имени), а с bash идёт как обычно. */
 export function describeBash(name, fn) {
-  return describe.skipIf(!bashPath())(bashLabel(name), fn);
+  return describe(bashLabel(name), { skip: !bashPath() && BASH_SKIP_REASON }, fn);
 }
 
 /** it, который без bash пропускается (с причиной в имени), а с bash идёт как обычно. */
 export function itBash(name, fn) {
-  return it.skipIf(!bashPath())(bashLabel(name), fn);
+  return it(bashLabel(name), { skip: !bashPath() && BASH_SKIP_REASON }, fn);
 }

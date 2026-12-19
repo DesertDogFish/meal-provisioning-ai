@@ -1,5 +1,5 @@
-import { describe, it, it } from 'node:test';
-import { expect } from '../../support/expect.mjs';
+import { describe, it } from 'node:test';
+import { expect } from '../../../testlib/expect.mjs';
 
 import { classifyTest, findStubTests, importsOf, parseAllowlist, specBase, testModuleBase } from '../../../lib/guard/guard-test-stub.mjs';
 
