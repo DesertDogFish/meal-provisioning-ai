@@ -393,6 +393,19 @@ describe('brief.mjs', () => {
     expect(full.brief).toContain('P50 10 мин');
   });
 
+  it('k5887: metrics-raw.jsonl не источник калибровки - прогноз только из store', () => {
+    // файл полон пригодных пар, но store пуст: рантайм обязан дать честное «нет истории»
+    const history = Array.from({ length: 5 }, (_, i) => JSON.stringify({
+      kind: 'finish', card: 'h' + i, agent: 'a1', role: 'coder', complexity: 2,
+      estimate_min: 20, total_min: 20, ts: '2026-12-18T10:0' + i + ':00.000Z',
+    })).join('\n') + '\n';
+    fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), history, 'utf8');
+    const r = runBrief();
+    expect(r.code).toBe(0);
+    expect(r.brief).toContain('прогноз: нет истории');
+    expect(r.brief).not.toContain('n=5');
+  });
+
   it('lite: только задание, файлы и правила текстом - без skills, карточки и гипотезы', () => {
     writeProcessConfig();
     const r = runLite(['--task-text', 'починить падающий парсер дат в отчёте', '--files', 'a.mjs,b.mjs', '--lines', '12', '--branch', 'coder-x']);

@@ -150,11 +150,12 @@ describe('agent-timer start: единый прогноз', () => {
     expect(out).toContain('n=5');
   });
 
-  it('БД нет - журнал работает тем же predictFor', () => {
+  it('БД нет - журнал не источник калибровки: честное «нет истории»', () => {
     const project = makeProject();
     seedHistory(project);
     const out = run(project);
-    expect(out).toContain('прогноз: P50 30 мин');
+    expect(out).toContain('нет истории');
+    expect(out).not.toContain('P50 30');
   });
 
   it('БД есть, но замеров мало - честное «нет истории», без выдуманного k', () => {

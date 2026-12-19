@@ -22,7 +22,6 @@ import { COMMON_CONTRACT, MODE_RULES, renderRulesReportLine, renderSliceRulesBlo
 import { parseAllowedFiles } from '../process/staged-scope.mjs';
 import { loadProcessConfig } from '../session-settings.mjs';
 import { DEFAULT_WINDOW, calibrateCoefficients, calibrationWindowOf, parseCardEstimate, predictFor } from '../guard/lib/estimate-calibration.mjs';
-import { parseRawRecords } from '../guard/lib/metrics-raw.mjs';
 import { calibrationRecordsFromStore } from '../estimate.mjs';
 import { parsePractices, selectPractices } from '../guard/lib/practices.mjs';
 import { composeBrief, getInsertions, getSoul, soulRoleOf } from '../role-soul.mjs';
@@ -224,27 +223,25 @@ function readRolePrompt(roleName) {
 
 /**
  * Записи и окно калибровки: store - источник правды и единственный владелец настройки окна
- * (experiments.calibrationWindow, по умолчанию 180); metrics-raw.jsonl - фолбэк, пока store
- * не дал ни одной пригодной записи (переходный период) или недоступен.
+ * (experiments.calibrationWindow, по умолчанию 180). Файл metrics-raw.jsonl рантайм не
+ * читает (k5887): это рендер/экспорт, хвост переносится в store командой agent-timer import.
  */
 function calibrationInput() {
   const dbFile = resolveDbPath();
-  let window = DEFAULT_WINDOW;
-  if (fs.existsSync(dbFile)) {
-    let store;
-    try {
-      store = openStore({ file: dbFile });
-      window = calibrationWindowOf(store, DEFAULT_WINDOW);
-      const records = calibrationRecordsFromStore(store);
-      if (records.length) return { records, window };
-    } catch (e) {
-      console.error(`калибровка: store не прочитан (${dbFile}): ${e?.message ?? e}`);
-    } finally {
-      store?.close();
-    }
+  if (!fs.existsSync(dbFile)) return { records: [], window: DEFAULT_WINDOW };
+  let store;
+  try {
+    store = openStore({ file: dbFile });
+    return {
+      records: calibrationRecordsFromStore(store),
+      window: calibrationWindowOf(store, DEFAULT_WINDOW),
+    };
+  } catch (e) {
+    console.error(`калибровка: store не прочитан (${dbFile}): ${e?.message ?? e}`);
+    return { records: [], window: DEFAULT_WINDOW };
+  } finally {
+    store?.close();
   }
-  const raw = 'tasks/metrics-raw.jsonl';
-  return { records: parseRawRecords(fs.existsSync(raw) ? fs.readFileSync(raw, 'utf8') : ''), window };
 }
 
 // Порядок в брифе задаёт composeBrief: Соул → вставки → инжект. Пустой Соул
