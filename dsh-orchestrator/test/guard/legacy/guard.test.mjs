@@ -603,6 +603,42 @@ describe('guard.mjs: этапы в метрике закрываемой ите�
     expect(has(r.out, 'метрика')).toBe(false);
   });
 
+  it('k5933: закрытый замер только с auto-other без именованных этапов → косяк', () => {
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' } });
+    appendMetric(metricRow('[этапы: study 2 · итого 2]'));
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      store.measurements.add({
+        cardId: 'k1', agent: 'coder-x', model: 'm', complexity: 2, estimateMin: 10,
+        startTs: '2026-12-12T10:00:00.000Z', finishTs: '2026-12-12T10:10:00.000Z',
+        stages: [{ name: 'other', sec: 600 }],
+      });
+    } finally {
+      store.close();
+    }
+    const r = guard(['--closing-card', 'k1']);
+    expect(has(r.out, 'метрика')).toBe(true);
+    expect(r.out).toMatch(/без именованных этапов/);
+  });
+
+  it('k5933: закрытый замер с именованными этапами → замечания нет', () => {
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' } });
+    appendMetric(metricRow('[этапы: implement 10 · итого 10]'));
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      store.measurements.add({
+        cardId: 'k1', agent: 'coder-x', model: 'm', complexity: 2, estimateMin: 10,
+        startTs: '2026-12-12T10:00:00.000Z', finishTs: '2026-12-12T10:10:00.000Z',
+        stages: [{ name: 'implement', sec: 600 }], stagesSource: 'hooks',
+      });
+    } finally {
+      store.close();
+    }
+    const r = guard(['--closing-card', 'k1']);
+    expect(has(r.out, 'метрика')).toBe(false);
+    expect(r.out).toMatch(/с именованными этапами \(1\/1\)/);
+  });
+
   it('явное «не применимо» без разрешения владельца в ретро → косяк', () => {
     makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' } });
     appendMetric(metricRow('[этапы: не применимо]'));
@@ -1399,6 +1435,7 @@ describe('k5923: guard берёт прогноз по иерархии и печ
     const j = JSON.parse(guard(['--json']).out.trim().split('\n').at(-1));
     expect(j.ok.join('\n')).toMatch(/замечание калибровки/);
     expect(j.ok.join('\n')).toMatch(/P50 20 мин, P80 24 мин, \[12;24\] мин, доверие: C, n=5/);
+    expect(j.ok.join('\n')).toMatch(/калибровка: пар с C 11, work_unknown 0 \(0%\)/);
   });
 
   it('двустороннее предупреждение: заниженная оценка < P10/1.5 тоже ловится', () => {

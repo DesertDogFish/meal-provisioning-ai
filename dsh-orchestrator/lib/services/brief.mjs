@@ -403,7 +403,7 @@ ${aegis.size ? '\n## Aegis-практики (если скилы доступн�
 ## Отчёт
 - что изменено (файл:строка), числа прогонов, что «не применимо»/«не проверял»
 - ${renderRulesReportLine(modeValue)}
-- этапы с минутами: \`node scripts/agent-timer.mjs stage --agent ${agent} --name <этап> --mode ${modeArg} --sec <секунды>\`
+- этапы с минутами: именованные этапы (study/implement/tests/gates/interactive/report) пишутся автоматически из session-событий (hooks); явно — \`stage_report\` (card, stage, sec) или \`node scripts/agent-timer.mjs stage --agent ${agent} --name <этап> --mode ${modeArg} --sec <секунды>\` — только если автоматических этапов нет или нужно уточнить (не дублируй их); замер только с \`other\` — work_unknown и в калибровку k не входит
 
 Не коммить в main: срез коммитится в свою ветку кодера (node scripts/slice.mjs commit); мерж/пуш - оркестратор.
 `;

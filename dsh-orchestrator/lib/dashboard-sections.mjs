@@ -1226,7 +1226,7 @@ export function sectionEstimateCalibration(records = [], { window: size = DEFAUL
     out.push('', 'Без C в окне: ' + calibration.withoutC + ' шт. - в калибровку не входят (C пишут start/finish, см. agent-timer).');
   }
   out.push('', '### Калибровка коэффициентов и квантилей', '', 'Период: ' + calPeriod + ' · источник: ' + source,
-    ' · исключено: пустых ' + calibration.excludedEmpty + ', ожидание ' + calibration.excludedWait + ', работа неизвестна (other) ' + calibration.excludedUnknownWork + ', дублей ' + calibration.excludedDuplicate, '',
+    ' · исключено: пустых ' + calibration.excludedEmpty + ', ожидание ' + calibration.excludedWait + ', работа неизвестна (other) ' + calibration.excludedUnknownWork + ' (' + (calibration.unknownShare ?? 0) + '% пар с C), дублей ' + calibration.excludedDuplicate + ' · именованных работ ' + (calibration.namedWork ?? 0) + ', legacy clean ' + (calibration.legacyClean ?? 0), '',
     '| C | группа | n | медиана факта, мин | k сырой, мин/ед | k с усадкой | P80, мин/ед | доверие |',
     '|---|---|---|---|---|---|---|---|');
   if (calibration.groups.length) {

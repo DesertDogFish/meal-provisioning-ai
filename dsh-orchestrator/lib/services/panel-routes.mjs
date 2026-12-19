@@ -509,6 +509,8 @@ function calibrationView(store) {
     global: calibration.global, n: calibration.n, period: calibration.period, window: size,
     excludedEmpty: calibration.excludedEmpty, excludedWait: calibration.excludedWait,
     excludedUnknownWork: calibration.excludedUnknownWork, excludedDuplicate: calibration.excludedDuplicate,
+    withC: calibration.withC, namedWork: calibration.namedWork, legacyClean: calibration.legacyClean,
+    unknownShare: calibration.unknownShare,
     levels: calibration.levels,
     groups: calibration.groups.map((group) => ({
       key: group.key, model: group.model, kind: group.kind, role: group.role, complexity: group.complexity,
