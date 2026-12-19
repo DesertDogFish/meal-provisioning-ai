@@ -23,9 +23,10 @@ import { checkFront } from '../process/port-ready.mjs';
 import { COMMON_CONTRACT, MODE_RULES, renderRulesReportLine, renderSliceRulesBlock } from '../process/slice-rules.mjs';
 import { parseAllowedFiles } from '../process/staged-scope.mjs';
 import {
-  CODER_BOUNDARY_LINE, CODER_NO_PROCESS_LINE, CODER_REPORT_LINE, cardBriefDigest,
+  CODER_BOUNDARY_LINE, CODER_NO_PROCESS_LINE, CODER_REPORT_LINE, briefSize, cardBriefDigest,
   renderCoderTestLines, sliceTestCommands,
 } from '../process/coder-brief.mjs';
+import { craftRoleOf, renderRoleCraftLines } from '../process/role-craft.mjs';
 import { loadProcessConfig } from '../session-settings.mjs';
 import { DEFAULT_WINDOW, calibrateCoefficients, calibrationWindowOf, parseCardEstimate, predictFor } from '../guard/lib/estimate-calibration.mjs';
 import { calibrationRecordsFromStore } from '../estimate.mjs';
@@ -179,6 +180,9 @@ const label = (card.label || '').toLowerCase();
 const isReviewer = /^review/i.test(role) || /^review/i.test(agent);
 // k5966: кодер - отдельный короткий бриф «только код»; у ревьюера/тестировщика остаётся прежний.
 const isCoder = !isReviewer && (role === 'coder' || (!role && /^coder/i.test(agent)));
+// k5969: ремесло роли из бандла; неизвестная роль (probe/subagent) - без блока.
+const craftRole = craftRoleOf(role) || craftRoleOf(agent);
+const craftLines = renderRoleCraftLines(craftRole);
 const skills = new Set(['skills/principles.md']);
 if (!isCoder) skills.add('skills/kanban-workflow.md');
 if (label.includes('mock-port') || /перенос|макет|паритет/.test(text)) {
@@ -453,6 +457,7 @@ ${injectBlock}${isCoder ? '' : observationsBlock}
 
 ## Практики (docs/practices.md, выборка под карточку)
 ${practiceLines.join('\n')}
+${craftLines.length ? '\n' + craftLines.join('\n') : ''}
 
 ${minimal ? '' : `## ${isCoder ? 'Проектные скилы (по нужде: процесс бандл не пересказывает)' : 'Прочитать скилы (обязательно для этой карточки)'}\n${[...skills].map((s) => `- ${s}`).join('\n')}`}
 ${isCoder ? '' : `
@@ -461,7 +466,8 @@ ${coderTail}
 `;
 
 fs.writeFileSync(out, brief);
-console.log(`бриф собран: ${out}`);
+const size = briefSize(brief);
+console.log(`бриф собран: ${out} · ${size.chars} символов · ${size.lines} строк · ~${size.approxTokens} токенов`);
 console.log(`скилов: ${skills.size} · маркеров инжекта: ${injectSource.markers.length} · инжект: ${injectSource.source}`);
 
 console.log('проверка: node scripts/spawn-guard.mjs --agent ' + agent + ' --card ' + cardId + ' --brief ' + out);
