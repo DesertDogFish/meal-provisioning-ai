@@ -357,3 +357,212 @@ export function chooseForStage(card, role, options = {}) {
   const choice = resolveAgent({ store, card, role, slot: picked.slot, slotNumber: picked.slotNumber, settings: effective, contextTokens, now: at });
   return applyAssignment({ store, card, role, slot: picked.slot, slotLabel: picked.slotLabel, choice, worktree, at, attribution });
 }
+
+// --- Сбои провайдера при спавне (§13.4) --------------------------------------
+// Провайдер LLM отвечает 429/401/5xx или таймаутом: поток не теряется, попытка
+// повторяется с паузой, а замер агента остаётся открытым (его закрывает сдача этапа).
+// Смена модели - только решение владельца (automation.failoverModels), иначе карточка
+// встаёт с шаблонным сообщением; guard от сбоя провайдера не краснеет.
+
+/** Классы сбоя провайдера LLM: 429 - rate_limit, 401/403 - auth, 5xx/408/timeout - server. */
+export const PROVIDER_ERROR_KINDS = Object.freeze(['rate_limit', 'auth', 'server', 'unknown']);
+
+/** Пауза между повторами по умолчанию, сек (§13.4); настройка retry.backoff её переопределяет. */
+export const PROVIDER_RETRY_DELAYS = Object.freeze([10, 30, 60]);
+
+const PROVIDER_KIND_TEXT = Object.freeze({
+  rate_limit: 'лимит частоты запросов (429)',
+  auth: 'отказ доступа (401/403)',
+  server: 'сбой или таймаут сервера (5xx/408)',
+  unknown: 'неизвестная ошибка провайдера',
+});
+
+const PROVIDER_KIND_HINT = Object.freeze({
+  rate_limit: 'подождать лимит или уменьшить параллельность пула',
+  auth: 'проверить токен и настройки провайдера',
+  server: 'проверить состояние провайдера и повторить позже',
+  unknown: 'посмотреть ошибку в событии provider_error и лог провайдера',
+});
+
+const RATE_LIMIT_SIGNAL = /rate.?limit|too many requests|\b429\b/i;
+const AUTH_SIGNAL = /unauthor|forbidden|invalid.?api.?key|authentication|\b401\b|\b403\b/i;
+const SERVER_SIGNAL = /timeout|timed out|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|socket hang up|network|overload|unavailable|bad gateway|\b(408|500|502|503|504)\b/i;
+
+/** Числовой HTTP-статус из ошибки: поле ответа, код или текст сообщения. */
+function providerStatus(error) {
+  for (const raw of [error?.statusCode, error?.status, error?.response?.status, error?.code, error?.cause?.statusCode]) {
+    const status = Number(raw);
+    if (Number.isInteger(status) && status >= 100 && status <= 599) return status;
+  }
+  const match = /\b([45]\d\d)\b/.exec(String(error?.message ?? ''));
+  return match ? Number(match[1]) : null;
+}
+
+/** Текст ошибки для классификации: имя, код, сообщение и ответ провайдера. */
+function errorSignals(error) {
+  return [error?.name, error?.code, error?.message, error?.cause?.message, error?.response?.data?.message]
+    .filter((part) => typeof part === 'string')
+    .join(' ');
+}
+
+/** Retry-After провайдера в секундах: число секунд или HTTP-дата; мусор - null. */
+function retryAfterSeconds(error) {
+  const raw = error?.retryAfterSec ?? error?.retryAfter
+    ?? error?.headers?.['retry-after'] ?? error?.response?.headers?.['retry-after'];
+  if (raw === undefined || raw === null || raw === '') return null;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds)) return Math.max(0, Math.ceil(seconds));
+  const at = Date.parse(String(raw));
+  return Number.isFinite(at) ? Math.max(0, Math.ceil((at - Date.now()) / 1000)) : null;
+}
+
+/**
+ * Класс сбоя провайдера LLM (§13.4): 429 - rate_limit, 401/403 - auth,
+ * 5xx/408/timeout - server, остальное - unknown. retryAfterSec - подсказка
+ * провайдера (Retry-After), если он её прислал.
+ */
+export function classifyProviderError(error) {
+  const status = providerStatus(error);
+  const signals = errorSignals(error);
+  let kind = 'unknown';
+  if (status === 429) kind = 'rate_limit';
+  else if (status === 401 || status === 403) kind = 'auth';
+  else if (status === 408 || (status !== null && status >= 500)) kind = 'server';
+  else if (RATE_LIMIT_SIGNAL.test(signals)) kind = 'rate_limit';
+  else if (AUTH_SIGNAL.test(signals)) kind = 'auth';
+  else if (SERVER_SIGNAL.test(signals)) kind = 'server';
+  return { kind, retryAfterSec: retryAfterSeconds(error) };
+}
+
+/** Расписание повторов из retry.backoff (§15, рычаг 5): одно место правды - настройка. */
+export function providerRetryDelays(settings) {
+  const raw = value(settingsOf(settings), 'retry.backoff', PROVIDER_RETRY_DELAYS.join('/'));
+  const delays = String(raw).split('/').map((part) => Number(part.trim()));
+  if (!delays.length || delays.some((sec) => !Number.isInteger(sec) || sec < 0)) {
+    throw new TypeError('retry.backoff: расписание вида 10/30/60, получено «' + raw + '»');
+  }
+  return delays;
+}
+
+/** Следующая модель пула после текущей: одна, без карусели по кругу. */
+function nextPoolModel({ pool, settings, model }) {
+  const models = normalizePool(pool ?? value(settings, 'pool.models', []))
+    .filter((entry) => entry.count > 0)
+    .map((entry) => entry.model);
+  const index = models.indexOf(model);
+  if (index === -1) return models.find((candidate) => candidate !== model) ?? null;
+  return models[index + 1] ?? null;
+}
+
+/** Модели попытки: текущая, а при automation.failoverModels=true - ещё и следующая из пула. */
+function providerModels({ model, pool, settings }) {
+  if (!value(settings, 'automation.failoverModels', false)) return [model];
+  const next = nextPoolModel({ pool, settings, model });
+  return next ? [model, next] : [model];
+}
+
+/** Секунды между двумя моментами для durationSec события. */
+function elapsedSec(start, end) {
+  return Math.max(0, Math.round((toDate(end).getTime() - toDate(start).getTime()) / 1000));
+}
+
+/** Событие провайдера в журнал: cls/model/retries - поля контракта O.2. */
+function appendProviderEvent(store, kind, { cardId, agent, model, cls, retries, durationSec = null, at }) {
+  const payload = { cls, model, retries };
+  if (durationSec !== null) payload.durationSec = durationSec;
+  store.events.append({ kind, ts: iso(at), cardId, agent, model, payload });
+}
+
+/**
+ * Шаблонный пинок (§13.4, P16): причина и что делать. Чистая строка без
+ * генерации модели - её можно записать в карточку и уведомление даже тогда,
+ * когда провайдер недоступен.
+ */
+export function providerFailureText({ kind, model, retries } = {}) {
+  const cls = PROVIDER_ERROR_KINDS.includes(kind) ? kind : 'unknown';
+  const label = typeof model === 'string' && model.trim() ? model : 'модель';
+  const count = Number.isInteger(retries) ? retries : 0;
+  return '[provider] ' + label + ': ' + PROVIDER_KIND_TEXT[cls] + '. Повторы исчерпаны (' + count + '). '
+    + 'Что делать: ' + PROVIDER_KIND_HINT[cls] + '; после починки вернуть карточку в работу.';
+}
+
+/** Повторы исчерпаны: карточка blocked с причиной, владельцу уведомление и шаблонный пинок. */
+function blockProviderFlow({ store, cardId, model, kind, retries, at }) {
+  const kick = providerFailureText({ kind, model, retries });
+  store.cards.update(cardId, { status: 'blocked', statusReason: 'manual', blockedReason: kick });
+  const notification = store.notifications.create({
+    kind: 'provider_error',
+    cardId,
+    payload: { text: kick, model, cls: kind, retries },
+    createdAt: iso(at),
+  });
+  return { reason: 'provider_error', kind, model, retries, kick, notificationId: notification.id };
+}
+
+/** Границы входа цикла: карточка, модель и попытка обязательны, store - с нужными репозиториями. */
+function requireProviderRun({ store, cardId, model, attempt }) {
+  if (typeof cardId !== 'string' || !cardId.trim()) throw new TypeError('runWithProviderRetry.cardId: id карточки обязателен');
+  if (typeof model !== 'string' || !model.trim()) throw new TypeError('runWithProviderRetry.model: непустая строка обязательна');
+  if (typeof attempt !== 'function') throw new TypeError('runWithProviderRetry.attempt: функция попытки обязательна');
+  for (const [repo, method] of [['events', 'append'], ['cards', 'update'], ['notifications', 'create']]) {
+    if (typeof store?.[repo]?.[method] !== 'function') {
+      throw new TypeError('runWithProviderRetry.store: нужен store с ' + repo + '.' + method);
+    }
+  }
+}
+
+const defaultSleep = (seconds) => new Promise((resolve) => { setTimeout(resolve, seconds * 1000); });
+
+/**
+ * Провести спавн через сбои провайдера (§13.4): до трёх повторов с паузой 10/30/60,
+ * при automation.failoverModels=true - ещё цикл на следующей модели пула, иначе
+ * карточка встаёт с сообщением владельцу. Замер агента не закрывается: измерение
+ * ведёт таймер агента, а не цикл повторов, поэтому функция measurements не трогает.
+ *
+ * @param {{store: object, cardId: string, agent?: string|null, model: string,
+ *   pool?: object|Array, settings?: object, attempt: function,
+ *   sleep?: function, now?: function}} options
+ *   attempt({model, attempt}) - одна попытка спавна; её сбой классифицируется.
+ *   sleep(seconds) и now() подменяются в тестах.
+ * @returns {{ok: true, model: string, retries: number, durationSec: number}
+ *   | {ok: false, blocked: {reason: string, kind: string, model: string, retries: number,
+ *     kick: string, notificationId: string}}}
+ */
+export async function runWithProviderRetry({
+  store, cardId, agent = null, model, pool, settings, attempt,
+  sleep = defaultSleep, now = () => new Date(),
+} = {}) {
+  requireProviderRun({ store, cardId, model, attempt });
+  const config = settingsOf(settings ?? store.settings);
+  const delays = providerRetryDelays(config);
+  const startedAt = toDate(now());
+  const models = providerModels({ model, pool, settings: config });
+  let retries = 0;
+  let kind = 'unknown';
+  for (const [index, current] of models.entries()) {
+    for (let step = 0; step <= delays.length; step += 1) {
+      try {
+        await attempt({ model: current, attempt: retries + 1 });
+        const durationSec = elapsedSec(startedAt, now());
+        if (retries > 0) {
+          appendProviderEvent(store, 'provider_recovered', {
+            cardId, agent, model: current, cls: kind, retries, durationSec, at: now(),
+          });
+        }
+        return { ok: true, model: current, retries, durationSec };
+      } catch (error) {
+        if (error?.name === 'AbortError') throw error;
+        kind = classifyProviderError(error).kind;
+        if (step === delays.length) break;
+        retries += 1;
+        appendProviderEvent(store, 'provider_error', {
+          cardId, agent, model: current, cls: kind, retries, at: now(),
+        });
+        await sleep(delays[step]);
+      }
+    }
+    if (index === models.length - 1) {
+      return { ok: false, blocked: blockProviderFlow({ store, cardId, model: current, kind, retries, at: now() }) };
+    }
+  }
+}
