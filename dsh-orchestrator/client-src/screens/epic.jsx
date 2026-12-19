@@ -15,6 +15,7 @@ import EPIC_CSS from '../styles/epic-css.js'
 import { createTransport, isNotConnected } from '../transport.js'
 import { CardDrawer } from './drawer.jsx'
 import { StateView, STATES_CSS } from './states.jsx'
+import { readUiPrefs, toggledFlag, updateUiPrefs } from '../ui-prefs.js'
 
 /** Инструмент хоста, который отдаёт стек эпика; без роута панель честно скажет «не подключено». */
 const EPIC_STACK_TOOL = 'epic_stack'
@@ -259,8 +260,11 @@ function EpicChildren({ epic, boardChildren, flags, transport, onOpenCard }) {
 
 /** Карточка стека: свёрнутая строка с числом детей; клик раскрывает детей вниз. */
 function EpicCard({ epic, boardChildren, flags, transport, onOpenCard }) {
-  const [open, setOpen] = useState(false)
-  const toggle = useCallback(() => setOpen((value) => !value), [])
+  const [open, setOpen] = useState(() => Boolean(readUiPrefs().openEpics[epic.id]))
+  const toggle = useCallback(() => {
+    setOpen((value) => !value)
+    updateUiPrefs((prefs) => ({ ...prefs, openEpics: toggledFlag(prefs.openEpics, epic.id) }))
+  }, [epic.id])
   const progress = progressOf(boardChildren, flags.done)
   const complexity = complexityLabel(epic.complexity)
 

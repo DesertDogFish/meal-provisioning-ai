@@ -269,6 +269,36 @@ test('раскрытие: дети по ордеру, текущий, замки
   assert.equal(hostElement.querySelector('.d1-epic-children'), null)
 })
 
+test('раскрытый эпик остаётся раскрытым после перемонтирования; битый JSON - дефолт', async () => {
+  const storage = window.localStorage
+  const previous = globalThis.localStorage
+  globalThis.localStorage = storage
+  storage.clear()
+  try {
+    const first = await mount(React.createElement(EpicScreen, { transport: fakeTransport().transport }))
+    await click(first.querySelector('.task-card'))
+    assert.equal(first.querySelector('.task-card').getAttribute('aria-expanded'), 'true')
+    await act(async () => { root.unmount() })
+    root = null
+    first.remove()
+
+    const second = await mount(React.createElement(EpicScreen, { transport: fakeTransport().transport }))
+    assert.equal(second.querySelector('.task-card').getAttribute('aria-expanded'), 'true', 'эпик остался раскрытым')
+    assert.equal(second.querySelectorAll('.d1-epic-child').length, 4)
+    await act(async () => { root.unmount() })
+    root = null
+    second.remove()
+
+    storage.setItem('panel.ui', '{битый')
+    const third = await mount(React.createElement(EpicScreen, { transport: fakeTransport().transport }))
+    assert.equal(third.querySelector('.task-card').getAttribute('aria-expanded'), 'false', 'битый JSON даёт свёрнутый стек')
+  } finally {
+    storage.clear()
+    if (previous === undefined) delete globalThis.localStorage
+    else globalThis.localStorage = previous
+  }
+})
+
 test('переход к карточке: клик по ребёнку отдаёт его id', async () => {
   const { transport } = fakeTransport()
   const opened = []

@@ -1264,6 +1264,83 @@ function createTransport({ fetchImpl, baseUrl = PANEL_BASE, location = globalThi
   });
 }
 
+// client-src/ui-prefs.js
+var UI_PREFS_KEY = "panel.ui";
+var UI_PREFS_VERSION = 1;
+var DEFAULT_UI_PREFS = Object.freeze({
+  version: UI_PREFS_VERSION,
+  collapsedColumns: Object.freeze({}),
+  openEpics: Object.freeze({}),
+  drawerTab: "description"
+});
+var UNSAFE_KEYS = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
+function defaultStorage() {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+function isPlainObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function flagsOf(value) {
+  const result = {};
+  if (!isPlainObject(value)) return result;
+  for (const [key, flag] of Object.entries(value)) {
+    if (flag === true && key && !UNSAFE_KEYS.has(key)) result[key] = true;
+  }
+  return result;
+}
+function defaultUiPrefs() {
+  return {
+    version: UI_PREFS_VERSION,
+    collapsedColumns: {},
+    openEpics: {},
+    drawerTab: DEFAULT_UI_PREFS.drawerTab
+  };
+}
+function sanitizeUiPrefs(value) {
+  if (!isPlainObject(value) || value.version !== UI_PREFS_VERSION) return defaultUiPrefs();
+  return {
+    version: UI_PREFS_VERSION,
+    collapsedColumns: flagsOf(value.collapsedColumns),
+    openEpics: flagsOf(value.openEpics),
+    drawerTab: typeof value.drawerTab === "string" && value.drawerTab ? value.drawerTab : DEFAULT_UI_PREFS.drawerTab
+  };
+}
+function readUiPrefs(storage = defaultStorage()) {
+  try {
+    const raw = storage?.getItem(UI_PREFS_KEY);
+    if (!raw) return defaultUiPrefs();
+    return sanitizeUiPrefs(JSON.parse(raw));
+  } catch {
+    return defaultUiPrefs();
+  }
+}
+function writeUiPrefs(prefs, storage = defaultStorage()) {
+  const clean = sanitizeUiPrefs(prefs);
+  try {
+    storage?.setItem(UI_PREFS_KEY, JSON.stringify(clean));
+  } catch {
+  }
+  return clean;
+}
+function updateUiPrefs(updater, storage = defaultStorage()) {
+  const current = readUiPrefs(storage);
+  const next = updater(current);
+  return writeUiPrefs(isPlainObject(next) ? next : current, storage);
+}
+function toggledFlag(flags, id) {
+  const next = {};
+  if (!id || UNSAFE_KEYS.has(id)) return next;
+  for (const [key, value] of Object.entries(flags ?? {})) {
+    if (key !== id && value === true && !UNSAFE_KEYS.has(key)) next[key] = true;
+  }
+  if (!flags?.[id]) next[id] = true;
+  return next;
+}
+
 // client-src/screens/drawer.jsx
 var CARD_TABS = Object.freeze([
   { id: "description", label: "Описание" },
@@ -1935,7 +2012,15 @@ function EpicStackSection({ card, transport, onOpenCard }) {
 function CardDrawer({ cardId, transport: provided, onClose, onOpenCard }) {
   const transport = (0, import_react.useMemo)(() => provided ?? createTransport(), [provided]);
   const { status, card, error, reload } = useCard(cardId, transport);
-  const [tab, setTab] = (0, import_react.useState)("description");
+  const [tab, setTabState] = (0, import_react.useState)(() => {
+    const saved = readUiPrefs().drawerTab;
+    return CARD_TABS.some((item) => item.id === saved) ? saved : CARD_TABS[0].id;
+  });
+  const setTab = (0, import_react.useCallback)((next) => {
+    if (!CARD_TABS.some((item) => item.id === next)) return;
+    setTabState(next);
+    updateUiPrefs((prefs) => ({ ...prefs, drawerTab: next }));
+  }, []);
   const [draft, setDraft] = (0, import_react.useState)("");
   const [confirmClose, setConfirmClose] = (0, import_react.useState)(false);
   const drawerRef = (0, import_react.useRef)(null);
@@ -2371,8 +2456,11 @@ function EpicChildren({ epic, boardChildren, flags, transport, onOpenCard }) {
   ))));
 }
 function EpicCard({ epic, boardChildren, flags, transport, onOpenCard }) {
-  const [open, setOpen] = (0, import_react3.useState)(false);
-  const toggle = (0, import_react3.useCallback)(() => setOpen((value) => !value), []);
+  const [open, setOpen] = (0, import_react3.useState)(() => Boolean(readUiPrefs().openEpics[epic.id]));
+  const toggle = (0, import_react3.useCallback)(() => {
+    setOpen((value) => !value);
+    updateUiPrefs((prefs) => ({ ...prefs, openEpics: toggledFlag(prefs.openEpics, epic.id) }));
+  }, [epic.id]);
   const progress = progressOf(boardChildren, flags.done);
   const complexity = complexityLabel(epic.complexity);
   return /* @__PURE__ */ import_react3.default.createElement("div", { className: "d1-epic" + (open ? " is-open is-opening" : "") }, /* @__PURE__ */ import_react3.default.createElement(
@@ -2886,8 +2974,11 @@ function EpicChildRow({ child, order, lock, onOpen }) {
   ));
 }
 function EpicStack({ epic, stack, flags, onOpenCard }) {
-  const [open, setOpen] = (0, import_react5.useState)(false);
-  const toggle = (0, import_react5.useCallback)(() => setOpen((value) => !value), []);
+  const [open, setOpen] = (0, import_react5.useState)(() => Boolean(readUiPrefs().openEpics[epic.id]));
+  const toggle = (0, import_react5.useCallback)(() => {
+    setOpen((value) => !value);
+    updateUiPrefs((prefs) => ({ ...prefs, openEpics: toggledFlag(prefs.openEpics, epic.id) }));
+  }, [epic.id]);
   const progress = progressOf(stack, flags.done);
   return /* @__PURE__ */ import_react4.default.createElement("div", { className: "orch-epic board-epic d1-epic" + (open ? " is-open is-opening" : "") }, /* @__PURE__ */ import_react4.default.createElement(
     "button",
@@ -3123,7 +3214,7 @@ function BoardView({ transport, search = "", onSearch }) {
   const activeSearch = onSearch ? search : ownSearch;
   const changeSearch = onSearch ?? setOwnSearch;
   const [filters, setFilters] = (0, import_react5.useState)(EMPTY_FILTERS);
-  const [collapsed, setCollapsed] = (0, import_react5.useState)({});
+  const [collapsed, setCollapsed] = (0, import_react5.useState)(() => readUiPrefs().collapsedColumns);
   const [dragId, setDragId] = (0, import_react5.useState)(null);
   const [dropColumn, setDropColumn] = (0, import_react5.useState)(null);
   const [pending, setPending] = (0, import_react5.useState)(null);
@@ -3133,7 +3224,10 @@ function BoardView({ transport, search = "", onSearch }) {
   const data = state.data ?? state.lastData;
   const setFilter = (0, import_react5.useCallback)((key, value) => setFilters((prev) => ({ ...prev, [key]: value })), []);
   const resetFilters = (0, import_react5.useCallback)(() => setFilters(EMPTY_FILTERS), []);
-  const toggleColumn = (0, import_react5.useCallback)((id) => setCollapsed((prev) => ({ ...prev, [id]: !prev[id] })), []);
+  const toggleColumn = (0, import_react5.useCallback)((id) => {
+    setCollapsed((prev) => toggledFlag(prev, id));
+    updateUiPrefs((prefs) => ({ ...prefs, collapsedColumns: toggledFlag(prefs.collapsedColumns, id) }));
+  }, []);
   const moveCard = (0, import_react5.useCallback)(async (cardId, columnId, confirm = false) => {
     setBusy(true);
     setActionError(null);
@@ -8735,25 +8829,25 @@ function inferKind(value) {
   if (value !== null && typeof value === "object" && !Array.isArray(value) && typeof value.set === "boolean") return "secret";
   return "json";
 }
-function isPlainObject(value) {
+function isPlainObject2(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 function isSecretMark(value) {
-  return isPlainObject(value) && Object.keys(value).length === 1 && typeof value.set === "boolean";
+  return isPlainObject2(value) && Object.keys(value).length === 1 && typeof value.set === "boolean";
 }
 function flattenSettings(tree, prefix = "") {
-  if (!isPlainObject(tree)) throw new ToolError("MALFORMED", "Дерево настроек - не объект");
+  if (!isPlainObject2(tree)) throw new ToolError("MALFORMED", "Дерево настроек - не объект");
   const entries = [];
   for (const [name, value] of Object.entries(tree)) {
     const key = prefix ? prefix + "." + name : name;
-    const leaf = REGISTRY.has(key) || isSecretMark(value) || !isPlainObject(value) || Object.keys(value).length === 0;
+    const leaf = REGISTRY.has(key) || isSecretMark(value) || !isPlainObject2(value) || Object.keys(value).length === 0;
     if (leaf) entries.push({ key, value, secret: isSecretMark(value) });
     else entries.push(...flattenSettings(value, key));
   }
   return entries.sort((left, right) => left.key.localeCompare(right.key));
 }
 function registryEntryOf(raw) {
-  if (!isPlainObject(raw) || typeof raw.key !== "string" || !raw.key) return null;
+  if (!isPlainObject2(raw) || typeof raw.key !== "string" || !raw.key) return null;
   return {
     key: raw.key,
     value: raw.value,
@@ -8766,12 +8860,12 @@ function registryEntryOf(raw) {
   };
 }
 function parseSettings2(value) {
-  if (!isPlainObject(value)) throw new ToolError("MALFORMED", "Ответ настроек - не объект");
+  if (!isPlainObject2(value)) throw new ToolError("MALFORMED", "Ответ настроек - не объект");
   const registry = Array.isArray(value.registry) ? value.registry.map(registryEntryOf).filter(Boolean) : null;
-  if (registry === null && !isPlainObject(value.settings)) throw new ToolError("MALFORMED", "В ответе нет дерева settings");
+  if (registry === null && !isPlainObject2(value.settings)) throw new ToolError("MALFORMED", "В ответе нет дерева settings");
   const entries = /* @__PURE__ */ new Map();
   for (const entry of registry ?? []) entries.set(entry.key, entry);
-  if (isPlainObject(value.settings)) {
+  if (isPlainObject2(value.settings)) {
     for (const entry of flattenSettings(value.settings)) if (!entries.has(entry.key)) entries.set(entry.key, entry);
   }
   if (registry !== null) {
@@ -8786,7 +8880,7 @@ async function loadSettings2(transport) {
 }
 function stableJson(value) {
   if (Array.isArray(value)) return "[" + value.map(stableJson).join(",") + "]";
-  if (isPlainObject(value)) {
+  if (isPlainObject2(value)) {
     return "{" + Object.keys(value).sort().map((key) => JSON.stringify(key) + ":" + stableJson(value[key])).join(",") + "}";
   }
   return JSON.stringify(value);
@@ -8849,7 +8943,7 @@ function validateDraft(meta, draft) {
         return "Невалидный JSON";
       }
       if (meta.valueType === "array" && !Array.isArray(parsed)) return "Ожидается JSON-массив";
-      if (meta.valueType === "object" && !isPlainObject(parsed)) return "Ожидается JSON-объект";
+      if (meta.valueType === "object" && !isPlainObject2(parsed)) return "Ожидается JSON-объект";
       return null;
     }
     default:
@@ -9097,7 +9191,7 @@ function useSettings(transport) {
   };
 }
 function parseSoul(value) {
-  if (!isPlainObject(value)) throw new ToolError("MALFORMED", "Ответ Соула - не объект");
+  if (!isPlainObject2(value)) throw new ToolError("MALFORMED", "Ответ Соула - не объект");
   return {
     role: typeof value.role === "string" ? value.role : "",
     soul: typeof value.soul === "string" ? value.soul : "",
@@ -9492,7 +9586,7 @@ function formatStamp(value) {
 }
 function insertionOf(value) {
   if (typeof value === "string") return { text: value, author: "", at: null };
-  if (isPlainObject(value)) {
+  if (isPlainObject2(value)) {
     return {
       text: typeof value.text === "string" ? value.text : JSON.stringify(value),
       author: typeof value.author === "string" ? value.author : "",
@@ -11017,7 +11111,7 @@ var SOUND_OPTIONS = Object.freeze([
 var SOUND_IDS = SOUND_OPTIONS.map((option) => option.id);
 var DEFAULT_PREFS = Object.freeze({ matrix: DEFAULT_MATRIX, sound: "click", volume: 0.6 });
 var NOTIF_STORAGE_KEY = "panel.notifications";
-function defaultStorage() {
+function defaultStorage2() {
   try {
     return globalThis.localStorage ?? null;
   } catch {
@@ -11030,7 +11124,7 @@ function cloneMatrix(matrix) {
 function defaultPrefs() {
   return { ...DEFAULT_PREFS, matrix: cloneMatrix(DEFAULT_MATRIX) };
 }
-function readPrefs(storage = defaultStorage()) {
+function readPrefs(storage = defaultStorage2()) {
   try {
     const raw = storage?.getItem(NOTIF_STORAGE_KEY);
     if (!raw) return defaultPrefs();
@@ -11049,7 +11143,7 @@ function readPrefs(storage = defaultStorage()) {
     return defaultPrefs();
   }
 }
-function writePrefs(prefs, storage = defaultStorage()) {
+function writePrefs(prefs, storage = defaultStorage2()) {
   try {
     storage?.setItem(NOTIF_STORAGE_KEY, JSON.stringify(prefs));
   } catch {

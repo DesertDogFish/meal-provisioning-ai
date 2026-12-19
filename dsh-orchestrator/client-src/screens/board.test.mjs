@@ -433,6 +433,46 @@ test('сворачивание колонки: полоска со счётчи�
   assert.ok(hostElement.querySelector('section.column[data-col="todo"]'))
 })
 
+test('свёрнутая колонка остаётся свёрнутой после перемонтирования и сброса мусора', async () => {
+  const storage = window.localStorage
+  const previous = globalThis.localStorage
+  globalThis.localStorage = storage
+  storage.clear()
+  try {
+    const first = await mount(React.createElement(BoardView, { transport: fakeTransport().transport }))
+    await click(first.querySelector('section.column[data-col="todo"] .col-fold'))
+    assert.ok(first.querySelector('.col-collapsed[data-col="todo"]'))
+    await act(async () => { root.unmount() })
+    root = null
+    first.remove()
+
+    const second = await mount(React.createElement(BoardView, { transport: fakeTransport().transport }))
+    assert.ok(second.querySelector('.col-collapsed[data-col="todo"]'), 'колонка осталась свёрнутой')
+    assert.equal(second.querySelector('section.column[data-col="todo"]'), null)
+    await click(second.querySelector('.col-collapsed[data-col="todo"]'))
+    assert.ok(second.querySelector('section.column[data-col="todo"]'))
+    await act(async () => { root.unmount() })
+    root = null
+    second.remove()
+
+    const third = await mount(React.createElement(BoardView, { transport: fakeTransport().transport }))
+    assert.ok(third.querySelector('section.column[data-col="todo"]'), 'развёрнутая колонка осталась развёрнутой')
+
+    storage.setItem('panel.ui', '{битый json')
+    await act(async () => { root.unmount() })
+    root = null
+    third.remove()
+    const fourth = await mount(React.createElement(BoardView, { transport: fakeTransport().transport }))
+    assert.ok(fourth.querySelector('section.column[data-col="todo"]'), 'битый JSON не ломает доску')
+    await click(fourth.querySelector('section.column[data-col="todo"] .col-fold'))
+    assert.equal(JSON.parse(storage.getItem('panel.ui')).version, 1)
+  } finally {
+    storage.clear()
+    if (previous === undefined) delete globalThis.localStorage
+    else globalThis.localStorage = previous
+  }
+})
+
 test('перенос: drop в колонку зовёт move и перечитывает доску', async () => {
   const { transport, calls } = fakeTransport()
   const hostElement = await mount(React.createElement(BoardView, { transport }))
@@ -528,6 +568,38 @@ test('эпик: карточка с детьми - S9-стек, раскрыти
 
   await click(card)
   assert.equal(epic.querySelector('.d1-epic-children'), null)
+})
+
+test('эпик: раскрытый стек остаётся раскрытым после перемонтирования', async () => {
+  const storage = window.localStorage
+  const previous = globalThis.localStorage
+  globalThis.localStorage = storage
+  storage.clear()
+  try {
+    const first = await mount(React.createElement(BoardView, { transport: fakeTransport({ board: EPIC_BOARD }).transport }))
+    await click(first.querySelector('.d1-epic .task-card'))
+    assert.equal(first.querySelector('.d1-epic .task-card').getAttribute('aria-expanded'), 'true')
+    await act(async () => { root.unmount() })
+    root = null
+    first.remove()
+
+    const second = await mount(React.createElement(BoardView, { transport: fakeTransport({ board: EPIC_BOARD }).transport }))
+    const epic = second.querySelector('.d1-epic')
+    assert.equal(epic.querySelector('.task-card').getAttribute('aria-expanded'), 'true', 'эпик остался раскрытым')
+    assert.equal(epic.querySelectorAll('.d1-epic-child').length, 4)
+    await click(epic.querySelector('.task-card'))
+    assert.equal(epic.querySelector('.d1-epic-children'), null)
+    await act(async () => { root.unmount() })
+    root = null
+    second.remove()
+
+    const third = await mount(React.createElement(BoardView, { transport: fakeTransport({ board: EPIC_BOARD }).transport }))
+    assert.equal(third.querySelector('.d1-epic .task-card').getAttribute('aria-expanded'), 'false', 'закрытый эпик остался закрытым')
+  } finally {
+    storage.clear()
+    if (previous === undefined) delete globalThis.localStorage
+    else globalThis.localStorage = previous
+  }
 })
 
 test('эпик: ребёнок стека открывает свою карточку, футер - карточку эпика', async () => {
