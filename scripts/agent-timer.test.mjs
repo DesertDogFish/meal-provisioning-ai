@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
+import { seedBoardStore } from './tests/seed-board-store.mjs';
 import { afterEach, describe, expect, it } from 'vitest';
 
 let dir = null;
@@ -179,7 +180,10 @@ describe('agent-timer: stage по таймстемпам (#19, k4645)', () => {
 });
 
 describe('agent-timer: C и минуты из карточки, идемпотентный finish (k3530)', () => {
-  const board = (note) => fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards: [{ id: 'k1', note }] }));
+  const board = (note) => seedBoardStore({
+    storeFile: path.join(dir, '.dsh', 'orchestrator.db'),
+    board: { cards: [{ id: 'k1', note }] },
+  });
 
   it('start берёт C и минуты из note карточки, если флагов нет', () => {
     makeProject();
@@ -255,6 +259,35 @@ describe('agent-timer: C и минуты из карточки, идемпоте
     run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
     const second = records().filter((r) => r.kind === 'finish')[1];
     expect(second).toMatchObject({ attempts: 2, restart: true });
+  });
+});
+
+describe('agent-timer: доска из store, а не из архивного JSON (worktree)', () => {
+  it('старт и финиш в worktree без .dsh-kanban.json: C и минуты из store главного checkout', () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'timer-wt-'));
+    dir = base;
+    const main = path.join(base, 'main');
+    const wt = path.join(base, 'wt');
+    fs.mkdirSync(path.join(main, 'scripts'), { recursive: true });
+    fs.mkdirSync(path.join(main, 'tasks'), { recursive: true });
+    copyScriptsFixture(main, ['agent-timer.mjs', 'blocked-reasons.mjs', 'mode-guard.mjs', 'process-budget.mjs']);
+    const git = (...args) => execFileSync('git', args, { cwd: main, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    git('init', '-q');
+    git('config', 'user.email', 't@t');
+    git('config', 'user.name', 't');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'init');
+    git('worktree', 'add', '-q', wt, '-b', 'wt-test');
+    seedBoardStore({ storeFile: path.join(main, '.dsh', 'orchestrator.db'), board: { cards: [{ id: 'k1', note: 'Оценка: C4 · 20 мин' }] } });
+    expect(fs.existsSync(path.join(main, '.dsh-kanban.json'))).toBe(false);
+    expect(fs.existsSync(path.join(wt, '.dsh-kanban.json'))).toBe(false);
+    const runIn = (args) => execFileSync('node', ['scripts/agent-timer.mjs', ...args], { cwd: wt, encoding: 'utf8' });
+    runIn(['start', '--card', 'k1', '--agent', 'c1']);
+    runIn(['finish', '--agent', 'c1', '--outcome', 'PASS']);
+    const all = fs.readFileSync(path.join(main, 'tasks', 'metrics-raw.jsonl'), 'utf8')
+      .split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    expect(all.find((r) => r.kind === 'start')).toMatchObject({ complexity: 4, estimate_min: 20 });
+    expect(all.find((r) => r.kind === 'finish')).toMatchObject({ complexity: 4, estimate_min: 20 });
   });
 });
 

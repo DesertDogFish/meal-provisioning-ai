@@ -37,6 +37,7 @@ import { BRIEF_MODES } from './brief-env.mjs';
 import { STAGE_NAMES, parseStageBreakdown, stageRecords, validateStageSec } from './lib/stages.mjs';
 import { leaseFileIn, touchLeases } from './lib/worktree-lease.mjs';
 import { mainCheckoutRoot } from './lib/session-files.mjs';
+import { readBoardCard } from './lib/board-source.mjs';
 import { loadProcessConfig } from './lib/session-settings.mjs';
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
 
@@ -53,14 +54,14 @@ function touchMyLeases(agent) {
 const RAW = path.join(mainCheckoutRoot(process.cwd()), 'tasks', 'metrics-raw.jsonl');
 const STAGES = STAGE_NAMES;
 
-/** Карточка доски: в worktree доска лежит в главном checkout (resolveSessionFile). */
+/** Карточка доски из store: после cutover архивный .dsh-kanban.json не источник правды. */
 function boardCard(cardId) {
   if (!cardId) return null;
   try {
-    const board = JSON.parse(fs.readFileSync(resolveSessionFile('.dsh-kanban.json').path, 'utf8'));
-    return (board.cards || []).find((c) => c.id === cardId) ?? null;
-  } catch {
-    return null; 
+    return readBoardCard(cardId).card;
+  } catch (error) {
+    console.warn(`  доска недоступна: ${error?.message ?? error} - оценка из note не прочитана`);
+    return null;
   }
 }
 
