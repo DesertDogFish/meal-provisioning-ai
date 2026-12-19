@@ -10,6 +10,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import DRAWER_CSS from '../styles/drawer-css.js'
+import EPIC_CSS from '../styles/epic-css.js'
 import { createTransport, isNotConnected, notConnected } from '../transport.js'
 
 /** Разделы карточки: порядок и подписи - S3 макета плюс «Замеры» из MeasuresSection. */
@@ -330,7 +331,7 @@ function DrawerHead({ card, cardId, tab, dirty, onTab, onClose }) {
   )
 }
 
-function DescriptionPane({ draft, dirty, pending, error, onDraft, onSave, onReset }) {
+function DescriptionPane({ draft, dirty, pending, error, onDraft, onSave, onReset, extras }) {
   const areaRef = useRef(null)
   const pendingSelection = useRef(null)
 
@@ -404,6 +405,7 @@ function DescriptionPane({ draft, dirty, pending, error, onDraft, onSave, onRese
         </span>
       </div>
       <ActionNotice error={error} />
+      {extras}
     </section>
   )
 }
@@ -762,6 +764,122 @@ function DrawerFooter({ card, transport, onReload }) {
   )
 }
 
+/** Колонки завершения: id колонок Done - прогресс стека считает готовность и по ним. */
+function doneColumnIds(columns = []) {
+  return new Set(columns
+    .filter((column) => String(column.title ?? '').trim().toLowerCase() === 'done')
+    .map((column) => column.id))
+}
+
+/** Прогресс стека: готовые по статусу или по колонке Done, всего и процент полосы. */
+function stackProgress(children, doneIds) {
+  const done = children.filter((child) => child.status === 'done' || doneIds.has(child.columnId)).length
+  return { done, total: children.length, percent: children.length ? Math.round((done / children.length) * 100) : 0 }
+}
+
+/** Дети эпика по orderNo из ответа GET /board - тот же порядок, что groupEpics в epic.jsx. */
+function childrenFromBoard(data, parent) {
+  const byOrder = (a, b) => (a.orderNo ?? Number.MAX_SAFE_INTEGER) - (b.orderNo ?? Number.MAX_SAFE_INTEGER)
+    || a.id.localeCompare(b.id)
+  return (data?.cards ?? []).filter((item) => item.parent === parent).sort(byOrder)
+}
+
+/**
+ * Секция «Стек эпика» в описании карточки: дети по orderNo из GET /board,
+ * прогресс и переход к ребёнку. Прогресс считается здесь, а не через
+ * progressOf из epic.jsx: epic.jsx уже импортирует drawer, обратный импорт - цикл.
+ */
+function EpicStackSection({ card, transport, onOpenCard }) {
+  const hasChildren = (card.children?.length ?? 0) > 0
+  const [state, setState] = useState({ status: 'loading' })
+
+  useEffect(() => {
+    if (!hasChildren) return undefined
+    let alive = true
+    setState({ status: 'loading' })
+    transport.board()
+      .then((data) => {
+        if (!alive) return
+        const children = childrenFromBoard(data, card.id)
+        setState({ status: 'ready', children, progress: stackProgress(children, doneColumnIds(data.columns)) })
+      })
+      .catch((cause) => {
+        if (alive) setState({ status: 'error', message: cause?.message ?? String(cause) })
+      })
+    return () => { alive = false }
+  }, [card.id, hasChildren, transport])
+
+  if (!hasChildren) return null
+  const open = (id) => onOpenCard?.(id)
+
+  return (
+    <section className="orch-epic epic-drawer" aria-label="Стек эпика">
+      <style>{EPIC_CSS}</style>
+      <div className="epic-drawer-head">
+        <span className="meta-label">Стек эпика</span>
+      </div>
+      {state.status === 'loading' ? <p className="empty-note" role="status">Загрузка стека…</p> : null}
+      {state.status === 'error' ? (
+        <div className="notice" role="alert">
+          <i className="i i-lock" aria-hidden="true" />
+          <span>Стек эпика недоступен: {state.message}</span>
+        </div>
+      ) : null}
+      {state.status === 'ready' ? (
+        <>
+          <div className="epic-progress">
+            <span className="epic-progress-text">готово {state.progress.done} из {state.progress.total}</span>
+            <span className="epic-progress-percent">{state.progress.percent}%</span>
+            <span
+              className="epic-progress-bar"
+              role="progressbar"
+              aria-label="Прогресс эпика"
+              aria-valuemin={0}
+              aria-valuemax={state.progress.total}
+              aria-valuenow={state.progress.done}
+            >
+              <span className="epic-progress-fill" style={{ width: state.progress.percent + '%' }} />
+            </span>
+          </div>
+          <div className="d1-epic-children-inner epic-drawer-children">
+            {state.children.map((child, index) => (
+              <div className={'d1-epic-child' + (child.status === 'running' ? ' is-current' : '')} key={child.id}>
+                <span className="d1-order" aria-hidden="true">{index + 1}</span>
+                <div
+                  className="d1-epic-child-card"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={'Открыть карточку ' + child.id + ': ' + child.title}
+                  onClick={() => open(child.id)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      open(child.id)
+                    }
+                  }}
+                >
+                  <div className="d1-child-top">
+                    <span className="tc-id">{child.id}</span>
+                    <i
+                      className="i status-i"
+                      data-status={child.status ?? 'waiting'}
+                      role="img"
+                      aria-label={'Статус: ' + (child.status ?? 'waiting')}
+                    />
+                    <span className="d1-child-col">{child.column ?? child.columnId ?? ''}</span>
+                  </div>
+                  <span className="d1-child-title">{child.title}</span>
+                </div>
+              </div>
+            ))}
+            {state.children.length === 0 ? <p className="empty-note">В ответе доски детей нет.</p> : null}
+          </div>
+        </>
+      ) : null}
+    </section>
+  )
+}
+
 /**
  * Drawer карточки поверх экрана панели.
  *
@@ -852,6 +970,7 @@ export function CardDrawer({ cardId, transport: provided, onClose, onOpenCard })
                 onDraft={setDraft}
                 onSave={saveDescription}
                 onReset={() => setDraft(savedNote)}
+                extras={<EpicStackSection card={card} transport={transport} onOpenCard={onOpenCard} />}
               />
               <CommentsPane card={card} transport={transport} onReload={reload} />
               <HistoryPane card={card} />
