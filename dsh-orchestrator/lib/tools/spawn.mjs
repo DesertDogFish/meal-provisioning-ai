@@ -56,12 +56,15 @@ const optionalText = (value, name) => (value === null || value === undefined ? n
 /**
  * Инструменты спавна над одним хранилищем.
  *
- * @param {{store: object, actor?: 'user'|'lead'|'agent'|'system', agent?: string|null, rulesVersion?: string}} params
+ * @param {{store: object, actor?: 'user'|'lead'|'agent'|'system', agent?: string|null, rulesVersion?: string,
+ *   liveAgents?: {list: Function, send?: Function}|null}} params
  *   store - результат openStore; actor - кто просит (§16.1); agent - имя агента-исполнителя:
  *   без аргумента agent_status показывает его собственный статус; rulesVersion - версия
- *   правил, под которой принято решение (возвращается в ответе spawn_request).
+ *   правил, под которой принято решение (возвращается в ответе spawn_request);
+ *   liveAgents - адаптер живых субагентов сессии DSH (services/session-agents.mjs):
+ *   дополняет реестр store и доставляет пинг живому агенту.
  */
-export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVersion = RULES_VERSION } = {}) {
+export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVersion = RULES_VERSION, liveAgents = null } = {}) {
   const missing = [
     !has(store?.cards?.get) && 'cards.get',
     !has(store?.cards?.list) && 'cards.list',
@@ -84,6 +87,9 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
   }
   if (agent !== null && (typeof agent !== 'string' || !agent.trim())) {
     throw new TypeError('createSpawnTools.agent: непустая строка или null');
+  }
+  if (liveAgents !== null && typeof liveAgents?.list !== 'function') {
+    throw new TypeError('createSpawnTools.liveAgents: нужен адаптер {list, send} или null');
   }
 
   /**
@@ -123,10 +129,44 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
   };
 
   /**
-   * agent_status: живой статус из collectAgentStatus - по агенту, по карточке или весь срез.
+   * Живые субагенты сессии: сбой/отсутствие сервиса DSH - не отказ инструмента, а фолбэк
+   * на реестр store (панель и тесты работают без хоста).
+   */
+  const readLiveAgents = async () => {
+    if (!liveAgents) return [];
+    try {
+      const rows = await liveAgents.list();
+      return Array.isArray(rows) ? rows.filter((row) => typeof row?.name === 'string' && row.name.trim()) : [];
+    } catch (error) {
+      if (error?.name === 'AbortError') throw error;
+      return [];
+    }
+  };
+
+  /** Статус живого DSH-субагента (running|inactive) в статусах §13.6. */
+  const sessionStatusOf = (status) => (status === 'running' ? 'running' : 'idle');
+
+  /** Запись живого субагента, которого нет в реестре store (после рестарта DSH и т.п.). */
+  const sessionRecord = ({ session, at, cardsByAgent }) => ({
+    name: session.name,
+    baseName: null,
+    model: null,
+    status: sessionStatusOf(session.status),
+    lastSeenAt: at,
+    lastActionAt: null,
+    lastActionLabel: 'session',
+    cardId: cardsByAgent.get(session.name) ?? null,
+    worktree: null,
+    minutes: 0,
+  });
+
+  /**
+   * agent_status: живой статус из collectAgentStatus плюс живые субагенты сессии DSH.
+   * Живой субагент сессии важнее реестра store (running у хоста не даёт dead/stale);
+   * агент, которого нет в store, попадает в отчёт по имени из дерева сессии.
    * Без фильтров отдаётся полный отчёт (панель «идёт/висит/ждёт/упал»).
    */
-  const agentStatus = ({ agent: requested = null, card = null } = {}) => {
+  const agentStatus = async ({ agent: requested = null, card = null } = {}) => {
     const cardId = optionalText(card, 'agent_status.card');
     const named = optionalText(requested, 'agent_status.agent') ?? agent;
     const cardRow = cardId === null ? null : store.cards.get(cardId);
@@ -134,7 +174,23 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
       fail(ERROR_CODES.CARD_NOT_FOUND, 'agent_status.card: карточка «' + cardId + '» не найдена');
     }
     const report = configCall('agent_status', () => collectAgentStatus({ store, now: new Date() }));
-    let agents = report.agents;
+    const live = await readLiveAgents();
+    const liveByName = new Map(live.map((session) => [session.name, session]));
+    const cardsByAgent = new Map();
+    for (const cardItem of store.cards.list()) {
+      if (cardItem.currentAgent && !cardsByAgent.has(cardItem.currentAgent)) cardsByAgent.set(cardItem.currentAgent, cardItem.id);
+    }
+    let agents = report.agents.map((item) => {
+      const session = liveByName.get(item.name);
+      if (!session) return item;
+      return { ...item, status: sessionStatusOf(session.status) };
+    });
+    const seen = new Set(agents.map((item) => item.name));
+    for (const session of live) {
+      if (seen.has(session.name)) continue;
+      seen.add(session.name);
+      agents.push(sessionRecord({ session, at: report.at, cardsByAgent }));
+    }
     if (named !== null) {
       if (!agents.some((item) => item.name === named)) {
         fail(ERROR_CODES.AGENT_NOT_FOUND, 'agent_status.agent: живого агента «' + named + '» нет');
@@ -143,31 +199,55 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
     }
     if (cardRow) agents = agents.filter((item) => item.cardId === cardRow.id);
     const names = new Set(agents.map((item) => item.name));
+    const sessionNames = new Set(live.map((session) => session.name));
+    // Живой субагент сессии не мёртв и не завис по данным store: его статус - от хоста.
+    const alive = (item) => !sessionNames.has(item.agent);
     return {
       at: report.at,
       agents,
-      pings: report.pings.filter((item) => names.has(item.agent)),
-      failures: report.failures.filter((item) => names.has(item.agent)),
+      pings: report.pings.filter((item) => names.has(item.agent) && alive(item)),
+      failures: report.failures.filter((item) => names.has(item.agent) && alive(item)),
     };
   };
 
   /**
-   * agent_ping: шаблон пинга зависшему агенту (pingMessage) - без вызова модели.
-   * Отправка не здесь: хост/оркестратор доставляет message, ответ разбирает parsePingReply.
+   * agent_ping: шаблон пинга агенту (pingMessage) - без вызова модели; живому субагенту
+   * сессии DSH пинг доставляется через subagents.sendMessage (как send_message).
+   * Агент ищется среди живых субагентов сессии, затем в реестре store; для store-only
+   * агента доставка остаётся за хостом/оркестратором. Ответ разбирает parsePingReply.
    */
-  const agentPing = ({ agent: requested } = {}) => {
+  const agentPing = async ({ agent: requested } = {}) => {
     const name = requireText(requested, 'agent_ping.agent');
+    const live = (await readLiveAgents()).find((session) => session.name === name) ?? null;
     const known = store.agents.get(name);
-    if (!known) fail(ERROR_CODES.AGENT_NOT_FOUND, 'agent_ping.agent: агент «' + name + '» не найден');
-    if (known.retiredAt) fail(ERROR_CODES.AGENT_NOT_FOUND, 'agent_ping.agent: агент «' + name + '» уже вышел (retired)');
+    if (!live && !known) fail(ERROR_CODES.AGENT_NOT_FOUND, 'agent_ping.agent: агент «' + name + '» не найден');
+    if (!live && known.retiredAt) fail(ERROR_CODES.AGENT_NOT_FOUND, 'agent_ping.agent: агент «' + name + '» уже вышел (retired)');
     const report = configCall('agent_ping', () => collectAgentStatus({ store, now: new Date() }));
-    const live = report.agents.find((item) => item.name === name) ?? null;
-    const minutes = live?.minutes ?? 0;
+    const stored = report.agents.find((item) => item.name === name) ?? null;
+    const minutes = stored?.minutes ?? 0;
+    const status = live ? sessionStatusOf(live.status) : (stored?.status ?? known.status ?? 'idle');
+    const message = pingMessage({ agent: name, minutes });
+    let delivered = false;
+    let messageId = null;
+    let deliveryError = null;
+    if (live && liveAgents && typeof liveAgents.send === 'function') {
+      try {
+        const sent = await liveAgents.send(name, message);
+        delivered = true;
+        messageId = sent?.messageId ?? null;
+      } catch (error) {
+        if (error?.name === 'AbortError') throw error;
+        deliveryError = String(error?.message ?? error);
+      }
+    }
     return {
       agent: name,
-      status: live?.status ?? known.status ?? 'idle',
+      status,
       minutes,
-      message: pingMessage({ agent: name, minutes }),
+      message,
+      delivered,
+      ...(messageId === null ? {} : { messageId }),
+      ...(deliveryError === null ? {} : { deliveryError }),
     };
   };
 
