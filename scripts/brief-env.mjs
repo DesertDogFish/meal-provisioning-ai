@@ -1,9 +1,9 @@
 /**
  * k2040 (совет #17/#21/#24/#35/#36/#38): блок «Окружение» для брифа сабагента.
  *
- * Агент не должен выяснять сам: поднят ли стенд, куда идти фронтом, где лог,
- * какие креды и какую команду запускать. Всё это приходит готовым в брифе.
- * Чистая функция без файлов и процессов: состояние стенда передаёт brief.mjs.
+ * Агент не должен выяснять сам: куда идти фронтом, где лог, какие креды и
+ * какую команду запускать. Всё это приходит готовым в брифе.
+ * Чистая функция без файлов и процессов: готовность фронта проверяет brief.mjs.
  */
 
 /** Фронт дев-стенда (vite dev). */
@@ -18,14 +18,11 @@ export const DEMO_CREDS = [
 ];
 
 /**
- * Готовый markdown-блок. stand и front - уже вынесенные вердикты (поднят/не поднят),
- * standStatus - сырая первая строка status, чтобы было видно pid и HTTP.
+ * Готовый markdown-блок. front - уже вынесенный вердикт пробы (готов/не готов).
  */
-export function renderEnvironmentBlock({ stand = 'не определено', standStatus = '', front = 'не проверено', frontUrl = FRONT_URL, logPath = BACKEND_LOG, creds = DEMO_CREDS } = {}) {
+export function renderEnvironmentBlock({ front = 'не проверено', frontUrl = FRONT_URL, logPath = BACKEND_LOG, creds = DEMO_CREDS } = {}) {
   return [
     '## Окружение (снято машиной: не выясняй сам)',
-    '- стенд :8080: ' + stand,
-    standStatus ? '  status: ' + standStatus : '',
     '- фронт: ' + frontUrl + ' (`npm run dev`) - ' + front,
     '- лог бэкенда: `' + logPath + '` (хвост: `tail -n 40 ' + logPath + '`; разбор: `node scripts/backend.mjs doctor`)',
     '- креды (локальный сид): ' + creds.join('; '),

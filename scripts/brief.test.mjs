@@ -1,6 +1,5 @@
 // Тесты scripts/brief.mjs: что агент получает в руки и чего бриф НЕ делает.
-// k2302: генерация брифа не ждёт стенд - --inject-only не трогает бэкенд вовсе,
-// ensure запускается только по --ensure и обрывается по таймауту.
+// k2302: генерация брифа не трогает стенд - --inject-only не вызывает бэкенд вовсе.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -21,20 +20,11 @@ const CARD = {
   images: [],
 };
 
-/** Фейковый backend.mjs: пишет вызовы в backend-calls.txt и умеет «зависать» в ensure. */
+/** Фейковый backend.mjs: пишет вызовы в backend-calls.txt - бриф не должен его звать. */
 const FAKE_BACKEND = `import fs from 'node:fs';
 const cmd = process.argv[2] || 'status';
 fs.appendFileSync('backend-calls.txt', cmd + '\\n');
-const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-if (cmd === 'status') {
-  console.log(process.env.FAKE_STATUS_TEXT || 'порт 8080: не слушает | API: не отвечает (нет ответа)');
-  process.exit(0);
-}
-if (cmd === 'ensure') {
-  sleep(Number(process.env.FAKE_ENSURE_SLEEP_MS || 0));
-  console.log('стенд НЕ поднялся: фейк');
-  process.exit(1);
-}
+console.log('порт 8080: не слушает | API: не отвечает (нет ответа)');
 `;
 
 let dir = null;
@@ -123,8 +113,8 @@ describe('brief.mjs', () => {
     dir = null;
   });
 
-  it('--inject-only: только файлы, стенд не спрашивается', () => {
-    const r = runBrief(['--inject-only'], { FAKE_ENSURE_SLEEP_MS: '5000' });
+  it('--inject-only: только инжект, backend не вызывается', () => {
+    const r = runBrief(['--inject-only']);
     expect(r.code).toBe(0);
     expect(r.out).toMatch(/Гипотеза цикла: H1/);
     expect(r.out).toMatch(/Практики \(docs\/practices\.md/);
@@ -168,37 +158,6 @@ describe('brief.mjs', () => {
     expect(r.code).toBe(0);
     expect(r.out).toMatch(/Гипотеза цикла: H1/);
     expect(r.out).not.toMatch(/Гипотеза цикла: H2/);
-  });
-
-  it('обычный бриф не поднимает стенд без --ensure', () => {
-    const r = runBrief([], { FAKE_ENSURE_SLEEP_MS: '5000' });
-    expect(r.code).toBe(0);
-    expect(r.calls).toEqual(['status']); 
-    expect(r.brief).toMatch(/НЕ поднят/);
-    expect(r.brief).toMatch(/--ensure/);
-    expect(r.ms).toBeLessThan(3000);
-  });
-
-  it('--no-ensure принимается как no-op: старые вызовы не падают', () => {
-    const r = runBrief(['--no-ensure'], { FAKE_ENSURE_SLEEP_MS: '5000' });
-    expect(r.code).toBe(0);
-    expect(r.calls).toEqual(['status']);
-  });
-
-  it('--ensure: зависший стенд обрывается по таймауту с честным сообщением', () => {
-    const r = runBrief(['--ensure'], { FAKE_ENSURE_SLEEP_MS: '10000', BRIEF_ENSURE_TIMEOUT_SEC: '1' });
-    expect(r.code).toBe(0);
-    expect(r.calls).toContain('ensure');
-    expect(r.out).toMatch(/стенд не поднялся за 1 с, бриф собран без него/);
-    expect(r.brief).toMatch(/НЕ ПОДНЯЛСЯ за 1 с/);
-    expect(r.ms).toBeLessThan(6000);
-  });
-
-  it('обычный бриф на живом стенде: снимок «поднят», ensure не нужен', () => {
-    const r = runBrief([], { FAKE_STATUS_TEXT: 'порт 8080: pid 1 | API: отвечает' });
-    expect(r.code).toBe(0);
-    expect(r.brief).toMatch(/стенд :8080: поднят/);
-    expect(r.calls).toEqual(['status']);
   });
 
   it('блок «Правила среза»: контракт + режимы из --mode и строка отчёта', () => {

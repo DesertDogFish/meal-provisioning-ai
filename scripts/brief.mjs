@@ -1,10 +1,8 @@
 // Генератор брифа сабагента: собирает обязательный инжект + скилы под тип карточки.
 //
-//   node scripts/brief.mjs --card k1651 --agent coder-x [--role coder|reviewer] [--out tmp/brief-coder-x.md] [--ensure] [--inject-only]
+//   node scripts/brief.mjs --card k1651 --agent coder-x [--role coder|reviewer] [--out tmp/brief-coder-x.md] [--inject-only]
 //
-// --inject-only: только компактный блок инжекта, без стенда/git (чисто файловая операция).
-// --ensure: отдельный шаг «поднять стенд», ограничен таймаутом (BRIEF_ENSURE_TIMEOUT_SEC, 10 с);
-// без флага стенд только опрашивается снимком и НЕ поднимается (k2302).
+// --inject-only: только компактный блок инжекта, без git-снимка (чисто файловая операция).
 //
 // Зачем: правила и лучшие практики лежат в skills/*.md, но агент их не читает, если их нет
 // в брифе. Список «что приложить» раньше держался в моей голове и выпадал. Теперь он выводится
@@ -44,11 +42,10 @@ const cardId = arg('card');
 const agent = arg('agent', 'subagent');
 const role = arg('role', '').toLowerCase();
 const out = arg('out', `tmp/brief-${agent}.md`);
-const ensureRequested = argv.includes('--ensure');
 const injectOnly = argv.includes('--inject-only');
 const lite = argv.includes('--lite');
-// Любая внешняя команда в брифе ограничена по времени: недоступный стенд или
-// зависший git не должны держать генератор.
+// Любая внешняя команда в брифе (git, node-скрипты) ограничена по времени:
+// зависший процесс не должен держать генератор.
 const SH_TIMEOUT = 10000;
 const timeoutErr = (e, timeout) => {
   const timedOut = Boolean(e && (e.killed || e.signal === 'SIGTERM' || e.code === 'ETIMEDOUT'));
@@ -63,7 +60,7 @@ const sh = (cmd, timeout = SH_TIMEOUT) => {
   }
 };
 // Node-скрипты запускаем без shell: на Windows execSync идёт через cmd.exe, и таймаут
-// убивал cmd, оставляя node жить (сирота держал стенд и каталог). execFileSync убивает сам node.
+// убивал cmd, оставляя node жить (сирота держал процесс и каталог). execFileSync убивает сам node.
 const shNode = (args, timeout = SH_TIMEOUT) => {
   try {
     return { ok: true, out: execFileSync(process.execPath, args, { encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'ignore'] }).trim() };
@@ -72,7 +69,7 @@ const shNode = (args, timeout = SH_TIMEOUT) => {
   }
 };
 // k4400: lite-поток для простых не-UI задач - бриф без карточки, доски, гипотез,
-// инжекта, практик и стенда. Состав ровно один: задание, файлы, правила кодинга текстом.
+// инжекта и практик. Состав ровно один: задание, файлы, правила кодинга текстом.
 if (lite) {
   const liteCfg = loadProcessConfig()?.liteWork;
   if (liteCfg?.enabled !== true) {
@@ -363,35 +360,8 @@ const taskPathLine = (() => {
 const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 16);
 const commitQ = sh('git log -1 --format="%h %s" -- src backend e2e');
 const lastCommit = !commitQ.ok ? `не определено (${commitQ.err}: shell не смог вызвать git)` : commitQ.out || 'нет коммитов кода';
-// Снимок стенда - короткий опрос без ожидания (у status своя HTTP-проба с таймаутом 2.5 с).
-const standQ = shNode(['scripts/backend.mjs', 'status']);
-// ensure - ОТДЕЛЬНЫЙ шаг по флагу --ensure (совет #38: агент может получить готовый стенд),
-// но генерация брифа его не ждёт: жёсткий таймаут и честное сообщение вместо зависания.
-// Без флага стенд не поднимается: бриф - файловая операция (k2302).
-const ENSURE_SEC = Number(process.env.BRIEF_ENSURE_TIMEOUT_SEC) > 0 ? Math.round(Number(process.env.BRIEF_ENSURE_TIMEOUT_SEC)) : 10;
-let ensureOut = null;
-if (ensureRequested) {
-  const en = shNode(['scripts/backend.mjs', 'ensure'], ENSURE_SEC * 1000);
-  const timedOut = !en.ok && /таймаут/.test(en.err || '');
-  if (timedOut) console.error(`стенд не поднялся за ${ENSURE_SEC} с, бриф собран без него`);
-  ensureOut = { ok: en.ok, timedOut, sec: ENSURE_SEC, out: en.out || en.err || '(пусто)' };
-}
-const standText = !standQ.ok ? `не определено (${standQ.err})` : standQ.out || 'пустой ответ';
-const standVerdict = (() => {
-  if (ensureOut) {
-    const firstLine = ensureOut.out.split('\n').filter(Boolean).slice(-1)[0] || '';
-    if (ensureOut.ok) return `ГОТОВ (ensure: ${firstLine.slice(0, 70)})`;
-    if (ensureOut.timedOut) return `НЕ ПОДНЯЛСЯ за ${ensureOut.sec} с, бриф собран без него — разбор: node scripts/backend.mjs doctor`;
-    return `НЕ ПОДНЯЛСЯ — ensure сказал: ${firstLine.slice(0, 90)}. Разбор: node scripts/backend.mjs doctor`;
-  }
-  if (!standQ.ok) return `состояние не определено (${standQ.err}) — проверь сам: node scripts/backend.mjs status`;
-  return /down|не отвеч|ошибк|refused/i.test(standText)
-    ? `НЕ поднят (${standText.slice(0, 60)}) — поднять: node scripts/brief.mjs --ensure`
-    : `поднят (${standText.slice(0, 50)})`;
-})();
-const standStatus = !standQ.ok ? 'состояние не определено' : (standText.split('\n').find((l) => l.trim()) || '').slice(0, 120);
 const frontVerdict = await checkFront();
-const envBlock = renderEnvironmentBlock({ stand: standVerdict, standStatus, front: frontVerdict });
+const envBlock = renderEnvironmentBlock({ front: frontVerdict });
 const cardEstimate = parseCardEstimate(card.note);
 const calibratedLine = (() => {
   if (!cardEstimate) return '- оценка: не задана в note карточки (spawn-guard не пропустит старт без оценки)';
@@ -443,7 +413,6 @@ ${card.note ? '\n' + card.note.split('\n').slice(1).join('\n').trim() : ''}
 Гипотеза цикла: ${hypothesis}${hypothesisWhy ? ` (${hypothesisWhy})` : ''}
 
 ## Снимок фактов на ${nowIso} (снят машиной, не бери из текста выше)
-- стенд :8080: ${standVerdict}
 - последний коммит кода: ${lastCommit}
 - дерево: ${treeVerdict}
 ${calibratedLine}
