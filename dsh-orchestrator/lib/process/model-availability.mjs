@@ -147,7 +147,115 @@ export function providerRetryAfterMs(error, nowMs = Date.now()) {
   return fromText !== null && fromText > 0 ? fromText : null;
 }
 
-function retryAfterFromText(text, nowMs) {
+const MONTH_NUMBER = Object.freeze({
+  jan: 1, january: 1,
+  feb: 2, february: 2,
+  mar: 3, march: 3,
+  apr: 4, april: 4,
+  may: 5,
+  jun: 6, june: 6,
+  jul: 7, july: 7,
+  aug: 8, august: 8,
+  sep: 9, sept: 9, september: 9,
+  oct: 10, october: 10,
+  nov: 11, november: 11,
+  dec: 12, december: 12,
+});
+const MONTH_NAME_PATTERN = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
+/** Фраза-контекст перед датой сброса: resets/starts/period starts + at|on. */
+const RESET_PHRASE_PATTERN = '\\b(?:period\\s+starts?|resets?|starts?)\\b(?:\\s+(?:at|on))?\\s*';
+const ISO_RESET_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(?:\s*(Z|[+-]\d{2}:?\d{2}))?/i;
+const HUMAN_RESET_DATE_RE = new RegExp(
+  '^(?:(?<day>\\d{1,2})(?:st|nd|rd|th)?\\s+(?<month1>' + MONTH_NAME_PATTERN + ')\\.?(?:\\s+(?<year1>\\d{4}))?'
+  + '|(?<month2>' + MONTH_NAME_PATTERN + ')\\.?\\s+(?<day2>\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(?<year2>\\d{4}))?)'
+  + '(?:,?\\s+(?:at\\s+)?(?<hour>\\d{1,2}):(?<minute>\\d{2})(?::(?<second>\\d{2}))?)?'
+  + '(?:\\s*(?:(?<utc>UTC|GMT|UT|Z)(?:\\s*(?<utcSign>[+-])(?<utcHour>\\d{1,2})(?::?(?<utcMinute>\\d{2}))?)?'
+  + '|(?<sign>[+-])(?<offsetHour>\\d{1,2})(?::?(?<offsetMinute>\\d{2}))?))',
+  'i',
+);
+
+function daysInMonth(year, month) {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+function utcMsOrNull({ year, month, day, hour, minute, second = 0, millisecond = 0, offsetMinutes = 0 }) {
+  if (![year, month, day, hour, minute, second, millisecond, offsetMinutes].every(Number.isInteger)) return null;
+  if (year < 1970 || year > 9999 || month < 1 || month > 12) return null;
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59) return null;
+  if (millisecond < 0 || millisecond > 999) return null;
+  if (day < 1 || day > daysInMonth(year, month)) return null;
+  const ms = Date.UTC(year, month - 1, day, hour, minute, second, millisecond);
+  return Number.isFinite(ms) ? ms - offsetMinutes * 60_000 : null;
+}
+
+function offsetMinutesFromParts(sign, hours, minutes) {
+  const h = Number(hours);
+  const m = minutes === undefined || minutes === null || minutes === '' ? 0 : Number(minutes);
+  if (!Number.isInteger(h) || !Number.isInteger(m) || h > 14 || m > 59 || (h === 14 && m > 0)) return null;
+  const total = h * 60 + m;
+  return sign === '-' ? -total : total;
+}
+
+function offsetMinutesFromZone(zone) {
+  const text = String(zone ?? '').trim().toUpperCase();
+  if (!text) return null;
+  if (text === 'Z') return 0;
+  const match = /^([+-])(\d{2}):?(\d{2})$/.exec(text);
+  return match ? offsetMinutesFromParts(match[1], match[2], match[3]) : null;
+}
+
+/** ISO-дата сброса в начале строки; без таймзоны считаем UTC, чтобы не зависеть от TZ сервера. */
+function parseIsoResetAt(text, nowMs) {
+  const match = ISO_RESET_DATE_RE.exec(text);
+  if (!match) return null;
+  const offsetMinutes = match[8] ? offsetMinutesFromZone(match[8]) : 0;
+  if (offsetMinutes === null) return null;
+  const millisecond = match[7] ? Number(match[7].padEnd(3, '0')) : 0;
+  const at = utcMsOrNull({
+    year: Number(match[1]),
+    month: Number(match[2]),
+    day: Number(match[3]),
+    hour: Number(match[4]),
+    minute: Number(match[5]),
+    second: match[6] ? Number(match[6]) : 0,
+    millisecond,
+    offsetMinutes,
+  });
+  return at === null ? null : Math.max(0, at - nowMs);
+}
+
+/**
+ * Человекочитаемая дата сброса в начале строки: "26 Dec 2026 at 15:52 UTC",
+ * "26 December 2026 15:52 +02:00", "Dec 26, 2026 15:52 UTC". Без года берём
+ * ближайшее будущее вхождение (текущий год, иначе следующий).
+ */
+function parseHumanResetAt(text, nowMs) {
+  const match = HUMAN_RESET_DATE_RE.exec(text);
+  const groups = match?.groups;
+  if (!groups) return null;
+  const month = MONTH_NUMBER[(groups.month1 ?? groups.month2 ?? '').toLowerCase()];
+  const day = Number(groups.day ?? groups.day2);
+  const rawYear = groups.year1 ?? groups.year2;
+  const explicitYear = rawYear !== undefined && rawYear !== '';
+  const hour = groups.hour === undefined ? 0 : Number(groups.hour);
+  const minute = groups.minute === undefined ? 0 : Number(groups.minute);
+  const second = groups.second === undefined ? 0 : Number(groups.second);
+  let offsetMinutes = 0;
+  if (groups.utcSign !== undefined) offsetMinutes = offsetMinutesFromParts(groups.utcSign, groups.utcHour, groups.utcMinute);
+  else if (groups.sign !== undefined) offsetMinutes = offsetMinutesFromParts(groups.sign, groups.offsetHour, groups.offsetMinute);
+  if (!Number.isInteger(month) || offsetMinutes === null) return null;
+  const nowYear = new Date(nowMs).getUTCFullYear();
+  const years = explicitYear ? [Number(rawYear)] : [nowYear, nowYear + 1];
+  for (const year of years) {
+    const at = utcMsOrNull({ year, month, day, hour, minute, second, offsetMinutes });
+    if (at === null) continue;
+    if (explicitYear || at > nowMs) return Math.max(0, at - nowMs);
+  }
+  return null;
+}
+
+/** Дата/время сброса из текста ошибки (ISO или словами); миллисекунды до сброса или null. */
+export function retryAfterFromText(text, nowMs = Date.now()) {
   if (!text) return null;
   const raw = String(text);
   const patterns = [
@@ -163,10 +271,10 @@ function retryAfterFromText(text, nowMs) {
     const amount = Number(match[1]);
     if (Number.isFinite(amount) && Number.isFinite(unit) && amount > 0) return Math.round(amount * unit);
   }
-  const resetAt = /resets?\s+at\s+(\d{4}-\d{2}-\d{2}[T ][0-9:.]+(?:Z|[+-]\d{2}:?\d{2})?)/i.exec(raw);
-  if (resetAt) {
-    const at = Date.parse(resetAt[1].replace(' ', 'T'));
-    if (Number.isFinite(at)) return Math.max(0, at - nowMs);
+  for (const match of raw.matchAll(new RegExp(RESET_PHRASE_PATTERN, 'gi'))) {
+    const rest = raw.slice(match.index + match[0].length);
+    const delay = parseIsoResetAt(rest, nowMs) ?? parseHumanResetAt(rest, nowMs);
+    if (delay !== null) return delay;
   }
   return null;
 }
@@ -236,14 +344,18 @@ export function classifyAvailabilityError(error, { now = new Date() } = {}) {
     (error && typeof error === 'object' ? (error.code ?? error.failure?.code ?? '') : '') ?? '',
   );
   const text = textOfError(error);
+  const textAndCode = text + ' ' + code;
+  // k5975: free-tier/allowance - лимит провайдера, а не отдельной модели.
+  const freeTierLimit = /free[-_ ]?tier|allowance/i.test(textAndCode);
   const quota = /quota|insufficient[_-]?quota|billing|credit|balance|usage limit|plan limit|subscription|spending/i.test(text)
-    || /QUOTA|BILLING/i.test(code) || status === 402;
+    || /QUOTA|BILLING/i.test(code) || status === 402 || freeTierLimit;
   const rateLimit = status === 429 || /rate.?limit|too many requests|throttl/i.test(text) || /RATE_LIMIT|HTTP_429|\b429\b/.test(code);
   const upstream = (status !== null && status >= 500) || status === 408
     || /timeout|timed out|unavailable|overloaded|bad gateway|socket hang up|connection (?:reset|refused|closed)|econn/i.test(text)
     || /TIMEOUT|UNAVAILABLE|SERVER|PROBE_FAILED|NO_FINISH/i.test(code);
   const providerWide = code.toUpperCase() === 'ACCOUNT_QUOTA' || status === 402
-    || /insufficient[_-]?quota|billing|credit balance|credit|balance|account|organization|team quota|subscription|plan limit|spending|monthly limit|daily limit/i.test(text + ' ' + code);
+    || /insufficient[_-]?quota|billing|credit balance|credit|balance|account|organization|team quota|subscription|plan limit|spending|monthly limit|daily limit/i.test(textAndCode)
+    || freeTierLimit;
   let cls = 'unknown';
   let reason = 'error';
   if (quota) { cls = 'quota'; reason = 'quota'; }

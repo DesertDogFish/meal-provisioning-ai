@@ -171,4 +171,47 @@ describe('pool_show и pool_probe', () => {
     const noProbe = createPoolTools({ store: s, actor: 'user', probe: null, modelCatalog: ['sub/alpha'], now: () => NOW });
     await assert.rejects(() => noProbe.poolProbe({ model: 'sub/alpha' }), (error) => error instanceof PoolToolError && error.code === 'CONFIG');
   });
+
+  it('k5975: pool_probe на тексте tokenharbor ставит week до 26.12, pool_show и spawn ждут окно', async () => {
+    const resetNow = new Date('2026-12-20T10:00:00.000Z');
+    const target = '2026-12-26T15:52:00.000Z';
+    const s = open();
+    s.settings.set('pool.models', [{ model: 'tokenrouter/beta', count: 1 }]);
+    s.cards.create({ id: 'k4', columnId: 'todo', title: 'Ждёт free-tier' });
+    const error = Object.assign(new Error('free_tier_limit_reached: Your next rolling 7-day period starts on 26 Dec 2026 at 15:52 UTC'), {
+      status: 429, code: 'free_tier_limit_reached',
+    });
+    const probe = async () => ({ ok: false, error });
+    const tools = createPoolTools({ store: s, actor: 'user', probe, modelCatalog: ['tokenrouter/beta'], now: () => resetNow });
+    const failed = await tools.poolProbe({ model: 'tokenrouter/beta' });
+    assert.equal(failed.results[0].ok, false);
+    const recorded = failed.results[0].recorded;
+    assert.equal(recorded.recorded, true);
+    assert.equal(recorded.providerWide, true);
+    assert.equal(recorded.scope, 'provider');
+    assert.equal(recorded.windowKind, 'week');
+    assert.equal(recorded.until, target);
+    assert.equal(recorded.streak, 1);
+
+    const rows = tools.poolShow();
+    const beta = rows.find((row) => row.model === 'tokenrouter/beta');
+    assert.equal(beta.free, 0);
+    assert.equal(beta.availability.available, false);
+    assert.equal(beta.availability.state, 'cooldown');
+    assert.equal(beta.availability.scope, 'provider');
+    assert.equal(beta.availability.until, target);
+    assert.equal(beta.availability.windowKind, 'week');
+    assert.equal(beta.availability.reason, 'quota');
+
+    for (const at of [resetNow, new Date(Date.parse(target) - 1000)]) {
+      const outcome = chooseForStage(s.cards.get('k4'), 'coder', { store: s, now: at });
+      assert.equal(outcome.idle.reason, 'no_slots');
+      assert.match(outcome.idle.detail, /tokenrouter\/beta/);
+      assert.match(outcome.idle.detail, /cooldown/);
+      assert.match(outcome.idle.detail, /15:52 UTC/);
+      assert.equal(s.cards.get('k4').columnId, 'todo');
+    }
+    const after = chooseForStage(s.cards.get('k4'), 'coder', { store: s, now: new Date(Date.parse(target) + 1) });
+    assert.equal(after.assigned.model, 'tokenrouter/beta');
+  });
 });
