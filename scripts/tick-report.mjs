@@ -11,11 +11,12 @@ import { formatDateTime } from './lib/dashboard-time.mjs';
 import { parseRawRecords, openStartRecords } from './lib/metrics-raw.mjs';
 import { parseMetricsRows } from './lib/dashboard-sections.mjs';
 import { parsePractices } from './lib/practices.mjs';
-import { calibrateCoefficients, lastFinishByCard, parseCardEstimate, predictFor } from './lib/estimate-calibration.mjs';
+import { DEFAULT_WINDOW, backtestStats, calibrateCoefficients, calibrationWindowOf, lastFinishByCard, parseCardEstimate, predictFor } from './lib/estimate-calibration.mjs';
 import { isOpen, parseRegistry } from './lib/hypothesis-registry.mjs';
 import { parsePool } from './coder-pool.mjs';
 import { poolConfig } from '../dsh-orchestrator/lib/session-settings.mjs';
-import { processSettings } from './process-budget.mjs';
+import { openStore } from '../dsh-orchestrator/lib/store/index.mjs';
+import { calibrationRecordsFromStore } from '../dsh-orchestrator/lib/estimate.mjs';
 import { removalJournalPath, readRemovals, removalsSince } from './lib/worktree-journal.mjs';
 import { renderTickReport } from './lib/tick-report.mjs';
 
@@ -59,11 +60,13 @@ function lastStage(records, start) {
 }
 
 function cardProgress(card, start, records, calibration) {
-  const estimate = parseCardEstimate(card.note);
+  const estimate = parseCardEstimate(card);
   const complexity = estimate?.complexity ?? start?.complexity ?? null;
   const baseMin = estimate?.min ?? start?.estimate_min ?? null;
+  const role = start?.role || 'coder';
+  const lite = start?.lite ?? (Array.isArray(start?.modes) && start.modes.includes('lite') ? true : null);
   const prediction = complexity != null
-    ? predictFor(complexity, { model: start?.model || '', kind: start?.task_kind || '' }, calibration)
+    ? predictFor(complexity, { model: start?.model || '', kind: start?.task_kind || '', role, lite }, calibration)
     : null;
   const noEstimate = complexity == null && baseMin == null;
   return {
@@ -78,11 +81,18 @@ function cardProgress(card, start, records, calibration) {
     complexity,
     baseMin,
     calibratedMin: prediction?.minutes ?? null,
+    p50: prediction?.minutes ?? null,
+    p80: prediction?.p80 ?? null,
+    p10: prediction?.p10 ?? null,
+    p90: prediction?.p90 ?? null,
     k: prediction?.k ?? null,
     n: prediction?.n ?? null,
     trust: prediction?.trust ?? null,
+    group: prediction?.group ?? null,
+    source: prediction?.source ?? null,
+    lowData: prediction?.lowData ?? null,
     calibrationReason: prediction?.source,
-    estimateReason: noEstimate ? 'в note карточки нет строки «Оценка: C… · N мин»' : undefined,
+    estimateReason: noEstimate ? 'в карточке нет полей complexity/estimateMinutes и строки «Оценка: C… · N мин»' : undefined,
   };
 }
 
@@ -178,12 +188,9 @@ function collectPractices(text, lastCard) {
 
 function collectCalibration(records, closedAt, windowSize) {
   const current = calibrateCoefficients(records, { window: windowSize });
+  const quality = backtestStats(records, { window: windowSize });
   if (current.global == null) {
-    return { global: null, n: current.n, error: null, reason: 'в metrics-raw.jsonl нет пар оценка→факт с C' };
-  }
-  const levels = {};
-  for (const level of [1, 2, 3, 4, 5]) {
-    levels[level] = { coefficient: current.levels[level]?.coefficient ?? null, n: current.levels[level]?.n ?? 0 };
+    return { global: null, n: current.n, error: null, reason: 'в замерах нет пар работа→факт с C', quality, misses: [] };
   }
   let previousGlobal = null;
   let previousReason;
@@ -194,9 +201,9 @@ function collectCalibration(records, closedAt, windowSize) {
     const before = records.filter((r) => Number.isFinite(Date.parse(r.ts)) && Date.parse(r.ts) < cutoff);
     const prev = calibrateCoefficients(before, { window: windowSize });
     previousGlobal = prev.global;
-    previousReason = prev.global == null ? 'до итерации не было пар оценка→факт с C' : undefined;
+    previousReason = prev.global == null ? 'до итерации не было пар работа→факт с C' : undefined;
   }
-  return { global: current.global, n: current.n, window: windowSize, levels, previousGlobal, previousReason };
+  return { ...current, window: windowSize, previousGlobal, previousReason, quality, misses: quality.misses };
 }
 
 function collectRemovedWorktrees(closedAt) {
@@ -309,13 +316,31 @@ function collectPool(records, now) {
   };
 }
 
+function calibrationSource(rawRecords) {
+  const file = path.join(ROOT, '.dsh', 'orchestrator.db');
+  if (fs.existsSync(file)) {
+    let store;
+    try {
+      store = openStore({ file });
+      const records = calibrationRecordsFromStore(store);
+      const window = calibrationWindowOf(store, DEFAULT_WINDOW);
+      if (records.length) return { records, window };
+      return { records: rawRecords, window };
+    } catch { /* store недоступен - журнал */ } finally {
+      store?.close();
+    }
+  }
+  return { records: rawRecords, window: DEFAULT_WINDOW };
+}
+
 function collectAll() {
   const now = new Date();
   const rawRes = readRel('tasks/metrics-raw.jsonl');
-  const records = parseRawRecords(rawRes.text);
-  const budget = readJsonRel('scripts/process-budget.json').value ?? {};
-  const settings = processSettings(budget);
-  const calibrationAll = calibrateCoefficients(records, { window: settings.calibrationWindow });
+  const rawRecords = parseRawRecords(rawRes.text);
+  const source = calibrationSource(rawRecords);
+  const records = source.records;
+  const windowSize = source.window;
+  const calibrationAll = calibrateCoefficients(records, { window: windowSize });
   const retroRes = readRel('tasks/retro-log.md');
   const metricsRes = readRel('tasks/metrics-log.md');
   const lastIteration = retroRes.error
@@ -330,7 +355,7 @@ function collectAll() {
     inProgress: collectInProgress(records, calibrationAll, now),
     lastIteration,
     practices,
-    calibration: collectCalibration(records, lastIteration?.closedAt, settings.calibrationWindow),
+    calibration: collectCalibration(records, lastIteration?.closedAt, windowSize),
     removedWorktrees: collectRemovedWorktrees(lastIteration?.closedAt),
     hypotheses: collectHypotheses(lastIteration),
     nextCard: collectNextCard(),

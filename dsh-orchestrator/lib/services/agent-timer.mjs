@@ -40,7 +40,6 @@ import { leaseFileIn, touchLeases } from '../worktree-lease.mjs';
 import { mainCheckoutRoot } from '../session-files.mjs';
 import { readBoardCard } from '../guard/lib/board-source.mjs';
 import { loadProcessConfig } from '../session-settings.mjs';
-import { loadProcessBudget, processSettings } from '../guard/lib/process-budget.mjs';
 
 /** process-14.12: живой агент пишется этапами — продлеваем lease его ворктри. */
 function touchMyLeases(agent) {
@@ -103,9 +102,8 @@ function diffVolume() {
 }
 
 import { DEFAULT_IDLE_MIN, idleSince, pausedMinutes } from '../process/timer-idle.mjs';
-import { calibrateCoefficients, estimateMinutes, estimatePairs, formatCardEstimate, parseCardEstimate, predictFor } from '../guard/lib/estimate-calibration.mjs';
+import { DEFAULT_WINDOW, calibrateCoefficients, calibrationWindowOf, estimatePairs, formatCardEstimate, parseCardEstimate, predictFor } from '../guard/lib/estimate-calibration.mjs';
 import { isEmptyMeasure } from '../guard/lib/measure-empty.mjs';
-import { MIN_TRUST, estimateFor } from '../process/estimate/from-queries.mjs';
 import { openStore } from '../store/index.mjs';
 import { resolveDbPath } from '../store/db.mjs';
 import { calibrationRecordsFromStore } from '../estimate.mjs';
@@ -118,26 +116,10 @@ const get = (k) => {
   return i >= 0 ? args[i + 1] : '';
 };
 const now = () => new Date();
-/** Окно калибровки - из scripts/process-budget.json (та же настройка у guard и дашборда). */
-const calibrationWindowSize = () => processSettings(loadProcessBudget()).calibrationWindow;
-
-/**
- * k4883: прогноз из БД оркестратора (медиана stage-работы по C×модель → C → глобальный).
- * null - БД нет или не открылась: тогда работает старый путь k4595 по metrics-raw.
- */
-function storeForecast({ complexity, model = '', type = '' } = {}) {
-  const file = resolveDbPath();
-  if (!fs.existsSync(file)) return null;
-  let store;
-  try {
-    store = openStore({ file });
-    return estimateFor({ store, complexity, model, type });
-  } catch (error) {
-    console.warn(`  прогноз по БД недоступен (${file}): ${error?.message ?? error} - старый путь`);
-    return null;
-  } finally {
-    store?.close();
-  }
+/** Полный текст прогноза: P50/P80/[P10;P90], доверие, n, группа, k. */
+function forecastLine(prediction) {
+  if (prediction.minutes === null) return `  прогноз: нет истории (${prediction.source ?? 'мало данных'}) — интервала нет`;
+  return `  прогноз: P50 ${prediction.minutes} мин · P80 ${prediction.p80} мин · 80%-й интервал [${prediction.p10}; ${prediction.p90}] мин · k=${prediction.k} · доверие: ${prediction.trust} · n=${prediction.n} · группа: ${prediction.group ?? '—'}`;
 }
 
 const minutes = (a, b) => Math.round(((b - a) / 60000) * 10) / 10;
@@ -190,12 +172,14 @@ const cardRef = (store, card) => (card && store.cards.get(card) ? card : null);
  */
 function writeMeasurement(store, rec) {
   const started = rec.kind === 'start';
+  const startTs = started ? rec.ts : (rec.start_ts || rec.ts);
+  if (!startTs) return null;
   return store.measurements.upsert({
     cardId: cardRef(store, rec.card),
     agent: rec.agent || null,
     model: rec.model || null,
-    startTs: started ? rec.ts : rec.start_ts || rec.ts,
-    finishTs: started ? null : rec.ts,
+    startTs,
+    finishTs: started ? null : (rec.ts || null),
     estimateMin: positiveMinutes(rec.estimate_min),
     complexity: storeComplexity(rec.complexity),
     stages: started ? [] : stageEntries(rec.stage_min),
@@ -226,16 +210,18 @@ function syncJournalTail(store, records) {
 }
 
 /**
- * Записи калибровки: store - источник правды, журнал - фолбэк, пока store пуст или
- * недоступен. Перед чтением хвост журнала переносится в store.
+ * Записи и окно калибровки: store - источник правды и владелец окна, журнал - фолбэк,
+ * пока store пуст или недоступен. Перед чтением хвост журнала переносится в store.
  * Порядок хронологический: дедуп «последний finish» идёт по порядку записей.
  */
-function calibrationRecords(fileRecords = readAll()) {
+function calibrationInput(fileRecords = readAll()) {
+  let window = DEFAULT_WINDOW;
   const storeRecords = withStore((store) => {
     syncJournalTail(store, fileRecords);
+    window = calibrationWindowOf(store, DEFAULT_WINDOW);
     return calibrationRecordsFromStore(store).sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
   });
-  return storeRecords?.length ? storeRecords : fileRecords;
+  return { records: storeRecords?.length ? storeRecords : fileRecords, window };
 }
 
 /**
@@ -494,16 +480,12 @@ if (cmd === 'start') {
   syncMeasurement(rec);
   console.log(`старт: ${rec.role} ${rec.agent} на ${rec.card}`);
   if (rec.complexity !== null) {
-    const fromStore = storeForecast({ complexity: rec.complexity, model: rec.model });
-    if (fromStore && fromStore.n >= MIN_TRUST) {
-      console.log(`  прогноз (БД): C${rec.complexity} · медиана ${fromStore.medianMin} мин · p90 ${fromStore.p90Min} мин (${fromStore.level}, n=${fromStore.n})${fromStore.excludedEmpty ? ' · исключено пустых: ' + fromStore.excludedEmpty : ''}`);
-    } else {
-      if (fromStore) console.log(`  прогноз по БД: мало замеров (n=${fromStore.n} < ${MIN_TRUST}) - старый путь`);
-      const prediction = predictFor(rec.complexity, rec, calibrateCoefficients(calibrationRecords(), { window: calibrationWindowSize() }));
-      if (prediction.minutes !== null) {
-        console.log(`  прогноз: C${rec.complexity} × k=${prediction.k} = ${prediction.minutes} мин (${prediction.group}, n=${prediction.n}, доверие: ${prediction.trust})`);
-      }
-    }
+    const input = calibrationInput();
+    const calibration = calibrateCoefficients(input.records, { window: input.window });
+    const prediction = predictFor(rec.complexity, {
+      model: rec.model, kind: rec.task_kind, role: rec.role, lite: rec.lite ?? (rec.modes?.includes('lite') ? true : null),
+    }, calibration);
+    console.log(forecastLine(prediction));
   }
 } else if (cmd === 'stage') {
   const name = get('name');
@@ -612,28 +594,26 @@ if (cmd === 'start') {
     process.exit(2);
   }
   const explicitMin = Number(get('min') || 0) || noted?.min || null;
-  const calibration = calibrateCoefficients(calibrationRecords(), { window: calibrationWindowSize() });
-  const calibrated = estimateMinutes(complexity, calibration);
-  const min = explicitMin ?? calibrated;
-  if (!min) {
-    console.error(`нет истории для C${complexity}: калибровать не из чего. Укажи --min <минуты>`);
-    process.exit(2);
-  }
+  const input = calibrationInput();
+  const calibration = calibrateCoefficients(input.records, { window: input.window });
   const model = get('model') || '';
   const taskKind = get('kind') || '';
+  const prediction = predictFor(complexity, { model, kind: taskKind, role: get('role') || 'coder' }, calibration);
+  const calibrated = prediction.minutes;
+  const min = explicitMin ?? calibrated;
+  if (!min) {
+    console.error(`нет истории для C${complexity}: калибровать не из чего (нужно n≥5 валидных пар; ${prediction.source}). Укажи --min <минуты>`);
+    process.exit(2);
+  }
   append({ kind: 'estimate', ts: now().toISOString(), agent: get('agent') || '', card: cardId || '', model, task_kind: taskKind, min, complexity, note: get('note') || '' });
   console.log(`оценка ${min} мин (сложность C${complexity}) для ${get('agent') || 'агента'}`);
-  const level = calibration.levels[complexity];
-  if (level?.coefficient != null) {
-    if (explicitMin && calibrated !== null) {
-      const diff = Math.round((explicitMin - calibrated) * 10) / 10;
-      console.log(`  калибровка: C${complexity} × ${level.coefficient} = ${calibrated} мин (n=${level.n}, ${level.source}); ручная оценка ${diff === 0 ? 'совпала' : (diff > 0 ? 'выше' : 'ниже') + ' на ' + Math.abs(diff) + ' мин'}`);
-    } else {
-      console.log(`  из факта: C${complexity} × ${level.coefficient} мин/ед = ${calibrated} мин (n=${level.n}, ${level.source}, окно ${calibration.window})`);
-    }
+  console.log(forecastLine(prediction));
+  if (explicitMin && calibrated !== null) {
+    const diff = Math.round((explicitMin - calibrated) * 10) / 10;
+    console.log(`  калибровка: C${complexity} · P50 ${calibrated} мин (n=${prediction.n}, ${prediction.source}); ручная оценка ${diff === 0 ? 'совпала' : (diff > 0 ? 'выше' : 'ниже') + ' на ' + Math.abs(diff) + ' мин'}`);
+  } else if (calibrated !== null) {
+    console.log(`  из факта: C${complexity} · P50 ${calibrated} мин · P80 ${prediction.p80} · [${prediction.p10};${prediction.p90}] (n=${prediction.n}, ${prediction.source}, окно ${calibration.window})`);
   }
-  const prediction = predictFor(complexity, { model, kind: taskKind }, calibration);
-  console.log(`  группа: ${prediction.group ?? 'нет данных'} · k=${prediction.k ?? '~'} · n=${prediction.n} · доверие: ${prediction.trust ?? 'нет данных'}`);
   console.log('  в note карточки: ' + formatCardEstimate(complexity, min));
 } else if (cmd === 'heartbeat') {
   const hbAgent = get('agent');
@@ -768,6 +748,34 @@ if (cmd === 'start') {
     outcome: get('outcome') || '',
     closedBy: orphanSet.has(started) ? 'orphan' : 'agent',
   });
+  // k5929: тот же прогноз, что у guard/брифа/тика: работа vs ожидание и overrun
+  // (работа > P80 или вне [P10;P90]) помечаются в finish-записи.
+  const finishInput = calibrationInput(all);
+  const finishCalibration = calibrateCoefficients(finishInput.records, { window: finishInput.window });
+  const pair = estimatePairs([...all, rec]).find((p) => p.card === rec.card && p.role === rec.role && p.ts === rec.ts) ?? null;
+  if (pair) {
+    rec.work_fact_min = pair.unit !== null || pair.basis === 'clean' ? pair.fact : null;
+    rec.wait_fact_min = pair.waitMin;
+    if (pair.complexity !== null) {
+      const prediction = predictFor(pair.complexity, {
+        model: rec.model, kind: rec.task_kind, role: rec.role, lite: rec.lite ?? (rec.modes?.includes('lite') ? true : null),
+      }, finishCalibration);
+      if (prediction.minutes !== null) {
+        rec.forecast_p50 = prediction.minutes;
+        rec.forecast_p80 = prediction.p80;
+        rec.forecast_p10 = prediction.p10;
+        rec.forecast_p90 = prediction.p90;
+        const reasons = [];
+        if (pair.unit !== null && prediction.p80 != null && pair.fact > prediction.p80) reasons.push('>P80');
+        if (pair.unit !== null && prediction.p10 != null && pair.fact < prediction.p10) reasons.push('<P10');
+        if (pair.unit !== null && prediction.p90 != null && pair.fact > prediction.p90) reasons.push('>P90');
+        rec.overrun = reasons.length > 0;
+        rec.overrun_reasons = reasons;
+      } else {
+        rec.overrun = null;
+      }
+    }
+  }
   append(rec);
   syncMeasurement(rec);
   if (!rec.stage_count) {
@@ -777,10 +785,15 @@ if (cmd === 'start') {
     .map(([k, v]) => `${k} ${v} мин`)
     .join(' · ');
   const estimateText = rec.estimate_min === null ? '' : ` | оценка ${rec.estimate_min} → факт ${rec.total_min} (${rec.delta_min >= 0 ? '+' : ''}${rec.delta_min})`;
-  console.log(`${rec.card} ${rec.role}: всего ${rec.total_min} мин (разгон ${rec.start_lag_min ?? '~'})${parts ? ' | ' + parts : ''}${estimateText}${rec.branch ? ' | ветка ' + rec.branch : ''}${rec.worktree ? ' | worktree ' + rec.worktree : ''}${rec.empty ? ' | пустой замер: в калибровку не войдёт' : ''}`);
+  const workText = pair ? ` | работа ${pair.unit !== null || pair.basis === 'clean' ? pair.fact : 'не разделена (' + pair.basis + ')'} · ожидание ${pair.waitMin}` : '';
+  const overrunText = rec.overrun === true
+    ? ` | overrun: ${rec.overrun_reasons.join(',')} (P50 ${rec.forecast_p50} / P80 ${rec.forecast_p80} / [${rec.forecast_p10};${rec.forecast_p90}])`
+    : (rec.overrun === false ? ' | overrun: нет (внутри P80 и интервала)' : '');
+  console.log(`${rec.card} ${rec.role}: всего ${rec.total_min} мин (разгон ${rec.start_lag_min ?? '~'})${parts ? ' | ' + parts : ''}${workText}${estimateText}${overrunText}${rec.branch ? ' | ветка ' + rec.branch : ''}${rec.worktree ? ' | worktree ' + rec.worktree : ''}${rec.empty ? ' | пустой замер: в калибровку не войдёт' : ''}`);
 } else if (cmd === 'report') {
   const all = readAll();
-  const calibrationSource = calibrationRecords(all);
+  const reportInput = calibrationInput(all);
+  const calibrationSource = reportInput.records;
   // Одна строка на карточку и роль: повторный finish не удваивает счёт в отчёте.
   const finishesByCard = new Map();
   for (const r of all) {
@@ -847,7 +860,7 @@ if (cmd === 'start') {
       console.log(`  ${String(p.card).padEnd(9)} ${(p.complexity === null ? ' ~' : 'C' + p.complexity).padEnd(3)} ${String(p.estimate).padStart(7)} ${String(p.fact).padStart(6)} ${sign(p.errorMin).padStart(7)} ${sign(p.errorPct).padStart(6)}%${mark}`);
     }
   }
-  const calibration = calibrateCoefficients(calibrationSource, { window: Number(get('last') || 0) || calibrationWindowSize() });
+  const calibration = calibrateCoefficients(calibrationSource, { window: Number(get('last') || 0) || reportInput.window });
   if (calibration.n) {
     console.log(`\nкалибровка (окно ${calibration.window} пар с C, период: ${calibration.period}, k = медиана факта/C с усадкой, исключено пустых: ${calibration.excludedEmpty}):`);
     for (const g of calibration.groups) {

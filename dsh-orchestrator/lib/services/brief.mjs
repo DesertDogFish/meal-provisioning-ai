@@ -21,8 +21,7 @@ import { checkFront } from '../process/port-ready.mjs';
 import { COMMON_CONTRACT, MODE_RULES, renderRulesReportLine, renderSliceRulesBlock } from '../process/slice-rules.mjs';
 import { parseAllowedFiles } from '../process/staged-scope.mjs';
 import { loadProcessConfig } from '../session-settings.mjs';
-import { calibrateCoefficients, parseCardEstimate, predictFor } from '../guard/lib/estimate-calibration.mjs';
-import { loadProcessBudget, processSettings } from '../guard/lib/process-budget.mjs';
+import { DEFAULT_WINDOW, calibrateCoefficients, calibrationWindowOf, parseCardEstimate, predictFor } from '../guard/lib/estimate-calibration.mjs';
 import { parseRawRecords } from '../guard/lib/metrics-raw.mjs';
 import { calibrationRecordsFromStore } from '../estimate.mjs';
 import { parsePractices, selectPractices } from '../guard/lib/practices.mjs';
@@ -224,17 +223,20 @@ function readRolePrompt(roleName) {
 }
 
 /**
- * Записи калибровки: store - источник правды, metrics-raw.jsonl - фолбэк, пока store не дал
- * ни одной пригодной записи (переходный период) или недоступен. Store нет - сразу файл.
+ * Записи и окно калибровки: store - источник правды и единственный владелец настройки окна
+ * (experiments.calibrationWindow, по умолчанию 180); metrics-raw.jsonl - фолбэк, пока store
+ * не дал ни одной пригодной записи (переходный период) или недоступен.
  */
-function calibrationRecords() {
+function calibrationInput() {
   const dbFile = resolveDbPath();
+  let window = DEFAULT_WINDOW;
   if (fs.existsSync(dbFile)) {
     let store;
     try {
       store = openStore({ file: dbFile });
+      window = calibrationWindowOf(store, DEFAULT_WINDOW);
       const records = calibrationRecordsFromStore(store);
-      if (records.length) return records;
+      if (records.length) return { records, window };
     } catch (e) {
       console.error(`калибровка: store не прочитан (${dbFile}): ${e?.message ?? e}`);
     } finally {
@@ -242,7 +244,7 @@ function calibrationRecords() {
     }
   }
   const raw = 'tasks/metrics-raw.jsonl';
-  return parseRawRecords(fs.existsSync(raw) ? fs.readFileSync(raw, 'utf8') : '');
+  return { records: parseRawRecords(fs.existsSync(raw) ? fs.readFileSync(raw, 'utf8') : ''), window };
 }
 
 // Порядок в брифе задаёт composeBrief: Соул → вставки → инжект. Пустой Соул
@@ -314,16 +316,19 @@ const cardEstimate = parseCardEstimate(card);
 const calibratedLine = (() => {
   if (!cardEstimate) return '- оценка: не задана в полях complexity/estimateMinutes и в note карточки (spawn-guard не пропустит старт без оценки)';
   try {
-    const records = calibrationRecords();
-    const calibration = calibrateCoefficients(records, { window: processSettings(loadProcessBudget()).calibrationWindow });
+    const input = calibrationInput();
+    const calibration = calibrateCoefficients(input.records, { window: input.window });
     const prediction = predictFor(cardEstimate.complexity, {
       model: card.model || null,
       kind: card.type || null,
       role: isReviewer ? 'reviewer' : 'coder',
+      lite: card.lite ?? (Array.isArray(card.modes) && card.modes.includes('lite') ? true : null),
     }, calibration);
-    return prediction.minutes == null
-      ? `- оценка: C${cardEstimate.complexity} · база ${cardEstimate.min} мин; калиброванного прогноза нет (нет истории)`
-      : `- оценка: C${cardEstimate.complexity} · база ${cardEstimate.min} мин; скорректированный прогноз ${prediction.minutes} мин (C×k, k=${prediction.k}, n=${prediction.n}, доверие: ${prediction.trust}, группа: ${prediction.group ?? '—'})`;
+    if (prediction.minutes == null) {
+      return `- оценка: C${cardEstimate.complexity} · база ${cardEstimate.min} мин; прогноз: нет истории (${prediction.source ?? 'мало данных'}) — интервала нет, база как есть`;
+    }
+    return `- оценка: C${cardEstimate.complexity} · база ${cardEstimate.min} мин; P50 ${prediction.minutes} мин · P80 ${prediction.p80} мин · 80%-й интервал [${prediction.p10}; ${prediction.p90}] мин · k=${prediction.k} · доверие: ${prediction.trust} · n=${prediction.n} · группа: ${prediction.group ?? '—'}`
+      + `\n- правило прогноза: если работа подходит к P80 (${prediction.p80} мин) — остановись, переоцени остаток и сообщи оркестратору, а не «дотягивай» молча; C5 оценивается спайком и дочерними C1–C4.`;
   } catch {
     return `- оценка: C${cardEstimate.complexity} · база ${cardEstimate.min} мин; калибровка недоступна`;
   }

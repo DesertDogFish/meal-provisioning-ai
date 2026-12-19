@@ -348,17 +348,11 @@ console.log(`СЛЕДУЮЩИЙ ЦИКЛ ДОЛЖЕН БИТЬ ПО: ${report.to
 // В урезанном дереве (тесты отчёта копируют только его самого) модулей может не быть:
 // тогда секция честно пропускается, а отчёт продолжает работать.
 try {
-  const [{ DEFAULT_WINDOW, calibrateCoefficients, looStats }, { loadProcessBudget, processSettings }] = await Promise.all([
+  const [{ DEFAULT_WINDOW, calibrateCoefficients, looStats, backtestStats }] = await Promise.all([
     import('./lib/estimate-calibration.mjs'),
-    import('./process-budget.mjs'),
   ]);
-  const calibrationWindowSize = (() => {
-    try {
-      return processSettings(loadProcessBudget()).calibrationWindow;
-    } catch {
-      return DEFAULT_WINDOW;
-    }
-  })();
+  // k5929: окно калибровки - одно (store/DEFAULT_WINDOW=180), не process-budget.
+  const calibrationWindowSize = DEFAULT_WINDOW;
   const rawRecords = (raw || '')
     .split('\n')
     .filter(Boolean)
@@ -378,8 +372,10 @@ try {
       acc[g.trust] = (acc[g.trust] || 0) + 1;
       return acc;
     }, {});
-    console.log(`  пар в окне ${calibration.n} из ${calibration.withC} с C (окно ${calibrationWindowSize}) · исключено «включает разгон/blocked»: ${calibration.excludedWait} · исключено пустых: ${calibration.excludedEmpty} · глобальный k ${calibration.global}`);
-    console.log(`  LOO: n=${loo.n} · медиана |ошибки| ${loo.medianAbsErrorPct ?? '—'}% · в пределах ±30% ${loo.within30}/${loo.n} (${loo.shareWithin30 ?? '—'}%)`);
+    console.log(`  пар в окне ${calibration.n} из ${calibration.withC} с C (окно ${calibrationWindowSize}) · исключено: ожидание ${calibration.excludedWait}, other ${calibration.excludedUnknownWork}, пустых ${calibration.excludedEmpty}, дублей ${calibration.excludedDuplicate} · глобальный k ${calibration.global}`);
+    console.log(`  LOO: n=${loo.n} · MedAPE ${loo.medianAbsErrorPct ?? '—'}% · в пределах ±30% ${loo.within30}/${loo.n} (${loo.shareWithin30 ?? '—'}%) · bias ${loo.biasMedian ?? '—'}% · покрытие [P10;P90] ${loo.coverage80 ?? '—'}% / P80 ${loo.coverageP80 ?? '—'}%`);
+    const bt = backtestStats(rawRecords, { window: calibrationWindowSize });
+    if (bt.n) console.log(`  rolling-origin: n=${bt.n} · MedAPE ${bt.medApe}% · ±30% ${bt.shareWithin30}% · bias ${bt.biasMedian}% · покрытие [P10;P90] ${bt.coverage80 ?? '—'}% / P80 ${bt.coverageP80 ?? '—'}%`);
     console.log('  доверие групп: ' + (Object.entries(trusts).map(([trust, count]) => trust + ' ×' + count).join(' · ') || 'групп нет'));
     const byFeature = calibration.features
       .filter((f) => f.n >= 2)

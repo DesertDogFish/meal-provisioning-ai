@@ -9,7 +9,7 @@
 /** Маркер первой строки: файл только генерируется, ручные правки запрещены. */
 import { createHash } from 'node:crypto';
 
-import { DEFAULT_WINDOW, MIN_TRUST, calibrateCoefficients, estimateStats, looStats, parseCardEstimate, predictFor } from './guard/lib/estimate-calibration.mjs';
+import { DEFAULT_WINDOW, MIN_TRUST, backtestStats, calibrateCoefficients, estimateStats, looStats, parseCardEstimate, predictFor } from './guard/lib/estimate-calibration.mjs';
 import { DEFAULT_POOL, poolLoad, poolUnits } from './guard/lib/coder-pool.mjs';
 import { FLAKE_MAX, FLAKE_WINDOW } from './guard/lib/flakes-counter.mjs';
 import { groupSettings } from './guard/lib/process-settings.mjs';
@@ -1126,82 +1126,119 @@ export function sectionFeedback(feedbackText, { retroText = '', openMax = null }
 
 
 /**
- * Секция 11 (k2503/k3530): оценка vs факт и калибровка коэффициентов.
- * Источник - finish-записи tasks/metrics-raw.jsonl (estimate_min, total_min, complexity,
- * model, task_kind), дедуп - последний finish на карточку.
- * Окно - последние N пар С C: сначала признак, потом окно (в этом был корень k3530).
- * k группы = усадка медианы факта/C к общему k; LOO - коэффициент без самой пары.
+ * Секция 11 (k2503/k3530/k4595/k5929): оценка vs факт, иерархия k и качество прогноза.
+ * Источник - finish-записи (store → calibrationRecordsFromStore или metrics-raw.jsonl).
+ * Один расчёт с guard/брифом/тиком/панелью: calibrateCoefficients, predictFor,
+ * backtestStats (rolling-origin), estimateStats (база estimate_min). LOO - диагностика.
  */
 export function sectionEstimateCalibration(records = [], { window: size = DEFAULT_WINDOW } = {}) {
   const stats = estimateStats(records, { window: size });
   const calibration = calibrateCoefficients(records, { window: size });
+  const backtest = backtestStats(records, { window: size });
   const loo = looStats(records, { window: size });
   const out = ['## 11. Оценки: обещание vs факт', ''];
-  out.push('**Смысл:** насколько оценка перед стартом совпала с фактом и насколько честно её можно скорректировать: k группы (модель × тип × C) с усадкой при малом n, LOO-прогноз (k без самой пары) и его ошибка.');
+  out.push('**Смысл:** насколько база estimate_min и калиброванный прогноз P50 совпадают с фактом работы: иерархия k (C×модель×тип×роль×режим → … → глобальный), эмпирические P80/[P10;P90], MedAPE/±30%/bias/покрытие и честный rolling-origin бэктест.');
   out.push('');
   if (!stats.n) {
     out.push('нет данных: ни одного замера с оценкой и фактом');
     return out.join('\n');
   }
-  const source = 'tasks/metrics-raw.jsonl · finish: estimate_min, total_min, complexity, model, task_kind (дедуп: последний finish на карточку)';
+  const source = 'замеры: finish/measurements (estimate_min, работа по stage_min, complexity, model, task_kind, role; дедуп: последняя пара карточка×роль)';
   const period = 'окно: последние ' + stats.n + ' пар из ' + stats.total + ' · период: ' + stats.period;
   const withC = calibration.total - calibration.withoutC;
   const calPeriod = 'окно: последние ' + calibration.n + ' пар с C из ' + withC + ' · период: ' + calibration.period;
   out.push(metricLine({
-    label: 'медиана |ошибки|', value: stats.medianAbsError, unit: 'мин', period, source, n: stats.n,
+    label: 'медиана |ошибки| базы', value: stats.medianAbsError, unit: 'мин', period, source, n: stats.n,
     reading: 'меньше - точнее; 0 значит «оценка = факт»',
   }));
   out.push(metricLine({
-    label: 'в пределах ±30%', value: stats.within30 + ' из ' + stats.n, unit: pluralRu(stats.n, 'замера', 'замеров', 'замеров'), period, source, n: stats.n,
-    reading: stats.shareWithin30 + '% попаданий; базовая линия честная, цель - рост',
+    label: 'в пределах ±30% (факт)', value: stats.within30 + ' из ' + stats.n, unit: pluralRu(stats.n, 'замера', 'замеров', 'замеров'), period, source, n: stats.n,
+    reading: stats.shareWithin30 + '% попаданий (|факт−прогноз| ≤ 0.3×факт); цель MedAPE ≤ 25%, ±30% ≥ 60%',
   }));
   out.push(metricLine({
-    label: 'медиана ошибки со знаком', value: stats.medianErrorPct, unit: '%', period, source, n: stats.n,
-    reading: stats.medianErrorPct < 0 ? 'отрицательная - систематически завышаю' : 'положительная - систематически занижаю',
+    label: 'MedAPE базы', value: stats.medApe, unit: '%', period, source, n: stats.n,
+    reading: 'медиана |факт−оценка|/факт×100; базовая линия, цель ≤ 25%',
   }));
   out.push(metricLine({
-    label: 'LOO-прогноз: медиана |ошибки|',
-    value: loo.medianAbsErrorPct ?? displayValue(null, 'в окне нет пар с C - LOO пуст'),
-    unit: loo.medianAbsErrorPct == null ? '' : '%',
+    label: 'bias% базы (медиана)', value: stats.biasMedian, unit: '%', period, source, n: stats.n,
+    reading: stats.biasMedian > 0 ? 'положительный - оценка завышает факт' : (stats.biasMedian < 0 ? 'отрицательный - оценка занижает факт' : 'нулевой - без систематического смещения') + ' (цель |bias| ≤ 10%)',
+  }));
+  out.push(metricLine({
+    label: 'rolling-origin: MedAPE',
+    value: backtest.n ? backtest.medApe : displayValue(null, 'нужно ≥11 пар с C для честного бэктеста'),
+    unit: backtest.n ? '%' : '',
+    period: calPeriod,
+    source: source + ' · прогноз только по предыдущим парам (окно ' + size + ')',
+    n: backtest.n,
+    reading: backtest.n
+      ? 'честная ошибка P50; ±30%: ' + backtest.shareWithin30 + '% (' + backtest.within30 + '/' + backtest.n + '), bias медиана ' + backtest.biasMedian + '% / среднее ' + backtest.biasMean + '%, покрытие [P10;P90] ' + (backtest.coverage80 ?? '—') + '%, P80 ' + (backtest.coverageP80 ?? '—') + '%'
+      : 'нет данных: прогноз не с чем сравнить',
+  }));
+  out.push(metricLine({
+    label: 'LOO-прогноз (диагностика): MedAPE',
+    value: loo.medApe ?? displayValue(null, 'в окне нет пар с C - LOO пуст'),
+    unit: loo.medApe == null ? '' : '%',
     period: calPeriod,
     source: source + ' · k считается без самой пары',
     n: loo.n,
-    reading: loo.medianAbsErrorPct == null
-      ? 'нет данных: прогноз не с чем сравнить'
-      : 'честная ошибка прогноза; в ±30%: ' + loo.within30 + ' из ' + loo.n + ' (' + loo.shareWithin30 + '%)',
+    reading: loo.medApe == null ? 'нет данных: прогноз не с чем сравнить' : 'контроль утечки; ±30%: ' + loo.within30 + ' из ' + loo.n + ' (' + loo.shareWithin30 + '%)',
   }));
-  out.push('', '### Оценка vs факт', '', 'Период: ' + calPeriod + ' · источник: ' + source, '',
-    '| карточка | C | группа | n группы | k группы | доверие | база, мин | факт, мин | прогноз C×k, мин | ошибка прогноза, % |',
-    '|---|---|---|---|---|---|---|---|---|---|');
+  if (backtest.n) {
+    out.push('- **базовые линии rolling-origin (MedAPE):** сырая база estimate ' + backtest.baselines.base.medApe + '% · C×глобальный k ' + backtest.baselines.globalK.medApe + '% · P50 ' + backtest.medApe + '% · P50 должен быть не хуже обеих линий');
+  }
+  out.push('', '### Честный rolling-origin бэктест (прогноз по прошлым парам)', '',
+    'Период: ' + (backtest.n ? backtest.period : calPeriod) + ' · n=' + backtest.n + ' из ' + backtest.totalPairs + ' пар · окно ' + size + ' · источник: ' + source, '',
+    '| карточка | C | роль | модель | P50 | P80 | [P10;P90] | факт | APE % | bias % | промах |',
+    '|---|---|---|---|---|---|---|---|---|---|---|');
   const sign = (n) => (n > 0 ? '+' : '') + n;
-  for (const p of calibration.pairs) {
-    const pred = predictFor(p.complexity, p, calibration);
-    const errorPct = pred.minutes ? Math.round(((p.fact - pred.minutes) / pred.minutes) * 1000) / 10 : null;
-    out.push('| ' + [
-      p.card, 'C' + p.complexity, pred.group ?? '—', pred.n, pred.k ?? '—', pred.trust ?? '—',
-      p.estimate, p.fact, pred.minutes ?? '—', errorPct == null ? '—' : sign(errorPct) + '%',
-    ].join(' | ') + ' |');
+  if (backtest.rows.length) {
+    for (const row of backtest.rows) {
+      const interval = row.p10 != null && row.p90 != null ? '[' + row.p10 + ';' + row.p90 + ']' : '—';
+      out.push('| ' + [
+        row.card, 'C' + row.complexity, row.role || '—', row.model || '—',
+        row.forecast ?? '—', row.p80 ?? '—', interval, row.fact,
+        row.apePct == null ? '—' : row.apePct + '%', row.biasPct == null ? '—' : sign(row.biasPct) + '%',
+        row.miss ? row.missReasons.join(',') : '—',
+      ].join(' | ') + ' |');
+    }
+  } else {
+    out.push('| — | — | — | — | — | — | — | — | — | — | нет честного бэктеста (нужно ≥11 пар с C) |');
+  }
+  if (backtest.byComplexity?.length) {
+    out.push('', 'Разрез по C (бэктест): ' + backtest.byComplexity.map((s) => 'C' + s.key + ' n=' + s.n + ' MedAPE ' + (s.medApe ?? '—') + '% ±30% ' + (s.shareWithin30 ?? '—') + '% bias ' + (s.biasMedian ?? '—') + '%').join(' · '));
+  }
+  if (backtest.byRole?.length) {
+    out.push('Разрез по ролям (бэктест): ' + backtest.byRole.map((s) => s.key + ' n=' + s.n + ' MedAPE ' + (s.medApe ?? '—') + '% bias ' + (s.biasMedian ?? '—') + '%').join(' · '));
+  }
+  out.push('', '### Промахи (факт > P80 или вне [P10;P90])', '');
+  if (backtest.misses.length) {
+    for (const m of backtest.misses) {
+      out.push('- ' + m.card + ' C' + (m.complexity ?? '?') + ' · факт ' + m.fact + ' мин · P50 ' + (m.forecast ?? '—') + ' · P80 ' + (m.p80 ?? '—') + ' · [' + (m.p10 ?? '—') + ';' + (m.p90 ?? '—') + '] · ' + m.reasons.join(','));
+    }
+  } else {
+    out.push('- нет' + (backtest.n ? '' : ' (честного бэктеста нет)'));
   }
   if (calibration.withoutC) {
     out.push('', 'Без C в окне: ' + calibration.withoutC + ' шт. - в калибровку не входят (C пишут start/finish, см. agent-timer).');
   }
-  out.push('', '### Калибровка коэффициентов', '', 'Период: ' + calPeriod + ' · источник: ' + source + ' · k = медиана факта/C группы, усаженная к общему k', '',
-    '| C | группа | n | медиана факта, мин | k сырой, мин/ед | k с усадкой | доверие |',
-    '|---|---|---|---|---|---|---|');
+  out.push('', '### Калибровка коэффициентов и квантилей', '', 'Период: ' + calPeriod + ' · источник: ' + source,
+    ' · исключено: пустых ' + calibration.excludedEmpty + ', ожидание ' + calibration.excludedWait + ', работа неизвестна (other) ' + calibration.excludedUnknownWork + ', дублей ' + calibration.excludedDuplicate, '',
+    '| C | группа | n | медиана факта, мин | k сырой, мин/ед | k с усадкой | P80, мин/ед | доверие |',
+    '|---|---|---|---|---|---|---|---|');
   if (calibration.groups.length) {
     for (const g of calibration.groups) {
-      out.push('| ' + ['C' + g.complexity, g.key, g.n, g.medianFact, g.kRaw, g.k, g.trust].join(' | ') + ' |');
+      out.push('| ' + ['C' + g.complexity, g.key, g.n, g.medianFact, g.kRaw, g.k, g.q80 ?? '—', g.trust].join(' | ') + ' |');
     }
   } else {
-    out.push('| — | нет пар с C | 0 | нет данных | нет данных | нет данных | нет данных |');
+    out.push('| — | нет пар с C | 0 | нет данных | нет данных | нет данных | нет данных | нет данных |');
   }
-  out.push('', '### Что уходит в бриф и guard', '', 'Период: ' + calPeriod + ' · источник: ' + source + ' → estimateMinutes', '',
-    '| C | коэффициент для прогноза | n | откуда |', '|---|---|---|---|');
+  out.push('', '### Что уходит в бриф и guard', '', 'Период: ' + calPeriod + ' · источник: ' + source + ' → predictFor (P50/P80/[P10;P90])', '',
+    '| C | коэффициент для прогноза | P80 | n | откуда |', '|---|---|---|---|---|');
   for (const level of [1, 2, 3, 4, 5]) {
     const l = calibration.levels[level];
-    out.push('| C' + level + ' | ' + (l.coefficient ?? 'нет данных') + ' | ' + l.n + ' | ' + l.source + ' |');
+    out.push('| C' + level + ' | ' + (l.coefficient ?? 'нет данных') + ' | ' + (l.q80 ?? '—') + ' | ' + l.n + ' | ' + l.source + ' |');
   }
-  out.push('', 'Оценка = C × k; константа 3.7 не используется. Группа с n < ' + MIN_TRUST + ' не заслуживает доверия и берёт общий k; k пересчитывается из журнала на каждом прогоне, а не хранится зашитым.');
+  out.push('', 'Оценка = C × k, P80 = C × q80, интервал [P10;P90] = C × [q10;q90]; k без n и интервала не показывается. Группа с n < ' + MIN_TRUST + ' не заслуживает доверия и берёт ближайший надёжный уровень/глобальный k; константа 3.7 не используется.');
   return out.join('\n');
 }
 

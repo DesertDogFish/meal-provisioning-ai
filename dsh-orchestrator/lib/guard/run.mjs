@@ -39,7 +39,7 @@ import { hookBodyProblem } from './lib/hooks.mjs';
 import { reviewFirstIssue } from './lib/review-first.mjs';
 import { pushGateProblems, unpushedMainMinutesOf } from '../push-gate.mjs';
 import { LOCAL_QUEUE_FILE, readLocalQueue } from './lib/local-queue.mjs';
-import { calibrateCoefficients, parseCardEstimate, predictFor } from './lib/estimate-calibration.mjs';
+import { CALIBRATION_WARN_FACTOR, DEFAULT_WINDOW, calibrateCoefficients, calibrationWindowOf, parseCardEstimate, predictFor } from './lib/estimate-calibration.mjs';
 import { calibrationRecordsFromStore } from '../estimate.mjs';
 import { ciRepairContext, processWipIssue } from './lib/process-card.mjs';
 import { duplicateBigRetros, repeatedBigRetroLines, repeatedRetroLines } from './lib/retro-quality.mjs';
@@ -940,6 +940,7 @@ if (rawJournal.mtime) {
     try {
       // Тот же источник и расчёт, что у тика/брифа/панели: store-замеры, а журнал - фолбэк.
       let calibrationRecords = raw;
+      let calibrationWindow = DEFAULT_WINDOW;
       try {
         const dbFile = resolveDbPath({ root: projectRoot() });
         if (projectFs.existsSync(dbFile)) {
@@ -947,12 +948,15 @@ if (rawJournal.mtime) {
           try {
             const fromStore = calibrationRecordsFromStore(store);
             if (fromStore.length) calibrationRecords = fromStore;
+            // Окно - одно на все инструменты: store → experiments.calibrationWindow.
+            calibrationWindow = calibrationWindowOf(store, DEFAULT_WINDOW);
           } finally {
             store.close();
           }
         }
       } catch { /* store недоступен - считаем по журналу */ }
-      const calibration = calibrateCoefficients(calibrationRecords, { window: guardSettings.calibrationWindow });
+      const calibration = calibrateCoefficients(calibrationRecords, { window: calibrationWindow });
+      const factor = CALIBRATION_WARN_FACTOR;
       for (const [a, r] of active) {
         const est = Number(r.estimate_min || estimates.get(a)?.min || 0) || null;
         const comp = Number(r.complexity || estimates.get(a)?.complexity || 0) || null;
@@ -962,11 +966,16 @@ if (rawJournal.mtime) {
             model: r.model || activeCard?.model || null,
             kind: r.task_kind || activeCard?.type || null,
             role: r.role || 'coder',
+            lite: r.lite ?? activeCard?.lite ?? null,
           }, calibration)
           : null;
-        const adj = prediction?.minutes ?? null;
-        if (est && adj && est > guardSettings.calibrationWarnFactor * adj) {
-          ok.push(`агенты: ${a} карточка ${r.card} оценка ${est} мин > ${guardSettings.calibrationWarnFactor}× скорректированного прогноза ${adj} мин (${prediction.trust}, n=${prediction.n}) — замечание калибровки`);
+        if (!est || !prediction || prediction.minutes === null) continue;
+        const interval = prediction.p10 != null && prediction.p90 != null ? `[${prediction.p10};${prediction.p90}]` : '[—]';
+        const details = `P50 ${prediction.minutes} мин, P80 ${prediction.p80 ?? '—'} мин, ${interval} мин, доверие: ${prediction.trust}, n=${prediction.n}, группа: ${prediction.group ?? '—'}`;
+        if (prediction.p80 != null && est > factor * prediction.p80) {
+          ok.push(`агенты: ${a} карточка ${r.card} оценка ${est} мин > ${factor}× P80 (${details}) — замечание калибровки: завышено, пересмотри оценку/декомпозицию или объясни в карточке`);
+        } else if (prediction.p10 != null && est < prediction.p10 / factor) {
+          ok.push(`агенты: ${a} карточка ${r.card} оценка ${est} мин < P10/${factor} (${details}) — замечание калибровки: занижено, пересмотри оценку/декомпозицию или объясни в карточке`);
         }
       }
     } catch { /* калибровка недоступна — не блокируем */ }

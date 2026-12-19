@@ -31,7 +31,10 @@ import { ciRedDecision } from '../process/ci-red.mjs';
 import { readCiStatus } from '../process/ci-status.mjs'; 
 import { LOCAL_QUEUE_FILE, readLocalQueue } from '../guard/lib/local-queue.mjs';
 import { findOwnerApproval } from '../process/owner-approval.mjs';
-import { parseCardEstimate } from '../guard/lib/estimate-calibration.mjs';
+import {
+  CALIBRATION_WARN_FACTOR, DEFAULT_WINDOW, calibrateCoefficients, calibrationWindowOf, parseCardEstimate, predictFor,
+} from '../guard/lib/estimate-calibration.mjs';
+import { calibrationRecordsFromStore } from '../estimate.mjs';
 import { countOpenFlakes, isFlakeFixCard } from '../guard/lib/flakes-counter.mjs';
 import path from 'node:path';
 import { findLiveLease, leaseFileIn, readLeases, releaseIfIdle } from '../worktree-lease.mjs';
@@ -272,8 +275,48 @@ if (board) {
   else if (!hasTaskFile && !selfContainedNote(c.note)) fails.push(`у карточки ${card} нет самодостаточного описания в note (≥160 символов с «Цель»/«Декомпозиция»/«Критерий») и нет ссылки на файл задачи tasks/<имя>.md`);
   // k5836: в лайт-потоке карточка самодостаточна (правило владельца 19.12) - задание берётся из note.
   else if (lite && c && !hasTaskFile) console.log(`предупреждение: карточка ${card} без tasks-файла - лайт-поток идёт по note карточки, сверка scope пропущена`);
-  if (c && !parseCardEstimate(c)) {
+  const cardEstimate = c ? parseCardEstimate(c) : null;
+  if (c && !cardEstimate) {
     fails.push(`у карточки ${card} нет оценки (поля complexity и estimateMinutes или «Оценка: C1–C5 · N мин» в note) — без неё нечего сверять с фактом и планировать слот`);
+  } else if (cardEstimate && cardEstimate.complexity === 5) {
+    fails.push(`карточка ${card} сложности C5 не запускается срезом: нужен спайк с таймбоксом и декомпозиция на дочерние C1–C4 (методика k5926)`);
+  } else if (cardEstimate) {
+    // k5929: двустороннее предупреждение по тому же расчёту, что guard/бриф/тик/панель.
+    // Не блокирует старт, но сообщение идёт в вывод и в карточку.
+    try {
+      const file = resolveDbPath({});
+      if (fs.existsSync(file)) {
+        const store = openStore({ file });
+        try {
+          const calibration = calibrateCoefficients(calibrationRecordsFromStore(store), {
+            window: calibrationWindowOf(store, DEFAULT_WINDOW),
+          });
+          const prediction = predictFor(cardEstimate.complexity, {
+            model: c.currentModel || c.model || null,
+            kind: c.type || null,
+            role: /^review/i.test(agent) ? 'reviewer' : 'coder',
+            lite: c.lite ?? (c.modes?.includes?.('lite') ? true : null),
+          }, calibration);
+          if (prediction.minutes !== null) {
+            const factor = CALIBRATION_WARN_FACTOR;
+            const interval = prediction.p10 != null && prediction.p90 != null ? `[${prediction.p10};${prediction.p90}]` : '[—]';
+            const details = `P50 ${prediction.minutes} мин, P80 ${prediction.p80 ?? '—'} мин, ${interval} мин, доверие: ${prediction.trust}, n=${prediction.n}, группа: ${prediction.group ?? '—'}`;
+            let warning = null;
+            if (prediction.p80 != null && cardEstimate.min > factor * prediction.p80) {
+              warning = `оценка ${cardEstimate.min} мин > ${factor}× P80 — завышено (${details}); пересмотри оценку/декомпозицию или объясни в карточке`;
+            } else if (prediction.p10 != null && cardEstimate.min < prediction.p10 / factor) {
+              warning = `оценка ${cardEstimate.min} мин < P10/${factor} — занижено (${details}); пересмотри оценку/декомпозицию или объясни в карточке`;
+            }
+            if (warning) {
+              console.warn(`предупреждение калибровки ${card}: ${warning}`);
+              try { store.cards.addComment({ cardId: c.id, author: 'spawn-guard', source: 'agent', text: 'Калибровка: ' + warning }); } catch { /* комментарий - не блокер */ }
+            }
+          }
+        } finally {
+          store.close();
+        }
+      }
+    } catch { /* калибровка недоступна - старт не блокируем */ }
   }
   try {
     const openFlakes = countOpenFlakes(JSON.parse(fs.readFileSync('e2e/flakes.json', 'utf8')));

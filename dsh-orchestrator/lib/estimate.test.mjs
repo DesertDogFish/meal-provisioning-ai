@@ -79,29 +79,31 @@ describe('formatEstimate: каноническая note-строка', () => {
 });
 
 describe('predictFor: коэффициент уровня C сильнее глобального k', () => {
-  const finish = (card, complexity, totalMin, model) => ({
-    kind: 'finish', card, agent: 'coder-1', role: 'coder', model, task_kind: 'feat',
+  const finish = (card, complexity, totalMin, model, role = 'coder') => ({
+    kind: 'finish', card, agent: 'coder-1', role, model, task_kind: 'feat',
     complexity, estimate_min: complexity * 3, total_min: totalMin, ts: '2026-12-18T10:00:00.000Z',
   });
+  const models = ['m-a', 'm-b', 'm-c', 'm-d', 'm-e'];
   const records = [
-    finish('a1', 1, 15, 'm-a'), finish('a2', 1, 15, 'm-b'), finish('a3', 1, 15, 'm-c'),
-    finish('b1', 2, 12, 'm-a'), finish('b2', 2, 12, 'm-b'), finish('b3', 2, 12, 'm-c'),
-    finish('c1', 3, 60, 'm-a'), finish('c2', 3, 60, 'm-b'), finish('c3', 3, 60, 'm-c'),
+    ...models.map((model, i) => finish('a' + i, 1, 15, model)),
+    ...models.map((model, i) => finish('b' + i, 2, 12, model, i === models.length - 1 ? 'reviewer' : 'coder')),
+    ...models.map((model, i) => finish('c' + i, 3, 60, model)),
   ];
 
-  it('C2 n=3: прогноз берёт коэффициент C2 (9.6), а не глобальный 15', () => {
+  it('C2 n=5: прогноз берёт коэффициент C2 (10), а не глобальный 15', () => {
     const calibration = calibrateCoefficients(records);
     assert.equal(calibration.global, 15);
-    assert.equal(calibration.levels[2].coefficient, 9.6);
+    assert.equal(calibration.levels[2].coefficient, 10);
     const prediction = predictFor(2, { model: 'm-a', kind: 'feat', role: 'coder' }, calibration);
     assert.equal(prediction.trust, TRUST.level);
-    assert.equal(prediction.k, 9.6);
-    assert.equal(prediction.n, 3);
-    assert.equal(prediction.minutes, 19);
+    assert.equal(prediction.k, 10);
+    assert.equal(prediction.n, 5);
+    assert.equal(prediction.minutes, 20);
     assert.notEqual(prediction.minutes, Math.round(2 * calibration.global));
+    assert.ok(prediction.p80 >= prediction.minutes);
   });
 
-  it('C2 n<3: честный fallback на глобальный k с уровнем доверия и n', () => {
+  it('C2 n=2 < MIN_TRUST: честный fallback на глобальный k с уровнем доверия и n', () => {
     const small = [
       finish('b1', 2, 8, 'm-a'), finish('b2', 2, 8, 'm-b'),
       finish('c1', 3, 30, 'm-a'), finish('c2', 3, 30, 'm-b'), finish('c3', 3, 30, 'm-c'),
@@ -112,7 +114,7 @@ describe('predictFor: коэффициент уровня C сильнее гл�
     assert.equal(prediction.trust, TRUST.global);
     assert.equal(prediction.k, 10);
     assert.equal(prediction.minutes, 20);
-    assert.ok(prediction.n < 3);
+    assert.equal(prediction.n, 5);
   });
 });
 

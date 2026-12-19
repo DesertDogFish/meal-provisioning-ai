@@ -110,7 +110,7 @@ export const DEFAULT_EXPERIMENTS_SETTINGS = Object.freeze({
   nStopCards: MIN_N_STOP_CARDS,
   nStopEvents: MIN_N_STOP_EVENTS,
   killCriterionPct: 40,
-  calibrationWindowCards: 20,
+  calibrationWindowCards: 180,
   errorBudgetThresholdPct: 20,
 })
 

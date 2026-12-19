@@ -17,7 +17,7 @@ import { FLOW_EVENT, flowForCard, restoreState } from '../flow-runner.mjs';
 import { createManualProvider } from '../git-provider/manual.mjs';
 import { withProjectRoot } from '../guard/context.mjs';
 import { readLiveAgentsSnapshot } from '../live-agents-snapshot.mjs';
-import { DEFAULT_WINDOW, calibrateCoefficients } from '../guard/lib/estimate-calibration.mjs';
+import { DEFAULT_WINDOW, backtestStats, calibrateCoefficients, calibrationWindowOf, predictFor } from '../guard/lib/estimate-calibration.mjs';
 import { collectSettings } from '../guard/lib/process-settings.mjs';
 import { AttachmentError, createAttachmentsRepository } from '../store/attachments.mjs';
 import { ATTACHMENT_MAX_BYTES } from '../store/cards.mjs';
@@ -447,21 +447,69 @@ function iterationRows(store, window) {
   })).filter((row) => row.date >= from && row.date <= to);
 }
 
-/** Калибровка оценок из замеров store: k по модели × C и пары оценка→факт. */
+/** Активные карточки In Progress: тот же predictFor, что у брифа/guard/тика/таймера. */
+function activePredictions(store, calibration) {
+  try {
+    const column = store.columns.list().find((c) => /in progress/i.test(String(c.title ?? '')));
+    if (!column) return [];
+    const open = store.measurements.list({ open: true, limit: 100000 });
+    const byCard = new Map();
+    for (const measurement of open) {
+      if (!measurement.cardId) continue;
+      const prev = byCard.get(measurement.cardId);
+      if (!prev || String(measurement.startTs) > String(prev.startTs)) byCard.set(measurement.cardId, measurement);
+    }
+    return store.cards.listByColumn(column.id).map((card) => {
+      const measurement = byCard.get(card.id) ?? null;
+      const complexity = card.complexity ?? measurement?.complexity ?? null;
+      const baseMin = card.estimateMin ?? measurement?.estimateMin ?? null;
+      const agent = measurement?.agent ?? card.currentAgent ?? null;
+      const model = measurement?.model || card.currentModel || null;
+      const prediction = complexity == null ? null : predictFor(complexity, {
+        model, kind: card.type || null, role: /^review/i.test(String(agent ?? '')) ? 'reviewer' : 'coder',
+      }, calibration);
+      return {
+        card: card.id, title: card.title ?? '', complexity, baseMin, agent, model,
+        startedAt: measurement?.startTs ?? null,
+        p50: prediction?.minutes ?? null, p80: prediction?.p80 ?? null,
+        p10: prediction?.p10 ?? null, p90: prediction?.p90 ?? null,
+        k: prediction?.k ?? null, n: prediction?.n ?? null,
+        trust: prediction?.trust ?? null, group: prediction?.group ?? null,
+        source: prediction?.source ?? null, lowData: prediction?.lowData ?? null,
+      };
+    });
+  } catch { return []; }
+}
+
+/** Калибровка оценок из замеров store: иерархия k, квантили, качество и активные прогнозы. */
 function calibrationView(store) {
-  const size = Number(store.settings.get('experiments.calibrationWindow', DEFAULT_WINDOW)) || DEFAULT_WINDOW;
-  const calibration = calibrateCoefficients(calibrationRecordsFromStore(store), { window: size });
+  const size = calibrationWindowOf(store, DEFAULT_WINDOW);
+  const records = calibrationRecordsFromStore(store);
+  const calibration = calibrateCoefficients(records, { window: size });
+  const quality = backtestStats(records, { window: size });
   return {
-    global: calibration.global, n: calibration.n, period: calibration.period,
+    global: calibration.global, n: calibration.n, period: calibration.period, window: size,
+    excludedEmpty: calibration.excludedEmpty, excludedWait: calibration.excludedWait,
+    excludedUnknownWork: calibration.excludedUnknownWork, excludedDuplicate: calibration.excludedDuplicate,
     levels: calibration.levels,
     groups: calibration.groups.map((group) => ({
       key: group.key, model: group.model, kind: group.kind, role: group.role, complexity: group.complexity,
-      n: group.n, k: group.k, kRaw: group.kRaw, trust: group.trust,
+      n: group.n, k: group.k, kRaw: group.kRaw, q10: group.q10, q80: group.q80, q90: group.q90, trust: group.trust,
     })),
     pairs: calibration.pairs.map((pair) => ({
-      card: pair.card, complexity: pair.complexity, estimate: pair.estimate, fact: pair.fact,
-      errorPct: pair.errorPct, model: pair.model,
+      card: pair.card, complexity: pair.complexity, role: pair.role, model: pair.model, kind: pair.kind,
+      estimate: pair.estimate, fact: pair.fact, errorPct: pair.errorPct, within30: pair.within30,
+      basis: pair.basis, workUnknown: pair.workUnknown,
     })),
+    quality: {
+      basis: quality.basis, n: quality.n, totalPairs: quality.totalPairs, period: quality.period, window: quality.window,
+      medApe: quality.medApe, shareWithin30: quality.shareWithin30, within30: quality.within30,
+      biasMedian: quality.biasMedian, biasMean: quality.biasMean,
+      coverage80: quality.coverage80, coverageP80: quality.coverageP80,
+      baselines: quality.baselines, misses: quality.misses,
+      byComplexity: quality.byComplexity, byRole: quality.byRole, byModel: quality.byModel,
+    },
+    active: activePredictions(store, calibration),
   };
 }
 
