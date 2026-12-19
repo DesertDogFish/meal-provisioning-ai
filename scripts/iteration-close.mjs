@@ -42,6 +42,7 @@ import { OPEN_HYPOTHESES_MAX, VERDICT_N } from './lib/hypothesis-machine.mjs';
 import { hypothesisStatus } from './lib/hypothesis-status.mjs';
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
 import { appliedInIterations, cardIterations, gateProblems, parseFeedback, readRegistry } from './lib/feedback-registry.mjs';
+import { guardOutcome, journalFiles, recordRetro, rollbackIteration, snapshotJournals, workspaceJournalPaths } from '../dsh-orchestrator/lib/services/iteration.mjs';
 
 const args = process.argv.slice(2);
 const get = (k, def = '') => {
@@ -52,11 +53,8 @@ const flag = (k) => args.includes('--' + k);
 // Повторяемые флаги (--na): один флаг - несколько значений.
 const getAll = (k) => args.reduce((acc, a, i) => (a === '--' + k && args[i + 1] && !args[i + 1].startsWith('--') ? [...acc, args[i + 1]] : acc), []);
 
-const FILES = {
-  metrics: 'tasks/metrics-log.md',
-  retro: 'tasks/retro-log.md',
-  cycle: 'tasks/improvement-cycle.md',
-};
+const JOURNALS = workspaceJournalPaths();
+const FILES = { metrics: JOURNALS.metrics, retro: JOURNALS.retro, cycle: JOURNALS.cycle };
 const card = get('card');
 const retro = get('retro');
 const bigRetro = get('big-retro');
@@ -70,16 +68,7 @@ const run = (cmd) => execSync(cmd, { stdio: 'pipe', encoding: 'utf8' });
 const dry = flag('dry-run');
 // Снимок журналов ДО записей: если финальный guard не чист, всё откатывается. Иначе совет
 // «повтори» после провала создаёт дубль итерации (случилось на итерации 61, 12.12.2026).
-const snapshot = new Map();
-if (!dry) {
-  for (const f of [...Object.values(FILES), 'tasks/metrics-raw.jsonl', 'scripts/inject-template.md']) {
-    try {
-      snapshot.set(f, fs.readFileSync(f));
-    } catch {
-      snapshot.set(f, null);
-    }
-  }
-}
+const snapshot = dry ? new Map() : snapshotJournals(journalFiles(JOURNALS, ['scripts/inject-template.md']));
 const countMetrics = () => fs.readFileSync(FILES.metrics, 'utf8').split('\n').filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|\s*k\d+/.test(l)).length;
 const countRetro = () => (fs.readFileSync(FILES.retro, 'utf8').match(/^## Итерация \d+/gm) || []).length;
 // Номер итерации: единый источник — scripts/iterations.mjs (он умеет суффиксы 13b/14b и
@@ -426,12 +415,13 @@ const appliedNow = appliedInIterations(feedbackRows, { iterations: [iteration], 
 const feedbackLine = `\n- Фидбек: применено за итерацию ${iteration}: ${appliedNow.length}${appliedNow.length ? ` (${appliedNow.map((r) => `#${r.n} → ${r.card}`).join(', ')})` : ''}\n`;
 // k5842: тело ретро пишется в store (retros), а tasks/retro-log.md получает его рендер.
 const retroBody = `${retro.trim()}\n` + stagesNaLines + noHypothesisLines + feedbackLine;
-let retroEntry = { iteration: String(iteration), card, lesson: retroBody, ts: new Date().toISOString() };
-if (!dry) {
+const retroEntry = { iteration: String(iteration), card, lesson: retroBody, ts: new Date().toISOString() };
+if (dry) console.log(`[dry-run] дописал бы в ${FILES.retro}:\n${renderRetroEntry(retroEntry)}`);
+else {
   let store;
   try {
     store = openStore();
-    retroEntry = store.journals.retros.add(retroEntry);
+    recordRetro({ store, entry: retroEntry, paths: FILES });
   } catch (e) {
     console.error('store: ретро не записано: ' + (e?.message || e));
     process.exit(5);
@@ -439,9 +429,6 @@ if (!dry) {
     store?.close();
   }
 }
-const retroBlock = renderRetroEntry(retroEntry);
-if (dry) console.log(`[dry-run] дописал бы в ${FILES.retro}:\n${retroBlock}`);
-else fs.appendFileSync(FILES.retro, retroBlock);
 
 const newHypothesis = get('new-hypothesis');
 const prediction = get('prediction');
@@ -667,56 +654,43 @@ function commitJournals() {
 
 /** Откат незакрытой итерации: файлы из снимка и строки этой итерации из store (иначе повтор даст дубль). */
 function rollbackWrites() {
-  for (const [f, buf] of snapshot) {
-    try {
-      if (buf === null) fs.unlinkSync(f);
-      else fs.writeFileSync(f, buf);
-    } catch { continue; }
-  }
   if (dry) return;
+  let store = null;
   try {
-    const store = openStore();
-    try {
-      store.journals.iterations.removeByIteration(String(iteration));
-      store.journals.retros.removeByIteration(String(iteration));
-    } finally {
-      store.close();
-    }
+    store = openStore();
+    rollbackIteration({ snapshot, store, iteration });
   } catch (e) {
     console.warn('store: записи итерации не откатились: ' + (e?.message || e));
+    rollbackIteration({ snapshot, iteration });
+  } finally {
+    store?.close();
   }
 }
 
+/** Финальный guard: чисто - коммитим журналы, долг итераций - сохраняем записи, иначе откат. */
 const runGuard = () => {
-try {
-  let g = '';
-  let debtOnly = false;
+  let output = '';
+  let failed = false;
   try {
-    g = execSync(`node scripts/guard.mjs --strict --closing-card ${card} --closing-iteration ${iteration}`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    output = execSync(`node scripts/guard.mjs --strict --closing-card ${card} --closing-iteration ${iteration}`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) {
-    const out = String((e && e.stdout) || '') + String((e && e.stderr) || '');
-    if (!onlyIterationDebt(out)) {
-      rollbackWrites();
-      console.error('guard НЕ чист — итерация НЕ закрыта' + (dry ? '' : ': записи откатаны, повтор безопасен') + '. Разберись с замечаниями:\n' + guardFailureExcerpt(out));
-      process.exit(1);
-    }
-    debtOnly = true;
-    g = out.split('\n').filter((l) => /итерации/.test(l)).join('\n');
+    failed = true;
+    output = String((e && e.stdout) || '') + String((e && e.stderr) || '');
   }
-  if (debtOnly) {
+  const outcome = guardOutcome({ ok: !failed, output, isDebtOnly: onlyIterationDebt });
+  if (outcome.status === 'red') {
+    rollbackWrites();
+    console.error('guard НЕ чист — итерация НЕ закрыта' + (dry ? '' : ': записи откатаны, повтор безопасен') + '. Разберись с замечаниями:\n' + guardFailureExcerpt(outcome.excerpt));
+    process.exit(1);
+  }
+  if (outcome.status === 'iteration-debt') {
     console.warn(`итерация ${iteration}: метрика и ретро записаны; guard красный ТОЛЬКО по долгу итераций (записи сохранены, не откачены)`);
     commitJournals();
     return;
   }
-  const first = String(g || '').trim().split('\n')[0];
+  const first = String(output || '').trim().split('\n')[0];
   console.log(`итерация ${iteration}: метрика и ретро записаны${needBig ? ', большое ретро тоже' : ''} — журналы свежее кода; guard --strict чист${first ? ' (' + first + ')' : ''}`);
   commitJournals();
-} catch (e) {
-  const out = String((e && e.stdout) || '') + String((e && e.stderr) || '');
-  rollbackWrites();
-  console.error('guard НЕ чист — итерация НЕ закрыта' + (dry ? '' : ': записи откатаны, повтор безопасен') + '. Разберись с замечаниями:\n' + guardFailureExcerpt(out));
-  process.exit(1);
-}
 };
 runIterationTail({
   rebuildDashboard: () => {

@@ -21,7 +21,8 @@ import path from 'node:path';
 
 import { describeProblem, naValue, parseNaSpecs, validateMetricFields } from './lib/metrics-fields.mjs';
 import { parseRawRecords, stagesForCard } from './lib/metrics-raw.mjs';
-import { openStore, renderMetricRow } from './lib/store/index.mjs';
+import { openStore } from './lib/store/index.mjs';
+import { recordMetric } from '../dsh-orchestrator/lib/services/iteration.mjs';
 
 /**
  * k1908: «не замерено» в человекочитаемой таблице. Тильда `~` читалась двояко
@@ -29,7 +30,6 @@ import { openStore, renderMetricRow } from './lib/store/index.mjs';
  * Старые строки с `~` остаются валидными: разбор идёт по разделителям, не по значению.
  */
 const DASH = '—';
-const LOG = path.join(process.cwd(), 'tasks', 'metrics-log.md');
 const args = process.argv.slice(2);
 const get = (k) => {
   const i = args.indexOf('--' + k);
@@ -160,8 +160,8 @@ const row = {
   // локальная дата: UTC-срез сдвигал ночные итерации на предыдущий день
   date: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
   card,
-  t_code: cell('t-code'),
-  t_review: cell('t-review'),
+  tCode: cell('t-code'),
+  tReview: cell('t-review'),
   rounds: cell('rounds'),
   gates: cell('gates'),
   flakes: flakeCellValue(),
@@ -200,31 +200,14 @@ if (incomplete.length) {
   for (const p of incomplete) console.error('  • ' + describeProblem(p));
   process.exit(4);
 }
-
-const header = `# Метрики итераций (append-only)
-
-Одна строка на итерацию. Заполняется при закрытии карточки: \`node scripts/metric.mjs --card …\`.
-**Как читать:** «нет данных: <причина>» значит «не замерено, и вот почему»; «0» - это
-ноль, а не «не замерено». Старые строки с «—» читаются так же, но причины в них нет.
-Минуты — рабочие минуты этапа, «итого» — их сумма. Этапы перечислены словами в заметке.
-«[блокеры: …]» — сколько минут агент тупил (blocked), из-за чего и доля от времени этапов.
-Машинные данные лежат в \`tasks/metrics-raw.jsonl\` — его читают скрипты, человеку он не нужен.
-Анализ итераций — \`tasks/improvement-cycle.md\`.
-
-| дата | карточка | минут кода | минут ревью | раунды | гейтов | флейки | файлов | дерево | итог | заметка |
-|---|---|---|---|---|---|---|---|---|---|---|
-`;
 // k5842: сначала store, потом файл - строка рендерится из записанной строки, а не из argv:
-// metrics-log.md не может разойтись с источником правды.
-let stored;
+// metrics-log.md не может разойтись с источником правды (запись журнала - сервис итерации).
+let result;
 let store;
 try {
   store = openStore();
-  stored = store.journals.iterations.add({
-    iteration: get('iteration') || null,
-    card: row.card, date: row.date, tCode: row.t_code, tReview: row.t_review, rounds: row.rounds,
-    gates: row.gates, flakes: row.flakes, files: row.files, tree: row.tree, outcome: row.outcome,
-    note: row.note, model: get('model') || null, kind: get('kind') || null,
+  result = recordMetric({
+    store, row, iteration: get('iteration') || null, model: get('model') || null, kind: get('kind') || null,
   });
 } catch (e) {
   console.error('store: метрика не записана: ' + (e?.message || e));
@@ -232,9 +215,5 @@ try {
 } finally {
   store?.close();
 }
-const line = renderMetricRow(stored) + '\n';
 
-if (!fs.existsSync(LOG)) fs.writeFileSync(LOG, header + line);
-else fs.appendFileSync(LOG, line);
-
-console.log('записано:', line.trim());
+console.log('записано:', result.line.trim());
