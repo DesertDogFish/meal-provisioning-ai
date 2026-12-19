@@ -22,7 +22,8 @@ export const SPAWN_IDLE_REASONS = Object.freeze([
 export const SPAWN_ROLES = Object.freeze(['coder', 'reviewer', 'tester']);
 
 /** События, из которых считается бюджет ошибок (O.5 шаг 8). */
-export const ERROR_BUDGET_RED_KINDS = Object.freeze(['ci_red', 'guard_hit', 'integrate_refusal', 'agent_fail']);
+// k5939: guard_hit (диагностика guard_check) не провал карточки/агента — бюджет только по реальным красным.
+export const ERROR_BUDGET_RED_KINDS = Object.freeze(['ci_red', 'integrate_refusal', 'agent_fail']);
 
 /** Колонки, допустимые для роли: кодер стартует из todo и дорабатывает в in_progress. */
 const ALLOWED_COLUMNS = Object.freeze({
