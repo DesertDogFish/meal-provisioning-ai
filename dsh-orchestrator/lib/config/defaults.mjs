@@ -37,7 +37,7 @@ export const CONFIG_SCHEMA = Object.freeze({
     reviewWipLimit: isIntAtLeast(0),
     reviewFirst: isBoolean,
   }),
-  gates: Object.freeze({ unpushedMainMinutes: isIntAtLeast(0) }),
+  gates: Object.freeze({ unpushedMainMinutes: isIntAtLeast(0), forbidBypass: isBoolean }),
   liteWork: Object.freeze({
     enabled: isBoolean,
     skipPlan: isBoolean,
@@ -67,7 +67,8 @@ export const DEFAULT_CONFIG = Object.freeze({
     reviewMinLines: DEFAULT_REVIEW_MIN_LINES,
   }),
   workers: Object.freeze({ processWipLimit: 1, reviewWipLimit: 2, reviewFirst: true }),
-  gates: Object.freeze({ unpushedMainMinutes: 30 }),
+  // k5949: обходы запрещены, только если владелец включил ручку явно.
+  gates: Object.freeze({ unpushedMainMinutes: 30, forbidBypass: false }),
   liteWork: Object.freeze({
     enabled: false, skipPlan: true, skipReview: true, brief: 'minimal', nonUiOnly: true, maxFiles: 3, maxLines: 40,
   }),

@@ -20,6 +20,9 @@ import {
   processKeysWithSources, processSectionSources, readConfigFile, settingsFromConfig, validateConfig,
 } from '../config/index.mjs';
 import { validateSetting } from '../store/settings.mjs';
+import {
+  BYPASS_ERROR_CODE, FORBID_BYPASS_SETTING, assertBypassAllowed, forbidBypassOf,
+} from '../process/bypass.mjs';
 
 export const RULES_VERSION = '1';
 /** Акторы вызова (§16.1, O.2): конфигурация процесса - действие владельца или оркестратора. */
@@ -130,6 +133,17 @@ export function createConfigTools({
     const snapshot = store.settings.all();
     const plan = planProjectConfigImport(source.value, snapshot);
     if (!plan.ok) fail(ERROR_CODES.INVALID_CONFIG, 'config_import: ' + plan.message);
+    // k5949: ручку «без обходов» не выключает импорт конфига не от владельца - тот же
+    // запрет, что у setting_change (иначе настройка снимается другим инструментом).
+    if (forbidBypassOf(store.settings) && actor !== 'user'
+      && plan.applied.some((change) => change.key === FORBID_BYPASS_SETTING && change.new === false)) {
+      try {
+        assertBypassAllowed({ source: store.settings, route: 'settings-bypass-switch', detail: 'config_import' });
+      } catch (error) {
+        if (error?.code !== BYPASS_ERROR_CODE) throw error;
+        fail(ERROR_CODES.CONFIG_FORBIDDEN, 'config_import: ' + error.message);
+      }
+    }
     // Реестр §O.6 - последняя граница формы: ошибка реестра отклоняет весь импорт до записи.
     for (const change of plan.applied) {
       try {

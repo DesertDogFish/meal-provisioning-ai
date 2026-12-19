@@ -10,6 +10,15 @@
 
 ### Added
 
+- k5949: ручка «без обходов» `gates.forbidBypass` (bool, по умолчанию false; реестр §O.6,
+  `PROCESS_SETTING_KEYS`, `DEFAULT_CONFIG`/`CONFIG_SCHEMA`): при включении guard добавляет
+  правило `обход` (маркеры `bypass-count` в последних 5 итерациях, журналы из главного
+  checkout), `setting_change` отказывает по `pool.models` (штатный путь `pool_change`,
+  `count: 0` выключает модель) и в выключении самой ручки не владельцем, `reviews import` и
+  CLI-импорты хвостов journals/theories/ci-status отказывают с штатной командой; при
+  выключенной ручке поведение прежнее. `--no-verify` и прямой SQL технически не запретить -
+  они учитываются маркерами и ловятся guard/дрейфом; инвентарь маршрутов -
+  `lib/process/bypass.mjs`, описание - `references/bypass.md`.
 - k5916: инструменты конфигурации процесса вместо CLI `lib/config/cli.mjs`: `config_show`
   (действующий конфиг процесса из store, плоские ключи с источником store/defaults,
   источники секций, проблемы схемы), `config_import` (dry-run по умолчанию, запись только

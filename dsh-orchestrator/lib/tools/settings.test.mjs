@@ -123,3 +123,47 @@ describe('settingRegistry', () => {
     assert.equal(byKey.get('role.soul.coder').section, 'soul');
   });
 });
+
+describe('setting_change: ручка «без обходов» (k5949)', () => {
+  const pool = [{ model: 'sub/alpha', count: 1 }];
+
+  beforeEach(() => {
+    store.settings.set('pool.models', pool);
+    store.settings.set('gates.forbidBypass', true);
+  });
+
+  it('pool.models через setting_change отклоняется всем акторам - штатный путь pool_change', () => {
+    for (const [actor, agent] of [['user', null], ['lead', null], ['agent', 'coder-1']]) {
+      const tools = make(actor, agent);
+      assert.equal(
+        codeOf(() => tools.settingChange({ key: 'pool.models', value: [{ model: 'sub/alpha', count: 2 }], ownerInstruction: 'владелец просил' })),
+        ERROR_CODES.BYPASS_FORBIDDEN,
+        actor,
+      );
+    }
+    assert.deepEqual(store.settings.get('pool.models'), pool);
+    assert.deepEqual(eventsOf('settings_change'), []);
+  });
+
+  it('выключить ручку может только владелец', () => {
+    assert.equal(
+      codeOf(() => make('lead').settingChange({ key: 'gates.forbidBypass', value: false, ownerInstruction: 'выключи' })),
+      ERROR_CODES.BYPASS_FORBIDDEN,
+    );
+    assert.equal(
+      codeOf(() => make('agent', 'coder-1').settingChange({ key: 'gates.forbidBypass', value: false })),
+      ERROR_CODES.BYPASS_FORBIDDEN,
+    );
+    assert.equal(store.settings.get('gates.forbidBypass'), true);
+    const answer = make('user').settingChange({ key: 'gates.forbidBypass', value: false });
+    assert.equal(answer.changed, true);
+    assert.equal(store.settings.get('gates.forbidBypass'), false);
+  });
+
+  it('при выключенной ручке - прежнее поведение, включить её владелец может', () => {
+    store.settings.set('gates.forbidBypass', false);
+    assert.equal(make('user').settingChange({ key: 'pool.models', value: [{ model: 'sub/alpha', count: 2 }] }).changed, true);
+    assert.equal(make('user').settingChange({ key: 'gates.forbidBypass', value: true }).changed, true);
+    assert.equal(store.settings.get('gates.forbidBypass'), true);
+  });
+});

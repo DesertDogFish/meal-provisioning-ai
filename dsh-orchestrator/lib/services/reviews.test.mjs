@@ -144,3 +144,47 @@ describe('k5887: импорт reviews.jsonl в store', () => {
     assert.deepEqual(readReviews({ file: path.join(dir, '.dsh', 'orchestrator.db') }), []);
   });
 });
+
+describe('k5949: gates.forbidBypass запрещает импорт журнала ревью', () => {
+  it('сервис отказывает с штатным путём review-record, store не меняется', () => {
+    const store = openStore({ file: ':memory:' });
+    try {
+      store.settings.set('gates.forbidBypass', true);
+      const file = journal([row()]);
+      assert.throws(
+        () => importReviews({ store, file }),
+        (error) => error.code === 'BYPASS_FORBIDDEN' && /Штатный путь: .*review_verdict/.test(error.message),
+      );
+      assert.deepEqual(store.reviews.list(), []);
+    } finally {
+      store.close();
+    }
+  });
+
+  it('при выключенной ручке импорт работает как раньше', () => {
+    const store = openStore({ file: ':memory:' });
+    try {
+      store.settings.set('gates.forbidBypass', false);
+      assert.equal(importReviews({ store, file: journal([row()]) }).imported, 1);
+    } finally {
+      store.close();
+    }
+  });
+
+  it('CLI: reviews import отказывает при включённой ручке', () => {
+    const dir = tempDir();
+    const file = path.join(dir, 'reviews.jsonl');
+    fs.writeFileSync(file, JSON.stringify(row()) + '\n', 'utf8');
+    const db = path.join(dir, '.dsh', 'orchestrator.db');
+    const store = openStore({ file: db });
+    try {
+      store.settings.set('gates.forbidBypass', true);
+    } finally {
+      store.close();
+    }
+    const result = spawnSync(process.execPath, [CLI, 'reviews', 'import', '--file', file, '--store', db], { cwd: dir, encoding: 'utf8' });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /обход запрещён/);
+    assert.match(result.stderr, /Штатный путь: .*review_verdict/);
+  });
+});

@@ -301,6 +301,7 @@ writing-plans/executing-plans (крупные срезы), systematic-debugging 
 | Восстановить состояние в новой сессии | `references/session-start.md` |
 | Провести итерацию целиком | `references/iteration.md` |
 | Понять гейты, пул, срез, дрейф | `references/gates.md` |
+| Обходы: ручка запрета, учёт `--no-verify`, что технически нельзя запретить | `references/bypass.md` |
 | Базовые 12 + новые практики и их носители | `references/practices.md` |
 | Как писать `run_code`, когда батчить, грабли PTC/OPS | `references/ptc.md` |
 | Оценка карточек: C1–C5, база, P50/P80, калибровка, качество и бэктест | `references/estimation.md` |
