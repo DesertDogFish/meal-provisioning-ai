@@ -91,14 +91,20 @@ export function liveTimers(records) {
  * Живость открытых замеров: живой - текущий (не осиротевший) старт агента с движением
  * не старше staleMin. Осиротевшие старты считаются отдельно и коммит не блокируют.
  * start без агента живость доказать не может, поэтому считается мёртвым (консервативно).
+ * k5930: агент с замером на паузе (стоп без закрытия работы) - не мёртвый старт:
+ * pausedAgents приходит из store, где пауза и записана.
  */
-export function openTimerSummary(records, { staleMin = 15, now = Date.now(), activeAgents = new Set() } = {}) {
+export function openTimerSummary(records, {
+  staleMin = 15, now = Date.now(), activeAgents = new Set(), pausedAgents = new Set(),
+} = {}) {
   const journal = analyzeTimerJournal(records);
   const { lastMove } = liveTimers(records);
   const orphaned = new Set(journal.orphanedStarts);
+  const paused = pausedAgents instanceof Set ? pausedAgents : new Set(pausedAgents ?? []);
   const liveByCard = {};
   const staleByCard = {};
   const orphanedByCard = {};
+  const pausedByCard = {};
   const bump = (map, card) => {
     const key = card || '';
     map[key] = (map[key] || 0) + 1;
@@ -112,6 +118,10 @@ export function openTimerSummary(records, { staleMin = 15, now = Date.now(), act
       bump(orphanedByCard, r.card);
       continue;
     }
+    if (paused.has(r.agent)) {
+      bump(pausedByCard, r.card);
+      continue;
+    }
     const moved = Date.parse(lastMove.get(r.agent) || r.ts || '');
     const minutes = Number.isFinite(moved) ? Math.max(0, Math.round((now - moved) / 60000)) : 0;
     // k4086: агент с выданным и незакрытым dispatch работает, даже не пиша stage:
@@ -122,7 +132,7 @@ export function openTimerSummary(records, { staleMin = 15, now = Date.now(), act
   const sum = (map) => Object.values(map).reduce((a, n) => a + n, 0);
   return {
     ...journal,
-    live: sum(liveByCard), stale: sum(staleByCard), orphaned: sum(orphanedByCard),
-    liveByCard, staleByCard, orphanedByCard, staleMin, now,
+    live: sum(liveByCard), stale: sum(staleByCard), orphaned: sum(orphanedByCard), paused: sum(pausedByCard),
+    liveByCard, staleByCard, orphanedByCard, pausedByCard, staleMin, now,
   };
 }

@@ -35,6 +35,7 @@ import { SettingToolError, createSettingTools } from '../tools/settings.mjs';
 import { SoulToolError, createSoulTools } from '../tools/soul.mjs';
 import { SpawnToolError, createSpawnTools } from '../tools/spawn.mjs';
 import { injectBudgetStatus } from './inject-source.mjs';
+import { segmentSummary, workMinutes } from '../measurement-segments.mjs';
 
 /** Префикс клиентских роутов плагина (его же ждёт панель @local/dsh-orchestrator из client-src). */
 export const PANEL_BASE = '/api/orchestrator';
@@ -480,7 +481,7 @@ function startLagSamples(store, window) {
     if (!row.cardId || !Number.isFinite(start) || start >= (first.get(row.cardId)?.start ?? Infinity)) continue;
     const finish = row.finishTs === null ? NaN : Date.parse(row.finishTs);
     first.set(row.cardId, {
-      start, ts: row.startTs, workMin: Number.isFinite(finish) && finish >= start ? round1((finish - start) / 60000) : null,
+      start, ts: row.startTs, workMin: Number.isFinite(finish) && finish >= start ? workMinutes(row, row.finishTs) : null,
     });
   }
   return [...first.entries()]
@@ -596,6 +597,8 @@ function measurementView(row) {
   const stages = (Array.isArray(row.stages) ? row.stages : []).map(measurementStageView);
   const workSec = stages.reduce((sum, stage) => sum + (stage.name === 'blocked' ? 0 : stage.sec), 0);
   const workMin = workSec > 0 ? round1(workSec / 60) : null;
+  // k5930: работа - сумма сегментов (запуски), паузы - отдельно: calendar = работа + паузы.
+  const summary = segmentSummary(row);
   return {
     id: row.id,
     card: row.cardId,
@@ -605,8 +608,11 @@ function measurementView(row) {
     finishTs: row.finishTs,
     estimateMin: row.estimateMin,
     complexity: row.complexity,
-    totalMin,
+    totalMin: closed ? summary.workMin : null,
     workMin,
+    pauseMin: summary.pauseMin,
+    segmentCount: summary.segments,
+    paused: summary.paused,
     stages,
     stagesSource: row.stagesSource,
     open: !closed,

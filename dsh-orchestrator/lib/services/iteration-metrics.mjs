@@ -3,6 +3,7 @@
 // gates - число прогонов этапа gates в etapах замера. Неизвестное - null,
 // а не выдуманный ноль; ручные значения этих полей не принимаются.
 import { STAGE_NAMES } from '../process/stages.mjs';
+import { workMinutes } from '../measurement-segments.mjs';
 
 export const MEASURED_VALUE_FIELDS = Object.freeze(['t-code', 't-review', 'rounds', 'gates']);
 export const MEASURED_ARG_FIELDS = Object.freeze(['tCode', 'tReview', 'rounds', 'gates']);
@@ -35,14 +36,15 @@ const durationMin = (measurement) => {
   const start = Date.parse(measurement?.startTs ?? '');
   const finish = Date.parse(measurement?.finishTs ?? '');
   if (!Number.isFinite(start) || !Number.isFinite(finish) || finish < start) return null;
-  return (finish - start) / 60000;
+  // k5930: факт - сумма сегментов работы; паузы между запусками не входят.
+  return workMinutes(measurement, measurement.finishTs);
 };
 
-/** Закрытые замеры карточки, годные к подсчёту (валидные start/finish). */
+/** Закрытые замеры карточки, годные к подсчёту (валидные start/finish), без схлопнутых дублей. */
 export function closedMeasurementsForCard(store, card) {
   if (!store?.measurements?.list) throw new TypeError('closedMeasurementsForCard: нужен store.measurements');
   const rows = store.measurements.list({ cardId: card, limit: 1_000_000 });
-  return rows.filter((row) => row.finishTs !== null && row.finishTs !== undefined && durationMin(row) !== null);
+  return rows.filter((row) => row.collapsedInto === null && row.finishTs !== null && row.finishTs !== undefined && durationMin(row) !== null);
 }
 
 /** Агрегат этапов из массива записей {name, sec} - та же форма, что у metric.mjs. */

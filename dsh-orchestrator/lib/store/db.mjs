@@ -10,7 +10,7 @@ import { currentProjectRoot } from '../project-root.mjs';
 import { mainCheckoutRoot } from '../session-files.mjs';
 
 /** Версия схемы, которую понимает этот код. БД с большей версией не открывается (downgrade запрещён). */
-export const SCHEMA_VERSION = 15;
+export const SCHEMA_VERSION = 16;
 
 export const DEFAULT_DB_RELATIVE_PATH = path.join('.dsh', 'orchestrator.db');
 export const DEFAULT_BUSY_TIMEOUT_MS = 5000;
@@ -80,6 +80,8 @@ const REQUIRED_COLUMNS = Object.freeze({
     model: 'TEXT',
     complexity: 'INTEGER',
     stages_source: "TEXT NOT NULL DEFAULT 'agent'",
+    segments_json: "TEXT NOT NULL DEFAULT '[]'",
+    collapsed_into: 'INTEGER',
     tokens_in: 'INTEGER',
     tokens_out: 'INTEGER',
     tool_calls: 'INTEGER',
@@ -319,13 +321,35 @@ function rebuildMeasurements(db, backup = null) {
   db.exec('ALTER TABLE measurements RENAME TO measurements_v2');
   db.exec(schemaSql());
   db.exec(`INSERT INTO measurements (id, card_id, agent, model, start_ts, finish_ts, estimate_min, complexity,
-      stages_json, stages_source, tokens_in, tokens_out, tool_calls, retries, rounds)
+      stages_json, segments_json, collapsed_into, stages_source, tokens_in, tokens_out, tool_calls, retries, rounds)
     SELECT id, card_id, agent, model, start_ts, finish_ts, estimate_min, CAST(complexity AS INTEGER),
-      stages_json, COALESCE(stages_source, 'agent'), tokens_in, tokens_out, tool_calls, retries, rounds
+      stages_json, COALESCE(segments_json, '[]'), collapsed_into, COALESCE(stages_source, 'agent'),
+      tokens_in, tokens_out, tool_calls, retries, rounds
     FROM measurements_v2`);
   if (count() !== before) throw new Error('миграция measurements потеряла строки: ' + before + ' -> ' + count());
   db.exec('DROP TABLE measurements_v2');
   return true;
+}
+
+/**
+ * k5930: у старых замеров сегментов нет - работа восстанавливается из start_ts/finish_ts
+ * (один отрезок, у открытого конец null). Уже записанные сегменты не трогаются.
+ */
+function backfillMeasurementSegments(db) {
+  if (!tableExists(db, 'measurements')) return 0;
+  const rows = db.prepare('SELECT id, start_ts, finish_ts, segments_json FROM measurements').all();
+  const update = db.prepare('UPDATE measurements SET segments_json = ? WHERE id = ?');
+  let filled = 0;
+  for (const row of rows) {
+    if (row.segments_json && row.segments_json !== '[]') continue;
+    const start = Date.parse(String(row.start_ts ?? ''));
+    if (!Number.isFinite(start)) continue;
+    const finish = row.finish_ts === null ? null : Date.parse(String(row.finish_ts));
+    const segments = [{ startTs: new Date(start).toISOString(), endTs: finish === null || !Number.isFinite(finish) ? null : new Date(Math.max(start, finish)).toISOString() }];
+    update.run(JSON.stringify(segments), row.id);
+    filled += 1;
+  }
+  return filled;
 }
 
 /**
@@ -458,10 +482,11 @@ export function migrate(db) {
       const columns = migrateColumnIds(db);
       const complexity = migrateComplexity(db);
       const measurementsRebuilt = rebuildMeasurements(db, backup);
+      const segmentsFilled = backfillMeasurementSegments(db);
       const agentsRebuilt = rebuildAgents(db);
       const unreliableMarked = sanitizeUnreliableIterations(db);
       db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
-      return { commentsRebuilt, measurementsRebuilt, agentsRebuilt, unreliableMarked, ...columns, ...complexity };
+      return { commentsRebuilt, measurementsRebuilt, segmentsFilled, agentsRebuilt, unreliableMarked, ...columns, ...complexity };
     });
     return { applied: true, version: SCHEMA_VERSION, backup, ...summary };
   } finally {

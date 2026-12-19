@@ -15,6 +15,9 @@
 -- events.append по-прежнему отдаёт null (не строку "null").
 -- measurements.stages_json: DEFAULT '[]' - store читает JSON-массив этапов
 -- (toMeasurement), объект '{}' ломал бы appendStage; NOT NULL с v5 (k5085).
+-- measurements.segments_json (v16, k5930): сегменты работы [{startTs, endTs}] - стоп агента
+-- закрывает сегмент (пауза), старт открывает следующий; замер закрывается по Done карточки.
+-- collapsed_into: строка-дубль, сведённая в этот замер (калибровка её не считает).
 -- PRAGMA foreign_keys здесь не ставится: это настройка соединения, её включает openDatabase;
 -- файл схемы описывает только форму таблиц (иначе сырые потребители schemaSql получают чужой режим).
 
@@ -155,6 +158,11 @@ CREATE TABLE IF NOT EXISTS measurements (
   estimate_min  INTEGER,
   complexity    INTEGER CHECK (complexity IS NULL OR complexity BETWEEN 1 AND 5),
   stages_json   TEXT NOT NULL DEFAULT '[]',
+  -- k5930: сегменты работы [{startTs, endTs}] - стоп агента закрывает сегмент (пауза),
+  -- старт открывает следующий; замер закрывается только по Done/отмене карточки.
+  segments_json TEXT NOT NULL DEFAULT '[]',
+  -- k5930: строка-дубль, сведённая в этот замер; калибровка такие строки не считает.
+  collapsed_into INTEGER REFERENCES measurements(id),
   stages_source TEXT NOT NULL DEFAULT 'agent' CHECK (stages_source IN ('agent','hooks','mixed')),
   tokens_in     INTEGER CHECK (tokens_in IS NULL OR tokens_in >= 0),
   tokens_out    INTEGER CHECK (tokens_out IS NULL OR tokens_out >= 0),

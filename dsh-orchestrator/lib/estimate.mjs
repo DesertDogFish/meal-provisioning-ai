@@ -10,6 +10,7 @@
  * metrics-raw, поэтому сам расчёт (estimate-calibration) о смене источника ничего не знает.
  */
 import { isEmptyMeasure } from './guard/lib/measure-empty.mjs';
+import { workMinutes } from './measurement-segments.mjs';
 
 /** Note-конвенция: C1-C5 и положительные минуты, в том числе дробные (7.5). */
 const NOTE_ESTIMATE_RE = /Оценка:\s*C(\d)\s*·\s*(\d+(?:[.,]\d+)?)\s*мин/i;
@@ -101,10 +102,13 @@ export function calibrationRecordsFromStore(store) {
   };
   for (const measurement of store.measurements.list({ open: false, limit: MEASUREMENTS_LIMIT })) {
     if (!measurement?.cardId || measurement.finishTs == null) continue;
+    // k5930: схлопнутый дубль - не второй факт; работа - сумма сегментов, не календарь.
+    if (measurement.collapsedInto !== null) continue;
     if (!(Number(measurement.estimateMin) > 0)) continue;
     if (isEmptyMeasure(measurement)) continue;
-    const total = minutesBetween(measurement.startTs, measurement.finishTs);
-    if (total === null) continue;
+    const span = minutesBetween(measurement.startTs, measurement.finishTs);
+    if (span === null) continue;
+    const total = workMinutes(measurement, measurement.finishTs);
     records.push({
       kind: 'finish',
       card: measurement.cardId,

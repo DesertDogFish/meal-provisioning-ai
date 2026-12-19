@@ -1,11 +1,14 @@
-// k5891: жизненный цикл замера из событий без ручного self-report (§10.4, §14.1).
+// k5891/k5930: жизненный цикл замера из событий без ручного self-report (§10.4, §14.1).
 //
-// start - при spawn_assigned (пишет spawn-сервис), finish - по событию DSH
-// завершения субагента (subagent/end) или disposal его сессии: агент реально
-// перестал работать, а не оркестратор решил закрыть таймер.
+// Замер - один на карточку+роль(+агента) на всю работу, а не на каждый запуск:
+//   - spawn_assigned открывает замер (spawn-сервис) или продолжает уже открытый;
+//   - завершение субагента (subagent/end) или disposal сессии - ПАУЗА: сегмент
+//     закрывается, замер остаётся открытым, следующий старт откроет новый сегмент;
+//   - закрывает замер только завершение работы по карточке (Done/отмена, cards.mjs).
 // Этапы и счётчики - из session-событий DSH (turn/step/tool-call/ptc-dispatch):
 // stages_source = 'hooks' (оба источника -> 'mixed', только self-report -> 'agent').
 import { STAGE_NAMES } from '../process/stages.mjs';
+import { readEstimate } from '../estimate.mjs';
 
 const TOOL_STAGES = Object.freeze({
   working_directory: 'bootstrap',
@@ -224,18 +227,67 @@ export function projectSessionTrace(events = []) {
   };
 }
 
-/** Открыть замер при spawn_assigned: идемпотентно по открытому замеру агента на той же карточке. */
+/** Оценка минус: положительное число или null («не мерили» ≠ 0). */
+const positiveMin = (value) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : null);
+/** Сложность 1..5 или null. */
+const complexityOf = (value) => (Number.isInteger(value) && value >= 1 && value <= 5 ? value : null);
+
+/** Открытый замер именно этой карточки и агента (без схлопнутых дублей) или null. */
+function openPair(store, cardId, agent) {
+  if (typeof store?.measurements?.openFor !== 'function') return null;
+  const rows = store.measurements.openFor(cardId, agent);
+  return rows.find((row) => row.collapsedInto === null) ?? rows[0] ?? null;
+}
+
+/**
+ * Открыть/продолжить замер при spawn_assigned: идемпотентно по открытому замеру
+ * карточки+агента. Уже идёт - тот же id; на паузе - новый сегмент того же замера.
+ * Оценка и сложность дозаполняются, если их не было (поля карточки - источник).
+ */
 export function openMeasurementForAssignment({ store, cardId, agent, model = null, startTs = new Date().toISOString(), estimateMin = null, complexity = null }) {
   if (!store?.measurements?.add) throw new TypeError('openMeasurementForAssignment: нужен store.measurements');
   if (!cardId || !agent) throw new TypeError('openMeasurementForAssignment: нужны cardId и agent');
-  const active = store.measurements.activeFor?.(agent) ?? null;
-  if (active && active.cardId === cardId) return active;
+  // Оценка и сложность: явные аргументы, затем поля карточки, затем note-конвенция.
+  const card = store.cards?.get?.(cardId) ?? null;
+  const cardEstimate = card ? readEstimate(card) : null;
+  const estimate = positiveMin(estimateMin) ?? cardEstimate?.minutes ?? null;
+  const level = complexityOf(complexity) ?? cardEstimate?.complexity ?? null;
+  const existing = openPair(store, cardId, agent);
+  if (existing) {
+    const enriched = typeof store.measurements.enrich === 'function'
+      ? store.measurements.enrich(existing.id, { model, estimateMin: estimate, complexity: level })
+      : existing;
+    return typeof store.measurements.openSegment === 'function'
+      ? store.measurements.openSegment(enriched.id, startTs)
+      : enriched;
+  }
   return store.measurements.add({
     cardId, agent, model, startTs,
-    estimateMin: Number.isFinite(Number(estimateMin)) && Number(estimateMin) > 0 ? Number(estimateMin) : null,
-    complexity: Number.isInteger(complexity) && complexity >= 1 && complexity <= 5 ? complexity : null,
+    estimateMin: estimate,
+    complexity: level,
     stages: [], stagesSource: 'agent',
   });
+}
+
+/**
+ * Продолжение работы по ручному старту: один замер на карточку+агента, старт на паузе
+ * открывает сегмент, повторный старт возвращает тот же замер. Без оценки - без изменений.
+ */
+export function resumeMeasurement({ store, cardId, agent, at = new Date().toISOString(), model = null, estimateMin = null, complexity = null }) {
+  if (!store?.measurements?.add) throw new TypeError('resumeMeasurement: нужен store.measurements');
+  if (!cardId || !agent) throw new TypeError('resumeMeasurement: нужны cardId и agent');
+  return openMeasurementForAssignment({ store, cardId, agent, model, startTs: at, estimateMin, complexity });
+}
+
+/**
+ * Пауза по агенту: закрыть сегмент, не закрывая замер. Возвращает замер или null.
+ * Используется, когда сессия субагента завершилась, а карточка ещё в работе.
+ */
+export function pauseMeasurement({ store, agent, at = new Date().toISOString() }) {
+  if (!store?.measurements?.closeSegment) return null;
+  const active = store.measurements.activeFor?.(agent) ?? null;
+  if (!active) return null;
+  return store.measurements.closeSegment(active.id, at);
 }
 
 const sessionIdOf = (session) => (typeof session === 'string'
@@ -276,7 +328,12 @@ export function createMeasurementLifecycle({ store, now = () => new Date() } = {
     eventsBySession.set(sessionId, list);
   };
 
-  const finishSession = (sessionId, at = now()) => {
+  /**
+   * Пауза сессии субагента: сегмент замера закрывается, итоги сессии (этапы, счётчики)
+   * переносятся в замер, но САМ замер остаётся открытым - работа по карточке не кончилась.
+   * Следующий старт агента откроет новый сегмент того же замера.
+   */
+  const pauseSession = (sessionId, at = now()) => {
     const id = String(sessionId ?? '');
     if (!id) return null;
     const agent = agentBySession.get(id);
@@ -285,35 +342,26 @@ export function createMeasurementLifecycle({ store, now = () => new Date() } = {
     if (!measurement) return null;
     const events = eventsBySession.get(id) ?? [];
     const trace = projectSessionTrace(events);
-    const existingStages = Array.isArray(measurement.stages) ? measurement.stages : [];
-    let stages;
-    let stagesSource;
-    if (trace.stages.length) {
-      stages = trace.stages;
-      stagesSource = existingStages.length ? 'mixed' : 'hooks';
-    } else if (existingStages.length) {
-      stages = existingStages;
-      stagesSource = 'agent';
-    } else {
-      stages = [];
-      stagesSource = events.length ? 'hooks' : 'agent';
-    }
-    const finished = store.measurements.finish(measurement.id, {
-      finishTs: iso(at),
-      stages,
-      stagesSource,
-      tokensIn: trace.tokensIn,
-      tokensOut: trace.tokensOut,
-      toolCalls: trace.toolCalls,
-      retries: trace.retries,
-      rounds: trace.rounds,
-    });
+    const paused = typeof store.measurements.mergeSession === 'function'
+      ? store.measurements.mergeSession(measurement.id, {
+        stages: trace.stages,
+        stagesSource: trace.stages.length ? 'hooks' : 'agent',
+        tokensIn: trace.tokensIn,
+        tokensOut: trace.tokensOut,
+        toolCalls: trace.toolCalls,
+        retries: trace.retries,
+        rounds: trace.rounds,
+      })
+      : measurement;
+    const closed = typeof store.measurements.closeSegment === 'function'
+      ? store.measurements.closeSegment(measurement.id, iso(at))
+      : paused;
     eventsBySession.delete(id);
-    return finished;
+    return closed;
   };
 
-  const onSubagentEnd = (info, at = now()) => finishSession(info?.id ?? info?.sessionId, at);
-  const onSessionDisposed = (session, at = now()) => finishSession(sessionIdOf(session), at);
+  const onSubagentEnd = (info, at = now()) => pauseSession(info?.id ?? info?.sessionId, at);
+  const onSessionDisposed = (session, at = now()) => pauseSession(sessionIdOf(session), at);
 
-  return Object.freeze({ onSessionEvent, onSubagentEnd, onSessionDisposed, finishSession, agentBySession });
+  return Object.freeze({ onSessionEvent, onSubagentEnd, onSessionDisposed, pauseSession, agentBySession });
 }

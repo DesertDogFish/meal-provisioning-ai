@@ -44,6 +44,7 @@ import { liteScopeProblems, parseAllowedFiles, parseBriefSlice } from '../proces
 import { openStore } from '../store/index.mjs';
 import { resolveDbPath } from '../store/db.mjs';
 import { soulRoleOf } from '../role-soul.mjs';
+import { roleOfAgentName } from '../guard/lib/measurement-pauses.mjs';
 import { loadInjectSource } from './inject-source.mjs';
 
 let argv = [];
@@ -114,6 +115,30 @@ function storeApproved(cardId) {
   if (!fs.existsSync(file)) return false;
   const store = openStore({ file });
   try { return store.reviews.approved(cardId); } finally { store.close(); }
+}
+
+/**
+ * k5930: открытые замеры store по агентам (самый свежий на агента). Авто-замер спавна
+ * живёт только в store - ручного agent-timer start больше нет, и гейт «замер до спавна»
+ * обязан видеть его здесь, а не требовать вторую запись в журнале.
+ */
+function openStoreMeasurements() {
+  const map = new Map();
+  try {
+    const file = resolveDbPath({});
+    if (!fs.existsSync(file)) return map;
+    const store = openStore({ file });
+    try {
+      for (const measurement of store.measurements.openAll()) {
+        if (!measurement.agent) continue;
+        const previous = map.get(measurement.agent);
+        if (!previous || String(measurement.startTs) > String(previous.startTs)) map.set(measurement.agent, measurement);
+      }
+    } finally {
+      store.close();
+    }
+  } catch { /* store недоступен - судим журналом */ }
+  return map;
 }
 
 const agent = arg('agent');
@@ -464,7 +489,8 @@ if (agent && !/^review/i.test(agent)) {
       const idle = releaseIfIdle({
         file: leaseFile,
         worktree: targetWt,
-        activeAgents: [...started.keys()],
+        // k5930: замер store тоже держит агента живым - без него lease «завершённого» агента снимался бы.
+        activeAgents: [...new Set([...started.keys(), ...openStoreMeasurements().keys()])],
         cards: board?.cards || [],
       });
       if (idle.released) console.log(`lease устарел (${idle.lease.owner} не работает, карточка ${idle.lease.card || '-'} не In Progress) - снят с ${targetWt}`);
@@ -522,7 +548,24 @@ if (agent) {
     const journal = readMetricsRawJournal();
     if (journal.mtime) {
       const raw = journal.records;
-      const { started: open, lastMove, estimates } = liveTimers(raw);
+      const { started: journalOpen, lastMove, estimates } = liveTimers(raw);
+      // k5930: store-замеры дополняют журнал: авто-замер спавна не пишет start в журнал.
+      const open = new Map(journalOpen);
+      for (const [name, stored] of openStoreMeasurements()) {
+        const row = open.get(name);
+        if (row) {
+          if (!row.model && stored.model) row.model = stored.model;
+          if (!row.estimate_min && stored.estimateMin) row.estimate_min = stored.estimateMin;
+          if (!row.complexity && stored.complexity) row.complexity = stored.complexity;
+          row.measurementId = stored.id;
+          continue;
+        }
+        open.set(name, {
+          ts: stored.startTs, card: stored.cardId, agent: name, model: stored.model || '',
+          role: roleOfAgentName(name), estimate_min: stored.estimateMin, complexity: stored.complexity,
+          brief: briefFile ? '(store)' : '', fromStore: true,
+        });
+      }
       if (board) {
         const inProg = board.cards.filter((c) => c.columnId === 'c2').map((c) => c.id);
         const without = inProg.filter((id) => ![...open.values()].some((r) => r.card === id));

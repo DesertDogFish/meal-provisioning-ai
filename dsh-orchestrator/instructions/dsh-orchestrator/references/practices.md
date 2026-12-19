@@ -12,7 +12,7 @@
 | 1 | Канбан — единственный вход: нет карточки = нет задачи; у карточки файл задачи; Status — производный от колонки (k4156) | `card_*`/`scripts/kanban.mjs`, `kanban status --apply`, правило в `SKILL.md` | перенесено |
 | 2 | Флоу по режимам, порядок план → апрув → код → отчёт → тесты; апрув плана даёт оркестратор | `scripts/flow.mjs`, `skills/orchestrator.md` | перенесено |
 | 3 | Guard и spawn-guard до старта агента | `scripts/guard.mjs`, `scripts/guard-api.mjs`, `scripts/spawn-guard.mjs` | перенесено |
-| 4 | Dispatch только через `dispatch.mjs`; бриф из `brief.mjs`, задание из файла; таймер до spawn-guard, `spawn-ack` после живого субагента | `scripts/brief.mjs` + `scripts/dispatch.mjs` + `scripts/spawn-ack.mjs` | перенесено |
+| 4 | Dispatch только через `dispatch.mjs`; бриф из `brief.mjs`, задание из файла; замер открывает spawn (ручной таймер не нужен), `spawn-ack` после живого субагента | `scripts/brief.mjs` + `scripts/dispatch.mjs` + `scripts/spawn-ack.mjs` | перенесено |
 | 5 | Пул моделей с количествами; worktree всем; read-only снимок ревью; общий стенд под замком | `scripts/process-config.json` (pool), `pool_show`, `worktree.mjs`, `review-checkout.mjs`, `stand-lock.mjs` | перенесено |
 | 6 | Не больше пула карточек в работе; ревью-первым, если Review переполнен | `spawn-guard` + `scripts/process-config.json` (workers), `lib/local-queue.mjs` | перенесено |
 | 7 | `iteration-close`: метрика + мини-ретро + гипотеза; каждые 5 итераций большое ретро; теории в `theories.jsonl` | `scripts/iteration-close.mjs`, `scripts/agent-timer.mjs`, `scripts/theories.mjs` | перенесено |
@@ -35,7 +35,7 @@
 | 19 | Status задачи — производный от колонки доски: пишет `kanban.mjs status --apply`, помеченную строку не править руками | `scripts/kanban.mjs`, `scripts/lib/board.mjs`, `guard.mjs` | перенесено |
 | 20 | Настройки процесса и долги — только штатными командами: `process-config.json`, `process-settings.mjs`, `guard-api.mjs`, `waivers.mjs`, `rotate-journal.mjs`, `hypotheses.mjs verdict` | скрипты проекта, `setting_*`, `backup_*`, `prune_run` | перенесено |
 | 21 | Практики и теории: кандидат в `docs/practices.md` с доказательством, `promote-all` на интеграции, окно кандидата; теория → check с числами → ровно один путь (карточка/инжект/практики) | `docs/practices.md`, `scripts/practices.mjs`, `scripts/theories.mjs`, `tasks/theories.jsonl` | перенесено |
-| 22 | Замеры и обрыв: `agent-timer start` до spawn-guard с моделью из пула; обязательные поля `iteration-close` + автосбор; молчаливый обрыв — пинг того же агента до 10 неответов; оценка C1–C5 в каждом ответе | `agent-timer.mjs`, `iteration-close.mjs`, `dispatch.mjs`, `spawn-ack.mjs`, `stage_report`, `agent_status` | перенесено |
+| 22 | Замеры и обрыв: замер открывает `spawn_request`/`spawn_assigned` (ручной `agent-timer start` идемпотентен и не нужен); стоп = пауза, закрытие по Done; обязательные поля `iteration-close` + автосбор; молчаливый обрыв — пинг того же агента до 10 неответов; оценка C1–C5 в каждом ответе | `agent-timer.mjs`, `iteration-close.mjs`, `dispatch.mjs`, `spawn-ack.mjs`, `stage_report`, `agent_status` | перенесено |
 | 23 | Независимое ревью функционала и гейтов: пороги `reviewMinPriority`/`reviewMinLines`/`reviewSince`, UI-ревью моделью с картинками, 5–7 заявлений автора с числами | `process-config.json` → pool.review*, `review-record.mjs`, `review_verdict`/`test_verdict`, `tasks/reviews.jsonl` | перенесено |
 | 24 | Гигиена оркестратора: Conventional Commits с одним k-id, явные пути (не `git add -A`), не гонять backend-тесты без правок backend, хвосты логов, тик-отчёт 9 разделов, данные владельца | правило + `tick-report.mjs`, `polygon.mjs` | перенесено |
 | 25 | PTC-режим: только `run_code` напрямую, батчинг независимых read-only вызовов через `Promise.all` с компактным возвратом; мутации последовательно; `timeoutMs`/фон для долгих команд; известные грабли OPS (`ops_edit_file` `ACCESS_DENIED`) и безопасный fallback | `references/ptc.md`, `tool-executor-ptc` + `run_code` | перенесено |
@@ -73,8 +73,8 @@
 
 ### 4. Dispatch
 `node scripts/brief.mjs --card <id> --agent <имя>` собирает бриф с обязательным инжектом и
-скилами по типу карточки. Задание пишется в файл. До dispatch — `agent-timer start` с моделью из
-пула. Затем:
+скилами по типу карточки. Задание пишется в файл. Замер работы открывает сам спавн
+(`spawn_request`/`spawn_assigned`) с моделью из пула — ручной `agent-timer start` не нужен. Затем:
 `node scripts/dispatch.mjs --agent <имя> --card <id> --brief tmp/brief-<имя>.md --task <файл>`.
 Он прогоняет spawn-guard ДО отправки и пишет `tmp/dispatch-<имя>.json`. После отправки — реальный
 субагент (с `cwd` = его worktree), проверка `list_agents`, `node scripts/spawn-ack.mjs`.
@@ -263,9 +263,10 @@
   Подтверждённая без пути — красный guard; опровергнутая не даёт ни карточки, ни бюджета.
 
 ### 22. Замеры, отчёт итерации, обрыв агента
-- `node scripts/agent-timer.mjs start --card <id> --agent <имя> --model <модель из пула>
-  --brief <бриф> --estimate <мин>` — всегда ДО spawn-guard; этапы `stage`, закрытие `finish`.
-  Мёртвые старты держат слоты; завершённые замеры закрывать вовремя.
+- Замер открывает `spawn_request`/`spawn_assigned` ДО spawn-guard (модель из пула, оценка из
+  карточки); ручной `agent-timer start` не нужен, а если позван — идемпотентен (тот же замер).
+  Этапы `stage`; стоп агента = пауза (`finish` закрывает сегмент), закрытие замера — по Done
+  карточки. Дубли открытых замеров сводятся штатно: `agent-timer collapse [--card <id>] [--dry-run]`.
 - `iteration-close` требует `t-code`, `t-review` (или `--review-na "<причина>"`), `files`, `lines`,
   `rounds`, `gates`, `model`, `kind`; что можно — собирается само (`--auto-scan`, `reviews.jsonl`,
   stage `gates` + `start`, `e2e/flakes.json`); нет этапов — `--stages-na "<причина>"`.
