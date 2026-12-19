@@ -70,7 +70,7 @@
 - UI-карточки (код и ревью) — только моделям с `supportsImages: true`; если таких нет — любому слоту.
 - Пул по максимуму: свободный слот не держим при готовых карточках; простой обосновывается строкой.
 - Смена состава посреди сессии — только с разрешения владельца (`approvedBy` + `date`).
-- `tmp/` — эфемерный рантайм (брифы, dispatch, spawned, ci-status, stand-lock);
+- `tmp/` — эфемерный рантайм (брифы, dispatch, spawned, stand-lock);
   legacy `tmp/coder-pool.json` / `tmp/worker-settings.json` читаются только как фолбэк.
 
 ## Цикл среза и работа (`scripts/slice.mjs`, `integrate.mjs`)
@@ -94,7 +94,7 @@
 - **Пуш при красном CI запрещён** (правило владельца, 16.12.2026): пока последний прогон по
   `pool.branch` красный, не пушим; все кодеры бросаются на фикс CI (`ci-red`, первый слот пула),
   накопленное заливается вместе с фиксом (хотя бы одним). Статус: `node scripts/ci-status.mjs`
-  → `tmp/ci-status.json` (sha + упавшие job'ы; нужен `GH_TOKEN`/`GITHUB_TOKEN`).
+  → store `ci_status` (sha + упавшие job'ы; нужен `GH_TOKEN`/`GITHUB_TOKEN`; `--out` — файл).
 - **«Красный» = хоть один job не success** (`failure`, `cancelled`, `timed_out`), а не только
   conclusion всего прогона. Статус от другого sha spawn-guard не блокирует, но и зелёным не
   считается — пересобирать перед стартами при сомнениях.

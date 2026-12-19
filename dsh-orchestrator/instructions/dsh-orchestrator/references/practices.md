@@ -205,7 +205,7 @@
   накопленное заливается вместе с фиксом. Починка бюджетных гейтов (dep/lint/dup/coverage) —
   тоже `ci-red` и при красном CI разрешена.
 - «Красный» = хоть один job не success (`failure`, `cancelled`, `timed_out`), а не только
-  conclusion всего прогона. Статус: `node scripts/ci-status.mjs` → `tmp/ci-status.json` (sha + jobs;
+  conclusion всего прогона. Статус: `node scripts/ci-status.mjs` → store `ci_status` (sha + jobs;
   нужен `GH_TOKEN`/`GITHUB_TOKEN`). Статус от другого sha не блокирует, но и зелёным не считается.
 - Pre-push и хуки: `scripts/install-hooks.mjs` ставит `pre-commit` (guard --strict),
   `commit-msg` (Conventional Commits), `pre-push` (`check-coverage-include`, `ci-local.mjs`,

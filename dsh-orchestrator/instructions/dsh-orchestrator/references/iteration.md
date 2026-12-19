@@ -114,7 +114,7 @@ node scripts/flow.mjs review --card <id> --commit <sha>
 - Пуш: `"/d/Program Files/Git/cmd/git.exe" -C <repo> push origin main` (Git for Windows).
 - **Пуш при красном CI запрещён** (16.12.2026): последний прогон по ветке красный (хоть один job не
   success: `failure`, `cancelled`, `timed_out`) → не пушим, все кодеры на `ci-red` фикс, накопленное
-  заливаем вместе с фиксом. Статус — `node scripts/ci-status.mjs` → `tmp/ci-status.json`.
+  заливаем вместе с фиксом. Статус — `node scripts/ci-status.mjs` → store `ci_status`.
 - Карточка **не закрывается после мержа**: Done — только после approve-коммита в `origin/<branch>` и
   зелёного CI по отправленному коммиту.
 - Внешний блокер (нет пуша/CI) — явная локальная очередь `node scripts/lib/local-queue.mjs open --reason "…"`,
