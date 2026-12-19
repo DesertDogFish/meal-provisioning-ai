@@ -1,12 +1,30 @@
 # Карта инструментов оркестратора (App K)
 
-Инструменты режима оркестратора по SPEC v4.1, канонический список - Приложение K
-(`tasks/orchestrator-plugin-epic.md`), права и акторы - §16.1/§16.4, действия панели -
-Приложение J. Имена - с подчёркиванием (`card_find`, `flow_event`), как у инструментов DSH.
+Канонический список инструментов бандла `@local/dsh-orchestrator`: имя, что делает
+(дословно `description` из tool definition), когда звать, аргументы, ответ и права.
+Права и акторы - §16.1/§16.4, действия панели - Приложение J. Имена - с подчёркиванием
+(`card_find`, `flow_event`), как у инструментов DSH.
 
 В PTC-режиме напрямую вызывается только `run_code`; все инструменты этой карты - биндинги
 внутри программы: `await tools.card_find({...})`. Прямой вызов любого из них вне
 `run_code` даёт `UNKNOWN_TOOL`.
+
+## Как читать карту
+
+- Колонка «Что делает (tool definition)» дословно совпадает с `description` определения
+  инструмента в реестре (`lib/tools/registry.mjs` и `orchestrator_status` в `index.js`).
+- «Аргументы» перечисляют свойства JSON Schema; `*` — обязательный аргумент. Набор и
+  обязательность сверяются с `parameters` тестом `lib/tools/docs-tools.test.mjs`.
+- «Ответ» — каноническое значение `result` внутри конверта `{ok:true, result}`; ошибка
+  всегда `{ok:false, code, message}` (доменный код или `INVALID_ARGUMENT`, `NO_WORKSPACE`,
+  `CONFIG`).
+- «Права» показывают фактический гейт кода: `все` — инструмент не проверяет актора
+  (ролевые ограничения пресета остаются контрактом и дисциплиной), `user`/`lead`/`agent`
+  и условия — проверка есть, отказ с кодом (`*_FORBIDDEN`, `NEEDS_OWNER_INSTRUCTION` и др.).
+  Где контракт Приложения K строже кода, это указано явно.
+- Тест полноты `lib/tools/docs-tools.test.mjs` сверяет множество зарегистрированных
+  инструментов с этой картой, а упоминания инструментов в `SKILL.md` и `README.md` — с
+  реестром: недокументированный инструмент или обещание несуществующего — красный тест.
 
 ## Права (кто может звать)
 
@@ -19,56 +37,68 @@
 
 Deny by default: незарегистрированная агентная сессия считается `agent`, а не `lead`.
 
+## Список инструментов
+
 ## Доска и карточки
 
-| Инструмент | Что делает | Когда звать | Права |
-|---|---|---|---|
-| `card_find` | поиск карточек: query, column, status, type, agent, model, release, tag, parent, limit → краткий список | когда нужен срез доски или карточка перед действием | все |
-| `card_show` | полная карточка: поля, комментарии, дети, события | перед работой с карточкой и для отчёта | все; agent - только своя |
-| `card_create` | создать карточку (title 3..120, column по умолчанию triage, type, priority, note, parent+orderNo, complexity+estimateMinutes парой; вне колонки приёма оценка обязательна) | новая работа в Triage; ребёнок эпика | user/lead |
-| `card_change` | изменить поля карточки (id и created_at неизменяемы; complexity/estimateMinutes — оценка в полях, не в note) | разбор Triage, оценка C, правки из drawer | user/lead |
-| `card_comment` | добавить комментарий, при необходимости `requiresAck` | решения, числа проверок, замечания; обязательные к прочтению - с флагом | user/lead |
-| `card_ack` | подтвердить прочтение обязательного комментария | первым делом после спавна: readAck по списку брифа | agent - своей карточки |
-| `card_move` | перенести карточку в колонку: пишет manual_move + flow_transition + pair колонок; в Done - confirm, status done и событие done | DnD владельца; оркестратор - штатный ручной путь наравне с flow_event; Triage→Todo по запросу | user/lead |
-| `card_status` | сменить статус карточки (клик по метке) | снять suspended(manual), пометить статус | user/lead |
-| `card_attach` | вложить файл (≤10 на карточку, ≤5 МБ, png/jpeg/webp/gif) | скриншоты, артефакты среза | user/lead |
-| `epic_children` | создать дочерние эпика с orderNo и оценкой (complexity+estimateMinutes парой) | декомпозиция эпика в Triage | lead/user |
-| `epic_stack` | стек детей эпика по ордеру | показать стек, разбор эпика | lead/user |
-| `epic_reorder` | переупорядочить детей (orderNo уникален) | меняется контракт параллельности эпика | lead/user |
+| Инструмент | Что делает (tool definition) | Когда звать и детали | Аргументы | Ответ | Права |
+|---|---|---|---|---|---|
+| `card_find` | Find cards on the project board by text and filters; returns a brief list. | когда нужен срез доски или карточка перед действием; фильтры по query, column, status, agent, model, type, parent, tag, release; limit по умолчанию 50 | `query`, `column`, `status`, `agent`, `model`, `type`, `parent`, `tag`, `release`, `limit` | массив кратких карточек `{id, title, columnId, column, type, priority, status, statusReason, tags, complexity, estimateMinutes, agent, model, release, parent, orderNo}` | все |
+| `card_show` | Show one card with its comments, children and recent events. | перед работой с карточкой и для отчёта; поля карточки, комментарии, дети и последние события | `id`* | полная карточка `{...card, comments[], children[], events[]}` | все |
+| `card_create` | Create a card in a board column (first column by default). Outside the first (intake) column an estimate is required: complexity and estimateMinutes together. | новая работа в Triage / ребёнок эпика; вне первой (приёмочной) колонки оценка обязательна: complexity и estimateMinutes парой | `title`*, `column`, `type`, `priority`, `note`, `parent`, `orderNo`, `complexity`, `estimateMinutes` | созданная карточка целиком (как card_show) | в коде — все; контракт — user/lead |
+| `card_change` | Change card fields by patch; confirm is required for release_block. | разбор Triage, оценка C, правки из drawer; id и created_at неизменяемы; release_block — только с confirm | `id`*, `patch`*, `confirm` | обновлённая карточка целиком (как card_show) | в коде — все; контракт — user/lead |
+| `card_comment` | Add a comment to a card; requiresAck marks it for agent acknowledgement. | решения, числа проверок, замечания; обязательные к прочтению — с requiresAck | `id`*, `text`*, `requiresAck` | созданный комментарий `{id, cardId, author, source, text, requiresAck, createdAt}` | в коде — все; контракт — user/lead |
+| `card_ack` | Acknowledge a card comment as the calling agent. | первым делом после спавна: подтвердить readAck по списку брифа | `id`*, `commentId`*, `agent` | `{commentId, agent, acks[]}` — отметки прочтения комментария | в коде — все; контракт — agent своей карточки |
+| `card_move` | Move a card to another column; moving to Done needs confirm. | DnD владельца; штатный ручной путь оркестратора наравне с flow_event; пишет manual_move + flow_transition + пару колонок; в Done — confirm, status done, событие done, снятие замера и worktree/lease | `id`*, `column`*, `reason`*, `confirm` | карточка целиком в новой колонке (как card_show) | в коде — все; контракт — user/lead |
+| `card_status` | Set a card status (running, suspended, blocked, waiting, done, failed). | сменить боковой статус (running, suspended, blocked, waiting, done, failed); release_block — с confirm; done закрывает замер и снимает worktree/lease | `id`*, `status`*, `reason`, `confirm` | карточка целиком (как card_show) | в коде — все; контракт — user/lead |
+| `card_attach` | Attach an image file to a card; the file is copied into the project .dsh/attachments. | скриншоты, артефакты среза; файл копируется в .dsh/attachments/<cardId>/ (≤10 на карточку, ≤5 МБ, png/jpeg/webp/gif), путь на диске наружу не отдаётся | `id`*, `path`* | вложение `{id, cardId, name, mime, size, addedBy, addedAt, url}`; url — непрозрачный `attachment://<id>` | в коде — все; контракт — user/lead |
+| `card_detach` | Remove an attachment from a card by attachment id. | удалить вложение карточки по attachmentId; вложение другой карточки — ATTACHMENT_NOT_FOUND | `id`*, `attachmentId`* | `{id, cardId, removed: true}` | в коде — все; контракт — user/lead |
+| `epic_children` | Create child cards of an epic with ordered positions. | декомпозиция эпика в Triage; каждой дочерней назначается orderNo (по умолчанию следующий), оценка complexity/estimateMinutes парой | `parent`*, `children`* | массив созданных карточек целиком (как card_show) | в коде — все; контракт — user/lead |
+| `epic_stack` | List children of an epic in order. | показать стек, разбор эпика | `parent`* | массив кратких карточек детей в порядке orderNo | в коде — все; контракт — user/lead |
+| `epic_reorder` | Reorder the children of an epic: ids is the full new order. | меняется контракт параллельности эпика; ids — полная перестановка детей, orderNo = позиция 1..N | `parent`*, `ids`* | новый стек детей (как epic_stack) | user/lead (иначе INVALID_ARGUMENT) |
+| `board_export` | Export the board store as a JSON dump; returns the dump or writes it to path. | read-only JSON-дамп store: секреты исключены, события окном; без path дамп возвращается в ответе | `path`, `eventsDays`, `eventsLimit`, `measurementsLimit` | без path: `{exportedAt, eventsWindow, counts, dump}`; с path: `{exportedAt, eventsWindow, counts, path}` | все (read-only) |
+| `board_import` | Import a board dump; dry-run by default, writes only with confirm. | миграция/восстановление из дампа; dry-run по умолчанию, запись только с confirm:true; receipt по sha256 файла, сверка N→N по таблицам; при automation.leadCanChangeSettings=false оркестратору отказ | `path`*, `confirm` | dry-run: `{dryRun:true, confirmRequired:true, path, alreadyImported, report, message}`; запись: `{replayed, dryRun:false, path, report{tables[]}, countsMatch, message}` | user/lead (lead — при automation.leadCanChangeSettings != false) |
+| `orchestrator_status` | Summarize the project kanban board from the orchestrator store (.dsh/orchestrator.db): total cards and cards per column. Pass `column` to narrow to one column by id or title. | быстрая сводка доски по store; column — id или название колонки (без учёта регистра) | `column` | `{ok, message, boardPath, totalCards, columns:[{id, title, cards}]}` | все (read-only) |
 
-## Флоу и этапы
+## Брифы карточек
 
-| Инструмент | Что делает | Когда звать | Права |
-|---|---|---|---|
-| `flow_event` | событие флоу: card, event из transitions этапа (start/accept/approve/pass/return), decision на owner-этапе → {ok, from, to, eventId} или причина с checks | пресеты повторяют фактический цикл Todo→In Progress→Review→Done (full + testing); переходы по фактам start/accept/return, проверки базовых этапов пусты; в Done пишет событие done и снимает замер | lead/user; на owner-этапе - decision оркестратора/владельца |
+| Инструмент | Что делает (tool definition) | Когда звать и детали | Аргументы | Ответ | Права |
+|---|---|---|---|---|---|
+| `brief_set` | Save a new version of a card brief; version and hash are assigned by the store. | новая версия брифа карточки (вкладка «Бриф»); version и hash назначает store; agent — адресат брифа, по умолчанию вызывающий агент (у lead/user — null) | `card`*, `text`*, `agent` | строка брифа `{id, card, agent, version, text, hash, createdAt}`; render отдаёт полный текст | все |
+| `brief_show` | Show the current (latest) version of a card brief. | текущая (последняя) версия брифа карточки; если версий нет — BRIEF_NOT_FOUND, неизвестная карточка — CARD_NOT_FOUND | `card`* | строка брифа `{id, card, agent, version, text, hash, createdAt}`; render отдаёт полный текст | все |
+| `brief_list` | List all versions of a card brief, newest first. | вся история версий брифа карточки, новые первыми | `card`* | `{card, briefs:[{id, card, agent, version, text, hash, createdAt}]}` | все |
 
-Контракт флоу (k5907): колонка карточки - источник истины этапа; `flow_event` и `card_move`
-оба штатные и пишут `flow_transition` + `column_leave/column_enter`, поэтому реплей не
-расходится с доской. Закрытие в Done любым из них фиксируется событием `done`. Факты потоков
-(`review_verdict`, `test_verdict`, `ready_for_accept`) остаются в журнале для метрик и
-кастомных checks, но обязательных ручных артефактов для перехода нет.
+## Флоу и отчёты потоков
 
-## Потоки и агентские события
+| Инструмент | Что делает (tool definition) | Когда звать и детали | Аргументы | Ответ | Права |
+|---|---|---|---|---|---|
+| `flow_event` | Apply one flow event to a card: moves it along the preset (Todo→In Progress→Review→Done; events start/accept/return), records the transition and done. | событие перехода; event из transitions этапа (start/accept/return и др.), decision на owner-этапе и manual_override на auto — только user/lead; колонка карточки — источник этапа; закрытие в Done пишет done и снимает замер и worktree/lease | `card`*, `event`*, `decision` | успех `{ok:true, from, to, eventId}`; отказ `{ok:false, reason, state, checks:[{id, ok, detail}]}`, reason начинается с кода ошибки | все; decision — user/lead |
+| `stage_report` | Report a stage of the work: writes a stage event and the stage of the open agent measurement. | агент докладывает этап/тайминг: stage, sec или timestamps, summary; пишет событие stage и этап открытого замера (measured); без agent-сессии — INVALID_ARGUMENT | `card`*, `stage`*, `sec`, `timestamps`, `summary` | `{ok:true, eventId, stage, sec, measured}` или отказ `{ok:false, reason, state, checks}` | agent (нужен agent-контекст) |
+| `review_verdict` | Record a review verdict for a card: approve accepts, block returns the slice to the author. | после ревью среза; verdict approve\|block, numbers, remarksCount, notes; block пишет review_verdict (reject) и событие review_return | `card`*, `verdict`*, `numbers`, `remarksCount`, `notes` | `{ok:true, eventId, kind:"review_verdict", verdict, returnEventId?}` или отказ `{ok:false, reason, state, checks}` | agent (нужен agent-контекст) |
+| `test_verdict` | Record a test verdict for a card: approve means the tests passed, block returns the slice to the author. | после тестов; verdict approve\|block, numbers, notes; в журнал идёт канон ok\|fail | `card`*, `verdict`*, `numbers`, `notes` | `{ok:true, eventId, kind:"test_verdict", verdict}` или отказ `{ok:false, reason, state, checks}` | agent (нужен agent-контекст) |
 
-| Инструмент | Что делает | Когда звать | Права |
-|---|---|---|---|
-| `stage_report` | отчёт этапа замера: stage, sec или timestamps, summary | агент докладывает этап/тайминг (fallback к хукам) | agent своего потока |
-| `review_verdict` | вердикт ревью: approve/reject, numbers, remarksCount, notes, commitRef; block пишет `review_return` | после ревью среза, по тому же commitRef | агент-ревьюер |
-| `test_verdict` | вердикт тестирования: ok/fail, numbers, checksRef | full-карточка C3+ после тестов | агент-тестировщик |
-| `agent_status` | живой статус агента/карточки + `stalled`/`stalls` (признак «завис» по `agents.stallMin`); агенты всех сессий проекта из heartbeat `agent_live` с пометкой сессии/лида (`owner`, `sessionId`, `remote`); протухший heartbeat → `stale` | проверить «идёт/висит/ждёт/упал/завис» | все |
-| `agent_ping` | пинг агента шаблонной фразой; агенту другой сессии — честный `remote`/`deliveryNote` без ложной доставки | агент завис дольше `agents.stalePingMin` | system/lead |
-| `agent_stop` | остановить текущую работу живой сессии через `ctx.subagents.interrupt` (authority user), событие `agent_stop` | завис/не отвечает; кнопка «Стоп» панели | lead/user |
-| `agent_handover` | штатный перехват: новый агент в том же worktree/ветке, lease переходит, замеры старого закрываются/продолжаются с оценкой и сложностью, `tmp/handover-<card>.md`, событие `agent_handover`, остановка старой сессии | завис дольше `agents.stallMin` и не отвечает на пинг | lead/user |
-| `agentRetire` (панель) | вывод агента другой сессии по имени (heartbeat-only тоже), снятие heartbeat, `agent_ttl` с причиной и owner | кнопка «Ретайр» на вкладке «Агенты» | user |
+## Спавн, пул и модели
 
-## Спавн и пул
+| Инструмент | Что делает (tool definition) | Когда звать и детали | Аргументы | Ответ | Права |
+|---|---|---|---|---|---|
+| `spawn_request` | Request a flow for a card stage: the spawn service decides assigned (agent, model, slot) or idle with a reason; on assigned it launches the flow itself - allocates worktree+lease, opens the measurement, builds the brief from the card/Soul/insertions/store inject rules and starts the subagent (or returns launch.subagent with ready name/cwd/prompt when the host API is unavailable). Do not assemble the brief, worktree, timer or prompt manually. | нужен поток; сервис решает assigned\|idle с причиной; при assigned сам выделяет worktree+lease (только user/lead), открывает замер, собирает бриф из карточки/Соула/вставок/инжекта и стартует субагента с cwd=worktree (без хост-API — launch.subagent); руками worktree/таймер/промпт не собирать | `card`, `role` | idle: `{decision:"idle", reason, detail, requestedBy, rulesVersion}`; assigned: `{decision:"assigned", cardId, agent, model, worktree?, slot?, launch:{cwd, prompt, subagent, ...}, requestedBy, rulesVersion, subagent?}` | в коде — все; worktree+lease выделяет только user/lead; контракт — lead |
+| `pool_show` | Show the model pool: count, maxWorkers, busy and free slots, registration status. | планирование, проверка слотов; модель, count, maxWorkers, supportsImages, статус active/unregistered/unknown, busy/free, availability (cooldown: until, окно, причина, остаток) | — | массив `{model, count, maxWorkers, supportsImages, status, busy, free, availability}` | все |
+| `pool_change` | Change one pool model (count or maxWorkers); the lead needs ownerInstruction. | добавление/смена модели пула; меняет ровно одну модель; честный ответ registered:true или reason+snippet; без каталога моделей профиля — CONFIG | `model`*, `count`, `maxWorkers`, `ownerInstruction` | `{changed:true, registered, model, count, maxWorkers, old?, reason?, snippet?, eventId}` | user; lead — с ownerInstruction; agent запрещён |
+| `pool_probe` | Probe unavailable pool model(s) with a real minimal LLM request (tiny max_tokens, minimal context, no tools): success clears cooldown and resets the ladder, failure updates the window. Pass model (provider/id) for one model; omit to probe every currently unavailable pool model. Owner or orchestrator only. | вернуть модель в строй после лимита; ручная проба реальным минимальным запросом (max_tokens 8, без tools/контекста); model — одна модель, без него — все недоступные модели пула; успех снимает cooldown | `model` | `{probedAt, count, results[]}` — итог пробы по каждой модели | user/lead (agent — POOL_FORBIDDEN) |
+| `model_catalog` | Read-only catalog of the profile models grouped by provider; provider filters the list. | мастер добавления модели, проверка пула; read-only каталог моделей профиля DSH по провайдерам; provider фильтрует | `provider` | `{ok:true, providers:[{provider, models:[...]}]}` | все (read-only) |
 
-| Инструмент | Что делает | Когда звать | Права |
-|---|---|---|---|
-| `spawn_request` | запуск потока: card?, role? → решение сервиса (assigned или idle с причиной); при assigned сервис сам выделяет worktree+lease, открывает замер, собирает бриф (карточка/Соул/вставки/инжект store) и стартует субагента с готовым промптом и `cwd`=worktree (без хост-API — `launch.subagent`) | нужен поток; руками worktree/agent-timer/промпт не собирать | lead |
-| `pool_show` | пул: модель, count, maxWorkers, supportsImages, статус active/unregistered/broken, занято/свободно | планирование, проверка слотов | все |
-| `pool_change` | изменить модель/слоты; честный ответ registered:true или reason+snippet | добавление/смена модели | user; lead - с ownerInstruction |
-| `pool_probe` | ручная проба недоступной модели реальным минимальным запросом (max_tokens 8, без tools/контекста); или всех недоступных моделей пула; успех снимает cooldown | вернуть модель в строй после лимита | user, lead |
+## Агенты
+
+| Инструмент | Что делает (tool definition) | Когда звать и детали | Аргументы | Ответ | Права |
+|---|---|---|---|---|---|
+| `agent_status` | Show the live status of agents (running, idle, stale, dead) with pings and failures; includes live session subagents even when absent from the store registry; filter by agent or card. | проверить «идёт/висит/ждёт/упал/завис»; stalled/stalls, агенты всех сессий проекта из heartbeat agent_live (owner, sessionId, remote); протухший heartbeat → stale | `agent`, `card` | `{at, agents[], pings[], failures[], stalls[]}` | все |
+| `agent_ping` | Build a ping message for an agent and deliver it to a live session subagent when available; delivery to store-only agents is up to the host. | агент завис дольше agents.stalePingMin; шаблонное сообщение; живому субагенту своей сессии доставляется, агенту другой сессии — честный remote/deliveryNote без ложной доставки | `agent`* | `{agent, status, minutes, message, delivered, owner?, ownerLabel?, sessionId?, remote?, live?, heartbeatStale?, heartbeatAgeMin?, messageId?, deliveryError?, deliveryNote?}` | в коде — все; контракт — lead/system |
+| `agent_stop` | Stop the current work of a live agent session through the DSH subagents interrupt API (ctx.subagents.interrupt, authority user); agent_stop records the attempt and never retires the card owner by itself. | завис/не отвечает, кнопка «Стоп» панели; останавливает живую сессию через ctx.subagents.interrupt, пишет событие agent_stop; чужую сессию DSH не останавливает | `agent`*, `reason` | `{agent, stopped, accepted, sessionId, reason?, eventId}` | в коде — все; контракт — lead/user |
+| `agent_handover` | Hand over a card from its current (stalled) agent to a new agent in the SAME worktree: lease passes to the new agent, open measurements are closed and continued with estimate/complexity preserved, uncommitted files stay, tmp/handover-<card>.md lists files/diff, the old session is interrupted when liveAgents.stop is available. | завис дольше agents.stallMin и не отвечает на пинг; новый агент в том же worktree/ветке, lease переходит, замеры закрываются/продолжаются с оценкой/сложностью, tmp/handover-<card>.md, событие agent_handover, остановка старой сессии при stopSession | `card`*, `agent`, `reason`, `worktree`, `wipCommit`, `stopSession` | `{cardId, fromAgent, toAgent, worktree, lease, measurementId, closedMeasurementIds[], files[], handoverFile, wipCommit?, sessionStopped, sessionStopError?, sessionStopNote?, warnings[], ...}` | в коде — все; контракт — lead/user |
+
+Действия панели вне реестра инструментов (не инструменты из чата): `agentRetire` — вывод
+агента другой сессии по имени (heartbeat-only тоже), снятие heartbeat, `agent_ttl` с причиной
+и owner (кнопка «Ретайр» на вкладке «Агенты»).
 
 ## Worktree и lease
 
@@ -80,16 +110,16 @@ Deny by default: незарегистрированная агентная се�
 главного checkout и копирует `.env`. Ответы содержат путь, ветку, lease (`owner`, `card`,
 `heartbeat`, `live`) и код ошибки в `{ok:false, code, message}`.
 
-| Инструмент | Что делает | Когда звать | Права |
-|---|---|---|---|
-| `worktree_list` | зарегистрированные worktree: `path`, `branch`, `head`, `main`, lease (`owner/card/live`) и осиротевшие lease; фильтр `agent` | проверить деревья и занятость перед запуском/сносом | все; agent - только свой worktree |
-| `worktree_add` | `git worktree add` (новая ветка или переиспользование), `node_modules`/`.env`, lease; `agent`/`name`/`card`/`branch`/`path`/`baseDir`/`baseBranch`; повтор того же владельца идемпотентен и продлевает lease; живой чужой lease - `WORKTREE_BUSY` | под каждый запуск - свежий worktree и lease | user/lead - любой; agent - только свой (owner/name = себя) |
-| `worktree_sync` | `fetch origin` + `merge` `origin/<pool.branch>` (или `baseBranch`) в worktree; берёт `path` или `agent`/`name`; tracked-грязь - `WORKTREE_DIRTY`, untracked паркуются в `tmp/parked/` (или остаются с `keepUntracked:true`) | первый шаг кодера в дереве; дерево отстало от ветки цикла | user/lead - любой; agent - только свой |
-| `worktree_remove` | снимает worktree и lease, удаляет ветку через `git branch -d` когда git разрешает; грязное дерево - `WORKTREE_DIRTY`, живой lease чужого владельца - `WORKTREE_BUSY` (владелец указывается `agent` или actor-агентом); главный checkout - `WORKTREE_MAIN` | после мержа среза/закрытия карточки | user/lead - свой/указанный `agent`; agent - только свой |
-
 Ошибки: `WORKTREE_FORBIDDEN`, `WORKTREE_BUSY`, `WORKTREE_DIRTY`, `WORKTREE_NOT_FOUND`,
 `WORKTREE_PATH_EXISTS`, `WORKTREE_MAIN`, `WORKTREE_GIT_FAILED`, `WORKTREE_MERGE_CONFLICT`,
 `WORKTREE_BASE_NOT_FOUND`, `CONFIG` (не git-репозиторий), `INVALID_ARGUMENT`.
+
+| Инструмент | Что делает (tool definition) | Когда звать и детали | Аргументы | Ответ | Права |
+|---|---|---|---|---|---|
+| `worktree_list` | List git worktrees with path, branch and lease; an agent sees only its own worktree. | проверить деревья и занятость перед запуском/сносом; фильтр agent; агент видит только своё дерево | `agent` | `{ok:true, count, worktrees:[{path, name, branch, head, main, lease:{owner, card, live}, ...}], orphanLeases?}` | все; agent — только свой worktree |
+| `worktree_add` | Create or reuse a git worktree (path, branch, node_modules/.env) and acquire its lease; refuses a live lease of another owner. | под каждый запуск — свежий worktree и lease; git worktree add (новая ветка или переиспользование), node_modules/.env, lease; повтор того же владельца идемпотентен и продлевает lease; живой чужой lease — WORKTREE_BUSY | `agent`, `name`, `card`, `branch`, `path`, `baseDir`, `baseBranch`, `linkNodeModules`, `copyEnv` | `{ok:true, created, existing, path, name, branch, agent, card, lease, linkedNodeModules, copiedEnv, warnings, isolationLine}` | user/lead — любой; agent — только свой (owner/name = себя) |
+| `worktree_sync` | Fetch and merge the cycle branch into a worktree; refuses tracked dirt and parks untracked files (or keeps them with keepUntracked). | первый шаг кодера в дереве; fetch origin + merge origin/<pool.branch> (или baseBranch); берёт path или agent/name; tracked-грязь — WORKTREE_DIRTY, untracked паркуются в tmp/parked/ (или остаются с keepUntracked) | `path`, `agent`, `name`, `baseBranch`, `keepUntracked`, `fetch` | `{ok:true, path, branch, upstream, before, after, merged, parked[], keptUntracked, warnings[]}` | user/lead — любой; agent — только свой |
+| `worktree_remove` | Remove a clean worktree and release its lease; refuses dirty trees and a live lease of another owner, deletes the branch when git allows. | после мержа среза/закрытия карточки; снимает дерево и lease, удаляет ветку через git branch -d когда git разрешает; грязное дерево — WORKTREE_DIRTY, живой чужой lease — WORKTREE_BUSY, главный checkout — WORKTREE_MAIN | `path`, `agent`, `name`, `deleteBranch` | `{ok:true, removed:true, path, branch, branchDeleted, leaseReleased, lease}` | user/lead — любой (owner или явный agent); agent — только свой |
 
 ## Git-цикл среза
 
@@ -98,39 +128,39 @@ Deny by default: незарегистрированная агентная се�
 store (или `target`/`branch`), файлы среза - `files`, «файлы:» карточки или бриф.
 Проектных путей и `scripts/` инструменты не вызывают; тесты - на синтетическом temp-репо.
 
-| Инструмент | Что делает | Когда звать | Права |
-|---|---|---|---|
-| `git_status` | ветка, HEAD, upstream, ahead/behind, изменения дерева (`changes[]` с кодом porcelain) | перед работой и после мержа | все |
-| `git_diff` | файлы, стат и (по `patch:true`) патч: `range`, `base...branch`, `base`, `staged` или рабочее дерево; `maxLines` режет патч | ревью среза, «что изменилось», сводка для отчёта | все |
-| `slice_commit` | коммит только файлов среза: скоуп = `files` + «файлы:» карточки + список брифа; заголовок Conventional Commits, при карточке scope = её id; хуки не обходятся; с карточкой пишет `ready_for_accept` (commitRef, numbers из аргумента или последнего `test_run`, artifacts из аргумента или файлов среза) | сдача среза в своём worktree | user/lead; agent - только свой срез |
-| `slice_merge` | мерж ветки среза в `pool.branch` (`--no-ff`), отказ при грязном дереве/конфликте с откатом, события `integrate_attempt/integrate_ok/integrate_refusal` | после ревью, в главном checkout | user/lead |
-| `git_push` | обычный `git push` ветки `pool.branch` (или `branch`) в `remote`; `confirm:true` обязателен, pre-push/CI-гейт не обходится, `--no-verify` не подставляется; `dryRun` ничего не отправляет | после мержа, при зелёном CI | user/lead |
-
 Ошибки: `GIT_FORBIDDEN` (права или чужой репозиторий), `GIT_SCOPE` (файл вне среза),
 `GIT_MESSAGE` (заголовок не по Conventional Commits или scope не карточка), `GIT_DIRTY`,
 `GIT_NOTHING_TO_COMMIT`, `GIT_COMMIT_FAILED`, `GIT_MERGE_CONFLICT`, `GIT_PUSH_FAILED`,
 `GIT_BRANCH` (мерж не в текущую ветку), `GIT_NOT_FOUND`, `CONFIRM_REQUIRED`, `CONFIG`
 (не git-репозиторий), `INVALID_ARGUMENT`.
 
+| Инструмент | Что делает (tool definition) | Когда звать и детали | Аргументы | Ответ | Права |
+|---|---|---|---|---|---|
+| `git_status` | Show the git state of a repository: branch, HEAD, upstream, ahead/behind and working-tree changes. | перед работой и после мержа; path по умолчанию — cwd сессии | `path` | `{ok:true, path, branch, detached, head, upstream, ahead, behind, clean, changes:[{code, path}]}` | все (read-only) |
+| `git_diff` | Show changed files, stat and optional patch for a range (base...branch), base, staged or the working tree. | ревью среза, «что изменилось», сводка для отчёта; range, base...branch, base, staged или рабочее дерево; patch:true включает патч, maxLines режет | `path`, `range`, `base`, `branch`, `staged`, `patch`, `maxLines` | `{ok:true, path, range, files:[{status, path}], stat, shortstat, patch?, patchLines?, truncated?}` | все (read-only) |
+| `slice_commit` | Commit only the slice files (files/card «файлы:»/brief) with a Conventional Commits header; git hooks are not bypassed. | сдача среза в своём worktree; скоуп = files + «файлы:» карточки + список брифа; заголовок Conventional Commits, при карточке scope = её id; хуки не обходятся; с карточкой пишет ready_for_accept (commitRef, numbers, artifacts) | `message`*, `files`, `card`, `brief`, `numbers`, `artifacts`, `summary`, `path` | `{ok:true, sha, branch, card, files[], message, shortstat, eventError?}` | user/lead; agent — только свой worktree/lease/карточка (GIT_FORBIDDEN) |
+| `slice_merge` | Merge a slice branch into the cycle branch (pool.branch): refuses a dirty tree or a conflict and records integrate events. | после ревью, в главном checkout; мерж ветки среза в pool.branch (--no-ff), отказ при грязном дереве/конфликте с откатом, события integrate_attempt/integrate_ok/integrate_refusal | `branch`*, `target`, `card`, `message`, `path`, `noFf` | `{ok:true, merged, upToDate, branch, target, commitRef, files, durationSec?, message, attemptEventError?, eventError?}` | user/lead (agent — GIT_FORBIDDEN) |
+| `git_push` | Push the cycle branch to a remote with a normal git push (pre-push hooks and CI gates run; no --no-verify). | после мержа, при зелёном CI; обычный git push ветки pool.branch (или branch) в remote; confirm:true обязателен, pre-push/CI-гейт не обходится; dryRun ничего не отправляет и не пишет событие | `confirm`, `branch`, `remote`, `path`, `card`, `dryRun` | `{ok:true, branch, remote, sha, remoteSha, aheadCommits, pushed, upToDate, dryRun, output, eventError?}` | user/lead (agent — GIT_FORBIDDEN) |
+
 ## Настройки
 
-| Инструмент | Что делает | Когда звать | Права |
-|---|---|---|---|
-| `setting_show` | значение ключа из реестра O.6 | прочитать настройку перед действием | user/lead |
-| `setting_change` | изменить ключ с валидацией и свитчем прав; пишет settings_change | по явной команде владельца | user всегда; lead - с ownerInstruction и при leadCanChangeSettings |
-| `setting_propose` | предложить значение без изменения | воркер видит проблему настройки | любой agent |
+| Инструмент | Что делает (tool definition) | Когда звать и детали | Аргументы | Ответ | Права |
+|---|---|---|---|---|---|
+| `setting_show` | Show one setting by key, or every setting as a tree; secrets are only marked set or not set. | прочитать настройку перед действием; один ключ или дерево всех; секреты — только {key, secret:true, set} | `key` | один ключ: `{key, value}` или `{key, secret:true, set}`; без ключа — дерево значений | все |
+| `setting_change` | Change one setting; the lead needs ownerInstruction, an agent is refused or downgraded to a proposal. | по явной команде владельца; валидация реестра ключей, свитч прав, событие settings_change; lead при automation.leadCanChangeSettings=false получает предложение; agent при automation.agentCannotChangeSettings=true — SETTINGS_FORBIDDEN | `key`*, `value`*, `ownerInstruction` | `{ok:true, changed:true, key, old, new, ownerInstruction, eventId}` или `{ok:true, changed:false, proposed:true, ...}` для предложения | user; lead — с ownerInstruction; agent — отказ |
+| `setting_propose` | Propose a setting value without changing it; any actor may, the owner decides. | воркер видит проблему настройки; значение не меняет, пишет setting_proposed с причиной | `key`*, `value`*, `reason` | `{ok:true, proposed:true, key, value}` | все |
 
-## Метрики и экспериментальная петля
+## Метрики, эксперименты и улучшения
 
-| Инструмент | Что делает | Когда звать | Права |
-|---|---|---|---|
-| `metric_show` | метрики из журнала за окно (from/to/metrics); агрегат `signals` - авто-наблюдения сигналов (n, значение, доля, тренд) и открытые кандидаты улучшения | планирование, ретро, отчёт | все |
-| `experiment_list` | список экспериментов со статусом и CI | посмотреть идущие/принятые | lead/user |
-| `experiment_start` | запуск A/B с пре-регистрацией правила решения | есть боль и рычаг из §15.3 | lead/user |
-| `experiment_stop` | остановить эксперимент | вручную владельцем или петлёй | lead/user |
-| `improvement_list` | кандидаты улучшения: путь, статус, окно, эффект, эпитафия + числа по статусам (status/path/limit) | что в работе, что подтверждено, что в архиве | все |
-| `improvement_choose` | выбрать РОВНО один путь (inject/card/practice) с конкретной ссылкой и пре-регистрировать метрику/окно; лимит инжекта §15.6 проверяется до записи | у кандидата есть решение, артефакт пути готов | lead/user |
-| `improvement_close` | закрыть: без эпитафии - оценить эффект (подтверждён - остаётся, нет эффекта/просрочено - архив); с эпитафией - архив с причиной | окно эффекта истекло или решение снять | lead/user |
+| Инструмент | Что делает (tool definition) | Когда звать и детали | Аргументы | Ответ | Права |
+|---|---|---|---|---|---|
+| `metric_show` | Show metric aggregates over a time window: cards by column and status, events by kind, measurements count and total minutes. | планирование, ретро, отчёт; окно from/to, выбор metrics; агрегат signals — авто-наблюдения сигналов и открытые кандидаты улучшения | `from`, `to`, `metrics` | `{ok:true, window:{from, to}, metrics:{cards?, events?, measurements?, signals?}}` | все (read-only) |
+| `experiment_list` | List experiments, optionally filtered by status. | посмотреть идущие/принятые эксперименты; фильтр status | `status` | массив экспериментов `[{id, leverId, status, decisionRule, result?, startedAt, stoppedAt?}]` | все |
+| `experiment_start` | Start an experiment: a running record and an experiment_started event in one transaction. | есть боль и рычаг; A/B с пре-регистрацией правила решения, запись running и событие experiment_started одной транзакцией | `name`*, `arm`, `rulesVersion` | `{ok:true, experiment, eventId}` | user/lead (agent — INVALID_ARGUMENT) |
+| `experiment_stop` | Stop a running experiment with a reason; a second stop is refused. | вручную владельцем или петлёй; только running, повторный стоп — отказ, событие experiment_stopped | `id`*, `reason`* | `{ok:true, experiment, eventId}` | user/lead (agent — INVALID_ARGUMENT) |
+| `improvement_list` | List improvement candidates with path, status, effect and archive; filters by status and path. | что в работе, что подтверждено, что в архиве; фильтры status, path, limit; числа по статусам | `status`, `path`, `limit` | `{ok:true, candidates[], counts}` | все |
+| `improvement_choose` | Choose exactly one path for a candidate (inject \| card \| practice) and pre-register its metric and effect window; the §15.6 inject budget is enforced. | у кандидата есть решение, артефакт пути готов; выбрать ровно один путь (inject/card/practice), пре-регистрировать метрику и окно; лимит инжекта §15.6 проверяется до записи | `id`*, `path`*, `ref`*, `metric`, `windowFrom`, `windowTo` | `{ok:true, candidate, eventId?}` — кандидат с путём, метрикой и окном | user/lead (agent — INVALID_ARGUMENT) |
+| `improvement_close` | Close an improvement: evaluate its effect (confirmed stays, no effect/expired is archived with an epitaph) or archive it with an explicit epitaph. | окно эффекта истекло или решение снять; без эпитафии оценивает эффект (подтверждён — остаётся, нет эффекта/просрочено — архив), с эпитафией — архив с причиной | `id`*, `epitaph` | `{ok:true, candidate, decision, stats?, changed, eventId?}`; у архивного — decision={effect.decision} или "archived" | user/lead (agent — INVALID_ARGUMENT) |
 
 Жизненный цикл улучшения: сигнал (`metric_show` → `signals`) → кандидат (`openImprovements` в тике) →
 один путь → окно эффекта → подтверждение или авто-архив (`sweep_improvements` в тике). Guard
@@ -139,46 +169,50 @@ store (или `target`/`branch`), файлы среза - `files`, «файлы:
 
 ## Соул ролей
 
-| Инструмент | Что делает | Когда звать | Права |
-|---|---|---|---|
-| `soul_show` | Соул роли и вставки | старт сессии и команда «обнови Соул» | user/lead |
-| `soul_insert` | добавить вставку оркестратора в роль | принятое правило/решение для потоков; в свою роль - только по команде владельца | lead |
-| `soul_set` | заменить текст Соула (с версией) | владелец правит Соул в UI | user только (§17.2) |
-| `soul_restore` | восстановить версию Соула из снапшота | откат неудачной правки | user/lead |
+| Инструмент | Что делает (tool definition) | Когда звать и детали | Аргументы | Ответ | Права |
+|---|---|---|---|---|---|
+| `soul_show` | Show the role Soul text, the orchestrator insertions and the version history. | старт сессии и команда «обнови Соул»; роль coder/reviewer/tester/orchestrator; версии — без текста снапшотов | `role`* | `{role, soul, insertions[], versions:[{version, changedBy, changedAt}]}` | все (read-only) |
+| `soul_insert` | Insert an orchestrator note into a role Soul; the orchestrator role needs ownerInstruction. | принятое правило/решение для потоков; в роли воркеров — свободно, в роль orchestrator — только с ownerInstruction; текст Соула владельца не меняет | `role`*, `text`*, `ownerInstruction` | `{ok:true, role, insertion, insertions[], eventId}` | user; lead — воркеры свободно, orchestrator — с ownerInstruction; agent/system — отказ при automation.agentCannotChangeSettings |
+| `soul_remove` | Remove one orchestrator insertion from a role Soul by index; the orchestrator role needs ownerInstruction. | удалить вставку по индексу (0-based); права как у вставки — роли воркеров свободно, orchestrator по ownerInstruction | `role`*, `index`*, `ownerInstruction` | `{ok:true, role, removed, insertions[], eventId}` | user; lead — воркеры свободно, orchestrator — с ownerInstruction; agent/system — отказ при automation.agentCannotChangeSettings |
+| `soul_set` | Set the role Soul text; only the owner (actor user) may, and every write is a new version. | владелец правит текст Соула в UI; каждая запись — новая версия в soul_versions | `role`*, `text`* | `{ok:true, role, soul, version, eventId}` | user only (§17.2) |
+| `soul_restore` | Restore a role Soul from a version; only the owner (actor user) may, and the restore is a new version. | откат неудачной правки; откат пишется новой версией, старые снапшоты не теряются | `role`*, `version`* | `{ok:true, role, soul, restoredFrom, version, eventId}` | user only |
 
-## Проверки и CI
+## Проверки, CI и git-хуки
 
-| Инструмент | Что делает | Когда звать | Права |
-|---|---|---|---|
-| `guard_check` | вердикт process-guard из пакета: `{strict?, ci?, section?}` → `{ok, problems[], passedChecks[]}`; секция фильтрует проблемы; при нарушениях пишет `guard_hit` по правилам (guard CLI - тоже) | перед коммитом/сдачей, диагностика красного guard | все (read-only) |
-| `check_run` | прогнать проверки этапа/релиза | scope закреплён; диагностика прогонов | system; lead |
-| `ci_status` | статус CI ветки или ПР от адаптера GitProvider; зелёный/красный пишет `ci_green`/`ci_red`, ветка обновляет снимок `ci_status` | перед пушем, при красном CI | все |
+| Инструмент | Что делает (tool definition) | Когда звать и детали | Аргументы | Ответ | Права |
+|---|---|---|---|---|---|
+| `guard_check` | Run the process guard from the package and return its verdict; section narrows problems to one group (board, journals, hypotheses, agents, delivery, hygiene, process). | перед коммитом/сдачей, диагностика красного guard; strict/ci как у CLI, section фильтрует проблемы; при нарушениях пишет guard_hit; read-only | `strict`, `ci`, `section` | `{ok, problems:[{section?, text, ...}], passedChecks}` | все (read-only) |
+| `check_run` | Show saved release checks and stage events for a card, release or stage. | диагностика сохранённых проверок этапа/релиза; нужен хотя бы один фильтр card/release/stage; пустой набор — INVALID_ARGUMENT | `card`, `release`, `stage` | `{ok:true, scope:{card, release, stage}, results[], passed, failed}` | все (read-only) |
+| `ci_status` | Read the CI status of a branch or pull request through the git provider. | перед пушем, при красном CI; ровно один из branch/pr; от адаптера GitProvider, unknown — честное «не проверен»; зелёный/красный пишет ci_green/ci_red и снимок ci_status | `branch`, `pr` | `{ok:true, ...статус провайдера (status, sha, red, jobs, runUrl), panel, target:{branch}\|{pr}}` | все |
+| `hook_install` | Install the orchestrator git hooks (pre-commit, commit-msg, pre-push) into the common git dir; existing hooks are backed up byte-for-byte first. | ставит управляемые pre-commit, commit-msg, pre-push в общий git-каталог всех worktree; чужой хук один раз бэкапится байт-в-байт; изменённый после установки чужой хук — HOOK_CONFLICT | — | `{ok:true, gitDir, hooksDir, hooks:[{name, backup\|null}]}` | в коде — все; контракт — user/lead |
+| `hook_uninstall` | Remove the orchestrator git hooks and restore the backed-up originals byte-for-byte; foreign hooks without a backup are left untouched. | снимает управляемые хуки и возвращает бэкапы байт-в-байт; чужой хук без бэкапа не трогает | — | `{ok:true, gitDir, hooksDir, hooks:[{name, action, reason?}]}` (action: restored\|removed\|skipped\|untouched) | в коде — все; контракт — user/lead |
 
 ## Релизы
 
-| Инструмент | Что делает | Когда звать | Права |
-|---|---|---|---|
-| `release_create` | создать релиз (ветки из настроек, confirmBranch) | начало релиза | user/lead по настройкам |
-| `release_scope` | добавить карточки в скоуп (префикс эпика, не занятые другим релизом) | набор партии | user/lead |
-| `release_show` | состояние релиза: статус, скоуп, проверки, ПР | проверка перед действием | user/lead |
-| `release_checks` | прогнать релизные проверки хостом | после scope lock | user/lead |
-| `release_push` | push/PR/merge по состоянию релиза (confirm) | checks зелёные - push; ПР есть - merge | user/lead по release.pushBy |
-| `release_block` | заблокировать мержи в Pre-release | стабилизация | user/lead |
-| `release_cancel` | отменить релиз (confirm); ветку/worktree снимает только владелец | разбор причины отмены | user/lead |
+| Инструмент | Что делает (tool definition) | Когда звать и детали | Аргументы | Ответ | Права |
+|---|---|---|---|---|---|
+| `release_create` | Create a release; id and branches default to the release.* settings. | начало релиза; id и ветки по умолчанию из настроек release.*; событие release_created | `name`, `id`, `sourceBranch`, `releaseBranch`, `targetBranch` | созданный релиз `{id, name, sourceBranch, releaseBranch, targetBranch, status, ...}` | user/lead (agent — RELEASE_FORBIDDEN) |
+| `release_scope` | Add cards to a release; a card of another release refuses the whole set. | набор партии; карточка другого релиза — отказ всего набора; событие release_add | `release`*, `cards`* | `{release, added:[краткие карточки], skipped:[id]}` | user/lead |
+| `release_show` | Show a release with its cards, checks and scope state. | проверка перед действием; релиз, карточки, проверки, состояние скоупа, активность | `release`* | `{...release, cards[], checks[], scopeLocked, scopeReason, active}` | user/lead |
+| `release_checks` | Run the release checks on the host; the scope must be locked first. | после scope lock; прогон проверок хостом, результаты в release_check_runs и события gate_run/gate_failed; скоуп закрепляется | `release`* | `{ok, release, checks[], passed, failed, failedRequired[]}` | user/lead |
+| `release_push` | Push the release branch, read its CI, open the PR and merge it when release.autoMergePr is on; confirm is required. | checks зелёные — push/PR; ПР есть — merge при release.autoMergePr; confirm:true обязателен; второй активный релиз блокирует релиз; ошибки CI — CI_RED/CI_NOT_GREEN/PR_CI_RED/PR_CI_NOT_GREEN, события ci_green/ci_red/pr_merged | `release`*, `confirm` | `{ok, pushed, prUrl?, merged, release, message?}` или отказ `{ok:false, code, ci?, release, message}` | user; lead — при release.pushBy = orchestrator\|auto; agent — RELEASE_FORBIDDEN |
+| `release_block` | Block new merges into a release with a reason. | стабилизация; запрет новых мержей в релиз, обратимо; событие release_block | `release`*, `reason` | обновлённый релиз (с blocked, blockReason) | user/lead |
+| `release_cancel` | Cancel a release; confirm is required because it changes the release state. | разбор причины отмены; только не done/cancelled, confirm:true; ветку/worktree снимает только владелец; событие release_cancelled | `release`*, `confirm` | отменённый релиз (status "cancelled") | user/lead; подтверждение confirm |
 
 ## Обслуживание и журнал
 
-| Инструмент | Что делает | Когда звать | Права |
-|---|---|---|---|
-| `tick_report` | отчёт тика по разделам | диагностика, простой, отчёт | lead/user |
-| `log_tail` | хвост событий: kind?, card?, since?, limit? | журнал панели, realtime-poll | lead/user |
-| `model_catalog` | каталог моделей профиля DSH (read-only) | мастер добавления модели, проверка пула | все |
-| `backup_create` | создать backup БД | перед миграцией/риском | user |
-| `backup_restore` | восстановить из backup (confirm, проверка после) | авария | user |
-| `prune_run` | почистить журналы по порогам с числами (confirm) | хранилище у лимита | user |
-| `board_import` | импорт старой доски с отчётом сверки N→N | миграция | user |
-| `notification_list` | уведомления и счётчик непрочитанных (unackedOnly - только непрочитанные) | центр уведомлений, бейдж | все |
-| `notification_ack` | отметить уведомление прочитанным (идемпотентно) | центр уведомлений | user/lead |
+| Инструмент | Что делает (tool definition) | Когда звать и детали | Аргументы | Ответ | Права |
+|---|---|---|---|---|---|
+| `tick_report` | Render the orchestrator tick report: work in progress, last iteration, calibration, hypotheses, next card and pool. | диагностика, простой, отчёт; разделы тика: работа в процессе, последняя итерация, калибровка, гипотезы, следующая карточка, пул | `now` | отчёт по разделам тика (объект разделов) | все (read-only) |
+| `log_tail` | Tail the event journal after a cursor; filter by kind or card and page with limit. | журнал панели, realtime-poll; фильтры kind, card, курсор since, limit; возрастание id | `kind`, `card`, `since`, `limit` | `{ok:true, events[], cursor}` | все (read-only) |
+| `journal_rotate` | Rotate one process journal into the archive: plan by default, apply writes (orchestrator/owner only). | ротация журнала процесса в архив; по умолчанию план, apply:true пишет и укорачивает (только user/lead); file, keep | `file`, `keep`, `apply` | `{ok:true, ...}` — план или итог ротации (файл, архив, перенесено, оставлено) | план — все; apply:true — user/lead |
+| `iteration_close` | Record an iteration metric and retro, run the closing guard and roll the records back when it is red for anything but iteration debt. | закрытие итерации; метрика + мини-ретро + наблюдение по гипотезе, затем финальный guard; при красном guard не только по долгу итерации записи откатываются; пишет iteration_closed | `card`*, `retro`*, `iteration`, `files`*, `lines`, `flakes`, `tree`, `outcome`, `note`, `model`, `kind` | `{ok, status, card, iteration, committed, removed, excerpt, problems[], ...}` | user/lead (agent — FORBIDDEN) |
+| `backup_create` | Create a consistent backup of the orchestrator store in .dsh/backups. | перед миграцией/риском; консистентный снимок БД (VACUUM INTO, учитывает WAL) в .dsh/backups/<timestamp>.db, окно хранения самых свежих копий | — | `{ok:true, path, sizeBytes}` | в коде — все; контракт — user |
+| `backup_restore` | Copy a backup to a target path; owner only, confirm required, the live store file cannot be replaced. | авария; только владелец и confirm:true; пока store открыт, подменять его файл нельзя — копия кладётся в target; -wal/-shm цели перезаписи удаляются | `file`*, `confirm`, `target` | `{ok:true, restored:true, source, target, sizeBytes}` | user only |
+| `prune_run` | Prune old events and measurements by the retention settings; confirm is required. | хранилище у лимита; удаляет события старше storage.retentionDays (0 — без ограничения), confirm:true обязателен; история карточек и события из receipts остаются | `confirm` | `{ok:true, days, ...счётчики pruneEvents, report}` или `{ok:true, days, skipped:true, report}` | в коде — все (нужен confirm); контракт — user |
+| `notification_list` | List orchestrator notifications, newest first, with the unread count; unackedOnly hides acknowledged ones. | центр уведомлений, бейдж; новые первыми; unackedOnly — только непрочитанные | `unackedOnly` | `{notifications[], unackedCount}` | все |
+| `notification_ack` | Mark a notification as read; repeating it is idempotent and keeps the first ack time. | центр уведомлений; идемпотентно, повтор сохраняет первый ackedAt; неизвестный id — NOTIFICATION_NOT_FOUND | `id`* | `{id, ackedAt, ackedBy, unackedCount}` | user/lead (agent — FORBIDDEN) |
+| `notification_ack_all` | Mark every unread notification as read; repeating it is idempotent (empty acked, counter 0). | центр уведомлений, «прочитать все»; отмечает все непрочитанные, повтор идемпотентен (пустой acked, счётчик 0) | — | `{acked:[id], unackedCount}` | user/lead (agent — FORBIDDEN) |
 
 ## Общие правила инструментов
 
@@ -208,20 +242,3 @@ store (или `target`/`branch`), файлы среза - `files`, «файлы:
 | «включи авто-пуш» | `setting_change(release.autoPush=true)` |
 | «TTL кодеров 45» | `setting_change(agents.maxSessionMinutes=45)` |
 | «режим Релиз» | `setting_change(board.mode=release)` |
-| «закрой приём» | `setting_change(board.intakeOpen=false)` |
-| «ручной режим» | `setting_change(flow.manualMode=true)` |
-| «стоп» | `setting_change(board.stop=true)` |
-| «добавь 1 flash» | `pool_change(pool.models)` / `setting_change(pool.models)` |
-| «покажи пул» | `pool_show` (read-only, инструкция не нужна) |
-| «останови эксперимент X» | `experiment_stop` |
-
-Владелец от своего имени (`user`) инструкцию не прикладывает; воркер (`agent`) получает
-отказ и предлагает `setting_propose`.
-
-## Расхождения в именах внутри SPEC
-
-- Приложение J в действии «Редактировать поле» называет `card_update`; канон Приложения K -
-  `card_change` (здесь используется канон).
-- Стоп-кнопка: `board_stop` встречается в Приложении J (действие) и в O.2 (kind события
-  `board_stop{stop:bool}`); отдельного инструмента в каноне Приложения K нет, §16.4 задаёт
-  рычаг как `setting_change(board.stop=true)` - это и есть канонический путь.

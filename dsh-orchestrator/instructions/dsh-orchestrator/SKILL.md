@@ -59,20 +59,31 @@ whenToUse: The user says "режим оркестратора", asks to take the
 
 - **Доска и карточки:** `card_find`, `card_show`, `card_create`, `card_change`, `card_comment`,
   `card_ack`, `card_move`, `card_status`, `card_attach`, `card_detach`; эпики —
-  `epic_children`, `epic_stack`, `epic_reorder`; сводка доски — `orchestrator_status`.
+  `epic_children`, `epic_stack`, `epic_reorder`; сводка доски — `orchestrator_status`;
+  JSON-обмен доски — `board_export`, `board_import`.
+- **Брифы карточек:** `brief_set` (новая версия брифа в store), `brief_show` (текущая версия),
+  `brief_list` (история версий).
 - **Флоу и отчёты потоков:** `flow_event` (owner-этап — решение оркестратора/владельца, auto —
   по checks), `stage_report`, `review_verdict`, `test_verdict`.
 - **Поток и агенты:** `spawn_request` (запускает поток целиком: решение сервиса assigned|idle; при assigned — свежий worktree+lease, замер, бриф из карточки/Соула/вставок/инжекта store и старт субагента с готовым промптом, либо `launch.subagent` без хост-API), `agent_status`, `agent_ping`, `agent_stop`, `agent_handover`.
+- **Worktree и git-цикл среза:** `worktree_list`, `worktree_add`, `worktree_sync`,
+  `worktree_remove`; `git_status`, `git_diff`, `slice_commit`, `slice_merge`, `git_push`.
 - **Пул и модели:** `pool_show`, `pool_change` (оркестратору — с `ownerInstruction`),
+  `pool_probe` (ручная проба недоступной модели реальным минимальным запросом),
   `model_catalog`.
 - **Настройки:** `setting_show`, `setting_change` (владелец всегда; оркестратор — по
   `ownerInstruction` и свитчу), `setting_propose` (значение не меняет).
-- **Метрики и журнал:** `metric_show` (агрегаты за окно), `log_tail` (хвост журнала по курсору).
-- **Релизы и CI:** `release_create`, `release_scope`, `release_show`, `release_checks`,
-  `release_push`, `release_block`, `release_cancel`; `ci_status`, `check_run`.
+- **Метрики и журнал:** `metric_show` (агрегаты за окно), `log_tail` (хвост журнала по курсору),
+  `tick_report` (отчёт тика), `journal_rotate` (ротация журнала процесса),
+  `iteration_close` (закрытие итерации: метрика, ретро, guard).
+- **Релизы, CI и проверки:** `release_create`, `release_scope`, `release_show`, `release_checks`,
+  `release_push`, `release_block`, `release_cancel`; `ci_status`, `check_run`;
+  `guard_check`; git-хуки — `hook_install`, `hook_uninstall`.
+- **Улучшения и уведомления:** `improvement_list`, `improvement_choose`, `improvement_close`;
+  `notification_list`, `notification_ack`, `notification_ack_all`.
 - **Обслуживание и эксперименты:** `backup_create`, `backup_restore`, `prune_run`;
   `experiment_list`, `experiment_start`, `experiment_stop`.
-- **Соул ролей:** `soul_show`, `soul_insert`, `soul_set`, `soul_restore`.
+- **Соул ролей:** `soul_show`, `soul_insert`, `soul_remove`, `soul_set`, `soul_restore`.
 
 **Панель** `@local/dsh-orchestrator` (главный слот DSH, старт на `/board`, запись в боковой
 панели) читает тот же store через хост-роуты `/api/orchestrator/*`; её мутации идут теми же

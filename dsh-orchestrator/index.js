@@ -116,7 +116,7 @@ function summarize(columns, boardPath, column) {
  * `orchestrator_status`: the project board summary from the store, not the archived board file.
  * @param {ReturnType<typeof createWorkspaceScope>} workspace - one store per project root.
  */
-function createStatusTool(workspace) {
+export function createStatusTool(workspace) {
   return {
     name: 'orchestrator_status',
     description: 'Summarize the project kanban board from the orchestrator store (.dsh/orchestrator.db): total cards and cards per column. Pass `column` to narrow to one column by id or title.',

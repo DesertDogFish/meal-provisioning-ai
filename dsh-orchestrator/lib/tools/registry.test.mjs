@@ -29,7 +29,7 @@ function execFor(dir, header = {}) {
   }
 }
 
-/** Workspace, board columns and the 61 definitions over a temporary store. */
+/** Workspace, board columns and the registry definitions over a temporary store. */
 async function setup(dir) {
   const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
   const store = workspace.storeFor(dir)
@@ -40,12 +40,12 @@ async function setup(dir) {
   return { workspace, byName: new Map(definitions.map((tool) => [tool.name, tool])) }
 }
 
-test('definitions: 73 canonical names, unique, full DSH contract', () => {
+test('definitions: 77 canonical names, unique, full DSH contract', () => {
   const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
   try {
     const definitions = createToolDefinitions({ workspace, catalog: async () => ['sub/subq-savant-1.4'] })
-    assert.equal(definitions.length, 73)
-    assert.equal(new Set(definitions.map((tool) => tool.name)).size, 73)
+    assert.equal(definitions.length, 77)
+    assert.equal(new Set(definitions.map((tool) => tool.name)).size, 77)
 
     for (const tool of definitions) {
       assert.equal(typeof tool.description, 'string')
@@ -59,7 +59,40 @@ test('definitions: 73 canonical names, unique, full DSH contract', () => {
   }
 })
 
-test('notification tools: ack через адаптер идемпотентен, доменный отказ - значением', async () => {
+test('brief tools: set/show/list через адаптер, полный текст в render, доменные отказы - значением', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const store = workspace.storeFor(dir)
+      store.cards.create({ id: 'k1', columnId: 'todo', title: 'Бриф' })
+      store.cards.create({ id: 'k2', columnId: 'todo', title: 'Без брифа' })
+      const exec = execFor(dir)
+      const saved = await byName.get('brief_set').execute({ card: 'k1', text: 'Сделай срез' }, exec)
+      assert.deepEqual([saved.ok, saved.result.card, saved.result.version, saved.result.agent], [true, 'k1', 1, null])
+      const shown = await byName.get('brief_show').execute({ card: 'k1' }, exec)
+      assert.equal(shown.result.text, 'Сделай срез')
+      assert.match(byName.get('brief_show').output.render({}, shown)[0].text, /^brief k1 v1[\s\S]*Сделай срез$/)
+      assert.match(byName.get('brief_list').output.render({}, await byName.get('brief_list').execute({ card: 'k1' }, exec))[0].text, /v1/)
+
+      const agentExec = execFor(dir, { id: 'coder-1', parentSession: 'sess-lead' })
+      const byAgent = await byName.get('brief_set').execute({ card: 'k1', text: 'Вторая версия' }, agentExec)
+      assert.deepEqual([byAgent.ok, byAgent.result.agent, byAgent.result.version], [true, 'coder-1', 2])
+      const listed = await byName.get('brief_list').execute({ card: 'k1' }, exec)
+      assert.deepEqual(listed.result.briefs.map((row) => row.version), [2, 1])
+
+      const noBrief = await byName.get('brief_show').execute({ card: 'k2' }, exec)
+      assert.deepEqual([noBrief.ok, noBrief.code], [false, 'BRIEF_NOT_FOUND'])
+      const noCard = await byName.get('brief_set').execute({ card: 'k404', text: 'x' }, exec)
+      assert.deepEqual([noCard.ok, noCard.code], [false, 'CARD_NOT_FOUND'])
+      const missingText = await byName.get('brief_set').execute({ card: 'k1' }, exec)
+      assert.deepEqual([missingText.ok, missingText.code], [false, 'INVALID_ARGUMENT'])
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+test('notification tools: ack и ack_all через адаптер идемпотентны, доменный отказ - значением', async () => {
   await withTempDir(async (dir) => {
     const { workspace, byName } = await setup(dir)
     try {
@@ -77,6 +110,10 @@ test('notification tools: ack через адаптер идемпотентен
 
       assert.deepEqual(await ack.execute({ id: 'нет-такого' }, execFor(dir)),
         { ok: false, code: 'NOTIFICATION_NOT_FOUND', message: 'уведомление «нет-такого» не найдено' })
+
+      workspace.storeFor(dir).notifications.create({ id: 'n2', kind: 'ci_green' })
+      const ackAll = await byName.get('notification_ack_all').execute({}, execFor(dir))
+      assert.deepEqual([ackAll.ok, ackAll.result.acked, ackAll.result.unackedCount], [true, ['n2'], 0])
     } finally {
       workspace.dispose()
     }
