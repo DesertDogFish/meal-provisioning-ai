@@ -101,3 +101,36 @@ describe('live-status: реальная потеря работы остаётс
     assert.deepEqual(report.retirees, []);
   });
 });
+
+
+describe('live-status: возобновляемая inactive-сессия (k5950)', () => {
+  it('resumable-сессия не dead: ни провала, ни retire, статус idle', () => {
+    store.cards.create({ id: 'k1', columnId: 'in_progress', title: 'k1', currentAgent: 'coder-work' });
+    store.agents.register({ name: 'coder-work', baseName: 'coder-work', model: 'm1', createdAt: ago(180) });
+    store.measurements.add({ cardId: 'k1', agent: 'coder-work', startTs: ago(150) });
+
+    const report = collect({ resumable: ['coder-work'] });
+
+    assert.equal(report.agents.find((agent) => agent.name === 'coder-work').status, 'idle');
+    assert.deepEqual(report.failures, []);
+    assert.deepEqual(report.retirees, []);
+    apply(report);
+    assert.equal(store.agents.get('coder-work').retiredAt, null);
+    assert.equal(store.agents.get('coder-work').status, 'idle');
+    assert.equal(store.events.list({ kind: 'agent_fail' }).length, 0);
+  });
+
+  it('явно closed/unavailable сессия сильнее resumable: провал остаётся', () => {
+    store.cards.create({ id: 'k1', columnId: 'in_progress', title: 'k1', currentAgent: 'coder-work' });
+    store.agents.register({ name: 'coder-work', baseName: 'coder-work', model: 'm1', createdAt: ago(180) });
+    store.measurements.add({ cardId: 'k1', agent: 'coder-work', startTs: ago(150) });
+
+    const report = collect({
+      resumable: ['coder-work'],
+      sessions: { 'coder-work': { status: 'closed', lastSeenAt: ago(2) } },
+    });
+
+    assert.equal(report.failures.length, 1);
+    assert.equal(report.failures[0].reason, 'crashed');
+  });
+});

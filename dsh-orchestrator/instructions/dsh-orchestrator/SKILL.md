@@ -65,7 +65,7 @@ whenToUse: The user says "режим оркестратора", asks to take the
   `brief_list` (история версий).
 - **Флоу и отчёты потоков:** `flow_event` (owner-этап — решение оркестратора/владельца, auto —
   по checks), `stage_report`, `review_verdict`, `test_verdict`.
-- **Поток и агенты:** `spawn_request` (запускает поток целиком: решение сервиса assigned|idle; при assigned — свежий worktree+lease, замер, бриф из карточки/Соула/вставок/инжекта store и старт субагента с готовым промптом, либо `launch.subagent` без хост-API), `agent_status`, `agent_ping`, `agent_stop`, `agent_handover`.
+- **Поток и агенты:** `spawn_request` (запускает поток целиком: решение сервиса assigned|idle; при assigned — свежий worktree+lease, замер, бриф из карточки/Соула/вставок/инжекта store и старт субагента с готовым промптом, либо `launch.subagent` без хост-API), `agent_status`, `agent_ping`, `agent_stop`, `agent_handover`, `recover_agents` (после краша/рестарта DSH возобновляет ту же сессию коротким «продолжай с текущего места», fallback — handover).
 - **Worktree и git-цикл среза:** `worktree_list`, `worktree_add`, `worktree_sync`,
   `worktree_remove`; `git_status`, `git_diff`, `slice_commit`, `slice_merge`, `git_push`.
 - **Пул и модели:** `pool_show`, `pool_change` (оркестратору — с `ownerInstruction`),

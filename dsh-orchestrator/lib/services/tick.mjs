@@ -132,6 +132,16 @@ function openMeasurements(store, cardId) {
   return store.measurements.list({ ...filter, open: true });
 }
 
+/**
+ * k5950: агенты с возобновляемой inactive-сессией DSH (config.recovery.resumable /
+ * config.liveStatus.resumable). Их тик не считает мёртвыми: не пишет agent_fail,
+ * не выводит в retired, не закрывает замер по TTL и не шлёт agent_stall/agent_ttl.
+ */
+function resumableOf(config) {
+  const raw = config?.recovery?.resumable ?? config?.liveStatus?.resumable ?? [];
+  return new Set(Array.isArray(raw) || raw instanceof Set ? raw : []);
+}
+
 /** Контекст одного тика: время, конфиг, общий журнал записей и дедупликация по окну. */
 function createContext({ store, now, config }) {
   const nowDate = now instanceof Date ? now : new Date(now);
@@ -237,6 +247,7 @@ function checkLiveStatus({ store, nowMs, config, emitted }) {
     leases: Array.isArray(live.leases) ? live.leases : [],
     leaseFile: typeof live.leaseFile === 'string' && live.leaseFile ? live.leaseFile : null,
     sessions: live.sessions && typeof live.sessions === 'object' ? live.sessions : {},
+    resumable: resumableOf(config),
     ...(Number.isInteger(live.eventLimit) && live.eventLimit > 0 ? { eventLimit: live.eventLimit } : {}),
   });
   const afterId = store.events.list({ limit: 1 })[0]?.id ?? 0;
@@ -268,7 +279,9 @@ function checkStalls({ store, nowMs, config, emit, hasRecent }) {
     leases: Array.isArray(live.leases) ? live.leases : null,
     leaseFile,
   });
+  const resumable = resumableOf(config);
   for (const stall of stalls) {
+    if (resumable.has(stall.agent)) continue;
     if (hasRecent(TICK_KINDS.agentStall, stall.stallMin, (event) => event.agent === stall.agent && event.cardId === stall.cardId)) continue;
     emit({
       kind: TICK_KINDS.agentStall,
@@ -326,7 +339,9 @@ function autoCloseDecision({ agent, measurement, nowMs, stalePingMin, ttlMin }) 
 function autoCloseMeasurements({ store, nowMs, config, emit }) {
   const stalePingMin = positiveOr(config?.agents?.stalePingMin, DEFAULT_STALE_PING_MIN);
   const ttlMin = maxSessionMinutes(config);
+  const resumable = resumableOf(config);
   for (const measurement of openMeasurements(store)) {
+    if (measurement.agent && resumable.has(measurement.agent)) continue;
     const agent = measurement.agent ? store.agents.get(measurement.agent) : null;
     const decision = autoCloseDecision({ agent, measurement, nowMs, stalePingMin, ttlMin });
     if (!decision) continue;
@@ -375,10 +390,11 @@ function agentAgeMin(store, agent, nowMs) {
 function checkAgentTtl({ store, nowMs, config, emit, hasRecent }) {
   const maxMinutes = maxSessionMinutes(config);
   const closedIds = closedColumnIds(store);
+  const resumable = resumableOf(config);
   const seen = new Set();
   for (const measurement of openMeasurements(store)) {
     const agent = measurement.agent ? store.agents.get(measurement.agent) : null;
-    if (!agent || agent.retiredAt || seen.has(agent.name)) continue;
+    if (!agent || agent.retiredAt || resumable.has(agent.name) || seen.has(agent.name)) continue;
     const card = measurement.cardId ? store.cards.get(measurement.cardId) : null;
     if (card && isClosedCard(card, closedIds)) continue;
     seen.add(agent.name);

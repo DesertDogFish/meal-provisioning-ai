@@ -100,14 +100,19 @@ function hasOpenWork({ openMeasurement, cardById, closedIds }) {
 /** Один агент: последние контакты, классификация и производные записи/пинг/сбой/тихий уход. */
 function agentSnapshot({
   agent, lease, event, measurement, openMeasurement, assignedCard, cardById, closedIds,
-  session, at, stalePingMin, ttlMin,
+  session, at, stalePingMin, ttlMin, resumable = null,
 }) {
   const lastSeenAt = latestIso([agent.createdAt, lease?.heartbeat, event?.ts, measurement?.startTs, measurement?.finishTs, session?.lastSeenAt]);
   const lastActionAt = latestIso([event?.ts, measurement?.startTs, measurement?.finishTs]) ?? agent.createdAt;
   const cardId = event?.cardId ?? assignedCard?.id ?? null;
-  const classified = classifyLive({
+  let classified = classifyLive({
     now: at, lastSeenAt, lastActionAt, sessionStatus: session?.status ?? null, stalePingMin, ttlMin,
   });
+  // k5950: сессия жива/возобновляема (inactive в дереве DSH) - агент не мёртв, а ждёт
+  // восстановления; иначе тик после рестарта хоронил бы его по TTL/agent_fail.
+  if (resumable?.has?.(agent.name) && session?.status !== 'closed' && session?.status !== 'unavailable') {
+    classified = { status: classified.status === 'running' ? 'running' : 'idle', minutes: classified.minutes };
+  }
   const minutes = Math.max(0, Math.round(classified.minutes));
   const record = {
     name: agent.name,
@@ -138,8 +143,10 @@ function agentSnapshot({
  * Собрать живой статус всех активных агентов из инфраструктуры.
  *
  * @param {{store: object, now?: Date|string, stalePingMin?: number, ttlMin?: number,
- *   leases?: object[], leaseFile?: string, sessions?: object, eventLimit?: number}} options
- *   sessions - карта имя агента -> {status: 'running'|'idle'|'closed'|'unavailable', lastSeenAt}
+ *   leases?: object[], leaseFile?: string, sessions?: object, eventLimit?: number,
+ *   resumable?: Iterable<string>|null}} options
+ *   sessions - карта имя агента -> {status: 'running'|'idle'|'closed'|'unavailable', lastSeenAt};
+ *   resumable - имена агентов с возобновляемой inactive-сессией (k5950): не dead и не retire
  * @returns {{at: string, agents: object[], pings: object[], failures: object[], retirees: string[]}}
  *   failures - только реальные потери работы (открытый замер на незакрытой карточке, k5946);
  *   retirees - мёртвые без открытой работы: тихий retire без события agent_fail.
@@ -148,9 +155,10 @@ export function collectAgentStatus(options = {}) {
   const {
     store, now = new Date(), stalePingMin = DEFAULT_STALE_PING_MIN, ttlMin = DEFAULT_TTL_MIN,
     leases = [], leaseFile = null, sessions = {}, eventLimit = 1000,
-    heartbeatTtlMin = AGENT_LIVE_DEFAULT_TTL_MIN,
+    heartbeatTtlMin = AGENT_LIVE_DEFAULT_TTL_MIN, resumable = null,
   } = options;
   if (!store) throw new TypeError('collectAgentStatus.store: хранилище обязательно');
+  const resumableSet = resumable === null || resumable === undefined ? null : new Set(resumable);
   const at = toDate(now);
   const allLeases = leaseFile ? readLeases(leaseFile) : leases;
   const lastByAgent = new Map();
@@ -200,7 +208,7 @@ export function collectAgentStatus(options = {}) {
       cardById,
       closedIds,
       session: sessions[agent.name] ?? liveSessions.get(agent.name) ?? null,
-      at, stalePingMin, ttlMin,
+      at, stalePingMin, ttlMin, resumable: resumableSet,
     });
     if (snapshot.failure && !AGENT_FAIL_REASONS.includes(snapshot.failure.reason)) {
       throw new TypeError('agent_fail.reason: неизвестная причина «' + snapshot.failure.reason + '»');

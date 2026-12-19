@@ -26,6 +26,7 @@ import {
   HANDOVER_ERROR_CODES, HandoverError, detectStalled, handover, resolveLeaseFile,
 } from '../services/handover.mjs';
 import { buildFlowLaunch } from '../services/flow-launch.mjs';
+import { planRecovery, recoverFromPlans } from '../services/recovery.mjs';
 import { WorktreeToolError, createWorktreeTools } from './worktree.mjs';
 import { EVENT_ACTORS } from '../store/events.mjs';
 
@@ -687,5 +688,73 @@ export function createSpawnTools({
     };
   };
 
-  return Object.freeze({ spawnRequest, agentStatus, agentPing, agentHandover, agentStop });
+  /**
+   * recover_agents (k5950): штатное восстановление после краша/рестарта DSH.
+   * Карточки In Progress с открытым замером и неактивным агентом:
+   *  - сессия inactive и континуируема -> короткое «продолжай с текущего места»
+   *    в ту же сессию (send), lease/heartbeat продлеваются, событие agent_resume;
+   *    нового агента, брифа и замера нет;
+   *  - сессии нет/доставка не удалась -> fallback agent_handover в тот же
+   *    worktree с handover-файлом и spawn_request нового агента (reused).
+   * dryRun - только план, без сообщений, handover и событий.
+   */
+  const recoverAgents = async ({ dryRun = false, card = null } = {}) => {
+    const cardId = optionalText(card, 'recover_agents.card');
+    if (cardId !== null && !store.cards.get(cardId)) {
+      fail(ERROR_CODES.CARD_NOT_FOUND, 'recover_agents.card: карточка «' + cardId + '» не найдена');
+    }
+    if (dryRun !== undefined && dryRun !== null && typeof dryRun !== 'boolean') {
+      fail(ERROR_CODES.INVALID_ARGUMENT, 'recover_agents.dryRun: true или false');
+    }
+    const at = now();
+    // Сбой чтения дерева сессий - не доказательство, что сессия потеряна: без плана
+    // и без destructive fallback (handover), честный отказ CONFIG.
+    let rows = [];
+    if (liveAgents) {
+      try {
+        const listed = await liveAgents.list();
+        rows = Array.isArray(listed) ? listed.filter((row) => typeof row?.name === 'string' && row.name.trim()) : [];
+      } catch (error) {
+        if (error?.name === 'AbortError') throw error;
+        fail(ERROR_CODES.CONFIG, 'recover_agents: список сессий DSH недоступен - ' + String(error?.message ?? error));
+      }
+    }
+    const owner = liveAgents?.ownerOf?.()?.owner ?? null;
+    const leaseFile = leaseFileOf();
+    const plans = configCall('recover_agents', () => planRecovery({
+      store, now: at, sessions: rows, cardId, owner, leaseFile,
+    }));
+    const send = liveAgents && typeof liveAgents.send === 'function'
+      ? (plan, message) => liveAgents.send(plan.agent, message)
+      : null;
+    const beat = typeof store.agentLive?.beat === 'function'
+      ? async ({ plan, sessionId }) => store.agentLive.beat({
+        name: plan.agent,
+        owner: owner ?? 'recovery',
+        sessionId: sessionId ?? plan.sessionId ?? null,
+        status: 'running',
+        cardId: plan.cardId,
+        model: plan.model ?? null,
+        role: plan.role ?? null,
+        now: now().toISOString(),
+      })
+      : null;
+    const handoverCard = async ({ plan, reason }) => {
+      const handed = handover({
+        store, cardId: plan.cardId, toAgent: null, reason, worktree: plan.worktree ?? null,
+        root: projectRoot, leaseFile: leaseFileOf(), now: now(), actor, rulesVersion,
+        wipCommit: false, stopSession: false,
+      });
+      try { store.agentLive?.remove?.(handed.fromAgent); } catch { /* heartbeat протухнет сам */ }
+      return handed;
+    };
+    const startFlow = async ({ cardId: targetCard, role }) => spawnRequest({ card: targetCard, role: role ?? DEFAULT_ROLE });
+    const outcome = await recoverFromPlans({
+      store, plans, now: at, actor, rulesVersion, leaseFile, owner,
+      send, beat, handoverCard, startFlow, dryRun: dryRun === true,
+    });
+    return { ...outcome, owner };
+  };
+
+  return Object.freeze({ spawnRequest, agentStatus, agentPing, agentHandover, agentStop, recoverAgents });
 }

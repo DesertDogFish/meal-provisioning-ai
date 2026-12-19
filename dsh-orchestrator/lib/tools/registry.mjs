@@ -481,6 +481,30 @@ function renderAgentHandover(_args, value) {
   return lines.join('\n');
 }
 
+/** recover_agents: сколько планов/возобновлено/handover/ошибок и строки по карточкам. */
+function renderRecoverAgents(_args, value) {
+  if (!value || typeof value !== 'object') return summarize(value);
+  const counts = value.counts ?? {};
+  const lines = [
+    'recover' + (value.dryRun ? ' (dry-run)' : '') + ': планов ' + (counts.plans ?? (value.plans ?? []).length)
+      + ' · возобновлено ' + (counts.resumed ?? 0) + ' · handover ' + (counts.handedOver ?? 0)
+      + ' · ошибок ' + (counts.failed ?? 0),
+  ];
+  for (const item of (value.results ?? []).slice(0, 20)) {
+    if (item.dryRun) {
+      lines.push('· план ' + item.cardId + ' ' + item.agent + ': ' + item.action + (item.sessionId ? ' · сессия ' + item.sessionId : ''));
+    } else if (item.resumed) {
+      lines.push('· resumed ' + item.cardId + ' ' + item.agent + (item.messageId ? ' · ' + item.messageId : ''));
+    } else if (item.ok) {
+      lines.push('· handover ' + item.cardId + ' ' + item.agent + ' → ' + (item.toAgent ?? '?')
+        + (item.started?.agent ? ' → ' + item.started.agent : ''));
+    } else {
+      lines.push('· ошибка ' + item.cardId + ' ' + item.agent + ': ' + (item.error ?? '?'));
+    }
+  }
+  return lines.join('\n');
+}
+
 /** agent_stop: имя агента и принят ли interrupt. */
 function renderAgentStop(_args, value) {
   if (!value || typeof value !== 'object') return summarize(value);
@@ -494,6 +518,7 @@ const RENDER_BY_NAME = Object.freeze({
   brief_list: renderBriefList,
   agent_handover: renderAgentHandover,
   agent_stop: renderAgentStop,
+  recover_agents: renderRecoverAgents,
   guard_check: renderGuardCheck,
   improvement_list: renderImprovementList,
   card_show: renderCardShow,
@@ -1062,6 +1087,15 @@ const SPECS = Object.freeze([
       stopSession: boolean('Interrupt the old live session through DSH subagents interrupt (default true).'),
     }, ['card']),
     call: (api, args) => api.spawn.agentHandover(args),
+  },
+  {
+    name: 'recover_agents',
+    description: 'Recover agents after a DSH crash/restart: find In Progress cards with an open measurement and an inactive agent session, resume the SAME session with a short "continue" message (no new agent or brief), restore lease heartbeat, and fall back to handover in the same worktree when the session is unavailable. Records agent_resume/agent_handover events; dryRun only returns the plan.',
+    parameters: objectSchema({
+      dryRun: boolean('Only plan recovery (no messages, handover or events).'),
+      card: text('Narrow recovery to one card id.'),
+    }),
+    call: (api, args) => api.spawn.recoverAgents(args),
   },
   {
     name: 'worktree_list',

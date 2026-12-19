@@ -27,6 +27,18 @@
   `brief.mjs` для кодера убирает снимок фактов, калибровку, пути задачи, Aegis и правила режимов,
   оставляя проектные скилы ссылкой. `briefSize` - символы/байты/строки/оценка токенов для
   замеров до/после; `mentionedFiles` - файлы из note для строки «файлы среза» и тестов.
+- k5950: молниеносное восстановление агентов после краша/рестарта DSH. `lib/services/recovery.mjs`:
+  `planRecovery` (карточка In Progress + открытый замер + inactive-сессия → resume-план,
+  сессии нет → handover-план, закрытый замер/сессия running/чужой живой владелец → плана нет),
+  `recoverFromPlans` (короткое «продолжай с текущего места» в ту же сессию через send_message,
+  продление lease и heartbeat, событие `agent_resume`; при недоступной сессии — fallback
+  `agent_handover` в тот же worktree + `spawn_request` с handover-файлом в промпте).
+  Инструмент `recover_agents {dryRun?, card?}` и авто-восстановление при старте плагина/
+  появлении корневого агента (`agent/created`, один раз на корневую сессию). Тик не хоронит
+  возобновляемые inactive-сессии (`recovery.resumable`): без `agent_fail`/retire/agent_ttl,
+  без автозакрытия замера и `agent_stall`; `session-agents.listByRoot` читает дерево по
+  персистентному каталогу сессии, `agentLive.beat` пишет heartbeat одного агента. Событие
+  `agent_resume` внесено в O.2 и `event-registry.mjs`.
 - k5916: инструменты конфигурации процесса вместо CLI `lib/config/cli.mjs`: `config_show`
   (действующий конфиг процесса из store, плоские ключи с источником store/defaults,
   источники секций, проблемы схемы), `config_import` (dry-run по умолчанию, запись только

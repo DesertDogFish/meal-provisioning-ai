@@ -85,6 +85,15 @@ export function buildFlowLaunch({
   // команда тестов среза и формат отчёта. Ревьюер и тестировщик получают прежние строки.
   // k5967: карточка в брифе - сжатая выжимка (цель/критерий/ограничения/файлы), без
   // дублирования note целиком и без процессных наблюдений.
+  // k5950: fallback восстановления после рестарта - агент принял поток по handover;
+  // файл handover-<card>.md уже лежит в tmp, скажи агенту, что правки на месте.
+  const handover = typeof store.events?.list === 'function'
+    ? store.events.list({ cardId: current.id, kind: 'agent_handover', limit: 20 })
+      .find((event) => event.payload?.toAgent === agentName && typeof event.payload?.handoverFile === 'string' && event.payload.handoverFile) ?? null
+    : null;
+  const handoverLine = handover
+    ? ['- перехват: правки уже на месте, файлы и дифф - ' + handover.payload.handoverFile + '; проверь git status/diff и продолжай с места остановки.']
+    : [];
   const isCoderStage = stageRole === 'coder';
   const sliceFiles = isCoderStage ? mentionedFiles(note) : [];
   const cardLines = isCoderStage
@@ -93,6 +102,7 @@ export function buildFlowLaunch({
         ...(wtNormalized ? ['- Изоляция: worktree ' + wtNormalized] : []),
         CODER_BOUNDARY_LINE,
         ...(sliceFiles.length ? ['- файлы из карточки: ' + sliceFiles.join(', ')] : []),
+        ...handoverLine,
         ...(pending.length ? ['- непрочитанные комментарии (подтверди прочтение, card_ack): ' + pending.join(', ')] : []),
         ...renderCoderTestLines(sliceTestCommands({
           explicit: testCommands, taskText: note, card: current, files: sliceFiles,
@@ -106,12 +116,14 @@ export function buildFlowLaunch({
         '- агент: ' + agentName + ' · ветка: ' + branchName,
         ...(wtNormalized ? ['- Изоляция: worktree ' + wtNormalized] : []),
         '- работай в своём worktree; срез коммить в свою ветку, не в main; чужие файлы не трогай.',
+        ...handoverLine,
         ...(pending.length ? ['- непрочитанные комментарии (подтверди прочтение, card_ack): ' + pending.join(', ')] : []),
         ...(inject.observations?.length ? inject.observations : []),
       ];
   const taskBlock = isCoderStage
     ? cardBriefDigest({ card: current, id: current.id, note }).text
     : '## Задание (' + current.id + ')\n' + current.title + (note.trim() ? '\n\n' + note.trim() : '');
+
   const injectBlock = inject.text ? '## Инжект (store.injects)\n' + inject.text : '';
   const brief = composeBrief({
     soul,
