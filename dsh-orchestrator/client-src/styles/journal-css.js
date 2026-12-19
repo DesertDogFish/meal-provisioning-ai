@@ -87,6 +87,9 @@ export default `/* S5 · Журнал событий - стили страниц
   .journal-live.is-paused .live-dot { animation: none; background: var(--text-muted); }
   .journal-live.is-down .live-dot { background: var(--warning); }
   .journal-live.is-paused .live-status { color: var(--text-muted); }
+/* Идёт повтор ленты: старые данные на экране, рядом честная пометка занятости. */
+.live-busy { color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); animation: journal-pulse 1.4s ease-in-out infinite; }
+@keyframes journal-pulse { 50% { opacity: .45; } }
 
   .j-new { margin-left: auto; min-height: 24px; height: 24px; padding: 0 7px; border-radius: var(--r-chip); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; }
 

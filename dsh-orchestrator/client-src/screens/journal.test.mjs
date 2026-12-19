@@ -356,3 +356,27 @@ test('курсор: страницы журнала добираются с sinc
   assert.equal(hostElement.querySelectorAll('.j-row').length, 20)
   assert.ok(hostElement.querySelector('.feed-count').textContent.includes('Показано 20 из 120'))
 })
+
+test('k5974: на время первой загрузки виден индикатор повтора, затем он гаснет', async () => {
+  const feed = fakeTransport()
+  const original = feed.transport.journal
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  let first = true
+  feed.transport.journal = async (params) => {
+    if (first) {
+      first = false
+      await gate
+    }
+    return original(params)
+  }
+  const hostElement = await mount(React.createElement(JournalView, { transport: feed.transport, today: TODAY }))
+
+  assert.ok(hostElement.querySelector('.live-busy'), 'идёт повтор - индикатор на месте')
+  assert.ok(hostElement.querySelector('.state-skeleton'), 'данных ещё нет - честный скелетон')
+
+  await act(async () => { release() })
+  await flush()
+  assert.equal(hostElement.querySelector('.live-busy'), null, 'ответ пришёл - индикатор снят')
+  assert.equal(hostElement.querySelectorAll('.j-row').length, EVENTS.length)
+})
