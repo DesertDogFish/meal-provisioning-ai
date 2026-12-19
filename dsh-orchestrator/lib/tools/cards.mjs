@@ -192,6 +192,11 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
 
   const isDoneColumn = (column) => column.title.trim().toLowerCase() === DONE_TITLE;
 
+  /** Завершение карточки: status done, агент и модель сняты, история назначений остаётся в событиях. */
+  const donePatch = (ts) => ({
+    status: 'done', statusReason: null, blockedReason: null, doneAt: ts, currentAgent: null, currentModel: null,
+  });
+
   const modelOf = (name) => (name ? store.agents.get(name)?.model ?? null : null);
 
   /** Строка карточки store в контракте инструмента: имена ответа прежние, значения - из колонок. */
@@ -481,6 +486,12 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
     if (unknown.length) fail(ERROR_CODES.INVALID_PATCH, 'update.patch: неизвестные поля: ' + unknown.join(', '));
     const storePatch = cardPatch(card, patch, options);
     if (!Object.keys(storePatch).length) fail(ERROR_CODES.INVALID_PATCH, 'update.patch: нет изменяемых полей');
+    if (storePatch.status === 'done') {
+      Object.assign(storePatch, { currentAgent: null, currentModel: null });
+      if (storePatch.doneAt === undefined) storePatch.doneAt = new Date().toISOString();
+      if (storePatch.statusReason === undefined) storePatch.statusReason = null;
+      if (storePatch.blockedReason === undefined) storePatch.blockedReason = null;
+    }
     return store.transaction(() => {
       store.cards.update(id, storePatch);
       append(EVENT_KIND.cardUpdated, id, { changes: storePatch });
@@ -532,6 +543,8 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
     return store.transaction(() => {
       const ts = new Date().toISOString();
       store.cards.move(id, target.id);
+      // Карточка в Done завершена: status done, агент/модель сняты (история - в событиях spawn_assigned).
+      if (isDoneColumn(target)) store.cards.update(id, donePatch(ts));
       store.events.columnMove({
         cardId: id, from: card.columnId, to: target.id, reason: text, agent, actor, rulesVersion, ts,
       });
@@ -552,7 +565,11 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
       fail(ERROR_CODES.CONFIRM_REQUIRED, 'release_block требует confirm: true (карточка «' + id + '»)');
     }
     return store.transaction(() => {
-      store.cards.setStatus(id, value, text);
+      if (value === 'done') {
+        store.cards.update(id, { ...donePatch(new Date().toISOString()), statusReason: text });
+      } else {
+        store.cards.setStatus(id, value, text);
+      }
       append(EVENT_KIND.statusChange, id, { from: card.status, to: value, reason: text });
       return get(id);
     });

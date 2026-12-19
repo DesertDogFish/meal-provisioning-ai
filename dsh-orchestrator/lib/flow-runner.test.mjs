@@ -472,10 +472,13 @@ describe('manual_move и восстановление по колонке (O.7)'
     assert.deepEqual(restoreState(flow, []), { stage: 'todo' });
   });
 
-  it('перенос в done завершает карточку', () => {
+  it('перенос в done завершает карточку и снимает агента', () => {
+    store.cards.update(CARD, { status: 'running', currentAgent: 'coder-1d', currentModel: 'sub/subq-savant-1.4' });
     manualMove({ store, cardId: CARD, toColumn: 'done', actor: 'user' });
     assert.equal(card().status, 'done');
     assert.notEqual(card().doneAt, null);
+    assert.equal(card().currentAgent, null);
+    assert.equal(card().currentModel, null);
   });
 
   it('неизвестная колонка и перенос в ту же колонку - без записи', () => {
@@ -495,8 +498,9 @@ describe('manual_move и восстановление по колонке (O.7)'
 });
 
 describe('applyEvent: финальный этап', () => {
-  it('переход на финальный этап завершает карточку: status done и doneAt', () => {
+  it('переход на финальный этап завершает карточку: status done, doneAt, агент снят', () => {
     newCard({ type: 'process' });
+    store.cards.update(CARD, { status: 'running', currentAgent: 'coder-1d', currentModel: 'sub/subq-savant-1.4' });
 
     apply({ event: 'start', settings: MANUAL });
     apply({ event: 'submit', decision: 'accept', settings: MANUAL }); // review
@@ -507,6 +511,8 @@ describe('applyEvent: финальный этап', () => {
     assert.equal(card().columnId, 'done');
     assert.equal(card().status, 'done');
     assert.notEqual(card().doneAt, null);
+    assert.equal(card().currentAgent, null);
+    assert.equal(card().currentModel, null);
   });
 });
 

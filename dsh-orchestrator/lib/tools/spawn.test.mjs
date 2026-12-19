@@ -6,7 +6,9 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import { openStore } from '../store/index.mjs';
+import { busyAgents } from '../services/spawn.mjs';
 import { ERROR_CODES, createSpawnTools } from './spawn.mjs';
+import { createCardTools } from './cards.mjs';
 
 const CARD = 'k6001';
 const NEXT = 'k6002';
@@ -82,6 +84,39 @@ describe('spawn_request', () => {
     assert.equal(result.reason, 'no_slots');
     assert.equal(store.cards.get(NEXT).columnId, 'todo');
     assert.equal(store.events.list({ cardId: NEXT, kind: 'spawn_idle' }).length, 1);
+  });
+
+  it('assigned → Done освобождает слот: следующий spawn снова assigned', async () => {
+    const assigned = spawn.spawnRequest({ card: CARD, role: 'coder' });
+    assert.equal(assigned.decision, 'assigned');
+    assert.equal(spawn.spawnRequest({ card: NEXT, role: 'coder' }).reason, 'no_slots');
+
+    const cards = createCardTools({ store, actor: 'lead' });
+    cards.move(CARD, 'done', 'работа принята', { confirm: true });
+
+    const done = store.cards.get(CARD);
+    assert.equal(done.columnId, 'done');
+    assert.equal(done.status, 'done');
+    assert.equal(done.currentAgent, null);
+    assert.equal(done.currentModel, null);
+    assert.equal(store.events.list({ cardId: CARD, kind: 'spawn_assigned' }).length, 1, 'история назначения в событиях');
+    assert.deepEqual(busyAgents(store), []);
+
+    const next = spawn.spawnRequest({ card: NEXT, role: 'coder' });
+    assert.equal(next.decision, 'assigned');
+    assert.equal(next.cardId, NEXT);
+    assert.equal(store.cards.get(NEXT).columnId, 'in_progress');
+  });
+
+  it('карточка в Done/Archive не держит агента, даже если status остался running', async () => {
+    const assigned = spawn.spawnRequest({ card: CARD, role: 'coder' });
+    store.cards.move(CARD, 'done');
+    assert.equal(store.cards.get(CARD).status, 'running');
+    assert.equal(store.cards.get(CARD).currentAgent, assigned.agent);
+
+    assert.deepEqual(busyAgents(store), []);
+    const next = spawn.spawnRequest({ card: NEXT, role: 'coder' });
+    assert.equal(next.decision, 'assigned');
   });
 });
 

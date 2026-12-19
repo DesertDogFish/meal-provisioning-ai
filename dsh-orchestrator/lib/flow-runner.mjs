@@ -323,7 +323,9 @@ function persistTransition(store, { card, state, next, flow, actor, event, decis
         store.events.columnMove({ cardId: card.id, from: fromColumn, to: toColumn, reason, actor, ts, ...attribution });
       }
       if (flow.stages[next.stage].final) {
-        store.cards.update(card.id, { status: 'done', statusReason: null, blockedReason: null, doneAt: ts });
+        store.cards.update(card.id, {
+          status: 'done', statusReason: null, blockedReason: null, doneAt: ts, currentAgent: null, currentModel: null,
+        });
       } else {
         store.cards.update(card.id, { status: 'waiting', statusReason: null, blockedReason: null });
       }
@@ -479,7 +481,7 @@ export function manualMove({ store, cardId, toColumn, actor = 'user', reason = n
       store.events.columnMove({ cardId, from: card.columnId, to: toColumn, reason, actor, ts, ...attribution });
       if (toColumn === 'done') {
         store.cards.complete(cardId, ts);
-        store.cards.update(cardId, { statusReason: null, blockedReason: null });
+        store.cards.update(cardId, { statusReason: null, blockedReason: null, currentAgent: null, currentModel: null });
       } else {
         store.cards.update(cardId, { status: 'waiting', statusReason: null, blockedReason: null, doneAt: null });
       }
