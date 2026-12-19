@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { openStore } from './lib/store/index.mjs';
 import { seedBoardStore } from './tests/seed-board-store.mjs';
 
 const ROOT = process.cwd();
@@ -69,9 +70,9 @@ function makeProject() {
 }
 
 /** Прогон брифа в фикстуре: код, вывод, миллисекунды, вызовы фейкового backend.mjs. */
-function runBrief(args = [], env = {}) {
+function runBrief(args = [], env = {}, agent = 'probe') {
   const t0 = Date.now();
-  const res = spawnSync('node', ['scripts/brief.mjs', '--card', 'k1', '--agent', 'probe', '--out', 'brief.md', ...args], {
+  const res = spawnSync('node', ['scripts/brief.mjs', '--card', 'k1', '--agent', agent, '--out', 'brief.md', ...args], {
     cwd: dir,
     encoding: 'utf8',
     timeout: 30000,
@@ -92,6 +93,17 @@ const LITE_SETTINGS = { enabled: true, skipPlan: true, skipReview: true, brief: 
 /** process-config.json фикстуры: lite-поток включён/выключен. */
 function writeProcessConfig(liteWork = LITE_SETTINGS) {
   fs.writeFileSync(path.join(dir, 'scripts', 'process-config.json'), JSON.stringify({ pool: { branch: 'main' }, liteWork }), 'utf8');
+}
+
+/** Заполнить store фикстуры слоями «Роли и Соул»: Соул владельца и вставки оркестратора. */
+function seedRolePrompt(role, soul, insertions = []) {
+  const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+  try {
+    if (soul) store.settings.set(`role.soul.${role}`, soul);
+    if (insertions.length) store.settings.set(`role.insertions.${role}`, insertions);
+  } finally {
+    store.close();
+  }
 }
 
 /** Прогон lite-брифа: без --card, только задание/файлы/правила. */
@@ -120,6 +132,28 @@ describe('brief.mjs', () => {
     expect(r.out).toMatch(/Практики \(docs\/practices\.md/);
     expect(r.calls).toEqual([]); 
     expect(r.ms).toBeLessThan(5000);
+  });
+
+  it('Соул роли и вставки оркестратора из store попадают в бриф в порядке Соул → вставки → инжект', () => {
+    const soul = 'СОУЛ ВЛАДЕЛЬЦА: сначала тесты, потом код.';
+    const insertions = [
+      { author: 'lead', text: 'ВСТАВКА 1: не трогай чужие файлы.', ts: '2026-12-19T07:00:00.000Z' },
+      { author: 'lead', text: 'ВСТАВКА 2: дифф минимальный.', ts: '2026-12-19T07:01:00.000Z' },
+    ];
+    seedRolePrompt('coder', soul, insertions);
+    const r = runBrief([], {}, 'coder-62h');
+    expect(r.code).toBe(0);
+    const positions = [soul, insertions[0].text, insertions[1].text, '[правило-один]'].map((part) => r.brief.indexOf(part));
+    expect(positions).not.toContain(-1);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+  });
+
+  it('пустой Соул: блок Соула и вставок в брифе не выводится', () => {
+    const r = runBrief([], {}, 'coder-62h');
+    expect(r.code).toBe(0);
+    expect(r.brief).not.toMatch(/### вставка/);
+    expect(r.brief).not.toContain('СОУЛ');
+    expect(r.brief).toContain('[правило-один]');
   });
 
   it('блок отчёта «Теория для проверки»: 4 поля в каждом брифе', () => {
