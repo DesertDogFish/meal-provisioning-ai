@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
+import { openStore } from './lib/store/index.mjs';
+import { importJournals } from '../dsh-orchestrator/lib/services/iteration-journal.mjs';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 import { bashPath, describeBash } from './lib/test-bash.mjs';
@@ -60,7 +62,17 @@ function makeProject({ cards = [CARD('k1')], commitMsg = 'k1: base', extraFiles 
   return dir;
 }
 
+/** Журналы файлов -> store перед guard: рантайм читает только store (k5887). */
+function seedJournals() {
+  const file = path.join(dir, '.dsh', 'orchestrator.db');
+  if (!dir || !fs.existsSync(file)) return;
+  let store;
+  try { store = openStore({ file }); } catch { return; }
+  try { importJournals({ store, root: dir }); } catch { /* store сломан намеренно */ } finally { store.close(); }
+}
+
 function guard(args = []) {
+  seedJournals();
   let out;
   let code = 0;
   try {

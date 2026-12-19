@@ -9,8 +9,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { loadProjectConfig } from '../config/index.mjs';
-import { analyzeIterations } from '../guard/rules/iteration-log.mjs';
-import { renderMetricRow, renderRetroEntry } from '../store/index.mjs';
+import { openStore, renderMetricRow, renderRetroEntry } from '../store/index.mjs';
+import { runtimeDbPath } from '../store/db.mjs';
 import { metricsForCard } from './iteration-metrics.mjs';
 
 /** Пути журналов по умолчанию: те же файлы, что читают guard и spawn-guard. */
@@ -154,26 +154,34 @@ export function guardOutcome({ ok = true, output = '', isDebtOnly = () => false 
 }
 
 /**
- * Следующий номер итерации: единый источник - разбор ретро-журнала (суффиксы 13b/14b
- * не дают двум раундам один номер). Фолбэк без журнала - максимум из счётчиков строк.
- * @param {{root?: string, paths?: object}} [params]
+ * Следующий номер итерации: единый источник - store.journals (суффиксы 13b/14b
+ * не дают двум раундам один номер). Без записей - счётчики store, а не файла:
+ * tasks/retro-log.md и tasks/metrics-log.md - рендер (k5887).
+ * @param {{root?: string, store?: object}} [params] корень проекта или уже открытый store.
  * @returns {number} номер для закрываемой итерации.
  */
-export function nextIterationNumber({ root = process.cwd(), paths = workspaceJournalPaths({ root }) } = {}) {
-  let last = null;
-  try {
-    last = analyzeIterations(fs.readFileSync(path.resolve(root, paths.retro), 'utf8')).last;
-  } catch {
-    last = null;
+export function nextIterationNumber({ root = process.cwd(), store = null } = {}) {
+  let opened = store;
+  let owned = false;
+  if (!opened) {
+    const file = runtimeDbPath({ root });
+    if (fs.existsSync(file)) {
+      opened = openStore({ file });
+      owned = true;
+    }
   }
-  if (Number.isFinite(last) && last > 0) return last + 1;
-  const count = (file, re) => {
-    try { return (fs.readFileSync(file, 'utf8').match(re) || []).length; } catch { return 0; }
-  };
-  return Math.max(
-    count(path.resolve(root, paths.metrics), /^\|\s*\d{4}-\d{2}-\d{2}\s*\|\s*k\d+/gm),
-    count(path.resolve(root, paths.retro), /^## Итерация \d+/gm),
-  ) + 1;
+  try {
+    if (!opened?.journals?.retros?.list) return 1;
+    const retros = opened.journals.retros.list();
+    const numbers = retros
+      .map((entry) => Number(String(entry.iteration ?? '').match(/^\d+/)?.[0] ?? 0))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    if (numbers.length) return Math.max(...numbers) + 1;
+    const metrics = opened.journals.iterations.list();
+    return Math.max(retros.length, metrics.length) + 1;
+  } finally {
+    if (owned) opened.close();
+  }
 }
 
 /**

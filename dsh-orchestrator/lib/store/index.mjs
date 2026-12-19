@@ -54,19 +54,21 @@ export function createIterationsRepository(db) {
     + 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   );
   const getStmt = db.prepare('SELECT * FROM iterations WHERE id = ?');
-  const listStmt = db.prepare('SELECT * FROM iterations ORDER BY id');
+  // Хронология, а не порядок вставки: импорт истории дописывает старые строки после новых,
+  // а читатели берут последние N - по id они получили бы древние.
+  const listStmt = db.prepare('SELECT * FROM iterations ORDER BY date, ts, id');
   const removeStmt = db.prepare('DELETE FROM iterations WHERE iteration = ?');
+  const insert = (entry) => insertStmt.run(
+    entry.iteration == null ? null : String(entry.iteration),
+    requireText(entry.card, 'iterations.card'), requireText(entry.date, 'iterations.date'),
+    cell(entry.tCode), cell(entry.tReview), cell(entry.rounds), cell(entry.gates), cell(entry.flakes),
+    cell(entry.files), cell(entry.tree), cell(entry.outcome), cell(entry.note),
+    entry.model || null, entry.kind || null, entry.ts ?? nowIso(),
+    ['measured', 'manual', 'unreliable'].includes(entry.source) ? entry.source : 'manual',
+  );
   return {
     add(entry = {}) {
-      const result = insertStmt.run(
-        entry.iteration == null ? null : String(entry.iteration),
-        requireText(entry.card, 'iterations.card'), requireText(entry.date, 'iterations.date'),
-        cell(entry.tCode), cell(entry.tReview), cell(entry.rounds), cell(entry.gates), cell(entry.flakes),
-        cell(entry.files), cell(entry.tree), cell(entry.outcome), cell(entry.note),
-        entry.model || null, entry.kind || null, entry.ts ?? nowIso(),
-        ['measured', 'manual', 'unreliable'].includes(entry.source) ? entry.source : 'manual',
-      );
-      return toIteration(getStmt.get(result.lastInsertRowid));
+      return toIteration(getStmt.get(insert(entry).lastInsertRowid));
     },
     list: () => listStmt.all().map(toIteration),
     /** Откат незакрытой итерации: её строки не должны пережить красный guard. */
@@ -75,12 +77,47 @@ export function createIterationsRepository(db) {
       const rows = listStmt.all().map(toIteration);
       return rows.map(renderMetricRow).join('\n') + (rows.length ? '\n' : '');
     },
+    /**
+     * Импорт строк markdown-журнала (k5887): ключ идемпотентности - сама отрендеренная строка,
+     * поэтому повтор не дублирует запись, а точные повторы файла импортируются столько раз,
+     * сколько их было (мультимножество, не множество).
+     * @returns {{imported: number, skipped: number, invalid: number}}
+     */
+    importRows(entries = []) {
+      const known = new Map();
+      for (const row of listStmt.all().map(toIteration)) {
+        const text = renderMetricRow(row);
+        known.set(text, (known.get(text) ?? 0) + 1);
+      }
+      const result = { imported: 0, skipped: 0, invalid: 0 };
+      withTransaction(db, () => {
+        for (const entry of entries) {
+          if (!entry || typeof entry.card !== 'string' || !entry.card.trim()
+            || typeof entry.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(entry.date.trim())) {
+            result.invalid += 1;
+            continue;
+          }
+          const text = renderMetricRow(entry);
+          const left = known.get(text) ?? 0;
+          if (left > 0) {
+            known.set(text, left - 1);
+            result.skipped += 1;
+            continue;
+          }
+          insert(entry);
+          result.imported += 1;
+        }
+      });
+      return result;
+    },
   };
 }
 
 /** Запись tasks/retro-log.md: заголовок итерации и её урок. */
 export function renderRetroEntry(entry) {
-  return `\n## Итерация ${entry.iteration} · ${entry.card}\nСнято: ${entry.ts}\n\n${entry.lesson}`;
+  // Исторические записи без штампа: строка «Снято» не выдумывается.
+  return `\n## Итерация ${entry.iteration} · ${entry.card}\n`
+    + (entry.ts ? `Снято: ${entry.ts}\n\n` : '') + entry.lesson;
 }
 
 const toRetro = (row) => (row
@@ -91,19 +128,49 @@ const toRetro = (row) => (row
 export function createRetrosRepository(db) {
   const insertStmt = db.prepare('INSERT INTO retros (iteration, card, lesson, ts) VALUES (?, ?, ?, ?)');
   const getStmt = db.prepare('SELECT * FROM retros WHERE id = ?');
-  const listStmt = db.prepare('SELECT * FROM retros ORDER BY id');
+  // Хронология по штампу «Снято», id - добор при равном времени: импорт истории не встаёт в начало.
+  const listStmt = db.prepare('SELECT * FROM retros ORDER BY ts, id');
   const removeStmt = db.prepare('DELETE FROM retros WHERE iteration = ?');
+  const insert = (entry) => insertStmt.run(
+    requireText(entry.iteration, 'retros.iteration'), requireText(entry.card, 'retros.card'),
+    requireText(entry.lesson, 'retros.lesson'), entry.ts ?? nowIso(),
+  );
   return {
     add(entry = {}) {
-      const result = insertStmt.run(
-        requireText(entry.iteration, 'retros.iteration'), requireText(entry.card, 'retros.card'),
-        requireText(entry.lesson, 'retros.lesson'), entry.ts ?? nowIso(),
-      );
-      return toRetro(getStmt.get(result.lastInsertRowid));
+      return toRetro(getStmt.get(insert(entry).lastInsertRowid));
     },
     list: () => listStmt.all().map(toRetro),
     removeByIteration: (iteration) => removeStmt.run(String(iteration)).changes,
     render: () => listStmt.all().map(toRetro).map(renderRetroEntry).join(''),
+    /**
+     * Импорт записей markdown-журнала (k5887): ключ идемпотентности - итерация+карточка.
+     * Расхождение тела при том же ключе считается конфликтом и не перезаписывает store.
+     * @returns {{imported: number, skipped: number, invalid: number, conflicts: number}}
+     */
+    importEntries(entries = []) {
+      const known = new Map(listStmt.all().map((row) => [String(row.iteration) + '\u0000' + String(row.card), row.lesson]));
+      const result = { imported: 0, skipped: 0, invalid: 0, conflicts: 0 };
+      withTransaction(db, () => {
+        for (const entry of entries) {
+          if (!entry || typeof entry.iteration !== 'string' || !entry.iteration.trim()
+            || typeof entry.card !== 'string' || !entry.card.trim()
+            || typeof entry.lesson !== 'string' || !entry.lesson.trim()) {
+            result.invalid += 1;
+            continue;
+          }
+          const key = entry.iteration.trim() + '\u0000' + entry.card.trim();
+          if (known.has(key)) {
+            result.skipped += 1;
+            if (known.get(key) !== entry.lesson) result.conflicts += 1;
+            continue;
+          }
+          insert({ iteration: entry.iteration.trim(), card: entry.card.trim(), lesson: entry.lesson, ts: entry.ts });
+          known.set(key, entry.lesson);
+          result.imported += 1;
+        }
+      });
+      return result;
+    },
   };
 }
 

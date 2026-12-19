@@ -19,8 +19,8 @@ import { median, nearestRankPercentile } from './lib/metrics/queries.mjs';
 // k5912: производные метрики §14.2 из store - тот же сервис, что у панели.
 import { derivedMetrics } from './lib/metrics/derived.mjs';
 import { openStore } from './lib/store/index.mjs';
+import { readJournalTexts } from '../dsh-orchestrator/lib/services/iteration-journal.mjs';
 
-const METRICS = 'tasks/metrics-log.md';
 const RAW = 'tasks/metrics-raw.jsonl';
 
 const argv = process.argv.slice(2);
@@ -123,7 +123,8 @@ const parseBlockers = (note) => {
 };
 
 const rows = [];
-const text = readIf(METRICS) || '';
+// k5887: журнал метрик - из store; tasks/metrics-log.md - рендер, не источник.
+const text = readJournalTexts({ root: process.cwd() }).metricsText;
 for (const line of text.split(/\r?\n/)) {
   if (!/^\|\s*\d{4}-\d{2}-\d{2}\s*\|/.test(line)) continue;
   const c = line.split('|').map((x) => x.trim());

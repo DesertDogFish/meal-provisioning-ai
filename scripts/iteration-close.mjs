@@ -7,12 +7,12 @@
 //   0) k2498/k4537: --no-hypothesis требует прямого разрешения владельца (--owner-ok "цитата",
 //      запись tmp/owner-approvals.json {card, at, quote} или scripts/process-config.json
 //      → ownerApprovals) - иначе exit 4 до записей;
-//   1) дописывает строку в tasks/metrics-log.md (через scripts/metric.mjs);
-//   2) дописывает запись в tasks/retro-log.md;
+//   1) пишет строку метрики в store и рендерит её в tasks/metrics-log.md (k5887);
+//   2) пишет запись ретро в store и рендерит её в tasks/retro-log.md;
 //   3) каждые 5 итераций (по числу записей метрик) требует --big-retro и пишет
 //      сводку в tasks/improvement-cycle.md;
-//   4) ПРОВЕРЯЕТ, что оба файла свежее последнего коммита кода: если нет — exit 1
-//      с перечнем того, что забыто;
+//   4) ПРОВЕРЯЕТ, что последняя запись store свежее последнего коммита кода: если нет — exit 1
+//      с перечнем того, что забыто (markdown-файлы больше не источник, k5887);
 //   0б) ПРОВЕРЯЕТ гейт фидбека агентов ДО записей (k3532): совет без исхода старше окна
 //      или открытых больше порога → exit 7 с командами триажа.
 //
@@ -43,6 +43,7 @@ import { loadProcessBudget, processSettings } from './process-budget.mjs';
 import { appliedInIterations, cardIterations, gateProblems, parseFeedback, readRegistry } from './lib/feedback-registry.mjs';
 import { guardOutcome, journalFiles, nextIterationNumber, recordRetro, rollbackIteration, snapshotJournals, workspaceJournalPaths } from '../dsh-orchestrator/lib/services/iteration.mjs';
 import { poolBranch } from '../dsh-orchestrator/lib/session-settings.mjs';
+import { readJournalTexts } from '../dsh-orchestrator/lib/services/iteration-journal.mjs';
 import {
   MEASURED_VALUE_FIELDS, manualFieldError, measuredFieldValues, metricsForCard,
 } from '../dsh-orchestrator/lib/services/iteration-metrics.mjs';
@@ -134,7 +135,7 @@ function hSuggestion({ report = '', retro = '', open = [] } = {}) {
 const hypothesisStatusNow = () => hypothesisStatus({
   registry: loadRegistry().rows,
   cycleText: readText('tasks/improvement-cycle.md'),
-  retroText: readText('tasks/retro-log.md'),
+  retroText: readJournalTexts({ root: process.cwd() }).retroText,
   closingIteration: iteration,
 });
 
@@ -248,7 +249,7 @@ if (!get('new-hypothesis') && get('observation')) {
 const feedbackRows = fs.existsSync('tasks/agent-feedback.md') ? parseFeedback(readRegistry()) : [];
 const feedbackCardMap = (() => {
   const map = new Map();
-  try { for (const [k, v] of cardIterations(fs.readFileSync(FILES.retro, 'utf8'))) map.set(k, v); } catch { map.clear(); }
+  try { for (const [k, v] of cardIterations(readJournalTexts({ root: process.cwd() }).retroText)) map.set(k, v); } catch { map.clear(); }
   map.set(card, iteration);
   return map;
 })();
@@ -568,12 +569,14 @@ function lastCodeCommit() {
 }
 const lastCommit = lastCodeCommit();
 const filesForFreshness = {};
-for (const [name, file] of Object.entries(FILES)) {
-  if (name === 'cycle' && !needBig) continue;
-  try { filesForFreshness[file] = fs.statSync(file).mtimeMs; } catch { /* файла нет - другой шаг скажет */ }
+const journalsNow = readJournalTexts({ root: process.cwd() });
+if (journalsNow.available) {
+  const lastTs = (rows) => rows.reduce((max, row) => Math.max(max, Date.parse(row.ts ?? '') || 0), 0);
+  filesForFreshness[FILES.metrics] = lastTs(journalsNow.metrics);
+  filesForFreshness[FILES.retro] = lastTs(journalsNow.retros);
 }
 const stale = freshnessProblems({
-  metricsText: fs.readFileSync(FILES.metrics, 'utf8'),
+  metricsText: journalsNow.metricsText,
   lastCommitMessage: lastCommit.message,
   lastCommitMs: lastCommit.ms,
   files: filesForFreshness,

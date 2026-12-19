@@ -79,12 +79,16 @@ describe('journal_rotate', () => {
 
 describe('iteration_close', () => {
   it('чистый guard: метрика из замера и ретро записаны, статус clean', () => {
+    // k5887: номер итерации по умолчанию - из store, а не из файла: сеем 1..3 туда.
+    for (const n of [1, 2, 3]) {
+      store.journals.retros.add({ iteration: String(n), card: 'k' + n, lesson: 'x\n', ts: '2026-12-19T0' + n + ':00:00.000Z' });
+    }
     const value = toolset().iterationClose(METRIC);
     assert.equal(value.status, 'clean');
     assert.equal(value.ok, true);
     assert.equal(value.iteration, 4);
     assert.equal(store.journals.iterations.list().length, 1);
-    assert.equal(store.journals.retros.list().length, 1);
+    assert.equal(store.journals.retros.list().length, 4);
     assert.match(retroText(), /## Итерация 4 · k2/);
     const [row] = store.journals.iterations.list();
     assert.equal(row.tCode, '10');

@@ -9,6 +9,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 import { openStore } from './lib/store/index.mjs';
+import { parseMetricLines, parseRetroEntries } from '../dsh-orchestrator/lib/services/iteration-journal.mjs';
 import { bashPath, describeBash } from './lib/test-bash.mjs';
 import { seedBoardStore } from './tests/seed-board-store.mjs';
 import { seedCiStatus } from './tests/seed-ci-status.mjs';
@@ -88,7 +89,28 @@ function seedMeasurement(targetDir, {
   }
 }
 
+/**
+ * Журналы файлов -> store перед запуском: k5887 делает store источником правды, а mtime
+ * markdown больше ничего не доказывает. Штамп в будущем повторяет прежний приём тестов
+ * (utimesSync "later"): свежесть не должна зависеть от часов прогона.
+ */
+function seedJournals(targetDir = dir) {
+  if (!targetDir) return;
+  const store = openStore({ file: path.join(targetDir, '.dsh', 'orchestrator.db') });
+  const read = (name) => {
+    try { return fs.readFileSync(path.join(targetDir, 'tasks', name), 'utf8'); } catch { return ''; }
+  };
+  try {
+    const ts = new Date(Date.now() + 60_000).toISOString();
+    store.journals.iterations.importRows(parseMetricLines(read('metrics-log.md')).map((row) => ({ ...row, ts })));
+    store.journals.retros.importEntries(parseRetroEntries(read('retro-log.md')).entries.map((entry) => ({ ...entry, ts })));
+  } finally {
+    store.close();
+  }
+}
+
 function run(args) {
+  seedJournals();
   const r = spawnSync('node', ['scripts/iteration-close.mjs', ...args], { cwd: dir, encoding: 'utf8', timeout: 60000 });
   return { code: r.status ?? 1, out: `${r.stdout || ''}${r.stderr || ''}` };
 }

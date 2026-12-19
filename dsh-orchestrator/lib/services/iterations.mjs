@@ -17,23 +17,13 @@
  *
  * Пути журналов - из workspace-конфига (lib/config → journals), дефолты - tasks/*.
  */
-import fs from 'node:fs';
-import path from 'node:path';
-
 import { analyzeIterations } from '../guard/rules/iteration-log.mjs';
 import { workspaceJournalPaths } from './iteration.mjs';
+import { readJournalTexts } from './iteration-journal.mjs';
 
 /** Журналы, которые читают нумерация и guard: проектное соглашение, конфиг может переопределить. */
 export function iterationJournalPaths({ root = process.cwd() } = {}) {
   return workspaceJournalPaths({ root });
-}
-
-function readIf(file) {
-  try {
-    return fs.readFileSync(file, 'utf8');
-  } catch {
-    return null;
-  }
 }
 
 /** Строки журнала метрик: 3-й столбец - номер карточки kNNNN. */
@@ -50,10 +40,12 @@ export function parseMetricRows(text) {
 
 /**
  * Разбор живых журналов: номера итераций плюс строки метрик.
- * @param {{root?: string, paths?: object}} [params] корень проекта и пути журналов.
+ * @param {{root?: string}} [params] корень проекта (журналы читаются из store, k5887).
  */
-export function analyzeJournals({ root = process.cwd(), paths = iterationJournalPaths({ root }) } = {}) {
-  const a = analyzeIterations(readIf(path.resolve(root, paths.retro)));
+export function analyzeJournals({ root = process.cwd() } = {}) {
+  // k5887: журналы читаются из store; markdown-файлы - рендер/экспорт, не источник.
+  const journals = readJournalTexts({ root });
+  const a = analyzeIterations(journals.retroText);
   return {
     entries: a.entries,
     entriesCount: a.entriesCount,
@@ -62,7 +54,7 @@ export function analyzeJournals({ root = process.cwd(), paths = iterationJournal
     gaps: a.gaps,
     last: a.last,
     outOfOrder: a.outOfOrder,
-    metrics: parseMetricRows(readIf(path.resolve(root, paths.metrics))),
+    metrics: parseMetricRows(journals.metricsText),
   };
 }
 
@@ -115,7 +107,7 @@ export function main(argv = process.argv.slice(2), {
   log = console.log,
 } = {}) {
   const has = (f) => argv.includes('--' + f);
-  const a = analyzeJournals({ root, paths });
+  const a = analyzeJournals({ root });
 
   if (has('json')) {
     log(JSON.stringify({
