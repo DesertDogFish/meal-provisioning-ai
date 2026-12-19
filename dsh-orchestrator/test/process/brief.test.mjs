@@ -108,6 +108,16 @@ function seedRolePrompt(role, soul, insertions = []) {
   }
 }
 
+/** Заполнить store фикстуры инжект-правилами (k5902): источник рантайма брифа. */
+function seedInjectRules(rules) {
+  const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+  try {
+    for (const rule of rules) store.injects.add(rule);
+  } finally {
+    store.close();
+  }
+}
+
 /** Прогон lite-брифа: без --card, только задание/файлы/правила. */
 function runLite(args = []) {
   const res = spawnSync('node', ['scripts/brief.mjs', '--lite', '--agent', 'probe', '--out', 'brief.md', ...args], { cwd: dir, encoding: 'utf8', timeout: 30000 });
@@ -148,6 +158,56 @@ describe('brief.mjs', () => {
     const positions = [soul, insertions[0].text, insertions[1].text, '[правило-один]'].map((part) => r.brief.indexOf(part));
     expect(positions).not.toContain(-1);
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
+  });
+
+  it('k5902: Соул и вставки только своей роли - чужая роль в бриф не попадает', () => {
+    seedRolePrompt('coder', 'СОУЛ КОДЕРА: свой текст.', [{ author: 'lead', text: 'ВСТАВКА КОДЕРА', ts: '2026-12-19T07:00:00.000Z' }]);
+    seedRolePrompt('reviewer', 'СОУЛ РЕВЬЮЕРА: чужой текст.', [{ author: 'lead', text: 'ВСТАВКА РЕВЬЮЕРА', ts: '2026-12-19T07:00:00.000Z' }]);
+    const r = runBrief([], {}, 'coder-62h');
+    expect(r.code).toBe(0);
+    expect(r.brief).toContain('СОУЛ КОДЕРА: свой текст.');
+    expect(r.brief).toContain('ВСТАВКА КОДЕРА');
+    expect(r.brief).not.toContain('СОУЛ РЕВЬЮЕРА');
+    expect(r.brief).not.toContain('ВСТАВКА РЕВЬЮЕРА');
+  });
+
+  it('k5902: инжект из store по роли/условию; чужая роль, условие и неактивные не попадают, шаблон не влияет', () => {
+    seedInjectRules([
+      { id: 'store-coder', text: 'ПРАВИЛО STORE ДЛЯ КОДЕРА', condition: { role: 'coder' }, evidence: 'k5902: 1 тест' },
+      { id: 'store-feat', text: 'ПРАВИЛО STORE ДЛЯ FEAT', condition: { type: 'feat' }, evidence: 'k5902: 1 тест' },
+      { id: 'store-review', text: 'ПРАВИЛО STORE ДЛЯ РЕВЬЮЕРА', condition: { role: 'reviewer' }, evidence: 'k5902: 1 тест' },
+      { id: 'store-tag', text: 'ПРАВИЛО STORE ДЛЯ UI-ТЕГА', condition: { tags: ['ui'] }, evidence: 'k5902: 1 тест' },
+      { id: 'store-file', text: 'ПРАВИЛО STORE ДЛЯ ФАЙЛА', condition: { files: 'src/other.ts' }, evidence: 'k5902: 1 тест' },
+      { id: 'store-paused', text: 'ПРАВИЛО STORE PAUSED', condition: { role: 'coder' }, evidence: 'k5902: 1 тест', status: 'paused' },
+      { id: 'store-archived', text: 'ПРАВИЛО STORE ARCHIVED', condition: { role: 'coder' }, evidence: 'k5902: 1 тест', status: 'archived' },
+      { id: 'store-no-evidence', text: 'ПРАВИЛО STORE БЕЗ ДОКАЗАТЕЛЬСТВА', condition: { role: 'coder' }, evidence: '   ' },
+    ]);
+    const first = runBrief([], {}, 'coder-62h');
+    expect(first.code).toBe(0);
+    expect(first.brief).toContain('[store-coder] ПРАВИЛО STORE ДЛЯ КОДЕРА');
+    expect(first.brief).toContain('[store-feat] ПРАВИЛО STORE ДЛЯ FEAT');
+    for (const absent of ['[store-review]', '[store-tag]', '[store-file]', '[store-paused]', '[store-archived]', '[store-no-evidence]']) {
+      expect(first.brief).not.toContain(absent);
+    }
+    // Store-записи есть - файловый шаблон в рантайме не участвует.
+    expect(first.brief).not.toContain('[правило-один]');
+    expect(first.brief).not.toContain('[не-коммить]');
+
+    fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), '[файловый-маркер] ФАЙЛ НЕ ДОЛЖЕН ВЛИЯТЬ\n', 'utf8');
+    const second = runBrief([], {}, 'coder-62h');
+    expect(second.code).toBe(0);
+    expect(second.brief).toContain('[store-coder] ПРАВИЛО STORE ДЛЯ КОДЕРА');
+    expect(second.brief).not.toContain('[файловый-маркер]');
+  });
+
+  it('k5902: --inject-only печатает правила из store, а не файловый шаблон', () => {
+    seedInjectRules([
+      { id: 'store-coder', text: 'ПРАВИЛО STORE ДЛЯ КОДЕРА', condition: { role: 'coder' }, evidence: 'k5902: 1 тест' },
+    ]);
+    const r = runBrief(['--inject-only'], {}, 'coder-62h');
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('[store-coder] ПРАВИЛО STORE ДЛЯ КОДЕРА');
+    expect(r.out).not.toContain('[правило-один]');
   });
 
   it('пустой Соул: блок Соула и вставок в брифе не выводится', () => {

@@ -29,7 +29,8 @@ import { parsePractices, selectPractices } from '../guard/lib/practices.mjs';
 import { renderTheoryTemplate } from '../guard/lib/theories.mjs';
 import { VERDICT_N } from '../guard/lib/hypothesis-machine.mjs';
 import { isOpen, loadRegistry } from '../guard/lib/hypothesis-registry.mjs';
-import { ROLES, composeBrief, getInsertions, getSoul } from '../role-soul.mjs';
+import { composeBrief, getInsertions, getSoul, soulRoleOf } from '../role-soul.mjs';
+import { loadInjectSource } from './inject-source.mjs';
 import { resolveDbPath } from '../store/db.mjs';
 import { openStore } from '../store/index.mjs';
 import { checkTaskPaths, formatTaskPathProblems } from '../process/task-paths.mjs';
@@ -265,18 +266,19 @@ if (!hypothesis) {
   process.exit(3);
 }
 
-const inject = fs.readFileSync('scripts/inject-template.md', 'utf8');
-const markers = [...inject.split('\n').filter((l) => /^\[[a-zа-я-]+\]/.test(l))];
-
-/** Роль для Соула: явный --role сильнее, иначе по имени агента (coder-2n → coder). */
-function soulRoleOf(agentName, explicitRole) {
-  const explicit = String(explicitRole || '').trim().toLowerCase();
-  if (ROLES.includes(explicit)) return explicit;
-  const name = String(agentName || '').trim().toLowerCase();
-  const match = [['coder', 'coder'], ['review', 'reviewer'], ['test', 'tester'], ['lead', 'orchestrator'], ['orch', 'orchestrator']]
-    .find(([prefix]) => name.startsWith(prefix));
-  return match ? match[1] : '';
-}
+// k5902: роль/Соул/вставки/инжект - из store; файловый шаблон только fallback в inject-source.
+const soulRole = soulRoleOf(agent, role);
+const taskFile = resolveTaskFile(card.note) || 'tasks/<файл>.md';
+const taskTextForInject = taskFile.startsWith('tasks/') && !taskFile.includes('<') && fs.existsSync(taskFile)
+  ? fs.readFileSync(taskFile, 'utf8')
+  : '';
+const injectSource = loadInjectSource({
+  role: soulRole,
+  cardId,
+  card,
+  taskText: taskTextForInject,
+  note: card.note || '',
+});
 
 /**
  * Соул владельца и вставки оркестратора из хранилища. БД ещё нет (свежий checkout) -
@@ -322,11 +324,11 @@ function calibrationRecords() {
 
 // Порядок в брифе задаёт composeBrief: Соул → вставки → инжект. Пустой Соул
 // возвращает ровно прежний блок инжекта - вывод брифа не меняется.
-const rolePrompt = readRolePrompt(soulRoleOf(agent, role));
+const rolePrompt = readRolePrompt(soulRole);
 const injectBlock = composeBrief({
   soul: rolePrompt.soul,
   insertions: rolePrompt.insertions,
-  inject: `## Правила (обязательный инжект)\n${markers.map((m) => m.trim()).join('\n')}`,
+  inject: `## Правила (обязательный инжект)\n${injectSource.text}`,
 });
 
 const practiceLines = (() => {
@@ -343,7 +345,7 @@ const practiceLines = (() => {
 })();
 
 if (injectOnly) {
-  const ruleLines = inject.split('\n').filter((l) => /^\[[a-zа-я-]+\]/.test(l));
+  const ruleLines = injectSource.text.split('\n').filter((l) => /^\[/.test(l));
   console.log([
     'Инжект (--inject-only):',
     'Гипотеза цикла: ' + hypothesis,
@@ -356,8 +358,6 @@ if (injectOnly) {
   ].join('\n'));
   process.exit(0);
 }
-
-const taskFile = resolveTaskFile(card.note) || 'tasks/<файл>.md';
 
 // k4892: пути из «файлы:» задачи сверяются с диском до запуска потока - опечатку
 // (dsh-orchestrator/ вместо skills/dsh-orchestrator/) видно в брифе, а не у кодера.
@@ -481,6 +481,6 @@ ${renderTheoryTemplate().split('\n').map((l) => '  ' + l).join('\n')}
 
 fs.writeFileSync(out, brief);
 console.log(`бриф собран: ${out}`);
-console.log(`скилов: ${skills.size} · маркеров инжекта: ${markers.length} · гипотеза ${hypothesis}`);
+console.log(`скилов: ${skills.size} · маркеров инжекта: ${injectSource.markers.length} · гипотеза ${hypothesis} (инжект: ${injectSource.source})`);
 console.log('проверка: node scripts/spawn-guard.mjs --agent ' + agent + ' --card ' + cardId + ' --brief ' + out);
 }

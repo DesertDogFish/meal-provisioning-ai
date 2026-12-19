@@ -189,6 +189,28 @@ describeBash('spawn-guard.mjs', () => {
     expect(r.out).toMatch(/нет открытого замера/);
   });
 
+  it('k5902: маркер инжекта из store обязателен в брифе, файловый шаблон его не подменяет', () => {
+    makeProject();
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      store.injects.add({
+        id: 'store-coder',
+        text: 'ПРАВИЛО STORE ДЛЯ КОДЕРА',
+        condition: { role: 'coder' },
+        evidence: 'k5902: 1 тест',
+      });
+    } finally {
+      store.close();
+    }
+    startTimer('coder-x');
+    const bad = run({ brief: writeBrief(GOOD_BRIEF) });
+    expect(bad.code).not.toBe(0);
+    expect(bad.out).toMatch(/нет пункта инжекта \[store-coder\] \(store\.injects\)/);
+    const good = run({ brief: writeBrief(GOOD_BRIEF + '\n[store-coder] ПРАВИЛО STORE ДЛЯ КОДЕРА\n') });
+    expect(good.code).toBe(0);
+    expect(good.out).toMatch(/разрешён/);
+  });
+
   it('полностью корректный запуск разрешён', () => {
     makeProject();
     startTimer('coder-x');

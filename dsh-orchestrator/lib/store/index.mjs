@@ -12,6 +12,7 @@ import { createNotificationsRepository } from './notifications.mjs';
 import { createHypothesesRepository } from './hypotheses.mjs';
 import { createCiStatusRepository } from './ci-status.mjs';
 import { createSettingsRepository } from './settings.mjs';
+import { createInjectsRepository } from './injects.mjs';
 
 // Проверка непустой строки без trim: хвостовые переводы строк в lesson - часть рендера журнала.
 const requireText = (value, name) => {
@@ -367,6 +368,7 @@ export function openStore({ file = '', root } = {}) {
     agents: createAgentsRepository(db),
     measurements: createMeasurementsRepository(db),
     notifications: createNotificationsRepository(db),
+    injects: createInjectsRepository(db),
     hypotheses: createHypothesesRepository(db),
     ciStatus: createCiStatusRepository(db),
     settings: createSettingsRepository(db),

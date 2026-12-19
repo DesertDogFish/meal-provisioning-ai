@@ -49,6 +49,16 @@ function normalizeActor(actor) {
   return value;
 }
 
+/** Роль для слоёв Соула/инжекта: явный role сильнее, иначе префикс имени агента. */
+export function soulRoleOf(agentName, explicitRole = '') {
+  const explicit = String(explicitRole || '').trim().toLowerCase();
+  if (ROLES.includes(explicit)) return explicit;
+  const name = String(agentName || '').trim().toLowerCase();
+  const match = [['coder', 'coder'], ['review', 'reviewer'], ['test', 'tester'], ['lead', 'orchestrator'], ['orch', 'orchestrator']]
+    .find(([prefix]) => name.startsWith(prefix));
+  return match ? match[1] : '';
+}
+
 export const soulKey = (role) => SOUL_KEY_PREFIX + normalizeRole(role);
 export const insertionsKey = (role) => INSERTIONS_KEY_PREFIX + normalizeRole(role);
 

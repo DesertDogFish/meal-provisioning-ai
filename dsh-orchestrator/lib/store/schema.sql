@@ -352,3 +352,18 @@ CREATE TABLE IF NOT EXISTS briefs (
   created_at TEXT NOT NULL,
   UNIQUE (card_id, version)
 );
+
+-- Инжект-правила брифа (k5902): рантайм-источник правил вместо scripts/inject-template.md.
+-- status: active (идёт в бриф), paused (вытеснена/исключена бюджетом k5895), archived (мертва).
+-- condition_json - условия применимости: { role?, type?, tags?, files?, error? }.
+CREATE TABLE IF NOT EXISTS inject_rules (
+  id             TEXT PRIMARY KEY,
+  text           TEXT NOT NULL,
+  condition_json TEXT NOT NULL DEFAULT '{}',
+  status         TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','paused','archived')),
+  evidence       TEXT NOT NULL DEFAULT '',
+  score          REAL NOT NULL DEFAULT 0,
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_inject_rules_status ON inject_rules(status);

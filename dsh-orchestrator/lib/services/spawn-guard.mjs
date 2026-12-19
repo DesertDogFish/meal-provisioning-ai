@@ -45,6 +45,8 @@ import { checkTaskPaths } from '../process/task-paths.mjs';
 import { liteScopeProblems, parseAllowedFiles, parseBriefSlice } from '../process/staged-scope.mjs';
 import { openStore } from '../store/index.mjs';
 import { resolveDbPath } from '../store/db.mjs';
+import { soulRoleOf } from '../role-soul.mjs';
+import { loadInjectSource } from './inject-source.mjs';
 
 let argv = [];
 const arg = (n, d = '') => {
@@ -428,10 +430,20 @@ if (!briefFile) {
   if (/tmp[\\/]brief-[^\\/]*\.md$/.test(briefFile) && !brief.startsWith('сгенерировано brief.mjs')) {
     fails.push('в брифе нет маркера «сгенерировано brief.mjs» первой строкой - собери бриф через scripts/brief.mjs, а не руками');
   }
-  // маркеры берутся из scripts/inject-template.md: полноту брифа задаёт файл инжекта, а не список в коде
-  const injectText = fs.readFileSync('scripts/inject-template.md', 'utf8');
-  const markers = [...new Set([...injectText.matchAll(/\[([a-zа-я-]+)\]/g)].map((m) => m[1]))];
-  const required = markers.map((m) => [`[${m}]`, `в брифе нет пункта инжекта [${m}] (scripts/inject-template.md)`]);
+  // k5902: маркеры - из того же store-источника, что собрал бриф (fallback на шаблон, пока записей нет)
+  const cardRec = board?.cards.find((x) => x.id === card) ?? null;
+  const taskRel = String(cardRec?.note ?? '').match(/tasks\/[A-Za-z0-9_./-]+\.md/)?.[0] || '';
+  const taskText = taskRel && fs.existsSync(taskRel) ? fs.readFileSync(taskRel, 'utf8') : '';
+  const injectSource = loadInjectSource({
+    role: soulRoleOf(agent, arg('role')),
+    cardId: card,
+    card: cardRec,
+    taskText,
+    note: cardRec?.note ?? '',
+  });
+  const markers = [...new Set(injectSource.markers)];
+  const sourceLabel = injectSource.source === 'store' ? 'store.injects' : 'scripts/inject-template.md';
+  const required = markers.map((m) => [`[${m}]`, `в брифе нет пункта инжекта [${m}] (${sourceLabel})`]);
 
   for (const [needle, msg] of required) if (!brief.includes(needle)) fails.push(msg);
   if (fs.existsSync('docs/practices.md') && !brief.includes('docs/practices.md')) {
