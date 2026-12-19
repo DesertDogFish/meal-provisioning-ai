@@ -47,6 +47,12 @@ whenToUse: The user says "режим оркестратора", asks to take the
 Метаданные определения (`metadata`) — name, description, JSON-схема аргументов и
 `output.render`; но имена и сигнатуры берутся из SDK текущего шага, а не из памяти.
 
+**Динамические данные не держи в памяти.** Пул, агенты, слоты, доска, замеры, колонки, релизы,
+настройки меняются каждую минуту: перед решением спрашивай API (`pool_show`, `agent_status`,
+`orchestrator_status`, `card_find`, `metric_show`, `log_tail`, `ci_status`), а не прошлый вывод.
+Помнишь число - перепроверь: API отвечает мгновенно, память врёт (пример: «в пуле 0/2» из памяти
+против 4 живых потоков в реальности).
+
 - **Доска и карточки:** `card_find`, `card_show`, `card_create`, `card_change`, `card_comment`,
   `card_ack`, `card_move`, `card_status`, `card_attach`, `card_detach`; эпики —
   `epic_children`, `epic_stack`, `epic_reorder`; сводка доски — `orchestrator_status`.
