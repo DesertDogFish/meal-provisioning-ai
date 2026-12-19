@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import { openStore } from '../store/index.mjs';
 import {
-  checkJournals, importJournals, metricDocumentParts, parseMetricLines, parseRetroEntries,
+  checkJournals, fixJournalRow, importJournals, metricDocumentParts, parseMetricLines, parseRetroEntries,
   readJournalTexts, renderJournals,
 } from './iteration-journal.mjs';
 
@@ -172,5 +172,63 @@ describe('сверка чисел', () => {
       assert.equal(result.ok, false);
       assert.match(result.problems.join('\n'), /строк метрик/);
     } finally { empty.close(); }
+  });
+});
+
+describe('исправление строки журнала (k5906)', () => {
+  const metricsFile = () => fs.readFileSync(path.join(dir, 'tasks', 'metrics-log.md'), 'utf8');
+  const retroFile = () => fs.readFileSync(path.join(dir, 'tasks', 'retro-log.md'), 'utf8');
+  const events = () => store.events.list({ kind: 'journal_row_changed', limit: 10 });
+
+  it('удаление по id: store и рендер совпадают, событие записано', () => {
+    importJournals({ store, root: dir });
+    const target = store.journals.iterations.list().find((row) => row.card === 'k2');
+    const result = fixJournalRow({ store, root: dir, id: target.id, remove: true });
+
+    assert.equal(result.action, 'remove');
+    assert.equal(result.after, null);
+    assert.equal(store.journals.iterations.get(target.id), null);
+    // файл - рендер store: сверка чисел и построчное равенство
+    assert.equal(checkJournals({ store, root: dir }).ok, true);
+    assert.equal(parseMetricLines(metricsFile()).length, 2);
+    assert.doesNotMatch(metricsFile(), /k2/);
+    const [event] = events();
+    assert.equal(event.payload.journal, 'iterations');
+    assert.equal(event.payload.action, 'remove');
+    assert.equal(event.payload.rowId, target.id);
+    assert.equal(event.payload.card, 'k2');
+  });
+
+  it('правка ретро по id: store, файл и событие с изменениями', () => {
+    importJournals({ store, root: dir });
+    const target = store.journals.retros.list()[1];
+    const result = fixJournalRow({ store, root: dir, journal: 'retro', id: target.id, set: { lesson: 'исправленный урок\n' } });
+
+    assert.equal(result.journal, 'retros');
+    assert.equal(result.after.lesson, 'исправленный урок\n');
+    assert.equal(store.journals.retros.get(target.id).lesson, 'исправленный урок\n');
+    assert.match(retroFile(), /исправленный урок/);
+    assert.equal(checkJournals({ store, root: dir }).ok, true);
+    const [event] = events();
+    assert.deepEqual(event.payload.changes.lesson, { from: target.lesson, to: 'исправленный урок\n' });
+  });
+
+  it('удаление последней строки не упирается в защиту пустого store', () => {
+    importJournals({ store, root: dir });
+    for (const row of store.journals.iterations.list()) fixJournalRow({ store, root: dir, id: row.id, remove: true });
+    assert.equal(store.journals.iterations.list().length, 0);
+    assert.equal(parseMetricLines(metricsFile()).length, 0);
+    assert.equal(events().length, 3);
+  });
+
+  it('отказы до записи: нет строки, чужое поле, поля вместе с remove, неизвестный журнал', () => {
+    importJournals({ store, root: dir });
+    const target = store.journals.iterations.list()[0];
+    assert.throws(() => fixJournalRow({ store, root: dir, id: target.id + 1000, remove: true }), /нет в store/);
+    assert.throws(() => fixJournalRow({ store, root: dir, id: target.id, set: { bogus: 'x' } }), /неизвестное поле/);
+    assert.throws(() => fixJournalRow({ store, root: dir, id: target.id, remove: true, set: { note: 'x' } }), /вместе/);
+    assert.throws(() => fixJournalRow({ store, root: dir, journal: 'nope', id: target.id }), /iterations\|retros/);
+    assert.throws(() => fixJournalRow({ store, root: dir, id: target.id }), /remove или хотя бы одно поле/);
+    assert.equal(events().length, 0);
   });
 });

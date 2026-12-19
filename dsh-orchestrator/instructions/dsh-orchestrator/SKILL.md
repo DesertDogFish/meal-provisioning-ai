@@ -71,11 +71,14 @@ whenToUse: The user says "режим оркестратора", asks to take the
 - **Пул и модели:** `pool_show`, `pool_change` (оркестратору — с `ownerInstruction`),
   `pool_probe` (ручная проба недоступной модели реальным минимальным запросом),
   `model_catalog`.
-- **Настройки:** `setting_show`, `setting_change` (владелец всегда; оркестратор — по
-  `ownerInstruction` и свитчу), `setting_propose` (значение не меняет).
+- **Настройки и конфигурация процесса:** `setting_show`, `setting_change` (владелец всегда;
+  оркестратор — по `ownerInstruction` и свитчу), `setting_propose` (значение не меняет);
+  конфигурация процесса — `config_show` (действующие ключи и источник), `config_import`
+  (dry-run по умолчанию, запись с `confirm`), `config_export` (в файл или объектом).
 - **Метрики и журнал:** `metric_show` (агрегаты за окно), `log_tail` (хвост журнала по курсору),
   `tick_report` (отчёт тика), `journal_rotate` (ротация журнала процесса),
-  `iteration_close` (закрытие итерации: метрика, ретро, guard).
+  `iteration_close` (закрытие итерации: метрика, ретро, guard),
+  `journal_fix` (правка/удаление ошибочной строки журнала по id с событием и перерендером).
 - **Релизы, CI и проверки:** `release_create`, `release_scope`, `release_show`, `release_checks`,
   `release_push`, `release_block`, `release_cancel`; `ci_status`, `check_run`;
   `guard_check`; git-хуки — `hook_install`, `hook_uninstall`.
@@ -126,16 +129,17 @@ whenToUse: The user says "режим оркестратора", asks to take the
    Занятость считается по моделям активных замеров, имя агента — только метка.
 7. **`iteration-close` после каждой итерации:** метрика + мини-ретро + наблюдение по гипотезе;
    каждые 5 итераций — большое ретро. Сводка метрик и хвост журнала — `metric_show` и `log_tail`.
-   Теории из отчётов — в `tasks/theories.jsonl` (`theories.mjs`).
+   Теории из отчётов — в store (`theories`), `tasks/theories.jsonl` — рендер:
+   `dsh-orchestrator theories import|render|check` (`theories.mjs add|check|route` пишут store).
 8. **Ревью отдельным потоком с числами:** автор себя не ревьюит; ревью идёт по коммиту в
-   read-only снимке (`review-checkout.mjs create`), вердикт пишется в `tasks/reviews.jsonl`
-   (`scripts/review-record.mjs --review-dir <снимок>`). **Весь новый функционал** и правки
+   read-only снимке (`review-checkout.mjs create`), вердикт пишется в store (`review_verdict`),
+   `tasks/reviews.jsonl` — рендер (`scripts/review-record.mjs --review-dir <снимок>`). **Весь новый функционал** и правки
    гейтов (`guard`, `spawn-guard`, `iteration-close`, `flow`, `mode-guard`) проходят через
    независимого ревьюера.
 9. **Отчёт числами (R6):** без прогона нет «зелено»; «не проверял» и «не применимо» пишутся честно.
 10. **Данные владельца только чтение;** тестовые изменения — полигон 37, после проверок вернуть эталон.
 11. **Дашборд и журналы** обновляются в той же сессии: `docs/dashboard.md` (`dashboard.mjs --write`),
-    `tasks/metrics-log.md`, `retro-log.md`, `improvement-cycle.md`; числа из store за окно —
+    `tasks/metrics-log.md`, `retro-log.md`, `improvement-cycle.md` — рендер store; числа из store за окно —
     `metric_show`, хвост журнала — `log_tail`. Практики — циклический файл `docs/practices.md`
     (`practices.mjs`), долги и журналы — только штатными командами.
 12. **Передача между сессиями:** состояние читается из доски/git/guard/журналов
@@ -163,7 +167,8 @@ whenToUse: The user says "режим оркестратора", asks to take the
 16. **Пуш и CI — ворота:** тесты перед пушем (`npm run test` для `src/**`, полный `mvn test` для
     `backend/**`), числа в карточку; при красном CI не пушим — все кодеры на `ci-red` фикс,
     накопленное заливается вместе с фиксом; **«красный» = хоть один job не success**
-    (`ci-status.mjs` пишет store → `ci_status`; `tmp/ci-status.json` — только legacy-экспорт); pre-push гоняет `ci-local.mjs` и `guard --strict --ci`.
+    (`ci-status.mjs` пишет store → `ci_status`; `tmp/ci-status.json` — только импорт/экспорт,
+    `dsh-orchestrator ci-status import|show|export`); pre-push гоняет `ci-local.mjs` и `guard --strict --ci`.
 17. **Гейты закрытия:** Done — по локальной приёмке (принятый результат + запись итерации
     `iteration-close`), пуша и CI не ждём; закрытие — полным `guard --closing-card <id>
     --closing-iteration <n>` (его зовёт `iteration-close`). Пуш-гейт k4004 остаётся: `guard`
@@ -264,6 +269,19 @@ agent-timer, dispatch и сборка промпта не нужны. Пошаг
 - Пресет «Оркестратор» (persona + автозагрузка режима) — `cordis.patch.yml` в корне
   этого каталога, установка в `INSTALL.md`.
 
+## Расщепление задач с владельцем (Grill me / brainstorming)
+
+Когда задача крупная, неоднозначная или владелец сам просит «grill me / допроси /
+разберись со мной» — не бросайся в код и не дроби наугад: 1) заземлись в карточке,
+коде и фактах; 2) спрашивай владельца по одному вопросу (лучше с вариантами и
+рекомендацией), проверяя требования на противоречия и пробелы; 3) предложи 2–3
+варианта с trade-off и рекомендацией; 4) согласуй дизайн/декомпозицию до
+реализации; 5) только потом заводи карточки/срезы и запускай.
+Протокол: `references/grill-me/SKILL.md` (режим допроса —
+`grilling-mode-reference.md`, расширенный дизайн — `expanded-design-guidance.md`,
+ревью спеки — `spec-document-reviewer-prompt.md`). Это перенятый Aegis
+brainstorming; проектные скилы и правила продукта остаются в силе.
+
 ## Aegis-практики (когда применимы)
 
 Aegis - метод-пак, доступный в DSH. В работу встроены пять практик; когда какую грузить -
@@ -284,5 +302,6 @@ writing-plans/executing-plans (крупные срезы), systematic-debugging 
 | Как писать `run_code`, когда батчить, грабли PTC/OPS | `references/ptc.md` |
 | Оценка карточек: C1–C5, база, P50/P80, калибровка, качество и бэктест | `references/estimation.md` |
 | Какие практики Aegis применимы | `references/aegis.md` |
+| Расщепить большую/неясную задачу вместе с владельцем (grill me) | `references/grill-me/SKILL.md` |
 | Перенос/ревью экрана с макетом (mock-port) | `skills/mock-port/SKILL.md` → `skills/port-mock.md`, `skills/port-review.md` |
 | Как установить режим | `INSTALL.md` |

@@ -28,6 +28,29 @@ const requireText = (value, name) => {
 };
 const cell = (value) => String(value ?? '');
 
+/** id журнальной строки: INTEGER PRIMARY KEY, поэтому строго целое > 0. */
+const requireRowId = (value, name) => {
+  const id = typeof value === 'number' ? value : Number(String(value ?? '').trim());
+  if (!Number.isInteger(id) || id <= 0) throw new TypeError(name + ': целый id > 0');
+  return id;
+};
+
+/** Необязательная текстовая колонка журнала: пустая строка - это null, а не «». */
+const optionalRowText = (value, name) => {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'string') throw new TypeError(name + ': строка или null');
+  return value || null;
+};
+
+/** Происхождение строки метрики: CHECK схемы повторяется здесь понятной ошибкой. */
+const metricSource = (value) => {
+  const source = value ?? 'manual';
+  if (!['measured', 'manual', 'unreliable'].includes(source)) {
+    throw new TypeError('iterations.source: одно из measured|manual|unreliable');
+  }
+  return source;
+};
+
 // --- журналы процесса (k5842): источник правды - store, tasks/*.md|jsonl - только рендер ---
 // Репозитории append-only; render собирает файл из строк store, повтор идемпотентен (тест).
 
@@ -38,6 +61,12 @@ export function renderMetricRow(row) {
     : row.note;
   return `| ${row.date} | ${row.card} | ${row.tCode} | ${row.tReview} | ${row.rounds} | ${row.gates} | ${row.flakes} | ${row.files} | ${row.tree} | ${row.outcome} | ${note} |`;
 }
+
+/** Поля строки iterations, которые можно менять по id (k5906): те же, что пишет add. */
+export const ITERATION_FIELDS = Object.freeze([
+  'iteration', 'card', 'date', 'tCode', 'tReview', 'rounds', 'gates', 'flakes', 'files',
+  'tree', 'outcome', 'note', 'model', 'kind', 'ts', 'source',
+]);
 
 const toIteration = (row) => (row ? {
   id: Number(row.id), iteration: row.iteration, card: row.card, date: row.date,
@@ -58,6 +87,11 @@ export function createIterationsRepository(db) {
   // а читатели берут последние N - по id они получили бы древние.
   const listStmt = db.prepare('SELECT * FROM iterations ORDER BY date, ts, id');
   const removeStmt = db.prepare('DELETE FROM iterations WHERE iteration = ?');
+  // k5906: правка/удаление одной строки по id - ключ строки, а не пара card+date.
+  const updateStmt = db.prepare(
+    'UPDATE iterations SET iteration = ?, card = ?, date = ?, t_code = ?, t_review = ?, rounds = ?, gates = ?, flakes = ?, files = ?, tree = ?, outcome = ?, note = ?, model = ?, kind = ?, ts = ?, source = ? WHERE id = ?',
+  );
+  const removeByIdStmt = db.prepare('DELETE FROM iterations WHERE id = ?');
   const insert = (entry) => insertStmt.run(
     entry.iteration == null ? null : String(entry.iteration),
     requireText(entry.card, 'iterations.card'), requireText(entry.date, 'iterations.date'),
@@ -71,8 +105,43 @@ export function createIterationsRepository(db) {
       return toIteration(getStmt.get(insert(entry).lastInsertRowid));
     },
     list: () => listStmt.all().map(toIteration),
+    /** Одна строка по id или null (k5906). */
+    get: (id) => toIteration(getStmt.get(requireRowId(id, 'iterations.id'))),
     /** Откат незакрытой итерации: её строки не должны пережить красный guard. */
     removeByIteration: (iteration) => removeStmt.run(String(iteration)).changes,
+    /**
+     * Исправление строки по id (k5906): patch - только поля, которые пишет add.
+     * Строки нет - null; неизвестное поле или мусор - TypeError до записи.
+     */
+    update(id, patch = {}) {
+      const key = requireRowId(id, 'iterations.id');
+      const current = toIteration(getStmt.get(key));
+      if (!current) return null;
+      if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) {
+        throw new TypeError('iterations.update: patch - объект');
+      }
+      for (const field of Object.keys(patch)) {
+        if (!ITERATION_FIELDS.includes(field)) throw new TypeError('iterations.update: неизвестное поле «' + field + '»');
+      }
+      const next = { ...current, ...patch };
+      updateStmt.run(
+        next.iteration == null || next.iteration === '' ? null : String(next.iteration),
+        requireText(next.card, 'iterations.card'), requireText(next.date, 'iterations.date'),
+        cell(next.tCode), cell(next.tReview), cell(next.rounds), cell(next.gates), cell(next.flakes),
+        cell(next.files), cell(next.tree), cell(next.outcome), cell(next.note),
+        optionalRowText(next.model, 'iterations.model'), optionalRowText(next.kind, 'iterations.kind'),
+        requireText(next.ts, 'iterations.ts'), metricSource(next.source), key,
+      );
+      return toIteration(getStmt.get(key));
+    },
+    /** Удаление строки по id (k5906): удалённая строка или null. */
+    remove(id) {
+      const key = requireRowId(id, 'iterations.id');
+      const current = toIteration(getStmt.get(key));
+      if (!current) return null;
+      removeByIdStmt.run(key);
+      return current;
+    },
     render: () => {
       const rows = listStmt.all().map(toIteration);
       return rows.map(renderMetricRow).join('\n') + (rows.length ? '\n' : '');
@@ -124,6 +193,9 @@ const toRetro = (row) => (row
   ? { id: Number(row.id), iteration: row.iteration, card: row.card, lesson: row.lesson, ts: row.ts }
   : null);
 
+/** Поля записи retros, которые можно менять по id (k5906). */
+export const RETRO_FIELDS = Object.freeze(['iteration', 'card', 'lesson', 'ts']);
+
 /** Мини-ретро итерации: lesson - тело записи вместе с пометками «без H», этапов и фидбека. */
 export function createRetrosRepository(db) {
   const insertStmt = db.prepare('INSERT INTO retros (iteration, card, lesson, ts) VALUES (?, ?, ?, ?)');
@@ -131,6 +203,8 @@ export function createRetrosRepository(db) {
   // Хронология по штампу «Снято», id - добор при равном времени: импорт истории не встаёт в начало.
   const listStmt = db.prepare('SELECT * FROM retros ORDER BY ts, id');
   const removeStmt = db.prepare('DELETE FROM retros WHERE iteration = ?');
+  const updateStmt = db.prepare('UPDATE retros SET iteration = ?, card = ?, lesson = ?, ts = ? WHERE id = ?');
+  const removeByIdStmt = db.prepare('DELETE FROM retros WHERE id = ?');
   const insert = (entry) => insertStmt.run(
     requireText(entry.iteration, 'retros.iteration'), requireText(entry.card, 'retros.card'),
     requireText(entry.lesson, 'retros.lesson'), entry.ts ?? nowIso(),
@@ -140,7 +214,35 @@ export function createRetrosRepository(db) {
       return toRetro(getStmt.get(insert(entry).lastInsertRowid));
     },
     list: () => listStmt.all().map(toRetro),
+    /** Одна запись по id или null (k5906). */
+    get: (id) => toRetro(getStmt.get(requireRowId(id, 'retros.id'))),
     removeByIteration: (iteration) => removeStmt.run(String(iteration)).changes,
+    /** Исправление записи по id (k5906): только поля RETRO_FIELDS; нет записи - null. */
+    update(id, patch = {}) {
+      const key = requireRowId(id, 'retros.id');
+      const current = toRetro(getStmt.get(key));
+      if (!current) return null;
+      if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) {
+        throw new TypeError('retros.update: patch - объект');
+      }
+      for (const field of Object.keys(patch)) {
+        if (!RETRO_FIELDS.includes(field)) throw new TypeError('retros.update: неизвестное поле «' + field + '»');
+      }
+      const next = { ...current, ...patch };
+      updateStmt.run(
+        requireText(next.iteration, 'retros.iteration'), requireText(next.card, 'retros.card'),
+        requireText(next.lesson, 'retros.lesson'), requireText(next.ts, 'retros.ts'), key,
+      );
+      return toRetro(getStmt.get(key));
+    },
+    /** Удаление записи по id (k5906): удалённая запись или null. */
+    remove(id) {
+      const key = requireRowId(id, 'retros.id');
+      const current = toRetro(getStmt.get(key));
+      if (!current) return null;
+      removeByIdStmt.run(key);
+      return current;
+    },
     render: () => listStmt.all().map(toRetro).map(renderRetroEntry).join(''),
     /**
      * Импорт записей markdown-журнала (k5887): ключ идемпотентности - итерация+карточка.
@@ -189,25 +291,63 @@ export function createTheoriesRepository(db) {
     'INSERT INTO theories (id, at, card, agent, status, evidence, path, observed, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
   );
   const listStmt = db.prepare('SELECT * FROM theories ORDER BY seq');
+  const countStmt = db.prepare('SELECT COUNT(*) AS n FROM theories');
   const latestStmt = db.prepare(
     'SELECT t.* FROM theories t JOIN (SELECT id, MAX(seq) AS seq FROM theories GROUP BY id) m ON m.seq = t.seq ORDER BY t.seq',
   );
+  const insert = (record) => insertStmt.run(
+    requireText(record.id, 'theories.id'), requireText(record.at, 'theories.at'),
+    record.card ?? null, record.agent ?? null, requireText(record.status, 'theories.status'),
+    cell(record.evidence), record.path ?? null, cell(record.observed), JSON.stringify(record),
+  );
   return {
+    count: () => Number(countStmt.get().n),
     add(record) {
       if (record === null || typeof record !== 'object' || Array.isArray(record)) {
         throw new TypeError('theories: запись должна быть объектом');
       }
-      insertStmt.run(
-        requireText(record.id, 'theories.id'), requireText(record.at, 'theories.at'),
-        record.card ?? null, record.agent ?? null, requireText(record.status, 'theories.status'),
-        cell(record.evidence), record.path ?? null, cell(record.observed), JSON.stringify(record),
-      );
+      insert(record);
     },
     list: () => listStmt.all().map(toTheory),
     latest: () => latestStmt.all().map(toTheory),
     render: () => {
       const rows = listStmt.all();
       return rows.map((row) => row.payload_json).join('\n') + (rows.length ? '\n' : '');
+    },
+    /**
+     * Импорт строк tasks/theories.jsonl (k5887): ключ идемпотентности - канонический JSON
+     * записи. Это журнал, а не реестр: разные версии одной теории (T-0001 ждёт → подтверждена)
+     * остаются обе, а точный повтор строки не дублируется.
+     * @returns {{imported: number, skipped: number, invalid: number}}
+     */
+    importRows(records = []) {
+      const known = new Map();
+      for (const row of listStmt.all()) {
+        const key = JSON.stringify(JSON.parse(row.payload_json));
+        known.set(key, (known.get(key) ?? 0) + 1);
+      }
+      const result = { imported: 0, skipped: 0, invalid: 0 };
+      withTransaction(db, () => {
+        for (const record of records) {
+          if (record === null || typeof record !== 'object' || Array.isArray(record)
+            || typeof record.id !== 'string' || !record.id.trim()
+            || typeof record.at !== 'string' || !record.at.trim()
+            || typeof record.status !== 'string' || !record.status.trim()) {
+            result.invalid += 1;
+            continue;
+          }
+          const key = JSON.stringify(record);
+          const left = known.get(key) ?? 0;
+          if (left > 0) {
+            known.set(key, left - 1);
+            result.skipped += 1;
+            continue;
+          }
+          insert(record);
+          result.imported += 1;
+        }
+      });
+      return result;
     },
   };
 }

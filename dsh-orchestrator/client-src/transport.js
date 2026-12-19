@@ -68,6 +68,11 @@ export const ROUTES = Object.freeze({
   notifications: Object.freeze({ method: 'GET', path: '/notifications' }),
   notificationAck: Object.freeze({ method: 'POST', path: '/notifications/ack' }),
   notificationsAck: Object.freeze({ method: 'POST', path: '/notifications/ack-all' }),
+  // k5897: экран улучшений - те же пути, что у PANEL_ROUTES хоста.
+  improvementSignals: Object.freeze({ method: 'GET', path: '/improvements/signals' }),
+  improvementCandidates: Object.freeze({ method: 'GET', path: '/improvements/candidates' }),
+  improvementInject: Object.freeze({ method: 'GET', path: '/improvements/inject' }),
+  improvementArchive: Object.freeze({ method: 'GET', path: '/improvements/archive' }),
   // search не подключён: экран поиска (search.test.mjs) всё ещё ждёт NOT_CONNECTED, а тест вне среза.
 })
 
@@ -177,5 +182,9 @@ export function createTransport({ fetchImpl, baseUrl = PANEL_BASE, location = gl
     notificationsAck: () => call('notificationsAck'),
     pool: () => call('pool'),
     poolProbe: (params = {}) => call('poolProbe', params),
+    improvementSignals: (params = {}) => call('improvementSignals', params),
+    improvementCandidates: (params = {}) => call('improvementCandidates', params),
+    improvementInject: (params = {}) => call('improvementInject', params),
+    improvementArchive: (params = {}) => call('improvementArchive', params),
   })
 }

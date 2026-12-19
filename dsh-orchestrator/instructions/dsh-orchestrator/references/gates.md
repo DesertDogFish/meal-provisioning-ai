@@ -162,8 +162,9 @@ node scripts/theories.mjs gate                # подтверждённая б�
 - Практики: `docs/practices.md` — бюджет 60 активных / 18 КБ; кандидат старше окна
   `practicesCandidateWindow` (1 итерация) — красный guard; `integrate.mjs` после мержа вызывает
   `practices.mjs promote-all` и коммитит `chore(<card>): promote practices`.
-- Теории: `tasks/theories.jsonl`: `add --card --agent --report` → `check --id T-… --status … --evidence "…"`
-  → `route --path card|inject|practices --reason "…"` (ровно один путь) → `gate`.
+- Теории: store (`theories`), `tasks/theories.jsonl` — рендер: `add --card --agent --report` → `check --id T-… --status … --evidence "…"`
+  → `route --path card|inject|practices --reason "…"` (ровно один путь) → `gate`; перенос/экспорт —
+  `dsh-orchestrator theories import|render|check`.
 
 ## PTC-режим и вызовы инструментов
 - В пресете «Оркестратор» действует `tool-executor-ptc`: напрямую вызывается только `run_code`;

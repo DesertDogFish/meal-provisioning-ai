@@ -150,6 +150,24 @@ store (или `target`/`branch`), файлы среза - `files`, «файлы:
 | `setting_change` | Change one setting; the lead needs ownerInstruction, an agent is refused or downgraded to a proposal. | по явной команде владельца; валидация реестра ключей, свитч прав, событие settings_change; lead при automation.leadCanChangeSettings=false получает предложение; agent при automation.agentCannotChangeSettings=true — SETTINGS_FORBIDDEN | `key`*, `value`*, `ownerInstruction` | `{ok:true, changed:true, key, old, new, ownerInstruction, eventId}` или `{ok:true, changed:false, proposed:true, ...}` для предложения | user; lead — с ownerInstruction; agent — отказ |
 | `setting_propose` | Propose a setting value without changing it; any actor may, the owner decides. | воркер видит проблему настройки; значение не меняет, пишет setting_proposed с причиной | `key`*, `value`*, `reason` | `{ok:true, proposed:true, key, value}` | все |
 
+## Конфигурация процесса
+
+Настройки процесса (pool, workers, gates, liteWork, agents, ownerApprovals — `PROCESS_SETTING_KEYS`)
+живут в store; файл — только формат импорта/экспорта, рантайм его не читает. Инструменты
+универсальны: корень проекта берут из workspace, путь файла — из аргумента, имён и путей
+конкретного проекта не знают. Импорт по умолчанию dry-run, запись только с `confirm: true`;
+повтор идемпотентен (пишутся лишь изменившиеся ключи одной транзакцией, на каждый —
+событие `settings_change` с `source: config_import`). Права: владелец всегда; оркестратор —
+по свитчу `automation.leadCanChangeSettings`; агент потока и system — отказ `CONFIG_FORBIDDEN`.
+Ошибки: `CONFIG_FORBIDDEN`, `INVALID_CONFIG` (нет файла, битый JSON, схема, реестр §O.6),
+`EXPORT_FAILED`, `INVALID_ARGUMENT`.
+
+| Инструмент | Что делает (tool definition) | Когда звать и детали | Аргументы | Ответ | Права |
+|---|---|---|---|---|---|
+| `config_show` | Show the effective process config with per-key sources (store or package defaults) and schema problems. | посмотреть действующие настройки процесса без shell/CLI; действующий конфиг = дефолты пакета под объявленным в store, плоские ключи с источником store/defaults, источники секций и проблемы схемы; read-only | — | `{ok:true, file, config, declared, keys:[{key, value, source}], sources:{pool, workers, gates, liteWork, agents, ownerApprovals}, problems[]}` | user; lead — при automation.leadCanChangeSettings != false; agent/system — CONFIG_FORBIDDEN |
+| `config_import` | Import process config from a JSON file into the store; dry-run by default, writes only with confirm. | перенос файла настроек процесса в store вместо CLI; dry-run по умолчанию (confirmRequired:true, store не меняется), confirm:true пишет изменившиеся ключи и событие settings_change на ключ; невалидный файл отклоняется до записи; повтор идемпотентен | `from`*, `confirm` | `{ok:true, file, from, dryRun, confirmRequired, keys, applied:[{key, old, new}], unchanged[], changed, eventIds[]}` | user; lead — при automation.leadCanChangeSettings != false; agent/system — CONFIG_FORBIDDEN |
+| `config_export` | Export process settings from the store as a process config JSON; returns it or writes it to a file. | снять настройки процесса из store в файл формата process-config или получить объектом; без to или с dryRun:true файл не пишется; пути журналов и чужие ключи store не выгружаются | `to`, `dryRun` | `{ok:true, file, target, dryRun, config, keys}` | user; lead — при automation.leadCanChangeSettings != false; agent/system — CONFIG_FORBIDDEN |
+
 ## Метрики, эксперименты и улучшения
 
 | Инструмент | Что делает (tool definition) | Когда звать и детали | Аргументы | Ответ | Права |
@@ -207,6 +225,7 @@ store (или `target`/`branch`), файлы среза - `files`, «файлы:
 | `log_tail` | Tail the event journal after a cursor; filter by kind or card and page with limit. | журнал панели, realtime-poll; фильтры kind, card, курсор since, limit; возрастание id | `kind`, `card`, `since`, `limit` | `{ok:true, events[], cursor}` | все (read-only) |
 | `journal_rotate` | Rotate one process journal into the archive: plan by default, apply writes (orchestrator/owner only). | ротация журнала процесса в архив; по умолчанию план, apply:true пишет и укорачивает (только user/lead); file, keep | `file`, `keep`, `apply` | `{ok:true, ...}` — план или итог ротации (файл, архив, перенесено, оставлено) | план — все; apply:true — user/lead |
 | `iteration_close` | Record an iteration metric and retro, run the closing guard and roll the records back when it is red for anything but iteration debt. | закрытие итерации; метрика + мини-ретро + наблюдение по гипотезе, затем финальный guard; при красном guard не только по долгу итерации записи откатываются; пишет iteration_closed | `card`*, `retro`*, `iteration`, `files`*, `lines`, `flakes`, `tree`, `outcome`, `note`, `model`, `kind` | `{ok, status, card, iteration, committed, removed, excerpt, problems[], ...}` | user/lead (agent — FORBIDDEN) |
+| `journal_fix` | Fix or remove one journal row by id: the store row changes, a journal_row_changed event is written and the markdown journals are re-rendered from the store. | ошибочная строка метрики/ретро; id из `journals list --json`; строка меняется в store, событие аудита в той же транзакции, `tasks/metrics-log.md`/`tasks/retro-log.md` перерендериваются из store — файл руками не править | `journal`, `id`*, `remove`, `set` | `{ok:true, journal, action, id, before, after, eventId, rendered[]}` | user/lead (agent — FORBIDDEN) |
 | `backup_create` | Create a consistent backup of the orchestrator store in .dsh/backups. | перед миграцией/риском; консистентный снимок БД (VACUUM INTO, учитывает WAL) в .dsh/backups/<timestamp>.db, окно хранения самых свежих копий | — | `{ok:true, path, sizeBytes}` | в коде — все; контракт — user |
 | `backup_restore` | Copy a backup to a target path; owner only, confirm required, the live store file cannot be replaced. | авария; только владелец и confirm:true; пока store открыт, подменять его файл нельзя — копия кладётся в target; -wal/-shm цели перезаписи удаляются | `file`*, `confirm`, `target` | `{ok:true, restored:true, source, target, sizeBytes}` | user only |
 | `prune_run` | Prune old events and measurements by the retention settings; confirm is required. | хранилище у лимита; удаляет события старше storage.retentionDays (0 — без ограничения), confirm:true обязателен; история карточек и события из receipts остаются | `confirm` | `{ok:true, days, ...счётчики pruneEvents, report}` или `{ok:true, days, skipped:true, report}` | в коде — все (нужен confirm); контракт — user |

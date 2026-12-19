@@ -10,6 +10,19 @@
 
 ### Added
 
+- k5916: инструменты конфигурации процесса вместо CLI `lib/config/cli.mjs`: `config_show`
+  (действующий конфиг процесса из store, плоские ключи с источником store/defaults,
+  источники секций, проблемы схемы), `config_import` (dry-run по умолчанию, запись только
+  с `confirm:true`, идемпотентность, событие `settings_change` с `source=config_import` на
+  каждый изменившийся ключ), `config_export` (объект или файл, `dryRun`). Права: владелец
+  всегда, оркестратор — по `automation.leadCanChangeSettings`, агент/system — `CONFIG_FORBIDDEN`.
+  Путь файла — аргументом, корень проекта — из workspace; тесты на синтетическом temp-репозитории.
+- k5906: ошибочную строку журнала итераций можно исправить или удалить штатно:
+  `store.journals.iterations.get/update/remove(id)` и `retros.get/update/remove(id)`,
+  инструмент `journal_fix` (или `dsh-orchestrator journals fix --id …`) меняет строку в store,
+  пишет событие `journal_row_changed` в той же транзакции и перерендеривает
+  `tasks/metrics-log.md` / `tasks/retro-log.md` из store — прямой SQL и ручная резка файла
+  больше не нужны.
 - k5917: реестр инструментов сверен с доками бандла. В `lib/tools/registry.mjs` зарегистрированы
   обещанные в `SKILL.md` инструменты брифа `brief_set` / `brief_show` / `brief_list`
   (полный текст брифа в render, доменные отказы `CARD_NOT_FOUND` / `BRIEF_NOT_FOUND` через

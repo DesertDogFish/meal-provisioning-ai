@@ -8,6 +8,7 @@
 import { attributionContext } from '../experiments/effective-settings.mjs';
 import { readLeases } from '../worktree-lease.mjs';
 import { AGENT_LIVE_DEFAULT_TTL_MIN } from '../store/agent-live.mjs';
+import { closedColumnIds, isClosedCard } from '../card-closure.mjs';
 
 /** Статусы живого агента в панели: идёт / ждёт / висит / упал. */
 export const LIVE_STATUSES = Object.freeze(['running', 'idle', 'stale', 'dead']);
@@ -85,11 +86,25 @@ function actionLabel(event, measurement) {
   return measurement ? 'measurement' : 'created';
 }
 
-/** Один агент: последние контакты, классификация и производные записи/пинг/сбой. */
-function agentSnapshot({ store, agent, lease, event, measurement, session, at, stalePingMin, ttlMin }) {
+/**
+ * Реальная потеря работы: у агента открытый замер, а его карточка не закрыта.
+ * Мёртвый агент закрытой карточки или без открытого замера - не провал (k5946):
+ * его работа уже сдана/отменена, событие agent_fail только портило бюджет ошибок.
+ */
+function hasOpenWork({ openMeasurement, cardById, closedIds }) {
+  if (!openMeasurement || !openMeasurement.cardId) return false;
+  const card = cardById.get(openMeasurement.cardId);
+  return Boolean(card) && !isClosedCard(card, closedIds);
+}
+
+/** Один агент: последние контакты, классификация и производные записи/пинг/сбой/тихий уход. */
+function agentSnapshot({
+  agent, lease, event, measurement, openMeasurement, assignedCard, cardById, closedIds,
+  session, at, stalePingMin, ttlMin,
+}) {
   const lastSeenAt = latestIso([agent.createdAt, lease?.heartbeat, event?.ts, measurement?.startTs, measurement?.finishTs, session?.lastSeenAt]);
   const lastActionAt = latestIso([event?.ts, measurement?.startTs, measurement?.finishTs]) ?? agent.createdAt;
-  const cardId = event?.cardId ?? store.cards.list().find((card) => card.currentAgent === agent.name)?.id ?? null;
+  const cardId = event?.cardId ?? assignedCard?.id ?? null;
   const classified = classifyLive({
     now: at, lastSeenAt, lastActionAt, sessionStatus: session?.status ?? null, stalePingMin, ttlMin,
   });
@@ -106,13 +121,17 @@ function agentSnapshot({ store, agent, lease, event, measurement, session, at, s
     worktree: lease?.worktree ?? null,
     minutes,
   };
-  const failure = classified.status === 'dead'
-    ? { agent: agent.name, reason: classified.reason, cardId, worktree: lease?.worktree ?? null, minutes }
+  const dead = classified.status === 'dead';
+  const realFailure = dead && hasOpenWork({ openMeasurement, cardById, closedIds });
+  const failure = realFailure
+    ? { agent: agent.name, reason: classified.reason, cardId: openMeasurement.cardId ?? cardId, worktree: lease?.worktree ?? null, minutes }
     : null;
+  // k5946: мёртвый без открытой работы уходит тихо - retire без agent_fail и без строки провала.
+  const retire = dead && !realFailure;
   const ping = classified.status === 'stale'
     ? { agent: agent.name, minutes, message: pingMessage({ agent: agent.name, minutes }) }
     : null;
-  return { record, failure, ping };
+  return { record, failure, ping, retire };
 }
 
 /**
@@ -121,7 +140,9 @@ function agentSnapshot({ store, agent, lease, event, measurement, session, at, s
  * @param {{store: object, now?: Date|string, stalePingMin?: number, ttlMin?: number,
  *   leases?: object[], leaseFile?: string, sessions?: object, eventLimit?: number}} options
  *   sessions - карта имя агента -> {status: 'running'|'idle'|'closed'|'unavailable', lastSeenAt}
- * @returns {{at: string, agents: object[], pings: object[], failures: object[]}}
+ * @returns {{at: string, agents: object[], pings: object[], failures: object[], retirees: string[]}}
+ *   failures - только реальные потери работы (открытый замер на незакрытой карточке, k5946);
+ *   retirees - мёртвые без открытой работы: тихий retire без события agent_fail.
  */
 export function collectAgentStatus(options = {}) {
   const {
@@ -151,16 +172,33 @@ export function collectAgentStatus(options = {}) {
     } catch { /* сбой heartbeat-таблицы не должен ронять отчёт store */ }
   }
 
+  // Рабочая карточка агента: незакрытая важнее закрытой (как в agent-live.cardOfAgent).
+  const closedIds = closedColumnIds(store);
+  const cardList = store.cards.list();
+  const cardById = new Map(cardList.map((card) => [card.id, card]));
+  const assignedByAgent = new Map();
+  for (const card of cardList) {
+    if (!card.currentAgent) continue;
+    const previous = assignedByAgent.get(card.currentAgent);
+    if (!previous || (isClosedCard(previous, closedIds) && !isClosedCard(card, closedIds))) {
+      assignedByAgent.set(card.currentAgent, card);
+    }
+  }
+
   const agents = [];
   const pings = [];
   const failures = [];
+  const retirees = [];
   for (const agent of store.agents.listActive()) {
     const snapshot = agentSnapshot({
-      store,
       agent,
       lease: (allLeases ?? []).find((item) => item.owner === agent.name) ?? null,
       event: lastByAgent.get(agent.name) ?? null,
       measurement: store.measurements.list({ agent: agent.name, limit: 1 })[0] ?? null,
+      openMeasurement: store.measurements.list({ agent: agent.name, open: true, limit: 1 })[0] ?? null,
+      assignedCard: assignedByAgent.get(agent.name) ?? null,
+      cardById,
+      closedIds,
       session: sessions[agent.name] ?? liveSessions.get(agent.name) ?? null,
       at, stalePingMin, ttlMin,
     });
@@ -169,21 +207,25 @@ export function collectAgentStatus(options = {}) {
     }
     agents.push(snapshot.record);
     if (snapshot.failure) failures.push(snapshot.failure);
+    if (snapshot.retire) retirees.push(agent.name);
     if (snapshot.ping) pings.push(snapshot.ping);
   }
-  return { at: iso(at), agents, pings, failures };
+  return { at: iso(at), agents, pings, failures, retirees };
 }
 
 /**
  * Записать собранный статус: кэш агентов (writer), события agent_fail и пинг зависшим.
  * Мёртвые агенты уходят в retired (§13.6), пересоздание задания - забота spawn по событию.
  *
+ * Мёртвый агент без открытой работы (k5946) уходит тихо: retire без agent_fail -
+ * иначе после рестарта хоста история закрытых карточек портит бюджет ошибок.
+ *
  * @param {{store: object, report: object, now?: Date|string,
  *   recordLive?: Function|null, sendPing?: Function|null, settings?: object|null}} options
  *   recordLive - writer живой строки агента: store.agents.recordLive (§7.2);
  *   sendPing - доставка шаблонного пинга (хост/оркестратор), без неё пинги только возвращаются;
  *   settings - база настроек для атрибуции A/B (по умолчанию store.settings).
- * @returns {{updated: number, failed: number, pinged: string[]}}
+ * @returns {{updated: number, failed: number, retired: number, pinged: string[]}}
  */
 export function applyLiveStatus(options = {}) {
   const { store, report, now = new Date(), recordLive = null, sendPing = null, settings = null } = options;
@@ -206,6 +248,7 @@ export function applyLiveStatus(options = {}) {
       lastActionLabel: agent.lastActionLabel,
     });
   }
+  const retired = new Set();
   for (const failure of report.failures) {
     store.events.append({
       kind: 'agent_fail',
@@ -216,6 +259,13 @@ export function applyLiveStatus(options = {}) {
       payload: { reason: failure.reason, agent: failure.agent, worktree: failure.worktree ?? null },
     });
     store.agents.retire(failure.agent, at);
+    retired.add(failure.agent);
+  }
+  // k5946: тихий уход - без события; уже ушедших по провалу не трогаем второй раз.
+  for (const name of report.retirees ?? []) {
+    if (retired.has(name)) continue;
+    store.agents.retire(name, at);
+    retired.add(name);
   }
   const pinged = [];
   if (typeof sendPing === 'function') {
@@ -224,5 +274,5 @@ export function applyLiveStatus(options = {}) {
       pinged.push(ping.agent);
     }
   }
-  return { updated: report.agents.length, failed: report.failures.length, pinged };
+  return { updated: report.agents.length, failed: report.failures.length, retired: retired.size, pinged };
 }

@@ -4,11 +4,15 @@
  *   dsh-orchestrator hook <pre-commit|commit-msg|pre-push> [аргументы git]
  *   dsh-orchestrator knowledge archive [--dry-run]
  *   dsh-orchestrator reviews import|render|list [--file/--out/--card …]
- *   dsh-orchestrator journals import|render|check|list [--store …]
+ *   dsh-orchestrator journals import|render|check|list|fix [--store …]
+ *   dsh-orchestrator theories import|render|check|list [--store …]
+ *   dsh-orchestrator ci-status import|show|export [--store …]
  * Проверки те же, что у guard и валидатора заголовка: без scripts/ проекта.
  * knowledge archive: перенос старых гипотез/теорий в экспорт-архив (k5896).
  * reviews: вердикты ревью в store; tasks/reviews.jsonl - только импорт хвоста и экспорт (k5887).
  * journals: метрики и ретро итераций в store; tasks/metrics-log.md и tasks/retro-log.md - рендер (k5887).
+ * theories: реестр теорий в store; tasks/theories.jsonl - только импорт хвоста и экспорт (k5887).
+ * ci-status: статус CI в store; tmp/ci-status.json - только импорт/экспорт (k5887).
  */
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -23,8 +27,10 @@ import { openStore } from '../lib/store/index.mjs';
 import { main as knowledgeMain } from '../lib/process/knowledge-archive.mjs';
 import { main as reviewsMain } from '../lib/services/reviews.mjs';
 import { main as journalsMain } from '../lib/services/iteration-journal.mjs';
+import { main as theoriesMain } from '../lib/services/theories.mjs';
+import { main as ciStatusMain } from '../lib/services/ci-status.mjs';
 
-const USAGE = 'использование: dsh-orchestrator hook <pre-commit|commit-msg|pre-push> | dsh-orchestrator knowledge archive [--dry-run] | dsh-orchestrator reviews import|render|list [--file/--out/--card …] | dsh-orchestrator journals import|render|check|list';
+const USAGE = 'использование: dsh-orchestrator hook <pre-commit|commit-msg|pre-push> | dsh-orchestrator knowledge archive [--dry-run] | dsh-orchestrator reviews import|render|list [--file/--out/--card …] | dsh-orchestrator journals import|render|check|list | dsh-orchestrator theories import|render|check|list | dsh-orchestrator ci-status import|show|export';
 
 /** guard для хука: код возврата без выхода (pre-push гоняет шаги после guard). */
 function guardExitCode(options) {
@@ -163,6 +169,14 @@ function main(argv = process.argv.slice(2)) {
   }
   if (command === 'journals') {
     process.exitCode = journalsMain([name, ...rest].filter(Boolean));
+    return;
+  }
+  if (command === 'theories') {
+    process.exitCode = theoriesMain([name, ...rest].filter(Boolean));
+    return;
+  }
+  if (command === 'ci-status') {
+    process.exitCode = ciStatusMain([name, ...rest].filter(Boolean));
     return;
   }
   if (command !== 'hook') {

@@ -158,6 +158,25 @@ describe('реестр O.2: comment_deleted', () => {
   });
 });
 
+describe('реестр O.2: journal_row_changed', () => {
+  it('payload правки/удаления валиден, мусор и пропуск обязательного поля отклоняются', () => {
+    const event = store.events.append({
+      kind: 'journal_row_changed', actor: 'lead',
+      payload: { journal: 'iterations', action: 'update', rowId: 3, iteration: '12', card: 'k1', changes: { note: { from: 'a', to: 'b' } } },
+    });
+    expect(event.payload.rowId).toBe(3);
+    expect(store.events.get(event.id).payload.changes).toEqual({ note: { from: 'a', to: 'b' } });
+
+    expect(() => store.events.append({ kind: 'journal_row_changed', payload: { journal: 'iterations', action: 'update' } }))
+      .toThrow(/rowId: обязательное поле/);
+    expect(() => store.events.append({ kind: 'journal_row_changed', payload: { journal: 'iterations', action: 'update', rowId: 0 } }))
+      .toThrow(/rowId/);
+    expect(() => store.events.append({ kind: 'journal_row_changed', payload: { journal: 'iterations', action: 'update', rowId: 1, changes: 'x' } }))
+      .toThrow(/changes/);
+    expect(store.events.list({ kind: 'journal_row_changed' })).toHaveLength(1);
+  });
+});
+
 describe('tail: хвост журнала по курсору', () => {
   const append = (kind, extra = {}) => store.events.append({ kind, rulesVersion: 'v1', ...extra });
 

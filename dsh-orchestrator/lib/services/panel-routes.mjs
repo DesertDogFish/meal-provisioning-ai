@@ -28,6 +28,7 @@ import { createAttachmentTools } from '../tools/attachments.mjs';
 import { BriefToolError, createBriefTools } from '../tools/briefs.mjs';
 import { CardToolError } from '../tools/cards.mjs';
 import { ExperimentToolError, createExperimentTools } from '../tools/experiments.mjs';
+import { ImprovementToolError } from '../tools/improvements.mjs';
 import { createFlowTools } from '../tools/flow.mjs';
 import { MetricToolError, createMetricTools } from '../tools/metrics.mjs';
 import { NotificationToolError, createNotificationTools } from '../tools/notifications.mjs';
@@ -37,6 +38,9 @@ import { SettingToolError, createSettingTools } from '../tools/settings.mjs';
 import { SoulToolError, createSoulTools } from '../tools/soul.mjs';
 import { SpawnToolError, createSpawnTools } from '../tools/spawn.mjs';
 import { injectBudgetStatus } from './inject-source.mjs';
+import {
+  improvementsArchiveView, improvementsCandidatesView, improvementsInjectView, improvementsSignalsView,
+} from './improvements-panel.mjs';
 import { segmentSummary, workMinutes } from '../measurement-segments.mjs';
 import { derivedMetrics } from './derived-metrics.mjs';
 
@@ -127,6 +131,11 @@ export const PANEL_ROUTES = Object.freeze([
   Object.freeze({ name: 'notifications', method: 'GET', path: PANEL_BASE + '/notifications' }),
   Object.freeze({ name: 'notificationAck', method: 'POST', path: PANEL_BASE + '/notifications/ack' }),
   Object.freeze({ name: 'notificationsAck', method: 'POST', path: PANEL_BASE + '/notifications/ack-all' }),
+  // k5897: экран улучшений §15.6 - сигналы с числами, кандидаты, активный инжект, архив.
+  Object.freeze({ name: 'improvementSignals', method: 'GET', path: PANEL_BASE + '/improvements/signals' }),
+  Object.freeze({ name: 'improvementCandidates', method: 'GET', path: PANEL_BASE + '/improvements/candidates' }),
+  Object.freeze({ name: 'improvementInject', method: 'GET', path: PANEL_BASE + '/improvements/inject' }),
+  Object.freeze({ name: 'improvementArchive', method: 'GET', path: PANEL_BASE + '/improvements/archive' }),
 ]);
 
 /** Ожидаемый отказ роута: HTTP-код и машинный код в конверте, без throw наружу. */
@@ -205,6 +214,10 @@ function errorResponse(error) {
   // Эксперименты: неизвестный id - 404, конфигурация store - 500.
   if (error instanceof ExperimentToolError) {
     return json(error.code === 'EXPERIMENT_NOT_FOUND' ? 404 : (error.code === 'CONFIG' ? 500 : 400), failure(error.code, error.message));
+  }
+  // Улучшения: неверные фильтры - 400, конфигурация store - 500.
+  if (error instanceof ImprovementToolError) {
+    return json(error.code === 'CONFIG' ? 500 : 400, failure(error.code, error.message));
   }
   // Релизы: права - 403, конфликт активного релиза - 409, отсутствие - 404.
   if (error instanceof ReleaseToolError) {
@@ -1444,12 +1457,46 @@ function createHandlers(resolve) {
     return json(200, { ok: true, ...notificationToolsOf(request).notificationAckAll({}) });
   };
 
+  /* ---------- k5897: экран улучшений ---------- */
+
+  /** Момент запроса: resolve может передать now() для детерминированных тестов. */
+  const nowOf = (request) => {
+    const source = resolve(request)?.now;
+    return typeof source === 'function' ? source() : new Date();
+  };
+
+  /** GET /improvements/signals: сигналы окна с числами, открытые сигнал-кандидаты и наблюдения. */
+  const improvementSignals = (request) => {
+    const { store } = resolve(request);
+    return json(200, { ok: true, ...improvementsSignalsView({ store, now: nowOf(request) }) });
+  };
+
+  /** GET /improvements/candidates: кандидаты улучшения; фильтры status/path/limit из query. */
+  const improvementCandidates = (request) => {
+    const { store } = resolve(request);
+    const args = queryArgs(request, { status: 'text', path: 'text', limit: 'integer' });
+    return json(200, { ok: true, ...improvementsCandidatesView({ store, ...args }) });
+  };
+
+  /** GET /improvements/inject: активные правила инжекта, бюджет и кандидаты пути inject с эффектом. */
+  const improvementInject = (request) => {
+    const { store } = resolve(request);
+    return json(200, { ok: true, ...improvementsInjectView({ store, now: nowOf(request) }) });
+  };
+
+  /** GET /improvements/archive: архивные кандидаты с эпитафией и архивные правила инжекта. */
+  const improvementArchive = (request) => {
+    const { store } = resolve(request);
+    return json(200, { ok: true, ...improvementsArchiveView({ store }) });
+  };
+
   return {
     health, board, card, brief, briefs, measures, move, comment, change, ack, attach, detach, attachment, flowEvent, metrics, journal,
     settings, settingsChange, soul, soulInsert, soulRemove, soulSet, soulRestore,
     agentStatus, agentPing, agentStop, agentHandover, agentRetire, pool, poolProbe, releaseList, releaseShow, releaseScope, releaseChecks, releasePush,
     releaseBlock, releaseCancel,
     experimentList, experimentStart, experimentStop, search, notifications, notificationAck, notificationsAck,
+    improvementSignals, improvementCandidates, improvementInject, improvementArchive,
   };
 }
 

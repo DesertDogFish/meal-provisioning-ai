@@ -196,7 +196,8 @@ describe('k5932 liveness агентов всех сессий проекта', (
     store.agents.register({ name: 'coder-old', baseName: 'coder-old', model: MODEL, createdAt: old });
     const before = collectAgentStatus({ store, now });
     assert.equal(before.agents.find((agent) => agent.name === 'coder-old').status, 'dead');
-    assert.ok(before.failures.some((failure) => failure.agent === 'coder-old'));
+    // k5946: без открытой работы мёртвый агент - не провал, только тихий уход.
+    assert.equal(before.failures.some((failure) => failure.agent === 'coder-old'), false);
 
     store.agentLive.replaceOwner({
       owner: 'lead-other', now: new Date(now.getTime() - 1000).toISOString(),

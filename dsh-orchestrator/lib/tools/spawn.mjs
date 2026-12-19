@@ -13,9 +13,11 @@
  *   | {decision:'idle', reason, detail} - idle не ошибка: «ждать» тоже ответ сервиса.
  * agent_ping не отправляет пинг: он возвращает готовый шаблон, доставка - забота хоста.
  */
+import fs from 'node:fs';
 import path from 'node:path';
 
 import { SPAWN_ROLES, chooseForStage } from '../services/spawn.mjs';
+import { readLeases } from '../worktree-lease.mjs';
 import {
   AGENT_LIVE_TTL_MIN, collectLiveSources, ownerOfAdapter, recordSessionHeartbeat,
 } from '../services/agent-live.mjs';
@@ -151,6 +153,15 @@ export function createSpawnTools({
   };
   const allocateWorktree = canAllocateWorktree
     ? (info) => {
+      // k5958: после agent_handover у нового агента уже есть worktree+lease (например
+      // wt-coder-1d-14 под coder-1d-19) - возвращаем его, а не создаём второе дерево.
+      try {
+        const leaseFile = resolveLeaseFile(projectRoot);
+        const own = leaseFile
+          ? readLeases(leaseFile).find((lease) => lease.owner === info.choice.name && lease.worktree)
+          : null;
+        if (own && fs.existsSync(own.worktree)) return own.worktree;
+      } catch { /* нет lease-файла - обычное создание ниже */ }
       const tools = createWorktreeTools({ root: projectRoot, store, actor, now });
       try {
         const added = tools.worktreeAdd({
@@ -328,7 +339,8 @@ export function createSpawnTools({
    */
   const agentStatus = async ({ agent: requested = null, card = null } = {}) => {
     const cardId = optionalText(card, 'agent_status.card');
-    const named = optionalText(requested, 'agent_status.agent') ?? agent;
+    const explicitName = optionalText(requested, 'agent_status.agent');
+    const named = explicitName ?? agent;
     const cardRow = cardId === null ? null : store.cards.get(cardId);
     if (cardId !== null && !cardRow) {
       fail(ERROR_CODES.CARD_NOT_FOUND, 'agent_status.card: карточка «' + cardId + '» не найдена');
@@ -386,10 +398,11 @@ export function createSpawnTools({
     }
     let agents = [...merged.values()];
     if (named !== null) {
-      if (!agents.some((item) => item.name === named)) {
-        fail(ERROR_CODES.AGENT_NOT_FOUND, 'agent_status.agent: живого агента «' + named + '» нет');
-      }
-      agents = agents.filter((item) => item.name === named);
+      // Вызывающий субагент известен DSH как sessionId (header.id), а не именем агента:
+      // без сопоставления по sessionId agent_status({})/{card} падал на своём же id.
+      const match = agents.find((item) => item.name === named || item.sessionId === named);
+      if (match) agents = agents.filter((item) => item.name === match.name);
+      else if (explicitName !== null) fail(ERROR_CODES.AGENT_NOT_FOUND, 'agent_status.agent: живого агента «' + named + '» нет');
     }
     if (cardRow) agents = agents.filter((item) => item.cardId === cardRow.id);
     const names = new Set(agents.map((item) => item.name));

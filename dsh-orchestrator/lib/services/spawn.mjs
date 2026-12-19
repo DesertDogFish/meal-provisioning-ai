@@ -4,6 +4,7 @@
 // транзакцией пишет событие, карточку и агента. Кто поднимает сабагента - хост (App L.4),
 // не этот модуль. Свободные слоты считаются по моделям (имена агентов - метки, k3670).
 import { nextAgentName } from '../agent-lifecycle.mjs';
+import { cardClosedAt, closedColumnIds, isClosedCard } from '../card-closure.mjs';
 import { openMeasurementForAssignment } from './measurement-lifecycle.mjs';
 import { readEstimate } from '../estimate.mjs';
 import { attributionContext, effectiveSettings } from '../experiments/effective-settings.mjs';
@@ -106,21 +107,13 @@ export function normalizePool(pool) {
  * agents.status в слое хранилища ещё не пишется (agents.recordLive - контракт §7.2),
  * поэтому «занят» выводится из карточки и замера, а не из кэша статуса.
  */
-const CLOSED_COLUMN_IDS = new Set(['done', 'archive']);
-
-/** Карточка в Done/Archive не держит агента, даже если в строке остался status running. */
-function isClosedCard(store, card) {
-  if (CLOSED_COLUMN_IDS.has(card.columnId)) return true;
-  const title = store.columns?.get?.(card.columnId)?.title?.trim().toLowerCase();
-  return title === 'done' || title === 'archive';
-}
-
 export function busyAgents(store, { now = new Date(), ttlMin = AGENT_LIVE_TTL_MIN } = {}) {
   const active = store.agents.listActive();
   const byName = new Map(active.map((agent) => [agent.name, agent]));
+  const closedIds = closedColumnIds(store);
   const busy = new Map();
   for (const card of store.cards.list()) {
-    if (isClosedCard(store, card)) continue;
+    if (isClosedCard(card, closedIds)) continue;
     if (card.currentAgent && card.status === 'running' && byName.has(card.currentAgent)) {
       busy.set(card.currentAgent, byName.get(card.currentAgent));
     }
@@ -131,7 +124,7 @@ export function busyAgents(store, { now = new Date(), ttlMin = AGENT_LIVE_TTL_MI
       if (!measurement) continue;
       // k5891: открытый замер карточки в Done/Archive не держит слот (Done сбрасывает агента).
       const measuredCard = measurement.cardId ? store.cards.get(measurement.cardId) : null;
-      if (measuredCard && isClosedCard(store, measuredCard)) continue;
+      if (measuredCard && isClosedCard(measuredCard, closedIds)) continue;
       busy.set(agent.name, agent);
     }
   }
@@ -202,12 +195,20 @@ export function errorBudget(store, { windowCards = 20 } = {}) {
   const all = store.cards.list();
   const size = Math.max(1, windowCards);
   const window = all.slice(-size);
+  const closedIds = closedColumnIds(store);
   // Одна карточка считается один раз, сколько бы red-событий (guard_hit и др.) у неё ни было.
   let redEvents = 0;
   for (const card of window) {
-    const red = store.events
-      .list({ cardId: card.id, limit: 1000 })
-      .some((event) => ERROR_BUDGET_RED_KINDS.includes(event.kind));
+    const events = store.events.list({ cardId: card.id, limit: 1000 });
+    const red = events.some((event) => {
+      if (!ERROR_BUDGET_RED_KINDS.includes(event.kind)) return false;
+      if (!isClosedCard(card, closedIds)) return true;
+      // k5946: после закрытия карточки её red-события - история (агент упал уже после
+      // сдачи). Момент закрытия неизвестен (легаси) - событие не доказуемо до закрытия,
+      // поэтому бюджет его не считает: бюджет гейтит новую работу, а не аудит прошлого.
+      const closedAt = cardClosedAt(card, events, closedIds);
+      return closedAt !== null && Date.parse(String(event.ts)) <= closedAt;
+    });
     if (red) redEvents += 1;
   }
   const redPct = window.length ? (redEvents / window.length) * 100 : 0;
@@ -300,12 +301,17 @@ function limitsGate({ store, card, role, settings, at, attribution }) {
  * другая доступная; если свободные слоты есть, но все модели в cooldown, причина простоя
  * содержит до какого времени/окно/причину.
  */
-function pickSlot({ store, card, role, settings, pool, now = new Date() }) {
+function pickSlot({ store, card, role, settings, pool, now = new Date(), resumeAgent = null }) {
   const models = normalizePool(pool ?? value(settings, 'pool.models', []));
   if (!models.length) return { idle: true, detail: 'пул моделей пуст' };
-  const busy = busyAgents(store, { now });
+  const busyAll = busyAgents(store, { now });
+  // k5958: агент этой же карточки с открытым замером уже занимает слот (handover его
+  // продолжил), но сессия могла быть потеряна. Его собственный слот не считаем чужим.
+  const resumeSlot = resumeAgent ? models.some((model) => model.model === resumeAgent.model) : false;
+  const busy = resumeSlot ? busyAll.filter((agent) => agent.name !== resumeAgent.name) : busyAll;
   const slots = poolSlots({ pool: models, busy, semantics: value(settings, 'pool.slotSemantics', 'exclusive') });
-  const freeSlots = slots.filter((slot) => (role === 'coder' ? slot.freeCoders > 0 : slot.freeAll > 0));
+  let freeSlots = slots.filter((slot) => (role === 'coder' ? slot.freeCoders > 0 : slot.freeAll > 0));
+  if (resumeSlot) freeSlots = freeSlots.filter((slot) => slot.model === resumeAgent.model);
   if (!freeSlots.length) return { idle: true, detail: null };
   const availability = new Map(slots.map((slot) => [slot.model, availabilityForModel({ store, model: slot.model, now })]));
   const candidates = freeSlots.filter((slot) => availability.get(slot.model)?.available !== false);
@@ -320,6 +326,25 @@ function pickSlot({ store, card, role, settings, pool, now = new Date() }) {
   const slot = candidates.find((candidate) => !card.needsImages || candidate.images) ?? candidates[0];
   const slotNumber = busy.filter((agent) => agent.model === slot.model).length + 1;
   return { slot, slotNumber, slotLabel: modelShort(slot.model) + '#' + slotNumber };
+}
+
+/**
+ * k5958: агент этой карточки, которого можно возобновить, а не назначать заново.
+ * Открытый замер на карточке уже держит слот; после handover/рестарта сессии нет,
+ * поэтому spawn_request должен поднять её тем же агентом в том же worktree.
+ */
+function resumableCardAgent({ store, card, role, settings, now }) {
+  if (!card?.currentAgent) return null;
+  const agent = store.agents?.get?.(card.currentAgent);
+  if (!agent || agent.retiredAt) return null;
+  if (roleOfBaseName(agent.baseName) !== role) return null;
+  // reuse с контекстным лимитом сервис не умеет (нужен contextTokens) - не рискуем.
+  if (value(settings, 'agents.maxContextTokens', 0) > 0) return null;
+  const ageMin = agentAgeMinutes(store, agent, now);
+  if (ageMin > value(settings, 'agents.maxSessionMinutes', 60)) return null;
+  const active = store.measurements?.activeFor?.(agent.name) ?? null;
+  if (!active || active.cardId !== card.id) return null;
+  return agent;
 }
 
 /** Шаг 11 O.5: тот же агент на карточке+роли или новое имя в том же worktree. */
@@ -430,7 +455,7 @@ export function chooseForStage(card, role, options = {}) {
   const limitsRefused = limitsGate({ store, card, role, settings: effective, at, attribution });
   if (limitsRefused) return limitsRefused;
 
-  const picked = pickSlot({ store, card, role, settings: effective, pool, now: at });
+  const picked = pickSlot({ store, card, role, settings: effective, pool, now: at, resumeAgent: resumableCardAgent({ store, card, role, settings: effective, now: at }) });
   if (picked.idle) return spawnIdle(store, card, 'no_slots', picked.detail, at, attribution);
   const choice = resolveAgent({ store, card, role, slot: picked.slot, slotNumber: picked.slotNumber, settings: effective, contextTokens, now: at });
   let workspace = worktree;

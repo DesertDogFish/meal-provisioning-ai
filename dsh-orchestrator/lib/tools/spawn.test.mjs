@@ -116,6 +116,33 @@ describe('spawn_request', () => {
     assert.equal(store.cards.get(NEXT).columnId, 'in_progress');
   });
 
+  it('k5958: открытый замер карточки уже занимает слот - spawn_request возобновляет того же агента', async () => {
+    const started = [];
+    const live = createSpawnTools({
+      store,
+      liveAgents: {
+        list: async () => [],
+        start: (args) => {
+          started.push(args);
+          return { name: args.name, childId: 'child-1' };
+        },
+      },
+    });
+    store.cards.update(CARD, { columnId: 'in_progress', currentAgent: 'coder-9x', currentModel: MODEL, status: 'running' });
+    store.agents.register({ name: 'coder-9x', baseName: 'coder-9x', model: MODEL, createdAt: new Date().toISOString() });
+    store.measurements.add({ cardId: CARD, agent: 'coder-9x', model: MODEL, startTs: new Date().toISOString() });
+
+    const result = await live.spawnRequest({ card: CARD, role: 'coder' });
+
+    assert.equal(result.decision, 'assigned');
+    assert.equal(result.agent, 'coder-9x');
+    assert.equal(result.reused, true);
+    assert.equal(started.length, 1);
+    assert.equal(started[0].name, 'coder-9x');
+    assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 1);
+    assert.equal(store.events.list({ cardId: CARD, kind: 'spawn_assigned' }).length, 1);
+  });
+
   it('карточка в Done/Archive не держит агента, даже если status остался running', async () => {
     const assigned = spawn.spawnRequest({ card: CARD, role: 'coder' });
     store.cards.move(CARD, 'done');
@@ -148,6 +175,24 @@ describe('agent_status', () => {
     const result = await spawn.agentStatus({ card: CARD });
 
     assert.deepEqual(result.agents.map((item) => item.name), [spawned.agent]);
+  });
+
+  it('caller - sessionId субагента: agent_status({card}) и agent_status({}) не падают на своём id', async () => {
+    store.cards.update(CARD, { currentAgent: 'coder-84h', currentModel: MODEL, status: 'running' });
+    const own = createSpawnTools({
+      store,
+      agent: 'session-84h',
+      liveAgents: {
+        list: async () => [{ name: 'coder-84h', status: 'running', sessionId: 'session-84h' }],
+        send: async () => ({ messageId: 'msg-1' }),
+      },
+    });
+
+    const byCard = await own.agentStatus({ card: CARD });
+    assert.deepEqual(byCard.agents.map((item) => item.name), ['coder-84h']);
+
+    const byCaller = await own.agentStatus({});
+    assert.deepEqual(byCaller.agents.map((item) => item.name), ['coder-84h']);
   });
 
   it('живой субагент сессии без строки в store виден по имени со статусом running и карточкой', async () => {

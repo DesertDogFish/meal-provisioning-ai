@@ -18,7 +18,9 @@ import { mainCheckoutRoot } from './lib/session-files.mjs'
 import { createLlmModelProbe, runAvailabilityProbes } from './lib/services/availability-probe.mjs'
 
 export const name = 'dsh-orchestrator'
-export const inject = ['tools']
+// timer обязателен: тик использует ctx.interval, а Cordis отдаёт таймеры только через
+// объявленный inject (без него чтение ctx.interval падает и цикл тика не стартует, k5943).
+export const inject = ['tools', 'timer']
 
 /*
  * How to add the next tool
@@ -253,7 +255,7 @@ export function apply(ctx) {
 
   // Фоновый тик (k4711): тот же корень store, что у панели (workspaceRegistry), но своя фибра -
   // её dispose очищает интервал, а сбой прохода не роняет фибру (событие tick_error).
-  ctx.inject(['workspaceRegistry'], (registryCtx) => {
+  ctx.inject(['workspaceRegistry', 'timer'], (registryCtx) => {
     registryCtx.effect(() => {
       const store = workspace.storeFor(resolvePanelRoot(ctx, workspace, registryCtx.workspaceRegistry))
       // k5890: снимок живых субагентов сессии для синхронного guard/drift CLI:

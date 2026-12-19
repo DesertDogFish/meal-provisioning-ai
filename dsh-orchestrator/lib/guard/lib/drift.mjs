@@ -27,6 +27,7 @@ import { mainCheckoutRoot, resolveProjectFile } from '../../session-files.mjs';
 import { readLiveAgentsSnapshot } from '../../live-agents-snapshot.mjs';
 import { injectDeadIds } from './inject-hygiene.mjs';
 import { loadRegistry } from './hypothesis-registry.mjs';
+import { readHypothesisRegistry } from '../../services/hypotheses.mjs';
 import { analyzeIterations } from '../rules/iteration-log.mjs';
 import { injectSyncReport, readRuleIds } from '../rules/inject-sync.mjs';
 import { boardStatusDrift } from '../rules/task-status.mjs';
@@ -89,14 +90,24 @@ function driftIterations() {
 function driftInject() {
   // k5896: гипотезы/теории в экспорт-архиве - не действующие сущности, сверять инжект не с чем.
   if (isKnowledgeArchived({ fs: projectFs })) return { archived: true, confirmed: 0, missing: [], dead: [], rev: 0, listed: 0 };
-  const cycle = readIf('tasks/improvement-cycle.md');
   const inject = readIf('scripts/inject-template.md');
-  if (cycle == null || inject == null) return { error: 'нет реестра или инжекта' };
+  if (inject == null) return { error: 'нет инжекта' };
+  // k5887: реестр H - из store; Markdown - только пока store пуст (переходный фолбэк).
+  // Store с H не требует файла: текст для разбора наблюдений строится из записей.
   let rows;
-  try {
-    rows = loadRegistry().rows;
-  } catch {
-    rows = [];
+  let cycle;
+  const stored = readHypothesisRegistry({ root: projectRoot() });
+  if (stored) {
+    rows = stored.rows;
+    cycle = stored.mdText;
+  } else {
+    cycle = readIf('tasks/improvement-cycle.md');
+    if (cycle == null) return { error: 'нет реестра или инжекта' };
+    try {
+      rows = loadRegistry().rows;
+    } catch {
+      rows = [];
+    }
   }
   const archiveText = readIf('tasks/archive/improvement-cycle-history.md') || '';
   const ruleIds = readRuleIds();

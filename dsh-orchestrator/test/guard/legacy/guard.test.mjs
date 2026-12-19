@@ -842,7 +842,7 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     expect(r.out).toMatch(/пересобери: node scripts\/ci-status\.mjs/);
   });
 
-  it('k5909: статус CI из store главнее legacy tmp/ci-status.json; tmp — фолбэк, когда в store пусто', () => {
+  it('k5887: статус CI читается только из store; tmp/ci-status.json - экспорт, не фолбэк', () => {
     makeProject();
     const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
     try { store.ciStatus.save({ branch: 'main', sha: 'abcdef1234567890', red: false, conclusion: 'success', jobs: [], at: new Date().toISOString() }); } finally { store.close(); }
@@ -852,11 +852,39 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     expect(fromStore.out).toMatch(/ci: статус success по abcdef12 .*store → ci_status\[main\]/);
     expect(fromStore.out).not.toMatch(/deadbeef/);
 
+    // Store пуст: старый tmp-файл не подставляется - гейт мягкий, а не «зелёный по файлу».
     makeProject();
     fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'tmp', 'ci-status.json'), JSON.stringify({ sha: 'deadbeef12345678', red: false, conclusion: 'success', jobs: [], at: new Date().toISOString() }), 'utf8');
     const fromTmp = guard();
-    expect(fromTmp.out).toMatch(/ci: статус success по deadbeef .*tmp\/ci-status\.json \(legacy\)/);
+    expect(fromTmp.out).not.toMatch(/deadbeef/);
+    expect(fromTmp.out).not.toMatch(/tmp\/ci-status\.json \(legacy\)/);
+  });
+
+  it('k5887: реестр гипотез из store главнее Markdown-рендера', () => {
+    const fileRegistry = [
+      '| # | дата | гипотеза | предсказание | статус |',
+      '|---|---|---|---|---|',
+      '| H1 | 01.01 | файл-версия | p | проверяется |',
+      '- Наблюдение по H1 (итерация 1): a',
+      '- Наблюдение по H1 (итерация 2): b',
+      '- Наблюдение по H1 (итерация 3): c',
+      '- Наблюдение по H1 (итерация 4): d',
+      '- Наблюдение по H1 (итерация 5): e',
+      '',
+    ].join('\n');
+    makeProject({ cycle: fileRegistry });
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      const at = new Date().toISOString();
+      store.hypotheses.create({ id: 'H2', text: 'store-версия', createdAt: at, updatedAt: at });
+    } finally {
+      store.close();
+    }
+    const r = guard();
+    expect(r.out).toMatch(/гипотезы: реестр из store/);
+    // Файл с 5 наблюдениями дал бы «пятое запрещено» - store-версия его не читает.
+    expect(r.out).not.toMatch(/пятое запрещено/);
   });
 
   it('k2167: флейк без причины - замечание', () => {

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
-import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -40,12 +40,12 @@ async function setup(dir) {
   return { workspace, byName: new Map(definitions.map((tool) => [tool.name, tool])) }
 }
 
-test('definitions: 77 canonical names, unique, full DSH contract', () => {
+test('definitions: 81 canonical names, unique, full DSH contract', () => {
   const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
   try {
     const definitions = createToolDefinitions({ workspace, catalog: async () => ['sub/subq-savant-1.4'] })
-    assert.equal(definitions.length, 77)
-    assert.equal(new Set(definitions.map((tool) => tool.name)).size, 77)
+    assert.equal(definitions.length, 81)
+    assert.equal(new Set(definitions.map((tool) => tool.name)).size, 81)
 
     for (const tool of definitions) {
       assert.equal(typeof tool.description, 'string')
@@ -86,6 +86,55 @@ test('brief tools: set/show/list через адаптер, полный тек�
       assert.deepEqual([noCard.ok, noCard.code], [false, 'CARD_NOT_FOUND'])
       const missingText = await byName.get('brief_set').execute({ card: 'k1' }, exec)
       assert.deepEqual([missingText.ok, missingText.code], [false, 'INVALID_ARGUMENT'])
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+test('config tools: config_import через адаптер - dry-run по умолчанию, confirm пишет, агент - отказ', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      await mkdir(join(dir, 'in'), { recursive: true })
+      await writeFile(join(dir, 'in', 'process.json'), JSON.stringify({ pool: { branch: 'dev' }, workers: { reviewWipLimit: 3 } }), 'utf8')
+      const store = workspace.storeFor(dir)
+      const exec = execFor(dir)
+
+      const dry = await byName.get('config_import').execute({ from: 'in/process.json' }, exec)
+      assert.equal(dry.ok, true)
+      assert.equal(dry.result.dryRun, true)
+      assert.equal(dry.result.confirmRequired, true)
+      assert.equal(dry.result.applied.length, 2)
+      assert.equal(store.settings.has('pool.branch'), false)
+      assert.equal(store.events.list({ kind: 'settings_change', limit: 100 }).length, 0)
+      assert.match(byName.get('config_import').output.render({}, dry)[0].text, /dry-run/)
+
+      const applied = await byName.get('config_import').execute({ from: 'in/process.json', confirm: true }, exec)
+      assert.equal(applied.ok, true)
+      assert.equal(applied.result.changed, true)
+      assert.equal(store.settings.get('pool.branch'), 'dev')
+      const events = store.events.list({ kind: 'settings_change', limit: 100 })
+      assert.equal(events.length, 2)
+      assert.equal(events[0].payload.source, 'config_import')
+
+      const repeated = await byName.get('config_import').execute({ from: 'in/process.json', confirm: true }, exec)
+      assert.deepEqual([repeated.result.changed, repeated.result.applied.length, repeated.result.unchanged.length], [false, 0, 2])
+      assert.equal(store.events.list({ kind: 'settings_change', limit: 100 }).length, 2)
+
+      const shown = await byName.get('config_show').execute({}, exec)
+      assert.equal(shown.ok, true)
+      assert.equal(shown.result.config.pool.branch, 'dev')
+      assert.equal(shown.result.keys.find((entry) => entry.key === 'pool.branch').source, 'store')
+      assert.match(byName.get('config_show').output.render({}, shown)[0].text, /pool\.branch = dev \[store\]/)
+
+      const exported = await byName.get('config_export').execute({ to: 'out/process.json' }, exec)
+      assert.equal(exported.ok, true)
+      assert.equal(JSON.parse(await readFile(join(dir, 'out', 'process.json'), 'utf8')).pool.branch, 'dev')
+
+      const agentExec = execFor(dir, { id: 'coder-1', parentSession: 'sess-lead' })
+      const denied = await byName.get('config_import').execute({ from: 'in/process.json', confirm: true }, agentExec)
+      assert.deepEqual([denied.ok, denied.code], [false, 'CONFIG_FORBIDDEN'])
     } finally {
       workspace.dispose()
     }

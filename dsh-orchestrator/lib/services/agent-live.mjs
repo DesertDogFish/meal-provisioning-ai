@@ -6,6 +6,7 @@
 // busy/pool читают этот источник, поэтому видят агентов других сессий того же проекта.
 import { readLiveAgentsSnapshot, writeLiveAgentsSnapshot } from '../live-agents-snapshot.mjs';
 import { AGENT_LIVE_DEFAULT_TTL_MIN } from '../store/agent-live.mjs';
+import { closedColumnIds, isClosedCard } from '../card-closure.mjs';
 
 /** TTL heartbeat по умолчанию (мин). */
 export const AGENT_LIVE_TTL_MIN = AGENT_LIVE_DEFAULT_TTL_MIN;
@@ -34,19 +35,12 @@ export function roleOfAgentName(value) {
 
 const normalizeStatus = (status) => (status === 'running' ? 'running' : 'inactive');
 
-const isClosedColumn = (store, card) => {
-  if (!card) return false;
-  if (card.columnId === 'done' || card.columnId === 'archive') return true;
-  const title = String(store?.columns?.get?.(card.columnId)?.title
-    ?? store?.columns?.list?.().find((column) => column.id === card.columnId)?.title ?? '').trim().toLowerCase();
-  return title === 'done' || title === 'archive';
-};
-
 /** Карточка агента: необъявленная рабочая важнее закрытой. */
 function cardOfAgent(store, name) {
   const cards = typeof store?.cards?.list === 'function' ? store.cards.list() : [];
+  const closedIds = closedColumnIds(store);
   const own = cards.filter((card) => card.currentAgent === name);
-  return own.find((card) => !isClosedColumn(store, card)) ?? own[0] ?? null;
+  return own.find((card) => !isClosedCard(card, closedIds)) ?? own[0] ?? null;
 }
 
 /** Дополнить строку heartbeat карточкой/моделью/ролью из общего store. */

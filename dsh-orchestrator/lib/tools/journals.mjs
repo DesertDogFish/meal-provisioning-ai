@@ -1,5 +1,5 @@
 /**
- * k5808: инструменты журналов итерации - journal_rotate и iteration_close.
+ * k5808: инструменты журналов итерации - journal_rotate, iteration_close и journal_fix (k5906).
  *
  * journal_rotate - штатная ротация журнала с архивом (план по умолчанию, --apply пишет).
  * iteration_close - транзакция закрытия итерации: строка метрики и ретро в store+рендер,
@@ -16,6 +16,7 @@ import {
   closeIteration, debtOnlyProblems, nextIterationNumber, workspaceJournalPaths,
 } from '../services/iteration.mjs';
 import { rotateJournal } from '../services/journal-rotation.mjs';
+import { fixJournalRow } from '../services/iteration-journal.mjs';
 import { MEASURED_ARG_FIELDS, manualFieldError, measuredFieldValues, metricsForCard } from '../services/iteration-metrics.mjs';
 
 export const ERROR_CODES = Object.freeze({
@@ -206,5 +207,28 @@ export function createJournalTools({ root, store = null, actor = 'lead', guard =
     };
   };
 
-  return Object.freeze({ journalRotate, iterationClose });
+  /**
+   * journal_fix({journal?, id, remove?, set?}): исправить или удалить строку журнала по id.
+   * Store - источник правды: строка меняется там, событие journal_row_changed пишется
+   * той же транзакцией, а markdown перерендеривается из store (файл руками не правится).
+   */
+  const journalFix = (args = {}) => {
+    requireMutator('journal_fix');
+    if (!store) fail(ERROR_CODES.CONFIG, 'journal_fix: нужен открытый store');
+    try {
+      return fixJournalRow({
+        store,
+        root: projectRoot,
+        journal: args.journal ?? 'iterations',
+        id: args.id,
+        remove: args.remove === true,
+        set: args.set ?? {},
+        actor: actor === 'user' ? 'user' : 'lead',
+      });
+    } catch (error) {
+      fail(ERROR_CODES.INVALID_ARGUMENT, error.message);
+    }
+  };
+
+  return Object.freeze({ journalRotate, iterationClose, journalFix });
 }
