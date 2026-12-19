@@ -28,15 +28,13 @@ let dir;
 let store;
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-runner-'));
-  store = openStore({ file: path.join(dir, 'orchestrator.db') });
+  store = openStore({ file: ':memory:' });
   for (const column of COLUMNS) store.columns.save(column);
 });
 
 afterEach(() => {
   store?.close();
   store = null;
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   dir = null;
 });
 

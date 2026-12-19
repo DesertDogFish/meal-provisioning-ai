@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { openScriptsFixture } from './lib/test-fixtures.mjs';
 
 const ROOT = process.cwd();
 let dir = null;
@@ -27,13 +28,9 @@ const card = (id, columnId, { createdMin = -100, closedMin = null, label = null,
   ...(closedMin === null ? {} : { completedAt: iso(closedMin) }),
 });
 
+const fixture = openScriptsFixture({ id: import.meta.url, files: ['metrics.mjs'] });
 function makeBoard(cards) {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'metrics-'));
-  fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'metrics.mjs'), path.join(dir, 'scripts', 'metrics.mjs'));
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'session-files.mjs'), path.join(dir, 'scripts', 'lib', 'session-files.mjs'));
-  fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(dir, 'dsh-orchestrator'), { recursive: true });
+  dir = fixture.reset('metrics').dir;
   const board = path.join(dir, '.dsh-kanban.json');
   fs.writeFileSync(board, JSON.stringify({ schemaVersion: 6, completedColumnId: 'c4', columns: [], labels: [], cards }), 'utf8');
   return board;
@@ -62,7 +59,7 @@ describe('metrics.mjs', () => {
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 

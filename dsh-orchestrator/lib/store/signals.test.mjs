@@ -15,8 +15,7 @@ let store;
 let signals;
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'signals-store-'));
-  store = openStore({ file: path.join(dir, 'orchestrator.db') });
+  store = openStore({ file: ':memory:' });
   signals = store.signals;
 });
 
@@ -24,7 +23,6 @@ afterEach(() => {
   store?.close();
   store = null;
   signals = null;
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   dir = null;
 });
 

@@ -5,13 +5,17 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { copyScriptsFixture } from '../../../testlib/fixtures.mjs';
-import { commitRepo, copyBaseRepo } from '../../../testlib/repo-fixture.mjs';
+import { fileURLToPath } from 'node:url';
+import { copyScriptsFixture, projectFixture } from '../../../testlib/fixtures.mjs';
+import { commitRepo, initRepo } from '../../../testlib/repo-fixture.mjs';
 import { afterEach, beforeEach, it } from 'node:test';
 import { expect } from '../../../testlib/expect.mjs';
 
 import { bashPath, describeBash } from '../../../testlib/test-bash.mjs';
 
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
+const fixture = projectFixture({ root: ROOT, id: import.meta.url });
+const GUARD_SCRIPTS = ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs', 'mode-guard.mjs', 'process-budget.mjs', 'install-hooks.mjs', 'check-staged-scope.mjs', 'worktree.mjs', 'migrate-to-store.mjs', 'worktree-lease.mjs', 'check-coverage-include.mjs', 'dep-budget.json', 'dup-budget.json', 'lint-budget.json', 'lint-budget-debt.json', 'process-budget.json', 'coverage-include-legacy.txt', 'confirmed-rules.json', 'knip-budget.json', 'coverage-baseline.json'];
 let dir = null;
 
 function sh(cmd) {
@@ -27,11 +31,13 @@ const START = (card, agent, extra = {}) => ({
 const POOL = { size: 2, members: ['coder-1', 'coder-2'], approvedBy: 'owner', date: '2026-12-13', worktreePolicy: 'all-coders' };
 
 function makeProject({ cards = [CARD('k1')], commitMsg = 'k1: base', extraFiles = {}, journalAfter = true, cycle = '', inject = '', retro = '## Итерация 1 · k1\nx\n', raw = [], pool = null, statuses = {} } = {}) {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gguard-'));
-  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
-  fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
-  copyBaseRepo(dir, 'guard-git', (tpl) => copyScriptsFixture(tpl, ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs', 'mode-guard.mjs', 'process-budget.mjs', 'install-hooks.mjs', 'check-staged-scope.mjs', 'worktree.mjs', 'migrate-to-store.mjs']));
+  dir = fixture.reset('guard-git', (d) => {
+    fs.mkdirSync(path.join(d, 'scripts'), { recursive: true });
+    fs.mkdirSync(path.join(d, 'tasks'), { recursive: true });
+    fs.mkdirSync(path.join(d, 'src'), { recursive: true });
+    copyScriptsFixture(d, GUARD_SCRIPTS);
+    initRepo(d, 'base');
+  }).dir;
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ schemaVersion: 6, completedColumnId: 'c4', columns: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }], labels: [], cards }), 'utf8');
   for (const c of cards) fs.writeFileSync(path.join(dir, 'tasks', `${c.id}.md`), `Status: ${statuses[c.id] ?? 'READY'}\n`, 'utf8');
   if (pool) {
@@ -85,7 +91,7 @@ describeBash('guard.mjs: git-правила', () => {
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -195,7 +201,7 @@ describeBash('guard.mjs: перегрузка дерева', () => {
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -212,7 +218,7 @@ describeBash('k2230: у каждого кодера своя итерация', 
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -338,7 +344,7 @@ describeBash('k5891: правило «новая гипотеза/наблюде
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -356,7 +362,7 @@ describeBash('k2429: дедлайн открытых гипотез', () => {
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -395,7 +401,7 @@ describeBash('k2566: UTF-8 BOM в отслеживаемых файлах', () =
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 

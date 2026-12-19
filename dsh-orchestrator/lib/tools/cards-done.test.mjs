@@ -19,8 +19,7 @@ let store;
 let tools;
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cards-done-'));
-  store = openStore({ file: path.join(dir, 'orchestrator.db') });
+  store = openStore({ file: ':memory:' });
   for (const column of COLUMNS) store.columns.save(column);
   store.cards.create({ id: CARD, columnId: 'in_progress', title: 'Done освобождает слот' });
   tools = createCardTools({ store, actor: 'lead', rulesVersion: '9' });
@@ -29,7 +28,6 @@ beforeEach(() => {
 afterEach(() => {
   store?.close();
   store = null;
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   dir = null;
 });
 

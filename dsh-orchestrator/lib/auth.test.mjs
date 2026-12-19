@@ -22,13 +22,11 @@ let dir;
 let store;
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'auth-'));
-  store = openStore({ file: path.join(dir, 'orchestrator.db') });
+  store = openStore({ file: ':memory:' });
 });
 
 afterEach(() => {
   store.close();
-  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 describe('токен data-интерфейса: генерация и хранение', () => {

@@ -2,18 +2,17 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { copyScriptsFixture } from '../../testlib/fixtures.mjs';
+import { copyScriptsFixture, scriptsProjectFixture } from '../../testlib/fixtures.mjs';
 import { seedBoardStore } from '../../testlib/seed-board-store.mjs';
 import { afterEach, describe, it } from 'node:test';
 import { expect } from '../../testlib/expect.mjs';
 
 let dir = null;
+const fixture = scriptsProjectFixture({ id: import.meta.url, files: ['agent-timer.mjs', 'blocked-reasons.mjs', 'mode-guard.mjs', 'process-budget.mjs'] });
 
 function makeProject() {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'timer-'));
-  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  dir = fixture.reset('timer').dir;
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  copyScriptsFixture(dir, ['agent-timer.mjs', 'blocked-reasons.mjs', 'mode-guard.mjs', 'process-budget.mjs']);
   return dir;
 }
 function run(args) {
@@ -23,7 +22,8 @@ const records = () => fs.readFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl
   .split('\n').filter(Boolean).map((l) => JSON.parse(l));
 
 afterEach(() => {
-  if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  // k5922: основной каталог переиспользуется; временный base worktree-теста убираем.
+  if (dir && !dir.startsWith(fixture.dir)) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   dir = null;
 });
 

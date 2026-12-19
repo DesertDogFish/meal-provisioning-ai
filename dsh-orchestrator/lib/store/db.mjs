@@ -120,6 +120,8 @@ export function schemaSql() {
  * чтобы из worktree не появлялась вторая база (тот же приём, что у доски).
  */
 export function resolveDbPath({ root, file = '' } = {}) {
+  // k5922: ':memory:' - SQLite в памяти для чистых store/service-тестов (без файла в temp).
+  if (file === ':memory:') return ':memory:';
   if (file) return path.resolve(file);
   return path.resolve(root ?? mainCheckoutRoot(process.cwd()), DEFAULT_DB_RELATIVE_PATH);
 }
@@ -472,7 +474,7 @@ export function migrate(db) {
 /** Открыть (или создать) БД: WAL для параллельных читателей, busy_timeout вместо мгновенного SQLITE_BUSY. */
 export function openDatabase({ file = '', root, busyTimeoutMs = DEFAULT_BUSY_TIMEOUT_MS } = {}) {
   const dbFile = resolveDbPath({ root, file });
-  fs.mkdirSync(path.dirname(dbFile), { recursive: true });
+  if (dbFile !== ':memory:') fs.mkdirSync(path.dirname(dbFile), { recursive: true });
   const timeout = Number.isFinite(busyTimeoutMs) && busyTimeoutMs > 0 ? Math.trunc(busyTimeoutMs) : DEFAULT_BUSY_TIMEOUT_MS;
   const db = new DatabaseSync(dbFile);
   db.exec('PRAGMA journal_mode = WAL');

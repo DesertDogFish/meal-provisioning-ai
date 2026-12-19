@@ -9,16 +9,16 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { seedBoardStore } from './tests/seed-board-store.mjs';
+import { copyScriptsFixture, openScriptsFixture } from './lib/test-fixtures.mjs';
 
 const ROOT = process.cwd();
+const FLOW_SCRIPTS = ['flow.mjs'];
+const fixture = openScriptsFixture({ id: import.meta.url, files: FLOW_SCRIPTS });
 let dir = null;
 
 function makeProject({ cards = [] } = {}) {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-'));
-  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  dir = fixture.reset('flow').dir;
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
-  fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(dir, 'dsh-orchestrator'), { recursive: true });
   // Доска в рантайме - store: архивный .dsh-kanban.json только импортируется тестовым мостом.
   const boardFile = path.join(dir, '.dsh-kanban.json');
   fs.writeFileSync(boardFile, JSON.stringify({ cards }), 'utf8');
@@ -68,7 +68,7 @@ describe('flow.mjs: флоу и запреты', () => {
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -233,7 +233,7 @@ describe('k2429: durable-фаза flow (tmp/flow - только кэш)', () => 
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -433,7 +433,7 @@ describe('k5272: машина состояний флоу (порядок эта
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -582,8 +582,7 @@ describe('k5830: worktree читает store и общий журнал глав
     });
     for (const root of [main, wt]) {
       fs.mkdirSync(path.join(root, 'tasks'), { recursive: true });
-      fs.cpSync(path.join(ROOT, 'scripts'), path.join(root, 'scripts'), { recursive: true });
-      fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(root, 'dsh-orchestrator'), { recursive: true });
+      copyScriptsFixture(root, FLOW_SCRIPTS);
       fs.writeFileSync(path.join(root, '.dsh-kanban.json'), archive, 'utf8');
     }
     seedBoardStore({
@@ -620,4 +619,3 @@ describe('k5830: worktree читает store и общий журнал глав
     expect(fs.existsSync(path.join(wt, 'tmp', 'flow'))).toBe(false);
   });
 });
-

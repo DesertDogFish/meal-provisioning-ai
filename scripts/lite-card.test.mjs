@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { copyScriptsFixture } from './lib/test-fixtures.mjs';
+import { openScriptsFixture } from './lib/test-fixtures.mjs';
 import { seedBoardStore } from './tests/seed-board-store.mjs';
 
 let dir = null;
@@ -20,11 +20,11 @@ function run(script, args = []) {
   return { code: r.status ?? 1, out: `${r.stdout || ''}${r.stderr || ''}` };
 }
 
+const fixture = openScriptsFixture({ id: import.meta.url, files: ['brief.mjs', 'agent-timer.mjs', 'spawn-guard.mjs', 'slice.mjs', 'guard.mjs', 'coder-pool.mjs', 'process-budget.mjs', 'mode-guard.mjs', 'blocked-reasons.mjs'] });
 function makeProject() {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lite-card-'));
+  dir = fixture.reset('lite-card').dir;
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
-  copyScriptsFixture(dir, ['brief.mjs', 'agent-timer.mjs', 'spawn-guard.mjs', 'slice.mjs', 'guard.mjs', 'coder-pool.mjs', 'process-budget.mjs', 'mode-guard.mjs', 'blocked-reasons.mjs']);
   fs.writeFileSync(path.join(dir, 'scripts', 'process-config.json'), JSON.stringify({
     pool: { branch: 'main' },
     liteWork: { enabled: true, skipPlan: true, skipReview: true, brief: 'minimal', nonUiOnly: true, maxFiles: 6, maxLines: 400 },
@@ -52,7 +52,7 @@ function makeProject() {
 describe('lite с карточкой (k5809)', () => {
   beforeEach(() => makeProject());
   afterEach(() => {
-    if (dir) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    if (dir && dir !== fixture.dir) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     dir = null;
   });
 

@@ -6,14 +6,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { openScriptsFixture } from './lib/test-fixtures.mjs';
 
 const ROOT = process.cwd();
+const FILES = ['feedback.mjs', 'feedback-verify.mjs'];
+const fixture = openScriptsFixture({ id: import.meta.url, files: FILES });
 let dir = null;
 
 function makeProject({ feedback = null, retro = null, budget = null } = {}) {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fb-'));
+  dir = fixture.reset('feedback').dir;
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
   if (feedback !== null) fs.writeFileSync(path.join(dir, 'tasks', 'agent-feedback.md'), feedback, 'utf8');
   if (retro !== null) fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), retro, 'utf8');
   if (budget !== null) fs.writeFileSync(path.join(dir, 'scripts', 'process-budget.json'), JSON.stringify(budget), 'utf8');
@@ -44,7 +46,7 @@ describe('feedback.mjs', () => {
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 

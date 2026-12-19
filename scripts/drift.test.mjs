@@ -6,16 +6,15 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { copyScriptsFixture } from './lib/test-fixtures.mjs';
+import { openScriptsFixture } from './lib/test-fixtures.mjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+const fixture = openScriptsFixture({ id: import.meta.url, files: ['drift.mjs', 'process-budget.mjs'] });
 let dir = null;
 
 function makeProject({ retro = '', cycle = '', inject = '', metrics = '', board = null }) {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'drift-'));
-  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  dir = fixture.reset('drift').dir;
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  copyScriptsFixture(dir, ['drift.mjs', 'process-budget.mjs']);
   fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), retro, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), cycle, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), metrics, 'utf8');
@@ -47,7 +46,7 @@ describe('drift.mjs', () => {
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    if (dir && dir !== fixture.dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
     dir = null;
   });
 

@@ -18,8 +18,7 @@ let store;
 let tools;
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-tools-'));
-  store = openStore({ file: path.join(dir, 'orchestrator.db') });
+  store = openStore({ file: ':memory:' });
   for (const column of COLUMNS) store.columns.save(column);
   store.cards.create({ id: CARD, columnId: 'todo', title: 'Событие флоу', type: 'process' });
   tools = createFlowTools({ store, actor: 'lead' });
@@ -28,7 +27,6 @@ beforeEach(() => {
 afterEach(() => {
   store?.close();
   store = null;
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   dir = null;
 });
 

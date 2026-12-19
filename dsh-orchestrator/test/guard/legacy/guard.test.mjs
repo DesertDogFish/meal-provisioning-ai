@@ -9,7 +9,8 @@ import { UPDATED_PREFIX, contentHash, markerWithHash } from '../../../lib/dashbo
 import { withBoard } from '../../../lib/guard/lib/board.mjs';
 import { openStore } from '../../../lib/store/index.mjs';
 import { seedBoardStore } from '../../../testlib/seed-board-store.mjs';
-import { commitRepo, copyBaseRepo } from '../../../testlib/repo-fixture.mjs';
+import { commitRepo, initRepo } from '../../../testlib/repo-fixture.mjs';
+import { copyScriptsFixture, projectFixture } from '../../../testlib/fixtures.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,19 +20,19 @@ import { expect } from '../../../testlib/expect.mjs';
 
 // Тест в пакете: корень репозитория - на 4 уровня выше test/guard/legacy.
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
+const fixture = projectFixture({ root: ROOT, id: import.meta.url });
+const GUARD_SCRIPTS = ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs', 'mode-guard.mjs', 'process-budget.mjs', 'install-hooks.mjs', 'check-staged-scope.mjs', 'worktree.mjs', 'migrate-to-store.mjs', 'worktree-lease.mjs', 'check-coverage-include.mjs', 'dep-budget.json', 'dup-budget.json', 'lint-budget.json', 'lint-budget-debt.json', 'process-budget.json', 'coverage-include-legacy.txt', 'confirmed-rules.json', 'knip-budget.json', 'coverage-baseline.json'];
 let dir = null;
 
 const CARD = (id, columnId, note = 'Задача: tasks/t.md\nОценка: C2 · 10 мин', extra = {}) => ({ id, columnId, title: id, note, comments: [], images: [], createdAt: '2026-12-01T00:00:00.000Z', ...extra });
 
 function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6, completedColumnId = 'c4', taskFiles = {}, feedback = null, cycle = null, cycleJson = null, retro = null } = {}) {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-'));
-  fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  copyBaseRepo(dir, 'guard', (tpl) => {
-    fs.mkdirSync(path.join(tpl, 'scripts'), { recursive: true });
-    fs.cpSync(path.join(ROOT, 'scripts'), path.join(tpl, 'scripts'), { recursive: true });
-    fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(tpl, 'dsh-orchestrator'), { recursive: true });
-    fs.rmSync(path.join(tpl, 'scripts', 'process-config.json'), { force: true });
-  });
+  dir = fixture.reset('guard', (d) => {
+    fs.mkdirSync(path.join(d, 'tasks'), { recursive: true });
+    copyScriptsFixture(d, GUARD_SCRIPTS);
+    fs.rmSync(path.join(d, 'scripts', 'process-config.json'), { force: true });
+    initRepo(d, 'base');
+  }).dir;
   fs.writeFileSync(
     path.join(dir, '.dsh-kanban.json'),
     JSON.stringify({ schemaVersion, completedColumnId, columns: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }], labels, cards }),
@@ -118,7 +119,7 @@ describe('guard.mjs: --worktree - чужой долг не блокирует (k
   afterEach(() => {
     if (wtParent && fs.existsSync(wtParent)) fs.rmSync(wtParent, { recursive: true, force: true });
     wtParent = null;
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -179,7 +180,7 @@ describe('guard.mjs: доска и WIP', () => {
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -479,7 +480,7 @@ describe('guard.mjs: задачи и фидбек', () => {
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -579,7 +580,7 @@ describe('guard.mjs: этапы в метрике закрываемой ите�
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -633,7 +634,7 @@ describe('guard.mjs: blocked без причины у закрываемой к�
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -673,7 +674,7 @@ describe('guard.mjs: blocked без причины у закрываемой к�
 describe('guard.mjs: пул кодеров (k2089)', () => {
   beforeEach(() => { dir = null; });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -820,7 +821,7 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
 describe('guard.mjs: политика ревью на реальных путях (k4156)', () => {
   beforeEach(() => { dir = null; });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -921,7 +922,7 @@ describe('k2529: пул по максимуму - Todo и свободный с�
   };
   beforeEach(() => { dir = null; });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -982,7 +983,7 @@ describe('k3670: смесь моделей пула — занятость по 
   };
   beforeEach(() => { dir = null; });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -1051,7 +1052,7 @@ describe('k2429: ревизия доски против устаревшей п�
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -1082,7 +1083,7 @@ describe('k2429: простой ревьюера при Review>0 - красно�
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -1111,7 +1112,7 @@ describe('k3541: Triage - разбор и оценка до старта', () =>
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -1163,7 +1164,7 @@ describe('k4530: пуш-правило не в pre-commit; заморозка H'
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -1193,7 +1194,7 @@ describe('k3748: guard из worktree читает файлы задач чере
   });
   afterEach(() => {
     if (wt && fs.existsSync(wt)) fs.rmSync(wt, { recursive: true, force: true });
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
     wt = null;
   });
@@ -1237,7 +1238,7 @@ describe('guard.mjs: кандидаты практик старше окна', (
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -1272,7 +1273,7 @@ describe('k3872: закрытие итерации не делает H «бук�
 
   beforeEach(() => { dir = null; });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -1295,7 +1296,7 @@ describe('k3872: закрытие итерации не делает H «бук�
 describe('k4586: подсказка guard «доска записана CLI»', () => {
   beforeEach(() => { dir = null; });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -1318,7 +1319,7 @@ describe('k4586: подсказка guard «доска записана CLI»', 
 describe('k5851: Done по локальной приёмке - origin и CI не гейтят закрытие', () => {
   beforeEach(() => { dir = null; });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 

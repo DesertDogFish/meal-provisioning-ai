@@ -21,8 +21,7 @@ let dir;
 let store;
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'measure-lifecycle-'));
-  store = openStore({ file: path.join(dir, 'orchestrator.db') });
+  store = openStore({ file: ':memory:' });
   store.columns.save({ id: 'todo', title: 'Todo', position: 0 });
   store.columns.save({ id: 'in_progress', title: 'In Progress', position: 1 });
   store.cards.create({ id: CARD, columnId: 'todo', title: 'Замер k5891', complexity: 2, estimateMin: 20 });
@@ -31,7 +30,6 @@ beforeEach(() => {
 afterEach(() => {
   store?.close();
   store = null;
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   dir = null;
 });
 

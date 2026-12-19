@@ -5,22 +5,27 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { copyScriptsFixture } from '../../../testlib/fixtures.mjs';
-import { commitRepo, copyBaseRepo } from '../../../testlib/repo-fixture.mjs';
+import { copyScriptsFixture, projectFixture } from '../../../testlib/fixtures.mjs';
+import { commitRepo, initRepo } from '../../../testlib/repo-fixture.mjs';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { expect } from '../../../testlib/expect.mjs';
 
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
+const fixture = projectFixture({ root: ROOT, id: import.meta.url });
+const GUARD_SCRIPTS = ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs', 'mode-guard.mjs', 'process-budget.mjs', 'install-hooks.mjs', 'check-staged-scope.mjs', 'worktree.mjs', 'migrate-to-store.mjs', 'worktree-lease.mjs', 'check-coverage-include.mjs', 'dep-budget.json', 'dup-budget.json', 'lint-budget.json', 'lint-budget-debt.json', 'process-budget.json', 'coverage-include-legacy.txt', 'confirmed-rules.json', 'knip-budget.json', 'coverage-baseline.json'];
 let dir = null;
 
 const CARD = (id, columnId = 'c1') => ({ id, columnId, title: id, note: `Задача: tasks/${id}.md\nОценка: C2 · 10 мин`, comments: [], images: [] });
 
 /** Мини-проект: скрипты из репозитория, доска, журналы и git-коммит (как в guard-git.test.mjs). */
 function makeProject({ cards = [CARD('k1')], extraFiles = {} } = {}) {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-board-'));
-  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
-  fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
-  copyBaseRepo(dir, 'guard-board', (tpl) => copyScriptsFixture(tpl, ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs', 'mode-guard.mjs', 'process-budget.mjs', 'install-hooks.mjs', 'check-staged-scope.mjs', 'worktree.mjs']));
+  dir = fixture.reset('guard-board', (d) => {
+    fs.mkdirSync(path.join(d, 'scripts'), { recursive: true });
+    fs.mkdirSync(path.join(d, 'tasks'), { recursive: true });
+    fs.mkdirSync(path.join(d, 'src'), { recursive: true });
+    copyScriptsFixture(d, GUARD_SCRIPTS);
+    initRepo(d, 'base');
+  }).dir;
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ schemaVersion: 6, completedColumnId: 'c4', columns: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }], labels: [], cards }), 'utf8');
   for (const c of cards) fs.writeFileSync(path.join(dir, 'tasks', c.id + '.md'), 'Status: READY\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), '', 'utf8');
@@ -64,7 +69,7 @@ const writeBoard = (b) => fs.writeFileSync(boardFile(), JSON.stringify(b), 'utf8
 
 beforeEach(() => { dir = null; });
 afterEach(() => {
-  if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+  // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
   dir = null;
 });
 
