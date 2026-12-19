@@ -4,7 +4,7 @@
  * Источники по приоритету:
  *   1. --owner-ok "<цитата>" (передаётся вызывающим как cliQuote);
  *   2. запись по карточке в tmp/owner-approvals.json;
- *   3. глобальная настройка scripts/process-config.json → ownerApprovals.
+ *   3. глобальная настройка store → ownerApprovals.
  *
  * Срок жизни действует, только если он задан (maxAgeHours в записи или в настройке):
  * старые записи без срока ведут себя как раньше. Без цитаты, с чужой/пустой карточкой
@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import { loadProcessConfig } from '../session-settings.mjs';
 
 export const OWNER_APPROVALS_FILE = 'tmp/owner-approvals.json';
-export const OWNER_APPROVALS_SOURCE = 'scripts/process-config.json → ownerApprovals';
+export const OWNER_APPROVALS_SOURCE = 'store → ownerApprovals';
 
 /** Причина отказа, когда обходы выключены настройкой (k4599). */
 export const OWNER_APPROVALS_DISABLED = 'обходы выключены настройкой ownerApprovals';
@@ -102,7 +102,7 @@ export function isExpired(rec, now = new Date()) {
  * @param {Array}  [opts.approvals] уже прочитанные записи (для тестов/повторного чтения)
  * @param {Date}   [opts.now]
  * @param {string} [opts.cliQuote]  цитата из --owner-ok (высший приоритет)
- * @param {object} [opts.config]    process-config (по умолчанию читается с диска)
+ * @param {object} [opts.config]    настройки процесса (по умолчанию из store)
  * @param {boolean}[opts.allowGlobal] учитывать глобальную настройку (по умолчанию да)
  * @returns {{ok: true, quote: string, source: string, expiresAt: Date|null}|{ok: false, reason: string}|null}
  *   null - разрешения нет; {ok:false, reason} - обходы выключены мастер-выключателем.

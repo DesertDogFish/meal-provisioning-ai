@@ -212,7 +212,7 @@ function sectionPool(pool) {
   }
   const models = pool.models ?? [];
   if (!models.length) {
-    lines.push('- ' + MISSING(pool.reason ?? 'в scripts/process-config.json → pool.models нет моделей'));
+    lines.push('- ' + MISSING(pool.reason ?? 'в store → pool.models нет моделей'));
     return lines.join('\n');
   }
   lines.push('- слотов занято: ' + (pool.occupiedSlots ?? '?') + ' из ' + (pool.totalSlots ?? '?'));

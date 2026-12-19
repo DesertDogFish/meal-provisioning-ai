@@ -58,7 +58,8 @@ export const isSensitiveSetting = (key) => isSecretSetting(key) || key === 'acce
  * Неизвестный префикс - «Все настройки»: строка не теряется.
  */
 const SECTION_BY_PREFIX = Object.freeze({
-  pool: 'models', review: 'models', agents: 'models', agent: 'models',
+  pool: 'models', review: 'models', agents: 'models', agent: 'models', workers: 'models',
+  gates: 'release', liteWork: 'automation', ownerApprovals: 'automation',
   git: 'access', access: 'access', secretKeySource: 'access', secret: 'access',
   board: 'board', flow: 'flow', release: 'release', integrate: 'release',
   automation: 'automation', tick: 'automation', suspended: 'automation', prev: 'automation',

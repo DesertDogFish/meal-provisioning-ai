@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
+import { openStore } from '../store/index.mjs';
 import { analyzeJournals, main, parseMetricRows } from './iterations.mjs';
 
 let dir;
@@ -35,8 +36,12 @@ describe('analyzeJournals', () => {
     assert.equal(a.metrics.length, 2);
   });
 
-  it('пути журналов из .dsh-orchestrator.json сильнее дефолтов', () => {
-    fs.writeFileSync(path.join(dir, '.dsh-orchestrator.json'), JSON.stringify({ journals: { retro: 'logs/retro.md', metrics: 'logs/metrics.md' } }), 'utf8');
+  it('пути журналов из store сильнее дефолтов', () => {
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      store.settings.set('journals.retro', 'logs/retro.md');
+      store.settings.set('journals.metrics', 'logs/metrics.md');
+    } finally { store.close(); }
     fs.mkdirSync(path.join(dir, 'logs'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'logs', 'retro.md'), '## Итерация 7 · k7\nx\n', 'utf8');
     fs.writeFileSync(path.join(dir, 'logs', 'metrics.md'), '| 2026-12-19 | k7 | 1 |\n', 'utf8');

@@ -1,24 +1,33 @@
 /**
- * Конфигурация режима из проекта: один читатель для бандла и проектных скриптов.
+ * Конфигурация режима из store: единственный читатель настроек процесса (k5877).
  *
- * Приоритет (сильнее - выше): .dsh-orchestrator.json > scripts/process-config.json > дефолты пакета.
- * Старый файл живёт до полного перехода: проектный конфиг выигрывает по каждому ключу, поэтому
- * удалять process-config.json можно только после проверки нового файла. Отсутствие файла - норма,
- * битый JSON не роняет режим: секция остаётся дефолтной, а причина попадает в problems.
+ * Канон - таблица settings в .dsh/orchestrator.db (реестр lib/store/settings.mjs).
+ * scripts/process-config.json и .dsh-orchestrator.json - только форматы импорта/экспорта:
+ * рантайм их не читает. Импорт идемпотентен (пишутся лишь изменённые ключи), экспорт -
+ * снимок store. Отсутствие БД - норма: работают дефолты пакета.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { currentProjectRoot } from '../project-root.mjs';
+import { readSettingsSnapshot, runtimeDbPath, stableStringify } from '../store/db.mjs';
+import { openStore } from '../store/index.mjs';
+import { PROCESS_SETTING_KEYS } from '../store/settings.mjs';
 import { CONFIG_SCHEMA, DEFAULT_CONFIG } from './defaults.mjs';
 
 export * from './defaults.mjs';
 
-/** Проектный конфиг: отслеживаемый файл в корне проекта (переопределяет дефолты пакета). */
+/** Формат импорта/экспорта процесса: рантайм файл не читает (k5877). */
+export const PROCESS_CONFIG_FILE = 'scripts/process-config.json';
+/** Прежний проектный файл: тот же импорт/экспорт, отдельного рантайм-пути больше нет. */
 export const PROJECT_CONFIG_FILE = '.dsh-orchestrator.json';
-/** Legacy-конфиг на время перехода: читается, но проектный файл сильнее. */
-export const LEGACY_CONFIG_FILE = 'scripts/process-config.json';
+/** Алиас имени формата: старые вызовы знали файл как legacy. */
+export const LEGACY_CONFIG_FILE = PROCESS_CONFIG_FILE;
 
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** Секции конфига, которые живут в settings store: процесс плюс пути журналов итерации. */
+const CONFIG_SECTIONS = new Set(['pool', 'workers', 'gates', 'liteWork', 'agents', 'ownerApprovals', 'journals']);
 
 /** Глубокий merge слоёв: объекты сливаются по ключам, массивы и скаляры заменяются целиком. */
 export function mergeConfig(...layers) {
@@ -72,50 +81,101 @@ export function validateConfig(value) {
   return problems;
 }
 
-/** Проблемы файла с именем файла в пути: два источника в одном списке различимы. */
-const fileProblems = (file, value) => validateConfig(value)
-  .map((problem) => ({ ...problem, path: file + (problem.path ? ':' + problem.path : '') }));
+/** Путь БД проекта: явный файл важнее корня; в worktree - store главного checkout. */
+function storeFileOf({ root = currentProjectRoot(), storeFile = '' } = {}) {
+  return runtimeDbPath({ root, file: storeFile });
+}
+
+/** Значение по пути 'a.b.c' или undefined. */
+function valueAt(object, key) {
+  let node = object;
+  for (const part of key.split('.')) {
+    if (node === null || typeof node !== 'object') return undefined;
+    node = node[part];
+  }
+  return node;
+}
+
+/** Плоская настройка store -> вложенный объект конфига ('workers.reviewWipLimit' -> workers.reviewWipLimit). */
+function nestSetting(target, key, value) {
+  const parts = key.split('.');
+  let node = target;
+  for (let index = 0; index < parts.length - 1; index += 1) {
+    if (!isPlainObject(node[parts[index]])) node[parts[index]] = {};
+    node = node[parts[index]];
+  }
+  node[parts[parts.length - 1]] = value;
+}
 
 /**
- * Разрешённая конфигурация: config - дефолты пакета под объявленным, declared - только
- * написанное файлами (без дефолтов): старые читатели так отличают «не задано» от «задано».
+ * Снимок settings -> объявленный конфиг: секции процесса и пути журналов итерации.
+ * review.wipLimit - прежний ключ лимита Review, канон файла - workers.reviewWipLimit:
+ * старый ключ читается как алиас, пока его не заменит новый.
  */
-export function loadProjectConfig({ root = process.cwd() } = {}) {
-  const project = readConfigFile(PROJECT_CONFIG_FILE, { root });
-  const legacy = readConfigFile(LEGACY_CONFIG_FILE, { root });
-  const problems = [project.problem, legacy.problem,
-    ...fileProblems(LEGACY_CONFIG_FILE, legacy.value),
-    ...fileProblems(PROJECT_CONFIG_FILE, project.value),
-  ].filter(Boolean);
-  const declared = mergeConfig(legacy.value, project.value);
+export function configFromSettings(snapshot = {}) {
+  const declared = {};
+  for (const [key, value] of Object.entries(snapshot)) {
+    if (!CONFIG_SECTIONS.has(key.split('.')[0])) continue;
+    nestSetting(declared, key, value);
+  }
+  if (declared.workers?.reviewWipLimit === undefined && typeof snapshot['review.wipLimit'] === 'number') {
+    declared.workers = { ...(declared.workers ?? {}), reviewWipLimit: snapshot['review.wipLimit'] };
+  }
+  return declared;
+}
+
+/** Объект конфига процесса -> плоские настройки store: только переносимые PROCESS_SETTING_KEYS. */
+export function settingsFromConfig(config = {}) {
+  const settings = {};
+  for (const key of PROCESS_SETTING_KEYS) {
+    const value = valueAt(config, key);
+    if (value !== undefined) settings[key] = value;
+  }
+  return settings;
+}
+
+/**
+ * Разрешённая конфигурация из store: config - дефолты пакета под объявленным,
+ * declared - только записанное в store (без дефолтов): старые читатели так отличают
+ * «не задано» от «задано». store=false - БД ещё нет, работают дефолты.
+ */
+export function loadProjectConfig({ root = currentProjectRoot(), storeFile = '' } = {}) {
+  const file = storeFileOf({ root, storeFile });
+  const snapshot = readSettingsSnapshot({ file });
+  const declared = configFromSettings(snapshot ?? {});
+  const problems = validateConfig(declared).map((problem) => ({
+    ...problem,
+    path: 'store' + (problem.path ? ':' + problem.path : ''),
+  }));
   return {
     config: mergeConfig(DEFAULT_CONFIG, declared),
     declared,
-    project: isPlainObject(project.value) ? project.value : {},
-    legacy: isPlainObject(legacy.value) ? legacy.value : {},
     problems,
+    store: snapshot !== null,
+    storeFile: file,
   };
 }
 
-/** Источник секции: файл, который её объявил, иначе дефолты пакета. */
+/** Источник секции: store, если секция записана там, иначе дефолты пакета. */
 export function sectionSource(name, loaded = loadProjectConfig()) {
-  if (isPlainObject(loaded.project[name])) return PROJECT_CONFIG_FILE + ' → ' + name;
-  if (isPlainObject(loaded.legacy[name])) return LEGACY_CONFIG_FILE + ' → ' + name;
-  return 'дефолты пакета (lib/config/defaults.mjs) → ' + name;
+  return isPlainObject(loaded.declared[name])
+    ? 'store → ' + name
+    : 'дефолты пакета (lib/config/defaults.mjs) → ' + name;
 }
 
-/** Объявлена ли секция хоть одним файлом (дефолт не считается объявлением). */
+/** Объявлена ли секция в store (дефолт не считается объявлением). */
 export function sectionDeclared(name, loaded = loadProjectConfig()) {
-  return isPlainObject(loaded.project[name]) || isPlainObject(loaded.legacy[name]);
+  return isPlainObject(loaded.declared[name]);
 }
 
-/** Листовых ключей в конфиге - для отчёта импорта. */
-const countKeys = (value) => (isPlainObject(value)
-  ? Object.values(value).reduce((sum, item) => sum + countKeys(item), 0)
-  : 1);
-
-/** Одноразовый импорт legacy -> .dsh-orchestrator.json без потерь; отказ без источника, схемы или force. */
-export function initProjectConfig({ root = process.cwd(), from = LEGACY_CONFIG_FILE, force = false, dryRun = false } = {}) {
+/**
+ * Импорт файла процесса в store: файл - источник импорта, не рантайм (k5877).
+ * Сначала весь файл проверяется схемой (ничего не пишется при ошибке), затем ключи
+ * PROCESS_SETTING_KEYS сравниваются с БД и одной транзакцией пишутся только изменившиеся.
+ * Идемпотентен: повтор ничего не пишет. dryRun=true (по умолчанию false) только строит план.
+ * Возврат: applied [{key, old, new}], unchanged [key], file - куда писали.
+ */
+export function importProjectConfig({ root = currentProjectRoot(), storeFile = '', from = PROCESS_CONFIG_FILE, dryRun = false } = {}) {
   const source = readConfigFile(from, { root });
   if (source.value === null) {
     return { ok: false, message: 'нет источника: ' + from + (source.problem ? ' (' + source.problem.message + ')' : '') };
@@ -124,10 +184,51 @@ export function initProjectConfig({ root = process.cwd(), from = LEGACY_CONFIG_F
   if (problems.length) {
     return { ok: false, message: 'источник не прошёл схему: ' + problems.map((p) => (p.path || 'config') + ': ' + p.message).join('; '), problems };
   }
-  const file = path.resolve(root, PROJECT_CONFIG_FILE);
-  if (fs.existsSync(file) && !force) {
-    return { ok: false, message: PROJECT_CONFIG_FILE + ' уже существует - перезапись только с --force' };
+  const wanted = settingsFromConfig(source.value);
+  const file = storeFileOf({ root, storeFile });
+  // План строится по снимку: dry-run не создаёт БД и ничего не открывает на запись.
+  const snapshot = readSettingsSnapshot({ file }) ?? {};
+  const applied = [];
+  const unchanged = [];
+  for (const [key, value] of Object.entries(wanted)) {
+    if (Object.hasOwn(snapshot, key) && stableStringify(snapshot[key]) === stableStringify(value)) unchanged.push(key);
+    else applied.push({ key, old: snapshot[key] ?? null, new: value });
   }
-  if (!dryRun) fs.writeFileSync(file, JSON.stringify(source.value, null, 2) + '\n', 'utf8');
-  return { ok: true, file, from, keys: countKeys(source.value), dryRun };
+  const plan = { ok: true, file, from: source.file, dryRun, keys: Object.keys(wanted).length, applied, unchanged };
+  if (dryRun || !applied.length) return plan;
+  let store;
+  try {
+    store = openStore({ file });
+  } catch (error) {
+    return { ok: false, message: 'store не открылся: ' + (error?.message ?? error), file };
+  }
+  try {
+    store.transaction(() => {
+      for (const change of applied) store.settings.set(change.key, change.new);
+    });
+    return plan;
+  } finally {
+    store.close();
+  }
+}
+
+/**
+ * Экспорт настроек процесса из store в файл (или только в значение, to='').
+ * dryRun=true ничего не пишет; to - путь файла, по умолчанию только возврат объекта.
+ * Экспортируется ровно то, что знает PROCESS_SETTING_KEYS: метаданные файла (заметки,
+ * approvedBy) настройками не являются и в store не живут.
+ */
+export function exportProjectConfig({ root = currentProjectRoot(), storeFile = '', to = '', dryRun = false } = {}) {
+  const file = storeFileOf({ root, storeFile });
+  const snapshot = readSettingsSnapshot({ file });
+  if (snapshot === null) return { ok: false, message: 'store не найден: ' + file, file };
+  const config = configFromSettings(snapshot);
+  // journals - конфиг проекта, но не формат process-config: в файл процесса не выгружается.
+  delete config.journals;
+  const target = to ? path.resolve(root, to) : '';
+  if (target && !dryRun) {
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, JSON.stringify(config, null, 2) + '\n', 'utf8');
+  }
+  return { ok: true, file, target: target || null, dryRun, config, keys: Object.keys(config).length };
 }

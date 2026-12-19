@@ -12,27 +12,21 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
 
-let currentRoot = process.cwd();
+import { currentProjectRoot, withProjectRoot as withSharedProjectRoot } from '../project-root.mjs';
 
 /** Текущий корень проекта (по умолчанию cwd процесса). */
 export function projectRoot() {
-  return currentRoot;
+  return currentProjectRoot();
 }
 
 /** Выполнить fn с корнем проекта root; прежний корень восстанавливается. */
 export function withProjectRoot(rootDir, fn) {
-  const previous = currentRoot;
-  currentRoot = path.resolve(rootDir || process.cwd());
-  try {
-    return fn();
-  } finally {
-    currentRoot = previous;
-  }
+  return withSharedProjectRoot(rootDir, fn);
 }
 
 /** Путь относительно корня проекта; абсолютный путь не трогается. */
 export function projectPath(file) {
-  return typeof file === 'string' && !path.isAbsolute(file) ? path.resolve(currentRoot, file) : file;
+  return typeof file === 'string' && !path.isAbsolute(file) ? path.resolve(currentProjectRoot(), file) : file;
 }
 
 /** fs с проектными путями: первый аргумент разрешается от корня, остальные не трогаются. */
@@ -54,10 +48,10 @@ export const projectFs = {
 
 /** execSync с cwd корня проекта (явный opts.cwd сильнее). */
 export function projectExecSync(command, options = {}) {
-  return execSync(command, { cwd: currentRoot, ...options });
+  return execSync(command, { cwd: currentProjectRoot(), ...options });
 }
 
 /** execFileSync с cwd корня проекта (явный opts.cwd сильнее). */
 export function projectExecFileSync(file, args, options = {}) {
-  return execFileSync(file, args, { cwd: currentRoot, ...options });
+  return execFileSync(file, args, { cwd: currentProjectRoot(), ...options });
 }

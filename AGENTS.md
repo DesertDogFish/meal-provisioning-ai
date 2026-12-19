@@ -178,12 +178,14 @@ brief.mjs (уходит в бандл) её не генерирует; чужо�
 Полный порядок запуска по шагам — `skills/orchestrator.md` §«Запуск кодера».
 
 Настройки процесса (пул: `models` с количествами и `supportsImages`, `branch`, правила ревью, `worktreePolicy`; воркеры:
-`processWipLimit`/`reviewWipLimit`/`reviewFirst`; ворота: `gates.unpushedMainMinutes`) живут в отслеживаемом
-`scripts/process-config.json` (уходит в бандл) — их видят CI и все worktree (`session-settings` бандла).
+`processWipLimit`/`reviewWipLimit`/`reviewFirst`; ворота: `gates.unpushedMainMinutes`) живут в store проекта
+`.dsh/orchestrator.db` (таблица `settings`, реестр `dsh-orchestrator/lib/store/settings.mjs`) — их видят инструменты плагина,
+CI и все worktree (`session-settings` бандла). `scripts/process-config.json` — только формат импорта/экспорта
+(`node dsh-orchestrator/lib/config/cli.mjs import|export`), рантайм его не читает.
 `tmp/` — только эфемерный рантайм (брифы, dispatch, spawned, ci-status, stand-lock); legacy
 `tmp/coder-pool.json` и `tmp/worker-settings.json` читаются лишь как фолбэк. В `--ci` правила,
 зависящие от настроек сессии (WIP по пулу, процессный-WIP, ревью-первым, простой, агенты), пропускаются.
-**Пуш при красном CI запрещён** (правило владельца, 16.12.2026): пока последний прогон CI по целевой ветке пула (`pool.branch` из `scripts/process-config.json`, уходит в бандл) красный, не пушим - все кодеры бросаются на фикс CI (категория ci-red, первый слот пула), а накопленное заливается вместе с фиксом (хотя бы одним); статус смотреть `ci_status` (инструмент плагина; ветка - из pool-конфига), гейт в pre-push (уходит в бандл: `scripts/pre-push.mjs` через `ci-local`): отказ при `red=true` и sha статуса = отправляемому коммиту, пропуск - если в диапазоне есть коммит с маркером `ci-red` (анти-дедлок), нет токена/статуса - предупреждение, не отказ. **«Красный» = хоть один job не success** (failure, cancelled, timed_out), а не только conclusion всего прогона (уточнение владельца, 16.12.2026).
+**Пуш при красном CI запрещён** (правило владельца, 16.12.2026): пока последний прогон CI по целевой ветке пула (`pool.branch` из store, уходит в бандл) красный, не пушим - все кодеры бросаются на фикс CI (категория ci-red, первый слот пула), а накопленное заливается вместе с фиксом (хотя бы одним); статус смотреть `ci_status` (инструмент плагина; ветка - из pool-конфига), гейт в pre-push (уходит в бандл: `scripts/pre-push.mjs` через `ci-local`): отказ при `red=true` и sha статуса = отправляемому коммиту, пропуск - если в диапазоне есть коммит с маркером `ci-red` (анти-дедлок), нет токена/статуса - предупреждение, не отказ. **«Красный» = хоть один job не success** (failure, cancelled, timed_out), а не только conclusion всего прогона (уточнение владельца, 16.12.2026).
 **Ворота k4004:** `guard` красный, если `pool.branch` впереди `origin/<branch>` дольше N минут
 (`gates.unpushedMainMinutes`) или содержит незапушенные approve-коммиты (нет `origin/<branch>` — гейт
 не блокирует и пишет строку). Закрытие карточки считается только полным вызовом

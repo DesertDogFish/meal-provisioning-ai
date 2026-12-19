@@ -25,6 +25,8 @@ const obj = (shape = null, { required = [] } = {}) => ({ kind: 'object', shape, 
 const secret = (schema = str()) => ({ ...schema, secret: true });
 const tokenHash = () => ({ kind: 'tokenHash' });
 const isoDate = () => ({ kind: 'isoDate' });
+/** Значение «есть» или null: пустой срок/дата в настройке — это null, а не пустая строка. */
+const nullable = (schema) => ({ kind: 'nullable', schema });
 
 const modelEntry = () => obj(
   { model: str(), count: int(1, 32), maxWorkers: int(1, 64), supportsImages: bool() },
@@ -38,7 +40,43 @@ const modelEntry = () => obj(
 const SETTING_SCHEMAS = new Map([
   ['pool.models', list(modelEntry(), { min: 1, max: 8 })],
   ['pool.branch', str()],
+  // k5877: секции процесса прежде жили только в scripts/process-config.json; теперь их
+  // канон - settings store, а файл остаётся форматом импорта/экспорта.
+  ['pool.approvedBy', str({ nonEmpty: false })],
+  ['pool.date', str({ nonEmpty: false })],
+  ['pool.deliverySince', nullable(str({ nonEmpty: false }))],
+  ['pool.reviewSince', nullable(str({ nonEmpty: false }))],
+  ['pool.worktreePolicy', str({ nonEmpty: false })],
+  ['pool.reviewRequiredForUi', bool()],
+  ['pool.uiCardsOnlyForImageModels', bool()],
+  ['pool.reviewMinPriority', oneOf('low', 'medium', 'high', 'critical')],
+  ['pool.reviewMinLines', int(0)],
+  ['pool.midSessionChange', obj()],
+  ['pool.ciReserve', obj()],
   ['pool.slotSemantics', oneOf('exclusive', 'pair')],
+  ['workers.processWipLimit', int(1, 64)],
+  ['workers.reviewWipLimit', int(0, 64)],
+  ['workers.reviewFirst', bool()],
+  ['gates.unpushedMainMinutes', int(0)],
+  ['liteWork.enabled', bool()],
+  ['liteWork.skipPlan', bool()],
+  ['liteWork.skipReview', bool()],
+  ['liteWork.brief', oneOf('minimal')],
+  ['liteWork.nonUiOnly', bool()],
+  ['liteWork.maxFiles', int(1, 1000)],
+  ['liteWork.maxLines', int(1, 100000)],
+  ['ownerApprovals.enabled', bool()],
+  ['ownerApprovals.by', str({ nonEmpty: false })],
+  ['ownerApprovals.since', nullable(str())],
+  ['ownerApprovals.quote', str({ nonEmpty: false })],
+  ['ownerApprovals.maxAgeHours', int(1, 8760)],
+  // k5877: пути журналов итерации - секция journals прежнего .dsh-orchestrator.json.
+  ['journals.metrics', str()],
+  ['journals.retro', str()],
+  ['journals.cycle', str()],
+  ['journals.raw', str()],
+  ['journals.reviews', str()],
+  ['journals.archive', str()],
   ['review.wipLimit', int(1, 10)],
   ['agents.maxSessionMinutes', int(1, 1440)],
   ['agents.maxContextTokens', int(0)],
@@ -115,6 +153,45 @@ const SETTING_SCHEMAS = new Map([
   ['agentCannotChangeSettings', bool()],
 ]);
 
+/**
+ * Ключи процесса (k5877): ровно те настройки, которые переносятся между store и
+ * scripts/process-config.json. Список - единственный владелец состава переноса:
+ * импорт/экспорт файла читают его, а не перечисляют ключи заново.
+ */
+export const PROCESS_SETTING_KEYS = Object.freeze([
+  'pool.models',
+  'pool.branch',
+  'pool.approvedBy',
+  'pool.date',
+  'pool.deliverySince',
+  'pool.reviewSince',
+  'pool.worktreePolicy',
+  'pool.reviewRequiredForUi',
+  'pool.uiCardsOnlyForImageModels',
+  'pool.reviewMinPriority',
+  'pool.reviewMinLines',
+  'pool.midSessionChange',
+  'pool.ciReserve',
+  'workers.processWipLimit',
+  'workers.reviewWipLimit',
+  'workers.reviewFirst',
+  'gates.unpushedMainMinutes',
+  'liteWork.enabled',
+  'liteWork.skipPlan',
+  'liteWork.skipReview',
+  'liteWork.brief',
+  'liteWork.nonUiOnly',
+  'liteWork.maxFiles',
+  'liteWork.maxLines',
+  'agents.maxSessionMinutes',
+  'agents.maxWorkersWarn',
+  'ownerApprovals.enabled',
+  'ownerApprovals.by',
+  'ownerApprovals.since',
+  'ownerApprovals.quote',
+  'ownerApprovals.maxAgeHours',
+]);
+
 /** Ключи с пространством имён: роль Соула, вставки, секреты secret.*. */
 const SETTING_PATTERNS = Object.freeze([
   { pattern: /^role\.soul\.[a-z][a-z0-9_-]*$/, schema: str({ nonEmpty: false }) },
@@ -127,6 +204,10 @@ const isPlainObject = (value) => value !== null && typeof value === 'object' && 
 function validateAgainst(schema, value, at) {
   switch (schema.kind) {
     case 'any':
+      return;
+    case 'nullable':
+      if (value === null) return;
+      validateAgainst(schema.schema, value, at);
       return;
     case 'integer':
       if (!Number.isInteger(value)) throw new TypeError(at + ': целое число обязательно');

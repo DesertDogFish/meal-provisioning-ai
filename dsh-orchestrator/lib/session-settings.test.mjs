@@ -1,62 +1,58 @@
-// process-14.12: настройки процесса — в отслеживаемом scripts/process-config.json, tmp — только legacy-фолбэк.
+// k5877: настройки процесса - в store; scripts/process-config.json рантайм не читает.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 
-import { PROCESS_CONFIG_FILE, poolConfig, workerSettingsConfig } from './session-settings.mjs';
+import { openStore } from './store/index.mjs';
+import { PROCESS_CONFIG_FILE, poolBranch, poolConfig, workerSettingsConfig } from './session-settings.mjs';
 
 let dir = null;
-let prev = null;
 
 function inTemp() {
-  prev = process.cwd();
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'psettings-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
-  process.chdir(dir);
+  return dir;
 }
 
 afterEach(() => {
-  if (prev) process.chdir(prev);
   if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
   dir = null;
-  prev = null;
 });
 
-describe('session-settings: process-config.json вместо tmp', () => {
-  it('отслеживаемый конфиг — главный источник пула и воркеров', () => {
-    inTemp();
-    fs.writeFileSync(PROCESS_CONFIG_FILE, JSON.stringify({
-      pool: { size: 3, members: ['coder-1', 'coder-2', 'coder-3'], models: { 'coder-1': 'm/a' } },
-      workers: { processWipLimit: 2, reviewWipLimit: 3, reviewFirst: true },
-    }), 'utf8');
-    const pool = poolConfig();
-    assert.equal(pool.source, 'scripts/process-config.json → pool');
-    assert.equal(JSON.parse(pool.text).size, 3);
-    const workers = workerSettingsConfig();
-    assert.equal(workers.source, 'scripts/process-config.json → workers');
+describe('session-settings: store вместо process-config.json', () => {
+  it('pool и workers приходят из store с подписью источника', () => {
+    const root = inTemp();
+    const store = openStore({ file: path.join(root, '.dsh', 'orchestrator.db') });
+    try {
+      store.settings.set('pool.models', [{ model: 'm/a', count: 2 }]);
+      store.settings.set('pool.branch', 'dev');
+      store.settings.set('workers.processWipLimit', 2);
+      store.settings.set('workers.reviewWipLimit', 3);
+      store.settings.set('workers.reviewFirst', true);
+    } finally { store.close(); }
+    const pool = poolConfig({ root });
+    assert.equal(pool.source, 'store → pool');
+    assert.equal(JSON.parse(pool.text).models[0].model, 'm/a');
+    assert.equal(poolBranch({ pool: JSON.parse(pool.text) }), 'dev');
+    const workers = workerSettingsConfig({ root });
+    assert.equal(workers.source, 'store → workers');
     assert.equal(JSON.parse(workers.text).processWipLimit, 2);
   });
 
-  it('конфиг сильнее legacy tmp; без конфига остаётся legacy-фолбэк на tmp', () => {
-    inTemp();
-    fs.writeFileSync('tmp/coder-pool.json', JSON.stringify({ size: 2, members: ['a', 'b'] }), 'utf8');
-    fs.writeFileSync('tmp/worker-settings.json', JSON.stringify({ processWipLimit: 1 }), 'utf8');
-    assert.match(poolConfig().source, /legacy tmp/);
-    assert.equal(JSON.parse(poolConfig().text).size, 2);
-
-    fs.writeFileSync(PROCESS_CONFIG_FILE, JSON.stringify({ pool: { size: 3, members: ['coder-1'] } }), 'utf8');
-    assert.equal(poolConfig().source, 'scripts/process-config.json → pool');
-    assert.equal(JSON.parse(poolConfig().text).size, 3);
-    assert.match(workerSettingsConfig().source, /legacy tmp/);
+  it('файл process-config рантаймом не читается', () => {
+    const root = inTemp();
+    fs.writeFileSync(path.join(root, PROCESS_CONFIG_FILE), JSON.stringify({ pool: { branch: 'file' }, workers: { processWipLimit: 9 } }), 'utf8');
+    assert.equal(poolConfig({ root }).text, null);
+    assert.equal(workerSettingsConfig({ root }).text, null);
   });
 
-  it('ни конфига, ни tmp — пустой текст и понятный источник-подсказка', () => {
-    inTemp();
-    assert.equal(poolConfig().text, null);
-    assert.match(poolConfig().source, /process-config\.json → pool/);
-    assert.equal(workerSettingsConfig().text, null);
+  it('без store — пустой текст и подсказка про store', () => {
+    const root = inTemp();
+    assert.equal(poolConfig({ root }).text, null);
+    assert.equal(poolConfig({ root }).source, 'store → pool (не задан)');
+    assert.equal(workerSettingsConfig({ root }).text, null);
   });
 });

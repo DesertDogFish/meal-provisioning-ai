@@ -108,7 +108,7 @@ function storeApproved(cardId) {
 const agent = arg('agent');
 const card = arg('card');
 const briefFile = arg('brief');
-// k4400: lite-поток - запуск без карточки по минимальному брифу (см. scripts/process-config.json → liteWork).
+// k4400: lite-поток - запуск без карточки по минимальному брифу (см. store → liteWork).
 const lite = argv.includes('--lite');
 const liteCfg = (() => {
   const raw = loadProcessConfig()?.liteWork;
@@ -251,7 +251,7 @@ if (board) {
     if (repairBypass) {
       console.log(`процессный-WIP ${wipIssue.count} ≥ лимита ${wipIssue.limit} (${wipIssue.ids.join(', ')}): CI/гейт-карточка ${card}, лимит не применяется (в работе только починка CI/гейтов: ${repairInWork})`);
     } else {
-      fails.push(`процессных карточек в работе ${wipIssue.count} ≥ лимита ${wipIssue.limit} (${wipIssue.ids.join(', ')}): сначала закрой контур или подними processWipLimit в scripts/process-config.json → workers`);
+      fails.push(`процессных карточек в работе ${wipIssue.count} ≥ лимита ${wipIssue.limit} (${wipIssue.ids.join(', ')}): сначала закрой контур или подними workers.processWipLimit в store (setting_change)`);
     }
   }
   if (!c) fails.push(`карточки ${card} нет в доске — сначала создай её (нет карточки = нет задачи)`);
@@ -317,7 +317,7 @@ if (board) {
     if (repairBypass) {
       console.log(`Review ${reviewCards.length} > лимита ${reviewWipLimit}: CI/гейт-карточка ${card}, review-first не применяется (в работе только починка CI/гейтов: ${repairInWork})`);
     } else {
-      fails.push(`в Review ${reviewCards.length} карточки > лимита ${reviewWipLimit}: новый код не стартует - возьми ревью: ${pickReviewHint(reviewCards, agent)} (или подними reviewWipLimit в scripts/process-config.json → workers)`);
+      fails.push(`в Review ${reviewCards.length} карточки > лимита ${reviewWipLimit}: новый код не стартует - возьми ревью: ${pickReviewHint(reviewCards, agent)} (или подними workers.reviewWipLimit в store)`);
     }
   }
 
@@ -396,7 +396,7 @@ if (!briefFile) {
   fails.push('файла брифа нет: ' + briefFile);
 } else if (lite) {
   const brief = fs.readFileSync(briefFile, 'utf8');
-  if (liteCfg?.enabled !== true) fails.push('liteWork выключен (scripts/process-config.json → liteWork.enabled) - lite-запуск запрещён');
+  if (liteCfg?.enabled !== true) fails.push('liteWork выключен (store → liteWork.enabled) - lite-запуск запрещён');
   else {
     for (const p of liteBriefProblems(brief, liteCfg, { card })) fails.push('lite: ' + p);
     if (card && board) {
@@ -465,7 +465,7 @@ if (agent && !/^review/i.test(agent)) {
         else if (!approval?.ok) {
           // k4599: при выключенном мастер-выключателе не действует и точечная запись.
           fails.push(approval?.ok === false
-            ? `lease-force для ${card}: ${approval.reason} - включи scripts/process-config.json → ownerApprovals.enabled`
+            ? `lease-force для ${card}: ${approval.reason} - включи ownerApprovals.enabled в store`
             : `lease-force для ${card} без одобрения владельца: node scripts/owner-approve.mjs add --card ${card} --quote "<цитата>"`);
         }
       }

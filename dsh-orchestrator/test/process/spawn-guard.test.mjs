@@ -553,7 +553,15 @@ describeBash('k4400: lite-поток без карточки', () => {
     '',
     'Не коммить в main: коммит в ветку coder-x через slice.mjs commit.',
   ].join('\n');
-  const writeConfig = (liteWork = LITE_SETTINGS) => fs.writeFileSync(path.join(dir, 'scripts', 'process-config.json'), JSON.stringify({ pool: { branch: 'main' }, liteWork }), 'utf8');
+  const writeConfig = (liteWork = LITE_SETTINGS) => {
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      store.settings.set('pool.branch', 'main');
+      for (const [key, value] of Object.entries(liteWork)) store.settings.set('liteWork.' + key, value);
+    } finally {
+      store.close();
+    }
+  };
 
   it('enabled: lite-бриф без карточки разрешён', () => {
     makeProject();

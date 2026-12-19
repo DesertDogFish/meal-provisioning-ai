@@ -3,7 +3,7 @@
 // spawn-guard и dispatch не должны видеть доску по-своему. Старый .dsh-kanban.json
 // в рантайме не читается: его импорт - отдельная команда migrate-to-store.
 import fs from 'node:fs';
-import { LEGACY_COLUMN_IDS, resolveDbPath } from '../../store/db.mjs';
+import { LEGACY_COLUMN_IDS, runtimeDbPath } from '../../store/db.mjs';
 import { openStore } from '../../store/index.mjs';
 import { readMigrationMarker } from '../../store/settings.mjs';
 import { projectFs } from '../context.mjs';
@@ -75,7 +75,7 @@ function boardFromStore(store) {
  * пустая доска. Отсутствие store - тоже пустая доска, без создания файла и падения.
  */
 function readStoreBoard(storeFile) {
-  const file = resolveDbPath({ file: storeFile });
+  const file = runtimeDbPath({ file: storeFile });
   if (!projectFs.existsSync(file)) return { board: emptyBoard(), path: file, source: 'bootstrap' };
   let store;
   try {

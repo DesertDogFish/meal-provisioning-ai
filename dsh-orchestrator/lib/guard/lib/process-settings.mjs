@@ -41,7 +41,7 @@ const plural = (n, one, few, many) => {
  */
 export function poolNote(pool = null) {
   const units = poolUnits(pool ?? {});
-  if (!units.length) return 'пул не объявлен: models пуст (scripts/process-config.json → pool.models)';
+  if (!units.length) return 'пул не объявлен: models пуст (store → pool.models)';
   const total = units.reduce((n, u) => n + u.count, 0);
   // size пула - это WIP по maxWorkers (k4662/k4670), а не число слотов.
   const wip = Number.isInteger(pool?.size) ? pool.size : total;
@@ -80,8 +80,8 @@ export function buildSettingsRows({
   budget = {}, budgetPresent = false,
   poolInfo = null, workerSettings = null, workerSettingsPresent = false,
   poolSource = POOL_FILE, workerSource = WORKER_SETTINGS_FILE,
-  gateSettings = null, gateSource = 'scripts/process-config.json → gates',
-  liteWork = null, liteWorkSource = 'scripts/process-config.json → liteWork',
+  gateSettings = null, gateSource = 'store → gates',
+  liteWork = null, liteWorkSource = 'store → liteWork',
   reviewMinLines = null,
   lintBudgets = {}, depBudgets = {}, dupBudget = {}, coverageModules = {},
   jacocoMinimum = null, vitestLines = null, bundleBaseline = null, bundleLimitFactor = 1.05,
@@ -198,13 +198,16 @@ const readJson = (file) => {
   try { return JSON.parse(projectFs.readFileSync(file, 'utf8')); } catch { return null; }
 };
 
-/** Загрузка всех источников настроек из рабочего дерева одним вызовом. */
-export function collectSettings({ baseBudget = null, bundleBaseline = null, bundleLimitFactor = 1.05 } = {}) {
+/**
+ * Загрузка всех источников настроек одним вызовом.
+ * root - корень проекта для store (по умолчанию cwd процесса; панель передаёт корень своей БД).
+ */
+export function collectSettings({ root, baseBudget = null, bundleBaseline = null, bundleLimitFactor = 1.05 } = {}) {
   const budgetPresent = projectFs.existsSync(BUDGET_FILE);
   const budget = baseBudget ?? loadProcessBudget();
-  const poolCfg = poolConfig();
-  const workerCfg = workerSettingsConfig();
-  const gateCfg = gateConfig();
+  const poolCfg = poolConfig({ root });
+  const workerCfg = workerSettingsConfig({ root });
+  const gateCfg = gateConfig({ root });
   const poolText = poolCfg.text;
   const workerText = workerCfg.text;
   const gateText = gateCfg.text;
@@ -213,9 +216,10 @@ export function collectSettings({ baseBudget = null, bundleBaseline = null, bund
   const vitestText = projectFs.existsSync('vitest.config.ts') ? projectFs.readFileSync('vitest.config.ts', 'utf8') : '';
   const jacocoMinimum = Number(pomText.match(/<minimum>([\d.]+)<\/minimum>/)?.[1] ?? NaN);
   const vitestLines = Number(vitestText.match(/thresholds:\s*\{[^}]*lines:\s*(\d+)/s)?.[1] ?? NaN);
-  const liteWorkRaw = loadProcessConfig()?.liteWork;
+  const processConfig = loadProcessConfig({ root });
+  const liteWorkRaw = processConfig?.liteWork;
   const liteWork = liteWorkRaw && typeof liteWorkRaw === 'object' ? liteWorkRaw : null;
-  const minLinesRaw = loadProcessConfig()?.pool?.reviewMinLines;
+  const minLinesRaw = processConfig?.pool?.reviewMinLines;
   const reviewMinLines = minLinesRaw == null || !Number.isFinite(Number(minLinesRaw)) ? null : Number(minLinesRaw);
   return buildSettingsRows({
     budget,

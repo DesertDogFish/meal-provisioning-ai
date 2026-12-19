@@ -212,7 +212,7 @@ function changedVolume(wt, files) {
 /** k5809: коммит lite-среза по карточке - файлы и объём из брифа, лимиты liteWork не ослабляются. */
 function commitLite(card, wt, dirty) {
   const cfg = loadProcessConfig()?.liteWork;
-  if (cfg?.enabled !== true) return fail('liteWork выключен: lite-коммит запрещён (scripts/process-config.json → liteWork.enabled)');
+  if (cfg?.enabled !== true) return fail('liteWork выключен: lite-коммит запрещён (store → liteWork.enabled)');
   const briefPath = get('brief');
   const briefText = (briefPath
     ? [path.resolve(wt, briefPath), path.resolve(briefPath), mainFile(briefPath)].map(readText).find(Boolean)

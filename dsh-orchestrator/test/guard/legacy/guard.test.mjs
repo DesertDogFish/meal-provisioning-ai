@@ -153,10 +153,15 @@ describe('guard.mjs: --worktree - чужой долг не блокирует (k
       taskFiles: { 'k1.md': 'Status: IN_PROGRESS\n', 'k2.md': 'Status: IN_PROGRESS\n' },
     });
     const wt = addLinked();
-    // конфиг пишем в само дерево: untracked файл главного checkout в linked worktree не виден
-    fs.writeFileSync(path.join(wt, 'scripts', 'process-config.json'), JSON.stringify({
-      pool: { size: 2, members: ['coder-x', 'coder-y'], reviewer: 1, models: [{ model: 'm/1', count: 2 }], branch: 'dev', worktreePolicy: 'all-coders', approvedBy: 'owner', date: '2026-12-17' },
-    }), 'utf8');
+    // настройки процесса - в store главного checkout: из linked worktree он тот же
+    const wtStore = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      wtStore.settings.set('pool.models', [{ model: 'm/1', count: 2 }]);
+      wtStore.settings.set('pool.branch', 'dev');
+      wtStore.settings.set('pool.worktreePolicy', 'all-coders');
+      wtStore.settings.set('pool.approvedBy', 'owner');
+      wtStore.settings.set('pool.date', '2026-12-17');
+    } finally { wtStore.close(); }
     acquire(wt, 'k1');
     fs.appendFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), JSON.stringify({
       kind: 'start', ts: new Date().toISOString(), card: 'k1', agent: 'coder-x', role: 'coder',
@@ -317,14 +322,20 @@ describe('guard.mjs: доска и WIP', () => {
     expect(has(r.out, 'WIP')).toBe(true);
   });
 
-  it('пул из отслеживаемого scripts/process-config.json (а не tmp)', () => {
+  it('пул из store (а не tmp)', () => {
     makeProject({
       cards: [CARD('k1', 'c2', 'Задача: tasks/t.md\nОценка: C2 · 10 мин')],
       taskFiles: { 't.md': 'Status: IN_PROGRESS\n' },
     });
-    fs.writeFileSync(path.join(dir, 'scripts', 'process-config.json'), JSON.stringify({ pool: { size: 1, members: ['coder-1'], models: { 'coder-1': 'm/x' }, reviewer: 0, approvedBy: 'owner', date: '2026-12-14', worktreePolicy: 'all-coders' } }), 'utf8');
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      store.settings.set('pool.models', [{ model: 'm/x', count: 1 }]);
+      store.settings.set('pool.worktreePolicy', 'all-coders');
+      store.settings.set('pool.approvedBy', 'owner');
+      store.settings.set('pool.date', '2026-12-14');
+    } finally { store.close(); }
     const r = guard();
-    expect(r.out).toMatch(/пул: пул 1 \(coder-1\).*scripts\/process-config\.json → pool/);
+    expect(r.out).toMatch(/пул: пул 1 \(coder-1\).*store → pool/);
   });
 
   it('пул объявлен на 3: три In Progress — не косяк WIP', () => {
@@ -724,7 +735,7 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     expect(r.out).toMatch(/должна называть k-id/);
     expect(r.out).toMatch(/Что вызвать/);
     expect(r.out).toMatch(/Параметры:/);
-    expect(r.out).toMatch(/откуда: scripts\/process-config\.json → pool\.members/);
+    expect(r.out).toMatch(/откуда: store → pool\.models/);
     expect(r.out).toMatch(/варианты:/);
   });
 

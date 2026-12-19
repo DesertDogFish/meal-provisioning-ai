@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+import { currentProjectRoot } from '../project-root.mjs';
 import { mainCheckoutRoot } from '../session-files.mjs';
 
 /** Версия схемы, которую понимает этот код. БД с большей версией не открывается (downgrade запрещён). */
@@ -113,6 +114,16 @@ export function resolveDbPath({ root, file = '' } = {}) {
   return path.resolve(root ?? mainCheckoutRoot(process.cwd()), DEFAULT_DB_RELATIVE_PATH);
 }
 
+/**
+ * Путь БД рантайма (k5877): явный файл важнее, иначе - store ГЛАВНОГО checkout
+ * от текущего корня проекта. Так инструмент, CLI и worktree читают одну базу,
+ * а не по копии на дерево.
+ */
+export function runtimeDbPath({ root = currentProjectRoot(), file = '' } = {}) {
+  if (file) return path.resolve(file);
+  return resolveDbPath({ root: mainCheckoutRoot(root) });
+}
+
 /** Версия схемы файла: единственный маркер, по которому решается, нужна ли миграция. */
 export function schemaVersion(db) {
   return Number(db.prepare('PRAGMA user_version').get().user_version ?? 0);
@@ -126,6 +137,41 @@ export function databaseFile(db) {
 
 export function tableExists(db, table) {
   return Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table));
+}
+
+/**
+ * Снимок таблицы settings из существующей БД без миграции и без создания файла (k5877):
+ * рантайм читает настройки процесса отсюда, а не из scripts/process-config.json.
+ * Путь - как у store (по умолчанию .dsh/orchestrator.db главного checkout). Файла нет,
+ * таблицы нет или БД не открылась - null: вызывающий работает на дефолтах, а не падает.
+ * Секреты не расшифровываются: значение возвращается как лежит в БД.
+ */
+export function readSettingsSnapshot({ file = '', root } = {}) {
+  const dbFile = resolveDbPath({ file, root });
+  if (!fs.existsSync(dbFile)) return null;
+  let db;
+  try {
+    db = new DatabaseSync(dbFile, { readOnly: true });
+    db.exec('PRAGMA busy_timeout = ' + DEFAULT_BUSY_TIMEOUT_MS);
+    if (!tableExists(db, 'settings')) return null;
+    const snapshot = {};
+    for (const row of db.prepare('SELECT key, value_json FROM settings').all()) {
+      try {
+        snapshot[row.key] = JSON.parse(row.value_json);
+      } catch {
+        // битое значение не роняет снимок: остальные настройки рабочие
+      }
+    }
+    return snapshot;
+  } catch {
+    return null;
+  } finally {
+    try {
+      db?.close();
+    } catch {
+      // соединение уже закрыто - нечего делать
+    }
+  }
 }
 
 /** Имена колонок таблицы: по ним решается, нужен ли ALTER TABLE. */

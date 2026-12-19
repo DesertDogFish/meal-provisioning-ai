@@ -44,7 +44,7 @@ describe('owner-approval: приоритет источников', () => {
     });
     expect(findOwnerApproval({ card: 'k2', approvals, config: GLOBAL, now: NOW })).toMatchObject({
       quote: 'владелец разрешил',
-      source: 'scripts/process-config.json → ownerApprovals',
+      source: 'store → ownerApprovals',
     });
   });
 
@@ -125,7 +125,7 @@ describe('owner-approval: мастер-выключатель (k4599)', () => {
     expect(findOwnerApproval({ card: 'k1', approvals, cliQuote: 'из CLI', config: GLOBAL, now: NOW }).source).toBe('--owner-ok');
     expect(findOwnerApproval({ card: 'k1', approvals, config: GLOBAL, now: NOW }).source).toBe('tmp/owner-approvals.json');
     expect(findOwnerApproval({ card: 'k2', approvals, config: GLOBAL, now: NOW }).source)
-      .toBe('scripts/process-config.json → ownerApprovals');
+      .toBe('store → ownerApprovals');
   });
 });
 

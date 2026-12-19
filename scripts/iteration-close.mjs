@@ -42,6 +42,7 @@ import { hypothesisStatus } from './lib/hypothesis-status.mjs';
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
 import { appliedInIterations, cardIterations, gateProblems, parseFeedback, readRegistry } from './lib/feedback-registry.mjs';
 import { guardOutcome, journalFiles, nextIterationNumber, recordRetro, rollbackIteration, snapshotJournals, workspaceJournalPaths } from '../dsh-orchestrator/lib/services/iteration.mjs';
+import { poolBranch } from '../dsh-orchestrator/lib/session-settings.mjs';
 
 const args = process.argv.slice(2);
 const get = (k, def = '') => {
@@ -189,14 +190,14 @@ const findOwnerApproval = () => findOwnerApprovalIn({ card, cliQuote: ownerOk })
 const ownerApproval = noHypothesis && !hypothesisExempt ? findOwnerApproval() : null;
 // k4599: мастер-выключатель ownerApprovals.enabled=false гасит и --owner-ok, и tmp-записи.
 if (ownerApproval?.ok === false) {
-  console.error('  ' + ownerApproval.reason + ': включи scripts/process-config.json → ownerApprovals.enabled;');
+  console.error('  ' + ownerApproval.reason + ': включи ownerApprovals.enabled в store;');
   console.error('  пока выключатель выключен, не действуют ни --owner-ok, ни tmp-записи owner-approve.');
 }
 if (noHypothesis && !hypothesisExempt && !ownerApproval?.ok) {
   console.error('--no-hypothesis без прямого разрешения владельца запрещён: сначала спроси владельца.');
   console.error('  передай цитату: --owner-ok "<цитата разрешения>"');
   console.error(`  или запиши: node scripts/owner-approve.mjs add --card ${card} --quote "<цитата>" [--hours N]`);
-  console.error('  или включи глобальную настройку: scripts/process-config.json → ownerApprovals');
+  console.error('  или включи глобальную настройку: store → ownerApprovals');
   process.exit(4);
 }
 const ownerQuote = ownerApproval?.ok ? ownerApproval.quote.replace(/\s+/g, ' ').trim() : '';
@@ -310,7 +311,7 @@ let stagesApproval = null;
 if (!stagesOfCard.length) {
   stagesApproval = findOwnerApproval();
   if (!stagesApproval?.ok) {
-    if (stagesApproval?.ok === false) console.error('  ' + stagesApproval.reason + ': включи scripts/process-config.json → ownerApprovals.enabled.');
+    if (stagesApproval?.ok === false) console.error('  ' + stagesApproval.reason + ': включи ownerApprovals.enabled в store.');
     console.error(`ЭТАПЫ НЕ СНЯТЫ по ${card}: нет stage-записей в tasks/metrics-raw.jsonl - запиши этапы (node scripts/agent-timer.mjs stage …) или --stages-na "<причина>" --owner-ok "<цитата>"`);
     process.exit(1);
   }
@@ -625,7 +626,7 @@ function commitJournals() {
     let branch = '';
     try { branch = execFileSync('git', ['branch', '--show-current'], { encoding: 'utf8' }).trim(); } catch { branch = ''; }
     let pool = '';
-    try { pool = JSON.parse(fs.readFileSync('scripts/process-config.json', 'utf8')).pool?.branch || ''; } catch { pool = ''; }
+    try { pool = poolBranch(); } catch { pool = ''; }
     const plan = journalCommitPlan({ changed, branch, poolBranch: pool });
     if (!plan.commit) {
       console.log('журналы: ' + plan.reason);
