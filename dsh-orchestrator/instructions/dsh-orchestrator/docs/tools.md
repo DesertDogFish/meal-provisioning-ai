@@ -72,7 +72,7 @@ Deny by default: незарегистрированная агентная се�
 
 | Инструмент | Что делает (tool definition) | Когда звать и детали | Аргументы | Ответ | Права |
 |---|---|---|---|---|---|
-| `flow_event` | Apply one flow event to a card: moves it along the preset (Todo→In Progress→Review→Done; events start/accept/return), records the transition and done. | событие перехода; event из transitions этапа (start/accept/return и др.), decision на owner-этапе и manual_override на auto — только user/lead; колонка карточки — источник этапа; закрытие в Done пишет done и снимает замер и worktree/lease | `card`*, `event`*, `decision` | успех `{ok:true, from, to, eventId}`; отказ `{ok:false, reason, state, checks:[{id, ok, detail}]}`, reason начинается с кода ошибки | все; decision — user/lead |
+| `flow_event` | Apply one flow event to a card: moves it along the preset (Todo→In Progress→Review→Done; events start/accept/return), records the transition and done. | событие перехода; event из transitions этапа (start/accept/return и др.), decision на owner-этапе и manual_override на auto — только user/lead; этап восстанавливается реплеем flow_transition (колонка — база при пустом журнале), спавн кодера пишет manual_move с reason spawn; закрытие в Done пишет done и снимает замер и worktree/lease | `card`*, `event`*, `decision` | успех `{ok:true, from, to, eventId}`; отказ `{ok:false, reason, state, checks:[{id, ok, detail}]}`, reason начинается с кода ошибки | все; decision — user/lead |
 | `stage_report` | Report a stage of the work: writes a stage event and the stage of the open agent measurement. | агент докладывает этап/тайминг: stage, sec или timestamps, summary; пишет событие stage и этап открытого замера (measured); без agent-сессии — INVALID_ARGUMENT | `card`*, `stage`*, `sec`, `timestamps`, `summary` | `{ok:true, eventId, stage, sec, measured}` или отказ `{ok:false, reason, state, checks}` | agent (нужен agent-контекст) |
 | `review_verdict` | Record a review verdict for a card: approve accepts, block returns the slice to the author. | после ревью среза; verdict approve\|block, numbers, remarksCount, notes; block пишет review_verdict (reject) и событие review_return; автор — agent из контекста субагента, у lead/user явный agent/reviewer или роль (lead); повтор по тому же срезу идемпотентен (тот же eventId); пишет в store, tasks/reviews.jsonl не нужен | `card`*, `verdict`*, `numbers`, `remarksCount`, `notes`, `agent`, `reviewer` | `{ok:true, eventId, kind:"review_verdict", verdict, returnEventId?}` или отказ `{ok:false, reason, state, checks}` | agent (agent из контекста); lead/user (agent/reviewer или роль) |
 | `test_verdict` | Record a test verdict for a card: approve means the tests passed, block returns the slice to the author. | после тестов; verdict approve\|block, numbers, notes; в журнал идёт канон ok\|fail; автор — agent из контекста субагента, у lead/user явный agent/reviewer или роль (lead); повтор по тому же срезу идемпотентен | `card`*, `verdict`*, `numbers`, `notes`, `agent`, `reviewer` | `{ok:true, eventId, kind:"test_verdict", verdict}` или отказ `{ok:false, reason, state, checks}` | agent (agent из контекста); lead/user (agent/reviewer или роль) |
@@ -263,3 +263,34 @@ store (или `target`/`branch`), файлы среза - `files`, «файлы:
 | «включи авто-пуш» | `setting_change(release.autoPush=true)` |
 | «TTL кодеров 45» | `setting_change(agents.maxSessionMinutes=45)` |
 | «режим Релиз» | `setting_change(board.mode=release)` |
+
+## Флоу карточки
+
+Флоу ведёт карточку по этапам пресета; штатные входы — `flow_event` (событие перехода) и
+`card_move` (ручной перенос, k5907). Пресеты — `lite`/`standard`/`full`
+(`dsh-orchestrator/lib/flow-engine/presets.mjs`), пресет карточки выбирается её типом из
+`flow.types[]`; неизвестный тип (или пустой `flow.types`) — `standard`, `full` при `testing:false`
+деградирует до `standard`, `flow.manualMode` переводит этапы coding/review/testing/pre_release на attention `owner`
+(`dsh-orchestrator/lib/flow-runner.mjs`).
+
+| Пресет | Этапы (колонки) |
+|---|---|
+| `lite` | todo → coding (In Progress) → done |
+| `standard` | todo → coding → review → done |
+| `full` | todo → coding → review → testing → done |
+
+- Переход идёт по фактам: `start`/`submit`/`accept`/`complete`/`approve`/`pass` вперёд, `return`
+  назад, `default` — переход без имени события; неизвестное событие этап не двигает
+  (`dsh-orchestrator/lib/flow-engine/engine.mjs`). Базовые этапы без `checks`: `ready_for_accept`,
+  план и апрув не обязательны (k5907); каталог проверок (`report-numbers`, `review-approve`,
+  `tests-pass`, …) остаётся для кастомных флоу.
+- Переход пишет `flow_transition` и пару `column_leave`/`column_enter`, если колонка меняется;
+  финальный этап — status `done`, событие `done`, закрытие замера и снос worktree/lease.
+- `spawn_request` при назначении кодера из Todo переводит карточку в In Progress и пишет
+  `flow_transition` с event `manual_move` и reason `spawn`: реплей видит базу «этап колонки».
+- Повтор события идемпотентен: receipt по последнему переходу не пишет второй переход (O.7).
+- Где можно проскочить: `card_move` в Done — штатно, с `confirm`; `card_status {status: done}` и
+  `card_change {patch: {status: done}}` закрывают замер и worktree, но НЕ переносят карточку в Done
+  и не пишут `flow_transition` (`card_change` не пишет и событие `done`); ручной перенос
+  `card_move` сбрасывает базу реплея на этап целевой колонки.
+
