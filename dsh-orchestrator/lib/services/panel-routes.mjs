@@ -14,6 +14,7 @@ import { needsOwner } from '../flow-engine/engine.mjs';
 import { FLOW_EVENT, flowForCard, restoreState } from '../flow-runner.mjs';
 import { createManualProvider } from '../git-provider/manual.mjs';
 import { withProjectRoot } from '../guard/context.mjs';
+import { readLiveAgentsSnapshot } from '../live-agents-snapshot.mjs';
 import { DEFAULT_WINDOW, calibrateCoefficients } from '../guard/lib/estimate-calibration.mjs';
 import { collectSettings } from '../guard/lib/process-settings.mjs';
 import { AttachmentError, createAttachmentsRepository } from '../store/attachments.mjs';
@@ -844,8 +845,31 @@ function createHandlers(resolve) {
 
   /* ---------- §5A.16: агенты, релизы, эксперименты, поиск ---------- */
 
+  /**
+   * Живые субагенты для панели без caller-агента (k5899): сервис сессии из resolve, если он
+   * отдал непустой список (по запомненному ведущему), иначе свежий снимок
+   * .dsh/agents-live.json, который пишет тик (k5890). Нет живых - пустой список, статус из store.
+   */
+  const liveAgentsOf = (store, sessionAgents) => ({
+    list: async () => {
+      if (sessionAgents && typeof sessionAgents.list === 'function') {
+        try {
+          const rows = await sessionAgents.list();
+          if (Array.isArray(rows) && rows.length) return rows;
+        } catch (error) {
+          if (error?.name === 'AbortError') throw error;
+        }
+      }
+      const root = projectRoot(store);
+      return [...readLiveAgentsSnapshot({ root })].map((name) => ({ name, status: 'running' }));
+    },
+  });
+
   /** Инструменты спавна: live-статус и шаблон пинга те же, что у DSH-тулов; доставка пинга - не граница панели. */
-  const spawnToolsOf = (request) => createSpawnTools({ store: resolve(request).store, actor: 'user' });
+  const spawnToolsOf = (request) => {
+    const { store, liveAgents } = resolve(request);
+    return createSpawnTools({ store, actor: 'user', liveAgents: liveAgentsOf(store, liveAgents) });
+  };
 
   /** Агенты страницами: курсор - смещение в списке активных, его же клиент передаёт обратно. */
   const agentStatus = async (request) => {

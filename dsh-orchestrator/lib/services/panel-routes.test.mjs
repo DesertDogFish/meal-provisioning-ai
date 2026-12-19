@@ -6,10 +6,11 @@
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 
 import { collectSettings } from '../guard/lib/process-settings.mjs'
+import { writeLiveAgentsSnapshot } from '../live-agents-snapshot.mjs'
 import { ATTACHMENT_MAX_BYTES } from '../store/cards.mjs'
 import { openStore } from '../store/index.mjs'
 import { createReleasesRepository } from '../store/releases.mjs'
@@ -955,6 +956,46 @@ test('agents: список отдаёт live-статус store страница
     const broken = await call(routes, AGENTS + '?cursor=-1')
     assert.equal(broken.status, 400)
     assert.equal(broken.body.code, 'INVALID_ARGUMENT')
+  })
+})
+
+test('agents: живой снимок сессии добавляет субагентов и перекрывает dead - 4 running', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    seedAgents(store, ['coder-1', 'coder-2'])
+    const old = new Date(Date.now() - 120 * 60000).toISOString()
+    store.agents.register({ name: 'coder-3', baseName: 'coder', model: 'pool/model', createdAt: old })
+    writeLiveAgentsSnapshot({
+      root: dirname(store.file),
+      rows: [
+        { name: 'coder-1', status: 'running' },
+        { name: 'coder-2', status: 'running' },
+        { name: 'coder-3', status: 'running' },
+        { name: 'coder-4', status: 'running' },
+      ],
+    })
+    const list = await call(routes, AGENTS)
+    assert.equal(list.status, 200)
+    assert.deepEqual(list.body.agents.map((agent) => agent.name).sort(), ['coder-1', 'coder-2', 'coder-3', 'coder-4'])
+    assert.equal(list.body.agents.filter((agent) => agent.status === 'running').length, 4)
+    assert.deepEqual(list.body.failures, [])
+    assert.deepEqual(list.body.pings, [])
+    const ping = await call(routes, AGENTS_PING, { method: 'POST', body: { agent: 'coder-4' } })
+    assert.equal(ping.status, 200)
+    assert.equal(ping.body.agent, 'coder-4')
+    assert.equal(ping.body.status, 'running')
+  })
+})
+
+test('agents: без снимка живой статус считается по реестру store - dead виден', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    seedAgents(store, ['coder-1', 'coder-2'])
+    const old = new Date(Date.now() - 120 * 60000).toISOString()
+    store.agents.register({ name: 'coder-old', baseName: 'coder', model: 'pool/model', createdAt: old })
+    const list = await call(routes, AGENTS)
+    assert.equal(list.status, 200)
+    assert.deepEqual(list.body.agents.map((agent) => agent.name).sort(), ['coder-1', 'coder-2', 'coder-old'])
+    assert.equal(list.body.agents.find((agent) => agent.name === 'coder-old').status, 'dead')
+    assert.ok(list.body.failures.some((failure) => failure.agent === 'coder-old'))
   })
 })
 
