@@ -265,4 +265,34 @@ describe('brief.mjs', () => {
     expect(r.code).toBe(0);
     expect(r.brief).toContain('Файлы среза: 1 · строк: не указано');
   });
+
+  it('lite+карточка: задание и файлы из карточки, бриф карточку не называет', () => {
+    writeProcessConfig();
+    fs.writeFileSync(path.join(dir, 'tasks', 't.md'), 'Status: READY\nфайлы: a.mjs,b.mjs\n', 'utf8');
+    const r = runLite(['--card', 'k1', '--lines', '12']);
+    expect(r.code).toBe(0);
+    expect(r.brief).toContain('задача');
+    expect(r.brief).toContain('Файлы среза: 2 · строк: 12');
+    expect(r.brief).toContain('- a.mjs');
+    expect(r.brief).not.toContain('k1');
+    expect(r.brief).not.toContain('skills/');
+    expect(r.brief).not.toContain('Гипотеза цикла');
+  });
+
+  it('lite+карточка без файла задачи: бриф по note, файлы из --files', () => {
+    writeProcessConfig();
+    fs.rmSync(path.join(dir, 'tasks', 't.md'));
+    const r = runLite(['--card', 'k1', '--files', 'a.mjs']);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('файла задачи нет');
+    expect(r.brief).toContain('Файлы среза: 1');
+    expect(r.brief).not.toContain('k1');
+  });
+
+  it('lite+карточка: неизвестная карточка - отказ', () => {
+    writeProcessConfig();
+    const r = runLite(['--card', 'k404', '--files', 'a.mjs']);
+    expect(r.code).toBe(2);
+    expect(r.out).toContain('нет в доске');
+  });
 });

@@ -69,9 +69,15 @@ if (isMain) {
   const taskText = arg('task-text');
 
   if (lite) {
-    if (taskText.trim().length < 20) {
+    if (!card && taskText.trim().length < 20) {
       console.error('нужен --task-text "<текст задания>" (≥20 символов): dispatch без задания не отправляется');
       process.exit(2);
+    }
+    // k5809: карточка ведёт учёт и в lite - задание уже в брифе, карточка переводится в работу.
+    if (card) {
+      const progress = ensureCardInProgress(card);
+      if (progress.moved) console.error(`карточка ${card}: ${progress.from} → In Progress (${IN_PROGRESS_COLUMN})`);
+      else if (progress.reason) console.error(`карточка ${card} не переведена в In Progress: ${progress.reason}`);
     }
   } else if (!taskFile || !fs.existsSync(taskFile) || fs.readFileSync(taskFile, 'utf8').trim().length < 20) {
     console.error('нужен --task <файл> с текстом задания (≥20 символов): dispatch без задания не отправляется');
@@ -101,7 +107,7 @@ if (isMain) {
 
   // k4579: замер открывается здесь же, если его забыли открыть: guard «In Progress без замера»
   // больше не превращается в простой. Нет agent-timer (тесты, старые worktree) - прежний путь.
-  if (!lite && agent && card && fs.existsSync('scripts/agent-timer.mjs')) {
+  if (agent && card && fs.existsSync('scripts/agent-timer.mjs')) {
     let records = [];
     try { records = readMetricsRawJournal().records; } catch { /* журнала нет - старт нужен */ }
     if (timerStartNeeded({ records, agent, card })) {
@@ -125,6 +131,7 @@ if (isMain) {
   const guardArgs = ['scripts/spawn-guard.mjs', '--agent', agent, '--brief', brief];
   if (lite) {
     guardArgs.push('--lite');
+    if (card) guardArgs.push('--card', card);
     if (arg('worktree')) guardArgs.push('--worktree', arg('worktree'));
   } else {
     guardArgs.push('--card', card);
@@ -164,7 +171,8 @@ if (isMain) {
   const record = { at: new Date().toISOString(), agent, brief, manual: manual || null };
   if (lite) {
     record.lite = true;
-    record.taskText = taskText.trim();
+    if (taskText.trim()) record.taskText = taskText.trim();
+    if (card) record.card = card;
   } else {
     record.card = card;
   }

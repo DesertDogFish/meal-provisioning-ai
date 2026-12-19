@@ -38,6 +38,7 @@ import { scanCommits } from './lib/git-scan.mjs';
 import { reviewPolicy, reviewSettings } from './lib/review-policy.mjs';
 import { liveTimers } from './rules/timer-journal.mjs'; 
 import { checkTaskPaths } from './lib/task-paths.mjs';
+import { liteScopeProblems, parseAllowedFiles, parseBriefSlice } from './lib/staged-scope.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -49,7 +50,7 @@ const arg = (n, d = '') => {
  * k4400: проверки минимального lite-брифа - состав, объём, не-UI.
  * Бриф собирает brief.mjs --lite; здесь проверяется, что агент получил ровно минимум.
  */
-function liteBriefProblems(brief, cfg = {}) {
+function liteBriefProblems(brief, cfg = {}, { card = '' } = {}) {
   const problems = [];
   if (!brief.startsWith('сгенерировано brief.mjs')) problems.push('lite-бриф без маркера «сгенерировано brief.mjs» первой строкой');
   for (const [re, msg] of [
@@ -58,17 +59,17 @@ function liteBriefProblems(brief, cfg = {}) {
     [/Не коммить в main/, 'в lite-брифе нет строки «Не коммить в main»'],
   ]) if (!re.test(brief)) problems.push(msg);
   if (/skills\//.test(brief)) problems.push('lite-бриф ссылается на skills/ - минимальный бриф без ссылок на доки');
-  if (/\bk\d{3,}\b/.test(brief)) problems.push('lite-бриф называет карточку k… - агент не должен знать про карточку');
+  if (card) {
+    const exact = new RegExp('\\b' + card.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b');
+    if (exact.test(brief)) problems.push(`lite-бриф называет карточку ${card} - агент не должен знать про карточку`);
+  } else if (/\bk\d{3,}\b/.test(brief)) problems.push('lite-бриф называет карточку k… - агент не должен знать про карточку');
   if (/Гипотеза цикла/.test(brief)) problems.push('lite-бриф несёт гипотезу цикла');
-  const volume = brief.match(/^Файлы среза:\s*(\d+)\s*·\s*строк:\s*(.+)$/m);
-  if (!volume) {
+  const slice = parseBriefSlice(brief);
+  if (slice.declared === null) {
     problems.push('в lite-брифе нет строки «Файлы среза: N · строк: M»');
     return problems;
   }
-  const declared = Number(volume[1]);
-  const linesText = volume[2].trim();
-  const filesSection = brief.split(/^## /m).find((s) => s.startsWith('Файлы среза')) || '';
-  const list = [...filesSection.matchAll(/^- (.+)$/gm)].map((m) => m[1].trim()).filter(Boolean);
+  const { declared, linesText, files: list } = slice;
   if (list.length !== declared) problems.push(`объявлено файлов ${declared}, а в списке ${list.length}`);
   const maxFiles = Number(cfg.maxFiles ?? 3);
   if (declared > maxFiles) problems.push(`файлов ${declared} > liteWork.maxFiles ${maxFiles}`);
@@ -187,8 +188,8 @@ function closeDeadMeasures(dead) {
 
 // 1) карточка и её файл задачи
 let board = null;
-// k4400: lite стартует без карточки - доску не читаем, её правила к lite не применяются.
-if (!lite) {
+// k4400: lite без карточки стартует вне доски - её правила не применяются. k5809: с карточкой читаем.
+if (!lite || card) {
   try {
     const parsed = readBoardSourceSafe();
     if (!parsed.board) throw new Error([parsed.storeError, ...parsed.problems].filter(Boolean).slice(0, 3).join('; '));
@@ -321,7 +322,7 @@ if (board) {
 // 1б) k4892: пути из «файлы:» файла задачи сверяются с диском до старта потока.
 // Опечатка в списке (dsh-orchestrator/ вместо skills/dsh-orchestrator/) иначе всплывает у кодера.
 // По умолчанию - предупреждение, с --strict - отказ запуска.
-if (!lite && board) {
+if (board) {
   const cardRec = board.cards.find((x) => x.id === card);
   const taskRel = String(cardRec?.note ?? '').match(/tasks\/[A-Za-z0-9_./-]+\.md/)?.[0];
   if (taskRel && fs.existsSync(taskRel)) {
@@ -378,7 +379,18 @@ if (!briefFile) {
 } else if (lite) {
   const brief = fs.readFileSync(briefFile, 'utf8');
   if (liteCfg?.enabled !== true) fails.push('liteWork выключен (scripts/process-config.json → liteWork.enabled) - lite-запуск запрещён');
-  else for (const p of liteBriefProblems(brief, liteCfg)) fails.push('lite: ' + p);
+  else {
+    for (const p of liteBriefProblems(brief, liteCfg, { card })) fails.push('lite: ' + p);
+    if (card && board) {
+      const cardRec = board.cards.find((x) => x.id === card);
+      const taskRel = String(cardRec?.note ?? '').match(/tasks\/[A-Za-z0-9_./-]+\.md/)?.[0] || '';
+      const taskText = taskRel && fs.existsSync(taskRel) ? fs.readFileSync(taskRel, 'utf8') : '';
+      const cardFiles = parseAllowedFiles(taskText);
+      if (!cardFiles.length) console.error(`предупреждение: карточка ${card} не объявляет «файлы:» (${taskRel || 'нет файла задачи'}) - сверка scope с карточкой пропущена, лимиты liteWork действуют`);
+      const slice = parseBriefSlice(brief);
+      for (const p of liteScopeProblems({ cfg: liteCfg, brief: { files: slice.files, lines: slice.lines }, cardFiles })) fails.push('lite: ' + p);
+    }
+  }
 } else {
   const brief = fs.readFileSync(briefFile, 'utf8');
   if (/tmp[\\/]brief-[^\\/]*\.md$/.test(briefFile) && !brief.startsWith('сгенерировано brief.mjs')) {
@@ -486,6 +498,9 @@ if (agent) {
         if (without.length) fails.push(`карточки In Progress без открытого замера: ${without.join(', ')} - сначала node scripts/agent-timer.mjs start`);
       }
       const mine = open.get(agent);
+      if (lite && mine && card && mine.card !== card) {
+        fails.push(`открытый замер ${agent} - по карточке ${mine.card}, а не ${card}: замер должен идти на карточку среза (node scripts/agent-timer.mjs start --card ${card} --agent ${agent} ...)`);
+      }
       if (!mine) {
         fails.push(`нет открытого замера для ${agent}: сначала node scripts/agent-timer.mjs start --card ${card || '<id>'} --agent ${agent} --model <provider/model> --brief <бриф> --estimate <мин>`);
       } else {
@@ -548,9 +563,10 @@ if (fails.length) {
   for (const f of fails) console.error('  ✗ ' + f);
   process.exit(1);
 }
-if (lite) {
+if (lite && !card) {
   console.log(`lite: запуск ${agent} разрешён без карточки (минимальный бриф, объём в лимитах liteWork)`);
 } else {
+  if (lite) console.log(`lite: запуск ${agent} разрешён по карточке ${card} (минимальный бриф, объём в лимитах liteWork)`);
   // разрешение запуска = взятие в работу: доску правим здесь, а не памятью оркестратора
   try {
     // Через scripts/lib/board.mjs: блокировка + атомарная запись + проверка схемы + копия.
@@ -568,5 +584,5 @@ if (lite) {
   } catch (e) {
     console.error('не удалось перевести карточку в In Progress: ' + e.message);
   }
-  console.log(`запуск ${agent} разрешён: карточка ${card} в порядке, итерация закрыта, гипотеза одна, бриф полный`);
+  if (!lite) console.log(`запуск ${agent} разрешён: карточка ${card} в порядке, итерация закрыта, гипотеза одна, бриф полный`);
 }

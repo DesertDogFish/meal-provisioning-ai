@@ -19,6 +19,7 @@ import { BLOCKED_REASONS, BLOCKED_REASON_HINTS } from './blocked-reasons.mjs';
 import { parseModes, renderEnvironmentBlock, renderModeBlock } from './brief-env.mjs';
 import { checkFront } from './lib/port-ready.mjs';
 import { COMMON_CONTRACT, MODE_RULES, renderRulesReportLine, renderSliceRulesBlock } from './lib/slice-rules.mjs';
+import { parseAllowedFiles } from './lib/staged-scope.mjs';
 import { loadProcessConfig } from './lib/session-settings.mjs';
 import { calibrateCoefficients, estimateMinutes, parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
@@ -77,14 +78,35 @@ if (lite) {
     console.error('liteWork выключен: включи scripts/process-config.json → liteWork.enabled или используй обычный бриф с карточкой');
     process.exit(3);
   }
-  const taskText = arg('task-text').trim();
+  // k5809: карточка даёт задание и файлы, но бриф остаётся лайтовым и карточку не называет.
+  let liteCard = null;
+  let taskFileText = '';
+  if (cardId) {
+    const { card } = readBoardCard(cardId);
+    if (!card) {
+      console.error(`карточки ${cardId} нет в доске`);
+      process.exit(2);
+    }
+    liteCard = card;
+    const taskRel = String(card.note ?? '').match(/tasks\/[A-Za-z0-9_./-]+\.md/)?.[0] || '';
+    if (taskRel && fs.existsSync(taskRel)) taskFileText = fs.readFileSync(taskRel, 'utf8');
+    else if (taskRel) console.error(`предупреждение: файла задачи нет на диске (${taskRel}) - бриф по note карточки`);
+  }
+  const hideCard = (text) => cardId
+    ? text.replace(new RegExp('\\b' + cardId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'g'), '…')
+    : text;
+  const cardText = liteCard
+    ? [liteCard.title, String(liteCard.note ?? '').replace(/^Задача:.*$/m, '').trim()].filter(Boolean).join('\n\n')
+    : '';
+  const taskText = hideCard(arg('task-text').trim() || cardText);
   if (taskText.length < 20) {
-    console.error('нужен --task-text "<текст задания>" (≥20 символов)');
+    console.error('нужен --task-text "<текст задания>" (≥20 символов) или карточка с описанием (--card)');
     process.exit(2);
   }
   const files = arg('files').split(',').map((f) => f.trim()).filter(Boolean);
+  if (!files.length) files.push(...parseAllowedFiles(taskFileText));
   if (!files.length) {
-    console.error('нужен --files "a.mjs,b.mjs" - файлы среза через запятую');
+    console.error('нужен --files "a.mjs,b.mjs" - файлы среза через запятую (или файл задачи карточки со строкой «файлы:»)');
     process.exit(2);
   }
   const linesRaw = arg('lines');
@@ -102,7 +124,7 @@ if (lite) {
   const ruleLines = [...COMMON_CONTRACT, ...MODE_RULES.code].map((r) => `- ${r.id}. ${r.text}`).join('\n');
   const liteBrief = [
     'сгенерировано brief.mjs',
-    `# Бриф: ${agent} · lite (без карточки)`,
+    `# Бриф: ${agent} · lite${cardId ? '' : ' (без карточки)'}`,
     '',
     '## Задание',
     taskText,
@@ -118,7 +140,7 @@ if (lite) {
     '',
   ].join('\n');
   fs.writeFileSync(out, liteBrief);
-  console.log(`lite-бриф собран: ${out} (файлов ${files.length}, строк ${lines}; без карточки, гипотез и практик)`);
+  console.log(`lite-бриф собран: ${out} (${cardId ? `карточка ${cardId}, ` : ''}файлов ${files.length}, строк ${lines}; без гипотез и практик)`);
   process.exit(0);
 }
 

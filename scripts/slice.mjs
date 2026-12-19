@@ -27,11 +27,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-import { boardPath } from './lib/board.mjs';
+import { readBoardSourceSafe } from './lib/board-source.mjs';
 import { parsePool } from './coder-pool.mjs';
-import { poolConfig } from './lib/session-settings.mjs';
+import { loadProcessConfig, poolConfig } from './lib/session-settings.mjs';
 import { mainCheckoutRoot } from './lib/session-files.mjs';
-import { parseAllowedFiles, sliceFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
+import { liteScopeProblems, parseAllowedFiles, parseBriefSlice, sliceFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
 import { commitSubjectProblem } from './lib/hooks.mjs';
 import { lastStartForCard, parseRawRecords, stagesForCard } from './lib/metrics-raw.mjs';
 import { parseReviewLog, reviewAutoForCard } from './lib/reviews-log.mjs';
@@ -73,7 +73,8 @@ const mainFile = (rel) => path.join(MAIN, rel);
 const worktree = () => path.resolve(get('worktree', ROOT));
 
 function board() {
-  try { return JSON.parse(readText(boardPath())); } catch { return null; }
+  // k5809: доска живёт в store - тот же источник, что у brief/dispatch/guard (k4951/k4971).
+  return readBoardSourceSafe().board;
 }
 const cardOf = (id) => (board()?.cards ?? []).find((c) => c.id === id) ?? null;
 const taskFileOf = (card) => String(card?.note ?? '').match(/tasks\/[A-Za-z0-9_./-]+\.md/)?.[0] ?? '';
@@ -193,6 +194,71 @@ function stageSliceFiles(card, wt, dirty) {
   return { code: 0, inScope, taskText, cardData };
 }
 
+/** Объём фактического диффа в файлах среза: added+deleted, untracked - по содержимому. */
+function changedVolume(wt, files) {
+  const stat = git(['-C', wt, 'diff', '--numstat', 'HEAD', '--', ...files], { cwd: wt, allowFail: true }).out;
+  const seen = new Map();
+  for (const line of stat.split(/\r?\n/).filter(Boolean)) {
+    const [add, del, file] = line.split('\t');
+    seen.set(file, (Number(add) || 0) + (Number(del) || 0));
+  }
+  let total = 0;
+  for (const file of files) {
+    if (seen.has(file)) { total += seen.get(file); continue; }
+    const text = readText(path.join(wt, file));
+    total += text ? text.split('\n').length - (text.endsWith('\n') ? 1 : 0) : 0;
+  }
+  return total;
+}
+
+/** k5809: коммит lite-среза по карточке - файлы и объём из брифа, лимиты liteWork не ослабляются. */
+function commitLite(card, wt, dirty) {
+  const cfg = loadProcessConfig()?.liteWork;
+  if (cfg?.enabled !== true) return fail('liteWork выключен: lite-коммит запрещён (scripts/process-config.json → liteWork.enabled)');
+  const briefPath = get('brief');
+  const briefText = (briefPath
+    ? [path.resolve(wt, briefPath), path.resolve(briefPath), mainFile(briefPath)].map(readText).find(Boolean)
+    : '') || '';
+  const slice = parseBriefSlice(briefText);
+  const filesArg = get('files').split(',').map((f) => f.trim()).filter(Boolean);
+  const allowed = filesArg.length ? filesArg : slice.files;
+  if (!allowed.length) return fail('нужен --brief <lite-бриф> или --files "a.mjs,b.mjs" - список файлов среза');
+  const changedFiles = porcelainPaths(dirty);
+  const inScope = sliceFiles(changedFiles, allowed);
+  const outOfScope = changedFiles.filter((f) => !inScope.includes(f));
+  if (outOfScope.length) console.log('вне списка lite-брифа (не коммичу): ' + outOfScope.join(', '));
+  if (!inScope.length) return fail('все изменённые файлы вне списка lite-брифа - коммитить нечего');
+  const changedLines = changedVolume(wt, inScope);
+  const cardData = cardOf(card);
+  if (!cardData) return fail(`карточки ${card} нет в доске - lite-коммит без карточки запрещён`);
+  const taskRel = taskFileOf(cardData);
+  const taskText = taskRel ? (readText(path.join(wt, taskRel)) || readText(mainFile(taskRel))) : '';
+  const problems = liteScopeProblems({
+    cfg,
+    brief: { files: allowed, lines: slice.lines },
+    changed: { files: inScope, lines: changedLines },
+    cardFiles: parseAllowedFiles(taskText),
+  });
+  if (problems.length) return fail('lite-скоуп: ' + problems.join('; '));
+  const staged = git(['-C', wt, 'diff', '--cached', '--name-only'], { cwd: wt }).out.split(/\r?\n/).filter(Boolean);
+  const foreign = staged.filter((f) => !inScope.includes(f));
+  if (foreign.length) return fail('в индексе уже чужие файлы: ' + foreign.join(', ') + ' - убери их из индекса');
+  git(['-C', wt, 'add', '--', ...inScope], { cwd: wt });
+  const stagedAfter = git(['-C', wt, 'diff', '--cached', '--name-only'], { cwd: wt }).out.split(/\r?\n/).filter(Boolean);
+  const scope = stagedScopeProblems({ staged: stagedAfter, allowedPatterns: allowed });
+  if (scope.blocked.length) return fail('staged вне списка lite-брифа: ' + scope.blocked.join(', '));
+  const summary = get('summary') || cardData?.title || 'lite-срез';
+  const message = get('message') || commitMessage({ card, type: get('type', 'feat'), summary });
+  const msgProblem = commitSubjectProblem(message);
+  if (msgProblem) return fail(msgProblem);
+  if (has('dry-run')) return ok(`[dry-run] ${message} · файлов ${inScope.length} · строк ${changedLines}`);
+  const commit = git(['-C', wt, 'commit', '-m', message], { cwd: wt, allowFail: true });
+  if (commit.code) return fail('коммит не прошёл: ' + commit.out);
+  const sha = git(['-C', wt, 'rev-parse', 'HEAD'], { cwd: wt }).out;
+  const stat = git(['-C', wt, 'show', '--shortstat', '--format=', sha], { cwd: wt }).out;
+  return ok(`commit ${shortSha(sha)} · файлов ${inScope.length}${stat ? ' ·' + stat : ''}`);
+}
+
 function cmdCommit() {
   const card = get('card');
   const agent = get('agent');
@@ -211,6 +277,8 @@ function cmdCommit() {
   }
   const synced = syncPoolBranch(wt);
   if (synced) return synced;
+  // k5809: lite-коммит - файлы и объём из брифа, карточка ведёт учёт (id в сообщении коммита).
+  if (has('lite')) return commitLite(card, wt, dirty);
   const staged = stageSliceFiles(card, wt, dirty);
   if (staged.code) return staged.code;
   const summary = get('summary') || staged.cardData?.title || staged.taskText.match(/^#\s*Задача:\s*(.+)$/m)?.[1] || '';

@@ -181,9 +181,10 @@ brief.mjs её не генерирует; чужой/упавший worktree н�
 `tmp/dispatch-<agent>.json`, по которому guard сверяет свежесть и наличие карточки.
 Прямой `send_message` в обход dispatch — нарушение (guard не может проверить намерение без записи). Забыл ретро, гипотезу или правило в брифе → запуск запрещён.
 
-**Lite-поток (k4400):** простая не-UI правка (≤ `liteWork.maxFiles` файлов и ≤ `maxLines` строк) идёт без карточки, плана и ревью:
-`node scripts/brief.mjs --lite --agent <имя> --task-text "…" --files "a.mjs,b.mjs" [--lines N] [--branch <ветка>]`
-→ замер → `node scripts/dispatch.mjs --lite --agent <имя> --brief <бриф> --task-text "…" --worktree <worktree>`.
+**Lite-поток (k4400/k5809):** простая не-UI правка (≤ `liteWork.maxFiles` файлов и ≤ `maxLines` строк) идёт без плана и ревью - без карточки или по карточке:
+`node scripts/brief.mjs --lite [--card <id>] --agent <имя> [--task-text "…"] [--files "a.mjs,b.mjs"] [--lines N] [--branch <ветка>]`
+→ замер (`--card <id>` или служебная метка `lite-<имя>`) → `node scripts/dispatch.mjs --lite [--card <id>] --agent <имя> --brief <бриф> [--task-text "…"] --worktree <worktree>`.
+С карточкой бриф читает её задание и файлы, но карточку не называет; учёт (замер, dispatch, коммит) идёт на её id, а `slice.mjs commit --lite --card <id> --brief <бриф>` коммитит только файлы брифа в пределах `liteWork`.
 В брифе только задание, файлы, правила кодинга текстом и «не коммить в main»: без ссылок на skills/ и без номеров карточек.
 Настройка - `scripts/process-config.json → liteWork` (`node scripts/process-settings.mjs --key liteWork`); `enabled:false` возвращает прежний путь с карточкой.
 UI, деньги, миграции, несколько поведений и данные владельца в lite не идут.

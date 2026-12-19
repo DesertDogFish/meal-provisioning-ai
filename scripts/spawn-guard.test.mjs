@@ -69,10 +69,12 @@ const GOOD_BRIEF = [
   'Не коммить.',
 ].join('\n');
 
-function run({ agent = 'coder-x', card = 'k1', brief, extraArgs = [], lite = false } = {}) {
+function run({ agent = 'coder-x', card = 'k1', brief, extraArgs = [], lite = false, liteCard = '' } = {}) {
   const args = ['scripts/spawn-guard.mjs', '--agent', agent];
-  if (lite) args.push('--lite');
-  else if (card) args.push('--card', card);
+  if (lite) {
+    args.push('--lite');
+    if (liteCard) args.push('--card', liteCard);
+  } else if (card) args.push('--card', card);
   if (brief) args.push('--brief', brief);
   args.push(...extraArgs);
   // spawnSync, а не execFileSync: нужны и предупреждения в stderr при exit 0.
@@ -584,6 +586,52 @@ describeBash('k4400: lite-поток без карточки', () => {
     const r = run({ lite: true, brief });
     expect(r.code).not.toBe(0);
     expect(r.out).toContain('skills/');
+  });
+
+  it('lite с карточкой: доска и замер на карточке - запуск разрешён', () => {
+    makeProject();
+    writeConfig();
+    startTimer('coder-x', 'k1');
+    const r = run({ lite: true, liteCard: 'k1', brief: writeBrief(LITE_BRIEF), extraArgs: ['--worktree', 'D:/wt/x'] });
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain('разрешён по карточке k1');
+    expect(r.out).toContain('не объявляет «файлы:»');
+  });
+
+  it('lite с карточкой без замера - запрет', () => {
+    makeProject();
+    writeConfig();
+    const r = run({ lite: true, liteCard: 'k1', brief: writeBrief(LITE_BRIEF), extraArgs: ['--worktree', 'D:/wt/x'] });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain('нет открытого замера');
+  });
+
+  it('lite с карточкой: замер на другой карточке - запрет', () => {
+    makeProject();
+    writeConfig();
+    startTimer('coder-x', 'k2');
+    const r = run({ lite: true, liteCard: 'k1', brief: writeBrief(LITE_BRIEF), extraArgs: ['--worktree', 'D:/wt/x'] });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/по карточке k2, а не k1/);
+  });
+
+  it('lite с карточкой: бриф называет карточку - запрет', () => {
+    makeProject();
+    writeConfig();
+    startTimer('coder-x', 'k1');
+    const r = run({ lite: true, liteCard: 'k1', brief: writeBrief(LITE_BRIEF + '\nсм. k1'), extraArgs: ['--worktree', 'D:/wt/x'] });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain('называет карточку k1');
+  });
+
+  it('lite с карточкой: файл вне «файлы:» карточки - запрет', () => {
+    makeProject();
+    writeConfig();
+    fs.writeFileSync(path.join(dir, 'tasks', 't.md'), 'Status: IN_PROGRESS\nфайлы: scripts/other.mjs\n', 'utf8');
+    startTimer('coder-x', 'k1');
+    const r = run({ lite: true, liteCard: 'k1', brief: writeBrief(LITE_BRIEF), extraArgs: ['--worktree', 'D:/wt/x'] });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/вне списка «файлы:» карточки/);
   });
 });
 
