@@ -2985,6 +2985,42 @@ function createSmartPolling(options = {}) {
     isPolling: () => timer !== null
   };
 }
+function runWhenActive(callback, options = {}) {
+  const { document: doc = globalThis.document, window: win = globalThis.window } = options;
+  let done = false;
+  let focused = isWindowFocused(doc, win);
+  const active = () => focused && isDocumentVisible(doc);
+  function cleanup() {
+    doc?.removeEventListener?.("visibilitychange", onVisibility);
+    win?.removeEventListener?.("focus", onFocus);
+    win?.removeEventListener?.("blur", onBlur);
+  }
+  function check() {
+    if (done || !active()) return;
+    done = true;
+    cleanup();
+    callback();
+  }
+  function onVisibility() {
+    focused = isWindowFocused(doc, win);
+    check();
+  }
+  function onFocus() {
+    focused = true;
+    check();
+  }
+  function onBlur() {
+    focused = false;
+  }
+  doc?.addEventListener?.("visibilitychange", onVisibility);
+  win?.addEventListener?.("focus", onFocus);
+  win?.addEventListener?.("blur", onBlur);
+  check();
+  return () => {
+    done = true;
+    cleanup();
+  };
+}
 
 // client-src/polling-hooks.js
 var import_react4 = require("react");
@@ -3123,6 +3159,8 @@ function createBoardSource(transport, options = {}) {
     subscribe,
     getSnapshot: () => snapshot,
     refresh,
+    /** Догрузить снимок, только если он устарел или его нет: прогрев не дублирует запрос. */
+    ensureFresh,
     /** Закрыть источник вручную (тесты и выгрузка экрана): таймер и события снимаются. */
     stop: unlisten
   });
@@ -4235,6 +4273,21 @@ function StateView2({ kind = "empty", title, text }) {
 // client-src/screens/metrics.jsx
 var import_react11 = __toESM(require("react"), 1);
 var import_react12 = require("react");
+
+// client-src/feed-cache.js
+var stores = /* @__PURE__ */ new WeakMap();
+function mapOf(transport) {
+  if (transport === null || typeof transport !== "object" && typeof transport !== "function") return null;
+  let map = stores.get(transport);
+  if (!map) stores.set(transport, map = /* @__PURE__ */ new Map());
+  return map;
+}
+function readFeedCache(transport, name) {
+  return mapOf(transport)?.get(name);
+}
+function writeFeedCache(transport, name, value) {
+  mapOf(transport)?.set(name, value);
+}
 
 // client-src/styles/metrics-css.js
 var metrics_css_default = `
@@ -5359,6 +5412,10 @@ function isEmptyMetrics(data) {
   const measured = (data.measurements.count ?? 0) + (data.measurements.totalMin ?? 0);
   return distributions === 0 && measured === 0 && data.iterations.length === 0 && data.calibration.pairs.length === 0;
 }
+async function loadMetricsFeed(transport, days = PERIOD_DAYS[0]) {
+  const data = parseMetrics(await transport.metrics(periodWindow(days)));
+  return { days, data, empty: isEmptyMetrics(data) };
+}
 function averageMeasurement({ count, totalMin }) {
   if (!count || totalMin === null) return null;
   return Math.round(totalMin / count * 10) / 10;
@@ -5387,16 +5444,18 @@ function describeError4(cause) {
   return { message };
 }
 function useMetrics(transport, days) {
-  const [state, setState] = (0, import_react12.useState)({ status: "loading" });
+  const cached = readFeedCache(transport, "metrics");
+  const cachedData = cached?.days === days ? cached.data : void 0;
+  const [state, setState] = (0, import_react12.useState)(() => cachedData ? { status: isEmptyMetrics(cachedData) ? "empty" : "ready", data: cachedData } : { status: "loading" });
   const [attempt, setAttempt] = (0, import_react12.useState)(0);
   const reload = (0, import_react12.useCallback)(() => setAttempt((value) => value + 1), []);
   (0, import_react12.useEffect)(() => {
     let alive = true;
     setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
-    transport.metrics(periodWindow(days)).then((value) => {
+    loadMetricsFeed(transport, days).then(({ data, empty }) => {
       if (!alive) return;
-      const data = parseMetrics(value);
-      setState(isEmptyMetrics(data) ? { status: "empty", data } : { status: "ready", data });
+      writeFeedCache(transport, "metrics", { days, data });
+      setState(empty ? { status: "empty", data } : { status: "ready", data });
     }).catch((cause) => {
       if (!alive) return;
       setState((prev) => ({
@@ -5549,21 +5608,6 @@ function MetricsScreen({ transport }) {
 // client-src/screens/journal.jsx
 var import_react13 = __toESM(require("react"), 1);
 var import_react14 = require("react");
-
-// client-src/feed-cache.js
-var stores = /* @__PURE__ */ new WeakMap();
-function mapOf(transport) {
-  if (transport === null || typeof transport !== "object" && typeof transport !== "function") return null;
-  let map = stores.get(transport);
-  if (!map) stores.set(transport, map = /* @__PURE__ */ new Map());
-  return map;
-}
-function readFeedCache(transport, name) {
-  return mapOf(transport)?.get(name);
-}
-function writeFeedCache(transport, name, value) {
-  mapOf(transport)?.set(name, value);
-}
 
 // client-src/styles/journal-css.js
 var journal_css_default = `/* S5 · Журнал событий - стили страницы 05-journal макета
@@ -14372,6 +14416,9 @@ function parsePoolResponse(payload) {
   if (!Array.isArray(payload.models)) poolMalformed("Ответ пула без списка моделей");
   return { at: textOf2(payload.at), models: payload.models.map(parsePoolModel) };
 }
+async function loadPoolFeed(transport) {
+  return parsePoolResponse(await transport.call(POOL_TOOLS.list, {}));
+}
 function describePoolError(cause) {
   const message = cause?.message ?? String(cause);
   if (isNotConnected(cause)) {
@@ -14797,7 +14844,7 @@ function PoolPanel({ transport, refreshMs }) {
     if (silent) setRefreshing(true);
     else setState((prev) => ({ status: "loading", lastData: prev.status === "ready" ? prev.data : prev.lastData }));
     try {
-      const page = parsePoolResponse(await transport.call(POOL_TOOLS.list, {}));
+      const page = await loadPoolFeed(transport);
       if (!aliveRef.current) return;
       if (pendingRef.current) return;
       writeFeedCache(transport, "pool", { models: page.models, at: page.at });
@@ -16397,6 +16444,38 @@ function GlobalSearch({ transport, navigate, onSearch, debounceMs = SEARCH_DEBOU
   ))) : null);
 }
 
+// client-src/warmup.js
+function resourceOfPath(path2 = "") {
+  if (path2 === "/board" || path2.startsWith("/board/") || path2.startsWith("/card/")) return "board";
+  if (path2 === "/agents" || path2.startsWith("/agents/")) return "agents";
+  if (path2 === "/journal" || path2.startsWith("/journal/")) return "journal";
+  if (path2 === "/metrics" || path2.startsWith("/metrics/")) return "metrics";
+  return null;
+}
+async function warmFeeds(transport, { skip = null } = {}) {
+  const jobs = [];
+  if (skip !== "board") jobs.push(sharedBoardSource(transport).ensureFresh());
+  if (skip !== "agents") {
+    jobs.push(loadAgents(transport).then((page) => {
+      writeFeedCache(transport, "agents", { agents: dedupeById3(page.agents), cursor: page.cursor });
+    }));
+  }
+  if (skip !== "pool") {
+    jobs.push(loadPoolFeed(transport).then((page) => {
+      writeFeedCache(transport, "pool", { models: page.models, at: page.at });
+    }));
+  }
+  if (skip !== "journal") {
+    jobs.push(loadJournalEvents(transport).then((feed) => writeFeedCache(transport, "journal", feed)));
+  }
+  if (skip !== "metrics") {
+    jobs.push(loadMetricsFeed(transport, PERIOD_DAYS[0]).then(({ days, data }) => {
+      writeFeedCache(transport, "metrics", { days, data });
+    }));
+  }
+  await Promise.allSettled(jobs);
+}
+
 // client-src/shell.jsx
 var PANEL_ID = "@local/dsh-orchestrator";
 var PROJECT_NAME = "meal-provisioning";
@@ -17835,6 +17914,16 @@ function AppShell({ transport: provided, initialSearch = "" }) {
   }, []);
   const theme = usePanelTheme();
   const cardId = cardIdFromPath(path2);
+  const warmedRef = (0, import_react38.useRef)(false);
+  const initialPathRef = (0, import_react38.useRef)(path2);
+  (0, import_react38.useEffect)(() => {
+    if (warmedRef.current) return void 0;
+    const skip = resourceOfPath(initialPathRef.current);
+    return runWhenActive(() => {
+      warmedRef.current = true;
+      void warmFeeds(transport, { skip });
+    });
+  }, [transport]);
   return /* @__PURE__ */ import_react37.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react37.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react37.default.createElement(ShellHeader, { path: path2, navigate, theme, transport, onSearch: setSearch }), /* @__PURE__ */ import_react37.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react37.default.createElement(RouteContent, { path: path2, transport, search, onSearch: setSearch })), cardId ? /* @__PURE__ */ import_react37.default.createElement(
     CardDrawer,
     {

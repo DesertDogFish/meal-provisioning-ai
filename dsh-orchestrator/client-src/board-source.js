@@ -145,6 +145,8 @@ export function createBoardSource(transport, options = {}) {
     subscribe,
     getSnapshot: () => snapshot,
     refresh,
+    /** Догрузить снимок, только если он устарел или его нет: прогрев не дублирует запрос. */
+    ensureFresh,
     /** Закрыть источник вручную (тесты и выгрузка экрана): таймер и события снимаются. */
     stop: unlisten,
   })

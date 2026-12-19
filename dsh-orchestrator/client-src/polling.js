@@ -208,3 +208,54 @@ export function createSmartPolling(options = {}) {
     isPolling: () => timer !== null,
   }
 }
+
+/**
+ * Один запуск, когда поверхность впервые станет активной: вкладка видима и
+ * окно в фокусе. Если уже активна - запускает сразу. Возвращает функцию отмены.
+ * Нужен для прогрева лент при открытии панели: в фоне ничего не запрашиваем.
+ *
+ * @param {Function} callback - что выполнить один раз;
+ * @param {object} options - document/window (подмена в тестах).
+ */
+export function runWhenActive(callback, options = {}) {
+  const { document: doc = globalThis.document, window: win = globalThis.window } = options
+
+  let done = false
+  let focused = isWindowFocused(doc, win)
+
+  const active = () => focused && isDocumentVisible(doc)
+
+  function cleanup() {
+    doc?.removeEventListener?.('visibilitychange', onVisibility)
+    win?.removeEventListener?.('focus', onFocus)
+    win?.removeEventListener?.('blur', onBlur)
+  }
+
+  function check() {
+    if (done || !active()) return
+    done = true
+    cleanup()
+    callback()
+  }
+
+  function onVisibility() {
+    focused = isWindowFocused(doc, win)
+    check()
+  }
+  function onFocus() {
+    focused = true
+    check()
+  }
+  function onBlur() { focused = false }
+
+  doc?.addEventListener?.('visibilitychange', onVisibility)
+  win?.addEventListener?.('focus', onFocus)
+  win?.addEventListener?.('blur', onBlur)
+
+  check()
+  return () => {
+    done = true
+    cleanup()
+  }
+}
+

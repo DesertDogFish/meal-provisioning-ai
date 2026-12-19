@@ -30,6 +30,8 @@ import { Component as ImprovementsScreen } from './screens/improvements.jsx'
 import { GlobalSearch } from './screens/search.jsx'
 import { createTransport } from './transport.js'
 import { readUiPrefs, updateUiPrefs } from './ui-prefs.js'
+import { runWhenActive } from './polling.js'
+import { resourceOfPath, warmFeeds } from './warmup.js'
 
 /** id клиента: им же помечается <style>, чтобы хост знал владельца. */
 export const PANEL_ID = '@local/dsh-orchestrator'
@@ -1576,6 +1578,20 @@ export function AppShell({ transport: provided, initialSearch = '' }) {
   }, [])
   const theme = usePanelTheme()
   const cardId = cardIdFromPath(path)
+  const warmedRef = useRef(false)
+  // Маршрут на момент открытия панели: прогрев не зависит от переключений вкладок.
+  const initialPathRef = useRef(path)
+
+  // Прогрев всех лент - один раз при открытии панели и только когда её видно:
+  // в скрытой вкладке или окне без фокуса ничего не запрашиваем.
+  useEffect(() => {
+    if (warmedRef.current) return undefined
+    const skip = resourceOfPath(initialPathRef.current)
+    return runWhenActive(() => {
+      warmedRef.current = true
+      void warmFeeds(transport, { skip })
+    })
+  }, [transport])
 
   return (
     <div className="orch-panel-root" data-dsh-panel="orchestrator" data-theme={theme.resolved}>

@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { createSmartPolling, isDocumentVisible, isSurfaceActive, isWindowFocused } from './polling.js'
+import { createSmartPolling, isDocumentVisible, isSurfaceActive, isWindowFocused, runWhenActive } from './polling.js'
 
 /** Управляемые часы для minGapMs. */
 function clock(start = 1_000_000) {
@@ -206,4 +206,40 @@ test('stop снимает таймер и слушателей: события �
   doc.dispatch('visibilitychange')
   assert.equal(calls(), 0)
   assert.equal(timers.size, 0)
+})
+test('runWhenActive: скрытая вкладка откладывает запуск, возврат запускает один раз', () => {
+  const doc = fakeEvents({ hidden: true })
+  const win = fakeEvents()
+  let runs = 0
+  const stop = runWhenActive(() => { runs += 1 }, { document: doc, window: win })
+  assert.equal(runs, 0, 'в фоне прогрев не идёт')
+
+  doc.hidden = false
+  doc.dispatch('visibilitychange')
+  assert.equal(runs, 1)
+  win.dispatch('focus')
+  doc.dispatch('visibilitychange')
+  assert.equal(runs, 1, 'повторный возврат не запускает второй раз')
+  stop()
+})
+
+test('runWhenActive: окно без фокуса ждёт focus', () => {
+  const doc = fakeEvents({ hidden: false, hasFocus: () => false })
+  const win = fakeEvents()
+  let runs = 0
+  runWhenActive(() => { runs += 1 }, { document: doc, window: win })
+  assert.equal(runs, 0)
+  win.dispatch('focus')
+  assert.equal(runs, 1)
+})
+
+test('runWhenActive: отмена снимает ожидание', () => {
+  const doc = fakeEvents({ hidden: true })
+  const win = fakeEvents()
+  let runs = 0
+  const stop = runWhenActive(() => { runs += 1 }, { document: doc, window: win })
+  stop()
+  doc.hidden = false
+  doc.dispatch('visibilitychange')
+  assert.equal(runs, 0)
 })

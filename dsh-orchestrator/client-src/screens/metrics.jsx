@@ -15,6 +15,7 @@
 import React from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
+import { readFeedCache, writeFeedCache } from '../feed-cache.js'
 import METRICS_CSS from '../styles/metrics-css.js'
 import { createTransport, isNotConnected, ToolError } from '../transport.js'
 import { parseOverview, STATUS_LABELS } from './experiments.jsx'
@@ -243,6 +244,12 @@ export function isEmptyMetrics(data) {
     && data.iterations.length === 0 && data.calibration.pairs.length === 0
 }
 
+/** Один снимок метрик: общий вход экрана и прогрева кеша при открытии панели. */
+export async function loadMetricsFeed(transport, days = PERIOD_DAYS[0]) {
+  const data = parseMetrics(await transport.metrics(periodWindow(days)))
+  return { days, data, empty: isEmptyMetrics(data) }
+}
+
 /** Средний замер: минуты / замеры; без замеров - null, а не 0. */
 export function averageMeasurement({ count, totalMin }) {
   if (!count || totalMin === null) return null
@@ -284,18 +291,24 @@ function describeError(cause) {
  * Последний снимок остаётся в lastData: S10 покажет его под полосой ошибки.
  */
 function useMetrics(transport, days) {
-  const [state, setState] = useState({ status: 'loading' })
+  // Кеш прогрева: вкладка Метрики открывается с данными, а не со скелетоном.
+  const cached = readFeedCache(transport, 'metrics')
+  const cachedData = cached?.days === days ? cached.data : undefined
+  const [state, setState] = useState(() => (cachedData
+    ? { status: isEmptyMetrics(cachedData) ? 'empty' : 'ready', data: cachedData }
+    : { status: 'loading' }))
   const [attempt, setAttempt] = useState(0)
   const reload = useCallback(() => setAttempt((value) => value + 1), [])
 
   useEffect(() => {
     let alive = true
+    // SWR: прошлый снимок остаётся на экране, пока идёт повтор.
     setState((prev) => (prev.data || prev.lastData ? prev : { status: 'loading' }))
-    transport.metrics(periodWindow(days))
-      .then((value) => {
+    loadMetricsFeed(transport, days)
+      .then(({ data, empty }) => {
         if (!alive) return
-        const data = parseMetrics(value)
-        setState(isEmptyMetrics(data) ? { status: 'empty', data } : { status: 'ready', data })
+        writeFeedCache(transport, 'metrics', { days, data })
+        setState(empty ? { status: 'empty', data } : { status: 'ready', data })
       })
       .catch((cause) => {
         if (!alive) return

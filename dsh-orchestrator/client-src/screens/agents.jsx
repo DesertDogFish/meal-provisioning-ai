@@ -185,6 +185,11 @@ export function parsePoolResponse(payload) {
   return { at: textOf(payload.at), models: payload.models.map(parsePoolModel) }
 }
 
+/** Один снимок пула: общий вход экрана и прогрева кеша при открытии панели. */
+export async function loadPoolFeed(transport) {
+  return parsePoolResponse(await transport.call(POOL_TOOLS.list, {}))
+}
+
 /** Ошибка транспорта подвкладки «Пул» -> состояние S10. */
 export function describePoolError(cause) {
   const message = cause?.message ?? String(cause)
@@ -832,7 +837,7 @@ function PoolPanel({ transport, refreshMs }) {
     if (silent) setRefreshing(true)
     else setState((prev) => ({ status: 'loading', lastData: prev.status === 'ready' ? prev.data : prev.lastData }))
     try {
-      const page = parsePoolResponse(await transport.call(POOL_TOOLS.list, {}))
+      const page = await loadPoolFeed(transport)
       if (!aliveRef.current) return
       if (pendingRef.current) return
       writeFeedCache(transport, 'pool', { models: page.models, at: page.at })
