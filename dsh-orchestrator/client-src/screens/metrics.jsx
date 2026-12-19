@@ -142,6 +142,9 @@ export function parseMetrics(value) {
   if (metrics === null || typeof metrics !== 'object' || Array.isArray(metrics)) {
     throw new ToolError('MALFORMED', 'В ответе метрик нет объекта metrics')
   }
+  const derived = value.derived && typeof value.derived === 'object' && !Array.isArray(value.derived)
+    ? parseDerivedMetrics(value.derived.metrics)
+    : []
   const window = value.window
   const measurements = metrics.measurements
   const calibration = value.calibration
@@ -177,7 +180,51 @@ export function parseMetrics(value) {
       active: objectRows(calibration?.active, 'calibration.active'),
     },
     startLag: objectRows(value.startLag, 'startLag'),
+    derived,
   }
+}
+
+/** Производные метрики §14.2 из /metrics.derived: контракт статуса и честной причины. */
+export function parseDerivedMetrics(metrics) {
+  if (metrics === null || typeof metrics !== 'object' || Array.isArray(metrics)) return []
+  return Object.entries(metrics)
+    .filter(([, metric]) => metric !== null && typeof metric === 'object' && !Array.isArray(metric))
+    .map(([key, metric]) => ({
+      id: textOrNull(metric.id) ?? key,
+      title: textOrNull(metric.title) ?? key,
+      status: ['ok', 'no-data', 'not-applicable'].includes(metric.status) ? metric.status : 'no-data',
+      value: finiteOrNull(metric.value),
+      unit: textOrNull(metric.unit) ?? '',
+      n: numberOrNull(metric.n) ?? 0,
+      reason: textOrNull(metric.reason),
+      detail: metric.detail && typeof metric.detail === 'object' && !Array.isArray(metric.detail) ? metric.detail : {},
+    }))
+}
+
+/** Строка значения производной метрики: составные метрики показывают свои части. */
+export function formatDerivedValue(metric) {
+  if (metric.status !== 'ok') return '—'
+  const detail = metric.detail ?? {}
+  const num = (value) => formatNumber(finiteOrNull(value))
+  if (metric.id === 'leadTime') {
+    return 'p50 ' + num(detail.p50) + ' · p85 ' + num(detail.p85) + ' · p95 ' + num(detail.p95) + ' мин'
+  }
+  if (metric.id === 'cycleTimeStability') {
+    return 'CV ' + num(metric.value) + ' · IQR ' + num(detail.iqrMin) + ' мин'
+  }
+  if (metric.id === 'queueTimePerStage' && detail.byColumn) {
+    return ['review', 'testing', 'pre_release']
+      .map((column) => column + ' ' + num(detail.byColumn[column]?.totalMin))
+      .join(' · ') + ' мин'
+  }
+  if (metric.id === 'reviewDepth') {
+    const lat = finiteOrNull(detail.timeToFirstVerdictMin)
+    return num(metric.value) + ' на 100 строк' + (lat === null ? '' : ' · до вердикта ' + num(lat) + ' мин')
+  }
+  if (metric.id === 'wipAging') {
+    return 'макс ' + num(metric.value) + ' мин · ' + num(metric.n) + ' карт.'
+  }
+  return num(metric.value) + (metric.unit ? ' ' + metric.unit : '')
 }
 
 /** Пустой снимок до ответа транспорта: та же форма разобранного ответа, без выдуманных чисел. */
@@ -357,6 +404,35 @@ function LiveBody({ data }) {
         Строки итераций, калибровка и start_lag приходят тем же ответом /metrics; эксперименты - GET /experiments.
       </p>
     </>
+  )
+}
+
+/** Производные метрики §14.2: таблица значение/n/статус или причина нет данных. */
+function DerivedMetrics({ metrics }) {
+  if (!metrics.length) return <NotConnected empty what="§14.2 метрики не пришли в ответе /metrics" />
+  return (
+    <div className="table-scroll live-table-scroll">
+      <table className="iter-table live-table derived-table" aria-label="Производные метрики §14.2">
+        <thead>
+          <tr>
+            <th scope="col">метрика</th>
+            <th scope="col">значение</th>
+            <th scope="col" className="ta-r">n</th>
+            <th scope="col">статус</th>
+          </tr>
+        </thead>
+        <tbody>
+          {metrics.map((metric) => (
+            <tr key={metric.id}>
+              <td className="model">{metric.title}</td>
+              <td>{formatDerivedValue(metric)}</td>
+              <td className="ta-r">{formatNumber(metric.n)}</td>
+              <td>{metric.status === 'ok' ? 'ok' : (metric.reason ?? metric.status)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
 
@@ -573,6 +649,11 @@ export function MetricsScreen({ transport }) {
         </div>
 
         <LiveReport state={state} onReload={reload} />
+
+        <section className="metric-card derived-metrics" aria-label="Производные метрики §14.2">
+          <MetricHead title="Производные метрики §14.2" sub="GET /metrics · derived" />
+          <DerivedMetrics metrics={data.derived} />
+        </section>
 
         <div className="charts-row">
           <article className="metric-card">

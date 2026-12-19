@@ -8,6 +8,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { copyScriptsFixture, openScriptsFixture } from './lib/test-fixtures.mjs';
 import { median, nearestRankPercentile, percentile } from './lib/metrics/queries.mjs';
+import { openStore } from './lib/store/index.mjs';
 
 const fixture = openScriptsFixture({ id: import.meta.url, files: ['metrics-report.mjs'] });
 let dir;
@@ -170,6 +171,46 @@ describe('metrics-report.mjs', () => {
     expect(r.out).toMatch(/блокеры:/);
     expect(r.out).toMatch(/всего 2 мин \(17% времени этапов\)/);
     expect(r.out).toMatch(/interactive \(ожидание руками, НЕ блокер\)/);
+  });
+
+  it('§14.2 derived: читает store и печатает метрики; без store — честное нет данных', () => {
+    makeProject({ rows: [ROW('2026-12-12', 'k1', '20', '5')] });
+    const now = Date.now();
+    const iso = (ms) => new Date(ms).toISOString();
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      store.columns.save({ id: 'todo', title: 'Todo', position: 1 });
+      store.columns.save({ id: 'in_progress', title: 'In Progress', position: 2 });
+      store.columns.save({ id: 'done', title: 'Done', position: 3 });
+      store.cards.create({
+        id: 'k1', columnId: 'done', title: 'Готовая', status: 'done',
+        createdAt: iso(now - 3 * 3600_000), doneAt: iso(now - 3600_000),
+      });
+      store.events.append({
+        kind: 'column_enter', ts: iso(now - 2.5 * 3600_000), cardId: 'k1', actor: 'agent',
+        payload: { from: 'todo', to: 'in_progress', reason: null },
+      });
+      store.measurements.add({
+        cardId: 'k1', agent: 'coder-1', startTs: iso(now - 2.5 * 3600_000), finishTs: iso(now - 1.5 * 3600_000),
+        stages: [{ name: 'implement', sec: 3600 }],
+      });
+    } finally {
+      store.close();
+    }
+    const j = JSON.parse(run(['--json', '--days', '30']).out);
+    expect(j.derived.status).toBe('ok');
+    expect(j.derived.window).toBeTruthy();
+    expect(j.derived.metrics.flowEfficiency).toMatchObject({ status: 'ok', value: 66.7, n: 1 });
+    expect(j.derived.metrics.throughput).toMatchObject({ status: 'ok', n: 1 });
+    expect(j.derived.metrics.changeFailureRate.status).toBe('no-data');
+    const text = run(['--days', '30']).out;
+    expect(text).toMatch(/§14\.2 производные метрики/);
+    expect(text).toMatch(/Flow efficiency/);
+
+    fs.rmSync(path.join(dir, '.dsh'), { recursive: true, force: true });
+    const noStore = JSON.parse(run(['--json']).out);
+    expect(noStore.derived.status).toBe('no-data');
+    expect(noStore.derived.reason).toMatch(/БД store не найдена/);
   });
 
   it('нет файлов вообще — отчёт не падает', () => {

@@ -39,6 +39,7 @@ const { notConnected, ToolError } = await import('../transport.js')
 const {
   MetricsScreen, PERIOD_DAYS, periodWindow, parseMetrics, distributionEntries,
   isEmptyMetrics, averageMeasurement, formatNumber, formatWindow,
+  parseDerivedMetrics, formatDerivedValue,
 } = await import('./metrics.jsx')
 const descriptor = (await import('./metrics.jsx')).default
 
@@ -206,6 +207,38 @@ test('период: сегмент меняет окно запроса и пе�
   assert.equal(calls.length, 2)
   assert.equal(Date.parse(calls[1].to) - Date.parse(calls[1].from), 30 * 86_400_000)
   assert.equal(button.getAttribute('aria-pressed'), 'true')
+})
+
+test('производные §14.2: разбор derived, формат составных значений и таблица на экране', async () => {
+  const derived = {
+    window: WINDOW,
+    metrics: {
+      flowEfficiency: { id: 'flowEfficiency', title: 'Flow efficiency', status: 'ok', value: 25, unit: '%', n: 2, reason: null, detail: {} },
+      leadTime: { id: 'leadTime', title: 'Lead time', status: 'ok', value: 180, unit: 'min', n: 3, reason: null, detail: { p50: 180, p85: 264, p95: 288 } },
+      changeFailureRate: { id: 'changeFailureRate', title: 'Change failure rate', status: 'no-data', value: null, unit: 'ratio', n: 0, reason: 'нет событий push в окне', detail: {} },
+      contextGrowth: { id: 'contextGrowth', title: 'Context growth', status: 'not-applicable', value: null, unit: 'tokens', n: 0, reason: 'runtime не отдаёт usage', detail: {} },
+    },
+  }
+  const parsed = parseDerivedMetrics(derived.metrics)
+  assert.equal(parsed.length, 4)
+  assert.equal(parsed[0].value, 25)
+  assert.equal(parsed[2].status, 'no-data')
+  assert.equal(parsed[3].status, 'not-applicable')
+  assert.equal(formatDerivedValue(parsed[0]), '25 %')
+  assert.equal(formatDerivedValue(parsed[1]), 'p50 180 · p85 264 · p95 288 мин')
+  assert.equal(formatDerivedValue(parsed[2]), '—')
+  assert.deepEqual(parseDerivedMetrics(null), [])
+
+  const response = { ...METRICS, derived }
+  const { transport } = fakeTransport({ response })
+  const hostElement = await mount(React.createElement(MetricsScreen, { transport }))
+  const section = hostElement.querySelector('.derived-metrics')
+  assert.ok(section)
+  const rows = [...section.querySelectorAll('tbody tr')].map((row) => row.textContent)
+  assert.equal(rows.length, 4)
+  assert.ok(rows[0].includes('Flow efficiency') && rows[0].includes('25 %'))
+  assert.ok(rows[2].includes('нет событий push в окне'))
+  assert.ok(rows[3].includes('runtime не отдаёт usage'))
 })
 
 test('loading: скелетон таблицы до ответа транспорта', async () => {

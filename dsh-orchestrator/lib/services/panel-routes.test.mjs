@@ -877,6 +877,25 @@ test('metrics отдаёт числа окна: карточки по колон
   }, { seed: seedWindow })
 })
 
+test('metrics: derived §14.2 добавлены аддитивно рядом с агрегатами окна', async () => {
+  await withRoutes(async ({ routes }) => {
+    const { status, body } = await call(routes, METRICS + windowQuery)
+    assert.equal(status, 200)
+    assert.deepEqual(body.derived.window, { from: FROM, to: TO })
+    assert.equal(Object.keys(body.derived.metrics).length, 15)
+    assert.equal(body.derived.metrics.throughput.status, 'ok')
+    assert.equal(body.derived.metrics.throughput.value, 1)
+    assert.equal(body.derived.metrics.throughput.n, 1)
+    assert.equal(body.derived.metrics.leadTime.status, 'ok')
+    assert.equal(body.derived.metrics.leadTime.value, 60)
+    // Метрика без источника в этом окне честно помечена причиной, а не нулём.
+    assert.equal(body.derived.metrics.changeFailureRate.status, 'no-data')
+    assert.match(body.derived.metrics.changeFailureRate.reason, /push/)
+    // Агрегаты metric_show не изменились.
+    assert.deepEqual(body.metrics.measurements, { count: 2, totalMin: 40 })
+  }, { seed: seedWindow })
+})
+
 test('metrics: фильтр агрегатов через запятую оставляет только названные', async () => {
   await withRoutes(async ({ routes }) => {
     const { body } = await call(routes, METRICS + windowQuery + '&metrics=' + encodeURIComponent('cards.byStatus,measurements.count'))

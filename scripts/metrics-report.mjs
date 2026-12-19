@@ -13,14 +13,30 @@
 // с полем reason), по карточкам — из маркера «[блокеры: …]», который пишет metric.mjs.
 
 import fs from 'node:fs';
+import path from 'node:path';
 // k4903: статистика метрик (медиана, перцентили) живёт в metrics/queries.mjs - своей копии не держим.
 import { median, nearestRankPercentile } from './lib/metrics/queries.mjs';
+// k5912: производные метрики §14.2 из store - тот же сервис, что у панели.
+import { derivedMetrics } from './lib/metrics/derived.mjs';
+import { openStore } from './lib/store/index.mjs';
 
 const METRICS = 'tasks/metrics-log.md';
 const RAW = 'tasks/metrics-raw.jsonl';
 
 const argv = process.argv.slice(2);
 const has = (f) => argv.includes('--' + f);
+const argValue = (name) => {
+  const index = argv.indexOf('--' + name);
+  if (index < 0) return undefined;
+  const next = argv[index + 1];
+  return next && !next.startsWith('--') ? next : null;
+};
+const daysArg = argValue('days');
+const derivedDays = daysArg === undefined ? undefined : Number(daysArg);
+if (derivedDays !== undefined && (!Number.isFinite(derivedDays) || derivedDays <= 0)) {
+  console.error('--days: положительное число дней');
+  process.exit(2);
+}
 
 const readIf = (p) => {
   try {
@@ -272,6 +288,24 @@ const reviewSuspicious = (() => {
 })();
 const reviewReliable = reviewRawValues.length > 0 && !reviewSuspicious.dominant;
 
+/** Производные метрики §14.2 из store: окно 30 дней (--days N), иначе честная причина. */
+const derived = (() => {
+  const dbArg = argValue('db');
+  const dbFile = dbArg ? path.resolve(dbArg) : path.join(process.cwd(), '.dsh', 'orchestrator.db');
+  if (!fs.existsSync(dbFile)) {
+    return { window: null, status: 'no-data', reason: 'БД store не найдена: ' + dbFile, metrics: {} };
+  }
+  let store;
+  try {
+    store = openStore({ file: dbFile });
+    const result = derivedMetrics(store, derivedDays === undefined ? {} : { days: derivedDays });
+    return { status: 'ok', ...result };
+  } catch (error) {
+    return { window: null, status: 'no-data', reason: 'store не открылся: ' + (error?.message ?? error), metrics: {} };
+  } finally {
+    try { store?.close(); } catch { /* закрытие уже закрытого store не важно */ }
+  }
+})();
 const report = {
   rows: rows.length,
   cards: cards.length,
@@ -295,6 +329,7 @@ const report = {
   stageNa,
   emptyRuns,
   multiLineCards: cards.filter((c) => c.lines > 1).map((c) => `${c.card}×${c.lines}`),
+  derived,
 };
 
 if (has('json')) {
@@ -343,6 +378,24 @@ if (report.blockers.trend) {
 }
 console.log(`  interactive (ожидание руками, НЕ блокер): ${report.blockers.interactive.min} мин (${report.blockers.interactive.pct}%)`);
 console.log(`СЛЕДУЮЩИЙ ЦИКЛ ДОЛЖЕН БИТЬ ПО: ${report.top2.join(' и ')}`);
+console.log('§14.2 производные метрики (store):');
+if (report.derived.status !== 'ok' || !report.derived.window) {
+  console.log('  нет данных: ' + report.derived.reason);
+} else {
+  console.log(`  окно ${report.derived.window.from} → ${report.derived.window.to}`);
+  const fmt = (value) => (value === null || value === undefined ? '—' : Math.round(value * 10) / 10);
+  for (const metric of Object.values(report.derived.metrics)) {
+    if (metric.status === 'ok') {
+      let extra = '';
+      if (metric.id === 'leadTime') extra = ` (p50 ${fmt(metric.detail.p50)}, p85 ${fmt(metric.detail.p85)}, p95 ${fmt(metric.detail.p95)})`;
+      else if (metric.id === 'cycleTimeStability') extra = ` (IQR ${fmt(metric.detail.iqrMin)} мин)`;
+      else if (metric.id === 'reviewDepth') extra = ` (до вердикта ${fmt(metric.detail.timeToFirstVerdictMin)} мин)`;
+      console.log(`  ${metric.title.padEnd(26)} ${fmt(metric.value)} ${metric.unit}${extra} · n=${metric.n}`);
+    } else {
+      console.log(`  ${metric.title.padEnd(26)} — нет данных: ${metric.reason}`);
+    }
+  }
+}
 
 // k4595: калибровка прогноза по реальному журналу - n, LOO и уровень доверия.
 // В урезанном дереве (тесты отчёта копируют только его самого) модулей может не быть:

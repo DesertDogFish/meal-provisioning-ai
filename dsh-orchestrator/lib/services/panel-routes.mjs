@@ -36,6 +36,7 @@ import { SoulToolError, createSoulTools } from '../tools/soul.mjs';
 import { SpawnToolError, createSpawnTools } from '../tools/spawn.mjs';
 import { injectBudgetStatus } from './inject-source.mjs';
 import { segmentSummary, workMinutes } from '../measurement-segments.mjs';
+import { derivedMetrics } from './derived-metrics.mjs';
 
 /** Префикс клиентских роутов плагина (его же ждёт панель @local/dsh-orchestrator из client-src). */
 export const PANEL_BASE = '/api/orchestrator';
@@ -915,6 +916,8 @@ function createHandlers(resolve) {
       iterations: iterationRows(store, show.window),
       calibration: calibrationView(store),
       startLag: startLagSamples(store, show.window),
+      // k5912: производные метрики §14.2 (аддитивно; окно то же, что у metric_show).
+      derived: derivedMetrics(store, { from: show.window.from, to: show.window.to }),
     });
   };
 
