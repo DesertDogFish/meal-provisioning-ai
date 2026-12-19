@@ -11,6 +11,8 @@ import { createCardTools } from './lib/tools/cards.mjs'
 import { registerPanelRoutes } from './lib/services/panel-routes.mjs'
 import { createSessionAgents } from './lib/services/session-agents.mjs'
 import { TICK_KINDS, tick } from './lib/services/tick.mjs'
+import { projectRootOfStore } from './lib/services/guard.mjs'
+import { writeLiveAgentsSnapshot } from './lib/live-agents-snapshot.mjs'
 import { mainCheckoutRoot } from './lib/session-files.mjs'
 
 export const name = 'dsh-orchestrator'
@@ -243,7 +245,21 @@ export function apply(ctx) {
   ctx.inject(['workspaceRegistry'], (registryCtx) => {
     registryCtx.effect(() => {
       const store = workspace.storeFor(resolvePanelRoot(ctx, workspace, registryCtx.workspaceRegistry))
-      return startTickLoop({ fiber: registryCtx, store, runTick: tick })
+      // k5890: снимок живых субагентов сессии для синхронного guard/drift CLI:
+      // обновляем на каждом тике (и сразу при старте), пока плагин жив.
+      const root = projectRootOfStore(store)
+      const refreshLiveSnapshot = () => {
+        if (!root) return Promise.resolve()
+        return liveAgents.list()
+          .then((rows) => writeLiveAgentsSnapshot({ root, rows }))
+          .catch(() => {})
+      }
+      refreshLiveSnapshot()
+      const runTick = (params) => {
+        refreshLiveSnapshot()
+        return tick(params)
+      }
+      return startTickLoop({ fiber: registryCtx, store, runTick })
     })
   })
 }

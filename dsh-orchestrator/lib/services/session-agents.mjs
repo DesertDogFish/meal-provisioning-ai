@@ -24,13 +24,21 @@ const serviceOf = (source) => {
  *   {name, status: 'running'|'inactive', sessionId, description?}; send(caller, name, text, signal) - доставка.
  */
 export function createSessionAgents({ subagents = null, agents = null } = {}) {
+  // k5890: вызывающий агент запоминается (remember) с любого тул-вызова, чтобы фоновый
+  // снимок живости мог обновляться без явного caller; list(null) на свежем адаптере - [].
+  let lastCaller = null;
+  const remember = (caller) => {
+    if (caller) lastCaller = caller;
+    return caller;
+  };
   const list = async (caller, signal) => {
+    const actor = caller ?? lastCaller;
     const runtime = serviceOf(subagents);
     const liveAgents = serviceOf(agents);
-    if (!caller || !runtime || typeof runtime.rootOf !== 'function' || typeof runtime.listDescendants !== 'function') {
+    if (!actor || !runtime || typeof runtime.rootOf !== 'function' || typeof runtime.listDescendants !== 'function') {
       return [];
     }
-    const root = runtime.rootOf(caller);
+    const root = runtime.rootOf(actor);
     const entries = await runtime.listDescendants(root.id, signal);
     const rows = [];
     for (const entry of entries ?? []) {
@@ -60,5 +68,5 @@ export function createSessionAgents({ subagents = null, agents = null } = {}) {
     return { messageId };
   };
 
-  return Object.freeze({ list, send });
+  return Object.freeze({ list, send, remember });
 }

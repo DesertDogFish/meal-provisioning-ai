@@ -927,6 +927,9 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
     if (!liveAgents) return null;
     const caller = exec?.agent ?? null;
     const signal = exec?.signal;
+    // k5890: вызов ведущего агента запоминает caller, чтобы фоновый снимок живости
+    // (guard/drift CLI) обновлялся без явного caller; вызовы субагентов его не перетирают.
+    if (caller && actorKind(exec).actor === 'lead') liveAgents.remember?.(caller);
     return {
       list: () => liveAgents.list(caller, signal),
       send: (name, text) => liveAgents.send(caller, name, text, signal),
@@ -957,7 +960,7 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
       notifications: createNotificationTools({ store, actor }),
       models: createModelTools({ catalog }),
       pool: async () => createPoolTools({ store, actor, modelCatalog: await catalogOrNull() }),
-      guard: createGuardTools({ root, exec }),
+      guard: createGuardTools({ root, exec, liveAgents: liveFor(exec) }),
       journals: createJournalTools({ root, store, actor }),
       hooks: createHookTools({ root }),
     };

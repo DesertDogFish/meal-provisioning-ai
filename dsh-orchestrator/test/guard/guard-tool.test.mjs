@@ -1,8 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 import { GuardToolError, createGuardTools } from '../../lib/tools/guard.mjs';
+import { readLiveAgentsSnapshot } from '../../lib/live-agents-snapshot.mjs';
 
 const VERDICT = {
   exitCode: 1,
@@ -53,5 +56,20 @@ describe('guard_check', () => {
       () => tools.guardCheck({ section: 'nope' }),
       (error) => error instanceof GuardToolError && error.code === 'INVALID_ARGUMENT',
     );
+  });
+
+  it('k5890: перед прогоном обновляет снимок живых субагентов сессии', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-tool-live-'));
+    try {
+      const tools = createGuardTools({
+        root: dir,
+        liveAgents: { list: async () => [{ name: 'coder-1s', status: 'running' }] },
+        run: () => VERDICT,
+      });
+      await tools.guardCheck({});
+      assert.deepEqual([...readLiveAgentsSnapshot({ root: dir })], ['coder-1s']);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
