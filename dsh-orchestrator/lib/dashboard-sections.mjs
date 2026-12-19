@@ -475,7 +475,7 @@ export function sectionBoard(board, { poolSize = DEFAULT_POOL.size, now = new Da
   const recent = [...cards].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 5);
   const priorityLine = ['high', 'medium', 'low'].map((p) => p + ' ' + open.filter((c) => c.priority === p).length).join(' · ')
     + ' · без приоритета ' + open.filter((c) => !c.priority).length;
-  const estimateOf = (c) => parseCardEstimate(c.note);
+  const estimateOf = (c) => parseCardEstimate(c);
   const estimated = open.filter((c) => estimateOf(c)).length;
   const columnMeaning = {
     Todo: 'очередь: нарезано, не взято',

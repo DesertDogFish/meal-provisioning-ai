@@ -24,6 +24,7 @@
  *     и говорит, какой уровень доверия сработал.
  */
 
+import { readEstimate } from '../../estimate.mjs';
 import { isEmptyMeasure } from './measure-empty.mjs';
 
 const round1 = (n) => Math.round(n * 10) / 10;
@@ -549,12 +550,12 @@ export function formatCardEstimate(complexity, minutes) {
   return 'Оценка: C' + level + ' · ' + min + ' мин';
 }
 
-/** Разбор note-конвенции карточки; нет строки или мусор - null. */
-export function parseCardEstimate(note) {
-  const m = String(note ?? '').match(/Оценка:\s*C(\d)\s*·\s*(\d+(?:[.,]\d+)?)\s*мин/i);
-  if (!m) return null;
-  const complexity = Number(m[1]);
-  const min = Number(m[2].replace(',', '.'));
-  if (!(complexity >= 1 && complexity <= 5) || !(min > 0)) return null;
-  return { complexity, min };
+/**
+ * Оценка карточки: структурные поля complexity/estimateMinutes (или estimateMin) сильнее
+ * note-конвенции, note - фолбэк для старых карточек. Принимает карточку или строку note.
+ * Нет оценки или мусор - null.
+ */
+export function parseCardEstimate(cardOrNote) {
+  const estimate = readEstimate(typeof cardOrNote === 'string' || cardOrNote == null ? { note: cardOrNote } : cardOrNote);
+  return estimate ? { complexity: estimate.complexity, min: estimate.minutes } : null;
 }

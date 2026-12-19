@@ -384,9 +384,9 @@ const commitQ = sh('git log -1 --format="%h %s" -- src backend e2e');
 const lastCommit = !commitQ.ok ? `не определено (${commitQ.err}: shell не смог вызвать git)` : commitQ.out || 'нет коммитов кода';
 const frontVerdict = await checkFront();
 const envBlock = renderEnvironmentBlock({ front: frontVerdict });
-const cardEstimate = parseCardEstimate(card.note);
+const cardEstimate = parseCardEstimate(card);
 const calibratedLine = (() => {
-  if (!cardEstimate) return '- оценка: не задана в note карточки (spawn-guard не пропустит старт без оценки)';
+  if (!cardEstimate) return '- оценка: не задана в полях complexity/estimateMinutes и в note карточки (spawn-guard не пропустит старт без оценки)';
   try {
     const records = calibrationRecords();
     const adj = estimateMinutes(cardEstimate.complexity, calibrateCoefficients(records, { window: processSettings(loadProcessBudget()).calibrationWindow }));

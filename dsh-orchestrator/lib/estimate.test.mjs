@@ -7,7 +7,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import { calibrationRecordsFromStore, formatEstimate, readEstimate } from './estimate.mjs';
-import { calibrateCoefficients } from './guard/lib/estimate-calibration.mjs';
+import { calibrateCoefficients, parseCardEstimate } from './guard/lib/estimate-calibration.mjs';
 import { parseRawRecords } from './guard/lib/metrics-raw.mjs';
 import { openStore } from './store/index.mjs';
 import { createCardTools } from './tools/cards.mjs';
@@ -46,6 +46,22 @@ describe('readEstimate: поле сильнее note', () => {
     assert.equal(readEstimate(card({ note: 'Задача: tasks/x.md' })), null);
     assert.equal(readEstimate(card({ note: 'Оценка: C9 · 20 мин' })), null);
     assert.equal(readEstimate(null), null);
+  });
+});
+
+describe('parseCardEstimate: поля карточки сильнее note', () => {
+  it('объект карточки читает поля complexity/estimateMinutes и estimateMin', () => {
+    assert.deepEqual(
+      parseCardEstimate({ complexity: 4, estimateMinutes: 30, note: 'Оценка: C2 · 10 мин' }),
+      { complexity: 4, min: 30 },
+    );
+    assert.deepEqual(parseCardEstimate({ complexity: 3, estimateMin: 45, note: '' }), { complexity: 3, min: 45 });
+  });
+
+  it('строка note и неполное поле - фолбэк на note, пусто - null', () => {
+    assert.deepEqual(parseCardEstimate('Задача: tasks/x.md\nОценка: C2 · 7.5 мин'), { complexity: 2, min: 7.5 });
+    assert.deepEqual(parseCardEstimate({ complexity: 3, note: 'Оценка: C1 · 5 мин' }), { complexity: 1, min: 5 });
+    assert.equal(parseCardEstimate({ note: 'Задача: tasks/x.md' }), null);
   });
 });
 
