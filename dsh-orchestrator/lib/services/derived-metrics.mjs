@@ -647,6 +647,40 @@ export function derivedMetrics(store, options = {}) {
     });
   })();
 
+  /* 16. k5970: доля автоматически собранных данных замера - этапы hooks/mixed, usage,
+     tool_calls/rounds/retries из session-событий DSH, без ручного self-report. */
+  const autoCollected = (() => {
+    const rows = measurements.filter((row) => {
+      const ts = toMs(row.startTs);
+      return ts !== null && ts >= fromMs && ts <= toMsBound;
+    });
+    if (!rows.length) {
+      return noData('autoCollectedShare', 'Auto-collected telemetry share', 'нет замеров в окне',
+        { unit: 'ratio', formula: 'замеры с авто-данными / все замеры окна', source: 'measurements.stages_source, tokens_in/out, tool_calls, retries, rounds' });
+    }
+    const has = (row, field) => row[field] !== null && row[field] !== undefined;
+    const autoRows = rows.filter((row) => ['hooks', 'mixed'].includes(row.stagesSource)
+      || has(row, 'tokensIn') || has(row, 'tokensOut') || has(row, 'toolCalls') || has(row, 'retries') || has(row, 'rounds'));
+    const countBy = (predicate) => rows.filter(predicate).length;
+    const detail = {
+      measurements: rows.length,
+      autoMeasurements: autoRows.length,
+      stagesHooks: countBy((row) => row.stagesSource === 'hooks'),
+      stagesMixed: countBy((row) => row.stagesSource === 'mixed'),
+      stagesAgent: countBy((row) => row.stagesSource === 'agent'),
+      withTokens: countBy((row) => has(row, 'tokensIn') || has(row, 'tokensOut')),
+      withToolCalls: countBy((row) => has(row, 'toolCalls')),
+      withRetries: countBy((row) => has(row, 'retries')),
+      withRounds: countBy((row) => has(row, 'rounds')),
+    };
+    return entry('autoCollectedShare', 'Auto-collected telemetry share', {
+      value: round3(autoRows.length / rows.length), unit: 'ratio', n: rows.length,
+      formula: 'замеры с авто-данными (этапы hooks/mixed или usage/tool_calls/retries/rounds из session-событий) / все замеры окна',
+      source: 'measurements.stages_source, tokens_in/out, tool_calls, retries, rounds',
+      detail,
+    });
+  })();
+
   const contextFinal = context.status === 'no-data' && context.reason?.startsWith('runtime не отдаёт usage')
     ? { ...context, status: 'not-applicable' }
     : context;
@@ -669,6 +703,7 @@ export function derivedMetrics(store, options = {}) {
       testSignalQuality: testSignal,
       agentChurn: churn,
       contextGrowth: contextFinal,
+      autoCollectedShare: autoCollected,
     },
   };
 }

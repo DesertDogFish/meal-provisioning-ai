@@ -155,7 +155,7 @@ describe('modelAvailability repo', () => {
 
 describe('миграция схемы v17 -> v18', () => {
   it('создаёт таблицы доступности и сохраняет данные; версия 18', () => {
-    assert.equal(SCHEMA_VERSION, 18);
+    assert.equal(SCHEMA_VERSION, 19);
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'model-availability-'));
     const file = path.join(dir, 'orchestrator.db');
     store = openStore({ file });
@@ -173,7 +173,7 @@ describe('миграция схемы v17 -> v18', () => {
 
     store = openStore({ file });
     const check = new DatabaseSync(file, { readOnly: true });
-    assert.equal(Number(check.prepare('PRAGMA user_version').get().user_version), 18);
+    assert.equal(Number(check.prepare('PRAGMA user_version').get().user_version), 19);
     const tables = check.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'model_availability%' ORDER BY name").all().map((row) => row.name);
     assert.deepEqual(tables, ['model_availability', 'model_availability_history']);
     check.close();

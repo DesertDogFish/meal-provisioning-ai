@@ -10,6 +10,20 @@
 
 ### Added
 
+- k5970: автосбор данных процесса без ручных вызовов агента. Факты сессии DSH пишутся
+  в замер по ходу работы: токены/вызовы инструментов/раунды/ретраи - сразу по событиям
+  (assistant/message, tool/ptc-dispatch|tool/result, turn/start, llm/retry), этапы - на
+  границе закрытого шага/хода (projectSessionTrace), тесты - событиями test_run. Новая
+  таблица store `session_telemetry` (схема v19) хранит session->agent, card/measurement,
+  накопленные счётчики/этапы и last_seq: после рестарта плагина привязка восстанавливается
+  без повторного subagent/catalog, повтор события с тем же seq не считается дважды. Тик
+  (`auto_close_iterations`) сам закрывает итерацию Done-карточки из фактов (закрытые
+  замеры, test_run, git-объём коммитов): строка метрики + мини-ретро в store и рендерах,
+  guard-closing-ворота и откат при красном, повтор идемпотентен; ручной iteration_close
+  остаётся фолбэком. Новая производная метрика `autoCollectedShare` - доля замеров окна
+  с автоматически собранными данными (этапы hooks/mixed, usage, tool_calls, retries,
+  rounds). Тесты: store/session-telemetry, services/measurement-telemetry,
+  services/auto-iteration, derived-metrics, tick.
 - k5949: ручка «без обходов» `gates.forbidBypass` (bool, по умолчанию false; реестр §O.6,
   `PROCESS_SETTING_KEYS`, `DEFAULT_CONFIG`/`CONFIG_SCHEMA`): при включении guard добавляет
   правило `обход` (маркеры `bypass-count` в последних 5 итерациях, журналы из главного

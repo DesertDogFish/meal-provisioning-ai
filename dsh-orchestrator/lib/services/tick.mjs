@@ -40,11 +40,12 @@ import { pushGateProblems, unpushedMainMinutesOf } from '../push-gate.mjs';
 import { closedColumnIds, isClosedCard } from '../card-closure.mjs';
 import { DEFAULT_STALE_PING_MIN, applyLiveStatus, collectAgentStatus } from './live-status.mjs';
 import { detectStalled, resolveLeaseFile } from './handover.mjs';
-import { checkGuard } from './guard.mjs';
+import { checkGuard, projectRootOfStore } from './guard.mjs';
 import { collectSignalsOnce } from './signals.mjs';
 import { archiveStaleInjects } from '../inject-rules.mjs';
 
 import { sweepImprovements } from './improvements.mjs';
+import { autoCloseIterations } from './auto-iteration.mjs';
 
 
 /** Виды событий тика из канонического реестра O.2 (Приложение O.2 спеки). */
@@ -646,6 +647,31 @@ function pruneModelAvailabilityHistory({ store, nowMs }) {
   store.modelAvailability.prune({ now: new Date(nowMs), days: 60 });
 }
 
+/**
+ * k5970: автоматическое закрытие итераций Done-карточек из фактов (замеры, test_run,
+ * git-объём) - без ручного вызова iteration_close агентом. Шаг включён по умолчанию,
+ * когда известен корень проекта (config.autoIteration.root / config.root / store в .dsh);
+ * config.autoIteration = { enabled:false, guard, scan, dryRun, limit } - порты для тестов
+ * и выключатель. Ошибка шага изолируется общим циклом тика (tick_error).
+ */
+function autoCloseDoneIterations({ store, config, nowMs }) {
+  const options = config?.autoIteration ?? {};
+  if (options.enabled === false) return;
+  const root = options.root ?? config?.root ?? projectRootOfStore(store);
+  if (!root) return;
+  // Событие iteration_closed по каждой закрытой карточке пишет сам closeIteration;
+  // тик только запускает шаг. Красный guard откатывает записи - повтор на следующем тике.
+  autoCloseIterations({
+    store,
+    root,
+    guard: options.guard,
+    scan: options.scan,
+    dryRun: options.dryRun === true,
+    limit: options.limit,
+    now: new Date(nowMs),
+  });
+}
+
 /** Проверки тика в порядке событий: имя нужно для tick_error. */
 export const TICK_CHECKS = Object.freeze([
   ['reconcile_board', reconcileBoard],
@@ -662,6 +688,7 @@ export const TICK_CHECKS = Object.freeze([
 
   ['sweep_improvements', sweepImprovementCandidates],
   ['prune_model_availability', pruneModelAvailabilityHistory],
+  ['auto_close_iterations', autoCloseDoneIterations],
 
   ['guard', checkGuard],
 ]);

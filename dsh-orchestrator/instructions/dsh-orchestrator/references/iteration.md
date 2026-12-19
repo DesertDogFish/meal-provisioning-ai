@@ -111,6 +111,9 @@ node scripts/flow.mjs review --card <id> --commit <sha>
 ## 7. Мерж, снос, тесты и пуш
 - Принято → оркестратор мержит в `pool.branch` (`node scripts/integrate.mjs` / `node scripts/slice.mjs merge`);
   `integrate.mjs` не мержит при свежем красном CI на main (кроме `ci-red`).
+- Итерация Done-карточки закрывается автоматически тиком (`auto_close_iterations`): строка
+  метрики и мини-ретро собираются из фактов замера/test_run/git-объёма; ручной `iteration_close`
+  нужен только как фолбэк для нестандартных случаев.
 - При переводе карточки в Done сервис сам закрывает открытый замер и сносит worktree/lease
   (`worktree_cleanup_failed` в журнале, если дерево грязное); если срез закрыт вручную раньше —
   `worktree_remove`. Целевые тесты среза — в main сразу после merge.

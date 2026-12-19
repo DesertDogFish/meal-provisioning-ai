@@ -10,6 +10,7 @@ import { createAgentsRepository } from './agents.mjs';
 import { createAgentLiveRepository } from './agent-live.mjs';
 import { createModelAvailabilityRepository } from './model-availability.mjs';
 import { createMeasurementsRepository } from './measurements.mjs';
+import { createSessionTelemetryRepository } from './session-telemetry.mjs';
 import { createNotificationsRepository } from './notifications.mjs';
 import { createHypothesesRepository } from './hypotheses.mjs';
 import { createCiStatusRepository } from './ci-status.mjs';
@@ -585,6 +586,8 @@ export function openStore({ file = '', root } = {}) {
     // k5935: временная недоступность моделей/провайдеров пула по лимитам провайдера.
     modelAvailability: createModelAvailabilityRepository(db),
     measurements: createMeasurementsRepository(db),
+    // k5970: чекпойнты фактов сессии DSH (session -> agent, счётчики, этапы) для рестарта.
+    sessionTelemetry: createSessionTelemetryRepository(db),
     // k5912: SQL-метрики §14.2/§15.1 (queries.mjs) через именованный запрос, без выдачи соединения.
     metrics: createMetricsRepository(db),
     notifications: createNotificationsRepository(db),
