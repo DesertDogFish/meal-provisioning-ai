@@ -8,6 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { seedBoardStore } from './tests/seed-board-store.mjs';
+
 const ROOT = process.cwd();
 let dir = null;
 
@@ -17,7 +19,10 @@ function makeProject({ cards = [] } = {}) {
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
   fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(dir, 'dsh-orchestrator'), { recursive: true });
-  fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards }), 'utf8');
+  // Доска в рантайме - store: архивный .dsh-kanban.json только импортируется тестовым мостом.
+  const boardFile = path.join(dir, '.dsh-kanban.json');
+  fs.writeFileSync(boardFile, JSON.stringify({ cards }), 'utf8');
+  seedBoardStore({ boardFile, storeFile: path.join(dir, '.dsh', 'orchestrator.db') });
   return dir;
 }
 
@@ -55,7 +60,7 @@ function goodTests() {
 }
 
 const CARD_FEATURE = { id: 'k10', columnId: 'c1', title: 'новая функция', note: 'Задача: tasks/t.md', label: 'New Feature' };
-const CARD_BUG = { id: 'k11', columnId: 'c1', title: 'баг: не работает кнопка', note: 'Задача: tasks/t.md', label: 'bug' };
+const CARD_BUG = { id: 'k11', columnId: 'c1', title: 'баг: не работает кнопка', note: 'Задача: tasks/t.md', label: 'bug', priority: 'P2' };
 const CARD_LITE = { id: 'k12', columnId: 'c1', title: 'поправить отступ и радиус', note: 'Задача: tasks/t.md' };
 
 describe('flow.mjs: флоу и запреты', () => {
@@ -222,7 +227,7 @@ describe('flow.mjs: флоу и запреты', () => {
 });
 
 describe('k2429: durable-фаза flow (tmp/flow - только кэш)', () => {
-  const CARD_WORK = { id: 'k20', columnId: 'c2', title: 'в работе', note: 'Задача: tasks/t.md', priority: 'low' };
+  const CARD_WORK = { id: 'k20', columnId: 'c2', title: 'в работе', note: 'Задача: tasks/t.md', priority: 'P2' };
 
   beforeEach(() => {
     dir = null;
@@ -318,7 +323,7 @@ describe('k2429: durable-фаза flow (tmp/flow - только кэш)', () => 
   });
 });
 
-const CARD_HIGH = { id: 'k13', columnId: 'c1', title: 'сложная функция', note: 'Задача: tasks/t.md', priority: 'high' };
+const CARD_HIGH = { id: 'k13', columnId: 'c1', title: 'сложная функция', note: 'Задача: tasks/t.md', priority: 'P0' };
 
 describe('k2147: review-шаг для high', () => {
   const toTests = () => {
@@ -368,22 +373,35 @@ describe('k2187: щели гейта', () => {
     expect(state('k13').phase).toBe('review');
   });
 
-  it('сбой доски → НЕЛЬЗЯ, а не «не high»', () => {
+  it('сбой store → НЕЛЬЗЯ, а не «не high»', () => {
     makeProject({ cards: [CARD_FEATURE] });
     run(['start', '--card', 'k10', '--agent', 'a']);
     run(['plan', '--card', 'k10', '--file', goodPlan()]);
     run(['approve', '--card', 'k10']);
     run(['report', '--card', 'k10', '--file', goodReport()]);
-    fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), '{ битая доска', 'utf8');
+    const db = path.join(dir, '.dsh', 'orchestrator.db');
+    for (const suffix of ['', '-wal', '-shm']) fs.rmSync(db + suffix, { force: true });
+    fs.writeFileSync(db, 'не база', 'utf8');
     const r = run(['tests', '--card', 'k10', '--file', goodTests()]);
     expect(r.code).toBe(1);
     expect(r.out).toMatch(/НЕЛЬЗЯ/);
+    expect(r.out).toMatch(/уровень карточки неизвестен/);
+  });
+
+  it('k5830: архивный .dsh-kanban.json не читается - режим по store-карточке', () => {
+    makeProject({ cards: [CARD_FEATURE] });
+    // Архив врёт: та же карточка выглядит багом. Читался бы архив - был бы quick вместо full.
+    fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards: [{ ...CARD_BUG, id: 'k10' }] }), 'utf8');
+    const r = run(['start', '--card', 'k10', '--agent', 'a']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/Требования к плану/);
+    expect(r.out).not.toMatch(/БЫСТРЫЙ РЕЖИМ|RED/);
   });
 });
 
 describe('k2215: ревью обязательно для medium+, low не требует', () => {
-  const CARD_MEDIUM = { id: 'k13', columnId: 'c1', title: 'средняя функция', note: 'Задача: tasks/t.md', priority: 'medium' };
-  const CARD_LOW = { id: 'k13', columnId: 'c1', title: 'мелкая правка', note: 'Задача: tasks/t.md', priority: 'low' };
+  const CARD_MEDIUM = { id: 'k13', columnId: 'c1', title: 'средняя функция', note: 'Задача: tasks/t.md', priority: 'P1' };
+  const CARD_LOW = { id: 'k13', columnId: 'c1', title: 'мелкая правка', note: 'Задача: tasks/t.md', priority: 'P2' };
 
   const toTests = () => {
     run(['start', '--card', 'k13', '--agent', 'a']);
@@ -409,7 +427,7 @@ describe('k2215: ревью обязательно для medium+, low не тр
 });
 
 describe('k5272: машина состояний флоу (порядок этапов)', () => {
-  const CARD = { id: 'k30', columnId: 'c1', title: 'новая функция', note: 'Задача: tasks/t.md', label: 'New Feature', priority: 'low' };
+  const CARD = { id: 'k30', columnId: 'c1', title: 'новая функция', note: 'Задача: tasks/t.md', label: 'New Feature', priority: 'P2' };
 
   beforeEach(() => {
     dir = null;
@@ -522,6 +540,84 @@ describe('k5272: машина состояний флоу (порядок эта
     const j = state('k30');
     expect(j.phase).toBe('plan_submitted');
     expect(j.forced[0]).toMatchObject({ stage: 'plan', from: 'none', reason: 'журнал потерян' });
+  });
+});
+
+describe('k5830: worktree читает store и общий журнал главного checkout', () => {
+  let base = null;
+  const git = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const runIn = (cwd, args) => {
+    const r = spawnSync('node', ['scripts/flow.mjs', ...args], { cwd, encoding: 'utf8', timeout: 60000 });
+    return { code: r.status ?? 1, stdout: r.stdout || '', out: (r.stdout || '') + (r.stderr || '') };
+  };
+
+  beforeEach(() => {
+    dir = null;
+    base = null;
+  });
+  afterEach(() => {
+    if (base && fs.existsSync(base)) fs.rmSync(base, { recursive: true, force: true });
+    base = null;
+    dir = null;
+  });
+
+  /** Главный checkout с store и linked worktree; архивный .dsh-kanban.json намеренно врёт. */
+  function makeWorktreeProject() {
+    base = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-wt-'));
+    const main = path.join(base, 'main');
+    const wt = path.join(base, 'wt');
+    fs.mkdirSync(main, { recursive: true });
+    git(main, ['init', '-q']);
+    git(main, ['config', 'user.email', 't@t']);
+    git(main, ['config', 'user.name', 't']);
+    git(main, ['commit', '-q', '--allow-empty', '-m', 'base']);
+    git(main, ['worktree', 'add', '-q', wt, '-b', 'wt-branch']);
+    // Архив говорит Todo (c1) - если flow прочитает его, карточка будет не найдена или фаза start.
+    const archive = JSON.stringify({
+      schemaVersion: 6,
+      completedColumnId: 'c4',
+      columns: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }],
+      labels: [],
+      cards: [{ id: 'k20', columnId: 'c1', title: 'архив', note: '' }],
+    });
+    for (const root of [main, wt]) {
+      fs.mkdirSync(path.join(root, 'tasks'), { recursive: true });
+      fs.cpSync(path.join(ROOT, 'scripts'), path.join(root, 'scripts'), { recursive: true });
+      fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(root, 'dsh-orchestrator'), { recursive: true });
+      fs.writeFileSync(path.join(root, '.dsh-kanban.json'), archive, 'utf8');
+    }
+    seedBoardStore({
+      board: { cards: [{ id: 'k20', columnId: 'c2', title: 'в работе', note: 'Задача: tasks/t.md', priority: 'P2' }] },
+      storeFile: path.join(main, '.dsh', 'orchestrator.db'),
+    });
+    return { main, wt };
+  }
+
+  it('status в worktree показывает ту же карточку и фазу, что в главном checkout', () => {
+    const { main, wt } = makeWorktreeProject();
+    const fromWt = runIn(wt, ['status', '--card', 'k20']);
+    const fromMain = runIn(main, ['status', '--card', 'k20']);
+    expect(fromWt.code, fromWt.out).toBe(0);
+    expect(fromMain.code, fromMain.out).toBe(0);
+    const pick = (r) => {
+      const j = JSON.parse(r.stdout);
+      return { card: j.card, phase: j.phase, column: j.column };
+    };
+    expect(pick(fromWt)).toEqual(pick(fromMain));
+    // store (In Progress), а не архив (Todo): в worktree карточка найдена и фаза не start
+    expect(pick(fromWt)).toEqual({ card: 'k20', phase: 'plan_approved', column: 'c2' });
+  });
+
+  it('журнал флоу один: worktree читает и пишет tmp/flow главного checkout', () => {
+    const { main, wt } = makeWorktreeProject();
+    const journal = path.join(main, 'tmp', 'flow', 'k20.json');
+    fs.mkdirSync(path.dirname(journal), { recursive: true });
+    fs.writeFileSync(journal, JSON.stringify({ card: 'k20', phase: 'plan_requested' }), 'utf8');
+    const r = runIn(wt, ['status', '--card', 'k20']);
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toMatch(/кэш синхронизирован: plan_requested → plan_approved/);
+    expect(JSON.parse(fs.readFileSync(journal, 'utf8')).phase).toBe('plan_approved');
+    expect(fs.existsSync(path.join(wt, 'tmp', 'flow'))).toBe(false);
   });
 });
 
