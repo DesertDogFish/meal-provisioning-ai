@@ -10,8 +10,7 @@
 
 import { DatabaseSync } from 'node:sqlite';
 
-import { DEFAULT_BUSY_TIMEOUT_MS, SCHEMA_VERSION, resolveDbPath, schemaVersion } from '../../store/db.mjs';
-import { mainCheckoutRoot } from '../../session-files.mjs';
+import { DEFAULT_BUSY_TIMEOUT_MS, SCHEMA_VERSION, runtimeDbPath, schemaVersion } from '../../store/db.mjs';
 import { measurementFromRow } from '../../store/measurements.mjs';
 import { isPaused, openSegmentIndex } from '../../measurement-segments.mjs';
 import { projectFs, projectRoot } from '../context.mjs';
@@ -40,9 +39,9 @@ export function lastSegmentActivity(measurement) {
 export function readMeasurementStates() {
   const result = { activeAgents: new Set(), pausedAgents: new Set(), openCards: new Set(), openByAgent: new Map(), open: 0 };
   try {
-    // Store один на проект и живёт в главном checkout: из worktree корень сводится к нему,
-    // иначе guard не видит открытые замеры и красит живой старт в мёртвый (k5882/k5944).
-    const file = resolveDbPath({ root: mainCheckoutRoot(projectRoot()) });
+    // k5944/k5882: store ГЛАВНОГО checkout, а не worktree (иначе guard в дереве кодера
+    // не видит открытые замеры и красит своё же «In Progress без открытого замера»).
+    const file = runtimeDbPath({ root: projectRoot() });
     if (!projectFs.existsSync(file)) return result;
     const db = new DatabaseSync(file, { readOnly: true });
     try {

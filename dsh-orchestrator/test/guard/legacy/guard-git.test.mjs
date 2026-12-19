@@ -291,17 +291,52 @@ describeBash('k2230: у каждого кодера своя итерация', 
     expect(r.out).not.toMatch(/задание отправлено, но агент не создан/);
   });
 
-  it('анти-заморозка: финиш старше 2ч без строки метрики — косяк «итерации»', () => {
+  it('анти-заморозка: финиш Done-карточки старше 2ч без строки метрики — косяк «итерации»', () => {
     const old = new Date(Date.now() - 3 * 3600_000).toISOString();
     makeProject({
-      cards: [CARD('k1', 'c1')],
+      cards: [{ ...CARD('k1', 'c4'), completedAt: new Date().toISOString() }],
+      statuses: { k1: 'DONE' },
       raw: [
         START('k1', 'ghost', { ts: old }),
-        { kind: 'finish', ts: old, card: 'k1', agent: 'ghost', role: 'coder', total_min: 5 },
+        { kind: 'finish', ts: old, start_ts: old, card: 'k1', agent: 'ghost', role: 'coder', total_min: 5 },
       ],
     });
     const r = guard();
     expect(r.out).toMatch(/финиши без закрытой итерации/);
+  });
+
+  it('k5944: пауза и продолжение в In Progress не дают «журналы замерли»', () => {
+    const old = new Date(Date.now() - 3 * 3600_000).toISOString();
+    const recent = new Date(Date.now() - 5 * 60_000).toISOString();
+    makeProject({
+      cards: [CARD('k5887', 'c2')],
+      statuses: { k5887: 'IN_PROGRESS' },
+      pool: POOL,
+      raw: [
+        START('k5887', 'coder-old', { ts: old }),
+        { kind: 'finish', ts: old, start_ts: old, card: 'k5887', agent: 'coder-old', role: 'coder', total_min: 5, paused: true },
+        START('k5887', 'coder-new', { ts: recent }),
+      ],
+    });
+    const r = guard();
+    expect(r.out).not.toMatch(/финиши без закрытой итерации/);
+  });
+
+  it('k5944: легаси-финиш карточки в работе с открытым замером — не заморозка', () => {
+    const old = new Date(Date.now() - 3 * 3600_000).toISOString();
+    const recent = new Date(Date.now() - 5 * 60_000).toISOString();
+    makeProject({
+      cards: [CARD('k5887', 'c2')],
+      statuses: { k5887: 'IN_PROGRESS' },
+      pool: POOL,
+      raw: [
+        START('k5887', 'coder-old', { ts: old }),
+        { kind: 'finish', ts: old, start_ts: old, card: 'k5887', agent: 'coder-old', role: 'coder', total_min: 5 },
+        START('k5887', 'coder-new', { ts: recent }),
+      ],
+    });
+    const r = guard();
+    expect(r.out).not.toMatch(/финиши без закрытой итерации/);
   });
 
   it('открытый замер чужого агента на другой карточке не даёт drift-проблему при закрытии k1', () => {

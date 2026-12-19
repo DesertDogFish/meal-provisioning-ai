@@ -833,10 +833,22 @@ if (boardForIter) {
   if (!ciMode && rawJournal.mtime) {
     try {
       // lite-потоки (k4400) идут без карточки и итерации: их финиши - не долг закрытия.
-      // Снятые в Archive карточки (ревизия очереди) не держат журнал: их финиши - не долг закрытия.
-      const archivedIds = new Set((boardForIter.cards || []).filter((c) => c.columnId === 'archive').map((c) => c.id));
-      const frozen = finishedWithoutMetric(rawJournal.records, metricsText, { olderThanMin: guardSettings.finishedWithoutMetricMin })
-        .filter((f) => !/^lite-/.test(String(f.card)) && !archivedIds.has(String(f.card)));
+      // k5944: итерация закрывается на Done - финиш карточки в работе (In Progress/Review)
+      // или в Archive не долг; промежуточная пауза (finish=paused, k5930) и открытый/свежий
+      // замер на ту же карточку (store или живой старт) тоже не «журналы замерли».
+      const skipCardIds = new Set((boardForIter.cards || [])
+        .filter((c) => c.columnId !== boardForIter.completedColumnId)
+        .map((c) => c.id));
+      let openCards = new Set();
+      try { openCards = new Set(readMeasurementStates().openCards); } catch { /* store недоступен - судим по журналу */ }
+      for (const [, timer] of liveTimers(rawJournal.records).started) {
+        if (timer?.card) openCards.add(String(timer.card));
+      }
+      const frozen = finishedWithoutMetric(rawJournal.records, metricsText, {
+        olderThanMin: guardSettings.finishedWithoutMetricMin,
+        skipCards: skipCardIds,
+        openCards,
+      }).filter((f) => !/^lite-/.test(String(f.card)));
       if (frozen.length) {
         add('итерации', `финиши без закрытой итерации старше ${guardSettings.finishedWithoutMetricMin} мин: ${frozen.map((f) => f.card).join(', ')} — журналы замерли`, 'закрой итерации: node scripts/iteration-close.mjs --card <id> --retro "…" (этапы добери stage-записями из отчётов агентов)', {
           cards: frozen.map((f) => f.card),

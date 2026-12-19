@@ -388,6 +388,36 @@ describe('process-14.12: добор пунктов', () => {
     expect(finishedWithoutMetric(recs, metrics, { now }).map((x) => x.card)).toEqual(['k2']);
   });
 
+  it('k5944: пауза (finish=paused) и продолжение не считаются заморозкой журналов', () => {
+    const now = new Date('2026-12-19T20:00:00Z');
+    const old = '2026-12-19T17:00:00Z';
+    const metrics = '| 2026-12-18 | k1 | 5 |\n';
+    const recs = [
+      { kind: 'start', card: 'k5887', agent: 'c1', ts: '2026-12-19T16:00:00Z', role: 'coder' },
+      { kind: 'finish', card: 'k5887', agent: 'c1', ts: old, start_ts: '2026-12-19T16:00:00Z', role: 'coder', paused: true },
+      // продолжение после паузы - новый сегмент того же открытого замера
+      { kind: 'start', card: 'k5887', agent: 'c2', ts: '2026-12-19T19:00:00Z', role: 'coder' },
+      // пауза без продолжения - тоже не долг: итерация закрывается на Done
+      { kind: 'finish', card: 'k5888', agent: 'c3', ts: old, role: 'coder', paused: true },
+    ];
+    expect(finishedWithoutMetric(recs, metrics, { now })).toEqual([]);
+  });
+
+  it('k5944: финиш карточки в работе или с открытым замером не долг; Done без метрики — долг', () => {
+    const now = new Date('2026-12-19T20:00:00Z');
+    const old = '2026-12-19T17:00:00Z';
+    const metrics = '| 2026-12-18 | k1 | 5 |\n';
+    const recs = ['k2', 'k3', 'k4', 'k5'].map((card) => ({ kind: 'finish', card, ts: old, agent: 'c', role: 'coder' }));
+    // k2 в работе (не Done) - не судим; k3 Done, но замер открыт - не заморозка;
+    // k4/k5 Done без открытого замера - долг закрытия итерации.
+    const frozen = finishedWithoutMetric(recs, metrics, {
+      now,
+      skipCards: new Set(['k2']),
+      openCards: new Set(['k3']),
+    });
+    expect(frozen.map((x) => x.card)).toEqual(['k4', 'k5']);
+  });
+
   it('бюджеты: потолок вниз — не ослабление, вверх — ослабление; пол наоборот', () => {
     expect(loosenedKeys({ a: 10, b: 5 }, { a: 0, b: 5 }, 'max')).toEqual([]);
     expect(loosenedKeys({ a: 10 }, { a: 12 }, 'max')).toEqual([{ key: 'a', before: 10, after: 12 }]);
