@@ -42,6 +42,7 @@ const {
   parseAgent, parseAgentsPage, dedupeById, formatContact, statusCounts,
 } = await import('./agents.jsx')
 const descriptor = (await import('./agents.jsx')).default
+const { default: AGENTS_CSS } = await import('../styles/agents-css.js')
 
 /* ---------- фикстуры контракта ---------- */
 
@@ -224,6 +225,15 @@ test('loading: скелетон таблицы до ответа транспо�
   assert.ok(skeleton)
   assert.equal(skeleton.getAttribute('aria-busy'), 'true')
   assert.equal(hostElement.querySelector('.agents-table'), null)
+})
+
+test('фильтры: подпись и счётчик не слипаются - у кнопок .seg есть зазор', () => {
+  const clean = AGENTS_CSS.replace(/\/\*[\s\S]*?\*\//g, '')
+  const rule = clean.match(/\.seg button\s*\{([^}]*)\}/)
+  assert.ok(rule, 'правило .seg button в AGENTS_CSS')
+  const gap = rule[1].match(/(?:^|;)\s*gap:\s*([^;]+)/)
+  assert.ok(gap, '.seg button без gap')
+  assert.ok(parseInt(gap[1], 10) > 0, 'gap должен быть положительным: ' + gap[1])
 })
 
 test('пусто: «Агентов нет», без таблицы и фильтра', async () => {

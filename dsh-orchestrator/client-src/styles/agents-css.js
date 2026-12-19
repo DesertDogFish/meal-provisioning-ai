@@ -121,6 +121,7 @@ export default `
   .seg button {
     display: inline-flex;
     align-items: center;
+    gap: 6px;
     height: 26px;
     padding: 0 10px;
     border: 1px solid transparent;

@@ -233,7 +233,8 @@ export function apply(ctx) {
       const resolve = (request) => {
         const root = resolvePanelRoot(ctx, workspace, registry, request)
         const store = workspace.storeFor(root)
-        return { store, tools: toolsFor(store) }
+        // k5899: панельный agentStatus видит живых субагентов сессии, как DSH-тулы.
+        return { store, tools: toolsFor(store), liveAgents }
       }
       const disposers = registerPanelRoutes({ connection: connectionCtx.connection, resolve })
       return () => { for (const dispose of disposers) dispose() }
