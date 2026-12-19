@@ -25,6 +25,9 @@ import {
   THEORY_REGISTRY, addTheory, checkTheory, latestTheories, parseTheoryLog, pathIdOf, pathLabel,
   planInjectRoute, planPracticesRoute, routeTheory, summarizeTheories, theoryGateProblems, theoryPath,
 } from './lib/theories.mjs';
+import { openStore } from './lib/store/index.mjs';
+import { resolveDbPath } from './lib/store/db.mjs';
+import { importTheories } from '../dsh-orchestrator/lib/services/theories.mjs';
 import { WAIVERS_FILE } from './lib/waivers.mjs';
 import { addWaiver, parseWaivers, renewWaiver, serializeWaivers } from './lib/waivers-edit.mjs';
 
@@ -68,6 +71,33 @@ const appendRegistry = (file, line) => {
   appendFileSync(file, line + '\n', 'utf8');
 };
 
+/**
+ * Доступ к реестру теорий (k5887): по умолчанию источник - store, а
+ * tasks/theories.jsonl - его рендер. --registry оставляет файловый режим
+ * (тесты и полигон). Мутация пишет store и сразу перерисовывает файл.
+ */
+function openRegistry(args) {
+  const file = registryFile(args);
+  if (typeof args.registry === 'string') {
+    return { file, mode: 'file', read: () => readText(file), append: (line) => appendRegistry(file, line), close: () => {} };
+  }
+  const store = openStore({ file: resolveDbPath() });
+  // Первый запуск на живой БД: хвост файла переносится тем же импортом, что у CLI.
+  if (!store.journals.theories.count()) {
+    try { importTheories({ store, file }); } catch { /* реестра нет - начинаем пустой */ }
+  }
+  return {
+    file,
+    mode: 'store',
+    read: () => store.journals.theories.render(),
+    append: (line) => {
+      store.journals.theories.add(JSON.parse(line));
+      writeAtomic(file, store.journals.theories.render());
+    },
+    close: () => store.close(),
+  };
+}
+
 function reportText(args) {
   if (typeof args.text === 'string') return args.text;
   if (args.report === true) return '';
@@ -78,15 +108,15 @@ function reportText(args) {
   return '';
 }
 
-function cmdAdd(args) {
+function cmdAdd(args, registry) {
   const text = reportText(args);
   if (!text.trim()) {
     console.error('✗ нечего разбирать: передай --report <файл>, --report - (stdin) или --text "<отчёт>"');
     return 1;
   }
-  const file = typeof args.registry === 'string' ? args.registry : THEORY_REGISTRY;
+  const file = registry.file;
   const res = addTheory({
-    registryText: readText(file),
+    registryText: registry.read(),
     card: typeof args.card === 'string' ? args.card : '',
     agent: typeof args.agent === 'string' ? args.agent : '',
     reportText: text,
@@ -104,15 +134,14 @@ function cmdAdd(args) {
     console.log('= ' + res.reason + ': ' + (res.entry?.id ?? ''));
     return 0;
   }
-  mkdirSync(dirname(file), { recursive: true });
-  appendFileSync(file, res.line + '\n', 'utf8');
+  registry.append(res.line);
   console.log('✓ теория ' + res.entry.id + ' записана: ' + res.entry.card + ' от ' + res.entry.agent + ' → ' + file);
   return 0;
 }
 
-function cmdList(args) {
-  const file = registryFile(args);
-  const records = parseTheoryLog(readText(file));
+function cmdList(args, registry) {
+  const file = registry.file;
+  const records = parseTheoryLog(registry.read());
   const theories = latestTheories(records);
   const status = typeof args.status === 'string' ? args.status.toLowerCase() : null;
   const path = pathIdOf(args.path);
@@ -135,11 +164,11 @@ function cmdList(args) {
   return 0;
 }
 
-function cmdCheck(args) {
-  const file = registryFile(args);
-  const res = checkTheory({ registryText: readText(file), id: args.id, status: args.status, evidence: args.evidence });
+function cmdCheck(args, registry) {
+  const file = registry.file;
+  const res = checkTheory({ registryText: registry.read(), id: args.id, status: args.status, evidence: args.evidence });
   if (!res.ok) { failLines(res.errors); return 1; }
-  appendRegistry(file, res.line);
+  registry.append(res.line);
   const path = theoryPath(res.entry);
   console.log('✓ ' + res.entry.id + ': ' + res.entry.status + (path ? ' · путь «' + pathLabel(path) + '»' : '') + ' → ' + file);
   if (res.entry.status === 'подтверждена' && !path) {
@@ -182,10 +211,10 @@ function planPracticesWrite(args, entry) {
   };
 }
 
-function cmdRoute(args) {
-  const file = registryFile(args);
+function cmdRoute(args, registry) {
+  const file = registry.file;
   const route = routeTheory({
-    registryText: readText(file), id: args.id, path: args.path, reason: args.reason,
+    registryText: registry.read(), id: args.id, path: args.path, reason: args.reason,
     card: args.card, injectLine: args.line, tag: args.tag,
   });
   if (!route.ok) { failLines(route.errors); return 1; }
@@ -214,14 +243,14 @@ function cmdRoute(args) {
     return 0;
   }
   for (const [f, text] of writes) writeAtomic(f, text);
-  appendRegistry(file, JSON.stringify(route.entry));
+  registry.append(JSON.stringify(route.entry));
   console.log('✓ ' + route.entry.id + ' → путь «' + pathLabel(pathId) + '» → ' + file);
   return 0;
 }
 
-function cmdGate(args) {
-  const file = registryFile(args);
-  const problems = theoryGateProblems(parseTheoryLog(readText(file)));
+function cmdGate(args, registry) {
+  const file = registry.file;
+  const problems = theoryGateProblems(parseTheoryLog(registry.read()));
   if (!problems.length) { console.log('✓ теории: подтверждённые разведены по путям'); return 0; }
   console.error('✗ гейт теорий: ' + problems.length + ' проблем');
   for (const p of problems) console.error('  - ' + p);
@@ -231,13 +260,20 @@ function cmdGate(args) {
 function main(argv) {
   const args = parseArgs(argv);
   const cmd = args._[0] ?? 'list';
-  if (cmd === 'add') return cmdAdd(args);
-  if (cmd === 'list') return cmdList(args);
-  if (cmd === 'check') return cmdCheck(args);
-  if (cmd === 'route') return cmdRoute(args);
-  if (cmd === 'gate') return cmdGate(args);
-  console.error('✗ неизвестная команда: ' + cmd + ' (есть: add, list, check, route, gate)');
-  return 1;
+  if (!['add', 'list', 'check', 'route', 'gate'].includes(cmd)) {
+    console.error('✗ неизвестная команда: ' + cmd + ' (есть: add, list, check, route, gate)');
+    return 1;
+  }
+  const registry = openRegistry(args);
+  try {
+    if (cmd === 'add') return cmdAdd(args, registry);
+    if (cmd === 'list') return cmdList(args, registry);
+    if (cmd === 'check') return cmdCheck(args, registry);
+    if (cmd === 'route') return cmdRoute(args, registry);
+    return cmdGate(args, registry);
+  } finally {
+    registry.close();
+  }
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;

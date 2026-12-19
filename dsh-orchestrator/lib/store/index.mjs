@@ -189,25 +189,63 @@ export function createTheoriesRepository(db) {
     'INSERT INTO theories (id, at, card, agent, status, evidence, path, observed, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
   );
   const listStmt = db.prepare('SELECT * FROM theories ORDER BY seq');
+  const countStmt = db.prepare('SELECT COUNT(*) AS n FROM theories');
   const latestStmt = db.prepare(
     'SELECT t.* FROM theories t JOIN (SELECT id, MAX(seq) AS seq FROM theories GROUP BY id) m ON m.seq = t.seq ORDER BY t.seq',
   );
+  const insert = (record) => insertStmt.run(
+    requireText(record.id, 'theories.id'), requireText(record.at, 'theories.at'),
+    record.card ?? null, record.agent ?? null, requireText(record.status, 'theories.status'),
+    cell(record.evidence), record.path ?? null, cell(record.observed), JSON.stringify(record),
+  );
   return {
+    count: () => Number(countStmt.get().n),
     add(record) {
       if (record === null || typeof record !== 'object' || Array.isArray(record)) {
         throw new TypeError('theories: запись должна быть объектом');
       }
-      insertStmt.run(
-        requireText(record.id, 'theories.id'), requireText(record.at, 'theories.at'),
-        record.card ?? null, record.agent ?? null, requireText(record.status, 'theories.status'),
-        cell(record.evidence), record.path ?? null, cell(record.observed), JSON.stringify(record),
-      );
+      insert(record);
     },
     list: () => listStmt.all().map(toTheory),
     latest: () => latestStmt.all().map(toTheory),
     render: () => {
       const rows = listStmt.all();
       return rows.map((row) => row.payload_json).join('\n') + (rows.length ? '\n' : '');
+    },
+    /**
+     * Импорт строк tasks/theories.jsonl (k5887): ключ идемпотентности - канонический JSON
+     * записи. Это журнал, а не реестр: разные версии одной теории (T-0001 ждёт → подтверждена)
+     * остаются обе, а точный повтор строки не дублируется.
+     * @returns {{imported: number, skipped: number, invalid: number}}
+     */
+    importRows(records = []) {
+      const known = new Map();
+      for (const row of listStmt.all()) {
+        const key = JSON.stringify(JSON.parse(row.payload_json));
+        known.set(key, (known.get(key) ?? 0) + 1);
+      }
+      const result = { imported: 0, skipped: 0, invalid: 0 };
+      withTransaction(db, () => {
+        for (const record of records) {
+          if (record === null || typeof record !== 'object' || Array.isArray(record)
+            || typeof record.id !== 'string' || !record.id.trim()
+            || typeof record.at !== 'string' || !record.at.trim()
+            || typeof record.status !== 'string' || !record.status.trim()) {
+            result.invalid += 1;
+            continue;
+          }
+          const key = JSON.stringify(record);
+          const left = known.get(key) ?? 0;
+          if (left > 0) {
+            known.set(key, left - 1);
+            result.skipped += 1;
+            continue;
+          }
+          insert(record);
+          result.imported += 1;
+        }
+      });
+      return result;
     },
   };
 }
