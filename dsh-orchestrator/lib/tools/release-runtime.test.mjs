@@ -74,8 +74,7 @@ function readyRelease({ id = RELEASE_ID, releaseBranch = RELEASE_BRANCH, cardIds
 }
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-runtime-'));
-  store = openStore({ file: path.join(dir, 'orchestrator.db') });
+  store = openStore({ file: ':memory:' });
   for (const column of COLUMNS) store.columns.save(column);
   // store.releases - доменный фасад openStore, как в рабочем дереве.
   provider = createManualProvider({ now: () => NOW.getTime() });
@@ -89,7 +88,6 @@ afterEach(() => {
   store = null;
   provider = null;
   runtime = null;
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   dir = null;
 });
 

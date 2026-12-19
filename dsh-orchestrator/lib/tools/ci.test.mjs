@@ -19,8 +19,7 @@ let provider;
 let ci;
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-tools-'));
-  store = openStore({ file: path.join(dir, 'orchestrator.db') });
+  store = openStore({ file: ':memory:' });
   store.columns.save({ id: 'todo', title: 'Todo', position: 1 });
   store.cards.releases.create({
     id: RELEASE, name: 'Релиз', sourceBranch: 'dev', releaseBranch: 'release-1', targetBranch: 'main',
@@ -35,7 +34,6 @@ afterEach(() => {
   store = null;
   ci = null;
   provider = null;
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   dir = null;
 });
 

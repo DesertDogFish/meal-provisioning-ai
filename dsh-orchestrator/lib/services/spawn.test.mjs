@@ -26,8 +26,7 @@ let clock;
 let sleeps;
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spawn-provider-'));
-  store = openStore({ file: path.join(dir, 'orchestrator.db') });
+  store = openStore({ file: ':memory:' });
   for (const column of COLUMNS) store.columns.save(column);
   store.cards.create({ id: CARD, columnId: 'in_progress', title: 'Сбой провайдера' });
   store.agents.register({ name: AGENT, baseName: 'coder-1t', model: MODEL, createdAt: START });
@@ -40,7 +39,6 @@ beforeEach(() => {
 afterEach(() => {
   store?.close();
   store = null;
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   dir = null;
 });
 

@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { openScriptsFixture } from './lib/test-fixtures.mjs';
 
 import { bashPath, describeBash } from './lib/test-bash.mjs';
 
@@ -19,13 +20,9 @@ function sh(cmd, cwd) {
 }
 
 /** Мини-репозиторий: git init + файлы, чтобы git diff/ls-files работали как в проекте. */
+const fixture = openScriptsFixture({ id: import.meta.url, files: ['typecheck-scope.mjs'] });
 function makeRepo(files) {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scope-'));
-  fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'typecheck-scope.mjs'), path.join(dir, 'scripts', 'typecheck-scope.mjs'));
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'session-files.mjs'), path.join(dir, 'scripts', 'lib', 'session-files.mjs'));
-  fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(dir, 'dsh-orchestrator'), { recursive: true });
+  dir = fixture.reset('scope').dir;
   sh('git init -q && git config user.email t@t && git config user.name t', dir);
   fs.writeFileSync(path.join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: true, noEmit: true, jsx: 'react-jsx', moduleResolution: 'bundler', module: 'ESNext', target: 'ES2020', skipLibCheck: true }, include: ['src'] }, null, 2));
   sh('git add -A && git commit -q -m base', dir);
@@ -60,7 +57,7 @@ describeBash('typecheck-scope.mjs', () => {
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 

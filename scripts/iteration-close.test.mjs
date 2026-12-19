@@ -12,8 +12,11 @@ import { openStore } from './lib/store/index.mjs';
 import { bashPath, describeBash } from './lib/test-bash.mjs';
 import { seedBoardStore } from './tests/seed-board-store.mjs';
 import { seedCiStatus } from './tests/seed-ci-status.mjs';
+import { openScriptsFixture } from './lib/test-fixtures.mjs';
 
 const ROOT = process.cwd();
+const ICLOSE_SCRIPTS = ['iteration-close.mjs', 'metric.mjs', 'guard.mjs', 'dashboard.mjs', 'feedback-verify.mjs', 'install-hooks.mjs', 'process-config.json'];
+const fixture = openScriptsFixture({ id: import.meta.url, files: ICLOSE_SCRIPTS });
 let dir = null;
 
 const BASE = ['--files', '2', '--lines', '12', '--model', 'm/x', '--kind', 'tech'];
@@ -33,11 +36,9 @@ function setOwnerApprovals(dir, enabled) {
 }
 
 function makeProject({ cycle = REGISTRY + '| H1 | 12.12 | база | p | проверяется |\n- Наблюдение по H1 (итерация 3): x\n', cycleJson = null, retro = '## Итерация 5 · k1\nx\n', inject = null, ownerApprovals = true } = {}) {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'iclose-'));
+  dir = fixture.reset('iclose').dir;
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
-  fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(dir, 'dsh-orchestrator'), { recursive: true });
   setOwnerApprovals(dir, ownerApprovals);
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), cycle, 'utf8');
   if (cycleJson !== null) fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.json'), cycleJson, 'utf8');
@@ -97,7 +98,7 @@ describeBash('iteration-close.mjs: правило гипотез', () => {
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -317,14 +318,12 @@ describeBash('k2230: свежесть журналов по записи ите�
 });
 
 function makeCleanProject({ ownerApprovals = true } = {}) {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clean-'));
+  dir = fixture.reset('clean').dir;
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks', 'done', '2026-12'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
-  fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
-  fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(dir, 'dsh-orchestrator'), { recursive: true });
   setOwnerApprovals(dir, ownerApprovals);
 
   const now = new Date().toISOString();
@@ -373,7 +372,7 @@ describeBash('k2230: закрытие своей итерации при чуж�
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -402,7 +401,7 @@ describeBash('k2501: обязательный минимум метрики и �
 
   beforeEach(() => { dir = null; });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 

@@ -48,3 +48,12 @@ export function commitRepo(dir, message = 'base') {
   git(dir, ['add', '-A']);
   git(dir, ['commit', '-q', '--amend', '-m', message]);
 }
+/** Создаёт базовый репозиторий из уже положенных файлов: один коммит base. */
+export function initRepo(dir, message = 'base') {
+  git(dir, ['init', '-q']);
+  git(dir, ['config', 'user.email', 't@t']);
+  git(dir, ['config', 'user.name', 't']);
+  git(dir, ['config', 'commit.gpgsign', 'false']);
+  git(dir, ['add', '-A']);
+  git(dir, ['commit', '-q', '-m', message]);
+}

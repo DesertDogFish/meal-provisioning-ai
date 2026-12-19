@@ -1,21 +1,25 @@
-/**
- * Общие фикстуры тестов scripts/: копия скриптов во временный каталог.
- *
- * Почему не фиксированный список файлов: тесты копировали по 2-10 скриптов, и после
- * выноса кода в scripts/lib/*.mjs фикстура отставала от импорт-графа (ERR_MODULE_NOT_FOUND
- * в guard.test, iteration-close.test, flow.test, а затем в hypotheses/agent-timer/...).
- *
- * k4694: импорт-граф идёт ТРАНЗИТИВНО - запрошенный guard.mjs тянет tmp-clean.mjs, а тот
- * свои зависимости. Ручной список в каждом тесте отставал от кода: 30 падений test:scripts
- * на ERR_MODULE_NOT_FOUND.
- */
+// Общие фикстуры тестов: копия только рантайм-подмножества проекта во временный каталог
+// и переиспользование каталога между тестами (k5922).
+//
+// Почему не фиксированный список файлов: тесты копировали по 2-10 скриптов, и после
+// выноса кода в scripts/lib/*.mjs фикстура отставала от импорт-графа (ERR_MODULE_NOT_FOUND
+// в guard.test, iteration-close.test, flow.test, а затем в hypotheses/agent-timer/...).
+//
+// k4694: импорт-граф идёт ТРАНЗИТИВНО - запрошенный guard.mjs тянет tmp-clean.mjs, а тот
+// свои зависимости. Ручной список в каждом тесте отставал от кода: 30 падений test:scripts
+// на ERR_MODULE_NOT_FOUND.
+//
+// k5922: вместо всего dsh-orchestrator и всех подкаталогов scripts копируется только рантайм:
+// scripts/lib + scripts/rules (без тестов), запрошенные скрипты с транзитивными импортами и
+// dsh-orchestrator/lib + bin + package.json (без client.js/client-src/тестов/доков).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Тест живёт в пакете: корень репозитория - на 3 уровня выше test/support.
+import { openFixtureSlot } from './fixture-dir.mjs';
+
+// Тест живёт в пакете: корень репозитория - на 2 уровня выше testlib.
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const SCRIPTS = path.join(ROOT, 'scripts');
 
 /** Расширения, в которых имеет смысл искать импорты (бинарь/данные не парсим). */
 const SOURCE_EXT = new Set(['.mjs', '.js', '.cjs', '.mts', '.cts', '.ts', '.tsx', '.jsx']);
@@ -36,12 +40,32 @@ function resolveImport(fromDir, spec) {
   return candidates.find((c) => fs.existsSync(c) && fs.statSync(c).isFile()) ?? null;
 }
 
+const isTestFile = (name) => /\.test\.(mjs|js|cjs|mts|cts|ts|tsx|jsx)$/.test(name) || name === 'test-fixtures.mjs';
+
+/** Рекурсивно скопировать каталог, пропуская тесты/служебные файлы. */
+function copyTree(srcDir, dstDir, skip = isTestFile) {
+  if (!fs.existsSync(srcDir)) return;
+  fs.mkdirSync(dstDir, { recursive: true });
+  for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+    const src = path.join(srcDir, entry.name);
+    const dst = path.join(dstDir, entry.name);
+    if (entry.isDirectory()) {
+      copyTree(src, dst, skip);
+    } else if (entry.isFile()) {
+      if (skip(entry.name, src)) continue;
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.copyFileSync(src, dst);
+    }
+  }
+}
+
 /**
- * Копирует запрошенные скрипты + их транзитивные относительные импорты + ВСЕ подкаталоги
- * scripts/ (lib, parity, ...) в <dir>/scripts.
- * Подкаталоги - целиком: часть данных читается по пути (rules/*.md, data/*), а не через import.
+ * Копирует запрошенные скрипты + их транзитивные относительные импорты + рантайм-подкаталоги
+ * scripts/lib и scripts/rules + рантайм пакета dsh-orchestrator (lib, bin, package.json).
+ * root позволяет scripts-тестам использовать process.cwd() вместо пути пакета.
  */
-export function copyScriptsFixture(dir, files = []) {
+export function copyScriptsFixture(dir, files = [], { root = ROOT } = {}) {
+  const scriptsRoot = path.join(root, 'scripts');
   const target = path.join(dir, 'scripts');
   fs.mkdirSync(target, { recursive: true });
   const copied = new Set();
@@ -50,7 +74,7 @@ export function copyScriptsFixture(dir, files = []) {
     const file = path.resolve(abs);
     if (copied.has(file)) return;
     copied.add(file);
-    const rel = path.relative(SCRIPTS, file);
+    const rel = path.relative(scriptsRoot, file);
     if (rel.startsWith('..') || path.isAbsolute(rel)) return;
     const dst = path.join(target, rel);
     fs.mkdirSync(path.dirname(dst), { recursive: true });
@@ -64,14 +88,56 @@ export function copyScriptsFixture(dir, files = []) {
   };
 
   for (const f of files) {
-    const abs = path.join(SCRIPTS, f);
+    const abs = path.join(scriptsRoot, f);
     if (fs.existsSync(abs)) copyWithImports(abs);
   }
-  for (const entry of fs.readdirSync(SCRIPTS, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    fs.cpSync(path.join(SCRIPTS, entry.name), path.join(target, entry.name), { recursive: true });
-  }
+  // scripts/lib и scripts/rules - рантайм-подкаталоги; остальные (data/dish-library/review/
+  // parity/android/mock-digest/tests/triage) в фикстурах скриптов не читаются по пути.
+  copyTree(path.join(scriptsRoot, 'lib'), path.join(target, 'lib'));
+  copyTree(path.join(scriptsRoot, 'rules'), path.join(target, 'rules'));
+
   // k5672: ядро процесса живёт в пакете dsh-orchestrator/lib, а scripts/lib - тонкие
-  // реэкспорты. Копия scripts/ без пакета падает на первом импорте ядра.
-  fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(dir, 'dsh-orchestrator'), { recursive: true });
+  // реэкспорты. Копия без пакета падает на первом импорте ядра.
+  // k5922: только рантайм пакета - lib + bin + package.json, без client.js/client-src/тестов/доков.
+  const pkgRoot = path.join(root, 'dsh-orchestrator');
+  const pkgTarget = path.join(dir, 'dsh-orchestrator');
+  copyTree(path.join(pkgRoot, 'lib'), path.join(pkgTarget, 'lib'));
+  copyTree(path.join(pkgRoot, 'bin'), path.join(pkgTarget, 'bin'));
+  fs.mkdirSync(pkgTarget, { recursive: true });
+  for (const f of ['package.json']) {
+    if (fs.existsSync(path.join(pkgRoot, f))) fs.copyFileSync(path.join(pkgRoot, f), path.join(pkgTarget, f));
+  }
 }
+
+/**
+ * Переиспользуемая фикстура scripts-проекта: один каталог на тест-файл/процесс в project tmp.
+ * reset(key, build) копирует рантайм-подмножество (files) и снимает базу в RAM; повторный
+ * вызов возвращает каталог к базе diff-reset-ом. build(dir) - дополнительные файлы/каталоги базы.
+ */
+export function scriptsProjectFixture({ root = ROOT, id = import.meta.url, files = [], build = null } = {}) {
+  const slot = openFixtureSlot({ root, id });
+  return {
+    dir: slot.dir,
+    reset(key = 'base', populate = build) {
+      return slot.reset(key, (dir) => {
+        copyScriptsFixture(dir, files, { root });
+        if (populate) populate(dir);
+      });
+    },
+    cleanup: slot.cleanup,
+  };
+}
+
+/** Переиспользуемая фикстура с произвольной сборкой базы (git-репозиторий и т.п.). */
+export function projectFixture({ root = ROOT, id = import.meta.url } = {}) {
+  const slot = openFixtureSlot({ root, id });
+  return {
+    dir: slot.dir,
+    reset(key, build) {
+      return slot.reset(key, build);
+    },
+    cleanup: slot.cleanup,
+  };
+}
+
+export { ROOT };

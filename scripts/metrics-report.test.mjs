@@ -6,9 +6,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { copyScriptsFixture } from './lib/test-fixtures.mjs';
+import { copyScriptsFixture, openScriptsFixture } from './lib/test-fixtures.mjs';
 import { median, nearestRankPercentile, percentile } from './lib/metrics/queries.mjs';
 
+const fixture = openScriptsFixture({ id: import.meta.url, files: ['metrics-report.mjs'] });
 let dir;
 
 const HEADER = '| дата | карточка | t_code, мин | t_review, мин | раунды | гейтов | флейки | файлов | дерево | итог | заметка |\n|---|---|---|---|---|---|---|---|---|---|---|';
@@ -16,11 +17,8 @@ const ROW = (date, card, tCode, tReview, files = 5, tree = 10, note = '') =>
   `| ${date} | ${card} | ${tCode} | ${tReview} | 1 | 2 | 0 | ${files} | ${tree} | PASS | ${note} |`;
 
 function makeProject({ rows = [], stages = [] }) {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mrep-'));
+  dir = fixture.reset('metrics-report').dir;
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  // общий хелпер копирует скрипт вместе с транзитивными импортами (lib/metrics/queries.mjs):
-  // ручной список файлов отставал от импорт-графа (k4694).
-  copyScriptsFixture(dir, ['metrics-report.mjs']);
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), [HEADER, ...rows].join('\n'), 'utf8');
   const raw = stages.map((s) => JSON.stringify({ kind: 'stage', name: s.name, agent: 'a', sec: s.sec, ...(s.reason ? { reason: s.reason } : {}) }));
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), raw.join('\n'), 'utf8');
@@ -39,7 +37,7 @@ describe('metrics-report.mjs', () => {
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    if (dir && dir !== fixture.dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
   });
 
   it('«нет» и «~» — это отсутствие данных, а НЕ нули (регресс медианы)', () => {

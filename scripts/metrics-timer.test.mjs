@@ -8,7 +8,9 @@ import path from 'node:path';
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
 import { openStore } from './lib/store/index.mjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { openScriptsFixture } from './lib/test-fixtures.mjs';
 
+const fixture = openScriptsFixture({ id: import.meta.url, files: ['metric.mjs', 'agent-timer.mjs', 'blocked-reasons.mjs', 'mode-guard.mjs', 'process-budget.mjs'] });
 let dir = null;
 
 const COMPLETE = ['--files', '2', '--lines', '12', '--model', 'm/x', '--kind', 'tech'];
@@ -38,10 +40,8 @@ function seedMeasured(target, { card = 'k1', gates = 2, tCode = 10, tReview = 5,
 }
 
 function makeProject() {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'metrics-'));
-  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  dir = fixture.reset('metrics-timer').dir;
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  copyScriptsFixture(dir, ['metric.mjs', 'agent-timer.mjs', 'blocked-reasons.mjs', 'mode-guard.mjs', 'process-budget.mjs']);
   return dir;
 }
 
@@ -66,7 +66,7 @@ describe('metric.mjs', () => {
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    if (dir && dir !== fixture.dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
     dir = null;
   });
 
@@ -247,7 +247,7 @@ describe('agent-timer.mjs', () => {
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    if (dir && dir !== fixture.dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
     dir = null;
   });
 

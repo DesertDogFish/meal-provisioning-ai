@@ -7,21 +7,20 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { sourceHash } from './lib/hypothesis-registry.mjs';
-import { copyScriptsFixture } from './lib/test-fixtures.mjs';
+import { openScriptsFixture } from './lib/test-fixtures.mjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 let dir;
 
+const fixture = openScriptsFixture({ id: import.meta.url, files: ['hypotheses.mjs'] });
 const TODAY = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(5, 10).split('-').reverse().join('.');
 const ROW = (id, status, hyp = 'гипотеза', pred = 'предсказание', date = TODAY) => `| ${id} | ${date} | ${hyp} | ${pred} | ${status} |`;
 const ITER = (n) => `## Итерация ${n} · k1\ntext\n\n`;
 const OBS = (id, n) => `- Наблюдение по ${id} (итерация ${n}): наблюдение\n`;
 
 function makeProject({ rows, retro, observations = [], header = ['| # | дата | гипотеза | предсказание | статус |', '|---|---|---|---|---|'] }) {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyp-'));
-  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  dir = fixture.reset('hyp').dir;
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  copyScriptsFixture(dir, ['hypotheses.mjs']);
   const cycle = [
     ...header,
     ...rows.map((r) => (typeof r === 'string' ? r : ROW(r.id, r.status, r.hyp, r.pred, r.date))),
@@ -60,7 +59,7 @@ describe('hypotheses.mjs', () => {
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    if (dir && dir !== fixture.dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
   });
 
   it('распознаёт кириллический статус «проверяется» (регресс: \\b не работал)', () => {
@@ -238,7 +237,7 @@ describe('k2429: дедлайн открытых гипотез', () => {
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    if (dir && dir !== fixture.dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
     dir = null;
   });
 

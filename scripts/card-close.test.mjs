@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { openScriptsFixture } from './lib/test-fixtures.mjs';
 
 import { seedCiStatus } from './tests/seed-ci-status.mjs';
 
@@ -15,11 +16,21 @@ const YM = (() => {
   const d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
 })();
+const FILES = ['card-close.mjs', 'zero-slice.mjs', 'guard.mjs', 'iteration-close.mjs', 'close-card.mjs', 'review-record.mjs', 'accept-slice.mjs', 'metric.mjs', 'dashboard.mjs', 'install-hooks.mjs', 'feedback-verify.mjs', 'process-config.json'];
+// k5922: фикстура не зависит от ветки пула в корневом process-config: рантайм без store-настройки
+// pool.branch живёт на дефолте main, поэтому seedCiStatus в тесте должен видеть ту же ветку.
+const fixture = openScriptsFixture({ id: import.meta.url, files: FILES, build: (d) => {
+  const cfgFile = path.join(d, 'scripts', 'process-config.json');
+  if (!fs.existsSync(cfgFile)) return;
+  const cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+  if (cfg.pool) cfg.pool.branch = 'main';
+  fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 2), 'utf8');
+} });
 let dir = null;
 
 beforeEach(() => { dir = null; });
 afterEach(() => {
-  if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+  // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
   dir = null;
 });
 
@@ -60,9 +71,7 @@ function project({
   ci,
   docsCommit = '',
 } = {}) {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'k4582-'));
-  fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
-  fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(dir, 'dsh-orchestrator'), { recursive: true });
+  dir = fixture.reset('card-close').dir;
   fs.mkdirSync(path.join(dir, 'tasks', 'done'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { openScriptsFixture } from './lib/test-fixtures.mjs';
 
 const ROOT = process.cwd();
 
@@ -19,12 +20,13 @@ const DOCTOR = 'async function doctor() { return 0; }\n';
 const LOG_LINE = "const LOG = path.join(ROOT, 'tmp', 'backend.log');\n";
 const ROTATE = 'fs.appendFileSync(LOG, chunk);\n';
 
+const FILES = ['feedback-verify.mjs'];
+const fixture = openScriptsFixture({ id: import.meta.url, files: FILES });
 let dir = null;
 
 function makeProject({ feedbackRows, files }) {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fver-'));
+  dir = fixture.reset('fver').dir;
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
   for (const [name, body] of Object.entries(files)) fs.writeFileSync(path.join(dir, 'scripts', name), body, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'agent-feedback.md'), [FEEDBACK_HEADER, ...feedbackRows].join('\n') + '\n', 'utf8');
   return dir;
@@ -54,7 +56,7 @@ describe('feedback-verify.mjs', () => {
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 

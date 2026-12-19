@@ -11,7 +11,7 @@ export default defineConfig({
     environment: 'node',
     globals: true,
     // Страховка: если прогон изменит реальную доску, весь прогон упадёт (см. файл).
-    globalSetup: ['./scripts/tests/board-safety.setup.mjs'],
+    globalSetup: ['./scripts/tests/board-safety.setup.mjs', './scripts/tests/fixture-cleanup.setup.mjs'],
     // Только тесты процессных скриптов: сами скрипты и их lib-модули (scripts/lib/**).
     // scripts/parity/lib/*.test.mjs — отдельная подсистема со своими зависимостями;
     // включать её сюда нельзя (падала и красила весь прогон).

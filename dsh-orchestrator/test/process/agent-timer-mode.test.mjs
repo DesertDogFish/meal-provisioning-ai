@@ -3,17 +3,16 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { copyScriptsFixture } from '../../testlib/fixtures.mjs';
+import { scriptsProjectFixture } from '../../testlib/fixtures.mjs';
 import { afterEach, describe, it } from 'node:test';
 import { expect } from '../../testlib/expect.mjs';
 
 let dir = null;
+const fixture = scriptsProjectFixture({ id: import.meta.url, files: ['agent-timer.mjs', 'blocked-reasons.mjs', 'mode-guard.mjs', 'process-budget.mjs'] });
 
 function project() {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atm-'));
-  fs.mkdirSync(path.join(dir, 'scripts'));
-  fs.mkdirSync(path.join(dir, 'tasks'));
-  copyScriptsFixture(dir, ['agent-timer.mjs', 'blocked-reasons.mjs', 'mode-guard.mjs', 'process-budget.mjs']);
+  dir = fixture.reset('timer-mode').dir;
+  fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
 }
 
 const run = (args) => execFileSync('node', ['scripts/agent-timer.mjs', ...args], { cwd: dir, encoding: 'utf8' });
@@ -21,7 +20,7 @@ const raw = () => fs.readFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), 
 
 describe('agent-timer stage: mode', () => {
   afterEach(() => {
-    if (dir) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется.
     dir = null;
   });
 

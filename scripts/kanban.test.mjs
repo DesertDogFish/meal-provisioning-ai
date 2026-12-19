@@ -7,26 +7,19 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { openScriptsFixture } from './lib/test-fixtures.mjs';
 
 import { openStore } from './lib/store/index.mjs';
 import { serializeBoard } from './lib/board.mjs';
 
 const ROOT = process.cwd();
+const FILES = ['kanban.mjs'];
+const fixture = openScriptsFixture({ id: import.meta.url, files: FILES });
 let dir = null;
 let board = null;
 
 function makeBoard(cards = []) {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kcli-'));
-  fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
-  fs.mkdirSync(path.join(dir, 'scripts', 'rules'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'kanban.mjs'), path.join(dir, 'scripts', 'kanban.mjs'));
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'metrics-raw.mjs'), path.join(dir, 'scripts', 'lib', 'metrics-raw.mjs'));
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'session-files.mjs'), path.join(dir, 'scripts', 'lib', 'session-files.mjs'));
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'worktree-lease.mjs'), path.join(dir, 'scripts', 'lib', 'worktree-lease.mjs'));
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'rules', 'task-status.mjs'), path.join(dir, 'scripts', 'rules', 'task-status.mjs'));
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'rules', 'timer-journal.mjs'), path.join(dir, 'scripts', 'rules', 'timer-journal.mjs'));
-  fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(dir, 'dsh-orchestrator'), { recursive: true });
+  dir = fixture.reset('kanban').dir;
   board = path.join(dir, '.dsh-kanban.json');
   fs.writeFileSync(
     board,
@@ -98,7 +91,7 @@ describe('kanban.mjs: запись в доску', () => {
     board = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
     board = null;
   });
@@ -199,7 +192,7 @@ describe('kanban.mjs: чтение', () => {
     board = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
     board = null;
   });
@@ -235,7 +228,7 @@ describe('kanban.mjs: status (Status файла = производное дос�
     board = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
     board = null;
   });
@@ -363,7 +356,7 @@ describe('kanban.mjs: store-режим (k4951)', () => {
     board = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
     board = null;
   });
@@ -551,7 +544,7 @@ describe('kanban.mjs: import', () => {
     board = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
     board = null;
   });
@@ -680,7 +673,7 @@ describe('kanban.mjs: export', () => {
     board = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
     board = null;
   });
@@ -778,7 +771,7 @@ describe('kanban.mjs: релизы (k5260)', () => {
     board = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
     board = null;
   });
@@ -898,7 +891,7 @@ describe('kanban.mjs: история карточки (k5284)', () => {
     board = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
     board = null;
   });
@@ -975,7 +968,7 @@ describe('kanban.mjs: предупреждение о панели (k4576)', () 
     board = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
     board = null;
   });

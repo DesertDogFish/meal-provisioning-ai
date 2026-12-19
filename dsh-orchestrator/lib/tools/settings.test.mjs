@@ -25,15 +25,13 @@ const codeOf = (run) => {
 };
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'setting-propose-'));
-  store = openStore({ file: path.join(dir, 'orchestrator.db') });
+  store = openStore({ file: ':memory:' });
   store.settings.set('board.mode', 'kanban');
 });
 
 afterEach(() => {
   store?.close();
   store = null;
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   dir = null;
 });
 

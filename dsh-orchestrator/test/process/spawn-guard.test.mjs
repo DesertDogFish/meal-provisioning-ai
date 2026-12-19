@@ -16,9 +16,11 @@ import { bashPath, describeBash } from '../../testlib/test-bash.mjs';
 import { openStore } from '../../lib/store/index.mjs';
 import { seedBoardStore } from '../../testlib/seed-board-store.mjs';
 import { seedCiStatus } from '../../testlib/seed-ci-status.mjs';
-import { commitRepo, copyBaseRepo } from '../../testlib/repo-fixture.mjs';
+import { commitRepo, initRepo } from '../../testlib/repo-fixture.mjs';
+import { copyScriptsFixture, projectFixture } from '../../testlib/fixtures.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const fixture = projectFixture({ root: ROOT, id: import.meta.url });
 let dir = null;
 
 function sh(cmd, cwd) {
@@ -36,18 +38,14 @@ const SELF_CONTAINED_NOTE = [
 
 /** Мини-проект: пустая доска, свежие журналы, инжект без маркеров, чистый git. */
 function makeProject({ cards = [BOARD_CARD], dirty = false, timerCli = false } = {}) {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sguard-'));
-  fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   // timerCli: настоящий agent-timer рядом со spawn-guard - для --auto-close-dead (одна команда, один писатель журнала).
   const scripts = ['spawn-guard.mjs', 'coder-pool.mjs', 'process-budget.mjs'];
   if (timerCli) scripts.push('agent-timer.mjs', 'mode-guard.mjs', 'brief-env.mjs', 'blocked-reasons.mjs');
-  copyBaseRepo(dir, 'spawn-guard-' + timerCli, (tpl) => {
-    fs.mkdirSync(path.join(tpl, 'scripts', 'lib'), { recursive: true });
-    for (const f of scripts) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(tpl, 'scripts', f));
-    fs.cpSync(path.join(ROOT, 'scripts', 'lib'), path.join(tpl, 'scripts', 'lib'), { recursive: true });
-    fs.cpSync(path.join(ROOT, 'scripts', 'rules'), path.join(tpl, 'scripts', 'rules'), { recursive: true });
-    fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(tpl, 'dsh-orchestrator'), { recursive: true });
-  });
+  dir = fixture.reset('spawn-guard-' + timerCli, (d) => {
+    fs.mkdirSync(path.join(d, 'tasks'), { recursive: true });
+    copyScriptsFixture(d, scripts);
+    initRepo(d, 'base');
+  }).dir;
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards, completedColumnId: 'c4' }), 'utf8');
   // Рантайм читает доску из store: импортируем фикстуру тем же путём, что и migrate-to-store.
   seedBoardStore({ boardFile: path.join(dir, '.dsh-kanban.json'), storeFile: path.join(dir, '.dsh', 'orchestrator.db') });
@@ -140,7 +138,7 @@ describeBash('spawn-guard.mjs', () => {
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 

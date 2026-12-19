@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { copyScriptsFixture } from './lib/test-fixtures.mjs';
+import { openScriptsFixture } from './lib/test-fixtures.mjs';
 import { hookBody, hookBodyProblem, prePushHookBody } from './lib/hooks.mjs';
 import { JOURNAL_FILES, journalCommitMessage, journalCommitPlan, parseStageBreakdown, stageRecords } from './lib/stages.mjs';
 
@@ -112,12 +112,11 @@ describe('коммит журналов (#17)', () => {
 });
 
 describe('finish пишет stage-записи (#12)', () => {
+  const fixture = openScriptsFixture({ id: import.meta.url, files: ['agent-timer.mjs', 'blocked-reasons.mjs', 'mode-guard.mjs', 'process-budget.mjs'] });
   const makeProject = () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stages-'));
-    fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+    dir = fixture.reset('stages').dir;
     fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
     fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
-    copyScriptsFixture(dir, ['agent-timer.mjs', 'blocked-reasons.mjs', 'mode-guard.mjs', 'process-budget.mjs']);
     return dir;
   };
   const run = (args) => execFileSync('node', ['scripts/agent-timer.mjs', ...args], { cwd: dir, encoding: 'utf8' });

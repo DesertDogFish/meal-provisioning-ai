@@ -10,9 +10,11 @@ import { fileURLToPath } from 'node:url';
 
 import { openStore } from '../../lib/store/index.mjs';
 import { seedBoardStore } from '../../testlib/seed-board-store.mjs';
-import { commitRepo, copyBaseRepo } from '../../testlib/repo-fixture.mjs';
+import { commitRepo, initRepo } from '../../testlib/repo-fixture.mjs';
+import { copyScriptsFixture, projectFixture } from '../../testlib/fixtures.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const fixture = projectFixture({ root: ROOT, id: import.meta.url });
 const REGISTRY = '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n';
 const CARD = {
   id: 'k1',
@@ -34,17 +36,11 @@ console.log('порт 8080: не слушает | API: не отвечает (н
 let dir = null;
 
 function makeProject() {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brief-'));
-  fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  copyBaseRepo(dir, 'brief', (tpl) => {
-    fs.mkdirSync(path.join(tpl, 'scripts', 'lib'), { recursive: true });
-    for (const f of ['brief.mjs', 'brief-env.mjs', 'blocked-reasons.mjs', 'hypotheses.mjs', 'process-budget.mjs']) {
-      fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(tpl, 'scripts', f));
-    }
-    fs.cpSync(path.join(ROOT, 'scripts', 'lib'), path.join(tpl, 'scripts', 'lib'), { recursive: true });
-    fs.cpSync(path.join(ROOT, 'scripts', 'rules'), path.join(tpl, 'scripts', 'rules'), { recursive: true });
-    fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(tpl, 'dsh-orchestrator'), { recursive: true });
-  });
+  dir = fixture.reset('brief', (d) => {
+    fs.mkdirSync(path.join(d, 'tasks'), { recursive: true });
+    copyScriptsFixture(d, ['brief.mjs', 'brief-env.mjs', 'blocked-reasons.mjs', 'hypotheses.mjs', 'process-budget.mjs']);
+    initRepo(d, 'base');
+  }).dir;
   fs.writeFileSync(path.join(dir, 'scripts', 'backend.mjs'), FAKE_BACKEND, 'utf8');
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), '[правило-один] текст правила\n[не-коммить] **Не коммить**\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 't.md'), 'Status: READY\n', 'utf8');
@@ -144,7 +140,7 @@ describe('brief.mjs', () => {
     makeProject();
   });
   afterEach(() => {
-    if (dir) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
