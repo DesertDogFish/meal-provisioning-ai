@@ -5,8 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
+import { execFileSync } from 'node:child_process';
+
 import { openStore } from '../store/index.mjs';
 import { busyAgents } from '../services/spawn.mjs';
+import { tempDir } from '../../testlib/temp.mjs';
+import { copyBaseRepo, commitRepo } from '../../testlib/repo-fixture.mjs';
+import { acquireLease, leaseFileIn } from '../worktree-lease.mjs';
 import { ERROR_CODES, createSpawnTools } from './spawn.mjs';
 import { createCardTools } from './cards.mjs';
 
@@ -268,5 +273,140 @@ describe('отказы', () => {
     const broken = createSpawnTools({ store: { ...store, settings: brokenSettings } });
 
     assert.equal(await codeOf(() => broken.spawnRequest({ card: CARD })), ERROR_CODES.CONFIG);
+  });
+});
+describe('зависание, стоп и перехват (k5931)', () => {
+  it('agent_status показывает stalled и stalls по agents.stallMin', async () => {
+    const T0 = '2026-12-19T23:00:00.000Z';
+    const T1 = '2026-12-19T23:30:00.000Z';
+    let clock = new Date(T0);
+    store.settings.set('agents.stallMin', 20);
+    store.settings.set('agents.stalePingMin', 10);
+    const timed = createSpawnTools({ store, now: () => clock });
+
+    const spawned = timed.spawnRequest({ card: CARD, role: 'coder' });
+    assert.equal(spawned.decision, 'assigned');
+    clock = new Date(Date.parse(T1));
+    const status = await timed.agentStatus({ agent: spawned.agent });
+
+    assert.equal(status.agents.length, 1);
+    assert.equal(status.agents[0].stalled, true);
+    assert.equal(status.agents[0].stallMin, 20);
+    assert.equal(status.agents[0].stallMinutes, 30);
+    assert.equal(status.stalls.length, 1);
+    assert.equal(status.stalls[0].cardId, CARD);
+
+    store.cards.update(CARD, { status: 'suspended', statusReason: 'manual' });
+    const paused = await timed.agentStatus({ agent: spawned.agent });
+    assert.equal(paused.agents[0].stalled, undefined);
+    assert.deepEqual(paused.stalls, []);
+  });
+
+  it('agent_stop вызывает адаптер interrupt, пишет agent_stop; без API - явный отказ', async () => {
+    const stopped = [];
+    const live = createSpawnTools({
+      store,
+      liveAgents: {
+        list: async () => [{ name: 'coder-84h', status: 'running', sessionId: 's-84h' }],
+        send: async () => ({ messageId: 'm' }),
+        stop: async (name) => {
+          stopped.push(name);
+          return { accepted: true, sessionId: 's-84h' };
+        },
+      },
+    });
+
+    const result = await live.agentStop({ agent: 'coder-84h', reason: 'завис' });
+
+    assert.deepEqual(stopped, ['coder-84h']);
+    assert.equal(result.stopped, true);
+    assert.equal(result.sessionId, 's-84h');
+    const event = store.events.list({ agent: 'coder-84h', kind: 'agent_stop' })[0];
+    assert.equal(event.payload.accepted, true);
+    assert.equal(event.payload.reason, 'завис');
+    assert.equal(event.payload.sessionId, 's-84h');
+
+    const noApi = createSpawnTools({ store, liveAgents: { list: async () => [{ name: 'coder-84h', status: 'running' }], send: async () => ({}) } });
+    assert.equal(await codeOf(() => noApi.agentStop({ agent: 'coder-84h' })), ERROR_CODES.SESSION_STOP_UNAVAILABLE);
+
+    const failing = createSpawnTools({
+      store,
+      liveAgents: {
+        list: async () => [{ name: 'coder-84h', status: 'running' }],
+        send: async () => ({ messageId: 'm' }),
+        stop: async () => { throw new Error('сессия не отвечает'); },
+      },
+    });
+    assert.equal(await codeOf(() => failing.agentStop({ agent: 'coder-84h', reason: 'завис' })), ERROR_CODES.SESSION_STOP_FAILED);
+    const failedEvent = store.events.list({ agent: 'coder-84h', kind: 'agent_stop' })
+      .find((item) => item.payload.accepted === false);
+    assert.ok(failedEvent);
+    assert.match(failedEvent.payload.reason, /handover|завис/);
+  });
+
+  it('agent_handover переназначает в том же worktree и останавливает старую сессию', async () => {
+    const T0 = '2026-12-19T10:00:00.000Z';
+    const T1 = '2026-12-19T10:30:00.000Z';
+    const base = tempDir('spawn-handover-');
+    const repo = path.join(base, 'repo');
+    try {
+      copyBaseRepo(repo, 'spawn-handover-base', (tpl) => {
+        fs.writeFileSync(path.join(tpl, 'app.js'), 'export const a = 1;\n', 'utf8');
+      });
+      commitRepo(repo, 'base');
+      const wt = path.join(base, 'wt-coder-1');
+      execFileSync('git', ['worktree', 'add', '-b', 'coder-1', wt], { cwd: repo, encoding: 'utf8' });
+      const common = execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: repo, encoding: 'utf8' }).trim();
+      const leaseFile = leaseFileIn(path.resolve(repo, common));
+      acquireLease({ file: leaseFile, worktree: wt, owner: 'coder-1', card: CARD, now: new Date(T0) });
+      fs.writeFileSync(path.join(wt, 'work.js'), 'export const w = 1;\n', 'utf8');
+
+      store.cards.move(CARD, 'in_progress');
+      store.cards.update(CARD, {
+        title: 'Перехват', currentAgent: 'coder-1', currentModel: MODEL, status: 'running', complexity: 2, estimateMin: 60,
+      });
+      store.agents.register({ name: 'coder-1', baseName: 'coder-1', model: MODEL, createdAt: T0 });
+      store.measurements.add({
+        cardId: CARD, agent: 'coder-1', model: MODEL, startTs: T0, estimateMin: 60, complexity: 2,
+        stages: [{ name: 'implement', sec: 300 }], stagesSource: 'hooks',
+      });
+      const stopped = [];
+      const tools = createSpawnTools({
+        store,
+        actor: 'lead',
+        root: repo,
+        now: () => new Date(T1),
+        liveAgents: {
+          list: async () => [{ name: 'coder-1', status: 'running', sessionId: 's-old' }],
+          send: async () => ({ messageId: 'm' }),
+          stop: async (name) => {
+            stopped.push(name);
+            return { accepted: true, sessionId: 's-old' };
+          },
+        },
+      });
+
+      const result = await tools.agentHandover({ card: CARD, reason: 'нет файлов 30 мин' });
+
+      assert.equal(result.ok, true);
+      assert.equal(result.fromAgent, 'coder-1');
+      assert.equal(result.toAgent, 'coder-2');
+      assert.equal(result.sessionStopped, true);
+      assert.deepEqual(stopped, ['coder-1']);
+      assert.equal(store.cards.get(CARD).currentAgent, 'coder-2');
+      assert.ok(store.agents.get('coder-1').retiredAt);
+      const open = store.measurements.list({ cardId: CARD, open: true });
+      assert.equal(open.length, 1);
+      assert.equal(open[0].agent, 'coder-2');
+      assert.equal(open[0].estimateMin, 60);
+      assert.equal(open[0].complexity, 2);
+      assert.ok(fs.existsSync(path.join(wt, 'work.js')));
+      assert.ok(fs.existsSync(result.handoverFile));
+      assert.match(fs.readFileSync(result.handoverFile, 'utf8'), /work\.js/);
+      assert.equal(store.events.list({ cardId: CARD, kind: 'agent_stop' }).length, 1);
+      assert.equal(store.events.list({ cardId: CARD, kind: 'agent_handover' }).length, 1);
+    } finally {
+      try { fs.rmSync(base, { recursive: true, force: true }); } catch { /* temp tracker */ }
+    }
   });
 });

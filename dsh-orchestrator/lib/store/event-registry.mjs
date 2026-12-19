@@ -419,6 +419,50 @@ export const NON_O2_EVENT_KINDS = Object.freeze({
       limitKb: opt('number'),
     }),
   }),
+  // k5931: штатный перехват зависшего потока - кто→кому, причина, worktree, файлы, замеры.
+  agent_handover: Object.freeze({
+    reason: 'k5931: событие перехвата карточки (handover) введено с механизмом зависших агентов; O.2 дополняется отдельно',
+    contract: contract(true, {
+      fromAgent: req('text'),
+      toAgent: req('text'),
+      reason: opt('textOrNull'),
+      worktree: req('stringOrNull'),
+      branch: opt('textOrNull'),
+      files: opt('stringArray'),
+      closedMeasurementIds: opt('array'),
+      measurementId: opt('integerOrNull'),
+      handoverFile: opt('textOrNull'),
+      wipCommit: opt('textOrNull'),
+      stopSession: opt('boolean'),
+      model: opt('textOrNull'),
+    }),
+  }),
+  // k5931: признак «завис» из тика: агент с карточкой в работе молчит дольше agents.stallMin.
+  agent_stall: Object.freeze({
+    reason: 'k5931: событие обнаружения зависшего потока (видно в tick/журнале); O.2 дополняется отдельно',
+    contract: contract(false, {
+      agent: req('text'),
+      cardId: opt('textOrNull'),
+      stallMin: req('number'),
+      minutes: req('number'),
+      lastActivityAt: opt('textOrNull'),
+      lastFileChangeAt: opt('textOrNull'),
+      worktree: opt('textOrNull'),
+      files: opt('stringArray'),
+      reason: opt('text'),
+    }),
+  }),
+  // k5931: остановка живой сессии агента через ctx.subagents.interrupt.
+  agent_stop: Object.freeze({
+    reason: 'k5931: событие остановки/прерывания живой сессии агента; O.2 дополняется отдельно',
+    contract: contract(false, {
+      agent: req('text'),
+      accepted: req('boolean'),
+      sessionId: opt('textOrNull'),
+      reason: opt('textOrNull'),
+      error: opt('textOrNull'),
+    }),
+  }),
   inject_swapped: Object.freeze({
     reason: 'k5895: событие замены в бюджете инжекта введено вместе с механизмом; O.2 дополняется отдельно',
     contract: contract(false, {

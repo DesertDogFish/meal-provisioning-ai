@@ -102,6 +102,8 @@ export const PANEL_ROUTES = Object.freeze([
   // §5A.16: инструменты, которых ждут экраны агентов, релизов, экспериментов и поиска.
   Object.freeze({ name: 'agentStatus', method: 'GET', path: PANEL_BASE + '/agents' }),
   Object.freeze({ name: 'agentPing', method: 'POST', path: PANEL_BASE + '/agents/ping' }),
+  Object.freeze({ name: 'agentStop', method: 'POST', path: PANEL_BASE + '/agents/stop' }),
+  Object.freeze({ name: 'agentHandover', method: 'POST', path: PANEL_BASE + '/agents/handover' }),
   Object.freeze({ name: 'agentRetire', method: 'POST', path: PANEL_BASE + '/agents/retire' }),
   Object.freeze({ name: 'releaseList', method: 'GET', path: PANEL_BASE + '/releases' }),
   Object.freeze({ name: 'releaseShow', method: 'GET', path: PANEL_BASE + '/releases/show' }),
@@ -967,12 +969,19 @@ function createHandlers(resolve) {
       const root = projectRoot(store);
       return [...readLiveAgentsSnapshot({ root })].map((name) => ({ name, status: 'running' }));
     },
+    // k5931: остановка живой сессии из панели (агентский экран/перехват) через DSH interrupt.
+    stop: async (name) => {
+      if (sessionAgents && typeof sessionAgents.stop === 'function') {
+        return sessionAgents.stop(undefined, name);
+      }
+      throw new Error('живые субагенты сессии недоступны в панели: кнопка «Стоп» недоступна');
+    },
   });
 
-  /** Инструменты спавна: live-статус и шаблон пинга те же, что у DSH-тулов; доставка пинга - не граница панели. */
+  /** Инструменты спавна: live-статус, пинг и перехват те же, что у DSH-тулов; root - для lease/handover-файла. */
   const spawnToolsOf = (request) => {
-    const { store, liveAgents } = resolve(request);
-    return createSpawnTools({ store, actor: 'user', liveAgents: liveAgentsOf(store, liveAgents) });
+    const { store, liveAgents, root = null } = resolve(request);
+    return createSpawnTools({ store, actor: 'user', liveAgents: liveAgentsOf(store, liveAgents), root });
   };
 
   /** Агенты страницами: курсор - смещение в списке активных, его же клиент передаёт обратно. */
@@ -1002,6 +1011,44 @@ function createHandlers(resolve) {
     assertSameOrigin(request);
     const body = await readJsonBody(request);
     return json(200, { ok: true, ...(await spawnToolsOf(request).agentPing({ agent: field(body, 'agent') })) });
+  };
+
+  /** Остановка живой сессии агента (k5931): DSH interrupt через адаптер, событие agent_stop пишет инструмент. */
+  const agentStop = async (request) => {
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    const reason = body.reason;
+    if (reason !== undefined && reason !== null && typeof reason !== 'string') {
+      throw new PanelHttpError(400, PANEL_ERROR_CODES.INVALID_ARGUMENT, 'reason: строка или null');
+    }
+    return json(200, { ok: true, ...(await spawnToolsOf(request).agentStop({ agent: field(body, 'agent'), reason: reason ?? null })) });
+  };
+
+  /** Штатный перехват зависшего потока (k5931): новый агент в том же worktree + остановка старой сессии. */
+  const agentHandover = async (request) => {
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    const optional = (name) => {
+      const value = body[name];
+      if (value === undefined || value === null || value === '') return null;
+      if (typeof value !== 'string') throw new PanelHttpError(400, PANEL_ERROR_CODES.INVALID_ARGUMENT, name + ': строка или null');
+      return value;
+    };
+    const flags = ['wipCommit', 'stopSession'];
+    for (const name of flags) {
+      if (body[name] !== undefined && body[name] !== null && typeof body[name] !== 'boolean') {
+        throw new PanelHttpError(400, PANEL_ERROR_CODES.INVALID_ARGUMENT, name + ': true или false');
+      }
+    }
+    const result = await spawnToolsOf(request).agentHandover({
+      card: field(body, 'card'),
+      agent: optional('agent'),
+      reason: optional('reason'),
+      worktree: optional('worktree'),
+      ...(body.wipCommit === true ? { wipCommit: true } : {}),
+      ...(body.stopSession === false ? { stopSession: false } : {}),
+    });
+    return json(200, { ok: true, ...result });
   };
 
   /**
@@ -1245,7 +1292,7 @@ function createHandlers(resolve) {
   return {
     health, board, card, brief, briefs, measures, move, comment, change, ack, attach, detach, attachment, flowEvent, metrics, journal,
     settings, settingsChange, soul, soulInsert, soulRemove, soulSet, soulRestore,
-    agentStatus, agentPing, agentRetire, releaseList, releaseShow, releaseScope, releaseChecks, releasePush,
+    agentStatus, agentPing, agentStop, agentHandover, agentRetire, releaseList, releaseShow, releaseScope, releaseChecks, releasePush,
     releaseBlock, releaseCancel,
     experimentList, experimentStart, experimentStop, search, notifications, notificationAck, notificationsAck,
   };

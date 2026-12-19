@@ -49,8 +49,10 @@ Deny by default: незарегистрированная агентная се�
 | `stage_report` | отчёт этапа замера: stage, sec или timestamps, summary | агент докладывает этап/тайминг (fallback к хукам) | agent своего потока |
 | `review_verdict` | вердикт ревью: approve/reject, numbers, notes, commitRef | после ревью среза, по тому же commitRef | агент-ревьюер |
 | `test_verdict` | вердикт тестирования: ok/fail, numbers, checksRef | full-карточка C3+ после тестов | агент-тестировщик |
-| `agent_status` | живой статус агента/карточки | проверить «идёт/висит/ждёт/упал» | все |
+| `agent_status` | живой статус агента/карточки + `stalled`/`stalls` (признак «завис» по `agents.stallMin`) | проверить «идёт/висит/ждёт/упал/завис» | все |
 | `agent_ping` | пинг агента шаблонной фразой | агент завис дольше `agents.stalePingMin` | system/lead |
+| `agent_stop` | остановить текущую работу живой сессии через `ctx.subagents.interrupt` (authority user), событие `agent_stop` | завис/не отвечает; кнопка «Стоп» панели | lead/user |
+| `agent_handover` | штатный перехват: новый агент в том же worktree/ветке, lease переходит, замеры старого закрываются/продолжаются с оценкой и сложностью, `tmp/handover-<card>.md`, событие `agent_handover`, остановка старой сессии | завис дольше `agents.stallMin` и не отвечает на пинг | lead/user |
 
 ## Спавн и пул
 

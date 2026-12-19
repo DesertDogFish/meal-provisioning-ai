@@ -1229,6 +1229,8 @@ var ROUTES = Object.freeze({
   // §5A.16: агенты, релизы, эксперименты и поиск - те же пути, что у PANEL_ROUTES хоста.
   agentStatus: Object.freeze({ method: "GET", path: "/agents" }),
   agentPing: Object.freeze({ method: "POST", path: "/agents/ping" }),
+  agentStop: Object.freeze({ method: "POST", path: "/agents/stop" }),
+  agentHandover: Object.freeze({ method: "POST", path: "/agents/handover" }),
   agentRetire: Object.freeze({ method: "POST", path: "/agents/retire" }),
   releaseList: Object.freeze({ method: "GET", path: "/releases" }),
   releaseShow: Object.freeze({ method: "GET", path: "/releases/show" }),
@@ -9189,7 +9191,8 @@ var REGISTRY = new Map([
     "agents.maxSessionMinutes": int("Максимальная сессия", "Минут жизни агента до пересоздания по TTL.", 1, 1440),
     "agents.maxContextTokens": int("Контекст агента", "Порог контекста, после которого сессия сворачивается.", 0, Number.MAX_SAFE_INTEGER),
     "agents.maxWorkersWarn": int("Порог воркеров", "Предупреждение о числе кодеров на модель.", 1, 64),
-    "agents.stalePingMin": int("Порог зависания", "Минут без контакта с агентом до пометки «завис».", 1, 120)
+    "agents.stalePingMin": int("Порог зависания", "Минут без контакта с агентом до пометки «завис».", 1, 120),
+    "agents.stallMin": int("Порог перехвата", "Минут без действий, файлов и отчёта до признака «завис» и штатного перехвата.", 1, 1440)
   }),
   ...registryOf("access", {
     "git.token": secret("Git-токен", "Чтение и запись репозитория. Текущее значение не показывается."),
@@ -9917,7 +9920,7 @@ function SettingBlock({ view, error, onChange, onReset, onSave, saving, needsIns
 var GROUPS = Object.freeze({
   models: [
     { title: "Пул воркеров", keys: ["pool.models", "pool.branch", "pool.slotSemantics"] },
-    { title: "Лимиты", keys: ["review.wipLimit", "agents.maxSessionMinutes", "agents.maxContextTokens", "agents.maxWorkersWarn", "agents.stalePingMin", "agent.reuse"] }
+    { title: "Лимиты", keys: ["review.wipLimit", "agents.maxSessionMinutes", "agents.maxContextTokens", "agents.maxWorkersWarn", "agents.stalePingMin", "agents.stallMin", "agent.reuse"] }
   ],
   access: [
     { title: "Секреты", keys: ["git.token", "secretKeySource"] },
@@ -13568,6 +13571,7 @@ var agents_css_default = `
   .agent-status.is-stale { background: var(--warning-soft); color: var(--warning-ink); }
   .agent-status.is-dead { background: var(--danger-soft); color: var(--danger-ink); }
   .agent-status.is-retired { background: var(--surface-2); color: var(--text-dim); }
+  .agent-stall { display: inline-flex; align-items: center; margin-left: 6px; padding: 1px 6px; border-radius: var(--r-chip); background: var(--warning-soft); color: var(--warning-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; white-space: nowrap; }
   .agents-filter-empty { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px 0; }
   .agents-actions { display: flex; align-items: center; gap: 6px; }
   .agents-actions .btn { white-space: nowrap; }
@@ -13593,6 +13597,8 @@ var AGENT_STATUS_LABELS = Object.freeze({
 var AGENT_TOOLS = Object.freeze({
   list: "agentStatus",
   ping: "agentPing",
+  stop: "agentStop",
+  handover: "agentHandover",
   retire: "agentRetire"
 });
 var AgentDataError = class extends Error {
@@ -13614,13 +13620,18 @@ function parseAgent(value) {
   if (!id) malformed3("У агента нет id");
   if (!isAgentStatus(value.status)) malformed3("У агента " + id + " неизвестный статус");
   const arm = value.arm;
+  const stalled = value.stalled === true ? {
+    stalled: true,
+    stallMinutes: typeof value.stallMinutes === "number" && Number.isFinite(value.stallMinutes) ? value.stallMinutes : null
+  } : {};
   return {
     id,
     status: value.status,
     cardId: textOf2(value.cardId),
     model: textOf2(value.model),
     lastContactAt: textOf2(value.lastContactAt) ?? textOf2(value.lastSeenAt) ?? textOf2(value.lastActionAt),
-    arm: arm === 0 || arm === 1 ? arm : null
+    arm: arm === 0 || arm === 1 ? arm : null,
+    ...stalled
   };
 }
 function parseAgentsPage(payload) {
@@ -13753,6 +13764,30 @@ function useAgentsFeed(transport, refreshMs) {
     (agent, reason) => runAgentAction(agent, "retire", () => transport.call(AGENT_TOOLS.retire, { agent: agent.id, reason })),
     [runAgentAction, transport]
   );
+  const stop = (0, import_react26.useCallback)(
+    (agent) => runAgentAction(agent, "stop", () => transport.call(AGENT_TOOLS.stop, { agent: agent.id })),
+    [runAgentAction, transport]
+  );
+  const handover = (0, import_react26.useCallback)(async (agent, { reason, nextAgent }) => {
+    if (pendingRef.current[agent.id]) return null;
+    setActionError(null);
+    setPendingFor(agent.id, "handover");
+    let failure = null;
+    try {
+      await transport.call(AGENT_TOOLS.handover, {
+        card: agent.cardId,
+        reason,
+        ...nextAgent ? { agent: nextAgent } : {}
+      });
+    } catch (error) {
+      failure = toToolError(error);
+    } finally {
+      setPendingFor(agent.id, null);
+    }
+    if (failure) return failure;
+    await load(true);
+    return null;
+  }, [load, setPendingFor, transport]);
   (0, import_react26.useEffect)(() => {
     aliveRef.current = true;
     void load(false);
@@ -13772,7 +13807,7 @@ function useAgentsFeed(transport, refreshMs) {
     void load(false);
   }, [load]);
   const dismissActionError = (0, import_react26.useCallback)(() => setActionError(null), []);
-  return { state, cursor, refreshing, reload, pending, actionError: actionError2, dismissActionError, ping, retire };
+  return { state, cursor, refreshing, reload, pending, actionError: actionError2, dismissActionError, ping, stop, handover, retire };
 }
 var CHANNEL_BADGE2 = Object.freeze({
   label: "канал выкл",
@@ -13792,9 +13827,9 @@ var CHANNEL_BADGE2 = Object.freeze({
   })
 });
 function AgentStatusCell({ agent, pending }) {
-  return /* @__PURE__ */ import_react25.default.createElement(import_react25.default.Fragment, null, /* @__PURE__ */ import_react25.default.createElement("span", { className: "agent-status is-" + agent.status }, AGENT_STATUS_LABELS[agent.status]), pending === "ping" ? /* @__PURE__ */ import_react25.default.createElement("span", { className: "agents-pending", "aria-live": "polite" }, "пинг…") : null);
+  return /* @__PURE__ */ import_react25.default.createElement(import_react25.default.Fragment, null, /* @__PURE__ */ import_react25.default.createElement("span", { className: "agent-status is-" + agent.status }, AGENT_STATUS_LABELS[agent.status]), agent.stalled ? /* @__PURE__ */ import_react25.default.createElement("span", { className: "agent-stall", title: "Нет действий, файлов и отчёта дольше порога agents.stallMin" }, "завис ", agent.stallMinutes ?? "?", " мин") : null, pending === "ping" ? /* @__PURE__ */ import_react25.default.createElement("span", { className: "agents-pending", "aria-live": "polite" }, "пинг…") : null, pending === "stop" ? /* @__PURE__ */ import_react25.default.createElement("span", { className: "agents-pending", "aria-live": "polite" }, "стоп…") : null, pending === "handover" ? /* @__PURE__ */ import_react25.default.createElement("span", { className: "agents-pending", "aria-live": "polite" }, "перехват…") : null);
 }
-function AgentTable({ agents, pending, onPing, onRetire }) {
+function AgentTable({ agents, pending, onPing, onStop, onHandover, onRetire }) {
   return /* @__PURE__ */ import_react25.default.createElement("div", { className: "table-scroll agents-scroll" }, /* @__PURE__ */ import_react25.default.createElement("table", { className: "agents-table", "aria-label": "Агенты" }, /* @__PURE__ */ import_react25.default.createElement("thead", null, /* @__PURE__ */ import_react25.default.createElement("tr", null, /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "агент"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "статус"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "карточка"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "модель"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "последний контакт"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "действия"))), /* @__PURE__ */ import_react25.default.createElement("tbody", null, agents.map((agent) => /* @__PURE__ */ import_react25.default.createElement("tr", { key: agent.id }, /* @__PURE__ */ import_react25.default.createElement("td", { className: "mono agents-name" }, agent.id, agent.arm === null ? null : /* @__PURE__ */ import_react25.default.createElement("span", { className: "agents-arm" }, "arm ", agent.arm)), /* @__PURE__ */ import_react25.default.createElement("td", null, /* @__PURE__ */ import_react25.default.createElement(AgentStatusCell, { agent, pending: pending[agent.id] })), /* @__PURE__ */ import_react25.default.createElement("td", { className: "mono" }, agent.cardId ?? "—"), /* @__PURE__ */ import_react25.default.createElement("td", { className: "agents-model" }, agent.model ?? "—"), /* @__PURE__ */ import_react25.default.createElement("td", null, /* @__PURE__ */ import_react25.default.createElement("time", { dateTime: agent.lastContactAt ?? void 0, title: agent.lastContactAt ?? "контакта не было" }, formatContact(agent.lastContactAt))), /* @__PURE__ */ import_react25.default.createElement("td", { className: "agents-actions" }, agent.status === "retired" ? null : /* @__PURE__ */ import_react25.default.createElement(import_react25.default.Fragment, null, /* @__PURE__ */ import_react25.default.createElement(
     "button",
     {
@@ -13806,6 +13841,24 @@ function AgentTable({ agents, pending, onPing, onRetire }) {
     },
     pending[agent.id] === "ping" ? "Пинг…" : "Пинг"
   ), /* @__PURE__ */ import_react25.default.createElement(
+    "button",
+    {
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      onClick: () => onStop(agent),
+      disabled: Boolean(pending[agent.id])
+    },
+    pending[agent.id] === "stop" ? "Стоп…" : "Стоп"
+  ), agent.cardId ? /* @__PURE__ */ import_react25.default.createElement(
+    "button",
+    {
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      onClick: () => onHandover(agent),
+      disabled: Boolean(pending[agent.id])
+    },
+    "Перехват"
+  ) : null, /* @__PURE__ */ import_react25.default.createElement(
     "button",
     {
       className: "btn btn-secondary btn-sm",
@@ -13860,15 +13913,71 @@ function RetireDialog({ agent, onClose, onSubmit }) {
     void submit();
   }, disabled: busy, "aria-busy": busy }, busy ? "Ретайр…" : "Ретайр")))));
 }
+function HandoverDialog({ agent, onClose, onSubmit }) {
+  const [reason, setReason] = (0, import_react26.useState)("");
+  const [nextAgent, setNextAgent] = (0, import_react26.useState)("");
+  const [error, setError] = (0, import_react26.useState)(null);
+  const [busy, setBusy] = (0, import_react26.useState)(false);
+  (0, import_react26.useEffect)(() => {
+    const onKey = (event) => {
+      if (event.key === "Escape" && !busy) onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [busy, onClose]);
+  async function submit() {
+    const trimmed = reason.trim();
+    if (!trimmed) {
+      setError("Причина обязательна: без неё перехват не выполняется");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const failure = await onSubmit({ reason: trimmed, nextAgent: nextAgent.trim() });
+    setBusy(false);
+    if (failure) setError(failure.message);
+    else onClose();
+  }
+  return /* @__PURE__ */ import_react25.default.createElement(import_react25.default.Fragment, null, /* @__PURE__ */ import_react25.default.createElement("div", { className: "modal-backdrop", "aria-hidden": "true", onClick: () => {
+    if (!busy) onClose();
+  } }), /* @__PURE__ */ import_react25.default.createElement("div", { className: "modal agents-modal", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "agents-handover-title" }, /* @__PURE__ */ import_react25.default.createElement("div", { className: "modal-head" }, /* @__PURE__ */ import_react25.default.createElement("h1", { className: "modal-title", id: "agents-handover-title" }, "Перехват потока")), /* @__PURE__ */ import_react25.default.createElement("div", { className: "modal-body" }, /* @__PURE__ */ import_react25.default.createElement("p", null, "Карточка ", /* @__PURE__ */ import_react25.default.createElement("span", { className: "mono" }, agent.cardId), " перейдёт к новому агенту в том же worktree: правки и lease сохраняются, замеры старого агента закрываются, его сессия останавливается."), /* @__PURE__ */ import_react25.default.createElement("div", null, /* @__PURE__ */ import_react25.default.createElement("label", { className: "field-label", htmlFor: "agents-handover-reason" }, "Причина"), /* @__PURE__ */ import_react25.default.createElement(
+    "textarea",
+    {
+      className: "input agents-retire-reason",
+      id: "agents-handover-reason",
+      value: reason,
+      placeholder: "Например: нет действий и файлов дольше 20 минут",
+      onChange: (event) => {
+        setReason(event.target.value);
+        if (error) setError(null);
+      },
+      disabled: busy,
+      autoFocus: true
+    }
+  )), /* @__PURE__ */ import_react25.default.createElement("div", null, /* @__PURE__ */ import_react25.default.createElement("label", { className: "field-label", htmlFor: "agents-handover-name" }, "Новый агент (необязательно)"), /* @__PURE__ */ import_react25.default.createElement(
+    "input",
+    {
+      className: "input",
+      id: "agents-handover-name",
+      value: nextAgent,
+      placeholder: "пусто - следующий суффикс",
+      onChange: (event) => setNextAgent(event.target.value),
+      disabled: busy
+    }
+  )), error ? /* @__PURE__ */ import_react25.default.createElement("p", { className: "agents-retire-error", role: "alert" }, error) : null), /* @__PURE__ */ import_react25.default.createElement("div", { className: "modal-foot" }, /* @__PURE__ */ import_react25.default.createElement("div", { className: "agents-modal-actions" }, /* @__PURE__ */ import_react25.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: onClose, disabled: busy }, "Отмена"), /* @__PURE__ */ import_react25.default.createElement("button", { className: "btn btn-primary", type: "button", onClick: () => {
+    void submit();
+  }, disabled: busy, "aria-busy": busy }, busy ? "Перехват…" : "Перехватить")))));
+}
 function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
   const api = (0, import_react26.useMemo)(() => transport ?? createTransport(), [transport]);
-  const { state, cursor, refreshing, reload, pending, actionError: actionError2, dismissActionError, ping, retire } = useAgentsFeed(api, refreshMs);
+  const { state, cursor, refreshing, reload, pending, actionError: actionError2, dismissActionError, ping, stop, handover, retire } = useAgentsFeed(api, refreshMs);
   const [status, setStatus] = (0, import_react26.useState)(() => readUiPrefs().agentsStatus);
   const changeStatus = (0, import_react26.useCallback)((value) => {
     setStatus(value);
     updateUiPrefs((prefs) => ({ ...prefs, agentsStatus: value }));
   }, []);
   const [retireTarget, setRetireTarget] = (0, import_react26.useState)(null);
+  const [handoverTarget, setHandoverTarget] = (0, import_react26.useState)(null);
   const countLabel = state.status === "ready" ? state.data.length + " агентов" : state.status === "empty" ? "0 агентов" : state.error?.notConnected ? "не подключено" : "…";
   const refreshLabel = refreshMs > 0 ? "каждые " + Math.round(refreshMs / 1e3) + " с" : "вручную";
   return /* @__PURE__ */ import_react25.default.createElement("section", { className: "surface-panel orch-agents", "aria-label": "Агенты" }, /* @__PURE__ */ import_react25.default.createElement("style", null, agents_css_default), /* @__PURE__ */ import_react25.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react25.default.createElement("div", { className: "dash" }, /* @__PURE__ */ import_react25.default.createElement("div", { className: "dash-head" }, /* @__PURE__ */ import_react25.default.createElement("div", null, /* @__PURE__ */ import_react25.default.createElement("h1", null, "Агенты"), /* @__PURE__ */ import_react25.default.createElement("p", { className: "dash-sub" }, "live-статус пула · ", countLabel, " · обновление ", refreshLabel, cursor === null ? "" : " · курсор " + cursor)), /* @__PURE__ */ import_react25.default.createElement("div", { className: "agents-toolbar", style: { margin: 0 } }, /* @__PURE__ */ import_react25.default.createElement("span", { role: "status", "aria-live": "polite", title: CHANNEL_BADGE2.title, style: CHANNEL_BADGE2.style }, CHANNEL_BADGE2.label), /* @__PURE__ */ import_react25.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: reload, disabled: refreshing, "aria-busy": refreshing }, /* @__PURE__ */ import_react25.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Обновить"))), /* @__PURE__ */ import_react25.default.createElement("div", { className: "orch-states agents-state" }, /* @__PURE__ */ import_react25.default.createElement(
@@ -13902,6 +14011,10 @@ function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
           onPing: (agent) => {
             void ping(agent);
           },
+          onStop: (agent) => {
+            void stop(agent);
+          },
+          onHandover: setHandoverTarget,
           onRetire: setRetireTarget
         }
       ) : /* @__PURE__ */ import_react25.default.createElement("div", { className: "agents-filter-empty", role: "status" }, /* @__PURE__ */ import_react25.default.createElement("p", { className: "feed-hint" }, status === "all" ? "Агентов нет" : "Нет агентов со статусом «" + AGENT_STATUS_LABELS[status] + "»"), /* @__PURE__ */ import_react25.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: () => changeStatus("all") }, "Сбросить фильтр")));
@@ -13912,6 +14025,13 @@ function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
       agent: retireTarget,
       onClose: () => setRetireTarget(null),
       onSubmit: (reason) => retire(retireTarget, reason)
+    }
+  ) : null, handoverTarget ? /* @__PURE__ */ import_react25.default.createElement(
+    HandoverDialog,
+    {
+      agent: handoverTarget,
+      onClose: () => setHandoverTarget(null),
+      onSubmit: (options) => handover(handoverTarget, options)
     }
   ) : null);
 }

@@ -235,7 +235,7 @@ export function apply(ctx) {
         const root = resolvePanelRoot(ctx, workspace, registry, request)
         const store = workspace.storeFor(root)
         // k5899: панельный agentStatus видит живых субагентов сессии, как DSH-тулы.
-        return { store, tools: toolsFor(store), liveAgents }
+        return { store, root, tools: toolsFor(store), liveAgents }
       }
       const disposers = registerPanelRoutes({ connection: connectionCtx.connection, resolve })
       return () => { for (const dispose of disposers) dispose() }
@@ -259,7 +259,8 @@ export function apply(ctx) {
       refreshLiveSnapshot()
       const runTick = (params) => {
         refreshLiveSnapshot()
-        return tick(params)
+        // k5931: корень проекта нужен тику для обнаружения зависших агентов (lease/worktree).
+        return tick({ ...params, config: { ...(params.config ?? {}), root: params.config?.root ?? root } })
       }
       // k5891: жизненный цикл замера из session-событий DSH (§10.4, §14.1).
       // Плагин пресета видит события родительской и дочерних сессий; subagent/catalog

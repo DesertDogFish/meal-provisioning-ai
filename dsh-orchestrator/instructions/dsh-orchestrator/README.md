@@ -28,7 +28,7 @@ plugin_manager { action: "install_bundle", target: "<repo>/skills/dsh-orchestrat
 | `epic_children`, `epic_stack`, `epic_reorder` | дети эпика с ордером, стек, переупорядочивание |
 | `flow_event` | переход флоу; на owner-этапе `decision` принимает или возвращает |
 | `stage_report`, `review_verdict`, `test_verdict` | отчёты потоков: этап и тайминг, вердикты ревью и тестов |
-| `spawn_request`, `agent_status`, `agent_ping` | просьба поднять поток (решает сервис), живой статус, пинг |
+| `spawn_request`, `agent_status`, `agent_ping`, `agent_stop`, `agent_handover` | просьба поднять поток (решает сервис), живой статус/завис, пинг, остановка сессии и штатный перехват в том же worktree |
 | `pool_show`, `pool_change` | состав пула: модель, слоты, `maxWorkers`, статус active/unregistered/broken |
 | `setting_show`, `setting_change`, `setting_propose` | настроечные ключи: чтение, смена по свитчу прав, предложение |
 | `metric_show`, `experiment_list`, `experiment_start`, `experiment_stop` | метрики из журнала, отчёт и петля A/B: список, старт, стоп |

@@ -82,6 +82,8 @@ const SETTING_SCHEMAS = new Map([
   ['agents.maxContextTokens', int(0)],
   ['agents.maxWorkersWarn', int(1, 64)],
   ['agents.stalePingMin', int(1, 120)],
+  // k5931: зависание = нет активности/файлов/отчёта дольше N минут (пауза/стоп не считаются).
+  ['agents.stallMin', int(1, 1440)],
   ['git.token', secret()],
   ['secretKeySource', oneOf('env', '.dsh/.secret')],
   ['board.mode', oneOf('kanban', 'release')],

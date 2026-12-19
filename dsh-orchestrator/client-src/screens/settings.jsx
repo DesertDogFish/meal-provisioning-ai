@@ -95,6 +95,7 @@ const REGISTRY = new Map([
     'agents.maxContextTokens': int('Контекст агента', 'Порог контекста, после которого сессия сворачивается.', 0, Number.MAX_SAFE_INTEGER),
     'agents.maxWorkersWarn': int('Порог воркеров', 'Предупреждение о числе кодеров на модель.', 1, 64),
     'agents.stalePingMin': int('Порог зависания', 'Минут без контакта с агентом до пометки «завис».', 1, 120),
+    'agents.stallMin': int('Порог перехвата', 'Минут без действий, файлов и отчёта до признака «завис» и штатного перехвата.', 1, 1440),
   }),
   ...registryOf('access', {
     'git.token': secret('Git-токен', 'Чтение и запись репозитория. Текущее значение не показывается.'),
@@ -997,7 +998,7 @@ function SettingBlock({ view, error, onChange, onReset, onSave, saving, needsIns
 const GROUPS = Object.freeze({
   models: [
     { title: 'Пул воркеров', keys: ['pool.models', 'pool.branch', 'pool.slotSemantics'] },
-    { title: 'Лимиты', keys: ['review.wipLimit', 'agents.maxSessionMinutes', 'agents.maxContextTokens', 'agents.maxWorkersWarn', 'agents.stalePingMin', 'agent.reuse'] },
+    { title: 'Лимиты', keys: ['review.wipLimit', 'agents.maxSessionMinutes', 'agents.maxContextTokens', 'agents.maxWorkersWarn', 'agents.stalePingMin', 'agents.stallMin', 'agent.reuse'] },
   ],
   access: [
     { title: 'Секреты', keys: ['git.token', 'secretKeySource'] },

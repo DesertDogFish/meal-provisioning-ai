@@ -398,7 +398,35 @@ function renderGitPush(_args, value) {
     + (value.dryRun ? ' · dry-run' : value.upToDate ? ' · уже отправлено' : ' · отправлено');
 }
 
+/** agent_handover: кто→кому, worktree, файлы, замер и остановка сессии. */
+function renderAgentHandover(_args, value) {
+  if (!value || typeof value !== 'object') return summarize(value);
+  const lines = [
+    'handover ' + (value.fromAgent ?? '?') + ' → ' + (value.toAgent ?? '?')
+      + ' · карточка ' + (value.cardId ?? '?')
+      + ' · worktree ' + (value.worktree ?? '—'),
+    'замер: ' + (value.measurementId ?? '—')
+      + ' · закрыто старых: ' + ((value.closedMeasurementIds ?? []).length)
+      + ' · файлов: ' + ((value.files ?? []).length)
+      + ' · lease: ' + (value.lease?.owner ?? '—'),
+  ];
+  if (value.handoverFile) lines.push('handover-файл: ' + value.handoverFile);
+  if (value.wipCommit) lines.push('WIP-коммит: ' + String(value.wipCommit).slice(0, 10));
+  lines.push('сессия старого агента: ' + (value.sessionStopped ? 'остановлена' : (value.sessionStopError ? 'ошибка - ' + value.sessionStopError : (value.sessionStopNote ?? 'не остановлена'))));
+  for (const warning of value.warnings ?? []) lines.push('! ' + warning);
+  return lines.join('\n');
+}
+
+/** agent_stop: имя агента и принят ли interrupt. */
+function renderAgentStop(_args, value) {
+  if (!value || typeof value !== 'object') return summarize(value);
+  return 'agent_stop ' + (value.agent ?? '?') + ': ' + (value.stopped ? 'остановлен' : 'не остановлен')
+    + (value.sessionId ? ' · сессия ' + value.sessionId : '');
+}
+
 const RENDER_BY_NAME = Object.freeze({
+  agent_handover: renderAgentHandover,
+  agent_stop: renderAgentStop,
   guard_check: renderGuardCheck,
   improvement_list: renderImprovementList,
   card_show: renderCardShow,
@@ -866,6 +894,28 @@ const SPECS = Object.freeze([
     call: (api, args) => api.spawn.agentPing(args),
   },
   {
+    name: 'agent_stop',
+    description: 'Stop the current work of a live agent session through the DSH subagents interrupt API (ctx.subagents.interrupt, authority user); agent_stop records the attempt and never retires the card owner by itself.',
+    parameters: objectSchema({
+      agent: text('Live agent name.'),
+      reason: text('Optional reason recorded in the agent_stop event.'),
+    }, ['agent']),
+    call: (api, args) => api.spawn.agentStop(args),
+  },
+  {
+    name: 'agent_handover',
+    description: 'Hand over a card from its current (stalled) agent to a new agent in the SAME worktree: lease passes to the new agent, open measurements are closed and continued with estimate/complexity preserved, uncommitted files stay, tmp/handover-<card>.md lists files/diff, the old session is interrupted when liveAgents.stop is available.',
+    parameters: objectSchema({
+      card: text('Card id to hand over.'),
+      agent: text('Optional new agent name (default: next suffix after the old agent).'),
+      reason: text('Why the card is handed over (recorded in event and handover file).'),
+      worktree: text('Explicit worktree path (default: the old agent lease worktree).'),
+      wipCommit: boolean('Make a WIP commit of worktree changes before handover (default false).'),
+      stopSession: boolean('Interrupt the old live session through DSH subagents interrupt (default true).'),
+    }, ['card']),
+    call: (api, args) => api.spawn.agentHandover(args),
+  },
+  {
     name: 'worktree_list',
     description: 'List git worktrees with path, branch and lease; an agent sees only its own worktree.',
     parameters: objectSchema({
@@ -1209,6 +1259,9 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
     return {
       list: () => liveAgents.list(caller, signal),
       send: (name, text) => liveAgents.send(caller, name, text, signal),
+      ...(typeof liveAgents.stop === 'function'
+        ? { stop: (name) => liveAgents.stop(caller, name, signal) }
+        : {}),
     };
   };
 
@@ -1230,8 +1283,8 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
       },
       soul: createSoulTools({ store, actor, agent }),
       metrics: createMetricTools({ store, actor }),
-      tick: { tickReport: (args = {}) => buildTickReport({ store, now: args.now ? new Date(args.now) : new Date() }) },
-      spawn: createSpawnTools({ store, actor, agent, liveAgents: liveFor(exec) }),
+      tick: { tickReport: (args = {}) => buildTickReport({ store, now: args.now ? new Date(args.now) : new Date(), root }) },
+      spawn: createSpawnTools({ store, actor, agent, liveAgents: liveFor(exec), root }),
       ci: createCiTools({ store, actor, provider }),
       maintenance: createMaintenanceTools({ store, actor, root }),
       notifications: createNotificationTools({ store, actor }),
