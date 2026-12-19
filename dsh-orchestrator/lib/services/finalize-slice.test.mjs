@@ -78,6 +78,13 @@ describe('finalizeSlice: успешный срез', () => {
     const runs = events('test_run');
     assert.equal(runs.length, 2, 'прогон до и после мержа');
     assert.ok(runs.every((event) => event.payload.failed === 0));
+    // k5976: прогоны финализации привязаны к карточке и агенту среза - иначе последний
+    // прогон карточки в store не отличить от чужого/устаревшего.
+    assert.ok(runs.every((event) => event.cardId === CARD && event.agent === result.agent),
+      'test_run финализации несёт cardId и agent');
+    const accepted = events('ready_for_accept')[0];
+    assert.deepEqual(accepted.payload.numbers, { passed: result.tests.passed, failed: result.tests.failed },
+      'ready_for_accept несёт числа финального прогона до мержа');
     assert.equal(result.stepsSaved, 5, 'шаги: commit, tests, merge, post-merge tests, events');
   });
 
