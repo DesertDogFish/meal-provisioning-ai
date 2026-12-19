@@ -35,11 +35,11 @@ __export(entry_exports, {
   default: () => entry_default
 });
 module.exports = __toCommonJS(entry_exports);
-var import_react20 = __toESM(require("react"), 1);
+var import_react23 = __toESM(require("react"), 1);
 
 // client-src/shell.jsx
-var import_react18 = __toESM(require("react"), 1);
-var import_react19 = require("react");
+var import_react21 = __toESM(require("react"), 1);
+var import_react22 = require("react");
 
 // client-src/screens/board.jsx
 var import_react3 = __toESM(require("react"), 1);
@@ -9076,6 +9076,1016 @@ function NotificationsPage({ transport: provided }) {
 }
 var Component5 = NotificationsPage;
 
+// client-src/screens/epic.jsx
+var import_react18 = __toESM(require("react"), 1);
+
+// client-src/styles/epic-css.js
+var epic_css_default = `@scope (.orch-epic) {
+  :scope {
+    --ic-chev-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    --ic-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E");
+    --ic-refresh: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6'/%3E%3C/svg%3E");
+    --ic-clock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E");
+    --ic-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E");
+    --ic-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E");
+    --ic-pause: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M9 5v14M15 5v14'/%3E%3C/svg%3E");
+    --ic-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l9.5 17h-19L12 3zM12 9v5'/%3E%3Cpath d='M12 17.5h.01'/%3E%3C/svg%3E");
+    --ic-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
+
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: var(--fs-body)/var(--lh-body) var(--font-sans);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  h1, h2, h3, p { margin: 0; }
+  ul { margin: 0; padding: 0; list-style: none; }
+
+  /* ---------- иконки-маски: app.css ---------- */
+  .i { --sz: 16px; display: inline-block; width: var(--sz); height: var(--sz); flex: none; background-color: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
+  .i-chev-down { --icon: var(--ic-chev-down); }
+  .i-lock { --icon: var(--ic-lock); }
+  .i-refresh { --icon: var(--ic-refresh); }
+  .i-plus { --icon: var(--ic-plus); }
+  .i-alert { --icon: var(--ic-alert); }
+
+  /* статусные иконки: маска, цвет и движение по статусу */
+  .status-i { --sz: 14px; }
+  .status-i[data-status="running"] { --icon: var(--ic-refresh); color: var(--st-running); animation: st-spin 1.4s linear infinite; transform-origin: center; }
+  .status-i[data-status="suspended"] { --icon: var(--ic-pause); color: var(--st-suspended); }
+  .status-i[data-status="blocked"] { --icon: var(--ic-lock); color: var(--st-blocked); animation: st-sway var(--dur-sway) ease-in-out infinite; }
+  .status-i[data-status="waiting"] { --icon: var(--ic-clock); color: var(--st-waiting); animation: st-breathe var(--dur-breathe) ease-in-out infinite; }
+  .status-i[data-status="done"] { --icon: var(--ic-check); color: var(--st-done); }
+  .status-i[data-status="failed"] { --icon: var(--ic-x); color: var(--st-failed); animation: st-shake 320ms ease-out 1; }
+  @keyframes st-spin { to { transform: rotate(360deg); } }
+  @keyframes st-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+  @keyframes st-sway { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+  @keyframes st-shake { 0%, 100% { transform: none; } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
+
+  /* ---------- страница S9: 09-epic-stack.css ---------- */
+  .epic-page { display: flex; align-items: flex-start; justify-content: center; flex: 1; min-height: 0; overflow: auto; padding: 24px; background: var(--bg); }
+  .epic-spec { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; gap: 48px; width: 100%; max-width: 980px; }
+  .epic-copy { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .eyebrow { color: var(--text-dim); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+  .epic-copy h1 { color: var(--text); font-size: var(--fs-h1); line-height: var(--lh-h1); font-weight: 600; letter-spacing: -0.01em; }
+  .epic-copy p { max-width: 48ch; color: var(--text-dim); font-size: var(--fs-body); line-height: var(--lh-body); }
+
+  .order-legend { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+  .order-legend li { display: flex; align-items: flex-start; gap: 10px; }
+  .order-legend strong { display: block; color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; }
+  .order-legend .legend-note { display: block; color: var(--text-dim); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .order-legend .legend-locked strong { color: var(--text-dim); }
+
+  .order-badge { position: absolute; top: 8px; left: 0; z-index: 2; display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid var(--surface); border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-small); line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .order-badge.is-static { position: static; flex: none; }
+  .order-badge.is-locked { background: var(--surface-2); color: var(--text-dim); }
+  .order-badge .i { --sz: 12px; }
+
+  /* ---------- колонка: app.css ---------- */
+  .column { display: flex; flex-direction: column; flex: none; min-height: 0; }
+  .epic-column { justify-self: end; width: 320px; max-width: 100%; }
+  .col-head { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 2px 6px; }
+  .col-name { color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; white-space: nowrap; }
+  .count-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .col-wip { color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .col-add { display: grid; place-items: center; width: 28px; height: 28px; margin-left: auto; flex: none; border: 0; border-radius: var(--r-icon); background: none; color: var(--text-muted); cursor: pointer; }
+  .col-add:hover { background: var(--surface-2); color: var(--text); }
+  .col-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow-x: hidden; overflow-y: auto; padding: 8px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--col-bg); scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .epic-col-body { flex: none; height: auto; overflow: visible; }
+
+  .epic-stack { display: flex; flex-direction: column; max-height: 520px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .epic-states { display: flex; flex-direction: column; min-height: 240px; }
+  .epic-states > * { flex: 1; }
+
+  /* ---------- карточка-стопка: TaskCard + EpicStack ---------- */
+  .d1-epic { display: flex; flex-direction: column; }
+  .d1-epic + .d1-epic { margin-top: 16px; }
+
+  .task-card { position: relative; display: block; width: 100%; border-radius: var(--r-card); color: var(--text); outline: none; transition: transform var(--dur-fast) var(--ease-out); }
+  button.task-card { padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+  .task-card:has(.tc-stack-n:not(:empty)) { margin-top: 8px; }
+  .task-card:hover { transform: translateY(-1px); }
+  .task-card:active { transform: scale(0.99); }
+  .task-card:focus-visible .task-card__surface { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .task-card .task-card__surface { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 6px; min-height: 84px; padding: 10px 10px 10px 14px; border: 2px solid var(--border); border-radius: var(--r-card); background: var(--surface); transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out); }
+  .task-card .task-card__surface::before { content: ""; position: absolute; top: 8px; bottom: 8px; left: 0; width: 6px; border-radius: 0 3px 3px 0; background: var(--strip, var(--border-strong)); }
+  .task-card:hover .task-card__surface { border-color: var(--border-strong); }
+  .task-card[data-type="feat"] { --strip: var(--type-feat-strip); }
+  .task-card[data-type="bug"] { --strip: var(--type-bug-strip); }
+  .task-card[data-type="process"] { --strip: var(--type-process-strip); }
+  .task-card[data-type="ci"] { --strip: var(--type-ci-strip); }
+  .task-card[data-type="docs"] { --strip: var(--type-docs-strip); }
+  .task-card[data-type="tech"] { --strip: var(--type-tech-strip); }
+  .task-card[data-epic] .task-card__surface { padding-right: 6px; border-width: 4px; }
+  .task-card[data-epic="mint"] .task-card__surface { border-color: var(--epic-mint); }
+  .task-card[data-epic="mint"] .tc-layer { border-color: var(--epic-mint); }
+  .task-card[data-epic][data-epic-role="child"] .task-card__surface { border-width: 3px; border-style: dashed; box-shadow: none; }
+  .task-card[data-status="running"] .task-card__surface { background: color-mix(in srgb, var(--success) 4%, var(--surface)); }
+  .task-card[data-status="blocked"] .task-card__surface { border-color: color-mix(in srgb, var(--danger) 12%, var(--border)); background: color-mix(in srgb, var(--danger) 6%, var(--surface)); box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 8%, transparent); animation: tc-blocked-glow 2.4s ease-in-out infinite; }
+  @keyframes tc-blocked-glow { 0%, 100% { box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 8%, transparent); } 50% { box-shadow: 0 0 15px color-mix(in srgb, var(--danger) 18%, transparent); } }
+
+  .task-card .tc-layers { position: absolute; top: -8px; right: 14px; left: 14px; height: 20px; z-index: 0; pointer-events: none; }
+  .task-card .tc-layer { position: absolute; right: 0; left: 0; height: 20px; border: 1px solid var(--border-strong); border-radius: var(--r-card); background: var(--surface); }
+  .task-card .tc-layer.l1 { top: 4px; }
+  .task-card .tc-layer.l2 { top: 0; }
+  .task-card .tc-top { display: flex; align-items: center; gap: 6px; height: 18px; min-width: 0; }
+  .task-card:has(.tc-stack-n:not(:empty)) .tc-top { padding-right: 30px; }
+  .task-card .tc-id { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; }
+  .task-card .tc-crit { display: inline-flex; align-items: center; gap: 4px; color: var(--text); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; white-space: nowrap; }
+  .task-card .tc-crit-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--crit-p3); }
+  .task-card[data-priority="P0"] .tc-crit-dot { background: var(--crit-p0); }
+  .task-card[data-priority="P1"] .tc-crit-dot { background: var(--crit-p1); }
+  .task-card[data-priority="P2"] .tc-crit-dot { background: var(--crit-p2); }
+  .task-card[data-priority="P3"] .tc-crit-dot { background: var(--crit-p3); }
+  .task-card .tc-c { display: inline-flex; align-items: center; height: 18px; margin-left: auto; padding: 0 5px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: 1; font-weight: 600; white-space: nowrap; }
+  .task-card .tc-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; letter-spacing: -0.005em; overflow-wrap: anywhere; }
+  .task-card .tc-meta { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 18px; margin-top: auto; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); white-space: nowrap; }
+  .task-card .tc-status { --sz: 14px; }
+  .task-card .tc-agent { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+  .task-card .tc-done { flex: none; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; }
+  .task-card .tc-chevron { --sz: 14px; margin-left: auto; color: var(--text-muted); transition: transform var(--dur-fast) var(--ease-out); }
+  .d1-epic.is-open .tc-chevron { transform: rotate(180deg); }
+  .task-card .tc-stack { position: absolute; top: 7px; right: 8px; width: 26px; height: 24px; }
+  .task-card .tc-stack-layer { position: absolute; width: 12px; height: 14px; border: 1px solid var(--border-strong); border-radius: 3px; background: var(--surface); }
+  .task-card .tc-stack-layer.a { top: 8px; left: 0; }
+  .task-card .tc-stack-layer.b { top: 5px; left: 4px; }
+  .task-card .tc-stack-layer.c { top: 2px; left: 8px; }
+  .task-card .tc-stack-n { position: absolute; right: -2px; bottom: -1px; display: grid; place-items: center; min-width: 16px; height: 16px; padding: 0 3px; border: 2px solid var(--surface); border-radius: var(--r-pill); background: var(--accent-fill); color: var(--accent-contrast); font-size: var(--fs-micro); line-height: 1; font-weight: 600; }
+
+  /* ---------- раскрытый стек: EpicStack ---------- */
+  .d1-epic-children-inner { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 8px 0 2px 18px; }
+  .d1-epic.is-opening .d1-epic-children-inner { animation: d1-epic-in var(--dur-stack) var(--ease-spring); }
+  @keyframes d1-epic-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+  .d1-epic-children-inner::before { content: ""; position: absolute; top: 14px; bottom: 6px; left: 9px; width: 1px; background: var(--border); }
+  .d1-epic-child { position: relative; display: flex; align-items: flex-start; }
+  .d1-order { position: absolute; top: 8px; left: -18px; z-index: 2; display: grid; place-items: center; width: 20px; height: 20px; border: 2px solid var(--surface); border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-micro); line-height: 1; font-weight: 600; }
+  .d1-order.is-locked { background: var(--surface-2); color: var(--text-muted); }
+  .d1-order .i { --sz: 10px; }
+  .d1-epic-child-card { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); cursor: pointer; }
+  .d1-epic-child-card:hover { border-color: var(--border-strong); }
+  .d1-epic-child-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .d1-epic-child.is-locked .d1-epic-child-card { background: var(--bg); }
+  .d1-epic-child.is-current .d1-epic-child-card { border-color: var(--accent); background: var(--accent-soft); }
+  .d1-child-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .d1-child-top .tc-id { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .d1-child-top .status-i { --sz: 13px; }
+  .d1-child-col { margin-left: auto; color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; }
+  .d1-child-title { overflow: hidden; color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .d1-epic-child.is-locked .d1-child-title { color: var(--text-muted); }
+  .d1-current { align-self: flex-start; color: var(--accent-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; }
+  .d1-lock { position: absolute; right: 8px; bottom: 6px; color: var(--warning); }
+  .d1-lock .i { --sz: 12px; }
+
+  /* ---------- прогресс, ближайшие, подвал ---------- */
+  .epic-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; padding: 0 0 4px; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .epic-progress-text { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .epic-progress-percent { font-variant-numeric: tabular-nums; }
+  .epic-progress-bar { grid-column: 1 / -1; height: 4px; overflow: hidden; border-radius: 2px; background: var(--surface-2); }
+  .epic-progress-fill { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width var(--dur-card) var(--ease-out); }
+  .epic-ribbon { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding-bottom: 4px; }
+  .epic-ribbon-chip { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--r-chip); background: var(--surface); color: var(--text-dim); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: 1; }
+  .epic-note { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 6px; padding: 8px 10px; border: 1px solid var(--warning); border-left-width: 4px; border-radius: var(--r-card); background: var(--warning-soft); color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .epic-note .i { --sz: 14px; margin-top: 1px; color: var(--warning); }
+  .epic-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 2px; }
+
+  /* ---------- кнопки: app.css ---------- */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--r-card); font-family: var(--font-sans); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  .btn .i { --sz: 16px; }
+  .btn-secondary { background: var(--surface); border-color: var(--border); color: var(--text); }
+  .btn-secondary:hover { background: var(--surface-2); border-color: var(--border-strong); }
+  .btn-sm { height: 28px; padding: 0 10px; font-size: var(--fs-small); line-height: var(--lh-small); }
+  .btn-sm .i { --sz: 14px; }
+  .btn[disabled] { opacity: 0.4; pointer-events: none; cursor: not-allowed; }
+
+  @media (max-width: 900px) {
+    .epic-spec { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+    .epic-column { justify-self: start; }
+  }
+}
+`;
+
+// client-src/screens/epic.jsx
+var EPIC_STACK_TOOL = "epic_stack";
+var FREE_COLUMNS = Object.freeze(["pre-release", "done"]);
+var STATUS_LABELS2 = Object.freeze({
+  running: "работает",
+  suspended: "приостановлена",
+  blocked: "заблокирована",
+  waiting: "ждёт",
+  done: "готово",
+  failed: "сбой"
+});
+var MAX_ORDER = Number.MAX_SAFE_INTEGER;
+var columnOf = (card) => card.column ?? card.columnId ?? "";
+function columnIds(columns, titles) {
+  return new Set(columns.filter((column) => titles.includes(String(column.title ?? "").trim().toLowerCase())).map((column) => column.id));
+}
+function columnFlags(columns = []) {
+  return { free: columnIds(columns, FREE_COLUMNS), done: columnIds(columns, ["done"]) };
+}
+function groupEpics(cards = [], columns = []) {
+  const children = /* @__PURE__ */ new Map();
+  for (const card of cards) {
+    if (!card.parent) continue;
+    if (!children.has(card.parent)) children.set(card.parent, []);
+    children.get(card.parent).push(card);
+  }
+  const position = new Map(columns.map((column) => [column.id, column.position ?? 0]));
+  const byId = new Map(cards.map((card) => [card.id, card]));
+  const byOrder = (a, b) => (a.orderNo ?? MAX_ORDER) - (b.orderNo ?? MAX_ORDER) || a.id.localeCompare(b.id);
+  return [...children.entries()].map(([parentId, kids]) => ({
+    epic: byId.get(parentId) ?? { id: parentId, title: parentId },
+    children: [...kids].sort(byOrder)
+  })).sort((a, b) => (position.get(a.epic.columnId) ?? 0) - (position.get(b.epic.columnId) ?? 0) || a.epic.id.localeCompare(b.epic.id));
+}
+function progressOf(children = [], doneIds = /* @__PURE__ */ new Set()) {
+  const done = children.filter((child) => child.status === "done" || doneIds.has(child.columnId)).length;
+  return { done, total: children.length, percent: children.length ? Math.round(done / children.length * 100) : 0 };
+}
+function lockOf(children, index, freeIds) {
+  if (index === 0) return { locked: false };
+  const previous = children[index - 1];
+  if (freeIds.has(previous.columnId)) return { locked: false };
+  return { locked: true, reason: "Доступно после перехода " + previous.id + " в Pre-release" };
+}
+function complexityLabel(value) {
+  if (value === null || value === void 0 || value === "") return null;
+  const text = String(value);
+  return text.startsWith("C") ? text : "C" + text;
+}
+function describeError7(cause) {
+  const message = cause?.message ?? String(cause);
+  if (cause?.code === "NOT_CONNECTED") {
+    return {
+      title: "Стек эпика не подключён",
+      message,
+      hint: "У инструмента board нет роута панели: проверьте, что плагин оркестратора загружен."
+    };
+  }
+  return { title: "Не удалось загрузить стек эпика", message };
+}
+function useEpicBoard(transport) {
+  const [state, setState] = (0, import_react18.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react18.useState)(0);
+  const reload = (0, import_react18.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react18.useEffect)(() => {
+    let alive = true;
+    setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
+    transport.board().then((data) => {
+      if (!alive) return;
+      setState({ status: "ready", data });
+    }).catch((cause) => {
+      if (!alive) return;
+      setState((prev) => ({
+        status: cause?.code === "OFFLINE" ? "offline" : "error",
+        error: describeError7(cause),
+        lastData: prev.data ?? prev.lastData
+      }));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [transport, attempt]);
+  return [state, reload];
+}
+function useEpicStack(transport, parent) {
+  const [state, setState] = (0, import_react18.useState)({ status: "loading" });
+  (0, import_react18.useEffect)(() => {
+    let alive = true;
+    setState({ status: "loading" });
+    transport.call(EPIC_STACK_TOOL, { parent }).then((stack) => {
+      if (alive) setState({ status: "ready", stack });
+    }).catch((cause) => {
+      if (!alive) return;
+      setState(isNotConnected(cause) ? { status: "not-connected", message: cause.message } : { status: "error", message: cause?.message ?? String(cause) });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [transport, parent]);
+  return state;
+}
+function StatusIcon({ status = "waiting", reason }) {
+  const label2 = STATUS_LABELS2[status] ?? status;
+  return /* @__PURE__ */ import_react18.default.createElement(
+    "i",
+    {
+      className: "i status-i",
+      "data-status": status,
+      role: "img",
+      "aria-label": "Статус: " + label2,
+      title: reason ?? label2
+    }
+  );
+}
+function EpicChild({ child, order, lock, onOpenCard }) {
+  const current = child.status === "running";
+  const open = () => onOpenCard(child.id);
+  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "d1-epic-child" + (lock.locked ? " is-locked" : "") + (current ? " is-current" : "") }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "d1-order" + (lock.locked ? " is-locked" : ""), "aria-hidden": "true" }, lock.locked ? /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-lock" }) : order), /* @__PURE__ */ import_react18.default.createElement(
+    "div",
+    {
+      className: "d1-epic-child-card",
+      role: "button",
+      tabIndex: 0,
+      "aria-label": "Открыть карточку " + child.id + ": " + child.title,
+      onClick: open,
+      onKeyDown: (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          open();
+        }
+      }
+    },
+    /* @__PURE__ */ import_react18.default.createElement("div", { className: "d1-child-top" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-id" }, child.id), /* @__PURE__ */ import_react18.default.createElement(StatusIcon, { status: child.status, reason: child.statusReason }), /* @__PURE__ */ import_react18.default.createElement("span", { className: "d1-child-col" }, columnOf(child))),
+    /* @__PURE__ */ import_react18.default.createElement("span", { className: "d1-child-title" }, child.title),
+    current ? /* @__PURE__ */ import_react18.default.createElement("span", { className: "d1-current" }, "в работе") : null,
+    lock.locked ? /* @__PURE__ */ import_react18.default.createElement("span", { className: "d1-lock", title: lock.reason }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-lock" })) : null
+  ));
+}
+function EpicChildren({ epic, boardChildren, flags, transport, onOpenCard }) {
+  const stack = useEpicStack(transport, epic.id);
+  const live = stack.status === "ready" && Array.isArray(stack.stack) && stack.stack.length > 0;
+  const children = live ? stack.stack : boardChildren;
+  const progress = progressOf(children, flags.done);
+  const nearest = children.filter((child) => child.status !== "done").slice(0, 3);
+  const note = stack.status === "not-connected" ? "Стек эпика не подключён к панели: у инструмента epic_stack нет роута. Порядок детей показан по данным доски." : stack.status === "error" ? "Не удалось перечитать стек: " + stack.message : null;
+  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "d1-epic-children" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "d1-epic-children-inner" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "epic-progress" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "epic-progress-text" }, "готово ", progress.done, " из ", progress.total), /* @__PURE__ */ import_react18.default.createElement("span", { className: "epic-progress-percent" }, progress.percent, "%"), /* @__PURE__ */ import_react18.default.createElement(
+    "span",
+    {
+      className: "epic-progress-bar",
+      role: "progressbar",
+      "aria-label": "Прогресс эпика",
+      "aria-valuemin": 0,
+      "aria-valuemax": progress.total,
+      "aria-valuenow": progress.done
+    },
+    /* @__PURE__ */ import_react18.default.createElement("span", { className: "epic-progress-fill", style: { width: progress.percent + "%" } })
+  )), nearest.length ? /* @__PURE__ */ import_react18.default.createElement("div", { className: "epic-ribbon", "aria-label": "Ближайшие по ордеру" }, nearest.map((child) => /* @__PURE__ */ import_react18.default.createElement("span", { className: "epic-ribbon-chip", key: child.id }, child.id))) : null, note ? /* @__PURE__ */ import_react18.default.createElement("p", { className: "epic-note", role: "status" }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), note) : null, children.map((child, index) => /* @__PURE__ */ import_react18.default.createElement(EpicChild, { key: child.id, child, order: index + 1, lock: lockOf(children, index, flags.free), onOpenCard })), /* @__PURE__ */ import_react18.default.createElement("div", { className: "epic-foot" }, /* @__PURE__ */ import_react18.default.createElement(
+    "button",
+    {
+      className: "btn btn-secondary btn-sm epic-add",
+      type: "button",
+      disabled: true,
+      title: "Не подключено: у панели нет роута для создания дочерней карточки"
+    },
+    /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }),
+    "Дочерняя карточка"
+  ))));
+}
+function EpicCard({ epic, boardChildren, flags, transport, onOpenCard }) {
+  const [open, setOpen] = (0, import_react18.useState)(false);
+  const toggle = (0, import_react18.useCallback)(() => setOpen((value) => !value), []);
+  const progress = progressOf(boardChildren, flags.done);
+  const complexity = complexityLabel(epic.complexity);
+  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "d1-epic" + (open ? " is-open is-opening" : "") }, /* @__PURE__ */ import_react18.default.createElement(
+    "button",
+    {
+      className: "task-card d1-stack-card",
+      type: "button",
+      "aria-expanded": open,
+      "aria-label": epic.id + ": " + epic.title,
+      "data-type": epic.type ?? "",
+      "data-priority": epic.priority ?? "P2",
+      "data-status": epic.status ?? "waiting",
+      "data-epic": "mint",
+      onClick: toggle
+    },
+    /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-layers", "aria-hidden": "true" }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "tc-layer l2" }), /* @__PURE__ */ import_react18.default.createElement("i", { className: "tc-layer l1" })),
+    /* @__PURE__ */ import_react18.default.createElement("span", { className: "task-card__surface" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-top" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-id" }, epic.id), /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-crit" }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "tc-crit-dot", "aria-hidden": "true" }), epic.priority ?? "P2"), complexity ? /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-c" }, complexity) : null), /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-title" }, epic.title), /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-meta" }, /* @__PURE__ */ import_react18.default.createElement(StatusIcon, { status: epic.status, reason: epic.statusReason }), epic.agent ? /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-agent" }, epic.agent) : null, /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-done" }, "готово ", progress.done, "/", progress.total), /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-chev-down tc-chevron", "aria-hidden": "true" }))),
+    /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-stack", "aria-hidden": "true" }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "tc-stack-layer a" }), /* @__PURE__ */ import_react18.default.createElement("i", { className: "tc-stack-layer b" }), /* @__PURE__ */ import_react18.default.createElement("i", { className: "tc-stack-layer c" }), /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-stack-n" }, boardChildren.length))
+  ), open ? /* @__PURE__ */ import_react18.default.createElement(
+    EpicChildren,
+    {
+      epic,
+      boardChildren,
+      flags,
+      transport,
+      onOpenCard
+    }
+  ) : null);
+}
+function OrderLegend({ group, flags }) {
+  if (!group) return null;
+  return /* @__PURE__ */ import_react18.default.createElement("ul", { className: "order-legend" }, group.children.slice(0, 3).map((child, index) => {
+    const lock = lockOf(group.children, index, flags.free);
+    return /* @__PURE__ */ import_react18.default.createElement("li", { key: child.id, className: lock.locked ? "legend-locked" : void 0 }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "order-badge is-static" + (lock.locked ? " is-locked" : ""), "aria-hidden": "true" }, lock.locked ? /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-lock" }) : index + 1), /* @__PURE__ */ import_react18.default.createElement("div", null, /* @__PURE__ */ import_react18.default.createElement("strong", null, child.id, " · ", lock.locked ? "ждёт" : "доступна"), /* @__PURE__ */ import_react18.default.createElement("span", { className: "legend-note" }, index === 0 ? "первая в ордере" : lock.locked ? lock.reason : "предыдущая в " + columnOf(group.children[index - 1]))));
+  }));
+}
+function EpicSnapshot({ data }) {
+  const epics = groupEpics(data.cards, data.columns);
+  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "offline-wrap" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "offline-snapshot", "aria-hidden": "true" }, epics.slice(0, 4).map(({ epic, children }) => /* @__PURE__ */ import_react18.default.createElement("div", { className: "offline-col", key: epic.id }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "offline-col-title" }, epic.id), Array.from({ length: Math.min(children.length, 4) }, (_, index) => /* @__PURE__ */ import_react18.default.createElement("span", { className: "offline-card", key: index }))))), /* @__PURE__ */ import_react18.default.createElement("p", { className: "offline-note" }, "Стек остаётся по последнему снимку доски; изменения недоступны до восстановления связи."));
+}
+function EpicScreen({ transport, onOpenCard }) {
+  const api = (0, import_react18.useMemo)(() => transport ?? createTransport(), [transport]);
+  const [state, reload] = useEpicBoard(api);
+  const [openCardId, setOpenCardId] = (0, import_react18.useState)(null);
+  const openCard = onOpenCard ?? setOpenCardId;
+  const data = state.data ?? state.lastData;
+  const epics = (0, import_react18.useMemo)(() => data ? groupEpics(data.cards, data.columns) : [], [data]);
+  const flags = (0, import_react18.useMemo)(() => columnFlags(data?.columns ?? []), [data]);
+  const childrenTotal = epics.reduce((sum, group) => sum + group.children.length, 0);
+  const viewState = state.status === "ready" && epics.length === 0 ? { ...state, status: "empty" } : state;
+  return /* @__PURE__ */ import_react18.default.createElement("section", { className: "surface-panel epic orch-epic", "aria-label": "Стек эпика оркестратора" }, /* @__PURE__ */ import_react18.default.createElement("style", null, epic_css_default), /* @__PURE__ */ import_react18.default.createElement("main", { className: "epic-page" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "epic-spec" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "epic-copy" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "eyebrow" }, "S9 · стек эпика"), /* @__PURE__ */ import_react18.default.createElement("h1", null, "Стек эпика"), /* @__PURE__ */ import_react18.default.createElement("p", null, "Карточка-стопка эпика: слои со смещением, по клику стек раскрывается вниз, дочерние карточки идут по ордеру."), /* @__PURE__ */ import_react18.default.createElement(OrderLegend, { group: epics[0], flags })), /* @__PURE__ */ import_react18.default.createElement("section", { className: "column epic-column", "aria-label": "Эпики" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "col-head" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "col-name" }, "Эпики"), /* @__PURE__ */ import_react18.default.createElement("span", { className: "count-chip" }, epics.length), /* @__PURE__ */ import_react18.default.createElement("span", { className: "col-wip" }, childrenTotal, " детей"), /* @__PURE__ */ import_react18.default.createElement("button", { className: "col-add", type: "button", "aria-label": "Обновить стек", title: "Обновить", onClick: reload }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }))), /* @__PURE__ */ import_react18.default.createElement("div", { className: "col-body epic-col-body" }, viewState.status === "ready" ? /* @__PURE__ */ import_react18.default.createElement("div", { className: "epic-stack" }, epics.map(({ epic, children }) => /* @__PURE__ */ import_react18.default.createElement(
+    EpicCard,
+    {
+      key: epic.id,
+      epic,
+      boardChildren: children,
+      flags,
+      transport: api,
+      onOpenCard: openCard
+    }
+  ))) : /* @__PURE__ */ import_react18.default.createElement("div", { className: "orch-states epic-states" }, /* @__PURE__ */ import_react18.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react18.default.createElement(
+    StateView,
+    {
+      state: viewState,
+      skeleton: "list",
+      onRetry: reload,
+      empty: {
+        title: "Эпиков нет",
+        text: "На доске нет карточек с детьми: у эпика появится стек, когда у него будет хотя бы одна дочерняя карточка."
+      }
+    },
+    (lastData) => /* @__PURE__ */ import_react18.default.createElement(EpicSnapshot, { data: lastData })
+  )))))), openCardId ? /* @__PURE__ */ import_react18.default.createElement(CardDrawer, { cardId: openCardId, transport: api, onClose: () => setOpenCardId(null), onOpenCard: setOpenCardId }) : null);
+}
+var Component6 = EpicScreen;
+
+// client-src/screens/review-queue.jsx
+var import_react19 = __toESM(require("react"), 1);
+var import_react20 = require("react");
+
+// client-src/styles/review-queue-css.js
+var review_queue_css_default = `
+@scope (.orch-review) {
+  :scope {
+    --ic-refresh: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6'/%3E%3C/svg%3E");
+    --ic-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E");
+    --ic-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E");
+    --ic-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l9.5 17h-19L12 3zM12 9v5'/%3E%3Cpath d='M12 17.5h.01'/%3E%3C/svg%3E");
+
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  h1, h2, h3, h4, p, figure { margin: 0; }
+  ol, ul { margin: 0; padding: 0; list-style: none; }
+  button { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  select { font: inherit; color: inherit; }
+  table { width: 100%; border-collapse: collapse; }
+
+  /* ---------- иконки: маски app.css ---------- */
+  .i-refresh { --icon: var(--ic-refresh); }
+  .i-check { --icon: var(--ic-check); }
+  .i-lock { --icon: var(--ic-lock); }
+  .i-alert { --icon: var(--ic-alert); }
+
+  /* ---------- кнопки: app.css ---------- */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--r-card); font-family: var(--font-sans); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+  .btn .i { --sz: 16px; }
+  .btn:hover:not([disabled]) { border-color: var(--border-strong); background: var(--surface-2); }
+  .btn:active:not([disabled]) { transform: scale(0.98); }
+  .btn-primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-contrast); }
+  .btn-primary:hover:not([disabled]) { background: var(--accent-fill-hover); border-color: var(--accent-fill-hover); }
+  .btn-secondary { background: var(--surface); border-color: var(--border); color: var(--text); }
+  .btn-secondary:hover:not([disabled]) { background: var(--surface-2); border-color: var(--border-strong); }
+  .btn-ghost-danger { border-color: transparent; background: transparent; color: var(--danger-ink); }
+  .btn-ghost-danger:hover:not([disabled]) { border-color: transparent; background: var(--danger-soft); color: var(--danger-ink); }
+  .btn-sm { height: 28px; padding: 0 10px; font-size: var(--fs-small); line-height: var(--lh-small); }
+  .btn-sm .i { --sz: 14px; }
+  .btn[disabled] { opacity: 0.4; pointer-events: none; cursor: not-allowed; }
+
+  .btn-icon { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border: 1px solid transparent; border-radius: var(--r-icon); background: transparent; color: var(--text-muted); cursor: pointer; transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  .btn-icon .i { --sz: 16px; }
+  .btn-icon:hover { background: var(--surface-2); color: var(--text); }
+
+  /* ---------- сегменты: app.css ---------- */
+  .seg { display: inline-flex; align-items: center; height: 32px; padding: 2px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface-2); }
+  .seg button { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--r-icon); color: var(--text-dim); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; white-space: nowrap; transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  .seg button:hover { color: var(--text); }
+  .seg button.is-active { border-color: var(--border); background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+
+  /* ---------- страница: 04-metrics.css ---------- */
+  .dash { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; overflow-x: hidden; overflow-y: auto; padding: 16px 20px 20px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .dash-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .dash-head h1 { font-size: var(--fs-h1); line-height: var(--lh-h1); font-weight: 600; letter-spacing: -0.01em; }
+  .dash-sub { margin-top: 2px; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .kpi { display: flex; flex-direction: column; gap: 2px; min-height: 92px; padding: 10px 12px; border-radius: var(--r-card); background: var(--bg); }
+  .kpi-label { color: var(--text-dim); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .kpi-value { display: flex; align-items: baseline; gap: 4px; color: var(--text); font-size: var(--fs-h1); line-height: var(--lh-h1); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .kpi-foot { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: auto; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); font-variant-numeric: tabular-nums; }
+
+  .metric-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); }
+  .metric-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; min-height: 20px; }
+  .metric-head h3 { color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; }
+  .metric-sub { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); white-space: nowrap; }
+  .feed-hint { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+
+  .table-scroll { overflow-x: hidden; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--r-icon); scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+
+  /* ---------- спектр сложности C1-C5 ---------- */
+  .review-spectrum { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+  .review-spectrum-item { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); text-align: left; transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out); }
+  .review-spectrum-item:hover { border-color: var(--border-strong); }
+  .review-spectrum-item.is-active { border-color: var(--accent); background: var(--accent-soft); }
+  .review-spectrum-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+  .review-spectrum-name { color: var(--text); font-family: var(--font-mono); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; }
+  .review-spectrum-item.is-active .review-spectrum-name { color: var(--accent-ink); }
+  .review-spectrum-bar { display: block; height: 4px; overflow: hidden; border-radius: var(--r-pill); background: var(--surface-2); }
+  .review-spectrum-bar i { display: block; height: 100%; width: var(--w, 0%); border-radius: inherit; background: var(--accent); transition: width var(--dur-card) var(--ease-out); }
+  .review-spectrum-foot { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+
+  /* ---------- панель инструментов: REVIEW_CSS макета ---------- */
+  .review-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .review-toolbar .seg { flex-wrap: wrap; height: auto; min-height: 32px; }
+  .review-search { flex: 1 1 220px; min-width: 220px; }
+  .review-sort { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .review-sort select { height: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--r-chip); background: var(--surface); color: var(--text); font: inherit; }
+  .review-count { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+  /* ---------- раскладка: таблица и очередь ревьюера ---------- */
+  .review-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+  .review-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .review-rail { min-width: 0; }
+  .review-rail-list { display: flex; flex-direction: column; gap: 2px; max-height: 440px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .review-rail-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border-radius: var(--r-icon); text-align: left; transition: background var(--dur-fast) var(--ease-out); }
+  .review-rail-item:hover { background: var(--surface-2); }
+  .review-rail-title { overflow: hidden; color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); text-overflow: ellipsis; white-space: nowrap; }
+  .review-rail-meta { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+  /* ---------- таблица кандидатов ---------- */
+  .review-scroll { max-height: 440px; }
+  .review-table { width: 100%; border-collapse: collapse; font-size: var(--fs-small); line-height: var(--lh-small); }
+  .review-table th { position: sticky; top: 0; z-index: 1; padding: 7px 10px; border-bottom: 1px solid var(--border); background: var(--surface); color: var(--text-muted); font-weight: 500; text-align: left; white-space: nowrap; }
+  .review-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  .review-table tbody tr:last-child td { border-bottom: 0; }
+  .review-table tbody tr:hover { background: var(--surface-2); }
+  .review-card-link { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .review-card-link:focus-visible { outline: none; border-radius: var(--r-chip); box-shadow: var(--focus-ring); }
+  .review-card-link:hover .review-card-title { text-decoration: underline; text-underline-offset: 2px; }
+  .review-card-id { color: var(--accent-ink); font-weight: 600; white-space: nowrap; }
+  .review-card-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .review-c { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 20px; padding: 0 6px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; }
+  .review-p { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; }
+  .review-klass { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; white-space: nowrap; }
+  .review-klass.is-approved { background: var(--success-soft); color: var(--success-ink); }
+  .review-klass.is-blocked { background: var(--danger-soft); color: var(--danger-ink); }
+  .review-klass.is-pending { background: var(--accent-soft); color: var(--accent-ink); }
+  .review-filter-empty { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px 0; }
+
+  /* ---------- drawer карточки: app.css ---------- */
+  .backdrop { position: fixed; inset: 0; z-index: 40; background: var(--overlay); }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 50; display: flex; flex-direction: column; width: 720px; max-width: 100vw; overflow: hidden; background: var(--surface); border-radius: var(--r-drawer) 0 0 var(--r-drawer); box-shadow: var(--shadow-drawer); }
+  .drawer-head { position: relative; flex: none; padding: 16px 20px 0 24px; }
+  .drawer-close { position: absolute; top: 14px; right: 14px; }
+  .drawer-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 28px; padding-right: 34px; }
+  .drawer-id { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-mono); line-height: var(--lh-mono); }
+  .drawer-title { max-width: 64ch; margin-top: 10px; font-size: var(--fs-h2); line-height: var(--lh-h2); font-weight: 600; text-wrap: balance; }
+  .drawer-body { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 16px 24px 20px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .review-drawer { width: 480px; }
+  .drawer-loading { display: flex; align-items: center; gap: 8px; padding: 4px 0 10px; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .drawer-loading .i { animation: review-spin 1.4s linear infinite; }
+  @keyframes review-spin { to { transform: rotate(360deg); } }
+
+  /* ---------- гейты, вердикт: REVIEW_CSS макета ---------- */
+  .review-gates { display: grid; gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; }
+  .review-gate { display: flex; align-items: center; gap: 8px; font-size: var(--fs-small); line-height: var(--lh-small); }
+  .review-gate.is-ok { color: var(--success-ink); }
+  .review-gate.is-missing { color: var(--danger-ink); }
+  .review-gate.is-unknown { color: var(--text-muted); }
+  .review-gate-label { min-width: 96px; color: var(--text); font-weight: 500; }
+  .review-drawer-row { margin: 0 0 8px; font-size: var(--fs-small); line-height: var(--lh-small); }
+  .review-verdict { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--bg); }
+  .review-verdict-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .review-verdict-head h3 { color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; }
+  .review-verdict-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .review-notice { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .review-notice.is-danger { background: var(--danger-soft); color: var(--danger-ink); }
+  .review-notice .i { --sz: 14px; }
+  .review-notice span { flex: 1 1 160px; min-width: 0; }
+  .review-notice .btn { flex: none; }
+
+  .field-hint { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .field-hint.is-danger { color: var(--danger-ink); }
+  .mono { font-family: var(--font-mono); font-size: var(--fs-mono); line-height: var(--lh-mono); }
+
+  /* S10 внутри страницы: снимаем собственную рамку и отступы контейнера состояний. */
+  .orch-states.review-state { flex: none; height: auto; min-height: 0; padding: 0; overflow: visible; background: transparent; gap: 8px; }
+  .review-state .state-body { padding: 12px 0; }
+
+  @media (max-width: 1200px) {
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .review-layout { grid-template-columns: minmax(0, 1fr); }
+    .review-rail-list { max-height: 260px; }
+  }
+
+  @media (max-width: 640px) {
+    .kpi-grid { grid-template-columns: minmax(0, 1fr); }
+    .review-drawer { width: 100%; }
+  }
+}
+`;
+
+// client-src/screens/review-queue.jsx
+var REVIEW_COLUMN = "review";
+var VERDICT_KIND = "review_verdict";
+var VERDICT_PAGE = 500;
+var PRIORITIES = Object.freeze(["P0", "P1", "P2", "P3"]);
+var COMPLEXITIES = Object.freeze(["C1", "C2", "C3", "C4", "C5"]);
+var REVIEW_STATES = Object.freeze(["approved", "blocked", "pending"]);
+var REVIEW_STATE_LABELS = Object.freeze({
+  approved: "approve",
+  blocked: "block",
+  pending: "без вердикта"
+});
+var REVIEW_SORTS = Object.freeze([
+  { id: "queue", label: "очередь: приоритет" },
+  { id: "complexity", label: "сложность C1-C5" },
+  { id: "card", label: "номер карточки" }
+]);
+function complexityOf(value) {
+  const text = typeof value === "number" ? "C" + value : String(value ?? "").trim().toUpperCase();
+  return COMPLEXITIES.includes(text) ? text : null;
+}
+function reviewColumnOf(board) {
+  const columns = Array.isArray(board?.columns) ? board.columns : [];
+  return columns.find((column) => column?.id === REVIEW_COLUMN) ?? columns.find((column) => String(column?.title ?? "").trim().toLowerCase() === REVIEW_COLUMN) ?? null;
+}
+function verdictsByCard(events) {
+  const verdicts = /* @__PURE__ */ new Map();
+  for (const event of Array.isArray(events) ? events : []) {
+    if (event?.kind !== VERDICT_KIND || typeof event.cardId !== "string") continue;
+    const raw = event.payload?.verdict;
+    const state = raw === "approve" ? "approved" : raw === "reject" || raw === "block" ? "blocked" : null;
+    if (!state) continue;
+    verdicts.set(event.cardId, {
+      state,
+      at: typeof event.ts === "string" ? event.ts : null,
+      notes: typeof event.payload?.notes === "string" ? event.payload.notes : "",
+      commitRef: typeof event.payload?.commitRef === "string" ? event.payload.commitRef : "",
+      reviewer: typeof event.agent === "string" ? event.agent : null
+    });
+  }
+  return verdicts;
+}
+function reviewCandidate(card, verdict = null) {
+  return {
+    id: String(card.id),
+    title: typeof card.title === "string" ? card.title : "",
+    complexity: complexityOf(card.complexity),
+    priority: typeof card.priority === "string" ? card.priority : null,
+    agent: typeof card.agent === "string" ? card.agent : null,
+    type: typeof card.type === "string" ? card.type : null,
+    state: verdict?.state ?? "pending",
+    verdictAt: verdict?.at ?? null,
+    verdictNotes: verdict?.notes ?? "",
+    commitRef: verdict?.commitRef ?? "",
+    reviewer: verdict?.reviewer ?? null
+  };
+}
+function reviewCandidates(board, verdicts = /* @__PURE__ */ new Map()) {
+  const column = reviewColumnOf(board);
+  if (!column) return [];
+  return (Array.isArray(board?.cards) ? board.cards : []).filter((card) => card?.columnId === column.id).map((card) => reviewCandidate(card, verdicts.get(card.id)));
+}
+function summarizeReviewQueue(cards) {
+  const summary = { total: cards.length, approved: 0, blocked: 0, pending: 0 };
+  for (const card of cards) {
+    if (card.state === "approved") summary.approved += 1;
+    else if (card.state === "blocked") summary.blocked += 1;
+    else summary.pending += 1;
+  }
+  return summary;
+}
+function complexityCounts(cards) {
+  return COMPLEXITIES.map((complexity) => ({
+    complexity,
+    count: cards.filter((card) => card.complexity === complexity).length
+  }));
+}
+function priorityRank(priority) {
+  const index = PRIORITIES.indexOf(priority);
+  return index === -1 ? PRIORITIES.length : index;
+}
+function sortReviewCards(cards, sort = "queue") {
+  const byCard = (a, b) => a.id.localeCompare(b.id, "en", { numeric: true });
+  const list = [...cards];
+  if (sort === "card") return list.sort(byCard);
+  if (sort === "complexity") {
+    const rank = (card) => card.complexity ? COMPLEXITIES.indexOf(card.complexity) : COMPLEXITIES.length;
+    return list.sort((a, b) => rank(a) - rank(b) || byCard(a, b));
+  }
+  return list.sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority) || byCard(a, b));
+}
+function matchesReviewQuery(card, query) {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return true;
+  return card.id.toLowerCase().includes(needle) || card.title.toLowerCase().includes(needle);
+}
+function reviewerQueue(cards) {
+  return sortReviewCards(cards.filter((card) => card.state !== "approved"), "queue");
+}
+async function loadVerdictEvents(transport) {
+  const events = [];
+  let since = 0;
+  for (; ; ) {
+    const page = await transport.journal({ kind: VERDICT_KIND, since, limit: VERDICT_PAGE });
+    const batch = Array.isArray(page?.events) ? page.events : [];
+    events.push(...batch);
+    if (batch.length < VERDICT_PAGE) return events;
+    if (!Number.isInteger(page?.cursor) || page.cursor <= since) return events;
+    since = page.cursor;
+  }
+}
+async function loadReviewQueue(transport) {
+  const [board, events] = await Promise.all([transport.board(), loadVerdictEvents(transport)]);
+  return reviewCandidates(board, verdictsByCard(events));
+}
+function describeError8(cause) {
+  const message = cause?.message ?? String(cause);
+  if (cause?.code === "NOT_CONNECTED") {
+    return { message, hint: "У инструмента нет роута панели: проверьте, что плагин оркестратора загружен." };
+  }
+  if (cause?.code === "MALFORMED") {
+    return { message, hint: "Ответ панели не совпал с контрактом: обновите панель и плагин." };
+  }
+  return { message };
+}
+function useReviewQueue(transport) {
+  const [state, setState] = (0, import_react20.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react20.useState)(0);
+  const reload = (0, import_react20.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react20.useEffect)(() => {
+    let alive = true;
+    setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
+    loadReviewQueue(transport).then((cards) => {
+      if (!alive) return;
+      setState(cards.length ? { status: "ready", data: cards } : { status: "empty", data: cards });
+    }).catch((cause) => {
+      if (!alive) return;
+      setState((prev) => ({
+        status: cause?.code === "OFFLINE" ? "offline" : "error",
+        error: describeError8(cause),
+        lastData: prev.data ?? prev.lastData
+      }));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [transport, attempt]);
+  return [state, reload];
+}
+function useCardDetail(cardId, transport) {
+  const [state, setState] = (0, import_react20.useState)({ status: "loading", card: null, error: null });
+  const request = (0, import_react20.useRef)(0);
+  const reload = (0, import_react20.useCallback)(async () => {
+    const token = ++request.current;
+    setState((prev) => ({ status: prev.card ? "ready" : "loading", card: prev.card, error: null }));
+    try {
+      const card = await transport.card(cardId);
+      if (token === request.current) setState({ status: "ready", card, error: null });
+    } catch (error) {
+      if (token === request.current) setState((prev) => ({ status: prev.card ? "ready" : "error", card: prev.card, error }));
+    }
+  }, [cardId, transport]);
+  (0, import_react20.useEffect)(() => {
+    void reload();
+    return () => {
+      request.current += 1;
+    };
+  }, [reload]);
+  return { ...state, reload };
+}
+function useVerdict(cardId, transport, onChanged) {
+  const [state, setState] = (0, import_react20.useState)({ pending: false, notice: null, error: null });
+  const send = (0, import_react20.useCallback)(async (event, decision) => {
+    setState({ pending: true, notice: null, error: null });
+    try {
+      const result = await transport.flowEvent({ card: cardId, event, decision });
+      if (result?.error) {
+        throw Object.assign(new Error(result.error.message ?? "Переход отклонён"), { code: result.error.code });
+      }
+      const label2 = event === "approve" ? "approve" : "block";
+      setState({
+        pending: false,
+        notice: label2 + " записан: " + (result?.from ?? "review") + " → " + (result?.to ?? "?"),
+        error: null
+      });
+      onChanged?.();
+    } catch (error) {
+      setState({ pending: false, notice: null, error });
+    }
+  }, [cardId, transport, onChanged]);
+  return { ...state, send };
+}
+function ReviewChip({ state }) {
+  return /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-klass is-" + state }, REVIEW_STATE_LABELS[state]);
+}
+function ReviewKpi({ summary }) {
+  const items = [
+    { label: "в Review", value: summary.total, foot: "карточек в колонке" },
+    { label: "approve", value: summary.approved, foot: "вердикт в журнале" },
+    { label: "block", value: summary.blocked, foot: "последний вердикт - block" },
+    { label: "без вердикта", value: summary.pending, foot: "ждут ревьюера" }
+  ];
+  return /* @__PURE__ */ import_react19.default.createElement("div", { className: "kpi-grid", role: "group", "aria-label": "Сводка очереди Review" }, items.map((item) => /* @__PURE__ */ import_react19.default.createElement("article", { className: "kpi", key: item.label }, /* @__PURE__ */ import_react19.default.createElement("span", { className: "kpi-label" }, item.label), /* @__PURE__ */ import_react19.default.createElement("span", { className: "kpi-value" }, item.value), /* @__PURE__ */ import_react19.default.createElement("span", { className: "kpi-foot" }, item.foot))));
+}
+function ComplexitySpectrum({ cards, active, onPick }) {
+  const counts = complexityCounts(cards);
+  const max = Math.max(1, ...counts.map((item) => item.count));
+  const unrated = cards.filter((card) => card.complexity === null).length;
+  return /* @__PURE__ */ import_react19.default.createElement("div", { className: "review-spectrum", role: "group", "aria-label": "Спектр сложности C1-C5" }, counts.map(({ complexity, count }) => /* @__PURE__ */ import_react19.default.createElement(
+    "button",
+    {
+      key: complexity,
+      className: "review-spectrum-item" + (active === complexity ? " is-active" : ""),
+      type: "button",
+      "aria-pressed": active === complexity,
+      "aria-label": complexity + ": " + count,
+      onClick: () => onPick(active === complexity ? "all" : complexity)
+    },
+    /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-spectrum-head" }, /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-spectrum-name" }, complexity), /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-count" }, count)),
+    /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-spectrum-bar", "aria-hidden": "true" }, /* @__PURE__ */ import_react19.default.createElement("i", { style: { "--w": Math.round(count / max * 100) + "%" } }))
+  )), unrated ? /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-spectrum-foot" }, "без оценки: ", unrated) : null);
+}
+function CandidateTable({ cards, onOpen }) {
+  return /* @__PURE__ */ import_react19.default.createElement("div", { className: "table-scroll review-scroll" }, /* @__PURE__ */ import_react19.default.createElement("table", { className: "review-table", "aria-label": "Очередь Review" }, /* @__PURE__ */ import_react19.default.createElement("thead", null, /* @__PURE__ */ import_react19.default.createElement("tr", null, /* @__PURE__ */ import_react19.default.createElement("th", { scope: "col" }, "сложность"), /* @__PURE__ */ import_react19.default.createElement("th", { scope: "col" }, "карточка"), /* @__PURE__ */ import_react19.default.createElement("th", { scope: "col" }, "ревью"))), /* @__PURE__ */ import_react19.default.createElement("tbody", null, cards.map((card) => /* @__PURE__ */ import_react19.default.createElement("tr", { key: card.id }, /* @__PURE__ */ import_react19.default.createElement("td", null, /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-c" }, card.complexity ?? "—")), /* @__PURE__ */ import_react19.default.createElement("td", null, /* @__PURE__ */ import_react19.default.createElement("button", { className: "review-card-link", type: "button", onClick: () => onOpen(card) }, /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-card-id mono" }, card.id), /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-card-title" }, card.title || "Без названия"))), /* @__PURE__ */ import_react19.default.createElement("td", null, /* @__PURE__ */ import_react19.default.createElement(ReviewChip, { state: card.state })))))));
+}
+function ReviewerQueue({ cards, onOpen }) {
+  const queue = reviewerQueue(cards);
+  return /* @__PURE__ */ import_react19.default.createElement("section", { className: "metric-card review-rail", "aria-label": "Очередь ревьюера" }, /* @__PURE__ */ import_react19.default.createElement("div", { className: "metric-head" }, /* @__PURE__ */ import_react19.default.createElement("h3", null, "Очередь ревьюера"), /* @__PURE__ */ import_react19.default.createElement("span", { className: "metric-sub" }, queue.length, " ждут")), queue.length ? /* @__PURE__ */ import_react19.default.createElement("ol", { className: "review-rail-list" }, queue.map((card) => /* @__PURE__ */ import_react19.default.createElement("li", { key: card.id }, /* @__PURE__ */ import_react19.default.createElement("button", { className: "review-rail-item", type: "button", onClick: () => onOpen(card) }, /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-c" }, card.complexity ?? "—"), /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-rail-title" }, card.title || "Без названия"), /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-rail-meta" }, card.priority ?? "без P", " · ", card.id))))) : /* @__PURE__ */ import_react19.default.createElement("p", { className: "feed-hint" }, "Очередь пуста: у всех карточек Review есть approve."));
+}
+var GATE_ICON = Object.freeze({ ok: "i-check", missing: "i-x", unknown: "i-lock" });
+function gateRows(candidate, card, status) {
+  const comments = Array.isArray(card?.comments) ? card.comments.length : null;
+  return [
+    {
+      key: "code",
+      label: "код",
+      tone: candidate.commitRef ? "ok" : "unknown",
+      text: candidate.commitRef ? "вердикт ссылается на коммит " + candidate.commitRef : "не подключено: роут карточки не отдаёт коммит"
+    },
+    {
+      key: "review",
+      label: "ревью",
+      tone: candidate.state === "approved" ? "ok" : "missing",
+      text: candidate.state === "approved" ? "approve в журнале" + (candidate.reviewer ? " · " + candidate.reviewer : "") : candidate.state === "blocked" ? "block в журнале" : "нет вердикта"
+    },
+    {
+      key: "iteration",
+      label: "итерация",
+      tone: "unknown",
+      text: "не подключено: у панели нет роута итераций"
+    },
+    {
+      key: "comment",
+      label: "комментарий",
+      tone: comments === null ? "unknown" : comments ? "ok" : "missing",
+      text: comments === null ? status === "error" ? "карточка не загрузилась" : "читаю карточку…" : comments ? "комментариев: " + comments : "нет комментария"
+    }
+  ];
+}
+function VerdictPanel({ candidate, transitions, ready, pending, notice, error, onVerdict }) {
+  const canApprove = transitions.includes("approve");
+  const canBlock = transitions.includes("return");
+  const reason = (allowed, event) => {
+    if (!ready) return "Карточка ещё не загружена";
+    return allowed ? "Записать " + event : "На этапе карточки нет перехода " + event;
+  };
+  return /* @__PURE__ */ import_react19.default.createElement("section", { className: "review-verdict", "aria-label": "Вердикт ревью" }, /* @__PURE__ */ import_react19.default.createElement("div", { className: "review-verdict-head" }, /* @__PURE__ */ import_react19.default.createElement("h3", null, "Вердикт"), /* @__PURE__ */ import_react19.default.createElement(ReviewChip, { state: candidate.state })), /* @__PURE__ */ import_react19.default.createElement("div", { className: "review-verdict-actions" }, /* @__PURE__ */ import_react19.default.createElement(
+    "button",
+    {
+      className: "btn btn-primary btn-sm",
+      type: "button",
+      disabled: pending || !canApprove,
+      title: reason(canApprove, "approve"),
+      onClick: () => onVerdict("approve", true)
+    },
+    /* @__PURE__ */ import_react19.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }),
+    "approve"
+  ), /* @__PURE__ */ import_react19.default.createElement(
+    "button",
+    {
+      className: "btn btn-ghost-danger btn-sm",
+      type: "button",
+      disabled: pending || !canBlock,
+      title: reason(canBlock, "return"),
+      onClick: () => onVerdict("return", false)
+    },
+    /* @__PURE__ */ import_react19.default.createElement("i", { className: "i i-x", "aria-hidden": "true" }),
+    "block"
+  )), /* @__PURE__ */ import_react19.default.createElement("p", { className: "field-hint" }, "Панель пишет переход этапа approve/return; запись review_verdict делает оркестратор."), notice ? /* @__PURE__ */ import_react19.default.createElement("p", { className: "field-hint", role: "status" }, notice) : null, error ? /* @__PURE__ */ import_react19.default.createElement("p", { className: "field-hint is-danger", role: "alert" }, error.message ?? String(error)) : null);
+}
+function ReviewDrawer({ candidate, transport, onClose, onChanged }) {
+  const { status, card, error, reload } = useCardDetail(candidate.id, transport);
+  const verdict = useVerdict(candidate.id, transport, onChanged);
+  const transitions = Array.isArray(card?.flow?.transitions) ? card.flow.transitions : [];
+  const gates = gateRows(candidate, card, status);
+  (0, import_react20.useEffect)(() => {
+    const onKey = (event) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return /* @__PURE__ */ import_react19.default.createElement(import_react19.default.Fragment, null, /* @__PURE__ */ import_react19.default.createElement("div", { className: "backdrop", "aria-hidden": "true", onClick: onClose }), /* @__PURE__ */ import_react19.default.createElement("aside", { className: "drawer review-drawer", role: "dialog", "aria-modal": "true", "aria-label": "Карточка " + candidate.id }, /* @__PURE__ */ import_react19.default.createElement("div", { className: "drawer-head" }, /* @__PURE__ */ import_react19.default.createElement("button", { className: "btn-icon drawer-close", type: "button", "aria-label": "Закрыть", onClick: onClose, autoFocus: true }, /* @__PURE__ */ import_react19.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })), /* @__PURE__ */ import_react19.default.createElement("div", { className: "drawer-top" }, /* @__PURE__ */ import_react19.default.createElement("span", { className: "drawer-id" }, candidate.id), /* @__PURE__ */ import_react19.default.createElement(ReviewChip, { state: candidate.state }), candidate.complexity ? /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-c" }, candidate.complexity) : null, candidate.priority ? /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-p" }, candidate.priority) : null), /* @__PURE__ */ import_react19.default.createElement("h2", { className: "drawer-title" }, candidate.title || "Без названия")), /* @__PURE__ */ import_react19.default.createElement("div", { className: "drawer-body" }, status === "loading" ? /* @__PURE__ */ import_react19.default.createElement("p", { className: "drawer-loading", role: "status" }, /* @__PURE__ */ import_react19.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Загрузка карточки…") : null, error ? /* @__PURE__ */ import_react19.default.createElement("div", { className: "review-notice" + (isNotConnected(error) ? "" : " is-danger"), role: "alert" }, /* @__PURE__ */ import_react19.default.createElement("i", { className: "i " + (isNotConnected(error) ? "i-lock" : "i-alert"), "aria-hidden": "true" }), /* @__PURE__ */ import_react19.default.createElement("span", null, error.message), isNotConnected(error) ? null : /* @__PURE__ */ import_react19.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: reload }, "Повторить")) : null, /* @__PURE__ */ import_react19.default.createElement("ul", { className: "review-gates", "aria-label": "Гейты карточки" }, gates.map((gate) => /* @__PURE__ */ import_react19.default.createElement("li", { className: "review-gate is-" + gate.tone, key: gate.key }, /* @__PURE__ */ import_react19.default.createElement("i", { className: "i " + GATE_ICON[gate.tone], "aria-hidden": "true" }), /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-gate-label" }, gate.label), /* @__PURE__ */ import_react19.default.createElement("span", null, gate.text)))), card ? /* @__PURE__ */ import_react19.default.createElement("p", { className: "review-drawer-row" }, /* @__PURE__ */ import_react19.default.createElement("strong", null, "Этап:"), " ", card.flow?.stage ?? "не отдаётся", transitions.length ? " · переходы: " + transitions.join(", ") : "") : null, /* @__PURE__ */ import_react19.default.createElement(
+    VerdictPanel,
+    {
+      candidate,
+      transitions,
+      ready: status === "ready",
+      pending: verdict.pending,
+      notice: verdict.notice,
+      error: verdict.error,
+      onVerdict: verdict.send
+    }
+  ))));
+}
+function ReviewQueueScreen({ transport }) {
+  const api = (0, import_react20.useMemo)(() => transport ?? createTransport(), [transport]);
+  const [state, reload] = useReviewQueue(api);
+  const [stateFilter, setStateFilter] = (0, import_react20.useState)("all");
+  const [complexity, setComplexity] = (0, import_react20.useState)("all");
+  const [query, setQuery] = (0, import_react20.useState)("");
+  const [sort, setSort] = (0, import_react20.useState)("queue");
+  const [selected, setSelected] = (0, import_react20.useState)(null);
+  const resetFilters = () => {
+    setStateFilter("all");
+    setComplexity("all");
+    setQuery("");
+  };
+  return /* @__PURE__ */ import_react19.default.createElement("section", { className: "surface-panel orch-review", "aria-label": "Очередь Review" }, /* @__PURE__ */ import_react19.default.createElement("style", null, review_queue_css_default), /* @__PURE__ */ import_react19.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react19.default.createElement("div", { className: "dash" }, /* @__PURE__ */ import_react19.default.createElement("div", { className: "dash-head" }, /* @__PURE__ */ import_react19.default.createElement("div", null, /* @__PURE__ */ import_react19.default.createElement("h1", null, "Очередь Review"), /* @__PURE__ */ import_react19.default.createElement("p", { className: "dash-sub" }, "разгрузка Review · кандидаты, вердикты и гейты")), /* @__PURE__ */ import_react19.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: reload }, /* @__PURE__ */ import_react19.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Обновить")), /* @__PURE__ */ import_react19.default.createElement("div", { className: "orch-states review-state" }, /* @__PURE__ */ import_react19.default.createElement(
+    StateView,
+    {
+      state,
+      onRetry: reload,
+      skeleton: "table",
+      empty: { title: "Очередь Review пуста", text: "В Review нет карточек - закрывать нечего." }
+    },
+    (cards) => {
+      const summary = summarizeReviewQueue(cards);
+      const visible = sortReviewCards(
+        cards.filter((card) => stateFilter === "all" || card.state === stateFilter).filter((card) => complexity === "all" || card.complexity === complexity).filter((card) => matchesReviewQuery(card, query)),
+        sort
+      );
+      const filterParts = [];
+      if (stateFilter !== "all") filterParts.push("вердикт «" + REVIEW_STATE_LABELS[stateFilter] + "»");
+      if (complexity !== "all") filterParts.push("сложность " + complexity);
+      if (query.trim()) filterParts.push("запрос «" + query.trim() + "»");
+      return /* @__PURE__ */ import_react19.default.createElement(import_react19.default.Fragment, null, /* @__PURE__ */ import_react19.default.createElement(ReviewKpi, { summary }), /* @__PURE__ */ import_react19.default.createElement(ComplexitySpectrum, { cards, active: complexity, onPick: setComplexity }), /* @__PURE__ */ import_react19.default.createElement("div", { className: "review-toolbar" }, /* @__PURE__ */ import_react19.default.createElement("div", { className: "seg review-filter", role: "group", "aria-label": "Фильтр по вердикту" }, /* @__PURE__ */ import_react19.default.createElement(
+        "button",
+        {
+          type: "button",
+          className: stateFilter === "all" ? "is-active" : void 0,
+          "aria-pressed": stateFilter === "all",
+          onClick: () => setStateFilter("all")
+        },
+        "все ",
+        /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-count" }, cards.length)
+      ), REVIEW_STATES.map((value) => /* @__PURE__ */ import_react19.default.createElement(
+        "button",
+        {
+          key: value,
+          type: "button",
+          className: stateFilter === value ? "is-active" : void 0,
+          "aria-pressed": stateFilter === value,
+          onClick: () => setStateFilter(value)
+        },
+        REVIEW_STATE_LABELS[value],
+        " ",
+        /* @__PURE__ */ import_react19.default.createElement("span", { className: "review-count" }, summary[value])
+      ))), /* @__PURE__ */ import_react19.default.createElement("div", { className: "search review-search" }, /* @__PURE__ */ import_react19.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react19.default.createElement(
+        "input",
+        {
+          className: "input",
+          type: "search",
+          placeholder: "Поиск: k-номер или название",
+          "aria-label": "Поиск по карточкам",
+          value: query,
+          onChange: (event) => setQuery(event.target.value)
+        }
+      ), query ? /* @__PURE__ */ import_react19.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => setQuery("") }, /* @__PURE__ */ import_react19.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null), /* @__PURE__ */ import_react19.default.createElement("label", { className: "review-sort" }, "Сортировка", /* @__PURE__ */ import_react19.default.createElement("select", { value: sort, "aria-label": "Сортировка", onChange: (event) => setSort(event.target.value) }, REVIEW_SORTS.map((option) => /* @__PURE__ */ import_react19.default.createElement("option", { key: option.id, value: option.id }, option.label))))), /* @__PURE__ */ import_react19.default.createElement("div", { className: "review-layout" }, /* @__PURE__ */ import_react19.default.createElement("div", { className: "review-main" }, visible.length ? /* @__PURE__ */ import_react19.default.createElement(CandidateTable, { cards: visible, onOpen: setSelected }) : /* @__PURE__ */ import_react19.default.createElement("div", { className: "review-filter-empty", role: "status" }, /* @__PURE__ */ import_react19.default.createElement("p", { className: "feed-hint" }, "Ничего не найдено", filterParts.length ? ": " + filterParts.join(", ") : "", "."), /* @__PURE__ */ import_react19.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: resetFilters }, "Сбросить фильтр"))), /* @__PURE__ */ import_react19.default.createElement(ReviewerQueue, { cards, onOpen: setSelected })));
+    }
+  ))), selected ? /* @__PURE__ */ import_react19.default.createElement(
+    ReviewDrawer,
+    {
+      key: selected.id,
+      candidate: selected,
+      transport: api,
+      onClose: () => setSelected(null),
+      onChanged: reload
+    }
+  ) : null);
+}
+var Component7 = ReviewQueueScreen;
+
 // client-src/shell.jsx
 var PANEL_ID = "@local/dsh-orchestrator";
 var PROJECT_NAME = "meal-provisioning";
@@ -10322,13 +11332,13 @@ function currentPath(location = globalThis.location) {
   return path.startsWith("/") ? path : "/board";
 }
 function useRoute() {
-  const [path, setPath] = (0, import_react19.useState)(() => currentPath());
-  (0, import_react19.useEffect)(() => {
+  const [path, setPath] = (0, import_react22.useState)(() => currentPath());
+  (0, import_react22.useEffect)(() => {
     const onChange = () => setPath(currentPath());
     globalThis.addEventListener?.("hashchange", onChange);
     return () => globalThis.removeEventListener?.("hashchange", onChange);
   }, []);
-  const navigate = (0, import_react19.useCallback)((next) => {
+  const navigate = (0, import_react22.useCallback)((next) => {
     if (globalThis.location) globalThis.location.hash = next;
     setPath(next);
   }, []);
@@ -10346,22 +11356,22 @@ function systemTheme() {
   return globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 function usePanelTheme() {
-  const [choice, setChoice] = (0, import_react19.useState)(storedThemeChoice);
-  const [system, setSystem] = (0, import_react19.useState)(systemTheme);
-  (0, import_react19.useEffect)(() => {
+  const [choice, setChoice] = (0, import_react22.useState)(storedThemeChoice);
+  const [system, setSystem] = (0, import_react22.useState)(systemTheme);
+  (0, import_react22.useEffect)(() => {
     const media = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
     if (!media) return;
     const onChange = () => setSystem(media.matches ? "dark" : "light");
     media.addEventListener?.("change", onChange);
     return () => media.removeEventListener?.("change", onChange);
   }, []);
-  (0, import_react19.useEffect)(() => {
+  (0, import_react22.useEffect)(() => {
     try {
       globalThis.localStorage?.setItem(THEME_KEY, choice);
     } catch {
     }
   }, [choice]);
-  const cycle = (0, import_react19.useCallback)(() => {
+  const cycle = (0, import_react22.useCallback)(() => {
     setChoice((current) => current === "light" ? "dark" : current === "dark" ? "system" : "light");
   }, []);
   return { choice, resolved: choice === "system" ? system : choice, cycle };
@@ -10375,17 +11385,17 @@ function activeTab(path) {
   return "board";
 }
 function PanelLink({ to, navigate, children, ...rest }) {
-  return /* @__PURE__ */ import_react18.default.createElement("a", { href: "#" + to, ...rest, onClick: (event) => {
+  return /* @__PURE__ */ import_react21.default.createElement("a", { href: "#" + to, ...rest, onClick: (event) => {
     event.preventDefault();
     navigate(to);
   } }, children);
 }
 function BrandMark() {
-  return /* @__PURE__ */ import_react18.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react18.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react18.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react18.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react18.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react18.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react18.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
+  return /* @__PURE__ */ import_react21.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react21.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react21.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react21.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react21.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react21.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react21.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
 }
 var SEARCH_WRAP_STYLE = { position: "relative", flex: "0 1 200px", minWidth: 0 };
 function GlobalSearch({ search, onSearch }) {
-  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "search", style: SEARCH_WRAP_STYLE }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react18.default.createElement(
+  return /* @__PURE__ */ import_react21.default.createElement("div", { className: "search", style: SEARCH_WRAP_STYLE }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react21.default.createElement(
     "input",
     {
       className: "input",
@@ -10395,13 +11405,13 @@ function GlobalSearch({ search, onSearch }) {
       value: search,
       onChange: (event) => onSearch(event.target.value)
     }
-  ), search ? /* @__PURE__ */ import_react18.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => onSearch("") }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null);
+  ), search ? /* @__PURE__ */ import_react21.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => onSearch("") }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null);
 }
 var HINT_STYLE = { margin: 0, padding: "8px 14px", color: "var(--text-muted)", fontSize: "var(--fs-small)", lineHeight: "var(--lh-small)" };
 function NotificationCenter() {
-  const [open, setOpen] = (0, import_react19.useState)(false);
-  const wrapRef = (0, import_react19.useRef)(null);
-  (0, import_react19.useEffect)(() => {
+  const [open, setOpen] = (0, import_react22.useState)(false);
+  const wrapRef = (0, import_react22.useRef)(null);
+  (0, import_react22.useEffect)(() => {
     if (!open) return;
     const onDown = (event) => {
       if (!wrapRef.current?.contains(event.target)) setOpen(false);
@@ -10416,7 +11426,7 @@ function NotificationCenter() {
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
-  return /* @__PURE__ */ import_react18.default.createElement("div", { ref: wrapRef, style: { position: "relative" } }, /* @__PURE__ */ import_react18.default.createElement(
+  return /* @__PURE__ */ import_react21.default.createElement("div", { ref: wrapRef, style: { position: "relative" } }, /* @__PURE__ */ import_react21.default.createElement(
     "button",
     {
       className: "app-bell",
@@ -10425,13 +11435,13 @@ function NotificationCenter() {
       "aria-expanded": open,
       onClick: () => setOpen((value) => !value)
     },
-    /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" })
-  ), open ? /* @__PURE__ */ import_react18.default.createElement("div", { className: "notif-center", style: { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 100 } }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react18.default.createElement("button", { className: "notif-readall", type: "button", disabled: true }, "Прочитать все")), /* @__PURE__ */ import_react18.default.createElement("div", { className: "notif-list" }, /* @__PURE__ */ import_react18.default.createElement("p", { style: HINT_STYLE }, "Уведомлений нет"))) : null);
+    /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" })
+  ), open ? /* @__PURE__ */ import_react21.default.createElement("div", { className: "notif-center", style: { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 100 } }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react21.default.createElement("button", { className: "notif-readall", type: "button", disabled: true }, "Прочитать все")), /* @__PURE__ */ import_react21.default.createElement("div", { className: "notif-list" }, /* @__PURE__ */ import_react21.default.createElement("p", { style: HINT_STYLE }, "Уведомлений нет"))) : null);
 }
 function ShellHeader({ path, navigate, theme, search, onSearch }) {
   const active = activeTab(path);
   const themeLabel = theme.choice === "system" ? "системная" : theme.choice === "light" ? "светлая" : "тёмная";
-  return /* @__PURE__ */ import_react18.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react18.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react18.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react18.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react18.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react18.default.createElement(GlobalSearch, { search, onSearch })), /* @__PURE__ */ import_react18.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react18.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react18.default.createElement("div", { className: "app-header-right" }, /* @__PURE__ */ import_react18.default.createElement("button", { className: "app-project", type: "button", "aria-label": "Проект: " + PROJECT_NAME }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react18.default.createElement("span", { className: "app-project-name" }, PROJECT_NAME), /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react18.default.createElement(
+  return /* @__PURE__ */ import_react21.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react21.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react21.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react21.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react21.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react21.default.createElement(GlobalSearch, { search, onSearch })), /* @__PURE__ */ import_react21.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react21.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react21.default.createElement("div", { className: "app-header-right" }, /* @__PURE__ */ import_react21.default.createElement("button", { className: "app-project", type: "button", "aria-label": "Проект: " + PROJECT_NAME }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react21.default.createElement("span", { className: "app-project-name" }, PROJECT_NAME), /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react21.default.createElement(
     "button",
     {
       className: "btn-icon tip",
@@ -10440,11 +11450,11 @@ function ShellHeader({ path, navigate, theme, search, onSearch }) {
       "aria-label": "Переключить тему (сейчас " + themeLabel + ")",
       onClick: theme.cycle
     },
-    /* @__PURE__ */ import_react18.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
-  ), /* @__PURE__ */ import_react18.default.createElement(PanelLink, { className: "btn-icon tip", to: "/sidebar", navigate, "data-tip": "Боковая панель S7", "aria-label": "Боковая панель" }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-panel-right", "aria-hidden": "true" })), /* @__PURE__ */ import_react18.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react18.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react18.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react18.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react18.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react18.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react18.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react18.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react18.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react18.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
+    /* @__PURE__ */ import_react21.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
+  ), /* @__PURE__ */ import_react21.default.createElement(PanelLink, { className: "btn-icon tip", to: "/sidebar", navigate, "data-tip": "Боковая панель S7", "aria-label": "Боковая панель" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-panel-right", "aria-hidden": "true" })), /* @__PURE__ */ import_react21.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react21.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react21.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react21.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react21.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react21.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react21.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react21.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react21.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react21.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
 }
 function PendingView({ tab }) {
-  return /* @__PURE__ */ import_react18.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react18.default.createElement(
+  return /* @__PURE__ */ import_react21.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react21.default.createElement(
     StateView2,
     {
       kind: "empty",
@@ -10455,41 +11465,47 @@ function PendingView({ tab }) {
 }
 function RouteContent({ path, transport, search, onSearch }) {
   if (path === "/board" || path.startsWith("/board/")) {
-    return /* @__PURE__ */ import_react18.default.createElement(BoardView, { transport, search, onSearch });
+    return /* @__PURE__ */ import_react21.default.createElement(BoardView, { transport, search, onSearch });
   }
   if (path === "/metrics" || path.startsWith("/metrics/")) {
-    return /* @__PURE__ */ import_react18.default.createElement(MetricsScreen, { transport });
+    return /* @__PURE__ */ import_react21.default.createElement(MetricsScreen, { transport });
   }
   if (path === "/journal" || path.startsWith("/journal/")) {
-    return /* @__PURE__ */ import_react18.default.createElement(Component, { transport });
+    return /* @__PURE__ */ import_react21.default.createElement(Component, { transport });
   }
   if (path === "/sidebar" || path.startsWith("/sidebar/")) {
-    return /* @__PURE__ */ import_react18.default.createElement(Component2, { transport });
+    return /* @__PURE__ */ import_react21.default.createElement(Component2, { transport });
   }
   if (path === "/notifications" || path.startsWith("/notifications/")) {
-    return /* @__PURE__ */ import_react18.default.createElement(Component5, { transport });
+    return /* @__PURE__ */ import_react21.default.createElement(Component5, { transport });
+  }
+  if (path === "/epic" || path.startsWith("/epic/")) {
+    return /* @__PURE__ */ import_react21.default.createElement(Component6, { transport });
+  }
+  if (path === "/review-queue" || path.startsWith("/review-queue/")) {
+    return /* @__PURE__ */ import_react21.default.createElement(Component7, { transport });
   }
   if (path === "/settings/soul/history") {
-    return /* @__PURE__ */ import_react18.default.createElement(historyComponent, { transport });
+    return /* @__PURE__ */ import_react21.default.createElement(historyComponent, { transport });
   }
   if (path === "/settings/soul") {
-    return /* @__PURE__ */ import_react18.default.createElement(Component4, { transport });
+    return /* @__PURE__ */ import_react21.default.createElement(Component4, { transport });
   }
   if (path === "/settings" || path.startsWith("/settings/")) {
-    return /* @__PURE__ */ import_react18.default.createElement(Component3, { transport, route: path });
+    return /* @__PURE__ */ import_react21.default.createElement(Component3, { transport, route: path });
   }
   const tab = TABS.find((item) => path === item.path || path.startsWith(item.path + "/"));
-  return /* @__PURE__ */ import_react18.default.createElement(PendingView, { tab: tab ?? TABS[0] });
+  return /* @__PURE__ */ import_react21.default.createElement(PendingView, { tab: tab ?? TABS[0] });
 }
 function SidebarView({ size = 16 }) {
-  return /* @__PURE__ */ import_react18.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ import_react18.default.createElement("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }), /* @__PURE__ */ import_react18.default.createElement("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" }));
+  return /* @__PURE__ */ import_react21.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ import_react21.default.createElement("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }), /* @__PURE__ */ import_react21.default.createElement("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" }));
 }
 function AppShell({ transport: provided, initialSearch = "" }) {
-  const transport = (0, import_react19.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react22.useMemo)(() => provided ?? createTransport(), [provided]);
   const [path, navigate] = useRoute();
-  const [search, setSearch] = (0, import_react19.useState)(initialSearch);
+  const [search, setSearch] = (0, import_react22.useState)(initialSearch);
   const theme = usePanelTheme();
-  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react18.default.createElement(ShellHeader, { path, navigate, theme, search, onSearch: setSearch }), /* @__PURE__ */ import_react18.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react18.default.createElement(RouteContent, { path, transport, search, onSearch: setSearch }))));
+  return /* @__PURE__ */ import_react21.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react21.default.createElement(ShellHeader, { path, navigate, theme, search, onSearch: setSearch }), /* @__PURE__ */ import_react21.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react21.default.createElement(RouteContent, { path, transport, search, onSearch: setSearch }))));
 }
 
 // client-src/entry.jsx
@@ -10507,21 +11523,25 @@ var plugin = {
       }
     }, "orchestrator: " + slot);
     mount("main", () => ctx.slots.register({ name: "main", key: "orchestrator" }, AppShell));
-    const betterSidebar = typeof ctx.get === "function" ? ctx.get("betterSidebar") : ctx.betterSidebar;
-    if (betterSidebar?.registerTab) {
-      mount("betterSidebar", () => betterSidebar.registerTab({
-        id: "orchestrator",
-        title: () => "Оркестратор",
-        description: () => "Доска, пул и настройки оркестратора",
-        icon: SidebarView,
-        order: 31,
-        component: () => /* @__PURE__ */ import_react20.default.createElement(Component2, null)
-      }));
-    } else {
-      mount("sidebar.panellist", () => ctx.slots.register(
-        { name: "sidebar.panellist", id: "orchestrator", order: 31, label: () => "Оркестратор" },
-        SidebarView
-      ));
+    mount("sidebar.panellist", () => ctx.slots.register(
+      { name: "sidebar.panellist", id: "orchestrator", order: 31, label: () => "Оркестратор" },
+      SidebarView
+    ));
+    if (typeof ctx.plugin === "function") {
+      ctx.plugin({
+        inject: ["betterSidebar"],
+        apply(sidebarCtx) {
+          sidebarCtx.effect(() => sidebarCtx.betterSidebar.registerTab({
+            id: "dsh-orchestrator:orchestrator",
+            title: () => "Оркестратор",
+            description: () => "Доска, пул и настройки оркестратора",
+            icon: (size) => /* @__PURE__ */ import_react23.default.createElement(SidebarView, { size }),
+            order: 31,
+            single: true,
+            component: () => /* @__PURE__ */ import_react23.default.createElement(Component2, null)
+          }));
+        }
+      });
     }
   }
 };

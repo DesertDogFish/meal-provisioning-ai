@@ -207,6 +207,42 @@ test('вход плагина: две регистрации слотов - main
   assert.equal(registered[1].id, 'orchestrator')
 })
 
+test('вход плагина: вкладка в Better Sidebar через ctx.betterSidebar.registerTab', () => {
+  const tabs = []
+  const ctx = {
+    slots: {
+      inject(ownerKey, install) { return install() ?? (() => {}) },
+      register() { return () => {} },
+    },
+    effect(effect) { return effect() ?? (() => {}) },
+    plugin(spec) {
+      spec.apply({
+        betterSidebar: { registerTab(descriptor) { tabs.push(descriptor); return () => {} } },
+        effect(effect) { return effect() ?? (() => {}) },
+      })
+    },
+  }
+  entryPlugin.apply(ctx)
+  assert.equal(tabs.length, 1)
+  assert.equal(tabs[0].id, 'dsh-orchestrator:orchestrator')
+  assert.equal(tabs[0].title(), 'Оркестратор')
+  assert.equal(tabs[0].single, true)
+})
+
+test('вход плагина: без сервиса Better Sidebar плагин не падает', () => {
+  const registered = []
+  const ctx = {
+    slots: {
+      inject(ownerKey, install) { return install() ?? (() => {}) },
+      register(options) { registered.push(options); return () => {} },
+    },
+    effect(effect) { return effect() ?? (() => {}) },
+    plugin() {},
+  }
+  entryPlugin.apply(ctx)
+  assert.equal(registered.length, 2)
+})
+
 test('доска: 8 колонок, 10 карточек, счётчики и WIP из ответа /board', async () => {
   const { transport } = fakeTransport()
   const hostElement = await mount(React.createElement(BoardView, { transport }))

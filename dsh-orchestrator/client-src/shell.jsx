@@ -17,6 +17,8 @@ import { Component as SidebarScreen } from './screens/sidebar.jsx'
 import { Component as SettingsScreen } from './screens/settings.jsx'
 import { Component as SoulView, historyComponent as SoulHistoryView } from './screens/soul.jsx'
 import { Component as NotificationsScreen } from './screens/notifications.jsx'
+import { Component as EpicScreen } from './screens/epic.jsx'
+import { Component as ReviewQueueScreen } from './screens/review-queue.jsx'
 import { createTransport } from './transport.js'
 
 /** id клиента: им же помечается <style>, чтобы хост знал владельца. */
@@ -1519,6 +1521,12 @@ function RouteContent({ path, transport, search, onSearch }) {
   }
   if (path === '/notifications' || path.startsWith('/notifications/')) {
     return <NotificationsScreen transport={transport} />
+  }
+  if (path === '/epic' || path.startsWith('/epic/')) {
+    return <EpicScreen transport={transport} />
+  }
+  if (path === '/review-queue' || path.startsWith('/review-queue/')) {
+    return <ReviewQueueScreen transport={transport} />
   }
   if (path === '/settings/soul/history') {
     return <SoulHistoryView transport={transport} />

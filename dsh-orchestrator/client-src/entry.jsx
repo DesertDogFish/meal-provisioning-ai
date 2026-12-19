@@ -24,24 +24,29 @@ const plugin = {
     }, 'orchestrator: ' + slot)
 
     mount('main', () => ctx.slots.register({ name: 'main', key: 'orchestrator' }, AppShell))
-    // dsh-better-sidebar заменяет штатный список панелей своими вкладками и
-    // 'sidebar.panellist' не рисует: если его сервис есть - регистрируем вкладку в нём,
-    // иначе остаётся штатный слот DSH.
-    const betterSidebar = typeof ctx.get === 'function' ? ctx.get('betterSidebar') : ctx.betterSidebar
-    if (betterSidebar?.registerTab) {
-      mount('betterSidebar', () => betterSidebar.registerTab({
-        id: 'orchestrator',
-        title: () => 'Оркестратор',
-        description: () => 'Доска, пул и настройки оркестратора',
-        icon: SidebarView,
-        order: 31,
-        component: () => <SidebarScreen />,
-      }))
-    } else {
-      mount('sidebar.panellist', () => ctx.slots.register(
-        { name: 'sidebar.panellist', id: 'orchestrator', order: 31, label: () => 'Оркестратор' },
-        SidebarView,
-      ))
+    mount('sidebar.panellist', () => ctx.slots.register(
+      { name: 'sidebar.panellist', id: 'orchestrator', order: 31, label: () => 'Оркестратор' },
+      SidebarView,
+    ))
+
+    // dsh-better-sidebar рисует собственную боковую панель со своими вкладками и
+    // штатный sidebar.panellist не показывает. Вкладку регистрируем через его сервис.
+    // Сервис необязателен: без него плагин остаётся в штатном слоте DSH.
+    if (typeof ctx.plugin === 'function') {
+      ctx.plugin({
+        inject: ['betterSidebar'],
+        apply(sidebarCtx) {
+          sidebarCtx.effect(() => sidebarCtx.betterSidebar.registerTab({
+            id: 'dsh-orchestrator:orchestrator',
+            title: () => 'Оркестратор',
+            description: () => 'Доска, пул и настройки оркестратора',
+            icon: (size) => <SidebarView size={size} />,
+            order: 31,
+            single: true,
+            component: () => <SidebarScreen />,
+          }))
+        },
+      })
     }
   },
 }
