@@ -10,14 +10,27 @@
 //
 // Зачем скрипт: порядок шагов и требования к плану/тестам не должны зависеть от памяти оркестратора.
 // Порядок этапов проверяет машина состояний (k5272): повтор и прыжок через этап отклоняются.
-// Состояние лежит в tmp/flow/<card>.json (не коммитится: это рабочий журнал, а не документ).
+// Состояние лежит в tmp/flow/<card>.json ГЛАВНОГО checkout (не коммитится: это рабочий журнал,
+// а не документ): один журнал на все worktree, иначе вердикт зависит от того, откуда запустили.
 
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { boardPath } from './lib/board.mjs';
+import { readBoardSourceSafe } from './lib/board-source.mjs';
 import { modeOfCard } from './lib/flow-mode.mjs';
 import { mergeFlowState, parseReviews, phaseRank, reconstructFlowState } from './lib/flow-state.mjs';
+import { mainCheckoutRoot } from './lib/session-files.mjs';
+
+// Доска - актуальный источник (store), как у brief/dispatch/guard: архивный .dsh-kanban.json
+// в рантайме не читается (AGENTS.md «Доска живёт в store»).
+const boardRead = readBoardSourceSafe();
+const board = boardRead.board;
+// Уровень карточки решается только по store: пустая доска-bootstrap - это «неизвестно»,
+// а не «low» (раньше нечитаемая доска тоже давала консервативный high в cardHigh).
+const boardError = boardRead.source === 'store'
+  ? ''
+  : [boardRead.storeError, ...(boardRead.problems ?? [])].filter(Boolean).join('; ') || `доска не из store (${boardRead.source}: ${boardRead.path})`;
+const boardCard = (id) => (board?.cards ?? []).find((c) => c && c.id === id) ?? null;
 
 /**
  * Режим работы по карточке (решение владельца 11.12.2026):
@@ -26,11 +39,7 @@ import { mergeFlowState, parseReviews, phaseRank, reconstructFlowState } from '.
  *   full  — крупное/рискованное (деньги, миграции, данные владельца, несколько файлов, гейт паритета).
  */
 function modeOf(cardId) {
-  let card;
-  try {
-    card = JSON.parse(fs.readFileSync(boardPath(), 'utf8')).cards.find((x) => x.id === cardId) || null;
-  } catch { card = null; }
-  return modeOfCard(card);
+  return modeOfCard(boardCard(cardId));
 }
 
 const argv = process.argv.slice(2);
@@ -49,29 +58,20 @@ if (!card) {
   console.error('нужно --card <id>');
   process.exit(2);
 }
-const DIR = 'tmp/flow';
+// Журнал флоу - собственность оркестратора: главный checkout, а не tmp/flow текущего worktree.
+const DIR = path.join(mainCheckoutRoot(process.cwd()), 'tmp', 'flow');
 // тип карточки: у бага тест пишется вместе с фиксом (red→green), отдельной фазы тестов нет
 const cardType = (() => {
-  try {
-    const b = JSON.parse(fs.readFileSync(boardPath(), 'utf8'));
-    const c = b.cards.find((x) => x.id === card);
-    const label = String(c?.label || '').toLowerCase();
-    const text = ((c?.title || '') + ' ' + (c?.note || '')).toLowerCase();
-    return label.includes('bug') || /баг|дефект|не снимается|не работает|теряется|врёт/.test(text) ? 'bug' : 'feature';
-  } catch {
-    return 'feature';
-  }
+  const c = boardCard(card);
+  const label = String(c?.label || '').toLowerCase();
+  const text = ((c?.title || '') + ' ' + (c?.note || '')).toLowerCase();
+  return label.includes('bug') || /баг|дефект|не снимается|не работает|теряется|врёт/.test(text) ? 'bug' : 'feature';
 })();
-let boardError = '';
+// store хранит приоритет как P0..P3 (миграция: high→P0, medium→P1, low→P2): medium+ = P0/P1.
+const HIGH_PRIORITIES = new Set(['p0', 'p1']);
 const cardHigh = (() => {
-  try {
-    const b = JSON.parse(fs.readFileSync(boardPath(), 'utf8'));
-    const c = b.cards.find((x) => x.id === card);
-    return ['high', 'medium'].includes(String(c?.priority || '').toLowerCase());
-  } catch (e) {
-    boardError = e && e.message ? e.message : 'доска не читается';
-    return true;
-  }
+  if (boardError) return true;
+  return HIGH_PRIORITIES.has(String(boardCard(card)?.priority || '').toLowerCase());
 })();
 const FILE = path.join(DIR, card + '.json');
 fs.mkdirSync(DIR, { recursive: true });
@@ -152,16 +152,10 @@ const TEST_RULES = `Реализация принята.
 
 let state = readState();
 
-const readJson = (p) => {
-  try {
-    return JSON.parse(fs.readFileSync(p, 'utf8'));
-  } catch {
-    return null;
-  }
-};
-const boardCard = () => ((readJson(boardPath()) || {}).cards || []).find((c) => c.id === card) || null;
+// Журнал общий: относительный путь в нём - от главного checkout, новые записи - абсолютные.
+const journalFile = (f) => (f ? path.resolve(mainCheckoutRoot(process.cwd()), f) : f);
 const taskText = () => {
-  const m = String(boardCard()?.note || '').match(/tasks\/((?:done\/[0-9-]+\/)?[A-Za-z0-9_.-]+\.md)/);
+  const m = String(boardCard(card)?.note || '').match(/tasks\/((?:done\/[0-9-]+\/)?[A-Za-z0-9_.-]+\.md)/);
   if (!m) return '';
   try {
     return fs.readFileSync('tasks/' + m[1], 'utf8');
@@ -177,7 +171,7 @@ const reviewsText = () => {
   }
 };
 // Кэш - не источник: если артефакты ему противоречат, команда говорит об этом до записи, а не молча.
-const durableRaw = reconstructFlowState({ card, boardCard: boardCard(), reviews: parseReviews(reviewsText()), taskText: taskText() });
+const durableRaw = reconstructFlowState({ card, boardCard: boardCard(card), reviews: parseReviews(reviewsText()), taskText: taskText() });
 const durableNow = mergeFlowState(durableRaw, state);
 // P-5 (k4553): кэш - производное от артефактов, поэтому перед командой он синхронизируется.
 // start/plan не трогаем: durable plan_approved неотличим от «план ещё пишется»
@@ -274,11 +268,11 @@ if (cmd === 'start') {
   stageGate('plan');
   const file = arg('file');
   validatePlan(file);
-  writeState({ ...state, phase: 'plan_submitted', planFile: file, updatedAt: now() });
+  writeState({ ...state, phase: 'plan_submitted', planFile: path.resolve(file), updatedAt: now() });
   console.log(`план ${file} принят к рассмотрению. Апрув: node scripts/flow.mjs approve --card ${card}`);
 } else if (cmd === 'approve') {
   stageGate('approve');
-  if (state.planFile) validatePlan(state.planFile);
+  if (state.planFile) validatePlan(journalFile(state.planFile));
   writeState({ ...state, phase: 'plan_approved', approvedAt: now(), updatedAt: now() });
   console.log(`# Апрув плана · карточка ${card} · можно кодить\n`);
   console.log(CODE_RULES);
@@ -292,13 +286,13 @@ if (cmd === 'start') {
   if (/не применимо|не проверял/i.test(text) === false && /гейт/i.test(text)) {
     console.log('замечание: в отчёте нет строки «не применимо»/«не проверял» — уточни в тестах');
   }
-  writeState({ ...state, phase: 'implemented', reportFile: file, updatedAt: now() });
+  writeState({ ...state, phase: 'implemented', reportFile: path.resolve(file), updatedAt: now() });
   if (cardType === 'bug') {
     const hasRedGreen = /red|падал|failed/i.test(text) && /green|прош[её]л|passed/i.test(text);
     if (!hasRedGreen) {
       console.log('замечание: для бага в отчёте не видно red→green (падал до, прошёл после) — уточни в тестах');
     }
-    writeState({ ...state, phase: 'done', reportFile: file, testsInsideFix: true, finishedAt: now(), updatedAt: now() });
+    writeState({ ...state, phase: 'done', reportFile: path.resolve(file), testsInsideFix: true, finishedAt: now(), updatedAt: now() });
     console.log(`# ГОТОВО (баг): фикс и тест сданы вместе · карточка ${card}`);
     console.log('Отдельная фаза тестов для бага не нужна: баг закрывается тестом в самой реализации.');
     console.log('Дальше: доложить владельцу и закоммитить принятое.');
@@ -320,13 +314,13 @@ if (cmd === 'start') {
   const missing = checks.filter(([re]) => !re.test(text)).map(([, m]) => m);
   if (missing.length) fail('в отчёте по тестам нет: ' + missing.join(', '));
   if (cardHigh) {
-    writeState({ ...state, phase: 'review', testsFile: file, reviewCommit: arg('commit') || state.reviewCommit || null, updatedAt: now() });
+    writeState({ ...state, phase: 'review', testsFile: path.resolve(file), reviewCommit: arg('commit') || state.reviewCommit || null, updatedAt: now() });
     console.log(`# Тесты приняты · карточка ${card} medium+: нужен независимый ревьюер\n`);
     console.log(`Снимок для ревью: node scripts/review-checkout.mjs create --card ${card} --commit ${state.reviewCommit || '<sha>'} --reviewer <кто> --from <worktree кодера>`);
     console.log(`Вердикт пишет ревьюер: node scripts/review-record.mjs --card ${card} --reviewer <кто> --verdict approve|block --notes "..." --commit <sha> [--review-dir <снимок>]`);
     console.log(`Когда approve записан: node scripts/flow.mjs review --card ${card}`);
   } else {
-    writeState({ ...state, phase: 'done', testsFile: file, finishedAt: now(), updatedAt: now() });
+    writeState({ ...state, phase: 'done', testsFile: path.resolve(file), finishedAt: now(), updatedAt: now() });
     console.log(`# ГОТОВО: карточка ${card} прошла план → реализацию → тесты.\nДальше: доложить владельцу и закоммитить принятое.`);
   }
 } else if (cmd === 'review') {
