@@ -56,6 +56,8 @@ const SETTING_SCHEMAS = new Map([
   ['pool.midSessionChange', obj()],
   ['pool.ciReserve', obj()],
   ['pool.slotSemantics', oneOf('exclusive', 'pair')],
+  // k5949: ручка «без обходов» - guard/инструменты/CLI отказывают в известных обходах.
+  ['gates.forbidBypass', bool()],
   ['workers.processWipLimit', int(1, 64)],
   ['workers.reviewWipLimit', int(0, 64)],
   ['workers.reviewFirst', bool()],
@@ -191,6 +193,7 @@ export const PROCESS_SETTING_KEYS = Object.freeze([
   'workers.reviewWipLimit',
   'workers.reviewFirst',
   'gates.unpushedMainMinutes',
+  'gates.forbidBypass',
   'liteWork.enabled',
   'liteWork.skipPlan',
   'liteWork.skipReview',

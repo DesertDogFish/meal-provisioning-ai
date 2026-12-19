@@ -345,3 +345,23 @@ describe('права config_*', () => {
     assert.equal(eventsOf(store, 'settings_change')[0].actor, 'user');
   });
 });
+
+describe('k5949: ручка «без обходов» и config_import', () => {
+  it('выключить ручку импортом конфига может только владелец', () => {
+    const root = temp();
+    writeJson(root, 'in/process.json', { gates: { forbidBypass: false } });
+    const store = openMemory();
+    store.settings.set('gates.forbidBypass', true);
+
+    assert.equal(
+      codeOf(() => makeTools(store, root, 'lead').configImport({ from: 'in/process.json', confirm: true })),
+      ERROR_CODES.CONFIG_FORBIDDEN,
+    );
+    assert.equal(store.settings.get('gates.forbidBypass'), true);
+    assert.deepEqual(eventsOf(store, 'settings_change'), []);
+
+    const owner = makeTools(store, root, 'user').configImport({ from: 'in/process.json', confirm: true });
+    assert.equal(owner.changed, true);
+    assert.equal(store.settings.get('gates.forbidBypass'), false);
+  });
+});

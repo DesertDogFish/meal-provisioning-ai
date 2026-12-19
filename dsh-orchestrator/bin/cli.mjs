@@ -22,15 +22,19 @@ import { recordGuardHitsForRoot } from '../lib/guard/hits.mjs';
 import { commitSubjectProblem } from '../lib/guard/lib/hooks.mjs';
 import { parseRefs, pushScope } from '../lib/guard/lib/push-scope.mjs';
 import { mainCheckoutRoot } from '../lib/session-files.mjs';
-import { resolveDbPath } from '../lib/store/db.mjs';
+import { readSettingsSnapshot, resolveDbPath } from '../lib/store/db.mjs';
 import { openStore } from '../lib/store/index.mjs';
 import { main as knowledgeMain } from '../lib/process/knowledge-archive.mjs';
 import { main as reviewsMain } from '../lib/services/reviews.mjs';
 import { main as journalsMain } from '../lib/services/iteration-journal.mjs';
 import { main as theoriesMain } from '../lib/services/theories.mjs';
 import { main as ciStatusMain } from '../lib/services/ci-status.mjs';
+import { runBypassCommand } from '../lib/cli/bypass-count.mjs';
+import {
+  BYPASS_ERROR_CODE, assertBypassAllowed, forbidBypassOf, importBypassRoute,
+} from '../lib/process/bypass.mjs';
 
-const USAGE = 'использование: dsh-orchestrator hook <pre-commit|commit-msg|pre-push> | dsh-orchestrator knowledge archive [--dry-run] | dsh-orchestrator reviews import|render|list [--file/--out/--card …] | dsh-orchestrator journals import|render|check|list | dsh-orchestrator theories import|render|check|list | dsh-orchestrator ci-status import|show|export';
+const USAGE = 'использование: dsh-orchestrator hook <pre-commit|commit-msg|pre-push> | dsh-orchestrator bypass [--window N] [--since N] [--json] | dsh-orchestrator knowledge archive [--dry-run] | dsh-orchestrator reviews import|render|list [--file/--out/--card …] | dsh-orchestrator journals import|render|check|list | dsh-orchestrator theories import|render|check|list | dsh-orchestrator ci-status import|show|export';
 
 /** guard для хука: код возврата без выхода (pre-push гоняет шаги после guard). */
 function guardExitCode(options) {
@@ -159,6 +163,27 @@ const HOOKS = new Map([
 
 function main(argv = process.argv.slice(2)) {
   const [command, name, ...rest] = argv;
+  if (command === 'bypass') {
+    // Аргументы отчёта - всё после имени команды (name здесь ещё не подкоманда).
+    process.exitCode = runBypassCommand(argv.slice(1));
+    return;
+  }
+  // k5949: импорт хвоста журналов из файла - обходный маршрут: при включённой ручке отказ
+  // с штатным путём. reviews дополнительно проверяет сам сервис (importReviews).
+  const bypassRoute = importBypassRoute(command, name);
+  if (bypassRoute) {
+    const snapshot = readSettingsSnapshot({ root: process.cwd() }) ?? {};
+    if (forbidBypassOf(snapshot)) {
+      try {
+        assertBypassAllowed({ source: snapshot, route: bypassRoute, detail: 'команда: ' + command + ' import' });
+      } catch (error) {
+        if (error?.code !== BYPASS_ERROR_CODE) throw error;
+        console.error('✗ ' + error.message);
+        process.exitCode = 1;
+        return;
+      }
+    }
+  }
   if (command === 'knowledge') {
     knowledgeMain([name, ...rest].filter(Boolean));
     return;

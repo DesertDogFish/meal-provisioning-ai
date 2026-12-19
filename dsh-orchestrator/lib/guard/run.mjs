@@ -66,6 +66,9 @@ import { leaseFileIn, normalizeWorktree, readLeases } from '../worktree-lease.mj
 import { parseWorktrees, pickUpstream, staleWorktreeNotice, withStaleHint, worktreeName } from './lib/worktree-sync.mjs';
 import { tmpHygiene } from './lib/tmp-clean.mjs';
 import { sectionForRule } from './sections.mjs';
+// k5949: счётчик обходов - единственный владелец маркеров; guard красит его порог.
+import { JOURNALS as BYPASS_JOURNALS, countBypasses } from '../cli/bypass-count.mjs';
+import { bypassGuardProblem } from '../process/bypass.mjs';
 import { legacyStageCount, modeFindings } from './lib/mode-guard.mjs';
 import { projectExecFileSync, projectExecSync, projectFs, projectRoot, withProjectRoot } from './context.mjs';
 import { isKnowledgeArchived } from '../process/knowledge-archive.mjs';
@@ -144,6 +147,10 @@ const problems = []; // { rule, text, fix }
 const ok = [];
 // k3949: журнал замеров - из главного checkout (туда пишет agent-timer), читается один раз.
 const rawJournal = readMetricsRawJournal();
+// k5949: секция gates читается один раз - ручка «без обходов» и пуш-гейт видят одно значение.
+const gatesConfig = (() => {
+  try { return JSON.parse(gateConfig().text ?? '{}'); } catch { return {}; }
+})();
 
 const add = (rule, text, fix, { cards = [], part = '' } = {}) => problems.push({ rule, text, fix, cards, part });
 
@@ -367,9 +374,7 @@ if (!ciMode && !preCommit) {
         const [sha, ts] = l.split(/\s+/);
         return { sha, at: Number(ts) * 1000 };
       }) : [];
-      let gateCfg = {};
-      try { gateCfg = JSON.parse(gateConfig().text ?? '{}'); } catch { gateCfg = {}; }
-      const maxMinutes = unpushedMainMinutesOf(gateCfg);
+      const maxMinutes = unpushedMainMinutesOf(gatesConfig);
       const approveCommits = readReviews().filter((r) => r && r.verdict === 'approve' && r.commit).map((r) => String(r.commit));
       const gateProblems = pushGateProblems({ branch, aheadCommits, approveCommits, now: new Date(), maxMinutes });
       for (const p of gateProblems) add(p.rule, p.text, p.fix);
@@ -378,6 +383,18 @@ if (!ciMode && !preCommit) {
       }
     }
   } catch { /* нет git или настроек — не блокируем */ }
+}
+
+// k5949: ручка «без обходов». --no-verify технически не запретить (git не зовёт хук),
+// поэтому защита - явный учёт маркеров: учтённый обход в пороговом окне = красный guard.
+if (gatesConfig.forbidBypass === true) {
+  // Журналы живут в главном checkout: worktree-копия устаревает и не должна прятать обход.
+  const bypassRoot = mainCheckoutRoot(projectRoot());
+  const journals = {};
+  for (const [key, rel] of Object.entries(BYPASS_JOURNALS)) journals[key] = readSessionFile(rel, { cwd: bypassRoot }) ?? '';
+  const problem = bypassGuardProblem(countBypasses({ journals }));
+  if (problem) add('обход', problem.text, problem.fix);
+  else ok.push('обходы: маркеров в последних итерациях нет (gates.forbidBypass=true)');
 }
 
 if (projectFs.existsSync(BUDGET_FILE) && projectFs.existsSync('scripts/inject-template.md')) {

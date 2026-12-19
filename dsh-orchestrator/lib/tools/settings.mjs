@@ -12,6 +12,9 @@
  * Секреты (secret.*, git.token, access.tokenHash) наружу не отдаются: только «задан/не задан».
  */
 import { isSecretSetting, settingSchema, validateSetting } from '../store/settings.mjs';
+import {
+  BYPASS_ERROR_CODE, FORBID_BYPASS_SETTING, assertBypassAllowed, forbidBypassOf,
+} from '../process/bypass.mjs';
 
 export const RULES_VERSION = '1';
 /** Акторы инструмента (§16.1): три роли, которые различают права настроек. */
@@ -27,6 +30,8 @@ export const ERROR_CODES = Object.freeze({
   INVALID_SETTING: 'INVALID_SETTING',
   INVALID_ARGUMENT: 'INVALID_ARGUMENT',
   SETTING_UNKNOWN: 'SETTING_UNKNOWN',
+  // k5949: обход запрещён настройкой gates.forbidBypass - сообщение несёт штатный путь.
+  BYPASS_FORBIDDEN: 'BYPASS_FORBIDDEN',
 });
 
 export class SettingToolError extends Error {
@@ -227,6 +232,25 @@ export function createSettingTools({ store, actor = 'lead', rulesVersion = RULES
   };
 
   /**
+   * k5949: ручка «без обходов» - обходные маршруты настройки закрываются штатными инструментами.
+   * pool.models меняется только pool_change; выключить саму ручку может только владелец.
+   */
+  const assertNoBypass = (key, value) => {
+    if (!forbidBypassOf(store.settings)) return;
+    const route = key === 'pool.models'
+      ? 'settings-pool'
+      : key === FORBID_BYPASS_SETTING && value === false ? 'settings-bypass-switch' : null;
+    if (!route) return;
+    if (route === 'settings-bypass-switch' && actor === 'user') return;
+    try {
+      assertBypassAllowed({ source: store.settings, route });
+    } catch (error) {
+      if (error?.code !== BYPASS_ERROR_CODE) throw error;
+      fail(ERROR_CODES.BYPASS_FORBIDDEN, 'setting_change: ' + error.message);
+    }
+  };
+
+  /**
    * setting_change: владелец всегда; оркестратор - с ownerInstruction при свитче; агент - только
    * предложение. Повтор с тем же значением пишет обычное событие: идемпотентность - дело receipt
    * уровня плагина (§6.4), а здесь журнал обязан показать каждый вызов.
@@ -235,6 +259,7 @@ export function createSettingTools({ store, actor = 'lead', rulesVersion = RULES
     requireText(key, 'setting_change.key');
     const instruction = optionalText(ownerInstruction, 'setting_change.ownerInstruction');
     assertRegistryValue(key, value);
+    assertNoBypass(key, value);
     if (actor === 'user') return applyChange(key, value, instruction);
     if (actor === 'lead') {
       if (store.settings.get(LEAD_CAN_CHANGE_SETTINGS, true) === false) return proposeChange(key, value, null);

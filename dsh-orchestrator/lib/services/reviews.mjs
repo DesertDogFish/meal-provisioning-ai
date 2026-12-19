@@ -17,6 +17,7 @@ import path from 'node:path';
 
 import { openStore } from '../store/index.mjs';
 import { runtimeDbPath } from '../store/db.mjs';
+import { BYPASS_ERROR_CODE, assertBypassAllowed } from '../process/bypass.mjs';
 
 /** Проектный путь журнала: файл - рендер, а не источник правды. */
 export const REVIEWS_FILE = 'tasks/reviews.jsonl';
@@ -58,9 +59,14 @@ export function readReviews({ root, file } = {}) {
   }
 }
 
-/** Импорт хвоста файла в store: повтор ничего не дублирует (card+commit+verdict). */
+/**
+ * Импорт хвоста файла в store: повтор ничего не дублирует (card+commit+verdict).
+ * k5949: при gates.forbidBypass=true импорт запрещён - ручная строка файла обошла бы
+ * гейты review-record (read-only снимок, evidence тестов, «автор не ревьюит»).
+ */
 export function importReviews({ store, file = REVIEWS_FILE } = {}) {
   if (!store?.reviews?.importRows) throw new TypeError('importReviews.store: нужен открытый store');
+  assertBypassAllowed({ source: store.settings, route: 'reviews-import', detail: 'импорт файла: ' + file });
   const text = fs.readFileSync(file, 'utf8');
   const parsed = parseReviewRows(text);
   const result = store.reviews.importRows(parsed.rows);
@@ -121,7 +127,14 @@ export function main(argv = process.argv.slice(2)) {
           console.error('журнала нет: ' + file);
           return 2;
         }
-        const result = importReviews({ store, file });
+        let result;
+        try {
+          result = importReviews({ store, file });
+        } catch (error) {
+          if (error?.code !== BYPASS_ERROR_CODE) throw error;
+          console.error('✗ ' + error.message);
+          return 1;
+        }
         console.log('импорт ' + file + ': строк ' + result.rows + ' · создано ' + result.imported + ' · пропущено ' + result.skipped + ' · неполных ' + result.invalid);
         return 0;
       }
