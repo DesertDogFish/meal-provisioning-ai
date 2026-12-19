@@ -4,6 +4,7 @@
 // транзакцией пишет событие, карточку и агента. Кто поднимает сабагента - хост (App L.4),
 // не этот модуль. Свободные слоты считаются по моделям (имена агентов - метки, k3670).
 import { nextAgentName } from '../agent-lifecycle.mjs';
+import { cardClosedAt, closedColumnIds, isClosedCard } from '../card-closure.mjs';
 import { openMeasurementForAssignment } from './measurement-lifecycle.mjs';
 import { readEstimate } from '../estimate.mjs';
 import { attributionContext, effectiveSettings } from '../experiments/effective-settings.mjs';
@@ -106,21 +107,13 @@ export function normalizePool(pool) {
  * agents.status в слое хранилища ещё не пишется (agents.recordLive - контракт §7.2),
  * поэтому «занят» выводится из карточки и замера, а не из кэша статуса.
  */
-const CLOSED_COLUMN_IDS = new Set(['done', 'archive']);
-
-/** Карточка в Done/Archive не держит агента, даже если в строке остался status running. */
-function isClosedCard(store, card) {
-  if (CLOSED_COLUMN_IDS.has(card.columnId)) return true;
-  const title = store.columns?.get?.(card.columnId)?.title?.trim().toLowerCase();
-  return title === 'done' || title === 'archive';
-}
-
 export function busyAgents(store, { now = new Date(), ttlMin = AGENT_LIVE_TTL_MIN } = {}) {
   const active = store.agents.listActive();
   const byName = new Map(active.map((agent) => [agent.name, agent]));
+  const closedIds = closedColumnIds(store);
   const busy = new Map();
   for (const card of store.cards.list()) {
-    if (isClosedCard(store, card)) continue;
+    if (isClosedCard(card, closedIds)) continue;
     if (card.currentAgent && card.status === 'running' && byName.has(card.currentAgent)) {
       busy.set(card.currentAgent, byName.get(card.currentAgent));
     }
@@ -131,7 +124,7 @@ export function busyAgents(store, { now = new Date(), ttlMin = AGENT_LIVE_TTL_MI
       if (!measurement) continue;
       // k5891: открытый замер карточки в Done/Archive не держит слот (Done сбрасывает агента).
       const measuredCard = measurement.cardId ? store.cards.get(measurement.cardId) : null;
-      if (measuredCard && isClosedCard(store, measuredCard)) continue;
+      if (measuredCard && isClosedCard(measuredCard, closedIds)) continue;
       busy.set(agent.name, agent);
     }
   }
@@ -202,12 +195,20 @@ export function errorBudget(store, { windowCards = 20 } = {}) {
   const all = store.cards.list();
   const size = Math.max(1, windowCards);
   const window = all.slice(-size);
+  const closedIds = closedColumnIds(store);
   // Одна карточка считается один раз, сколько бы red-событий (guard_hit и др.) у неё ни было.
   let redEvents = 0;
   for (const card of window) {
-    const red = store.events
-      .list({ cardId: card.id, limit: 1000 })
-      .some((event) => ERROR_BUDGET_RED_KINDS.includes(event.kind));
+    const events = store.events.list({ cardId: card.id, limit: 1000 });
+    const red = events.some((event) => {
+      if (!ERROR_BUDGET_RED_KINDS.includes(event.kind)) return false;
+      if (!isClosedCard(card, closedIds)) return true;
+      // k5946: после закрытия карточки её red-события - история (агент упал уже после
+      // сдачи). Момент закрытия неизвестен (легаси) - событие не доказуемо до закрытия,
+      // поэтому бюджет его не считает: бюджет гейтит новую работу, а не аудит прошлого.
+      const closedAt = cardClosedAt(card, events, closedIds);
+      return closedAt !== null && Date.parse(String(event.ts)) <= closedAt;
+    });
     if (red) redEvents += 1;
   }
   const redPct = window.length ? (redEvents / window.length) * 100 : 0;

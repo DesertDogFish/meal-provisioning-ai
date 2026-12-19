@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { rulesVersion } from '../experiments/effective-settings.mjs';
 import { openStore } from '../store/index.mjs';
 import { createPoolTools } from '../tools/pool.mjs';
+import { errorBudget } from './spawn.mjs';
 import { TICK_KINDS, tick } from './tick.mjs';
 
 const NOW = new Date('2026-12-17T12:00:00.000Z');
@@ -235,10 +236,13 @@ describe('tick: TTL агентов', () => {
     assert.deepEqual(run({ agents: { maxSessionMinutes: 60 } }), []);
   });
 
-  it('нет start-замеров - возраст от регистрации', () => {
-    store.agents.register({ name: 'coder-1', createdAt: ago(61) });
+  it('закрытый замер не держит TTL: агент без открытой работы молчит (k5946)', () => {
+    cardIn('k1', 'c1');
+    store.agents.register({ name: 'coder-1', createdAt: ago(120) });
+    const measurement = start('coder-1', 90, 'k1');
+    store.measurements.finish(measurement.id, { finishTs: ago(30) });
     contact('coder-1', 1);
-    assert.deepEqual(kinds(run({ agents: { maxSessionMinutes: 60 } })), [TICK_KINDS.agentTtl]);
+    assert.deepEqual(run({ agents: { maxSessionMinutes: 60 } }), []);
   });
 
   it('молодой агент молчит', () => {
@@ -247,7 +251,9 @@ describe('tick: TTL агентов', () => {
   });
 
   it('без настройки порог 60 минут', () => {
-    store.agents.register({ name: 'coder-1', createdAt: ago(61) });
+    cardIn('k1');
+    store.agents.register({ name: 'coder-1' });
+    start('coder-1', 61, 'k1');
     contact('coder-1', 1);
     assert.deepEqual(kinds(run()), [TICK_KINDS.agentTtl]);
   });
@@ -261,9 +267,11 @@ describe('tick: TTL агентов', () => {
   });
 
   it('отставленный агент не считается', () => {
+    cardIn('k1', 'c1');
     store.agents.register({ name: 'coder-1', createdAt: ago(120) });
+    start('coder-1', 90, 'k1');
     store.agents.retire('coder-1', ago(1));
-    assert.deepEqual(run(), []);
+    assert.ok(!kinds(run()).includes(TICK_KINDS.agentTtl));
   });
 
   it('идемпотентность по окну: повтор в окне молчит, после окна - снова напоминание', () => {
@@ -308,23 +316,42 @@ describe('tick: live-status агентов', () => {
     assert.deepEqual(store.events.list({ kind: 'agent_fail' }), []);
   });
 
-  it('мёртв: agent_fail возвращается, агент retired, повтор молчит', () => {
+  it('мёртв без работы: тихий retired, agent_fail нет (k5946)', () => {
     liveAgent();
+    const sessions = { 'coder-1m': { status: 'closed', lastSeenAt: ago(1) } };
+    assert.deepEqual(run({ liveStatus: { sessions } }), []);
+    match(store.agents.get('coder-1m'), { status: 'retired' });
+    assert.ok(store.agents.get('coder-1m').retiredAt);
+    assert.deepEqual(store.events.list({ kind: 'agent_fail' }), []);
+  });
+
+  it('мёртв с открытым замером на живой карточке: agent_fail и retired', () => {
+    cardIn('k1');
+    liveAgent();
+    store.measurements.add({ cardId: 'k1', agent: 'coder-1m', startTs: ago(5) });
     const sessions = { 'coder-1m': { status: 'closed', lastSeenAt: ago(1) } };
     const events = run({ liveStatus: { sessions } });
     assert.deepEqual(kinds(events), ['agent_fail']);
-    match(events[0], { agent: 'coder-1m' });
+    match(events[0], { agent: 'coder-1m', cardId: 'k1' });
     match(events[0].payload, { reason: 'crashed', agent: 'coder-1m' });
     match(store.agents.get('coder-1m'), { status: 'retired' });
-    assert.ok(store.agents.get('coder-1m').retiredAt);
     assert.deepEqual(run({ liveStatus: { sessions } }), []);
   });
 
-  it('мёртв по TTL: agent_fail(timeout), а не agent_ttl', () => {
+  it('мёртв по TTL без работы: ни agent_fail, ни agent_ttl', () => {
     store.agents.register({ name: 'coder-2m', createdAt: ago(90) });
+    assert.deepEqual(run({ agents: { maxSessionMinutes: 60 } }), []);
+    assert.ok(store.agents.get('coder-2m').retiredAt);
+  });
+
+  it('мёртв по TTL с открытым замером: agent_fail(timeout), а не agent_ttl', () => {
+    cardIn('k1');
+    store.agents.register({ name: 'coder-2m', createdAt: ago(90) });
+    store.measurements.add({ cardId: 'k1', agent: 'coder-2m', startTs: ago(80) });
     const events = run({ agents: { maxSessionMinutes: 60 } });
-    assert.deepEqual(kinds(events), ['agent_fail']);
+    assert.equal(events[0].kind, 'agent_fail');
     assert.equal(events[0].payload.reason, 'timeout');
+    assert.ok(!kinds(events).includes(TICK_KINDS.agentTtl));
   });
 
   it('ошибка порта recordLive: tick_error, остальные проверки продолжаются', () => {
@@ -344,6 +371,34 @@ describe('tick: live-status агентов', () => {
   });
 });
 
+
+describe('tick: рестарт хоста (k5946)', () => {
+  it('исторические агенты закрытых карточек не дают agent_fail/agent_ttl и не портят бюджет', () => {
+    store.columns.save({ id: 'c4', title: 'Done', position: 4 });
+    // Закрытая карточка: done_at два часа назад, агент без контакта, замер давно закрыт.
+    store.cards.create({ id: 'k-old', columnId: 'c4', title: 'старая', currentAgent: 'coder-old', doneAt: ago(120) });
+    store.agents.register({ name: 'coder-old', baseName: 'coder-old', model: 'm1', createdAt: ago(300) });
+    const closed = store.measurements.add({ cardId: 'k-old', agent: 'coder-old', startTs: ago(280) });
+    store.measurements.finish(closed.id, { finishTs: ago(150) });
+    // Открытый замер остался на закрытой карточке - это тоже не провал, а тихий уход.
+    store.measurements.add({ cardId: 'k-old', agent: 'coder-old', startTs: ago(140) });
+    // Агент, которого давно нет: ни карточки, ни замеров.
+    store.agents.register({ name: 'coder-ghost', baseName: 'coder-ghost', model: 'm1', createdAt: ago(240) });
+
+    const events = run({ agents: { maxSessionMinutes: 60 } });
+    assert.deepEqual(
+      kinds(events).filter((kind) => kind === 'agent_fail' || kind === TICK_KINDS.agentTtl),
+      [],
+      'после рестарта хоста исторические агенты не хороним',
+    );
+    assert.ok(store.agents.get('coder-old').retiredAt);
+    assert.ok(store.agents.get('coder-ghost').retiredAt);
+    assert.equal(store.measurements.list({ agent: 'coder-old', open: true }).length, 0, 'замер закрытой карточки закрыт');
+    const budget = errorBudget(store, { windowCards: 20 });
+    assert.equal(budget.redEvents, 0);
+    assert.equal(budget.redPct, 0);
+  });
+});
 
 describe('tick: автозакрытие зависших замеров', () => {
   const MODEL = 'test/model-a';
@@ -406,7 +461,8 @@ describe('tick: автозакрытие зависших замеров', () =>
       agents: { maxSessionMinutes: 60 },
       liveStatus: { leases: [{ owner: 'coder-idle', heartbeat: ago(1) }] },
     });
-    assert.deepEqual(kinds(events), [TICK_KINDS.boardRollback, TICK_KINDS.agentTtl]);
+    // k5946: замер закрыт - agent_ttl уже не пишется, TTL живёт только у открытых замеров.
+    assert.deepEqual(kinds(events), [TICK_KINDS.boardRollback]);
     match(events[0].payload, { action: 'close', measurementId: measurement.id, finishTs: ago(70), reason: 'auto:ttl' });
     assert.equal(store.measurements.get(measurement.id).finishTs, ago(70));
   });
@@ -548,7 +604,9 @@ describe('tick: изоляция проверок', () => {
   it('ошибка доски становится tick_error, остальные проверки идут', () => {
     store.columns.remove('c1');
     cardIn('k1');
+    cardIn('k-без-замера');
     store.agents.register({ name: 'coder-1', createdAt: ago(61) });
+    start('coder-1', 61, 'k1');
     contact('coder-1', 1);
     const events = run({ agents: { maxSessionMinutes: 60 } });
     assert.deepEqual(kinds(events), [TICK_KINDS.tickError, TICK_KINDS.agentTtl]);

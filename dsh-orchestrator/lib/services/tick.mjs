@@ -5,12 +5,13 @@
  *  - доска: карточка в In Progress без открытого замера возвращается в Todo;
  *  - замеры: открытый замер без карточки закрывается;
  *  - live-status: статус агентов из инфраструктуры пишется в agents; завис - шаблонный
- *    пинг (без модели), мёртв - agent_fail и retired;
+ *    пинг (без модели), мёртв с открытым замером на живой карточке - agent_fail и retired,
+ *    мёртв без работы - тихий retired (k5946, история закрытых карточек не портит бюджет);
  *  - зависшие замеры: у мёртвого агента (retired/dead) активность старше stalePingMin -
  *    замер закрывается (auto:agent-gone, finish = последняя активность, не now); замер
  *    старше TTL без продления - auto:ttl; займ пула освобождается в этом же тике;
- *  - TTL агентов: от первого start-замера дольше agents.maxSessionMinutes - agent_ttl
- *    (пересоздание делает спавн, а не тик);
+ *  - TTL агентов: от первого start-замера дольше agents.maxSessionMinutes - agent_ttl,
+ *    но только для открытых замеров (k5946; пересоздание делает спавн, а не тик);
  *  - хвост пуша: ветка цикла впереди origin дольше gates.unpushedMainMinutes - push_overdue;
  *  - напоминания: suspended(manual) дольше suspended.remindMin (120),
  *    suspended(release_block) дольше release.blockRemindMin (60);
@@ -36,6 +37,7 @@ import path from 'node:path';
 import { maxSessionMinutes, shouldRecreate } from '../agent-lifecycle.mjs';
 import { attributionContext } from '../experiments/effective-settings.mjs';
 import { pushGateProblems, unpushedMainMinutesOf } from '../push-gate.mjs';
+import { closedColumnIds, isClosedCard } from '../card-closure.mjs';
 import { DEFAULT_STALE_PING_MIN, applyLiveStatus, collectAgentStatus } from './live-status.mjs';
 import { detectStalled, resolveLeaseFile } from './handover.mjs';
 import { checkGuard } from './guard.mjs';
@@ -364,9 +366,22 @@ function agentAgeMin(store, agent, nowMs) {
   return minutesSince(since, nowMs);
 }
 
+/**
+ * TTL считается только для открытых замеров (k5946): закрытый замер - работа сдана,
+ * агент не «пережил сессию», а просто остался в реестре. Иначе тик после рестарта хоста
+ * хоронит исторических агентов событием agent_ttl. Карточка в Done/Archive тоже не
+ * повод: её замер закрывает шаг автозакрытия выше.
+ */
 function checkAgentTtl({ store, nowMs, config, emit, hasRecent }) {
   const maxMinutes = maxSessionMinutes(config);
-  for (const agent of store.agents.listActive()) {
+  const closedIds = closedColumnIds(store);
+  const seen = new Set();
+  for (const measurement of openMeasurements(store)) {
+    const agent = measurement.agent ? store.agents.get(measurement.agent) : null;
+    if (!agent || agent.retiredAt || seen.has(agent.name)) continue;
+    const card = measurement.cardId ? store.cards.get(measurement.cardId) : null;
+    if (card && isClosedCard(card, closedIds)) continue;
+    seen.add(agent.name);
     const ageMin = agentAgeMin(store, agent, nowMs);
     if (!shouldRecreate({ ageMin, maxMinutes })) continue;
     if (hasRecent(TICK_KINDS.agentTtl, maxMinutes, (event) => event.agent === agent.name)) continue;
