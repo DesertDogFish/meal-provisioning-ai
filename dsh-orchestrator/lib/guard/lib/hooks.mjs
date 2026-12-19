@@ -51,29 +51,31 @@ node scripts/guard.mjs --strict --pre-commit || {
   echo "--no-verify не является разрешённым обходом: причина и план починки обязаны быть в файле задачи, а CI всё равно поймает."
   exit 1
 }
-node scripts/lint-budget.mjs || {
-  echo ""
-  echo "линт-бюджет превышен - коммит запрещён."
-  echo "Обход --no-verify запрещён как норма: красный бюджет закрывается долгом под карточкой:"
-  echo "  node scripts/lint-budget.mjs --debt <k-id> --rule <правило> --files <файлы> --reason '<причина>' [--until YYYY-MM-DD]"
-  exit 1
-}
-# k2209: покрытие проверяем по последнему локальному прогону, если он есть (полный прогон в хуке слишком дорог).
-if [ -f coverage/coverage-summary.json ]; then
-  node scripts/coverage-gate.mjs || {
+# k5889: продуктовые проверки (lint, покрытие, зависимости, дубли) — только когда staged затрагивает продукт.
+# Правка бандла/процесса (dsh-orchestrator/**, scripts/, docs/, tasks/) продукт не трогает и эти гейты не зовёт.
+staged_product=$(git diff --cached --name-only --diff-filter=ACM | grep -E '^(src|backend|e2e)/' || true)
+if [ -n "$staged_product" ]; then
+  node scripts/lint-budget.mjs || {
     echo ""
-    echo "покрытие ниже baseline или отчёт старше последнего коммита в src/ - коммит запрещён (npm run test:coverage обновит числа)."
+    echo "линт-бюджет превышен - коммит запрещён."
+    echo "Обход --no-verify запрещён как норма: красный бюджет закрывается долгом под карточкой:"
+    echo "  node scripts/lint-budget.mjs --debt <k-id> --rule <правило> --files <файлы> --reason '<причина>' [--until YYYY-MM-DD]"
     exit 1
   }
-fi
-node scripts/dep-budget.mjs || {
-  echo ""
-  echo "нарушений зависимостей больше бюджета - коммит запрещён (бюджет можно только уменьшать)."
-  exit 1
-}
-# process-14.12: дубли (jscpd) — только когда коммит трогает продуктовые пути: полный скан дорог.
-staged_product=$(git diff --cached --name-only --diff-filter=ACM | grep -E '^(src|backend)/' || true)
-if [ -n "$staged_product" ]; then
+  # k2209: покрытие проверяем по последнему локальному прогону, если он есть (полный прогон в хуке слишком дорог).
+  if [ -f coverage/coverage-summary.json ]; then
+    node scripts/coverage-gate.mjs || {
+      echo ""
+      echo "покрытие ниже baseline или отчёт старше последнего коммита в src/ - коммит запрещён (npm run test:coverage обновит числа)."
+      exit 1
+    }
+  fi
+  node scripts/dep-budget.mjs || {
+    echo ""
+    echo "нарушений зависимостей больше бюджета - коммит запрещён (бюджет можно только уменьшать)."
+    exit 1
+  }
+  # process-14.12: дубли (jscpd) — только когда коммит трогает продуктовые пути: полный скан дорог.
   node scripts/dup-budget.mjs || {
     echo ""
     echo "дублирование выше бюджета - коммит запрещён (вынеси общее в хелпер)."
