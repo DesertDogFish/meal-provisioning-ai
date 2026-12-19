@@ -5,6 +5,7 @@ import path from 'node:path';
 import { copyScriptsFixture, scriptsProjectFixture } from '../../testlib/fixtures.mjs';
 import { seedBoardStore } from '../../testlib/seed-board-store.mjs';
 import { openStore } from '../../lib/store/index.mjs';
+import { calibrationRecordsFromStore } from '../../lib/estimate.mjs';
 import { afterEach, describe, it } from 'node:test';
 import { expect } from '../../testlib/expect.mjs';
 
@@ -63,8 +64,27 @@ describe('reviewer-readonly: имя review* стартует только рев
 });
 
 describe('agent-timer: калибровка оценок по факту (k2503)', () => {
+  // k5887: источник калибровки - store.measurements; журнал только рендер.
   const seed = (records) => {
-    fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), records.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    const file = path.join(dir, '.dsh', 'orchestrator.db');
+    for (const suffix of ['', '-wal', '-shm']) fs.rmSync(file + suffix, { force: true });
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const store = openStore({ file });
+    try {
+      store.columns.save({ id: 'todo', title: 'Todo', position: 0 });
+      records.forEach((r, index) => {
+        if (r.card && !store.cards.get(r.card)) store.cards.create({ id: r.card, columnId: 'todo', title: r.card });
+        if (!r.card) return;
+        const start = new Date(Date.UTC(2026, 11, 18, 8, index * 2)).toISOString();
+        const finish = new Date(Date.parse(start) + r.total_min * 60000).toISOString();
+        store.measurements.add({
+          cardId: r.card, agent: r.agent, model: r.model ?? null, complexity: r.complexity,
+          estimateMin: r.estimate_min, startTs: start, finishTs: finish,
+        });
+      });
+    } finally {
+      store.close();
+    }
   };
   const HISTORY = [
     { kind: 'finish', card: 'k1', agent: 'a1', complexity: 4, estimate_min: 90, total_min: 18 },
@@ -77,7 +97,8 @@ describe('agent-timer: калибровка оценок по факту (k2503)
   it('estimate без --min считает минуты из калибровки (P50/P80/интервал) и печатает поля карточки', () => {
     makeProject();
     seed(HISTORY);
-    const out = run(['estimate', '--agent', 'coder-1', '--complexity', '4']);
+    // тип карточки - часть группы калибровки: без него прогноз честно спускается на уровень ниже
+    const out = run(['estimate', '--agent', 'coder-1', '--complexity', '4', '--kind', 'feat']);
     expect(out).toContain('из факта: C4 · P50 22 мин · P80 24 · [19;25]');
     expect(out).toContain('доверие: группа · n=5');
     expect(out).toContain('в карточку (card_change): complexity=4, estimateMinutes=22');
@@ -104,6 +125,11 @@ describe('agent-timer: калибровка оценок по факту (k2503)
   it('report: по каждой итерации ошибка в минутах и %, калибровка коэффициентов', () => {
     makeProject();
     seed(HISTORY);
+    // отчёт - человеческий вид журнала (экспорт): строки рендера лежат рядом со store
+    fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), HISTORY.map((r) => JSON.stringify({
+      kind: 'finish', card: r.card, agent: r.agent, role: 'coder', complexity: r.complexity,
+      estimate_min: r.estimate_min, total_min: r.total_min, ts: new Date().toISOString(),
+    })).join('\n') + '\n');
     const out = run(['report', '--last', '20']);
     expect(out).toContain('оценка: n=5');
     expect(out).toContain('медиана |ошибки|');
@@ -356,6 +382,46 @@ describe('agent-timer: один замер на работу, повторный
       expect(open.segments).toHaveLength(2);
       expect(open.segments[1].endTs).toBe(null);
     });
+  });
+
+  it('finish пишет паузу в store: калибровка видит её из store, а не из журнала', () => {
+    makeProject();
+    board();
+    run(['start', '--card', 'k1', '--agent', 'c1', '--model', 'm/1']);
+    run(['stage', '--agent', 'c1', '--name', 'implement', '--sec', '120']);
+    run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
+    // журнал удалён: store - источник правды и самодостаточен для калибровки
+    fs.rmSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), { force: true });
+    withStore((store) => {
+      const records = calibrationRecordsFromStore(store);
+      expect(records).toHaveLength(1);
+      expect(records[0]).toMatchObject({ kind: 'finish', card: 'k1', estimate_min: 15, complexity: 2 });
+      expect(records[0].total_min).toBeGreaterThanOrEqual(0);
+      expect(records[0].stage_min).toMatchObject({ implement: 2 });
+    });
+  });
+
+  it('import переносит хвост журнала в store идемпотентно', () => {
+    makeProject();
+    board();
+    const t0 = '2026-12-19T10:00:00.000Z';
+    const t1 = '2026-12-19T10:10:00.000Z';
+    fs.appendFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), [
+      { kind: 'start', ts: t0, card: 'k1', agent: 'c1', role: 'coder', estimate_min: 15, complexity: 2 },
+      { kind: 'finish', ts: t1, start_ts: t0, card: 'k1', agent: 'c1', role: 'coder', estimate_min: 15, complexity: 2, total_min: 10, stage_min: { implement: 10 }, paused: true },
+    ].map((r) => JSON.stringify(r)).join('\n') + '\n');
+    const first = run(['import']);
+    expect(first).toContain('создано замеров 1');
+    withStore((store) => {
+      const rows = store.measurements.list({ limit: 100 });
+      expect(rows).toHaveLength(1);
+      expect(rows[0].finishTs).toBe(null);
+      expect(rows[0].segments[0]).toMatchObject({ startTs: t0, endTs: t1 });
+      expect(calibrationRecordsFromStore(store)).toHaveLength(1);
+    });
+    const second = run(['import']);
+    expect(second).toContain('создано замеров 0');
+    withStore((store) => expect(store.measurements.list({ limit: 100 })).toHaveLength(1));
   });
 
   it('collapse штатно сводит дубли открытых замеров и сохраняет оценку', () => {

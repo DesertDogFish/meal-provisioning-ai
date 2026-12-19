@@ -262,6 +262,8 @@ export function createMeasurementsRepository(db) {
     },
     /** Незакрытый замер агента (таймер) или null. */
     activeFor: (agent) => toMeasurement(activeStmt.get(agent)),
+    /** Замер по ключу идемпотентности (agent, start_ts) или null - импорт журнала и upsert. */
+    findByStart: (startTs, agent = null) => toMeasurement(byStartStmt.get(startTs, agent ?? '')),
     /** Незакрытый замер именно этой карточки и агента (порядок - старые первыми) - ключ идемпотентности. */
     openFor: (cardId, agent) => openPairStmt.all(cardId, agent).map(toMeasurement),
     /** Все незакрытые замеры: чистка дублей и пауз. */

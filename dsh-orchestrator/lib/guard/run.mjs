@@ -952,8 +952,9 @@ if (rawJournal.mtime) {
     const noComplexity = active.filter(([a, r]) => !(r.complexity || estimates.get(a)?.complexity)).map(([a]) => a);
     if (noComplexity.length) add('агенты', `активные запуски без оценки сложности: ${noComplexity.join(', ')}`, 'node scripts/agent-timer.mjs estimate --agent <имя> --min <минуты> --complexity <1-5>');
     try {
-      // Тот же источник и расчёт, что у тика/брифа/панели: store-замеры, а журнал - фолбэк.
-      let calibrationRecords = raw;
+      // Тот же источник и расчёт, что у тика/брифа/панели: только store-замеры (k5887).
+      // Журнал metrics-raw.jsonl - рендер/экспорт, для калибровки рантайм его не читает.
+      let calibrationRecords = [];
       let calibrationWindow = DEFAULT_WINDOW;
       try {
         const dbFile = resolveDbPath({ root: projectRoot() });
@@ -968,7 +969,7 @@ if (rawJournal.mtime) {
             store.close();
           }
         }
-      } catch { /* store недоступен - считаем по журналу */ }
+      } catch { /* store недоступен - калибровки нет, не выдумываем её из файла */ }
       const calibration = calibrateCoefficients(calibrationRecords, { window: calibrationWindow });
       const factor = CALIBRATION_WARN_FACTOR;
       for (const [a, r] of active) {

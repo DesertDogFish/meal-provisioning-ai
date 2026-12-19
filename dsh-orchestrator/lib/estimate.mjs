@@ -33,14 +33,6 @@ export function readEstimate(card) {
 /** Предел чтения замеров: measurements.list по умолчанию отдаёт 100 строк, калибровке нужен журнал целиком. */
 const MEASUREMENTS_LIMIT = 10000;
 
-/** Минуты между ISO-временами; null - время не записано или конец раньше начала. */
-function minutesBetween(start, end) {
-  const from = Date.parse(start ?? '');
-  const to = Date.parse(end ?? '');
-  if (!Number.isFinite(from) || !Number.isFinite(to) || to < from) return null;
-  return Math.round(((to - from) / 60000) * 10) / 10;
-}
-
 /** Этапы замера в минутах по имени: один этап может прийти несколькими кусками. */
 function stageMinutes(stages) {
   const out = {};
@@ -57,9 +49,25 @@ function stageMinutes(stages) {
 const roleOfAgent = (agent) => (/^review/i.test(String(agent ?? '')) ? 'reviewer' : 'coder');
 
 /**
- * Записи калибровки из замеров store: закрытый непустой замер с оценкой и фактом.
- * Форма - finish-запись журнала metrics-raw, поэтому estimate-calibration разбирает их без правок.
+ * Момент, на который работа замера зафиксирована: закрытый - finish_ts, открытый -
+ * конец последнего сегмента (пауза). Идущий сегмент (endTs null) ещё не факт: null.
+ * k5887: без этого paused-замеры (finish - пауза, k5930) не попадали в калибровку,
+ * и store отставал от журнала на все незавершённые карточки.
+ */
+function fixedAt(measurement) {
+  if (measurement?.finishTs != null) return measurement.finishTs;
+  const segments = Array.isArray(measurement?.segments) ? measurement.segments : [];
+  const last = segments[segments.length - 1];
+  return last && last.endTs != null ? last.endTs : null;
+}
+
+/**
+ * Записи калибровки из замеров store - единственный источник факта (k5887).
+ * Берутся закрытые замеры и замеры на паузе (работа зафиксирована, карточка ещё идёт):
+ * факт - сумма сегментов работы, а не календарь. Форма - finish-запись журнала
+ * metrics-raw, поэтому estimate-calibration разбирает их без правок.
  * Замер без карточки пропускается: факт не к чему отнести, дедуп калибровки идёт по карточке.
+ * Порядок - хронологический по ts: дедуп «последний finish на карточку×роль» идёт по нему.
  */
 export function calibrationRecordsFromStore(store) {
   if (typeof store?.measurements?.list !== 'function') {
@@ -80,16 +88,14 @@ export function calibrationRecordsFromStore(store) {
     }
     return kindByCard.get(cardId);
   };
-  for (const measurement of store.measurements.list({ open: false, limit: MEASUREMENTS_LIMIT })) {
-    if (!measurement?.cardId || measurement.finishTs == null) continue;
+  for (const measurement of store.measurements.list({ limit: MEASUREMENTS_LIMIT })) {
+    if (!measurement?.cardId) continue;
     // k5930: схлопнутый дубль - не второй факт; работа - сумма сегментов, не календарь.
     if (measurement.collapsedInto !== null) continue;
     if (!(Number(measurement.estimateMin) > 0)) continue;
-    if (isEmptyMeasure(measurement)) continue;
-    const span = minutesBetween(measurement.startTs, measurement.finishTs);
-    if (span === null) continue;
-    const total = workMinutes(measurement, measurement.finishTs);
-    records.push({
+    const ts = fixedAt(measurement);
+    if (ts === null) continue;
+    const record = {
       kind: 'finish',
       card: measurement.cardId,
       agent: measurement.agent ?? '',
@@ -98,10 +104,17 @@ export function calibrationRecordsFromStore(store) {
       task_kind: kindOf(measurement.cardId),
       complexity: measurement.complexity ?? null,
       estimate_min: Number(measurement.estimateMin),
-      total_min: total,
+      total_min: workMinutes(measurement, ts),
       stage_min: stageMinutes(measurement.stages),
-      ts: measurement.finishTs,
-    });
+      ts,
+    };
+    // Пустой замер (перенос потока) - не факт, ровно как finish-строка журнала.
+    if (isEmptyMeasure(record)) continue;
+    records.push(record);
   }
-  return records;
+  const timeOf = (record) => {
+    const t = Date.parse(record.ts ?? '');
+    return Number.isFinite(t) ? t : 0;
+  };
+  return records.sort((a, b) => timeOf(a) - timeOf(b));
 }

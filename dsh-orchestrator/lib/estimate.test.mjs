@@ -246,5 +246,37 @@ describe('calibrationRecordsFromStore: store - тот же факт, что жу
     store.measurements.add({ cardId: 'k1', agent: 'coder-1', startTs: START, estimateMin: 10 });
     assert.equal(calibrationRecordsFromStore(store).length, CASES.length);
   });
+
+  it('k5887: замер на паузе - факт калибровки, работа - сумма сегментов (store богаче файла)', () => {
+    store.cards.create({ id: 'k1', columnId: 'todo', title: 'k1' });
+    const paused = store.measurements.add({
+      cardId: 'k1', agent: 'coder-1', complexity: 2, estimateMin: 20, startTs: at(0),
+      stages: [{ name: 'implement', sec: 300 }],
+    });
+    store.measurements.closeSegment(paused.id, at(5));
+    store.measurements.openSegment(paused.id, at(10));
+    store.measurements.closeSegment(paused.id, at(20));
+    const records = calibrationRecordsFromStore(store);
+    assert.equal(records.length, 1);
+    assert.equal(records[0].card, 'k1');
+    // сегменты 5 + 10 мин: файл знает только последний finish-интервал (10), store - всю работу
+    assert.equal(records[0].total_min, 15);
+    assert.equal(records[0].ts, at(20));
+    // факт пары - именованная работа этапов (5 мин), а total_min - все сегменты (15): store богаче файла
+    assert.equal(calibrateCoefficients(records).pairs[0].fact, 5);
+    // идущий сегмент - ещё не факт: пока замер не на паузе, записи нет
+    store.measurements.openSegment(paused.id, at(25));
+    assert.equal(calibrationRecordsFromStore(store).length, 0);
+  });
+
+  it('k5887: записи хронологические по ts - дедуп берёт последний finish, а не последнюю строку списка', () => {
+    store.cards.create({ id: 'k1', columnId: 'todo', title: 'k1' });
+    // старт раньше, финиш позже: list отдаёт новые старты первыми, калибровке нужен порядок времени
+    store.measurements.add({ cardId: 'k1', agent: 'coder-1', complexity: 2, estimateMin: 20, startTs: at(0), finishTs: at(100) });
+    store.measurements.add({ cardId: 'k1', agent: 'coder-1', complexity: 2, estimateMin: 20, startTs: at(50), finishTs: at(60) });
+    const records = calibrationRecordsFromStore(store);
+    assert.deepEqual(records.map((r) => r.ts), [at(60), at(100)]);
+    assert.equal(calibrateCoefficients(records).pairs[0].fact, 100);
+  });
 });
 

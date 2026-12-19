@@ -16,6 +16,8 @@
 //     (без --stages-from берётся tmp/report-<card>.md, иначе один этап other: этапы появятся у замера всегда)
 //   node scripts/agent-timer.mjs collapse [--card k1693] [--dry-run]
 //     (свести дубли открытых замеров: одна работа = один замер на карточку+агента)
+//   node scripts/agent-timer.mjs import [--file tasks/metrics-raw.jsonl]
+//     (штатный идемпотентный перенос хвоста журнала в store; повтор ничего не создаёт)
 //   node scripts/agent-timer.mjs report [--last 20] [--card k1693]
 //
 // Этапы (единые для кодера и ревьюера, чтобы можно было сравнивать):
@@ -31,7 +33,8 @@
 //                 причина обязательна: --reason <категория> (см. scripts/blocked-reasons.mjs)
 //   other       — всё прочее (уточнить в note)
 //
-// Данные: tasks/metrics-raw.jsonl (append-only, в git).
+// Данные: store.measurements - источник правды; tasks/metrics-raw.jsonl (append-only, в git) -
+// его рендер/экспорт: рантайм журнал не читает, хвост переносится командой import.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -74,6 +77,11 @@ function boardCard(cardId) {
 function cardEstimate(cardId) {
   const card = boardCard(cardId);
   return card ? parseCardEstimate(card) : null;
+}
+
+/** Тип карточки - тот же task_kind, что у записей калибровки из store: прогноз и факт в одной группе. */
+function cardType(cardId) {
+  return boardCard(cardId)?.type || '';
 }
 
 /** C из флага: только целое 1..5; мусор - null (вызывающий решает, это ошибка или нет). */
@@ -220,8 +228,28 @@ function applyJournalRecord(store, rec, { replay = false } = {}) {
       const rows = store.measurements.openFor(cardId, rec.agent);
       target = rows.find((row) => row.collapsedInto === null) ?? rows[0] ?? null;
     }
-    if (!target && rec.agent) target = store.measurements.activeFor(rec.agent);
-    if (!target) return { measurement: null, created: false, closed: false, paused: true };
+    // k5887: повтор/импорт опознаётся по ключу (agent, start_ts) - активный замер мог смениться.
+    const startTs = rec.start_ts || rec.ts;
+    if (!target && rec.agent) {
+      target = typeof store.measurements.findByStart === 'function'
+        ? store.measurements.findByStart(startTs, rec.agent)
+        : null;
+    }
+    // Импорт не трогает чужой живой замер агента: только точный ключ (agent, start_ts).
+    if (!target && rec.agent && !replay) target = store.measurements.activeFor(rec.agent);
+    if (!target) {
+      // finish без старта: восстанавливаем замер из записи журнала, повтор ничего не создаёт.
+      const startMs = Date.parse(startTs ?? '');
+      const recordMs = Date.parse(rec.ts ?? '');
+      if (!rec.agent || !Number.isFinite(startMs) || !Number.isFinite(recordMs) || recordMs < startMs) {
+        return { measurement: null, created: false, closed: false, paused: true, skipped: true };
+      }
+      const created = store.measurements.add({
+        cardId, agent: rec.agent, model: rec.model || null, startTs,
+        estimateMin: positiveMinutes(rec.estimate_min), complexity: storeComplexity(rec.complexity),
+      });
+      return { measurement: store.measurements.closeSegment(created.id, rec.ts), created: true, closed: false, paused: true };
+    }
     // Идемпотентность повтора: finish в T закрывает только сегмент, открытый ДО T.
     // Иначе перенос хвоста журнала при каждом чтении калибровки закрывал бы новый сегмент.
     const openIndex = target.segments.findIndex((segment) => segment.endTs === null);
@@ -276,30 +304,30 @@ function applyJournalRecordForStart(started, { estimate = null, complexity = nul
  * в store после этого покрывает тот же участок истории, что файл.
  */
 function syncJournalTail(store, records) {
-  let created = 0;
-  let closed = 0;
+  const counts = { finishes: 0, created: 0, closed: 0, paused: 0, skipped: 0 };
   for (const rec of records) {
     if (rec?.kind !== 'finish') continue;
+    counts.finishes += 1;
     const result = applyJournalRecord(store, rec, { replay: true });
-    if (result.created) created += 1;
-    if (result.closed) closed += 1;
+    if (result.created) counts.created += 1;
+    if (result.closed) counts.closed += 1;
+    if (result.paused) counts.paused += 1;
+    if (result.skipped) counts.skipped += 1;
   }
-  return { created, closed };
+  return counts;
 }
 
 /**
- * Записи и окно калибровки: store - источник правды и владелец окна, журнал - фолбэк,
- * пока store пуст или недоступен. Перед чтением хвост журнала переносится в store.
+ * Записи и окно калибровки: store - единственный рантайм-источник (k5887), журнал
+ * metrics-raw.jsonl - рендер/экспорт и переносится в store командой `import`.
  * Порядок хронологический: дедуп «последний finish» идёт по порядку записей.
  */
-function calibrationInput(fileRecords = readAll()) {
-  let window = DEFAULT_WINDOW;
-  const storeRecords = withStore((store) => {
-    syncJournalTail(store, fileRecords);
-    window = calibrationWindowOf(store, DEFAULT_WINDOW);
-    return calibrationRecordsFromStore(store).sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
-  });
-  return { records: storeRecords?.length ? storeRecords : fileRecords, window };
+function calibrationInput() {
+  const fromStore = withStore((store) => ({
+    records: calibrationRecordsFromStore(store),
+    window: calibrationWindowOf(store, DEFAULT_WINDOW),
+  }));
+  return fromStore ?? { records: [], window: DEFAULT_WINDOW };
 }
 
 /**
@@ -322,10 +350,10 @@ function openStageStart(all, agent, name) {
   return done && Date.parse(done.ts) > Date.parse(started.ts) ? null : started;
 }
 
-function readAll() {
-  if (!fs.existsSync(RAW)) return [];
+function readAll(file = RAW) {
+  if (!fs.existsSync(file)) return [];
   return fs
-    .readFileSync(RAW, 'utf8')
+    .readFileSync(file, 'utf8')
     .split('\n')
     .filter(Boolean)
     .map((l) => {
@@ -439,7 +467,7 @@ function buildFinishRecord(all, started, { outcome = '', closedBy = 'agent' } = 
     files: volume.files,
     lines: volume.lines,
     model: started.model || '',
-    task_kind: get('kind') || started.task_kind || estimateRec?.task_kind || '',
+    task_kind: get('kind') || started.task_kind || estimateRec?.task_kind || (started.card ? cardType(started.card) : ''),
     brief: started.brief || '',
     estimate_min: estimate,
     complexity,
@@ -556,14 +584,15 @@ if (cmd === 'start') {
     brief_lines: briefLines, brief_bytes: briefBytes,
     estimate_min: Number(get('estimate') || 0) || noted?.min || null,
     complexity,
-    task_kind: get('kind') || '',
+    task_kind: get('kind') || cardType(card),
     ...(briefModes.length ? { modes: briefModes } : {}),
     note: get('note') || '',
     branch: get('branch') || '',
     worktree: get('worktree') || '',
   };
-  append(rec);
+  // k5887: store - источник правды, журнал - его рендер: сначала замер, потом строка.
   syncMeasurement(rec);
+  append(rec);
   console.log(`старт: ${rec.role} ${rec.agent} на ${rec.card}`);
   if (rec.complexity !== null) {
     const input = calibrationInput();
@@ -684,7 +713,7 @@ if (cmd === 'start') {
   const input = calibrationInput();
   const calibration = calibrateCoefficients(input.records, { window: input.window });
   const model = get('model') || '';
-  const taskKind = get('kind') || '';
+  const taskKind = get('kind') || (cardId ? cardType(cardId) : '');
   const prediction = predictFor(complexity, { model, kind: taskKind, role: get('role') || 'coder' }, calibration);
   const calibrated = prediction.minutes;
   const min = explicitMin ?? calibrated;
@@ -868,8 +897,9 @@ if (cmd === 'start') {
   // Осиротевший старт - дубль журнала: его закрытие не трогает текущий замер.
   if (!isOrphan) rec.paused = true;
 
-  append(rec);
+  // k5887: store - источник правды, журнал - его рендер: сначала замер, потом строка.
   if (!isOrphan) syncMeasurement(rec);
+  append(rec);
   if (!rec.stage_count) {
     console.log('  WARNING: этапы не сняты (stage_min пуст) — iteration-close потребует stage-записи; добери задним числом из отчёта');
   }
@@ -883,6 +913,20 @@ if (cmd === 'start') {
     : (rec.overrun === false ? ' | overrun: нет (внутри P80 и интервала)' : '');
   console.log(`${rec.card} ${rec.role}: всего ${rec.total_min} мин (разгон ${rec.start_lag_min ?? '~'})${parts ? ' | ' + parts : ''}${workText}${estimateText}${overrunText}${rec.branch ? ' | ветка ' + rec.branch : ''}${rec.worktree ? ' | worktree ' + rec.worktree : ''}${rec.empty ? ' | пустой замер: в калибровку не войдёт' : ''}`);
 
+} else if (cmd === 'import') {
+  // k5887: штатный идемпотентный перенос хвоста журнала в store. Рантайм файл не читает:
+  // калибровка и замеры живут в store.measurements, а эта команда - путь миграции.
+  const file = get('file') ? path.resolve(get('file')) : RAW;
+  if (!fs.existsSync(file)) {
+    console.error('журнала нет: ' + file);
+    process.exit(2);
+  }
+  const result = withStore((store) => syncJournalTail(store, readAll(file)));
+  if (!result) {
+    console.error('store недоступен: импортировать некуда (' + resolveDbPath() + ')');
+    process.exit(2);
+  }
+  console.log(`импорт ${file}: finish-записей ${result.finishes} · создано замеров ${result.created} · закрыто ${result.closed} · пауз ${result.paused} · пропущено ${result.skipped}`);
 } else if (cmd === 'collapse') {
   // k5930: дубли открытых замеров сводятся штатно, без прямого SQL: один замер на пару
   // карточка+агент, из остальных сливаются оценка/сложность/этапы/сегменты,
@@ -1038,7 +1082,7 @@ if (cmd === 'start') {
     }
   }
 } else {
-  console.log('использование: start | stage | finish --agent <имя> | finish --card <k…> | finish --start-ts <ts> | report | diagnose');
+  console.log('использование: start | stage | finish --agent <имя> | finish --card <k…> | finish --start-ts <ts> | import [--file <журнал>] | collapse | report | diagnose');
   console.log('provider-error --agent <имя> [--card k…] [--model m] [--status 429|--error "текст"] [--attempt N] [--failover-models] · provider-recovered --agent <имя>');
   console.log('этапы: ' + STAGES.join(', '));
   console.log('blocked: stage --name blocked --reason <категория> --sec <секунды> --note "<что именно>"');
