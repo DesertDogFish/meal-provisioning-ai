@@ -234,3 +234,67 @@ CREATE TABLE IF NOT EXISTS notifications (
 );
 CREATE INDEX IF NOT EXISTS idx_notifications_unacked ON notifications(created_at) WHERE acked_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_notifications_card ON notifications(card_id, created_at);
+
+-- Журналы процесса в store (k5842): источник правды - эти таблицы, tasks/*.md|jsonl - только
+-- рендер для git и людей. Имена колонок - поля рендера, поэтому строка журнала восстанавливается
+-- один в один; append-only, как и сами журналы.
+CREATE TABLE IF NOT EXISTS iterations (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  iteration TEXT,
+  card      TEXT NOT NULL,
+  date      TEXT NOT NULL,
+  t_code    TEXT NOT NULL,
+  t_review  TEXT NOT NULL,
+  rounds    TEXT NOT NULL,
+  gates     TEXT NOT NULL,
+  flakes    TEXT NOT NULL,
+  files     TEXT NOT NULL,
+  tree      TEXT NOT NULL,
+  outcome   TEXT NOT NULL,
+  note      TEXT NOT NULL DEFAULT '',
+  model     TEXT,
+  kind      TEXT,
+  ts        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_iterations_number ON iterations(iteration);
+
+CREATE TABLE IF NOT EXISTS retros (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  iteration TEXT NOT NULL,
+  card      TEXT NOT NULL,
+  lesson    TEXT NOT NULL,
+  ts        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_retros_iteration ON retros(iteration);
+
+-- theories - реестр теорий: журнал «последняя строка по id побеждает», payload_json хранит
+-- запись целиком (tasks/theories.jsonl рендерится из неё без потерь).
+CREATE TABLE IF NOT EXISTS theories (
+  seq          INTEGER PRIMARY KEY AUTOINCREMENT,
+  id           TEXT NOT NULL,
+  at           TEXT NOT NULL,
+  card         TEXT,
+  agent        TEXT,
+  status       TEXT NOT NULL,
+  evidence     TEXT NOT NULL DEFAULT '',
+  path         TEXT,
+  observed     TEXT NOT NULL DEFAULT '',
+  payload_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_theories_id ON theories(id, seq);
+
+-- experiment_journal - журнал петли экспериментов (tasks/experiments.jsonl). Это не A/B-таблица
+-- experiments выше: у той пре-регистрация, у журнала - решение по правилу, одно на эксперимент.
+CREATE TABLE IF NOT EXISTS experiment_journal (
+  seq        INTEGER PRIMARY KEY AUTOINCREMENT,
+  id         TEXT NOT NULL UNIQUE,
+  rule_id    TEXT NOT NULL,
+  decision   TEXT NOT NULL CHECK (decision IN ('adopt','revert','extend','set_aside')),
+  effect_pct REAL,
+  ci_json    TEXT,
+  n_cards    INTEGER NOT NULL DEFAULT 0,
+  n_events   INTEGER NOT NULL DEFAULT 0,
+  started_at TEXT NOT NULL,
+  stopped_at TEXT,
+  reason     TEXT NOT NULL DEFAULT ''
+);

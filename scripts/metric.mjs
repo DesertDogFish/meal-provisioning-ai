@@ -3,6 +3,9 @@
 //   node scripts/metric.mjs --card k1693 --t-code 12 --t-review 8 --rounds 1 \
 //     --gates 4 --flakes "1 из 4" --files 6 --tree 79 --outcome PASS --note "ручные позиции"
 //
+// k5842: строка пишется в store (таблица iterations), а tasks/metrics-log.md - её рендер.
+// --iteration <номер> связывает строку с итерацией (его передаёт iteration-close.mjs).
+//
 // k1893: этапы замеров (scripts/agent-timer.mjs) собираются в ту же строку из
 // tasks/metrics-raw.jsonl. Не было замеров вовсе — передай --stages-na: это явное
 // «не применимо», которое guard отличает от забытых этапов.
@@ -18,6 +21,7 @@ import path from 'node:path';
 
 import { describeProblem, naValue, parseNaSpecs, validateMetricFields } from './lib/metrics-fields.mjs';
 import { parseRawRecords, stagesForCard } from './lib/metrics-raw.mjs';
+import { openStore, renderMetricRow } from './lib/store/index.mjs';
 
 /**
  * k1908: «не замерено» в человекочитаемой таблице. Тильда `~` читалась двояко
@@ -210,7 +214,25 @@ const header = `# Метрики итераций (append-only)
 | дата | карточка | минут кода | минут ревью | раунды | гейтов | флейки | файлов | дерево | итог | заметка |
 |---|---|---|---|---|---|---|---|---|---|---|
 `;
-const line = `| ${row.date} | ${row.card} | ${row.t_code} | ${row.t_review} | ${row.rounds} | ${row.gates} | ${row.flakes} | ${row.files} | ${row.tree} | ${row.outcome} | ${row.note} |\n`;
+// k5842: сначала store, потом файл - строка рендерится из записанной строки, а не из argv:
+// metrics-log.md не может разойтись с источником правды.
+let stored;
+let store;
+try {
+  store = openStore();
+  stored = store.journals.iterations.add({
+    iteration: get('iteration') || null,
+    card: row.card, date: row.date, tCode: row.t_code, tReview: row.t_review, rounds: row.rounds,
+    gates: row.gates, flakes: row.flakes, files: row.files, tree: row.tree, outcome: row.outcome,
+    note: row.note, model: get('model') || null, kind: get('kind') || null,
+  });
+} catch (e) {
+  console.error('store: метрика не записана: ' + (e?.message || e));
+  process.exit(5);
+} finally {
+  store?.close();
+}
+const line = renderMetricRow(stored) + '\n';
 
 if (!fs.existsSync(LOG)) fs.writeFileSync(LOG, header + line);
 else fs.appendFileSync(LOG, line);
