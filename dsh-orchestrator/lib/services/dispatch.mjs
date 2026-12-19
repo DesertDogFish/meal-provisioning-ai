@@ -9,10 +9,12 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 
-import { unchanged, withBoard } from '../guard/lib/board.mjs';
 import { readBoardSourceSafe } from '../guard/lib/board-source.mjs';
 import { IN_PROGRESS_COLUMN, composeMessage, dispatchDecision, leaseArgs, timerStartArgs, timerStartNeeded } from '../process/dispatch.mjs';
 import { readMetricsRawJournal } from '../guard/lib/metrics-raw.mjs';
+import { resolveDbPath } from '../store/db.mjs';
+import { openStore } from '../store/index.mjs';
+import { readMigrationMarker } from '../store/settings.mjs';
 
 /**
  * process-14.12: machine-очередь - штатный вход, ручной выбор - с явной причиной.
@@ -26,29 +28,38 @@ export function dispatchEligible({ next = null, card = '', manual = '', columnId
   return { ok: false, reason: 'карточка не из machine-очереди и нет --manual' };
 }
 
+/** Колонки, из которых старт работы переводит карточку в In Progress: дальше - своим флоу. */
+const START_COLUMNS = new Set(['todo', 'triage']);
+
 /**
- * k4612 (#16): карточку в In Progress переводит сам dispatch до отправки задания.
- * Раньше это был ручной шаг оркестратора, а без него guard краснел «карточка не в работе».
+ * k5875: карточку в In Progress переводит сам dispatch до отправки задания, а не память оркестратора.
+ * Доска живёт в store, поэтому и пишем в store; повтор идемпотентен - уже в работе ничего не двигает.
  * Ошибку перевода не скрываем, но и не блокируем отправку: карточку можно перевести руками.
  */
 function ensureCardInProgress(card) {
+  const file = resolveDbPath();
+  if (!fs.existsSync(file)) return { moved: false, reason: `store не найден: ${file}` };
+  let store;
   try {
-    const read = readBoardSourceSafe();
-    if (!read.board) return { moved: false, reason: `доска не читается (${read.source}: ${read.path})` };
-    const current = (read.board.cards ?? []).find((c) => c.id === card);
+    store = openStore({ file });
+    if (readMigrationMarker(store.settings)?.complete !== true) {
+      return { moved: false, reason: `доска ещё не переведена в store (migration.complete не отмечен): ${file}` };
+    }
+    const current = store.cards.get(card);
     if (!current) return { moved: false, reason: `карточки ${card} нет на доске` };
-    if (current.columnId === IN_PROGRESS_COLUMN) return { moved: false, reason: '' };
-    const result = withBoard((board) => {
-      const c = (board.cards ?? []).find((x) => x.id === card);
-      if (!c || c.columnId === IN_PROGRESS_COLUMN) return unchanged({ id: card, from: c?.columnId ?? current.columnId, to: IN_PROGRESS_COLUMN });
-      const from = c.columnId;
-      c.columnId = IN_PROGRESS_COLUMN;
-      if (c.completedAt) c.completedAt = null;
-      return { id: card, from, to: IN_PROGRESS_COLUMN };
+    if (current.columnId === 'in_progress') return { moved: false, reason: '' };
+    if (!START_COLUMNS.has(current.columnId)) {
+      return { moved: false, reason: `карточка в ${current.columnId} - в In Progress переводятся только Todo/Triage` };
+    }
+    store.transaction(() => {
+      store.cards.move(card, 'in_progress');
+      store.events.columnMove({ cardId: card, from: current.columnId, to: 'in_progress', reason: 'dispatch' });
     });
-    return { moved: Boolean(result && result.from !== IN_PROGRESS_COLUMN), reason: '', from: result?.from };
+    return { moved: true, reason: '', from: current.columnId };
   } catch (e) {
     return { moved: false, reason: String(e?.message || e) };
+  } finally {
+    store?.close();
   }
 }
 
