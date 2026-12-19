@@ -96,7 +96,7 @@ whenToUse: The user says "режим оркестратора", asks to take the
 3. **Guard и spawn-guard до старта агента.** Читать `node scripts/guard-api.mjs --measure --strict`
    и `node scripts/process-settings.mjs --key <ключ>`; красный гейт → выполнить `nextActions`/`починить:`.
 4. **Dispatch только через `scripts/dispatch.mjs`** (он прогоняет spawn-guard до отправки);
-   бриф собирает `scripts/brief.mjs`, задание пишется файлом. До dispatch — `agent-timer start`
+   бриф живёт в карточке (store, вкладка «Бриф», инструменты brief_set/brief_show), задание читается оттуда; scripts/brief.mjs с tmp-файлом - переходный путь до k5807. До dispatch — `agent-timer start`
    с моделью из пула, после — живой субагент и `spawn-ack`.
 5. **Пул и worktree:** состав пула — из `scripts/process-config.json` (см. практику 13) и
    `pool_show`; каждому кодеру свой worktree, общий стенд под замком.
