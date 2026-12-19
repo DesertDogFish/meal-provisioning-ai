@@ -52,6 +52,58 @@ test('запись и чтение: версия в JSON, ключи сохра�
     collapsedColumns: { todo: true },
     openEpics: { k20: true },
     drawerTab: 'history',
+    agentsStatus: 'all',
+    boardFilters: { column: '', status: '', type: '', priority: '', complexity: '', agent: '', tag: '' },
+    boardSearch: '',
+  })
+})
+
+test('статус-фильтр агентов, фильтры и поиск доски сохраняются между чтениями', () => {
+  const storage = memoryStorage()
+  updateUiPrefs((prefs) => ({
+    ...prefs,
+    agentsStatus: 'dead',
+    boardFilters: { ...prefs.boardFilters, type: 'bug', status: 'running' },
+    boardSearch: 'k4',
+  }), storage)
+
+  const raw = JSON.parse(storage.getItem(UI_PREFS_KEY))
+  assert.equal(raw.version, UI_PREFS_VERSION)
+  assert.equal(raw.agentsStatus, 'dead')
+  assert.deepEqual(raw.boardFilters, {
+    column: '', status: 'running', type: 'bug', priority: '', complexity: '', agent: '', tag: '',
+  })
+  assert.equal(raw.boardSearch, 'k4')
+
+  const prefs = readUiPrefs(storage)
+  assert.equal(prefs.agentsStatus, 'dead')
+  assert.equal(prefs.boardFilters.type, 'bug')
+  assert.equal(prefs.boardFilters.status, 'running')
+  assert.equal(prefs.boardSearch, 'k4')
+})
+
+test('неизвестный статус агентов и мусор в фильтрах/поиске доски - дефолты', () => {
+  for (const agentsStatus of ['bogus', '', 5, null, undefined]) {
+    const prefs = sanitizeUiPrefs({ version: UI_PREFS_VERSION, agentsStatus })
+    assert.equal(prefs.agentsStatus, 'all')
+  }
+  for (const status of ['all', 'running', 'idle', 'stale', 'dead', 'retired']) {
+    assert.equal(sanitizeUiPrefs({ version: UI_PREFS_VERSION, agentsStatus: status }).agentsStatus, status)
+  }
+
+  const dirty = sanitizeUiPrefs({
+    version: UI_PREFS_VERSION,
+    boardFilters: JSON.parse('{"column":"todo","type":5,"status":null,"evil":"drop","__proto__":"x"}'),
+    boardSearch: 42,
+  })
+  assert.deepEqual(dirty.boardFilters, {
+    column: 'todo', status: '', type: '', priority: '', complexity: '', agent: '', tag: '',
+  })
+  assert.equal(Object.prototype.hasOwnProperty.call(dirty.boardFilters, 'evil'), false)
+  assert.equal(Object.prototype.hasOwnProperty.call(dirty.boardFilters, '__proto__'), false)
+  assert.equal(dirty.boardSearch, '')
+  assert.deepEqual(sanitizeUiPrefs({ version: UI_PREFS_VERSION, boardFilters: ['todo'], boardSearch: '' }).boardFilters, {
+    column: '', status: '', type: '', priority: '', complexity: '', agent: '', tag: '',
   })
 })
 

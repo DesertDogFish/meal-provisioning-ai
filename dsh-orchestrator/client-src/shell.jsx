@@ -28,6 +28,7 @@ import { Component as TickReportScreen } from './screens/tick-report.jsx'
 import { Component as ModelWizardScreen } from './screens/model-wizard.jsx'
 import { GlobalSearch } from './screens/search.jsx'
 import { createTransport } from './transport.js'
+import { readUiPrefs, updateUiPrefs } from './ui-prefs.js'
 
 /** id клиента: им же помечается <style>, чтобы хост знал владельца. */
 export const PANEL_ID = '@local/dsh-orchestrator'
@@ -1566,7 +1567,12 @@ export function SidebarView({ size = 16 }) {
 export function AppShell({ transport: provided, initialSearch = '' }) {
   const transport = useMemo(() => provided ?? createTransport(), [provided])
   const [path, navigate] = useRoute()
-  const [search, setSearch] = useState(initialSearch)
+  // Поиск доски переживает перемонтирование панели; явный initialSearch важнее сохранённого.
+  const [search, setSearchState] = useState(() => initialSearch || readUiPrefs().boardSearch)
+  const setSearch = useCallback((value) => {
+    setSearchState(value)
+    updateUiPrefs((prefs) => ({ ...prefs, boardSearch: typeof value === 'string' ? value : '' }))
+  }, [])
   const theme = usePanelTheme()
   const cardId = cardIdFromPath(path)
 

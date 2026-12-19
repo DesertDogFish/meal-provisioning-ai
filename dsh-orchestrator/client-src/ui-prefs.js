@@ -1,6 +1,7 @@
 /**
- * UI-предпочтения панели: свёрнутые колонки, раскрытые стеки эпиков и
- * активная вкладка drawer'а. Один versioned JSON в localStorage.
+ * UI-предпочтения панели: свёрнутые колонки, раскрытые стеки эпиков,
+ * активная вкладка drawer'а, статус-фильтр экрана «Агенты» и фильтры/поиск
+ * доски. Один versioned JSON в localStorage.
  *
  * Битый JSON, чужая версия, лишние поля и недоступный localStorage
  * (приватный режим, переполнение) не роняют панель - берутся дефолты.
@@ -12,11 +13,22 @@ export const UI_PREFS_KEY = 'panel.ui'
 /** Версия формата: при несовпадении сохранённое состояние сбрасывается к дефолтам. */
 export const UI_PREFS_VERSION = 1
 
+/** Допустимые значения статус-фильтра «Агенты»: «все» и статусы пула. */
+export const AGENT_STATUS_PREFS = Object.freeze(['all', 'running', 'idle', 'stale', 'dead', 'retired'])
+
+/** Поля панели фильтров доски: значения - строки выбранных опций, '' = не задано. */
+export const BOARD_FILTER_KEYS = Object.freeze(['column', 'status', 'type', 'priority', 'complexity', 'agent', 'tag'])
+
 export const DEFAULT_UI_PREFS = Object.freeze({
   version: UI_PREFS_VERSION,
   collapsedColumns: Object.freeze({}),
   openEpics: Object.freeze({}),
   drawerTab: 'description',
+  agentsStatus: 'all',
+  boardFilters: Object.freeze({
+    column: '', status: '', type: '', priority: '', complexity: '', agent: '', tag: '',
+  }),
+  boardSearch: '',
 })
 
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
@@ -43,12 +55,32 @@ function flagsOf(value) {
   return result
 }
 
+/** Пустые фильтры доски: все известные поля со значением ''. */
+function emptyBoardFilters() {
+  const filters = {}
+  for (const key of BOARD_FILTER_KEYS) filters[key] = ''
+  return filters
+}
+
+/** Фильтры доски: только известные поля-строки, мусор и лишние ключи отбрасываются. */
+function boardFiltersOf(value) {
+  const filters = {}
+  const source = isPlainObject(value) ? value : {}
+  for (const key of BOARD_FILTER_KEYS) {
+    filters[key] = typeof source[key] === 'string' ? source[key] : ''
+  }
+  return filters
+}
+
 export function defaultUiPrefs() {
   return {
     version: UI_PREFS_VERSION,
     collapsedColumns: {},
     openEpics: {},
     drawerTab: DEFAULT_UI_PREFS.drawerTab,
+    agentsStatus: DEFAULT_UI_PREFS.agentsStatus,
+    boardFilters: emptyBoardFilters(),
+    boardSearch: DEFAULT_UI_PREFS.boardSearch,
   }
 }
 
@@ -60,6 +92,9 @@ export function sanitizeUiPrefs(value) {
     collapsedColumns: flagsOf(value.collapsedColumns),
     openEpics: flagsOf(value.openEpics),
     drawerTab: typeof value.drawerTab === 'string' && value.drawerTab ? value.drawerTab : DEFAULT_UI_PREFS.drawerTab,
+    agentsStatus: AGENT_STATUS_PREFS.includes(value.agentsStatus) ? value.agentsStatus : DEFAULT_UI_PREFS.agentsStatus,
+    boardFilters: boardFiltersOf(value.boardFilters),
+    boardSearch: typeof value.boardSearch === 'string' ? value.boardSearch : DEFAULT_UI_PREFS.boardSearch,
   }
 }
 

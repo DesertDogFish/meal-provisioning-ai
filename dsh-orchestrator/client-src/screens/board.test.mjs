@@ -425,6 +425,77 @@ test('фильтр по типу: только выбранный тип, счё
   assert.equal(hostElement.querySelectorAll('.task-card').length, CARDS.length)
 })
 
+test('фильтры и поиск доски переживают уход с экрана и повторный монтаж', async () => {
+  const storage = window.localStorage
+  const previous = globalThis.localStorage
+  globalThis.localStorage = storage
+  storage.clear()
+  try {
+    const first = await mount(React.createElement(BoardView, { transport: fakeTransport().transport }))
+    await choose(first.querySelector('#board-filter-type'), 'bug')
+    assert.equal(JSON.parse(storage.getItem('panel.ui')).boardFilters.type, 'bug')
+    await act(async () => { root.unmount() })
+    root = null
+    first.remove()
+
+    const second = await mount(React.createElement(BoardView, { transport: fakeTransport().transport }))
+    assert.equal(second.querySelector('#board-filter-type').value, 'bug')
+    assert.equal(second.querySelectorAll('.task-card').length, 2)
+    await type(second.querySelector('input[aria-label="Поиск по карточкам"]'), 'k8')
+    assert.equal(JSON.parse(storage.getItem('panel.ui')).boardSearch, 'k8')
+    assert.deepEqual(
+      [...second.querySelectorAll('.task-card')].map((node) => node.getAttribute('aria-label').split(':')[0]),
+      ['k8'],
+    )
+    await act(async () => { root.unmount() })
+    root = null
+    second.remove()
+
+    const third = await mount(React.createElement(BoardView, { transport: fakeTransport().transport }))
+    assert.equal(third.querySelector('#board-filter-type').value, 'bug')
+    assert.equal(third.querySelector('input[aria-label="Поиск по карточкам"]').value, 'k8')
+    assert.deepEqual(
+      [...third.querySelectorAll('.task-card')].map((node) => node.getAttribute('aria-label').split(':')[0]),
+      ['k8'],
+    )
+
+    await click(third.querySelector('.filter-reset'))
+    const saved = JSON.parse(storage.getItem('panel.ui'))
+    assert.equal(saved.boardFilters.type, '')
+    assert.equal(saved.boardSearch, '')
+  } finally {
+    storage.clear()
+    if (previous === undefined) delete globalThis.localStorage
+    else globalThis.localStorage = previous
+  }
+})
+
+test('битые фильтры и поиск доски в localStorage дают дефолты', async () => {
+  const storage = window.localStorage
+  const previous = globalThis.localStorage
+  globalThis.localStorage = storage
+  storage.clear()
+  try {
+    for (const raw of [
+      JSON.stringify({ version: 1, boardFilters: { type: 42, evil: 'k1' }, boardSearch: 7 }),
+      '{битый json',
+    ]) {
+      storage.setItem('panel.ui', raw)
+      const hostElement = await mount(React.createElement(BoardView, { transport: fakeTransport().transport }))
+      assert.equal(hostElement.querySelector('#board-filter-type').value, '')
+      assert.equal(hostElement.querySelector('input[aria-label="Поиск по карточкам"]').value, '')
+      assert.equal(hostElement.querySelectorAll('.task-card').length, CARDS.length)
+      await act(async () => { root.unmount() })
+      root = null
+      hostElement.remove()
+    }
+  } finally {
+    storage.clear()
+    if (previous === undefined) delete globalThis.localStorage
+    else globalThis.localStorage = previous
+  }
+})
+
 test('сворачивание колонки: полоска со счётчиком, разворот возвращает колонку', async () => {
   const { transport } = fakeTransport()
   const hostElement = await mount(React.createElement(BoardView, { transport }))
