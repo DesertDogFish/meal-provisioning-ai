@@ -34,6 +34,7 @@ import { maxSessionMinutes, shouldRecreate } from '../agent-lifecycle.mjs';
 import { attributionContext } from '../experiments/effective-settings.mjs';
 import { pushGateProblems, unpushedMainMinutesOf } from '../push-gate.mjs';
 import { DEFAULT_STALE_PING_MIN, applyLiveStatus, collectAgentStatus } from './live-status.mjs';
+import { checkGuard } from './guard.mjs';
 
 /** Виды событий тика из канонического реестра O.2 (Приложение O.2 спеки). */
 export const TICK_KINDS = Object.freeze({
@@ -458,6 +459,7 @@ export const TICK_CHECKS = Object.freeze([
   ['push_tail', checkPushTail],
   ['suspended_remind', checkSuspendedReminders],
   ['rotate_journals', rotateJournals],
+  ['guard', checkGuard],
 ]);
 
 /**
