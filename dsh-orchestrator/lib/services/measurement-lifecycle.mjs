@@ -9,6 +9,8 @@
 // stages_source = 'hooks' (оба источника -> 'mixed', только self-report -> 'agent').
 import { STAGE_NAMES } from '../process/stages.mjs';
 import { readEstimate } from '../estimate.mjs';
+import { classifyProviderError } from '../process/provider-errors.mjs';
+import { GATE_COMMAND_RE, TEST_COMMAND_RE, shellCommandOf, testRunFromTool } from '../process/test-run.mjs';
 
 const TOOL_STAGES = Object.freeze({
   working_directory: 'bootstrap',
@@ -34,34 +36,18 @@ const TOOL_STAGES = Object.freeze({
   ops_write: 'implement',
 });
 
-const TEST_CMD = /\b(node\s+--test|vitest|npm\s+(run\s+)?test|mvn\b[^\n]*\b(test|verify)|pytest|jest|playwright\s+test|npm\s+run\s+typecheck|tsc\b|eslint\b|npm\s+run\s+lint)\b/i;
-const GATE_CMD = /(guard(\.mjs)?\b|parity|ci-local|check-[a-z-]+\.mjs|check:coverage|check:csp|semgrep|knip|gates?\b)/i;
 const INTERACTIVE_CMD = /(playwright|browser|curl\b|invoke-webrequest|http:\/\/localhost|localhost:\d+)/i;
 const STUDY_CMD = /(git\s+(status|diff|log|branch)|get-childitem|select-string|get-content|\brg\b)/i;
-
-function argsObject(args) {
-  if (args && typeof args === 'object') return args;
-  if (typeof args === 'string') {
-    try {
-      const parsed = JSON.parse(args);
-      return parsed && typeof parsed === 'object' ? parsed : { command: args };
-    } catch {
-      return { command: args };
-    }
-  }
-  return {};
-}
 
 /** Этап по имени инструмента и аргументам (команда shell определяет tests/gates/interactive). */
 export function stageForTool(name, args) {
   const tool = String(name ?? '').toLowerCase();
   if (Object.hasOwn(TOOL_STAGES, tool)) return TOOL_STAGES[tool];
   if (['pwsh', 'bash', 'shell', 'run_shell', 'ops_bash'].includes(tool)) {
-    const options = argsObject(args);
-    const command = String(options.command ?? options.cmd ?? options.script ?? '');
-    if (!command.trim()) return 'other';
-    if (TEST_CMD.test(command)) return 'tests';
-    if (GATE_CMD.test(command)) return 'gates';
+    const command = shellCommandOf(tool, args);
+    if (!command) return 'other';
+    if (TEST_COMMAND_RE.test(command)) return 'tests';
+    if (GATE_COMMAND_RE.test(command)) return 'gates';
     if (INTERACTIVE_CMD.test(command)) return 'interactive';
     if (STUDY_CMD.test(command)) return 'study';
     return 'other';
@@ -302,10 +288,118 @@ export function createMeasurementLifecycle({ store, now = () => new Date() } = {
   if (!store?.measurements?.finish) throw new TypeError('createMeasurementLifecycle: нужен store.measurements');
   const agentBySession = new Map();
   const eventsBySession = new Map();
+  const modelBySession = new Map();
+  const pendingProvider = new Map();
 
   const iso = (at) => {
     const date = at instanceof Date ? at : new Date(at ?? now());
     return Number.isNaN(date.getTime()) ? now().toISOString() : date.toISOString();
+  };
+
+  /** Запись события из session-хуков: сбой журнала не должен ронять приём session-событий. */
+  const appendSessionEvent = (kind, { agent, cardId, model, actor, payload, at }) => {
+    if (typeof store?.events?.append !== 'function') return null;
+    try {
+      return store.events.append({
+        kind, ts: iso(at), cardId: cardId ?? null, agent: agent ?? null, model: model ?? null,
+        actor: actor ?? (agent ? 'agent' : 'system'), rulesVersion: '1', payload,
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  /** Замер, открытый для агента: из него берём карточку и модель для событий потока. */
+  const activeMeasurementOf = (agent) => (agent && typeof store.measurements.activeFor === 'function'
+    ? store.measurements.activeFor(agent)
+    : null);
+
+  const modelOfSession = (sessionId, event) => {
+    const header = event?.data?.header ?? null;
+    const model = header?.config?.model ?? header?.model ?? event?.data?.model;
+    if (typeof model === 'string' && model.trim()) modelBySession.set(sessionId, model.trim());
+    return modelBySession.get(sessionId) ?? null;
+  };
+
+  /**
+   * Реальные продюсеры из session-событий потока:
+   *  - llm/retry -> provider_error (и следующий assistant/message -> provider_recovered);
+   *  - завершённый shell-вызов с тестами -> test_run (passed/failed/время/команда).
+   */
+  const observeSessionEvent = (sessionId, event, list) => {
+    const data = event.data ?? {};
+    if (event.type === 'request/header') {
+      modelOfSession(sessionId, event);
+      return;
+    }
+    const agent = agentBySession.get(sessionId) ?? null;
+    const measurement = activeMeasurementOf(agent);
+    const cardId = measurement?.cardId ?? null;
+    const model = modelOfSession(sessionId, event) ?? measurement?.model ?? null;
+    if (event.type === 'llm/retry') {
+      const failure = data.failure ?? {};
+      const cls = classifyProviderError({ status: failure.status, code: failure.code, message: failure.message });
+      const retries = Number.isInteger(data.retry) && data.retry > 0 ? data.retry : 1;
+      const modelName = String(model ?? '').trim()
+        || (typeof data.provider === 'string' && data.provider.trim() ? data.provider.trim() : 'unknown');
+      const at = Number.isFinite(event.time) ? event.time : now();
+      pendingProvider.set(sessionId, { cls, model: modelName, retries, at });
+      appendSessionEvent('provider_error', {
+        agent, cardId, model: modelName, payload: { cls, model: modelName, retries }, at,
+      });
+      return;
+    }
+    if (event.type === 'assistant/message') {
+      const pending = pendingProvider.get(sessionId);
+      if (pending) {
+        const atMs = Number.isFinite(event.time) ? event.time : Date.parse(iso(now()));
+        const startedMs = pending.at instanceof Date ? pending.at.getTime() : Number(pending.at);
+        const durationSec = Number.isFinite(startedMs) && atMs >= startedMs ? Math.round((atMs - startedMs) / 1000) : 0;
+        appendSessionEvent('provider_recovered', {
+          agent, cardId, model: pending.model,
+          payload: { cls: pending.cls, model: pending.model, retries: pending.retries, durationSec },
+          at: Number.isFinite(event.time) ? event.time : now(),
+        });
+        pendingProvider.delete(sessionId);
+      }
+      return;
+    }
+    let tool = null;
+    if (event.type === 'tool/ptc-dispatch') {
+      const id = data.subCallId ?? data.callId;
+      const started = id
+        ? list.find((item) => item?.type === 'tool/ptc-dispatch-start'
+          && String(item.data?.subCallId ?? item.data?.callId) === String(id))
+        : null;
+      tool = {
+        name: data.name ?? started?.data?.name,
+        args: data.arguments ?? started?.data?.arguments,
+        content: data.content,
+        isError: data.isError === true,
+        durationMs: started && Number.isFinite(started.time) && Number.isFinite(event.time)
+          ? event.time - started.time : null,
+      };
+    } else if (event.type === 'tool/result') {
+      const id = data.message?.toolCallId ?? data.toolCallId ?? data.callId;
+      const started = id
+        ? list.find((item) => item?.type === 'tool/call'
+          && String(item.data?.callId ?? item.data?.id) === String(id))
+        : null;
+      tool = {
+        name: started?.data?.name,
+        args: started?.data?.arguments,
+        content: data.message?.content ?? data.content,
+        isError: data.error !== undefined || data.message?.isError === true,
+        durationMs: started && Number.isFinite(started.time) && Number.isFinite(event.time)
+          ? event.time - started.time : null,
+      };
+    }
+    if (!tool) return;
+    const run = testRunFromTool(tool);
+    if (!run) return;
+    appendSessionEvent('test_run', {
+      agent, cardId, model, payload: run.payload, at: Number.isFinite(event.time) ? event.time : now(),
+    });
   };
 
   const onSessionEvent = (session, event) => {
@@ -326,6 +420,7 @@ export function createMeasurementLifecycle({ store, now = () => new Date() } = {
     const list = eventsBySession.get(sessionId) ?? [];
     list.push(event);
     eventsBySession.set(sessionId, list);
+    observeSessionEvent(sessionId, event, list);
   };
 
   /**
@@ -357,6 +452,8 @@ export function createMeasurementLifecycle({ store, now = () => new Date() } = {
       ? store.measurements.closeSegment(measurement.id, iso(at))
       : paused;
     eventsBySession.delete(id);
+    modelBySession.delete(id);
+    pendingProvider.delete(id);
     return closed;
   };
 

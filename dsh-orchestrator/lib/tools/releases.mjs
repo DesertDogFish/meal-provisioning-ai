@@ -182,6 +182,11 @@ export function createReleaseTools({
     if (ci.status !== CI_STATUS.GREEN) {
       return { ok: false, code: ERROR_CODES.CI_NOT_GREEN, ci, release: releases.get(current.id), message: 'CI релизной ветки не зелёный (' + ci.status + ') - ПР не создаётся' };
     }
+    // k5911: зелёный CI ветки - событие ci_green (только при известном sha, иначе не сертифицируем).
+    const branchSha = ci.sha ?? pushed.sha ?? null;
+    if (typeof branchSha === 'string' && branchSha) {
+      append('ci_green', { branch: current.releaseBranch, sha: branchSha });
+    }
     const pr = await provider.createPr({
       from: current.releaseBranch,
       to: current.targetBranch,
@@ -199,10 +204,19 @@ export function createReleaseTools({
     const prCi = await provider.getPrCi(current.prUrl);
     if (prCi.status === CI_STATUS.RED) {
       append('pr_ci_red', { prUrl: current.prUrl, sha: prCi.sha ?? null, runUrl: prCi.runUrl ?? null });
+      append('ci_red', {
+        branch: current.releaseBranch, sha: prCi.sha ?? null, prUrl: current.prUrl,
+        runUrl: prCi.runUrl ?? null, releaseId: current.id,
+        failedJobs: (prCi.jobs ?? []).filter((job) => job.conclusion && job.conclusion !== 'success').map((job) => job.name),
+      });
       return { ok: false, code: ERROR_CODES.PR_CI_RED, ci: prCi, release: releases.get(current.id), message: 'CI ПР красный - мержа нет' };
     }
     if (prCi.status !== CI_STATUS.GREEN) {
       return { ok: false, code: ERROR_CODES.PR_CI_NOT_GREEN, ci: prCi, release: releases.get(current.id), message: 'CI ПР не зелёный (' + prCi.status + ') - мержа нет' };
+    }
+    // k5911: зелёный CI ПР - ci_green с prUrl (flow-runner ci-green-pr/pr-merged).
+    if (typeof prCi.sha === 'string' && prCi.sha) {
+      append('ci_green', { branch: current.releaseBranch, sha: prCi.sha, prUrl: current.prUrl });
     }
     if (!mergeAllowed()) {
       return { ok: true, pushed: true, prUrl: current.prUrl, merged: false, release: releases.get(current.id), message: 'ПР создан и зелёный: мерж - владелец или release.autoMergePr' };

@@ -96,11 +96,12 @@ const isInside = (child, parent) => {
   return c === p || c.startsWith(p + '/');
 };
 
-function gitRun(args, cwd) {
+function gitRun(args, cwd, env) {
   // spawnSync, а не execFileSync: stderr нужен и у успешной команды
   // (git push пишет «Everything up-to-date» в stderr, а не в stdout).
   const result = spawnSync('git', args, {
     cwd, encoding: 'utf8', maxBuffer: MAX_BUFFER, windowsHide: true,
+    ...(env ? { env: { ...process.env, ...env } } : {}),
   });
   if (result.error) {
     return {
@@ -415,6 +416,12 @@ export function createGitTools({
     }
     const files = stringList(args.files, 'slice_commit.files');
     const briefPath = optionalText(args.brief, 'slice_commit.brief');
+    const numbers = args.numbers === undefined ? undefined : args.numbers;
+    if (numbers !== undefined && !isPlainObject(numbers)) {
+      throw new TypeError('slice_commit.numbers: объект чисел обязателен');
+    }
+    const artifacts = args.artifacts === undefined ? undefined : stringList(args.artifacts, 'slice_commit.artifacts');
+    const summary = optionalText(args.summary, 'slice_commit.summary');
 
     // Заголовок проверяется до чтения карточки: дешёвая ошибка не зависит от store.
     const problem = commitSubjectProblem(message);
@@ -461,6 +468,25 @@ export function createGitTools({
     }
     const sha = gitText(['rev-parse', 'HEAD'], repo);
     const shortstat = gitText(['show', '--shortstat', '--format=', 'HEAD'], repo).replace(/^\s+/, '');
+    // k5911: сдача среза пишет ready_for_accept (числа тестов - из аргумента или последнего test_run).
+    let eventError = null;
+    if (card) {
+      let runNumbers = numbers;
+      if (runNumbers === undefined && typeof store?.events?.list === 'function') {
+        try {
+          const runs = store.events.list({ kind: 'test_run', cardId: card, limit: 50 });
+          const last = runs.find((event) => Number.isInteger(event.payload?.passed) && Number.isInteger(event.payload?.failed));
+          if (last) runNumbers = { passed: last.payload.passed, failed: last.payload.failed };
+        } catch { /* журнал недоступен - запишем пустые числа */ }
+      }
+      const payload = {
+        commitRef: sha,
+        numbers: runNumbers ?? {},
+        artifacts: artifacts ?? staged,
+        ...(summary ? { summary } : {}),
+      };
+      eventError = writeEvent('ready_for_accept', card, payload);
+    }
     return {
       ok: true,
       sha,
@@ -469,6 +495,7 @@ export function createGitTools({
       files: staged,
       message: commitSubject(message),
       shortstat,
+      ...(eventError ? { eventError } : {}),
     };
   }
 
@@ -585,7 +612,7 @@ export function createGitTools({
       if (Number.isFinite(count)) aheadCommits = count;
     }
     const pushArgs = ['push', ...(dryRun ? ['--dry-run'] : []), ...(upstream ? [] : ['-u']), remote, branch];
-    const pushed = gitRun(pushArgs, repo);
+    const pushed = gitRun(pushArgs, repo, { DSH_ORCHESTRATOR_PUSH_EVENT: '1' });
     if (!pushed.ok) {
       const output = (pushed.stderr || pushed.stdout || pushed.message).trim();
       const hook = /pre-push|запрещён|хук|hook/i.test(output)

@@ -135,3 +135,53 @@ describe('конфигурация', () => {
     assert.throws(() => createCiTools({ store, actor: 'chef' }), isCode('INVALID_ARGUMENT'));
   });
 });
+
+describe('k5911: ci_status - продюсер ci_red/ci_green и снимка ci_status', () => {
+  it('ветка зелёная: ci_green + снимок ci_status, unknown событий не пишет', async () => {
+    await ci.ciStatus({ branch: 'main' });
+    assert.equal(store.events.list({ kind: 'ci_green' }).length, 0);
+    assert.equal(store.events.list({ kind: 'ci_red' }).length, 0);
+
+    provider.setBranchCi('main', {
+      status: 'green', sha: 'abc123', jobs: [{ name: 'checks', status: 'completed', conclusion: 'success' }],
+    });
+    await ci.ciStatus({ branch: 'main' });
+
+    const [green] = store.events.list({ kind: 'ci_green' });
+    assert.deepEqual(green.payload, { branch: 'main', sha: 'abc123' });
+    const snapshot = store.ciStatus.get('main');
+    assert.equal(snapshot.red, false);
+    assert.equal(snapshot.sha, 'abc123');
+    assert.equal(snapshot.conclusion, 'green');
+  });
+
+  it('ветка красная: ci_red с упавшими job-ами и red-снимок', async () => {
+    provider.setBranchCi('main', {
+      status: 'red', sha: 'def456', runUrl: 'https://ci/run/1',
+      jobs: [{ name: 'unit', conclusion: 'failure' }, { name: 'lint', conclusion: 'success' }],
+    });
+    await ci.ciStatus({ branch: 'main' });
+
+    const [red] = store.events.list({ kind: 'ci_red' });
+    assert.deepEqual(red.payload, {
+      branch: 'main', sha: 'def456', failedJobs: ['unit'], runUrl: 'https://ci/run/1',
+    });
+    const snapshot = store.ciStatus.get('main');
+    assert.equal(snapshot.red, true);
+    assert.deepEqual(snapshot.jobs, ['unit']);
+  });
+
+  it('ПР: зелёный и красный несут prUrl для flow-runner', async () => {
+    provider.setPrCi(PR, { status: 'green', sha: 'prsha' });
+    await ci.ciStatus({ pr: PR });
+    const [green] = store.events.list({ kind: 'ci_green' });
+    assert.deepEqual(green.payload, { branch: 'pr:' + PR, prUrl: PR, sha: 'prsha' });
+
+    provider.setPrCi(PR, { status: 'red', sha: 'prbad', jobs: [{ name: 'e2e', conclusion: 'failure' }] });
+    await ci.ciStatus({ pr: PR });
+    const [red] = store.events.list({ kind: 'ci_red' });
+    assert.equal(red.payload.prUrl, PR);
+    assert.equal(red.payload.sha, 'prbad');
+    assert.deepEqual(red.payload.failedJobs, ['e2e']);
+  });
+});

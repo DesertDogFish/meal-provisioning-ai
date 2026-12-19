@@ -16,6 +16,7 @@ import { workMinutes } from '../measurement-segments.mjs';
 import {
   createMeasurementLifecycle, openMeasurementForAssignment, projectSessionTrace, resumeMeasurement, stageForTool,
 } from './measurement-lifecycle.mjs';
+import { parseTestCounts, testRunFromTool } from '../process/test-run.mjs';
 
 const CARD = 'k7001';
 const MODEL = 'sub/model';
@@ -309,5 +310,90 @@ describe('measurement lifecycle: один замер на работу', () => {
     const records = calibrationRecordsFromStore(store);
     assert.equal(records.filter((r) => r.card === CARD).length, 1);
     assert.equal(records.find((r) => r.card === CARD).total_min, 20);
+  });
+});
+
+describe('k5911: test_run, provider_error и счётчики из session-событий', () => {
+  it('testRunFromTool разбирает node --test, vitest, maven и не трогает не-тесты', () => {
+    const nodeRun = testRunFromTool({
+      name: 'pwsh',
+      args: { command: 'node --test dsh-orchestrator/lib/x.test.mjs' },
+      content: [{ type: 'text', text: 'ℹ tests 3\nℹ pass 2\nℹ fail 1\nℹ duration_ms 120.5\n' }],
+      durationMs: 2100,
+    });
+    assert.deepEqual(nodeRun.payload, {
+      passed: 2, failed: 1, durationSec: 2, cmd: 'node --test dsh-orchestrator/lib/x.test.mjs',
+    });
+    assert.deepEqual(parseTestCounts(' Tests  1 failed | 4 passed (5)'), { passed: 4, failed: 1 });
+    assert.deepEqual(parseTestCounts('Tests:       2 failed, 3 passed, 5 total'), { passed: 3, failed: 2 });
+    assert.deepEqual(parseTestCounts('Tests run: 5, Failures: 1, Errors: 0, Skipped: 1'), { passed: 3, failed: 1 });
+    assert.equal(testRunFromTool({ name: 'pwsh', args: { command: 'git status' }, content: [], durationMs: 5 }), null);
+    assert.equal(testRunFromTool({ name: 'read', args: { path: 'x' }, content: [], durationMs: 5 }), null);
+  });
+
+  it('завершённый shell-прогон тестов в потоке пишет test_run с карточкой и агентом', () => {
+    openMeasurementForAssignment({ store, cardId: CARD, agent: 'coder-tr', model: MODEL, startTs: T0 });
+    const lifecycle = createMeasurementLifecycle({ store });
+    lifecycle.onSessionEvent({ id: 's-lead' }, {
+      type: 'subagent/catalog', seq: 1, time: Date.parse(T0),
+      data: { version: 3, childId: 's-tr', childCreatedAt: Date.parse(T0), mode: 'continuable', label: 'x', name: 'coder-tr' },
+    });
+    const session = childSession('s-tr');
+    lifecycle.onSessionEvent(session, {
+      type: 'turn/start', seq: 2, time: Date.parse(T0), data: { turn: 1 },
+    });
+    lifecycle.onSessionEvent(session, {
+      type: 'tool/ptc-dispatch-start', seq: 3, time: Date.parse(T0),
+      data: { subCallId: 't1', name: 'pwsh', arguments: { command: 'node --test x.test.mjs' } },
+    });
+    lifecycle.onSessionEvent(session, {
+      type: 'tool/ptc-dispatch', seq: 4, time: Date.parse(T0) + 2000,
+      data: {
+        subCallId: 't1', name: 'pwsh', arguments: { command: 'node --test x.test.mjs' },
+        content: [{ type: 'text', text: 'ℹ tests 3\nℹ pass 2\nℹ fail 1\n' }], isError: false,
+      },
+    });
+    const runs = store.events.list({ kind: 'test_run', cardId: CARD });
+    assert.equal(runs.length, 1);
+    assert.equal(runs[0].agent, 'coder-tr');
+    assert.deepEqual(runs[0].payload, { passed: 2, failed: 1, durationSec: 2, cmd: 'node --test x.test.mjs' });
+    const paused = lifecycle.onSubagentEnd({ id: 's-tr' }, at(1));
+    assert.equal(paused.toolCalls, 1);
+    assert.equal(paused.rounds, 1);
+  });
+
+  it('llm/retry пишет provider_error, успешный ответ - provider_recovered; счётчики замера заполняются', () => {
+    openMeasurementForAssignment({ store, cardId: CARD, agent: 'coder-pe', model: MODEL, startTs: T0 });
+    const lifecycle = createMeasurementLifecycle({ store });
+    lifecycle.onSessionEvent({ id: 's-lead' }, {
+      type: 'subagent/catalog', seq: 1, time: Date.parse(T0),
+      data: { version: 3, childId: 's-pe', childCreatedAt: Date.parse(T0), mode: 'continuable', label: 'x', name: 'coder-pe' },
+    });
+    const session = childSession('s-pe');
+    lifecycle.onSessionEvent(session, { type: 'turn/start', seq: 2, time: Date.parse(T0), data: { turn: 1 } });
+    lifecycle.onSessionEvent(session, {
+      type: 'request/header', seq: 3, time: Date.parse(T0),
+      data: { header: { config: { provider: 'sub', model: MODEL } }, reason: 'initial' },
+    });
+    lifecycle.onSessionEvent(session, {
+      type: 'llm/retry', seq: 4, time: Date.parse(T0) + 1000,
+      data: { retry: 1, maxRetries: 3, provider: 'sub', failure: { status: 429, code: 'RATE_LIMIT', message: '429' }, delayMs: 10000 },
+    });
+    const errors = store.events.list({ kind: 'provider_error', cardId: CARD });
+    assert.equal(errors.length, 1);
+    assert.deepEqual(errors[0].payload, { cls: 'rate_limit', model: MODEL, retries: 1 });
+    assert.equal(errors[0].agent, 'coder-pe');
+    lifecycle.onSessionEvent(session, {
+      type: 'assistant/message', seq: 5, time: Date.parse(T0) + 4000,
+      data: { usage: { inputTokens: 10, outputTokens: 5 } },
+    });
+    const recovered = store.events.list({ kind: 'provider_recovered', cardId: CARD });
+    assert.equal(recovered.length, 1);
+    assert.deepEqual(recovered[0].payload, { cls: 'rate_limit', model: MODEL, retries: 1, durationSec: 3 });
+    const paused = lifecycle.onSubagentEnd({ id: 's-pe' }, at(1));
+    assert.equal(paused.retries, 1);
+    assert.equal(paused.rounds, 1);
+    assert.equal(paused.tokensIn, 10);
+    assert.equal(paused.tokensOut, 5);
   });
 });

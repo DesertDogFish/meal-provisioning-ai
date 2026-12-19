@@ -5,9 +5,11 @@
 import { pathToFileURL } from 'node:url';
 
 import { runGuard } from './run.mjs';
+import { recordGuardHitsForRoot } from './hits.mjs';
 
 export function runCli(argv = process.argv.slice(2)) {
   const result = runGuard({ argv });
+  if (result.problems.length) recordGuardHitsForRoot({ root: process.cwd(), problems: result.problems, actor: 'system' });
   // Старый guard завершал процесс явно (process.exit): хуки и тесты ждут код возврата,
   // а не висящие открытые хендлы store. В плагине runCli не вызывается - там runGuard.
   process.exit(result.exitCode);

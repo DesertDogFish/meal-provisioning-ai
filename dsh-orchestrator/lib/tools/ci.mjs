@@ -8,7 +8,7 @@
  * релиза и события stage карточки (фильтр stage). Нет данных - отказ с кодом, а не
  * пустой «успех».
  */
-import { ProviderError, ciPanelLine, ciResult } from '../git-provider/provider.mjs';
+import { CI_STATUS, ProviderError, ciEventFor, ciPanelLine, ciResult } from '../git-provider/provider.mjs';
 import { EVENT_ACTORS } from '../store/events.mjs';
 
 export const ERROR_CODES = Object.freeze({
@@ -52,7 +52,7 @@ const optionalText = (value, name) => {
  *   (проверяется, хотя инструменты read-only); provider - GitProvider (§12.5), нужен
  *   только ci_status.
  */
-export function createCiTools({ store, actor = 'lead', provider } = {}) {
+export function createCiTools({ store, actor = 'lead', provider, rulesVersion = '1' } = {}) {
   if (!store || typeof store.cards?.get !== 'function'
     || typeof store.cards?.releases?.get !== 'function'
     || typeof store.cards?.releases?.listCheckRuns !== 'function'
@@ -83,6 +83,63 @@ export function createCiTools({ store, actor = 'lead', provider } = {}) {
     }
   };
 
+  /** Неуспешные job'ы прогона: по ним видно, что именно упало (§14.1). */
+  const failedJobsOf = (result) => (result.jobs ?? [])
+    .filter((job) => job.conclusion && job.conclusion !== 'success')
+    .map((job) => String(job.name ?? ''));
+
+  /**
+   * k5911: адаптер CI - производитель событий ci_red/ci_green и снимка ci_status.
+   * pending/unknown событий не дают (P-3: не зелёный); красный ПР несёт prUrl,
+   * чтобы flow-runner видел его тем же видом ci_red.
+   */
+  const recordCiObservation = (target, result) => {
+    if (target.branch !== undefined && typeof store.ciStatus?.save === 'function') {
+      try {
+        store.ciStatus.save({
+          branch: target.branch,
+          sha: result.sha ?? '',
+          red: result.status === CI_STATUS.RED,
+          conclusion: result.status,
+          jobs: failedJobsOf(result),
+          runUrl: result.runUrl ?? '',
+        });
+      } catch { /* снимок статуса - не причина ронять чтение CI */ }
+    }
+    const kind = ciEventFor(result);
+    if (!kind) return;
+    const failedJobs = failedJobsOf(result);
+    if (target.branch !== undefined) {
+      if (kind === 'ci_green') {
+        if (typeof result.sha !== 'string' || !result.sha) return;
+        store.events.append({
+          kind, actor, agent: null, rulesVersion,
+          payload: { branch: target.branch, sha: result.sha },
+        });
+        return;
+      }
+      store.events.append({
+        kind, actor, agent: null, rulesVersion,
+        payload: {
+          branch: target.branch, sha: result.sha ?? null,
+          ...(failedJobs.length ? { failedJobs } : {}),
+          runUrl: result.runUrl ?? null,
+        },
+      });
+      return;
+    }
+    const pr = target.pr;
+    if (kind === 'ci_green' && (typeof result.sha !== 'string' || !result.sha)) return;
+    store.events.append({
+      kind, actor, agent: null, rulesVersion,
+      payload: {
+        branch: 'pr:' + pr, prUrl: pr, sha: result.sha ?? null,
+        ...(kind === 'ci_red' && failedJobs.length ? { failedJobs } : {}),
+        ...(kind === 'ci_red' && result.runUrl ? { runUrl: result.runUrl } : {}),
+      },
+    });
+  };
+
   /**
    * ci_status: статус CI ветки или ПР (ровно один аргумент). unknown - честное
    * «CI не проверен», зелёным не считается (§12.5, P-3).
@@ -101,11 +158,13 @@ export function createCiTools({ store, actor = 'lead', provider } = {}) {
     } catch (error) {
       fail(ERROR_CODES.PROVIDER_ERROR, 'ci_status: провайдер вернул неверный статус: ' + error.message, { cause: error });
     }
+    const target = pr === null ? { branch } : { pr };
+    recordCiObservation(target, result);
     return {
       ok: true,
       ...result,
       panel: ciPanelLine(result),
-      target: pr === null ? { branch } : { pr },
+      target,
     };
   };
 

@@ -472,3 +472,55 @@ describe('реестр инструментов', () => {
     }
   });
 });
+
+describe('k5911: slice_commit пишет ready_for_accept (сдача среза)', () => {
+  it('числения из аргументов: commitRef, numbers, artifacts, summary', () => {
+    const { repo } = makeRepo();
+    const store = makeStore({ cards: { k10: { id: 'k10', note: 'файлы: src/a.ts' } } });
+    const tools = makeTools(repo, { store });
+    fs.appendFileSync(path.join(repo, 'src', 'a.ts'), 'export const a2 = 2;\n', 'utf8');
+
+    const committed = tools.sliceCommit({
+      card: 'k10', message: 'feat(k10): a',
+      numbers: { passed: 5, failed: 0 }, artifacts: ['tmp/report.md'], summary: 'срез готов',
+    });
+
+    assert.equal(committed.ok, true);
+    assert.deepEqual(store.eventsList.map((event) => event.kind), ['ready_for_accept']);
+    const [event] = store.eventsList;
+    assert.equal(event.cardId, 'k10');
+    assert.equal(event.payload.commitRef, committed.sha);
+    assert.deepEqual(event.payload.numbers, { passed: 5, failed: 0 });
+    assert.deepEqual(event.payload.artifacts, ['tmp/report.md']);
+    assert.equal(event.payload.summary, 'срез готов');
+  });
+
+  it('без чисел берёт последний test_run карточки, артефакты - файлы среза', () => {
+    const { repo } = makeRepo();
+    const store = makeStore({ cards: { k10: { id: 'k10', note: 'файлы: src/a.ts' } } });
+    store.events.list = ({ kind, cardId }) => (kind === 'test_run' && cardId === 'k10'
+      ? [{ payload: { passed: 7, failed: 0 } }]
+      : store.eventsList);
+    const tools = makeTools(repo, { store });
+    fs.appendFileSync(path.join(repo, 'src', 'a.ts'), 'export const a3 = 3;\n', 'utf8');
+
+    const committed = tools.sliceCommit({ card: 'k10', message: 'feat(k10): a3' });
+
+    assert.equal(committed.ok, true);
+    const [event] = store.eventsList.filter((item) => item.kind === 'ready_for_accept');
+    assert.deepEqual(event.payload.numbers, { passed: 7, failed: 0 });
+    assert.deepEqual(event.payload.artifacts, ['src/a.ts']);
+  });
+
+  it('без карточки ready_for_accept не пишется (карточка обязательна контрактом)', () => {
+    const { repo } = makeRepo();
+    const store = makeStore();
+    const tools = makeTools(repo, { store });
+    fs.appendFileSync(path.join(repo, 'src', 'a.ts'), 'export const a4 = 4;\n', 'utf8');
+
+    const committed = tools.sliceCommit({ files: ['src/a.ts'], message: 'chore: no card' });
+
+    assert.equal(committed.ok, true);
+    assert.deepEqual(store.eventsList, []);
+  });
+});

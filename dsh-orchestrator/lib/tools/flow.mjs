@@ -335,7 +335,7 @@ export function createFlowTools({
    * commitRef берётся у карточки (срез, к которому относится вердикт). Пишет
    * событие kind с каноническим значением вердикта O.2.
    */
-  const verdictReport = (kind, { card, verdict, numbers, notes } = {}) => {
+  const verdictReport = (kind, { card, verdict, numbers, remarksCount, notes } = {}) => {
     if (!isFilled(card)) return refusal(ERROR_CODES.INVALID_ARGUMENT, 'card: непустая строка обязательна');
     if (!isFilled(verdict)) return refusal(ERROR_CODES.INVALID_ARGUMENT, 'verdict: approve|block обязателен');
     if (!VERDICTS.includes(verdict)) {
@@ -343,6 +343,9 @@ export function createFlowTools({
     }
     if (numbers !== undefined && !isPlainObject(numbers)) {
       return refusal(ERROR_CODES.INVALID_ARGUMENT, 'numbers: объект чисел или без поля');
+    }
+    if (remarksCount !== undefined && (!Number.isInteger(remarksCount) || remarksCount < 0)) {
+      return refusal(ERROR_CODES.INVALID_ARGUMENT, 'remarksCount: целое число ≥ 0 или без поля');
     }
     if (notes !== undefined && !isFilled(notes)) {
       return refusal(ERROR_CODES.INVALID_ARGUMENT, 'notes: непустая строка или без поля');
@@ -365,7 +368,26 @@ export function createFlowTools({
         ...(notes !== undefined ? { notes } : {}),
       },
     });
-    return { ok: true, eventId: record.id, kind, verdict: canonical };
+    // k5911: возврат с ревью пишет review_return (явное событие для rework_rate/signals).
+    // Число замечаний - из аргумента или numbers.remarksCount; иначе 0 (число неизвестно, но возврат есть).
+    let returnRecord = null;
+    if (kind === 'review_verdict' && canonical === 'reject') {
+      const derived = isPlainObject(numbers) && Number.isInteger(numbers.remarksCount) && numbers.remarksCount >= 0
+        ? numbers.remarksCount
+        : 0;
+      returnRecord = store.events.append({
+        kind: 'review_return',
+        cardId: cardRow.id,
+        agent,
+        actor,
+        rulesVersion,
+        payload: { verdict: canonical, remarksCount: remarksCount ?? derived },
+      });
+    }
+    return {
+      ok: true, eventId: record.id, kind, verdict: canonical,
+      ...(returnRecord ? { returnEventId: returnRecord.id } : {}),
+    };
   };
 
   const reviewVerdict = (args = {}) => verdictReport('review_verdict', args);

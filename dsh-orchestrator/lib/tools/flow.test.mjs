@@ -328,3 +328,39 @@ describe('вердикты потоков: review_verdict и test_verdict', () =
     assert.equal(code(reviewTools.testVerdict({ card: 'k404', verdict: 'approve' })), ERROR_CODES.CARD_NOT_FOUND);
   });
 });
+
+describe('k5911: review_return при возврате с ревью', () => {
+  const returns = () => store.events.list({ cardId: CARD, kind: 'review_return' });
+
+  it('block пишет review_return с числом замечаний из аргумента', () => {
+    const reviewTools = createFlowTools({ store, actor: 'agent', agent: 'review-1' });
+    const result = reviewTools.reviewVerdict({ card: CARD, verdict: 'block', remarksCount: 3, notes: 'P1' });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.verdict, 'reject');
+    const [event] = returns();
+    assert.equal(event.id, result.returnEventId);
+    assert.equal(event.actor, 'agent');
+    assert.equal(event.agent, 'review-1');
+    assert.deepEqual(event.payload, { verdict: 'reject', remarksCount: 3 });
+  });
+
+  it('remarksCount берётся из numbers; approve возврат не пишет', () => {
+    const reviewTools = createFlowTools({ store, actor: 'agent', agent: 'review-1' });
+    reviewTools.reviewVerdict({ card: CARD, verdict: 'approve' });
+    assert.equal(returns().length, 0);
+
+    reviewTools.reviewVerdict({ card: CARD, verdict: 'block', numbers: { passed: 1, failed: 2, remarksCount: 2 } });
+    assert.deepEqual(returns()[0].payload, { verdict: 'reject', remarksCount: 2 });
+  });
+
+  it('отрицательный remarksCount - INVALID_ARGUMENT без событий', () => {
+    const reviewTools = createFlowTools({ store, actor: 'agent', agent: 'review-1' });
+    const result = reviewTools.reviewVerdict({ card: CARD, verdict: 'block', remarksCount: -1 });
+
+    assert.equal(result.ok, false);
+    assert.equal(code(result), ERROR_CODES.INVALID_ARGUMENT);
+    assert.equal(returns().length, 0);
+    assert.equal(store.events.list({ cardId: CARD, kind: 'review_verdict' }).length, 0);
+  });
+});

@@ -7,6 +7,7 @@
 import path from 'node:path';
 
 import { GUARD_SECTIONS, runGuard } from '../guard/index.mjs';
+import { appendGuardHits } from '../guard/hits.mjs';
 import { mainCheckoutRoot } from '../session-files.mjs';
 import { refreshSessionLiveness } from '../services/agent-live.mjs';
 
@@ -27,6 +28,19 @@ function projectRootOf(exec, fallback) {
   const cwd = exec?.agent?.session?.header?.cwd;
   if (typeof cwd === 'string' && cwd.trim() !== '') return path.resolve(cwd);
   return fallback;
+}
+
+/** Кто вызвал guard_check: user из панели, lead или агент потока (та же классификация, что у actorkind). */
+function callerOf(exec) {
+  const session = exec?.agent?.session;
+  if (!session) return { actor: 'user', agent: null };
+  const header = session.header ?? {};
+  const isChild = header.origin === 'subagent'
+    || header.parentSession !== undefined
+    || (Number.isInteger(header.delegationDepth) && header.delegationDepth > 0);
+  if (!isChild) return { actor: 'lead', agent: null };
+  const name = header.id ?? session.id ?? exec?.agent?.id ?? null;
+  return { actor: 'agent', agent: typeof name === 'string' && name.trim() ? name.trim() : null };
 }
 
 /**
@@ -63,6 +77,12 @@ export function createGuardTools({ root, exec, run = runGuard, liveAgents = null
         }
       }
       const result = run({ root, strict: args.strict === true, ci: args.ci === true, write: () => {} });
+      if (store && typeof store.events?.append === 'function' && Array.isArray(result.problems) && result.problems.length) {
+        const caller = callerOf(exec);
+        appendGuardHits({
+          store, problems: result.problems, actor: caller.actor, agent: caller.agent, rulesVersion: '1',
+        });
+      }
       const problems = section ? result.problems.filter((problem) => problem.section === section) : result.problems;
       return { ok: problems.length === 0, problems, passedChecks: result.ok };
     },

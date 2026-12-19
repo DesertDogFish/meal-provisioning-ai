@@ -273,3 +273,38 @@ describe('release_cancel', () => {
     assert.equal(store.releases.get(RELEASE_ID).status, 'preparing');
   });
 });
+
+describe('k5911: release_push пишет ci_green ветки и ПР', () => {
+  it('зелёный CI ветки и ПР -> push, ci_green ветки, pr_created, ci_green ПР', async () => {
+    const PR_URL = 'https://example.test/pr/11';
+    store.settings.set('release.pushBy', 'auto');
+    readyRelease();
+    const ciProvider = {
+      kind: 'manual',
+      getBranchCi: async () => ({ status: 'green', sha: 'branch-sha', jobs: [], runUrl: null }),
+      getPrCi: async () => ({ status: 'green', sha: 'pr-sha', jobs: [], runUrl: null }),
+      createPr: async () => ({ url: PR_URL }),
+      mergePr: async () => ({ merged: true }),
+    };
+    const pushed = [];
+    const tool = makeRuntime({
+      provider: ciProvider,
+      pushBranch: async ({ branch }) => { pushed.push(branch); return { pushed: true, sha: 'branch-sha' }; },
+    });
+
+    const result = await tool.push({ release: RELEASE_ID, confirm: true });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.prUrl, PR_URL);
+    assert.equal(result.merged, false);
+    assert.deepEqual(pushed, [RELEASE_BRANCH]);
+    const greens = store.events.list({ kind: 'ci_green' }).sort((a, b) => a.id - b.id);
+    assert.equal(greens.length, 2);
+    assert.deepEqual(greens.map((event) => event.payload), [
+      { branch: RELEASE_BRANCH, sha: 'branch-sha' },
+      { branch: RELEASE_BRANCH, sha: 'pr-sha', prUrl: PR_URL },
+    ]);
+    assert.equal(store.events.list({ kind: 'push' }).length, 1);
+    assert.equal(store.events.list({ kind: 'pr_created' }).length, 1);
+  });
+});
