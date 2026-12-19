@@ -99,25 +99,64 @@ fi
 `;
 }
 
+/** k5905: скрипт решения «продуктовые проверки или только guard» (общий с plugin-pre-push). */
+export const PUSH_SCOPE_SCRIPT = 'dsh-orchestrator/lib/guard/lib/push-scope.mjs';
+
 /**
  * process-14.12: pre-push — быстрые проверки, которые CI делает ПОСЛЕ пуша.
  * Причина: пуш упал на «New files in src/utils|api|components are missing from
  * coverage.include (BL-34 R5)» — локально это никто не запускал до отправки.
+ *
+ * k5905: диапазон пуша определяется один раз (push-scope.mjs); процессные/бандловые правки
+ * гоняют только guard --strict --ci, продуктовые - прежний набор (coverage-include, guard,
+ * ci-local с CI-гейтом, lint и фронтенд-тестами). Решение владельца 19.12.2026: CI продукта
+ * пока не интересует, а пуш процесса не должен требовать --no-verify.
  */
 export function prePushHookBody() {
   return `#!/bin/sh
 # Установлено scripts/install-hooks.mjs: проверки перед push (как CI, без ожидания CI).
-node scripts/check-coverage-include.mjs || {
-  echo ""
-  echo "новые файлы src/utils|api|components не в coverage.include (BL-34 R5) - push запрещён."
-  echo "Добавь их в coverage.include в vitest.config.ts или (legacy) в scripts/coverage-include-legacy.txt."
-  exit 1
-}
+# k5905: продуктовые проверки и CI-гейт - только если пуш везёт продуктовые пути.
+# Правка бандла/процесса (dsh-orchestrator/**, tasks/**, docs/**, skills/**, scripts/**)
+# продукт не трогает: остаётся только guard --strict --ci.
+push_refs=""
+if [ ! -t 0 ]; then
+  push_refs=$(cat)
+fi
+push_product=1
+if [ -f ${PUSH_SCOPE_SCRIPT} ]; then
+  push_scope=$(printf '%s\\n' "$push_refs" | node ${PUSH_SCOPE_SCRIPT} 2>/dev/null || echo product)
+  if [ "$push_scope" = "process" ]; then
+    push_product=0
+    echo "pre-push: диапазон только процессный/бандловый - продуктовые проверки и CI-гейт продукта пропущены (guard --strict --ci остаётся)."
+  fi
+else
+  echo "pre-push: ${PUSH_SCOPE_SCRIPT} нет в этом дереве - продуктовые проверки как раньше."
+fi
+if [ "$push_product" = 1 ]; then
+  node scripts/check-coverage-include.mjs || {
+    echo ""
+    echo "новые файлы src/utils|api|components не в coverage.include (BL-34 R5) - push запрещён."
+    echo "Добавь их в coverage.include в vitest.config.ts или (legacy) в scripts/coverage-include-legacy.txt."
+    exit 1
+  }
+fi
 node scripts/guard.mjs --strict --ci || {
   echo ""
   echo "guard --strict --ci НЕ чист - push запрещён: CI job Process Guard упадёт так же."
   exit 1
 }
+if [ "$push_product" = 1 ]; then
+  # k3865: локальный повтор CI-шагов до отправки (CI-гейт, lint, фронтенд-тесты, guard).
+  if [ -f scripts/ci-local.mjs ]; then
+    printf '%s\\n' "$push_refs" | node scripts/ci-local.mjs || {
+      echo ""
+      echo "ci-local красный - push запрещён: те же шаги упадут в CI."
+      exit 1
+    }
+  else
+    echo "ci-local.mjs нет в этом дереве (старый worktree) - локальный CI-прогон пропущен"
+  fi
+fi
 `;
 }
 
