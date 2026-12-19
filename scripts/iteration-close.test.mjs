@@ -9,6 +9,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 import { bashPath, describeBash } from './lib/test-bash.mjs';
+import { seedCiStatus } from './tests/seed-ci-status.mjs';
 
 const ROOT = process.cwd();
 let dir = null;
@@ -429,7 +430,7 @@ function makeCleanProject({ ownerApprovals = true } = {}) {
   execFileSync('git', ['remote', 'add', 'origin', 'origin.git'], { cwd: dir, encoding: 'utf8' });
   execFileSync('git', ['push', '-q', 'origin', 'HEAD:' + branch], { cwd: dir, encoding: 'utf8' });
   fs.writeFileSync(path.join(dir, 'tasks', 'reviews.jsonl'), JSON.stringify({ at: now, card: 'k2', reviewer: 'rev', verdict: 'approve', commit: sha }) + '\n', 'utf8');
-  fs.writeFileSync(path.join(dir, 'tmp', 'ci-status.json'), JSON.stringify({ sha, conclusion: 'success' }) + '\n', 'utf8');
+  seedCiStatus({ dir, status: { sha, conclusion: 'success' } });
   execFileSync('node', ['scripts/install-hooks.mjs'], { cwd: dir, encoding: 'utf8' });
   const later = new Date(Date.now() + 60_000);
   for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md', 'tasks/improvement-cycle.md']) fs.utimesSync(path.join(dir, f), later, later);

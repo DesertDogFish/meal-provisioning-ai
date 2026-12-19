@@ -765,10 +765,10 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     expect(r.out).toMatch(/обоснование простоя повторяется 3\+ итераций/);
   });
 
-  it('tmp/ci-status.json без sha → заметно «пересобери», но не блокирует (нет токена — не тупик)', () => {
+  it('статус CI без sha → заметно «пересобери», но не блокирует (нет токена — не тупик)', () => {
     makeProject();
-    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'tmp', 'ci-status.json'), JSON.stringify({ red: false, conclusion: 'success', jobs: [], at: new Date().toISOString() }), 'utf8');
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try { store.ciStatus.save({ branch: 'main', red: false, conclusion: 'success', jobs: [], at: new Date().toISOString() }); } finally { store.close(); }
     const r = guard();
     expect(r.out).toMatch(/без sha/);
     expect(r.out).toMatch(/пересобери: node scripts\/ci-status\.mjs/);
