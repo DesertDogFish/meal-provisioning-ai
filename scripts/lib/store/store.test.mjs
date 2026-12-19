@@ -18,8 +18,8 @@ import {
 
 const SCHEMA_TABLES = [
   'agents', 'attachments', 'card_comment_acks', 'card_comments', 'cards', 'columns',
-  'command_receipts', 'events', 'experiments', 'measurements', 'notifications',
-  'release_check_runs', 'releases', 'settings', 'soul_versions',
+  'command_receipts', 'events', 'experiments', 'hypotheses', 'hypothesis_observations',
+  'measurements', 'notifications', 'release_check_runs', 'releases', 'settings', 'soul_versions',
 ];
 const METRIC_COLUMNS = ['tokens_in', 'tokens_out', 'tool_calls', 'retries', 'rounds'];
 
@@ -499,7 +499,7 @@ describe('db: миграция схемы', () => {
     const db = openDatabase({ file: v5File });
     try {
       expect(schemaVersion(db)).toBe(SCHEMA_VERSION);
-      expect(SCHEMA_VERSION).toBe(6);
+      expect(SCHEMA_VERSION).toBe(7);
       expect(db.prepare("SELECT type, name FROM sqlite_master WHERE name = 'notifications' OR name LIKE 'idx_notifications%' ORDER BY name").all()
         .map((row) => ({ type: row.type, name: row.name }))).toEqual([
         { type: 'index', name: 'idx_notifications_card' },
@@ -1413,3 +1413,46 @@ describe('schema v4: ограничения схемы на свежей БД', 
   });
 });
 
+describe('hypotheses: реестр гипотез в store (k5841)', () => {
+  const TS = '2026-01-01T00:00:00.000Z';
+
+  it('create и list: H по номерам, поля по умолчанию и наблюдения', () => {
+    store.hypotheses.create({ id: 'H10', text: 'десятая', createdAt: TS, updatedAt: TS });
+    store.hypotheses.create({ id: 'H9', text: 'девятая', metric: 't_code', createdAt: '2026-01-02T00:00:00.000Z' });
+    expect(store.hypotheses.list().map((h) => h.id)).toEqual(['H9', 'H10']);
+    expect(store.hypotheses.get('H9')).toMatchObject({ text: 'девятая', metric: 't_code', status: 'проверяется', observations: [] });
+    expect(store.hypotheses.get('H99')).toBeNull();
+  });
+
+  it('наблюдение меняет статус H, не стирая доказательство, и не перезаписывает историю', () => {
+    store.hypotheses.create({ id: 'H1', text: 'гипотеза', createdAt: TS, updatedAt: TS });
+    store.hypotheses.setStatus('H1', { status: 'проверяется', evidence: 'пока без чисел', updatedAt: TS });
+    store.hypotheses.addObservation({ hypothesisId: 'H1', iteration: 5, text: 'первое', createdAt: TS });
+    const observed = store.hypotheses.addObservation({ hypothesisId: 'H1', iteration: 6, text: 'второе: 3 из 4', status: 'подтверждена', createdAt: TS });
+    expect(observed).toMatchObject({ status: 'подтверждена', evidence: 'пока без чисел' });
+    expect(observed.observations.map((o) => [o.iteration, o.text])).toEqual([[5, 'первое'], [6, 'второе: 3 из 4']]);
+  });
+
+  it('наблюдение без H или без итерации отвергается', () => {
+    expect(() => store.hypotheses.addObservation({ hypothesisId: 'H1', iteration: 1, text: 'x' })).toThrow(/нет в store/);
+    store.hypotheses.create({ id: 'H1', text: 'г', createdAt: TS, updatedAt: TS });
+    expect(() => store.hypotheses.addObservation({ hypothesisId: 'H1', text: 'x' })).toThrow(/iteration/);
+  });
+
+  it('вердикт пишет статус и доказательство; replaceAll заменяет реестр целиком', () => {
+    store.hypotheses.create({ id: 'H1', text: 'г', createdAt: TS, updatedAt: TS });
+    store.hypotheses.setStatus('H1', { status: 'опровергнута', evidence: 'n=4, 0 из 4', updatedAt: TS });
+    expect(store.hypotheses.get('H1')).toMatchObject({ status: 'опровергнута', evidence: 'n=4, 0 из 4' });
+    const imported = store.hypotheses.replaceAll([
+      { id: 'H2', text: 'импорт', createdAt: TS, updatedAt: TS, observations: [{ iteration: 7, text: 'наблюдение', createdAt: TS }] },
+    ]);
+    expect(imported).toBe(1);
+    expect(store.hypotheses.list().map((h) => h.id)).toEqual(['H2']);
+    expect(store.hypotheses.get('H2').observations.map((o) => o.iteration)).toEqual([7]);
+  });
+
+  it('validation: H-номер и текст обязательны', () => {
+    expect(() => store.hypotheses.create({ id: 'k1', text: 'г' })).toThrow(/H-номер/);
+    expect(() => store.hypotheses.create({ id: 'H1', text: '  ' })).toThrow(/text/);
+  });
+});

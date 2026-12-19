@@ -234,3 +234,29 @@ CREATE TABLE IF NOT EXISTS notifications (
 );
 CREATE INDEX IF NOT EXISTS idx_notifications_unacked ON notifications(created_at) WHERE acked_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_notifications_card ON notifications(card_id, created_at);
+-- Гипотезы цикла улучшения (k5841): store - единственный писатель реестра,
+-- tasks/improvement-cycle.md - его рендер. Наблюдения - дочерние строки: история не
+-- перезаписывается, hypotheses.status хранит текущее состояние. evidence - вердиктная
+-- ячейка «доказательство» из Markdown: без неё рендер терял бы текст вердикта.
+-- O.1 эпика таблицы пока не описывает - O.1 правит владелец, не код.
+CREATE TABLE IF NOT EXISTS hypotheses (
+  id         TEXT PRIMARY KEY,
+  text       TEXT NOT NULL,
+  prediction TEXT NOT NULL DEFAULT '',
+  metric     TEXT NOT NULL DEFAULT '',
+  status     TEXT NOT NULL DEFAULT 'проверяется',
+  evidence   TEXT NOT NULL DEFAULT '',
+  card_id    TEXT REFERENCES cards(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS hypothesis_observations (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  hypothesis_id TEXT NOT NULL REFERENCES hypotheses(id) ON DELETE CASCADE,
+  iteration     INTEGER NOT NULL CHECK (iteration >= 0),
+  text          TEXT NOT NULL,
+  status        TEXT,
+  created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_hypothesis_observations_h ON hypothesis_observations(hypothesis_id, id);
