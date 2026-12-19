@@ -27,6 +27,8 @@ import { DEFAULT_POOL, parsePool, poolLoad, poolModelLoad } from './coder-pool.m
 import { DEFAULT_WINDOW, calibrationWindowOf, parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { openStore } from '../dsh-orchestrator/lib/store/index.mjs';
 import { readJournalTexts } from '../dsh-orchestrator/lib/services/iteration-journal.mjs';
+import { readTheoryRegistry } from '../dsh-orchestrator/lib/services/theories.mjs';
+import { readHypothesisRegistry } from '../dsh-orchestrator/lib/services/hypotheses.mjs';
 import { calibrationRecordsFromStore } from '../dsh-orchestrator/lib/estimate.mjs';
 import { parseTheoryLog, summarizeTheories } from './lib/theories.mjs';
 import { loadWaivers } from './lib/waivers.mjs';
@@ -57,12 +59,14 @@ const board = parseJson(read(boardPath()) || '{}', {});
 const poolInfo = parsePool(poolConfig().text);
 const pool = poolInfo.pool;
 const ciStatus = readCiStatus();
-const improvement = read('tasks/improvement-cycle.md');
+// k5887: реестр H - из store; Markdown - рендер (фолбэк только пока store пуст).
+const improvement = readHypothesisRegistry({ root: process.cwd() })?.mdText ?? read('tasks/improvement-cycle.md');
 const inject = read('scripts/inject-template.md');
 const feedback = read('tasks/agent-feedback.md');
 const reviews = read('tasks/reviews.jsonl').split(/\r?\n/).filter(Boolean).map((l) => parseJson(l, {}));
 const retroLines = journals.retroText.split(/\r?\n/).filter((l) => l.trim());
-const theories = read('tasks/theories.jsonl');
+// k5887: реестр теорий - из store; tasks/theories.jsonl - рендер, не источник.
+const theories = readTheoryRegistry({ root: process.cwd() }).text;
 const rawRecords = parseRawRecords(read('tasks/metrics-raw.jsonl'));
 // k5929: записи и окно калибровки - из store (один расчёт/окно), журнал - фолбэк.
 const calibrationSource = (() => {

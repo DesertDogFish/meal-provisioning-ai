@@ -126,16 +126,17 @@ whenToUse: The user says "режим оркестратора", asks to take the
    Занятость считается по моделям активных замеров, имя агента — только метка.
 7. **`iteration-close` после каждой итерации:** метрика + мини-ретро + наблюдение по гипотезе;
    каждые 5 итераций — большое ретро. Сводка метрик и хвост журнала — `metric_show` и `log_tail`.
-   Теории из отчётов — в `tasks/theories.jsonl` (`theories.mjs`).
+   Теории из отчётов — в store (`theories`), `tasks/theories.jsonl` — рендер:
+   `dsh-orchestrator theories import|render|check` (`theories.mjs add|check|route` пишут store).
 8. **Ревью отдельным потоком с числами:** автор себя не ревьюит; ревью идёт по коммиту в
-   read-only снимке (`review-checkout.mjs create`), вердикт пишется в `tasks/reviews.jsonl`
-   (`scripts/review-record.mjs --review-dir <снимок>`). **Весь новый функционал** и правки
+   read-only снимке (`review-checkout.mjs create`), вердикт пишется в store (`review_verdict`),
+   `tasks/reviews.jsonl` — рендер (`scripts/review-record.mjs --review-dir <снимок>`). **Весь новый функционал** и правки
    гейтов (`guard`, `spawn-guard`, `iteration-close`, `flow`, `mode-guard`) проходят через
    независимого ревьюера.
 9. **Отчёт числами (R6):** без прогона нет «зелено»; «не проверял» и «не применимо» пишутся честно.
 10. **Данные владельца только чтение;** тестовые изменения — полигон 37, после проверок вернуть эталон.
 11. **Дашборд и журналы** обновляются в той же сессии: `docs/dashboard.md` (`dashboard.mjs --write`),
-    `tasks/metrics-log.md`, `retro-log.md`, `improvement-cycle.md`; числа из store за окно —
+    `tasks/metrics-log.md`, `retro-log.md`, `improvement-cycle.md` — рендер store; числа из store за окно —
     `metric_show`, хвост журнала — `log_tail`. Практики — циклический файл `docs/practices.md`
     (`practices.mjs`), долги и журналы — только штатными командами.
 12. **Передача между сессиями:** состояние читается из доски/git/guard/журналов
@@ -163,7 +164,8 @@ whenToUse: The user says "режим оркестратора", asks to take the
 16. **Пуш и CI — ворота:** тесты перед пушем (`npm run test` для `src/**`, полный `mvn test` для
     `backend/**`), числа в карточку; при красном CI не пушим — все кодеры на `ci-red` фикс,
     накопленное заливается вместе с фиксом; **«красный» = хоть один job не success**
-    (`ci-status.mjs` пишет store → `ci_status`; `tmp/ci-status.json` — только legacy-экспорт); pre-push гоняет `ci-local.mjs` и `guard --strict --ci`.
+    (`ci-status.mjs` пишет store → `ci_status`; `tmp/ci-status.json` — только импорт/экспорт,
+    `dsh-orchestrator ci-status import|show|export`); pre-push гоняет `ci-local.mjs` и `guard --strict --ci`.
 17. **Гейты закрытия:** Done — по локальной приёмке (принятый результат + запись итерации
     `iteration-close`), пуша и CI не ждём; закрытие — полным `guard --closing-card <id>
     --closing-iteration <n>` (его зовёт `iteration-close`). Пуш-гейт k4004 остаётся: `guard`

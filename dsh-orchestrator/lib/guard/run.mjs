@@ -49,7 +49,7 @@ import { finishedWithoutMetric } from './lib/journal-freshness.mjs';
 import { loadWaivers, waivedProblem } from './lib/waivers.mjs';
 import { BUDGET_FILE, budgetIncreases, budgetProblems, loadProcessBudget, measureProcess, processSettings } from './lib/process-budget.mjs';
 import { candidateAgeProblems, iterationDatesFromMetrics, parsePractices, practicesBudgetProblems } from './lib/practices.mjs';
-import { parseTheoryLog, theoryGateProblems } from './lib/theories.mjs';
+import { theoryGateProblems } from './lib/theories.mjs';
 import { cardIterations, currentIteration, gateProblems, isInCard, isKnownStatus, parseFeedback, statusRef } from './lib/feedback-registry.mjs';
 import { extractNumber, flattenNumbers, loosenedKeys } from './lib/budget-guard.mjs';
 import { buildDriftReport } from './lib/drift.mjs';
@@ -75,6 +75,8 @@ import { closedStageCoverage } from '../process/stage-health.mjs';
 import { readReviews as readReviewsFromStore } from '../services/reviews.mjs';
 import { readCiStatus } from '../store/ci-status.mjs';
 import { readJournalTexts } from '../services/iteration-journal.mjs';
+import { readTheoryRegistry } from '../services/theories.mjs';
+import { readHypothesisRegistry } from '../services/hypotheses.mjs';
 import { formatInjectBudgetLine, injectBudgetStatus } from '../services/inject-source.mjs';
 /**
  * k5805: движок guard. Тело перенесено из scripts/guard.mjs дословно - правила и пороги
@@ -149,26 +151,16 @@ const add = (rule, text, fix, { cards = [], part = '' } = {}) => problems.push({
 const poolCiBranch = () => parsePool(poolConfig().text).pool.branch || 'main';
 
 /**
- * Статус CI (k5843/k5909): один источник - store (.dsh/orchestrator.db → ci_status) по ветке цикла.
- * tmp/ci-status.json - только legacy-фолбэк/экспорт для внешних инструментов: читаем его,
- * лишь когда в store статуса нет, чтобы старый файл не перебивал актуальный статус.
+ * Статус CI (k5843/k5887): единственный источник - store (.dsh/orchestrator.db → ci_status)
+ * по ветке цикла. tmp/ci-status.json рантаймом не читается: это экспорт для внешних
+ * инструментов, а не второй источник. Нет статуса - мягкий гейт, как раньше.
  */
 const readCiStatusForGuard = (branch = poolCiBranch()) => {
-  let fromStore = null;
   try {
-    fromStore = readCiStatus({ branch, root: projectRoot() });
-  } catch { /* store не прочитан - пробуем legacy-файл */ }
-  if (fromStore) return { status: fromStore, source: 'store', branch, tmpError: false };
-  let raw = null;
-  try { raw = readSessionFile('tmp/ci-status.json'); } catch { raw = null; }
-  if (raw != null) {
-    try {
-      return { status: JSON.parse(raw), source: 'tmp', branch, tmpError: false };
-    } catch {
-      return { status: null, source: null, branch, tmpError: true };
-    }
+    return { status: readCiStatus({ branch, root: projectRoot() }), source: 'store', branch };
+  } catch {
+    return { status: null, source: null, branch };
   }
-  return { status: null, source: null, branch, tmpError: false };
 };
 
 /* ---------- k4645 #18: чужой долг в worktree ---------- */
@@ -340,11 +332,9 @@ if (ciMode) {
 
 if (!ciMode) {
   const ciInfo = readCiStatusForGuard();
-  if (ciInfo.tmpError) {
-    add('ci', 'tmp/ci-status.json не читается', 'node scripts/ci-status.mjs');
-  } else if (ciInfo.status) {
+  if (ciInfo.status) {
     const ci = ciInfo.status;
-    const src = ciInfo.source === 'store' ? `store → ci_status[${ciInfo.branch}]` : 'tmp/ci-status.json (legacy)';
+    const src = `store → ci_status[${ciInfo.branch}]`;
     if (!ci.sha) {
       // Не problem: без GH_TOKEN статус не пересобрать, а блокировать все коммиты нельзя.
       // Видимость даём, доверие — нет: spawn-guard такой статус зелёным не считает.
@@ -863,7 +853,14 @@ const cyc = REGISTRY_MD;
 let cycText = '';
 let cycRows = [];
 let cycCache = { state: 'missing', reason: 'реестра нет' };
-try {
+// k5887 (срез 4): источник - store.hypotheses; Markdown читается только пока store пуст
+// (переходный фолбэк первого запуска на дереве без базы). Есть H в store - файл не источник.
+const storedRegistry = readHypothesisRegistry({ root: projectRoot() });
+if (storedRegistry) {
+  cycText = storedRegistry.mdText;
+  cycRows = storedRegistry.rows;
+  cycCache = { state: 'store', reason: 'store' };
+} else try {
   const reg = loadRegistry();
   cycText = reg.mdText;
   cycRows = reg.rows;
@@ -923,7 +920,8 @@ if (cycText) {
   const open = cycRows.filter((r) => isOpen(r.status)).map((r) => r.id);
   if (!outside.length && open.length <= 1) ok.push(`гипотезы: реестр ${registry.size}, открыто ${open.length}`);
   // Кэш - не источник: устаревший не блокирует, но guard не молчит о том, что читает.
-  if (cycCache.state === 'fresh') ok.push('гипотезы: JSON-кэш совпадает с Markdown по штампу');
+  if (cycCache.state === 'store') ok.push('гипотезы: реестр из store (Markdown - рендер)');
+  else if (cycCache.state === 'fresh') ok.push('гипотезы: JSON-кэш совпадает с Markdown по штампу');
   else ok.push(`гипотезы: JSON-кэш не используется (${cycCache.reason}) - решения читают Markdown; пересобрать: node scripts/hypotheses.mjs --sync`);
 }
 
@@ -1161,16 +1159,21 @@ if (!knowledgeArchived && injectSync && !injectSync.error) {
 // --------------------------- 4г) теории: подтверждённая не остаётся без пути
 // Ретро-шаг: подтверждённая теория обязана получить ровно один путь (карточка / инжект / практики).
 // k5896: после экспорт-архива теории - не действующие сущности, правило не применяется.
-if (!knowledgeArchived) try {
-  const theoryProblems = theoryGateProblems(parseTheoryLog(projectFs.readFileSync('tasks/theories.jsonl', 'utf8')));
-  if (theoryProblems.length) {
-    for (const p of theoryProblems) {
-      add('теории', p, 'node scripts/theories.mjs route --id <T-…> --path card|inject|practices --reason "…" (проверить: theories.mjs gate)');
+if (!knowledgeArchived) {
+  // k5887 (срез 4): реестр теорий - store; tasks/theories.jsonl - рендер, а не источник.
+  // Store недоступен - правило молчит, как раньше при отсутствии реестра.
+  const theoryRegistry = readTheoryRegistry({ root: projectRoot() });
+  if (theoryRegistry.available) {
+    const theoryProblems = theoryGateProblems(theoryRegistry.records);
+    if (theoryProblems.length) {
+      for (const p of theoryProblems) {
+        add('теории', p, 'node scripts/theories.mjs route --id <T-…> --path card|inject|practices --reason "…" (проверить: theories.mjs gate)');
+      }
+    } else {
+      ok.push('теории: подтверждённые разведены по путям');
     }
-  } else {
-    ok.push('теории: подтверждённые разведены по путям');
   }
-} catch { /* реестра теорий ещё нет - проверять нечего */ }
+}
 
 // k5891: правило «каждая итерация даёт новую гипотезу или наблюдение» снято (§15):
 // гипотезы/теории - архив, а не действующая сущность; метрика не зависит от H.
