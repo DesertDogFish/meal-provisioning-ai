@@ -19,6 +19,7 @@ import { CardToolError, createCardTools } from './cards.mjs';
 import { CiToolError, createCiTools } from './ci.mjs';
 import { EXPERIMENT_STATUSES, ExperimentToolError, createExperimentTools } from './experiments.mjs';
 import { MAX_STAGE_SEC, STAGE_NAMES, createFlowTools } from './flow.mjs';
+import { JournalToolError, createJournalTools } from './journals.mjs';
 import { MaintenanceToolError, createMaintenanceTools } from './maintenance.mjs';
 import { MetricToolError, createMetricTools } from './metrics.mjs';
 import { ModelToolError, createModelTools } from './models.mjs';
@@ -319,6 +320,7 @@ export function defineTool({ name, description, parameters, invoke, render = (_a
           || error instanceof ReleaseToolError || error instanceof ProviderError
           || error instanceof CiToolError || error instanceof ExperimentToolError
           || error instanceof MaintenanceToolError || error instanceof NotificationToolError
+          || error instanceof JournalToolError
           || error instanceof RegistryToolError || error instanceof GuardToolError
           || error instanceof HookToolError) {
           return { ok: false, code: error.code, message: error.message };
@@ -653,6 +655,38 @@ const SPECS = Object.freeze([
     call: (api, args) => api.metrics.metricShow(args),
   },
   {
+    name: 'journal_rotate',
+    description: 'Rotate one process journal into the archive: plan by default, apply writes (orchestrator/owner only).',
+    parameters: objectSchema({
+      file: text('Journal file (default: retro journal from the workspace config).'),
+      keep: integer('Iterations/rows to keep in the live file (default: process budget).', 1),
+      apply: boolean('Write the archive and shorten the live file; omit for the plan.'),
+    }),
+    call: (api, args) => api.journals.journalRotate(args),
+  },
+  {
+    name: 'iteration_close',
+    description: 'Record an iteration metric and retro, run the closing guard and roll the records back when it is red for anything but iteration debt.',
+    parameters: objectSchema({
+      card: text('Card id.'),
+      retro: text('Mini-retro: what was learned.'),
+      iteration: integer('Iteration number; default: next from the retro journal.', 1),
+      tCode: text('Coding minutes (number).'),
+      tReview: text('Review minutes (number).'),
+      rounds: text('Review rounds (number).'),
+      gates: text('Gate runs (number).'),
+      files: text('Changed files (number).'),
+      lines: text('Changed lines (goes into the note).'),
+      flakes: text('Flaky tests, e.g. "1 из 4".'),
+      tree: text('Dirty tree files.'),
+      outcome: text('Outcome, e.g. PASS.'),
+      note: text('Extra note.'),
+      model: text('Model route.'),
+      kind: text('Task kind.'),
+    }, ['card', 'retro', 'tCode', 'tReview', 'rounds', 'gates', 'files']),
+    call: (api, args) => api.journals.iterationClose(args),
+  },
+  {
     name: 'tick_report',
     description: 'Render the orchestrator tick report: work in progress, last iteration, calibration, hypotheses, next card and pool.',
     parameters: objectSchema({
@@ -913,6 +947,7 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
       models: createModelTools({ catalog }),
       pool: async () => createPoolTools({ store, actor, modelCatalog: await catalogOrNull() }),
       guard: createGuardTools({ root, exec }),
+      journals: createJournalTools({ root, store, actor }),
       hooks: createHookTools({ root }),
     };
   };

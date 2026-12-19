@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { loadProjectConfig } from '../config/index.mjs';
+import { analyzeIterations } from '../guard/rules/iteration-log.mjs';
 import { renderMetricRow, renderRetroEntry } from '../store/index.mjs';
 
 /** Пути журналов по умолчанию: те же файлы, что читают guard и spawn-guard. */
@@ -148,4 +149,97 @@ export function guardOutcome({ ok = true, output = '', isDebtOnly = () => false 
     return { status: 'iteration-debt', excerpt: text.split('\n').filter((line) => /итерации/.test(line)).join('\n') };
   }
   return { status: 'red', excerpt: text };
+}
+
+/**
+ * Следующий номер итерации: единый источник - разбор ретро-журнала (суффиксы 13b/14b
+ * не дают двум раундам один номер). Фолбэк без журнала - максимум из счётчиков строк.
+ * @param {{root?: string, paths?: object}} [params]
+ * @returns {number} номер для закрываемой итерации.
+ */
+export function nextIterationNumber({ root = process.cwd(), paths = workspaceJournalPaths({ root }) } = {}) {
+  let last = null;
+  try {
+    last = analyzeIterations(fs.readFileSync(path.resolve(root, paths.retro), 'utf8')).last;
+  } catch {
+    last = null;
+  }
+  if (Number.isFinite(last) && last > 0) return last + 1;
+  const count = (file, re) => {
+    try { return (fs.readFileSync(file, 'utf8').match(re) || []).length; } catch { return 0; }
+  };
+  return Math.max(
+    count(path.resolve(root, paths.metrics), /^\|\s*\d{4}-\d{2}-\d{2}\s*\|\s*k\d+/gm),
+    count(path.resolve(root, paths.retro), /^## Итерация \d+/gm),
+  ) + 1;
+}
+
+/**
+ * Красный guard только по долгу итераций: каждое правило всех проблем - «итерации».
+ * Структурный близнец текстового onlyIterationDebt проекта: вердикт guard не парсится.
+ * @param {object[]} [problems] проблемы из runGuard (rule или rules).
+ */
+export function debtOnlyProblems(problems = []) {
+  return Array.isArray(problems) && problems.length > 0
+    && problems.every((problem) => {
+      const rules = Array.isArray(problem?.rules) && problem.rules.length ? problem.rules : [problem?.rule];
+      return rules.every((rule) => rule === 'итерации');
+    });
+}
+
+/**
+ * Закрытие итерации одной транзакцией: снимок журналов → строка метрики → запись ретро →
+ * вердикт guard. clean - журналы фиксируются (commit), iteration-debt - записи сохранены
+ * (guard красный только по долгу итераций), red - файлы и строки store откатываются, чтобы
+ * повтор не дал дубль.
+ *
+ * @param {{store: object, root?: string, paths?: object, card: string, iteration: string|number,
+ *   metric: {row: object, model?: string|null, kind?: string|null}, retro: object,
+ *   guard?: () => {ok: boolean, output?: string}, isDebtOnly?: (text: string) => boolean,
+ *   commit?: () => void, extraFiles?: string[]}} params
+ *   store - открытый store; paths - пути журналов; guard - прогон финального guard;
+ *   isDebtOnly - классификация долга по тексту; commit - фиксация журналов; extraFiles - ещё файлы в снимок.
+ * @returns {{status: 'clean'|'iteration-debt'|'red', excerpt: string, removed: number,
+ *   metric: object, retro: object, committed: boolean}}
+ */
+export function closeIteration({
+  store,
+  root = process.cwd(),
+  paths = workspaceJournalPaths({ root }),
+  card,
+  iteration,
+  metric,
+  retro,
+  guard = () => ({ ok: true, output: '' }),
+  isDebtOnly = () => false,
+  commit = () => {},
+  extraFiles = [],
+} = {}) {
+  if (!store?.journals?.iterations?.add || !store?.journals?.retros?.add) {
+    throw new TypeError('closeIteration.store: нужен открытый store с журналами итераций');
+  }
+  if (!card || iteration == null || iteration === '') throw new TypeError('closeIteration: нужны card и iteration');
+  if (!metric?.row) throw new TypeError('closeIteration.metric.row: строка метрики обязательна');
+  if (!retro) throw new TypeError('closeIteration.retro: запись ретро обязательна');
+
+  // Пути журналов из конфига относительны корню проекта: файловые операции - от root, не от cwd.
+  const filePaths = Object.fromEntries(Object.entries(paths).map(([key, value]) => [key, path.resolve(root, value)]));
+  const snapshot = snapshotJournals(journalFiles(filePaths, extraFiles.map((file) => path.resolve(root, file))));
+  let metricResult;
+  let retroResult;
+  try {
+    metricResult = recordMetric({ store, row: metric.row, paths: filePaths, iteration, model: metric.model ?? null, kind: metric.kind ?? null });
+    retroResult = recordRetro({ store, entry: retro, paths: filePaths });
+  } catch (error) {
+    rollbackIteration({ snapshot, store, iteration });
+    throw error;
+  }
+  const verdict = guard() ?? { ok: true, output: '' };
+  const outcome = guardOutcome({ ok: verdict.ok !== false, output: verdict.output ?? '', isDebtOnly });
+  if (outcome.status === 'red') {
+    const rollback = rollbackIteration({ snapshot, store, iteration });
+    return { status: 'red', excerpt: outcome.excerpt, removed: rollback.removed, metric: metricResult, retro: retroResult, committed: false };
+  }
+  if (outcome.status === 'clean') commit();
+  return { status: outcome.status, excerpt: outcome.excerpt, removed: 0, metric: metricResult, retro: retroResult, committed: outcome.status === 'clean' };
 }

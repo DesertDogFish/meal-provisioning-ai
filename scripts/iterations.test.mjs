@@ -7,16 +7,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { copyScriptsFixture } from './lib/test-fixtures.mjs';
+
 const ROOT = process.cwd();
 let dir;
 
 /** Временная копия нужной части проекта: скрипт + журналы. */
 function makeProject({ retro, cycle = '' }) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'iter-'));
-  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'iterations.mjs'), path.join(dir, 'scripts', 'iterations.mjs'));
-  fs.cpSync(path.join(ROOT, 'scripts', 'rules'), path.join(dir, 'scripts', 'rules'), { recursive: true });
+  // k5808: CLI живёт в пакете dsh-orchestrator/lib - фикстура копирует скрипт и его импорт-граф.
+  copyScriptsFixture(dir, ['iterations.mjs']);
   fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), retro, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), cycle, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| дата | карточка |\n|---|---|\n', 'utf8');

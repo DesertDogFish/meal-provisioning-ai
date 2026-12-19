@@ -35,14 +35,13 @@ import { parseReviewLog, reviewAutoForCard } from './lib/reviews-log.mjs';
 import { openStore, renderRetroEntry } from './lib/store/index.mjs';
 import { onlyIterationDebt } from './lib/guard-verdict.mjs';
 import { freshnessProblems } from './lib/iteration-freshness.mjs';
-import { analyzeIterations } from './rules/iteration-log.mjs';
 import { analyzeTimerJournal } from './rules/timer-journal.mjs';
 import { confirmedHypothesisIds, missingFromInject, readRuleIds } from './rules/inject-sync.mjs';
 import { OPEN_HYPOTHESES_MAX, VERDICT_N } from './lib/hypothesis-machine.mjs';
 import { hypothesisStatus } from './lib/hypothesis-status.mjs';
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
 import { appliedInIterations, cardIterations, gateProblems, parseFeedback, readRegistry } from './lib/feedback-registry.mjs';
-import { guardOutcome, journalFiles, recordRetro, rollbackIteration, snapshotJournals, workspaceJournalPaths } from '../dsh-orchestrator/lib/services/iteration.mjs';
+import { guardOutcome, journalFiles, nextIterationNumber, recordRetro, rollbackIteration, snapshotJournals, workspaceJournalPaths } from '../dsh-orchestrator/lib/services/iteration.mjs';
 
 const args = process.argv.slice(2);
 const get = (k, def = '') => {
@@ -69,21 +68,9 @@ const dry = flag('dry-run');
 // Снимок журналов ДО записей: если финальный guard не чист, всё откатывается. Иначе совет
 // «повтори» после провала создаёт дубль итерации (случилось на итерации 61, 12.12.2026).
 const snapshot = dry ? new Map() : snapshotJournals(journalFiles(JOURNALS, ['scripts/inject-template.md']));
-const countMetrics = () => fs.readFileSync(FILES.metrics, 'utf8').split('\n').filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|\s*k\d+/.test(l)).length;
-const countRetro = () => (fs.readFileSync(FILES.retro, 'utf8').match(/^## Итерация \d+/gm) || []).length;
-// Номер итерации: единый источник — scripts/iterations.mjs (он умеет суффиксы 13b/14b и
-// не даёт двум раундам получить один номер). Фолбэк — старый подсчёт, если скрипта нет.
-function nextIteration() {
-  let last;
-  try {
-    last = analyzeIterations(fs.readFileSync(FILES.retro, 'utf8')).last;
-  } catch {
-    last = null;
-  }
-  if (Number.isFinite(last) && last > 0) return last + 1;
-  return Math.max(countMetrics(), countRetro()) + 1;
-}
-const iteration = nextIteration();
+// Номер итерации: единый источник - сервис итерации в пакете (суффиксы 13b/14b
+// и запрет двух раундов с одним номером).
+const iteration = nextIterationNumber({ paths: JOURNALS });
 
 /**
  * Выбор гипотезы для этого раунда: та же логика, что в brief.mjs — каждый раунд НОВАЯ гипотеза.
