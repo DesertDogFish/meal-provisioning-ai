@@ -2,6 +2,8 @@
 // Таймер этапов работы агента: не «карточка заняла N минут», а из чего эти минуты состоят.
 //
 //   node scripts/agent-timer.mjs start  --card k1693 --role coder --agent coder-manual
+//     (повтор идемпотентен: замер уже открыт - продолжение того же, второго не создаётся;
+//      обычно start не нужен: замер открывает spawn_request/spawn_assigned)
 //   node scripts/agent-timer.mjs stage  --agent coder-manual --name bootstrap --sec 120
 //   node scripts/agent-timer.mjs stage  --agent coder-manual --name gates --sec 240 --note "m-trip-menu ×2"
 //   node scripts/agent-timer.mjs stage  --agent coder-manual --name implement --sec 600 --mode code,tests
@@ -9,8 +11,11 @@
 //     (старт этапа: секунды посчитает завершение по таймстемпам, --sec самооценкой не нужен)
 //   node scripts/agent-timer.mjs stage  --agent coder-manual --name blocked --reason docker --sec 300 --note "pg не поднялся"
 //   node scripts/agent-timer.mjs finish --agent coder-manual --outcome PASS
+//     (ПАУЗА: сегмент работы закрыт, замер остаётся открытым до Done карточки)
 //   node scripts/agent-timer.mjs finish --agent coder-manual --stages-from tmp/report-k4612.md
 //     (без --stages-from берётся tmp/report-<card>.md, иначе один этап other: этапы появятся у замера всегда)
+//   node scripts/agent-timer.mjs collapse [--card k1693] [--dry-run]
+//     (свести дубли открытых замеров: одна работа = один замер на карточку+агента)
 //   node scripts/agent-timer.mjs report [--last 20] [--card k1693]
 //
 // Этапы (единые для кодера и ревьюера, чтобы можно было сравнивать):
@@ -109,6 +114,7 @@ import { resolveDbPath } from '../store/db.mjs';
 import { calibrationRecordsFromStore } from '../estimate.mjs';
 import { resolveSessionFile } from '../session-files.mjs';
 import { analyzeTimerJournal } from '../guard/rules/timer-journal.mjs';
+import { resumeMeasurement } from './measurement-lifecycle.mjs';
 
 let args = [];
 const get = (k) => {
@@ -167,42 +173,114 @@ function stageEntries(stageMin) {
 const cardRef = (store, card) => (card && store.cards.get(card) ? card : null);
 
 /**
- * Замер из записи журнала: start открывает, finish закрывает и переносит этапы.
- * Ключ идемпотентности - (agent, start_ts): повтор команды не плодит дублей.
+ * Легаси-запись журнала в store по ключу (agent, start_ts): finish без paused
+ * закрывает замер - так переносится старая история, у которой не было сегментов.
  */
 function writeMeasurement(store, rec) {
   const started = rec.kind === 'start';
   const startTs = started ? rec.ts : (rec.start_ts || rec.ts);
   if (!startTs) return null;
+
   return store.measurements.upsert({
     cardId: cardRef(store, rec.card),
     agent: rec.agent || null,
     model: rec.model || null,
     startTs,
     finishTs: started ? null : (rec.ts || null),
+
     estimateMin: positiveMinutes(rec.estimate_min),
     complexity: storeComplexity(rec.complexity),
-    stages: started ? [] : stageEntries(rec.stage_min),
+    stages: stageEntries(rec.stage_min),
   });
+}
+
+/**
+ * Запись журнала в store (k5930):
+ *   start  - открыть/продолжить замер пары карточка+агент: второй не создаётся,
+ *            на паузе открывается сегмент, оценка/сложность дозаполняются;
+ *   finish - ПАУЗА (paused): сегмент закрывается, замер живёт до Done карточки;
+ *   finish без paused - легаси: закрыть замер по start_ts (перенос истории).
+ */
+function applyJournalRecord(store, rec, { replay = false } = {}) {
+  if (rec.kind === 'start') {
+    const cardId = cardRef(store, rec.card);
+    if (!cardId || !rec.agent) return { measurement: null, created: false, closed: false };
+    const measurement = resumeMeasurement({
+      store, cardId, agent: rec.agent, at: rec.ts,
+      model: rec.model || null,
+      estimateMin: positiveMinutes(rec.estimate_min),
+      complexity: storeComplexity(rec.complexity),
+    });
+    return { measurement, created: false, closed: false };
+  }
+  if (rec.paused) {
+    const cardId = rec.card ? cardRef(store, rec.card) : null;
+    let target = null;
+    if (cardId && rec.agent) {
+      const rows = store.measurements.openFor(cardId, rec.agent);
+      target = rows.find((row) => row.collapsedInto === null) ?? rows[0] ?? null;
+    }
+    if (!target && rec.agent) target = store.measurements.activeFor(rec.agent);
+    if (!target) return { measurement: null, created: false, closed: false, paused: true };
+    // Идемпотентность повтора: finish в T закрывает только сегмент, открытый ДО T.
+    // Иначе перенос хвоста журнала при каждом чтении калибровки закрывал бы новый сегмент.
+    const openIndex = target.segments.findIndex((segment) => segment.endTs === null);
+    const openStart = openIndex >= 0 ? Date.parse(target.segments[openIndex].startTs) : NaN;
+    const recordMs = Date.parse(rec.ts);
+    if (openIndex < 0 || (Number.isFinite(recordMs) && openStart > recordMs)) {
+      return { measurement: target, created: false, closed: false, paused: true, skipped: true };
+    }
+    // Этапы при повторе не переносятся: они уже в замере от живого finish.
+    const stages = replay ? [] : stageEntries(rec.stage_min);
+    if (stages.length && typeof store.measurements.mergeSession === 'function') {
+      store.measurements.mergeSession(target.id, { stages });
+    }
+    // Карточка уже завершена (Done/Archive) - работа кончилась, замер закрывается.
+    const card = cardId ? store.cards.get(cardId) : null;
+    const columnTitle = card ? String(store.columns?.get?.(card.columnId)?.title ?? '').trim().toLowerCase() : '';
+    if (card && (['done', 'archive'].includes(card.columnId) || ['done', 'archive'].includes(columnTitle))) {
+      return { measurement: store.measurements.finish(target.id, { finishTs: rec.ts }), created: false, closed: true };
+    }
+    const measurement = typeof store.measurements.closeSegment === 'function'
+      ? store.measurements.closeSegment(target.id, rec.ts)
+      : target;
+    return { measurement, created: false, closed: false, paused: true };
+  }
+  return writeMeasurement(store, rec);
 }
 
 /** Живой start/finish в store: журнал пишется всегда, store - когда развёрнут. */
 function syncMeasurement(rec) {
   if (!rec || (rec.kind !== 'start' && rec.kind !== 'finish')) return null;
-  return withStore((store) => writeMeasurement(store, rec));
+  return withStore((store) => applyJournalRecord(store, rec));
 }
 
 /**
- * Хвост журнала в store (идемпотентно): finish-записи, которых в store ещё нет,
- * дописываются, открытые тем же стартом - закрываются. Окно калибровки в store
- * после этого покрывает тот же участок истории, что файл.
+ * Продолжение уже открытого старта (повторный start): в журнал новая start-запись
+ * не пишется, в store открывается сегмент того же замера и дозаполняется оценка.
+ */
+function applyJournalRecordForStart(started, { estimate = null, complexity = null } = {}) {
+  return withStore((store) => {
+    const cardId = cardRef(store, started.card);
+    if (!cardId || !started.agent) return null;
+    return resumeMeasurement({
+      store, cardId, agent: started.agent, at: now().toISOString(),
+      model: started.model || null, estimateMin: estimate, complexity,
+    });
+  });
+}
+
+/**
+ * Хвост журнала в store (идемпотентно): finish-записи переносятся по тем же правилам,
+ * что живые (старые закрывают замер, новые paused - только сегмент). Окно калибровки
+ * в store после этого покрывает тот же участок истории, что файл.
  */
 function syncJournalTail(store, records) {
   let created = 0;
   let closed = 0;
   for (const rec of records) {
     if (rec?.kind !== 'finish') continue;
-    const result = writeMeasurement(store, rec);
+    const result = applyJournalRecord(store, rec, { replay: true });
     if (result.created) created += 1;
     if (result.closed) closed += 1;
   }
@@ -452,18 +530,26 @@ if (cmd === 'start') {
     console.error('нужно --complexity <1-5> или оценка «Оценка: C… · N мин» в note карточки на доске');
     process.exit(2);
   }
-  // Один открытый замер на пару агент+карточка: предыдущий закрываем, а не плодим сирот.
+  // k5930: один замер на пару агент+карточка. Повторный start - ПРОДОЛЖЕНИЕ того же
+  // замера: второй start-записи в журнале нет, в store открывается сегмент, оценка
+  // и сложность дозаполняются. Новый старт пишется только если открытого нет.
   const previousAll = readAll();
   const previousJournal = analyzeTimerJournal(previousAll);
-  const duplicates = openStartsSorted(previousJournal)
+  const alreadyOpen = openStartsSorted(previousJournal)
     .filter((r) => r.agent === startAgent && r.card === card);
-  for (const prev of duplicates) {
-    if (previousAll.some((r) => r.kind === 'finish' && r.start_ts === prev.ts)) continue;
-    const auto = buildFinishRecord(previousAll, prev, { outcome: 'закрыт новым стартом', closedBy: 'orphan' });
-    append(auto);
-    syncMeasurement(auto);
-    console.log(`закрыт предыдущий открытый старт ${prev.agent || '(без агента)'} на ${prev.card} (${prev.ts}) — новый старт той же карточки`);
-  }
+  if (alreadyOpen.length) {
+    const first = alreadyOpen.find((r) => !previousAll.some((f) => f.kind === 'finish' && f.start_ts === r.ts)) ?? alreadyOpen[0];
+    const estimate = Number(get('estimate') || 0) || noted?.min || null;
+    if (estimate !== null) {
+      append({
+        kind: 'estimate', ts: now().toISOString(), agent: startAgent, card,
+        model: get('model') || first.model || '', task_kind: get('kind') || '',
+        min: estimate, complexity, note: 'продолжение открытого замера',
+      });
+    }
+    applyJournalRecordForStart(first, { estimate, complexity });
+    console.log(`старт: ${startRole} ${startAgent} на ${card} уже открыт (${first.ts}) - продолжение того же замера`);
+  } else {
   const rec = {
     kind: 'start', ts: now().toISOString(), card, role: startRole,
     agent: startAgent, model: get('model') || '', brief: brief || '',
@@ -486,6 +572,7 @@ if (cmd === 'start') {
       model: rec.model, kind: rec.task_kind, role: rec.role, lite: rec.lite ?? (rec.modes?.includes('lite') ? true : null),
     }, calibration);
     console.log(forecastLine(prediction));
+  }
   }
 } else if (cmd === 'stage') {
   const name = get('name');
@@ -744,9 +831,10 @@ if (cmd === 'start') {
   // k4612 (#12): этапы до закрытия - finish не отдаёт замер без stage-записей.
   ensureStages(all, started);
   const orphanSet = new Set(journal.orphanedStarts);
+  const isOrphan = orphanSet.has(started);
   const rec = buildFinishRecord(all, started, {
     outcome: get('outcome') || '',
-    closedBy: orphanSet.has(started) ? 'orphan' : 'agent',
+    closedBy: isOrphan ? 'orphan' : 'agent',
   });
   // k5929: тот же прогноз, что у guard/брифа/тика: работа vs ожидание и overrun
   // (работа > P80 или вне [P10;P90]) помечаются в finish-записи.
@@ -776,8 +864,12 @@ if (cmd === 'start') {
       }
     }
   }
+  // k5930: finish агента - ПАУЗА, а не закрытие замера (замер закрывается по Done).
+  // Осиротевший старт - дубль журнала: его закрытие не трогает текущий замер.
+  if (!isOrphan) rec.paused = true;
+
   append(rec);
-  syncMeasurement(rec);
+  if (!isOrphan) syncMeasurement(rec);
   if (!rec.stage_count) {
     console.log('  WARNING: этапы не сняты (stage_min пуст) — iteration-close потребует stage-записи; добери задним числом из отчёта');
   }
@@ -790,6 +882,23 @@ if (cmd === 'start') {
     ? ` | overrun: ${rec.overrun_reasons.join(',')} (P50 ${rec.forecast_p50} / P80 ${rec.forecast_p80} / [${rec.forecast_p10};${rec.forecast_p90}])`
     : (rec.overrun === false ? ' | overrun: нет (внутри P80 и интервала)' : '');
   console.log(`${rec.card} ${rec.role}: всего ${rec.total_min} мин (разгон ${rec.start_lag_min ?? '~'})${parts ? ' | ' + parts : ''}${workText}${estimateText}${overrunText}${rec.branch ? ' | ветка ' + rec.branch : ''}${rec.worktree ? ' | worktree ' + rec.worktree : ''}${rec.empty ? ' | пустой замер: в калибровку не войдёт' : ''}`);
+
+} else if (cmd === 'collapse') {
+  // k5930: дубли открытых замеров сводятся штатно, без прямого SQL: один замер на пару
+  // карточка+агент, из остальных сливаются оценка/сложность/этапы/сегменты,
+  // лишние закрываются с collapsed_into (калибровка их не считает).
+  const dryRun = args.includes('--dry-run');
+  const card = get('card') || null;
+  const result = withStore((store) => store.measurements.collapseOpenDuplicates({ dryRun, cardId: card }));
+  if (!result) {
+    console.error('store недоступен: дубли не свести');
+    process.exit(2);
+  }
+  for (const group of result.groups) {
+    console.log(`${dryRun ? 'свёл бы' : 'сведено'}: ${group.cardId} ${group.agent} - оставить ${group.keepId}, ${dryRun ? 'закрыл бы' : 'закрыто'} ${group.mergedIds.join(', ')} (сегментов ${group.segments}, оценка ${group.estimateMin ?? '—'}, C${group.complexity ?? '~'}, модель ${group.model ?? '—'})`);
+  }
+  console.log(`пар с дублями: ${result.merged} · ${dryRun ? 'закрыл бы' : 'закрыто'} строк: ${result.closed}`);
+
 } else if (cmd === 'report') {
   const all = readAll();
   const reportInput = calibrationInput(all);

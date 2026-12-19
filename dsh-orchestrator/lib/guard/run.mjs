@@ -56,6 +56,7 @@ import { buildDriftReport } from './lib/drift.mjs';
 import { confirmedHypothesisIds, declaredHypothesisIds, injectRevision } from './rules/inject-sync.mjs';
 import { TRIAGE_COLUMN, completedColumnIds, taskFileFromNote } from './rules/task-status.mjs';
 import { liveTimers } from './rules/timer-journal.mjs';
+import { lastSegmentActivity, readMeasurementStates, roleOfAgentName } from './lib/measurement-pauses.mjs';
 import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
 import { reviewProblems, worktreeProblems } from './lib/cycle-guard.mjs';
 import { reviewPolicy, reviewSettings } from './lib/review-policy.mjs';
@@ -895,7 +896,20 @@ if (rawJournal.mtime) {
   }
   const STALE_MIN = guardSettings.staleMin;
   const minutesSinceMove = ([a, r]) => Math.round((Date.now() - new Date(lastMove.get(a) || r.ts).getTime()) / 60000);
-  const staleAll = [...started.entries()].filter((e) => minutesSinceMove(e) > STALE_MIN);
+  // k5930: store - источник правды об открытых замерах: авто-замер спавна живёт только там,
+  // без ручного agent-timer start. Агент с замером на паузе (стоп без Done) не «висит».
+  const measurementStates = readMeasurementStates();
+  const pausedAgents = measurementStates.pausedAgents;
+  for (const [agentName, stored] of measurementStates.openByAgent) {
+    if (started.has(agentName)) continue;
+    started.set(agentName, {
+      ts: stored.startTs, card: stored.cardId, agent: agentName, model: stored.model || '',
+      role: roleOfAgentName(agentName), estimate_min: stored.estimateMin, complexity: stored.complexity,
+      brief: '(store)', fromStore: true,
+    });
+    lastMove.set(agentName, lastSegmentActivity(stored) ?? stored.startTs);
+  }
+  const staleAll = [...started.entries()].filter((e) => !pausedAgents.has(e[0]) && minutesSinceMove(e) > STALE_MIN);
   const stale = closingCard ? staleAll.filter(([, r]) => r.card === closingCard) : staleAll;
   if (!ciMode && stale.length) {
     add('агенты', `замеры без движения >${STALE_MIN} мин: ${stale.map((e) => e[0] + ' (' + minutesSinceMove(e) + ' мин)').join(', ')}`, 'закрой замер: node scripts/agent-timer.mjs finish --agent <имя> --outcome "..." или перезапусти агента');
@@ -1115,10 +1129,14 @@ if (ciMode) {
   const dm = driftReport.metrics;
   const openStarts = closingCard ? Number(dm.staleByCard?.[closingCard] || 0) : Number(dm.openStale || 0);
   const liveStarts = closingCard ? Number(dm.liveByCard?.[closingCard] || 0) : Number(dm.openLive || 0);
+  // k5930: пауза - стоп агента без Done: замер открыт, работа возобновится, это не мёртвый старт.
+  const pausedStarts = closingCard ? Number(dm.pausedByCard?.[closingCard] || 0) : Number(dm.openPaused || 0);
   if (openStarts) {
     add('дрейф', `мёртвых стартов без finish: ${openStarts}`, 'node scripts/drift.mjs — полный отчёт с командами починки по каждому классу');
   } else if (liveStarts) {
     ok.push(`дрейф: открытые замеры живых агентов (${liveStarts}) коммит не блокируют`);
+  } else if (pausedStarts) {
+    ok.push(`дрейф: замеры на паузе (${pausedStarts}) - не мёртвые старты, ждут продолжения или Done`);
   } else {
     ok.push('дрейф: открытых замеров нет');
   }

@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import { resolveDbPath } from '../store/db.mjs';
 import { openStore } from '../store/index.mjs';
 import { parseAllowedFiles } from '../process/staged-scope.mjs';
+import { workMinutes } from '../measurement-segments.mjs';
 import { loadProcessBudget } from '../guard/lib/process-budget.mjs';
 import {
   applyInjectPlan,
@@ -75,7 +76,7 @@ export function collectCardObservations(store, cardId) {
       const minutes = closed.reduce((sum, m) => {
         const start = Date.parse(String(m.startTs));
         const finish = Date.parse(String(m.finishTs));
-        return sum + (Number.isFinite(start) && Number.isFinite(finish) && finish >= start ? (finish - start) / 60000 : 0);
+        return sum + (Number.isFinite(start) && Number.isFinite(finish) && finish >= start ? workMinutes(m, m.finishTs) : 0);
       }, 0);
       const total = closed.length ? ' · ' + (Math.round(minutes * 10) / 10) + ' мин' : '';
       lines.push('- замеры карточки: ' + measurements.length + ' (закрыто ' + closed.length + ')' + total);

@@ -5,6 +5,7 @@
 // не этот модуль. Свободные слоты считаются по моделям (имена агентов - метки, k3670).
 import { nextAgentName } from '../agent-lifecycle.mjs';
 import { openMeasurementForAssignment } from './measurement-lifecycle.mjs';
+import { readEstimate } from '../estimate.mjs';
 import { attributionContext, effectiveSettings } from '../experiments/effective-settings.mjs';
 
 /** Причины простоя спавна: enum O.5 (порядок - порядок проверок алгоритма). */
@@ -326,12 +327,14 @@ function applyAssignment({ store, card, role, slot, slotLabel, choice, worktree,
       ...attribution,
       payload: { agent: choice.name, model: slot.model, role, worktree, slot: slotLabel },
     });
-    // k5891: замер открывается сервисом при назначении (spawn_assigned), а не
-    // ручным agent-timer start; закрытие - по событию завершения субагента DSH.
+    // k5891/k5930: замер открывается сервисом при назначении (spawn_assigned), а не
+    // ручным agent-timer start; завершение субагента - пауза, закрытие - по Done карточки.
+    // Оценка и сложность - из карточки (поля, затем note-конвенция): авто-замер не пустой.
     if (store.measurements?.add) {
+      const estimate = readEstimate(card);
       openMeasurementForAssignment({
         store, cardId: card.id, agent: choice.name, model: slot.model,
-        startTs: iso(at), estimateMin: card.estimateMin ?? null, complexity: card.complexity ?? null,
+        startTs: iso(at), estimateMin: estimate?.minutes ?? null, complexity: estimate?.complexity ?? null,
       });
     }
   });

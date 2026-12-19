@@ -36,6 +36,14 @@ describe('k4086 живость замеров', () => {
     expect(s.stale).toBe(0);
   });
 
+  it('k5930: агент с замером на паузе - не мёртвый старт', () => {
+    const s = openTimerSummary([start], { staleMin: 15, now, pausedAgents: new Set(['coder-1']) });
+    expect(s.stale).toBe(0);
+    expect(s.paused).toBe(1);
+    expect(s.pausedByCard).toEqual({ k1: 1 });
+    expect(s.staleByCard).toEqual({});
+  });
+
   it('finish после dispatch снимает активность, а старый dispatch не считается', () => {
     dispatch('coder-1', '2026-12-15T22:05:00Z');
     const finished = [start, { kind: 'finish', agent: 'coder-1', card: 'k1', ts: '2026-12-15T22:10:00Z' }];

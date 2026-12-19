@@ -1,21 +1,26 @@
-// k5891: жизненный цикл замера - start на spawn_assigned, finish по subagent/end,
-// total = реальное время, этапы из session-событий DSH (§10.4, §14.1).
+// k5891/k5930: жизненный цикл замера - сегменты одной работы.
+// spawn_assigned открывает/продолжает замер, subagent/end - пауза (сегмент закрыт),
+// Done карточки - закрытие; total = сумма сегментов, паузы отдельно.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import { openStore } from '../store/index.mjs';
 import { chooseForStage } from './spawn.mjs';
+import { createCardTools } from '../tools/cards.mjs';
+import { calibrationRecordsFromStore } from '../estimate.mjs';
+import { workMinutes } from '../measurement-segments.mjs';
 import {
-  createMeasurementLifecycle, openMeasurementForAssignment, projectSessionTrace, stageForTool,
+  createMeasurementLifecycle, openMeasurementForAssignment, projectSessionTrace, resumeMeasurement, stageForTool,
 } from './measurement-lifecycle.mjs';
 
 const CARD = 'k7001';
 const MODEL = 'sub/model';
 const T0 = '2026-12-19T10:00:00.000Z';
-const T1 = '2026-12-19T10:05:00.000Z';
+const at = (min) => new Date(Date.parse(T0) + min * 60000).toISOString();
 
 let dir;
 let store;
@@ -24,7 +29,8 @@ beforeEach(() => {
   store = openStore({ file: ':memory:' });
   store.columns.save({ id: 'todo', title: 'Todo', position: 0 });
   store.columns.save({ id: 'in_progress', title: 'In Progress', position: 1 });
-  store.cards.create({ id: CARD, columnId: 'todo', title: 'Замер k5891', complexity: 2, estimateMin: 20 });
+  store.columns.save({ id: 'done', title: 'Done', position: 2 });
+  store.cards.create({ id: CARD, columnId: 'todo', title: 'Замер k5930', complexity: 2, estimateMin: 20 });
 });
 
 afterEach(() => {
@@ -36,6 +42,8 @@ afterEach(() => {
 const iso = (offsetSec) => new Date(Date.parse(T0) + offsetSec * 1000).toISOString();
 const childSession = (id) => ({ id, header: { origin: 'subagent', parentSession: 's-lead' } });
 const sumSeconds = (stages, name) => stages.filter((s) => s.name === name).reduce((sum, s) => sum + s.sec, 0);
+const doneCard = (id = CARD) => createCardTools({ store, actor: 'lead', rulesVersion: '1' })
+  .move(id, 'done', 'работа закончена', { confirm: true });
 
 describe('stageForTool', () => {
   it('маппит инструменты и команды shell в этапы замеров', () => {
@@ -84,8 +92,8 @@ describe('projectSessionTrace', () => {
   });
 });
 
-describe('measurement lifecycle', () => {
-  it('start на spawn_assigned → события сессии → subagent/end: total = реальное время, этапы из событий', () => {
+describe('measurement lifecycle: один замер на работу', () => {
+  it('spawn_assigned открывает замер с оценкой карточки; subagent/end - пауза, Done - закрытие', () => {
     const outcome = chooseForStage(store.cards.get(CARD), 'coder', {
       store, now: new Date(T0), settings: { 'pool.models': [{ model: MODEL, count: 1 }] },
     });
@@ -99,6 +107,8 @@ describe('measurement lifecycle', () => {
     assert.equal(opened.model, MODEL);
     assert.equal(opened.estimateMin, 20);
     assert.equal(opened.complexity, 2);
+    assert.equal(opened.segments.length, 1);
+    assert.equal(opened.segments[0].endTs, null);
 
     const lifecycle = createMeasurementLifecycle({ store });
     lifecycle.onSessionEvent({ id: 's-lead' }, {
@@ -118,19 +128,26 @@ describe('measurement lifecycle', () => {
       { type: 'turn/end', seq: 8, time: Date.parse(iso(120)), data: { turn: 1 } },
     ];
     for (const event of events) lifecycle.onSessionEvent(session, event);
-    const closed = lifecycle.onSubagentEnd({ id: 's-child', stopReason: 'completed' }, T1);
-    assert.ok(closed);
-    assert.equal(closed.finishTs, T1);
-    assert.equal(closed.startTs, T0);
-    assert.equal((Date.parse(closed.finishTs) - Date.parse(closed.startTs)) / 60000, 5);
-    assert.equal(closed.stagesSource, 'hooks');
-    assert.equal(sumSeconds(closed.stages, 'study'), 60);
-    assert.equal(sumSeconds(closed.stages, 'implement'), 60);
-    assert.equal(closed.toolCalls, 2);
-    assert.equal(closed.rounds, 1);
-    assert.equal(closed.tokensIn, 50);
-    assert.equal(closed.tokensOut, 10);
-    assert.equal(closed.retries, 0);
+    const paused = lifecycle.onSubagentEnd({ id: 's-child', stopReason: 'completed' }, at(5));
+    assert.ok(paused, 'пауза записана');
+    assert.equal(paused.finishTs, null, 'замер НЕ закрыт завершением субагента');
+    assert.equal(paused.startTs, T0);
+    assert.equal(paused.segments.length, 1);
+    assert.equal(paused.segments[0].endTs, at(5));
+    assert.equal(paused.stagesSource, 'hooks');
+    assert.equal(sumSeconds(paused.stages, 'study'), 60);
+    assert.equal(sumSeconds(paused.stages, 'implement'), 60);
+    assert.equal(paused.toolCalls, 2);
+    assert.equal(paused.rounds, 1);
+    assert.equal(paused.tokensIn, 50);
+    assert.equal(paused.tokensOut, 10);
+    assert.equal(paused.retries, 0);
+    assert.equal(workMinutes(paused, at(5)), 5);
+
+    doneCard();
+    const closed = store.measurements.get(opened.id);
+    assert.ok(closed.finishTs, 'Done закрывает замер');
+    assert.equal(workMinutes(closed, closed.finishTs), 5);
   });
 
   it('self-report fallback: без session-событий этапы агента дают stages_source=agent; оба источника → mixed', () => {
@@ -143,9 +160,9 @@ describe('measurement lifecycle', () => {
       type: 'subagent/catalog', seq: 1, time: Date.parse(T0),
       data: { version: 3, childId: 's-child-x', childCreatedAt: Date.parse(T0), mode: 'continuable', label: 'x', name: 'coder-1x' },
     });
-    const closed = lifecycle.onSubagentEnd({ id: 's-child-x' }, T1);
-    assert.equal(closed.stagesSource, 'agent');
-    assert.deepEqual(closed.stages, [{ name: 'implement', sec: 120 }]);
+    const paused = lifecycle.onSubagentEnd({ id: 's-child-x' }, at(5));
+    assert.equal(paused.stagesSource, 'agent');
+    assert.deepEqual(paused.stages, [{ name: 'implement', sec: 120 }]);
 
     const opened2 = openMeasurementForAssignment({
       store, cardId: CARD, agent: 'coder-2x', model: MODEL, startTs: T0, estimateMin: 20, complexity: 2,
@@ -162,20 +179,135 @@ describe('measurement lifecycle', () => {
     lifecycle2.onSessionEvent(childSession('s-child-y'), {
       type: 'tool/ptc-dispatch', seq: 3, time: Date.parse(iso(11)), data: { subCallId: 'c1', name: 'edit', arguments: {}, content: [] },
     });
-    const closed2 = lifecycle2.onSubagentEnd({ id: 's-child-y' }, T1);
-    assert.equal(closed2.stagesSource, 'mixed');
-    assert.equal(sumSeconds(closed2.stages, 'implement'), 10);
+    const paused2 = lifecycle2.onSubagentEnd({ id: 's-child-y' }, at(5));
+    assert.equal(paused2.stagesSource, 'mixed');
+    assert.equal(sumSeconds(paused2.stages, 'study'), 30);
+    assert.equal(sumSeconds(paused2.stages, 'implement'), 10);
   });
 
-  it('disposal сессии тоже закрывает замер (агент перестал работать)', () => {
-    openMeasurementForAssignment({ store, cardId: CARD, agent: 'coder-1d', model: MODEL, startTs: T0 });
+  it('disposal сессии - тоже пауза, а не закрытие', () => {
+    const opened = openMeasurementForAssignment({ store, cardId: CARD, agent: 'coder-1d', model: MODEL, startTs: T0 });
     const lifecycle = createMeasurementLifecycle({ store });
     lifecycle.onSessionEvent({ id: 's-lead' }, {
       type: 'subagent/catalog', seq: 1, time: Date.parse(T0),
       data: { version: 3, childId: 's-child-d', childCreatedAt: Date.parse(T0), mode: 'continuable', label: 'd', name: 'coder-1d' },
     });
-    const closed = lifecycle.onSessionDisposed({ id: 's-child-d' }, T1);
-    assert.ok(closed);
-    assert.equal(closed.finishTs, T1);
+    const paused = lifecycle.onSessionDisposed({ id: 's-child-d' }, at(4));
+    assert.ok(paused);
+    assert.equal(paused.finishTs, null);
+    assert.equal(paused.segments[0].endTs, at(4));
+    assert.equal(store.measurements.get(opened.id).finishTs, null);
+  });
+
+  it('2-3 цикла stop→start: один замер, работа = сумма сегментов, паузы отдельно', () => {
+    const first = openMeasurementForAssignment({ store, cardId: CARD, agent: 'coder-3x', model: MODEL, startTs: at(0), estimateMin: 30, complexity: 2 });
+    store.measurements.closeSegment(first.id, at(10));      // сегмент 1: 10 мин
+    const second = resumeMeasurement({ store, cardId: CARD, agent: 'coder-3x', at: at(15) });
+    assert.equal(second.id, first.id, 'старт после паузы - тот же замер');
+    store.measurements.closeSegment(second.id, at(20));     // сегмент 2: 5 мин
+    const third = resumeMeasurement({ store, cardId: CARD, agent: 'coder-3x', at: at(25) });
+    assert.equal(third.id, first.id);
+    assert.equal(third.segments.length, 3);
+    store.measurements.closeSegment(third.id, at(32));      // сегмент 3: 7 мин
+    assert.equal(workMinutes(third, at(32)), 22);           // 10 + 5 + 7
+    const open = store.measurements.get(first.id);
+    assert.equal(open.finishTs, null, 'замер открыт, пока карточка в работе');
+    assert.equal(store.measurements.openFor(CARD, 'coder-3x').length, 1);
+    // календарь от T0 до 32-й минуты = 32, работа 22, паузы 10 (5 + 5).
+    const pauseMin = Math.round((32 - workMinutes(open, at(32))) * 10) / 10;
+    assert.equal(pauseMin, 10);
+    doneCard();
+    const closed = store.measurements.get(first.id);
+    assert.ok(closed.finishTs);
+    assert.equal(workMinutes(closed, closed.finishTs), 22);
+  });
+
+  it('ручной start после авто не создаёт второй замер и не перезаписывает оценку', () => {
+    const auto = openMeasurementForAssignment({ store, cardId: CARD, agent: 'coder-4x', model: MODEL, startTs: T0 });
+    assert.equal(auto.estimateMin, 20);
+    const manual = resumeMeasurement({ store, cardId: CARD, agent: 'coder-4x', at: at(3), estimateMin: 45, complexity: 3 });
+    assert.equal(manual.id, auto.id, 'тот же id');
+    assert.equal(manual.estimateMin, 20, 'уже записанная оценка не перезаписывается');
+    assert.equal(manual.complexity, 2);
+    assert.equal(manual.segments.length, 1, 'старт при идущем сегменте ничего не открывает');
+    store.measurements.closeSegment(manual.id, at(4));
+    const again = resumeMeasurement({ store, cardId: CARD, agent: 'coder-4x', at: at(6) });
+    assert.equal(again.id, auto.id);
+    assert.equal(again.segments.length, 2);
+    assert.equal(store.measurements.openAll().filter((m) => m.agent === 'coder-4x').length, 1);
+  });
+
+  it('авто-замер берёт оценку из note, если поля карточки пусты', () => {
+    store.cards.update(CARD, { note: 'Оценка: C3 · 45 мин', complexity: null, estimateMin: null });
+    const outcome = chooseForStage(store.cards.get(CARD), 'coder', {
+      store, now: new Date(T0), settings: { 'pool.models': [{ model: MODEL, count: 1 }] },
+    });
+    assert.ok(outcome.assigned);
+    const opened = store.measurements.activeFor(outcome.assigned.agent);
+    assert.equal(opened.estimateMin, 45);
+    assert.equal(opened.complexity, 3);
+  });
+
+  it('миграция v15→v16 заполняет сегменты старых замеров из start/finish', () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meas-mig-'));
+    try {
+      const file = path.join(dir, 'orchestrator.db');
+      store.close();
+      store = openStore({ file });
+      store.columns.save({ id: 'todo', title: 'Todo', position: 0 });
+      store.columns.save({ id: 'in_progress', title: 'In Progress', position: 1 });
+      store.columns.save({ id: 'done', title: 'Done', position: 2 });
+      store.cards.create({ id: CARD, columnId: 'todo', title: 'Замер k5930', complexity: 2, estimateMin: 20 });
+      const old = store.measurements.add({ cardId: CARD, agent: 'coder-old', startTs: at(0), finishTs: at(30), estimateMin: 20, complexity: 2 });
+      store.close();
+      const raw = new DatabaseSync(file);
+      raw.prepare('UPDATE measurements SET segments_json = ? WHERE id = ?').run('[]', old.id);
+      raw.exec('PRAGMA user_version = 15');
+      raw.close();
+      store = openStore({ file });
+      const row = store.measurements.get(old.id);
+      assert.deepEqual(row.segments, [{ startTs: at(0), endTs: at(30) }]);
+      assert.equal(workMinutes(row), 30);
+    } finally {
+      store?.close();
+      store = null;
+      fs.rmSync(dir, { recursive: true, force: true });
+      dir = null;
+    }
+  });
+
+  it('collapse: дубли открытых замеров сводятся в один, оценка и сегменты сохраняются', () => {
+    const early = store.measurements.add({ cardId: CARD, agent: 'coder-6x', model: MODEL, startTs: at(0) });
+    store.measurements.closeSegment(early.id, at(5));
+    const late = store.measurements.add({ cardId: CARD, agent: 'coder-6x', model: MODEL, startTs: at(1), estimateMin: 40, complexity: 3, stages: [{ name: 'study', sec: 60 }] });
+    const extra = store.measurements.add({ cardId: CARD, agent: 'coder-6x', model: MODEL, startTs: at(2) });
+    assert.equal(store.measurements.openAll().filter((m) => m.agent === 'coder-6x').length, 3);
+
+    const report = store.measurements.collapseOpenDuplicates({ now: at(10), dryRun: true });
+    assert.equal(report.merged, 1);
+    assert.equal(store.measurements.openAll().filter((m) => m.agent === 'coder-6x').length, 3, 'dry-run ничего не меняет');
+
+    const applied = store.measurements.collapseOpenDuplicates({ now: at(10) });
+    assert.equal(applied.merged, 1);
+    assert.equal(applied.closed, 2);
+    const open = store.measurements.openAll().filter((m) => m.agent === 'coder-6x');
+    assert.equal(open.length, 1);
+    assert.equal(open[0].id, early.id, 'остаётся самый ранний');
+    assert.equal(open[0].estimateMin, 40, 'оценка слита из дубля');
+    assert.equal(open[0].complexity, 3);
+    assert.deepEqual(open[0].stages, [{ name: 'study', sec: 60 }]);
+    assert.equal(open[0].segments.length, 1);
+    assert.equal(open[0].segments[0].startTs, at(0));
+    assert.equal(open[0].segments[0].endTs, null, 'идущий сегмент остаётся открытым');
+    for (const closed of [late, extra]) {
+      const row = store.measurements.get(closed.id);
+      assert.ok(row.finishTs);
+      assert.equal(row.collapsedInto, early.id);
+    }
+    // Калибровка схлопнутые строки не считает: иначе один факт учтён трижды.
+    store.measurements.finish(early.id, { finishTs: at(20) });
+    const records = calibrationRecordsFromStore(store);
+    assert.equal(records.filter((r) => r.card === CARD).length, 1);
+    assert.equal(records.find((r) => r.card === CARD).total_min, 20);
   });
 });

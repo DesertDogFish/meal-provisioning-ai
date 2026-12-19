@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { copyScriptsFixture, scriptsProjectFixture } from '../../testlib/fixtures.mjs';
 import { seedBoardStore } from '../../testlib/seed-board-store.mjs';
+import { openStore } from '../../lib/store/index.mjs';
 import { afterEach, describe, it } from 'node:test';
 import { expect } from '../../testlib/expect.mjs';
 
@@ -293,6 +294,88 @@ describe('agent-timer: доска из store, а не из архивного JS
       .split('\n').filter(Boolean).map((l) => JSON.parse(l));
     expect(all.find((r) => r.kind === 'start')).toMatchObject({ complexity: 4, estimate_min: 20 });
     expect(all.find((r) => r.kind === 'finish')).toMatchObject({ complexity: 4, estimate_min: 20 });
+  });
+});
+
+describe('agent-timer: один замер на работу, повторный start - продолжение (k5930)', () => {
+  const board = (note = 'Оценка: C2 · 15 мин') => seedBoardStore({
+    storeFile: path.join(dir, '.dsh', 'orchestrator.db'),
+    board: { cards: [{ id: 'k1', note }] },
+  });
+  const withStore = (fn) => {
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try { return fn(store); } finally { store.close(); }
+  };
+
+  it('повторный start не пишет вторую start-запись и не перезаписывает оценку', () => {
+    makeProject();
+    board();
+    run(['start', '--card', 'k1', '--agent', 'c1', '--model', 'm/1']);
+    const second = run(['start', '--card', 'k1', '--agent', 'c1', '--model', 'm/1', '--estimate', '20']);
+    expect(second).toContain('продолжение того же замера');
+    expect(records().filter((r) => r.kind === 'start')).toHaveLength(1);
+    withStore((store) => {
+      const open = store.measurements.openAll();
+      expect(open).toHaveLength(1);
+      expect(open[0].estimateMin).toBe(15);
+      expect(open[0].complexity).toBe(2);
+      expect(open[0].segments).toHaveLength(1);
+    });
+  });
+
+  it('ручной start привязывается к авто-замеру спавна, а не создаёт второй', () => {
+    makeProject();
+    board();
+    const autoId = withStore((store) => store.measurements.add({
+      cardId: 'k1', agent: 'c1', model: 'm/1', startTs: '2026-12-19T10:00:00.000Z',
+    }).id);
+    run(['start', '--card', 'k1', '--agent', 'c1', '--model', 'm/1']);
+    withStore((store) => {
+      const open = store.measurements.openAll();
+      expect(open).toHaveLength(1);
+      expect(open[0].id).toBe(autoId);
+    });
+  });
+
+  it('finish - пауза: сегмент закрыт, замер остаётся открытым до Done', () => {
+    makeProject();
+    board();
+    run(['start', '--card', 'k1', '--agent', 'c1', '--model', 'm/1']);
+    run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
+    expect(records().find((r) => r.kind === 'finish').paused).toBe(true);
+    withStore((store) => {
+      const open = store.measurements.activeFor('c1');
+      expect(open).not.toBe(null);
+      expect(open.finishTs).toBe(null);
+      expect(open.segments).toHaveLength(1);
+      expect(open.segments[0].endTs).not.toBe(null);
+    });
+    run(['start', '--card', 'k1', '--agent', 'c1', '--model', 'm/1']);
+    withStore((store) => {
+      const open = store.measurements.activeFor('c1');
+      expect(open.segments).toHaveLength(2);
+      expect(open.segments[1].endTs).toBe(null);
+    });
+  });
+
+  it('collapse штатно сводит дубли открытых замеров и сохраняет оценку', () => {
+    makeProject();
+    board();
+    withStore((store) => {
+      store.measurements.add({ cardId: 'k1', agent: 'c1', startTs: '2026-12-19T10:00:00.000Z' });
+      store.measurements.add({ cardId: 'k1', agent: 'c1', startTs: '2026-12-19T10:00:02.000Z', estimateMin: 15, complexity: 2 });
+    });
+    const dry = run(['collapse', '--card', 'k1', '--dry-run']);
+    expect(dry).toContain('свёл бы');
+    withStore((store) => expect(store.measurements.openAll()).toHaveLength(2));
+    const out = run(['collapse', '--card', 'k1']);
+    expect(out).toContain('сведено');
+    withStore((store) => {
+      const open = store.measurements.openAll();
+      expect(open).toHaveLength(1);
+      expect(open[0].estimateMin).toBe(15);
+      expect(open[0].complexity).toBe(2);
+    });
   });
 });
 

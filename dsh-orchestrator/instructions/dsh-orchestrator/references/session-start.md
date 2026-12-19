@@ -45,8 +45,9 @@
 - [ ] Пул/ветка/ворота прочитаны из `process-settings.mjs` (`pool_show` — фактический пул store);
       worktree под мою карточку свежий (`worktree.mjs add`/`sync`), lease взят, стенд поднят или
       замок свободен.
-- [ ] Замер открыт ДО spawn-guard (`agent-timer start`, модель из `pool.models`), бриф с
-      «Изоляция: worktree …»; после dispatch — живой субагент и `spawn-ack`.
+- [ ] Замер открыт ДО spawn-guard самим `spawn_request`/`spawn_assigned` (модель из `pool.models`,
+      оценка из карточки; ручной `agent-timer start` не нужен), бриф с «Изоляция: worktree …»;
+      после dispatch — живой субагент и `spawn-ack`.
 - [ ] Ревью — по коммиту в read-only снимке (`review-checkout.mjs create`, approve с `--review-dir`);
       ревьюер не кодит и не совпадает с автором.
 - [ ] Пуш/CI: `ci-status.mjs` свежий; при красном CI — не пушим, `ci-red` первым слотом.

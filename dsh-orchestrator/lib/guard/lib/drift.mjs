@@ -35,6 +35,7 @@ import { boardStatusDrift } from '../rules/task-status.mjs';
 import { openTimerSummary } from '../rules/timer-journal.mjs';
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
 import { projectFs, projectRoot } from '../context.mjs';
+import { readMeasurementStates } from './measurement-pauses.mjs';
 import { isKnowledgeArchived } from '../../process/knowledge-archive.mjs';
 
 let argv = process.argv.slice(2);
@@ -113,9 +114,12 @@ function driftMetrics() {
   // как и активный dispatch; для отсутствующих в сессии остаётся порог по давности.
   const sessionLiveAgents = readLiveAgentsSnapshot({ root: mainCheckoutRoot(projectRoot()) });
   const activeAgents = new Set([...dispatchedAgents(records), ...sessionLiveAgents]);
+  // k5930: замер на паузе (стоп агента без Done) - не мёртвый старт.
+  const { pausedAgents } = readMeasurementStates();
   const journal = openTimerSummary(records, {
     staleMin: processSettings(loadProcessBudget()).staleMin,
     activeAgents,
+    pausedAgents,
   });
   return {
     rows: rows.length,
@@ -126,8 +130,10 @@ function driftMetrics() {
     openByCard: journal.openByCard,
     openLive: journal.live,
     openStale: journal.stale,
+    openPaused: journal.paused,
     liveByCard: journal.liveByCard,
     staleByCard: journal.staleByCard,
+    pausedByCard: journal.pausedByCard,
   };
 }
 
@@ -201,7 +207,8 @@ function printReport(report) {
   console.log('=== 4. метрики ↔ сырой журнал');
   const m = report.metrics;
   if (m.approximate) console.log(`  ! строки с «~» (оценочные, не измеренные): ${m.approximate} из ${m.rows}`);
-  if (m.open) console.log(`  ! открытые замеры: живых ${m.openLive}, мёртвых стартов ${m.openStale}${m.openStale ? ' (агент отчитался?)' : ' - коммит не блокируют'}`);
+  if (m.open) console.log(`  ! открытые замеры: живых ${m.openLive}, на паузе ${m.openPaused ?? 0}, мёртвых стартов ${m.openStale}${m.openStale ? ' (агент отчитался?)' : ' - коммит не блокируют'}`);
+  if (m.openPaused) console.log('    пауза = стоп агента без Done: это не мёртвый старт, замер жив до закрытия карточки');
   if (!m.approximate && !m.open) console.log(`  ✓ ${m.rows} строк, стартов ${m.starts}, закрыто ${m.finishes}`);
 
   console.log(problems ? `\nИТОГО проблем: ${problems}` : '\nрасхождений нет');

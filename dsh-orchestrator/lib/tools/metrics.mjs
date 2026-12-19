@@ -10,6 +10,7 @@
  * возможен только после агрегатного метода в store.
  */
 import { EVENT_ACTORS } from '../store/events.mjs';
+import { workMinutes } from '../measurement-segments.mjs';
 import { computeSignals, improvementCandidates, previousWindowStart } from '../process/metrics/signals.mjs';
 
 /** Окно metric_show по умолчанию: последние 30 дней до момента вызова. */
@@ -135,7 +136,8 @@ function minutesOf(measurement) {
   const start = Date.parse(measurement.startTs);
   const finish = measurement.finishTs === null ? NaN : Date.parse(measurement.finishTs);
   if (!Number.isFinite(start) || !Number.isFinite(finish) || finish < start) return 0;
-  return (finish - start) / 60000;
+  // k5930: минуты работы - сумма сегментов; паузы между запусками не входят.
+  return workMinutes(measurement, measurement.finishTs);
 }
 
 const round1 = (value) => Math.round(value * 10) / 10;
