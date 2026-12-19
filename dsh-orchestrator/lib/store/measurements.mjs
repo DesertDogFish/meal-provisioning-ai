@@ -50,7 +50,12 @@ export function createMeasurementsRepository(db) {
     'INSERT INTO measurements (card_id, agent, model, start_ts, finish_ts, estimate_min, complexity, stages_json, stages_source, tokens_in, tokens_out, tool_calls, retries, rounds)'
     + ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   );
-  const finishStmt = db.prepare('UPDATE measurements SET finish_ts = ?, stages_json = COALESCE(?, stages_json) WHERE id = ?');
+  const finishStmt = db.prepare(
+    'UPDATE measurements SET finish_ts = ?, stages_json = COALESCE(?, stages_json),'
+    + ' stages_source = COALESCE(?, stages_source), tokens_in = COALESCE(?, tokens_in),'
+    + ' tokens_out = COALESCE(?, tokens_out), tool_calls = COALESCE(?, tool_calls),'
+    + ' retries = COALESCE(?, retries), rounds = COALESCE(?, rounds) WHERE id = ?',
+  );
   const stagesStmt = db.prepare('UPDATE measurements SET stages_json = ? WHERE id = ?');
   const activeStmt = db.prepare(
     'SELECT * FROM measurements WHERE agent = ? AND finish_ts IS NULL ORDER BY start_ts DESC, id DESC LIMIT 1',
@@ -80,9 +85,27 @@ export function createMeasurementsRepository(db) {
     );
     return toMeasurement(getStmt.get(result.lastInsertRowid));
   };
-  /** Финиш закрывает замер; stages не передан - этапы остаются как были. */
-  const finish = (id, { finishTs = nowIso(), stages } = {}) => {
-    finishStmt.run(finishTs, stages === undefined ? null : stagesJson(stages), id);
+  /**
+   * Финиш закрывает замер; stages/счётчики не переданы - поля остаются как были.
+   * Счётчики - целое >= 0 или null (null значит «не мерили», не ноль).
+   */
+  const finish = (id, {
+    finishTs = nowIso(), stages, stagesSource, tokensIn, tokensOut, toolCalls, retries, rounds,
+  } = {}) => {
+    const validateSource = stagesSource === undefined || stagesSource === null
+      ? null
+      : (STAGES_SOURCES.includes(stagesSource) ? stagesSource : (() => { throw new TypeError('measurements.stagesSource: одно из ' + STAGES_SOURCES.join('|')); })());
+    finishStmt.run(
+      finishTs,
+      stages === undefined ? null : stagesJson(stages),
+      validateSource,
+      tokensIn === undefined ? null : counter(tokensIn, 'measurements.tokensIn'),
+      tokensOut === undefined ? null : counter(tokensOut, 'measurements.tokensOut'),
+      toolCalls === undefined ? null : counter(toolCalls, 'measurements.toolCalls'),
+      retries === undefined ? null : counter(retries, 'measurements.retries'),
+      rounds === undefined ? null : counter(rounds, 'measurements.rounds'),
+      id,
+    );
     return toMeasurement(getStmt.get(id));
   };
 

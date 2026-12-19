@@ -421,6 +421,8 @@ function iterationRows(store, window) {
     tCode: journalNumber(row.tCode), tReview: journalNumber(row.tReview),
     files: journalNumber(row.files), lines: journalNumber(row.tree),
     model: row.model || null, kind: row.kind || null,
+    // k5891: ручные строки без замера помечены недостоверными (числа заменены «нет данных»).
+    source: row.source ?? 'manual', unreliable: (row.source ?? 'manual') === 'unreliable',
   })).filter((row) => row.date >= from && row.date <= to);
 }
 

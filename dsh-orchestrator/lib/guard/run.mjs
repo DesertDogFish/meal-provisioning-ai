@@ -1018,34 +1018,8 @@ try {
   }
 } catch { /* реестра теорий ещё нет - проверять нечего */ }
 
-if (board && projectFs.existsSync(cyc) && projectFs.existsSync('tasks/retro-log.md')) {
-  const retro = projectFs.readFileSync('tasks/retro-log.md', 'utf8');
-  const cycle = projectFs.readFileSync(cyc, 'utf8');
-  const iters = [...retro.matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1]));
-  const lastIter = iters.length ? Math.max(...iters) : 0;
-  if (lastIter) {
-    const hasObservation = new RegExp(`\\(итерация ${lastIter}\\)`).test(cycle);
-    const lastEntry = retro.slice(Math.max(0, retro.lastIndexOf('## Итерация')));
-    // Владелец (16.12.2026): дату H сравниваем с датой итерации, а не с «сегодня» -
-    // иначе итерация, закрытая вчера, краснеет сразу после полуночи.
-    const takenAt = /Снято:\s*(\d{4})-(\d{2})-(\d{2})/.exec(lastEntry);
-    const iterDay = takenAt
-      ? `${takenAt[3]}.${takenAt[2]}`
-      : new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(5, 10).split('-').reverse().join('.');
-    const freshH = [...cycle.matchAll(/^\|\s*(H\d+)\s*\|\s*(\d{2}\.\d{2})\s*\|/gm)].filter((m) => m[2] === iterDay).map((m) => m[1]);
-    const noHypothesis = /Без гипотезы:\s*\S/.test(lastEntry);
-    const ownerApproved = /Владелец разрешил:\s*\S/.test(lastEntry);
-    if (noHypothesis && !ownerApproved) {
-      add('гипотезы', `итерация ${lastIter}: «Без гипотезы» без разрешения владельца`, 'сначала спроси владельца; цитату передать: --owner-ok "<цитата>" или записью tmp/owner-approvals.json');
-    } else if (noHypothesis) {
-      ok.push(`гипотезы: итерация ${lastIter} без гипотезы с причиной и разрешением владельца`);
-    } else if (!hasObservation && !freshH.length) {
-      add('гипотезы', `итерация ${lastIter} закрыта, а новой гипотезы или наблюдения по H нет`, 'в следующей итерации: --new-hypothesis "…" --prediction "…" или --observation "…" (гипотеза выберется сама); нечего проверять - --no-hypothesis "причина"');
-    } else {
-      ok.push(`гипотезы: итерация ${lastIter} связана с ${hasObservation ? 'наблюдением' : 'новой H ' + freshH.join(',')}`);
-    }
-  }
-}
+// k5891: правило «каждая итерация даёт новую гипотезу или наблюдение» снято (§15):
+// гипотезы/теории - архив, а не действующая сущность; метрика не зависит от H.
 
 // 7л) открытые замеры из сводного дрейфа (scripts/drift.mjs, класс 4).
 // Доска↔файлы, номера итераций и инжект уже разобраны выше (7з, 4д, 4б) из того же отчёта -
@@ -1182,25 +1156,7 @@ if (closingCard && projectFs.existsSync('tasks/metrics-log.md')) {
   }
 }
 
-if (cycText) {
-  // Свежесть итерации: последняя записанная итерация должна была дать новую H или наблюдение.
-  const last = hypStatus.lastIter;
-  if (last) {
-    const hasObs = [...hypStatus.observations.values()].some((iters) => iters.has(last));
-    const noHypothesis = /Без гипотезы:\s*\S/.test(hypStatus.retroText.slice(Math.max(0, hypStatus.retroText.lastIndexOf('## Итерация'))));
-    if (!noHypothesis) {
-      if (!hasObs && !hypStatus.createdToday.length) {
-        add(
-          'гипотезы',
-          `итерация ${last} без новой гипотезы и без проверки (наблюдения) — правило «каждая итерация даёт новое» нарушено`,
-          'в следующей итерации: --new-hypothesis "…" --prediction "…" или --observation "…" (гипотеза выберется сама)',
-        );
-      } else {
-        ok.push(`гипотезы: итерация ${last} дала ${hasObs ? 'проверку' : 'новую H ' + hypStatus.createdToday.join(',')}`);
-      }
-    }
-  }
-}
+// k5891: проверка «итерация дала новую H или наблюдение» снята (§15).
 
 // 7м) ротация гипотез: за последние раунды проверялись РАЗНЫЕ гипотезы, а не одна и та же.
 // Правило «каждый раунд — новая гипотеза» иначе живёт только в brief.mjs, а его можно обойти,

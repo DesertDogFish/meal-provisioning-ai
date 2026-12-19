@@ -295,7 +295,10 @@ CREATE TABLE IF NOT EXISTS iterations (
   note      TEXT NOT NULL DEFAULT '',
   model     TEXT,
   kind      TEXT,
-  ts        TEXT NOT NULL
+  ts        TEXT NOT NULL,
+  -- k5891: происхождение строки - замер (measured), ручной ввод (manual) или
+  -- опровергнутая ручная строка до k5891 (unreliable: числа заменены «нет данных»).
+  source    TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('measured','manual','unreliable'))
 );
 CREATE INDEX IF NOT EXISTS idx_iterations_number ON iterations(iteration);
 

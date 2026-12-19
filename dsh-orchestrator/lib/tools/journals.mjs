@@ -16,6 +16,7 @@ import {
   closeIteration, debtOnlyProblems, nextIterationNumber, workspaceJournalPaths,
 } from '../services/iteration.mjs';
 import { rotateJournal } from '../services/journal-rotation.mjs';
+import { MEASURED_ARG_FIELDS, manualFieldError, measuredFieldValues, metricsForCard } from '../services/iteration-metrics.mjs';
 
 export const ERROR_CODES = Object.freeze({
   INVALID_ARGUMENT: 'INVALID_ARGUMENT',
@@ -67,21 +68,28 @@ function noteOf({ note, model, kind, lines }) {
   ].filter(Boolean).join(' ').replace(/\|/g, '/');
 }
 
-/** Строка метрики в формате живого журнала: обязательные поля проверены до записи. */
-export function metricRowOf(args = {}) {
-  const gates = metricNumber(args.gates, 'gates');
+/**
+ * Строка метрики в формате живого журнала: обязательные поля проверены до записи.
+ * k5891: measured - агрегат metricsForCard из store; тогда t-code/t-review/rounds/gates
+ * берутся только из замера (число или «нет данных: причина»), не из рук.
+ */
+export function metricRowOf(args = {}, measured = null) {
+  const values = measured ? measuredFieldValues(measured, new Map()) : null;
+  const valueOf = (key, name) => (values ? values[key] : metricNumber(args[name], name));
+  const gates = valueOf('gates', 'gates');
   return {
     date: localDate(),
     card: args.card,
-    tCode: metricNumber(args.tCode, 'tCode'),
-    tReview: metricNumber(args.tReview, 'tReview'),
-    rounds: metricNumber(args.rounds, 'rounds'),
+    tCode: valueOf('t-code', 'tCode'),
+    tReview: valueOf('t-review', 'tReview'),
+    rounds: valueOf('rounds', 'rounds'),
     gates,
     flakes: isFilled(args.flakes) ? args.flakes.trim() : (/^\d+$/.test(gates) && Number(gates) > 0 ? '0 из ' + gates : '—'),
     files: metricNumber(args.files, 'files'),
     tree: isFilled(args.tree) ? args.tree.trim() : '—',
     outcome: isFilled(args.outcome) ? args.outcome.trim() : '—',
     note: noteOf({ note: args.note, model: args.model, kind: args.kind, lines: args.lines }),
+    source: measured && measured.coderCount > 0 ? 'measured' : 'manual',
   };
 }
 
@@ -150,7 +158,13 @@ export function createJournalTools({ root, store = null, actor = 'lead', guard =
     if (!Number.isInteger(Number(iteration)) || Number(iteration) < 1) {
       fail(ERROR_CODES.INVALID_ARGUMENT, 'iteration_close.iteration: целое >= 1');
     }
-    const row = metricRowOf(args);
+    for (const key of MEASURED_ARG_FIELDS) {
+      if (args[key] !== undefined && args[key] !== null && String(args[key]).trim() !== '') {
+        fail(ERROR_CODES.INVALID_ARGUMENT, manualFieldError(key));
+      }
+    }
+    const measured = metricsForCard(store, args.card);
+    const row = metricRowOf(args, measured);
     const retro = {
       iteration: String(iteration),
       card: args.card,

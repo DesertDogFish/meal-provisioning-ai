@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mainCheckoutRoot } from '../session-files.mjs';
 
 /** Версия схемы, которую понимает этот код. БД с большей версией не открывается (downgrade запрещён). */
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 export const DEFAULT_DB_RELATIVE_PATH = path.join('.dsh', 'orchestrator.db');
 export const DEFAULT_BUSY_TIMEOUT_MS = 5000;
 /** Сколько backup-копий БД держим перед миграциями (§6.6). */
@@ -83,6 +83,9 @@ const REQUIRED_COLUMNS = Object.freeze({
     tool_calls: 'INTEGER',
     retries: 'INTEGER',
     rounds: 'INTEGER',
+  }),
+  iterations: Object.freeze({
+    source: "TEXT NOT NULL DEFAULT 'manual'",
   }),
 });
 
@@ -293,6 +296,42 @@ function rebuildAgents(db) {
   return true;
 }
 
+/**
+ * k5891: ручные строки итераций k5880..k5889 (без замера) содержали выдуманные
+ * числа t_code/t_review/rounds/gates — заменяем их честным «нет данных» и
+ * помечаем source='unreliable' (в store и рендере журнала).
+ */
+const UNRELIABLE_MANUAL_CARDS = Object.freeze([
+  'k5880', 'k5881', 'k5883', 'k5884', 'k5885', 'k5888', 'k5889', 'k5890',
+]);
+const UNRELIABLE_NOTE = '[недостоверно: ручной ввод, замер не вёлся до k5891]';
+const UNRELIABLE_VALUE = 'нет данных: ручной ввод, замер не вёлся (k5891)';
+
+function sanitizeUnreliableIterations(db) {
+  if (!tableExists(db, 'iterations')) return 0;
+  const placeholders = UNRELIABLE_MANUAL_CARDS.map(() => '?').join(', ');
+  const rows = db.prepare(
+    'SELECT id, note, source FROM iterations WHERE card IN (' + placeholders + ')',
+  ).all(...UNRELIABLE_MANUAL_CARDS);
+  if (!rows.length) return 0;
+  const update = db.prepare(
+    'UPDATE iterations SET t_code = ?, t_review = ?, rounds = ?, gates = ?, source = ?, note = ? WHERE id = ?',
+  );
+  let changed = 0;
+  for (const row of rows) {
+    const note = String(row.note ?? '').includes(UNRELIABLE_NOTE)
+      ? row.note
+      : String(row.note ?? '').trim() + (String(row.note ?? '').trim() ? ' ' : '') + UNRELIABLE_NOTE;
+    if (row.source === 'unreliable' && row.note === note) continue;
+    update.run(
+      UNRELIABLE_VALUE, UNRELIABLE_VALUE, UNRELIABLE_VALUE, UNRELIABLE_VALUE,
+      'unreliable', note, row.id,
+    );
+    changed += 1;
+  }
+  return changed;
+}
+
 /** Легаси-колонки доски -> семантические: карточки переносятся, старые записи колонок убираются. */
 function migrateColumnIds(db) {
   let mapped = 0;
@@ -367,8 +406,9 @@ export function migrate(db) {
       const complexity = migrateComplexity(db);
       const measurementsRebuilt = rebuildMeasurements(db, backup);
       const agentsRebuilt = rebuildAgents(db);
+      const unreliableMarked = sanitizeUnreliableIterations(db);
       db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
-      return { commentsRebuilt, measurementsRebuilt, agentsRebuilt, ...columns, ...complexity };
+      return { commentsRebuilt, measurementsRebuilt, agentsRebuilt, unreliableMarked, ...columns, ...complexity };
     });
     return { applied: true, version: SCHEMA_VERSION, backup, ...summary };
   } finally {

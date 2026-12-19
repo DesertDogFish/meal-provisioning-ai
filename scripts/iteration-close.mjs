@@ -29,7 +29,7 @@ import { describeOwnerApproval, findOwnerApproval as findOwnerApprovalIn } from 
 import { scanCommits } from './lib/git-scan.mjs';
 import { metricFields } from './lib/slice-cycle.mjs';
 import { JOURNAL_FILES, journalCommitMessage, journalCommitPlan } from './lib/stages.mjs';
-import { REQUIRED_FIELDS, describeProblem, parseNaSpecs, validateMetricFields } from './lib/metrics-fields.mjs';
+import { REQUIRED_FIELDS, describeProblem, naValue, parseNaSpecs, validateMetricFields } from './lib/metrics-fields.mjs';
 import { parseRawRecords, reviewerMinutesForCard, stagesForCard } from './lib/metrics-raw.mjs';
 import { parseReviewLog, reviewAutoForCard } from './lib/reviews-log.mjs';
 import { openStore, renderRetroEntry } from './lib/store/index.mjs';
@@ -42,6 +42,9 @@ import { hypothesisStatus } from './lib/hypothesis-status.mjs';
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
 import { appliedInIterations, cardIterations, gateProblems, parseFeedback, readRegistry } from './lib/feedback-registry.mjs';
 import { guardOutcome, journalFiles, nextIterationNumber, recordRetro, rollbackIteration, snapshotJournals, workspaceJournalPaths } from '../dsh-orchestrator/lib/services/iteration.mjs';
+import {
+  MEASURED_VALUE_FIELDS, manualFieldError, measuredFieldValues, metricsForCard,
+} from '../dsh-orchestrator/lib/services/iteration-metrics.mjs';
 
 const args = process.argv.slice(2);
 const get = (k, def = '') => {
@@ -60,6 +63,14 @@ const bigRetro = get('big-retro');
 if (!card || !retro) {
   console.error('нужны --card <id> и --retro "<что узнали>"');
   process.exit(2);
+}
+// k5891: t-code/t-review/rounds/gates считаются из закрытых замеров store,
+// ручной ввод этих обязательных полей не принимается.
+for (const key of MEASURED_VALUE_FIELDS) {
+  if (get(key).trim()) {
+    console.error(manualFieldError(key));
+    process.exit(4);
+  }
 }
 
 // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- dev-скрипт: команды - node scripts/*.mjs из констант
@@ -149,27 +160,10 @@ if (needBig && !bigRetro) {
   process.exit(1);
 }
 
-// P-18 (k4541): H и owner-ok не нужны, если срез нулевой (в коммитах карточки только .md)
-// или в ретро уже есть числа замера. Пустой срез (0 коммитов) нулевым НЕ считается:
-// доказательства «только документация» нет, и правило остаётся прежним.
-function sliceShape() {
-  try {
-    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- card - id карточки kNNNN из аргументов
-    const out = run(`git log --name-only --format=%H --grep=${card} -- .`);
-    const lines = out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-    const commits = lines.filter((l) => /^[0-9a-f]{40}$/i.test(l));
-    const files = lines.filter((l) => !/^[0-9a-f]{40}$/i.test(l));
-    return { commits: commits.length, files: files.length, codeFiles: files.filter((f) => !/\.md$/i.test(f)).length };
-  } catch {
-    return { commits: 0, files: 0, codeFiles: 0 };
-  }
-}
-const MEASURED_RETRO_RE = /(\d+\s*(?:мин|сек|мс|ч|файл|строк|тест|passed|failed|прогон)|\d+\s*\/\s*\d+|\d+\s*%)/i;
-const shape = sliceShape();
-const zeroSlice = shape.commits > 0 && shape.codeFiles === 0;
-const measuredRetro = MEASURED_RETRO_RE.test(retro);
-const hypothesisExempt = zeroSlice || measuredRetro;
-const exemptReason = zeroSlice ? 'срез нулевой: в коммитах карточки только .md' : measuredRetro ? 'в ретро есть числа замера' : '';
+// k5891 (§15): правило «каждая итерация даёт новую гипотезу/наблюдение» снято;
+// гипотезы/теории - архив, а не действующая сущность.
+const hypothesisExempt = true;
+const exemptReason = 'правило гипотезы на итерацию снято (k5891)';
 if (hypothesisExempt) console.log('H не требуется: ' + exemptReason);
 
 const noHypothesis = get('no-hypothesis');
@@ -305,13 +299,36 @@ let rawRecords = [];
 try { rawRecords = parseRawRecords(fs.readFileSync('tasks/metrics-raw.jsonl', 'utf8')); } catch { /* журнала нет - авто пустое */ }
 let reviewRecords = [];
 try { reviewRecords = parseReviewLog(fs.readFileSync('tasks/reviews.jsonl', 'utf8')); } catch { /* журнала нет - авто пустое */ }
+// k5891: обязательные поля и этапы - из закрытых замеров store. Ручной self-report
+// в metrics-raw остаётся только легаси-фолбэком для старых карточек без замера.
+let measuredStore;
+try {
+  measuredStore = openStore();
+} catch (e) {
+  console.error('store: метрика не записана: ' + (e?.message || e));
+  process.exit(5);
+}
+let measured;
+let measuredValues;
+const measuredNa = [];
+try {
+  measured = metricsForCard(measuredStore, card);
+  measuredValues = measuredFieldValues(measured, na, naValue);
+  for (const key of MEASURED_VALUE_FIELDS) {
+    if (na.has(key) && String(na.get(key)).trim()) measuredNa.push([key, na.get(key)]);
+    na.delete(key);
+  }
+} finally {
+  measuredStore?.close();
+}
 const stagesOfCard = stagesForCard(rawRecords, card);
+const hasMeasuredStages = measured.stageEntries.length > 0;
 let stagesApproval = null;
-if (!stagesOfCard.length) {
+if (!stagesOfCard.length && !hasMeasuredStages) {
   stagesApproval = findOwnerApproval();
   if (!stagesApproval?.ok) {
     if (stagesApproval?.ok === false) console.error('  ' + stagesApproval.reason + ': включи scripts/process-config.json → ownerApprovals.enabled.');
-    console.error(`ЭТАПЫ НЕ СНЯТЫ по ${card}: нет stage-записей в tasks/metrics-raw.jsonl - запиши этапы (node scripts/agent-timer.mjs stage …) или --stages-na "<причина>" --owner-ok "<цитата>"`);
+    console.error(`ЭТАПЫ НЕ СНЯТЫ по ${card}: нет этапов в замере store и stage-записей в tasks/metrics-raw.jsonl - запиши этапы или --stages-na "<причина>" --owner-ok "<цитата>"`);
     process.exit(1);
   }
   console.warn('этапы не сняты по разрешению владельца: ' + describeOwnerApproval(stagesApproval));
@@ -355,17 +372,20 @@ const flakesAuto = quarantineCount();
 // Явный флаг сильнее автоисточника; --na - явный отказ от значения, поэтому сильнее авто
 // (значение и причина одного поля вместе - ошибка, её ловит validateMetricFields).
 const explicit = {
-  't-code': get('t-code'), 't-review': get('t-review'), files: get('files'), lines: get('lines'),
-  rounds: get('rounds'), gates: get('gates'), model: get('model'), kind: get('kind'),
+  files: get('files'), lines: get('lines'), model: get('model'), kind: get('kind'),
 };
 const resolved = {};
 for (const { key } of REQUIRED_FIELDS) {
-  if (explicit[key]) resolved[key] = explicit[key];
+  if (MEASURED_VALUE_FIELDS.includes(key)) resolved[key] = measuredValues[key];
+  else if (explicit[key]) resolved[key] = explicit[key];
   else if (na.has(key)) resolved[key] = '';
   else resolved[key] = metricAuto[key] || '';
 }
-const autoFilled = REQUIRED_FIELDS.filter(({ key }) => !explicit[key] && !na.has(key) && metricAuto[key]);
+const autoFilled = REQUIRED_FIELDS.filter(({ key }) => !MEASURED_VALUE_FIELDS.includes(key) && !explicit[key] && !na.has(key) && metricAuto[key]);
 if (autoFilled.length) console.error('[авто] ' + autoFilled.map(({ key }) => `${key}=${metricAuto[key]}`).join(' · '));
+const measuredRaw = { 't-code': measured.tCode, 't-review': measured.tReview, rounds: measured.rounds, gates: measured.gates };
+const measuredFilled = MEASURED_VALUE_FIELDS.filter((key) => measuredRaw[key] !== null && measuredRaw[key] !== undefined);
+if (measuredFilled.length) console.error('[замер] ' + measuredFilled.map((key) => `${key}=${resolved[key]}`).join(' · '));
 const metricProblems = validateMetricFields(resolved, { na });
 if (metricProblems.length) {
   const missing = metricProblems.filter((p) => p.code === 'missing').map((p) => p.field);
@@ -379,8 +399,13 @@ if (metricProblems.length) {
 
 // k5842: номер итерации уходит в store вместе со строкой метрики (metric.mjs пишет iterations).
 const metricArgv = ['--card', card, '--iteration', String(iteration)];
-for (const { key } of REQUIRED_FIELDS) if (resolved[key]) metricArgv.push('--' + key, resolved[key]);
+for (const { key } of REQUIRED_FIELDS) {
+  if (MEASURED_VALUE_FIELDS.includes(key)) continue;
+  if (resolved[key]) metricArgv.push('--' + key, resolved[key]);
+}
 for (const [field, reason] of na) metricArgv.push('--na', `${field}: ${reason}`);
+// Причина отсутствия замера (--na) доходит до metric.mjs и не превращается в число.
+for (const [field, reason] of measuredNa) metricArgv.push('--na', `${field}: ${reason}`);
 for (const k of ['tree', 'outcome', 'note']) if (get(k)) metricArgv.push('--' + k, get(k));
 const flakes = get('flakes') || flakesAuto;
 if (flakes) metricArgv.push('--flakes', flakes);

@@ -23,9 +23,12 @@ const cell = (value) => String(value ?? '');
 // --- журналы процесса (k5842): источник правды - store, tasks/*.md|jsonl - только рендер ---
 // Репозитории append-only; render собирает файл из строк store, повтор идемпотентен (тест).
 
-/** Строка tasks/metrics-log.md в формате живого журнала. */
+/** Строка tasks/metrics-log.md в формате живого журнала; недостоверные помечены в note. */
 export function renderMetricRow(row) {
-  return `| ${row.date} | ${row.card} | ${row.tCode} | ${row.tReview} | ${row.rounds} | ${row.gates} | ${row.flakes} | ${row.files} | ${row.tree} | ${row.outcome} | ${row.note} |`;
+  const note = row.source === 'unreliable' && !String(row.note ?? '').includes('[недостоверно')
+    ? String(row.note ?? '').trim() + ' [недостоверно: ручной ввод]'
+    : row.note;
+  return `| ${row.date} | ${row.card} | ${row.tCode} | ${row.tReview} | ${row.rounds} | ${row.gates} | ${row.flakes} | ${row.files} | ${row.tree} | ${row.outcome} | ${note} |`;
 }
 
 const toIteration = (row) => (row ? {
@@ -33,13 +36,14 @@ const toIteration = (row) => (row ? {
   tCode: row.t_code, tReview: row.t_review, rounds: row.rounds, gates: row.gates,
   flakes: row.flakes, files: row.files, tree: row.tree, outcome: row.outcome,
   note: row.note, model: row.model, kind: row.kind, ts: row.ts,
+  source: row.source ?? 'manual', unreliable: (row.source ?? 'manual') === 'unreliable',
 } : null);
 
 /** Метрики итераций: одна строка - одна итерация (iteration у прямой записи metric.mjs пустая). */
 export function createIterationsRepository(db) {
   const insertStmt = db.prepare(
-    'INSERT INTO iterations (iteration, card, date, t_code, t_review, rounds, gates, flakes, files, tree, outcome, note, model, kind, ts) '
-    + 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO iterations (iteration, card, date, t_code, t_review, rounds, gates, flakes, files, tree, outcome, note, model, kind, ts, source) '
+    + 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   );
   const getStmt = db.prepare('SELECT * FROM iterations WHERE id = ?');
   const listStmt = db.prepare('SELECT * FROM iterations ORDER BY id');
@@ -52,6 +56,7 @@ export function createIterationsRepository(db) {
         cell(entry.tCode), cell(entry.tReview), cell(entry.rounds), cell(entry.gates), cell(entry.flakes),
         cell(entry.files), cell(entry.tree), cell(entry.outcome), cell(entry.note),
         entry.model || null, entry.kind || null, entry.ts ?? nowIso(),
+        ['measured', 'manual', 'unreliable'].includes(entry.source) ? entry.source : 'manual',
       );
       return toIteration(getStmt.get(result.lastInsertRowid));
     },

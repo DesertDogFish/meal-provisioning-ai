@@ -193,7 +193,15 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
   const isDoneColumn = (column) => column.title.trim().toLowerCase() === DONE_TITLE;
 
   /** Завершение карточки: status done, агент и модель сняты, история назначений остаётся в событиях. */
-  const donePatch = (ts) => ({
+  /** k5891: карточка в Done больше не держит открытый замер (слот пула свободен). */
+function closeOpenMeasurements(store, cardId, ts) {
+  if (!store.measurements?.list || !store.measurements?.finish) return;
+  for (const measurement of store.measurements.list({ cardId, open: true })) {
+    store.measurements.finish(measurement.id, { finishTs: ts });
+  }
+}
+
+const donePatch = (ts) => ({
     status: 'done', statusReason: null, blockedReason: null, doneAt: ts, currentAgent: null, currentModel: null,
   });
 
@@ -544,7 +552,10 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
       const ts = new Date().toISOString();
       store.cards.move(id, target.id);
       // Карточка в Done завершена: status done, агент/модель сняты (история - в событиях spawn_assigned).
-      if (isDoneColumn(target)) store.cards.update(id, donePatch(ts));
+      if (isDoneColumn(target)) {
+        store.cards.update(id, donePatch(ts));
+        closeOpenMeasurements(store, id, ts);
+      }
       store.events.columnMove({
         cardId: id, from: card.columnId, to: target.id, reason: text, agent, actor, rulesVersion, ts,
       });
@@ -566,7 +577,9 @@ export function createCardTools({ store, actor = 'lead', rulesVersion = RULES_VE
     }
     return store.transaction(() => {
       if (value === 'done') {
-        store.cards.update(id, { ...donePatch(new Date().toISOString()), statusReason: text });
+        const ts = new Date().toISOString();
+        store.cards.update(id, { ...donePatch(ts), statusReason: text });
+        closeOpenMeasurements(store, id, ts);
       } else {
         store.cards.setStatus(id, value, text);
       }

@@ -11,6 +11,7 @@ import path from 'node:path';
 import { loadProjectConfig } from '../config/index.mjs';
 import { analyzeIterations } from '../guard/rules/iteration-log.mjs';
 import { renderMetricRow, renderRetroEntry } from '../store/index.mjs';
+import { metricsForCard } from './iteration-metrics.mjs';
 
 /** Пути журналов по умолчанию: те же файлы, что читают guard и spawn-guard. */
 export const DEFAULT_JOURNAL_PATHS = Object.freeze({
@@ -81,6 +82,7 @@ export function recordMetric({ store, row, paths = workspaceJournalPaths(), iter
     card: row.card, date: row.date, tCode: row.tCode, tReview: row.tReview, rounds: row.rounds,
     gates: row.gates, flakes: row.flakes, files: row.files, tree: row.tree, outcome: row.outcome,
     note: row.note, model: model || null, kind: kind || null,
+    source: ['measured', 'manual', 'unreliable'].includes(row.source) ? row.source : 'manual',
   });
   const line = renderMetricRow(entry) + '\n';
   if (fs.existsSync(paths.metrics)) appendJournal(paths.metrics, line);
@@ -214,6 +216,7 @@ export function closeIteration({
   isDebtOnly = () => false,
   commit = () => {},
   extraFiles = [],
+  actor = 'lead',
 } = {}) {
   if (!store?.journals?.iterations?.add || !store?.journals?.retros?.add) {
     throw new TypeError('closeIteration.store: нужен открытый store с журналами итераций');
@@ -246,6 +249,27 @@ export function closeIteration({
   if (outcome.status === 'red') {
     const rollback = rollbackIteration({ snapshot, store, iteration });
     return { status: 'red', excerpt: outcome.excerpt, removed: rollback.removed, metric: metricResult, retro: retroResult, committed: false };
+  }
+  // k5891 (§14.1, O.2): iteration_closed пишет сервис итерации из замеров store:
+  // totalMin - реальное время замера, estimateMin/errorPct - только если известны.
+  if (typeof store.events?.append === 'function' && typeof store.measurements?.list === 'function') {
+    try {
+      const measured = metricsForCard(store, card);
+      const cardExists = Boolean(store.cards?.get?.(card));
+      store.events.append({
+        kind: 'iteration_closed',
+        cardId: cardExists ? card : null,
+        actor,
+        rulesVersion: '',
+        payload: {
+          iteration: Number(iteration),
+          card,
+          totalMin: measured.totalMin,
+          ...(measured.estimateMin !== null ? { estimateMin: measured.estimateMin } : {}),
+          ...(measured.errorPct !== null ? { errorPct: measured.errorPct } : {}),
+        },
+      });
+    } catch { /* журнал событий недоступен - строки метрики уже записаны */ }
   }
   if (outcome.status === 'clean') commit();
   return { status: outcome.status, excerpt: outcome.excerpt, removed: 0, metric: metricResult, retro: retroResult, committed: outcome.status === 'clean' };

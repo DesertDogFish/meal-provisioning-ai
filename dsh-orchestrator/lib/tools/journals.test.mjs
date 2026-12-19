@@ -10,7 +10,11 @@ import { createJournalTools, metricRowOf, problemLine } from './journals.mjs';
 
 const RETRO = '## Итерация 1 · k1\nx\n\n## Итерация 2 · k2\nx\n\n## Итерация 3 · k3\nx\n';
 
+// k5891: t-code/t-review/rounds/gates считаются из замера store, не из рук.
 const METRIC = Object.freeze({
+  card: 'k2', retro: 'сделано', files: 3,
+});
+const ROW_METRIC = Object.freeze({
   card: 'k2', retro: 'сделано', tCode: 10, tReview: 5, rounds: 1, gates: 2, files: 3,
 });
 
@@ -25,6 +29,16 @@ beforeEach(() => {
   store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
   store.columns.save({ id: 'todo', title: 'Todo', position: 0 });
   store.cards.create({ id: 'k2', columnId: 'todo', title: 'Срез' });
+  store.measurements.add({
+    cardId: 'k2', agent: 'coder-1t', model: 'm/x', startTs: '2026-12-19T10:00:00.000Z',
+    finishTs: '2026-12-19T10:10:00.000Z', estimateMin: 10, rounds: 1,
+    stages: [{ name: 'implement', sec: 540 }, { name: 'gates', sec: 60 }, { name: 'gates', sec: 60 }],
+    stagesSource: 'hooks',
+  });
+  store.measurements.add({
+    cardId: 'k2', agent: 'review-1t', model: 'm/x', startTs: '2026-12-19T10:20:00.000Z',
+    finishTs: '2026-12-19T10:25:00.000Z', stages: [], stagesSource: 'agent',
+  });
 });
 
 afterEach(() => {
@@ -64,7 +78,7 @@ describe('journal_rotate', () => {
 });
 
 describe('iteration_close', () => {
-  it('чистый guard: метрика и ретро записаны, статус clean', () => {
+  it('чистый guard: метрика из замера и ретро записаны, статус clean', () => {
     const value = toolset().iterationClose(METRIC);
     assert.equal(value.status, 'clean');
     assert.equal(value.ok, true);
@@ -72,6 +86,12 @@ describe('iteration_close', () => {
     assert.equal(store.journals.iterations.list().length, 1);
     assert.equal(store.journals.retros.list().length, 1);
     assert.match(retroText(), /## Итерация 4 · k2/);
+    const [row] = store.journals.iterations.list();
+    assert.equal(row.tCode, '10');
+    assert.equal(row.tReview, '5');
+    assert.equal(row.rounds, '1');
+    assert.equal(row.gates, '2');
+    assert.equal(row.source, 'measured');
   });
 
   it('красный guard: записи откатаны, статус red', () => {
@@ -99,18 +119,24 @@ describe('iteration_close', () => {
     assert.throws(() => toolset().iterationClose({ ...METRIC, card: 'k999' }), /нет в доске/);
   });
 
-  it('неполная метрика - отказ до записи', () => {
-    assert.throws(() => toolset().iterationClose({ ...METRIC, gates: undefined }), /gates: число обязательно/);
+  it('ручные t-code/t-review/rounds/gates отклоняются до записи', () => {
+    for (const field of ['tCode', 'tReview', 'rounds', 'gates']) {
+      assert.throws(() => toolset().iterationClose({ ...METRIC, [field]: '10' }), new RegExp('ручной ввод ' + field));
+    }
+    assert.equal(store.journals.iterations.list().length, 0);
+  });
+  it('неполная метрика (нет files) - отказ до записи', () => {
+    assert.throws(() => toolset().iterationClose({ card: 'k2', retro: 'ретро' }), /files: число обязательно/);
     assert.equal(store.journals.iterations.list().length, 0);
   });
 });
 
 describe('форматирование', () => {
   it('metricRowOf: числа обязательны, flakes по умолчанию от гейтов', () => {
-    const row = metricRowOf(METRIC);
+    const row = metricRowOf(ROW_METRIC);
     assert.equal(row.flakes, '0 из 2');
     assert.equal(row.card, 'k2');
-    assert.throws(() => metricRowOf({ ...METRIC, tCode: 'много' }), /tCode/);
+    assert.throws(() => metricRowOf({ ...ROW_METRIC, tCode: 'много' }), /tCode/);
   });
 
   it('problemLine: секция по правилу, текст и починка', () => {
