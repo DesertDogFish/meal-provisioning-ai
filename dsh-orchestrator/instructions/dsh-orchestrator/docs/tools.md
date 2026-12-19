@@ -81,6 +81,27 @@ Deny by default: незарегистрированная агентная се�
 `WORKTREE_PATH_EXISTS`, `WORKTREE_MAIN`, `WORKTREE_GIT_FAILED`, `WORKTREE_MERGE_CONFLICT`,
 `WORKTREE_BASE_NOT_FOUND`, `CONFIG` (не git-репозиторий), `INVALID_ARGUMENT`.
 
+## Git-цикл среза
+
+Инструменты универсальные: работают с любым git-репозиторием, где установлен бандл.
+Корень репозитория - из workspace или аргумента `path`, ветка цикла - `pool.branch` из
+store (или `target`/`branch`), файлы среза - `files`, «файлы:» карточки или бриф.
+Проектных путей и `scripts/` инструменты не вызывают; тесты - на синтетическом temp-репо.
+
+| Инструмент | Что делает | Когда звать | Права |
+|---|---|---|---|
+| `git_status` | ветка, HEAD, upstream, ahead/behind, изменения дерева (`changes[]` с кодом porcelain) | перед работой и после мержа | все |
+| `git_diff` | файлы, стат и (по `patch:true`) патч: `range`, `base...branch`, `base`, `staged` или рабочее дерево; `maxLines` режет патч | ревью среза, «что изменилось», сводка для отчёта | все |
+| `slice_commit` | коммит только файлов среза: скоуп = `files` + «файлы:» карточки + список брифа; заголовок Conventional Commits, при карточке scope = её id; хуки не обходятся | сдача среза в своём worktree | user/lead; agent - только свой срез |
+| `slice_merge` | мерж ветки среза в `pool.branch` (`--no-ff`), отказ при грязном дереве/конфликте с откатом, события `integrate_attempt/integrate_ok/integrate_refusal` | после ревью, в главном checkout | user/lead |
+| `git_push` | обычный `git push` ветки `pool.branch` (или `branch`) в `remote`; `confirm:true` обязателен, pre-push/CI-гейт не обходится, `--no-verify` не подставляется; `dryRun` ничего не отправляет | после мержа, при зелёном CI | user/lead |
+
+Ошибки: `GIT_FORBIDDEN` (права или чужой репозиторий), `GIT_SCOPE` (файл вне среза),
+`GIT_MESSAGE` (заголовок не по Conventional Commits или scope не карточка), `GIT_DIRTY`,
+`GIT_NOTHING_TO_COMMIT`, `GIT_COMMIT_FAILED`, `GIT_MERGE_CONFLICT`, `GIT_PUSH_FAILED`,
+`GIT_BRANCH` (мерж не в текущую ветку), `GIT_NOT_FOUND`, `CONFIRM_REQUIRED`, `CONFIG`
+(не git-репозиторий), `INVALID_ARGUMENT`.
+
 ## Настройки
 
 | Инструмент | Что делает | Когда звать | Права |
