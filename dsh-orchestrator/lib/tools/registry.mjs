@@ -34,6 +34,7 @@ import { GuardToolError, createGuardTools } from './guard.mjs';
 import { HookToolError, createHookTools } from './hooks.mjs';
 import { ImprovementToolError, createImprovementTools } from './improvements.mjs';
 import { WorktreeToolError, createWorktreeTools } from './worktree.mjs';
+import { GitToolError, createGitTools } from './git.mjs';
 
 import { GUARD_SECTIONS } from '../guard/index.mjs';
 
@@ -342,6 +343,61 @@ function renderWorktreeRemove(_args, value) {
 
 }
 
+/** git_status: путь, ветка/upstream, ahead/behind и первые изменения. */
+function renderGitStatus(_args, value) {
+  if (!value || typeof value !== 'object') return summarize(value);
+  const changes = Array.isArray(value.changes) ? value.changes : [];
+  const head = (value.branch ?? 'detached')
+    + (value.upstream ? ' · upstream ' + value.upstream : '')
+    + (value.ahead === null || value.ahead === undefined ? '' : ' · ahead ' + value.ahead)
+    + (value.behind === null || value.behind === undefined ? '' : ' · behind ' + value.behind)
+    + ' · ' + (value.clean ? 'чисто' : 'изменений ' + changes.length);
+  const lines = [value.path, head];
+  for (const entry of changes.slice(0, 10)) lines.push('· ' + entry.code + ' ' + entry.path);
+  if (changes.length > 10) lines.push('… ещё ' + (changes.length - 10));
+  return lines.join('\n');
+}
+
+/** git_diff: диапазон, короткий стат, файлы и признаки обрезки патча. */
+function renderGitDiff(_args, value) {
+  if (!value || typeof value !== 'object') return summarize(value);
+  const files = Array.isArray(value.files) ? value.files : [];
+  return [
+    value.range + ' · файлов ' + files.length + (value.shortstat ? ' · ' + value.shortstat : ''),
+    ...files.slice(0, 10).map((file) => '· ' + file.status + ' ' + file.path),
+    ...(files.length > 10 ? ['… ещё ' + (files.length - 10)] : []),
+    ...(value.truncated ? ['патч обрезан: ' + value.patchLines + ' строк'] : []),
+  ].join('\n');
+}
+
+/** slice_commit: sha, ветка, файлы и shortstat. */
+function renderSliceCommit(_args, value) {
+  if (!value || typeof value !== 'object') return summarize(value);
+  const files = Array.isArray(value.files) ? value.files : [];
+  return [
+    'commit ' + String(value.sha ?? '').slice(0, 10) + ' · ' + (value.branch ?? '?')
+      + ' · файлов ' + files.length + (value.card ? ' · ' + value.card : ''),
+    ...files.slice(0, 10).map((file) => '· ' + file),
+    ...(value.shortstat ? [value.shortstat] : []),
+  ].join('\n');
+}
+
+/** slice_merge: уже влито - одна строка; иначе ветки, sha, файлы и время. */
+function renderSliceMerge(_args, value) {
+  if (!value || typeof value !== 'object') return summarize(value);
+  if (value.upToDate) return value.message;
+  return 'merge ' + value.branch + ' -> ' + value.target
+    + ' · ' + String(value.commitRef ?? '').slice(0, 10)
+    + ' · файлов ' + value.files + ' · ' + value.durationSec + ' c';
+}
+
+/** git_push: ветка, remote, sha и итог (dry-run/уже отправлено/отправлено). */
+function renderGitPush(_args, value) {
+  if (!value || typeof value !== 'object') return summarize(value);
+  return 'push ' + value.branch + ' -> ' + value.remote + ' · ' + String(value.sha ?? '').slice(0, 10)
+    + (value.dryRun ? ' · dry-run' : value.upToDate ? ' · уже отправлено' : ' · отправлено');
+}
+
 const RENDER_BY_NAME = Object.freeze({
   guard_check: renderGuardCheck,
   improvement_list: renderImprovementList,
@@ -355,6 +411,11 @@ const RENDER_BY_NAME = Object.freeze({
   worktree_add: renderWorktreeAdd,
   worktree_sync: renderWorktreeSync,
   worktree_remove: renderWorktreeRemove,
+  git_status: renderGitStatus,
+  git_diff: renderGitDiff,
+  slice_commit: renderSliceCommit,
+  slice_merge: renderSliceMerge,
+  git_push: renderGitPush,
 });
 
 /**
@@ -400,7 +461,7 @@ export function defineTool({ name, description, parameters, invoke, render = (_a
           || error instanceof JournalToolError
           || error instanceof RegistryToolError || error instanceof GuardToolError
           || error instanceof HookToolError || error instanceof ImprovementToolError
-          || error instanceof WorktreeToolError) {
+          || error instanceof WorktreeToolError || error instanceof GitToolError) {
 
           return { ok: false, code: error.code, message: error.message };
         }
@@ -853,6 +914,66 @@ const SPECS = Object.freeze([
     call: (api, args) => api.worktree.worktreeRemove(args),
   },
   {
+    name: 'git_status',
+    description: 'Show the git state of a repository: branch, HEAD, upstream, ahead/behind and working-tree changes.',
+    parameters: objectSchema({
+      path: text('Repository path (default: the session cwd).'),
+    }),
+    call: (api, args) => api.git.gitStatus(args),
+  },
+  {
+    name: 'git_diff',
+    description: 'Show changed files, stat and optional patch for a range (base...branch), base, staged or the working tree.',
+    parameters: objectSchema({
+      path: text('Repository path (default: the session cwd).'),
+      range: text('Explicit git range, e.g. dev...coder-1.'),
+      base: text('Base ref; with branch compares base...branch.'),
+      branch: text('Branch compared against base (base...branch).'),
+      staged: boolean('Diff the index (--cached).'),
+      patch: boolean('Include the unified patch (limited by maxLines).'),
+      maxLines: integer('Patch line limit (default 400, max 5000).', 1),
+    }),
+    call: (api, args) => api.git.gitDiff(args),
+  },
+  {
+    name: 'slice_commit',
+    description: 'Commit only the slice files (files/card «файлы:»/brief) with a Conventional Commits header; git hooks are not bypassed.',
+    parameters: objectSchema({
+      message: text('Commit message (Conventional Commits; the scope must be the card id when card is given).'),
+      files: list('Slice file paths or globs.', { type: 'string' }),
+      card: text('Card id: its «файлы:» scope, header scope and event card.'),
+      brief: text('Brief file with a «Файлы среза» list (lite flow).'),
+      path: text('Repository path (default: the session cwd).'),
+    }, ['message']),
+    call: (api, args) => api.git.sliceCommit(args),
+  },
+  {
+    name: 'slice_merge',
+    description: 'Merge a slice branch into the cycle branch (pool.branch): refuses a dirty tree or a conflict and records integrate events.',
+    parameters: objectSchema({
+      branch: text('Slice branch to merge.'),
+      target: text('Target branch (default pool.branch from store).'),
+      card: text('Card id recorded on integrate events.'),
+      message: text('Merge commit message (default chore(<card>): merge <branch>).'),
+      path: text('Repository path (default: the main checkout).'),
+      noFf: boolean('Merge with --no-ff (default true).'),
+    }, ['branch']),
+    call: (api, args) => api.git.sliceMerge(args),
+  },
+  {
+    name: 'git_push',
+    description: 'Push the cycle branch to a remote with a normal git push (pre-push hooks and CI gates run; no --no-verify).',
+    parameters: objectSchema({
+      confirm: boolean('Confirm: the push changes external state (required).'),
+      branch: text('Branch to push (default pool.branch from store).'),
+      remote: text('Remote name (default origin).'),
+      path: text('Repository path (default: the main checkout).'),
+      card: text('Card id recorded on the push event.'),
+      dryRun: boolean('git push --dry-run: no network write and no event.'),
+    }),
+    call: (api, args) => api.git.gitPush(args),
+  },
+  {
     name: 'release_create',
     description: 'Create a release; id and branches default to the release.* settings.',
     parameters: objectSchema({
@@ -1051,9 +1172,7 @@ const SPECS = Object.freeze([
 ]);
 
 /**
- * 61 определение A-среза: актор и store разрешаются на каждом вызове из exec.
- * Определения A-среза: актор и store разрешаются на каждом вызове из exec.
-
+ * 70 определений A-среза: актор и store разрешаются на каждом вызове из exec.
  *
  * @param {object} params
  *   workspace - createWorkspaceScope(); catalog - async () => string[] каталог моделей профиля;
@@ -1122,6 +1241,10 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
       journals: createJournalTools({ root, store, actor }),
       hooks: createHookTools({ root }),
       worktree: createWorktreeTools({ root, store, actor, agent }),
+      git: createGitTools({
+        root, store, actor, agent,
+        cwd: exec?.agent?.session?.header?.cwd ?? root,
+      }),
     };
   };
 
