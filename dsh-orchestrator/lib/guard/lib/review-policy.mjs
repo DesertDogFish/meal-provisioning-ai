@@ -5,11 +5,12 @@
  * гейтов/денег/миграций и для крупного среза; мелкий не-UI фикс ревью не требует.
  * guard и spawn-guard читают эту же функцию - правило не разъезжается по копиям.
  */
+import { DEFAULT_REVIEW_MIN_LINES } from '../../config/defaults.mjs';
 import { isUiCard, priorityRank } from './process-card.mjs';
 import { loadProcessConfig } from '../../session-settings.mjs';
 
-/** Сколько строк среза (добавленные+удалённые) ещё считается мелкой правкой. */
-export const DEFAULT_REVIEW_MIN_LINES = 10;
+/** Сколько строк среза (добавленные+удалённые) ещё считается мелкой правкой; дефолт - lib/config. */
+export { DEFAULT_REVIEW_MIN_LINES };
 
 /** Скрипты-гейты в корне scripts/: их правят только через ревью - они судят остальных. */
 export const GATE_FILES = ['guard.mjs', 'spawn-guard.mjs', 'iteration-close.mjs', 'flow.mjs', 'mode-guard.mjs', 'integrate.mjs', 'slice.mjs', 'card.mjs'];

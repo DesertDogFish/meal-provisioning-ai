@@ -1,42 +1,36 @@
 /**
- * process-14.12: настройки процесса — в отслеживаемом scripts/process-config.json.
+ * process-14.12: настройки процесса читаются из проекта через lib/config.
  *
- * Раньше пул и лимиты воркеров жили в tmp/ (gitignored): CI и worktree их не видели,
- * подставлялись дефолты (пул 2, processWipLimit 1) → ложные красные в CI и расхождение
- * между оркестратором и кодерами. Теперь единственный источник — process-config.json
- * (pool + workers), а legacy tmp/coder-pool.json и tmp/worker-settings.json читаются
- * только как фолбэк для существующих фикстур/старых деревьев.
+ * Приоритет: .dsh-orchestrator.json > scripts/process-config.json (legacy на время
+ * перехода) > tmp/*.json (старый legacy) > дефолты пакета. API прежний - строки секций
+ * с подписью источника: guard, brief, dispatch и process-settings не знают, откуда
+ * пришло значение, и не читают файлы сами.
  */
-import fs from 'node:fs';
-
 import { readSessionFile, sessionFileLabel } from './session-files.mjs';
+import {
+  DEFAULT_CONFIG, LEGACY_CONFIG_FILE, loadProjectConfig, sectionDeclared, sectionSource,
+} from './config/index.mjs';
 
-export const PROCESS_CONFIG_FILE = 'scripts/process-config.json';
+export const PROCESS_CONFIG_FILE = LEGACY_CONFIG_FILE;
 export const LEGACY_POOL_FILE = 'tmp/coder-pool.json';
 export const LEGACY_WORKER_SETTINGS_FILE = 'tmp/worker-settings.json';
 
-/** Содержимое process-config.json или {} (нет файла/битый — не падаем). */
+/** Объявленная конфигурация (проект поверх legacy), без дефолтов пакета: {} - ничего не задано. */
 export function loadProcessConfig() {
-  try {
-    const j = JSON.parse(fs.readFileSync(PROCESS_CONFIG_FILE, 'utf8'));
-    return j && typeof j === 'object' ? j : {};
-  } catch {
-    return {};
-  }
+  return loadProjectConfig().declared;
 }
 
+/** Секция проекта с дефолтами пакета текстом (как её ждут parsePool/JSON.parse) или null. */
 function section(name) {
-  const cfg = loadProcessConfig();
-  if (cfg[name] && typeof cfg[name] === 'object') {
-    return { text: JSON.stringify(cfg[name]), source: `${PROCESS_CONFIG_FILE} → ${name}` };
-  }
-  return null;
+  const loaded = loadProjectConfig();
+  if (!sectionDeclared(name, loaded)) return null;
+  return { text: JSON.stringify(loaded.config[name]), source: sectionSource(name, loaded) };
 }
 
-/** Ветка цикла: pool.branch из process-config.json (k4373), дефолт main. */
+/** Ветка цикла: pool.branch из конфига проекта (k4373), дефолт пакета. */
 export function poolBranch(config = loadProcessConfig()) {
   const branch = config?.pool?.branch;
-  return typeof branch === 'string' && branch.trim() ? branch.trim() : 'main';
+  return typeof branch === 'string' && branch.trim() ? branch.trim() : DEFAULT_CONFIG.pool.branch;
 }
 
 /** Текст пула (как для parsePool) + подпись источника. */
