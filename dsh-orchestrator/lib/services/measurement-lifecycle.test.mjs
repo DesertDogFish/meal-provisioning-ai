@@ -238,15 +238,15 @@ describe('measurement lifecycle: один замер на работу', () => {
     assert.equal(store.measurements.openAll().filter((m) => m.agent === 'coder-4x').length, 1);
   });
 
-  it('авто-замер берёт оценку из note, если поля карточки пусты', () => {
+  it('авто-замер не берёт оценку из note: только поля complexity/estimateMinutes (k5928)', () => {
     store.cards.update(CARD, { note: 'Оценка: C3 · 45 мин', complexity: null, estimateMin: null });
     const outcome = chooseForStage(store.cards.get(CARD), 'coder', {
       store, now: new Date(T0), settings: { 'pool.models': [{ model: MODEL, count: 1 }] },
     });
     assert.ok(outcome.assigned);
     const opened = store.measurements.activeFor(outcome.assigned.agent);
-    assert.equal(opened.estimateMin, 45);
-    assert.equal(opened.complexity, 3);
+    assert.equal(opened.estimateMin, null);
+    assert.equal(opened.complexity, null);
   });
 
   it('миграция v15→v16 заполняет сегменты старых замеров из start/finish', () => {
