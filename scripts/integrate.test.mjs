@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
 import { openStore } from './lib/store/index.mjs';
+import { seedCiStatus } from './tests/seed-ci-status.mjs';
 import { afterEach, describe, expect, it } from 'vitest';
 
 let dir = null;
@@ -147,10 +148,8 @@ describe('integrate.mjs: CLI поверх сервиса integrateSlice (k4886)'
   it('красный CI: свежий статус блокирует (отказ ci), устаревший - мерж с предупреждением', () => {
     makeRepo();
     coderBranch();
-    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
     const head = git(['rev-parse', 'HEAD']);
-    const statusFile = path.join(dir, 'tmp', 'ci-status.json');
-    fs.writeFileSync(statusFile, JSON.stringify({ red: true, sha: head, at: new Date().toISOString(), jobs: ['lint'] }), 'utf8');
+    seedCiStatus({ dir, status: { red: true, sha: head, at: new Date().toISOString(), jobs: ['lint'] } });
     const blocked = run(['--card', 'k1', '--from', 'coder-1']);
     expect(blocked.code).toBe(1);
     expect(blocked.out).toMatch(/мерж запрещён: красный CI \(lint\)/);
@@ -159,7 +158,7 @@ describe('integrate.mjs: CLI поверх сервиса integrateSlice (k4886)'
     expect(git(['log', '-1', '--format=%s'])).toBe('k1: base');
 
     const old = new Date(Date.now() - 2 * 86400000).toISOString();
-    fs.writeFileSync(statusFile, JSON.stringify({ red: true, sha: head, at: old, jobs: ['lint'] }), 'utf8');
+    seedCiStatus({ dir, status: { red: true, sha: head, at: old, jobs: ['lint'] } });
     const soft = run(['--card', 'k1', '--from', 'coder-1']);
     expect(soft.code).toBe(0);
     expect(soft.out).toMatch(/предупреждение CI: статус CI старше суток/);

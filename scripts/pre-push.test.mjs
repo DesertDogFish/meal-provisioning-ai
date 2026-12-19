@@ -1,6 +1,6 @@
 // k4373: ворота pre-push «красный CI запрещает пуш, кроме пуша с CI-фиксом».
 // Чистые правила - из scripts/lib/ci-status.mjs; exit-коды хука - реальным запуском
-// scripts/pre-push.mjs в temp git-репозитории с поддельным tmp/ci-status.json.
+// scripts/pre-push.mjs в temp git-репозитории с поддельным статусом CI в store.
 // Ветка цикла берётся из scripts/process-config.json, а не из хардкода main.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   ciFixCommits, ciRunsUrl, hasCiFixMarker, parsePushRefs, poolBranch, poolPushRefs, prePushDecision,
 } from './lib/ci-status.mjs';
+import { seedCiStatus } from './tests/seed-ci-status.mjs';
 
 const RED = {
   red: true, conclusion: 'failure', jobs: ['Frontend Tests', 'Process Guard'],
@@ -100,10 +101,7 @@ describe('pre-push CLI: exit-коды хука в temp-репозитории', 
   let dir;
 
   const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-  const writeStatus = (status) => {
-    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'tmp', 'ci-status.json'), JSON.stringify(status), 'utf8');
-  };
+  const writeStatus = (status) => seedCiStatus({ dir, status });
   const writeConfig = (branch) => {
     fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'scripts', 'process-config.json'), JSON.stringify({ pool: { branch } }), 'utf8');
@@ -162,7 +160,7 @@ describe('pre-push CLI: exit-коды хука в temp-репозитории', 
     const head = git('rev-parse', 'HEAD');
     writeStatus({ ...GREEN, sha: head });
     expect(run(pushLine(head, head)).code).toBe(0);
-    fs.rmSync(path.join(dir, 'tmp', 'ci-status.json'));
+    fs.rmSync(path.join(dir, '.dsh'), { recursive: true, force: true });
     const r = run(pushLine(head, head));
     expect(r.code).toBe(0);
     expect(r.out).toMatch(/не блокирует/);

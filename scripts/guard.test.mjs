@@ -9,6 +9,7 @@ import { UPDATED_PREFIX, contentHash, markerWithHash } from './lib/dashboard-sec
 import { withBoard } from './lib/board.mjs';
 import { openStore } from './lib/store/index.mjs';
 import { seedBoardStore } from './tests/seed-board-store.mjs';
+import { seedCiStatus } from './tests/seed-ci-status.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -762,10 +763,9 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     expect(r.out).toMatch(/обоснование простоя повторяется 3\+ итераций/);
   });
 
-  it('tmp/ci-status.json без sha → заметно «пересобери», но не блокирует (нет токена — не тупик)', () => {
+  it('статус CI без sha → заметно «пересобери», но не блокирует (нет токена — не тупик)', () => {
     makeProject();
-    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'tmp', 'ci-status.json'), JSON.stringify({ red: false, conclusion: 'success', jobs: [], at: new Date().toISOString() }), 'utf8');
+    seedCiStatus({ dir, status: { red: false, conclusion: 'success', jobs: [], at: new Date().toISOString() } });
     const r = guard();
     expect(r.out).toMatch(/без sha/);
     expect(r.out).toMatch(/пересобери: node scripts\/ci-status\.mjs/);
