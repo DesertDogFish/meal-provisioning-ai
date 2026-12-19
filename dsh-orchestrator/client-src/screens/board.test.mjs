@@ -100,9 +100,9 @@ const BOARD = {
  * Фейковый транспорт панели: board отдаёт копию доски, move меняет колонку.
  * failBoard(callNumber) -> Error | null управляет сбоями без сети и HTTP.
  */
-function fakeTransport({ failBoard } = {}) {
-  const calls = { board: 0, move: [] }
-  const board = structuredClone(BOARD)
+function fakeTransport({ failBoard, board: source = BOARD } = {}) {
+  const calls = { board: 0, move: [], card: [] }
+  const board = structuredClone(source)
   const transport = {
     board: async () => {
       calls.board += 1
@@ -115,6 +115,19 @@ function fakeTransport({ failBoard } = {}) {
       const card = board.cards.find((item) => item.id === params.id)
       if (card) card.columnId = params.columnId
       return { ok: true }
+    },
+    card: async (id) => {
+      calls.card.push(id)
+      return {
+        id,
+        title: 'Карточка ' + id,
+        note: '',
+        tags: [],
+        comments: [],
+        events: [],
+        attachments: [],
+        children: [],
+      }
     },
   }
   return { transport, calls, board }
@@ -388,3 +401,80 @@ test('отказ move: причина видна полосой, доска ос
   assert.ok(alert.textContent.includes('переход запрещён правилами'))
   assert.deepEqual(cardsIn(hostElement, 'todo').sort(), ['k10', 'k2', 'k3'])
 })
+
+const EPIC_CHILDREN = [
+  briefCard('k21', 'todo', { parent: 'k20', orderNo: 2 }),
+  briefCard('k22', 'in_progress', { parent: 'k20', orderNo: 1, status: 'running' }),
+  briefCard('k23', 'pre_release', { parent: 'k20', orderNo: 3 }),
+  briefCard('k24', 'done', { parent: 'k20', orderNo: 4, status: 'done' }),
+]
+const EPIC_CARDS = [
+  briefCard('k20', 'todo', { title: 'Эпик: стек', agent: 'lead', complexity: 'C5' }),
+  ...EPIC_CHILDREN,
+  briefCard('k30', 'review'),
+]
+const EPIC_BOARD = {
+  columns: COLUMN_DEFS.map(([id, title, wipLimit], position) => ({
+    id,
+    title,
+    position,
+    wipLimit,
+    cards: EPIC_CARDS.filter((card) => card.columnId === id).length,
+  })),
+  cards: EPIC_CARDS,
+}
+
+test('эпик: карточка с детьми - S9-стек, раскрытие в детей по orderNo', async () => {
+  const { transport } = fakeTransport({ board: EPIC_BOARD })
+  const hostElement = await mount(React.createElement(BoardView, { transport }))
+
+  assert.equal(hostElement.querySelectorAll('.d1-epic').length, 1, 'эпик - только родитель с детьми')
+  assert.equal(hostElement.querySelectorAll('.task-card').length, EPIC_CARDS.length)
+  const epic = hostElement.querySelector('.d1-epic')
+  const card = epic.querySelector('.task-card')
+  assert.equal(card.getAttribute('aria-expanded'), 'false')
+  assert.equal(card.querySelector('.tc-stack-n').textContent, '4')
+  assert.equal(card.querySelector('.tc-done').textContent, 'готово 1/4')
+  assert.equal(epic.querySelector('.d1-epic-children'), null)
+
+  await click(card)
+  assert.equal(card.getAttribute('aria-expanded'), 'true')
+  assert.equal(epic.querySelectorAll('.d1-epic-child').length, 4)
+  assert.deepEqual(
+    [...epic.querySelectorAll('.d1-child-top .tc-id')].map((node) => node.textContent),
+    ['k22', 'k21', 'k23', 'k24'],
+    'дети идут по orderNo',
+  )
+  assert.deepEqual([...epic.querySelectorAll('.d1-order')].map((node) => node.textContent), ['1', '', '', '4'])
+  assert.equal(epic.querySelectorAll('.d1-epic-child.is-locked').length, 2)
+  assert.ok(epic.querySelector('.d1-epic-child.is-current').textContent.includes('в работе'))
+  assert.equal(epic.querySelector('.epic-progress-text').textContent, 'готово 1 из 4')
+  assert.equal(epic.querySelector('.epic-progress-percent').textContent, '25%')
+  const bar = epic.querySelector('[role="progressbar"]')
+  assert.equal(bar.getAttribute('aria-valuenow'), '1')
+  assert.equal(bar.getAttribute('aria-valuemax'), '4')
+
+  await click(card)
+  assert.equal(epic.querySelector('.d1-epic-children'), null)
+})
+
+test('эпик: ребёнок стека открывает свою карточку, футер - карточку эпика', async () => {
+  const { transport, calls } = fakeTransport({ board: EPIC_BOARD })
+  const hostElement = await mount(React.createElement(BoardView, { transport }))
+  await click(hostElement.querySelector('.d1-epic .task-card'))
+
+  await click(hostElement.querySelectorAll('.d1-epic-child-card')[0])
+  await flush()
+  assert.deepEqual(calls.card, ['k22'])
+  assert.equal(hostElement.querySelector('.drawer-id').textContent, 'k22')
+
+  await click(hostElement.querySelector('.drawer-close'))
+  await flush()
+  assert.equal(hostElement.querySelector('.orch-card-drawer'), null)
+
+  await click(hostElement.querySelector('.epic-foot .btn'))
+  await flush()
+  assert.deepEqual(calls.card, ['k22', 'k20'])
+  assert.equal(hostElement.querySelector('.drawer-id').textContent, 'k20')
+})
+

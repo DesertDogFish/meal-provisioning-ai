@@ -99,12 +99,17 @@ function fixtureCard(overrides = {}) {
 }
 
 /** Транспорт-фейк: помнит вызовы и обновляет карточку так же, как роуты панели. */
-function fakeTransport(initial = fixtureCard()) {
+function fakeTransport(initial = fixtureCard(), { board: initialBoard } = {}) {
   const calls = []
   let card = initial
   return {
     calls,
     card: async (id) => { calls.push(['card', id]); return card },
+    board: async () => {
+      calls.push(['board'])
+      if (initialBoard instanceof Error) throw initialBoard
+      return initialBoard ?? { columns: [], cards: [] }
+    },
     call: async (tool, args) => {
       calls.push([tool, args])
       if (tool === 'change') {
@@ -309,3 +314,54 @@ test('закрытие с несохранёнными правками спра
   assert.equal(closed, 1)
   await view.unmount()
 })
+const EPIC_BOARD = {
+  columns: [
+    { id: 'todo', title: 'Todo', position: 1 },
+    { id: 'done', title: 'Done', position: 2 },
+  ],
+  cards: [
+    { id: 'k4702', title: 'Второй ребёнок', parent: 'k4687', orderNo: 2, columnId: 'todo', column: 'Todo', status: 'waiting' },
+    { id: 'k4701', title: 'Первый ребёнок', parent: 'k4687', orderNo: 1, columnId: 'done', column: 'Done', status: 'done' },
+  ],
+}
+
+test('стек эпика: дети по orderNo из /board, прогресс и переход к ребёнку', async () => {
+  const transport = fakeTransport(fixtureCard({ children: [{ id: 'k4701' }, { id: 'k4702' }] }), { board: EPIC_BOARD })
+  const opened = []
+  const view = await mount({ cardId: 'k4687', transport, onOpenCard: (id) => opened.push(id) })
+
+  const section = view.host.querySelector('.epic-drawer')
+  assert.ok(section, 'нет секции «Стек эпика»')
+  assert.ok(section.textContent.includes('Стек эпика'))
+  assert.deepEqual(
+    [...section.querySelectorAll('.d1-epic-child .tc-id')].map((node) => node.textContent),
+    ['k4701', 'k4702'],
+    'дети идут по orderNo, а не в порядке ответа доски',
+  )
+  assert.equal(section.querySelector('.epic-progress-text').textContent, 'готово 1 из 2')
+  assert.equal(section.querySelector('.epic-progress-percent').textContent, '50%')
+
+  await view.click(section.querySelectorAll('.d1-epic-child-card')[1])
+  assert.deepEqual(opened, ['k4702'])
+  await view.unmount()
+})
+
+test('стек эпика: сбой /board - честная заметка, drawer остаётся', async () => {
+  const transport = fakeTransport(fixtureCard({ children: [{ id: 'k4701' }] }), {
+    board: Object.assign(new Error('store недоступен'), { code: 'HTTP_500' }),
+  })
+  const view = await mount({ cardId: 'k4687', transport })
+  const alert = view.host.querySelector('.epic-drawer .notice[role="alert"]')
+  assert.ok(alert)
+  assert.ok(alert.textContent.includes('store недоступен'))
+  await view.unmount()
+})
+
+test('стек эпика: без детей секции нет и /board не дёргается', async () => {
+  const transport = fakeTransport()
+  const view = await mount({ cardId: 'k4687', transport })
+  assert.equal(view.host.querySelector('.epic-drawer'), null)
+  assert.equal(transport.calls.some(([tool]) => tool === 'board'), false)
+  await view.unmount()
+})
+

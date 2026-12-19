@@ -11,8 +11,10 @@
  */
 import React from 'react'
 import { CardDrawer } from './drawer.jsx'
+import { columnFlags, groupEpics, lockOf, progressOf } from './epic.jsx'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import EPIC_CSS from '../styles/epic-css.js'
 import { StateView, STATES_CSS } from './states.jsx'
 import { createTransport } from '../transport.js'
 
@@ -291,6 +293,9 @@ export const BOARD_CSS = `
   /* ---------- состояния S10 внутри доски ---------- */
   .board-state { flex: 1; min-height: 0; background: var(--surface); }
   .board-state .state-body, .board-state .state-stack { flex: 1; }
+
+  /* ---------- стек эпика: S9 (epic.jsx) внутри колонки ---------- */
+  .board-epic .epic-foot .btn { width: 100%; justify-content: center; }
 }
 `
 
@@ -441,8 +446,143 @@ function BoardCard({ card, dnd }) {
   )
 }
 
+/** Прогресс стека: готово N из M и полоса - разметка S9 из epic.jsx. */
+function EpicProgress({ progress }) {
+  return (
+    <div className="epic-progress">
+      <span className="epic-progress-text">готово {progress.done} из {progress.total}</span>
+      <span className="epic-progress-percent">{progress.percent}%</span>
+      <span
+        className="epic-progress-bar"
+        role="progressbar"
+        aria-label="Прогресс эпика"
+        aria-valuemin={0}
+        aria-valuemax={progress.total}
+        aria-valuenow={progress.done}
+      >
+        <span className="epic-progress-fill" style={{ width: progress.percent + '%' }} />
+      </span>
+    </div>
+  )
+}
+
+/** Ребёнок эпика в стеке доски: ордер, статус, колонка, заголовок; недоступный - с замком. */
+function EpicChildRow({ child, order, lock, onOpen }) {
+  const current = child.status === 'running'
+  return (
+    <div className={'d1-epic-child' + (lock.locked ? ' is-locked' : '') + (current ? ' is-current' : '')}>
+      <span className={'d1-order' + (lock.locked ? ' is-locked' : '')} aria-hidden="true">
+        {lock.locked ? <i className="i i-lock" /> : order}
+      </span>
+      <div
+        className="d1-epic-child-card"
+        role="button"
+        tabIndex={0}
+        aria-label={'Открыть карточку ' + child.id + ': ' + child.title}
+        onClick={onOpen}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            onOpen()
+          }
+        }}
+      >
+        <div className="d1-child-top">
+          <span className="tc-id">{child.id}</span>
+          <i
+            className="i status-i"
+            data-status={child.status ?? 'waiting'}
+            role="img"
+            aria-label={'Статус: ' + (child.status ?? 'waiting')}
+            title={child.statusReason || undefined}
+          />
+          <span className="d1-child-col">{child.column ?? child.columnId ?? ''}</span>
+        </div>
+        <span className="d1-child-title">{child.title}</span>
+        {current ? <span className="d1-current">в работе</span> : null}
+        {lock.locked ? <span className="d1-lock" title={lock.reason}><i className="i i-lock" /></span> : null}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Эпик на доске: S9-стек (epic.jsx) - карточка-стопка с числом детей,
+ * раскрытие вниз в детей по orderNo с прогрессом и замками. Дети и прогресс -
+ * из GET /board, без моков.
+ */
+function EpicStack({ epic, stack, flags, onOpenCard }) {
+  const [open, setOpen] = useState(false)
+  const toggle = useCallback(() => setOpen((value) => !value), [])
+  const progress = progressOf(stack, flags.done)
+
+  return (
+    <div className={'orch-epic board-epic d1-epic' + (open ? ' is-open is-opening' : '')}>
+      <button
+        className="task-card d1-stack-card"
+        type="button"
+        aria-expanded={open}
+        aria-label={epic.id + ': ' + epic.title}
+        data-type={epic.type ?? 'feat'}
+        data-priority={epic.priority ?? 'P2'}
+        data-status={epic.status ?? 'waiting'}
+        data-epic="mint"
+        onClick={toggle}
+      >
+        <span className="tc-layers" aria-hidden="true"><i className="tc-layer l2" /><i className="tc-layer l1" /></span>
+        <span className="task-card__surface">
+          <span className="tc-top">
+            <span className="tc-id">{epic.id}</span>
+            <span className="tc-crit"><i className="tc-crit-dot" aria-hidden="true" />{epic.priority ?? 'P2'}</span>
+            {epic.complexity ? <span className="tc-c">{epic.complexity}</span> : null}
+          </span>
+          <span className="tc-title">{epic.title}</span>
+          <span className="tc-meta">
+            <i
+              className="i status-i tc-status"
+              data-status={epic.status ?? 'waiting'}
+              role="img"
+              aria-label={'Статус: ' + (epic.status ?? 'waiting')}
+              title={epic.statusReason || undefined}
+            />
+            {epic.agent ? <span className="tc-agent">{epic.agent}</span> : null}
+            <span className="tc-done">готово {progress.done}/{progress.total}</span>
+            <i className="i i-chev-down tc-chevron" aria-hidden="true" />
+          </span>
+        </span>
+        <span className="tc-stack" aria-hidden="true">
+          <i className="tc-stack-layer a" /><i className="tc-stack-layer b" /><i className="tc-stack-layer c" />
+          <span className="tc-stack-n">{stack.length}</span>
+        </span>
+      </button>
+      {open ? (
+        <div className="d1-epic-children">
+          <div className="d1-epic-children-inner">
+            <EpicProgress progress={progress} />
+            {stack.map((child, index) => (
+              <EpicChildRow
+                key={child.id}
+                child={child}
+                order={index + 1}
+                lock={lockOf(stack, index, flags.free)}
+                onOpen={() => onOpenCard?.(child.id)}
+              />
+            ))}
+            <div className="epic-foot">
+              <button className="btn btn-secondary btn-sm epic-add" type="button" onClick={() => onOpenCard?.(epic.id)}>
+                <i className="i i-chev-right" aria-hidden="true" />
+                Открыть карточку эпика
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 /** Колонка доски: счётчик, WIP, сворачивание, карточки и приём переноса. */
-function BoardColumn({ model, column, cards }) {
+function BoardColumn({ model, column, cards, epics }) {
   const { collapsed, toggleColumn, dnd } = model
   if (collapsed[column.id]) {
     return (
@@ -522,7 +662,12 @@ function BoardColumn({ model, column, cards }) {
           dnd.onDrop(column.id)
         }}
       >
-        {cards.map((card) => <BoardCard key={card.id} card={card} dnd={dnd} />)}
+        {cards.map((card) => {
+          const stack = epics.children.get(card.id)
+          return stack?.length
+            ? <EpicStack key={card.id} epic={card} stack={stack} flags={epics.flags} onOpenCard={dnd.onOpen} />
+            : <BoardCard key={card.id} card={card} dnd={dnd} />
+        })}
         {cards.length === 0 ? <p className="col-empty">Карточек нет</p> : null}
       </div>
     </section>
@@ -705,6 +850,14 @@ function BoardContent({ model }) {
   const byColumn = new Map(data.columns.map((column) => [column.id, []]))
   for (const card of filtered) byColumn.get(card.columnId)?.push(card)
   const inProgress = countInProgress(data)
+  // Эпики - из того же ответа /board: родитель с детьми (parent=id), дети по orderNo.
+  const epics = useMemo(
+    () => ({
+      children: new Map(groupEpics(data.cards, data.columns).map((group) => [group.epic.id, group.children])),
+      flags: columnFlags(data.columns),
+    }),
+    [data],
+  )
 
   return (
     <div className="board-content">
@@ -746,7 +899,7 @@ function BoardContent({ model }) {
         >
           <div className="columns">
             {data.columns.map((column) => (
-              <BoardColumn key={column.id} model={model} column={column} cards={byColumn.get(column.id) ?? []} />
+              <BoardColumn key={column.id} model={model} column={column} cards={byColumn.get(column.id) ?? []} epics={epics} />
             ))}
           </div>
         </div>
