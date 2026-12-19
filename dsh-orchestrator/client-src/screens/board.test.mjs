@@ -275,6 +275,78 @@ test('доска: 8 колонок, 10 карточек, счётчики и WIP
   assert.ok(hostElement.querySelector('.panel-footer').textContent.includes('колонок 8'))
 })
 
+/** Карточка доски по id из aria-label («k2: заголовок»). */
+function cardOf(hostElement, id) {
+  return [...hostElement.querySelectorAll('.task-card')]
+    .find((node) => node.getAttribute('aria-label')?.startsWith(id + ':'))
+}
+
+/** CSS, который доска реально положила в документ (все style-блоки). */
+function cssOf(hostElement) {
+  return [...hostElement.querySelectorAll('style')].map((node) => node.textContent).join('\n')
+}
+
+test('статусы: data-status на карточке и иконке, CSS макета с анимациями в документе', async () => {
+  const { transport } = fakeTransport()
+  const hostElement = await mount(React.createElement(BoardView, { transport }))
+
+  const blocked = cardOf(hostElement, 'k1')
+  assert.equal(blocked.getAttribute('data-status'), 'blocked')
+  assert.equal(blocked.querySelector('.status-i').getAttribute('data-status'), 'blocked')
+  const running = cardOf(hostElement, 'k2')
+  assert.equal(running.getAttribute('data-status'), 'running')
+  assert.equal(running.querySelector('.status-i').getAttribute('data-status'), 'running')
+  assert.equal(cardOf(hostElement, 'k10').getAttribute('data-status'), 'waiting')
+
+  const css = cssOf(hostElement)
+  for (const name of ['tc-border-run', 'tc-blocked-glow', 'board-spin', 'board-breathe', 'board-sway']) {
+    assert.ok(css.includes('@keyframes ' + name), 'нет keyframes ' + name)
+    assert.ok(css.includes('animation: ' + name), 'нет триггера ' + name)
+  }
+  assert.ok(css.includes('@scope (.orch-epic)'), 'CSS стека эпика не подключён к доске')
+})
+
+test('статус меняется: атрибут карточки и иконки обновляются после перечитывания доски', async () => {
+  const { transport, board } = fakeTransport()
+  const hostElement = await mount(React.createElement(BoardView, { transport }))
+
+  assert.equal(cardOf(hostElement, 'k2').getAttribute('data-status'), 'running')
+  board.cards.find((card) => card.id === 'k2').status = 'done'
+  await click(hostElement.querySelector('.panel-footer .btn'))
+  await flush()
+
+  assert.equal(cardOf(hostElement, 'k2').getAttribute('data-status'), 'done')
+  assert.equal(cardOf(hostElement, 'k2').querySelector('.status-i').getAttribute('data-status'), 'done')
+})
+
+test('эпик-стек: статусы карточки эпика и детей, текущий ребёнок по running', async () => {
+  const { transport, board } = fakeTransport({ board: EPIC_BOARD })
+  const hostElement = await mount(React.createElement(BoardView, { transport }))
+
+  const epicCard = hostElement.querySelector('.d1-epic .task-card')
+  assert.equal(epicCard.getAttribute('data-status'), 'waiting')
+  assert.equal(epicCard.getAttribute('data-epic'), 'mint')
+  assert.equal(epicCard.querySelector('.status-i').getAttribute('data-status'), 'waiting')
+  assert.equal(cardOf(hostElement, 'k21').getAttribute('data-epic-role'), 'child')
+  assert.equal(cardOf(hostElement, 'k21').getAttribute('data-epic'), 'mint')
+  assert.equal(cardOf(hostElement, 'k30').getAttribute('data-epic-role'), null)
+
+  await click(epicCard)
+  const childOf = (id) => [...hostElement.querySelectorAll('.d1-epic-child')]
+    .find((node) => node.querySelector('.tc-id')?.textContent === id)
+  assert.equal(childOf('k22').querySelector('.status-i').getAttribute('data-status'), 'running')
+  assert.ok(childOf('k22').classList.contains('is-current'))
+  assert.equal(childOf('k21').querySelector('.status-i').getAttribute('data-status'), 'waiting')
+  assert.equal(childOf('k24').querySelector('.status-i').getAttribute('data-status'), 'done')
+
+  board.cards.find((card) => card.id === 'k22').status = 'blocked'
+  await click(hostElement.querySelector('.panel-footer .btn'))
+  await flush()
+
+  assert.equal(childOf('k22').querySelector('.status-i').getAttribute('data-status'), 'blocked')
+  assert.equal(childOf('k22').classList.contains('is-current'), false)
+})
+
 test('loading: до ответа транспорта - скелетон доски из S10', async () => {
   let resolveBoard
   const transport = {

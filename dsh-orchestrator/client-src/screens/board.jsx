@@ -405,6 +405,8 @@ function activeFilterItems(filters, search, options) {
 /** Карточка доски: id, приоритет, сложность, заголовок, статус, агент, теги. */
 function BoardCard({ card, dnd }) {
   const dragging = dnd.dragId === card.id
+  // Ребёнок эпика (parent из store) получает пунктирную обводку и цвет эпика, как в макете.
+  const epicRole = card.parent ? 'child' : undefined
   return (
     <article
       className={'task-card' + (dragging ? ' is-dragging' : '')}
@@ -413,6 +415,8 @@ function BoardCard({ card, dnd }) {
       data-type={card.type ?? 'feat'}
       data-priority={card.priority ?? 'P2'}
       data-status={card.status ?? 'waiting'}
+      data-epic={epicRole ? 'mint' : undefined}
+      data-epic-role={epicRole}
       aria-label={card.id + ': ' + card.title}
       onDragStart={(event) => {
         event.dataTransfer?.setData('text/plain', card.id)
@@ -429,15 +433,13 @@ function BoardCard({ card, dnd }) {
         </span>
         <span className="tc-title">{card.title}</span>
         <span className="tc-meta">
-          {card.status ? (
-            <i
-              className="i status-i tc-status"
-              data-status={card.status}
-              role="img"
-              aria-label={'Статус: ' + card.status}
-              title={card.statusReason || undefined}
-            />
-          ) : null}
+          <i
+            className="i status-i tc-status"
+            data-status={card.status ?? 'waiting'}
+            role="img"
+            aria-label={'Статус: ' + (card.status ?? 'waiting')}
+            title={card.statusReason || undefined}
+          />
           {card.agent ? <span className="tc-agent">{card.agent}</span> : null}
           {card.tags?.length ? <span className="tc-tags">{card.tags.join(' · ')}</span> : null}
         </span>
@@ -1014,6 +1016,7 @@ export function BoardView({ transport, search = '', onSearch }) {
   return (
     <section className="surface-panel board orch-board" aria-label="Доска оркестратора">
       <style>{BOARD_CSS}</style>
+      <style>{EPIC_CSS}</style>
       {state.status === 'ready' ? (
         <BoardContent
           model={{
