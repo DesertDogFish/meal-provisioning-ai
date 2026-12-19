@@ -87,6 +87,17 @@ export function parseAgent(value) {
       stallMinutes: typeof value.stallMinutes === 'number' && Number.isFinite(value.stallMinutes) ? value.stallMinutes : null,
     }
     : {}
+  const owner = textOf(value.owner)
+  const ownerLabel = textOf(value.ownerLabel) ?? owner
+  const sessionId = textOf(value.sessionId)
+  const ownership = {
+    ...(owner ? { owner } : {}),
+    ...(ownerLabel ? { ownerLabel } : {}),
+    ...(sessionId ? { sessionId } : {}),
+    ...(value.remote === true ? { remote: true } : {}),
+    ...(value.live === false ? { live: false } : {}),
+    ...(value.heartbeatStale === true ? { heartbeatStale: true } : {}),
+  }
   return {
     id,
     status: value.status,
@@ -94,6 +105,7 @@ export function parseAgent(value) {
     model: textOf(value.model),
     lastContactAt: textOf(value.lastContactAt) ?? textOf(value.lastSeenAt) ?? textOf(value.lastActionAt),
     arm: arm === 0 || arm === 1 ? arm : null,
+    ...ownership,
     ...stalled,
   }
 }
@@ -365,6 +377,7 @@ function AgentTable({ agents, pending, onPing, onStop, onHandover, onRetire }) {
           <tr>
             <th scope="col">агент</th>
             <th scope="col">статус</th>
+            <th scope="col">сессия / лид</th>
             <th scope="col">карточка</th>
             <th scope="col">модель</th>
             <th scope="col">последний контакт</th>
@@ -379,6 +392,10 @@ function AgentTable({ agents, pending, onPing, onStop, onHandover, onRetire }) {
                 {agent.arm === null ? null : <span className="agents-arm">arm {agent.arm}</span>}
               </td>
               <td><AgentStatusCell agent={agent} pending={pending[agent.id]} /></td>
+              <td className="mono agents-owner" title={agent.owner || agent.sessionId || 'сессия не указана'}>
+                {agent.ownerLabel ?? agent.owner ?? agent.sessionId ?? '—'}
+                {agent.remote ? <span className="agents-remote">другая сессия</span> : null}
+              </td>
               <td className="mono">{agent.cardId ?? '—'}</td>
               <td className="agents-model">{agent.model ?? '—'}</td>
               <td>

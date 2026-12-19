@@ -103,7 +103,7 @@ API; никакого SQL в сервисах, инструментах и кл�
 | Доска | `columns`, `cards` | 8 семантических колонок; карточки (колонка, тип, статус, C, ордер эпика, note, текущий агент/модель) |
 | Обсуждение | `card_comments`, `card_comment_acks`, `attachments` | комментарии, подтверждения прочтения, метаданные вложений |
 | Журнал | `events` | все события с actor/model/rules_version/exp_id/arm |
-| Потоки | `agents`, `measurements` | агенты и их живой статус; замеры по этапам |
+| Потоки | `agents`, `agent_live`, `measurements` | агенты и живой статус; heartbeat субагентов всех сессий проекта (owner/лид, TTL, схема v17); замеры по этапам |
 | Релизы | `releases`, `release_check_runs` | релиз (ветки, статус, блокировка, scope lock, ПР) и прогоны проверок |
 | Настройки | `settings`, `soul_versions` | реестр настроек; снапшоты Соула для отката |
 | Петля | `experiments` | A/B-эксперименты: рычаг, метрика, порог, априоры, решение |
@@ -175,7 +175,7 @@ owner-этапе переход ждёт decision оркестратора (ст
 | integrate | мерж готового среза в source-ветку; авто-проверка списка файлов по git diff; отказ причинами `dirty|files|ci|conflict`; время до успеха | топливо метрики боли №1 |
 | release / CI | релизные проверки хостом (child_process с таймаутом, числа exit code/duration/passed/failed); адаптер `GitProvider` github или manual; push release-ветки → CI → ПР → CI → merge | без токена/git - честный `unknown` и «CI не проверен», не зелёный |
 | metrics / experiments | агрегаты из `events`+`measurements`, боль, Thompson, кластерный bootstrap, `effectiveSettings(cardId, key)` для per-card руки | правила версии = хэш эффективных значений в каждом событии |
-| live-status | живой статус из инфраструктуры (runtime-сессии, lease, время последней записи), не heartbeat агента | завис → шаблонный пинг; мёртв → `agent_fail` |
+| live-status | живой статус из инфраструктуры (runtime-сессии, lease, время последней записи) + heartbeat `agent_live` всех сессий проекта с TTL (k5932) | свежий heartbeat другой сессии не даёт `dead`/retire; протухший не активен; завис → шаблонный пинг; мёртв → `agent_fail` |
 | notify | матрица событие × канал (чат-строка, тост, звук), дедупликация 10 минут | только требующее действия по умолчанию |
 | backup / prune | ежедневный backup (7 копий), prune по порогам хранилища, архив | restore - штатная команда с подтверждением |
 | tmp / worktree | TTL и бюджет `tmp/`, lease/worktree под потоки | снос worktree после Done |

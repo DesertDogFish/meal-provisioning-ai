@@ -145,6 +145,25 @@ CREATE TABLE IF NOT EXISTS agents (
   retired_at        TEXT
 );
 
+-- k5932: heartbeat живых субагентов всех сессий DSH проекта; ключ (owner, name),
+-- owner - корневая сессия/лид. Строка свежа TTL (AGENT_LIVE_DEFAULT_TTL_MIN).
+CREATE TABLE IF NOT EXISTS agent_live (
+  name        TEXT NOT NULL,
+  owner       TEXT NOT NULL,
+  owner_label TEXT,
+  session_id  TEXT,
+  status      TEXT NOT NULL DEFAULT 'inactive'
+              CHECK (status IN ('running','inactive')),
+  card_id     TEXT,
+  model       TEXT,
+  role        TEXT,
+  description TEXT,
+  seen_at     TEXT NOT NULL,
+  PRIMARY KEY (owner, name)
+);
+CREATE INDEX IF NOT EXISTS idx_agent_live_name ON agent_live(name);
+CREATE INDEX IF NOT EXISTS idx_agent_live_seen ON agent_live(seen_at);
+
 CREATE TABLE IF NOT EXISTS measurements (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   card_id       TEXT REFERENCES cards(id),

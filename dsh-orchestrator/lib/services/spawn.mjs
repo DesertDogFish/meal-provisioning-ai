@@ -6,6 +6,7 @@
 import { nextAgentName } from '../agent-lifecycle.mjs';
 import { openMeasurementForAssignment } from './measurement-lifecycle.mjs';
 import { attributionContext, effectiveSettings } from '../experiments/effective-settings.mjs';
+import { AGENT_LIVE_TTL_MIN, freshLiveAgents, roleOfAgentName } from './agent-live.mjs';
 
 /** Причины простоя спавна: enum O.5 (порядок - порядок проверок алгоритма). */
 export const SPAWN_IDLE_REASONS = Object.freeze([
@@ -109,7 +110,7 @@ function isClosedCard(store, card) {
   return title === 'done' || title === 'archive';
 }
 
-export function busyAgents(store) {
+export function busyAgents(store, { now = new Date(), ttlMin = AGENT_LIVE_TTL_MIN } = {}) {
   const active = store.agents.listActive();
   const byName = new Map(active.map((agent) => [agent.name, agent]));
   const busy = new Map();
@@ -129,10 +130,20 @@ export function busyAgents(store) {
       busy.set(agent.name, agent);
     }
   }
+  // k5932: живой heartbeat другой сессии того же проекта тоже занимает слот - busy
+  // считается по тому же источнику liveness, что и экран «Агенты».
+  for (const row of freshLiveAgents({ store, now, ttlMin })) {
+    if (row.status !== 'running' || busy.has(row.name)) continue;
+    if (store.agents.get(row.name)?.retiredAt) continue;
+    const registered = byName.get(row.name);
+    busy.set(row.name, registered
+      ? { ...registered, liveRole: row.role ?? null }
+      : { name: row.name, model: row.model ?? null, baseName: null, liveRole: row.role ?? null });
+  }
   return [...busy.values()].map((agent) => ({
     name: agent.name,
-    model: agent.model,
-    role: roleOfBaseName(agent.baseName),
+    model: agent.model ?? null,
+    role: roleOfBaseName(agent.baseName) ?? agent.liveRole ?? roleOfAgentName(agent.name) ?? 'coder',
   }));
 }
 
@@ -278,10 +289,10 @@ function limitsGate({ store, card, role, settings, at, attribution }) {
 }
 
 /** Шаги 9-10 O.5: свободные слоты и модель (картинки - приоритет, не требование). */
-function pickSlot({ store, card, role, settings, pool }) {
+function pickSlot({ store, card, role, settings, pool, now = new Date() }) {
   const models = normalizePool(pool ?? value(settings, 'pool.models', []));
   if (!models.length) return { idle: true, detail: 'пул моделей пуст' };
-  const busy = busyAgents(store);
+  const busy = busyAgents(store, { now });
   const slots = poolSlots({ pool: models, busy, semantics: value(settings, 'pool.slotSemantics', 'exclusive') });
   const candidates = slots.filter((slot) => (role === 'coder' ? slot.freeCoders > 0 : slot.freeAll > 0));
   if (!candidates.length) return { idle: true, detail: null };
@@ -376,7 +387,7 @@ export function chooseForStage(card, role, options = {}) {
   const limitsRefused = limitsGate({ store, card, role, settings: effective, at, attribution });
   if (limitsRefused) return limitsRefused;
 
-  const picked = pickSlot({ store, card, role, settings: effective, pool });
+  const picked = pickSlot({ store, card, role, settings: effective, pool, now: at });
   if (picked.idle) return spawnIdle(store, card, 'no_slots', picked.detail, at, attribution);
   const choice = resolveAgent({ store, card, role, slot: picked.slot, slotNumber: picked.slotNumber, settings: effective, contextTokens, now: at });
   return applyAssignment({ store, card, role, slot: picked.slot, slotLabel: picked.slotLabel, choice, worktree, at, attribution });

@@ -71,7 +71,7 @@ describe('guard: улучшения', () => {
     db.close();
     const source = readImprovementsSource({ storeFile: dbFile() });
     assert.equal(source.available, false);
-    assert.match(source.reason, /схема v13, код v15/);
+    assert.match(source.reason, /схема v13, код v17/);
     const check = new DatabaseSync(dbFile(), { readOnly: true });
     assert.equal(Number(check.prepare('PRAGMA user_version').get().user_version), 13, 'источник улучшений не мигрировал store');
     check.close();

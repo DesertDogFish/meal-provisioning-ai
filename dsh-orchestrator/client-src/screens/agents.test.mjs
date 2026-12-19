@@ -179,6 +179,14 @@ test('разбор агента: строка макета и строка agent
 
   assert.throws(() => parseAgent(null), /не объект/)
   assert.throws(() => parseAgent({ status: 'idle' }), /нет id/)
+  const remote = parseAgent({
+    id: 'coder-2s', status: 'running', owner: 'lead-2s', ownerLabel: 'lead-2s',
+    sessionId: 's-2s', remote: true,
+  })
+  assert.deepEqual(
+    [remote.owner, remote.ownerLabel, remote.sessionId, remote.remote, remote.live],
+    ['lead-2s', 'lead-2s', 's-2s', true, undefined],
+  )
   assert.throws(() => parseAgent({ id: 'x', status: 'sleeping' }), /неизвестный статус/)
 })
 
@@ -252,7 +260,7 @@ test('таблица: колонки, статусы, рука, карточка
   assert.ok(table)
   assert.deepEqual(
     [...table.querySelectorAll('th')].map((th) => th.textContent),
-    ['агент', 'статус', 'карточка', 'модель', 'последний контакт', 'действия'],
+    ['агент', 'статус', 'сессия / лид', 'карточка', 'модель', 'последний контакт', 'действия'],
   )
   assert.equal(table.querySelectorAll('tbody tr').length, AGENTS.length)
   for (const agent of AGENTS) {

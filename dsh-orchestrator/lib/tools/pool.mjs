@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { validateSetting } from '../store/settings.mjs';
+import { busyAgents } from '../services/spawn.mjs';
 
 export const RULES_VERSION = '1';
 /** Акторы инструмента (§16.1). */
@@ -193,6 +194,13 @@ export function createPoolTools({ store, actor = 'lead', rulesVersion = RULES_VE
         continue;
       }
       if (!byAgent.get(agent)) byAgent.set(agent, typeof measurement.model === 'string' ? measurement.model.trim() : '');
+    }
+    // k5932: тот же источник занятости, что у spawn_request/экрана «Агенты»:
+    // карточка running + открытый замер + свежий heartbeat живой сессии.
+    for (const agent of busyAgents(store, { now: new Date() })) {
+      const name = typeof agent?.name === 'string' ? agent.name : '';
+      if (!name) continue;
+      if (!byAgent.get(name)) byAgent.set(name, typeof agent.model === 'string' ? agent.model.trim() : '');
     }
     for (const model of byAgent.values()) count(model);
     return busy;

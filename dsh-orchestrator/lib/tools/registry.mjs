@@ -1259,6 +1259,8 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
     return {
       list: () => liveAgents.list(caller, signal),
       send: (name, text) => liveAgents.send(caller, name, text, signal),
+      // k5932: владелец (корневая сессия/лид) для heartbeat в общем store.
+      ownerOf: () => (typeof liveAgents.ownerOf === 'function' ? liveAgents.ownerOf(caller ?? undefined) : null),
       ...(typeof liveAgents.stop === 'function'
         ? { stop: (name) => liveAgents.stop(caller, name, signal) }
         : {}),
@@ -1290,7 +1292,7 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
       notifications: createNotificationTools({ store, actor }),
       models: createModelTools({ catalog }),
       pool: async () => createPoolTools({ store, actor, modelCatalog: await catalogOrNull() }),
-      guard: createGuardTools({ root, exec, liveAgents: liveFor(exec) }),
+      guard: createGuardTools({ root, exec, liveAgents: liveFor(exec), store }),
       journals: createJournalTools({ root, store, actor }),
       hooks: createHookTools({ root }),
       worktree: createWorktreeTools({ root, store, actor, agent }),

@@ -16,6 +16,9 @@
 import path from 'node:path';
 
 import { SPAWN_ROLES, chooseForStage } from '../services/spawn.mjs';
+import {
+  AGENT_LIVE_TTL_MIN, collectLiveSources, ownerOfAdapter, recordSessionHeartbeat,
+} from '../services/agent-live.mjs';
 import { collectAgentStatus, pingMessage } from '../services/live-status.mjs';
 import {
   HANDOVER_ERROR_CODES, HandoverError, detectStalled, handover, resolveLeaseFile,
@@ -72,7 +75,10 @@ const optionalText = (value, name) => (value === null || value === undefined ? n
  *   liveAgents - адаптер живых субагентов сессии DSH (services/session-agents.mjs):
  *   дополняет реестр store и доставляет пинг живому агенту.
  */
-export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVersion = RULES_VERSION, liveAgents = null, root = null, now = () => new Date() } = {}) {
+export function createSpawnTools({
+  store, actor = 'lead', agent = null, rulesVersion = RULES_VERSION, liveAgents = null, root = null,
+  now = () => new Date(), liveTtlMin = AGENT_LIVE_TTL_MIN,
+} = {}) {
   const missing = [
     !has(store?.cards?.get) && 'cards.get',
     !has(store?.cards?.list) && 'cards.list',
@@ -162,24 +168,56 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
   /** Статус живого DSH-субагента (running|inactive) в статусах §13.6. */
   const sessionStatusOf = (status) => (status === 'running' ? 'running' : 'idle');
 
-  /** Запись живого субагента, которого нет в реестре store (после рестарта DSH и т.п.). */
-  const sessionRecord = ({ session, at, cardsByAgent }) => ({
-    name: session.name,
-    baseName: null,
-    model: null,
-    status: sessionStatusOf(session.status),
-    lastSeenAt: at,
-    lastActionAt: null,
-    lastActionLabel: 'session',
-    cardId: cardsByAgent.get(session.name) ?? null,
-    worktree: null,
-    minutes: 0,
-  });
+  /** k5932: heartbeat своей сессии в общий store (если адаптер знает владельца). */
+  const heartbeat = async (at) => {
+    if (!liveAgents || typeof store.agentLive?.replaceOwner !== 'function') return null;
+    try {
+      return await recordSessionHeartbeat({ store, adapter: liveAgents, now: at, ttlMin: liveTtlMin });
+    } catch (error) {
+      if (error?.name === 'AbortError') throw error;
+      return null;
+    }
+  };
+
+  /** Поля пометки сессии/лида и удалённости агента (другая сессия DSH). */
+  const ownerFieldsOf = (row, currentOwner) => {
+    if (!row) return {};
+    const local = row.local === true
+      || Boolean(row.owner && currentOwner && row.owner === currentOwner.owner);
+    return {
+      ...(row.owner ? { owner: row.owner, ownerLabel: row.ownerLabel ?? row.owner } : {}),
+      ...(row.sessionId ? { sessionId: row.sessionId } : {}),
+      ...(row.owner ? { remote: !local } : {}),
+    };
+  };
+
+  /** Запись живого субагента (свежий/протухший heartbeat), которого нет в реестре store. */
+  const sessionRecord = ({ row, cardsByAgent, store: db }) => {
+    const registered = typeof db?.agents?.get === 'function' ? db.agents.get(row.name) : null;
+    const status = row.fresh
+      ? (row.status === 'running' ? 'running' : 'idle')
+      : (row.status === 'running' ? 'stale' : 'idle');
+    return {
+      name: row.name,
+      baseName: registered?.baseName ?? null,
+      model: row.model ?? registered?.model ?? null,
+      status,
+      lastSeenAt: row.seenAt,
+      lastActionAt: null,
+      lastActionLabel: row.sessionId ? 'session' : 'heartbeat',
+      cardId: row.cardId ?? cardsByAgent.get(row.name) ?? null,
+      worktree: null,
+      minutes: row.fresh ? 0 : (row.ageMin ?? 0),
+      ...ownerFieldsOf(row, null),
+      ...(row.fresh ? { live: true } : { live: false, heartbeatStale: true, heartbeatAt: row.seenAt, heartbeatAgeMin: row.ageMin ?? null }),
+    };
+  };
 
   /**
-   * agent_status: живой статус из collectAgentStatus плюс живые субагенты сессии DSH.
-   * Живой субагент сессии важнее реестра store (running у хоста не даёт dead/stale);
-   * агент, которого нет в store, попадает в отчёт по имени из дерева сессии.
+   * agent_status: живой статус из collectAgentStatus плюс heartbeat всех сессий DSH
+   * (общий store, k5932) и текущее дерево своей сессии/снимок. Свежий субагент важнее
+   * реестра store (running у хоста не даёт dead/stale); агент другой сессии виден как
+   * активный с пометкой owner/sessionId/remote. Протухший heartbeat не активен.
    * Без фильтров отдаётся полный отчёт (панель «идёт/висит/ждёт/упал»).
    */
   const agentStatus = async ({ agent: requested = null, card = null } = {}) => {
@@ -190,26 +228,57 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
       fail(ERROR_CODES.CARD_NOT_FOUND, 'agent_status.card: карточка «' + cardId + '» не найдена');
     }
     const at = now();
+    await heartbeat(at);
     const report = configCall('agent_status', () => collectAgentStatus({ store, now: at }));
-    const live = await readLiveAgents();
-    const liveByName = new Map(live.map((session) => [session.name, session]));
+    const currentRows = await readLiveAgents();
+    const live = collectLiveSources({
+      store, currentRows, adapter: liveAgents, now: at, ttlMin: liveTtlMin,
+    });
+    const retired = (name) => Boolean(store.agents.get(name)?.retiredAt);
     const cardsByAgent = new Map();
     for (const cardItem of store.cards.list()) {
       if (cardItem.currentAgent && !cardsByAgent.has(cardItem.currentAgent)) cardsByAgent.set(cardItem.currentAgent, cardItem.id);
     }
-    let agents = report.agents.map((item) => {
-      const session = liveByName.get(item.name);
-      if (!session) return item;
-      return { ...item, status: sessionStatusOf(session.status) };
-    });
-    const seen = new Set(agents.map((item) => item.name));
-    for (const session of live) {
-      if (seen.has(session.name)) continue;
-      // k5931: retired в store (после handover) не воскресает как живой из старого дерева сессии.
-      if (store.agents.get(session.name)?.retiredAt) continue;
-      seen.add(session.name);
-      agents.push(sessionRecord({ session, at: report.at, cardsByAgent }));
+    const merged = new Map(report.agents.map((item) => [item.name, item]));
+    for (const [name, row] of live.byName) {
+      // k5931: retired в store (после handover/retire) не воскресает из heartbeat/дерева сессии.
+      if (retired(name)) continue;
+      const existing = merged.get(name);
+      if (existing) {
+        const ownerFields = ownerFieldsOf(row, live.currentOwner);
+        if (row.fresh) {
+          const status = sessionStatusOf(row.status);
+          const nextCard = existing.cardId ?? row.cardId ?? cardsByAgent.get(name) ?? null;
+          const nextModel = existing.model ?? row.model ?? null;
+          merged.set(name, {
+            ...existing,
+            status,
+            ...(nextCard !== existing.cardId ? { cardId: nextCard } : {}),
+            ...(nextModel !== existing.model ? { model: nextModel } : {}),
+            ...ownerFields,
+            live: true,
+            heartbeatAt: row.seenAt,
+          });
+        } else {
+          merged.set(name, {
+            ...existing,
+            ...ownerFields,
+            live: false,
+            heartbeatStale: true,
+            heartbeatAt: row.seenAt,
+            heartbeatAgeMin: row.ageMin ?? null,
+          });
+        }
+        continue;
+      }
+      const record = sessionRecord({ row, cardsByAgent, store });
+      merged.set(name, {
+        ...record,
+        ...ownerFieldsOf(row, live.currentOwner),
+        ...(row.fresh ? { live: true } : {}),
+      });
     }
+    let agents = [...merged.values()];
     if (named !== null) {
       if (!agents.some((item) => item.name === named)) {
         fail(ERROR_CODES.AGENT_NOT_FOUND, 'agent_status.agent: живого агента «' + named + '» нет');
@@ -218,7 +287,7 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
     }
     if (cardRow) agents = agents.filter((item) => item.cardId === cardRow.id);
     const names = new Set(agents.map((item) => item.name));
-    const sessionNames = new Set(live.map((session) => session.name));
+    const sessionNames = new Set([...live.freshNames].filter((name) => !retired(name)));
     const alive = (item) => !sessionNames.has(item.agent);
     const stalls = configCall('agent_status', () => detectStalled({
       store, now: at, leaseFile: leaseFileOf(),
@@ -241,25 +310,51 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
 
   /**
    * agent_ping: шаблон пинга агенту (pingMessage) - без вызова модели; живому субагенту
-   * сессии DSH пинг доставляется через subagents.sendMessage (как send_message).
-   * Агент ищется среди живых субагентов сессии, затем в реестре store; для store-only
-   * агента доставка остаётся за хостом/оркестратором. Ответ разбирает parsePingReply.
+   * своей сессии DSH пинг доставляется через subagents.sendMessage (как send_message).
+   * Агент ищется среди свежих субагентов всех сессий (store heartbeat, k5932), своей
+   * сессии и реестра store; агенту другой сессии пинг честно помечается remote и не
+   * притворяется доставленным. Store-only агенту доставка остаётся хосту/оркестратору.
+   * Ответ разбирает parsePingReply.
    */
   const agentPing = async ({ agent: requested } = {}) => {
     const name = requireText(requested, 'agent_ping.agent');
-    const live = (await readLiveAgents()).find((session) => session.name === name) ?? null;
+    const at = now();
+    await heartbeat(at);
+    const currentRows = await readLiveAgents();
+    const live = collectLiveSources({
+      store, currentRows, adapter: liveAgents, now: at, ttlMin: liveTtlMin,
+    });
+    const own = currentRows.find((session) => session.name === name) ?? null;
+    const liveRow = live.byName.get(name) ?? null;
+    const freshRow = liveRow?.fresh ? liveRow : null;
+    const staleRow = liveRow && !liveRow.fresh ? liveRow : null;
     const known = store.agents.get(name);
-    if (!live && !known) fail(ERROR_CODES.AGENT_NOT_FOUND, 'agent_ping.agent: агент «' + name + '» не найден');
-    if (!live && known.retiredAt) fail(ERROR_CODES.AGENT_NOT_FOUND, 'agent_ping.agent: агент «' + name + '» уже вышел (retired)');
-    const report = configCall('agent_ping', () => collectAgentStatus({ store, now: now() }));
+    if (!own && !freshRow && !staleRow && !known) {
+      fail(ERROR_CODES.AGENT_NOT_FOUND, 'agent_ping.agent: агент «' + name + '» не найден');
+    }
+    if (!own && !freshRow && known?.retiredAt) {
+      fail(ERROR_CODES.AGENT_NOT_FOUND, 'agent_ping.agent: агент «' + name + '» уже вышел (retired)');
+    }
+    const report = configCall('agent_ping', () => collectAgentStatus({ store, now: at }));
     const stored = report.agents.find((item) => item.name === name) ?? null;
-    const minutes = stored?.minutes ?? 0;
-    const status = live ? sessionStatusOf(live.status) : (stored?.status ?? known.status ?? 'idle');
+    const minutes = stored?.minutes ?? liveRow?.ageMin ?? 0;
+    const status = own
+      ? sessionStatusOf(own.status)
+      : freshRow
+        ? (freshRow.status === 'running' ? 'running' : 'idle')
+        : staleRow
+          ? (staleRow.status === 'running' ? 'stale' : 'idle')
+          : (stored?.status ?? known.status ?? 'idle');
+    const remote = !own && Boolean(freshRow);
+    const owner = freshRow?.owner ?? own?.owner ?? live.currentOwner?.owner ?? null;
+    const ownerLabel = freshRow?.ownerLabel ?? owner;
+    const sessionId = freshRow?.sessionId ?? own?.sessionId ?? null;
     const message = pingMessage({ agent: name, minutes });
     let delivered = false;
     let messageId = null;
     let deliveryError = null;
-    if (live && liveAgents && typeof liveAgents.send === 'function') {
+    let deliveryNote = null;
+    if (own && liveAgents && typeof liveAgents.send === 'function') {
       try {
         const sent = await liveAgents.send(name, message);
         delivered = true;
@@ -268,6 +363,12 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
         if (error?.name === 'AbortError') throw error;
         deliveryError = String(error?.message ?? error);
       }
+    } else if (remote) {
+      deliveryNote = 'агент «' + name + '» работает в другой сессии DSH'
+        + (owner ? ' (' + (ownerLabel ?? owner) + ')' : '')
+        + ': пинг из этой сессии недоступен, отправь из сессии-владельца';
+    } else if (staleRow) {
+      deliveryNote = 'heartbeat агента «' + name + '» протух (' + (staleRow.ageMin ?? '?') + ' мин): агент не активен';
     }
     return {
       agent: name,
@@ -275,8 +376,13 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
       minutes,
       message,
       delivered,
+      ...(owner ? { owner, ownerLabel: ownerLabel ?? owner } : {}),
+      ...(sessionId ? { sessionId } : {}),
+      ...(remote ? { remote: true } : {}),
+      ...(staleRow ? { live: false, heartbeatStale: true, heartbeatAgeMin: staleRow.ageMin ?? null } : {}),
       ...(messageId === null ? {} : { messageId }),
       ...(deliveryError === null ? {} : { deliveryError }),
+      ...(deliveryNote === null ? {} : { deliveryNote }),
     };
   };
 
@@ -288,12 +394,39 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
   const agentStop = async ({ agent: requested = null, reason = null } = {}) => {
     const name = requireText(requested, 'agent_stop.agent');
     const why = optionalText(reason, 'agent_stop.reason');
+    const at = now();
+    await heartbeat(at);
     const known = store.agents.get(name);
-    const live = (await readLiveAgents()).find((session) => session.name === name) ?? null;
-    if (!live && !known) fail(ERROR_CODES.AGENT_NOT_FOUND, 'agent_stop.agent: агент «' + name + '» не найден');
+    const currentRows = await readLiveAgents();
+    const live = collectLiveSources({
+      store, currentRows, adapter: liveAgents, now: at, ttlMin: liveTtlMin,
+    });
+    const own = currentRows.find((session) => session.name === name) ?? null;
+    const liveRow = live.byName.get(name) ?? null;
+    const freshRow = liveRow?.fresh ? liveRow : null;
+    if (!own && !freshRow && !known) fail(ERROR_CODES.AGENT_NOT_FOUND, 'agent_stop.agent: агент «' + name + '» не найден');
     if (!liveAgents || typeof liveAgents.stop !== 'function') {
       fail(ERROR_CODES.SESSION_STOP_UNAVAILABLE,
         'agent_stop: DSH API остановки сессии недоступен; останови сессию кнопкой панели «Стоп» или interrupt_agent владельца');
+    }
+    if (!own && freshRow && freshRow.local !== true) {
+      const message = 'агент «' + name + '» работает в другой сессии DSH'
+        + (freshRow.owner ? ' (' + (freshRow.ownerLabel ?? freshRow.owner) + ')' : '')
+        + ': останови его из сессии-владельца или выведи кнопкой «Ретайр»';
+      try {
+        store.events.append({
+          kind: 'agent_stop',
+          ts: new Date(at).toISOString(),
+          agent: name,
+          actor,
+          rulesVersion,
+          payload: {
+            agent: name, accepted: false, sessionId: freshRow.sessionId ?? null,
+            reason: why, error: message, owner: freshRow.owner ?? null,
+          },
+        });
+      } catch { /* событие не должно скрыть отказ остановки */ }
+      fail(ERROR_CODES.SESSION_STOP_FAILED, 'agent_stop: сессия «' + name + '» не остановлена - ' + message);
     }
     let stopped;
     try {
@@ -304,7 +437,7 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
       try {
         store.events.append({
           kind: 'agent_stop',
-          ts: now().toISOString(),
+          ts: new Date(at).toISOString(),
           agent: name,
           actor,
           rulesVersion,
@@ -314,9 +447,12 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
       fail(ERROR_CODES.SESSION_STOP_FAILED, 'agent_stop: сессия «' + name + '» не остановлена - ' + message);
     }
     const accepted = stopped?.accepted !== false;
+    if (accepted) {
+      try { store.agentLive?.remove?.(name); } catch { /* heartbeat протухнет сам */ }
+    }
     const event = store.events.append({
       kind: 'agent_stop',
-      ts: now().toISOString(),
+      ts: new Date(at).toISOString(),
       agent: name,
       actor,
       rulesVersion,
@@ -373,6 +509,7 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
       }
       throw error;
     }
+    try { store.agentLive?.remove?.(outcome.fromAgent); } catch { /* heartbeat протухнет сам */ }
     let sessionStopped = false;
     let sessionStopError = null;
     let sessionStopNote = null;

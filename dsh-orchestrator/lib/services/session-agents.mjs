@@ -26,11 +26,18 @@ const serviceOf = (source) => {
 export function createSessionAgents({ subagents = null, agents = null } = {}) {
   // k5890: вызывающий агент запоминается (remember) с любого тул-вызова, чтобы фоновый
   // снимок живости мог обновляться без явного caller; list(null) на свежем адаптере - [].
+  // k5932: помним всех лидов/сессии (по ключу сессии/агента), чтобы тик обновлял heartbeat
+  // субагентов КАЖДОЙ сессии в общем store, а не только последней вызвавшей инструмент.
   let lastCaller = null;
+  const rememberedCallers = new Map();
   const remember = (caller) => {
-    if (caller) lastCaller = caller;
+    if (!caller) return caller;
+    lastCaller = caller;
+    const key = caller?.session?.id ?? caller?.id ?? caller;
+    rememberedCallers.set(key, caller);
     return caller;
   };
+  const callers = () => [...rememberedCallers.values()];
   const list = async (caller, signal) => {
     const actor = caller ?? lastCaller;
     const runtime = serviceOf(subagents);
@@ -98,6 +105,27 @@ export function createSessionAgents({ subagents = null, agents = null } = {}) {
     return { accepted: true, sessionId: targetId };
   };
 
+  /**
+   * k5932: владелец (корневая сессия/лид) для heartbeat в общем store. Корень дерева
+   * субагентов важнее id агента; id сессии и агента - фолбэк. Без запомненного/явного
+   * caller - null (не пишем чужое дерево под чужим owner).
+   */
+  const ownerOf = (caller) => {
+    const actor = caller ?? lastCaller;
+    if (!actor) return null;
+    let rootId = null;
+    const runtime = serviceOf(subagents);
+    if (runtime && typeof runtime.rootOf === 'function') {
+      try {
+        rootId = runtime.rootOf(actor)?.id ?? null;
+      } catch {
+        rootId = null;
+      }
+    }
+    const owner = String(rootId ?? actor?.session?.id ?? actor?.id ?? '').trim();
+    return owner ? { owner, ownerLabel: owner } : null;
+  };
+
   /** Остановить живую сессию по известному sessionId (без резолва имени). */
   const stopById = (sessionId) => {
     if (typeof sessionId !== 'string' || !sessionId.trim()) throw new Error('stopById: нужен sessionId');
@@ -109,5 +137,5 @@ export function createSessionAgents({ subagents = null, agents = null } = {}) {
     return { accepted: true, sessionId };
   };
 
-  return Object.freeze({ list, send, stop, stopById, remember });
+  return Object.freeze({ list, send, stop, stopById, remember, ownerOf, callers });
 }
