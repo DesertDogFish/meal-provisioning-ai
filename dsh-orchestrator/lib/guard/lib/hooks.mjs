@@ -119,13 +119,23 @@ node scripts/guard.mjs --strict --ci || {
 `;
 }
 
+/** Маркер хуков плагина: hook_install пишет его в тело первым комментарием (k5866). */
+const PLUGIN_HOOK_MARKER = '# dsh-orchestrator';
+
 /**
  * k4612 (#14): установленный хук должен быть от генератора, а pre-commit - с --pre-commit.
  * Старый pre-commit зовёт guard без флага, и пуш-правило блокирует локальный коммит
  * (дедлок «нельзя закоммитить доску, пока не пушил»). null - хук в порядке.
+ *
+ * k5866: хуки ставит и плагин (hook_install): его тело помечено PLUGIN_HOOK_MARKER и зовёт
+ * CLI пакета, где pre-commit уже идёт с --pre-commit. Маркер install-hooks.mjs нужен только
+ * старым хукам - удалить, когда их снимут.
  */
 export function hookBodyProblem(name, body) {
   const text = String(body ?? '');
+  if (text.includes(PLUGIN_HOOK_MARKER)) {
+    return text.includes('hook ' + name) ? null : `${name}: хук плагина не зовёт CLI пакета для этого хука`;
+  }
   if (!text.includes('scripts/install-hooks.mjs')) return `${name} не установлен или не от генератора`;
   if (name === 'pre-commit' && !/guard\.mjs --strict --pre-commit/.test(text)) {
     return 'pre-commit старой версии: guard без --pre-commit (пуш-гейт блокирует локальный коммит)';
