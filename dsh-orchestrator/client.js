@@ -5797,15 +5797,15 @@ var sidebar_css_default = `@scope (.orch-sb) {
   .sb-epic[data-epic="pink"] { --epic-color: var(--epic-pink); }
   .sb-epic[data-epic="violet"] { --epic-color: var(--epic-violet); }
   .sb-epic[data-epic="orange"] { --epic-color: var(--epic-orange); }
-  .sb-epic-head { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 10px 10px 10px 14px; border: 2px solid var(--epic-color); border-radius: var(--r-card); background: var(--surface); color: var(--text); text-align: left; transition: background var(--dur-fast) var(--ease-out); }
+  .sb-epic-head { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 10px 10px 10px 14px; border: 1px solid color-mix(in srgb, var(--epic-color) 65%, var(--border)); border-radius: var(--r-card); background: var(--surface); color: var(--text); text-align: left; transition: background var(--dur-fast) var(--ease-out); }
   .sb-epic-head:hover { background: var(--surface-2); }
   .sb-epic-count { display: inline-flex; align-items: center; margin-left: auto; padding: 0 5px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .sb-epic-count::after { content: " ▸"; }
   .sb-epic.is-open .sb-epic-count::after { content: " ▾"; }
   .sb-epic-progress { display: block; width: 100%; height: 4px; overflow: hidden; border-radius: 999px; background: var(--surface-2); }
   .sb-epic-progress i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
-  .sb-epic-children { display: flex; flex-direction: column; gap: 6px; padding-left: 10px; border-left: 3px dashed var(--epic-color); }
-  .sb-epic-children .sb-card { min-height: 64px; border-style: dashed; border-color: var(--epic-color); }
+  .sb-epic-children { display: flex; flex-direction: column; gap: 6px; padding-left: 10px; border-left: 1px dashed color-mix(in srgb, var(--epic-color) 55%, var(--border)); }
+  .sb-epic-children .sb-card { min-height: 64px; border-width: 1px; border-style: dashed; border-color: color-mix(in srgb, var(--epic-color) 55%, var(--border)); }
 
   /* ---------- низ: быстрые рычаги ---------- */
   .sb-foot { display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex: none; height: 48px; padding: 0 10px; border-top: 1px solid var(--border); background: var(--surface); }

@@ -277,6 +277,9 @@ test('CSS: панель тянется по ширине контейнера, �
   assert.match(SIDEBAR_CSS, /\.sb-board\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/)
   assert.match(SIDEBAR_CSS, /\.sb-flyout\s*\{[^}]*width:\s*calc\(100% - 20px\)/)
   assert.match(SIDEBAR_CSS, /\.sb-flyout-list\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill/)
+  // Пунктир в сайдбаре тонкий и приглушённый (1px + color-mix с border)
+  assert.match(SIDEBAR_CSS, /\.sb-epic-children \.sb-card\s*\{[^}]*border-width:\s*1px;[^}]*border-style:\s*dashed/)
+  assert.match(SIDEBAR_CSS, /\.sb-epic-children \.sb-card\s*\{[^}]*color-mix\(in srgb, var\(--epic-color\) 55%, var\(--border\)\)/)
 })
 
 test('S10: ошибка связи показана, повтор перезагружает панель', async () => {
