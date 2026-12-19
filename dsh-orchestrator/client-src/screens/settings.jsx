@@ -184,12 +184,36 @@ const KEY_PATTERNS = Object.freeze([
   { pattern: /^secret\./, spec: { section: 'access', kind: 'secret', label: 'Секрет', hint: 'Значение не отдаётся: только флаг «задан».' } },
 ])
 
-/** Метаданные ключа: точный реестр, пространство имён или честная догадка по значению. */
-export function settingMeta(key, value) {
+/** Вид контрола по типу строки реестра хоста (number/select/secret/json/…). */
+function kindOfType(type, editable) {
+  if (editable === false) return 'readonly'
+  switch (type) {
+    case 'boolean': return 'boolean'
+    case 'number': return 'number'
+    case 'select': return 'select'
+    case 'secret': return 'secret'
+    case 'json': return 'json'
+    default: return 'string'
+  }
+}
+
+/**
+ * Метаданные ключа: точный клиентский реестр, строка хоста (section/type/description),
+ * пространство имён или честная догадка по значению.
+ */
+export function settingMeta(key, value, entry) {
   const known = REGISTRY.get(key)
   if (known) return known
   const pattern = KEY_PATTERNS.find((rule) => rule.pattern.test(key))
   if (pattern) return pattern.spec
+  if (entry?.section || entry?.type) {
+    return {
+      section: SECTIONS.some((item) => item.id === entry.section) ? entry.section : 'all',
+      kind: kindOfType(entry.type, entry.editable),
+      label: String(key).replace(/^process\./, ''),
+      hint: entry.description || (entry.source && entry.source !== 'store' ? 'Настройка процесса: значение из ' + entry.source + '.' : undefined),
+    }
+  }
   const section = SECTIONS.some((item) => item.id === key.split('.')[0]) ? key.split('.')[0] : 'all'
   return { section, kind: inferKind(value), label: key, hint: 'Ключа нет в клиентском реестре: тип выведен из значения.', unknown: true }
 }
@@ -230,11 +254,42 @@ export function flattenSettings(tree, prefix = '') {
   return entries.sort((left, right) => left.key.localeCompare(right.key))
 }
 
-/** Ответ роута /settings -> записи формы; конверт без дерева - MALFORMED, не пустой экран. */
+/** Строка реестра хоста: key обязателен, остальные поля контракта - с дефолтами. */
+function registryEntryOf(raw) {
+  if (!isPlainObject(raw) || typeof raw.key !== 'string' || !raw.key) return null
+  return {
+    key: raw.key,
+    value: raw.value,
+    secret: isSecretMark(raw.value),
+    source: typeof raw.source === 'string' ? raw.source : 'store',
+    type: typeof raw.type === 'string' ? raw.type : null,
+    section: typeof raw.section === 'string' ? raw.section : null,
+    editable: raw.editable !== false,
+    description: typeof raw.description === 'string' ? raw.description : '',
+  }
+}
+
+/**
+ * Ответ роута /settings -> записи формы. Новый контракт {settings, registry}: реестр хоста
+ * главный, дерево добавляет ключи, которых в нём нет. Старый ответ только с деревом работает
+ * как раньше. При полном реестре недостающие ключи клиентского реестра добавляются строкой
+ * «не задано», чтобы вкладка не была пустой.
+ */
 export function parseSettings(value) {
   if (!isPlainObject(value)) throw new ToolError('MALFORMED', 'Ответ настроек - не объект')
-  if (!isPlainObject(value.settings)) throw new ToolError('MALFORMED', 'В ответе нет дерева settings')
-  return flattenSettings(value.settings)
+  const registry = Array.isArray(value.registry) ? value.registry.map(registryEntryOf).filter(Boolean) : null
+  if (registry === null && !isPlainObject(value.settings)) throw new ToolError('MALFORMED', 'В ответе нет дерева settings')
+  const entries = new Map()
+  for (const entry of registry ?? []) entries.set(entry.key, entry)
+  if (isPlainObject(value.settings)) {
+    for (const entry of flattenSettings(value.settings)) if (!entries.has(entry.key)) entries.set(entry.key, entry)
+  }
+  if (registry !== null) {
+    for (const key of REGISTRY.keys()) {
+      if (!entries.has(key)) entries.set(key, { key, value: undefined, missing: true, source: 'store', editable: false })
+    }
+  }
+  return [...entries.values()].sort((left, right) => left.key.localeCompare(right.key))
 }
 
 /** GET /settings через транспорт панели. */
@@ -261,7 +316,7 @@ export function initialDraft(meta, entry) {
 
 /** Один ключ формы: метаданные реестра, черновик и признак правки. */
 export function fieldView(entry, drafts) {
-  const meta = settingMeta(entry.key, entry.value)
+  const meta = settingMeta(entry.key, entry.value, entry)
   const edited = Object.prototype.hasOwnProperty.call(drafts, entry.key)
   const draft = edited ? drafts[entry.key] : initialDraft(meta, entry)
   return { entry, meta, draft, edited, dirty: edited && isDirty(entry, meta, draft) }
@@ -328,6 +383,7 @@ export function validateDraft(meta, draft) {
 
 /** Показ значения: секрет - флаг, пустая строка - «не задан», сложное - JSON. */
 export function formatSettingValue(value) {
+  if (value === undefined) return 'не задано'
   if (isSecretMark(value)) return value.set ? 'задан' : 'не задан'
   if (value === '') return 'не задан'
   if (value !== null && typeof value === 'object') return JSON.stringify(value)
@@ -394,9 +450,11 @@ function describeError(cause) {
  * «Сохранить» шлёт по вызову на изменённый ключ, а не пачку: иначе часть ключей
  * потерялась бы молча. Пока роута нет в ROUTES транспорта - честный NOT_CONNECTED.
  */
-export async function changeSetting(transport, key, value) {
+export async function changeSetting(transport, key, value, ownerInstruction) {
   if (typeof transport?.call !== 'function') throw notConnected('settingsChange')
-  return transport.call('settingsChange', { key, value })
+  const args = { key, value }
+  if (typeof ownerInstruction === 'string' && ownerInstruction.trim()) args.ownerInstruction = ownerInstruction.trim()
+  return transport.call('settingsChange', args)
 }
 
 /** Инструмент панели через тот же общий call: soul_set, soul_insert, soul_restore. */
@@ -460,6 +518,8 @@ function useSettings(transport) {
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState(null)
+  const [instructions, setInstructions] = useState({})
+  const [needsInstruction, setNeedsInstruction] = useState({})
   const reload = useCallback(() => setAttempt((value) => value + 1), [])
 
   useEffect(() => {
@@ -517,6 +577,28 @@ function useSettings(transport) {
   const discard = useCallback(() => {
     setDrafts({})
     setErrors({})
+    setInstructions({})
+    setNeedsInstruction({})
+  }, [])
+
+  const setInstruction = useCallback((key, text) => {
+    setInstructions((prev) => ({ ...prev, [key]: text }))
+  }, [])
+
+  /** Успех снимает запрос команды владельца: следующая правка снова обычная. */
+  const clearInstruction = useCallback((key) => {
+    setInstructions((prev) => {
+      if (!(key in prev)) return prev
+      const next = { ...prev }
+      delete next[key]
+      return next
+    })
+    setNeedsInstruction((prev) => {
+      if (!(key in prev)) return prev
+      const next = { ...prev }
+      delete next[key]
+      return next
+    })
   }, [])
 
   const save = useCallback(async (only) => {
@@ -538,13 +620,15 @@ function useSettings(transport) {
     for (const key of keys) {
       const view = views.get(key)
       try {
-        await changeSetting(transport, key, toValue(view.meta, view.draft))
+        await changeSetting(transport, key, toValue(view.meta, view.draft), instructions[key])
         saved += 1
         resetDraft(key)
+        clearInstruction(key)
       } catch (cause) {
         failed = true
         const message = cause?.message ?? String(cause)
         setErrors((prev) => ({ ...prev, [key]: message }))
+        if (cause?.code === 'NEEDS_OWNER_INSTRUCTION') setNeedsInstruction((prev) => ({ ...prev, [key]: true }))
         setToast({ tone: 'error', text: message })
         break
       }
@@ -555,9 +639,12 @@ function useSettings(transport) {
       reload()
     }
     return !failed
-  }, [dirtyKeys, reload, resetDraft, transport, views])
+  }, [clearInstruction, dirtyKeys, instructions, reload, resetDraft, transport, views])
 
-  return { state, entries, views, dirtyKeys, errors, saving, toast, setToast, setDraft, resetDraft, discard, save, reload }
+  return {
+    state, entries, views, dirtyKeys, errors, saving, toast, instructions, needsInstruction,
+    setToast, setDraft, resetDraft, setInstruction, discard, save, reload,
+  }
 }
 
 /* ---------- модель Соула ---------- */
@@ -817,12 +904,28 @@ function ListEditor({ keyName, spec, value, onChange }) {
   )
 }
 
+/** Подписи источников строки реестра: store - сама БД, остальное - файлы процесса. */
+const SOURCE_LABELS = Object.freeze({ store: 'store', 'process-config': 'process-config', pool: 'pool' })
+
 /** Одна строка реестра: подпись ключа, тип, описание, контрол и ошибка. */
-function SettingBlock({ view, error, onChange, onReset, onSave, saving }) {
+function SettingBlock({ view, error, onChange, onReset, onSave, saving, needsInstruction, instruction, onInstruction }) {
   const { entry, meta, draft, dirty } = view
   const id = 'set-' + entry.key.replace(/[^a-z0-9]+/gi, '-')
   const invalid = Boolean(error)
   let control
+
+  if (entry.missing) {
+    return (
+      <div className="setall-row" data-setting={entry.key}>
+        <div className="setall-row-head">
+          <span className="setall-key">{meta.label ?? entry.key}</span>
+          <span className="setall-kind">{kindLabel(meta.kind)}</span>
+        </div>
+        {meta.hint ? <p className="setall-desc">{meta.hint}</p> : null}
+        <div className="setall-control"><span className="tag">не задано</span></div>
+      </div>
+    )
+  }
 
   switch (meta.kind) {
     case 'boolean':
@@ -855,12 +958,30 @@ function SettingBlock({ view, error, onChange, onReset, onSave, saving }) {
     <div className={'setall-row' + (error ? ' has-error' : '')} data-setting={entry.key}>
       <div className="setall-row-head">
         <label className="setall-key" id={id + '-label'} htmlFor={id}>{meta.label ?? entry.key}</label>
-        <span className="setall-kind">{kindLabel(meta.kind)}{meta.unknown ? ' · вне реестра' : ''}</span>
+        <span className="setall-kind">
+          {kindLabel(meta.kind)}{meta.unknown ? ' · вне реестра' : ''}
+          {entry.source && entry.source !== 'store' ? ' · ' + (SOURCE_LABELS[entry.source] ?? entry.source) : ''}
+        </span>
       </div>
       {meta.label && meta.label !== entry.key ? <p className="setall-desc set-mono">{entry.key}</p> : null}
       {meta.hint ? <p className="setall-desc">{meta.hint}</p> : null}
       <div className="setall-control">{control}</div>
       {error ? <p className="setall-error" role="alert">{error}</p> : null}
+      {needsInstruction ? (
+        <div className="setall-actions">
+          <input
+            className="input"
+            type="text"
+            aria-label={'Команда владельца для ' + entry.key}
+            placeholder="Команда владельца: цитата или пересказ"
+            value={instruction ?? ''}
+            onChange={(event) => onInstruction(event.target.value)}
+          />
+          <button className="btn btn-primary btn-sm" type="button" disabled={saving || !String(instruction ?? '').trim()} onClick={onSave}>
+            Повторить с командой
+          </button>
+        </div>
+      ) : null}
       {dirty ? (
         <div className="setall-actions">
           <button className="btn btn-primary btn-sm" type="button" disabled={saving} onClick={onSave}>Сохранить</button>
@@ -921,7 +1042,7 @@ export function groupsOf(sectionId, entries) {
     .map((group) => ({ title: group.title, entries: group.keys.filter((key) => present.has(key)).map((key) => entries.find((entry) => entry.key === key)) }))
     .filter((group) => group.entries.length > 0)
   const rest = entries
-    .filter((entry) => !used.has(entry.key) && settingMeta(entry.key, entry.value).section === sectionId)
+    .filter((entry) => !used.has(entry.key) && settingMeta(entry.key, entry.value, entry).section === sectionId)
     .sort((left, right) => left.key.localeCompare(right.key))
   if (rest.length) groups.push({ title: 'Прочее', entries: rest })
   return groups
@@ -935,8 +1056,8 @@ export function groupsOf(sectionId, entries) {
 export function matchesSettingQuery(entry, query) {
   const q = query.trim().toLowerCase()
   if (!q) return true
-  const meta = settingMeta(entry.key, entry.value)
-  return [entry.key, meta.label ?? '', meta.hint ?? '', (meta.options ?? []).join(' ')]
+  const meta = settingMeta(entry.key, entry.value, entry)
+  return [entry.key, meta.label ?? '', meta.hint ?? '', (meta.options ?? []).join(' '), entry.source ?? '']
     .join(' ')
     .toLowerCase()
     .includes(q)
@@ -954,6 +1075,9 @@ function SettingRows({ entries, model }) {
           view={model.views.get(entry.key)}
           error={model.errors[entry.key]}
           saving={model.saving}
+          needsInstruction={Boolean(model.needsInstruction[entry.key])}
+          instruction={model.instructions[entry.key] ?? ''}
+          onInstruction={(value) => model.setInstruction(entry.key, value)}
           onChange={(value) => model.setDraft(entry.key, value)}
           onReset={() => model.resetDraft(entry.key)}
           onSave={() => void model.save([entry.key])}
@@ -980,7 +1104,7 @@ function Pane({ section, model, extra }) {
           <SettingRows entries={group.entries} model={model} />
         </div>
       ))}
-      {groups.length === 0 ? <p className="setall-empty">В этом разделе нет настроек: реестр store пуст.</p> : null}
+      {groups.length === 0 ? <p className="setall-empty">В этом разделе нет настроек: реестр не отдал ни одного ключа.</p> : null}
       {extra}
     </section>
   )
@@ -991,12 +1115,14 @@ function ModelsExtra({ model }) {
   const view = model.views.get('pool.models')
   const rows = Array.isArray(view?.draft) ? view.draft : []
   const slots = rows.reduce((sum, row) => sum + (Number(row?.count) || 0), 0)
+  const processWip = model.views.get('process.processWipLimit')?.entry.value
+  const wip = typeof processWip === 'number' ? processWip : slots
   return (
     <>
       <div className="models-summary">
         <span className="models-summary-label">Слотов в пуле</span>
         <span className="models-summary-value">{slots}</span>
-        <span className="models-summary-note">порог WIP {slots}</span>
+        <span className="models-summary-note">порог WIP {wip}</span>
       </div>
       <div className="dsh-catalog">
         <div className="dsh-catalog-head">
@@ -1024,8 +1150,10 @@ function AccessExtra() {
   )
 }
 
-/** Доска: WIP-лимиты колонок живут в таблице columns store, роута смены из панели нет. */
-function BoardExtra() {
+/** Доска: колонки из строки реестра board.columns; смена WIP-лимита роута не имеет. */
+function BoardExtra({ model }) {
+  const columns = model.views.get('board.columns')?.entry.value
+  const rows = Array.isArray(columns) ? columns : []
   return (
     <div className="col-settings">
       <div className="col-settings-head" aria-hidden="true">
@@ -1033,7 +1161,15 @@ function BoardExtra() {
         <span>id</span>
         <span>WIP-лимит</span>
       </div>
-      <NotConnected what="WIP-лимиты колонок: колонки живут в таблице columns store" />
+      {rows.length === 0
+        ? <NotConnected what="WIP-лимиты колонок: колонки не пришли в реестре" />
+        : rows.map((column) => (
+          <div className="col-settings-row" key={column.id}>
+            <span>{column.title ?? column.id}</span>
+            <span className="col-id">{column.id}</span>
+            <input className="input" type="number" value={column.wipLimit ?? 0} readOnly aria-label={'WIP-лимит колонки ' + column.id} />
+          </div>
+        ))}
     </div>
   )
 }
@@ -1098,7 +1234,7 @@ function extraOf(sectionId, model) {
   switch (sectionId) {
     case 'models': return <ModelsExtra model={model} />
     case 'access': return <SettingsAccess />
-    case 'board': return <BoardExtra />
+    case 'board': return <BoardExtra model={model} />
     case 'flow': return <FlowExtra model={model} />
     case 'experiments': return <ExperimentsExtra />
     case 'data': return <DataExtra />
@@ -1147,6 +1283,9 @@ function AllRegistry({ model, compact = false }) {
               view={model.views.get(entry.key)}
               error={model.errors[entry.key]}
               saving={model.saving}
+              needsInstruction={Boolean(model.needsInstruction[entry.key])}
+              instruction={model.instructions[entry.key] ?? ''}
+              onInstruction={(value) => model.setInstruction(entry.key, value)}
               onChange={(value) => model.setDraft(entry.key, value)}
               onReset={() => model.resetDraft(entry.key)}
               onSave={() => void model.save([entry.key])}

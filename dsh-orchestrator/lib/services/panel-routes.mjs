@@ -11,6 +11,8 @@ import path from 'node:path';
 
 import { needsOwner } from '../flow-engine/engine.mjs';
 import { FLOW_EVENT, flowForCard, restoreState } from '../flow-runner.mjs';
+import { withProjectRoot } from '../guard/context.mjs';
+import { collectSettings } from '../guard/lib/process-settings.mjs';
 import { AttachmentError, createAttachmentsRepository } from '../store/attachments.mjs';
 import { ATTACHMENT_MAX_BYTES } from '../store/cards.mjs';
 import { SCHEMA_VERSION } from '../store/db.mjs';
@@ -225,6 +227,57 @@ function projectRoot(store) {
   const dir = path.dirname(String(store?.file ?? ''));
   return path.basename(dir) === '.dsh' ? path.dirname(dir) : dir;
 }
+
+/** Секция S6 для строки процесса: та же вкладка, что у store-ключа, иначе «Все настройки». */
+const PROCESS_SECTION_RULES = Object.freeze([
+  [/^pool\./, 'models'],
+  [/^(processWipLimit|reviewWipLimit|reviewFirst)$/, 'models'],
+  [/^doneLimit$/, 'board'],
+  [/^(gates\.|liteWork|staleMin|blockedMin|treeDirtyMax)/, 'automation'],
+  [/^(verdictN|deadlineRounds|staleAfter|reviewPeriod|rotationRounds|calibrationWindow|calibrationWarnFactor|flakes|feedback)/, 'experiments'],
+  [/^practices/, 'flow'],
+  [/^(journalKb|injectBlocks|injectHypotheses)/, 'data'],
+]);
+
+export function processSectionOf(key) {
+  return PROCESS_SECTION_RULES.find(([pattern]) => pattern.test(key))?.[1] ?? 'all';
+}
+
+const processTypeOf = (value) => (typeof value === 'number' ? 'number' : typeof value === 'boolean' ? 'boolean' : 'string');
+
+/**
+ * Настройки процесса строками реестра панели: source - process-config или pool.
+ * editable false: у панели нет writer'а tracked-конфига; пул меняет pool_change по команде владельца.
+ */
+function processSettingEntries(store) {
+  let rows = [];
+  try {
+    rows = withProjectRoot(projectRoot(store), () => collectSettings());
+  } catch (error) {
+    // Реестр процесса не должен ронять экран store-настроек: показываем то, что прочиталось.
+    console.error('orchestrator panel process settings:', error);
+  }
+  return rows.map((row) => ({
+    source: row.group === 'Пул кодеров' ? 'pool' : 'process-config',
+    key: 'process.' + row.key,
+    value: row.value === null ? undefined : row.value,
+    type: processTypeOf(row.value),
+    section: processSectionOf(row.key),
+    editable: false,
+    description: row.description ?? '',
+  }));
+}
+
+/** Колонки доски в реестре: WIP-лимит живёт в таблице columns, роута смены у панели нет. */
+const columnSettingEntry = (store) => ({
+  source: 'store',
+  key: 'board.columns',
+  value: store.columns.list().map(({ id, title, position, wipLimit }) => ({ id, title, position, wipLimit })),
+  type: 'json',
+  section: 'board',
+  editable: false,
+  description: 'Колонки доски: id, порядок и WIP-лимит; меняются не из панели.',
+});
 
 /** Вложения проекта поверх store: тот же корень, что у БД, актор - человек из UI. */
 const attachmentsOf = (store) => createAttachmentsRepository({ store, root: projectRoot(store) });
@@ -457,10 +510,21 @@ function createHandlers(resolve) {
     };
   };
 
-  /** Настройки целиком: дерево ключей, секреты - только «задан/не задан» (§6.8). */
+  /**
+   * Настройки целиком: дерево store (совместимость с инструментом) и плоский реестр S6 -
+   * store-ключи, колонки и настройки процесса с источником каждой строки.
+   */
   const settings = (request) => {
+    const { store } = resolve(request);
     const { settingTools } = ownerTools(request);
-    return json(200, { settings: settingTools.settingShow({}) });
+    return json(200, {
+      settings: settingTools.settingShow({}),
+      registry: [
+        ...settingTools.settingRegistry(),
+        columnSettingEntry(store),
+        ...processSettingEntries(store),
+      ],
+    });
   };
 
   /** Смена настройки тем же инструментом, что setting_change из чата: реестр §O.6, секреты не уходят. */

@@ -54,6 +54,45 @@ const optionalText = (value, name) => (value === null || value === undefined ? n
 export const isSensitiveSetting = (key) => isSecretSetting(key) || key === 'access.tokenHash';
 
 /**
+ * Секция экрана S6 по префиксу ключа: подсказка клиенту, точный маппинг ключей живёт в его реестре.
+ * Неизвестный префикс - «Все настройки»: строка не теряется.
+ */
+const SECTION_BY_PREFIX = Object.freeze({
+  pool: 'models', review: 'models', agents: 'models', agent: 'models',
+  git: 'access', access: 'access', secretKeySource: 'access', secret: 'access',
+  board: 'board', flow: 'flow', release: 'release', integrate: 'release',
+  automation: 'automation', tick: 'automation', suspended: 'automation', prev: 'automation',
+  orchestration: 'automation', stages: 'automation', slice: 'automation', retry: 'automation',
+  brief: 'automation', worktree: 'automation',
+  notifications: 'notifications', experiments: 'experiments',
+  storage: 'data', migration: 'data', role: 'soul',
+});
+
+export const sectionOfSettingKey = (key) => SECTION_BY_PREFIX[String(key).split('.')[0]] ?? 'all';
+
+/** Тип значения для контрола панели: имена общие с клиентом (number/select/secret/json/…). */
+const SCHEMA_TYPES = Object.freeze({
+  integer: 'number', number: 'number', boolean: 'boolean', enum: 'select', string: 'string',
+  any: 'json', array: 'json', object: 'json', tokenHash: 'secret', isoDate: 'string',
+});
+
+function settingTypeOf(schema, value) {
+  if (schema?.secret) return 'secret';
+  const fromSchema = schema ? SCHEMA_TYPES[schema.kind] : null;
+  if (fromSchema) return fromSchema;
+  if (typeof value === 'boolean') return 'boolean';
+  if (typeof value === 'number') return 'number';
+  if (value !== null && typeof value === 'object') return 'json';
+  return 'string';
+}
+
+/** Ключи, которыми владеют другие экраны или инструменты: S6 их показывает, но не меняет. */
+const READONLY_SETTING_KEYS = new Set(['access.tokenHash', 'agentCannotChangeSettings']);
+
+const isReadonlySetting = (key, schema) => schema === null || READONLY_SETTING_KEYS.has(key)
+  || key.startsWith('migration.') || key.startsWith('role.');
+
+/**
  * Дерево из плоских ключей: 'board.mode' -> { board: { mode } }.
  * Конфликт «ключ - и значение, и группа» - ошибка, а не тихая потеря одного из них.
  */
@@ -121,6 +160,25 @@ export function createSettingTools({ store, actor = 'lead', rulesVersion = RULES
     if (isSensitiveSetting(key)) return { key, secret: true, set: Boolean(store.settings.get(key, null)) };
     return { key, value: store.settings.get(key, null) };
   };
+
+  /**
+   * Плоский реестр store для панели S6: source говорит, откуда значение, type - какой контрол
+   * рисовать, section - вкладка, editable - можно ли менять через setting_change.
+   * Секреты отдаются флагом, как и в settingShow.
+   */
+  const settingRegistry = () => Object.entries(store.settings.all())
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([key, value]) => {
+      const schema = settingSchema(key);
+      return {
+        source: 'store',
+        key,
+        value: isSensitiveSetting(key) ? { set: Boolean(value) } : value,
+        type: settingTypeOf(schema, value),
+        section: sectionOfSettingKey(key),
+        editable: !isReadonlySetting(key, schema),
+      };
+    });
 
   /**
    * Валидация по реестру §O.6 до прав и записи: невалидное не доходит ни до журнала, ни до SQL.
@@ -216,5 +274,5 @@ export function createSettingTools({ store, actor = 'lead', rulesVersion = RULES
     return { ok: true, proposed: true, key: proposal.key, value: proposal.value };
   };
 
-  return Object.freeze({ settingShow, settingChange, settingPropose });
+  return Object.freeze({ settingShow, settingChange, settingPropose, settingRegistry });
 }
