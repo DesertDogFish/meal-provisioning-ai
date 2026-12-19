@@ -35,11 +35,11 @@ __export(entry_exports, {
   default: () => entry_default
 });
 module.exports = __toCommonJS(entry_exports);
-var import_react8 = __toESM(require("react"), 1);
+var import_react10 = __toESM(require("react"), 1);
 
 // client-src/shell.jsx
-var import_react6 = __toESM(require("react"), 1);
-var import_react7 = require("react");
+var import_react8 = __toESM(require("react"), 1);
+var import_react9 = require("react");
 
 // client-src/screens/board.jsx
 var import_react3 = __toESM(require("react"), 1);
@@ -2407,6 +2407,291 @@ function StateView2({ kind = "empty", title, text }) {
   return /* @__PURE__ */ import_react5.default.createElement("section", { className: "state-view state-" + kind, "data-state": kind, role: "status" }, /* @__PURE__ */ import_react5.default.createElement("h2", { className: "state-title" }, title), text ? /* @__PURE__ */ import_react5.default.createElement("p", { className: "state-text" }, text) : null);
 }
 
+// client-src/screens/metrics.jsx
+var import_react6 = __toESM(require("react"), 1);
+var import_react7 = require("react");
+
+// client-src/styles/metrics-css.js
+var metrics_css_default = `
+@scope (.orch-metrics) {
+  :scope {
+    --ic-refresh: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6'/%3E%3C/svg%3E");
+    --ic-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E");
+    --ic-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l9.5 17h-19L12 3zM12 9v5'/%3E%3Cpath d='M12 17.5h.01'/%3E%3C/svg%3E");
+
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  h1, h2, h3, h4, p, figure { margin: 0; }
+  ol, ul { margin: 0; padding: 0; list-style: none; }
+  a { color: inherit; text-decoration: none; }
+  button { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  input, select, textarea { font: inherit; color: inherit; }
+  img, svg { display: block; }
+  table { width: 100%; border-collapse: collapse; }
+
+  /* ---------- иконки: маски app.css ---------- */
+  .i-refresh { --icon: var(--ic-refresh); }
+  .i-lock { --icon: var(--ic-lock); }
+  .i-alert { --icon: var(--ic-alert); }
+
+  /* ---------- кнопки и сегменты: app.css ---------- */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--r-card); font-family: var(--font-sans); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+  .btn .i { --sz: 16px; }
+  .btn:hover { border-color: var(--border-strong); background: var(--surface-2); }
+  .btn:active { transform: scale(0.98); }
+  .btn-secondary { background: var(--surface); border-color: var(--border); color: var(--text); }
+  .btn-secondary:hover { background: var(--surface-2); border-color: var(--border-strong); }
+  .btn-sm { height: 28px; padding: 0 10px; font-size: var(--fs-small); line-height: var(--lh-small); }
+  .btn-sm .i { --sz: 14px; }
+  .btn[disabled] { opacity: 0.4; pointer-events: none; cursor: not-allowed; }
+
+  .seg { display: inline-flex; align-items: center; height: 32px; padding: 2px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface-2); }
+  .seg button { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--r-icon); color: var(--text-dim); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; white-space: nowrap; transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  .seg button:hover { color: var(--text); }
+  .seg button.is-active { border-color: var(--border); background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+
+  /* ---------- страница: 04-metrics.css ---------- */
+  .dash { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; overflow-x: hidden; overflow-y: auto; padding: 16px 20px 20px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .dash-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .dash-head h1 { font-size: var(--fs-h1); line-height: var(--lh-h1); font-weight: 600; letter-spacing: -0.01em; }
+  .dash-sub { margin-top: 2px; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+
+  .kpi-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+  .kpi { display: flex; flex-direction: column; gap: 2px; min-height: 92px; padding: 10px 12px; border-radius: var(--r-card); background: var(--bg); }
+  .kpi-label { color: var(--text-dim); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .kpi-value { display: flex; align-items: baseline; gap: 4px; color: var(--text); font-size: var(--fs-h1); line-height: var(--lh-h1); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .kpi-value .unit { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; }
+  .kpi-foot { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: auto; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); font-variant-numeric: tabular-nums; }
+
+  .charts-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; align-items: stretch; }
+  .metric-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); }
+  .metric-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; min-height: 20px; }
+  .metric-head h3 { color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; }
+  .metric-sub { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); white-space: nowrap; }
+
+  .feed-hint { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+
+  .bottom-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+  .table-card { gap: 10px; }
+  .table-scroll { max-height: 258px; overflow-x: hidden; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--r-icon); scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .iter-table { font-size: var(--fs-small); line-height: var(--lh-small); }
+  .iter-table th { position: sticky; top: 0; z-index: 1; padding: 7px 10px; border-bottom: 1px solid var(--border); background: var(--surface); color: var(--text-muted); font-weight: 500; text-align: left; white-space: nowrap; }
+  .iter-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .iter-table tbody tr:last-child td { border-bottom: 0; }
+  .iter-table .ta-r, .iter-table th.ta-r { text-align: right; }
+  .iter-table .model { color: var(--text-muted); }
+  .bottom-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+  .exp-section { display: flex; flex-direction: column; gap: 10px; }
+  .exp-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .exp-head h2 { color: var(--text); font-size: var(--fs-h2); line-height: var(--lh-h2); font-weight: 600; }
+  .exp-sub { margin-top: 2px; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .exp-count { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: var(--r-chip); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; white-space: nowrap; }
+
+  /* ---------- живой отчёт: LIVE_METRICS_CSS макета ---------- */
+  .live-metrics { display: flex; flex-direction: column; gap: 10px; }
+  .live-kpi { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  @media (max-width: 900px) { .live-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .live-metrics .metric-head { flex-wrap: wrap; }
+  .live-metrics .metric-head .btn { margin-left: auto; }
+  .live-table-scroll { max-height: 320px; }
+  .live-table tr.is-empty td { color: var(--text-muted); }
+  .live-note { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .live-tables { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 900px) { .live-tables { grid-template-columns: minmax(0, 1fr); } }
+
+  /* Состояния S10 внутри блока: снимаем собственную рамку и отступы страницы. */
+  .orch-states.metrics-state { height: auto; min-height: 0; padding: 0; overflow: visible; background: transparent; gap: 8px; }
+  .metrics-state .state-body { padding: 12px 0; }
+
+  @media (max-width: 1200px) {
+    .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .bottom-row { grid-template-columns: minmax(0, 1fr); }
+    .bottom-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  }
+}
+`;
+
+// client-src/screens/metrics.jsx
+var PERIOD_DAYS = Object.freeze([7, 30, 90]);
+var DAY_MS = 864e5;
+var NOT_CONNECTED2 = "не подключено";
+var KPI_CARDS = Object.freeze([
+  { label: "t_code, медиана", unit: "мин", missing: "нет длительностей этапов" },
+  { label: "t_review, медиана", unit: "мин", missing: "нет длительностей этапов" },
+  { label: "Ошибка прогноза", missing: "нет оценок и факта" },
+  { label: "k, калибровка", missing: "нет калибровки в /metrics" },
+  { label: "Flow efficiency", missing: "нет разбивки работы и ожидания" },
+  { label: "Throughput", unit: "/день", missing: "нет завершённых итераций" }
+]);
+function periodWindow(days, now = Date.now()) {
+  return {
+    from: new Date(now - days * DAY_MS).toISOString(),
+    to: new Date(now).toISOString()
+  };
+}
+function distributionEntries(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return [];
+  return Object.entries(value).filter(([key, count]) => key !== "" && typeof count === "number" && Number.isFinite(count) && count > 0);
+}
+function distributionTotal(entries) {
+  return entries.reduce((sum, [, count]) => sum + count, 0);
+}
+function numberOrNull(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+function textOrNull(value) {
+  return typeof value === "string" && value !== "" ? value : null;
+}
+function parseMetrics(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new ToolError("MALFORMED", "Ответ метрик - не объект");
+  }
+  const metrics = value.metrics;
+  if (metrics === null || typeof metrics !== "object" || Array.isArray(metrics)) {
+    throw new ToolError("MALFORMED", "В ответе метрик нет объекта metrics");
+  }
+  const window = value.window;
+  const measurements = metrics.measurements;
+  return {
+    window: { from: textOrNull(window?.from), to: textOrNull(window?.to) },
+    cardsByColumn: distributionEntries(metrics.cards?.byColumn),
+    cardsByStatus: distributionEntries(metrics.cards?.byStatus),
+    eventsByKind: distributionEntries(metrics.events?.byKind),
+    measurements: {
+      count: numberOrNull(measurements?.count),
+      totalMin: numberOrNull(measurements?.totalMin)
+    }
+  };
+}
+function isEmptyMetrics(data) {
+  const distributions = data.cardsByColumn.length + data.cardsByStatus.length + data.eventsByKind.length;
+  const measured = (data.measurements.count ?? 0) + (data.measurements.totalMin ?? 0);
+  return distributions === 0 && measured === 0;
+}
+function averageMeasurement({ count, totalMin }) {
+  if (!count || totalMin === null) return null;
+  return Math.round(totalMin / count * 10) / 10;
+}
+function formatNumber(value) {
+  if (value === null || value === void 0) return "—";
+  return Number.isInteger(value) ? String(value) : String(Math.round(value * 10) / 10);
+}
+function isoMinute(iso) {
+  const time = Date.parse(iso);
+  if (!Number.isFinite(time)) return String(iso);
+  return new Date(time).toISOString().slice(0, 16).replace("T", " ");
+}
+function formatWindow({ from, to }) {
+  if (!from || !to) return "окно не указано";
+  return isoMinute(from) + " – " + isoMinute(to) + " UTC";
+}
+function describeError2(cause) {
+  const message = cause?.message ?? String(cause);
+  if (cause?.code === "NOT_CONNECTED") {
+    return { message, hint: "У инструмента metrics нет роута панели: проверьте, что плагин оркестратора загружен." };
+  }
+  if (cause?.code === "MALFORMED") {
+    return { message, hint: "Ответ metric_show не совпал с контрактом: обновите панель и плагин." };
+  }
+  return { message };
+}
+function useMetrics(transport, days) {
+  const [state, setState] = (0, import_react7.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react7.useState)(0);
+  const reload = (0, import_react7.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react7.useEffect)(() => {
+    let alive = true;
+    setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
+    transport.metrics(periodWindow(days)).then((value) => {
+      if (!alive) return;
+      const data = parseMetrics(value);
+      setState(isEmptyMetrics(data) ? { status: "empty", data } : { status: "ready", data });
+    }).catch((cause) => {
+      if (!alive) return;
+      setState((prev) => ({
+        status: cause?.code === "OFFLINE" ? "offline" : "error",
+        error: describeError2(cause),
+        lastData: prev.data ?? prev.lastData
+      }));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [transport, days, attempt]);
+  return [state, reload];
+}
+function MetricHead({ title, sub }) {
+  return /* @__PURE__ */ import_react6.default.createElement("div", { className: "metric-head" }, /* @__PURE__ */ import_react6.default.createElement("h3", null, title), sub ? /* @__PURE__ */ import_react6.default.createElement("span", { className: "metric-sub" }, sub) : null);
+}
+function NotConnected2({ what }) {
+  return /* @__PURE__ */ import_react6.default.createElement("p", { className: "feed-hint", role: "status" }, NOT_CONNECTED2, ": ", what);
+}
+function Kpi({ label, value, unit, foot }) {
+  return /* @__PURE__ */ import_react6.default.createElement("article", { className: "kpi" }, /* @__PURE__ */ import_react6.default.createElement("span", { className: "kpi-label" }, label), /* @__PURE__ */ import_react6.default.createElement("span", { className: "kpi-value" }, value, " ", unit ? /* @__PURE__ */ import_react6.default.createElement("span", { className: "unit" }, unit) : null), /* @__PURE__ */ import_react6.default.createElement("span", { className: "kpi-foot" }, foot));
+}
+function DistributionTable({ title, entries }) {
+  return /* @__PURE__ */ import_react6.default.createElement("div", { className: "table-scroll live-table-scroll" }, /* @__PURE__ */ import_react6.default.createElement("table", { className: "iter-table live-table", "aria-label": title }, /* @__PURE__ */ import_react6.default.createElement("thead", null, /* @__PURE__ */ import_react6.default.createElement("tr", null, /* @__PURE__ */ import_react6.default.createElement("th", { scope: "col" }, title), /* @__PURE__ */ import_react6.default.createElement("th", { scope: "col", className: "ta-r" }, "шт"))), /* @__PURE__ */ import_react6.default.createElement("tbody", null, entries.length ? entries.map(([key, count]) => /* @__PURE__ */ import_react6.default.createElement("tr", { key }, /* @__PURE__ */ import_react6.default.createElement("td", { className: "model" }, key), /* @__PURE__ */ import_react6.default.createElement("td", { className: "ta-r" }, count))) : /* @__PURE__ */ import_react6.default.createElement("tr", { className: "is-empty" }, /* @__PURE__ */ import_react6.default.createElement("td", { colSpan: 2 }, "нет данных")))));
+}
+function LiveBody({ data }) {
+  return /* @__PURE__ */ import_react6.default.createElement(import_react6.default.Fragment, null, /* @__PURE__ */ import_react6.default.createElement("div", { className: "kpi-grid live-kpi", role: "group", "aria-label": "Агрегаты окна" }, /* @__PURE__ */ import_react6.default.createElement(Kpi, { label: "замеров", value: formatNumber(data.measurements.count), foot: "measurements.count" }), /* @__PURE__ */ import_react6.default.createElement(Kpi, { label: "минут замеров", value: formatNumber(data.measurements.totalMin), unit: "мин", foot: "measurements.totalMin" }), /* @__PURE__ */ import_react6.default.createElement(Kpi, { label: "средний замер", value: formatNumber(averageMeasurement(data.measurements)), unit: "мин", foot: "totalMin / count" }), /* @__PURE__ */ import_react6.default.createElement(Kpi, { label: "карточек", value: distributionTotal(data.cardsByColumn), foot: "cards.byColumn" }), /* @__PURE__ */ import_react6.default.createElement(Kpi, { label: "событий", value: distributionTotal(data.eventsByKind), foot: "events.byKind" })), /* @__PURE__ */ import_react6.default.createElement("p", { className: "live-note" }, "Окно: ", formatWindow(data.window)), /* @__PURE__ */ import_react6.default.createElement("div", { className: "live-tables" }, /* @__PURE__ */ import_react6.default.createElement(DistributionTable, { title: "Карточки по колонкам", entries: data.cardsByColumn }), /* @__PURE__ */ import_react6.default.createElement(DistributionTable, { title: "Карточки по статусам", entries: data.cardsByStatus }), /* @__PURE__ */ import_react6.default.createElement(DistributionTable, { title: "События по видам", entries: data.eventsByKind })), /* @__PURE__ */ import_react6.default.createElement("p", { className: "live-note" }, "metrics-report (строки итераций, k, калибровка, эксперименты) не подключён: /metrics отдаёт только агрегаты окна."));
+}
+function LiveReport({ state, onReload }) {
+  return /* @__PURE__ */ import_react6.default.createElement("section", { className: "metric-card live-metrics", "aria-label": "Живой отчёт metrics-report" }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "metric-head" }, /* @__PURE__ */ import_react6.default.createElement("h3", null, "Живой отчёт metrics-report"), /* @__PURE__ */ import_react6.default.createElement("span", { className: "metric-sub" }, "GET /metrics · агрегаты metric_show"), /* @__PURE__ */ import_react6.default.createElement(
+    "button",
+    {
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      onClick: onReload,
+      disabled: state.status === "loading"
+    },
+    /* @__PURE__ */ import_react6.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }),
+    "Обновить"
+  )), /* @__PURE__ */ import_react6.default.createElement("div", { className: "orch-states metrics-state" }, /* @__PURE__ */ import_react6.default.createElement(
+    StateView,
+    {
+      state,
+      skeleton: "table",
+      onRetry: onReload,
+      empty: {
+        title: "Данных за окно нет",
+        text: "metric_show вернул пустые агрегаты: карточек, событий и замеров за период нет."
+      }
+    },
+    (data) => /* @__PURE__ */ import_react6.default.createElement(LiveBody, { data })
+  )));
+}
+function MetricsScreen({ transport }) {
+  const api = (0, import_react7.useMemo)(() => transport ?? createTransport(), [transport]);
+  const [days, setDays] = (0, import_react7.useState)(PERIOD_DAYS[0]);
+  const [state, reload] = useMetrics(api, days);
+  return /* @__PURE__ */ import_react6.default.createElement("section", { className: "surface-panel metrics orch-metrics", "aria-label": "Метрики проекта" }, /* @__PURE__ */ import_react6.default.createElement("style", null, metrics_css_default), /* @__PURE__ */ import_react6.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react6.default.createElement("div", { className: "dash" }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "dash-head" }, /* @__PURE__ */ import_react6.default.createElement("div", null, /* @__PURE__ */ import_react6.default.createElement("h1", null, "Метрики"), /* @__PURE__ */ import_react6.default.createElement("p", { className: "dash-sub" }, "meal-provisioning · окно ", days, " дней · агрегаты metric_show")), /* @__PURE__ */ import_react6.default.createElement("div", { className: "seg", role: "group", "aria-label": "Период метрик" }, PERIOD_DAYS.map((value) => /* @__PURE__ */ import_react6.default.createElement(
+    "button",
+    {
+      key: value,
+      type: "button",
+      className: days === value ? "is-active" : void 0,
+      "aria-pressed": days === value,
+      onClick: () => setDays(value)
+    },
+    value,
+    " дней"
+  )))), /* @__PURE__ */ import_react6.default.createElement("div", { className: "kpi-grid", "aria-label": "Ключевые метрики" }, KPI_CARDS.map((card) => /* @__PURE__ */ import_react6.default.createElement(
+    Kpi,
+    {
+      key: card.label,
+      label: card.label,
+      value: "—",
+      unit: card.unit,
+      foot: NOT_CONNECTED2 + ": " + card.missing
+    }
+  ))), /* @__PURE__ */ import_react6.default.createElement(LiveReport, { state, onReload: reload }), /* @__PURE__ */ import_react6.default.createElement("div", { className: "charts-row" }, /* @__PURE__ */ import_react6.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react6.default.createElement(MetricHead, { title: "Цикл-тайм по итерациям", sub: "мин · цель 30" }), /* @__PURE__ */ import_react6.default.createElement(NotConnected2, { what: "нет строк итераций для графика" })), /* @__PURE__ */ import_react6.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react6.default.createElement(MetricHead, { title: "Ошибка по C", sub: "ошибка, %" }), /* @__PURE__ */ import_react6.default.createElement(NotConnected2, { what: "нет пар оценка→факт по C" }))), /* @__PURE__ */ import_react6.default.createElement("div", { className: "bottom-row" }, /* @__PURE__ */ import_react6.default.createElement("article", { className: "metric-card table-card" }, /* @__PURE__ */ import_react6.default.createElement(MetricHead, { title: "Последние 20 итераций", sub: "metrics-report не подключён" }), /* @__PURE__ */ import_react6.default.createElement(NotConnected2, { what: "нет строк итераций" })), /* @__PURE__ */ import_react6.default.createElement("div", { className: "bottom-side" }, /* @__PURE__ */ import_react6.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react6.default.createElement(MetricHead, { title: "start_lag vs работа", sub: "медиана, мин" }), /* @__PURE__ */ import_react6.default.createElement(NotConnected2, { what: "нет строк итераций" })), /* @__PURE__ */ import_react6.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react6.default.createElement(MetricHead, { title: "Калибровка", sub: "k по модели × C" }), /* @__PURE__ */ import_react6.default.createElement(NotConnected2, { what: "/metrics не отдаёт калибровку" })))), /* @__PURE__ */ import_react6.default.createElement("section", { className: "exp-section", "aria-label": "Эксперименты" }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "exp-head" }, /* @__PURE__ */ import_react6.default.createElement("div", null, /* @__PURE__ */ import_react6.default.createElement("h2", null, "Эксперименты"), /* @__PURE__ */ import_react6.default.createElement("p", { className: "exp-sub" }, "Идущие, последние решения и бюджет ошибок")), /* @__PURE__ */ import_react6.default.createElement("span", { className: "exp-count" }, NOT_CONNECTED2)), /* @__PURE__ */ import_react6.default.createElement(NotConnected2, { what: "у панели нет роута экспериментов" }))));
+}
+
 // client-src/shell.jsx
 var PANEL_ID = "@local/dsh-orchestrator";
 var PROJECT_NAME = "meal-provisioning";
@@ -3653,13 +3938,13 @@ function currentPath(location = globalThis.location) {
   return path.startsWith("/") ? path : "/board";
 }
 function useRoute() {
-  const [path, setPath] = (0, import_react7.useState)(() => currentPath());
-  (0, import_react7.useEffect)(() => {
+  const [path, setPath] = (0, import_react9.useState)(() => currentPath());
+  (0, import_react9.useEffect)(() => {
     const onChange = () => setPath(currentPath());
     globalThis.addEventListener?.("hashchange", onChange);
     return () => globalThis.removeEventListener?.("hashchange", onChange);
   }, []);
-  const navigate = (0, import_react7.useCallback)((next) => {
+  const navigate = (0, import_react9.useCallback)((next) => {
     if (globalThis.location) globalThis.location.hash = next;
     setPath(next);
   }, []);
@@ -3677,22 +3962,22 @@ function systemTheme() {
   return globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 function usePanelTheme() {
-  const [choice, setChoice] = (0, import_react7.useState)(storedThemeChoice);
-  const [system, setSystem] = (0, import_react7.useState)(systemTheme);
-  (0, import_react7.useEffect)(() => {
+  const [choice, setChoice] = (0, import_react9.useState)(storedThemeChoice);
+  const [system, setSystem] = (0, import_react9.useState)(systemTheme);
+  (0, import_react9.useEffect)(() => {
     const media = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
     if (!media) return;
     const onChange = () => setSystem(media.matches ? "dark" : "light");
     media.addEventListener?.("change", onChange);
     return () => media.removeEventListener?.("change", onChange);
   }, []);
-  (0, import_react7.useEffect)(() => {
+  (0, import_react9.useEffect)(() => {
     try {
       globalThis.localStorage?.setItem(THEME_KEY, choice);
     } catch {
     }
   }, [choice]);
-  const cycle = (0, import_react7.useCallback)(() => {
+  const cycle = (0, import_react9.useCallback)(() => {
     setChoice((current) => current === "light" ? "dark" : current === "dark" ? "system" : "light");
   }, []);
   return { choice, resolved: choice === "system" ? system : choice, cycle };
@@ -3706,17 +3991,17 @@ function activeTab(path) {
   return "board";
 }
 function PanelLink({ to, navigate, children, ...rest }) {
-  return /* @__PURE__ */ import_react6.default.createElement("a", { href: "#" + to, ...rest, onClick: (event) => {
+  return /* @__PURE__ */ import_react8.default.createElement("a", { href: "#" + to, ...rest, onClick: (event) => {
     event.preventDefault();
     navigate(to);
   } }, children);
 }
 function BrandMark() {
-  return /* @__PURE__ */ import_react6.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react6.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react6.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react6.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react6.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react6.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react6.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
+  return /* @__PURE__ */ import_react8.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react8.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react8.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react8.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react8.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react8.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react8.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
 }
 var SEARCH_WRAP_STYLE = { position: "relative", flex: "0 1 200px", minWidth: 0 };
 function GlobalSearch({ search, onSearch }) {
-  return /* @__PURE__ */ import_react6.default.createElement("div", { className: "search", style: SEARCH_WRAP_STYLE }, /* @__PURE__ */ import_react6.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react6.default.createElement(
+  return /* @__PURE__ */ import_react8.default.createElement("div", { className: "search", style: SEARCH_WRAP_STYLE }, /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react8.default.createElement(
     "input",
     {
       className: "input",
@@ -3726,13 +4011,13 @@ function GlobalSearch({ search, onSearch }) {
       value: search,
       onChange: (event) => onSearch(event.target.value)
     }
-  ), search ? /* @__PURE__ */ import_react6.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => onSearch("") }, /* @__PURE__ */ import_react6.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null);
+  ), search ? /* @__PURE__ */ import_react8.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => onSearch("") }, /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null);
 }
 var HINT_STYLE = { margin: 0, padding: "8px 14px", color: "var(--text-muted)", fontSize: "var(--fs-small)", lineHeight: "var(--lh-small)" };
 function NotificationCenter() {
-  const [open, setOpen] = (0, import_react7.useState)(false);
-  const wrapRef = (0, import_react7.useRef)(null);
-  (0, import_react7.useEffect)(() => {
+  const [open, setOpen] = (0, import_react9.useState)(false);
+  const wrapRef = (0, import_react9.useRef)(null);
+  (0, import_react9.useEffect)(() => {
     if (!open) return;
     const onDown = (event) => {
       if (!wrapRef.current?.contains(event.target)) setOpen(false);
@@ -3747,7 +4032,7 @@ function NotificationCenter() {
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
-  return /* @__PURE__ */ import_react6.default.createElement("div", { ref: wrapRef, style: { position: "relative" } }, /* @__PURE__ */ import_react6.default.createElement(
+  return /* @__PURE__ */ import_react8.default.createElement("div", { ref: wrapRef, style: { position: "relative" } }, /* @__PURE__ */ import_react8.default.createElement(
     "button",
     {
       className: "app-bell",
@@ -3756,13 +4041,13 @@ function NotificationCenter() {
       "aria-expanded": open,
       onClick: () => setOpen((value) => !value)
     },
-    /* @__PURE__ */ import_react6.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" })
-  ), open ? /* @__PURE__ */ import_react6.default.createElement("div", { className: "notif-center", style: { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 100 } }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react6.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react6.default.createElement("button", { className: "notif-readall", type: "button", disabled: true }, "Прочитать все")), /* @__PURE__ */ import_react6.default.createElement("div", { className: "notif-list" }, /* @__PURE__ */ import_react6.default.createElement("p", { style: HINT_STYLE }, "Уведомлений нет"))) : null);
+    /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" })
+  ), open ? /* @__PURE__ */ import_react8.default.createElement("div", { className: "notif-center", style: { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 100 } }, /* @__PURE__ */ import_react8.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react8.default.createElement("button", { className: "notif-readall", type: "button", disabled: true }, "Прочитать все")), /* @__PURE__ */ import_react8.default.createElement("div", { className: "notif-list" }, /* @__PURE__ */ import_react8.default.createElement("p", { style: HINT_STYLE }, "Уведомлений нет"))) : null);
 }
 function ShellHeader({ path, navigate, theme, search, onSearch }) {
   const active = activeTab(path);
   const themeLabel = theme.choice === "system" ? "системная" : theme.choice === "light" ? "светлая" : "тёмная";
-  return /* @__PURE__ */ import_react6.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react6.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react6.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react6.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react6.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react6.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react6.default.createElement(GlobalSearch, { search, onSearch })), /* @__PURE__ */ import_react6.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react6.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react6.default.createElement("div", { className: "app-header-right" }, /* @__PURE__ */ import_react6.default.createElement("button", { className: "app-project", type: "button", "aria-label": "Проект: " + PROJECT_NAME }, /* @__PURE__ */ import_react6.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react6.default.createElement("span", { className: "app-project-name" }, PROJECT_NAME), /* @__PURE__ */ import_react6.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react6.default.createElement(
+  return /* @__PURE__ */ import_react8.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react8.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react8.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react8.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react8.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react8.default.createElement(GlobalSearch, { search, onSearch })), /* @__PURE__ */ import_react8.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react8.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react8.default.createElement("div", { className: "app-header-right" }, /* @__PURE__ */ import_react8.default.createElement("button", { className: "app-project", type: "button", "aria-label": "Проект: " + PROJECT_NAME }, /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react8.default.createElement("span", { className: "app-project-name" }, PROJECT_NAME), /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react8.default.createElement(
     "button",
     {
       className: "btn-icon tip",
@@ -3771,11 +4056,11 @@ function ShellHeader({ path, navigate, theme, search, onSearch }) {
       "aria-label": "Переключить тему (сейчас " + themeLabel + ")",
       onClick: theme.cycle
     },
-    /* @__PURE__ */ import_react6.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
-  ), /* @__PURE__ */ import_react6.default.createElement(PanelLink, { className: "btn-icon tip", to: "/sidebar", navigate, "data-tip": "Боковая панель S7", "aria-label": "Боковая панель" }, /* @__PURE__ */ import_react6.default.createElement("i", { className: "i i-panel-right", "aria-hidden": "true" })), /* @__PURE__ */ import_react6.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react6.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react6.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react6.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react6.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react6.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react6.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react6.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react6.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react6.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react6.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react6.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react6.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
+    /* @__PURE__ */ import_react8.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
+  ), /* @__PURE__ */ import_react8.default.createElement(PanelLink, { className: "btn-icon tip", to: "/sidebar", navigate, "data-tip": "Боковая панель S7", "aria-label": "Боковая панель" }, /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-panel-right", "aria-hidden": "true" })), /* @__PURE__ */ import_react8.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react8.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react8.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react8.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react8.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react8.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react8.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react8.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react8.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react8.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react8.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
 }
 function PendingView({ tab }) {
-  return /* @__PURE__ */ import_react6.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react6.default.createElement(
+  return /* @__PURE__ */ import_react8.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react8.default.createElement(
     StateView2,
     {
       kind: "empty",
@@ -3786,20 +4071,23 @@ function PendingView({ tab }) {
 }
 function RouteContent({ path, transport, search, onSearch }) {
   if (path === "/board" || path.startsWith("/board/")) {
-    return /* @__PURE__ */ import_react6.default.createElement(BoardView, { transport, search, onSearch });
+    return /* @__PURE__ */ import_react8.default.createElement(BoardView, { transport, search, onSearch });
+  }
+  if (path === "/metrics" || path.startsWith("/metrics/")) {
+    return /* @__PURE__ */ import_react8.default.createElement(MetricsScreen, { transport });
   }
   const tab = TABS.find((item) => path === item.path || path.startsWith(item.path + "/"));
-  return /* @__PURE__ */ import_react6.default.createElement(PendingView, { tab: tab ?? TABS[0] });
+  return /* @__PURE__ */ import_react8.default.createElement(PendingView, { tab: tab ?? TABS[0] });
 }
 function SidebarView({ size = 16 }) {
-  return /* @__PURE__ */ import_react6.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ import_react6.default.createElement("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }), /* @__PURE__ */ import_react6.default.createElement("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" }));
+  return /* @__PURE__ */ import_react8.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ import_react8.default.createElement("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }), /* @__PURE__ */ import_react8.default.createElement("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" }));
 }
 function AppShell({ transport: provided, initialSearch = "" }) {
-  const transport = (0, import_react7.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react9.useMemo)(() => provided ?? createTransport(), [provided]);
   const [path, navigate] = useRoute();
-  const [search, setSearch] = (0, import_react7.useState)(initialSearch);
+  const [search, setSearch] = (0, import_react9.useState)(initialSearch);
   const theme = usePanelTheme();
-  return /* @__PURE__ */ import_react6.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react6.default.createElement(ShellHeader, { path, navigate, theme, search, onSearch: setSearch }), /* @__PURE__ */ import_react6.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react6.default.createElement(RouteContent, { path, transport, search, onSearch: setSearch }))));
+  return /* @__PURE__ */ import_react8.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react8.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react8.default.createElement(ShellHeader, { path, navigate, theme, search, onSearch: setSearch }), /* @__PURE__ */ import_react8.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react8.default.createElement(RouteContent, { path, transport, search, onSearch: setSearch }))));
 }
 
 // client-src/entry.jsx

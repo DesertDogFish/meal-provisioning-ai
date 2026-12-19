@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { BoardView } from './screens/board.jsx'
 import { StateView } from './screens/placeholder.jsx'
+import { MetricsScreen } from './screens/metrics.jsx'
 import { createTransport } from './transport.js'
 
 /** id клиента: им же помечается <style>, чтобы хост знал владельца. */
@@ -1501,6 +1502,9 @@ function PendingView({ tab }) {
 function RouteContent({ path, transport, search, onSearch }) {
   if (path === '/board' || path.startsWith('/board/')) {
     return <BoardView transport={transport} search={search} onSearch={onSearch} />
+  }
+  if (path === '/metrics' || path.startsWith('/metrics/')) {
+    return <MetricsScreen transport={transport} />
   }
   const tab = TABS.find((item) => path === item.path || path.startsWith(item.path + '/'))
   return <PendingView tab={tab ?? TABS[0]} />
