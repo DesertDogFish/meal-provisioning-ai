@@ -22,7 +22,7 @@ import path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
 import { stubReport } from './guard-test-stub.mjs';
 import { parsePool, parseShortfallReason, poolLine, poolModelLoad, poolShortfall } from './lib/coder-pool.mjs';
-import { mainCheckoutRoot, readSessionFile } from '../session-files.mjs';
+import { readSessionFile } from '../session-files.mjs';
 import { gateConfig, poolConfig, workerSettingsConfig } from '../session-settings.mjs';
 import { repeatedIdleJustifications, validateIdleJustification } from './lib/idle-justification.mjs';
 import { buildProblemHelp, renderProblemHelp } from './lib/problem-help.mjs';
@@ -70,7 +70,7 @@ import { sectionForRule } from './sections.mjs';
 import { JOURNALS as BYPASS_JOURNALS, countBypasses } from '../cli/bypass-count.mjs';
 import { bypassGuardProblem } from '../process/bypass.mjs';
 import { legacyStageCount, modeFindings } from './lib/mode-guard.mjs';
-import { projectExecFileSync, projectExecSync, projectFs, projectRoot, withProjectRoot } from './context.mjs';
+import { mainProjectRoot, projectExecFileSync, projectExecSync, projectFs, projectRoot, withProjectRoot } from './context.mjs';
 import { isKnowledgeArchived } from '../process/knowledge-archive.mjs';
 import { openStore } from '../store/index.mjs';
 import { resolveDbPath } from '../store/db.mjs';
@@ -164,7 +164,7 @@ const poolCiBranch = () => parsePool(poolConfig().text).pool.branch || 'main';
  */
 const readCiStatusForGuard = (branch = poolCiBranch()) => {
   try {
-    return { status: readCiStatus({ branch, root: projectRoot() }), source: 'store', branch };
+    return { status: readCiStatus({ branch, root: mainProjectRoot() }), source: 'store', branch };
   } catch {
     return { status: null, source: null, branch };
   }
@@ -196,7 +196,7 @@ function ownWorktreeContext(wt) {
   } catch { /* журнала замеров нет */ }
   for (const agent of [...cardOfAgent.keys()]) {
     try {
-      const d = JSON.parse(projectFs.readFileSync(path.join(mainCheckoutRoot(), 'tmp', `dispatch-${agent}.json`), 'utf8'));
+      const d = JSON.parse(projectFs.readFileSync(path.join(mainProjectRoot(), 'tmp', `dispatch-${agent}.json`), 'utf8'));
       if (d.card) { mine.add(String(d.card)); cardOfAgent.set(agent, String(d.card)); }
     } catch { /* dispatch мог не сохраниться */ }
   }
@@ -389,7 +389,7 @@ if (!ciMode && !preCommit) {
 // поэтому защита - явный учёт маркеров: учтённый обход в пороговом окне = красный guard.
 if (gatesConfig.forbidBypass === true) {
   // Журналы живут в главном checkout: worktree-копия устаревает и не должна прятать обход.
-  const bypassRoot = mainCheckoutRoot(projectRoot());
+  const bypassRoot = mainProjectRoot();
   const journals = {};
   for (const [key, rel] of Object.entries(BYPASS_JOURNALS)) journals[key] = readSessionFile(rel, { cwd: bypassRoot }) ?? '';
   const problem = bypassGuardProblem(countBypasses({ journals }));
@@ -416,7 +416,7 @@ if (projectFs.existsSync(BUDGET_FILE) && projectFs.existsSync('scripts/inject-te
 
 // k5895: бюджет инжекта store.injects (занято/лимит, %, активные/исключённые/кандидаты).
 try {
-  const dbFile = resolveDbPath({ root: projectRoot() });
+  const dbFile = resolveDbPath({ root: mainProjectRoot() });
   if (projectFs.existsSync(dbFile)) {
     const store = openStore({ file: dbFile });
     try {
@@ -548,7 +548,7 @@ let boardRead = null;
 }
 // В linked worktree доска — из главного checkout: файлы задач её карточек могут лежать
 // и в текущем дереве, и в главном (чужие карточки не должны блокировать коммит своим отсутствием).
-const taskRoots = [...new Set([path.resolve('tasks'), path.resolve(mainCheckoutRoot(), 'tasks')])];
+const taskRoots = [...new Set([path.resolve('tasks'), path.resolve(mainProjectRoot(), 'tasks')])];
 const taskFiles = new Set();
 for (const tasksDir of taskRoots) {
   try {
@@ -1039,7 +1039,7 @@ if (rawJournal.mtime) {
       let calibrationRecords = [];
       let calibrationWindow = DEFAULT_WINDOW;
       try {
-        const dbFile = resolveDbPath({ root: projectRoot() });
+        const dbFile = resolveDbPath({ root: mainProjectRoot() });
         if (projectFs.existsSync(dbFile)) {
           const store = openStore({ file: dbFile });
           try {
@@ -1283,7 +1283,7 @@ if (closingCard) {
   // k5933: закрытый замер закрываемой карточки обязан иметь именованные этапы
   // (hooks сессии или stage_report/agent-timer stage); только auto-other/пусто - work_unknown.
   try {
-    const dbFile = resolveDbPath({ root: projectRoot() });
+    const dbFile = resolveDbPath({ root: mainProjectRoot() });
     if (projectFs.existsSync(dbFile)) {
       const store = openStore({ file: dbFile });
       try {

@@ -35,8 +35,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { mainCheckoutRoot } from '../../session-files.mjs';
-import { projectExecFileSync, projectFs, projectRoot } from '../context.mjs';
+import { mainProjectRoot, projectExecFileSync, projectFs } from '../context.mjs';
 
 const LOCK_TTL_MS = 10_000;
 const LOCK_WAIT_TRIES = 40;
@@ -131,7 +130,7 @@ const gitCommonDir = (dir) => {
 export const boardPath = (file) => {
   if (file) return path.resolve(file);
   if (process.env.KANBAN_BOARD_FILE) return path.resolve(process.env.KANBAN_BOARD_FILE);
-  return path.join(mainCheckoutRoot(projectRoot()), '.dsh-kanban.json');
+  return path.join(mainProjectRoot(), '.dsh-kanban.json');
 };
 
 const txnPathForBoard = (p) => {

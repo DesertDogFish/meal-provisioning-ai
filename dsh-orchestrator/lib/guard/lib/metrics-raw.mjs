@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { mainCheckoutRoot } from '../../session-files.mjs';
 import { liveTimers } from '../rules/timer-journal.mjs';
-import { projectFs, projectRoot } from '../context.mjs';
+import { mainProjectRoot, projectFs, projectRoot } from '../context.mjs';
 
 /** Записи журнала: по строке JSON; битая строка пропускается, а не роняет разбор. */
 export function parseRawRecords(text) {
@@ -103,7 +103,7 @@ export function activeAgents(records, opts = {}) {
  * tmp/dispatch-<агент>.json виден из всех деревьев (main checkout) - это файловый
  * признак «агент работает», по нему drift не считает живой замер мёртвым стартом.
  */
-export function dispatchedAgents(records, { tmpDir = path.join(mainCheckoutRoot(projectRoot()), 'tmp'), now = Date.now(), maxAgeMin = 180 } = {}) {
+export function dispatchedAgents(records, { tmpDir = path.join(mainProjectRoot(), 'tmp'), now = Date.now(), maxAgeMin = 180 } = {}) {
   const lastFinish = new Map();
   for (const r of records ?? []) {
     if (!r || r.kind !== 'finish' || !r.agent) continue;

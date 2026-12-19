@@ -23,7 +23,7 @@ import { pathToFileURL } from 'node:url';
 
 import { boardPath } from './board.mjs';
 import { dispatchedAgents, readMetricsRawJournal } from './metrics-raw.mjs';
-import { mainCheckoutRoot, resolveProjectFile } from '../../session-files.mjs';
+import { resolveProjectFile } from '../../session-files.mjs';
 import { readLiveAgentsSnapshot } from '../../live-agents-snapshot.mjs';
 import { injectDeadIds } from './inject-hygiene.mjs';
 import { loadRegistry } from './hypothesis-registry.mjs';
@@ -33,7 +33,7 @@ import { injectSyncReport, readRuleIds } from '../rules/inject-sync.mjs';
 import { boardStatusDrift } from '../rules/task-status.mjs';
 import { openTimerSummary } from '../rules/timer-journal.mjs';
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
-import { projectFs, projectRoot } from '../context.mjs';
+import { mainProjectRoot, projectFs, projectRoot } from '../context.mjs';
 import { readMeasurementStates } from './measurement-pauses.mjs';
 import { isKnowledgeArchived } from '../../process/knowledge-archive.mjs';
 import { readJournalTexts } from '../../services/iteration-journal.mjs';
@@ -126,7 +126,7 @@ function driftMetrics() {
   const records = readMetricsRawJournal().records;
   // k5890: живой субагент сессии DSH (снимок плагина) - тоже признак live,
   // как и активный dispatch; для отсутствующих в сессии остаётся порог по давности.
-  const sessionLiveAgents = readLiveAgentsSnapshot({ root: mainCheckoutRoot(projectRoot()) });
+  const sessionLiveAgents = readLiveAgentsSnapshot({ root: mainProjectRoot() });
   const activeAgents = new Set([...dispatchedAgents(records), ...sessionLiveAgents]);
   // k5930: замер на паузе (стоп агента без Done) - не мёртвый старт.
   const { pausedAgents } = readMeasurementStates();
