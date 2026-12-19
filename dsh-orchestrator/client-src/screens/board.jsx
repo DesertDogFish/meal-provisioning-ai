@@ -973,10 +973,14 @@ export function BoardView({ transport, search = '', onSearch }) {
   const api = useMemo(() => transport ?? createTransport(), [transport])
   const [state, reload] = useBoard(api)
   // Поиск контролируемый, когда его держит шапка панели; без onSearch - свой state.
-  const [ownSearch, setOwnSearch] = useState('')
+  const [ownSearch, setOwnSearch] = useState(() => readUiPrefs().boardSearch)
   const activeSearch = onSearch ? search : ownSearch
-  const changeSearch = onSearch ?? setOwnSearch
-  const [filters, setFilters] = useState(EMPTY_FILTERS)
+  const changeSearch = useCallback((value) => {
+    if (onSearch) onSearch(value)
+    else setOwnSearch(value)
+    updateUiPrefs((prefs) => ({ ...prefs, boardSearch: value }))
+  }, [onSearch])
+  const [filters, setFilters] = useState(() => readUiPrefs().boardFilters)
   const [collapsed, setCollapsed] = useState(() => readUiPrefs().collapsedColumns)
   const [dragId, setDragId] = useState(null)
   const [dropColumn, setDropColumn] = useState(null)
@@ -986,8 +990,15 @@ export function BoardView({ transport, search = '', onSearch }) {
   const [openCardId, setOpenCardId] = useState(null)
 
   const data = state.data ?? state.lastData
-  const setFilter = useCallback((key, value) => setFilters((prev) => ({ ...prev, [key]: value })), [])
-  const resetFilters = useCallback(() => setFilters(EMPTY_FILTERS), [])
+  const setFilter = useCallback((key, value) => {
+    const next = { ...filters, [key]: value }
+    setFilters(next)
+    updateUiPrefs((prefs) => ({ ...prefs, boardFilters: next }))
+  }, [filters])
+  const resetFilters = useCallback(() => {
+    setFilters(EMPTY_FILTERS)
+    updateUiPrefs((prefs) => ({ ...prefs, boardFilters: EMPTY_FILTERS }))
+  }, [])
   const toggleColumn = useCallback((id) => {
     setCollapsed((prev) => toggledFlag(prev, id))
     updateUiPrefs((prefs) => ({ ...prefs, collapsedColumns: toggledFlag(prefs.collapsedColumns, id) }))

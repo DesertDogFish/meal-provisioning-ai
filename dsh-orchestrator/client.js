@@ -1331,11 +1331,24 @@ function createTransport({ fetchImpl, baseUrl = PANEL_BASE, location = globalThi
 // client-src/ui-prefs.js
 var UI_PREFS_KEY = "panel.ui";
 var UI_PREFS_VERSION = 1;
+var AGENT_STATUS_PREFS = Object.freeze(["all", "running", "idle", "stale", "dead", "retired"]);
+var BOARD_FILTER_KEYS = Object.freeze(["column", "status", "type", "priority", "complexity", "agent", "tag"]);
 var DEFAULT_UI_PREFS = Object.freeze({
   version: UI_PREFS_VERSION,
   collapsedColumns: Object.freeze({}),
   openEpics: Object.freeze({}),
-  drawerTab: "description"
+  drawerTab: "description",
+  agentsStatus: "all",
+  boardFilters: Object.freeze({
+    column: "",
+    status: "",
+    type: "",
+    priority: "",
+    complexity: "",
+    agent: "",
+    tag: ""
+  }),
+  boardSearch: ""
 });
 var UNSAFE_KEYS = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
 function defaultStorage() {
@@ -1356,12 +1369,28 @@ function flagsOf(value) {
   }
   return result;
 }
+function emptyBoardFilters() {
+  const filters = {};
+  for (const key of BOARD_FILTER_KEYS) filters[key] = "";
+  return filters;
+}
+function boardFiltersOf(value) {
+  const filters = {};
+  const source = isPlainObject(value) ? value : {};
+  for (const key of BOARD_FILTER_KEYS) {
+    filters[key] = typeof source[key] === "string" ? source[key] : "";
+  }
+  return filters;
+}
 function defaultUiPrefs() {
   return {
     version: UI_PREFS_VERSION,
     collapsedColumns: {},
     openEpics: {},
-    drawerTab: DEFAULT_UI_PREFS.drawerTab
+    drawerTab: DEFAULT_UI_PREFS.drawerTab,
+    agentsStatus: DEFAULT_UI_PREFS.agentsStatus,
+    boardFilters: emptyBoardFilters(),
+    boardSearch: DEFAULT_UI_PREFS.boardSearch
   };
 }
 function sanitizeUiPrefs(value) {
@@ -1370,7 +1399,10 @@ function sanitizeUiPrefs(value) {
     version: UI_PREFS_VERSION,
     collapsedColumns: flagsOf(value.collapsedColumns),
     openEpics: flagsOf(value.openEpics),
-    drawerTab: typeof value.drawerTab === "string" && value.drawerTab ? value.drawerTab : DEFAULT_UI_PREFS.drawerTab
+    drawerTab: typeof value.drawerTab === "string" && value.drawerTab ? value.drawerTab : DEFAULT_UI_PREFS.drawerTab,
+    agentsStatus: AGENT_STATUS_PREFS.includes(value.agentsStatus) ? value.agentsStatus : DEFAULT_UI_PREFS.agentsStatus,
+    boardFilters: boardFiltersOf(value.boardFilters),
+    boardSearch: typeof value.boardSearch === "string" ? value.boardSearch : DEFAULT_UI_PREFS.boardSearch
   };
 }
 function readUiPrefs(storage = defaultStorage()) {
@@ -3358,10 +3390,14 @@ function BoardContent({ model }) {
 function BoardView({ transport, search = "", onSearch }) {
   const api = (0, import_react5.useMemo)(() => transport ?? createTransport(), [transport]);
   const [state, reload] = useBoard(api);
-  const [ownSearch, setOwnSearch] = (0, import_react5.useState)("");
+  const [ownSearch, setOwnSearch] = (0, import_react5.useState)(() => readUiPrefs().boardSearch);
   const activeSearch = onSearch ? search : ownSearch;
-  const changeSearch = onSearch ?? setOwnSearch;
-  const [filters, setFilters] = (0, import_react5.useState)(EMPTY_FILTERS);
+  const changeSearch = (0, import_react5.useCallback)((value) => {
+    if (onSearch) onSearch(value);
+    else setOwnSearch(value);
+    updateUiPrefs((prefs) => ({ ...prefs, boardSearch: value }));
+  }, [onSearch]);
+  const [filters, setFilters] = (0, import_react5.useState)(() => readUiPrefs().boardFilters);
   const [collapsed, setCollapsed] = (0, import_react5.useState)(() => readUiPrefs().collapsedColumns);
   const [dragId, setDragId] = (0, import_react5.useState)(null);
   const [dropColumn, setDropColumn] = (0, import_react5.useState)(null);
@@ -3370,8 +3406,15 @@ function BoardView({ transport, search = "", onSearch }) {
   const [busy, setBusy] = (0, import_react5.useState)(false);
   const [openCardId, setOpenCardId] = (0, import_react5.useState)(null);
   const data = state.data ?? state.lastData;
-  const setFilter = (0, import_react5.useCallback)((key, value) => setFilters((prev) => ({ ...prev, [key]: value })), []);
-  const resetFilters = (0, import_react5.useCallback)(() => setFilters(EMPTY_FILTERS), []);
+  const setFilter = (0, import_react5.useCallback)((key, value) => {
+    const next = { ...filters, [key]: value };
+    setFilters(next);
+    updateUiPrefs((prefs) => ({ ...prefs, boardFilters: next }));
+  }, [filters]);
+  const resetFilters = (0, import_react5.useCallback)(() => {
+    setFilters(EMPTY_FILTERS);
+    updateUiPrefs((prefs) => ({ ...prefs, boardFilters: EMPTY_FILTERS }));
+  }, []);
   const toggleColumn = (0, import_react5.useCallback)((id) => {
     setCollapsed((prev) => toggledFlag(prev, id));
     updateUiPrefs((prefs) => ({ ...prefs, collapsedColumns: toggledFlag(prefs.collapsedColumns, id) }));
@@ -13524,7 +13567,11 @@ function RetireDialog({ agent, onClose, onSubmit }) {
 function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
   const api = (0, import_react26.useMemo)(() => transport ?? createTransport(), [transport]);
   const { state, cursor, refreshing, reload, pending, actionError: actionError2, dismissActionError, ping, retire } = useAgentsFeed(api, refreshMs);
-  const [status, setStatus] = (0, import_react26.useState)("all");
+  const [status, setStatus] = (0, import_react26.useState)(() => readUiPrefs().agentsStatus);
+  const changeStatus = (0, import_react26.useCallback)((value) => {
+    setStatus(value);
+    updateUiPrefs((prefs) => ({ ...prefs, agentsStatus: value }));
+  }, []);
   const [retireTarget, setRetireTarget] = (0, import_react26.useState)(null);
   const countLabel = state.status === "ready" ? state.data.length + " агентов" : state.status === "empty" ? "0 агентов" : state.error?.notConnected ? "не подключено" : "…";
   const refreshLabel = refreshMs > 0 ? "каждые " + Math.round(refreshMs / 1e3) + " с" : "вручную";
@@ -13539,14 +13586,14 @@ function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
     (data) => {
       const counts = statusCounts(data);
       const visible = status === "all" ? data : data.filter((agent) => agent.status === status);
-      return /* @__PURE__ */ import_react25.default.createElement(import_react25.default.Fragment, null, /* @__PURE__ */ import_react25.default.createElement("div", { className: "agents-toolbar" }, /* @__PURE__ */ import_react25.default.createElement("div", { className: "seg", role: "group", "aria-label": "Фильтр по статусу" }, /* @__PURE__ */ import_react25.default.createElement("button", { type: "button", className: status === "all" ? "is-active" : void 0, "aria-pressed": status === "all", onClick: () => setStatus("all") }, "все ", /* @__PURE__ */ import_react25.default.createElement("span", { className: "agents-count" }, data.length)), AGENT_STATUSES.map((value) => /* @__PURE__ */ import_react25.default.createElement(
+      return /* @__PURE__ */ import_react25.default.createElement(import_react25.default.Fragment, null, /* @__PURE__ */ import_react25.default.createElement("div", { className: "agents-toolbar" }, /* @__PURE__ */ import_react25.default.createElement("div", { className: "seg", role: "group", "aria-label": "Фильтр по статусу" }, /* @__PURE__ */ import_react25.default.createElement("button", { type: "button", className: status === "all" ? "is-active" : void 0, "aria-pressed": status === "all", onClick: () => changeStatus("all") }, "все ", /* @__PURE__ */ import_react25.default.createElement("span", { className: "agents-count" }, data.length)), AGENT_STATUSES.map((value) => /* @__PURE__ */ import_react25.default.createElement(
         "button",
         {
           key: value,
           type: "button",
           className: status === value ? "is-active" : void 0,
           "aria-pressed": status === value,
-          onClick: () => setStatus(value)
+          onClick: () => changeStatus(value)
         },
         AGENT_STATUS_LABELS[value],
         " ",
@@ -13561,7 +13608,7 @@ function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
           },
           onRetire: setRetireTarget
         }
-      ) : /* @__PURE__ */ import_react25.default.createElement("div", { className: "agents-filter-empty", role: "status" }, /* @__PURE__ */ import_react25.default.createElement("p", { className: "feed-hint" }, status === "all" ? "Агентов нет" : "Нет агентов со статусом «" + AGENT_STATUS_LABELS[status] + "»"), /* @__PURE__ */ import_react25.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: () => setStatus("all") }, "Сбросить фильтр")));
+      ) : /* @__PURE__ */ import_react25.default.createElement("div", { className: "agents-filter-empty", role: "status" }, /* @__PURE__ */ import_react25.default.createElement("p", { className: "feed-hint" }, status === "all" ? "Агентов нет" : "Нет агентов со статусом «" + AGENT_STATUS_LABELS[status] + "»"), /* @__PURE__ */ import_react25.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: () => changeStatus("all") }, "Сбросить фильтр")));
     }
   ))), retireTarget ? /* @__PURE__ */ import_react25.default.createElement(
     RetireDialog,
@@ -15773,7 +15820,11 @@ function SidebarView({ size = 16 }) {
 function AppShell({ transport: provided, initialSearch = "" }) {
   const transport = (0, import_react35.useMemo)(() => provided ?? createTransport(), [provided]);
   const [path2, navigate] = useRoute();
-  const [search, setSearch] = (0, import_react35.useState)(initialSearch);
+  const [search, setSearchState] = (0, import_react35.useState)(() => initialSearch || readUiPrefs().boardSearch);
+  const setSearch = (0, import_react35.useCallback)((value) => {
+    setSearchState(value);
+    updateUiPrefs((prefs) => ({ ...prefs, boardSearch: typeof value === "string" ? value : "" }));
+  }, []);
   const theme = usePanelTheme();
   const cardId = cardIdFromPath(path2);
   return /* @__PURE__ */ import_react34.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react34.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react34.default.createElement(ShellHeader, { path: path2, navigate, theme, transport, onSearch: setSearch }), /* @__PURE__ */ import_react34.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react34.default.createElement(RouteContent, { path: path2, transport, search, onSearch: setSearch })), cardId ? /* @__PURE__ */ import_react34.default.createElement(

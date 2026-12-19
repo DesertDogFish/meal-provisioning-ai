@@ -281,6 +281,57 @@ test('фильтр по статусу сужает таблицу, «все» �
   assert.equal(hostElement.querySelectorAll('.agents-table tbody tr').length, AGENTS.length)
 })
 
+test('выбранный статус-фильтр переживает уход с экрана и повторный монтаж', async () => {
+  const storage = window.localStorage
+  const previous = globalThis.localStorage
+  globalThis.localStorage = storage
+  storage.clear()
+  try {
+    const first = await mount(React.createElement(AgentsScreen, { transport: fakeTransport().transport, refreshMs: 0 }))
+    await click(filterButton(first, 'упал'))
+    assert.equal(JSON.parse(storage.getItem('panel.ui')).agentsStatus, 'dead')
+    assert.equal(first.querySelectorAll('.agents-table tbody tr').length, 1)
+    await act(async () => { root.unmount() })
+    root = null
+    first.remove()
+
+    const second = await mount(React.createElement(AgentsScreen, { transport: fakeTransport().transport, refreshMs: 0 }))
+    assert.equal(filterButton(second, 'упал').getAttribute('aria-pressed'), 'true')
+    assert.equal(second.querySelectorAll('.agents-table tbody tr').length, 1)
+    assert.ok(second.textContent.includes('reviewer-1m'))
+
+    await click(filterButton(second, 'все'))
+    assert.equal(JSON.parse(storage.getItem('panel.ui')).agentsStatus, 'all')
+    assert.equal(second.querySelectorAll('.agents-table tbody tr').length, AGENTS.length)
+  } finally {
+    storage.clear()
+    if (previous === undefined) delete globalThis.localStorage
+    else globalThis.localStorage = previous
+  }
+})
+
+test('битый или неизвестный статус-фильтр в localStorage даёт дефолт «все»', async () => {
+  const storage = window.localStorage
+  const previous = globalThis.localStorage
+  globalThis.localStorage = storage
+  storage.clear()
+  try {
+    for (const raw of [JSON.stringify({ version: 1, agentsStatus: 'bogus' }), '{битый json']) {
+      storage.setItem('panel.ui', raw)
+      const hostElement = await mount(React.createElement(AgentsScreen, { transport: fakeTransport().transport, refreshMs: 0 }))
+      assert.equal(filterButton(hostElement, 'все').getAttribute('aria-pressed'), 'true')
+      assert.equal(hostElement.querySelectorAll('.agents-table tbody tr').length, AGENTS.length)
+      await act(async () => { root.unmount() })
+      root = null
+      hostElement.remove()
+    }
+  } finally {
+    storage.clear()
+    if (previous === undefined) delete globalThis.localStorage
+    else globalThis.localStorage = previous
+  }
+})
+
 test('пустой результат фильтра честно говорит об этом и сбрасывается', async () => {
   const { transport } = fakeTransport({ agents: [AGENTS[0]] })
   const hostElement = await mount(React.createElement(AgentsScreen, { transport, refreshMs: 0 }))

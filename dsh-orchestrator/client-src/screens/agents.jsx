@@ -22,6 +22,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import AGENTS_CSS from '../styles/agents-css.js'
 import { createTransport, isNotConnected, ToolError } from '../transport.js'
+import { readUiPrefs, updateUiPrefs } from '../ui-prefs.js'
 import { StateView, STATES_CSS } from './states.jsx'
 
 /* ---------- контракт и словари ---------- */
@@ -458,7 +459,12 @@ function RetireDialog({ agent, onClose, onSubmit }) {
 export function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
   const api = useMemo(() => transport ?? createTransport(), [transport])
   const { state, cursor, refreshing, reload, pending, actionError, dismissActionError, ping, retire } = useAgentsFeed(api, refreshMs)
-  const [status, setStatus] = useState('all')
+  // Выбранный статус-фильтр переживает уход с экрана и перезагрузку панели (panel.ui).
+  const [status, setStatus] = useState(() => readUiPrefs().agentsStatus)
+  const changeStatus = useCallback((value) => {
+    setStatus(value)
+    updateUiPrefs((prefs) => ({ ...prefs, agentsStatus: value }))
+  }, [])
   const [retireTarget, setRetireTarget] = useState(null)
   const countLabel = state.status === 'ready'
     ? state.data.length + ' агентов'
@@ -502,7 +508,7 @@ export function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
                 <>
                   <div className="agents-toolbar">
                     <div className="seg" role="group" aria-label="Фильтр по статусу">
-                      <button type="button" className={status === 'all' ? 'is-active' : undefined} aria-pressed={status === 'all'} onClick={() => setStatus('all')}>
+                      <button type="button" className={status === 'all' ? 'is-active' : undefined} aria-pressed={status === 'all'} onClick={() => changeStatus('all')}>
                         все <span className="agents-count">{data.length}</span>
                       </button>
                       {AGENT_STATUSES.map((value) => (
@@ -511,7 +517,7 @@ export function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
                           type="button"
                           className={status === value ? 'is-active' : undefined}
                           aria-pressed={status === value}
-                          onClick={() => setStatus(value)}
+                          onClick={() => changeStatus(value)}
                         >
                           {AGENT_STATUS_LABELS[value]} <span className="agents-count">{counts[value]}</span>
                         </button>
@@ -536,7 +542,7 @@ export function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
                   ) : (
                     <div className="agents-filter-empty" role="status">
                       <p className="feed-hint">{status === 'all' ? 'Агентов нет' : 'Нет агентов со статусом «' + AGENT_STATUS_LABELS[status] + '»'}</p>
-                      <button className="btn btn-secondary btn-sm" type="button" onClick={() => setStatus('all')}>Сбросить фильтр</button>
+                      <button className="btn btn-secondary btn-sm" type="button" onClick={() => changeStatus('all')}>Сбросить фильтр</button>
                     </div>
                   )}
                 </>
