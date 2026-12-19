@@ -354,6 +354,21 @@ describe('tick: live-status агентов', () => {
     assert.ok(!kinds(events).includes(TICK_KINDS.agentTtl));
   });
 
+  it('k5950: resumable inactive-сессия не хоронится: ни agent_fail, ни retire, ни закрытия замера', () => {
+    cardIn('k1');
+    liveAgent('coder-r', ago(120));
+    const measurement = store.measurements.add({ cardId: 'k1', agent: 'coder-r', startTs: ago(90) });
+    const events = run({
+      agents: { maxSessionMinutes: 60 },
+      recovery: { resumable: ['coder-r'] },
+    });
+    assert.deepEqual(kinds(events), []);
+    assert.equal(store.agents.get('coder-r').retiredAt, null);
+    assert.equal(store.measurements.get(measurement.id).finishTs, null);
+    assert.deepEqual(store.events.list({ kind: 'agent_fail' }), []);
+    assert.deepEqual(store.events.list({ kind: TICK_KINDS.agentTtl }), []);
+  });
+
   it('ошибка порта recordLive: tick_error, остальные проверки продолжаются', () => {
     liveAgent();
     const withoutPort = { ...store, agents: { ...store.agents, recordLive: undefined } };

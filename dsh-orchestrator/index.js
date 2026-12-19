@@ -10,6 +10,7 @@ import {
 import { createCardTools } from './lib/tools/cards.mjs'
 import { registerPanelRoutes } from './lib/services/panel-routes.mjs'
 import { createSessionAgents } from './lib/services/session-agents.mjs'
+import { createSpawnTools } from './lib/tools/spawn.mjs'
 import { createMeasurementLifecycle } from './lib/services/measurement-lifecycle.mjs'
 import { TICK_KINDS, tick } from './lib/services/tick.mjs'
 import { projectRootOfStore } from './lib/services/guard.mjs'
@@ -261,17 +262,106 @@ export function apply(ctx) {
       // k5890: снимок живых субагентов сессии для синхронного guard/drift CLI:
       // обновляем на каждом тике (и сразу при старте), пока плагин жив.
       const root = projectRootOfStore(store)
-      const refreshLiveSnapshot = () => {
+      const rootIdOf = (agent) => {
+        const id = agent?.session?.header?.id ?? agent?.session?.id ?? agent?.id
+        return typeof id === 'string' && id.trim() ? id.trim() : null
+      }
+      const isRootAgent = (agent) => {
+        const header = agent?.session?.header ?? {}
+        if (header.origin === 'subagent' || header.parentSession !== undefined) return false
+        return !(Number.isInteger(header.delegationDepth) && header.delegationDepth > 0)
+      }
+      const liveRootAgents = () => {
+        let list = []
+        try { list = ctx.get?.('agents')?.list?.() ?? [] } catch { list = [] }
+        return list.filter(isRootAgent)
+      }
+      const boundLive = (caller) => ({
+        list: () => liveAgents.list(caller),
+        send: (name, text) => liveAgents.send(caller, name, text),
+        ...(typeof liveAgents.start === 'function' ? { start: (spec) => liveAgents.start(caller, spec) } : {}),
+        ...(typeof liveAgents.stop === 'function' ? { stop: (name) => liveAgents.stop(caller, name) } : {}),
+        ownerOf: () => liveAgents.ownerOf(caller),
+      })
+      // k5950: агенты с возобновляемыми inactive-сессиями DSH (по каталогам сессий) -
+      // тик не считает их мёртвыми и не закрывает их замеры, пока идёт восстановление.
+      let resumable = new Set()
+      const refreshLiveSnapshot = async () => {
         // k5932: heartbeat всех запомненных сессий в общий store + снимок объединением.
-        return refreshAllSessionLiveness({ store, adapter: liveAgents, root }).catch(() => {})
+        await refreshAllSessionLiveness({ store, adapter: liveAgents, root }).catch(() => {})
+        const rows = []
+        const seen = new Set()
+        for (const caller of liveAgents.callers()) {
+          const ownerId = liveAgents.ownerOf(caller)?.owner ?? null
+          if (ownerId) seen.add(ownerId)
+          try { rows.push(...(await liveAgents.list(caller))) } catch { /* сессия недоступна */ }
+        }
+        const owners = new Set()
+        try {
+          for (const row of store.agentLive?.list?.({ now: new Date().toISOString(), ttlMin: 60 * 24 * 365 }) ?? []) {
+            if (row?.owner) owners.add(row.owner)
+          }
+        } catch { /* store без heartbeat */ }
+        for (const agent of liveRootAgents()) {
+          const id = rootIdOf(agent)
+          if (id) owners.add(id)
+        }
+        for (const ownerId of owners) {
+          if (seen.has(ownerId)) continue
+          try { rows.push(...(await liveAgents.listByRoot(ownerId))) } catch { /* каталог сессии недоступен */ }
+        }
+        resumable = new Set(rows.filter((row) => row?.name && row.status !== 'running').map((row) => row.name))
+      }
+      // k5950: восстановление после краша/рестарта DSH - один раз на корневую сессию:
+      // при старте плагина и когда корневой агент появляется/возобновляется (agent/created).
+      const recoveredRoots = new Set()
+      const recoverRoot = async (rootAgent, trigger) => {
+        if (!rootAgent) return null
+        const id = rootIdOf(rootAgent)
+        if (!id || recoveredRoots.has(id)) return null
+        recoveredRoots.add(id)
+        liveAgents.remember?.(rootAgent)
+        try {
+          const spawnTools = createSpawnTools({ store, actor: 'lead', liveAgents: boundLive(rootAgent), root })
+          const result = await spawnTools.recoverAgents({})
+          if (result?.counts?.plans) {
+            console.log('[dsh-orchestrator] recovery (' + trigger + '):', JSON.stringify(result.counts))
+          }
+          return result
+        } catch (error) {
+          recoveredRoots.delete(id)
+          console.error('[dsh-orchestrator] recovery (' + trigger + '):', error)
+          return null
+        } finally {
+          void refreshLiveSnapshot()
+        }
       }
       refreshLiveSnapshot()
+      for (const rootAgent of liveRootAgents()) void recoverRoot(rootAgent, 'startup')
+      const offAgentCreated = typeof ctx.on === 'function'
+        ? ctx.on('agent/created', (payload) => {
+          const created = payload?.agent
+          if (!isRootAgent(created)) return
+          liveAgents.remember?.(created)
+          void refreshLiveSnapshot()
+          void recoverRoot(created, 'agent/created')
+        })
+        : null
       // k5935: фоновая проба просроченных cooldown - в тике, без наложения проходов.
       let availabilityProbing = false
       const runTick = (params) => {
         refreshLiveSnapshot()
+        for (const rootAgent of liveRootAgents()) {
+          const id = rootIdOf(rootAgent)
+          if (id && !recoveredRoots.has(id)) void recoverRoot(rootAgent, 'tick')
+        }
         // k5931: корень проекта нужен тику для обнаружения зависших агентов (lease/worktree).
-        const result = tick({ ...params, config: { ...(params.config ?? {}), root: params.config?.root ?? root } })
+        // k5950: resumable - возобновляемые сессии, тик их не хоронит (agent_fail/retire/TTL).
+        const recovery = { ...(params.config?.recovery ?? {}), resumable: [...resumable] }
+        const result = tick({
+          ...params,
+          config: { ...(params.config ?? {}), root: params.config?.root ?? root, recovery },
+        })
         if (!availabilityProbing) {
           availabilityProbing = true
           let models = []
@@ -302,7 +392,7 @@ export function apply(ctx) {
         ? ctx.on('session/disposed', (session) => safely('measurement session/disposed', () => lifecycle.onSessionDisposed(session)))
         : null
       registryCtx.effect(() => () => {
-        for (const off of [offSession, offSubagentEnd, offDisposed]) if (typeof off === 'function') off()
+        for (const off of [offSession, offSubagentEnd, offDisposed, offAgentCreated]) if (typeof off === 'function') off()
       })
       return startTickLoop({ fiber: registryCtx, store, runTick })
     })

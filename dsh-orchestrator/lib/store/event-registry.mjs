@@ -467,6 +467,19 @@ export const O2_EVENT_REGISTRY = Object.freeze({
     reason: opt('textOrNull'),
     error: opt('textOrNull'),
   }),
+  // k5950: восстановление агента после рестарта DSH - возобновлена та же сессия
+  // (resumed) или fallback handover в тот же worktree (handover/failed).
+  agent_resume: contract(true, {
+    agent: req('text'),
+    outcome: req('text'),
+    sessionId: opt('stringOrNull'),
+    worktree: opt('stringOrNull'),
+    messageId: opt('stringOrNull'),
+    measurementId: opt('integerOrNull'),
+    toAgent: opt('textOrNull'),
+    error: opt('textOrNull'),
+    messageChars: opt('nonNegativeInteger'),
+  }),
   worktree_cleanup_failed: contract(true, {
     worktree: req('text'),
     owner: opt('textOrNull'),

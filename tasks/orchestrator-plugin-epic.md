@@ -1156,6 +1156,7 @@ DDL в спеке не дублируется (k5886): единственный 
 | agent_handover | fromAgent, toAgent, worktree: string\|null, reason?: string\|null, branch?: string\|null, files?: string[], closedMeasurementIds?: array, measurementId?: int\|null, handoverFile?: string\|null, wipCommit?: string\|null, stopSession?: bool, model?: string\|null | да | handover агента |
 | agent_stall | agent, stallMin: number, minutes: number, cardId?: string\|null, lastActivityAt?: string\|null, lastFileChangeAt?: string\|null, worktree?: string\|null, files?: string[], reason?: string\|null | null допустим | тик |
 | agent_stop | agent, accepted: bool, sessionId?: string\|null, reason?: string\|null, error?: string\|null | null | tools |
+| agent_resume | agent, outcome: 'resumed'\|'handover'\|'failed', sessionId?: string\|null, worktree?: string\|null, messageId?: string\|null, measurementId?: int\|null, toAgent?: string\|null, error?: string\|null, messageChars?: int | да | recovery (k5950) |
 | spawn_idle | reason: enum (§O.4), detail?: string | null | spawn |
 | spawn_assigned | agent, model, role, worktree, slot | да | spawn |
 | board_rollback | source: 'panel'\|'tick'\|'unknown', detail: string | null допустим | reconcile тика |

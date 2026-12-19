@@ -201,3 +201,27 @@ describe('createSessionAgents.stop', () => {
     assert.deepEqual(host.calls.find((entry) => entry[0] === 'interrupt'), ['interrupt', 's-child-1', { kind: 'user' }]);
   });
 });
+
+
+describe('createSessionAgents.listByRoot (k5950)', () => {
+  it('читает дерево по корневой сессии без живого вызывающего: inactive-дети видны', async () => {
+    const calls = [];
+    const runtime = {
+      listDescendants: async (id) => {
+        calls.push(id);
+        return [
+          { kind: 'child', mode: 'continuable', id: 's-child', path: 'coder-9x', label: 'кодер' },
+          { kind: 'child', mode: 'one-shot', id: 's-one', path: 'one' },
+        ];
+      },
+    };
+    const adapter = createSessionAgents({ subagents: runtime, agents: { get: () => undefined } });
+
+    const rows = await adapter.listByRoot('root-1');
+
+    assert.deepEqual(rows, [{ name: 'coder-9x', status: 'inactive', sessionId: 's-child', description: 'кодер' }]);
+    assert.deepEqual(calls, ['root-1']);
+    assert.deepEqual(await adapter.listByRoot(null), []);
+    assert.deepEqual(await createSessionAgents({}).listByRoot('root-1'), []);
+  });
+});

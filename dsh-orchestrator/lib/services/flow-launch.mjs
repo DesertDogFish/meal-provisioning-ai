@@ -75,12 +75,19 @@ export function buildFlowLaunch({
   const wtPath = typeof worktree === 'string' && worktree.trim() ? worktree.trim() : null;
   const wtNormalized = wtPath ? wtPath.replace(/\\/g, '/') : null;
   const pending = Array.isArray(pendingAck) ? pendingAck.filter((id) => typeof id === 'string' && id.trim()) : [];
+  // k5950: fallback восстановления после рестарта - агент принял поток по handover;
+  // файл handover-<card>.md уже лежит в tmp, скажи агенту, что правки на месте.
+  const handover = typeof store.events?.list === 'function'
+    ? store.events.list({ cardId: current.id, kind: 'agent_handover', limit: 20 })
+      .find((event) => event.payload?.toAgent === agentName && typeof event.payload?.handoverFile === 'string' && event.payload.handoverFile) ?? null
+    : null;
   const cardLines = [
     '## Карточка ' + current.id,
     '- роль: ' + stageRole + (model ? ' · модель: ' + model : ''),
     '- агент: ' + agentName + ' · ветка: ' + branchName,
     ...(wtNormalized ? ['- Изоляция: worktree ' + wtNormalized] : []),
     '- работай в своём worktree; срез коммить в свою ветку, не в main; чужие файлы не трогай.',
+    ...(handover ? ['- перехват: правки уже на месте, файлы и дифф - ' + handover.payload.handoverFile + '; проверь git status/diff и продолжай с места остановки.'] : []),
     ...(pending.length ? ['- непрочитанные комментарии (подтверди прочтение, card_ack): ' + pending.join(', ')] : []),
     ...(inject.observations?.length ? inject.observations : []),
   ];

@@ -38,15 +38,16 @@ export function createSessionAgents({ subagents = null, agents = null } = {}) {
     return caller;
   };
   const callers = () => [...rememberedCallers.values()];
-  const list = async (caller, signal) => {
-    const actor = caller ?? lastCaller;
+  /**
+   * k5950: дерево субагентов по корневой сессии (без живого Agent-вызывающего):
+   * каталоги сессий персистентны, поэтому после рестарта DSH список inactive-детей
+   * ещё читается - по нему recovery отличает возобновляемую сессию от недоступной.
+   */
+  const listByRoot = async (rootId, signal) => {
     const runtime = serviceOf(subagents);
     const liveAgents = serviceOf(agents);
-    if (!actor || !runtime || typeof runtime.rootOf !== 'function' || typeof runtime.listDescendants !== 'function') {
-      return [];
-    }
-    const root = runtime.rootOf(actor);
-    const entries = await runtime.listDescendants(root.id, signal);
+    if (!rootId || !runtime || typeof runtime.listDescendants !== 'function') return [];
+    const entries = await runtime.listDescendants(rootId, signal);
     const rows = [];
     for (const entry of entries ?? []) {
       if (entry?.kind !== 'child') continue;
@@ -63,6 +64,16 @@ export function createSessionAgents({ subagents = null, agents = null } = {}) {
       });
     }
     return rows;
+  };
+
+  const list = async (caller, signal) => {
+    const actor = caller ?? lastCaller;
+    const runtime = serviceOf(subagents);
+    if (!actor || !runtime || typeof runtime.rootOf !== 'function' || typeof runtime.listDescendants !== 'function') {
+      return [];
+    }
+    const root = runtime.rootOf(actor);
+    return listByRoot(root?.id ?? null, signal);
   };
 
   const send = async (caller, name, text, signal) => {
@@ -175,5 +186,5 @@ export function createSessionAgents({ subagents = null, agents = null } = {}) {
     return { accepted: true, sessionId };
   };
 
-  return Object.freeze({ list, send, start, stop, stopById, remember, ownerOf, callers });
+  return Object.freeze({ list, listByRoot, send, start, stop, stopById, remember, ownerOf, callers });
 }

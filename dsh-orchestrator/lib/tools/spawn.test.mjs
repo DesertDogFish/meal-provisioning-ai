@@ -11,7 +11,7 @@ import { openStore } from '../store/index.mjs';
 import { busyAgents } from '../services/spawn.mjs';
 import { tempDir } from '../../testlib/temp.mjs';
 import { copyBaseRepo, commitRepo } from '../../testlib/repo-fixture.mjs';
-import { acquireLease, leaseFileIn } from '../worktree-lease.mjs';
+import { acquireLease, leaseFileIn, normalizeWorktree } from '../worktree-lease.mjs';
 import { ERROR_CODES, createSpawnTools } from './spawn.mjs';
 import { createCardTools } from './cards.mjs';
 
@@ -458,5 +458,155 @@ describe('зависание, стоп и перехват (k5931)', () => {
     } finally {
       try { fs.rmSync(base, { recursive: true, force: true }); } catch { /* temp tracker */ }
     }
+  });
+});
+
+
+describe('recover_agents (k5950)', () => {
+  const T0 = '2026-12-19T10:00:00.000Z';
+  const NOW_DATE = new Date('2026-12-19T10:30:00.000Z');
+  const AGENT = 'coder-9x';
+
+  const seedInProgress = () => {
+    store.cards.update(CARD, {
+      columnId: 'in_progress', currentAgent: AGENT, currentModel: MODEL, status: 'running',
+      complexity: 2, estimateMin: 40,
+    });
+    store.agents.register({ name: AGENT, baseName: 'coder-9x', model: MODEL, createdAt: T0 });
+    store.measurements.add({ cardId: CARD, agent: AGENT, model: MODEL, startTs: T0, estimateMin: 40, complexity: 2 });
+  };
+
+  it('inactive-сессия + открытый замер -> короткое сообщение в ту же сессию, без нового агента/брифа', async () => {
+    seedInProgress();
+    const sent = [];
+    const tools = createSpawnTools({
+      store,
+      now: () => NOW_DATE,
+      liveAgents: {
+        ownerOf: () => ({ owner: 'root-1' }),
+        list: async () => [{ name: AGENT, status: 'inactive', sessionId: 's-9x' }],
+        send: async (name, text) => {
+          sent.push({ name, text });
+          return { messageId: 'msg-9x' };
+        },
+      },
+    });
+
+    const result = await tools.recoverAgents({});
+
+    assert.equal(result.dryRun, false);
+    assert.deepEqual(result.counts, { plans: 1, resumed: 1, handedOver: 0, failed: 0 });
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].name, AGENT);
+    assert.match(sent[0].text, /Продолжай с текущего места/);
+    assert.ok(sent[0].text.length < 400);
+    assert.equal(store.cards.get(CARD).currentAgent, AGENT);
+    assert.equal(store.agents.list().filter((item) => item.name === AGENT).length, 1);
+    assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 1);
+    assert.equal(store.events.list({ cardId: CARD, kind: 'spawn_assigned' }).length, 0);
+    const [event] = store.events.list({ cardId: CARD, kind: 'agent_resume' });
+    assert.equal(event.payload.outcome, 'resumed');
+    assert.equal(event.payload.messageId, 'msg-9x');
+    assert.equal(event.payload.messageChars, sent[0].text.length);
+    const heartbeat = store.agentLive.find(AGENT, { now: NOW_DATE.toISOString(), ttlMin: 5 });
+    assert.equal(heartbeat[0].status, 'running');
+    assert.equal(heartbeat[0].owner, 'root-1');
+  });
+
+  it('dryRun: план есть, сообщений и событий нет', async () => {
+    seedInProgress();
+    let sends = 0;
+    const tools = createSpawnTools({
+      store,
+      now: () => NOW_DATE,
+      liveAgents: {
+        list: async () => [{ name: AGENT, status: 'inactive', sessionId: 's-9x' }],
+        send: async () => { sends += 1; return { messageId: 'm' }; },
+      },
+    });
+
+    const result = await tools.recoverAgents({ dryRun: true });
+
+    assert.equal(sends, 0);
+    assert.equal(result.results[0].action, 'resume');
+    assert.deepEqual(store.events.list({ cardId: CARD, kind: 'agent_resume' }), []);
+    assert.equal(store.events.list({ cardId: CARD, kind: 'spawn_assigned' }).length, 0);
+  });
+
+  it('сессия недоступна (send упал) -> handover в тот же worktree и запуск нового агента', async () => {
+    const base = tempDir('recover-');
+    try {
+      const repo = path.join(base, 'repo');
+      copyBaseRepo(repo, 'recover-base', (tpl) => {
+        fs.writeFileSync(path.join(tpl, 'app.js'), 'export const a = 1;\n', 'utf8');
+      });
+      commitRepo(repo, 'base');
+      const wt = path.join(base, 'wt-coder-9x');
+      execFileSync('git', ['worktree', 'add', '-b', 'coder-9x', wt], { cwd: repo, encoding: 'utf8' });
+      const common = execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: repo, encoding: 'utf8' }).trim();
+      const leaseFile = leaseFileIn(path.resolve(repo, common));
+      acquireLease({ file: leaseFile, worktree: wt, owner: AGENT, card: CARD, now: new Date(T0) });
+      fs.writeFileSync(path.join(wt, 'work.js'), 'export const w = 1;\n', 'utf8');
+      seedInProgress();
+      const started = [];
+      const tools = createSpawnTools({
+        store,
+        actor: 'lead',
+        root: repo,
+        now: () => NOW_DATE,
+        liveAgents: {
+          ownerOf: () => ({ owner: 'root-1' }),
+          list: async () => [{ name: AGENT, status: 'inactive', sessionId: 's-9x' }],
+          send: async () => { throw new Error('subagent is not resumable'); },
+          start: (spec) => {
+            started.push(spec);
+            return { name: spec.name, childId: 'child-new' };
+          },
+        },
+      });
+
+      const result = await tools.recoverAgents({});
+
+      assert.equal(result.counts.handedOver, 1);
+      assert.equal(result.results[0].fallback, 'handover');
+      assert.equal(normalizeWorktree(result.results[0].handover.worktree), normalizeWorktree(wt));
+      assert.ok(fs.existsSync(result.results[0].handover.handoverFile));
+      assert.equal(result.results[0].started.decision, 'assigned');
+      assert.equal(result.results[0].started.reused, true);
+      assert.equal(result.results[0].toAgent, store.cards.get(CARD).currentAgent);
+      assert.ok(store.agents.get(AGENT).retiredAt);
+      assert.equal(started.length, 1);
+      assert.equal(started[0].name, store.cards.get(CARD).currentAgent);
+      assert.equal(normalizeWorktree(started[0].cwd), normalizeWorktree(wt));
+      assert.match(started[0].prompt, /перехват: правки уже на месте/);
+      assert.match(started[0].prompt, /handover-k6001\.md/);
+      assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 1);
+      assert.equal(store.events.list({ cardId: CARD, kind: 'agent_handover' }).length, 1);
+      assert.equal(store.events.list({ cardId: CARD, kind: 'agent_resume' })[0].payload.outcome, 'handover');
+    } finally {
+      try { fs.rmSync(base, { recursive: true, force: true }); } catch { /* temp tracker */ }
+    }
+  });
+
+  it('сбой списка сессий - CONFIG без destructive handover', async () => {
+    seedInProgress();
+    const tools = createSpawnTools({
+      store,
+      now: () => NOW_DATE,
+      liveAgents: {
+        list: async () => { throw new Error('sessionQuery недоступен'); },
+        send: async () => ({ messageId: 'm' }),
+      },
+    });
+    await assert.rejects(() => tools.recoverAgents({}), (error) => error.code === 'CONFIG' && /сессий DSH/.test(error.message));
+    assert.equal(store.cards.get(CARD).currentAgent, AGENT);
+    assert.equal(store.events.list({ cardId: CARD, kind: 'agent_handover' }).length, 0);
+    assert.equal(store.events.list({ cardId: CARD, kind: 'agent_resume' }).length, 0);
+  });
+
+  it('неизвестная карточка - CARD_NOT_FOUND, кривой dryRun - INVALID_ARGUMENT', async () => {
+    assert.equal(await codeOf(() => spawn.spawnRequest({ card: 'nope' })), 'CARD_NOT_FOUND');
+    await assert.rejects(() => spawn.recoverAgents({ card: 'nope' }), (error) => error.code === 'CARD_NOT_FOUND');
+    await assert.rejects(() => spawn.recoverAgents({ dryRun: 'yes' }), (error) => error.code === 'INVALID_ARGUMENT');
   });
 });

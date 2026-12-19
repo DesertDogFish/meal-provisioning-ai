@@ -111,6 +111,25 @@ export function createAgentLiveRepository(db) {
       return { owner, count: byName.size, seenAt };
     },
 
+    /**
+     * k5950: записать heartbeat одного агента, не затирая остальных агентов владельца
+     * (в отличие от replaceOwner). Нужен восстановлению сессии: после sendMessage
+     * агент снова работает, и тик не должен видеть его протухшим.
+     */
+    beat({
+      name, owner, ownerLabel = null, sessionId = null, status = 'running',
+      cardId = null, model = null, role = null, description = null, now = nowIso(),
+    } = {}) {
+      const agentName = requireText(name, 'agent_live.name');
+      const ownerKey = requireText(owner, 'agent_live.owner');
+      const seenAt = toIso(now, 'agent_live.now');
+      insertStmt.run(
+        agentName, ownerKey, nullableText(ownerLabel), nullableText(sessionId), normalizeStatus(status),
+        nullableText(cardId), nullableText(model), nullableText(role), nullableText(description), seenAt,
+      );
+      return { name: agentName, owner: ownerKey, status: normalizeStatus(status), seenAt };
+    },
+
     /** Все строки heartbeat с возрастом и признаком свежести относительно now/ttlMin. */
     list({ now = nowIso(), ttlMin = AGENT_LIVE_DEFAULT_TTL_MIN, owner = null } = {}) {
       const nowIsoValue = toIso(now, 'agent_live.now');

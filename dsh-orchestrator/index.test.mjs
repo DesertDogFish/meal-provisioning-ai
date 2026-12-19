@@ -16,7 +16,7 @@ const CANONICAL = [
   'flow_event', 'stage_report', 'review_verdict', 'test_verdict',
   'soul_show', 'soul_insert', 'soul_remove', 'soul_set', 'soul_restore',
   'metric_show', 'journal_rotate', 'iteration_close', 'journal_fix', 'tick_report', 'log_tail', 'spawn_request', 'agent_status', 'agent_ping',
-  'agent_stop', 'agent_handover',
+  'agent_stop', 'agent_handover', 'recover_agents',
   'release_create', 'release_scope', 'release_show', 'release_checks', 'release_push',
   'release_block', 'release_cancel',
   'ci_status', 'check_run', 'backup_create', 'backup_restore', 'prune_run',
@@ -337,4 +337,108 @@ test('render turns the canonical value into one text block', async () => {
     assert.match(blocks[0].text, /Board .*4 cards in 3 columns/)
     assert.match(blocks[0].text, /· Todo \(c1\): 2/)
   })
+})
+
+
+test('k5950: старт плагина возобновляет inactive-сессию карточки In Progress без нового агента', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-recover-'))
+  const registered = []
+  const effects = []
+  const intervals = []
+  const sent = []
+  const rootAgent = { id: 'root-lead', session: { id: 'root-lead', header: { id: 'root-lead', cwd: dir } } }
+  const subagents = {
+    rootOf: () => ({ id: 'root-lead' }),
+    listDescendants: async (id) => (id === 'root-lead'
+      ? [{ kind: 'child', mode: 'continuable', id: 's-coder', path: 'coder-9x' }]
+      : []),
+    resolveName: async (_caller, name) => {
+      assert.equal(name, 'coder-9x')
+      return 's-coder'
+    },
+    sendMessage: async (sender, targetId, content) => {
+      sent.push({ sender, targetId, content })
+      return 'msg-1'
+    },
+  }
+  const agents = {
+    list: () => [rootAgent],
+    get: (id) => (id === 'root-lead' ? { ...rootAgent, status: 'running' } : undefined),
+  }
+  const ctx = {
+    tools: { register(definition) { registered.push(definition); return () => {} } },
+    workingDirectory: { defaultDirectory: dir },
+    get(name) {
+      if (name === 'subagents') return subagents
+      if (name === 'agents') return agents
+      return undefined
+    },
+    on() { return () => {} },
+    effect(body) { const dispose = body(); effects.push(dispose); return dispose },
+    inject(deps, callback) {
+      if (!deps.includes('workspaceRegistry') || deps.includes('connection')) return
+      const declared = new Set([...inject, ...deps])
+      const childCtx = {
+        workspaceRegistry: { list: () => [] },
+        effect(body) { const dispose = body(); effects.push(dispose); return dispose },
+        get interval() {
+          if (!declared.has('timer')) throw new Error('cannot get property "timer" without inject')
+          return (callbackFn, ms) => {
+            const entry = { callback: callbackFn, ms, active: true }
+            intervals.push(entry)
+            return () => { entry.active = false }
+          }
+        },
+      }
+      callback(childCtx)
+    },
+  }
+  try {
+    const seed = openStore({ root: dir })
+    try {
+      seed.columns.save({ id: 'todo', title: 'Todo', position: 0 })
+      seed.columns.save({ id: 'in_progress', title: 'In Progress', position: 1 })
+      seed.columns.save({ id: 'done', title: 'Done', position: 2 })
+      seed.cards.create({
+        id: 'k1', columnId: 'in_progress', title: 'после рестарта',
+        currentAgent: 'coder-9x', currentModel: 'sub/model', status: 'running',
+      })
+      seed.agents.register({ name: 'coder-9x', baseName: 'coder-9x', model: 'sub/model' })
+      seed.measurements.add({ cardId: 'k1', agent: 'coder-9x', model: 'sub/model', startTs: new Date().toISOString() })
+    } finally {
+      seed.close()
+    }
+    assert.ok(registered.length > 0 || intervals.length >= 0)
+    apply(ctx)
+    for (let attempt = 0; attempt < 200 && sent.length === 0; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    assert.equal(sent.length, 1, 'короткое сообщение ушло в ту же сессию')
+    assert.equal(sent[0].targetId, 's-coder')
+    const text = sent[0].content.map((block) => block.text).join('')
+    assert.match(text, /Продолжай с текущего места/)
+    assert.ok(text.length < 400)
+
+    for (const dispose of effects.reverse()) {
+      if (typeof dispose === 'function') await dispose()
+    }
+    const store = openStore({ root: dir })
+    try {
+      assert.equal(store.cards.get('k1').currentAgent, 'coder-9x')
+      assert.equal(store.agents.get('coder-9x').retiredAt, null)
+      assert.equal(store.measurements.list({ cardId: 'k1', open: true }).length, 1)
+      const events = store.events.list({ cardId: 'k1', kind: 'agent_resume' })
+      assert.equal(events.length, 1)
+      assert.equal(events[0].payload.outcome, 'resumed')
+      assert.equal(events[0].payload.sessionId, 's-coder')
+      assert.equal(store.events.list({ cardId: 'k1', kind: 'spawn_assigned' }).length, 0)
+    } finally {
+      store.close()
+    }
+  } finally {
+    for (const dispose of effects.reverse()) {
+      if (typeof dispose === 'function') await dispose()
+    }
+    await rm(dir, { recursive: true, force: true })
+  }
 })
