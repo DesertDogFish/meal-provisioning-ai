@@ -80,7 +80,7 @@ const SETTINGS = {
 }
 
 /** Транспорт-фейк: первый board может упасть - проверяется S10 и повтор. */
-function fakeTransport({ failBoard = 0 } = {}) {
+function fakeTransport({ failBoard = 0, cards = CARDS, columns = COLUMNS } = {}) {
   const calls = []
   let failures = failBoard
   return {
@@ -88,7 +88,7 @@ function fakeTransport({ failBoard = 0 } = {}) {
     async board() {
       calls.push('board')
       if (failures > 0) { failures -= 1; throw new ToolError('OFFLINE', 'нет связи с панелью') }
-      return { columns: COLUMNS, cards: CARDS }
+      return { columns, cards }
     },
     async settings() { calls.push('settings'); return { settings: SETTINGS } },
   }
@@ -236,6 +236,31 @@ test('карточка: тип, критичность, статус и мета
   await view.unmount()
 })
 
+test('две колонки: слева Todo, справа In Progress → Pre-release; эпик раскрывает подзадачи', async () => {
+  const cards = [
+    card('e1', 'todo', { parent: null }),
+    card('e1-1', 'todo', { parent: 'e1', orderNo: 1 }),
+    card('e1-2', 'in_progress', { parent: 'e1', orderNo: 2, status: 'done' }),
+    card('k8', 'in_progress', { status: 'running' }),
+  ]
+  const view = await mount(fakeTransport({ cards }))
+  const left = view.host.querySelector('.sb-col-left')
+  const right = view.host.querySelector('.sb-col-right')
+  assert.ok(left && right)
+  assert.deepEqual([...left.querySelectorAll('.sb-group-name')].map((n) => n.textContent), ['Todo'])
+  assert.deepEqual([...right.querySelectorAll('.sb-group-name')].map((n) => n.textContent), ['In Progress', 'Review', 'Testing', 'Pre-release'])
+  // Дети эпика не дублируются отдельными карточками, эпик показывает прогресс 1/2
+  assert.equal(left.querySelectorAll('.sb-card').length, 0)
+  assert.equal(text(left, '.sb-epic-count'), '1/2')
+  assert.equal(right.querySelectorAll('.sb-epic').length, 0)
+  // Клик по эпику раскрывает подзадачи
+  await view.click(left.querySelector('.sb-epic-head'))
+  const kids = [...left.querySelectorAll('.sb-epic-children .sb-card-id')].map((n) => n.textContent)
+  assert.deepEqual(kids, ['e1-1', 'e1-2'])
+  assert.equal(left.querySelector('.sb-epic-head').getAttribute('aria-expanded'), 'true')
+  await view.unmount()
+})
+
 test('standalone (better-sidebar): S7 обёрнут в .orch-panel-root с токенами и темой', async () => {
   const view = await mount(fakeTransport(), { standalone: true })
   const root = view.host.querySelector('.orch-panel-root')
@@ -245,10 +270,13 @@ test('standalone (better-sidebar): S7 обёрнут в .orch-panel-root с то
   await view.unmount()
 })
 
-test('CSS: панель тянется по ширине контейнера, без потолка 480', () => {
+test('CSS: панель тянется по ширине контейнера, две колонки доски и широкий выезд', () => {
   assert.match(SIDEBAR_CSS, /width:\s*100%/)
   assert.doesNotMatch(SIDEBAR_CSS, /max-width:\s*480px/)
   assert.match(SIDEBAR_CSS, /@scope \(\.orch-sb\)/)
+  assert.match(SIDEBAR_CSS, /\.sb-board\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/)
+  assert.match(SIDEBAR_CSS, /\.sb-flyout\s*\{[^}]*width:\s*calc\(100% - 20px\)/)
+  assert.match(SIDEBAR_CSS, /\.sb-flyout-list\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill/)
 })
 
 test('S10: ошибка связи показана, повтор перезагружает панель', async () => {

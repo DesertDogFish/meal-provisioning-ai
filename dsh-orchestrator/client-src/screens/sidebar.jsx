@@ -16,6 +16,8 @@ import React from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { StateView, STATES_CSS } from './states.jsx'
+import { columnFlags, groupEpics, progressOf } from './epic.jsx'
+import { epicTone } from './epic-color.js'
 import { createTransport } from '../transport.js'
 import SIDEBAR_CSS from '../styles/sidebar-css.js'
 
@@ -137,7 +139,37 @@ function CardRow({ card }) {
   )
 }
 
-function Group({ column, cards }) {
+/** Эпик в сайдбаре: счётчик прогресса и подзадачи по клику (как EpicStack основной доски). */
+function EpicRow({ epic, children, flags }) {
+  const [open, setOpen] = useState(false)
+  const progress = progressOf(children, flags.done)
+  return (
+    <section className={'sb-epic' + (open ? ' is-open' : '')} data-epic={epicTone(epic.id)} data-epic-id={epic.id}>
+      <button
+        className="sb-epic-head"
+        type="button"
+        aria-expanded={open}
+        aria-label={epic.id + ': ' + epic.title + ' — подзадач ' + children.length}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span className="sb-card-top">
+          <span className="sb-card-id">{epic.id}</span>
+          {epic.priority ? <span className="sb-card-priority"><i className="sb-crit-dot" aria-hidden="true" />{epic.priority}</span> : null}
+          <span className="sb-epic-count">{progress.done}/{progress.total}</span>
+        </span>
+        <span className="sb-card-title">{epic.title}</span>
+        <span className="sb-epic-progress" aria-hidden="true"><i style={{ width: progress.percent + '%' }} /></span>
+      </button>
+      {open ? (
+        <div className="sb-epic-children">
+          {children.map((child) => <CardRow key={child.id} card={child} />)}
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
+function Group({ column, cards, epics, flags }) {
   return (
     <section className="sb-group" aria-label={column.title}>
       <div className="sb-group-head">
@@ -149,7 +181,11 @@ function Group({ column, cards }) {
         </button>
       </div>
       <div className="sb-cards">
-        {cards.map((card) => <CardRow key={card.id} card={card} />)}
+        {cards.map((card) => (
+          epics?.has(card.id)
+            ? <EpicRow key={card.id} epic={card} children={epics.get(card.id)} flags={flags} />
+            : <CardRow key={card.id} card={card} />
+        ))}
         {!cards.length ? <p className="sb-empty">Карточек нет</p> : null}
       </div>
     </section>
@@ -231,8 +267,17 @@ function SidebarBoard({ board, settings, transport, onReload }) {
   const columns = board.columns
   const cards = board.cards
   const triage = columnByTitle(columns, TRIAGE_TITLE)
+  const todo = columnByTitle(columns, 'todo')
   const finished = FINISHED_TITLES.map((title) => columnByTitle(columns, title)).filter(Boolean)
-  const stack = columns.filter((column) => ![...FINISHED_TITLES, TRIAGE_TITLE].includes(String(column.title).trim().toLowerCase()))
+  const stack = columns.filter((column) => ![...FINISHED_TITLES, TRIAGE_TITLE, 'todo'].includes(String(column.title).trim().toLowerCase()))
+  const flags = columnFlags(columns)
+  // Эпики (parent из store): дети не дублируются отдельными карточками, а раскрываются под родителем.
+  const byId = new Map(cards.map((card) => [card.id, card]))
+  const activeEpics = groupEpics(cards, columns).filter((group) => byId.has(group.epic.id))
+  const epics = new Map(activeEpics.map((group) => [group.epic.id, group.children]))
+  const childIds = new Set(activeEpics.flatMap((group) => group.children.map((child) => child.id)))
+  const cardsOf = (id) => cards.filter((card) => card.columnId === id)
+  const shownCards = (id) => cardsOf(id).filter((card) => !childIds.has(card.id))
   const [open, setOpen] = useState(null)
   const [tab, setTab] = useState(null)
   const [pending, setPending] = useState(null)
@@ -251,7 +296,6 @@ function SidebarBoard({ board, settings, transport, onReload }) {
   }, [transport, onReload])
   const pool = poolOf(settings, cards)
   const release = activeRelease(columns, cards)
-  const cardsOf = (id) => cards.filter((card) => card.columnId === id)
   const activeFinished = finished.find((column) => column.id === tab) ?? finished[0] ?? null
 
   useEffect(() => {
@@ -275,8 +319,13 @@ function SidebarBoard({ board, settings, transport, onReload }) {
         {triage ? <Strip title={triage.title} count={cardsOf(triage.id).length} side="left" onOpen={() => setOpen('triage')} /> : null}
 
         <div className="sb-board" aria-label="Центральные колонки доски">
-          {stack.map((column) => <Group key={column.id} column={column} cards={cardsOf(column.id)} />)}
-          {!stack.length ? <p className="sb-empty">Центральных колонок нет.</p> : null}
+          <div className="sb-col sb-col-left" data-col-group="left">
+            {todo ? <Group column={todo} cards={shownCards(todo.id)} epics={epics} flags={flags} /> : null}
+          </div>
+          <div className="sb-col sb-col-right" data-col-group="right">
+            {stack.map((column) => <Group key={column.id} column={column} cards={shownCards(column.id)} epics={epics} flags={flags} />)}
+            {!stack.length && !todo ? <p className="sb-empty">Центральных колонок нет.</p> : null}
+          </div>
         </div>
 
         {finished.length ? (

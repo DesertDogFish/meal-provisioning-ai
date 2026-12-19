@@ -39,7 +39,10 @@ export default `@scope (.orch-sb) {
 
   /* ---------- каркас: стек, полосы, выезжающие панели ---------- */
   .sb-main { position: relative; display: flex; flex: 1; min-height: 0; gap: 8px; padding: 8px 10px; }
-  .sb-board { flex: 1; min-width: 0; overflow-x: hidden; overflow-y: auto; padding-right: 2px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .sb-board { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; overflow: hidden; }
+  .sb-col { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; padding-right: 2px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .sb-col-left { padding-right: 4px; }
+  .sb-col-right { padding-right: 2px; }
   .sb-main.is-flyout .sb-board, .sb-main.is-flyout .sb-strip { visibility: hidden; }
   .sb-strip { display: flex; flex-direction: column; align-items: center; gap: 8px; flex: none; width: 28px; padding: 10px 0; border: 1px solid var(--border); border-radius: var(--r-icon); background: var(--bg); color: var(--text-muted); transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
   .sb-strip:hover { border-color: var(--border-strong); background: var(--surface-2); color: var(--text); }
@@ -50,7 +53,7 @@ export default `@scope (.orch-sb) {
   .sb-strips-right { display: flex; flex-direction: column; gap: 8px; flex: none; width: 28px; }
   .sb-strips-right .sb-strip { flex: 1; height: auto; }
   .sb-scrim { position: absolute; inset: 0; z-index: 10; background: var(--overlay); }
-  .sb-flyout { position: absolute; top: 8px; bottom: 8px; z-index: 20; display: flex; flex-direction: column; width: 280px; max-width: calc(100% - 20px); overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-lg); }
+  .sb-flyout { position: absolute; top: 8px; bottom: 8px; z-index: 20; display: flex; flex-direction: column; width: calc(100% - 20px); max-width: none; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-lg); }
   .sb-flyout-left { left: 10px; }
   .sb-flyout-right { right: 10px; }
   .sb-flyout-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; min-height: 40px; padding: 4px 6px 4px 12px; border-bottom: 1px solid var(--border); }
@@ -60,7 +63,7 @@ export default `@scope (.orch-sb) {
   .sb-flyout-tab:hover { background: var(--surface-2); color: var(--text); }
   .sb-flyout-tab.is-active { background: var(--accent-soft); color: var(--accent-ink); }
   .sb-flyout-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; background: var(--bg); scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
-  .sb-flyout-list { display: flex; flex-direction: column; gap: 8px; }
+  .sb-flyout-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; align-items: start; }
   .sb-flyout-foot { flex: none; padding: 6px 8px; border-top: 1px solid var(--border); background: var(--surface); }
   .sb-flyout-collapse { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 28px; border-radius: var(--r-icon); color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; }
   .sb-flyout-collapse:hover { background: var(--surface-2); color: var(--text); }
@@ -110,6 +113,24 @@ export default `@scope (.orch-sb) {
   .sb-status[data-status="waiting"] { color: var(--st-waiting); animation: sb-breathe var(--dur-breathe) ease-in-out infinite; }
   .sb-status[data-status="done"] { color: var(--st-done); }
   .sb-status[data-status="failed"] { color: var(--st-failed); animation: sb-shake 320ms ease-out 1; }
+
+  /* ---------- эпики в колонках: прогресс и подзадачи по клику ---------- */
+  .sb-epic { display: flex; flex-direction: column; gap: 6px; --epic-color: var(--border-strong); }
+  .sb-epic[data-epic="mint"] { --epic-color: var(--epic-mint); }
+  .sb-epic[data-epic="blue"] { --epic-color: var(--epic-blue); }
+  .sb-epic[data-epic="yellow"] { --epic-color: var(--epic-yellow); }
+  .sb-epic[data-epic="pink"] { --epic-color: var(--epic-pink); }
+  .sb-epic[data-epic="violet"] { --epic-color: var(--epic-violet); }
+  .sb-epic[data-epic="orange"] { --epic-color: var(--epic-orange); }
+  .sb-epic-head { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 10px 10px 10px 14px; border: 2px solid var(--epic-color); border-radius: var(--r-card); background: var(--surface); color: var(--text); text-align: left; transition: background var(--dur-fast) var(--ease-out); }
+  .sb-epic-head:hover { background: var(--surface-2); }
+  .sb-epic-count { display: inline-flex; align-items: center; margin-left: auto; padding: 0 5px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sb-epic-count::after { content: " ▸"; }
+  .sb-epic.is-open .sb-epic-count::after { content: " ▾"; }
+  .sb-epic-progress { display: block; width: 100%; height: 4px; overflow: hidden; border-radius: 999px; background: var(--surface-2); }
+  .sb-epic-progress i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+  .sb-epic-children { display: flex; flex-direction: column; gap: 6px; padding-left: 10px; border-left: 3px dashed var(--epic-color); }
+  .sb-epic-children .sb-card { min-height: 64px; border-style: dashed; border-color: var(--epic-color); }
 
   /* ---------- низ: быстрые рычаги ---------- */
   .sb-foot { display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex: none; height: 48px; padding: 0 10px; border-top: 1px solid var(--border); background: var(--surface); }

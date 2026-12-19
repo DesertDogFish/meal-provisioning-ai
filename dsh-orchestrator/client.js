@@ -5714,7 +5714,10 @@ var sidebar_css_default = `@scope (.orch-sb) {
 
   /* ---------- каркас: стек, полосы, выезжающие панели ---------- */
   .sb-main { position: relative; display: flex; flex: 1; min-height: 0; gap: 8px; padding: 8px 10px; }
-  .sb-board { flex: 1; min-width: 0; overflow-x: hidden; overflow-y: auto; padding-right: 2px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .sb-board { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; overflow: hidden; }
+  .sb-col { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; padding-right: 2px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .sb-col-left { padding-right: 4px; }
+  .sb-col-right { padding-right: 2px; }
   .sb-main.is-flyout .sb-board, .sb-main.is-flyout .sb-strip { visibility: hidden; }
   .sb-strip { display: flex; flex-direction: column; align-items: center; gap: 8px; flex: none; width: 28px; padding: 10px 0; border: 1px solid var(--border); border-radius: var(--r-icon); background: var(--bg); color: var(--text-muted); transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
   .sb-strip:hover { border-color: var(--border-strong); background: var(--surface-2); color: var(--text); }
@@ -5725,7 +5728,7 @@ var sidebar_css_default = `@scope (.orch-sb) {
   .sb-strips-right { display: flex; flex-direction: column; gap: 8px; flex: none; width: 28px; }
   .sb-strips-right .sb-strip { flex: 1; height: auto; }
   .sb-scrim { position: absolute; inset: 0; z-index: 10; background: var(--overlay); }
-  .sb-flyout { position: absolute; top: 8px; bottom: 8px; z-index: 20; display: flex; flex-direction: column; width: 280px; max-width: calc(100% - 20px); overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-lg); }
+  .sb-flyout { position: absolute; top: 8px; bottom: 8px; z-index: 20; display: flex; flex-direction: column; width: calc(100% - 20px); max-width: none; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-lg); }
   .sb-flyout-left { left: 10px; }
   .sb-flyout-right { right: 10px; }
   .sb-flyout-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; min-height: 40px; padding: 4px 6px 4px 12px; border-bottom: 1px solid var(--border); }
@@ -5735,7 +5738,7 @@ var sidebar_css_default = `@scope (.orch-sb) {
   .sb-flyout-tab:hover { background: var(--surface-2); color: var(--text); }
   .sb-flyout-tab.is-active { background: var(--accent-soft); color: var(--accent-ink); }
   .sb-flyout-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; background: var(--bg); scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
-  .sb-flyout-list { display: flex; flex-direction: column; gap: 8px; }
+  .sb-flyout-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; align-items: start; }
   .sb-flyout-foot { flex: none; padding: 6px 8px; border-top: 1px solid var(--border); background: var(--surface); }
   .sb-flyout-collapse { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 28px; border-radius: var(--r-icon); color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; }
   .sb-flyout-collapse:hover { background: var(--surface-2); color: var(--text); }
@@ -5785,6 +5788,24 @@ var sidebar_css_default = `@scope (.orch-sb) {
   .sb-status[data-status="waiting"] { color: var(--st-waiting); animation: sb-breathe var(--dur-breathe) ease-in-out infinite; }
   .sb-status[data-status="done"] { color: var(--st-done); }
   .sb-status[data-status="failed"] { color: var(--st-failed); animation: sb-shake 320ms ease-out 1; }
+
+  /* ---------- эпики в колонках: прогресс и подзадачи по клику ---------- */
+  .sb-epic { display: flex; flex-direction: column; gap: 6px; --epic-color: var(--border-strong); }
+  .sb-epic[data-epic="mint"] { --epic-color: var(--epic-mint); }
+  .sb-epic[data-epic="blue"] { --epic-color: var(--epic-blue); }
+  .sb-epic[data-epic="yellow"] { --epic-color: var(--epic-yellow); }
+  .sb-epic[data-epic="pink"] { --epic-color: var(--epic-pink); }
+  .sb-epic[data-epic="violet"] { --epic-color: var(--epic-violet); }
+  .sb-epic[data-epic="orange"] { --epic-color: var(--epic-orange); }
+  .sb-epic-head { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 10px 10px 10px 14px; border: 2px solid var(--epic-color); border-radius: var(--r-card); background: var(--surface); color: var(--text); text-align: left; transition: background var(--dur-fast) var(--ease-out); }
+  .sb-epic-head:hover { background: var(--surface-2); }
+  .sb-epic-count { display: inline-flex; align-items: center; margin-left: auto; padding: 0 5px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sb-epic-count::after { content: " ▸"; }
+  .sb-epic.is-open .sb-epic-count::after { content: " ▾"; }
+  .sb-epic-progress { display: block; width: 100%; height: 4px; overflow: hidden; border-radius: 999px; background: var(--surface-2); }
+  .sb-epic-progress i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+  .sb-epic-children { display: flex; flex-direction: column; gap: 6px; padding-left: 10px; border-left: 3px dashed var(--epic-color); }
+  .sb-epic-children .sb-card { min-height: 64px; border-style: dashed; border-color: var(--epic-color); }
 
   /* ---------- низ: быстрые рычаги ---------- */
   .sb-foot { display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex: none; height: 48px; padding: 0 10px; border-top: 1px solid var(--border); background: var(--surface); }
@@ -5889,8 +5910,25 @@ function CardRow({ card }) {
   const status = card.status ?? "waiting";
   return /* @__PURE__ */ import_react13.default.createElement("article", { className: "sb-card", "data-type": card.type ?? "feat", "data-priority": card.priority ?? "P2", "data-status": status, "aria-label": card.id + ": " + card.title }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-card-top" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-card-id" }, card.id), card.priority ? /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-card-priority" }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "sb-crit-dot", "aria-hidden": "true" }), card.priority) : null, card.complexity ? /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-card-c" }, "C", card.complexity) : null), /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-card-title" }, card.title), /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-card-meta" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-status", "data-status": status, "aria-hidden": "true" }, /* @__PURE__ */ import_react13.default.createElement(Icon2, { name: STATUS_ICONS[status] ?? "clock" })), card.agent ? /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-card-agent" }, card.agent) : null, card.tags?.length ? /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-card-tags" }, card.tags.join(" · ")) : null));
 }
-function Group({ column, cards }) {
-  return /* @__PURE__ */ import_react13.default.createElement("section", { className: "sb-group", "aria-label": column.title }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-group-head" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-group-name" }, column.title), /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-count" }, cards.length), column.wipLimit != null ? /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-group-wip" + (cards.length > column.wipLimit ? " is-over" : "") }, cards.length, " / ", column.wipLimit) : null, /* @__PURE__ */ import_react13.default.createElement("button", { className: "sb-icon-btn tip", type: "button", disabled: true, "data-tip": NOT_CONNECTED_TITLE2, "aria-label": "Добавить карточку в " + column.title }, /* @__PURE__ */ import_react13.default.createElement(Icon2, { name: "plus" }))), /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-cards" }, cards.map((card) => /* @__PURE__ */ import_react13.default.createElement(CardRow, { key: card.id, card })), !cards.length ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "sb-empty" }, "Карточек нет") : null));
+function EpicRow({ epic, children, flags }) {
+  const [open, setOpen] = (0, import_react14.useState)(false);
+  const progress = progressOf(children, flags.done);
+  return /* @__PURE__ */ import_react13.default.createElement("section", { className: "sb-epic" + (open ? " is-open" : ""), "data-epic": epicTone(epic.id), "data-epic-id": epic.id }, /* @__PURE__ */ import_react13.default.createElement(
+    "button",
+    {
+      className: "sb-epic-head",
+      type: "button",
+      "aria-expanded": open,
+      "aria-label": epic.id + ": " + epic.title + " — подзадач " + children.length,
+      onClick: () => setOpen((value) => !value)
+    },
+    /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-card-top" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-card-id" }, epic.id), epic.priority ? /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-card-priority" }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "sb-crit-dot", "aria-hidden": "true" }), epic.priority) : null, /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-epic-count" }, progress.done, "/", progress.total)),
+    /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-card-title" }, epic.title),
+    /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-epic-progress", "aria-hidden": "true" }, /* @__PURE__ */ import_react13.default.createElement("i", { style: { width: progress.percent + "%" } }))
+  ), open ? /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-epic-children" }, children.map((child) => /* @__PURE__ */ import_react13.default.createElement(CardRow, { key: child.id, card: child }))) : null);
+}
+function Group({ column, cards, epics, flags }) {
+  return /* @__PURE__ */ import_react13.default.createElement("section", { className: "sb-group", "aria-label": column.title }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-group-head" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-group-name" }, column.title), /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-count" }, cards.length), column.wipLimit != null ? /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-group-wip" + (cards.length > column.wipLimit ? " is-over" : "") }, cards.length, " / ", column.wipLimit) : null, /* @__PURE__ */ import_react13.default.createElement("button", { className: "sb-icon-btn tip", type: "button", disabled: true, "data-tip": NOT_CONNECTED_TITLE2, "aria-label": "Добавить карточку в " + column.title }, /* @__PURE__ */ import_react13.default.createElement(Icon2, { name: "plus" }))), /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-cards" }, cards.map((card) => epics?.has(card.id) ? /* @__PURE__ */ import_react13.default.createElement(EpicRow, { key: card.id, epic: card, children: epics.get(card.id), flags }) : /* @__PURE__ */ import_react13.default.createElement(CardRow, { key: card.id, card })), !cards.length ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "sb-empty" }, "Карточек нет") : null));
 }
 function Strip({ title, count, side, onOpen }) {
   return /* @__PURE__ */ import_react13.default.createElement(
@@ -5940,8 +5978,16 @@ function SidebarBoard({ board, settings, transport, onReload }) {
   const columns = board.columns;
   const cards = board.cards;
   const triage = columnByTitle(columns, TRIAGE_TITLE);
+  const todo = columnByTitle(columns, "todo");
   const finished = FINISHED_TITLES.map((title) => columnByTitle(columns, title)).filter(Boolean);
-  const stack = columns.filter((column) => ![...FINISHED_TITLES, TRIAGE_TITLE].includes(String(column.title).trim().toLowerCase()));
+  const stack = columns.filter((column) => ![...FINISHED_TITLES, TRIAGE_TITLE, "todo"].includes(String(column.title).trim().toLowerCase()));
+  const flags = columnFlags(columns);
+  const byId = new Map(cards.map((card) => [card.id, card]));
+  const activeEpics = groupEpics(cards, columns).filter((group) => byId.has(group.epic.id));
+  const epics = new Map(activeEpics.map((group) => [group.epic.id, group.children]));
+  const childIds = new Set(activeEpics.flatMap((group) => group.children.map((child) => child.id)));
+  const cardsOf = (id) => cards.filter((card) => card.columnId === id);
+  const shownCards = (id) => cardsOf(id).filter((card) => !childIds.has(card.id));
   const [open, setOpen] = (0, import_react14.useState)(null);
   const [tab, setTab] = (0, import_react14.useState)(null);
   const [pending, setPending] = (0, import_react14.useState)(null);
@@ -5960,7 +6006,6 @@ function SidebarBoard({ board, settings, transport, onReload }) {
   }, [transport, onReload]);
   const pool = poolOf(settings, cards);
   const release = activeRelease2(columns, cards);
-  const cardsOf = (id) => cards.filter((card) => card.columnId === id);
   const activeFinished = finished.find((column) => column.id === tab) ?? finished[0] ?? null;
   (0, import_react14.useEffect)(() => {
     if (!open) return void 0;
@@ -5970,7 +6015,7 @@ function SidebarBoard({ board, settings, transport, onReload }) {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
-  return /* @__PURE__ */ import_react13.default.createElement(import_react13.default.Fragment, null, /* @__PURE__ */ import_react13.default.createElement("header", { className: "sb-head" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-head-left" }, /* @__PURE__ */ import_react13.default.createElement(PoolRow, { pool }), /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-release tip", "data-tip": release ? "Активный релиз: " + release : "Активного релиза нет" }, release ?? "без релиза")), /* @__PURE__ */ import_react13.default.createElement("a", { className: "sb-open", href: "#/board" }, /* @__PURE__ */ import_react13.default.createElement(Icon2, { name: "expand" }), "Открыть полную")), /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-main" + (open ? " is-flyout" : "") }, triage ? /* @__PURE__ */ import_react13.default.createElement(Strip, { title: triage.title, count: cardsOf(triage.id).length, side: "left", onOpen: () => setOpen("triage") }) : null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-board", "aria-label": "Центральные колонки доски" }, stack.map((column) => /* @__PURE__ */ import_react13.default.createElement(Group, { key: column.id, column, cards: cardsOf(column.id) })), !stack.length ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "sb-empty" }, "Центральных колонок нет.") : null), finished.length ? /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-strips-right" }, finished.map((column) => /* @__PURE__ */ import_react13.default.createElement(Strip, { key: column.id, title: column.title, count: cardsOf(column.id).length, side: "right", onOpen: () => {
+  return /* @__PURE__ */ import_react13.default.createElement(import_react13.default.Fragment, null, /* @__PURE__ */ import_react13.default.createElement("header", { className: "sb-head" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-head-left" }, /* @__PURE__ */ import_react13.default.createElement(PoolRow, { pool }), /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-release tip", "data-tip": release ? "Активный релиз: " + release : "Активного релиза нет" }, release ?? "без релиза")), /* @__PURE__ */ import_react13.default.createElement("a", { className: "sb-open", href: "#/board" }, /* @__PURE__ */ import_react13.default.createElement(Icon2, { name: "expand" }), "Открыть полную")), /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-main" + (open ? " is-flyout" : "") }, triage ? /* @__PURE__ */ import_react13.default.createElement(Strip, { title: triage.title, count: cardsOf(triage.id).length, side: "left", onOpen: () => setOpen("triage") }) : null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-board", "aria-label": "Центральные колонки доски" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-col sb-col-left", "data-col-group": "left" }, todo ? /* @__PURE__ */ import_react13.default.createElement(Group, { column: todo, cards: shownCards(todo.id), epics, flags }) : null), /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-col sb-col-right", "data-col-group": "right" }, stack.map((column) => /* @__PURE__ */ import_react13.default.createElement(Group, { key: column.id, column, cards: shownCards(column.id), epics, flags })), !stack.length && !todo ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "sb-empty" }, "Центральных колонок нет.") : null)), finished.length ? /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-strips-right" }, finished.map((column) => /* @__PURE__ */ import_react13.default.createElement(Strip, { key: column.id, title: column.title, count: cardsOf(column.id).length, side: "right", onOpen: () => {
     setTab(column.id);
     setOpen("finished");
   } }))) : null, open ? /* @__PURE__ */ import_react13.default.createElement("button", { className: "sb-scrim", type: "button", tabIndex: -1, "aria-label": "Закрыть выезжающую панель", onClick: () => setOpen(null) }) : null, open === "triage" && triage ? /* @__PURE__ */ import_react13.default.createElement(Flyout, { side: "left", title: triage.title, count: cardsOf(triage.id).length, onClose: () => setOpen(null) }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-flyout-body" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-flyout-list" }, cardsOf(triage.id).map((card) => /* @__PURE__ */ import_react13.default.createElement(CardRow, { key: card.id, card }))))) : null, open === "finished" && activeFinished ? /* @__PURE__ */ import_react13.default.createElement(Flyout, { side: "right", title: "Done / Archive", onClose: () => setOpen(null) }, /* @__PURE__ */ import_react13.default.createElement("nav", { className: "sb-flyout-tabs", role: "tablist", "aria-label": "Готовые и архив" }, finished.map((column) => /* @__PURE__ */ import_react13.default.createElement(
