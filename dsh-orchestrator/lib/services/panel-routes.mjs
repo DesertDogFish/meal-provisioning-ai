@@ -9,10 +9,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { calibrationRecordsFromStore } from '../estimate.mjs';
 import { needsOwner } from '../flow-engine/engine.mjs';
 import { FLOW_EVENT, flowForCard, restoreState } from '../flow-runner.mjs';
 import { createManualProvider } from '../git-provider/manual.mjs';
 import { withProjectRoot } from '../guard/context.mjs';
+import { DEFAULT_WINDOW, calibrateCoefficients } from '../guard/lib/estimate-calibration.mjs';
 import { collectSettings } from '../guard/lib/process-settings.mjs';
 import { AttachmentError, createAttachmentsRepository } from '../store/attachments.mjs';
 import { ATTACHMENT_MAX_BYTES } from '../store/cards.mjs';
@@ -400,6 +402,72 @@ function flowView(store, cardId) {
   return { stage: state.stage, owner: needsOwner(flow, state), transitions };
 }
 
+/* ---------- S4: метрики - строки итераций, калибровка, start_lag ---------- */
+
+const round1 = (value) => Math.round(value * 10) / 10;
+
+/** Ячейка журнала итераций -> число: «12» - 12, «нет данных: …» и пустое - null (а не ноль). */
+function journalNumber(value) {
+  const text = String(value ?? '').trim();
+  return /^-?\d+(?:\.\d+)?$/.test(text) ? Number(text) : null;
+}
+
+/** Строки итераций окна: числа журнала разобраны, окно - по дате строки (дни). */
+function iterationRows(store, window) {
+  const from = String(window.from).slice(0, 10);
+  const to = String(window.to).slice(0, 10);
+  return store.journals.iterations.list().map((row) => ({
+    iteration: journalNumber(row.iteration), card: row.card, date: row.date,
+    tCode: journalNumber(row.tCode), tReview: journalNumber(row.tReview),
+    files: journalNumber(row.files), lines: journalNumber(row.tree),
+    model: row.model || null, kind: row.kind || null,
+  })).filter((row) => row.date >= from && row.date <= to);
+}
+
+/** Калибровка оценок из замеров store: k по модели × C и пары оценка→факт. */
+function calibrationView(store) {
+  const size = Number(store.settings.get('experiments.calibrationWindow', DEFAULT_WINDOW)) || DEFAULT_WINDOW;
+  const calibration = calibrateCoefficients(calibrationRecordsFromStore(store), { window: size });
+  return {
+    global: calibration.global, n: calibration.n, period: calibration.period,
+    groups: calibration.groups.map((group) => ({
+      key: group.key, model: group.model, complexity: group.complexity, n: group.n, k: group.k,
+    })),
+    pairs: calibration.pairs.map((pair) => ({
+      card: pair.card, complexity: pair.complexity, estimate: pair.estimate, fact: pair.fact,
+      errorPct: pair.errorPct, model: pair.model,
+    })),
+  };
+}
+
+/** Предел чтения замеров окна: measurements.list не имеет курсора, дефолтная страница - 100 строк. */
+const MEASUREMENT_PAGE_LIMIT = 1_000_000;
+
+/** start_lag: от входа в работу (column_enter -> in_progress) до первого замера, работа - его минуты. */
+function startLagSamples(store, window) {
+  const entered = new Map();
+  for (const event of store.events.list({ kind: 'column_enter', afterId: 0 })) {
+    const at = Date.parse(event.ts);
+    if (!event.cardId || event.payload?.to !== 'in_progress') continue;
+    if (Number.isFinite(at) && at < (entered.get(event.cardId) ?? Infinity)) entered.set(event.cardId, at);
+  }
+  const first = new Map();
+  for (const row of store.measurements.list({ since: window.from, until: window.to, limit: MEASUREMENT_PAGE_LIMIT })) {
+    const start = Date.parse(row.startTs);
+    if (!row.cardId || !Number.isFinite(start) || start >= (first.get(row.cardId)?.start ?? Infinity)) continue;
+    const finish = row.finishTs === null ? NaN : Date.parse(row.finishTs);
+    first.set(row.cardId, {
+      start, ts: row.startTs, workMin: Number.isFinite(finish) && finish >= start ? round1((finish - start) / 60000) : null,
+    });
+  }
+  return [...first.entries()]
+    .filter(([cardId, measure]) => entered.has(cardId) && entered.get(cardId) <= measure.start)
+    .map(([cardId, measure]) => ({
+      cardId, ts: measure.ts, workMin: measure.workMin, startLagMin: round1((measure.start - entered.get(cardId)) / 60000),
+    }))
+    .sort((a, b) => a.ts.localeCompare(b.ts));
+}
+
 /** Решение эксперимента по его статусу store: ручной стоп - откат (tools/experiments.mjs). */
 const EXPERIMENT_DECISION_BY_STATUS = Object.freeze({
   adopted: 'adopt', reverted: 'revert', extended: 'extend', set_aside: 'set_aside',
@@ -666,10 +734,23 @@ function createHandlers(resolve) {
     return metricTools ?? createMetricTools({ store, actor: 'user' });
   };
 
-  /** Метрики окна (S4): from/to и отбор агрегатов - из query, считает metric_show. */
-  const metrics = (request) => json(200, metricsOf(request).metricShow(
-    queryArgs(request, { from: 'text', to: 'text', metrics: 'list' }),
-  ));
+  /**
+   * Метрики окна (S4): from/to и отбор агрегатов - из query, считает metric_show.
+   * К агрегатам добавляются строки итераций store, калибровка по замерам и start_lag -
+   * экран метрик не должен просить у роута то, чего он не отдаёт.
+   */
+  const metrics = (request) => {
+    const { store } = resolve(request);
+    const show = metricsOf(request).metricShow(
+      queryArgs(request, { from: 'text', to: 'text', metrics: 'list' }),
+    );
+    return json(200, {
+      ...show,
+      iterations: iterationRows(store, show.window),
+      calibration: calibrationView(store),
+      startLag: startLagSamples(store, show.window),
+    });
+  };
 
   /** Хвост журнала (S5): фильтры kind/card и курсор since/limit - из query, отдаёт log_tail. */
   const journal = (request) => json(200, metricsOf(request).logTail(

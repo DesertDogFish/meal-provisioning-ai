@@ -3,10 +3,10 @@
  * эксперименты.
  *
  * Порт страницы 04-metrics макета provisions/orchestrator-panel-app. Данные -
- * реальный транспорт панели (../transport.js): GET /metrics (metric_show) отдаёт
- * агрегаты окна - карточки по колонкам и статусам, события по видам, замеры.
- * Блоки, которым нужны строки итераций, калибровка или эксперименты, показывают
- * честное «не подключено»: этих данных у роута нет, и экран их не выдумывает.
+ * реальный транспорт панели (../transport.js): GET /metrics отдаёт агрегаты
+ * metric_show, строки итераций store, калибровку по замерам и start_lag;
+ * GET /experiments - эксперименты петли и историю решений. Блок без данных
+ * говорит это прямо, «не подключено» остаётся только для инструмента без роута.
  *
  * CSS живёт строкой в ../styles/metrics-css.js: сборка клиента - esbuild без
  * CSS-загрузчика, поэтому отдельный .css не попал бы в бандл (так же устроены
@@ -16,7 +16,8 @@ import React from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import METRICS_CSS from '../styles/metrics-css.js'
-import { createTransport, ToolError } from '../transport.js'
+import { createTransport, isNotConnected, ToolError } from '../transport.js'
+import { parseOverview, STATUS_LABELS } from './experiments.jsx'
 import { StateView, STATES_CSS } from './states.jsx'
 
 /** Периоды сегмента: дни окна, которое запрашивается у metric_show. */
@@ -27,18 +28,42 @@ const DAY_MS = 86_400_000
 /** Подпись блока, данных для которого у /metrics нет. */
 const NOT_CONNECTED = 'не подключено'
 
+/** Уровни сложности C1-C5: столбцы калибровки и ошибки по C. */
+const COMPLEXITIES = Object.freeze([1, 2, 3, 4, 5])
+
 /**
- * Шесть KPI макета: /metrics не отдаёт строк итераций, поэтому значение -
- * прочерк (пустая ветка макета), а низ карточки честно называет пробел.
+ * Шесть KPI макета из ответа: строки итераций (t_code/t_review/throughput), пары
+ * оценка→факт (ошибка), калибровка (k) и start_lag (flow efficiency). Нет данных -
+ * прочерк и честная причина, а не выдуманный ноль.
  */
-const KPI_CARDS = Object.freeze([
-  { label: 't_code, медиана', unit: 'мин', missing: 'нет длительностей этапов' },
-  { label: 't_review, медиана', unit: 'мин', missing: 'нет длительностей этапов' },
-  { label: 'Ошибка прогноза', missing: 'нет оценок и факта' },
-  { label: 'k, калибровка', missing: 'нет калибровки в /metrics' },
-  { label: 'Flow efficiency', missing: 'нет разбивки работы и ожидания' },
-  { label: 'Throughput', unit: '/день', missing: 'нет завершённых итераций' },
-])
+export function kpiCards(data) {
+  const pairs = data.calibration.pairs
+  const medCode = median(data.iterations.map((row) => finiteOrNull(row.tCode)))
+  const medReview = median(data.iterations.map((row) => finiteOrNull(row.tReview)))
+  const errors = pairs.map((pair) => finiteOrNull(pair.errorPct)).filter((value) => value !== null).map(Math.abs)
+  const errorMedian = median(errors)
+  const k = data.calibration.global
+  const lags = data.startLag.map((sample) => finiteOrNull(sample.startLagMin)).filter((value) => value !== null)
+  const works = data.startLag.map((sample) => finiteOrNull(sample.workMin)).filter((value) => value !== null)
+  const workSum = works.reduce((sum, value) => sum + value, 0)
+  const lagSum = lags.reduce((sum, value) => sum + value, 0)
+  const days = windowDays(data.window)
+  const throughput = days > 0 && data.iterations.length ? data.iterations.length / days : null
+  const missing = (what) => NOT_CONNECTED + ': ' + what
+  const noIterations = (what) => (data.hasIterations ? 'нет данных: ' : NOT_CONNECTED + ': ') + what
+  return [
+    { label: 't_code, медиана', unit: 'мин', value: formatNumber(medCode), foot: medCode === null ? noIterations('нет длительностей этапов') : 'n=' + data.iterations.length },
+    { label: 't_review, медиана', unit: 'мин', value: formatNumber(medReview), foot: medReview === null ? noIterations('нет длительностей этапов') : 'n=' + data.iterations.length },
+    { label: 'Ошибка прогноза', unit: errorMedian === null ? undefined : '%', value: formatNumber(errorMedian), foot: errorMedian === null ? missing('нет оценок и факта') : 'n=' + pairs.length },
+    { label: 'k, калибровка', value: formatNumber(k), foot: k === null ? missing('нет калибровки в /metrics') : 'глобальный k' },
+    {
+      label: 'Flow efficiency', unit: workSum + lagSum > 0 ? '%' : undefined,
+      value: formatNumber(workSum + lagSum > 0 ? Math.round((workSum / (workSum + lagSum)) * 100) : null),
+      foot: workSum + lagSum > 0 ? 'работа / работа + старт' : missing('нет разбивки работы и ожидания'),
+    },
+    { label: 'Throughput', unit: '/день', value: formatNumber(throughput), foot: throughput === null ? noIterations('нет завершённых итераций') : 'итераций за окно' },
+  ]
+}
 
 /** Окно периода: последние days дней до now (границы - ISO-8601, как у metric_show). */
 export function periodWindow(days, now = Date.now()) {
@@ -70,6 +95,41 @@ function textOrNull(value) {
   return typeof value === 'string' && value !== '' ? value : null
 }
 
+/** Конечное число любого знака или null: ошибка прогноза бывает отрицательной. */
+function finiteOrNull(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+/** Длительность итерации: t_code + t_review; ни одного числа - null, а не ноль. */
+function durationOf(row) {
+  const code = finiteOrNull(row.tCode)
+  const review = finiteOrNull(row.tReview)
+  return code === null && review === null ? null : (code ?? 0) + (review ?? 0)
+}
+
+/** Массив объектов ответа: отсутствие - пустой список, не массив - битый конверт. */
+function objectRows(value, name) {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value)) throw new ToolError('MALFORMED', name + ' - не массив')
+  return value.filter((row) => row !== null && typeof row === 'object' && !Array.isArray(row))
+}
+
+/** Медиана чисел: пустая выборка - null (а не 0). */
+export function median(values) {
+  const sorted = values.filter((value) => typeof value === 'number' && Number.isFinite(value)).sort((a, b) => a - b)
+  if (!sorted.length) return null
+  const mid = Math.floor(sorted.length / 2)
+  const value = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+  return Math.round(value * 10) / 10
+}
+
+/** Длина окна в днях: границы не ISO - 0 (доля не считается). */
+function windowDays({ from, to }) {
+  const start = Date.parse(from ?? '')
+  const end = Date.parse(to ?? '')
+  return Number.isFinite(start) && Number.isFinite(end) && end > start ? (end - start) / DAY_MS : 0
+}
+
 /**
  * Ответ /metrics -> данные экрана. Битый конверт - ToolError MALFORMED, а не пустой
  * экран: пустой экран значит «за окно ничего нет», а не «ответ не разобрали».
@@ -84,6 +144,7 @@ export function parseMetrics(value) {
   }
   const window = value.window
   const measurements = metrics.measurements
+  const calibration = value.calibration
   return {
     window: { from: textOrNull(window?.from), to: textOrNull(window?.to) },
     cardsByColumn: distributionEntries(metrics.cards?.byColumn),
@@ -93,14 +154,28 @@ export function parseMetrics(value) {
       count: numberOrNull(measurements?.count),
       totalMin: numberOrNull(measurements?.totalMin),
     },
+    hasIterations: value.iterations !== undefined && value.iterations !== null,
+    iterations: objectRows(value.iterations, 'iterations'),
+    calibration: {
+      global: numberOrNull(calibration?.global),
+      n: numberOrNull(calibration?.n) ?? 0,
+      period: textOrNull(calibration?.period),
+      pairs: objectRows(calibration?.pairs, 'calibration.pairs'),
+      groups: objectRows(calibration?.groups, 'calibration.groups'),
+    },
+    startLag: objectRows(value.startLag, 'startLag'),
   }
 }
 
-/** Пустое окно: ни карточек, ни событий, ни замеров - блок говорит это прямо. */
+/** Пустой снимок до ответа транспорта: та же форма разобранного ответа, без выдуманных чисел. */
+const EMPTY_DATA = Object.freeze(parseMetrics({ metrics: {} }))
+
+/** Пустое окно: ни карточек, ни событий, ни замеров, ни строк итераций - блок говорит это прямо. */
 export function isEmptyMetrics(data) {
   const distributions = data.cardsByColumn.length + data.cardsByStatus.length + data.eventsByKind.length
   const measured = (data.measurements.count ?? 0) + (data.measurements.totalMin ?? 0)
   return distributions === 0 && measured === 0
+    && data.iterations.length === 0 && data.calibration.pairs.length === 0
 }
 
 /** Средний замер: минуты / замеры; без замеров - null, а не 0. */
@@ -171,6 +246,31 @@ function useMetrics(transport, days) {
   return [state, reload]
 }
 
+/**
+ * Эксперименты из GET /experiments: у транспорта без метода инструмент не подключён,
+ * отказ NOT_CONNECTED - то же состояние, прочий сбой - ошибка с причиной.
+ */
+function useExperiments(transport) {
+  const [state, setState] = useState({ status: 'loading' })
+
+  useEffect(() => {
+    if (typeof transport.experimentList !== 'function') {
+      setState({ status: 'not-connected' })
+      return undefined
+    }
+    let alive = true
+    transport.experimentList()
+      .then((value) => { if (alive) setState({ status: 'ready', data: parseOverview(value) }) })
+      .catch((cause) => {
+        if (!alive) return
+        setState(isNotConnected(cause) ? { status: 'not-connected' } : { status: 'error', error: describeError(cause) })
+      })
+    return () => { alive = false }
+  }, [transport])
+
+  return state
+}
+
 /** Шапка блока: заголовок и подпись - разметка .metric-head макета. */
 function MetricHead({ title, sub }) {
   return (
@@ -181,9 +281,9 @@ function MetricHead({ title, sub }) {
   )
 }
 
-/** Блок макета без данных: роут панели не отдаёт то, что он показывает. */
-function NotConnected({ what }) {
-  return <p className="feed-hint" role="status">{NOT_CONNECTED}: {what}</p>
+/** Блок без данных: пустой журнал и отсутствие роута называются по-разному. */
+function NotConnected({ what, empty = false }) {
+  return <p className="feed-hint" role="status">{(empty ? 'нет данных' : NOT_CONNECTED) + ': ' + what}</p>
 }
 
 /** KPI-карточка: значение и низ - как .kpi макета. */
@@ -241,13 +341,13 @@ function LiveBody({ data }) {
         <DistributionTable title="События по видам" entries={data.eventsByKind} />
       </div>
       <p className="live-note">
-        metrics-report (строки итераций, k, калибровка, эксперименты) не подключён: /metrics отдаёт только агрегаты окна.
+        Строки итераций, калибровка и start_lag приходят тем же ответом /metrics; эксперименты - GET /experiments.
       </p>
     </>
   )
 }
 
-/** Живой отчёт metrics-report: единственный блок экрана с данными из /metrics. */
+/** Живой отчёт metric_show: агрегаты окна с состояниями S10. */
 function LiveReport({ state, onReload }) {
   return (
     <section className="metric-card live-metrics" aria-label="Живой отчёт metrics-report">
@@ -280,11 +380,141 @@ function LiveReport({ state, onReload }) {
   )
 }
 
-/** Экран S4 «Метрики»: GET /metrics через транспорт, период окна и состояния S10. */
+/** Мини-график значений: SVG-линия, ось Y нормируется на максимум выборки. */
+function Spark({ values, label }) {
+  const max = Math.max(...values, 1)
+  const series = values.length === 1 ? [values[0], values[0]] : values
+  const points = series.map((value, index) => {
+    const x = (index / (series.length - 1)) * 100
+    const y = 40 - (value / max) * 38
+    return Math.round(x * 10) / 10 + ',' + Math.round(y * 10) / 10
+  }).join(' ')
+  return (
+    <svg viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label={label} style={{ width: '100%', height: 72 }}>
+      <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+    </svg>
+  )
+}
+
+/** Цикл-тайм итераций (t_code + t_review): линия по строкам журнала store. */
+function CycleTimeBody({ rows }) {
+  const values = rows.map(durationOf).filter((value) => value !== null)
+  if (!values.length) return <NotConnected empty what="нет строк итераций для графика" />
+  return (
+    <>
+      <Spark values={values} label={'Цикл-тайм итераций, мин: ' + values.join(', ')} />
+      <p className="live-note">медиана {formatNumber(median(values))} мин · последняя {formatNumber(values.at(-1))} мин</p>
+    </>
+  )
+}
+
+/** Ошибка прогноза по C: медиана |ошибки| пар оценка→факт каждой сложности. */
+function ErrorBody({ pairs }) {
+  const items = COMPLEXITIES.map((complexity) => {
+    const errors = pairs.filter((pair) => finiteOrNull(pair.complexity) === complexity)
+      .map((pair) => Math.abs(finiteOrNull(pair.errorPct) ?? NaN)).filter((value) => Number.isFinite(value))
+    return { complexity, n: errors.length, value: median(errors) }
+  }).filter((item) => item.n > 0)
+  if (!items.length) return <NotConnected empty what="нет пар оценка→факт по C" />
+  return <p className="live-note">{items.map((item) => 'C' + item.complexity + ' ' + formatNumber(item.value) + '% (n=' + item.n + ')').join(' · ')}</p>
+}
+
+/** Последние 20 итераций: строка журнала store и пара оценка→факт той же карточки, если есть. */
+function IterationTable({ rows, pairs }) {
+  const pairByCard = new Map(pairs.map((pair) => [pair.card, pair]))
+  const last = rows.slice(-20).reverse()
+  if (!last.length) return <NotConnected empty what="журнал итераций store пуст: строк нет" />
+  return (
+    <div className="table-scroll live-table-scroll">
+      <table className="iter-table live-table" aria-label="Последние 20 итераций">
+        <thead>
+          <tr>
+            <th scope="col">id</th><th scope="col">C</th><th scope="col" className="ta-r">оценка</th>
+            <th scope="col" className="ta-r">факт</th><th scope="col" className="ta-r">Δ%</th><th scope="col" className="ta-r">объём</th><th scope="col">модель</th>
+          </tr>
+        </thead>
+        <tbody>
+          {last.map((row) => {
+            const pair = pairByCard.get(row.card)
+            const errorPct = finiteOrNull(pair?.errorPct)
+            return (
+              <tr key={row.card + ':' + (row.iteration ?? row.date)}>
+                <td className="model">{row.card}</td>
+                <td>{finiteOrNull(pair?.complexity) === null ? '—' : 'C' + pair.complexity}</td>
+                <td className="ta-r">{formatNumber(finiteOrNull(pair?.estimate))}</td>
+                <td className="ta-r">{formatNumber(finiteOrNull(pair?.fact))}</td>
+                <td className="ta-r">{errorPct === null ? '—' : (errorPct > 0 ? '+' : '') + formatNumber(errorPct) + '%'}</td>
+                <td className="ta-r">{formatNumber(finiteOrNull(row.files))}/{formatNumber(finiteOrNull(row.lines))}</td>
+                <td className="model">{row.model ?? '—'}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** start_lag и работа: медианы рядов по карточкам. */
+function StartLagBody({ samples }) {
+  const lags = samples.map((sample) => finiteOrNull(sample.startLagMin)).filter((value) => value !== null)
+  const works = samples.map((sample) => finiteOrNull(sample.workMin)).filter((value) => value !== null)
+  if (!samples.length) return <NotConnected empty what="нет карточек с входом в работу и замером" />
+  return <p className="live-note">start_lag {formatNumber(median(lags))} · работа {formatNumber(median(works))} · n={samples.length}</p>
+}
+
+/** k по модели × C: группа, n и k; глобальный k - отдельной строкой. */
+function CalibrationBody({ calibration }) {
+  const groups = calibration.groups.slice(0, 6)
+  return (
+    <>
+      {groups.length ? groups.map((group) => (
+        <p className="live-note" key={group.key ?? group.model + group.complexity}>
+          {group.model ?? 'модель не указана'} · {finiteOrNull(group.complexity) === null ? 'C?' : 'C' + group.complexity} · n={formatNumber(finiteOrNull(group.n))} · k={formatNumber(finiteOrNull(group.k))}
+        </p>
+      )) : <NotConnected empty what={calibration.n > 0 ? 'нет групп с C' : 'нет пар оценка→факт'} />}
+      <p className="live-note">глобальный k {formatNumber(calibration.global)} · пар {calibration.n}{calibration.period ? ' · ' + calibration.period : ''}</p>
+    </>
+  )
+}
+
+/** Эксперименты петли: идущие, последние решения и счётчик в шапке. */
+function ExperimentsSection({ transport }) {
+  const state = useExperiments(transport)
+  const running = state.data?.experiments.filter((experiment) => experiment.status === 'running') ?? []
+  const decisions = (state.data?.history ?? [])
+    .filter((entry) => entry.kind === 'stop' || entry.kind === 'decision').slice(-4).reverse()
+  const count = state.status === 'ready' ? running.length + ' идут' : state.status === 'not-connected' ? NOT_CONNECTED : 'загрузка'
+  return (
+    <section className="exp-section" aria-label="Эксперименты">
+      <div className="exp-head">
+        <div>
+          <h2>Эксперименты</h2>
+          <p className="exp-sub">Идущие, последние решения и бюджет ошибок</p>
+        </div>
+        <span className="exp-count">{count}</span>
+      </div>
+      {state.status === 'not-connected' ? <NotConnected what="у панели нет роута экспериментов" /> : null}
+      {state.status === 'error' ? <p className="feed-hint" role="alert">{state.error.message}</p> : null}
+      {state.status === 'ready' && !running.length && !decisions.length
+        ? <p className="feed-hint" role="status">Экспериментов нет: журнал петли пуст.</p>
+        : null}
+      {running.map((experiment) => (
+        <p className="live-note" key={experiment.id}>
+          {experiment.ruleId} · {STATUS_LABELS[experiment.status]} · с {isoMinute(experiment.startedAt)}
+        </p>
+      ))}
+      {decisions.map((entry) => <p className="live-note" key={entry.id}>{entry.text}</p>)}
+    </section>
+  )
+}
+
+/** Экран S4 «Метрики»: GET /metrics и /experiments через транспорт, период окна и состояния S10. */
 export function MetricsScreen({ transport }) {
   const api = useMemo(() => transport ?? createTransport(), [transport])
   const [days, setDays] = useState(PERIOD_DAYS[0])
   const [state, reload] = useMetrics(api, days)
+  const data = state.data ?? state.lastData ?? EMPTY_DATA
 
   return (
     <section className="surface-panel orch-metrics" aria-label="Метрики проекта">
@@ -312,14 +542,8 @@ export function MetricsScreen({ transport }) {
         </div>
 
         <div className="kpi-grid" aria-label="Ключевые метрики">
-          {KPI_CARDS.map((card) => (
-            <Kpi
-              key={card.label}
-              label={card.label}
-              value="—"
-              unit={card.unit}
-              foot={NOT_CONNECTED + ': ' + card.missing}
-            />
+          {kpiCards(data).map((card) => (
+            <Kpi key={card.label} label={card.label} value={card.value} unit={card.unit} foot={card.foot} />
           ))}
         </div>
 
@@ -328,41 +552,32 @@ export function MetricsScreen({ transport }) {
         <div className="charts-row">
           <article className="metric-card">
             <MetricHead title="Цикл-тайм по итерациям" sub="мин · цель 30" />
-            <NotConnected what="нет строк итераций для графика" />
+            <CycleTimeBody rows={data.iterations} />
           </article>
           <article className="metric-card">
             <MetricHead title="Ошибка по C" sub="ошибка, %" />
-            <NotConnected what="нет пар оценка→факт по C" />
+            <ErrorBody pairs={data.calibration.pairs} />
           </article>
         </div>
 
         <div className="bottom-row">
           <article className="metric-card table-card">
-            <MetricHead title="Последние 20 итераций" sub="metrics-report не подключён" />
-            <NotConnected what="нет строк итераций" />
+            <MetricHead title="Последние 20 итераций" sub={'store · ' + data.iterations.length + ' строк в окне'} />
+            <IterationTable rows={data.iterations} pairs={data.calibration.pairs} />
           </article>
           <div className="bottom-side">
             <article className="metric-card">
               <MetricHead title="start_lag vs работа" sub="медиана, мин" />
-              <NotConnected what="нет строк итераций" />
+              <StartLagBody samples={data.startLag} />
             </article>
             <article className="metric-card">
               <MetricHead title="Калибровка" sub="k по модели × C" />
-              <NotConnected what="/metrics не отдаёт калибровку" />
+              <CalibrationBody calibration={data.calibration} />
             </article>
           </div>
         </div>
 
-        <section className="exp-section" aria-label="Эксперименты">
-          <div className="exp-head">
-            <div>
-              <h2>Эксперименты</h2>
-              <p className="exp-sub">Идущие, последние решения и бюджет ошибок</p>
-            </div>
-            <span className="exp-count">{NOT_CONNECTED}</span>
-          </div>
-          <NotConnected what="у панели нет роута экспериментов" />
-        </section>
+        <ExperimentsSection transport={api} />
       </div>
     </section>
   )

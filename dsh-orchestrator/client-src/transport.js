@@ -150,6 +150,7 @@ export function createTransport({ fetchImpl, baseUrl = PANEL_BASE, location = gl
     detach: (id, attachmentId) => call('detach', { id, attachmentId }),
     flowEvent: (params) => call('flowEvent', params),
     metrics: (params = {}) => call('metrics', params),
+    experimentList: (params = {}) => call('experimentList', params),
     journal: (params = {}) => call('journal', params),
     settings: () => call('settings'),
     soul: (role) => call('soul', { role }),
