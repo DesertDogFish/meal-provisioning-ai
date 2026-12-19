@@ -14,8 +14,8 @@
  * транспорта он попадает при интеграции, а до неё честно отвечает NOT_CONNECTED.
  * Соул - GET /soul и soul_set / soul_insert / soul_restore тем же call.
  * Чего у панели нет (каталог профиля DSH, WIP колонок, показ и перевыпуск data-токена,
- * журнал экспериментов, backup/prune, перенос и health реестра), экран пишет
- * «не подключено» и не выдумывает данные.
+ * backup/prune, перенос и health реестра), экран пишет «не подключено» и не выдумывает
+ * данные; журнал экспериментов читается GET /experiments.
  *
  * Валидация значения - по клиентской копии реестра §6.6: сервер проверяет то же
  * самое и остаётся единственным судьёй, копия нужна для подсказки до запроса.
@@ -1199,16 +1199,71 @@ function FlowExtra({ model }) {
   )
 }
 
-/** Эксперименты: журнал живёт в таблице experiments, роута экспериментов у панели нет. */
-function ExperimentsExtra() {
+/**
+ * Эксперименты: журнал петли из GET /experiments - активные эксперименты и история
+ * старт/стоп/заметки. Роут у панели есть (transport experimentList), поэтому блок
+ * показывает данные; «не подключено» остаётся только честным отказом NOT_CONNECTED,
+ * а пустой store - это пустой журнал, а не отсутствие связи.
+ */
+function ExperimentsExtra({ transport }) {
+  const [state, setState] = useState({ status: 'loading' })
+  useEffect(() => {
+    let alive = true
+    callTool(transport, 'experimentList', {}).then(
+      (value) => {
+        if (!alive) return
+        setState({
+          status: 'ready',
+          experiments: Array.isArray(value?.experiments) ? value.experiments : [],
+          history: Array.isArray(value?.history) ? value.history : [],
+        })
+      },
+      (cause) => {
+        if (!alive) return
+        setState({
+          status: cause?.code === 'NOT_CONNECTED' ? 'not-connected' : 'error',
+          error: cause?.message ?? String(cause),
+        })
+      },
+    )
+    return () => { alive = false }
+  }, [transport])
+
+  const experiments = state.experiments ?? []
+  const history = state.history ?? []
   return (
     <div className="setall-group">
       <h3 className="setall-group-title">
         Журнал экспериментов
-        <span className="count-chip">не подключено</span>
+        <span className="count-chip">
+          {state.status === 'ready' ? experiments.length + ' акт. · ' + history.length : '…'}
+        </span>
       </h3>
       <div className="setall-row">
-        <NotConnected what="журнал экспериментов: у панели нет роута experiments" />
+        {state.status === 'loading' ? <p className="field-hint">Загрузка журнала экспериментов…</p> : null}
+        {state.status === 'not-connected' ? <NotConnected what="журнал экспериментов" /> : null}
+        {state.status === 'error' ? <p className="field-hint hint-lock">{state.error}</p> : null}
+        {state.status === 'ready' && experiments.length === 0 && history.length === 0
+          ? <p className="field-hint">Экспериментов пока нет - журнал пуст.</p>
+          : null}
+        {experiments.map((item) => (
+          <p className="field-hint" key={'exp-' + item.id}>
+            <span className="tag">{item.status ?? '?'}</span>
+            {' '}
+            {item.ruleId ?? item.flagKey ?? item.id}
+            {item.decision ? ' · решение: ' + item.decision : ''}
+            {item.decisionReason ? ' · ' + item.decisionReason : ''}
+          </p>
+        ))}
+        {history.slice(-5).reverse().map((item) => (
+          <p className="field-hint" key={'hist-' + item.id}>
+            {formatStamp(item.at)}
+            {' · '}
+            {item.kind}
+            {' · '}
+            {item.text}
+          </p>
+        ))}
       </div>
     </div>
   )
@@ -1231,13 +1286,13 @@ function DataExtra() {
 }
 
 /** Дополнительные блоки раздела: только то, что макет рисует рядом с полями. */
-function extraOf(sectionId, model) {
+function extraOf(sectionId, model, transport) {
   switch (sectionId) {
     case 'models': return <ModelsExtra model={model} />
     case 'access': return <SettingsAccess />
     case 'board': return <BoardExtra model={model} />
     case 'flow': return <FlowExtra model={model} />
-    case 'experiments': return <ExperimentsExtra />
+    case 'experiments': return <ExperimentsExtra transport={transport} />
     case 'data': return <DataExtra />
     default: return null
   }
@@ -1480,7 +1535,18 @@ function SoulScreen({ transport, onNavigate }) {
                     <div className="insert-meta">
                       <span className="insert-author">{insertion.author || 'оркестратор'}</span>
                       {insertion.at ? <span className="insert-time">{formatStamp(insertion.at)}</span> : null}
-                      <button className="insert-remove" type="button" disabled title="не подключено: у панели нет роута удаления вставки">убрать</button>
+                      <button
+                        className="insert-remove"
+                        type="button"
+                        disabled={busy}
+                        aria-label={'Убрать вставку ' + (index + 1)}
+                        onClick={() => void run(async () => {
+                          await callTool(transport, 'soulRemove', { role, index })
+                          return 'Вставка удалена.'
+                        })}
+                      >
+                        убрать
+                      </button>
                     </div>
                     <p className="insert-text">{insertion.text}</p>
                   </article>
@@ -1782,7 +1848,7 @@ export function SettingsApp({ transport: provided, route }) {
               >
                 {() => (section === 'all' || section === 'sidebar'
                   ? <AllRegistry model={model} compact={section === 'sidebar'} />
-                  : <Pane section={activeSection ?? SECTIONS[0]} model={model} extra={extraOf(section, model)} />)}
+                  : <Pane section={activeSection ?? SECTIONS[0]} model={model} extra={extraOf(section, model, transport)} />)}
               </StateView>
             </div>
           )}

@@ -177,6 +177,24 @@ describe('agent_status', () => {
     assert.deepEqual(result.agents.map((item) => item.name), [spawned.agent]);
   });
 
+  it('caller - sessionId субагента: agent_status({card}) и agent_status({}) не падают на своём id', async () => {
+    store.cards.update(CARD, { currentAgent: 'coder-84h', currentModel: MODEL, status: 'running' });
+    const own = createSpawnTools({
+      store,
+      agent: 'session-84h',
+      liveAgents: {
+        list: async () => [{ name: 'coder-84h', status: 'running', sessionId: 'session-84h' }],
+        send: async () => ({ messageId: 'msg-1' }),
+      },
+    });
+
+    const byCard = await own.agentStatus({ card: CARD });
+    assert.deepEqual(byCard.agents.map((item) => item.name), ['coder-84h']);
+
+    const byCaller = await own.agentStatus({});
+    assert.deepEqual(byCaller.agents.map((item) => item.name), ['coder-84h']);
+  });
+
   it('живой субагент сессии без строки в store виден по имени со статусом running и карточкой', async () => {
     store.cards.update(CARD, { currentAgent: 'coder-84h', currentModel: MODEL, status: 'running' });
     const live = withLive([{ name: 'coder-84h', status: 'running', sessionId: 's-84h' }]);
