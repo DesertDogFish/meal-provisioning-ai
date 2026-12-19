@@ -532,3 +532,27 @@ CREATE INDEX IF NOT EXISTS idx_model_availability_history_subject
   ON model_availability_history(provider, model, ts);
 CREATE INDEX IF NOT EXISTS idx_model_availability_history_ts
   ON model_availability_history(ts);
+
+-- k5970: автоматический сбор фактов сессии DSH без участия агента. Строка - одна
+-- дочерняя сессия субагента: кто это (agent/card/model) и накопленные к последнему
+-- контрольному замеру счётчики (tokens/tool_calls/retries/rounds, этапы) плюс
+-- last_seq последнего обработанного события. Нужна для восстановления после
+-- рестарта плагина: новая сессия-подписчик продолжает тот же замер, не теряя
+-- привязку session->agent и уже собранные числа. Не источник правды замера -
+-- замер (measurements) остаётся им; здесь только чекпойнт потока.
+CREATE TABLE IF NOT EXISTS session_telemetry (
+  session_id     TEXT PRIMARY KEY,
+  agent          TEXT,
+  card_id        TEXT,
+  measurement_id INTEGER,
+  model          TEXT,
+  last_seq       INTEGER,
+  tokens_in      INTEGER NOT NULL DEFAULT 0 CHECK (tokens_in >= 0),
+  tokens_out     INTEGER NOT NULL DEFAULT 0 CHECK (tokens_out >= 0),
+  tool_calls     INTEGER NOT NULL DEFAULT 0 CHECK (tool_calls >= 0),
+  retries        INTEGER NOT NULL DEFAULT 0 CHECK (retries >= 0),
+  rounds         INTEGER NOT NULL DEFAULT 0 CHECK (rounds >= 0),
+  stages_json    TEXT NOT NULL DEFAULT '[]',
+  updated_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_session_telemetry_agent ON session_telemetry(agent);

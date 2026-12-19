@@ -975,7 +975,7 @@ test('metrics: derived §14.2 добавлены аддитивно рядом �
     const { status, body } = await call(routes, METRICS + windowQuery)
     assert.equal(status, 200)
     assert.deepEqual(body.derived.window, { from: FROM, to: TO })
-    assert.equal(Object.keys(body.derived.metrics).length, 15)
+    assert.equal(Object.keys(body.derived.metrics).length, 16)
     assert.equal(body.derived.metrics.throughput.status, 'ok')
     assert.equal(body.derived.metrics.throughput.value, 1)
     assert.equal(body.derived.metrics.throughput.n, 1)

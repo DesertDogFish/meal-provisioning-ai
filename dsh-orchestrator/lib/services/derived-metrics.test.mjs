@@ -37,7 +37,7 @@ const measurement = (cardId, agent, startTs, finishTs, { stages = [], tokensIn =
   return row;
 };
 
-/** Синтетический store с известными числами для всех 15 метрик §14.2. */
+/** Синтетический store с известными числами для всех 16 метрик §14.2 (+ autoCollectedShare k5970). */
 function seedKnown() {
   store.cards.create({ id: 'k1', columnId: 'done', title: 'Первая', status: 'done', createdAt: '2026-01-01T08:00:00.000Z', doneAt: '2026-01-01T11:00:00.000Z' });
   store.cards.create({ id: 'k2', columnId: 'done', title: 'Вторая', status: 'done', createdAt: '2026-01-01T10:00:00.000Z', doneAt: '2026-01-01T12:00:00.000Z' });
@@ -114,18 +114,25 @@ function seedKnown() {
 }
 
 describe('derivedMetrics §14.2', () => {
-  it('считает все 15 метрик на синтетике с известными числами (окно 10 дней)', () => {
+  it('считает все 16 метрик на синтетике с известными числами (окно 10 дней)', () => {
     seedKnown();
     const result = derivedMetrics(store, { from: FROM, to: TO });
     assert.deepEqual(result.window, { from: FROM, to: TO });
     const m = result.metrics;
-    assert.equal(Object.keys(m).length, 15);
+    assert.equal(Object.keys(m).length, 16);
 
     // 1. Flow efficiency: (15 + 30) / (120 + 60) = 25%.
     assert.equal(m.flowEfficiency.status, 'ok');
     assert.equal(m.flowEfficiency.value, 25);
     assert.equal(m.flowEfficiency.unit, '%');
     assert.equal(m.flowEfficiency.n, 2);
+
+    // 16. k5970: автосбор - 3 из 4 замеров имеют usage из session-событий (k1 coder/review, k2 coder).
+    assert.equal(m.autoCollectedShare.status, 'ok');
+    assert.equal(m.autoCollectedShare.value, 0.75);
+    assert.equal(m.autoCollectedShare.n, 4);
+    assert.equal(m.autoCollectedShare.detail.withTokens, 3);
+    assert.equal(m.autoCollectedShare.detail.stagesAgent, 4);
 
     // 2. Lead time: created→done [180, 120, 300]; p50 180, p85 264, p95 288.
     assert.equal(m.leadTime.status, 'ok');

@@ -1,4 +1,6 @@
-// k5891/k5930: жизненный цикл замера из событий без ручного self-report (§10.4, §14.1).
+// k5891/k5930/k5970: жизненный цикл замера из событий без ручного self-report (§10.4, §14.1).
+// k5970: факты пишутся в замер по ходу сессии (а не только в конце), привязка session->agent
+// и последний seq - в session_telemetry, чтобы рестарт плагина не терял и не дублировал их.
 //
 // Замер - один на карточку+роль(+агента) на всю работу, а не на каждый запуск:
 //   - spawn_assigned открывает замер (spawn-сервис) или продолжает уже открытый;
@@ -348,6 +350,15 @@ export function createMeasurementLifecycle({ store, now = () => new Date() } = {
   const eventsBySession = new Map();
   const modelBySession = new Map();
   const pendingProvider = new Map();
+  // k5970: факты сессии пишутся в замер сразу по ходу работы, а не только в конце:
+  // счётчики - по событиям (usage/tool/retry/turn), этапы - на границе закрытого шага/хода.
+  // session_telemetry хранит session -> agent и последний обработанный seq, чтобы новая
+  // сессия-подписчик после рестарта плагина продолжила тот же замер без дублей.
+  const pendingBySession = new Map();
+  const lastSeqBySession = new Map();
+  const hadEvents = new Set();
+  const ptcSeen = new Set();
+  const telemetry = store?.sessionTelemetry ?? null;
 
   const iso = (at) => {
     const date = at instanceof Date ? at : new Date(at ?? now());
@@ -377,6 +388,171 @@ export function createMeasurementLifecycle({ store, now = () => new Date() } = {
     const model = header?.config?.model ?? header?.model ?? event?.data?.model;
     if (typeof model === 'string' && model.trim()) modelBySession.set(sessionId, model.trim());
     return modelBySession.get(sessionId) ?? null;
+  };
+
+  /** Копия pending-счётчиков сессии (дельты с прошлого сброса; null = «не мерили»). */
+  const pendingOf = (sessionId) => {
+    let pending = pendingBySession.get(sessionId);
+    if (!pending) {
+      pending = { tokensIn: null, tokensOut: null, toolCalls: null, retries: null, rounds: null };
+      pendingBySession.set(sessionId, pending);
+    }
+    return pending;
+  };
+
+  const emptyPending = () => ({ tokensIn: null, tokensOut: null, toolCalls: null, retries: null, rounds: null });
+
+  /** Прибавка к счётчику сессии (null + n = n; накопление без потери «не мерили»). */
+  const addCounter = (sessionId, key, value) => {
+    const pending = pendingOf(sessionId);
+    pending[key] = (pending[key] ?? 0) + value;
+  };
+
+  /** Чекпойнт session_telemetry: сбой журнала не должен ронять приём session-событий. */
+  const persistCheckpoint = (sessionId, { measurement, delta, at }) => {
+    if (!telemetry?.checkpoint) return null;
+    try {
+      return telemetry.checkpoint({
+        sessionId,
+        agent: agentBySession.get(sessionId) ?? null,
+        cardId: measurement?.cardId ?? null,
+        measurementId: measurement?.id ?? null,
+        model: modelBySession.get(sessionId) ?? measurement?.model ?? null,
+        lastSeq: lastSeqBySession.get(sessionId) ?? null,
+        delta,
+        at: iso(at),
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  /**
+   * Сброс накопленных счётчиков в замер (сразу по событию, не дожидаясь конца сессии).
+   * Без открытого замера счётчики остаются в pending и уйдут при следующей попытке.
+   */
+  const flushCounters = (sessionId, at = now()) => {
+    const pending = pendingBySession.get(sessionId);
+    if (!pending) return null;
+    const hasDelta = Object.values(pending).some((value) => value !== null);
+    if (!hasDelta) return null;
+    const agent = agentBySession.get(sessionId) ?? null;
+    const measurement = activeMeasurementOf(agent);
+    if (!measurement || typeof store.measurements.mergeSession !== 'function') return null;
+    const delta = { ...pending };
+    const merged = store.measurements.mergeSession(measurement.id, {
+      stages: [],
+      stagesSource: null,
+      tokensIn: delta.tokensIn,
+      tokensOut: delta.tokensOut,
+      toolCalls: delta.toolCalls,
+      retries: delta.retries,
+      rounds: delta.rounds,
+    });
+    pendingBySession.set(sessionId, emptyPending());
+    persistCheckpoint(sessionId, { measurement, delta, at });
+    return merged;
+  };
+
+  /**
+   * Сброс этапов закрытого окна событий (шаг/ход завершён): projectSessionTrace по
+   * накопленному окну, сумма секунд едет в замер. Неизменённое окно очищается.
+   */
+  const flushStages = (sessionId, at = now()) => {
+    const list = eventsBySession.get(sessionId) ?? [];
+    if (!list.length) return null;
+    const agent = agentBySession.get(sessionId) ?? null;
+    const measurement = activeMeasurementOf(agent);
+    if (!measurement || typeof store.measurements.mergeSession !== 'function') return null;
+    const trace = projectSessionTrace(list);
+    eventsBySession.delete(sessionId);
+    if (!trace.stages.length) return measurement;
+    const merged = store.measurements.mergeSession(measurement.id, {
+      stages: trace.stages,
+      stagesSource: 'hooks',
+    });
+    persistCheckpoint(sessionId, { measurement, delta: { stages: trace.stages }, at });
+    return merged;
+  };
+
+  /** Полный контрольный замер сессии: счётчики + закрытые этапы. */
+  const flushSession = (sessionId, at = now()) => {
+    const counters = flushCounters(sessionId, at);
+    const stages = flushStages(sessionId, at);
+    return stages ?? counters;
+  };
+
+  /** Восстановление привязки session -> agent/модель/seq из session_telemetry (после рестарта). */
+  const restoreMapping = (sessionId) => {
+    if (agentBySession.has(sessionId)) return;
+    if (!telemetry?.get) return;
+    try {
+      const row = telemetry.get(sessionId);
+      if (!row) return;
+      if (row.agent) agentBySession.set(sessionId, row.agent);
+      if (row.model) modelBySession.set(sessionId, row.model);
+      if (Number.isInteger(row.lastSeq)) lastSeqBySession.set(sessionId, row.lastSeq);
+    } catch {
+      /* журнал недоступен - приём событий важнее */
+    }
+  };
+
+  /** Повтор события с тем же seq не считается второй раз. */
+  const acceptSeq = (sessionId, event) => {
+    const seq = Number.isInteger(event?.seq) ? event.seq : null;
+    if (seq === null) return true;
+    const prev = lastSeqBySession.get(sessionId);
+    if (prev !== undefined && seq <= prev) return false;
+    lastSeqBySession.set(sessionId, seq);
+    return true;
+  };
+
+  /**
+   * Прямой счёт фактов события в счётчики сессии; этапы копятся окном до закрытия
+   * шага/хода (projectSessionTrace). Семантика «не мерили ≠ 0» как у projectSessionTrace:
+   * tokens - только при usage, rounds - только при turn/start; toolCalls/retries - 0
+   * у сессии с событиями.
+   */
+  const countSessionEvent = (sessionId, event) => {
+    const data = event.data ?? {};
+    if (!hadEvents.has(sessionId)) {
+      hadEvents.add(sessionId);
+      const pending = pendingOf(sessionId);
+      if (pending.toolCalls === null) pending.toolCalls = 0;
+      if (pending.retries === null) pending.retries = 0;
+    }
+    let counted = false;
+    if (event.type === 'assistant/message') {
+      const usage = data.usage;
+      if (usage && typeof usage === 'object') {
+        const input = numberOrNull(usage.inputTokens);
+        const output = numberOrNull(usage.outputTokens);
+        if (input !== null || output !== null) {
+          addCounter(sessionId, 'tokensIn', input ?? 0);
+          addCounter(sessionId, 'tokensOut', output ?? 0);
+          counted = true;
+        }
+      }
+    } else if (event.type === 'tool/ptc-dispatch') {
+      ptcSeen.add(sessionId);
+      addCounter(sessionId, 'toolCalls', 1);
+      counted = true;
+    } else if (event.type === 'tool/result' && !ptcSeen.has(sessionId)) {
+      addCounter(sessionId, 'toolCalls', 1);
+      counted = true;
+    } else if (event.type === 'llm/retry') {
+      addCounter(sessionId, 'retries', 1);
+      counted = true;
+    } else if (event.type === 'turn/start') {
+      addCounter(sessionId, 'rounds', 1);
+      counted = true;
+    }
+    if (event.type === 'step/end' || event.type === 'turn/end') {
+      const at = Number.isFinite(event.time) ? new Date(event.time) : now();
+      flushSession(sessionId, at);
+    } else if (counted) {
+      flushCounters(sessionId, Number.isFinite(event.time) ? new Date(event.time) : now());
+    }
   };
 
   /**
@@ -466,15 +642,24 @@ export function createMeasurementLifecycle({ store, now = () => new Date() } = {
     if (event.type === 'subagent/catalog') {
       const data = event.data ?? {};
       if (data.childId && typeof data.name === 'string' && data.name.trim()) {
-        agentBySession.set(String(data.childId), data.name.trim());
+        const childId = String(data.childId);
+        const name = data.name.trim();
+        agentBySession.set(childId, name);
+        try {
+          telemetry?.mapSession?.({ sessionId: childId, agent: name, at: iso(now()) });
+        } catch { /* чекпойнт не должен ронять каталог */ }
       }
       return;
     }
     if (!sessionId) return;
+    // k5970: после рестарта плагина привязка session -> agent восстанавливается из
+    // session_telemetry, даже если subagent/catalog пришёл до перезапуска.
+    restoreMapping(sessionId);
     const isChild = session?.header?.origin === 'subagent'
       || Boolean(session?.header?.parentSession)
       || agentBySession.has(sessionId);
     if (!isChild) return;
+    if (!acceptSeq(sessionId, event)) return;
     // k5935: сбои/успехи реальных запросов субагента обновляют доступность модели пула.
     try {
       const agentName = agentBySession.get(sessionId) ?? null;
@@ -510,6 +695,7 @@ export function createMeasurementLifecycle({ store, now = () => new Date() } = {
     list.push(event);
     eventsBySession.set(sessionId, list);
     observeSessionEvent(sessionId, event, list);
+    countSessionEvent(sessionId, event);
   };
 
   /**
@@ -520,23 +706,16 @@ export function createMeasurementLifecycle({ store, now = () => new Date() } = {
   const pauseSession = (sessionId, at = now()) => {
     const id = String(sessionId ?? '');
     if (!id) return null;
+    restoreMapping(id);
     const agent = agentBySession.get(id);
     if (!agent) return null;
     const measurement = store.measurements.activeFor(agent);
     if (!measurement) return null;
-    const events = eventsBySession.get(id) ?? [];
-    const trace = projectSessionTrace(events);
-    // k5933: пустая сессия не перезаписывает stages_source (hooks/mixed) на agent.
-    const merge = {
-      tokensIn: trace.tokensIn,
-      tokensOut: trace.tokensOut,
-      toolCalls: trace.toolCalls,
-      retries: trace.retries,
-      rounds: trace.rounds,
-      ...(trace.stages.length ? { stages: trace.stages, stagesSource: 'hooks' } : {}),
-    };
-    const paused = typeof store.measurements.mergeSession === 'function'
-      ? store.measurements.mergeSession(measurement.id, merge)
+    // k5970: факты уже частично слиты по ходу работы; доливаем остаток окна/счётчиков,
+    // затем закрываем сегмент. Повторного merge полного трейса нет - дублей нет.
+    flushSession(id, at);
+    const paused = typeof store.measurements.get === 'function'
+      ? store.measurements.get(measurement.id)
       : measurement;
     const closed = typeof store.measurements.closeSegment === 'function'
       ? store.measurements.closeSegment(measurement.id, iso(at))
@@ -544,6 +723,7 @@ export function createMeasurementLifecycle({ store, now = () => new Date() } = {
     eventsBySession.delete(id);
     modelBySession.delete(id);
     pendingProvider.delete(id);
+    pendingBySession.delete(id);
     return closed;
   };
 
