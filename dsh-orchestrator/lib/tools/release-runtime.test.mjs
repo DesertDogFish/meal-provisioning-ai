@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import { createManualProvider } from '../git-provider/manual.mjs';
 import { openStore } from '../store/index.mjs';
-import { createReleasesRepository } from '../store/releases.mjs';
 import { ERROR_CODES, ReleaseToolError } from './releases.mjs';
 import { RELEASE_REPOSITORY_METHODS, createReleaseRuntime } from './release-runtime.mjs';
 
@@ -78,9 +77,7 @@ beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-runtime-'));
   store = openStore({ file: path.join(dir, 'orchestrator.db') });
   for (const column of COLUMNS) store.columns.save(column);
-  // openStore пока не отдаёт releases фасадом: temp-store прикрепляет доменный репозиторий,
-  // в рабочем дереве это обязан сделать lib/store/index.mjs (блокер в отчёте).
-  store.releases = createReleasesRepository(store);
+  // store.releases - доменный фасад openStore, как в рабочем дереве.
   provider = createManualProvider({ now: () => NOW.getTime() });
   checkCalls = [];
   checkResults = [];
@@ -116,6 +113,18 @@ describe('сборка runtime', () => {
       () => createReleaseRuntime({ store: partial, provider }),
       (error) => /store\.releases: нет методов create, lockScope( -|$)/.test(error.message),
     );
+  });
+
+  it('openStore отдаёт store.releases с полным контрактом на temp-БД', () => {
+    assert.deepEqual(
+      RELEASE_REPOSITORY_METHODS.filter((method) => typeof store.releases[method] !== 'function'),
+      [],
+    );
+    const created = createReleaseRuntime({ store, provider, now: () => NOW })
+      .create({ id: RELEASE_ID, releaseBranch: RELEASE_BRANCH });
+    assert.equal(created.id, RELEASE_ID);
+    assert.equal(store.releases.get(RELEASE_ID).releaseBranch, RELEASE_BRANCH);
+    assert.equal(store.releases.list().length, 1);
   });
 
   it('без provider сборка отклоняется', () => {

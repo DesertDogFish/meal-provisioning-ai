@@ -3,7 +3,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 import { createReceiptsRepository, nowIso, openDatabase, resolveDbPath, withTransaction } from './db.mjs';
-import { createCardsRepository, createColumnsRepository, createReleasesRepository } from './cards.mjs';
+import { createCardsRepository, createColumnsRepository } from './cards.mjs';
+import { createReleasesRepository } from './releases.mjs';
 import { createEventsRepository } from './events.mjs';
 import { createAgentsRepository } from './agents.mjs';
 import { createMeasurementsRepository } from './measurements.mjs';
@@ -351,11 +352,10 @@ export function openStore({ file = '', root } = {}) {
   const dbFile = resolveDbPath({ root, file });
   const db = openDatabase({ file: dbFile });
   let closed = false;
-  return {
+  const store = {
     file: dbFile,
     columns: createColumnsRepository(db),
     cards: createCardsRepository(db),
-    releases: createReleasesRepository(db),
     events: createEventsRepository(db),
     reviews: createReviewsRepository(db),
     briefs: createBriefsRepository(db),
@@ -380,4 +380,9 @@ export function openStore({ file = '', root } = {}) {
       db.close();
     },
   };
+  // store.releases - доменный фасад §12 поверх базового CRUD cards.releases:
+  // createReleaseRuntime требует полный контракт (addCards, block, setStatus, checks,
+  // scopeLocked, active, cards, lockScope).
+  store.releases = createReleasesRepository(store);
+  return store;
 }

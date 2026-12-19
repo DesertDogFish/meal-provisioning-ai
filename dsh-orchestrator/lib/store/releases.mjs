@@ -1,7 +1,6 @@
 // Релизы оркестратора (k4798, §6.1, §7.2, §12): доменный репозиторий поверх открытого store.
-// SQL по releases/release_check_runs остаётся у базового репозитория (cards.mjs): openStore пока
-// не отдаёт releases отдельно, поэтому модуль собирается от store и не открывает второе
-// соединение с БД. Когда index.mjs начнёт отдавать releases, сигнатура станет store.releases.
+// SQL по releases/release_check_runs остаётся у базового репозитория (cards.mjs): модуль
+// собирается от store и не открывает второе соединение с БД. openStore отдаёт его как store.releases.
 import { nowIso } from './db.mjs';
 
 export const RELEASE_STATUSES = Object.freeze(['preparing', 'running', 'blocked', 'pushing', 'done', 'cancelled']);
