@@ -23,7 +23,7 @@ const opt = (type) => Object.freeze({ type, required: false });
 const contract = (cardRequired, fields) => Object.freeze({ cardRequired, fields: Object.freeze(fields) });
 
 /**
- * Виды O.2: 65 видов из таблицы приложения O.2 (tasks/orchestrator-plugin-epic.md).
+ * Виды O.2: 66 видов из таблицы приложения O.2 (tasks/orchestrator-plugin-epic.md).
  * cardRequired - колонка card_id: «да» -> true, «null»/«null допустим» -> false.
  */
 export const O2_EVENT_REGISTRY = Object.freeze({
@@ -327,6 +327,11 @@ export const O2_EVENT_REGISTRY = Object.freeze({
     role: req('text'),
     version: opt('integer'),
   }),
+  // k5908: удаление вставки Соула - вид перенесён из NON_O2_EVENT_KINDS в O.2 (инструмент ввёл k5824).
+  soul_remove: contract(false, {
+    role: req('text'),
+    index: req('nonNegativeInteger'),
+  }),
   tick_error: contract(false, {
     step: req('text'),
     message: req('text'),
@@ -402,14 +407,6 @@ export const O2_EVENT_REGISTRY = Object.freeze({
  * Виды вне таблицы O.2. Новый вид сюда добавляется только вместе с причиной, почему его нет в O.2.
  */
 export const NON_O2_EVENT_KINDS = Object.freeze({
-  // k5824: удаление вставки Соула - вид введён инструментом soul_remove, в таблицу O.2 ещё не внесён.
-  soul_remove: Object.freeze({
-    reason: 'k5824: вид появился вместе с инструментом soul_remove; O.2 дополняется отдельно',
-    contract: contract(false, {
-      role: req('text'),
-      index: req('nonNegativeInteger'),
-    }),
-  }),
   // k5895: бюджет инжекта - исключение не влезших и замена слабейшей включённой.
   inject_over_budget: Object.freeze({
     reason: 'k5895: событие бюджета инжекта введено вместе с механизмом; O.2 дополняется отдельно',
