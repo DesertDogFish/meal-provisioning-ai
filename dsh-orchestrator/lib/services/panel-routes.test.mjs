@@ -1,6 +1,8 @@
 // k5770: тесты хост-роутов панели на фейковом connection и временном store.
-// Доказательства: 5 роутов регистрируются и снимаются, board отдаёт числа store,
+// Доказательства: все PANEL_ROUTES регистрируются и снимаются, board отдаёт числа store,
 // move идёт тем же путём, что card_move (событие manual_move), битые запросы - конверт 400/404.
+// §5A.16: агенты, релизы, эксперименты и поиск отвечают контрактами инструментов, а
+// неподключённый инструмент клиента отказывает NOT_CONNECTED со своим именем.
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -9,10 +11,12 @@ import { test } from 'node:test'
 
 import { ATTACHMENT_MAX_BYTES } from '../store/cards.mjs'
 import { openStore } from '../store/index.mjs'
+import { createReleasesRepository } from '../store/releases.mjs'
 import { createCardTools } from '../tools/cards.mjs'
 import { createSettingTools } from '../tools/settings.mjs'
 import { createSoulTools } from '../tools/soul.mjs'
-import { CARD_EVENT_WINDOW, PANEL_ROUTES, registerPanelRoutes } from './panel-routes.mjs'
+import { CARD_EVENT_WINDOW, PANEL_BASE, PANEL_ROUTES, registerPanelRoutes } from './panel-routes.mjs'
+import { NOT_CONNECTED, ROUTES, createTransport } from '../../client-src/transport.js'
 
 const HEALTH = '/api/orchestrator/health'
 const BOARD = '/api/orchestrator/board'
@@ -34,6 +38,18 @@ const SOUL_SET = '/api/orchestrator/soul/set'
 const SOUL_RESTORE = '/api/orchestrator/soul/restore'
 const METRICS = '/api/orchestrator/metrics'
 const JOURNAL = '/api/orchestrator/journal'
+const AGENTS = '/api/orchestrator/agents'
+const AGENTS_PING = AGENTS + '/ping'
+const AGENTS_RETIRE = AGENTS + '/retire'
+const RELEASES = '/api/orchestrator/releases'
+const RELEASES_SHOW = RELEASES + '/show'
+const RELEASES_SCOPE = RELEASES + '/scope'
+const RELEASES_BLOCK = RELEASES + '/block'
+const RELEASES_CANCEL = RELEASES + '/cancel'
+const EXPERIMENTS = '/api/orchestrator/experiments'
+const EXPERIMENTS_START = EXPERIMENTS + '/start'
+const EXPERIMENTS_STOP = EXPERIMENTS + '/stop'
+const SEARCH = '/api/orchestrator/search'
 
 /** Фейковый connection: запоминает роуты и умеет их снимать, как fetch.register DSH. */
 function fakeConnection() {
@@ -119,14 +135,14 @@ async function call(routes, path, { method = 'GET', body, raw, headers = {} } = 
   return { status: response.status, body: text ? JSON.parse(text) : null }
 }
 
-test('регистрирует 20 роутов и снимает их disposer-ами', async () => {
+test('регистрирует все PANEL_ROUTES и снимает их disposer-ами', async () => {
   await withRoutes(async ({ routes, disposers }) => {
-    assert.equal(routes.size, 20)
+    assert.equal(routes.size, PANEL_ROUTES.length)
     assert.deepEqual(
       [...routes.keys()].sort(),
       PANEL_ROUTES.map((route) => route.method + ' ' + route.path).sort(),
     )
-    assert.equal(disposers.length, 20)
+    assert.equal(disposers.length, PANEL_ROUTES.length)
     for (const dispose of disposers) dispose()
     assert.equal(routes.size, 0)
   })
@@ -222,7 +238,8 @@ test('move меняет колонку и пишет manual_move от актор
     const { status, body } = await call(routes, MOVE, { method: 'POST', body: { id: 'k1', columnId: 'in_progress' } })
     assert.equal(status, 200)
     assert.equal(body.ok, true)
-    assert.equal(body.card.columnId, 'in_progress')
+    assert.deepEqual([body.from, body.to], ['todo', 'in_progress'])
+    assert.equal(typeof body.event, 'number')
     assert.equal(store.cards.get('k1').columnId, 'in_progress')
     const event = store.events.list({ cardId: 'k1', kind: 'manual_move', limit: 1 })[0]
     assert.equal(event.actor, 'user')
@@ -330,14 +347,15 @@ test('change: без patch - 400, неизвестная карточка - 404'
 test('ack подтверждает прочтение через card_ack и пишет comment_ack', async () => {
   await withRoutes(async ({ routes, store, tools }) => {
     const comment = tools.comment('k1', 'Прочитай меня', { requiresAck: true })
+    const other = tools.comment('k1', 'И меня', { requiresAck: true })
     const before = await call(routes, CARD + '?id=k1')
     assert.equal(before.body.comments[0].requiresAck, true)
     assert.deepEqual(before.body.comments[0].acks, [])
     const { status, body } = await call(routes, ACK, { method: 'POST', body: { id: 'k1', commentId: comment.id } })
     assert.equal(status, 200)
     assert.equal(body.ok, true)
-    assert.deepEqual(body.ack.acks.map((ack) => ack.agent), ['user'])
-    assert.equal(store.cards.listAcks(comment.id).length, 1)
+    assert.deepEqual(body.ackPending, [other.id], 'неподтверждённый комментарий остаётся в очереди')
+    assert.deepEqual(store.cards.listAcks(comment.id).map((ack) => ack.agent), ['user'])
     assert.equal(store.events.list({ cardId: 'k1', kind: 'comment_ack', limit: 1 }).length, 1)
     const after = await call(routes, CARD + '?id=k1')
     assert.deepEqual(after.body.comments[0].acks.map((ack) => ack.agent), ['user'])
@@ -494,6 +512,9 @@ test('неожиданный сбой store - 500 конвертом, а не th
     columns: { list: () => [] },
     events: { tail: () => ({ events: [], cursor: 0 }) },
     measurements: { list: () => [] },
+    agents: { list: () => [] },
+    releases: { list: () => [] },
+    settings: { experiments: { list: () => [] } },
   }
   registerPanelRoutes({
     connection, store: brokenStore, tools: { find() {}, get() {}, move() {}, comment() {}, update() {}, ack() {} },
@@ -538,6 +559,9 @@ test('board: карточка колонки без записи в columns не
     columns: { list: () => [{ id: 'todo', title: 'Todo', position: 0, wipLimit: null }] },
     events: { tail: () => ({ events: [], cursor: 0 }) },
     measurements: { list: () => [] },
+    agents: { list: () => [] },
+    releases: { list: () => [] },
+    settings: { experiments: { list: () => [] } },
   }
   const tools = { find: () => cards.map((card) => ({ ...card })), get() {}, move() {}, comment() {}, update() {}, ack() {} }
   registerPanelRoutes({ connection, store, tools })
@@ -788,4 +812,211 @@ test('journal: битые since/limit - 400 конвертом', async () => {
     assert.equal(zero.body.code, 'INVALID_ARGUMENT')
   }, { seed: seedWindow })
 })
+
+/* ---------- §5A.16: агенты, релизы, эксперименты, поиск ---------- */
+
+/** Агент пула: live-статус считается по createdAt, журналу и замерам store. */
+function seedAgents(store, names = ['coder-1']) {
+  for (const name of names) store.agents.register({ name, baseName: 'coder', model: 'pool/model' })
+}
+
+/** Релиз и одна карточка в Pre-release: скоуп закреплён, проверок ещё нет. */
+function seedRelease(store) {
+  store.columns.save({ id: 'pre_release', title: 'Pre-release', position: 4 })
+  store.cards.create({ id: 'r1', columnId: 'pre_release', title: 'В релиз' })
+  store.releases.create({
+    id: 'rel-1', name: 'Релиз 1', sourceBranch: 'dev', releaseBranch: 'release-1', targetBranch: 'main',
+  })
+}
+
+test('agents: список отдаёт live-статус store страницами по курсору', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    seedAgents(store, ['coder-1', 'coder-2', 'coder-3'])
+    const first = await call(routes, AGENTS + '?limit=2')
+    assert.equal(first.status, 200)
+    assert.deepEqual(first.body.agents.map((agent) => agent.name), ['coder-1', 'coder-2'])
+    assert.equal(first.body.cursor, 2)
+    assert.ok(first.body.agents.every((agent) => typeof agent.status === 'string'))
+    const second = await call(routes, AGENTS + '?limit=2&cursor=' + first.body.cursor)
+    assert.deepEqual(second.body.agents.map((agent) => agent.name), ['coder-3'])
+    assert.equal(second.body.cursor, null)
+    const broken = await call(routes, AGENTS + '?cursor=-1')
+    assert.equal(broken.status, 400)
+    assert.equal(broken.body.code, 'INVALID_ARGUMENT')
+  })
+})
+
+test('agents: пинг отдаёт шаблон сообщения, неизвестный агент - 404', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    seedAgents(store)
+    const ping = await call(routes, AGENTS_PING, { method: 'POST', body: { agent: 'coder-1' } })
+    assert.equal(ping.status, 200)
+    assert.equal(ping.body.agent, 'coder-1')
+    assert.match(ping.body.message, /coder-1/)
+    const unknown = await call(routes, AGENTS_PING, { method: 'POST', body: { agent: 'nope' } })
+    assert.equal(unknown.status, 404)
+    assert.equal(unknown.body.code, 'AGENT_NOT_FOUND')
+    const missing = await call(routes, AGENTS_PING, { method: 'POST', body: {} })
+    assert.equal(missing.status, 400)
+    assert.equal(missing.body.code, 'MISSING_FIELD')
+    const foreign = await call(routes, AGENTS_PING, {
+      method: 'POST', body: { agent: 'coder-1' }, headers: { origin: 'http://evil.example' },
+    })
+    assert.equal(foreign.status, 403)
+    assert.equal(foreign.body.code, 'CROSS_ORIGIN')
+  })
+})
+
+test('agents: retire помечает агента и пишет жизненный цикл с причиной', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    seedAgents(store)
+    const retired = await call(routes, AGENTS_RETIRE, { method: 'POST', body: { agent: 'coder-1', reason: 'смена пула' } })
+    assert.equal(retired.status, 200)
+    assert.equal(retired.body.agent.status, 'retired')
+    assert.ok(retired.body.agent.retiredAt)
+    const event = store.events.list({ kind: 'agent_ttl', limit: 1 })[0]
+    assert.match(event.payload.reason, /смена пула/)
+    const again = await call(routes, AGENTS_RETIRE, { method: 'POST', body: { agent: 'coder-1', reason: 'ещё раз' } })
+    assert.equal(again.status, 409)
+    assert.equal(again.body.code, 'AGENT_ALREADY_RETIRED')
+    const noReason = await call(routes, AGENTS_RETIRE, { method: 'POST', body: { agent: 'coder-1' } })
+    assert.equal(noReason.status, 400)
+    assert.equal(noReason.body.code, 'MISSING_FIELD')
+  })
+})
+
+test('releases: список и карточка релиза с карточками, скоупом и проверками', async () => {
+  await withRoutes(async ({ routes }) => {
+    const list = await call(routes, RELEASES)
+    assert.equal(list.status, 200)
+    assert.deepEqual(list.body.releases.map((release) => release.id), ['rel-1'])
+    const show = await call(routes, RELEASES_SHOW + '?release=rel-1')
+    assert.equal(show.status, 200)
+    assert.equal(show.body.id, 'rel-1')
+    assert.deepEqual(show.body.cards.map((card) => card.id), ['r1'])
+    assert.equal(show.body.scopeLocked, true)
+    assert.deepEqual(show.body.checks, [])
+    assert.equal(show.body.active, false)
+  }, { seed: (store) => { seedRelease(store); createReleasesRepository(store).addCards('rel-1', ['r1']) } })
+})
+
+test('releases: scope набирает карточки, повтор - пропуск', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    const first = await call(routes, RELEASES_SCOPE, { method: 'POST', body: { release: 'rel-1', cards: ['r1'] } })
+    assert.equal(first.status, 200)
+    assert.deepEqual(first.body.added.map((card) => card.id), ['r1'])
+    assert.deepEqual(first.body.skipped, [])
+    assert.equal(store.cards.get('r1').releaseId, 'rel-1')
+    const again = await call(routes, RELEASES_SCOPE, { method: 'POST', body: { release: 'rel-1', cards: ['r1'] } })
+    assert.deepEqual(again.body.added, [])
+    assert.deepEqual(again.body.skipped, ['r1'])
+  }, { seed: seedRelease })
+})
+
+test('releases: неизвестный релиз - 404, пустой скоуп и cancel без confirm - 400', async () => {
+  await withRoutes(async ({ routes }) => {
+    const show = await call(routes, RELEASES_SHOW + '?release=nope')
+    assert.equal(show.status, 404)
+    assert.equal(show.body.code, 'RELEASE_NOT_FOUND')
+    const noCards = await call(routes, RELEASES_SCOPE, { method: 'POST', body: { release: 'rel-1', cards: [] } })
+    assert.equal(noCards.status, 400)
+    assert.equal(noCards.body.code, 'MISSING_FIELD')
+    const cancel = await call(routes, RELEASES_CANCEL, { method: 'POST', body: { release: 'rel-1' } })
+    assert.equal(cancel.status, 400)
+    assert.equal(cancel.body.code, 'CONFIRM_REQUIRED')
+  }, { seed: seedRelease })
+})
+
+test('releases: block и cancel меняют релиз, повтор отмены - отказ', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    const blocked = await call(routes, RELEASES_BLOCK, { method: 'POST', body: { release: 'rel-1', reason: 'стенд' } })
+    assert.equal(blocked.status, 200)
+    assert.equal(blocked.body.blocked, true)
+    assert.equal(blocked.body.blockReason, 'стенд')
+    const cancelled = await call(routes, RELEASES_CANCEL, { method: 'POST', body: { release: 'rel-1', confirm: true } })
+    assert.equal(cancelled.status, 200)
+    assert.equal(cancelled.body.status, 'cancelled')
+    assert.equal(store.releases.get('rel-1').status, 'cancelled')
+    assert.equal(store.events.list({ kind: 'release_cancelled', limit: 1 }).length, 1)
+    const again = await call(routes, RELEASES_CANCEL, { method: 'POST', body: { release: 'rel-1', confirm: true } })
+    assert.equal(again.status, 400)
+    assert.equal(again.body.code, 'INVALID_STATE')
+  }, { seed: seedRelease })
+})
+
+test('experiments: старт с заметкой, список и стоп идут инструментами и журналом', async () => {
+  await withRoutes(async ({ routes }) => {
+    const started = await call(routes, EXPERIMENTS_START, { method: 'POST', body: { ruleId: 'review.wipLimit', note: 'проверяем WIP' } })
+    assert.equal(started.status, 200)
+    assert.equal(started.body.experiment.ruleId, 'review.wipLimit')
+    assert.equal(started.body.experiment.status, 'running')
+    assert.equal(typeof started.body.eventId, 'number')
+
+    const list = await call(routes, EXPERIMENTS)
+    assert.equal(list.status, 200)
+    assert.equal(list.body.experiments.length, 1)
+    assert.deepEqual(list.body.experiments[0], started.body.experiment)
+    assert.deepEqual(list.body.history.map((entry) => entry.kind), ['start', 'settings'])
+    assert.match(list.body.history[1].text, /проверяем WIP/)
+
+    const stopped = await call(routes, EXPERIMENTS_STOP, { method: 'POST', body: { id: started.body.experiment.id, reason: 'достаточно данных' } })
+    assert.equal(stopped.status, 200)
+    assert.equal(stopped.body.experiment.status, 'reverted')
+    assert.equal(stopped.body.experiment.decision, 'revert')
+    const again = await call(routes, EXPERIMENTS_STOP, { method: 'POST', body: { id: started.body.experiment.id, reason: 'повтор' } })
+    assert.equal(again.status, 400)
+    assert.equal(again.body.code, 'INVALID_ARGUMENT')
+  })
+})
+
+test('experiments: старт без ruleId, стоп неизвестного и чужой статус - отказы', async () => {
+  await withRoutes(async ({ routes }) => {
+    const missing = await call(routes, EXPERIMENTS_START, { method: 'POST', body: {} })
+    assert.equal(missing.status, 400)
+    assert.equal(missing.body.code, 'MISSING_FIELD')
+    const unknown = await call(routes, EXPERIMENTS_STOP, { method: 'POST', body: { id: 'exp-nope', reason: 'x' } })
+    assert.equal(unknown.status, 404)
+    assert.equal(unknown.body.code, 'EXPERIMENT_NOT_FOUND')
+    const status = await call(routes, EXPERIMENTS + '?status=nope')
+    assert.equal(status.status, 400)
+    assert.equal(status.body.code, 'INVALID_ARGUMENT')
+  })
+})
+
+test('search ищет тем же card_find и размечает совпадение id/title', async () => {
+  await withRoutes(async ({ routes }) => {
+    const byId = await call(routes, SEARCH + '?query=k1')
+    assert.equal(byId.status, 200)
+    assert.deepEqual(byId.body.cards, [{ cardId: 'k1', title: 'Первая', column: 'todo', matchType: 'id' }])
+    const byTitle = await call(routes, SEARCH + '?query=' + encodeURIComponent('Вторая'))
+    assert.deepEqual(byTitle.body.cards.map((card) => [card.cardId, card.matchType]), [['k2', 'title']])
+  })
+})
+
+test('search: без query и с битым limit - 400 конвертом', async () => {
+  await withRoutes(async ({ routes }) => {
+    const missing = await call(routes, SEARCH)
+    assert.equal(missing.status, 400)
+    assert.equal(missing.body.code, 'MISSING_FIELD')
+    const zero = await call(routes, SEARCH + '?query=k&limit=0')
+    assert.equal(zero.status, 400)
+    assert.equal(zero.body.code, 'INVALID_ARGUMENT')
+    const text = await call(routes, SEARCH + '?query=k&limit=abc')
+    assert.equal(text.status, 400)
+    assert.equal(text.body.code, 'INVALID_ARGUMENT')
+  })
+})
+
+test('транспорт: каждый клиентский роут объявлен на хосте, неподключённый инструмент называет себя', async () => {
+  const host = new Set(PANEL_ROUTES.map((route) => route.method + ' ' + route.path))
+  for (const [name, route] of Object.entries(ROUTES)) {
+    assert.ok(host.has(route.method + ' ' + PANEL_BASE + route.path), 'роут ' + name + ' не объявлен на хосте')
+  }
+  const transport = createTransport({ fetchImpl: async () => { throw new Error('сеть не нужна') } })
+  await assert.rejects(
+    transport.call('experimentReport'),
+    (error) => error.code === NOT_CONNECTED && error.message.includes('experimentReport'),
+  )
+})
+
 

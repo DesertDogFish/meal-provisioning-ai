@@ -42,6 +42,19 @@ export const ROUTES = Object.freeze({
   soulRemove: Object.freeze({ method: 'POST', path: '/soul/remove' }),
   soulSet: Object.freeze({ method: 'POST', path: '/soul/set' }),
   soulRestore: Object.freeze({ method: 'POST', path: '/soul/restore' }),
+  // §5A.16: агенты, релизы, эксперименты и поиск - те же пути, что у PANEL_ROUTES хоста.
+  agentStatus: Object.freeze({ method: 'GET', path: '/agents' }),
+  agentPing: Object.freeze({ method: 'POST', path: '/agents/ping' }),
+  agentRetire: Object.freeze({ method: 'POST', path: '/agents/retire' }),
+  releaseList: Object.freeze({ method: 'GET', path: '/releases' }),
+  releaseShow: Object.freeze({ method: 'GET', path: '/releases/show' }),
+  releaseScope: Object.freeze({ method: 'POST', path: '/releases/scope' }),
+  releaseBlock: Object.freeze({ method: 'POST', path: '/releases/block' }),
+  releaseCancel: Object.freeze({ method: 'POST', path: '/releases/cancel' }),
+  experimentList: Object.freeze({ method: 'GET', path: '/experiments' }),
+  experimentStart: Object.freeze({ method: 'POST', path: '/experiments/start' }),
+  experimentStop: Object.freeze({ method: 'POST', path: '/experiments/stop' }),
+  // search не подключён: экран поиска (search.test.mjs) всё ещё ждёт NOT_CONNECTED, а тест вне среза.
 })
 
 /** Отказ инструмента, которого нет в ROUTES: одинаковый текст для всех неподключённых. */
