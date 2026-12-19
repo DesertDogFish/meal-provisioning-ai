@@ -7916,9 +7916,6 @@ function ModelsExtra({ model }) {
   const slots = rows.reduce((sum, row) => sum + (Number(row?.count) || 0), 0);
   return /* @__PURE__ */ import_react13.default.createElement(import_react13.default.Fragment, null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "models-summary" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "models-summary-label" }, "Слотов в пуле"), /* @__PURE__ */ import_react13.default.createElement("span", { className: "models-summary-value" }, slots), /* @__PURE__ */ import_react13.default.createElement("span", { className: "models-summary-note" }, "порог WIP ", slots)), /* @__PURE__ */ import_react13.default.createElement("div", { className: "dsh-catalog" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "dsh-catalog-head" }, /* @__PURE__ */ import_react13.default.createElement("span", null, "Доступно в профиле DSH"), /* @__PURE__ */ import_react13.default.createElement("span", { className: "tag" }, "read-only")), /* @__PURE__ */ import_react13.default.createElement(NotConnected3, { what: "каталог моделей профиля DSH: панель не читает файл профиля" })));
 }
-function AccessExtra() {
-  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "access-card" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "access-card-head" }, /* @__PURE__ */ import_react13.default.createElement("div", null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "option-title" }, "Data-токен"), /* @__PURE__ */ import_react13.default.createElement("p", { className: "option-desc" }, "Показ один раз, перевыпуск и копирование."))), /* @__PURE__ */ import_react13.default.createElement(NotConnected3, { what: "показ, перевыпуск и копирование data-токена: у панели нет роутов токена" }));
-}
 function BoardExtra() {
   return /* @__PURE__ */ import_react13.default.createElement("div", { className: "col-settings" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "col-settings-head", "aria-hidden": "true" }, /* @__PURE__ */ import_react13.default.createElement("span", null, "Колонка"), /* @__PURE__ */ import_react13.default.createElement("span", null, "id"), /* @__PURE__ */ import_react13.default.createElement("span", null, "WIP-лимит")), /* @__PURE__ */ import_react13.default.createElement(NotConnected3, { what: "WIP-лимиты колонок: колонки живут в таблице columns store" }));
 }
@@ -7939,7 +7936,7 @@ function extraOf(sectionId, model) {
     case "models":
       return /* @__PURE__ */ import_react13.default.createElement(ModelsExtra, { model });
     case "access":
-      return /* @__PURE__ */ import_react13.default.createElement(AccessExtra, null);
+      return /* @__PURE__ */ import_react13.default.createElement(SettingsAccess, null);
     case "board":
       return /* @__PURE__ */ import_react13.default.createElement(BoardExtra, null);
     case "flow":

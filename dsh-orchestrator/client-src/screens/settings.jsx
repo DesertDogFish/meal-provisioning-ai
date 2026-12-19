@@ -27,6 +27,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import SETTINGS_CSS from '../styles/settings-css.js'
 import { createTransport, notConnected, ToolError } from '../transport.js'
 import { StateView, STATES_CSS } from './states.jsx'
+import { Component as SettingsAccess } from './access.jsx'
 
 /** Главный маршрут экрана: остальные - разделы и подстраницы. */
 export const path = '/settings'
@@ -1096,7 +1097,7 @@ function DataExtra() {
 function extraOf(sectionId, model) {
   switch (sectionId) {
     case 'models': return <ModelsExtra model={model} />
-    case 'access': return <AccessExtra />
+    case 'access': return <SettingsAccess />
     case 'board': return <BoardExtra />
     case 'flow': return <FlowExtra model={model} />
     case 'experiments': return <ExperimentsExtra />
