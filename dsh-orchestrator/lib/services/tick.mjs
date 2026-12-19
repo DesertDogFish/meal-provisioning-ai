@@ -38,6 +38,7 @@ import { attributionContext } from '../experiments/effective-settings.mjs';
 import { pushGateProblems, unpushedMainMinutesOf } from '../push-gate.mjs';
 import { DEFAULT_STALE_PING_MIN, applyLiveStatus, collectAgentStatus } from './live-status.mjs';
 import { checkGuard } from './guard.mjs';
+import { collectSignalsOnce } from './signals.mjs';
 
 /** Виды событий тика из канонического реестра O.2 (Приложение O.2 спеки). */
 export const TICK_KINDS = Object.freeze({
@@ -526,6 +527,16 @@ function rotateJournals({ store, config, emit }) {
   for (const journal of rotation.journals) rotateOneJournal({ journal, rotation, emit });
 }
 
+/**
+ * k5893: авто-наблюдения сигналов из журнала событий. Сбор не чаще раза в час
+ * (collectSignalsOnce): наблюдения и кандидаты пишутся в свои таблицы, событий тик
+ * не добавляет, поэтому журнал не засоряется. Ошибка сбора - обычный tick_error.
+ */
+function collectSignalObservations({ store, nowMs }) {
+  if (typeof store.signals?.hasRun !== 'function') return;
+  collectSignalsOnce({ store, now: new Date(nowMs) });
+}
+
 /** Проверки тика в порядке событий: имя нужно для tick_error. */
 export const TICK_CHECKS = Object.freeze([
   ['reconcile_board', reconcileBoard],
@@ -536,6 +547,7 @@ export const TICK_CHECKS = Object.freeze([
   ['push_tail', checkPushTail],
   ['suspended_remind', checkSuspendedReminders],
   ['rotate_journals', rotateJournals],
+  ['collect_signals', collectSignalObservations],
   ['guard', checkGuard],
 ]);
 

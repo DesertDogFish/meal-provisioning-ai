@@ -12,6 +12,7 @@ import { createNotificationsRepository } from './notifications.mjs';
 import { createHypothesesRepository } from './hypotheses.mjs';
 import { createCiStatusRepository } from './ci-status.mjs';
 import { createSettingsRepository } from './settings.mjs';
+import { createSignalsRepository } from './signals.mjs';
 
 // Проверка непустой строки без trim: хвостовые переводы строк в lesson - часть рендера журнала.
 const requireText = (value, name) => {
@@ -370,6 +371,8 @@ export function openStore({ file = '', root } = {}) {
     hypotheses: createHypothesesRepository(db),
     ciStatus: createCiStatusRepository(db),
     settings: createSettingsRepository(db),
+    // k5893: авто-наблюдения сигналов и кандидаты улучшения - пишет сервис, читают guard/UX.
+    signals: createSignalsRepository(db),
     journals: {
       iterations: createIterationsRepository(db),
       retros: createRetrosRepository(db),
