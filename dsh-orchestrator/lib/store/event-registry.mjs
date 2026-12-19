@@ -368,6 +368,15 @@ export const O2_EVENT_REGISTRY = Object.freeze({
     tsSource: opt('text'),
     cardMissing: opt('boolean'),
   }),
+  // k5906: штатная правка/удаление ошибочной строки журнала итераций (метрика/ретро).
+  journal_row_changed: contract(false, {
+    journal: req('text'),
+    action: req('text'),
+    rowId: req('positiveInteger'),
+    iteration: opt('textOrNull'),
+    card: opt('textOrNull'),
+    changes: opt('object'),
+  }),
   attachment_added: contract(true, {
     attachmentId: req('text'),
     name: req('text'),
@@ -488,4 +497,4 @@ export const EVENT_PAYLOADS = Object.freeze(Object.fromEntries([
  * Причина: существующие писатели не передают card_id/обязательные поля O.2
  * (список - tmp/report-k5245.md); вид попадает сюда, когда его писатели починены.
  */
-export const ENFORCED_KINDS = Object.freeze(['attachment_added', 'comment_deleted']);
+export const ENFORCED_KINDS = Object.freeze(['attachment_added', 'comment_deleted', 'journal_row_changed']);

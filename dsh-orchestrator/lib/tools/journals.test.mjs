@@ -135,6 +135,42 @@ describe('iteration_close', () => {
   });
 });
 
+describe('journal_fix', () => {
+  const seedRow = () => store.journals.iterations.add({
+    iteration: '1', card: 'k2', date: '2026-12-19', tCode: '0', tReview: '0', rounds: '1',
+    gates: '1', flakes: '0', files: '1', tree: '—', outcome: 'PASS', note: 'проверка',
+  });
+
+  it('правит строку по id, пишет событие и перерендеривает файл', () => {
+    const row = seedRow();
+    const value = toolset().journalFix({ id: row.id, set: { note: 'исправлено' } });
+    assert.equal(value.ok, true);
+    assert.ok(value.eventId > 0);
+    assert.equal(store.journals.iterations.get(row.id).note, 'исправлено');
+    assert.match(fs.readFileSync(path.join(dir, 'tasks', 'metrics-log.md'), 'utf8'), /исправлено/);
+    const [event] = store.events.list({ kind: 'journal_row_changed', limit: 1 });
+    assert.equal(event.payload.rowId, row.id);
+    assert.equal(event.payload.journal, 'iterations');
+  });
+
+  it('удаляет строку; агенту правка запрещена', () => {
+    const row = seedRow();
+    assert.throws(() => toolset({ actor: 'agent' }).journalFix({ id: row.id, remove: true }), /оркестратор или владелец/);
+    const value = toolset().journalFix({ id: row.id, remove: true });
+    assert.equal(value.action, 'remove');
+    assert.equal(store.journals.iterations.list().length, 0);
+    assert.doesNotMatch(fs.readFileSync(path.join(dir, 'tasks', 'metrics-log.md'), 'utf8'), /k2/);
+  });
+
+  it('без id или с неизвестным полем - доменный отказ, store не меняется', () => {
+    const row = seedRow();
+    assert.throws(() => toolset().journalFix({ set: { note: 'x' } }), /целый id/);
+    assert.throws(() => toolset().journalFix({ id: row.id, set: { bogus: 'x' } }), /неизвестное поле/);
+    assert.equal(store.journals.iterations.get(row.id).note, 'проверка');
+    assert.equal(store.events.list({ kind: 'journal_row_changed' }).length, 0);
+  });
+});
+
 describe('форматирование', () => {
   it('metricRowOf: числа обязательны, flakes по умолчанию от гейтов', () => {
     const row = metricRowOf(ROW_METRIC);

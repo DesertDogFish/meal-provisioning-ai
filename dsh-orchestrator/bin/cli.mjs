@@ -4,7 +4,7 @@
  *   dsh-orchestrator hook <pre-commit|commit-msg|pre-push> [аргументы git]
  *   dsh-orchestrator knowledge archive [--dry-run]
  *   dsh-orchestrator reviews import|render|list [--file/--out/--card …]
- *   dsh-orchestrator journals import|render|check|list [--store …]
+ *   dsh-orchestrator journals import|render|check|list|fix [--store …]
  *   dsh-orchestrator theories import|render|check|list [--store …]
  *   dsh-orchestrator ci-status import|show|export [--store …]
  * Проверки те же, что у guard и валидатора заголовка: без scripts/ проекта.

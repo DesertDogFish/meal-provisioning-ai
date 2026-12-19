@@ -40,7 +40,7 @@ plugin_manager { action: "install_bundle", target: "<repo>/skills/dsh-orchestrat
 | `setting_show`, `setting_change`, `setting_propose` | настроечные ключи: чтение, смена по свитчу прав, предложение |
 | `config_show`, `config_import`, `config_export` | конфигурация процесса в store: действующие ключи с источником, импорт файла (dry-run/confirm), экспорт в файл или объектом |
 | `metric_show`, `log_tail`, `tick_report` | метрики из журнала, хвост событий и отчёт тика |
-| `journal_rotate`, `iteration_close` | ротация журнала процесса и закрытие итерации (метрика + ретро + guard) |
+| `journal_rotate`, `iteration_close`, `journal_fix` | ротация журнала процесса, закрытие итерации (метрика + ретро + guard) и правка ошибочной строки журнала по id |
 | `experiment_list`, `experiment_start`, `experiment_stop` | петля A/B: список экспериментов, старт, стоп |
 | `improvement_list`, `improvement_choose`, `improvement_close` | кандидаты улучшения: список, выбор пути, закрытие/оценка эффекта |
 | `check_run`, `ci_status`, `guard_check`, `hook_install`, `hook_uninstall` | проверки этапа/релиза; статус CI; вердикт guard; установка и снятие git-хуков бандла |

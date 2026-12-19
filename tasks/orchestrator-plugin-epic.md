@@ -1170,6 +1170,7 @@ DDL в спеке не дублируется (k5886): единственный 
 | tick_error | step: string, message: string | null | тик |
 | backup_created / prune_run | sizeBytesBefore/After, removedRows?: int, path?: string (только в лог, не в UI-ответ) | null | backup-сервис |
 | iteration_closed | totalMin, estimateMin?, errorPct? | да/null (lite) | итерация-сервис |
+| journal_row_changed | journal: 'iterations'\|'retros', action: 'update'\|'remove', rowId: int, iteration?: string\|null, card?: string\|null, changes?: object | null | журнал-сервис (k5906) |
 | attachment_added | attachmentId, name, mime, size | да | tools/UI |
 | children_added | parentId, childIds: string[] | да (parentId) | tools/UI |
 | order_changed | parentId, order: [{id, orderNo}] | да (parentId) | tools/UI |

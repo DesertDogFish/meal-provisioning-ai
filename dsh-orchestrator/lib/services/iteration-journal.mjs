@@ -9,6 +9,7 @@
  *   dsh-orchestrator journals render [--force] [--store <db>]
  *   dsh-orchestrator journals check            сверка чисел store против файла
  *   dsh-orchestrator journals list [--json]
+ *   dsh-orchestrator journals fix --id <id> [--journal iterations|retros] [--remove] [--set поле=значение]
  *
  * Импорт идемпотентен (как agent-timer import и reviews import): повтор даёт 0 новых строк.
  * Рендер односторонний (store -> файл) и сохраняет не-журнальные части файла - шапку,
@@ -273,6 +274,111 @@ export function checkJournals({ store, root = process.cwd(), paths = journalPath
   };
 }
 
+/** Журналы, строки которых можно править по id: имена репозиториев store. */
+export const FIXABLE_JOURNALS = Object.freeze(['iterations', 'retros']);
+
+/** Поля, которые принимает правка: те же, что пишут add/import. */
+export const FIXABLE_FIELDS = Object.freeze({
+  iterations: Object.freeze([
+    'iteration', 'card', 'date', 'tCode', 'tReview', 'rounds', 'gates', 'flakes', 'files',
+    'tree', 'outcome', 'note', 'model', 'kind', 'ts', 'source',
+  ]),
+  retros: Object.freeze(['iteration', 'card', 'lesson', 'ts']),
+});
+
+/**
+ * Имя журнала к каноническому: человек говорит «метрика»/«ретро», store - iterations/retros.
+ * @returns {'iterations'|'retros'|null} null - неизвестный журнал.
+ */
+export function journalKey(value = 'iterations') {
+  const key = String(value ?? '').trim().toLowerCase();
+  if (key === 'iterations' || key === 'metrics' || key === 'metric') return 'iterations';
+  if (key === 'retros' || key === 'retro') return 'retros';
+  return null;
+}
+
+/**
+ * k5906: штатное исправление/удаление ошибочной строки журнала итераций.
+ *
+ * Строка меняется в store по id, событие journal_row_changed пишется той же транзакцией,
+ * а markdown-журналы перерендериваются из store - файл не правится руками, поэтому store
+ * и рендер не расходятся. force у рендера: удаление последней строки не должно упираться
+ * в защиту «пустой store не затирает журнал».
+ *
+ * @param {{store: object, root?: string, paths?: object, journal?: string, id: number|string,
+ *   remove?: boolean, set?: object, actor?: string}} params
+ * @returns {{ok: boolean, journal: string, action: 'update'|'remove', id: number,
+ *   before: object, after: object|null, eventId: number, rendered: string[]}}
+ */
+export function fixJournalRow({
+  store, root = process.cwd(), paths = journalPathsFor({ root }),
+  journal = 'iterations', id, remove = false, set = {}, actor = 'lead',
+} = {}) {
+  const key = journalKey(journal);
+  if (!key) throw new Error('fixJournalRow.journal: iterations|retros (или metrics|retro)');
+  const repo = store?.journals?.[key];
+  if (!repo?.get || !repo?.update || !repo?.remove) {
+    throw new TypeError('fixJournalRow.store: нужен открытый store с журналами итераций');
+  }
+  if (typeof store.events?.append !== 'function') {
+    throw new TypeError('fixJournalRow.store: нужен журнал событий - правка без аудита не пишется');
+  }
+  const rowId = Number(id);
+  if (!Number.isInteger(rowId) || rowId <= 0) throw new Error('fixJournalRow.id: целый id > 0');
+  const fields = set ?? {};
+  if (fields === null || typeof fields !== 'object' || Array.isArray(fields)) {
+    throw new Error('fixJournalRow.set: объект полей');
+  }
+  const names = Object.keys(fields);
+  if (remove && names.length) throw new Error('fixJournalRow: поля и remove вместе не принимаются');
+  if (!remove && !names.length) throw new Error('fixJournalRow: нужен remove или хотя бы одно поле');
+  const allowed = FIXABLE_FIELDS[key];
+  for (const name of names) {
+    if (!allowed.includes(name)) {
+      throw new Error('fixJournalRow.set: неизвестное поле «' + name + '» (есть: ' + allowed.join(', ') + ')');
+    }
+  }
+  const before = repo.get(rowId);
+  if (!before) throw new Error('fixJournalRow: строки ' + key + '#' + rowId + ' нет в store');
+  let after = null;
+  const transact = typeof store.transaction === 'function' ? store.transaction : (fn) => fn();
+  const event = transact(() => {
+    if (remove) {
+      if (!repo.remove(rowId)) throw new Error('fixJournalRow: строку ' + key + '#' + rowId + ' уже удалили');
+    } else {
+      after = repo.update(rowId, fields);
+      if (!after) throw new Error('fixJournalRow: строки ' + key + '#' + rowId + ' нет в store');
+    }
+    const cardId = before.card && typeof store.cards?.get === 'function' && store.cards.get(before.card) ? before.card : null;
+    const changes = remove ? null : Object.fromEntries(names.map((name) => [name, {
+      from: before[name] ?? null, to: after[name] ?? null,
+    }]));
+    return store.events.append({
+      kind: 'journal_row_changed',
+      cardId,
+      actor,
+      payload: {
+        journal: key,
+        action: remove ? 'remove' : 'update',
+        rowId,
+        iteration: before.iteration == null ? null : String(before.iteration),
+        card: before.card ?? null,
+        ...(changes ? { changes } : {}),
+      },
+    });
+  });
+  let rendered = [];
+  try {
+    rendered = renderJournals({ store, root, paths, force: true }).written;
+  } catch (error) {
+    const failure = new Error('строка ' + key + '#' + rowId + ' исправлена в store (событие ' + event.id
+      + '), но рендер журналов не удался: ' + error.message + ' - повтори journals render --force');
+    failure.committed = true;
+    throw failure;
+  }
+  return { ok: true, journal: key, action: remove ? 'remove' : 'update', id: rowId, before, after, eventId: event.id, rendered };
+}
+
 function parseArgs(argv = []) {
   const out = {};
   for (let i = 0; i < argv.length; i += 1) {
@@ -284,11 +390,73 @@ function parseArgs(argv = []) {
   return out;
 }
 
-const USAGE = 'использование: journals import [--metrics <файл>] [--retro <файл>] [--store <db>] | journals render [--force] [--store <db>] | journals check | journals list [--json]';
+const USAGE = 'использование: journals import [--metrics <файл>] [--retro <файл>] [--store <db>] | journals render [--force] [--store <db>] | journals check | journals list [--json] | journals fix --id <id> [--journal iterations|retros] [--remove] [--set поле=значение]';
 
-/** CLI журналов итераций: импорт хвоста, явный экспорт, сверка и чтение. */
+/** Имена полей CLI к полям store: человек пишет t-code, строка живёт как tCode. */
+const FIX_FIELD_ALIASES = Object.freeze({ 't-code': 'tCode', 't-review': 'tReview' });
+
+/** Аргументы journals fix; повторяемый --set собирается в объект (последний ключ побеждает). */
+function parseFixArgs(argv = []) {
+  const out = { set: {} };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (!arg.startsWith('--')) continue;
+    const name = arg.slice(2);
+    const next = argv[i + 1];
+    const value = next !== undefined && !next.startsWith('--') ? next : true;
+    if (value !== true) i += 1;
+    if (name === 'set') {
+      const text = String(value);
+      const at = text.indexOf('=');
+      if (at <= 0) {
+        console.error('journals fix: --set ждёт поле=значение, получено «' + text + '»');
+        return null;
+      }
+      const field = text.slice(0, at).trim();
+      out.set[FIX_FIELD_ALIASES[field] ?? field] = text.slice(at + 1);
+    } else {
+      out[name] = value;
+    }
+  }
+  return out;
+}
+
+/** journals fix: правка/удаление строки store с событием и перерендером файлов. */
+function fixMain(argv = []) {
+  const options = parseFixArgs(argv);
+  if (!options) return 2;
+  const root = process.cwd();
+  const paths = journalPathsFor({
+    root,
+    metrics: typeof options.metrics === 'string' ? options.metrics : '',
+    retro: typeof options.retro === 'string' ? options.retro : '',
+  });
+  const dbFile = journalsStoreFile({ root, file: typeof options.store === 'string' ? options.store : '' });
+  if (!fs.existsSync(dbFile)) {
+    console.error('store не найден: ' + dbFile + ' (сначала journals import)');
+    return 2;
+  }
+  const store = openStore({ file: dbFile });
+  try {
+    const result = fixJournalRow({
+      store, root, paths, journal: options.journal ?? 'iterations', id: options.id,
+      remove: options.remove === true, set: options.set, actor: 'user',
+    });
+    console.log('исправлено: ' + result.journal + '#' + result.id + ' · ' + result.action + ' · событие ' + result.eventId);
+    for (const rel of result.rendered) console.log('перерендер ' + rel);
+    return 0;
+  } catch (error) {
+    console.error('journals fix: ' + error.message);
+    return 1;
+  } finally {
+    store.close();
+  }
+}
+
+/** CLI журналов итераций: импорт хвоста, явный экспорт, сверка, чтение и правка строки. */
 export function main(argv = process.argv.slice(2)) {
   const [command, ...rest] = argv;
+  if (command === 'fix') return fixMain(rest);
   const args = parseArgs(rest);
   const root = process.cwd();
   const paths = journalPathsFor({ root, metrics: typeof args.metrics === 'string' ? args.metrics : '', retro: typeof args.retro === 'string' ? args.retro : '' });

@@ -1480,6 +1480,25 @@ describe('journals: журналы процесса в store (k5842)', () => {
     expect(store.journals.iterations.list()).toHaveLength(1);
   });
 
+  it('iterations/retros: строка правится и удаляется по id (k5906)', () => {
+    const row = store.journals.iterations.add(METRIC);
+    expect(store.journals.iterations.get(row.id)).toMatchObject({ id: row.id, card: 'k1' });
+    const updated = store.journals.iterations.update(row.id, { tCode: '0', note: 'проверка' });
+    expect(updated).toMatchObject({ id: row.id, tCode: '0', note: 'проверка', card: 'k1' });
+    expect(store.journals.iterations.render()).toContain('| 0 |');
+    expect(() => store.journals.iterations.update(row.id, { id: 5 })).toThrow(/неизвестное поле/);
+    expect(store.journals.iterations.update(row.id + 100, { note: 'x' })).toBeNull();
+    expect(store.journals.iterations.remove(row.id)).toMatchObject({ id: row.id });
+    expect(store.journals.iterations.remove(row.id)).toBeNull();
+    expect(store.journals.iterations.list()).toHaveLength(0);
+
+    const retro = store.journals.retros.add({ iteration: '7', card: 'k1', lesson: 'урок\n', ts: '2026-12-19T10:00:00.000Z' });
+    expect(store.journals.retros.update(retro.id, { lesson: 'исправлено\n' }).lesson).toBe('исправлено\n');
+    expect(store.journals.retros.render()).toContain('исправлено');
+    expect(store.journals.retros.remove(retro.id).id).toBe(retro.id);
+    expect(store.journals.retros.list()).toHaveLength(0);
+  });
+
   it('retros: запись рендерится в блок retro-log.md, повтор идемпотентен', () => {
     store.journals.retros.add({
       iteration: '13', card: 'k1', ts: '2026-12-19T10:00:00.000Z', lesson: 'урок\n\n- Фидбек: применено за итерацию 13: 0\n',
