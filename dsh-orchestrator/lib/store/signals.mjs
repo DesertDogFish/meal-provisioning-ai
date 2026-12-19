@@ -95,6 +95,7 @@ export function createSignalsRepository(db) {
      JOIN (SELECT signal, MAX(id) AS id FROM signal_observations GROUP BY signal) m ON m.id = o.id
      ORDER BY o.signal`,
   );
+  const observationByIdStmt = db.prepare('SELECT * FROM signal_observations WHERE id = ?');
 
   const insertCandidateStmt = db.prepare(
     `INSERT INTO signal_candidates
@@ -154,6 +155,8 @@ export function createSignalsRepository(db) {
     },
     /** Последнее наблюдение каждого сигнала - что сервис думает сейчас. */
     latestObservations: () => latestObservationStmt.all().map(toObservation),
+    /** Наблюдение по id (кандидат ссылается на него): числа, evidence и окно источника. */
+    getObservation: (id) => toObservation(observationByIdStmt.get(Number(id))),
     /**
      * Кандидат улучшения по наблюдению: пока открытый кандидат того же сигнала есть,
      * второй не создаётся (частичный уникальный индекс).

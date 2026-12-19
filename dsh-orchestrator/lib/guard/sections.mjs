@@ -21,6 +21,7 @@ export const RULE_SECTION = Object.freeze({
   'теории': 'hypotheses',
   'инжект': 'hypotheses',
   'практики': 'hypotheses',
+  'улучшения': 'process',
   // агенты и пул
   'агенты': 'agents',
   'пул': 'agents',

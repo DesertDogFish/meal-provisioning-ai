@@ -8,6 +8,19 @@
 
 ## [Unreleased]
 
+### Added
+
+- k5894: жизненный цикл улучшения (§15.6) - таблица `improvement_candidates` (схема v14):
+  кандидат из сигнала, ровно один путь (inject | card | practice) с конкретной ссылкой,
+  пре-регистрация метрики и окна, дата включения, эффект и эпитафия при архиве. Сервис
+  `lib/services/improvements.mjs` открывает кандидатов из сигналов, считает эффект
+  кластерным bootstrap «до/после» (тот же код, что у A/B), подтверждённое оставляет,
+  неэффективное и просроченное автоматически архивирует (`sweep_improvements` в тике).
+  Инструменты `improvement_list` / `improvement_choose` / `improvement_close`; правило
+  guard «улучшения» (подтверждённое без пути, без даты/эффекта, мёртвое вне архива,
+  лимит 10 живых инжектов). Настройки `improvements.injectLimit`, `openWindowHours`,
+  `effectWindowDays`, `minSamples`.
+
 ### Changed
 
 - k5877: настройки процесса (pool, workers, gates, liteWork, agents, ownerApprovals и пути

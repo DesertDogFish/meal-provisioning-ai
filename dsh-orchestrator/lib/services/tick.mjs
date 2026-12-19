@@ -39,6 +39,7 @@ import { pushGateProblems, unpushedMainMinutesOf } from '../push-gate.mjs';
 import { DEFAULT_STALE_PING_MIN, applyLiveStatus, collectAgentStatus } from './live-status.mjs';
 import { checkGuard } from './guard.mjs';
 import { collectSignalsOnce } from './signals.mjs';
+import { sweepImprovements } from './improvements.mjs';
 
 /** Виды событий тика из канонического реестра O.2 (Приложение O.2 спеки). */
 export const TICK_KINDS = Object.freeze({
@@ -537,6 +538,16 @@ function collectSignalObservations({ store, nowMs }) {
   collectSignalsOnce({ store, now: new Date(nowMs) });
 }
 
+/**
+ * k5894: жизненный цикл улучшения (§15.6) - открыть кандидатов из свежих сигналов,
+ * оценить истёкшие окна эффекта, архивировать мёртвое. Шаг идемпотентен по состоянию:
+ * события решений пишет сервис, тик их не дублирует.
+ */
+function sweepImprovementCandidates({ store, nowMs }) {
+  if (typeof store.improvements?.list !== 'function' || typeof store.signals?.listCandidates !== 'function') return;
+  sweepImprovements({ store, now: new Date(nowMs) });
+}
+
 /** Проверки тика в порядке событий: имя нужно для tick_error. */
 export const TICK_CHECKS = Object.freeze([
   ['reconcile_board', reconcileBoard],
@@ -548,6 +559,7 @@ export const TICK_CHECKS = Object.freeze([
   ['suspended_remind', checkSuspendedReminders],
   ['rotate_journals', rotateJournals],
   ['collect_signals', collectSignalObservations],
+  ['sweep_improvements', sweepImprovementCandidates],
   ['guard', checkGuard],
 ]);
 

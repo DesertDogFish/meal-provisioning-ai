@@ -416,4 +416,39 @@ CREATE TABLE IF NOT EXISTS signal_runs (
   ran_at TEXT NOT NULL
 );
 
+-- Жизненный цикл улучшения (k5894, §15.6): у кандидата РОВНО один путь (инжект /
+-- карточка / практика), пре-регистрированные метрика и окно замера, дата включения и
+-- эпитафия при архиве. Кандидата открывает сервис из сигнала (signal_candidates), а не
+-- человек; путь выбирает оркестратор/владелец в окне openWindow. После окна эффект
+-- сравнивается «до/после» по наблюдениям сигнала: подтверждённый остаётся, неэффективный
+-- и просроченный автоматически уходит в архив с эпитафией - без пути/эффекта/даты никто
+-- не висит. Один живой (open/active) кандидат на сигнал - частичный уникальный индекс.
+CREATE TABLE IF NOT EXISTS improvement_candidates (
+  id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+  signal              TEXT NOT NULL,
+  signal_candidate_id INTEGER REFERENCES signal_candidates(id) ON DELETE SET NULL,
+  title               TEXT NOT NULL,
+  metric              TEXT NOT NULL,
+  direction           TEXT NOT NULL DEFAULT 'down' CHECK (direction IN ('up','down')),
+  unit                TEXT NOT NULL DEFAULT '',
+  baseline_from       TEXT,
+  baseline_to         TEXT,
+  window_from         TEXT,
+  window_to           TEXT,
+  path                TEXT CHECK (path IS NULL OR path IN ('inject','card','practice')),
+  path_ref            TEXT,
+  status              TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','active','confirmed','reverted','archived')),
+  activated_at        TEXT,
+  decided_at          TEXT,
+  evidence_json       TEXT NOT NULL DEFAULT '[]',
+  effect_json         TEXT NOT NULL DEFAULT '{}',
+  epitaph             TEXT,
+  archived_at         TEXT,
+  created_at          TEXT NOT NULL,
+  updated_at          TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_improvement_candidates_live ON improvement_candidates(signal) WHERE status IN ('open','active');
+CREATE INDEX IF NOT EXISTS idx_improvement_candidates_status ON improvement_candidates(status, window_to);
+CREATE INDEX IF NOT EXISTS idx_improvement_candidates_path ON improvement_candidates(path) WHERE path IS NOT NULL;
+
 

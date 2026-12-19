@@ -15,6 +15,7 @@ import { createSettingsRepository } from './settings.mjs';
 import { createInjectsRepository } from './injects.mjs';
 
 import { createSignalsRepository } from './signals.mjs';
+import { createImprovementsRepository } from './improvements.mjs';
 
 
 // Проверка непустой строки без trim: хвостовые переводы строк в lesson - часть рендера журнала.
@@ -377,6 +378,8 @@ export function openStore({ file = '', root } = {}) {
     settings: createSettingsRepository(db),
     // k5893: авто-наблюдения сигналов и кандидаты улучшения - пишет сервис, читают guard/UX.
     signals: createSignalsRepository(db),
+    // k5894: жизненный цикл улучшения - ровно один путь, эффект, авто-архив (§15.6).
+    improvements: createImprovementsRepository(db),
     journals: {
       iterations: createIterationsRepository(db),
       retros: createRetrosRepository(db),

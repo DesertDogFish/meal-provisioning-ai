@@ -122,6 +122,11 @@ const SETTING_SCHEMAS = new Map([
   ['experiments.nStopEvents', int(1, 10000)],
   ['experiments.killCriterion', num(0, 1)],
   ['experiments.calibrationWindow', int(7, 180)],
+  // k5894: жизненный цикл улучшения §15.6 - лимит инжекта, окно выбора пути и окно эффекта.
+  ['improvements.injectLimit', int(1, 50)],
+  ['improvements.openWindowHours', int(1, 720)],
+  ['improvements.effectWindowDays', int(1, 90)],
+  ['improvements.minSamples', int(2, 100)],
   // рычаги петли §15: значения рук A/B живут в decision_rule_json эксперимента
   ['stages.required', bool()],
   ['slice.maxFiles', int(1, 20)],
