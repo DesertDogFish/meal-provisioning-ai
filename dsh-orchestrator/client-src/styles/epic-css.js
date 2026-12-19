@@ -49,6 +49,8 @@ export default `@scope (.orch-epic) {
   @keyframes st-shake { 0%, 100% { transform: none; } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
 
   /* ---------- страница S9: 09-epic-stack.css ---------- */
+  /* корень страницы в каркасе панели: занимает слот вкладки (как .journal) */
+  .epic { flex: 1; min-height: 0; }
   .epic-page { display: flex; align-items: flex-start; justify-content: center; flex: 1; min-height: 0; overflow: auto; padding: 24px; background: var(--bg); }
   .epic-spec { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; gap: 48px; width: 100%; max-width: 980px; }
   .epic-copy { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -90,6 +92,8 @@ export default `@scope (.orch-epic) {
   .task-card { position: relative; display: block; width: 100%; border-radius: var(--r-card); color: var(--text); outline: none; transition: transform var(--dur-fast) var(--ease-out); }
   button.task-card { padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
   .task-card:has(.tc-stack-n:not(:empty)) { margin-top: 8px; }
+  .d1-stack-card:has(.tc-stack-n:empty) .tc-layers,
+  .d1-stack-card:has(.tc-stack-n:empty) .tc-stack { display: none; }
   .task-card:hover { transform: translateY(-1px); }
   .task-card:active { transform: scale(0.99); }
   .task-card:focus-visible .task-card__surface { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -109,6 +113,8 @@ export default `@scope (.orch-epic) {
   .task-card[data-status="running"] .task-card__surface { background: color-mix(in srgb, var(--success) 4%, var(--surface)); }
   .task-card[data-status="blocked"] .task-card__surface { border-color: color-mix(in srgb, var(--danger) 12%, var(--border)); background: color-mix(in srgb, var(--danger) 6%, var(--surface)); box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 8%, transparent); animation: tc-blocked-glow 2.4s ease-in-out infinite; }
   @keyframes tc-blocked-glow { 0%, 100% { box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 8%, transparent); } 50% { box-shadow: 0 0 15px color-mix(in srgb, var(--danger) 18%, transparent); } }
+  .task-card[data-status="blocked"] .tc-id,
+  .task-card[data-status="blocked"] .tc-c { color: var(--text-muted); }
 
   .task-card .tc-layers { position: absolute; top: -8px; right: 14px; left: 14px; height: 20px; z-index: 0; pointer-events: none; }
   .task-card .tc-layer { position: absolute; right: 0; left: 0; height: 20px; border: 1px solid var(--border-strong); border-radius: var(--r-card); background: var(--surface); }
@@ -139,6 +145,7 @@ export default `@scope (.orch-epic) {
   .task-card .tc-stack-n { position: absolute; right: -2px; bottom: -1px; display: grid; place-items: center; min-width: 16px; height: 16px; padding: 0 3px; border: 2px solid var(--surface); border-radius: var(--r-pill); background: var(--accent-fill); color: var(--accent-contrast); font-size: var(--fs-micro); line-height: 1; font-weight: 600; }
 
   /* ---------- раскрытый стек: EpicStack ---------- */
+  .d1-epic-children { display: flex; flex-direction: column; min-width: 0; }
   .d1-epic-children-inner { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 8px 0 2px 18px; }
   .d1-epic.is-opening .d1-epic-children-inner { animation: d1-epic-in var(--dur-stack) var(--ease-spring); }
   @keyframes d1-epic-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
@@ -158,6 +165,7 @@ export default `@scope (.orch-epic) {
   .d1-child-col { margin-left: auto; color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; }
   .d1-child-title { overflow: hidden; color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
   .d1-epic-child.is-locked .d1-child-title { color: var(--text-muted); }
+  .d1-epic-child.is-locked .status-i { animation: none; }
   .d1-current { align-self: flex-start; color: var(--accent-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; }
   .d1-lock { position: absolute; right: 8px; bottom: 6px; color: var(--warning); }
   .d1-lock .i { --sz: 12px; }
@@ -173,6 +181,7 @@ export default `@scope (.orch-epic) {
   .epic-note { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 6px; padding: 8px 10px; border: 1px solid var(--warning); border-left-width: 4px; border-radius: var(--r-card); background: var(--warning-soft); color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); }
   .epic-note .i { --sz: 14px; margin-top: 1px; color: var(--warning); }
   .epic-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 2px; }
+  .epic-add { align-self: flex-start; margin-top: 4px; }
 
   /* ---------- кнопки: app.css ---------- */
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--r-card); font-family: var(--font-sans); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }

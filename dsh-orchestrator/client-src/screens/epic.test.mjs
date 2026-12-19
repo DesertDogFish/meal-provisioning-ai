@@ -38,6 +38,8 @@ const { act } = await import('react')
 const { createRoot } = await import('react-dom/client')
 const { ToolError } = await import('../transport.js')
 const { EpicScreen, columnFlags, groupEpics, progressOf, lockOf, default: screen, path, label, Component } = await import('./epic.jsx')
+const { default: EPIC_CSS } = await import('../styles/epic-css.js')
+const { STATES_CSS } = await import('./states.jsx')
 
 const COLUMN_DEFS = [
   ['todo', 'Todo', 6],
@@ -290,4 +292,53 @@ test('offline: сбой сети после загрузки оставляет 
   assert.ok(hostElement.textContent.includes('Нет связи с плагином'))
   assert.equal(hostElement.querySelectorAll('.offline-col').length, 1)
   assert.ok(hostElement.textContent.includes('Стек остаётся по последнему снимку'))
+})
+
+/** CSS-классы из JSX-исходника: строки className, включая тернарники и шаблоны. */
+function usedClasses(source) {
+  const classes = new Set()
+  const marker = /className=/g
+  let match
+  while ((match = marker.exec(source))) {
+    let index = marker.lastIndex
+    while (index < source.length && /\s/.test(source[index])) index++
+    let expression
+    if (source[index] === '{') {
+      let depth = 0
+      let end = index
+      for (; end < source.length; end++) {
+        if (source[end] === '{') depth++
+        else if (source[end] === '}' && --depth === 0) break
+      }
+      expression = source.slice(index + 1, end)
+      marker.lastIndex = end
+    } else {
+      const quote = source[index]
+      const end = source.indexOf(quote, index + 1)
+      expression = source.slice(index, end + 1)
+      marker.lastIndex = end
+    }
+    // Шаблон раскрывается в плоский текст: литеральные куски и выражения из ${...}.
+    const flat = expression.replace(/`([^`]*)`/g, (_, body) => body.replace(/\$\{([^}]*)\}/g, ' $1 '))
+    for (const literal of flat.match(/'([^']*)'|"([^"]*)"/g) ?? []) {
+      for (const token of literal.slice(1, -1).split(/\s+/)) if (token) classes.add(token)
+    }
+  }
+  return classes
+}
+
+/** CSS-классы из таблицы стилей: только селекторы, комментарии не считаются стилем. */
+function cssClasses(css) {
+  const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  return new Set([...withoutComments.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map((m) => m[1]))
+}
+
+test('полнота: каждый className эпика имеет селектор в CSS экрана или общих примитивах панели', async () => {
+  const { PANEL_CSS } = await import('../shell.jsx')
+  const source = fs.readFileSync(new URL('./epic.jsx', import.meta.url), 'utf8')
+  const used = usedClasses(source)
+  assert.ok(used.has('task-card') && used.has('is-locked'), 'парсер className потерял классы')
+  const styled = new Set([...cssClasses(EPIC_CSS), ...cssClasses(PANEL_CSS), ...cssClasses(STATES_CSS)])
+  const missing = [...used].filter((name) => !styled.has(name)).sort()
+  assert.deepEqual(missing, [], 'классы без стиля: ' + missing.join(', '))
 })
