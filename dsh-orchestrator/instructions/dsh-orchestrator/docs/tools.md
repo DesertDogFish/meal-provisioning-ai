@@ -60,6 +60,27 @@ Deny by default: незарегистрированная агентная се�
 | `pool_show` | пул: модель, count, maxWorkers, supportsImages, статус active/unregistered/broken, занято/свободно | планирование, проверка слотов | все |
 | `pool_change` | изменить модель/слоты; честный ответ registered:true или reason+snippet | добавление/смена модели | user; lead - с ownerInstruction |
 
+## Worktree и lease
+
+Инструменты универсальные: работают с любым git-репозиторием, где установлен бандл. Корень
+репозитория берётся из store/workspace, ветка цикла - `pool.branch` из store или аргумент
+`baseBranch`, lease - реестр `worktree-leases.json` общего git-каталога; проектных путей и
+скриптов `scripts/` инструменты не вызывают. Путь по умолчанию - `<родитель репозитория>/wt-<name>`
+(переопределяется `path` или `baseDir`); `worktree_add` по возможности линкует `node_modules`
+главного checkout и копирует `.env`. Ответы содержат путь, ветку, lease (`owner`, `card`,
+`heartbeat`, `live`) и код ошибки в `{ok:false, code, message}`.
+
+| Инструмент | Что делает | Когда звать | Права |
+|---|---|---|---|
+| `worktree_list` | зарегистрированные worktree: `path`, `branch`, `head`, `main`, lease (`owner/card/live`) и осиротевшие lease; фильтр `agent` | проверить деревья и занятость перед запуском/сносом | все; agent - только свой worktree |
+| `worktree_add` | `git worktree add` (новая ветка или переиспользование), `node_modules`/`.env`, lease; `agent`/`name`/`card`/`branch`/`path`/`baseDir`/`baseBranch`; повтор того же владельца идемпотентен и продлевает lease; живой чужой lease - `WORKTREE_BUSY` | под каждый запуск - свежий worktree и lease | user/lead - любой; agent - только свой (owner/name = себя) |
+| `worktree_sync` | `fetch origin` + `merge` `origin/<pool.branch>` (или `baseBranch`) в worktree; берёт `path` или `agent`/`name`; tracked-грязь - `WORKTREE_DIRTY`, untracked паркуются в `tmp/parked/` (или остаются с `keepUntracked:true`) | первый шаг кодера в дереве; дерево отстало от ветки цикла | user/lead - любой; agent - только свой |
+| `worktree_remove` | снимает worktree и lease, удаляет ветку через `git branch -d` когда git разрешает; грязное дерево - `WORKTREE_DIRTY`, живой lease чужого владельца - `WORKTREE_BUSY` (владелец указывается `agent` или actor-агентом); главный checkout - `WORKTREE_MAIN` | после мержа среза/закрытия карточки | user/lead - свой/указанный `agent`; agent - только свой |
+
+Ошибки: `WORKTREE_FORBIDDEN`, `WORKTREE_BUSY`, `WORKTREE_DIRTY`, `WORKTREE_NOT_FOUND`,
+`WORKTREE_PATH_EXISTS`, `WORKTREE_MAIN`, `WORKTREE_GIT_FAILED`, `WORKTREE_MERGE_CONFLICT`,
+`WORKTREE_BASE_NOT_FOUND`, `CONFIG` (не git-репозиторий), `INVALID_ARGUMENT`.
+
 ## Настройки
 
 | Инструмент | Что делает | Когда звать | Права |

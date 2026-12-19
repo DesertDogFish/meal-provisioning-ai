@@ -33,6 +33,8 @@ import { SpawnToolError, createSpawnTools } from './spawn.mjs';
 import { GuardToolError, createGuardTools } from './guard.mjs';
 import { HookToolError, createHookTools } from './hooks.mjs';
 import { ImprovementToolError, createImprovementTools } from './improvements.mjs';
+import { WorktreeToolError, createWorktreeTools } from './worktree.mjs';
+
 import { GUARD_SECTIONS } from '../guard/index.mjs';
 
 /** Отказ уровня реестра: нет workspace, сервис не смонтирован, плагин выгружен. */
@@ -286,6 +288,60 @@ function renderImprovementList(_args, value) {
     + (row.epitaph ? ' · эпитафия: ' + row.epitaph : '')).join('\n') + (counts ? '\n(' + counts + ')' : '');
 }
 
+function leaseText(lease) {
+  if (!lease) return 'lease=none';
+  return 'lease=' + (lease.owner || '?') + '/' + (lease.card || '-') + (lease.live ? ' live' : ' stale');
+}
+
+/** worktree_list: путь, ветка и lease каждого дерева. */
+function renderWorktreeList(_args, value) {
+  if (!value || typeof value !== 'object') return summarize(value);
+  const list = Array.isArray(value.worktrees) ? value.worktrees : [];
+  if (!list.length) return 'worktrees: 0';
+  const lines = ['worktrees: ' + list.length];
+  for (const item of list) {
+    lines.push('· ' + (item.main ? '[main] ' : '') + item.path
+      + ' · branch=' + (item.branch ?? '(detached)') + ' · ' + leaseText(item.lease));
+  }
+  if (value.orphanLeases?.length) lines.push('orphan leases: ' + value.orphanLeases.length);
+  return lines.join('\n');
+}
+
+/** worktree_add: готовое дерево - путь, ветка, lease, строка изоляции. */
+function renderWorktreeAdd(_args, value) {
+  if (!value || typeof value !== 'object' || !value.path) return summarize(value);
+  const lines = [
+    'worktree ' + (value.created ? 'ready' : 'exists') + ': ' + value.path,
+    'branch=' + value.branch + ' · agent=' + value.agent + ' · ' + leaseText(value.lease),
+  ];
+  if (value.isolationLine) lines.push(value.isolationLine);
+  for (const warning of value.warnings ?? []) lines.push('! ' + warning);
+  return lines.join('\n');
+}
+
+/** worktree_sync: путь, upstream, отставание до/после, парковка untracked. */
+function renderWorktreeSync(_args, value) {
+  if (!value || typeof value !== 'object' || !value.path) return summarize(value);
+  const lines = [
+    'worktree ' + value.path + ' · branch=' + value.branch,
+    'upstream=' + value.upstream + ' · behind ' + value.before + ' -> ' + value.after
+      + (value.merged ? ' · merged' : ' · already up to date'),
+  ];
+  if (value.parked?.length) lines.push('parked: ' + value.parked.length);
+  if (value.keptUntracked) lines.push('kept untracked: ' + value.keptUntracked);
+  for (const warning of value.warnings ?? []) lines.push('! ' + warning);
+  return lines.join('\n');
+}
+
+/** worktree_remove: удалённое дерево, ветка и освобождённый lease. */
+function renderWorktreeRemove(_args, value) {
+  if (!value || typeof value !== 'object' || !value.path) return summarize(value);
+  return 'worktree removed: ' + value.path
+    + ' · branch=' + value.branch + ' ' + (value.branchDeleted ? 'deleted' : 'kept')
+    + ' · lease ' + (value.leaseReleased ? 'released' : 'none');
+
+}
+
 const RENDER_BY_NAME = Object.freeze({
   guard_check: renderGuardCheck,
   improvement_list: renderImprovementList,
@@ -295,6 +351,10 @@ const RENDER_BY_NAME = Object.freeze({
   pool_show: renderPoolShow,
   board_export: renderBoardExport,
   board_import: renderBoardImport,
+  worktree_list: renderWorktreeList,
+  worktree_add: renderWorktreeAdd,
+  worktree_sync: renderWorktreeSync,
+  worktree_remove: renderWorktreeRemove,
 });
 
 /**
@@ -339,7 +399,9 @@ export function defineTool({ name, description, parameters, invoke, render = (_a
           || error instanceof MaintenanceToolError || error instanceof NotificationToolError
           || error instanceof JournalToolError
           || error instanceof RegistryToolError || error instanceof GuardToolError
-          || error instanceof HookToolError || error instanceof ImprovementToolError) {
+          || error instanceof HookToolError || error instanceof ImprovementToolError
+          || error instanceof WorktreeToolError) {
+
           return { ok: false, code: error.code, message: error.message };
         }
         if (error instanceof TypeError) return { ok: false, code: 'INVALID_ARGUMENT', message: error.message };
@@ -743,6 +805,54 @@ const SPECS = Object.freeze([
     call: (api, args) => api.spawn.agentPing(args),
   },
   {
+    name: 'worktree_list',
+    description: 'List git worktrees with path, branch and lease; an agent sees only its own worktree.',
+    parameters: objectSchema({
+      agent: text('Only worktrees owned by this agent (lead/user); an agent actor always sees only its own.'),
+    }),
+    call: (api, args) => api.worktree.worktreeList(args),
+  },
+  {
+    name: 'worktree_add',
+    description: 'Create or reuse a git worktree (path, branch, node_modules/.env) and acquire its lease; refuses a live lease of another owner.',
+    parameters: objectSchema({
+      agent: text('Owner agent name; defaults to the caller for an agent actor.'),
+      name: text('Worktree name/slug; defaults to the agent name.'),
+      card: text('Card id recorded on the lease.'),
+      branch: text('Branch to create or reuse; defaults to the worktree name.'),
+      path: text('Explicit worktree path; default is <parent of repo>/wt-<name>.'),
+      baseDir: text('Parent directory for the default path (mutually exclusive with path).'),
+      baseBranch: text('Base branch for a new branch; default pool.branch from store.'),
+      linkNodeModules: boolean('Link main node_modules into the worktree when present (default true).'),
+      copyEnv: boolean('Copy main .env into the worktree when present (default true).'),
+    }),
+    call: (api, args) => api.worktree.worktreeAdd(args),
+  },
+  {
+    name: 'worktree_sync',
+    description: 'Fetch and merge the cycle branch into a worktree; refuses tracked dirt and parks untracked files (or keeps them with keepUntracked).',
+    parameters: objectSchema({
+      path: text('Worktree path.'),
+      agent: text('Resolve the worktree of this agent; an agent actor defaults to itself.'),
+      name: text('Resolve the worktree by name/branch.'),
+      baseBranch: text('Branch to merge; default pool.branch from store.'),
+      keepUntracked: boolean('Leave untracked files in place instead of parking them under tmp/parked/.'),
+      fetch: boolean('Fetch origin before comparing (default true).'),
+    }),
+    call: (api, args) => api.worktree.worktreeSync(args),
+  },
+  {
+    name: 'worktree_remove',
+    description: 'Remove a clean worktree and release its lease; refuses dirty trees and a live lease of another owner, deletes the branch when git allows.',
+    parameters: objectSchema({
+      path: text('Worktree path.'),
+      agent: text('Worktree/lease owner; an agent actor defaults to itself and may touch only its own worktree.'),
+      name: text('Resolve the worktree by name/branch.'),
+      deleteBranch: boolean('Delete the branch after removal when git branch -d allows (default true).'),
+    }),
+    call: (api, args) => api.worktree.worktreeRemove(args),
+  },
+  {
     name: 'release_create',
     description: 'Create a release; id and branches default to the release.* settings.',
     parameters: objectSchema({
@@ -942,6 +1052,8 @@ const SPECS = Object.freeze([
 
 /**
  * 61 определение A-среза: актор и store разрешаются на каждом вызове из exec.
+ * Определения A-среза: актор и store разрешаются на каждом вызове из exec.
+
  *
  * @param {object} params
  *   workspace - createWorkspaceScope(); catalog - async () => string[] каталог моделей профиля;
@@ -1009,6 +1121,7 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
       guard: createGuardTools({ root, exec, liveAgents: liveFor(exec) }),
       journals: createJournalTools({ root, store, actor }),
       hooks: createHookTools({ root }),
+      worktree: createWorktreeTools({ root, store, actor, agent }),
     };
   };
 
