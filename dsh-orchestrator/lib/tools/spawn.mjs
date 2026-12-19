@@ -13,9 +13,11 @@
  *   | {decision:'idle', reason, detail} - idle не ошибка: «ждать» тоже ответ сервиса.
  * agent_ping не отправляет пинг: он возвращает готовый шаблон, доставка - забота хоста.
  */
+import fs from 'node:fs';
 import path from 'node:path';
 
 import { SPAWN_ROLES, chooseForStage } from '../services/spawn.mjs';
+import { readLeases } from '../worktree-lease.mjs';
 import {
   AGENT_LIVE_TTL_MIN, collectLiveSources, ownerOfAdapter, recordSessionHeartbeat,
 } from '../services/agent-live.mjs';
@@ -151,6 +153,15 @@ export function createSpawnTools({
   };
   const allocateWorktree = canAllocateWorktree
     ? (info) => {
+      // k5958: после agent_handover у нового агента уже есть worktree+lease (например
+      // wt-coder-1d-14 под coder-1d-19) - возвращаем его, а не создаём второе дерево.
+      try {
+        const leaseFile = resolveLeaseFile(projectRoot);
+        const own = leaseFile
+          ? readLeases(leaseFile).find((lease) => lease.owner === info.choice.name && lease.worktree)
+          : null;
+        if (own && fs.existsSync(own.worktree)) return own.worktree;
+      } catch { /* нет lease-файла - обычное создание ниже */ }
       const tools = createWorktreeTools({ root: projectRoot, store, actor, now });
       try {
         const added = tools.worktreeAdd({
