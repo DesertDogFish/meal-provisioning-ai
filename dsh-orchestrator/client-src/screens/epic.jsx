@@ -67,6 +67,20 @@ export function groupEpics(cards = [], columns = []) {
       || a.epic.id.localeCompare(b.epic.id))
 }
 
+/**
+ * Эпики одним индексом для счётчиков и списков обеих панелей: группы, дети по
+ * родителю и множество всех детей. Родитель без карточки на доске не индексируется.
+ */
+export function epicIndex(cards = [], columns = []) {
+  const present = new Set(cards.map((card) => card.id))
+  const groups = groupEpics(cards, columns).filter((group) => present.has(group.epic.id))
+  return {
+    groups,
+    children: new Map(groups.map((group) => [group.epic.id, group.children])),
+    childIds: new Set(groups.flatMap((group) => group.children.map((child) => child.id))),
+  }
+}
+
 /** Прогресс эпика: готовые по статусу или по колонке Done, всего и процент для полосы. */
 export function progressOf(children = [], doneIds = new Set()) {
   const done = children.filter((child) => child.status === 'done' || doneIds.has(child.columnId)).length

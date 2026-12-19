@@ -16,9 +16,11 @@ import React from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { StateView, STATES_CSS } from './states.jsx'
-import { columnFlags, groupEpics, progressOf } from './epic.jsx'
+import { columnFlags, epicIndex, progressOf } from './epic.jsx'
 import { epicTone } from './epic-color.js'
 import { createTransport } from '../transport.js'
+import { columnCounts } from '../board-data.js'
+import { useBoardSource } from '../board-source.js'
 import SIDEBAR_CSS from '../styles/sidebar-css.js'
 
 /** Заголовки колонок, вынесенных из центрального стека в полосы. */
@@ -169,13 +171,13 @@ function EpicRow({ epic, children, flags }) {
   )
 }
 
-function Group({ column, cards, epics, flags }) {
+function Group({ column, cards, count, epics, flags }) {
   return (
     <section className="sb-group" aria-label={column.title}>
       <div className="sb-group-head">
         <span className="sb-group-name">{column.title}</span>
-        <span className="sb-count">{cards.length}</span>
-        {column.wipLimit != null ? <span className={'sb-group-wip' + (cards.length > column.wipLimit ? ' is-over' : '')}>{cards.length} / {column.wipLimit}</span> : null}
+        <span className="sb-count">{count}</span>
+        {column.wipLimit != null ? <span className={'sb-group-wip' + (count > column.wipLimit ? ' is-over' : '')}>{count} / {column.wipLimit}</span> : null}
         <button className="sb-icon-btn tip" type="button" disabled data-tip={NOT_CONNECTED_TITLE} aria-label={'Добавить карточку в ' + column.title}>
           <Icon name="plus" />
         </button>
@@ -263,19 +265,18 @@ function Levers({ settings, onToggle, pending }) {
 }
 
 /** Содержимое панели: шапка с пулом и релизом, стек доски, полосы, выезжающие панели, рычаги. */
-function SidebarBoard({ board, settings, transport, onReload }) {
+function SidebarBoard({ board, settings, transport, onReload, settingsError = null }) {
   const columns = board.columns
   const cards = board.cards
+  // Счётчики - общий состав с основной Доской (board-data.js): все карточки колонки.
+  const counts = columnCounts(board)
   const triage = columnByTitle(columns, TRIAGE_TITLE)
   const todo = columnByTitle(columns, 'todo')
   const finished = FINISHED_TITLES.map((title) => columnByTitle(columns, title)).filter(Boolean)
   const stack = columns.filter((column) => ![...FINISHED_TITLES, TRIAGE_TITLE, 'todo'].includes(String(column.title).trim().toLowerCase()))
   const flags = columnFlags(columns)
   // Эпики (parent из store): дети не дублируются отдельными карточками, а раскрываются под родителем.
-  const byId = new Map(cards.map((card) => [card.id, card]))
-  const activeEpics = groupEpics(cards, columns).filter((group) => byId.has(group.epic.id))
-  const epics = new Map(activeEpics.map((group) => [group.epic.id, group.children]))
-  const childIds = new Set(activeEpics.flatMap((group) => group.children.map((child) => child.id)))
+  const { children: epics, childIds } = epicIndex(cards, columns)
   const cardsOf = (id) => cards.filter((card) => card.columnId === id)
   const shownCards = (id) => cardsOf(id).filter((card) => !childIds.has(card.id))
   const [open, setOpen] = useState(null)
@@ -316,14 +317,14 @@ function SidebarBoard({ board, settings, transport, onReload }) {
       </header>
 
       <div className={'sb-main' + (open ? ' is-flyout' : '')}>
-        {triage ? <Strip title={triage.title} count={cardsOf(triage.id).length} side="left" onOpen={() => setOpen('triage')} /> : null}
+        {triage ? <Strip title={triage.title} count={counts.get(triage.id) ?? 0} side="left" onOpen={() => setOpen('triage')} /> : null}
 
         <div className="sb-board" aria-label="Центральные колонки доски">
           <div className="sb-col sb-col-left" data-col-group="left">
-            {todo ? <Group column={todo} cards={shownCards(todo.id)} epics={epics} flags={flags} /> : null}
+            {todo ? <Group column={todo} cards={shownCards(todo.id)} count={counts.get(todo.id) ?? 0} epics={epics} flags={flags} /> : null}
           </div>
           <div className="sb-col sb-col-right" data-col-group="right">
-            {stack.map((column) => <Group key={column.id} column={column} cards={shownCards(column.id)} epics={epics} flags={flags} />)}
+            {stack.map((column) => <Group key={column.id} column={column} cards={shownCards(column.id)} count={counts.get(column.id) ?? 0} epics={epics} flags={flags} />)}
             {!stack.length && !todo ? <p className="sb-empty">Центральных колонок нет.</p> : null}
           </div>
         </div>
@@ -331,7 +332,7 @@ function SidebarBoard({ board, settings, transport, onReload }) {
         {finished.length ? (
           <div className="sb-strips-right">
             {finished.map((column) => (
-              <Strip key={column.id} title={column.title} count={cardsOf(column.id).length} side="right" onOpen={() => { setTab(column.id); setOpen('finished') }} />
+              <Strip key={column.id} title={column.title} count={counts.get(column.id) ?? 0} side="right" onOpen={() => { setTab(column.id); setOpen('finished') }} />
             ))}
           </div>
         ) : null}
@@ -339,7 +340,7 @@ function SidebarBoard({ board, settings, transport, onReload }) {
         {open ? <button className="sb-scrim" type="button" tabIndex={-1} aria-label="Закрыть выезжающую панель" onClick={() => setOpen(null)} /> : null}
 
         {open === 'triage' && triage ? (
-          <Flyout side="left" title={triage.title} count={cardsOf(triage.id).length} onClose={() => setOpen(null)}>
+          <Flyout side="left" title={triage.title} count={counts.get(triage.id) ?? 0} onClose={() => setOpen(null)}>
             <div className="sb-flyout-body">
               <div className="sb-flyout-list">{cardsOf(triage.id).map((card) => <CardRow key={card.id} card={card} />)}</div>
             </div>
@@ -359,7 +360,7 @@ function SidebarBoard({ board, settings, transport, onReload }) {
                   data-tab={column.id}
                   onClick={() => setTab(column.id)}
                 >
-                  {column.title}<span className="sb-count">{cardsOf(column.id).length}</span>
+                  {column.title}<span className="sb-count">{counts.get(column.id) ?? 0}</span>
                 </button>
               ))}
             </nav>
@@ -372,7 +373,9 @@ function SidebarBoard({ board, settings, transport, onReload }) {
 
       <footer className="sb-foot">
         <Levers settings={settings} onToggle={toggleLever} pending={pending} />
-        {leverError ? <span className="sb-lever-error" role="alert">{leverError}</span> : null}
+        {leverError || settingsError ? (
+          <span className="sb-lever-error" role="alert">{leverError || settingsError.message}</span>
+        ) : null}
       </footer>
     </>
   )
@@ -392,38 +395,45 @@ function describeError(cause) {
 }
 
 /**
- * Доска и настройки одним заходом: loading -> ready | empty, сбой -> error | offline.
- * При сбое последний снимок остаётся в lastData, чтобы S10 показал его под полосой.
+ * Доска из общего источника (board-source.js) и настройки отдельным запросом:
+ * доска обновляется поллингом, фокусом и мутациями, настройки - после действий
+ * с рычагами. Состояние экрана сводится к прежнему loading -> ready | empty,
+ * сбой -> error | offline; доска под ошибкой не гасится (SWR источника).
  */
 function useSidebarData(transport) {
-  const [state, setState] = useState({ status: 'loading' })
+  const [board, refreshBoard] = useBoardSource(transport)
+  const [settings, setSettings] = useState({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const reload = useCallback(() => setAttempt((value) => value + 1), [])
 
   useEffect(() => {
     let alive = true
-    setState((prev) => (prev.data || prev.lastData ? prev : { status: 'loading' }))
-    Promise.all([transport.board(), transport.settings()])
-      .then(([board, settings]) => {
-        if (!alive) return
-        // Ответ проверяется до рендера: кривая форма - пустая доска, а не падение React.
-        const safe = {
-          columns: Array.isArray(board?.columns) ? board.columns : [],
-          cards: Array.isArray(board?.cards) ? board.cards : [],
-        }
-        const data = { board: safe, settings: settings?.settings ?? {} }
-        setState(safe.columns.length ? { status: 'ready', data } : { status: 'empty', data })
+    setSettings((prev) => (prev.data ? prev : { status: 'loading' }))
+    transport.settings()
+      .then((answer) => {
+        if (alive) setSettings({ status: 'ready', data: answer?.settings ?? {} })
       })
       .catch((cause) => {
-        if (!alive) return
-        setState((prev) => ({
-          status: cause?.code === 'OFFLINE' ? 'offline' : 'error',
-          error: describeError(cause),
-          lastData: prev.data ?? prev.lastData,
-        }))
+        if (alive) setSettings({ status: 'error', error: describeError(cause) })
       })
     return () => { alive = false }
   }, [transport, attempt])
+
+  const reload = useCallback(() => {
+    refreshBoard()
+    setAttempt((value) => value + 1)
+  }, [refreshBoard])
+
+  const state = useMemo(() => {
+    if (board.data) {
+      return {
+        status: board.data.columns.length ? 'ready' : 'empty',
+        data: { board: board.data, settings: settings.data ?? {} },
+        settingsError: settings.status === 'error' ? settings.error : null,
+      }
+    }
+    if (board.status === 'loading' || settings.status === 'loading') return { status: 'loading' }
+    return { status: board.status, error: board.error ?? settings.error }
+  }, [board, settings])
 
   return [state, reload]
 }
@@ -468,13 +478,13 @@ function useSidebarTheme() {
 export function SidebarScreen({ transport: provided, standalone = false }) {
   const transport = useMemo(() => provided ?? createTransport(), [provided])
   const [state, reload] = useSidebarData(transport)
-  const data = state.data ?? state.lastData
+  const data = state.data
   const theme = useSidebarTheme()
   const panel = (
     <aside className="orch-sb" aria-label="Боковая панель оркестратора">
       <style>{SIDEBAR_CSS}</style>
       {state.status === 'ready' ? (
-        <SidebarBoard board={data.board} settings={data.settings} transport={transport} onReload={reload} />
+        <SidebarBoard board={data.board} settings={data.settings} transport={transport} onReload={reload} settingsError={state.settingsError} />
       ) : (
         <div className="orch-states sb-state">
           <style>{STATES_CSS}</style>
