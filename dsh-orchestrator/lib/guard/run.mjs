@@ -52,7 +52,7 @@ import { cardIterations, currentIteration, gateProblems, isInCard, isKnownStatus
 import { extractNumber, flattenNumbers, loosenedKeys } from './lib/budget-guard.mjs';
 import { buildDriftReport } from './lib/drift.mjs';
 import { confirmedHypothesisIds, declaredHypothesisIds, injectRevision } from './rules/inject-sync.mjs';
-import { TRIAGE_COLUMN, taskFileFromNote } from './rules/task-status.mjs';
+import { TRIAGE_COLUMN, completedColumnIds, taskFileFromNote } from './rules/task-status.mjs';
 import { liveTimers } from './rules/timer-journal.mjs';
 import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
 import { reviewProblems, worktreeProblems } from './lib/cycle-guard.mjs';
@@ -675,8 +675,7 @@ if (board) {
     }
   }
   // Archive - тоже терминальное состояние: completedAt там история завершения, а не ошибка колонки.
-  const archiveColumn = (board.columns ?? []).find((c) => /archive/i.test(String(c.id)) || /архив/i.test(String(c.title ?? '')));
-  const completedColumns = new Set([board.completedColumnId, archiveColumn?.id].filter(Boolean));
+  const completedColumns = completedColumnIds(board);
   const badDone = board.cards.filter((c) => !completedColumns.has(c.columnId) && c.completedAt);
   if (badDone.length) add('доска', `completedAt у карточек не в Done: ${badDone.map((c) => c.id).join(', ')}`, 'исправить columnId или completedAt');
   if (board.schemaVersion !== 6) add('доска', 'schemaVersion не 6: ' + board.schemaVersion, 'перечитать файл плагином');
@@ -1426,9 +1425,10 @@ if (board) {
     else ok.push('доска: у каждой открытой карточки свой файл задачи');
   }
 
-  // 7б) карточка не в Done, а файл задачи уже перенесён в tasks/done/
+  // 7б) карточка не в Done/Archive, а файл задачи уже перенесён в tasks/done/
+  const completedColumns = completedColumnIds(board);
   const staleDone = board.cards.filter((c) => {
-    if (c.columnId === board.completedColumnId) return false;
+    if (completedColumns.has(c.columnId)) return false;
     const ref = taskFileFromNote(c.note);
     if (!ref) return false;
     const rel = ref.replace(/^tasks\//, '');

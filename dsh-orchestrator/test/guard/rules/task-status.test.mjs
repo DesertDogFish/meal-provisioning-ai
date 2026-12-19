@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import { expect } from '../../../testlib/expect.mjs';
 
-import { boardStatusDrift, formatStatusLine, isGeneratedStatusLine, normalizeTaskStatus, statusFromTaskText, taskFileFromNote } from '../../../lib/guard/rules/task-status.mjs';
+import { boardStatusDrift, completedColumnIds, formatStatusLine, isGeneratedStatusLine, normalizeTaskStatus, statusFromTaskText, taskFileFromNote } from '../../../lib/guard/rules/task-status.mjs';
 
 const CARD = (id, columnId, note) => ({ id, columnId, note });
 
@@ -92,5 +92,19 @@ describe('task-status: расхождения доски и файлов', () =>
     expect(isGeneratedStatusLine(line)).toBe(true);
     expect(isGeneratedStatusLine('Status: REVIEW')).toBe(false);
     expect(statusFromTaskText('# Задача\n' + line)).toBe('REVIEW');
+  });
+});
+
+describe('task-status: терминальные колонки', () => {
+  it('Done и Archive закрыты, остальные - нет', () => {
+    const board = { completedColumnId: 'c4', columns: [{ id: 'c1' }, { id: 'c4' }, { id: 'archive', title: 'Archive' }] };
+    const ids = completedColumnIds(board);
+    expect([...ids].sort()).toEqual(['archive', 'c4']);
+    expect(ids.has('c1')).toBe(false);
+  });
+
+  it('архив находится и по заголовку, без колонок остаётся только Done', () => {
+    expect(completedColumnIds({ completedColumnId: 'c4', columns: [{ id: 'arch', title: 'Архив' }] }).has('arch')).toBe(true);
+    expect([...completedColumnIds({ completedColumnId: 'c4' })]).toEqual(['c4']);
   });
 });

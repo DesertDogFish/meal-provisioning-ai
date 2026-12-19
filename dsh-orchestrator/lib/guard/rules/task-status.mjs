@@ -32,6 +32,16 @@ export const COLUMN_EXPECTED_STATUS = {
 /** Человеческие имена колонок для отчёта (совпадают с дефолтной доской). */
 export const COLUMN_NAMES = { [TRIAGE_COLUMN]: 'Triage', c1: 'Todo', c2: 'In Progress', c3: 'Review', c4: 'Done' };
 
+/**
+ * Терминальные колонки доски: Done и архив.
+ * Archive - тоже закрытое состояние (completedAt там история завершения), поэтому
+ * «карточка закрыта?» решает одно множество, а не свой список в каждом правиле.
+ */
+export function completedColumnIds(board) {
+  const archive = (board?.columns ?? []).find((c) => /archive/i.test(String(c.id)) || /архив/i.test(String(c.title ?? '')));
+  return new Set([board?.completedColumnId, archive?.id].filter(Boolean));
+}
+
 /** Маркер производного Status: строку пишет kanban status --apply, руками не правят. */
 export const GENERATED_MARK = '(генерируется, не править руками)';
 
