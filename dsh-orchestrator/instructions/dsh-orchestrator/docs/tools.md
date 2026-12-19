@@ -68,6 +68,7 @@ Deny by default: незарегистрированная агентная се�
 | `spawn_request` | запуск потока: card?, role? → решение сервиса (assigned или idle с причиной); при assigned сервис сам выделяет worktree+lease, открывает замер, собирает бриф (карточка/Соул/вставки/инжект store) и стартует субагента с готовым промптом и `cwd`=worktree (без хост-API — `launch.subagent`) | нужен поток; руками worktree/agent-timer/промпт не собирать | lead |
 | `pool_show` | пул: модель, count, maxWorkers, supportsImages, статус active/unregistered/broken, занято/свободно | планирование, проверка слотов | все |
 | `pool_change` | изменить модель/слоты; честный ответ registered:true или reason+snippet | добавление/смена модели | user; lead - с ownerInstruction |
+| `pool_probe` | ручная проба недоступной модели реальным минимальным запросом (max_tokens 8, без tools/контекста); или всех недоступных моделей пула; успех снимает cooldown | вернуть модель в строй после лимита | user, lead |
 
 ## Worktree и lease
 

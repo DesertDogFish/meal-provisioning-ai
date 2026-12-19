@@ -9,7 +9,7 @@ import { openStore } from './lib/store/index.mjs'
 /** Canonical tool names of the A slice (epic Appendix K, underscore style). */
 const CANONICAL = [
   'card_find', 'card_show', 'card_create', 'card_change', 'card_comment', 'card_ack', 'card_move',
-  'card_status', 'setting_show', 'setting_change', 'setting_propose', 'pool_show', 'pool_change',
+  'card_status', 'setting_show', 'setting_change', 'setting_propose', 'pool_show', 'pool_change', 'pool_probe',
   'model_catalog', 'card_attach',
   'card_detach', 'epic_children', 'epic_stack', 'epic_reorder', 'board_export', 'board_import',
   'flow_event', 'stage_report', 'review_verdict', 'test_verdict',

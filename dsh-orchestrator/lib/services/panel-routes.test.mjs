@@ -62,6 +62,8 @@ const SEARCH = '/api/orchestrator/search'
 const NOTIFICATIONS = '/api/orchestrator/notifications'
 const NOTIFICATIONS_ACK = NOTIFICATIONS + '/ack'
 const NOTIFICATIONS_ACK_ALL = NOTIFICATIONS + '/ack-all'
+const POOL = '/api/orchestrator/pool'
+const POOL_PROBE = POOL + '/probe'
 
 /** Фейковый connection: запоминает роуты и умеет их снимать, как fetch.register DSH. */
 function fakeConnection() {
@@ -1451,6 +1453,89 @@ test('транспорт: каждый клиентский роут объяв�
     transport.call('experimentReport'),
     (error) => error.code === NOT_CONNECTED && error.message.includes('experimentReport'),
   )
+})
+
+test('pool: GET отдаёт модели пула с доступностью, cooldown и last_probe (k5935)', async () => {
+  const NOW = new Date('2026-12-19T10:00:00.000Z')
+  const until = new Date(NOW.getTime() + 120_000).toISOString()
+  const poolModels = [{ model: 'sub/alpha', count: 1 }, { model: 'tokenrouter/beta', count: 2 }]
+  await withRoutes(async ({ store, routes }) => {
+    store.settings.set('pool.models', poolModels)
+    store.modelAvailability.markUnavailable({
+      provider: 'sub', model: 'alpha', windowKind: '5min', until,
+      reason: '429', detail: 'Too Many Requests', source: 'auto', streak: 1, now: NOW, probe: true,
+    })
+    const { status, body } = await call(routes, POOL)
+    assert.equal(status, 200)
+    assert.equal(body.ok, true)
+    const alpha = body.models.find((row) => row.model === 'sub/alpha')
+    assert.equal(alpha.free, 0)
+    assert.equal(alpha.availability.available, false)
+    assert.equal(alpha.availability.state, 'cooldown')
+    assert.equal(alpha.availability.until, until)
+    assert.equal(alpha.availability.remainingSec, 120)
+    assert.equal(alpha.availability.windowKind, '5min')
+    assert.equal(alpha.availability.reason, '429')
+    assert.equal(alpha.availability.lastProbeResult, 'fail')
+    const beta = body.models.find((row) => row.model === 'tokenrouter/beta')
+    assert.equal(beta.availability.available, true)
+    assert.equal(beta.free, 2)
+  }, {
+    deps: ({ store, tools }) => ({
+      resolve: () => ({
+        store, tools,
+        modelCatalog: ['sub/alpha', 'tokenrouter/beta'],
+        now: () => NOW,
+        modelProbe: async () => ({ ok: true }),
+      }),
+    }),
+  })
+})
+
+test('pool/probe: POST «Проверить сейчас» пробует модель/все недоступные и снимает cooldown', async () => {
+  const NOW = new Date('2026-12-19T10:00:00.000Z')
+  const until = new Date(NOW.getTime() + 60_000).toISOString()
+  const calls = []
+  const modelProbe = async (route, options) => {
+    calls.push({ route, options })
+    return { ok: true }
+  }
+  await withRoutes(async ({ store, routes }) => {
+    store.settings.set('pool.models', [{ model: 'sub/alpha', count: 1 }, { model: 'tokenrouter/beta', count: 1 }])
+    for (const [provider, model] of [['sub', 'alpha'], ['tokenrouter', 'beta']]) {
+      store.modelAvailability.markUnavailable({
+        provider, model, windowKind: 'minute', until, reason: '429', now: NOW,
+      })
+    }
+    const one = await call(routes, POOL_PROBE, { method: 'POST', body: { model: 'sub/alpha' } })
+    assert.equal(one.status, 200)
+    assert.equal(one.body.ok, true)
+    assert.equal(one.body.count, 1)
+    assert.equal(one.body.results[0].ok, true)
+    assert.deepEqual(calls.map((call) => call.route), ['sub/alpha'])
+    assert.equal(calls[0].options.maxTokens, 8)
+    assert.equal(store.modelAvailability.get('sub', 'alpha').state, 'ok')
+    assert.equal(store.modelAvailability.get('tokenrouter', 'beta').state, 'unavailable')
+
+    const rest = await call(routes, POOL_PROBE, { method: 'POST', body: {} })
+    assert.equal(rest.status, 200)
+    assert.equal(rest.body.count, 1)
+    assert.deepEqual(calls.map((call) => call.route), ['sub/alpha', 'tokenrouter/beta'])
+    assert.equal(store.modelAvailability.get('tokenrouter', 'beta').state, 'ok')
+
+    const invalid = await call(routes, POOL_PROBE, { method: 'POST', body: { model: 123 } })
+    assert.equal(invalid.status, 400)
+    assert.equal(invalid.body.code, 'INVALID_ARGUMENT')
+  }, {
+    deps: ({ store, tools }) => ({
+      resolve: () => ({
+        store, tools,
+        modelCatalog: ['sub/alpha', 'tokenrouter/beta'],
+        now: () => NOW,
+        modelProbe,
+      }),
+    }),
+  })
 })
 
 

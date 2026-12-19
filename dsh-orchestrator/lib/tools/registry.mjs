@@ -230,7 +230,10 @@ function renderPoolShow(_args, rows) {
   if (!Array.isArray(rows)) return summarize(rows);
   return rows.map((row) => row.model + ' ' + row.count + '/' + row.maxWorkers
     + ' busy=' + row.busy + ' free=' + row.free
-    + (row.supportsImages ? ' images' : '') + ' ' + row.status).join('\n');
+    + (row.supportsImages ? ' images' : '') + ' ' + row.status
+    + (row.availability?.available === false
+      ? ' · cooldown до ' + (row.availability.until ?? '?') + ' (' + (row.availability.windowKind ?? 'custom') + ', ' + (row.availability.reason || 'limit') + ', осталось ' + (row.availability.remainingSec ?? '?') + ' с)'
+      : '')).join('\n');
 }
 
 /** board_export: сводка счётчиков; сам дамп остаётся в canonical value, а не в тексте. */
@@ -649,6 +652,14 @@ const SPECS = Object.freeze([
       ownerInstruction: text('Quote or paraphrase of the owner command.'),
     }, ['model']),
     call: async (api, args) => (await api.pool()).poolChange(args),
+  },
+  {
+    name: 'pool_probe',
+    description: 'Probe unavailable pool model(s) with a real minimal LLM request (tiny max_tokens, minimal context, no tools): success clears cooldown and resets the ladder, failure updates the window. Pass model (provider/id) for one model; omit to probe every currently unavailable pool model. Owner or orchestrator only.',
+    parameters: objectSchema({
+      model: text('Pool model route provider/id; omit to probe all currently unavailable pool models.'),
+    }),
+    call: async (api, args) => (await api.pool()).poolProbe(args),
   },
   {
     name: 'model_catalog',
@@ -1241,11 +1252,12 @@ const SPECS = Object.freeze([
  *   liveAgents - адаптер живых субагентов сессии DSH ({list(caller, signal), send(caller, name, text, signal)}).
  * @returns {object[]} определения для ctx.tools.register.
  */
-export function createToolDefinitions({ workspace, catalog, provider = createManualProvider(), liveAgents = null }) {
+export function createToolDefinitions({ workspace, catalog, provider = createManualProvider(), liveAgents = null, modelProbe = null }) {
   if (!workspace || typeof workspace.rootOf !== 'function' || typeof workspace.storeFor !== 'function') {
     throw new TypeError('createToolDefinitions.workspace: нужен createWorkspaceScope()');
   }
   if (typeof catalog !== 'function') throw new TypeError('createToolDefinitions.catalog: функция каталога моделей обязательна');
+  if (modelProbe !== null && typeof modelProbe !== 'function') throw new TypeError('createToolDefinitions.modelProbe: функция реальной пробы или null');
 
   /**
    * Каталог для пула: сбой каталога не отказ всех пуловых инструментов - pool_show без него
@@ -1304,7 +1316,7 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
       maintenance: createMaintenanceTools({ store, actor, root }),
       notifications: createNotificationTools({ store, actor }),
       models: createModelTools({ catalog }),
-      pool: async () => createPoolTools({ store, actor, modelCatalog: await catalogOrNull() }),
+      pool: async () => createPoolTools({ store, actor, modelCatalog: await catalogOrNull(), probe: modelProbe }),
       guard: createGuardTools({ root, exec, liveAgents: liveFor(exec), store }),
       journals: createJournalTools({ root, store, actor }),
       hooks: createHookTools({ root }),

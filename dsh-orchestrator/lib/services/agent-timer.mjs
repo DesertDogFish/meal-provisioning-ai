@@ -41,6 +41,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { BLOCKED_REASONS, blockedReasonsHelp, isValidBlockedReason } from '../process/blocked-reasons.mjs';
 import { PROVIDER_ERROR_TYPES, failoverModelsEnabled, kickMessage, openProviderError, providerErrorRecord, providerRecoveredRecord, summarizeProviderEvents } from '../process/provider-errors.mjs';
+import { recordProviderFailure } from '../process/model-availability.mjs';
 import { declaredModes } from '../guard/lib/mode-guard.mjs';
 import { BRIEF_MODES } from '../process/brief-env.mjs';
 import { STAGE_NAMES, parseStageBreakdown, stageRecords, validateStageSec } from '../process/stages.mjs';
@@ -767,6 +768,22 @@ if (cmd === 'start') {
   const failoverModels = args.includes('--failover-models') || failoverModelsEnabled(loadProcessConfig());
   const rec = providerErrorRecord({ agent: peAgent, card: get('card'), model: get('model'), err, type: type || null, attempt, failoverModels });
   append(rec);
+  // k5935: сбой провайдера обновляет доступность модели пула в store (если БД проекта есть).
+  if (rec.model) {
+    try {
+      withStore((store) => {
+        const detErr = { ...(err ?? {}) };
+        if (rec.error_type === 'rate_limit' && detErr.status === undefined) detErr.status = 429;
+        if (!detErr.message && errorText) detErr.message = errorText;
+        recordProviderFailure({
+          store, model: rec.model, error: detErr, now: new Date(rec.ts), source: 'auto',
+          evidence: { agent: peAgent, card: rec.card || null, attempt: rec.attempt, source: 'agent-timer' },
+        });
+      });
+    } catch (error) {
+      console.warn('  доступность модели не обновлена: ' + (error?.message ?? error));
+    }
+  }
   if (args.includes('--json')) {
     console.log(JSON.stringify(rec));
   } else {

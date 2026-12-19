@@ -8,6 +8,7 @@ import { createReleasesRepository } from './releases.mjs';
 import { createEventsRepository } from './events.mjs';
 import { createAgentsRepository } from './agents.mjs';
 import { createAgentLiveRepository } from './agent-live.mjs';
+import { createModelAvailabilityRepository } from './model-availability.mjs';
 import { createMeasurementsRepository } from './measurements.mjs';
 import { createNotificationsRepository } from './notifications.mjs';
 import { createHypothesesRepository } from './hypotheses.mjs';
@@ -373,6 +374,8 @@ export function openStore({ file = '', root } = {}) {
     agents: createAgentsRepository(db),
     // k5932: heartbeat живых субагентов всех сессий проекта (общий источник liveness).
     agentLive: createAgentLiveRepository(db),
+    // k5935: временная недоступность моделей/провайдеров пула по лимитам провайдера.
+    modelAvailability: createModelAvailabilityRepository(db),
     measurements: createMeasurementsRepository(db),
     notifications: createNotificationsRepository(db),
     injects: createInjectsRepository(db),

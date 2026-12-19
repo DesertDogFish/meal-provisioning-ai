@@ -8,6 +8,9 @@ import { openMeasurementForAssignment } from './measurement-lifecycle.mjs';
 import { readEstimate } from '../estimate.mjs';
 import { attributionContext, effectiveSettings } from '../experiments/effective-settings.mjs';
 import { AGENT_LIVE_TTL_MIN, freshLiveAgents, roleOfAgentName } from './agent-live.mjs';
+import {
+  availabilityForModel, cooldownDetail, recordProviderFailure, recordProviderSuccess,
+} from '../process/model-availability.mjs';
 
 /** Причины простоя спавна: enum O.5 (порядок - порядок проверок алгоритма). */
 export const SPAWN_IDLE_REASONS = Object.freeze([
@@ -289,14 +292,29 @@ function limitsGate({ store, card, role, settings, at, attribution }) {
   return null;
 }
 
-/** Шаги 9-10 O.5: свободные слоты и модель (картинки - приоритет, не требование). */
+/**
+ * Шаги 9-10 O.5: свободные слоты и модель (картинки - приоритет, не требование).
+ * k5935: модель в активном cooldown (лимит провайдера) слот не получает - выбирается
+ * другая доступная; если свободные слоты есть, но все модели в cooldown, причина простоя
+ * содержит до какого времени/окно/причину.
+ */
 function pickSlot({ store, card, role, settings, pool, now = new Date() }) {
   const models = normalizePool(pool ?? value(settings, 'pool.models', []));
   if (!models.length) return { idle: true, detail: 'пул моделей пуст' };
   const busy = busyAgents(store, { now });
   const slots = poolSlots({ pool: models, busy, semantics: value(settings, 'pool.slotSemantics', 'exclusive') });
-  const candidates = slots.filter((slot) => (role === 'coder' ? slot.freeCoders > 0 : slot.freeAll > 0));
-  if (!candidates.length) return { idle: true, detail: null };
+  const freeSlots = slots.filter((slot) => (role === 'coder' ? slot.freeCoders > 0 : slot.freeAll > 0));
+  if (!freeSlots.length) return { idle: true, detail: null };
+  const availability = new Map(slots.map((slot) => [slot.model, availabilityForModel({ store, model: slot.model, now })]));
+  const candidates = freeSlots.filter((slot) => availability.get(slot.model)?.available !== false);
+  if (!candidates.length) {
+    const blocked = freeSlots.map((slot) => {
+      const info = availability.get(slot.model);
+      const why = cooldownDetail(info, now) ?? 'cooldown';
+      return slot.model + ' (' + why + ')';
+    });
+    return { idle: true, detail: 'все подходящие модели в cooldown: ' + blocked.join('; ') };
+  }
   const slot = candidates.find((candidate) => !card.needsImages || candidate.images) ?? candidates[0];
   const slotNumber = busy.filter((agent) => agent.model === slot.model).length + 1;
   return { slot, slotNumber, slotLabel: modelShort(slot.model) + '#' + slotNumber };
@@ -609,6 +627,12 @@ export async function runWithProviderRetry({
     for (let step = 0; step <= delays.length; step += 1) {
       try {
         await attempt({ model: current, attempt: retries + 1 });
+        try {
+          recordProviderSuccess({
+            store, model: current, now: now(), source: 'auto',
+            evidence: { cardId, agent, model: current, attempt: retries + 1 },
+          });
+        } catch { /* учёт доступности не должен ломать успешный спавн */ }
         const durationSec = elapsedSec(startedAt, now());
         if (retries > 0) {
           appendProviderEvent(store, 'provider_recovered', {
@@ -619,6 +643,12 @@ export async function runWithProviderRetry({
       } catch (error) {
         if (error?.name === 'AbortError') throw error;
         kind = classifyProviderError(error).kind;
+        try {
+          recordProviderFailure({
+            store, model: current, error, now: now(), source: 'auto',
+            evidence: { cardId, agent, model: current, attempt: retries + 1, cls: kind },
+          });
+        } catch { /* учёт доступности не должен ломать политику повторов */ }
         if (step === delays.length) break;
         retries += 1;
         appendProviderEvent(store, 'provider_error', {

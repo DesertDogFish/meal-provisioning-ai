@@ -605,6 +605,16 @@ function sweepImprovementCandidates({ store, nowMs }) {
 
 }
 
+/**
+ * k5935: история сбоев/проб доступности моделей хранится 60 дней. Шаг тихий (событий
+ * не пишет); фоновая проба запускается из тикового цикла плагина (index.js), а не тут,
+ * потому что она асинхронная и ходит к провайдеру.
+ */
+function pruneModelAvailabilityHistory({ store, nowMs }) {
+  if (typeof store.modelAvailability?.prune !== 'function') return;
+  store.modelAvailability.prune({ now: new Date(nowMs), days: 60 });
+}
+
 /** Проверки тика в порядке событий: имя нужно для tick_error. */
 export const TICK_CHECKS = Object.freeze([
   ['reconcile_board', reconcileBoard],
@@ -620,6 +630,7 @@ export const TICK_CHECKS = Object.freeze([
   ['inject_effect', archiveStaleInjectRules],
 
   ['sweep_improvements', sweepImprovementCandidates],
+  ['prune_model_availability', pruneModelAvailabilityHistory],
 
   ['guard', checkGuard],
 ]);
