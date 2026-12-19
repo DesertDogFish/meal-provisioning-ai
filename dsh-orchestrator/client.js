@@ -4930,6 +4930,7 @@ function parseMetrics(value) {
   if (metrics === null || typeof metrics !== "object" || Array.isArray(metrics)) {
     throw new ToolError("MALFORMED", "В ответе метрик нет объекта metrics");
   }
+  const derived = value.derived && typeof value.derived === "object" && !Array.isArray(value.derived) ? parseDerivedMetrics(value.derived.metrics) : [];
   const window2 = value.window;
   const measurements = metrics.measurements;
   const calibration = value.calibration;
@@ -4962,8 +4963,44 @@ function parseMetrics(value) {
       } : null,
       active: objectRows(calibration?.active, "calibration.active")
     },
-    startLag: objectRows(value.startLag, "startLag")
+    startLag: objectRows(value.startLag, "startLag"),
+    derived
   };
+}
+function parseDerivedMetrics(metrics) {
+  if (metrics === null || typeof metrics !== "object" || Array.isArray(metrics)) return [];
+  return Object.entries(metrics).filter(([, metric]) => metric !== null && typeof metric === "object" && !Array.isArray(metric)).map(([key, metric]) => ({
+    id: textOrNull(metric.id) ?? key,
+    title: textOrNull(metric.title) ?? key,
+    status: ["ok", "no-data", "not-applicable"].includes(metric.status) ? metric.status : "no-data",
+    value: finiteOrNull(metric.value),
+    unit: textOrNull(metric.unit) ?? "",
+    n: numberOrNull2(metric.n) ?? 0,
+    reason: textOrNull(metric.reason),
+    detail: metric.detail && typeof metric.detail === "object" && !Array.isArray(metric.detail) ? metric.detail : {}
+  }));
+}
+function formatDerivedValue(metric) {
+  if (metric.status !== "ok") return "—";
+  const detail = metric.detail ?? {};
+  const num = (value) => formatNumber(finiteOrNull(value));
+  if (metric.id === "leadTime") {
+    return "p50 " + num(detail.p50) + " · p85 " + num(detail.p85) + " · p95 " + num(detail.p95) + " мин";
+  }
+  if (metric.id === "cycleTimeStability") {
+    return "CV " + num(metric.value) + " · IQR " + num(detail.iqrMin) + " мин";
+  }
+  if (metric.id === "queueTimePerStage" && detail.byColumn) {
+    return ["review", "testing", "pre_release"].map((column) => column + " " + num(detail.byColumn[column]?.totalMin)).join(" · ") + " мин";
+  }
+  if (metric.id === "reviewDepth") {
+    const lat = finiteOrNull(detail.timeToFirstVerdictMin);
+    return num(metric.value) + " на 100 строк" + (lat === null ? "" : " · до вердикта " + num(lat) + " мин");
+  }
+  if (metric.id === "wipAging") {
+    return "макс " + num(metric.value) + " мин · " + num(metric.n) + " карт.";
+  }
+  return num(metric.value) + (metric.unit ? " " + metric.unit : "");
 }
 var EMPTY_DATA = Object.freeze(parseMetrics({ metrics: {} }));
 function isEmptyMetrics(data) {
@@ -5058,6 +5095,10 @@ function DistributionTable({ title, entries }) {
 function LiveBody({ data }) {
   return /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, /* @__PURE__ */ import_react9.default.createElement("div", { className: "kpi-grid live-kpi", role: "group", "aria-label": "Агрегаты окна" }, /* @__PURE__ */ import_react9.default.createElement(Kpi, { label: "замеров", value: formatNumber(data.measurements.count), foot: "measurements.count" }), /* @__PURE__ */ import_react9.default.createElement(Kpi, { label: "минут замеров", value: formatNumber(data.measurements.totalMin), unit: "мин", foot: "measurements.totalMin" }), /* @__PURE__ */ import_react9.default.createElement(Kpi, { label: "средний замер", value: formatNumber(averageMeasurement(data.measurements)), unit: "мин", foot: "totalMin / count" }), /* @__PURE__ */ import_react9.default.createElement(Kpi, { label: "карточек", value: distributionTotal(data.cardsByColumn), foot: "cards.byColumn" }), /* @__PURE__ */ import_react9.default.createElement(Kpi, { label: "событий", value: distributionTotal(data.eventsByKind), foot: "events.byKind" })), /* @__PURE__ */ import_react9.default.createElement("p", { className: "live-note" }, "Окно: ", formatWindow(data.window)), /* @__PURE__ */ import_react9.default.createElement("div", { className: "live-tables" }, /* @__PURE__ */ import_react9.default.createElement(DistributionTable, { title: "Карточки по колонкам", entries: data.cardsByColumn }), /* @__PURE__ */ import_react9.default.createElement(DistributionTable, { title: "Карточки по статусам", entries: data.cardsByStatus }), /* @__PURE__ */ import_react9.default.createElement(DistributionTable, { title: "События по видам", entries: data.eventsByKind })), /* @__PURE__ */ import_react9.default.createElement("p", { className: "live-note" }, "Строки итераций, калибровка и start_lag приходят тем же ответом /metrics; эксперименты - GET /experiments."));
 }
+function DerivedMetrics({ metrics }) {
+  if (!metrics.length) return /* @__PURE__ */ import_react9.default.createElement(NotConnected2, { empty: true, what: "§14.2 метрики не пришли в ответе /metrics" });
+  return /* @__PURE__ */ import_react9.default.createElement("div", { className: "table-scroll live-table-scroll" }, /* @__PURE__ */ import_react9.default.createElement("table", { className: "iter-table live-table derived-table", "aria-label": "Производные метрики §14.2" }, /* @__PURE__ */ import_react9.default.createElement("thead", null, /* @__PURE__ */ import_react9.default.createElement("tr", null, /* @__PURE__ */ import_react9.default.createElement("th", { scope: "col" }, "метрика"), /* @__PURE__ */ import_react9.default.createElement("th", { scope: "col" }, "значение"), /* @__PURE__ */ import_react9.default.createElement("th", { scope: "col", className: "ta-r" }, "n"), /* @__PURE__ */ import_react9.default.createElement("th", { scope: "col" }, "статус"))), /* @__PURE__ */ import_react9.default.createElement("tbody", null, metrics.map((metric) => /* @__PURE__ */ import_react9.default.createElement("tr", { key: metric.id }, /* @__PURE__ */ import_react9.default.createElement("td", { className: "model" }, metric.title), /* @__PURE__ */ import_react9.default.createElement("td", null, formatDerivedValue(metric)), /* @__PURE__ */ import_react9.default.createElement("td", { className: "ta-r" }, formatNumber(metric.n)), /* @__PURE__ */ import_react9.default.createElement("td", null, metric.status === "ok" ? "ok" : metric.reason ?? metric.status))))));
+}
 function LiveReport({ state, onReload }) {
   return /* @__PURE__ */ import_react9.default.createElement("section", { className: "metric-card live-metrics", "aria-label": "Живой отчёт metrics-report" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "metric-head" }, /* @__PURE__ */ import_react9.default.createElement("h3", null, "Живой отчёт metrics-report"), /* @__PURE__ */ import_react9.default.createElement("span", { className: "metric-sub" }, "GET /metrics · агрегаты metric_show"), /* @__PURE__ */ import_react9.default.createElement(
     "button",
@@ -5151,7 +5192,7 @@ function MetricsScreen({ transport }) {
     },
     value,
     " дней"
-  )))), /* @__PURE__ */ import_react9.default.createElement("div", { className: "kpi-grid", "aria-label": "Ключевые метрики" }, kpiCards(data).map((card) => /* @__PURE__ */ import_react9.default.createElement(Kpi, { key: card.label, label: card.label, value: card.value, unit: card.unit, foot: card.foot }))), /* @__PURE__ */ import_react9.default.createElement(LiveReport, { state, onReload: reload }), /* @__PURE__ */ import_react9.default.createElement("div", { className: "charts-row" }, /* @__PURE__ */ import_react9.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react9.default.createElement(MetricHead, { title: "Цикл-тайм по итерациям", sub: "мин · цель 30" }), /* @__PURE__ */ import_react9.default.createElement(CycleTimeBody, { rows: data.iterations })), /* @__PURE__ */ import_react9.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react9.default.createElement(MetricHead, { title: "Ошибка по C", sub: "ошибка, %" }), /* @__PURE__ */ import_react9.default.createElement(ErrorBody, { pairs: data.calibration.pairs }))), /* @__PURE__ */ import_react9.default.createElement("div", { className: "bottom-row" }, /* @__PURE__ */ import_react9.default.createElement("article", { className: "metric-card table-card" }, /* @__PURE__ */ import_react9.default.createElement(MetricHead, { title: "Последние 20 итераций", sub: "store · " + data.iterations.length + " строк в окне" }), /* @__PURE__ */ import_react9.default.createElement(IterationTable, { rows: data.iterations, pairs: data.calibration.pairs })), /* @__PURE__ */ import_react9.default.createElement("div", { className: "bottom-side" }, /* @__PURE__ */ import_react9.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react9.default.createElement(MetricHead, { title: "start_lag vs работа", sub: "медиана, мин" }), /* @__PURE__ */ import_react9.default.createElement(StartLagBody, { samples: data.startLag })), /* @__PURE__ */ import_react9.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react9.default.createElement(MetricHead, { title: "Калибровка", sub: "k по модели × C" }), /* @__PURE__ */ import_react9.default.createElement(CalibrationBody, { calibration: data.calibration })))), /* @__PURE__ */ import_react9.default.createElement(ExperimentsSection, { transport: api })));
+  )))), /* @__PURE__ */ import_react9.default.createElement("div", { className: "kpi-grid", "aria-label": "Ключевые метрики" }, kpiCards(data).map((card) => /* @__PURE__ */ import_react9.default.createElement(Kpi, { key: card.label, label: card.label, value: card.value, unit: card.unit, foot: card.foot }))), /* @__PURE__ */ import_react9.default.createElement(LiveReport, { state, onReload: reload }), /* @__PURE__ */ import_react9.default.createElement("section", { className: "metric-card derived-metrics", "aria-label": "Производные метрики §14.2" }, /* @__PURE__ */ import_react9.default.createElement(MetricHead, { title: "Производные метрики §14.2", sub: "GET /metrics · derived" }), /* @__PURE__ */ import_react9.default.createElement(DerivedMetrics, { metrics: data.derived })), /* @__PURE__ */ import_react9.default.createElement("div", { className: "charts-row" }, /* @__PURE__ */ import_react9.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react9.default.createElement(MetricHead, { title: "Цикл-тайм по итерациям", sub: "мин · цель 30" }), /* @__PURE__ */ import_react9.default.createElement(CycleTimeBody, { rows: data.iterations })), /* @__PURE__ */ import_react9.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react9.default.createElement(MetricHead, { title: "Ошибка по C", sub: "ошибка, %" }), /* @__PURE__ */ import_react9.default.createElement(ErrorBody, { pairs: data.calibration.pairs }))), /* @__PURE__ */ import_react9.default.createElement("div", { className: "bottom-row" }, /* @__PURE__ */ import_react9.default.createElement("article", { className: "metric-card table-card" }, /* @__PURE__ */ import_react9.default.createElement(MetricHead, { title: "Последние 20 итераций", sub: "store · " + data.iterations.length + " строк в окне" }), /* @__PURE__ */ import_react9.default.createElement(IterationTable, { rows: data.iterations, pairs: data.calibration.pairs })), /* @__PURE__ */ import_react9.default.createElement("div", { className: "bottom-side" }, /* @__PURE__ */ import_react9.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react9.default.createElement(MetricHead, { title: "start_lag vs работа", sub: "медиана, мин" }), /* @__PURE__ */ import_react9.default.createElement(StartLagBody, { samples: data.startLag })), /* @__PURE__ */ import_react9.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react9.default.createElement(MetricHead, { title: "Калибровка", sub: "k по модели × C" }), /* @__PURE__ */ import_react9.default.createElement(CalibrationBody, { calibration: data.calibration })))), /* @__PURE__ */ import_react9.default.createElement(ExperimentsSection, { transport: api })));
 }
 
 // client-src/screens/journal.jsx

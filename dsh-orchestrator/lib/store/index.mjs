@@ -15,6 +15,7 @@ import { createHypothesesRepository } from './hypotheses.mjs';
 import { createCiStatusRepository } from './ci-status.mjs';
 import { createSettingsRepository } from './settings.mjs';
 import { createInjectsRepository } from './injects.mjs';
+import { createMetricsRepository } from './metrics.mjs';
 
 import { createSignalsRepository } from './signals.mjs';
 import { createImprovementsRepository } from './improvements.mjs';
@@ -377,6 +378,8 @@ export function openStore({ file = '', root } = {}) {
     // k5935: временная недоступность моделей/провайдеров пула по лимитам провайдера.
     modelAvailability: createModelAvailabilityRepository(db),
     measurements: createMeasurementsRepository(db),
+    // k5912: SQL-метрики §14.2/§15.1 (queries.mjs) через именованный запрос, без выдачи соединения.
+    metrics: createMetricsRepository(db),
     notifications: createNotificationsRepository(db),
     injects: createInjectsRepository(db),
     hypotheses: createHypothesesRepository(db),
