@@ -25,6 +25,9 @@ import { NOT_CONNECTED, ROUTES, createTransport } from '../../client-src/transpo
 const HEALTH = '/api/orchestrator/health'
 const BOARD = '/api/orchestrator/board'
 const CARD = '/api/orchestrator/card'
+const BRIEF = '/api/orchestrator/card/brief'
+const BRIEFS = '/api/orchestrator/card/briefs'
+const MEASURES = '/api/orchestrator/card/measures'
 const MOVE = '/api/orchestrator/card/move'
 const COMMENT = '/api/orchestrator/card/comment'
 const CHANGE = '/api/orchestrator/card/change'
@@ -1242,6 +1245,118 @@ test('транспорт уведомлений: три метода зовут 
     ['GET', PANEL_BASE + '/notifications?unackedOnly=true'],
     ['POST', PANEL_BASE + '/notifications/ack'],
     ['POST', PANEL_BASE + '/notifications/ack-all'],
+  ])
+})
+
+test('card/brief и card/briefs: текущий бриф и версии из store, пусто - 200, неизвестная - 404', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    const emptyBrief = await call(routes, BRIEF + '?id=k1')
+    assert.equal(emptyBrief.status, 200)
+    assert.deepEqual(emptyBrief.body, { ok: true, brief: null })
+    const emptyList = await call(routes, BRIEFS + '?id=k1')
+    assert.equal(emptyList.status, 200)
+    assert.deepEqual(emptyList.body, { ok: true, card: 'k1', briefs: [] })
+
+    const first = store.briefs.add({ cardId: 'k1', agent: 'lead', text: 'первая версия', createdAt: '2026-12-18T10:00:00.000Z' })
+    const second = store.briefs.add({ cardId: 'k1', agent: 'coder-1', text: 'вторая версия', createdAt: '2026-12-18T11:00:00.000Z' })
+
+    const current = await call(routes, BRIEF + '?id=k1')
+    assert.equal(current.status, 200)
+    assert.equal(current.body.ok, true)
+    assert.equal(current.body.brief.version, 2)
+    assert.equal(current.body.brief.text, 'вторая версия')
+    assert.equal(current.body.brief.agent, 'coder-1')
+    assert.equal(current.body.brief.hash, second.hash)
+
+    const list = await call(routes, BRIEFS + '?id=k1')
+    assert.equal(list.status, 200)
+    assert.equal(list.body.ok, true)
+    assert.equal(list.body.card, 'k1')
+    assert.deepEqual(list.body.briefs.map((row) => [row.version, row.text]), [[2, 'вторая версия'], [1, 'первая версия']])
+    assert.equal(list.body.briefs[1].hash, first.hash)
+
+    const unknownBrief = await call(routes, BRIEF + '?id=k404')
+    assert.equal(unknownBrief.status, 404)
+    assert.equal(unknownBrief.body.code, 'CARD_NOT_FOUND')
+    const unknownList = await call(routes, BRIEFS + '?id=k404')
+    assert.equal(unknownList.status, 404)
+    assert.equal(unknownList.body.code, 'CARD_NOT_FOUND')
+    const missing = await call(routes, BRIEF)
+    assert.equal(missing.status, 400)
+    assert.equal(missing.body.code, 'MISSING_FIELD')
+    const missingList = await call(routes, BRIEFS + '?id=')
+    assert.equal(missingList.status, 400)
+    assert.equal(missingList.body.code, 'MISSING_FIELD')
+  })
+})
+
+test('card/measures: замеры карточки из store, новые сверху, пусто - [], неизвестная - 404', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    const empty = await call(routes, MEASURES + '?id=k1')
+    assert.equal(empty.status, 200)
+    assert.deepEqual(empty.body, { ok: true, card: 'k1', measurements: [] })
+
+    const closed = store.measurements.add({
+      cardId: 'k1', agent: 'coder-1', model: 'pool/model',
+      startTs: '2026-12-18T09:00:00.000Z', finishTs: '2026-12-18T09:40:00.000Z',
+      estimateMin: 45, complexity: 'C3',
+      stages: [{ name: 'study', sec: 600 }, { name: 'implement', sec: 1200 }, { name: 'blocked', sec: 300 }],
+    })
+    const open = store.measurements.add({
+      cardId: 'k1', agent: 'coder-2', model: 'pool/other',
+      startTs: '2026-12-18T10:00:00.000Z',
+      stages: [{ name: 'study', sec: 600 }],
+    })
+    store.measurements.add({ cardId: 'k2', agent: 'other', startTs: '2026-12-18T12:00:00.000Z' })
+
+    const { status, body } = await call(routes, MEASURES + '?id=k1')
+    assert.equal(status, 200)
+    assert.equal(body.ok, true)
+    assert.equal(body.card, 'k1')
+    assert.deepEqual(body.measurements.map((row) => row.id), [open.id, closed.id])
+    assert.deepEqual(body.measurements[0], {
+      id: open.id, card: 'k1', agent: 'coder-2', model: 'pool/other',
+      startTs: '2026-12-18T10:00:00.000Z', finishTs: null,
+      estimateMin: null, complexity: null,
+      totalMin: null, workMin: 10,
+      stages: [{ name: 'study', sec: 600 }],
+      stagesSource: 'agent',
+      open: true, status: 'open',
+    })
+    assert.deepEqual(body.measurements[1], {
+      id: closed.id, card: 'k1', agent: 'coder-1', model: 'pool/model',
+      startTs: '2026-12-18T09:00:00.000Z', finishTs: '2026-12-18T09:40:00.000Z',
+      estimateMin: 45, complexity: 3,
+      totalMin: 40, workMin: 30,
+      stages: [{ name: 'study', sec: 600 }, { name: 'implement', sec: 1200 }, { name: 'blocked', sec: 300 }],
+      stagesSource: 'agent',
+      open: false, status: 'closed',
+    })
+
+    const unknown = await call(routes, MEASURES + '?id=k404')
+    assert.equal(unknown.status, 404)
+    assert.equal(unknown.body.code, 'CARD_NOT_FOUND')
+    const missing = await call(routes, MEASURES)
+    assert.equal(missing.status, 400)
+    assert.equal(missing.body.code, 'MISSING_FIELD')
+  })
+})
+
+test('транспорт карточки: brief, briefs и measures зовут свои GET-пути', async () => {
+  const calls = []
+  const transport = createTransport({
+    fetchImpl: async (url, init) => {
+      calls.push([init.method, url])
+      return new Response(JSON.stringify({ ok: true }), { status: 200 })
+    },
+  })
+  await transport.call('brief', { id: 'k1' })
+  await transport.call('briefs', { id: 'k1' })
+  await transport.call('measures', { id: 'k1' })
+  assert.deepEqual(calls, [
+    ['GET', PANEL_BASE + '/card/brief?id=k1'],
+    ['GET', PANEL_BASE + '/card/briefs?id=k1'],
+    ['GET', PANEL_BASE + '/card/measures?id=k1'],
   ])
 })
 

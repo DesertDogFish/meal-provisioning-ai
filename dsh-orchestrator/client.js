@@ -805,6 +805,62 @@ var drawer_css_default = `/* S3 · Drawer карточки - стили стра
     overflow-wrap: anywhere;
   }
 
+  /* ---------- замеры ---------- */
+  .measure-count {
+    padding: 0 6px;
+    border-radius: var(--r-pill);
+    background: var(--surface-2);
+    color: var(--text-dim);
+    font-size: var(--fs-micro);
+    line-height: 1.6;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .measure-list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+  .measure-item {
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-card);
+    background: var(--bg);
+  }
+  .measure-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .measure-agent { color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; }
+  .measure-model { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .measure-status {
+    margin-left: auto;
+    padding: 1px 6px;
+    border-radius: var(--r-chip);
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .measure-status--open { background: var(--accent-soft); color: var(--accent-ink); }
+  .measure-status--closed { background: var(--surface-2); color: var(--text-muted); }
+  .measure-meta {
+    display: flex;
+    align-items: center;
+    gap: 4px 10px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+    color: var(--text-muted);
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+  }
+  .measure-stages { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+  .measure-stage {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px;
+    border-radius: var(--r-chip);
+    background: var(--surface-2);
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+  }
+  .measure-stage-name { color: var(--text); font-weight: 500; }
+  .measure-stage-time { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
   /* ---------- вложения ---------- */
   .attach-filled { display: none; }
   [data-state="attachments"] .attach-filled { display: block; }
@@ -1151,6 +1207,9 @@ var ToolError = class extends Error {
 var ROUTES = Object.freeze({
   board: Object.freeze({ method: "GET", path: "/board" }),
   card: Object.freeze({ method: "GET", path: "/card" }),
+  brief: Object.freeze({ method: "GET", path: "/card/brief" }),
+  briefs: Object.freeze({ method: "GET", path: "/card/briefs" }),
+  measures: Object.freeze({ method: "GET", path: "/card/measures" }),
   change: Object.freeze({ method: "POST", path: "/card/change" }),
   settingsChange: Object.freeze({ method: "POST", path: "/settings/change" }),
   move: Object.freeze({ method: "POST", path: "/card/move" }),
@@ -1248,6 +1307,9 @@ function createTransport({ fetchImpl, baseUrl = PANEL_BASE, location = globalThi
     call,
     board: () => call("board"),
     card: (id) => call("card", { id }),
+    brief: (id) => call("brief", { id }),
+    briefs: (id) => call("briefs", { id }),
+    measures: (id) => call("measures", { id }),
     move: (params) => call("move", params),
     comment: (id, content) => call("comment", { id, content }),
     ack: (id, commentId) => call("ack", { id, commentId }),
@@ -1405,6 +1467,17 @@ function formatClock(iso) {
   const time = Date.parse(iso);
   if (!Number.isFinite(time)) return String(iso ?? "");
   return new Date(time).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+}
+function formatDateTime(iso) {
+  const time = Date.parse(iso);
+  if (!Number.isFinite(time)) return String(iso ?? "");
+  return new Date(time).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+function formatStageSeconds(sec) {
+  const value = Number(sec);
+  if (!Number.isFinite(value) || value <= 0) return "—";
+  if (value < 60) return Math.round(value) + " с";
+  return String(Math.round(value / 60 * 10) / 10).replace(".", ",") + " мин";
 }
 function formatSize(bytes) {
   if (!Number.isFinite(bytes)) return "";
@@ -1894,7 +1967,66 @@ function AttachmentsPane({ card, transport, onReload }) {
     ) : null
   );
 }
-function MeasuresPane() {
+function measureRow(raw, index = 0) {
+  if (!raw || typeof raw !== "object") return null;
+  const startTs = typeof raw.startTs === "string" ? raw.startTs : "";
+  const finishTs = typeof raw.finishTs === "string" && raw.finishTs ? raw.finishTs : null;
+  const stages = (Array.isArray(raw.stages) ? raw.stages : []).filter((stage) => stage && typeof stage === "object").map((stage) => ({
+    name: typeof stage.name === "string" && stage.name ? stage.name : "этап",
+    sec: Number.isFinite(Number(stage.sec)) ? Number(stage.sec) : 0
+  }));
+  let totalMin = Number.isFinite(raw.totalMin) ? raw.totalMin : null;
+  if (totalMin === null && finishTs && startTs) {
+    const start = Date.parse(startTs);
+    const finish = Date.parse(finishTs);
+    if (Number.isFinite(start) && Number.isFinite(finish) && finish >= start) {
+      totalMin = Math.round((finish - start) / 600) / 10;
+    }
+  }
+  const open = typeof raw.open === "boolean" ? raw.open : finishTs === null;
+  return {
+    key: raw.id === void 0 || raw.id === null ? "m" + index : String(raw.id),
+    id: raw.id ?? null,
+    agent: typeof raw.agent === "string" ? raw.agent : "",
+    model: typeof raw.model === "string" ? raw.model : "",
+    startTs,
+    finishTs,
+    estimateMin: Number.isFinite(raw.estimateMin) ? raw.estimateMin : null,
+    complexity: Number.isInteger(raw.complexity) ? raw.complexity : null,
+    totalMin,
+    workMin: Number.isFinite(raw.workMin) ? raw.workMin : null,
+    stages,
+    open
+  };
+}
+function measureList(raw) {
+  const list = Array.isArray(raw) ? raw : raw?.measurements ?? [];
+  return list.map(measureRow).filter(Boolean);
+}
+function useMeasures(cardId, transport, active) {
+  const [state, setState] = (0, import_react.useState)({ status: "idle", measurements: [], error: null });
+  const request = (0, import_react.useRef)(0);
+  const load = (0, import_react.useCallback)(async () => {
+    const token = ++request.current;
+    setState((prev) => ({ ...prev, status: prev.measurements.length ? "ready" : "loading", error: null }));
+    try {
+      const raw = await transport.call("measures", { id: cardId });
+      if (token !== request.current) return;
+      setState({ status: "ready", measurements: measureList(raw), error: null });
+    } catch (error) {
+      if (token === request.current) setState((prev) => ({ ...prev, status: "error", error }));
+    }
+  }, [cardId, transport]);
+  (0, import_react.useEffect)(() => {
+    if (active && state.status === "idle") void load();
+  }, [active, load, state.status]);
+  (0, import_react.useEffect)(() => () => {
+    request.current += 1;
+  }, []);
+  return { ...state, load };
+}
+function MeasuresPane({ cardId, transport, active }) {
+  const { status, measurements, error, load } = useMeasures(cardId, transport, active);
   return /* @__PURE__ */ import_react.default.createElement(
     "section",
     {
@@ -1904,8 +2036,11 @@ function MeasuresPane() {
       "aria-labelledby": "drawer-tab-measures",
       "aria-label": "Замеры"
     },
-    /* @__PURE__ */ import_react.default.createElement("div", { className: "pane-head" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "pane-title" }, "Замеры")),
-    /* @__PURE__ */ import_react.default.createElement(NotConnected, { tool: "measures" })
+    /* @__PURE__ */ import_react.default.createElement("div", { className: "pane-head" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "pane-title" }, "Замеры"), measurements.length ? /* @__PURE__ */ import_react.default.createElement("span", { className: "measure-count" }, measurements.length) : null),
+    status === "idle" || status === "loading" ? /* @__PURE__ */ import_react.default.createElement("div", { className: "drawer-loading", role: "status" }, /* @__PURE__ */ import_react.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Загрузка замеров…") : null,
+    status === "error" ? isNotConnected(error) ? /* @__PURE__ */ import_react.default.createElement(NotConnected, { tool: "measures" }) : /* @__PURE__ */ import_react.default.createElement("div", { className: "notice notice--danger", role: "alert" }, /* @__PURE__ */ import_react.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), /* @__PURE__ */ import_react.default.createElement("span", null, error.message), /* @__PURE__ */ import_react.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: load }, "Повторить")) : null,
+    status === "ready" && !measurements.length ? /* @__PURE__ */ import_react.default.createElement("p", { className: "empty-note" }, "Замеров по карточке ещё нет.") : null,
+    measurements.length ? /* @__PURE__ */ import_react.default.createElement("ol", { className: "measure-list", "aria-label": "Замеры карточки" }, measurements.map((row) => /* @__PURE__ */ import_react.default.createElement("li", { className: "measure-item", key: row.key, "data-measure-id": row.id ?? void 0 }, /* @__PURE__ */ import_react.default.createElement("div", { className: "measure-head" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "measure-agent" }, row.agent || "без агента"), row.model ? /* @__PURE__ */ import_react.default.createElement("span", { className: "measure-model" }, row.model) : null, /* @__PURE__ */ import_react.default.createElement("span", { className: "measure-status" + (row.open ? " measure-status--open" : " measure-status--closed") }, row.open ? "открыт" : "закрыт")), /* @__PURE__ */ import_react.default.createElement("div", { className: "measure-meta" }, row.startTs ? /* @__PURE__ */ import_react.default.createElement("span", null, "старт: ", formatDateTime(row.startTs)) : null, row.finishTs ? /* @__PURE__ */ import_react.default.createElement("span", null, "финиш: ", formatDateTime(row.finishTs)) : null, row.complexity !== null ? /* @__PURE__ */ import_react.default.createElement("span", null, "сложность: C", row.complexity) : null, row.estimateMin !== null ? /* @__PURE__ */ import_react.default.createElement("span", null, "оценка: ", row.estimateMin, " мин") : null, row.totalMin !== null ? /* @__PURE__ */ import_react.default.createElement("span", null, "всего: ", row.totalMin, " мин") : null, row.workMin !== null ? /* @__PURE__ */ import_react.default.createElement("span", null, "работа: ", row.workMin, " мин") : null), row.stages.length ? /* @__PURE__ */ import_react.default.createElement("ul", { className: "measure-stages", "aria-label": "Этапы замера" }, row.stages.map((stage, index) => /* @__PURE__ */ import_react.default.createElement("li", { className: "measure-stage", key: stage.name + "-" + index }, /* @__PURE__ */ import_react.default.createElement("span", { className: "measure-stage-name" }, stage.name), /* @__PURE__ */ import_react.default.createElement("span", { className: "measure-stage-time" }, formatStageSeconds(stage.sec))))) : null))) : null
   );
 }
 function DrawerFooter({ card, transport, onReload }) {
@@ -2086,7 +2221,7 @@ function CardDrawer({ cardId, transport: provided, onClose, onOpenCard }) {
         onReset: () => setDraft(savedNote),
         extras: /* @__PURE__ */ import_react.default.createElement(EpicStackSection, { card, transport, onOpenCard })
       }
-    ), /* @__PURE__ */ import_react.default.createElement(CommentsPane, { card, transport, onReload: reload }), /* @__PURE__ */ import_react.default.createElement(BriefPane, { key: cardId, cardId, transport, active: tab === "brief" }), /* @__PURE__ */ import_react.default.createElement(HistoryPane, { card }), /* @__PURE__ */ import_react.default.createElement(AttachmentsPane, { card, transport, onReload: reload }), /* @__PURE__ */ import_react.default.createElement(MeasuresPane, null)) : null),
+    ), /* @__PURE__ */ import_react.default.createElement(CommentsPane, { card, transport, onReload: reload }), /* @__PURE__ */ import_react.default.createElement(BriefPane, { key: cardId, cardId, transport, active: tab === "brief" }), /* @__PURE__ */ import_react.default.createElement(HistoryPane, { card }), /* @__PURE__ */ import_react.default.createElement(AttachmentsPane, { card, transport, onReload: reload }), /* @__PURE__ */ import_react.default.createElement(MeasuresPane, { key: "measures-" + cardId, cardId, transport, active: tab === "measures" })) : null),
     card ? /* @__PURE__ */ import_react.default.createElement(DrawerFooter, { card, transport, onReload: reload }) : null
   ), confirmClose ? /* @__PURE__ */ import_react.default.createElement(
     ConfirmDialog,

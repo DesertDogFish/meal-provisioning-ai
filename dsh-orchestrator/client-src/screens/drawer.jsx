@@ -89,6 +89,21 @@ function formatClock(iso) {
   return new Date(time).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
 }
 
+/** Дата и время замера: «19.12, 14:05». */
+function formatDateTime(iso) {
+  const time = Date.parse(iso)
+  if (!Number.isFinite(time)) return String(iso ?? '')
+  return new Date(time).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+}
+
+/** Длительность этапа в секундах -> «45 с» или «12,5 мин». */
+function formatStageSeconds(sec) {
+  const value = Number(sec)
+  if (!Number.isFinite(value) || value <= 0) return '—'
+  if (value < 60) return Math.round(value) + ' с'
+  return String(Math.round((value / 60) * 10) / 10).replace('.', ',') + ' мин'
+}
+
 /** Размер файла вложения: КБ или МБ. */
 function formatSize(bytes) {
   if (!Number.isFinite(bytes)) return ''
@@ -863,8 +878,78 @@ function AttachmentsPane({ card, transport, onReload }) {
   )
 }
 
-/** «Замеры»: у панели нет роута замеров - честное «не подключено» вместо выдуманных чисел. */
-function MeasuresPane() {
+/** Строка замера из ответа GET /card/measures: поля store плюс вычисленные минуты. */
+function measureRow(raw, index = 0) {
+  if (!raw || typeof raw !== 'object') return null
+  const startTs = typeof raw.startTs === 'string' ? raw.startTs : ''
+  const finishTs = typeof raw.finishTs === 'string' && raw.finishTs ? raw.finishTs : null
+  const stages = (Array.isArray(raw.stages) ? raw.stages : [])
+    .filter((stage) => stage && typeof stage === 'object')
+    .map((stage) => ({
+      name: typeof stage.name === 'string' && stage.name ? stage.name : 'этап',
+      sec: Number.isFinite(Number(stage.sec)) ? Number(stage.sec) : 0,
+    }))
+  let totalMin = Number.isFinite(raw.totalMin) ? raw.totalMin : null
+  if (totalMin === null && finishTs && startTs) {
+    const start = Date.parse(startTs)
+    const finish = Date.parse(finishTs)
+    if (Number.isFinite(start) && Number.isFinite(finish) && finish >= start) {
+      totalMin = Math.round((finish - start) / 600) / 10
+    }
+  }
+  const open = typeof raw.open === 'boolean' ? raw.open : finishTs === null
+  return {
+    key: raw.id === undefined || raw.id === null ? 'm' + index : String(raw.id),
+    id: raw.id ?? null,
+    agent: typeof raw.agent === 'string' ? raw.agent : '',
+    model: typeof raw.model === 'string' ? raw.model : '',
+    startTs,
+    finishTs,
+    estimateMin: Number.isFinite(raw.estimateMin) ? raw.estimateMin : null,
+    complexity: Number.isInteger(raw.complexity) ? raw.complexity : null,
+    totalMin,
+    workMin: Number.isFinite(raw.workMin) ? raw.workMin : null,
+    stages,
+    open,
+  }
+}
+
+/** Ответ GET /card/measures: обёртка measurements или сам массив. */
+function measureList(raw) {
+  const list = Array.isArray(raw) ? raw : raw?.measurements ?? []
+  return list.map(measureRow).filter(Boolean)
+}
+
+/** Замеры грузятся лениво при открытии вкладки; повторное открытие не дёргает транспорт. */
+function useMeasures(cardId, transport, active) {
+  const [state, setState] = useState({ status: 'idle', measurements: [], error: null })
+  const request = useRef(0)
+
+  const load = useCallback(async () => {
+    const token = ++request.current
+    setState((prev) => ({ ...prev, status: prev.measurements.length ? 'ready' : 'loading', error: null }))
+    try {
+      const raw = await transport.call('measures', { id: cardId })
+      if (token !== request.current) return
+      setState({ status: 'ready', measurements: measureList(raw), error: null })
+    } catch (error) {
+      if (token === request.current) setState((prev) => ({ ...prev, status: 'error', error }))
+    }
+  }, [cardId, transport])
+
+  useEffect(() => {
+    if (active && state.status === 'idle') void load()
+  }, [active, load, state.status])
+
+  useEffect(() => () => { request.current += 1 }, [])
+
+  return { ...state, load }
+}
+
+/** Вкладка «Замеры»: реальные замеры карточки из store (открыт/закрыт, минуты, этапы). */
+function MeasuresPane({ cardId, transport, active }) {
+  const { status, measurements, error, load } = useMeasures(cardId, transport, active)
+
   return (
     <section
       className="drawer-pane pane-measures"
@@ -873,8 +958,56 @@ function MeasuresPane() {
       aria-labelledby="drawer-tab-measures"
       aria-label="Замеры"
     >
-      <div className="pane-head"><span className="pane-title">Замеры</span></div>
-      <NotConnected tool="measures" />
+      <div className="pane-head">
+        <span className="pane-title">Замеры</span>
+        {measurements.length ? <span className="measure-count">{measurements.length}</span> : null}
+      </div>
+      {status === 'idle' || status === 'loading' ? (
+        <div className="drawer-loading" role="status"><i className="i i-refresh" aria-hidden="true" />Загрузка замеров…</div>
+      ) : null}
+      {status === 'error' ? (
+        isNotConnected(error) ? <NotConnected tool="measures" /> : (
+          <div className="notice notice--danger" role="alert">
+            <i className="i i-alert" aria-hidden="true" />
+            <span>{error.message}</span>
+            <button className="btn btn-secondary btn-sm" type="button" onClick={load}>Повторить</button>
+          </div>
+        )
+      ) : null}
+      {status === 'ready' && !measurements.length ? <p className="empty-note">Замеров по карточке ещё нет.</p> : null}
+      {measurements.length ? (
+        <ol className="measure-list" aria-label="Замеры карточки">
+          {measurements.map((row) => (
+            <li className="measure-item" key={row.key} data-measure-id={row.id ?? undefined}>
+              <div className="measure-head">
+                <span className="measure-agent">{row.agent || 'без агента'}</span>
+                {row.model ? <span className="measure-model">{row.model}</span> : null}
+                <span className={'measure-status' + (row.open ? ' measure-status--open' : ' measure-status--closed')}>
+                  {row.open ? 'открыт' : 'закрыт'}
+                </span>
+              </div>
+              <div className="measure-meta">
+                {row.startTs ? <span>старт: {formatDateTime(row.startTs)}</span> : null}
+                {row.finishTs ? <span>финиш: {formatDateTime(row.finishTs)}</span> : null}
+                {row.complexity !== null ? <span>сложность: C{row.complexity}</span> : null}
+                {row.estimateMin !== null ? <span>оценка: {row.estimateMin} мин</span> : null}
+                {row.totalMin !== null ? <span>всего: {row.totalMin} мин</span> : null}
+                {row.workMin !== null ? <span>работа: {row.workMin} мин</span> : null}
+              </div>
+              {row.stages.length ? (
+                <ul className="measure-stages" aria-label="Этапы замера">
+                  {row.stages.map((stage, index) => (
+                    <li className="measure-stage" key={stage.name + '-' + index}>
+                      <span className="measure-stage-name">{stage.name}</span>
+                      <span className="measure-stage-time">{formatStageSeconds(stage.sec)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+      ) : null}
     </section>
   )
 }
@@ -1140,7 +1273,7 @@ export function CardDrawer({ cardId, transport: provided, onClose, onOpenCard })
               <BriefPane key={cardId} cardId={cardId} transport={transport} active={tab === 'brief'} />
               <HistoryPane card={card} />
               <AttachmentsPane card={card} transport={transport} onReload={reload} />
-              <MeasuresPane />
+              <MeasuresPane key={'measures-' + cardId} cardId={cardId} transport={transport} active={tab === 'measures'} />
             </>
           ) : null}
         </div>

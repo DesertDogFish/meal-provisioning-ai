@@ -22,6 +22,7 @@ import { ATTACHMENT_MAX_BYTES } from '../store/cards.mjs';
 import { SCHEMA_VERSION } from '../store/db.mjs';
 import { ReleaseStoreError, createReleasesRepository } from '../store/releases.mjs';
 import { createAttachmentTools } from '../tools/attachments.mjs';
+import { BriefToolError, createBriefTools } from '../tools/briefs.mjs';
 import { CardToolError } from '../tools/cards.mjs';
 import { ExperimentToolError, createExperimentTools } from '../tools/experiments.mjs';
 import { createFlowTools } from '../tools/flow.mjs';
@@ -75,6 +76,9 @@ export const PANEL_ROUTES = Object.freeze([
   Object.freeze({ name: 'health', method: 'GET', path: PANEL_BASE + '/health' }),
   Object.freeze({ name: 'board', method: 'GET', path: PANEL_BASE + '/board' }),
   Object.freeze({ name: 'card', method: 'GET', path: PANEL_BASE + '/card' }),
+  Object.freeze({ name: 'brief', method: 'GET', path: PANEL_BASE + '/card/brief' }),
+  Object.freeze({ name: 'briefs', method: 'GET', path: PANEL_BASE + '/card/briefs' }),
+  Object.freeze({ name: 'measures', method: 'GET', path: PANEL_BASE + '/card/measures' }),
   Object.freeze({ name: 'move', method: 'POST', path: PANEL_BASE + '/card/move' }),
   Object.freeze({ name: 'comment', method: 'POST', path: PANEL_BASE + '/card/comment' }),
   Object.freeze({ name: 'change', method: 'POST', path: PANEL_BASE + '/card/change' }),
@@ -150,6 +154,11 @@ function errorResponse(error) {
   if (error instanceof PanelHttpError) return json(error.status, failure(error.code, error.message));
   if (error instanceof CardToolError) {
     const notFound = error.code === 'CARD_NOT_FOUND' || error.code === 'COMMENT_NOT_FOUND';
+    return json(notFound ? 404 : 400, failure(error.code, error.message));
+  }
+  // Брифы: отсутствие карточки/брифа - 404 (пустой бриф роут обрабатывает как 200 brief:null).
+  if (error instanceof BriefToolError) {
+    const notFound = error.code === 'CARD_NOT_FOUND' || error.code === 'BRIEF_NOT_FOUND';
     return json(notFound ? 404 : 400, failure(error.code, error.message));
   }
   if (error instanceof AttachmentError) {
@@ -556,6 +565,46 @@ function notificationView(row) {
   };
 }
 
+/** Этап замера: name и sec; мусор не ломает ответ панели. */
+function measurementStageView(stage) {
+  const sec = Number(stage?.sec);
+  return {
+    name: typeof stage?.name === 'string' && stage.name ? stage.name : 'этап',
+    sec: Number.isFinite(sec) && sec > 0 ? Math.round(sec) : 0,
+  };
+}
+
+/**
+ * Замер store -> строка вкладки «Замеры»: id, агент, модель, старт/финиш, оценка,
+ * сложность, totalMin (открыт->закрыт) и workMin (этапы без blocked), этапы, статус.
+ */
+function measurementView(row) {
+  const closed = row.finishTs !== null;
+  const start = Date.parse(row.startTs);
+  const finish = closed ? Date.parse(row.finishTs) : NaN;
+  const totalMin = closed && Number.isFinite(start) && Number.isFinite(finish) && finish >= start
+    ? round1((finish - start) / 60000) : null;
+  const stages = (Array.isArray(row.stages) ? row.stages : []).map(measurementStageView);
+  const workSec = stages.reduce((sum, stage) => sum + (stage.name === 'blocked' ? 0 : stage.sec), 0);
+  const workMin = workSec > 0 ? round1(workSec / 60) : null;
+  return {
+    id: row.id,
+    card: row.cardId,
+    agent: row.agent,
+    model: row.model,
+    startTs: row.startTs,
+    finishTs: row.finishTs,
+    estimateMin: row.estimateMin,
+    complexity: row.complexity,
+    totalMin,
+    workMin,
+    stages,
+    stagesSource: row.stagesSource,
+    open: !closed,
+    status: closed ? 'closed' : 'open',
+  };
+}
+
 /**
  * Обработчики роутов поверх store и card tools.
  * @param {(request: Request) => {store: object, tools: object}} resolve - store/tools для каждого запроса:
@@ -603,6 +652,47 @@ function createHandlers(resolve) {
     return json(200, {
       ...full, comments, attachments, flow: flowView(store, id), events: full.events.slice(0, CARD_EVENT_WINDOW),
     });
+  };
+
+  /** id карточки из query для роутов вкладок: обязателен, пустой - 400. */
+  const queryCardId = (request) => {
+    const id = urlOf(request).searchParams.get('id');
+    if (id === null || id.trim() === '') {
+      throw new PanelHttpError(400, PANEL_ERROR_CODES.MISSING_FIELD, 'id: параметр запроса обязателен');
+    }
+    return id;
+  };
+
+  /** Брифы карточки: те же инструменты brief_show/brief_list, что в чате; нет брифа - не ошибка. */
+  const briefToolsOf = (request) => createBriefTools({ store: resolve(request).store });
+
+  const brief = (request) => {
+    const id = queryCardId(request);
+    try {
+      return json(200, { ok: true, brief: briefToolsOf(request).briefShow({ card: id }) });
+    } catch (error) {
+      if (error instanceof BriefToolError && error.code === 'BRIEF_NOT_FOUND') {
+        return json(200, { ok: true, brief: null });
+      }
+      throw error;
+    }
+  };
+
+  const briefs = (request) => {
+    const id = queryCardId(request);
+    const result = briefToolsOf(request).briefList({ card: id });
+    return json(200, { ok: true, card: result.card, briefs: result.briefs });
+  };
+
+  /** Замеры карточки из store: новые сверху (порядок репозитория - start_ts DESC, id DESC). */
+  const measures = (request) => {
+    const { store } = resolve(request);
+    const id = queryCardId(request);
+    if (!store.cards.get(id)) {
+      throw new PanelHttpError(404, 'CARD_NOT_FOUND', 'карточка «' + id + '» не найдена');
+    }
+    const rows = store.measurements.list({ cardId: id, limit: MEASUREMENT_PAGE_LIMIT });
+    return json(200, { ok: true, card: id, measurements: rows.map(measurementView) });
   };
 
   /** Перенос - тот же путь, что card_move: tools.move пишет manual_move/flow_transition от актора tools. */
@@ -1076,7 +1166,7 @@ function createHandlers(resolve) {
   };
 
   return {
-    health, board, card, move, comment, change, ack, attach, detach, attachment, flowEvent, metrics, journal,
+    health, board, card, brief, briefs, measures, move, comment, change, ack, attach, detach, attachment, flowEvent, metrics, journal,
     settings, settingsChange, soul, soulInsert, soulRemove, soulSet, soulRestore,
     agentStatus, agentPing, agentRetire, releaseList, releaseShow, releaseScope, releaseBlock, releaseCancel,
     experimentList, experimentStart, experimentStop, search, notifications, notificationAck, notificationsAck,
