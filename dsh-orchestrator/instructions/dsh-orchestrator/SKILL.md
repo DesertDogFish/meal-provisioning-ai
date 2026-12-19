@@ -116,8 +116,9 @@ whenToUse: The user says "режим оркестратора", asks to take the
 3. **Guard и spawn-guard до старта агента.** Читать `node scripts/guard-api.mjs --measure --strict`
    и `node scripts/process-settings.mjs --key <ключ>`; красный гейт → выполнить `nextActions`/`починить:`.
 4. **Запуск потока — `spawn_request` (k5904), сервис делает всё сам:** при `assigned` он выделяет
-   свежий worktree+lease, открывает замер, собирает бриф (note карточки + Соул/вставки роли +
-   активный инжект store; версия брифа сохраняется в store) и запускает субагента с `cwd` = worktree
+   свежий worktree+lease, открывает замер, собирает бриф (сжатая выжимка карточки - k5967:
+   цель/критерий/ограничения/файлы; Соул/вставки роли; активный инжект store; версия брифа
+   сохраняется в store) и запускает субагента с `cwd` = worktree
    (без хост-API возвращает `launch.subagent` с готовыми name/cwd/prompt). Оркестратор не собирает
    worktree/agent-timer/промпт руками: ручные `scripts/worktree.mjs`, `scripts/agent-timer.mjs`,
    `scripts/dispatch.mjs`, `scripts/spawn-guard.mjs` устарели и в новой схеме не используются.
@@ -155,8 +156,9 @@ whenToUse: The user says "режим оркестратора", asks to take the
     UI-карточки (код и ревью) — только моделям с `supportsImages`; пул по максимуму; состав
     читается `pool_show`, меняется `pool_change` (оркестратору — с `ownerInstruction`), каталог
     профиля — `model_catalog`; состав меняется только с разрешения владельца.
-14. **Цикл среза (k5966):** кодер работает в своём worktree и сдаёт отчёт без коммита (бриф -
-    только код: карточка, границы, тесты среза) → оркестратор коммитит срез в worktree кодера
+14. **Цикл среза (k5966/k5967):** кодер работает в своём worktree и сдаёт отчёт без коммита
+    (бриф - только код: выжимка карточки, файлы/границы, тесты среза, формат отчёта) →
+    оркестратор коммитит срез в worktree кодера
     (`slice_commit` с `path`) → ревьюер проверяет коммит в read-only снимке (не кодит) → оркестратор мержит в `pool.branch`
     (`integrate.mjs` / `slice.mjs`) → сносит worktree и lease (`worktree_remove`) → прогоняет тесты затронутой
     стороны → пушит и закрывает Done по локальной приёмке (зелёного CI для Done не ждём).

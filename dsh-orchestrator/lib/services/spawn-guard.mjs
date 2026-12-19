@@ -46,6 +46,7 @@ import { reviewPolicy, reviewSettings } from '../guard/lib/review-policy.mjs';
 import { liveTimers } from '../guard/rules/timer-journal.mjs'; 
 import { checkTaskPaths } from '../process/task-paths.mjs';
 import { liteScopeProblems, parseAllowedFiles, parseBriefSlice } from '../process/staged-scope.mjs';
+import { CODER_CONTRACT_MARKER } from '../process/coder-brief.mjs';
 import { openStore } from '../store/index.mjs';
 import { resolveDbPath } from '../store/db.mjs';
 import { soulRoleOf } from '../role-soul.mjs';
@@ -530,7 +531,10 @@ if (!briefFile) {
   }
   // H16/H20: бриф обязан нести снимок фактов, снятый машиной при сборке (brief.mjs).
   // Иначе агент выясняет состояние стенда и размер файлов сам и теряет на этом прогон.
-  if (!/## Снимок фактов на /.test(brief)) {
+  // k5967: бриф кодера - «только код»: снимок, стенд и процессные блоки ему не нужны,
+  // их ведёт оркестратор; контракт кодера опознаётся по CODER_CONTRACT_MARKER.
+  const coderBrief = brief.includes(CODER_CONTRACT_MARKER);
+  if (!coderBrief && !/## Снимок фактов на /.test(brief)) {
     fails.push('в брифе нет блока «## Снимок фактов на …» — собери бриф через scripts/brief.mjs, а не руками');
   }
 }
