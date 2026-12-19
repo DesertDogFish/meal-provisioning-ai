@@ -23,6 +23,7 @@ import { CardToolError } from '../tools/cards.mjs';
 import { ExperimentToolError, createExperimentTools } from '../tools/experiments.mjs';
 import { createFlowTools } from '../tools/flow.mjs';
 import { MetricToolError, createMetricTools } from '../tools/metrics.mjs';
+import { NotificationToolError, createNotificationTools } from '../tools/notifications.mjs';
 import { ReleaseToolError, createReleaseTools } from '../tools/releases.mjs';
 import { SettingToolError, createSettingTools } from '../tools/settings.mjs';
 import { SoulToolError, createSoulTools } from '../tools/soul.mjs';
@@ -101,6 +102,10 @@ export const PANEL_ROUTES = Object.freeze([
   Object.freeze({ name: 'experimentStart', method: 'POST', path: PANEL_BASE + '/experiments/start' }),
   Object.freeze({ name: 'experimentStop', method: 'POST', path: PANEL_BASE + '/experiments/stop' }),
   Object.freeze({ name: 'search', method: 'GET', path: PANEL_BASE + '/search' }),
+  // S8: центр уведомлений - имена те же, что ждёт экран (NOTIFICATION_ROUTES).
+  Object.freeze({ name: 'notifications', method: 'GET', path: PANEL_BASE + '/notifications' }),
+  Object.freeze({ name: 'notificationAck', method: 'POST', path: PANEL_BASE + '/notifications/ack' }),
+  Object.freeze({ name: 'notificationsAck', method: 'POST', path: PANEL_BASE + '/notifications/ack-all' }),
 ]);
 
 /** Ожидаемый отказ роута: HTTP-код и машинный код в конверте, без throw наружу. */
@@ -156,6 +161,11 @@ function errorResponse(error) {
   if (error instanceof MetricToolError) {
     return json(error.code === 'CONFIG' ? 500 : 400, failure(error.code, error.message));
   }
+  // Уведомления: нет строки - 404, права отметки - 403.
+  if (error instanceof NotificationToolError) {
+    const status = error.code === 'NOTIFICATION_NOT_FOUND' ? 404 : error.code === 'FORBIDDEN' ? 403 : 400;
+    return json(status, failure(error.code, error.message));
+  }
   // Агенты: неизвестный агент/карточка - 404, конфигурация хоста - 500, остальное - 400.
   if (error instanceof SpawnToolError) {
     const notFound = error.code === 'AGENT_NOT_FOUND' || error.code === 'CARD_NOT_FOUND';
@@ -197,8 +207,8 @@ const urlOf = (request) => new URL(request.url, 'http://orchestrator.local');
 
 /**
  * Query-аргументы инструмента: пустое значение = «не задано», integer - только целым числом,
- * list - имена через запятую. Числа проверяет и сам инструмент; здесь отсекается нечисло,
- * чтобы отказ был 400 с именем параметра, а не NaN внутри инструмента.
+ * boolean - только true/false, list - имена через запятую. Числа проверяет и сам инструмент;
+ * здесь отсекается нечисло, чтобы отказ был 400 с именем параметра, а не NaN внутри инструмента.
  */
 function queryArgs(request, spec) {
   const search = urlOf(request).searchParams;
@@ -206,7 +216,12 @@ function queryArgs(request, spec) {
   for (const [name, type] of Object.entries(spec)) {
     const raw = search.get(name);
     if (raw === null || raw.trim() === '') continue;
-    if (type === 'integer') {
+    if (type === 'boolean') {
+      if (raw !== 'true' && raw !== 'false') {
+        throw new PanelHttpError(400, PANEL_ERROR_CODES.INVALID_ARGUMENT, name + ': true или false');
+      }
+      args[name] = raw === 'true';
+    } else if (type === 'integer') {
       const value = Number(raw);
       if (!Number.isInteger(value)) {
         throw new PanelHttpError(400, PANEL_ERROR_CODES.INVALID_ARGUMENT, name + ': целое число обязательно');
@@ -413,6 +428,38 @@ function experimentHistory(store) {
       };
     })
     .reverse();
+}
+
+/** Тон иконки центра S8 по доменному виду уведомления; неизвестный вид - нейтральный accent. */
+const NOTIFICATION_SEVERITY = Object.freeze({
+  ci_red: 'danger',
+  gate_failed: 'warning',
+  card_done: 'success',
+  agent_fail: 'danger',
+  lock_busy: 'warning',
+  lock_released: 'accent',
+  decision_needed: 'warning',
+  release_ready: 'success',
+  provider_error: 'danger',
+  integrate_refusal: 'accent',
+});
+
+/**
+ * Уведомление store -> строка центра S8 (UI-DATA-MODEL §2.9): текст из payload,
+ * read по ackedAt, severity - тон иконки; доменный kind остаётся как есть.
+ */
+function notificationView(row) {
+  const payload = row.payload ?? {};
+  const text = [payload.text, payload.title].find((value) => typeof value === 'string' && value.trim());
+  return {
+    id: row.id,
+    kind: row.kind,
+    severity: NOTIFICATION_SEVERITY[row.kind] ?? 'accent',
+    text: text ?? row.kind,
+    createdAt: row.createdAt,
+    read: Boolean(row.ackedAt),
+    cardId: row.cardId,
+  };
 }
 
 /**
@@ -872,11 +919,37 @@ function createHandlers(resolve) {
     return json(200, { cards });
   };
 
+  /* ---------- S8: уведомления ---------- */
+
+  /** Инструменты уведомлений: тот же путь, что notification_* в чате, актор - человек из UI. */
+  const notificationToolsOf = (request) => createNotificationTools({ store: resolve(request).store, actor: 'user' });
+
+  /** Список уведомлений: unackedOnly из query, строки store - в контракт центра S8. */
+  const notifications = (request) => {
+    const { unackedOnly } = queryArgs(request, { unackedOnly: 'boolean' });
+    const result = notificationToolsOf(request).notificationList(unackedOnly === undefined ? {} : { unackedOnly });
+    return json(200, { notifications: result.notifications.map(notificationView), unackedCount: result.unackedCount });
+  };
+
+  /** Отметка одного прочитанным: повтор идемпотентен, счётчик непрочитанных - в ответе. */
+  const notificationAck = async (request) => {
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    return json(200, { ok: true, ...notificationToolsOf(request).notificationAck({ id: field(body, 'id') }) });
+  };
+
+  /** «Прочитать все»: по записи на каждое непрочитанное, повтор ничего не меняет. */
+  const notificationsAck = async (request) => {
+    assertSameOrigin(request);
+    await readJsonBody(request);
+    return json(200, { ok: true, ...notificationToolsOf(request).notificationAckAll({}) });
+  };
+
   return {
     health, board, card, move, comment, change, ack, attach, detach, attachment, flowEvent, metrics, journal,
     settings, settingsChange, soul, soulInsert, soulRemove, soulSet, soulRestore,
     agentStatus, agentPing, agentRetire, releaseList, releaseShow, releaseScope, releaseBlock, releaseCancel,
-    experimentList, experimentStart, experimentStop, search,
+    experimentList, experimentStart, experimentStop, search, notifications, notificationAck, notificationsAck,
   };
 }
 

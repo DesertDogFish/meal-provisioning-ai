@@ -54,6 +54,10 @@ export const ROUTES = Object.freeze({
   experimentList: Object.freeze({ method: 'GET', path: '/experiments' }),
   experimentStart: Object.freeze({ method: 'POST', path: '/experiments/start' }),
   experimentStop: Object.freeze({ method: 'POST', path: '/experiments/stop' }),
+  // S8: уведомления - те же имена, что ждёт экран (NOTIFICATION_ROUTES).
+  notifications: Object.freeze({ method: 'GET', path: '/notifications' }),
+  notificationAck: Object.freeze({ method: 'POST', path: '/notifications/ack' }),
+  notificationsAck: Object.freeze({ method: 'POST', path: '/notifications/ack-all' }),
   // search не подключён: экран поиска (search.test.mjs) всё ещё ждёт NOT_CONNECTED, а тест вне среза.
 })
 
@@ -149,5 +153,8 @@ export function createTransport({ fetchImpl, baseUrl = PANEL_BASE, location = gl
     journal: (params = {}) => call('journal', params),
     settings: () => call('settings'),
     soul: (role) => call('soul', { role }),
+    notifications: (params = {}) => call('notifications', params),
+    notificationAck: (id) => call('notificationAck', { id }),
+    notificationsAck: () => call('notificationsAck'),
   })
 }

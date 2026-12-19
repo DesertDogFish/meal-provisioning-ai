@@ -50,6 +50,9 @@ const EXPERIMENTS = '/api/orchestrator/experiments'
 const EXPERIMENTS_START = EXPERIMENTS + '/start'
 const EXPERIMENTS_STOP = EXPERIMENTS + '/stop'
 const SEARCH = '/api/orchestrator/search'
+const NOTIFICATIONS = '/api/orchestrator/notifications'
+const NOTIFICATIONS_ACK = NOTIFICATIONS + '/ack'
+const NOTIFICATIONS_ACK_ALL = NOTIFICATIONS + '/ack-all'
 
 /** Фейковый connection: запоминает роуты и умеет их снимать, как fetch.register DSH. */
 function fakeConnection() {
@@ -1005,6 +1008,91 @@ test('search: без query и с битым limit - 400 конвертом', asy
     assert.equal(text.status, 400)
     assert.equal(text.body.code, 'INVALID_ARGUMENT')
   })
+})
+
+test('notifications: список с текстом и read, unackedOnly из query', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    store.notifications.create({ id: 'n1', kind: 'ci_red', payload: { text: 'CI красный' }, createdAt: '2026-01-01T00:00:00.000Z' })
+    store.notifications.create({ id: 'n2', kind: 'card_done', cardId: 'k1', payload: { text: 'k1 готова' }, createdAt: '2026-01-02T00:00:00.000Z' })
+
+    const list = await call(routes, NOTIFICATIONS)
+    assert.equal(list.status, 200)
+    assert.equal(list.body.unackedCount, 2)
+    assert.deepEqual(list.body.notifications.map((item) => [item.id, item.text, item.read, item.severity]), [
+      ['n2', 'k1 готова', false, 'success'],
+      ['n1', 'CI красный', false, 'danger'],
+    ])
+    assert.equal(list.body.notifications[0].cardId, 'k1')
+
+    store.notifications.ack('n1', 'lead', '2026-01-03T00:00:00.000Z')
+    const unacked = await call(routes, NOTIFICATIONS + '?unackedOnly=true')
+    assert.deepEqual(unacked.body.notifications.map((item) => item.id), ['n2'])
+    assert.equal(unacked.body.unackedCount, 1)
+    const all = await call(routes, NOTIFICATIONS + '?unackedOnly=false')
+    assert.deepEqual(all.body.notifications.map((item) => [item.id, item.read]), [['n2', false], ['n1', true]])
+
+    const bad = await call(routes, NOTIFICATIONS + '?unackedOnly=да')
+    assert.equal(bad.status, 400)
+    assert.equal(bad.body.code, 'INVALID_ARGUMENT')
+  })
+})
+
+test('notifications/ack: уменьшает unackedCount, повтор идемпотентен, неизвестный - 404', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    store.notifications.create({ id: 'n1', kind: 'ci_red' })
+
+    const first = await call(routes, NOTIFICATIONS_ACK, { method: 'POST', body: { id: 'n1' } })
+    assert.equal(first.status, 200)
+    assert.equal(first.body.ok, true)
+    assert.equal(first.body.unackedCount, 0)
+
+    const second = await call(routes, NOTIFICATIONS_ACK, { method: 'POST', body: { id: 'n1' } })
+    assert.equal(second.status, 200)
+    assert.equal(second.body.ackedAt, first.body.ackedAt)
+    assert.equal(second.body.unackedCount, 0)
+
+    const unknown = await call(routes, NOTIFICATIONS_ACK, { method: 'POST', body: { id: 'нет-такого' } })
+    assert.equal(unknown.status, 404)
+    assert.equal(unknown.body.code, 'NOTIFICATION_NOT_FOUND')
+    const missing = await call(routes, NOTIFICATIONS_ACK, { method: 'POST', body: {} })
+    assert.equal(missing.status, 400)
+    assert.equal(missing.body.code, 'MISSING_FIELD')
+  })
+})
+
+test('notifications/ack-all: отмечает все разом, повтор ничего не меняет', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    store.notifications.create({ id: 'n1', kind: 'ci_red' })
+    store.notifications.create({ id: 'n2', kind: 'card_done' })
+
+    const first = await call(routes, NOTIFICATIONS_ACK_ALL, { method: 'POST', body: {} })
+    assert.equal(first.status, 200)
+    assert.deepEqual(first.body.acked.sort(), ['n1', 'n2'])
+    assert.equal(first.body.unackedCount, 0)
+    assert.equal(store.notifications.unackedCount(), 0)
+
+    const second = await call(routes, NOTIFICATIONS_ACK_ALL, { method: 'POST', body: {} })
+    assert.deepEqual(second.body.acked, [])
+    assert.equal(second.body.unackedCount, 0)
+  })
+})
+
+test('транспорт уведомлений: три метода зовут свои пути и методы', async () => {
+  const calls = []
+  const transport = createTransport({
+    fetchImpl: async (url, init) => {
+      calls.push([init.method, url])
+      return new Response(JSON.stringify({ ok: true, notifications: [], unackedCount: 0 }), { status: 200 })
+    },
+  })
+  await transport.notifications({ unackedOnly: true })
+  await transport.notificationAck('n1')
+  await transport.notificationsAck()
+  assert.deepEqual(calls, [
+    ['GET', PANEL_BASE + '/notifications?unackedOnly=true'],
+    ['POST', PANEL_BASE + '/notifications/ack'],
+    ['POST', PANEL_BASE + '/notifications/ack-all'],
+  ])
 })
 
 test('транспорт: каждый клиентский роут объявлен на хосте, неподключённый инструмент называет себя', async () => {

@@ -68,6 +68,29 @@ test('notification_ack: агенту нельзя (K: владелец/орке�
   }, { actor: 'agent' });
 });
 
+test('notification_ack_all: отмечает все 2 -> 0, повтор идемпотентен (пустой acked, 0)', async () => {
+  await withTools(async (tools) => {
+    const first = tools.notificationAckAll({});
+    assert.deepEqual(first.acked.sort(), ['n1', 'n2']);
+    assert.equal(first.unackedCount, 0);
+
+    const second = tools.notificationAckAll({});
+    assert.deepEqual(second.acked, []);
+    assert.equal(second.unackedCount, 0);
+  });
+});
+
+test('notification_ack_all: агенту нельзя (K: владелец/оркестратор), строки не меняются', async () => {
+  await withTools(async (tools, store) => {
+    assert.throws(() => tools.notificationAckAll({}), (error) => {
+      assert.ok(error instanceof NotificationToolError);
+      assert.equal(error.code, 'FORBIDDEN');
+      return true;
+    });
+    assert.equal(store.notifications.unackedCount(), 2);
+  }, { actor: 'agent' });
+});
+
 test('валидация: id обязателен, unackedOnly - boolean, аргументы - объект', async () => {
   await withTools(async (tools) => {
     assert.throws(() => tools.notificationAck({}), /notification_ack\.id/);

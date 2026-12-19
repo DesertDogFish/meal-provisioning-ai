@@ -177,13 +177,12 @@ test('модель: время из createdAt и нормализация уве
   assert.throws(() => parseNotifications({}), /notifications/)
 })
 
-test('не подключено: реальный транспорт без роута уведомлений - честный заголовок', async () => {
-  const hostElement = await mount(React.createElement(NotificationsPage, { transport: createTransport() }))
+test('реальный транспорт: роуты подключены, сбой сети - offline, а не «не подключено»', async () => {
+  const transport = createTransport({ fetchImpl: async () => { throw new Error('нет сети') } })
+  const hostElement = await mount(React.createElement(NotificationsPage, { transport }))
 
-  assert.equal(hostElement.querySelector('.state-title').textContent, 'Уведомления не подключены')
-  assert.ok(hostElement.textContent.includes('среза хранилища уведомлений'))
-  assert.equal(hostElement.querySelector('.offline-bar'), null)
-  assert.ok(hostElement.querySelector('.chat-line').textContent.includes('не подключен'))
+  assert.ok(hostElement.querySelector('.offline-bar[role="status"]'))
+  assert.equal(hostElement.textContent.includes('Уведомления не подключены'), false)
   assert.equal(hostElement.querySelectorAll('.notif-item').length, 0)
 })
 

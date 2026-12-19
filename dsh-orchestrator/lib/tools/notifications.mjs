@@ -2,8 +2,8 @@
  * Уведомления оркестратора (k5812): чтение центра S8 и подтверждение прочтения.
  *
  * notification_ack - канонический инструмент K (владелец/оркестратор), notification_list -
- * чтение для центра. ack идемпотентен: повтор возвращает прежние ackedAt/ackedBy и тот же
- * счётчик непрочитанных. Строки создают сервисы (тик/панель) через store.notifications.create;
+ * чтение для центра, notification_ack_all - «прочитать все». ack идемпотентен: повтор
+ * возвращает прежние ackedAt/ackedBy и тот же счётчик непрочитанных. Строки создают сервисы (тик/панель) через store.notifications.create;
  * инструмента создания нет - центр только читает и помечает прочитанным.
  */
 
@@ -81,5 +81,13 @@ export function createNotificationTools({ store, actor = 'lead' } = {}) {
     return { id: row.id, ackedAt: row.ackedAt, ackedBy: row.ackedBy, unackedCount: store.notifications.unackedCount() };
   };
 
-  return Object.freeze({ notificationList, notificationAck });
+  /** notification_ack_all: отметить все непрочитанные; повтор идемпотентен (пустой acked, счётчик 0). */
+  const notificationAckAll = (args = {}) => {
+    requireArgs(args, 'notification_ack_all');
+    assertCanAck();
+    const acked = store.notifications.list({ unackedOnly: true }).map((row) => store.notifications.ack(row.id, actor).id);
+    return { acked, unackedCount: store.notifications.unackedCount() };
+  };
+
+  return Object.freeze({ notificationList, notificationAck, notificationAckAll });
 }
