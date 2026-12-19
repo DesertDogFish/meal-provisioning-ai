@@ -1154,7 +1154,7 @@ test('agents: живой снимок сессии добавляет субаг
   })
 })
 
-test('agents: без снимка живой статус считается по реестру store - dead виден', async () => {
+test('agents: без снимка живой статус считается по реестру store - dead виден без провала', async () => {
   await withRoutes(async ({ routes, store }) => {
     seedAgents(store, ['coder-1', 'coder-2'])
     const old = new Date(Date.now() - 120 * 60000).toISOString()
@@ -1163,7 +1163,8 @@ test('agents: без снимка живой статус считается п�
     assert.equal(list.status, 200)
     assert.deepEqual(list.body.agents.map((agent) => agent.name).sort(), ['coder-1', 'coder-2', 'coder-old'])
     assert.equal(list.body.agents.find((agent) => agent.name === 'coder-old').status, 'dead')
-    assert.ok(list.body.failures.some((failure) => failure.agent === 'coder-old'))
+    // k5946: провал - только потеря открытой работы; мёртвый без замера/карточки - не провал.
+    assert.deepEqual(list.body.failures, [])
   })
 })
 
