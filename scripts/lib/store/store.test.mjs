@@ -18,8 +18,8 @@ import {
 
 const SCHEMA_TABLES = [
   'agents', 'attachments', 'card_comment_acks', 'card_comments', 'cards', 'columns',
-  'command_receipts', 'events', 'experiments', 'measurements', 'release_check_runs',
-  'releases', 'settings', 'soul_versions',
+  'command_receipts', 'events', 'experiments', 'measurements', 'notifications',
+  'release_check_runs', 'releases', 'settings', 'soul_versions',
 ];
 const METRIC_COLUMNS = ['tokens_in', 'tokens_out', 'tool_calls', 'retries', 'rounds'];
 
@@ -468,6 +468,106 @@ describe('db: миграция схемы', () => {
       raw.close();
     }
     expect(fs.readdirSync(path.join(dir, 'backups')).filter((name) => name.endsWith('.db'))).toHaveLength(1);
+  });
+
+  it('v5 -> v6: notifications добавлена, строки N->N, backup остаётся версии 5', () => {
+    // v5-эквивалент: полная схема текущего кода без новой таблицы и с user_version = 5.
+    const v5File = path.join(dir, 'v5.db');
+    const seed = openStore({ file: v5File });
+    try {
+      seed.columns.save({ id: 'todo', title: 'Todo', position: 0 });
+      seed.cards.create({ id: 'k1', columnId: 'todo', title: 'Живая карточка' });
+      seed.cards.addComment({ cardId: 'k1', author: 'lead', source: 'agent', text: 'коммент' });
+      seed.events.append({
+        kind: 'started', cardId: 'k1', agent: 'coder-1', actor: 'agent', rulesVersion: '1', payload: { agent: 'coder-1' },
+      });
+    } finally {
+      seed.close();
+    }
+    const raw = new DatabaseSync(v5File);
+    raw.exec('DROP TABLE notifications');
+    raw.exec('PRAGMA user_version = 5');
+    const before = {
+      version: raw.prepare('PRAGMA user_version').get().user_version,
+      cards: raw.prepare('SELECT COUNT(*) AS n FROM cards').get().n,
+      comments: raw.prepare('SELECT COUNT(*) AS n FROM card_comments').get().n,
+      events: raw.prepare('SELECT COUNT(*) AS n FROM events').get().n,
+    };
+    raw.close();
+    expect(before).toEqual({ version: 5, cards: 1, comments: 1, events: 1 });
+
+    const db = openDatabase({ file: v5File });
+    try {
+      expect(schemaVersion(db)).toBe(SCHEMA_VERSION);
+      expect(SCHEMA_VERSION).toBe(6);
+      expect(db.prepare("SELECT type, name FROM sqlite_master WHERE name = 'notifications' OR name LIKE 'idx_notifications%' ORDER BY name").all()
+        .map((row) => ({ type: row.type, name: row.name }))).toEqual([
+        { type: 'index', name: 'idx_notifications_card' },
+        { type: 'index', name: 'idx_notifications_unacked' },
+        { type: 'table', name: 'notifications' },
+      ]);
+      expect({
+        cards: db.prepare('SELECT COUNT(*) AS n FROM cards').get().n,
+        comments: db.prepare('SELECT COUNT(*) AS n FROM card_comments').get().n,
+        events: db.prepare('SELECT COUNT(*) AS n FROM events').get().n,
+      }).toEqual({ cards: before.cards, comments: before.comments, events: before.events });
+      expect(migrate(db)).toEqual({ applied: false, version: SCHEMA_VERSION });
+    } finally {
+      db.close();
+    }
+
+    const backups = fs.readdirSync(path.join(dir, 'backups')).filter((name) => name.endsWith('.db'));
+    expect(backups).toHaveLength(1);
+    const backup = new DatabaseSync(path.join(dir, 'backups', backups[0]));
+    try {
+      expect(backup.prepare('PRAGMA user_version').get().user_version).toBe(5);
+      expect(backup.prepare("SELECT name FROM sqlite_master WHERE name = 'notifications'").get()).toBeUndefined();
+      expect(backup.prepare('SELECT COUNT(*) AS n FROM cards').get().n).toBe(before.cards);
+    } finally {
+      backup.close();
+    }
+  });
+
+  it('копия реальной БД (ORCH_REAL_DB): миграция v5 -> v6 не теряет строки', (ctx) => {
+    const source = process.env.ORCH_REAL_DB;
+    if (!source || !fs.existsSync(source)) return ctx.skip();
+    const copy = path.join(dir, 'real-copy.db');
+    fs.copyFileSync(source, copy);
+    if (fs.existsSync(source + '-wal')) fs.copyFileSync(source + '-wal', copy + '-wal');
+
+    const countRows = (db) => ({
+      cards: db.prepare('SELECT COUNT(*) AS n FROM cards').get().n,
+      comments: db.prepare('SELECT COUNT(*) AS n FROM card_comments').get().n,
+      events: db.prepare('SELECT COUNT(*) AS n FROM events').get().n,
+    });
+    const probe = new DatabaseSync(copy);
+    let before;
+    try {
+      before = { version: probe.prepare('PRAGMA user_version').get().user_version, ...countRows(probe) };
+    } finally {
+      probe.close();
+    }
+    // Уже мигрированную БД не трогаем: этот drill - про переход v5 -> v6.
+    if (before.version !== 5) return ctx.skip();
+
+    let after;
+    const db = openDatabase({ file: copy });
+    try {
+      expect(schemaVersion(db)).toBe(SCHEMA_VERSION);
+      after = { version: schemaVersion(db), ...countRows(db) };
+      expect(countRows(db)).toEqual({ cards: before.cards, comments: before.comments, events: before.events });
+    } finally {
+      db.close();
+    }
+    const backups = fs.readdirSync(path.join(dir, 'backups')).filter((name) => name.endsWith('.db'));
+    expect(backups).toHaveLength(1);
+    const backup = new DatabaseSync(path.join(dir, 'backups', backups[0]));
+    try {
+      expect(backup.prepare('PRAGMA user_version').get().user_version).toBe(5);
+    } finally {
+      backup.close();
+    }
+    console.log('real DB copy:', JSON.stringify({ before, after }));
   });
 
   it('downgrade запрещён: БД новее кода - понятная ошибка, а не работа вслепую', () => {

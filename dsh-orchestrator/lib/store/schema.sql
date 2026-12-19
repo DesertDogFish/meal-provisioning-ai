@@ -219,3 +219,18 @@ CREATE TABLE IF NOT EXISTS command_receipts (
   result_json TEXT NOT NULL,
   created_at  TEXT NOT NULL
 );
+
+-- Уведомления центра S8 (k5812): payload - JSON-объект строкой, как events.payload_json.
+-- acked_at/acked_by заполняются один раз: повторный ack не перезаписывает первый.
+-- O.1 эпика таблицу пока не описывает - O.1 правит владелец, не код.
+CREATE TABLE IF NOT EXISTS notifications (
+  id         TEXT PRIMARY KEY,
+  kind       TEXT NOT NULL,
+  card_id    TEXT,
+  payload    TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  acked_at   TEXT,
+  acked_by   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_unacked ON notifications(created_at) WHERE acked_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_notifications_card ON notifications(card_id, created_at);

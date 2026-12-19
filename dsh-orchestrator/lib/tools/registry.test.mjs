@@ -29,7 +29,7 @@ function execFor(dir, header = {}) {
   }
 }
 
-/** Workspace, board columns and the 50 definitions over a temporary store. */
+/** Workspace, board columns and the 52 definitions over a temporary store. */
 async function setup(dir) {
   const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
   const store = workspace.storeFor(dir)
@@ -40,12 +40,12 @@ async function setup(dir) {
   return { workspace, byName: new Map(definitions.map((tool) => [tool.name, tool])) }
 }
 
-test('definitions: 50 canonical names, unique, full DSH contract', () => {
+test('definitions: 52 canonical names, unique, full DSH contract', () => {
   const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
   try {
     const definitions = createToolDefinitions({ workspace, catalog: async () => ['sub/subq-savant-1.4'] })
-    assert.equal(definitions.length, 50)
-    assert.equal(new Set(definitions.map((tool) => tool.name)).size, 50)
+    assert.equal(definitions.length, 52)
+    assert.equal(new Set(definitions.map((tool) => tool.name)).size, 52)
     for (const tool of definitions) {
       assert.equal(typeof tool.description, 'string')
       assert.equal(tool.parameters.type, 'object')
@@ -56,6 +56,30 @@ test('definitions: 50 canonical names, unique, full DSH contract', () => {
   } finally {
     workspace.dispose()
   }
+})
+
+test('notification tools: ack через адаптер идемпотентен, доменный отказ - значением', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      workspace.storeFor(dir).notifications.create({ id: 'n1', kind: 'ci_red' })
+      const listed = await byName.get('notification_list').execute({}, execFor(dir))
+      assert.equal(listed.ok, true)
+      assert.equal(listed.result.unackedCount, 1)
+
+      const ack = byName.get('notification_ack')
+      const first = await ack.execute({ id: 'n1' }, execFor(dir))
+      assert.equal(first.ok, true)
+      assert.equal(first.result.unackedCount, 0)
+      const second = await ack.execute({ id: 'n1' }, execFor(dir))
+      assert.equal(second.result.ackedAt, first.result.ackedAt)
+
+      assert.deepEqual(await ack.execute({ id: 'нет-такого' }, execFor(dir)),
+        { ok: false, code: 'NOTIFICATION_NOT_FOUND', message: 'уведомление «нет-такого» не найдено' })
+    } finally {
+      workspace.dispose()
+    }
+  })
 })
 
 test('actorKind: no session is the owner, root session is the lead, child is an agent', () => {

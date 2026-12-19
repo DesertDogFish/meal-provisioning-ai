@@ -22,6 +22,7 @@ import { MAX_STAGE_SEC, STAGE_NAMES, createFlowTools } from './flow.mjs';
 import { MaintenanceToolError, createMaintenanceTools } from './maintenance.mjs';
 import { MetricToolError, createMetricTools } from './metrics.mjs';
 import { ModelToolError, createModelTools } from './models.mjs';
+import { NotificationToolError, createNotificationTools } from './notifications.mjs';
 import { PoolToolError, createPoolTools } from './pool.mjs';
 import { createReleaseRuntime } from './release-runtime.mjs';
 import { ReleaseToolError } from './releases.mjs';
@@ -302,7 +303,8 @@ export function defineTool({ name, description, parameters, invoke, render = (_a
           || error instanceof SpawnToolError
           || error instanceof ReleaseToolError || error instanceof ProviderError
           || error instanceof CiToolError || error instanceof ExperimentToolError
-          || error instanceof MaintenanceToolError || error instanceof RegistryToolError) {
+          || error instanceof MaintenanceToolError || error instanceof NotificationToolError
+          || error instanceof RegistryToolError) {
           return { ok: false, code: error.code, message: error.message };
         }
         if (error instanceof TypeError) return { ok: false, code: 'INVALID_ARGUMENT', message: error.message };
@@ -795,10 +797,24 @@ const SPECS = Object.freeze([
     }, ['id', 'reason']),
     call: (api, args) => api.experiments.experimentStop(args),
   },
+  {
+    name: 'notification_list',
+    description: 'List orchestrator notifications, newest first, with the unread count; unackedOnly hides acknowledged ones.',
+    parameters: objectSchema({
+      unackedOnly: boolean('Only notifications not acknowledged yet.'),
+    }),
+    call: (api, args) => api.notifications.notificationList(args),
+  },
+  {
+    name: 'notification_ack',
+    description: 'Mark a notification as read; repeating it is idempotent and keeps the first ack time.',
+    parameters: objectSchema({ id: text('Notification id.') }, ['id']),
+    call: (api, args) => api.notifications.notificationAck(args),
+  },
 ]);
 
 /**
- * 49 определений A-среза: актор и store разрешаются на каждом вызове из exec.
+ * 52 определения A-среза: актор и store разрешаются на каждом вызове из exec.
  *
  * @param {object} params
  *   workspace - createWorkspaceScope(); catalog - async () => string[] каталог моделей профиля;
@@ -845,6 +861,7 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
       spawn: createSpawnTools({ store, actor, agent }),
       ci: createCiTools({ store, actor, provider }),
       maintenance: createMaintenanceTools({ store, actor, root }),
+      notifications: createNotificationTools({ store, actor }),
       models: createModelTools({ catalog }),
       pool: async () => createPoolTools({ store, actor, modelCatalog: await catalogOrNull() }),
     };
