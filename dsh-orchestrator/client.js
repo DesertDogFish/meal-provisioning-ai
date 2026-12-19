@@ -35,11 +35,11 @@ __export(entry_exports, {
   default: () => entry_default
 });
 module.exports = __toCommonJS(entry_exports);
-var import_react33 = __toESM(require("react"), 1);
+var import_react35 = __toESM(require("react"), 1);
 
 // client-src/shell.jsx
-var import_react31 = __toESM(require("react"), 1);
-var import_react32 = require("react");
+var import_react33 = __toESM(require("react"), 1);
+var import_react34 = require("react");
 
 // client-src/screens/board.jsx
 var import_react4 = __toESM(require("react"), 1);
@@ -74,7 +74,7 @@ var drawer_css_default = `/* S3 · Drawer карточки - стили стра
   80% { transform: translateX(1px); }
 }
 
-@scope (.orch-panel-root) {
+@scope (.orch-card-drawer) {
   /* ---------- иконки (набор drawer'а) ---------- */
   :scope {
     --ic-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E");
@@ -523,6 +523,25 @@ var drawer_css_default = `/* S3 · Drawer карточки - стили стра
   [data-state="attachments"] .pane-attachments,
   [data-state="attachments-empty"] .pane-attachments,
   [data-state="measures"] .pane-measures { display: block; }
+
+  /* ---------- шапка панели: card.css ---------- */
+  .pane-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+
+  .pane-title {
+    color: var(--text-dim);
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
 
   [data-state="comments"] .drawer-body { display: flex; flex-direction: column; overflow: hidden; }
   [data-state="comments"] .pane-comments { display: flex; flex: 1; flex-direction: column; min-height: 0; }
@@ -1705,7 +1724,7 @@ function EpicStackSection({ card, transport, onOpenCard }) {
   }, [card.id, hasChildren, transport]);
   if (!hasChildren) return null;
   const open = (id) => onOpenCard?.(id);
-  return /* @__PURE__ */ import_react.default.createElement("section", { className: "orch-epic epic-drawer", "aria-label": "Стек эпика" }, /* @__PURE__ */ import_react.default.createElement("style", null, epic_css_default), /* @__PURE__ */ import_react.default.createElement("div", { className: "epic-drawer-head" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "meta-label" }, "Стек эпика")), state.status === "loading" ? /* @__PURE__ */ import_react.default.createElement("p", { className: "empty-note", role: "status" }, "Загрузка стека…") : null, state.status === "error" ? /* @__PURE__ */ import_react.default.createElement("div", { className: "notice", role: "alert" }, /* @__PURE__ */ import_react.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), /* @__PURE__ */ import_react.default.createElement("span", null, "Стек эпика недоступен: ", state.message)) : null, state.status === "ready" ? /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "epic-progress" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "epic-progress-text" }, "готово ", state.progress.done, " из ", state.progress.total), /* @__PURE__ */ import_react.default.createElement("span", { className: "epic-progress-percent" }, state.progress.percent, "%"), /* @__PURE__ */ import_react.default.createElement(
+  return /* @__PURE__ */ import_react.default.createElement("section", { className: "orch-epic", "aria-label": "Стек эпика" }, /* @__PURE__ */ import_react.default.createElement("style", null, epic_css_default), /* @__PURE__ */ import_react.default.createElement("div", { className: "pane-head" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "pane-title" }, "Стек эпика")), state.status === "loading" ? /* @__PURE__ */ import_react.default.createElement("p", { className: "empty-note", role: "status" }, "Загрузка стека…") : null, state.status === "error" ? /* @__PURE__ */ import_react.default.createElement("div", { className: "notice", role: "alert" }, /* @__PURE__ */ import_react.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), /* @__PURE__ */ import_react.default.createElement("span", null, "Стек эпика недоступен: ", state.message)) : null, state.status === "ready" ? /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "epic-progress" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "epic-progress-text" }, "готово ", state.progress.done, " из ", state.progress.total), /* @__PURE__ */ import_react.default.createElement("span", { className: "epic-progress-percent" }, state.progress.percent, "%"), /* @__PURE__ */ import_react.default.createElement(
     "span",
     {
       className: "epic-progress-bar",
@@ -1716,7 +1735,7 @@ function EpicStackSection({ card, transport, onOpenCard }) {
       "aria-valuenow": state.progress.done
     },
     /* @__PURE__ */ import_react.default.createElement("span", { className: "epic-progress-fill", style: { width: state.progress.percent + "%" } })
-  )), /* @__PURE__ */ import_react.default.createElement("div", { className: "d1-epic-children-inner epic-drawer-children" }, state.children.map((child, index) => /* @__PURE__ */ import_react.default.createElement("div", { className: "d1-epic-child" + (child.status === "running" ? " is-current" : ""), key: child.id }, /* @__PURE__ */ import_react.default.createElement("span", { className: "d1-order", "aria-hidden": "true" }, index + 1), /* @__PURE__ */ import_react.default.createElement(
+  )), /* @__PURE__ */ import_react.default.createElement("div", { className: "d1-epic-children-inner" }, state.children.map((child, index) => /* @__PURE__ */ import_react.default.createElement("div", { className: "d1-epic-child" + (child.status === "running" ? " is-current" : ""), key: child.id }, /* @__PURE__ */ import_react.default.createElement("span", { className: "d1-order", "aria-hidden": "true" }, index + 1), /* @__PURE__ */ import_react.default.createElement(
     "div",
     {
       className: "d1-epic-child-card",
@@ -2987,7 +3006,7 @@ function BoardView({ transport, search = "", onSearch }) {
     },
     onOpen: setOpenCardId
   }), [dragId, dropColumn, requestMove]);
-  return /* @__PURE__ */ import_react4.default.createElement("section", { className: "surface-panel board orch-board", "aria-label": "Доска оркестратора" }, /* @__PURE__ */ import_react4.default.createElement("style", null, BOARD_CSS), /* @__PURE__ */ import_react4.default.createElement("style", null, epic_css_default), state.status === "ready" ? /* @__PURE__ */ import_react4.default.createElement(
+  return /* @__PURE__ */ import_react4.default.createElement("section", { className: "surface-panel orch-board", "aria-label": "Доска оркестратора" }, /* @__PURE__ */ import_react4.default.createElement("style", null, BOARD_CSS), /* @__PURE__ */ import_react4.default.createElement("style", null, epic_css_default), state.status === "ready" ? /* @__PURE__ */ import_react4.default.createElement(
     BoardContent,
     {
       model: {
@@ -3027,7 +3046,7 @@ function BoardView({ transport, search = "", onSearch }) {
 // client-src/screens/placeholder.jsx
 var import_react6 = __toESM(require("react"), 1);
 function StateView2({ kind = "empty", title, text }) {
-  return /* @__PURE__ */ import_react6.default.createElement("section", { className: "state-view state-" + kind, "data-state": kind, role: "status" }, /* @__PURE__ */ import_react6.default.createElement("h2", { className: "state-title" }, title), text ? /* @__PURE__ */ import_react6.default.createElement("p", { className: "state-text" }, text) : null);
+  return /* @__PURE__ */ import_react6.default.createElement("section", { "data-state": kind, role: "status" }, /* @__PURE__ */ import_react6.default.createElement("h2", { className: "state-title" }, title), text ? /* @__PURE__ */ import_react6.default.createElement("p", { className: "state-text" }, text) : null);
 }
 
 // client-src/screens/metrics.jsx
@@ -3292,7 +3311,7 @@ function MetricsScreen({ transport }) {
   const api = (0, import_react8.useMemo)(() => transport ?? createTransport(), [transport]);
   const [days, setDays] = (0, import_react8.useState)(PERIOD_DAYS[0]);
   const [state, reload] = useMetrics(api, days);
-  return /* @__PURE__ */ import_react7.default.createElement("section", { className: "surface-panel metrics orch-metrics", "aria-label": "Метрики проекта" }, /* @__PURE__ */ import_react7.default.createElement("style", null, metrics_css_default), /* @__PURE__ */ import_react7.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react7.default.createElement("div", { className: "dash" }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "dash-head" }, /* @__PURE__ */ import_react7.default.createElement("div", null, /* @__PURE__ */ import_react7.default.createElement("h1", null, "Метрики"), /* @__PURE__ */ import_react7.default.createElement("p", { className: "dash-sub" }, "meal-provisioning · окно ", days, " дней · агрегаты metric_show")), /* @__PURE__ */ import_react7.default.createElement("div", { className: "seg", role: "group", "aria-label": "Период метрик" }, PERIOD_DAYS.map((value) => /* @__PURE__ */ import_react7.default.createElement(
+  return /* @__PURE__ */ import_react7.default.createElement("section", { className: "surface-panel orch-metrics", "aria-label": "Метрики проекта" }, /* @__PURE__ */ import_react7.default.createElement("style", null, metrics_css_default), /* @__PURE__ */ import_react7.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react7.default.createElement("div", { className: "dash" }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "dash-head" }, /* @__PURE__ */ import_react7.default.createElement("div", null, /* @__PURE__ */ import_react7.default.createElement("h1", null, "Метрики"), /* @__PURE__ */ import_react7.default.createElement("p", { className: "dash-sub" }, "meal-provisioning · окно ", days, " дней · агрегаты metric_show")), /* @__PURE__ */ import_react7.default.createElement("div", { className: "seg", role: "group", "aria-label": "Период метрик" }, PERIOD_DAYS.map((value) => /* @__PURE__ */ import_react7.default.createElement(
     "button",
     {
       key: value,
@@ -3667,7 +3686,7 @@ function JournalRow({ event, onOpenCard }) {
 }
 function JournalFeed({ model }) {
   const { state, page, groups, filtered, filters, today, incomplete, onRetry, onReset, onLoadOlder, onOpenCard, scrollRef, onScroll } = model;
-  return /* @__PURE__ */ import_react9.default.createElement("div", { className: "journal-scroll", "aria-label": "Лента событий", ref: scrollRef, onScroll }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "orch-states journal-state" }, /* @__PURE__ */ import_react9.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react9.default.createElement(
+  return /* @__PURE__ */ import_react9.default.createElement("div", { className: "journal-scroll", "aria-label": "Лента событий", ref: scrollRef, onScroll }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "orch-states" }, /* @__PURE__ */ import_react9.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react9.default.createElement(
     StateView,
     {
       state,
@@ -3675,7 +3694,7 @@ function JournalFeed({ model }) {
       skeleton: "list",
       empty: { title: "Журнал пуст", text: "Плагин ещё не записал ни одного события." }
     },
-    () => filtered.length ? /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, groups.map((group) => /* @__PURE__ */ import_react9.default.createElement("div", { key: group.day }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "day-head" }, /* @__PURE__ */ import_react9.default.createElement("h2", null, dayLabel(group.day, today)), /* @__PURE__ */ import_react9.default.createElement("span", null, group.events.length, " событий")), /* @__PURE__ */ import_react9.default.createElement("ol", { className: "journal-list" }, group.events.map((event) => /* @__PURE__ */ import_react9.default.createElement(JournalRow, { key: event.id, event, onOpenCard }))))), /* @__PURE__ */ import_react9.default.createElement("div", { className: "feed-more" }, /* @__PURE__ */ import_react9.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: onLoadOlder, disabled: page.nextCursor === null }, page.nextCursor === null ? "Старых событий нет" : "Показать ещё"), /* @__PURE__ */ import_react9.default.createElement("span", { className: "feed-count" }, "Показано ", page.events.length, " из ", page.total, incomplete ? " · загружено не всё" : ""))) : /* @__PURE__ */ import_react9.default.createElement("div", { className: "empty-found" }, /* @__PURE__ */ import_react9.default.createElement("p", { className: "feed-hint" }, "Нет событий по фильтру."), hasJournalFilters(filters) ? /* @__PURE__ */ import_react9.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onReset }, "Сбросить фильтры") : null)
+    () => filtered.length ? /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, groups.map((group) => /* @__PURE__ */ import_react9.default.createElement("div", { key: group.day }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "day-head" }, /* @__PURE__ */ import_react9.default.createElement("h2", null, dayLabel(group.day, today)), /* @__PURE__ */ import_react9.default.createElement("span", null, group.events.length, " событий")), /* @__PURE__ */ import_react9.default.createElement("ol", null, group.events.map((event) => /* @__PURE__ */ import_react9.default.createElement(JournalRow, { key: event.id, event, onOpenCard }))))), /* @__PURE__ */ import_react9.default.createElement("div", { className: "feed-more" }, /* @__PURE__ */ import_react9.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: onLoadOlder, disabled: page.nextCursor === null }, page.nextCursor === null ? "Старых событий нет" : "Показать ещё"), /* @__PURE__ */ import_react9.default.createElement("span", { className: "feed-count" }, "Показано ", page.events.length, " из ", page.total, incomplete ? " · загружено не всё" : ""))) : /* @__PURE__ */ import_react9.default.createElement("div", { className: "empty-found" }, /* @__PURE__ */ import_react9.default.createElement("p", { className: "feed-hint" }, "Нет событий по фильтру."), hasJournalFilters(filters) ? /* @__PURE__ */ import_react9.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onReset }, "Сбросить фильтры") : null)
   )));
 }
 function JournalView({
@@ -3699,10 +3718,10 @@ function JournalView({
   const events = (0, import_react10.useMemo)(() => sortNewestFirst(dedupeById([...liveEvents, ...loaded])), [liveEvents, loaded]);
   const typeOptions = (0, import_react10.useMemo)(() => {
     const present = new Set(events.map((event) => event.type));
-    const known = JOURNAL_TYPES.map((info) => info.id).filter((id) => present.has(id));
-    const rest = [...present].filter((id) => !known.includes(id)).sort();
+    const known2 = JOURNAL_TYPES.map((info) => info.id).filter((id) => present.has(id));
+    const rest = [...present].filter((id) => !known2.includes(id)).sort();
     const selected = filters.types.filter((id) => !present.has(id));
-    return [...known, ...rest, ...selected];
+    return [...known2, ...rest, ...selected];
   }, [events, filters.types]);
   const actorOptions = (0, import_react10.useMemo)(() => {
     const options = new Set(events.map((event) => event.actor));
@@ -7538,8 +7557,8 @@ function kindOfType(type, editable) {
   }
 }
 function settingMeta(key, value, entry) {
-  const known = REGISTRY.get(key);
-  if (known) return known;
+  const known2 = REGISTRY.get(key);
+  if (known2) return known2;
   const pattern = KEY_PATTERNS.find((rule) => rule.pattern.test(key));
   if (pattern) return pattern.spec;
   if (entry?.section || entry?.type) {
@@ -10577,7 +10596,7 @@ function ReviewQueueScreen({ transport }) {
       if (stateFilter !== "all") filterParts.push("вердикт «" + REVIEW_STATE_LABELS[stateFilter] + "»");
       if (complexity !== "all") filterParts.push("сложность " + complexity);
       if (query.trim()) filterParts.push("запрос «" + query.trim() + "»");
-      return /* @__PURE__ */ import_react20.default.createElement(import_react20.default.Fragment, null, /* @__PURE__ */ import_react20.default.createElement(ReviewKpi, { summary }), /* @__PURE__ */ import_react20.default.createElement(ComplexitySpectrum, { cards, active: complexity, onPick: setComplexity }), /* @__PURE__ */ import_react20.default.createElement("div", { className: "review-toolbar" }, /* @__PURE__ */ import_react20.default.createElement("div", { className: "seg review-filter", role: "group", "aria-label": "Фильтр по вердикту" }, /* @__PURE__ */ import_react20.default.createElement(
+      return /* @__PURE__ */ import_react20.default.createElement(import_react20.default.Fragment, null, /* @__PURE__ */ import_react20.default.createElement(ReviewKpi, { summary }), /* @__PURE__ */ import_react20.default.createElement(ComplexitySpectrum, { cards, active: complexity, onPick: setComplexity }), /* @__PURE__ */ import_react20.default.createElement("div", { className: "review-toolbar" }, /* @__PURE__ */ import_react20.default.createElement("div", { className: "seg", role: "group", "aria-label": "Фильтр по вердикту" }, /* @__PURE__ */ import_react20.default.createElement(
         "button",
         {
           type: "button",
@@ -13314,6 +13333,247 @@ function TickReportScreen({ transport: provided }) {
 }
 var Component13 = TickReportScreen;
 
+// client-src/screens/model-wizard.jsx
+var import_react31 = __toESM(require("react"), 1);
+var import_react32 = require("react");
+
+// client-src/styles/model-wizard-css.js
+var model_wizard_css_default = `
+@scope (.orch-mzw) {
+  :scope {
+    --ic-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l9.5 17h-19L12 3zM12 9v5'/%3E%3Cpath d='M12 17.5h.01'/%3E%3C/svg%3E");
+    --ic-copy: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='9' width='12' height='12' rx='2'/%3E%3Cpath d='M5 15V5a2 2 0 0 1 2-2h10'/%3E%3C/svg%3E");
+    --ic-expand: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 4H4v5M15 4h5v5M20 15v5h-5M4 15v5h5'/%3E%3C/svg%3E");
+    display: block;
+    height: 100%;
+    min-height: 0;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  h1, p, pre { margin: 0; }
+
+  /* ---------- иконки: app.css; .i, .i-chev-down и .i-x уже есть в shell.jsx ---------- */
+  .i-alert { --icon: var(--ic-alert); }
+  .i-copy { --icon: var(--ic-copy); }
+  .i-expand { --icon: var(--ic-expand); }
+  .mono { font-family: var(--font-mono); font-size: var(--fs-mono); line-height: var(--lh-mono); }
+
+  /* ---------- модалка: app.css .modal + 13-model-wizard.css ---------- */
+  .modal { position: fixed; top: 50%; left: 50%; z-index: 50; display: flex; flex-direction: column; width: 960px; height: 720px; max-width: calc(100vw - 32px); max-height: 100vh; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-panel); box-shadow: var(--shadow-modal); transform: translate(-50%, -50%); }
+  .mzw-modal { width: 720px; }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; height: 56px; padding: 0 16px 0 24px; border-bottom: 1px solid var(--border); }
+  .modal-title { font-size: var(--fs-h1); line-height: var(--lh-h1); font-weight: 600; }
+  .modal-body { display: flex; flex: 1; min-height: 0; }
+  .modal-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; height: 64px; padding: 0 24px; border-top: 1px solid var(--border); background: var(--surface); }
+  .modal-actions { display: flex; align-items: center; gap: 8px; }
+
+  /* ---------- кнопки: app.css ---------- */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--r-card); font-family: var(--font-sans); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 500; white-space: nowrap; cursor: pointer; text-decoration: none; transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+  .btn .i { --sz: 16px; }
+  .btn:hover { border-color: var(--border-strong); background: var(--surface-2); }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-contrast); }
+  .btn-primary:hover { background: var(--accent-fill-hover); border-color: var(--accent-fill-hover); }
+  .btn-secondary { background: var(--surface); border-color: var(--border); color: var(--text); }
+  .btn-secondary:hover { background: var(--surface-2); border-color: var(--border-strong); }
+  .btn-ghost { background: transparent; border-color: transparent; color: var(--text-muted); }
+  .btn-ghost:hover { background: var(--surface-2); border-color: transparent; color: var(--text); }
+  .btn[disabled] { opacity: 0.4; pointer-events: none; cursor: not-allowed; }
+
+  /* ---------- поля: app.css ---------- */
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .field-label { font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 500; color: var(--text-dim); }
+  .field-hint { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  /* .input - в shell.jsx; здесь только select и отключённые поля */
+  .select { width: 100%; min-width: 0; height: 32px; padding: 0 10px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+  .select:hover { border-color: var(--border-strong); }
+  .select:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring); }
+  .input:disabled, .select:disabled { background: var(--bg); color: var(--text-dim); cursor: not-allowed; }
+  .select-wrap { position: relative; min-width: 0; }
+  .select-wrap .i { position: absolute; top: 50%; right: 9px; --sz: 14px; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
+  .select { appearance: none; -webkit-appearance: none; padding-right: 28px; font-size: var(--fs-small); line-height: var(--lh-small); cursor: pointer; }
+
+  /* ---------- тег и уведомление: app.css ---------- */
+  .tag { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--r-chip); background: transparent; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; }
+  .notice { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: var(--r-card); background: var(--surface-2); color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .notice .i { --sz: 16px; margin-top: 0; }
+  .notice--warning { background: var(--warning-soft); color: var(--warning-ink); }
+
+  /* ---------- страница 13-model-wizard ---------- */
+  .mzw-body { flex: 1; flex-direction: column; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 20px 24px 24px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .mzw-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 18px; }
+  .mzw-step { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 40px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--bg); color: var(--text-muted); font-family: inherit; font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; text-align: left; text-decoration: none; appearance: none; cursor: pointer; }
+  .mzw-step:hover { border-color: var(--border-strong); color: var(--text); }
+  .mzw-num { display: grid; place-items: center; width: 22px; height: 22px; flex: none; border: 1px solid var(--border); border-radius: 50%; font-family: var(--font-mono); font-size: var(--fs-micro); line-height: 1; }
+  [data-state="model"] .mzw-step[data-step="model"],
+  [data-state="check"] .mzw-step[data-step="check"],
+  [data-state="slots"] .mzw-step[data-step="slots"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+  [data-state="model"] .mzw-step[data-step="model"] .mzw-num,
+  [data-state="check"] .mzw-step[data-step="check"] .mzw-num,
+  [data-state="slots"] .mzw-step[data-step="slots"] .mzw-num { border-color: transparent; background: var(--accent); color: var(--accent-contrast); }
+  [data-state="check"] .mzw-step[data-step="model"] .mzw-num,
+  [data-state="slots"] .mzw-step[data-step="model"] .mzw-num,
+  [data-state="slots"] .mzw-step[data-step="check"] .mzw-num { border-color: transparent; background: var(--success-soft); color: var(--success-ink); }
+  .mzw-content { display: none; flex-direction: column; gap: 14px; }
+  [data-state="model"] .mzw-content[data-step="model"],
+  [data-state="check"] .mzw-content[data-step="check"],
+  [data-state="slots"] .mzw-content[data-step="slots"] { display: flex; }
+  .mzw-lead { max-width: 64ch; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .mzw-content > .field-hint { max-width: 64ch; }
+  .mzw-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .mzw-check { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 28px; align-self: flex-start; color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); cursor: pointer; }
+  .mzw-check input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .mzw-check input:disabled { cursor: not-allowed; }
+  .mzw-check input:disabled + .mzw-check-box { opacity: 0.5; }
+  .mzw-check-box { width: 16px; height: 16px; flex: none; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface); }
+  .mzw-check input:checked + .mzw-check-box { border-color: var(--accent); background: var(--accent); }
+  .mzw-check input:focus-visible + .mzw-check-box { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .mzw-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--bg); }
+  .mzw-summary-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .mzw-summary-label { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .mzw-summary-model { color: var(--text); font-family: var(--font-mono); font-size: var(--fs-small); line-height: var(--lh-small); overflow-wrap: anywhere; }
+  .mzw-banner { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--warning); border-left-width: 4px; border-radius: var(--r-card); background: var(--warning-soft); color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .mzw-banner .i { --sz: 16px; flex: none; color: var(--warning); }
+  .mzw-banner strong { display: block; margin-bottom: 2px; font-weight: 600; }
+  .mzw-code-card { overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--bg); }
+  .mzw-code-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .mzw-code { margin: 0; padding: 12px; overflow-x: auto; color: var(--text); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: 1.6; white-space: pre; }
+  .mzw-code-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .mzw-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 420px; padding: 8px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .mzw-preview { overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); }
+  .mzw-preview-head, .mzw-preview-row, .mzw-preview-total { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; font-size: var(--fs-small); line-height: var(--lh-small); }
+  .mzw-preview-head { border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .mzw-preview-row { border-bottom: 1px solid var(--border); }
+  .mzw-preview-row .mono { overflow-wrap: anywhere; }
+  .mzw-preview-row .count { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .mzw-preview-total { background: var(--bg); color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .mzw-foot { display: none; }
+  [data-state="model"] .mzw-foot[data-foot="model"],
+  [data-state="check"] .mzw-foot[data-foot="check"],
+  [data-state="slots"] .mzw-foot[data-foot="slots"] { display: flex; }
+  .mzw-foot-hint { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+
+  /* S10 внутри модалки: тело не тянет высоту экрана */
+  .orch-states.mzw-state { flex: 1; height: auto; min-height: 0; padding: 0; overflow: visible; background: transparent; }
+  .mzw-state .state-body { padding: 16px 0; }
+}
+`;
+
+// client-src/screens/model-wizard.jsx
+var STEPS = Object.freeze([
+  Object.freeze({ id: "model", label: "Модель" }),
+  Object.freeze({ id: "check", label: "Проверка" }),
+  Object.freeze({ id: "slots", label: "Слоты" })
+]);
+var NOT_CONNECTED_LABEL = "Не подключено";
+var NOT_CONNECTED_TAG = "не подключено";
+var NOT_CONNECTED_TITLE4 = "Не подключено: у панели нет роута для каталога моделей и профиля DSH";
+var NOT_CONNECTED_OPTIONS2 = Object.freeze([Object.freeze({ value: "", label: NOT_CONNECTED_LABEL })]);
+var POOL_MODEL_PREFIX = "process.pool.models:";
+var POOL_UNIT = /^×(\d+)(?: · maxWorkers (\d+))?(?: · (?:без картинок|картинки))?$/;
+var isObject7 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+var numberOrNull4 = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+var known = (value) => value !== null && value !== void 0;
+var dash = (value) => known(value) ? String(value) : "—";
+function parsePoolUnit(value) {
+  const match = POOL_UNIT.exec(typeof value === "string" ? value : "");
+  if (!match) return null;
+  const count = Number(match[1]);
+  return { count, maxWorkers: match[2] ? Number(match[2]) : count };
+}
+function poolSummary(value) {
+  const registry = Array.isArray(value?.registry) ? value.registry.filter(isObject7) : [];
+  const rowValue = (key) => registry.find((entry) => entry.key === key)?.value;
+  const models = registry.filter((entry) => typeof entry.key === "string" && entry.key.startsWith(POOL_MODEL_PREFIX)).map((entry) => {
+    const unit = parsePoolUnit(entry.value);
+    return { model: entry.key.slice(POOL_MODEL_PREFIX.length), count: unit?.count ?? null, maxWorkers: unit?.maxWorkers ?? null };
+  });
+  const sum = (field) => models.length && models.every((item) => item[field] !== null) ? models.reduce((total, item) => total + item[field], 0) : null;
+  return { models, size: numberOrNull4(rowValue("process.pool.size")), slots: sum("count"), sumWip: sum("maxWorkers") };
+}
+function describeError14(cause) {
+  const message = cause?.message ?? String(cause);
+  if (isNotConnected(cause)) return { message, hint: "У настроек панели нет роута: проверьте, что плагин оркестратора загружен." };
+  return { message };
+}
+function usePool(transport) {
+  const [state, setState] = (0, import_react32.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react32.useState)(0);
+  const reload = (0, import_react32.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react32.useEffect)(() => {
+    let alive = true;
+    setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
+    transport.settings().then((value) => {
+      if (alive) setState({ status: "ready", data: poolSummary(value) });
+    }).catch((cause) => {
+      if (!alive) return;
+      setState((prev) => ({
+        status: cause?.code === "OFFLINE" ? "offline" : "error",
+        error: describeError14(cause),
+        lastData: prev.data ?? prev.lastData
+      }));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [transport, attempt]);
+  return [state, reload];
+}
+var Icon5 = ({ name }) => /* @__PURE__ */ import_react31.default.createElement("i", { className: "i i-" + name, "aria-hidden": "true" });
+function NotConnectedField({ id, label: label3 }) {
+  return /* @__PURE__ */ import_react31.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react31.default.createElement("label", { className: "field-label", htmlFor: id }, label3), /* @__PURE__ */ import_react31.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react31.default.createElement("select", { className: "select", id, defaultValue: "", disabled: true, title: NOT_CONNECTED_TITLE4 }, NOT_CONNECTED_OPTIONS2.map((option) => /* @__PURE__ */ import_react31.default.createElement("option", { key: option.value, value: option.value }, option.label))), /* @__PURE__ */ import_react31.default.createElement(Icon5, { name: "chev-down" })));
+}
+function StepNav({ step, onStep }) {
+  return /* @__PURE__ */ import_react31.default.createElement("nav", { className: "mzw-steps", "aria-label": "Шаги мастера" }, STEPS.map((item, index) => /* @__PURE__ */ import_react31.default.createElement(
+    "button",
+    {
+      key: item.id,
+      className: "mzw-step",
+      type: "button",
+      "data-step": item.id,
+      "aria-current": step === item.id ? "step" : void 0,
+      onClick: () => onStep(item.id)
+    },
+    /* @__PURE__ */ import_react31.default.createElement("span", { className: "mzw-num", "aria-hidden": "true" }, index + 1),
+    item.label
+  )));
+}
+function ModelStep() {
+  return /* @__PURE__ */ import_react31.default.createElement("section", { className: "mzw-content", "data-step": "model", "aria-label": "Шаг 1. Модель" }, /* @__PURE__ */ import_react31.default.createElement("p", { className: "mzw-lead" }, "Выбери провайдера из профиля DSH и модель из его каталога. Если каталог не отдан runtime, можно ввести ", /* @__PURE__ */ import_react31.default.createElement("span", { className: "mono" }, "provider/model-id"), " вручную."), /* @__PURE__ */ import_react31.default.createElement("div", { className: "mzw-grid" }, /* @__PURE__ */ import_react31.default.createElement(NotConnectedField, { id: "mzw-provider", label: "Провайдер" }), /* @__PURE__ */ import_react31.default.createElement(NotConnectedField, { id: "mzw-model", label: "id модели" })), /* @__PURE__ */ import_react31.default.createElement("label", { className: "mzw-check" }, /* @__PURE__ */ import_react31.default.createElement("input", { type: "checkbox", disabled: true, "aria-label": "Модель понимает картинки", title: NOT_CONNECTED_TITLE4 }), /* @__PURE__ */ import_react31.default.createElement("span", { className: "mzw-check-box", "aria-hidden": "true" }), /* @__PURE__ */ import_react31.default.createElement("span", null, "понимает картинки")), /* @__PURE__ */ import_react31.default.createElement("p", { className: "field-hint" }, "Если модель уже в ", /* @__PURE__ */ import_react31.default.createElement("span", { className: "mono" }, "allowedModels"), " профиля, мастер после проверки сразу перейдёт к шагу «Слоты»."));
+}
+function CheckStep() {
+  return /* @__PURE__ */ import_react31.default.createElement("section", { className: "mzw-content", "data-step": "check", "aria-label": "Шаг 2. Проверка профиля DSH" }, /* @__PURE__ */ import_react31.default.createElement("div", { className: "mzw-summary" }, /* @__PURE__ */ import_react31.default.createElement("div", { className: "mzw-summary-main" }, /* @__PURE__ */ import_react31.default.createElement("span", { className: "mzw-summary-label" }, "Выбранная модель"), /* @__PURE__ */ import_react31.default.createElement("span", { className: "mzw-summary-model" }, "Не выбрана")), /* @__PURE__ */ import_react31.default.createElement("span", { className: "tag" }, NOT_CONNECTED_TAG)), /* @__PURE__ */ import_react31.default.createElement("div", { className: "mzw-banner" }, /* @__PURE__ */ import_react31.default.createElement(Icon5, { name: "alert" }), /* @__PURE__ */ import_react31.default.createElement("div", null, /* @__PURE__ */ import_react31.default.createElement("strong", null, "Каталог моделей и профиль DSH не подключены к панели."), "Выбор модели и проверка allowedModels появятся с роутом панели. Плагин сам файл профиля не правит.")), /* @__PURE__ */ import_react31.default.createElement("div", { className: "mzw-code-card" }, /* @__PURE__ */ import_react31.default.createElement("div", { className: "mzw-code-head" }, /* @__PURE__ */ import_react31.default.createElement("span", null, "cordis.patch.yml"), /* @__PURE__ */ import_react31.default.createElement("span", null, "сниппет")), /* @__PURE__ */ import_react31.default.createElement("pre", { className: "mzw-code" }, "не подключено: сниппет собирается по выбранной модели")), /* @__PURE__ */ import_react31.default.createElement("div", { className: "mzw-code-actions" }, /* @__PURE__ */ import_react31.default.createElement("button", { className: "btn btn-secondary", type: "button", disabled: true, title: NOT_CONNECTED_TITLE4 }, /* @__PURE__ */ import_react31.default.createElement(Icon5, { name: "copy" }), "Скопировать сниппет"), /* @__PURE__ */ import_react31.default.createElement("button", { className: "btn btn-ghost", type: "button", disabled: true, title: NOT_CONNECTED_TITLE4 }, /* @__PURE__ */ import_react31.default.createElement(Icon5, { name: "expand" }), "Открыть файл профиля")), /* @__PURE__ */ import_react31.default.createElement("div", { className: "mzw-status" }, /* @__PURE__ */ import_react31.default.createElement("span", { className: "field-label" }, "Статус в пуле"), /* @__PURE__ */ import_react31.default.createElement("span", { className: "tag" }, NOT_CONNECTED_TAG)), /* @__PURE__ */ import_react31.default.createElement("p", { className: "field-hint" }, "Можно добавить в пул сразу — статус unregistered. Тик раз в минуту перепроверит каталог после правки конфига и перезапуска DSH; когда модель появится, она станет active без повторных действий."));
+}
+function noticeText(pool, over) {
+  if (!known(pool?.sumWip) || !known(pool?.size)) return "Не подключено: состав пула и порог WIP не пришли от панели.";
+  if (over) return "Сумма WIP " + pool.sumWip + " выше порога " + pool.size + " — оркестратор будет предупреждать, но не блокировать работу.";
+  return "Сумма WIP " + pool.sumWip + " в пределах порога " + pool.size + ".";
+}
+function SlotsStep({ pool }) {
+  const models = pool?.models ?? [];
+  const over = known(pool?.sumWip) && known(pool?.size) && pool.sumWip > pool.size;
+  return /* @__PURE__ */ import_react31.default.createElement("section", { className: "mzw-content", "data-step": "slots", "aria-label": "Шаг 3. Слоты" }, /* @__PURE__ */ import_react31.default.createElement("div", { className: "mzw-summary" }, /* @__PURE__ */ import_react31.default.createElement("div", { className: "mzw-summary-main" }, /* @__PURE__ */ import_react31.default.createElement("span", { className: "mzw-summary-label" }, "Модель"), /* @__PURE__ */ import_react31.default.createElement("span", { className: "mzw-summary-model" }, "Не выбрана")), /* @__PURE__ */ import_react31.default.createElement("span", { className: "tag" }, NOT_CONNECTED_TAG)), /* @__PURE__ */ import_react31.default.createElement("div", { className: "mzw-grid" }, /* @__PURE__ */ import_react31.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react31.default.createElement("label", { className: "field-label", htmlFor: "mzw-count" }, "count"), /* @__PURE__ */ import_react31.default.createElement("input", { className: "input", id: "mzw-count", type: "number", min: "1", max: "8", placeholder: "—", disabled: true, title: NOT_CONNECTED_TITLE4 })), /* @__PURE__ */ import_react31.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react31.default.createElement("label", { className: "field-label", htmlFor: "mzw-maxworkers" }, "maxWorkers"), /* @__PURE__ */ import_react31.default.createElement("input", { className: "input", id: "mzw-maxworkers", type: "number", min: "1", max: "8", placeholder: "—", disabled: true, title: NOT_CONNECTED_TITLE4 }))), /* @__PURE__ */ import_react31.default.createElement("div", { className: "mzw-preview" }, /* @__PURE__ */ import_react31.default.createElement("div", { className: "mzw-preview-head" }, /* @__PURE__ */ import_react31.default.createElement("span", null, "Итоговый пул"), /* @__PURE__ */ import_react31.default.createElement("span", null, "WIP")), models.length ? models.map((item) => /* @__PURE__ */ import_react31.default.createElement("div", { className: "mzw-preview-row", key: item.model }, /* @__PURE__ */ import_react31.default.createElement("span", { className: "mono" }, item.model), /* @__PURE__ */ import_react31.default.createElement("span", { className: "count" }, "× " + dash(item.count) + " · " + dash(item.maxWorkers)))) : /* @__PURE__ */ import_react31.default.createElement("div", { className: "mzw-preview-row" }, /* @__PURE__ */ import_react31.default.createElement("span", { className: "mono" }, NOT_CONNECTED_TAG), /* @__PURE__ */ import_react31.default.createElement("span", { className: "count" }, "—")), /* @__PURE__ */ import_react31.default.createElement("div", { className: "mzw-preview-total" }, /* @__PURE__ */ import_react31.default.createElement("span", null, "Слотов ", dash(pool?.slots), " · сумма WIP ", dash(pool?.sumWip)), /* @__PURE__ */ import_react31.default.createElement("span", null, "порог ", dash(pool?.size)))), /* @__PURE__ */ import_react31.default.createElement("div", { className: over ? "notice notice--warning" : "notice" }, /* @__PURE__ */ import_react31.default.createElement(Icon5, { name: "alert" }), /* @__PURE__ */ import_react31.default.createElement("div", null, noticeText(pool, over))), /* @__PURE__ */ import_react31.default.createElement("p", { className: "field-hint" }, "Модель добавится как unregistered; удаление из пула модель из профиля DSH не удаляет."));
+}
+var FOOTERS = Object.freeze([
+  Object.freeze({ id: "model", hint: "Шаг 1 из 3 · профиль DSH", back: null, next: "check", nextLabel: "Проверить" }),
+  Object.freeze({ id: "check", hint: "Шаг 2 из 3 · проверка каталога", back: "model", next: "slots", nextLabel: "Далее" }),
+  Object.freeze({ id: "slots", hint: "Шаг 3 из 3 · слоты", back: "check", next: null, nextLabel: "Добавить в пул" })
+]);
+function Footer({ onStep }) {
+  return FOOTERS.map((foot) => /* @__PURE__ */ import_react31.default.createElement("div", { className: "modal-foot mzw-foot", "data-foot": foot.id, key: foot.id }, /* @__PURE__ */ import_react31.default.createElement("span", { className: "mzw-foot-hint" }, foot.hint), /* @__PURE__ */ import_react31.default.createElement("div", { className: "modal-actions" }, foot.back ? /* @__PURE__ */ import_react31.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: () => onStep(foot.back) }, "Назад") : /* @__PURE__ */ import_react31.default.createElement("a", { className: "btn btn-secondary", href: "#/settings" }, "Отмена"), /* @__PURE__ */ import_react31.default.createElement("button", { className: "btn btn-primary", type: "button", disabled: !foot.next, title: foot.next ? void 0 : NOT_CONNECTED_TITLE4, onClick: foot.next ? () => onStep(foot.next) : void 0 }, foot.nextLabel))));
+}
+function WizardBody({ step, onStep, pool }) {
+  return /* @__PURE__ */ import_react31.default.createElement(import_react31.default.Fragment, null, /* @__PURE__ */ import_react31.default.createElement(StepNav, { step, onStep }), /* @__PURE__ */ import_react31.default.createElement(ModelStep, null), /* @__PURE__ */ import_react31.default.createElement(CheckStep, null), /* @__PURE__ */ import_react31.default.createElement(SlotsStep, { pool }));
+}
+function ModelWizardScreen({ transport: provided }) {
+  const transport = (0, import_react32.useMemo)(() => provided ?? createTransport(), [provided]);
+  const [step, setStep] = (0, import_react32.useState)("model");
+  const [state, reload] = usePool(transport);
+  const pool = state.status === "ready" ? state.data : state.lastData ?? null;
+  return /* @__PURE__ */ import_react31.default.createElement("section", { className: "orch-mzw", "data-state": step, "aria-label": "Мастер добавления модели" }, /* @__PURE__ */ import_react31.default.createElement("style", null, model_wizard_css_default), /* @__PURE__ */ import_react31.default.createElement("div", { className: "modal mzw-modal", role: "dialog", "aria-modal": "true", "aria-labelledby": "mzw-title" }, /* @__PURE__ */ import_react31.default.createElement("div", { className: "modal-head" }, /* @__PURE__ */ import_react31.default.createElement("h1", { className: "modal-title", id: "mzw-title" }, "Добавить модель в пул"), /* @__PURE__ */ import_react31.default.createElement("a", { className: "btn-icon", href: "#/settings", "aria-label": "Закрыть мастер" }, /* @__PURE__ */ import_react31.default.createElement(Icon5, { name: "x" }))), /* @__PURE__ */ import_react31.default.createElement("div", { className: "modal-body mzw-body" }, /* @__PURE__ */ import_react31.default.createElement("div", { className: "orch-states mzw-state" }, /* @__PURE__ */ import_react31.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react31.default.createElement(StateView, { state, skeleton: "list", onRetry: reload }, () => /* @__PURE__ */ import_react31.default.createElement(WizardBody, { step, onStep: setStep, pool })))), /* @__PURE__ */ import_react31.default.createElement(Footer, { onStep: setStep })));
+}
+var Component14 = ModelWizardScreen;
+
 // client-src/shell.jsx
 var PANEL_ID = "@local/dsh-orchestrator";
 var PROJECT_NAME = "meal-provisioning";
@@ -14560,13 +14820,13 @@ function currentPath(location = globalThis.location) {
   return path2.startsWith("/") ? path2 : "/board";
 }
 function useRoute() {
-  const [path2, setPath] = (0, import_react32.useState)(() => currentPath());
-  (0, import_react32.useEffect)(() => {
+  const [path2, setPath] = (0, import_react34.useState)(() => currentPath());
+  (0, import_react34.useEffect)(() => {
     const onChange = () => setPath(currentPath());
     globalThis.addEventListener?.("hashchange", onChange);
     return () => globalThis.removeEventListener?.("hashchange", onChange);
   }, []);
-  const navigate = (0, import_react32.useCallback)((next) => {
+  const navigate = (0, import_react34.useCallback)((next) => {
     if (globalThis.location) globalThis.location.hash = next;
     setPath(next);
   }, []);
@@ -14584,22 +14844,22 @@ function systemTheme() {
   return globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 function usePanelTheme() {
-  const [choice, setChoice] = (0, import_react32.useState)(storedThemeChoice);
-  const [system, setSystem] = (0, import_react32.useState)(systemTheme);
-  (0, import_react32.useEffect)(() => {
+  const [choice, setChoice] = (0, import_react34.useState)(storedThemeChoice);
+  const [system, setSystem] = (0, import_react34.useState)(systemTheme);
+  (0, import_react34.useEffect)(() => {
     const media = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
     if (!media) return;
     const onChange = () => setSystem(media.matches ? "dark" : "light");
     media.addEventListener?.("change", onChange);
     return () => media.removeEventListener?.("change", onChange);
   }, []);
-  (0, import_react32.useEffect)(() => {
+  (0, import_react34.useEffect)(() => {
     try {
       globalThis.localStorage?.setItem(THEME_KEY, choice);
     } catch {
     }
   }, [choice]);
-  const cycle = (0, import_react32.useCallback)(() => {
+  const cycle = (0, import_react34.useCallback)(() => {
     setChoice((current) => current === "light" ? "dark" : current === "dark" ? "system" : "light");
   }, []);
   return { choice, resolved: choice === "system" ? system : choice, cycle };
@@ -14613,17 +14873,17 @@ function activeTab(path2) {
   return "board";
 }
 function PanelLink({ to, navigate, children, ...rest }) {
-  return /* @__PURE__ */ import_react31.default.createElement("a", { href: "#" + to, ...rest, onClick: (event) => {
+  return /* @__PURE__ */ import_react33.default.createElement("a", { href: "#" + to, ...rest, onClick: (event) => {
     event.preventDefault();
     navigate(to);
   } }, children);
 }
 function BrandMark() {
-  return /* @__PURE__ */ import_react31.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react31.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react31.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react31.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react31.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react31.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react31.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
+  return /* @__PURE__ */ import_react33.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react33.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react33.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react33.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react33.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react33.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react33.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
 }
 var SEARCH_WRAP_STYLE = { position: "relative", flex: "0 1 200px", minWidth: 0 };
 function GlobalSearch({ search, onSearch }) {
-  return /* @__PURE__ */ import_react31.default.createElement("div", { className: "search", style: SEARCH_WRAP_STYLE }, /* @__PURE__ */ import_react31.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react31.default.createElement(
+  return /* @__PURE__ */ import_react33.default.createElement("div", { className: "search", style: SEARCH_WRAP_STYLE }, /* @__PURE__ */ import_react33.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react33.default.createElement(
     "input",
     {
       className: "input",
@@ -14633,13 +14893,13 @@ function GlobalSearch({ search, onSearch }) {
       value: search,
       onChange: (event) => onSearch(event.target.value)
     }
-  ), search ? /* @__PURE__ */ import_react31.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => onSearch("") }, /* @__PURE__ */ import_react31.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null);
+  ), search ? /* @__PURE__ */ import_react33.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => onSearch("") }, /* @__PURE__ */ import_react33.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null);
 }
 var HINT_STYLE = { margin: 0, padding: "8px 14px", color: "var(--text-muted)", fontSize: "var(--fs-small)", lineHeight: "var(--lh-small)" };
 function NotificationCenter() {
-  const [open, setOpen] = (0, import_react32.useState)(false);
-  const wrapRef = (0, import_react32.useRef)(null);
-  (0, import_react32.useEffect)(() => {
+  const [open, setOpen] = (0, import_react34.useState)(false);
+  const wrapRef = (0, import_react34.useRef)(null);
+  (0, import_react34.useEffect)(() => {
     if (!open) return;
     const onDown = (event) => {
       if (!wrapRef.current?.contains(event.target)) setOpen(false);
@@ -14654,7 +14914,7 @@ function NotificationCenter() {
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
-  return /* @__PURE__ */ import_react31.default.createElement("div", { ref: wrapRef, style: { position: "relative" } }, /* @__PURE__ */ import_react31.default.createElement(
+  return /* @__PURE__ */ import_react33.default.createElement("div", { ref: wrapRef, style: { position: "relative" } }, /* @__PURE__ */ import_react33.default.createElement(
     "button",
     {
       className: "app-bell",
@@ -14663,13 +14923,13 @@ function NotificationCenter() {
       "aria-expanded": open,
       onClick: () => setOpen((value) => !value)
     },
-    /* @__PURE__ */ import_react31.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" })
-  ), open ? /* @__PURE__ */ import_react31.default.createElement("div", { className: "notif-center", style: { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 100 } }, /* @__PURE__ */ import_react31.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react31.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react31.default.createElement("button", { className: "notif-readall", type: "button", disabled: true }, "Прочитать все")), /* @__PURE__ */ import_react31.default.createElement("div", { className: "notif-list" }, /* @__PURE__ */ import_react31.default.createElement("p", { style: HINT_STYLE }, "Уведомлений нет"))) : null);
+    /* @__PURE__ */ import_react33.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" })
+  ), open ? /* @__PURE__ */ import_react33.default.createElement("div", { className: "notif-center", style: { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 100 } }, /* @__PURE__ */ import_react33.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react33.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react33.default.createElement("button", { className: "notif-readall", type: "button", disabled: true }, "Прочитать все")), /* @__PURE__ */ import_react33.default.createElement("div", { className: "notif-list" }, /* @__PURE__ */ import_react33.default.createElement("p", { style: HINT_STYLE }, "Уведомлений нет"))) : null);
 }
 function ShellHeader({ path: path2, navigate, theme, search, onSearch }) {
   const active = activeTab(path2);
   const themeLabel = theme.choice === "system" ? "системная" : theme.choice === "light" ? "светлая" : "тёмная";
-  return /* @__PURE__ */ import_react31.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react31.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react31.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react31.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react31.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react31.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react31.default.createElement(GlobalSearch, { search, onSearch })), /* @__PURE__ */ import_react31.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react31.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react31.default.createElement("div", { className: "app-header-right" }, /* @__PURE__ */ import_react31.default.createElement("button", { className: "app-project", type: "button", "aria-label": "Проект: " + PROJECT_NAME }, /* @__PURE__ */ import_react31.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react31.default.createElement("span", { className: "app-project-name" }, PROJECT_NAME), /* @__PURE__ */ import_react31.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react31.default.createElement(
+  return /* @__PURE__ */ import_react33.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react33.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react33.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react33.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react33.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react33.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react33.default.createElement(GlobalSearch, { search, onSearch })), /* @__PURE__ */ import_react33.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react33.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react33.default.createElement("div", { className: "app-header-right" }, /* @__PURE__ */ import_react33.default.createElement("button", { className: "app-project", type: "button", "aria-label": "Проект: " + PROJECT_NAME }, /* @__PURE__ */ import_react33.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react33.default.createElement("span", { className: "app-project-name" }, PROJECT_NAME), /* @__PURE__ */ import_react33.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react33.default.createElement(
     "button",
     {
       className: "btn-icon tip",
@@ -14678,11 +14938,11 @@ function ShellHeader({ path: path2, navigate, theme, search, onSearch }) {
       "aria-label": "Переключить тему (сейчас " + themeLabel + ")",
       onClick: theme.cycle
     },
-    /* @__PURE__ */ import_react31.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
-  ), /* @__PURE__ */ import_react31.default.createElement(PanelLink, { className: "btn-icon tip", to: "/sidebar", navigate, "data-tip": "Боковая панель S7", "aria-label": "Боковая панель" }, /* @__PURE__ */ import_react31.default.createElement("i", { className: "i i-panel-right", "aria-hidden": "true" })), /* @__PURE__ */ import_react31.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react31.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react31.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react31.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react31.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react31.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react31.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react31.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react31.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react31.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react31.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react31.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react31.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react31.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
+    /* @__PURE__ */ import_react33.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
+  ), /* @__PURE__ */ import_react33.default.createElement(PanelLink, { className: "btn-icon tip", to: "/sidebar", navigate, "data-tip": "Боковая панель S7", "aria-label": "Боковая панель" }, /* @__PURE__ */ import_react33.default.createElement("i", { className: "i i-panel-right", "aria-hidden": "true" })), /* @__PURE__ */ import_react33.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react33.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react33.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react33.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react33.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react33.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react33.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react33.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react33.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react33.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react33.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react33.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react33.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react33.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
 }
 function PendingView({ tab }) {
-  return /* @__PURE__ */ import_react31.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react31.default.createElement(
+  return /* @__PURE__ */ import_react33.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react33.default.createElement(
     StateView2,
     {
       kind: "empty",
@@ -14693,65 +14953,68 @@ function PendingView({ tab }) {
 }
 function RouteContent({ path: path2, transport, search, onSearch }) {
   if (path2 === "/board" || path2.startsWith("/board/")) {
-    return /* @__PURE__ */ import_react31.default.createElement(BoardView, { transport, search, onSearch });
+    return /* @__PURE__ */ import_react33.default.createElement(BoardView, { transport, search, onSearch });
   }
   if (path2 === "/metrics/experiments") {
-    return /* @__PURE__ */ import_react31.default.createElement(Component10, { transport });
+    return /* @__PURE__ */ import_react33.default.createElement(Component10, { transport });
   }
   if (path2 === "/agents" || path2.startsWith("/agents/")) {
-    return /* @__PURE__ */ import_react31.default.createElement(Component11, { transport });
+    return /* @__PURE__ */ import_react33.default.createElement(Component11, { transport });
   }
   if (path2 === "/new-card" || path2.startsWith("/new-card/")) {
-    return /* @__PURE__ */ import_react31.default.createElement(Component12, { transport });
+    return /* @__PURE__ */ import_react33.default.createElement(Component12, { transport });
   }
   if (path2 === "/tick-report" || path2.startsWith("/tick-report/")) {
-    return /* @__PURE__ */ import_react31.default.createElement(Component13, { transport });
+    return /* @__PURE__ */ import_react33.default.createElement(Component13, { transport });
+  }
+  if (path2 === "/model-wizard" || path2.startsWith("/model-wizard/")) {
+    return /* @__PURE__ */ import_react33.default.createElement(Component14, { transport });
   }
   if (path2 === "/settings/experiments") {
-    return /* @__PURE__ */ import_react31.default.createElement(settingsComponent, { transport });
+    return /* @__PURE__ */ import_react33.default.createElement(settingsComponent, { transport });
   }
   if (path2 === "/metrics" || path2.startsWith("/metrics/")) {
-    return /* @__PURE__ */ import_react31.default.createElement(MetricsScreen, { transport });
+    return /* @__PURE__ */ import_react33.default.createElement(MetricsScreen, { transport });
   }
   if (path2 === "/journal" || path2.startsWith("/journal/")) {
-    return /* @__PURE__ */ import_react31.default.createElement(Component2, { transport });
+    return /* @__PURE__ */ import_react33.default.createElement(Component2, { transport });
   }
   if (path2 === "/sidebar" || path2.startsWith("/sidebar/")) {
-    return /* @__PURE__ */ import_react31.default.createElement(Component3, { transport });
+    return /* @__PURE__ */ import_react33.default.createElement(Component3, { transport });
   }
   if (path2 === "/notifications" || path2.startsWith("/notifications/")) {
-    return /* @__PURE__ */ import_react31.default.createElement(Component7, { transport });
+    return /* @__PURE__ */ import_react33.default.createElement(Component7, { transport });
   }
   if (path2 === "/epic" || path2.startsWith("/epic/")) {
-    return /* @__PURE__ */ import_react31.default.createElement(Component, { transport });
+    return /* @__PURE__ */ import_react33.default.createElement(Component, { transport });
   }
   if (path2 === "/review-queue" || path2.startsWith("/review-queue/")) {
-    return /* @__PURE__ */ import_react31.default.createElement(Component8, { transport });
+    return /* @__PURE__ */ import_react33.default.createElement(Component8, { transport });
   }
   if (path2 === "/releases" || path2.startsWith("/releases/")) {
-    return /* @__PURE__ */ import_react31.default.createElement(Component9, { transport });
+    return /* @__PURE__ */ import_react33.default.createElement(Component9, { transport });
   }
   if (path2 === "/settings/soul/history") {
-    return /* @__PURE__ */ import_react31.default.createElement(historyComponent, { transport });
+    return /* @__PURE__ */ import_react33.default.createElement(historyComponent, { transport });
   }
   if (path2 === "/settings/soul") {
-    return /* @__PURE__ */ import_react31.default.createElement(Component6, { transport });
+    return /* @__PURE__ */ import_react33.default.createElement(Component6, { transport });
   }
   if (path2 === "/settings" || path2.startsWith("/settings/")) {
-    return /* @__PURE__ */ import_react31.default.createElement(Component5, { transport, route: path2 });
+    return /* @__PURE__ */ import_react33.default.createElement(Component5, { transport, route: path2 });
   }
   const tab = TABS.find((item) => path2 === item.path || path2.startsWith(item.path + "/"));
-  return /* @__PURE__ */ import_react31.default.createElement(PendingView, { tab: tab ?? TABS[0] });
+  return /* @__PURE__ */ import_react33.default.createElement(PendingView, { tab: tab ?? TABS[0] });
 }
 function SidebarView({ size = 16 }) {
-  return /* @__PURE__ */ import_react31.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ import_react31.default.createElement("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }), /* @__PURE__ */ import_react31.default.createElement("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" }));
+  return /* @__PURE__ */ import_react33.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ import_react33.default.createElement("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }), /* @__PURE__ */ import_react33.default.createElement("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" }));
 }
 function AppShell({ transport: provided, initialSearch = "" }) {
-  const transport = (0, import_react32.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react34.useMemo)(() => provided ?? createTransport(), [provided]);
   const [path2, navigate] = useRoute();
-  const [search, setSearch] = (0, import_react32.useState)(initialSearch);
+  const [search, setSearch] = (0, import_react34.useState)(initialSearch);
   const theme = usePanelTheme();
-  return /* @__PURE__ */ import_react31.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react31.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react31.default.createElement(ShellHeader, { path: path2, navigate, theme, search, onSearch: setSearch }), /* @__PURE__ */ import_react31.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react31.default.createElement(RouteContent, { path: path2, transport, search, onSearch: setSearch }))));
+  return /* @__PURE__ */ import_react33.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react33.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react33.default.createElement(ShellHeader, { path: path2, navigate, theme, search, onSearch: setSearch }), /* @__PURE__ */ import_react33.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react33.default.createElement(RouteContent, { path: path2, transport, search, onSearch: setSearch }))));
 }
 
 // client-src/entry.jsx
@@ -14781,10 +15044,10 @@ var plugin = {
             id: "dsh-orchestrator:orchestrator",
             title: () => "Оркестратор",
             description: () => "Доска, пул и настройки оркестратора",
-            icon: (size) => /* @__PURE__ */ import_react33.default.createElement(SidebarView, { size }),
+            icon: (size) => /* @__PURE__ */ import_react35.default.createElement(SidebarView, { size }),
             order: 31,
             single: true,
-            component: () => /* @__PURE__ */ import_react33.default.createElement(Component3, null)
+            component: () => /* @__PURE__ */ import_react35.default.createElement(Component3, null)
           }));
         }
       });

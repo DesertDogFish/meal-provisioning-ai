@@ -24,6 +24,7 @@ import { Component as ExperimentsScreen, settingsComponent as ExperimentsSetting
 import { Component as AgentsScreen } from './screens/agents.jsx'
 import { Component as NewCardScreen } from './screens/new-card.jsx'
 import { Component as TickReportScreen } from './screens/tick-report.jsx'
+import { Component as ModelWizardScreen } from './screens/model-wizard.jsx'
 import { createTransport } from './transport.js'
 
 /** id клиента: им же помечается <style>, чтобы хост знал владельца. */
@@ -1526,6 +1527,9 @@ function RouteContent({ path, transport, search, onSearch }) {
   }
   if (path === '/tick-report' || path.startsWith('/tick-report/')) {
     return <TickReportScreen transport={transport} />
+  }
+  if (path === '/model-wizard' || path.startsWith('/model-wizard/')) {
+    return <ModelWizardScreen transport={transport} />
   }
   if (path === '/settings/experiments') {
     return <ExperimentsSettingsScreen transport={transport} />
