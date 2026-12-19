@@ -11,14 +11,17 @@
  *
  * CLI:
  *   node scripts/lib/local-queue.mjs open --reason "…" [--blocker push/ci] [--author <кто>]
- *   node scripts/lib/local-queue.mjs close [--reason "…"] [--branch main] [--stale-hours N] [--board <доска>]
- *   node scripts/lib/local-queue.mjs list|status [--file <файл>] [--stale-hours N] [--board <доска>]
+ *   node scripts/lib/local-queue.mjs close [--reason "…"] [--branch main] [--stale-hours N]
+ *   node scripts/lib/local-queue.mjs list|status [--file <файл>] [--stale-hours N]
+ *
+ * Доска для stale-close - store (.dsh/orchestrator.db): файловая .dsh-kanban.json
+ * в рантайме не читается, она осталась только форматом импорта/экспорта.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { readBoardSafe } from './board.mjs';
+import { readBoardSourceSafe } from './board-source.mjs';
 import { projectExecFileSync, projectFs } from '../context.mjs';
 import { readCiStatus } from '../../store/ci-status.mjs';
 import { poolBranch } from '../../session-settings.mjs';
@@ -26,7 +29,7 @@ import { poolBranch } from '../../session-settings.mjs';
 export const LOCAL_QUEUE_FILE = 'tasks/local-queue.jsonl';
 /** Сколько часов запись должна провисеть, чтобы устаревшая причина разрешала stale-close. */
 export const DEFAULT_STALE_HOURS = 4;
-/** Колонка Done по умолчанию - то же умолчание, что у board.mjs и guard. */
+/** Колонка Done по умолчанию - то же умолчание, что у board-source.mjs и guard. */
 const DEFAULT_DONE_COLUMN = 'c4';
 /** Ссылка на карточку доски в тексте причины: k4337. */
 const CARD_REF_RE = /\bk\d{3,}\b/gi;
@@ -170,10 +173,19 @@ export function main(argv = process.argv.slice(2)) {
     console.error('--stale-hours: нужно положительное число часов');
     process.exit(2);
   }
+  /**
+   * Доска для stale-close - только store. Пустая bootstrap-доска (store нет или
+   * миграция не отмечена) не доказательство: в ней карточки выглядят отсутствующими,
+   * поэтому stale-close остаётся строгим, пока доска не прочитана из store.
+   */
   const staleOf = (open) => {
-    const info = readBoardSafe(arg('board') || undefined);
-    if (!info.board) console.error('предупреждение: доска не читается (' + info.path + '): ' + info.problems.slice(0, 3).join('; '));
-    return staleQueueState({ open, board: info.board, now, staleHours });
+    const info = readBoardSourceSafe();
+    const migrated = Boolean(info.board) && info.source === 'store';
+    if (!migrated) {
+      const why = info.storeError || ('store не мигрирован (нет маркера migration.complete): ' + info.path);
+      console.error('предупреждение: доска не читается: ' + why);
+    }
+    return staleQueueState({ open, board: migrated ? info.board : null, now, staleHours });
   };
   let closeReason = '';
 
