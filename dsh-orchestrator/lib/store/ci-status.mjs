@@ -53,6 +53,7 @@ export function createCiStatusRepository(db) {
  * отсутствие статуса даёт мягкий гейт, как раньше отсутствие tmp-файла.
  */
 export function readCiStatus({ branch, storeFile, root } = {}) {
+  requireText(branch, 'ci_status.branch');
   const file = resolveDbPath({ file: storeFile, root });
   if (!fs.existsSync(file)) return null;
   let db;
