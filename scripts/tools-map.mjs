@@ -12,6 +12,7 @@
 // не пользуются. Таблица руками не поддерживается — она выводится из шапок скриптов.
 
 import fs from 'node:fs';
+import path from 'node:path';
 
 const AGENTS = 'AGENTS.md';
 const DIR = 'scripts';
@@ -26,8 +27,15 @@ const PROCESS = new Set([
   'backend.mjs', 'typecheck-scope.mjs', 'card-context.mjs', 'feedback.mjs', 'feedback-verify.mjs',
   'worktree.mjs', 'install-hooks.mjs', 'tools-map.mjs', 'parity/full-diff.mjs', 'polygon.mjs', 'kanban.mjs',
   'inject-clean.mjs', 'process-budget.mjs', 'ci-status.mjs', 'next-card.mjs', 'spawn-ack.mjs', 'rules-sync.mjs',
-  'check-staged-scope.mjs', 'worktree-lease.mjs', 'integrate.mjs', 'ci-watch.mjs', 'practices.mjs', 'guard-api.mjs', 'process-settings.mjs', 'waivers.mjs', 'rotate-journal.mjs',
+  'check-staged-scope.mjs', 'worktree-lease.mjs', 'integrate.mjs', 'practices.mjs', 'guard-api.mjs', 'process-settings.mjs', 'waivers.mjs', 'rotate-journal.mjs',
 ]);
+
+// Описания для скриптов, у которых шапка канона короче полезной строки (только тег карточки).
+const DESCRIPTIONS = {
+  'guard.mjs': 'Инъектор косяков: проверяет обязательные вещи и печатает нарушения с командами починки.',
+  'iterations.mjs': 'Единая точка правды о номерах итераций.',
+  'rotate-journal.mjs': 'Штатная ротация журналов процесса с архивом (process-14.12).',
+};
 
 // Подкоманды, которые важнее «первой из шапки» — их и показываем в карте.
 const PRIMARY_SUB = {
@@ -38,11 +46,28 @@ const PRIMARY_SUB = {
   'hypotheses.mjs': 'add',
 };
 
+/**
+ * k5903: scripts/*.mjs на старых путях - тонкие обёртки (`export * from '../dsh-orchestrator/...'`).
+ * Шапка и команда запуска живут в каноне бандла, поэтому обёртку разворачиваем до него
+ * (до 3 шагов - защита от цикла), иначе в карту попадёт «код живёт в пакете...» вместо описания.
+ */
+function readCanon(full, depth = 0) {
+  const text = fs.readFileSync(full, 'utf8');
+  if (depth >= 3) return text;
+  const m = text.match(/export \* from '([^']+)';/);
+  if (!m) return text;
+  const target = path.resolve(path.dirname(full), m[1]);
+  return fs.existsSync(target) ? readCanon(target, depth + 1) : text;
+}
+
+const sourceText = (file) => readCanon(`${DIR}/${file}`);
+
 // «Когда запускать» — из ШАПКИ файла (до первого import), и только первая содержательная фраза.
 // Раньше бралась любая подходящая строка из первых 3000 символов, и в карту попадали
 // внутренние комментарии вроде «Правила: { match…» — это хуже, чем пусто.
 function describe(file) {
-  const text = fs.readFileSync(`${DIR}/${file}`, 'utf8');
+  if (DESCRIPTIONS[file]) return DESCRIPTIONS[file];
+  const text = sourceText(file);
   const headerEnd = text.search(/^\s*(import|const|let|var|function|async function)\s/m);
   const header = headerEnd > 0 ? text.slice(0, headerEnd) : text.slice(0, 1200);
   const candidates = [];
@@ -61,6 +86,8 @@ function describe(file) {
     if (/^(https?:|node |\*+)/.test(t)) continue;
     if (t.length < 15) continue;
     if (/^[\w./-]+\.mjs\b|^Зачем|^Правила|^Пример|^Принцип/.test(t)) continue;
+    // k5903: обёртка сама себя не описывает - «переехало в пакет» не «когда запускать».
+    if (/переехал|переехала|код живёт в пакете|тонкий реэкспорт|тонкая об(ёртк|ертк)/i.test(t)) continue;
     const first = t.split(/(?<=[а-яёa-z0-9)])\.\s/)[0];
     return first.replace(/[:;]\s*$/, '').slice(0, 100);
   }
@@ -70,7 +97,7 @@ function describe(file) {
 /** Команда запуска: первая строка вида «node scripts/<file> [подкоманда]» из шапки.
  *  Подкоманду берём только если она реально есть в разборе argv этого скрипта. */
 function usage(file) {
-  const text = fs.readFileSync(`${DIR}/${file}`, 'utf8');
+  const text = sourceText(file);
   const head = text.slice(0, 3000);
   const escaped = file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- escaped - имя скрипта, экранированное самим скриптом
