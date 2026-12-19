@@ -29,20 +29,34 @@ before(async () => {
   store = openStore({ file: join(dir, 'orchestrator.db') });
   [['c1', 'Todo'], ['c2', 'In Progress'], ['c3', 'Done']]
     .forEach(([id, title], index) => store.columns.save({ id, title, position: index + 1 }));
-  store.cards.create({ id: 'k1', columnId: 'c2', title: 'Карточка в работе', complexity: 3, estimateMin: 10 });
+  store.cards.create({ id: 'k1', columnId: 'c2', title: 'Карточка в работе', complexity: 2, estimateMin: 20 });
   store.cards.create({ id: 'k2', columnId: 'c1', title: 'Следующая задача', priority: 'P1' });
   // Открытый замер: 30 минут к моменту NOW, последний этап implement.
   store.measurements.add({
     cardId: 'k1', agent: 'coder-1', model: 'm-a', startTs: '2026-12-18T11:30:00.000Z',
-    complexity: 3, estimateMin: 10, stages: [{ name: 'study', sec: 300 }, { name: 'implement', sec: 600 }],
+    complexity: 2, estimateMin: 20, stages: [{ name: 'study', sec: 300 }, { name: 'implement', sec: 600 }],
   });
-  // Закрытые замеры для калибровки: у всех unit = факт / C = 10 минут на единицу C.
+  // Закрытые замеры для калибровки: C2 (unit=6) отдельно от C1 (15) и C3 (20);
+  // у каждой C-группы свои модели, чтобы сработал именно уровень C, а не модель.
   const closed = [
-    { complexity: 3, startTs: '2026-12-18T09:00:00.000Z', finishTs: '2026-12-18T09:30:00.000Z', estimateMin: 10 },
-    { complexity: 2, startTs: '2026-12-18T09:40:00.000Z', finishTs: '2026-12-18T10:00:00.000Z', estimateMin: 10 },
-    { complexity: 1, startTs: '2026-12-18T10:10:00.000Z', finishTs: '2026-12-18T10:20:00.000Z', estimateMin: 10 },
+    { card: 'h1', complexity: 1, minutes: 15, model: 'm-a' },
+    { card: 'h2', complexity: 1, minutes: 15, model: 'm-b' },
+    { card: 'h3', complexity: 1, minutes: 15, model: 'm-c' },
+    { card: 'h4', complexity: 2, minutes: 12, model: 'm-a' },
+    { card: 'h5', complexity: 2, minutes: 12, model: 'm-b' },
+    { card: 'h6', complexity: 2, minutes: 12, model: 'm-c' },
+    { card: 'h7', complexity: 3, minutes: 60, model: 'm-a' },
+    { card: 'h8', complexity: 3, minutes: 60, model: 'm-b' },
+    { card: 'h9', complexity: 3, minutes: 60, model: 'm-c' },
   ];
-  for (const measurement of closed) store.measurements.add({ agent: 'coder-2', model: 'm-a', ...measurement });
+  closed.forEach((item, index) => {
+    store.cards.create({ id: item.card, columnId: 'c1', title: item.card, type: 'feat' });
+    const start = Date.UTC(2026, 11, 18, 8, index * 2, 0);
+    store.measurements.add({
+      cardId: item.card, agent: 'coder-2', model: item.model, complexity: item.complexity, estimateMin: item.complexity * 3,
+      startTs: new Date(start).toISOString(), finishTs: new Date(start + item.minutes * 60000).toISOString(),
+    });
+  });
   store.events.append({
     kind: 'iteration_closed', ts: '2026-12-18T10:30:00.000Z', actor: 'lead',
     payload: { iteration: 42, card: 'k7', totalMin: 25, estimateMin: 20, errorPct: 25 },
@@ -85,16 +99,17 @@ describe('tick-report: разделы из store', () => {
 
   it('карточки, замеры и журнал дают числа разделов 1, 2, 5, 8, 9', () => {
     const text = report();
-    // 1: карточка в работе и её открытый замер, прогноз C3 × k=10.
+    // 1: карточка в работе и её открытый замер: C2 берёт k уровня C2 (9.6), а не глобальный 15.
     assert.match(text, /\| k1 \| Карточка в работе \| coder-1 \| m-a \| implement \|/);
-    assert.match(text, /C3 · прогноз 30 мин \(k=10, n=3\) · база 10 мин/);
+    assert.match(text, /C2 · прогноз 19 мин \(k=9\.6, n=3, доверие: C\) · база 20 мин/);
     assert.match(text, /30 мин \(с /);
     // 2: последняя итерация и факт против оценки из события.
     assert.match(text, /итерация 42 · k7/);
     assert.match(text, /25 мин против 20 мин \(Δ \+5 мин, \+25%\)/);
-    // 5: k - медиана unit по 3 парам, окно из настроек по умолчанию.
-    assert.match(text, /глобальный k: 10 \(окно 3 пар из 20\)/);
-    assert.match(text, /по сложности: C1 10 · C2 10 · C3 10 · C4 10 · C5 10/);
+    // 5: k - из тех же пар и тем же расчётом; глобальный 15, C2 9.6, C3 18.
+    assert.match(text, /глобальный k: 15 \(окно 9 пар из 20\)/);
+    assert.match(text, /по сложности: C1 15 · C2 9\.6 · C3 18 · C4 15 · C5 15/);
+    assert.match(text, /доверие уровней: C1 C \(n=3\) · C2 C \(n=3\) · C3 C \(n=3\) · C4 глобальный \(n=0\)/);
     // 8: первая карточка Todo.
     assert.match(text, /k2 · Следующая задача · почему: первая в Todo по порядку доски; приоритет P1/);
     // 9: 3 слота пула, один занят открытым замером m-a.
@@ -131,5 +146,41 @@ describe('tick-report: крайние случаи', () => {
   it('без store и с неразборчивым now - TypeError', () => {
     assert.throws(() => buildTickReport({}), /store/);
     assert.throws(() => buildTickReport({ store, now: 'не дата' }), /now/);
+  });
+
+  it('C-группа n<3: честный fallback на глобальный k с уровнем доверия и n', async () => {
+    const smallDir = await mkdtemp(join(tmpdir(), 'tick-report-small-'));
+    const small = openStore({ file: join(smallDir, 'orchestrator.db') });
+    try {
+      small.columns.save({ id: 'c1', title: 'Todo', position: 1 });
+      small.columns.save({ id: 'c2', title: 'In Progress', position: 2 });
+      small.cards.create({ id: 'k1', columnId: 'c2', title: 'В работе', complexity: 2, estimateMin: 20, type: 'feat' });
+      small.measurements.add({
+        cardId: 'k1', agent: 'coder-1', model: 'm-a', startTs: '2026-12-18T11:30:00.000Z',
+        complexity: 2, estimateMin: 20,
+      });
+      // Две пары C2 (мало, n<3) и три пары C3: глобальный k = 10.
+      const closed = [
+        { card: 'h1', complexity: 2, minutes: 8, model: 'm-a' },
+        { card: 'h2', complexity: 2, minutes: 8, model: 'm-b' },
+        { card: 'h3', complexity: 3, minutes: 30, model: 'm-a' },
+        { card: 'h4', complexity: 3, minutes: 30, model: 'm-b' },
+        { card: 'h5', complexity: 3, minutes: 30, model: 'm-c' },
+      ];
+      closed.forEach((item, index) => {
+        small.cards.create({ id: item.card, columnId: 'c1', title: item.card, type: 'feat' });
+        const start = Date.UTC(2026, 11, 18, 8, index * 2, 0);
+        small.measurements.add({
+          cardId: item.card, agent: 'coder-2', model: item.model, complexity: item.complexity, estimateMin: item.complexity * 4,
+          startTs: new Date(start).toISOString(), finishTs: new Date(start + item.minutes * 60000).toISOString(),
+        });
+      });
+      const text = buildTickReport({ store: small, now: NOW });
+      assert.match(text, /глобальный k: 10 \(окно 5 пар из 20\)/);
+      assert.match(text, /C2 · прогноз 20 мин \(k=10, n=1, доверие: глобальный\) · база 20 мин/);
+    } finally {
+      small.close();
+      await rm(smallDir, { recursive: true, force: true });
+    }
   });
 });

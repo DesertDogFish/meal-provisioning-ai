@@ -447,8 +447,10 @@ function calibrationView(store) {
   const calibration = calibrateCoefficients(calibrationRecordsFromStore(store), { window: size });
   return {
     global: calibration.global, n: calibration.n, period: calibration.period,
+    levels: calibration.levels,
     groups: calibration.groups.map((group) => ({
-      key: group.key, model: group.model, complexity: group.complexity, n: group.n, k: group.k,
+      key: group.key, model: group.model, kind: group.kind, role: group.role, complexity: group.complexity,
+      n: group.n, k: group.k, kRaw: group.kRaw, trust: group.trust,
     })),
     pairs: calibration.pairs.map((pair) => ({
       card: pair.card, complexity: pair.complexity, estimate: pair.estimate, fact: pair.fact,

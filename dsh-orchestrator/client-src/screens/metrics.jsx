@@ -470,7 +470,7 @@ function CalibrationBody({ calibration }) {
     <>
       {groups.length ? groups.map((group) => (
         <p className="live-note" key={group.key ?? group.model + group.complexity}>
-          {group.model ?? 'модель не указана'} · {finiteOrNull(group.complexity) === null ? 'C?' : 'C' + group.complexity} · n={formatNumber(finiteOrNull(group.n))} · k={formatNumber(finiteOrNull(group.k))}
+          {group.model ?? 'модель не указана'} · {finiteOrNull(group.complexity) === null ? 'C?' : 'C' + group.complexity} · n={formatNumber(finiteOrNull(group.n))} · k={formatNumber(finiteOrNull(group.k))} · доверие: {textOrNull(group.trust) ?? '—'}
         </p>
       )) : <NotConnected empty what={calibration.n > 0 ? 'нет групп с C' : 'нет пар оценка→факт'} />}
       <p className="live-note">глобальный k {formatNumber(calibration.global)} · пар {calibration.n}{calibration.period ? ' · ' + calibration.period : ''}</p>

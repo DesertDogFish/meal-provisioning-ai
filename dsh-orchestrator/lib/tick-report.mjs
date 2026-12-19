@@ -5,6 +5,8 @@
 import { ago, formatDateTime } from './dashboard-time.mjs';
 import { shortTitle } from './dashboard-sections.mjs';
 import { injectBudgetStatus } from './services/inject-source.mjs';
+import { DEFAULT_WINDOW, calibrateCoefficients, predictFor } from './guard/lib/estimate-calibration.mjs';
+import { calibrationRecordsFromStore } from './estimate.mjs';
 
 const MISSING = (reason) => 'нет данных: ' + reason;
 
@@ -32,8 +34,11 @@ function estimateText(card) {
   const parts = [];
   if (card.complexity != null) parts.push('C' + card.complexity);
   if (card.calibratedMin != null) {
-    const group = card.k != null ? ' (k=' + card.k + ', n=' + (card.n ?? 0) + ')' : '';
-    parts.push('прогноз ' + card.calibratedMin + ' мин' + group);
+    const notes = [];
+    if (card.k != null) notes.push('k=' + card.k);
+    notes.push('n=' + (card.n ?? 0));
+    if (card.trust) notes.push('доверие: ' + card.trust);
+    parts.push('прогноз ' + card.calibratedMin + ' мин (' + notes.join(', ') + ')');
   } else {
     parts.push('прогноз ' + MISSING(card.calibrationReason ?? 'калибровка пуста'));
   }
@@ -151,6 +156,11 @@ function sectionCalibration(cal) {
     return 'C' + level + ' ' + (value ?? '—');
   });
   lines.push('- по сложности: ' + levels.join(' · '));
+  const trust = [1, 2, 3, 4, 5].map((level) => {
+    const item = cal.levels?.[level];
+    return 'C' + level + ' ' + (item?.trust ?? '—') + ' (n=' + (item?.n ?? 0) + ')';
+  });
+  lines.push('- доверие уровней: ' + trust.join(' · '));
   return lines.join('\n');
 }
 
@@ -271,31 +281,11 @@ export function renderTickReport(data = {}) {
 /** Страховка выборки: репозиторий отдаёт страницу, а отчёту нужен весь журнал. */
 const SCAN_LIMIT = 1_000_000;
 
-/** Окно калибровки, если настройка не задана: как DEFAULT_WINDOW в scripts/lib/estimate-calibration.mjs. */
-const DEFAULT_CALIBRATION_WINDOW = 20;
-
-/** Медиана чисел: пустая выборка - null, чётная длина - среднее двух средних. */
-function median(values) {
-  const sorted = values.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
-  if (!sorted.length) return null;
-  const mid = Math.floor((sorted.length - 1) / 2);
-  return sorted.length % 2 ? sorted[mid] : round1((sorted[mid] + sorted[mid + 1]) / 2);
-}
-
 /** Положительное число или null: null, '', мусор - это «не замерено», а не ноль. */
 function positiveOrNull(value) {
   if (value === null || value === undefined || value === '') return null;
   const n = Number(value);
   return Number.isFinite(n) && n > 0 ? n : null;
-}
-
-/** Минуты замера от старта до финиша; null - время не разобрано. */
-function measurementMinutes(measurement) {
-  const start = Date.parse(String(measurement?.startTs ?? ''));
-  const finish = Date.parse(String(measurement?.finishTs ?? ''));
-  return Number.isFinite(start) && Number.isFinite(finish) && finish >= start
-    ? round1((finish - start) / 60000)
-    : null;
 }
 
 /** Колонка доски по заголовку (канон доски - английские названия), без учёта регистра. */
@@ -305,44 +295,17 @@ function columnByTitle(store, title) {
 }
 
 const openMeasurements = (store) => store.measurements.list({ open: true, limit: SCAN_LIMIT });
-const closedMeasurements = (store) => store.measurements.list({ open: false, limit: SCAN_LIMIT });
 
 /**
- * Пары «оценка → факт» из закрытых замеров: unit - минуты на единицу сложности C.
- * Без оценки, времени или C пара не считается: «не замерено» - не ноль.
+ * Калибровка из тех же store-замеров и тем же расчётом, что бриф, guard и панель
+ * (calibrationRecordsFromStore → calibrateCoefficients): иерархия групп, а не
+ * отдельная медиана тик-отчёта. previousGlobal - k по парам до закрытия итерации.
  */
-function calibrationPairs(measurements) {
-  const pairs = [];
-  for (const measurement of measurements) {
-    const fact = measurementMinutes(measurement);
-    const estimate = positiveOrNull(measurement.estimateMin);
-    const complexity = measurement.complexity;
-    if (fact === null || estimate === null) continue;
-    if (!Number.isInteger(complexity) || complexity < 1 || complexity > 5) continue;
-    pairs.push({ complexity, unit: fact / complexity, startTs: measurement.startTs });
-  }
-  return pairs;
-}
-
-/**
- * k по замерам: медиана «минут на единицу C» в окне последних пар.
- * Уровень без своих пар берёт глобальный k - честный ответ вместо выдуманного нуля.
- * previousGlobal - k по парам до закрытия последней итерации (было → стало).
- */
-function calibrationFromStore(store, { closedBefore = null, window: size = DEFAULT_CALIBRATION_WINDOW } = {}) {
-  const all = calibrationPairs(closedMeasurements(store));
-  const pairs = Number.isFinite(size) && size > 0 ? all.slice(-size) : all;
-  const global = median(pairs.map((pair) => pair.unit));
-  if (global === null) {
+function calibrationFromStore(store, { closedBefore = null, window: size = DEFAULT_WINDOW } = {}) {
+  const records = calibrationRecordsFromStore(store);
+  const calibration = calibrateCoefficients(records, { window: size });
+  if (calibration.global === null) {
     return { global: null, n: 0, error: null, reason: 'в замерах нет пар оценка→факт с C' };
-  }
-  const levels = {};
-  for (let level = 1; level <= 5; level += 1) {
-    const own = pairs.filter((pair) => pair.complexity === level);
-    levels[level] = {
-      coefficient: own.length ? round1(median(own.map((pair) => pair.unit))) : round1(global),
-      n: own.length,
-    };
   }
   let previousGlobal = null;
   let previousReason;
@@ -350,21 +313,18 @@ function calibrationFromStore(store, { closedBefore = null, window: size = DEFAU
   if (!Number.isFinite(cutoff)) {
     previousReason = 'нет времени последней итерации';
   } else {
-    const before = all.filter((pair) => Number.isFinite(Date.parse(pair.startTs)) && Date.parse(pair.startTs) < cutoff);
-    const windowed = Number.isFinite(size) && size > 0 ? before.slice(-size) : before;
-    const prev = median(windowed.map((pair) => pair.unit));
-    previousGlobal = prev === null ? null : round1(prev);
+    const before = records.filter((record) => Number.isFinite(Date.parse(record.ts)) && Date.parse(record.ts) < cutoff);
+    const prev = calibrateCoefficients(before, { window: size }).global;
+    previousGlobal = prev;
     previousReason = prev === null ? 'до итерации не было пар оценка→факт с C' : undefined;
   }
-  return {
-    global: round1(global), n: pairs.length, window: size, levels, previousGlobal, previousReason,
-  };
+  return { ...calibration, window: size, previousGlobal, previousReason };
 }
 
 /** Окно калибровки из настроек store (experiments.calibrationWindow). */
 function calibrationWindowOf(store) {
-  const value = Number(store.settings.get('experiments.calibrationWindow', DEFAULT_CALIBRATION_WINDOW));
-  return Number.isInteger(value) && value > 0 ? value : DEFAULT_CALIBRATION_WINDOW;
+  const value = Number(store.settings.get('experiments.calibrationWindow', DEFAULT_WINDOW));
+  return Number.isInteger(value) && value > 0 ? value : DEFAULT_WINDOW;
 }
 
 /** Последний открытый замер на карточку: свежая строка побеждает. */
@@ -378,7 +338,10 @@ function openByCard(measurements) {
   return byCard;
 }
 
-/** Раздел 1: карточки колонки In Progress и их открытые замеры; прогноз - C × глобальный k. */
+/**
+ * Раздел 1: карточки колонки In Progress и их открытые замеры; прогноз - тот же
+ * predictFor, что в брифе/guard/панели: группа → модель×тип → модель → C → глобальный k.
+ */
 function inProgressFromStore(store, calibration) {
   const column = columnByTitle(store, 'In Progress');
   if (!column) return { error: 'на доске нет колонки In Progress' };
@@ -388,25 +351,36 @@ function inProgressFromStore(store, calibration) {
       const measurement = byCard.get(card.id) ?? null;
       const complexity = card.complexity ?? measurement?.complexity ?? null;
       const baseMin = card.estimateMin ?? measurement?.estimateMin ?? null;
-      const prediction = complexity !== null && calibration?.global != null
-        ? { k: calibration.global, n: calibration.n, minutes: Math.round(complexity * calibration.global) }
+      const agent = measurement?.agent ?? card.currentAgent ?? null;
+      const features = {
+        model: measurement?.model || card.currentModel || null,
+        kind: card.type || null,
+        role: /^review/i.test(String(agent ?? '')) ? 'reviewer' : 'coder',
+      };
+      const prediction = complexity !== null && calibration
+        ? predictFor(complexity, features, calibration)
         : null;
+      const hasPrediction = prediction?.minutes != null;
       const noEstimate = complexity === null && baseMin === null;
       return {
         id: card.id,
         title: card.title ?? '',
         agent: measurement?.agent ?? null,
         agentReason: measurement ? undefined : 'нет открытого замера',
-        model: measurement?.model || null,
+        model: measurement?.model || card.currentModel || null,
         stage: measurement?.stages?.length ? measurement.stages[measurement.stages.length - 1].name : '',
         startedAt: measurement?.startTs ?? null,
         startReason: measurement ? undefined : 'нет открытого замера',
         complexity,
         baseMin,
-        calibratedMin: prediction?.minutes ?? null,
-        k: prediction?.k ?? null,
-        n: prediction?.n ?? null,
-        calibrationReason: prediction ? 'глобальный k' : (complexity === null ? 'нет сложности C' : 'нет калибровки'),
+        calibratedMin: hasPrediction ? prediction.minutes : null,
+        k: hasPrediction ? prediction.k : null,
+        n: hasPrediction ? prediction.n : null,
+        trust: hasPrediction ? prediction.trust : null,
+        group: hasPrediction ? prediction.group : null,
+        calibrationReason: hasPrediction
+          ? undefined
+          : (complexity === null ? 'нет сложности C' : (prediction?.source === 'нет данных' ? 'нет калибровки' : prediction?.source ?? 'нет калибровки')),
         estimateReason: noEstimate ? 'у карточки и её замера нет оценки' : undefined,
       };
     }),
