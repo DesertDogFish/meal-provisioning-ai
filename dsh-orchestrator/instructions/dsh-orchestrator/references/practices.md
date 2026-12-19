@@ -27,7 +27,7 @@
 | # | Практика | Носитель в режиме | Статус |
 |---|---|---|---|
 | 13 | Пул = модели с количествами (`models: [{model,count,supportsImages}]`): штука модели = 1 кодер + 1 ревьюер; сейчас 1×савант + 2×flash = 3+3; UI-карточки только моделям с картинками; пул по максимуму | `scripts/process-config.json` → pool, `scripts/process-settings.mjs`, `pool_show`/`pool_change`/`model_catalog`, `spawn-guard` | перенесено |
-| 14 | Цикл среза: коммит в worktree → ревью по коммиту в read-only снимке → мерж оркестратором → снос worktree/lease → тесты → пуш → зелёный CI → Done | `scripts/slice.mjs`, `review-checkout.mjs`, `integrate.mjs`, `review-record.mjs` | перенесено |
+| 14 | Цикл среза: коммит в worktree → ревью по коммиту в read-only снимке → мерж оркестратором → снос worktree/lease → тесты → Done по локальной приёмке (пуш и CI отдельно) | `scripts/slice.mjs`, `review-checkout.mjs`, `integrate.mjs`, `review-record.mjs` | перенесено |
 | 15 | Worktree-дисциплина: sync первым шагом, свежий worktree на запуск, lease, `cwd` субагента = worktree, строка «Изоляция: worktree …» в брифе | `scripts/worktree.mjs`, `scripts/worktree-lease.mjs`, `brief.mjs`, `dispatch.mjs` | перенесено |
 | 16 | Пуш и CI как ворота: тесты перед пушем, запрет пуша при красном CI, `ci-red` первым слотом, «красный» = любой job не success, pre-push гейт | `scripts/ci-status.mjs`, `scripts/ci-local.mjs`, `scripts/install-hooks.mjs` | перенесено |
 | 17 | Гейты закрытия, локальная очередь, CI-резерв: `guard --closing-card` + `--closing-iteration`, k4004 (недопушенный main), очередь и резерв | `guard.mjs`, `lib/local-queue.mjs`, `lib/ci-reserve.mjs`, `integrate.mjs` | перенесено |
@@ -186,9 +186,9 @@
    worktree и lease.
 5. Тесты затронутой стороны перед пушем (оркестратор после мержа): `npm run test` для `src/**`,
    полный `mvn test` для `backend/**`; числа в карточку.
-6. Пуш (Git for Windows: `"/d/Program Files/Git/cmd/git.exe" -C <repo> push origin main`), затем CI:
-   Done — только при зелёном CI по отправленному коммиту. Целевые тесты среза — в main сразу после
-   merge; живые кодеры после merge ребейзят/мержат main в свои ветки.
+6. Пуш (Git for Windows: `"/d/Program Files/Git/cmd/git.exe" -C <repo> push origin main`) и CI идут
+   отдельно: Done закрывается по локальной приёмке, не дожидаясь их. Целевые тесты среза — в main
+   сразу после merge; живые кодеры после merge ребейзят/мержат main в свои ветки.
 - Автоматика шагов — `scripts/slice.mjs` (`commit`, `finish`, `snapshot`, `review`, `merge`, `done`, `run`).
 
 ### 15. Worktree-дисциплина
@@ -216,8 +216,8 @@
 ### 17. Гейты закрытия, локальная очередь, CI-резерв
 - Закрытие карточки считается только полным `guard --closing-card <id> --closing-iteration <n>`
   (его делает `iteration-close.mjs`); голый `--closing-card` — красный.
-- Done не закрывается без approve-коммита в `origin/<branch>` и зелёного CI; worktree после Done
-  ловится по живому lease.
+- Done закрывается по локальной приёмке (принятый результат + запись итерации), без ожидания
+  пуша и зелёного CI; worktree после Done ловится по живому lease.
 - Ворота k4004: `guard` красный, если `pool.branch` впереди `origin/<branch>` дольше
   `gates.unpushedMainMinutes` (сейчас 30) или содержит незапушенные approve-коммиты.
 - `integrate.mjs` не мержит срез при свежем красном CI на main (кроме `ci-red`-карточек).

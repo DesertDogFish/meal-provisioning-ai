@@ -85,8 +85,9 @@
 6. Тесты перед пушем (оркестратор, после мержа): `npm run test` для `src/**`, полный `mvn test`
    для `backend/**`, при сомнении оба; числа — в карточку. Красный прогон — не пушим.
 7. Пуш в `origin/<pool.branch>` (Git for Windows: `"/d/Program Files/Git/cmd/git.exe" -C <repo>
-   push origin main`), затем CI: Done — только при зелёном CI по отправленному коммиту.
-   Целевые тесты среза — в main сразу после merge; кодеры после merge мержат/ребейзят main.
+   push origin main`) и CI идут своим темпом: Done закрывается по локальной приёмке, не дожидаясь
+   пуша и зелёного CI. Целевые тесты среза — в main сразу после merge; кодеры после merge
+   мержат/ребейзят main.
 - Автоматика шагов: `node scripts/slice.mjs commit|finish|snapshot|review|merge|done|run`.
   `commit`/`finish` — в worktree кодера; `merge`/`done` — только из главного checkout.
 
@@ -106,8 +107,8 @@
 ## Гейты закрытия, локальная очередь, CI-резерв
 - Закрытие карточки — только полным `guard --closing-card <id> --closing-iteration <n>`
   (его зовёт `iteration-close.mjs`); голый `--closing-card` без номера итерации — красный.
-- Done не закрывается без approve-коммита в `origin/<branch>` и зелёного CI по отправленному
-  коммиту; worktree после Done ловится по живому lease.
+- Done закрывается по локальной приёмке (принятый результат + запись итерации `iteration-close`),
+  без ожидания пуша и зелёного CI; worktree после Done ловится по живому lease.
 - Ворота k4004: `guard` красный, если `pool.branch` впереди `origin/<branch>` дольше
   `gates.unpushedMainMinutes` (сейчас 30) или содержит незапушенные approve-коммиты (нет
   `origin/<branch>` — гейт не блокирует и пишет строку).

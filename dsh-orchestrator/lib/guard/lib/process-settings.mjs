@@ -127,7 +127,7 @@ export function buildSettingsRows({
       }
     }
     push(pg, 'pool.note', poolNote(pool), 'генерируется из scripts/process-config.json → pool.models', 'состав пула словами: считается из моделей и количеств, руками в конфиге не хранится');
-    if (pool.deliverySince) push(pg, 'pool.deliverySince', pool.deliverySince, ps, 'с этой даты Done требует доказанный пуш и зелёный CI');
+    if (pool.deliverySince) push(pg, 'pool.deliverySince', pool.deliverySince, ps, 'с этой даты Done-карточки проверяются политикой ревью (approve с коммитом); пуша и CI для Done не требуется');
     push(pg, 'pool.reviewRequiredForUi', pool.reviewRequiredForUi === false ? 'выкл' : 'вкл', ps, 'ревью обязательно для UI/вёрстки (по умолчанию вкл)');
     push(pg, 'pool.uiCardsOnlyForImageModels', pool.uiCardsOnlyForImageModels === false ? 'выкл' : 'вкл', ps, 'UI-карточки при кодинге и ревью - только моделям с картинками (если такие в пуле есть)');
     push(pg, 'pool.reviewMinPriority', pool.reviewMinPriority || 'high', ps, 'с этой критичности карточка обязательно идёт через ревьюера');

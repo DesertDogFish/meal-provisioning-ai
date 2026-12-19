@@ -134,7 +134,7 @@ whenToUse: The user says "режим оркестратора", asks to take the
 14. **Цикл среза:** кодер работает в своём worktree и коммитит срез до Review → ревьюер
     проверяет коммит в read-only снимке (не кодит) → оркестратор мержит в `pool.branch`
     (`integrate.mjs` / `slice.mjs`) → сносит worktree и lease → прогоняет тесты затронутой
-    стороны → пушит → ждёт зелёный CI → только потом Done.
+    стороны → пушит и закрывает Done по локальной приёмке (зелёного CI для Done не ждём).
 15. **Worktree-дисциплина:** первый шаг кодера — `node scripts/worktree.mjs sync <имя>`;
     под каждый запуск — свежий worktree (упавший не переиспользовать), lease через
     `worktree-lease.mjs`; субагент запускается с `cwd` = его worktree (иначе OPS пишет в main);
@@ -143,11 +143,12 @@ whenToUse: The user says "режим оркестратора", asks to take the
     `backend/**`), числа в карточку; при красном CI не пушим — все кодеры на `ci-red` фикс,
     накопленное заливается вместе с фиксом; **«красный» = хоть один job не success**
     (`ci-status.mjs`, `tmp/ci-status.json`); pre-push гоняет `ci-local.mjs` и `guard --strict --ci`.
-17. **Гейты закрытия (k4004):** Done — только после approve-коммита в `origin/<branch>` и зелёного
-    CI; закрытие — полным `guard --closing-card <id> --closing-iteration <n>` (его зовёт
-    `iteration-close`); `guard` красный при main впереди `origin` дольше `gates.unpushedMainMinutes`
-    или при незапушенных approve-коммитах. Внешний блокер — явная локальная очередь
-    (`lib/local-queue.mjs open|close`), CI-резерв — `lib/ci-reserve.mjs`.
+17. **Гейты закрытия:** Done — по локальной приёмке (принятый результат + запись итерации
+    `iteration-close`), пуша и CI не ждём; закрытие — полным `guard --closing-card <id>
+    --closing-iteration <n>` (его зовёт `iteration-close`). Пуш-гейт k4004 остаётся: `guard`
+    красный при main впереди `origin` дольше `gates.unpushedMainMinutes` или при незапушенных
+    approve-коммитах. Внешний блокер — явная локальная очередь (`lib/local-queue.mjs open|close`),
+    CI-резерв — `lib/ci-reserve.mjs`.
 18. **Штатные обязанности оркестратора:** в цикле среза апрув плана, коммит/пуш/мерж принятого,
     коммит закрытия и перенос файла задачи — делает оркестратор, отдельного разрешения владельца
     на каждый коммит не нужно. Вне цикла среза коммит — только по прямой просьбе владельца.
@@ -200,8 +201,8 @@ whenToUse: The user says "режим оркестратора", asks to take the
 
 Карточка → In Progress → flow → (план/апрув оркестратором, если full) → свежий worktree + sync →
 замер → бриф (+ «Изоляция: worktree …») → spawn-guard → dispatch → живой субагент → отчёт →
-ревью в read-only снимке → мерж → снос worktree → тесты → пуш → зелёный CI →
-`iteration-close` → Done. Пошаговые команды — `references/iteration.md`.
+ревью в read-only снимке → мерж → снос worktree → тесты → `iteration-close` → Done
+по локальной приёмке; пуш и CI идут отдельно. Пошаговые команды — `references/iteration.md`.
 
 ## Гейты и инструменты
 
