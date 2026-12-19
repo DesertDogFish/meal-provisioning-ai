@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import { expect } from '../../../testlib/expect.mjs';
 
-import { boardStatusDrift, completedColumnIds, formatStatusLine, isGeneratedStatusLine, normalizeTaskStatus, statusFromTaskText, taskFileFromNote } from '../../../lib/guard/rules/task-status.mjs';
+import { boardStatusDrift, completedColumnIds, formatStatusLine, isGeneratedStatusLine, normalizeTaskStatus, statusFromTaskText, taskFileFromNote, taskFilesMentionedInNote } from '../../../lib/guard/rules/task-status.mjs';
 
 const CARD = (id, columnId, note) => ({ id, columnId, note });
 
@@ -26,6 +26,21 @@ describe('task-status: нормализация Status', () => {
     expect(taskFileFromNote('Задача: tasks/improve-2.md')).toBe('tasks/improve-2.md');
     expect(taskFileFromNote('Задача: tasks/done/2026-12/improve-2.md')).toBe('tasks/done/2026-12/improve-2.md');
     expect(taskFileFromNote('без ссылки')).toBeNull();
+  });
+  it('k5920: путь в прозе - не ссылка, только «Задача:» или начало строки', () => {
+    // Проза: путь упомянут в тексте (спека, журнал) - карточка не владеет этим файлом.
+    expect(taskFileFromNote('Цель: починить парсер; в тексте упомянуты tasks/metrics-log.md и tasks/orchestrator-plugin-epic.md')).toBeNull();
+    expect(taskFileFromNote('Факт: guard выдал orchestrator-plugin-epic.md (k4618:archive, k5908:c1), путь tasks/orchestrator-plugin-epic.md поправлен в note.')).toBeNull();
+    expect(taskFileFromNote('Задача: см. tasks/improve-2.md')).toBeNull();
+    // Явная ссылка: строка «Задача: путь» (в любом месте note) или строка, начинающаяся с пути.
+    expect(taskFileFromNote('Задача: tasks/improve-2.md\nКратко: x')).toBe('tasks/improve-2.md');
+    expect(taskFileFromNote('Цель: x\n\nЗадача: tasks/improve-2.md')).toBe('tasks/improve-2.md');
+    expect(taskFileFromNote('tasks/improve-2.md\nЦель: x')).toBe('tasks/improve-2.md');
+    expect(taskFileFromNote('  Задача: tasks/done/2026-12/improve-2.md')).toBe('tasks/done/2026-12/improve-2.md');
+  });
+  it('k5920: охват файлов - все упоминания в note, проза включительно', () => {
+    expect(taskFilesMentionedInNote('Цель: tasks/a.md; ещё tasks/done/2026-12/b.md')).toEqual(['tasks/a.md', 'tasks/done/2026-12/b.md']);
+    expect(taskFilesMentionedInNote('без ссылок')).toEqual([]);
   });
 });
 

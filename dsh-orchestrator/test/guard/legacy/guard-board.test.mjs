@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { copyScriptsFixture, projectFixture } from '../../../testlib/fixtures.mjs';
+import { seedBoardStore } from '../../../testlib/seed-board-store.mjs';
 import { commitRepo, initRepo } from '../../../testlib/repo-fixture.mjs';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { expect } from '../../../testlib/expect.mjs';
@@ -67,6 +68,8 @@ function runIn(code) {
 const boardFile = () => path.join(dir, '.dsh-kanban.json');
 const readBoard = () => JSON.parse(fs.readFileSync(boardFile(), 'utf8'));
 const writeBoard = (b) => fs.writeFileSync(boardFile(), JSON.stringify(b), 'utf8');
+/** Рантайм читает доску только из store: после makeProject заводим store из .dsh-kanban.json. */
+const seedStore = () => seedBoardStore({ board: readBoard(), storeFile: path.join(dir, '.dsh', 'orchestrator.db') });
 
 beforeEach(() => { dir = null; });
 afterEach(() => {
@@ -140,5 +143,41 @@ describe('guard.mjs: подсказки ведут на существующие
     expect(problem.fix).toMatch(/card_create/);
     // Все команды из текста проблем этого прогона - реальные скрипты.
     expect(missingScripts(j.problems.flatMap((p) => commandsIn(p.fix)))).toEqual([]);
+  });
+});
+describe('guard.mjs: файл задачи - только явная ссылка из note (k5920)', () => {
+  it('упоминание пути в прозе не делает файл общим для карточек разных колонок', () => {
+    makeProject({
+      cards: [
+        CARD('k1', 'c1'),
+        // Проза упоминает чужой файл ДО явной ссылки: старый парсер брал первое совпадение.
+        { ...CARD('k2', 'c2'), note: 'Цель: сослаться на tasks/k1.md в прозе как на пример.\nЗадача: tasks/k2.md' },
+      ],
+    });
+    seedStore();
+    const r = guard();
+    expect(r.out).not.toMatch(/одного файла задачи в разных колонках/);
+  });
+
+  it('явная «Задача:» на один файл у карточек разных колонок - дубль остаётся', () => {
+    makeProject({
+      cards: [
+        CARD('k1', 'c1'),
+        { ...CARD('k2', 'c2'), note: 'Задача: tasks/k1.md' },
+      ],
+    });
+    seedStore();
+    const r = guard();
+    expect(r.out).toMatch(/одного файла задачи в разных колонках/);
+  });
+
+  it('упоминание файла в прозе закрывает правило «файлов задач без карточки»', () => {
+    makeProject({
+      cards: [{ ...CARD('k1', 'c1'), note: 'Задача: tasks/k1.md\nЦель: разобрать пачку багов tasks/bugs-batch.md.' }],
+      extraFiles: { 'tasks/bugs-batch.md': 'Status: READY\n' },
+    });
+    seedStore();
+    const r = guard();
+    expect(r.out).not.toMatch(/файлов задач без карточки/);
   });
 });
