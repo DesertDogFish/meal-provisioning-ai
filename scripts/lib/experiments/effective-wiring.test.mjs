@@ -136,23 +136,23 @@ describe('flow-runner: пресет/attention/checks через effectiveSetting
       store.cards.create({ id, columnId: 'in_progress', title: 'Карточка', type: 'feat' });
       readyReport(store, id);
     }
+    // k5907: в живом цикле lite заканчивается на done (этапа pre_release в пресетах нет).
     expect(apply(store, armA, { event: 'submit' }).to).toBe('review');
-    expect(apply(store, armB, { event: 'submit' }).to).toBe('pre_release');
+    expect(apply(store, armB, { event: 'submit' }).to).toBe('done');
   });
 
-  it('рука B меняет checks из release.checks: tests-pass засчитывает gate_run', () => {
+  it('рука B меняет пресет из flow.types: testing=false деградирует full до standard', () => {
     const store = makeStore();
-    const gate = { name: 'custom-gate', command: 'true', required: true, timeoutMin: 5 };
-    startExperiment(store, { flagKey: 'release.checks', decisionRule: { armValues: { A: [], B: [gate] } } });
-    store.settings.set('release.checks', []);
+    const noTesting = [{ name: 'feat', color: '#111111', preset: 'full', testing: false, needsImages: false }];
+    startExperiment(store, { flagKey: 'flow.types', decisionRule: { armValues: { A: TYPES, B: noTesting } } });
     const armA = cardInArm('exp1', ARM_A);
     const armB = cardInArm('exp1', ARM_B);
     for (const id of [armA, armB]) {
-      store.cards.create({ id, columnId: 'testing', title: 'Карточка', type: 'feat' });
-      store.events.append({ kind: 'gate_run', cardId: id, actor: 'system', payload: { name: 'custom-gate', ok: true } });
+      store.cards.create({ id, columnId: 'review', title: 'Карточка', type: 'feat' });
+      readyReport(store, id);
     }
-    expect(apply(store, armA, { event: 'pass' })).toMatchObject({ ok: true, moved: true, to: 'coding' });
-    expect(apply(store, armB, { event: 'pass' })).toMatchObject({ ok: true, moved: true, to: 'pre_release' });
+    expect(apply(store, armA, { event: 'approve' }).to).toBe('testing');
+    expect(apply(store, armB, { event: 'approve' }).to).toBe('done');
   });
 });
 

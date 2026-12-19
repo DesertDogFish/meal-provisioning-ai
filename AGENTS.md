@@ -137,6 +137,12 @@ iteration-close, журналы, hooks-install, process-config, slice, lite-по
 В проекте остаётся только продуктовое: Docker, стенд :8080, фронт :5173, Maven/npm-прогоны,
 полигон и данные походов.
 
+**k5903 (старые рельсы):** процессные CLI (`flow`, `kanban`, `metric`, `dashboard`,
+`iteration-close`, `slice`, `review-*`, `spawn-*`, `theories`, `waivers`, `feedback`, `spec-drift` и др.)
+перенесены в `dsh-orchestrator/lib/cli/`; `scripts/*.mjs` на старых путях — тонкие CLI-обёртки
+(реэкспорт + запуск цели), а не дубли-оригиналы. Продуктовые раннеры (`backend`, `polygon`, `parity`,
+сиды, `stand-lock`, гейты качества) остались в `scripts/` без изменений.
+
 ## Пинки вместо памяти: guard и spawn-guard
 
 Обязательные вещи проверяются скриптами, а не моей внимательностью:
@@ -221,13 +227,12 @@ UI, деньги, миграции, несколько поведений и д�
 | `node scripts/brief.mjs` | Генератор брифа сабагента: собирает обязательный инжект + скилы под тип карточки. |
 | `node scripts/card-context.mjs` | Контекст карточки одним вызовом: что уже делалось, какие файлы трогались, где искать. |
 | `node scripts/check-staged-scope.mjs` | process-14.12: pre-commit проверка staged ⊆ файлы активных карточек (только продуктовые пути). |
-| `node scripts/ci-status.mjs` | process-14.12 (P2): производитель machine-readable статуса CI для spawn-guard. |
-| `node scripts/ci-watch.mjs` | process-14.12: CI-замер для гипотез «ожидает-ci» — числами, а не «снята без замера». |
+| `node scripts/ci-status.mjs` | process-14.12 (P2): производитель machine-readable статуса CI. |
 | `node scripts/drift.mjs` | Один прогон — все расхождения между источниками правды. |
-| `node scripts/feedback-verify.mjs` | Проверка реестра советов агентов: совет «открыт», а проблема уже исправлена в коде — |
+| `node scripts/feedback-verify.mjs` | Проверка реестра советов агентов: совет без окончательного исхода («открыт» или «в карточке»), |
 | `node scripts/feedback.mjs list` | сводный лог советов агентов «что улучшить». |
 | `node scripts/flow.mjs start` | Флоу карточки: план → апрув → реализация → отчёт → тесты → готово. |
-| `node scripts/guard-api.mjs` | process-14.12: API-фасад guard для оркестратора — один вызов вместо чтения кода. |
+| `node scripts/guard-api.mjs bypass` | process-14.12: API-фасад guard для оркестратора — один вызов вместо чтения кода. |
 | `node scripts/guard.mjs` | Инъектор косяков: проверяет обязательные вещи и печатает нарушения с командами починки. |
 | `node scripts/hypotheses.mjs add` | Приборная панель гипотез: что открыто, сколько наблюдений, где буксует. |
 | `node scripts/inject-clean.mjs` | process-14.12 (P1-2): убрать из инжекта мёртвые H (снятые без наблюдений). |

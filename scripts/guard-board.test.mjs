@@ -120,10 +120,17 @@ describe('guard.mjs: подсказки ведут на существующие
   const commandsIn = (text) => [...String(text ?? '').matchAll(/node\s+(scripts\/[A-Za-z0-9_./-]+\.mjs)/g)].map((m) => m[1]);
   const missingScripts = (commands) => [...new Set(commands)].filter((rel) => !fs.existsSync(path.join(ROOT, rel)));
 
+  // k5903: код guard живёт в пакете @local/dsh-orchestrator - подсказки ищем в его модулях.
+  const guardSources = (root, rel = 'dsh-orchestrator/lib/guard') => fs.readdirSync(path.join(root, rel), { withFileTypes: true })
+    .flatMap((entry) => {
+      const relPath = path.join(rel, entry.name);
+      if (entry.isDirectory()) return guardSources(root, relPath);
+      return entry.name.endsWith('.mjs') && !entry.name.endsWith('.test.mjs') ? [path.join(root, relPath)] : [];
+    });
+
   it('каждая команда из подсказок guard.mjs и problem-help.mjs существует', () => {
-    // «Как починить» печатает guard.mjs, «Что вызвать» - lib/problem-help.mjs: правило одно на оба.
-    const sources = ['scripts/guard.mjs', 'scripts/lib/problem-help.mjs'];
-    const commands = sources.flatMap((rel) => commandsIn(fs.readFileSync(path.join(ROOT, rel), 'utf8')));
+    // «Как починить» печатает guard (run.mjs), «Что вызвать» - problem-help.mjs: правило одно на оба.
+    const commands = guardSources(ROOT).flatMap((file) => commandsIn(fs.readFileSync(file, 'utf8')));
     expect(commands.length).toBeGreaterThan(20);
     expect(missingScripts(commands)).toEqual([]);
   });
