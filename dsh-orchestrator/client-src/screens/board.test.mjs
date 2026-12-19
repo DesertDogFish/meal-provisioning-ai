@@ -96,13 +96,44 @@ const BOARD = {
   cards: CARDS,
 }
 
+/** Настройки рычагов по умолчанию: режим канбана, всё выключено, приём закрыт. */
+const DEFAULT_SETTINGS = Object.freeze({
+  board: { mode: 'kanban', intakeOpen: false, stop: false },
+  flow: { manualMode: false },
+  release: { autoPush: false, autoMergePr: false },
+  automation: { autoRetry: false, failoverModels: false },
+})
+
+/** Подпись отключённого контрола из board.jsx: для проверки, что заглушек не осталось. */
+const NOT_CONNECTED = 'Не подключено: у панели нет роута для этого действия'
+
+/** Один релиз в списке GET /releases: id, имя и статус store. */
+const RELEASES = Object.freeze([{ id: 'rel-1', name: 'Релиз 1', status: 'running', blocked: false }])
+
+/** Запись значения в дерево настроек по ключу: 'board.mode' -> settings.board.mode. */
+function setSetting(tree, key, value) {
+  const parts = key.split('.')
+  let node = tree
+  for (const part of parts.slice(0, -1)) {
+    if (node[part] === null || typeof node[part] !== 'object') node[part] = {}
+    node = node[part]
+  }
+  node[parts.at(-1)] = value
+}
+
 /**
- * Фейковый транспорт панели: board отдаёт копию доски, move меняет колонку.
+ * Фейковый транспорт панели: board отдаёт копию доски, move меняет колонку,
+ * settings/settingsChange - живые рычаги (запись в дерево настроек), releases - список релизов.
  * failBoard(callNumber) -> Error | null управляет сбоями без сети и HTTP.
  */
-function fakeTransport({ failBoard, board: source = BOARD } = {}) {
-  const calls = { board: 0, move: [], card: [] }
+function fakeTransport({
+  failBoard, board: source = BOARD, settings: sourceSettings = DEFAULT_SETTINGS,
+  releases: sourceReleases = RELEASES, failChange, failRelease,
+} = {}) {
+  const calls = { board: 0, move: [], card: [], settingsChange: [], releaseChecks: [], releasePush: [], releaseBlock: [] }
   const board = structuredClone(source)
+  const settings = structuredClone(sourceSettings)
+  const releases = structuredClone(sourceReleases)
   const transport = {
     board: async () => {
       calls.board += 1
@@ -129,8 +160,31 @@ function fakeTransport({ failBoard, board: source = BOARD } = {}) {
         children: [],
       }
     },
+    settings: async () => ({ ok: true, settings: structuredClone(settings) }),
+    settingsChange: async (params) => {
+      calls.settingsChange.push(params)
+      if (failChange) throw failChange
+      setSetting(settings, params.key, params.value)
+      return { ok: true, changed: true, key: params.key, old: null, new: params.value }
+    },
+    releases: async () => ({ releases: structuredClone(releases) }),
+    releaseChecks: async (params) => {
+      calls.releaseChecks.push(params)
+      if (failRelease) throw failRelease
+      return { ok: true, release: releases[0], checks: [], passed: 2, failed: 0, failedRequired: [] }
+    },
+    releasePush: async (params) => {
+      calls.releasePush.push(params)
+      if (failRelease) throw failRelease
+      return { ok: true, pushed: true, prUrl: null, merged: false, release: releases[0] }
+    },
+    releaseBlock: async (params) => {
+      calls.releaseBlock.push(params)
+      if (failRelease) throw failRelease
+      return { ...releases[0], blocked: true, blockReason: params.reason }
+    },
   }
-  return { transport, calls, board }
+  return { transport, calls, board, settings, releases }
 }
 
 let root = null
@@ -275,7 +329,8 @@ test('доска: 8 колонок, 10 карточек, счётчики и WIP
   )
   assert.equal(hostElement.querySelector('section.column[data-col="triage"] .col-wip'), null)
   assert.ok(hostElement.querySelector('.toolbar'))
-  assert.ok(hostElement.querySelector('.scope-line').textContent.includes('релизы не подключены'))
+  assert.ok(hostElement.querySelector('.scope-line').textContent.includes('Режим: канбан'))
+  assert.ok(hostElement.querySelector('.scope-line').textContent.includes('релиз не выбран'))
   assert.ok(hostElement.querySelector('.panel-footer').textContent.includes('карточек 10'))
   assert.ok(hostElement.querySelector('.panel-footer').textContent.includes('колонок 8'))
 })
@@ -760,3 +815,161 @@ test('DnD: ребёнка из раскрытого стека можно пер
   assert.ok(cardsIn(hostElement, 'review').includes('k42'))
 })
 
+/** Подпись элемента тулбара без пробелов по краям. */
+function toolbarButton(hostElement, selector, label) {
+  return [...hostElement.querySelectorAll('.toolbar ' + selector)]
+    .find((node) => node.textContent.includes(label))
+}
+
+test('рычаги тулбара: состояние читается из GET /settings, disabled-заглушек нет', async () => {
+  const settings = structuredClone(DEFAULT_SETTINGS)
+  settings.board.mode = 'release'
+  settings.board.intakeOpen = true
+  settings.flow.manualMode = true
+  settings.board.stop = true
+  settings.release.autoPush = true
+  settings.automation.autoRetry = true
+  const { transport } = fakeTransport({ settings })
+  const hostElement = await mount(React.createElement(BoardView, { transport }))
+
+  const seg = (label) => toolbarButton(hostElement, '.seg button', label)
+  const sw = (label) => toolbarButton(hostElement, 'label.switch', label).querySelector('input')
+  const chip = (label) => toolbarButton(hostElement, '.tool-chip', label)
+
+  assert.equal(seg('Релиз').getAttribute('aria-pressed'), 'true')
+  assert.equal(seg('Канбан').getAttribute('aria-pressed'), 'false')
+  assert.equal(sw('Приём из Triage').checked, true)
+  assert.equal(sw('Ручной режим').checked, true)
+  assert.equal(hostElement.querySelector('.stop-btn').getAttribute('aria-pressed'), 'true')
+  assert.equal(chip('Авто-пуш').getAttribute('aria-pressed'), 'true')
+  assert.equal(chip('Авто-мерж ПР').getAttribute('aria-pressed'), 'false')
+  assert.equal(chip('Авто-ретраи').getAttribute('aria-pressed'), 'true')
+  assert.equal(chip('Failover модели').getAttribute('aria-pressed'), 'false')
+  assert.ok(hostElement.querySelector('.scope-line').textContent.includes('Режим: релизы'))
+  for (const node of [seg('Канбан'), seg('Релиз'), hostElement.querySelector('.stop-btn'),
+    chip('Авто-пуш'), chip('Авто-мерж ПР'), chip('Авто-ретраи'), chip('Failover модели')]) {
+    assert.equal(node.disabled, false, 'кнопка не заглушка: ' + node.textContent.trim())
+  }
+  assert.equal(sw('Приём из Triage').disabled, false)
+  assert.equal(sw('Ручной режим').disabled, false)
+  assert.equal(hostElement.querySelector('.toolbar [title="' + NOT_CONNECTED + '"]'), null)
+})
+
+test('рычаги тулбара: клик по каждому шлёт settingsChange со своим ключом, состояние обновляется и переживает перезагрузку', async () => {
+  const { transport, calls } = fakeTransport()
+  const hostElement = await mount(React.createElement(BoardView, { transport }))
+
+  const seg = (label) => toolbarButton(hostElement, '.seg button', label)
+  const sw = (label) => toolbarButton(hostElement, 'label.switch', label).querySelector('input')
+  const chip = (label) => toolbarButton(hostElement, '.tool-chip', label)
+  const stop = () => hostElement.querySelector('.stop-btn')
+
+  await click(seg('Релиз'))
+  await flush()
+  assert.equal(seg('Релиз').getAttribute('aria-pressed'), 'true')
+  await click(sw('Приём из Triage'))
+  await flush()
+  assert.equal(sw('Приём из Triage').checked, true)
+  await click(sw('Ручной режим'))
+  await flush()
+  assert.equal(sw('Ручной режим').checked, true)
+  await click(stop())
+  await flush()
+  assert.equal(stop().getAttribute('aria-pressed'), 'true')
+  await click(chip('Авто-пуш'))
+  await flush()
+  assert.equal(chip('Авто-пуш').getAttribute('aria-pressed'), 'true')
+  await click(chip('Авто-мерж ПР'))
+  await flush()
+  assert.equal(chip('Авто-мерж ПР').getAttribute('aria-pressed'), 'true')
+  await click(chip('Авто-ретраи'))
+  await flush()
+  assert.equal(chip('Авто-ретраи').getAttribute('aria-pressed'), 'true')
+  await click(chip('Failover модели'))
+  await flush()
+  assert.equal(chip('Failover модели').getAttribute('aria-pressed'), 'true')
+
+  assert.deepEqual(calls.settingsChange.map((call) => [call.key, call.value]), [
+    ['board.mode', 'release'],
+    ['board.intakeOpen', true],
+    ['flow.manualMode', true],
+    ['board.stop', true],
+    ['release.autoPush', true],
+    ['release.autoMergePr', true],
+    ['automation.autoRetry', true],
+    ['automation.failoverModels', true],
+  ])
+
+  // Повторный клик снимает рычаг: значение уходит то же, но false.
+  await click(stop())
+  await flush()
+  assert.equal(stop().getAttribute('aria-pressed'), 'false')
+  assert.deepEqual(calls.settingsChange.at(-1), { key: 'board.stop', value: false, ownerInstruction: null })
+
+  // «Перезагрузка»: новое монтирование с тем же store-транспортом видит сохранённые значения.
+  await act(async () => { root.unmount() })
+  root = null
+  hostElement.remove()
+  const again = await mount(React.createElement(BoardView, { transport }))
+  assert.equal(toolbarButton(again, '.seg button', 'Релиз').getAttribute('aria-pressed'), 'true')
+  assert.equal(toolbarButton(again, 'label.switch', 'Приём из Triage').querySelector('input').checked, true)
+  assert.equal(toolbarButton(again, 'label.switch', 'Ручной режим').querySelector('input').checked, true)
+  assert.equal(again.querySelector('.stop-btn').getAttribute('aria-pressed'), 'false')
+  assert.equal(toolbarButton(again, '.tool-chip', 'Failover модели').getAttribute('aria-pressed'), 'true')
+})
+
+test('рычаги тулбара: ошибка settingsChange показывается в полосе ошибки и снимается кликом', async () => {
+  const { transport } = fakeTransport({ failChange: new Error('store недоступен') })
+  const hostElement = await mount(React.createElement(BoardView, { transport }))
+
+  await click(toolbarButton(hostElement, '.seg button', 'Релиз'))
+  await flush()
+  const alert = hostElement.querySelector('.board-alert[role="alert"]')
+  assert.ok(alert, 'ошибка рычага должна быть видна')
+  assert.match(alert.textContent, /board\.mode/)
+  assert.match(alert.textContent, /store недоступен/)
+  assert.equal(toolbarButton(hostElement, '.seg button', 'Канбан').getAttribute('aria-pressed'), 'true', 'состояние не сменилось')
+  await click(alert.querySelector('.btn'))
+  assert.equal(hostElement.querySelector('.board-alert'), null)
+})
+
+test('Pre-release: Проверить, Залить и Заблокировать мержи зовут инструменты релиза, подтверждение обязательно', async () => {
+  const { transport, calls } = fakeTransport()
+  const hostElement = await mount(React.createElement(BoardView, { transport }))
+  const pre = () => hostElement.querySelector('section.column[data-col="pre_release"] .pre-actions')
+  const btn = (label) => [...pre().querySelectorAll('button')].find((node) => node.textContent.includes(label))
+
+  // Пока релиз не выбран, кнопки выключены из-за отсутствия данных, а не «заглушкой».
+  assert.equal(btn('Проверить').disabled, true)
+  assert.match(btn('Проверить').getAttribute('title'), /Выберите релиз/)
+
+  await choose(hostElement.querySelector('.toolbar select[aria-label="Активный релиз"]'), 'rel-1')
+  await flush()
+  assert.equal(btn('Проверить').disabled, false)
+  assert.equal(btn('Залить').disabled, false)
+  assert.equal(btn('Заблокировать мержи').disabled, false)
+
+  await click(btn('Проверить'))
+  await flush()
+  assert.deepEqual(calls.releaseChecks, [{ release: 'rel-1' }])
+  assert.match(hostElement.querySelector('.board-note').textContent, /Проверки: пройдено 2, упало 0/)
+
+  await click(btn('Залить'))
+  await flush()
+  assert.equal(calls.releasePush.length, 0, 'без подтверждения push не уходит')
+  const confirmPush = hostElement.querySelector('.board-release')
+  assert.match(confirmPush.textContent, /Залить релиз rel-1/)
+  await click([...confirmPush.querySelectorAll('button')].find((node) => node.textContent.includes('Подтвердить')))
+  await flush()
+  assert.deepEqual(calls.releasePush, [{ release: 'rel-1', confirm: true }])
+  assert.equal(hostElement.querySelector('.board-release'), null)
+
+  await click(btn('Заблокировать мержи'))
+  await flush()
+  assert.equal(calls.releaseBlock.length, 0, 'без подтверждения блокировка не уходит')
+  await type(hostElement.querySelector('.board-release input'), 'ждём фикс')
+  await click(hostElement.querySelector('.board-release .btn-primary'))
+  await flush()
+  assert.deepEqual(calls.releaseBlock, [{ release: 'rel-1', reason: 'ждём фикс' }])
+  assert.match(hostElement.querySelector('.board-note').textContent, /Мержи в релиз rel-1 заблокированы/)
+})

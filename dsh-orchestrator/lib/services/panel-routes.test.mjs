@@ -51,6 +51,8 @@ const AGENTS_RETIRE = AGENTS + '/retire'
 const RELEASES = '/api/orchestrator/releases'
 const RELEASES_SHOW = RELEASES + '/show'
 const RELEASES_SCOPE = RELEASES + '/scope'
+const RELEASES_CHECKS = RELEASES + '/checks'
+const RELEASES_PUSH = RELEASES + '/push'
 const RELEASES_BLOCK = RELEASES + '/block'
 const RELEASES_CANCEL = RELEASES + '/cancel'
 const EXPERIMENTS = '/api/orchestrator/experiments'
@@ -1100,6 +1102,42 @@ test('releases: block и cancel меняют релиз, повтор отмен
   }, { seed: seedRelease })
 })
 
+test('releases: checks прогоняет команды release.checks и пишет результаты в store', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    store.settings.set('release.checks', [
+      { name: 'ok', command: 'node --version', required: true, timeoutMin: 1, when: 'pre-push' },
+      { name: 'bad', command: 'node --definitely-not-a-flag', required: false, timeoutMin: 1, when: 'pre-push' },
+    ])
+    const result = await call(routes, RELEASES_CHECKS, { method: 'POST', body: { release: 'rel-1' } })
+    assert.equal(result.status, 200)
+    assert.equal(result.body.ok, true)
+    assert.deepEqual(result.body.checks.map((run) => [run.name, run.ok]), [['ok', true], ['bad', false]])
+    assert.equal(result.body.passed, 1)
+    assert.equal(result.body.failed, 1)
+    assert.deepEqual(result.body.failedRequired, [])
+    assert.deepEqual(store.releases.checks('rel-1').map((run) => [run.name, run.ok]), [['ok', true], ['bad', false]])
+  }, { seed: (store) => { seedRelease(store); createReleasesRepository(store).addCards('rel-1', ['r1']) } })
+})
+
+test('releases: push без confirm - 400, с упавшей обязательной проверкой - RELEASE_CHECKS_FAILED', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    store.settings.set('release.checks', [
+      { name: 'unit', command: 'node --definitely-not-a-flag', required: true, timeoutMin: 1, when: 'pre-push' },
+    ])
+    const noConfirm = await call(routes, RELEASES_PUSH, { method: 'POST', body: { release: 'rel-1' } })
+    assert.equal(noConfirm.status, 400)
+    assert.equal(noConfirm.body.code, 'CONFIRM_REQUIRED')
+    const checks = await call(routes, RELEASES_CHECKS, { method: 'POST', body: { release: 'rel-1' } })
+    assert.equal(checks.body.ok, false)
+    assert.deepEqual(checks.body.failedRequired, ['unit'])
+    // До git-пуша дело не доходит: обязательная проверка красная, push отказывает кодом инструмента.
+    const push = await call(routes, RELEASES_PUSH, { method: 'POST', body: { release: 'rel-1', confirm: true } })
+    assert.equal(push.status, 400)
+    assert.equal(push.body.code, 'RELEASE_CHECKS_FAILED')
+    assert.match(push.body.message, /unit/)
+  }, { seed: (store) => { seedRelease(store); createReleasesRepository(store).addCards('rel-1', ['r1']) } })
+})
+
 test('experiments: старт с заметкой, список и стоп идут инструментами и журналом', async () => {
   await withRoutes(async ({ routes }) => {
     const started = await call(routes, EXPERIMENTS_START, { method: 'POST', body: { ruleId: 'review.wipLimit', note: 'проверяем WIP' } })
@@ -1357,6 +1395,22 @@ test('транспорт карточки: brief, briefs и measures зовут 
     ['GET', PANEL_BASE + '/card/brief?id=k1'],
     ['GET', PANEL_BASE + '/card/briefs?id=k1'],
     ['GET', PANEL_BASE + '/card/measures?id=k1'],
+  ])
+})
+
+test('транспорт релиза: checks и push идут POST-путями с телом', async () => {
+  const calls = []
+  const transport = createTransport({
+    fetchImpl: async (url, init) => {
+      calls.push([init.method, url, init.body])
+      return new Response(JSON.stringify({ ok: true }), { status: 200 })
+    },
+  })
+  await transport.releaseChecks({ release: 'rel-1' })
+  await transport.releasePush({ release: 'rel-1', confirm: true })
+  assert.deepEqual(calls, [
+    ['POST', PANEL_BASE + '/releases/checks', JSON.stringify({ release: 'rel-1' })],
+    ['POST', PANEL_BASE + '/releases/push', JSON.stringify({ release: 'rel-1', confirm: true })],
   ])
 })
 

@@ -1233,6 +1233,8 @@ var ROUTES = Object.freeze({
   releaseList: Object.freeze({ method: "GET", path: "/releases" }),
   releaseShow: Object.freeze({ method: "GET", path: "/releases/show" }),
   releaseScope: Object.freeze({ method: "POST", path: "/releases/scope" }),
+  releaseChecks: Object.freeze({ method: "POST", path: "/releases/checks" }),
+  releasePush: Object.freeze({ method: "POST", path: "/releases/push" }),
   releaseBlock: Object.freeze({ method: "POST", path: "/releases/block" }),
   releaseCancel: Object.freeze({ method: "POST", path: "/releases/cancel" }),
   experimentList: Object.freeze({ method: "GET", path: "/experiments" }),
@@ -1321,6 +1323,10 @@ function createTransport({ fetchImpl, baseUrl = PANEL_BASE, location = globalThi
     journal: (params = {}) => call("journal", params),
     settings: () => call("settings"),
     settingsChange: (params) => call("settingsChange", params),
+    releases: () => call("releaseList"),
+    releaseChecks: (params) => call("releaseChecks", params),
+    releasePush: (params) => call("releasePush", params),
+    releaseBlock: (params) => call("releaseBlock", params),
     soul: (role) => call("soul", { role }),
     notifications: (params = {}) => call("notifications", params),
     notificationAck: (id) => call("notificationAck", { id }),
@@ -2699,7 +2705,16 @@ var FILTER_LABELS = Object.freeze({
 });
 var ARROW_STEP = 288;
 var NOT_CONNECTED_TITLE = "Не подключено: у панели нет роута для этого действия";
-var AUTO_LEVERS = Object.freeze(["Авто-пуш", "Авто-мерж ПР", "Авто-ретраи", "Failover модели"]);
+var AUTO_LEVERS = Object.freeze([
+  Object.freeze({ label: "Авто-пуш", key: "release.autoPush" }),
+  Object.freeze({ label: "Авто-мерж ПР", key: "release.autoMergePr" }),
+  Object.freeze({ label: "Авто-ретраи", key: "automation.autoRetry" }),
+  Object.freeze({ label: "Failover модели", key: "automation.failoverModels" })
+]);
+var SWITCH_LEVERS = Object.freeze([
+  Object.freeze({ title: "Приём из Triage", key: "board.intakeOpen", aria: "Приём из Triage открыт" }),
+  Object.freeze({ title: "Ручной режим", key: "flow.manualMode", aria: "Ручной режим" })
+]);
 var PRE_RELEASE_TITLE = "pre-release";
 var BOARD_CSS = `
 /* ---------- иконки доски: маски app.css, которых не было в S1 ---------- */
@@ -2822,6 +2837,7 @@ var BOARD_CSS = `
   .tool-chip:disabled { opacity: 0.55; cursor: not-allowed; }
   .stop-btn { gap: 4px; height: 28px; padding: 0 8px; font-size: var(--fs-small); }
   .stop-btn .i { --sz: 14px; color: var(--danger); }
+  .stop-btn[aria-pressed="true"] { border-color: var(--danger); background: var(--danger-soft); color: var(--danger-ink); }
   .filter-btn { gap: 6px; }
   .filter-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-micro); line-height: 18px; font-weight: 600; }
 
@@ -2933,10 +2949,12 @@ var BOARD_CSS = `
   .status-i[data-status="failed"] { --icon: var(--ic-x); color: var(--st-failed); }
 
   /* ---------- полосы ошибки и подтверждения ---------- */
-  .board-alert, .board-confirm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 12px; border-bottom: 1px solid var(--danger); background: var(--danger-soft); color: var(--danger-ink); font-size: var(--fs-small); line-height: var(--lh-small); }
-  .board-alert .i, .board-confirm .i { --sz: 14px; }
-  .board-alert .btn, .board-confirm .btn { margin-left: auto; }
-  .board-confirm { border-bottom-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+  .board-alert, .board-confirm, .board-note, .board-release { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 12px; border-bottom: 1px solid var(--danger); background: var(--danger-soft); color: var(--danger-ink); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .board-alert .i, .board-confirm .i, .board-note .i, .board-release .i { --sz: 14px; }
+  .board-alert .btn, .board-confirm .btn, .board-note .btn, .board-release .btn { margin-left: auto; }
+  .board-confirm, .board-release { border-bottom-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+  .board-note { border-bottom-color: var(--success); background: color-mix(in srgb, var(--success) 10%, var(--surface)); color: var(--text); }
+  .board-release .input { flex: 1 1 200px; min-width: 160px; height: 28px; }
 
   /* ---------- футер ---------- */
   .panel-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; height: 40px; padding: 0 12px; border-top: 1px solid var(--border); background: var(--surface); }
@@ -3029,6 +3047,153 @@ function activeFilterItems(filters, search, options) {
   });
   if (search.trim()) items.push({ key: "search", label: "Поиск: " + search.trim() });
   return items;
+}
+function settingValue(settings, key, fallback) {
+  let node = settings;
+  for (const part of key.split(".")) {
+    if (node === null || typeof node !== "object") return fallback;
+    node = node[part];
+  }
+  return node === void 0 || node === null ? fallback : node;
+}
+function activeRelease(releases) {
+  return releases.find((release) => release.status === "pushing" && !release.blocked) ?? null;
+}
+function releaseMessage(tool, result) {
+  if (tool === "releaseChecks") {
+    const failed = Array.isArray(result?.failedRequired) && result.failedRequired.length ? " (обязательные: " + result.failedRequired.join(", ") + ")" : "";
+    return "Проверки: пройдено " + (result?.passed ?? 0) + ", упало " + (result?.failed ?? 0) + failed;
+  }
+  if (tool === "releasePush") {
+    if (result?.ok === false) return "Пуш остановлен: " + (result?.message ?? result?.code ?? "причина не указана");
+    if (result?.merged) return "Релиз отправлен: ПР смержен";
+    if (result?.prUrl) return "Релиз отправлен, ПР создан: " + result.prUrl;
+    return result?.message ?? "Релиз отправлен";
+  }
+  if (tool === "releaseBlock") {
+    return "Мержи в релиз " + (result?.id ?? "") + " заблокированы" + (result?.blockReason ? ": " + result.blockReason : "");
+  }
+  return "Готово";
+}
+function modeTitle(settings) {
+  if (settings === null) return "режим не подключён";
+  return settingValue(settings, "board.mode", "kanban") === "release" ? "Режим: релизы" : "Режим: канбан";
+}
+function releaseLine(release) {
+  if (!release) return "релиз не выбран";
+  return "релиз " + release.id + " · " + (release.status ?? "без статуса");
+}
+function useLevers(transport) {
+  const supported = (0, import_react5.useMemo)(() => ({
+    settings: typeof transport?.settings === "function",
+    change: typeof transport?.settingsChange === "function",
+    releases: typeof transport?.releases === "function",
+    checks: typeof transport?.releaseChecks === "function",
+    push: typeof transport?.releasePush === "function",
+    block: typeof transport?.releaseBlock === "function"
+  }), [transport]);
+  const [loaded, setLoaded] = (0, import_react5.useState)({ settings: null, releases: [] });
+  const [pending, setPending] = (0, import_react5.useState)(null);
+  const [error, setError] = (0, import_react5.useState)(null);
+  const [notice, setNotice] = (0, import_react5.useState)(null);
+  const [selected, setSelected] = (0, import_react5.useState)(null);
+  const [confirm, setConfirm] = (0, import_react5.useState)(null);
+  const refresh = (0, import_react5.useCallback)(async () => {
+    if (!supported.settings && !supported.releases) return;
+    const [settingsAnswer, releasesAnswer] = await Promise.all([
+      supported.settings ? transport.settings() : Promise.resolve(null),
+      supported.releases ? transport.releases() : Promise.resolve(null)
+    ]);
+    setLoaded({
+      settings: supported.settings ? settingsAnswer?.settings ?? {} : null,
+      releases: supported.releases && Array.isArray(releasesAnswer?.releases) ? releasesAnswer.releases : []
+    });
+  }, [transport, supported]);
+  (0, import_react5.useEffect)(() => {
+    let alive = true;
+    refresh().catch((cause) => {
+      if (alive) setError("Не удалось загрузить рычаги и релизы: " + (cause?.message ?? cause));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [refresh]);
+  const currentRelease = (0, import_react5.useMemo)(() => {
+    const id = selected ?? activeRelease(loaded.releases)?.id ?? "";
+    return loaded.releases.find((release) => release.id === id) ?? null;
+  }, [loaded.releases, selected]);
+  const change = (0, import_react5.useCallback)(async (key, value) => {
+    if (!supported.change) {
+      setError(NOT_CONNECTED_TITLE);
+      return false;
+    }
+    setPending(key);
+    setError(null);
+    setNotice(null);
+    try {
+      await transport.settingsChange({ key, value, ownerInstruction: null });
+      await refresh();
+      return true;
+    } catch (cause) {
+      setError("Не удалось сохранить «" + key + "»: " + (cause?.message ?? cause));
+      return false;
+    } finally {
+      setPending(null);
+    }
+  }, [transport, supported.change, refresh]);
+  const runRelease = (0, import_react5.useCallback)(async (tool, args) => {
+    if (typeof transport?.[tool] !== "function") {
+      setError(NOT_CONNECTED_TITLE);
+      return false;
+    }
+    setPending(tool);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await transport[tool](args);
+      if (result?.ok === false) setError(releaseMessage(tool, result));
+      else setNotice(releaseMessage(tool, result));
+      await refresh();
+      return result?.ok !== false;
+    } catch (cause) {
+      setError("Не удалось выполнить «" + tool + "»: " + (cause?.message ?? cause));
+      return false;
+    } finally {
+      setPending(null);
+    }
+  }, [transport, refresh]);
+  const request = (0, import_react5.useCallback)((kind) => {
+    if (currentRelease) setConfirm({ kind, release: currentRelease, reason: "" });
+  }, [currentRelease]);
+  const confirmAction = (0, import_react5.useCallback)(async () => {
+    if (!confirm) return;
+    const ok = confirm.kind === "push" ? await runRelease("releasePush", { release: confirm.release.id, confirm: true }) : await runRelease("releaseBlock", { release: confirm.release.id, reason: confirm.reason.trim() || null });
+    if (ok) setConfirm(null);
+  }, [confirm, runRelease]);
+  return {
+    ready: loaded.settings !== null,
+    settings: loaded.settings,
+    releases: loaded.releases,
+    currentRelease,
+    selectedReleaseId: currentRelease?.id ?? "",
+    selectRelease: setSelected,
+    pending,
+    busy: pending !== null,
+    error,
+    notice,
+    confirm,
+    setConfirmReason: (reason) => setConfirm((prev) => prev ? { ...prev, reason } : prev),
+    dismiss: () => {
+      setError(null);
+      setNotice(null);
+    },
+    change,
+    runRelease,
+    request,
+    confirmAction,
+    cancelConfirm: () => setConfirm(null),
+    supported
+  };
 }
 function BoardCard({ card, dnd }) {
   const dragging = dnd.dragId === card.id;
@@ -3183,6 +3348,10 @@ function BoardColumn({ model, column, cards, epics }) {
   const isDrop = dnd.dropColumn === column.id;
   const epicHere = new Set(cards.filter((card) => epics.children.get(card.id)?.length).map((card) => card.id));
   const visibleCards = cards.filter((card) => !(card.parent && epicHere.has(card.parent)));
+  const isPreRelease = column.title.trim().toLowerCase() === PRE_RELEASE_TITLE;
+  const levers = model.levers;
+  const release = levers.currentRelease;
+  const releaseTitle = (supported) => !supported ? NOT_CONNECTED_TITLE : release ? void 0 : "Выберите релиз в тулбаре";
   return /* @__PURE__ */ import_react4.default.createElement(
     "section",
     {
@@ -3211,7 +3380,42 @@ function BoardColumn({ model, column, cards, epics }) {
       },
       /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-chev-left", "aria-hidden": "true" })
     )),
-    column.title.trim().toLowerCase() === PRE_RELEASE_TITLE ? /* @__PURE__ */ import_react4.default.createElement("div", { className: "pre-actions", role: "group", "aria-label": "Действия релиза в Pre-release" }, /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }), "Проверить"), /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-arrow-up", "aria-hidden": "true" }), "Залить"), /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "Заблокировать мержи")) : null,
+    isPreRelease ? /* @__PURE__ */ import_react4.default.createElement("div", { className: "pre-actions", role: "group", "aria-label": "Действия релиза в Pre-release" }, /* @__PURE__ */ import_react4.default.createElement(
+      "button",
+      {
+        className: "btn btn-secondary btn-sm",
+        type: "button",
+        disabled: levers.busy || !release || !levers.supported.checks,
+        title: releaseTitle(levers.supported.checks),
+        onClick: () => {
+          if (release) levers.runRelease("releaseChecks", { release: release.id });
+        }
+      },
+      /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }),
+      "Проверить"
+    ), /* @__PURE__ */ import_react4.default.createElement(
+      "button",
+      {
+        className: "btn btn-secondary btn-sm",
+        type: "button",
+        disabled: levers.busy || !release || !levers.supported.push,
+        title: releaseTitle(levers.supported.push),
+        onClick: () => levers.request("push")
+      },
+      /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-arrow-up", "aria-hidden": "true" }),
+      "Залить"
+    ), /* @__PURE__ */ import_react4.default.createElement(
+      "button",
+      {
+        className: "btn btn-secondary btn-sm",
+        type: "button",
+        disabled: levers.busy || !release || !levers.supported.block,
+        title: releaseTitle(levers.supported.block),
+        onClick: () => levers.request("block")
+      },
+      /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }),
+      "Заблокировать мержи"
+    )) : null,
     /* @__PURE__ */ import_react4.default.createElement(
       "div",
       {
@@ -3237,11 +3441,91 @@ function BoardColumn({ model, column, cards, epics }) {
   );
 }
 function BoardToolbar({ model }) {
-  const { data, filters } = model;
+  const { data, filters, levers } = model;
   const options = (0, import_react5.useMemo)(() => filterOptions(data), [data]);
   const filtersRef = (0, import_react5.useRef)(null);
   const activeCount = FILTER_KEYS.filter((key) => filters[key]).length;
-  return /* @__PURE__ */ import_react4.default.createElement("div", { className: "toolbar" }, /* @__PURE__ */ import_react4.default.createElement("div", { className: "toolbar-left" }, /* @__PURE__ */ import_react4.default.createElement("label", { className: "lever release-lever" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "lever-label" }, "Релиз"), /* @__PURE__ */ import_react4.default.createElement("span", { className: "select-wrap" }, /* @__PURE__ */ import_react4.default.createElement("select", { className: "select", "aria-label": "Активный релиз", defaultValue: "", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react4.default.createElement("option", { value: "" }, "Канбан")), /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }))), /* @__PURE__ */ import_react4.default.createElement("div", { className: "lever" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "lever-label" }, "Режим"), /* @__PURE__ */ import_react4.default.createElement("div", { className: "seg", role: "group", "aria-label": "Режим работы" }, /* @__PURE__ */ import_react4.default.createElement("button", { type: "button", className: "is-active", "aria-pressed": "true", disabled: true, title: NOT_CONNECTED_TITLE }, "Канбан"), /* @__PURE__ */ import_react4.default.createElement("button", { type: "button", "aria-pressed": "false", disabled: true, title: NOT_CONNECTED_TITLE }, "Релиз"))), /* @__PURE__ */ import_react4.default.createElement("label", { className: "switch", title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react4.default.createElement("input", { type: "checkbox", checked: false, readOnly: true, disabled: true, "aria-label": "Приём из Triage открыт" }), /* @__PURE__ */ import_react4.default.createElement("span", { className: "switch-track" }), /* @__PURE__ */ import_react4.default.createElement("span", null, "Приём из Triage")), /* @__PURE__ */ import_react4.default.createElement("label", { className: "switch", title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react4.default.createElement("input", { type: "checkbox", checked: false, readOnly: true, disabled: true, "aria-label": "Ручной режим" }), /* @__PURE__ */ import_react4.default.createElement("span", { className: "switch-track" }), /* @__PURE__ */ import_react4.default.createElement("span", null, "Ручной режим")), /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-secondary btn-sm stop-btn", type: "button", "aria-pressed": "false", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-stop", "aria-hidden": "true" }), "Стоп")), /* @__PURE__ */ import_react4.default.createElement("div", { className: "toolbar-right" }, AUTO_LEVERS.map((label3) => /* @__PURE__ */ import_react4.default.createElement("button", { className: "tool-chip", key: label3, type: "button", "aria-pressed": "false", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "dot", "aria-hidden": "true" }), label3)), /* @__PURE__ */ import_react4.default.createElement("div", { className: "search toolbar-search" }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react4.default.createElement(
+  const settings = levers.settings;
+  const ready = levers.ready && levers.supported.change;
+  const disabled = !ready || levers.busy;
+  const disabledTitle = ready ? void 0 : NOT_CONNECTED_TITLE;
+  const mode = settingValue(settings, "board.mode", "kanban") === "release" ? "release" : "kanban";
+  const stopped = settingValue(settings, "board.stop", false) === true;
+  return /* @__PURE__ */ import_react4.default.createElement("div", { className: "toolbar" }, /* @__PURE__ */ import_react4.default.createElement("div", { className: "toolbar-left" }, /* @__PURE__ */ import_react4.default.createElement("label", { className: "lever release-lever" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "lever-label" }, "Релиз"), /* @__PURE__ */ import_react4.default.createElement("span", { className: "select-wrap" }, /* @__PURE__ */ import_react4.default.createElement(
+    "select",
+    {
+      className: "select",
+      "aria-label": "Активный релиз",
+      value: levers.selectedReleaseId,
+      disabled: !levers.supported.releases || levers.busy,
+      title: levers.supported.releases ? void 0 : NOT_CONNECTED_TITLE,
+      onChange: (event) => levers.selectRelease(event.target.value)
+    },
+    /* @__PURE__ */ import_react4.default.createElement("option", { value: "" }, "Канбан"),
+    levers.releases.map((release) => /* @__PURE__ */ import_react4.default.createElement("option", { key: release.id, value: release.id }, release.id, " · ", release.name, release.blocked ? " (мержи заблокированы)" : ""))
+  ), /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }))), /* @__PURE__ */ import_react4.default.createElement("div", { className: "lever" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "lever-label" }, "Режим"), /* @__PURE__ */ import_react4.default.createElement("div", { className: "seg", role: "group", "aria-label": "Режим работы" }, /* @__PURE__ */ import_react4.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: mode === "kanban" ? "is-active" : void 0,
+      "aria-pressed": mode === "kanban",
+      disabled,
+      title: disabledTitle,
+      onClick: () => levers.change("board.mode", "kanban")
+    },
+    "Канбан"
+  ), /* @__PURE__ */ import_react4.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: mode === "release" ? "is-active" : void 0,
+      "aria-pressed": mode === "release",
+      disabled,
+      title: disabledTitle,
+      onClick: () => levers.change("board.mode", "release")
+    },
+    "Релиз"
+  ))), SWITCH_LEVERS.map((lever) => {
+    const on = settingValue(settings, lever.key, false) === true;
+    return /* @__PURE__ */ import_react4.default.createElement("label", { className: "switch", key: lever.key, title: disabledTitle }, /* @__PURE__ */ import_react4.default.createElement(
+      "input",
+      {
+        type: "checkbox",
+        checked: on,
+        disabled,
+        "aria-label": lever.aria,
+        onChange: () => levers.change(lever.key, !on)
+      }
+    ), /* @__PURE__ */ import_react4.default.createElement("span", { className: "switch-track" }), /* @__PURE__ */ import_react4.default.createElement("span", null, lever.title));
+  }), /* @__PURE__ */ import_react4.default.createElement(
+    "button",
+    {
+      className: "btn btn-secondary btn-sm stop-btn",
+      type: "button",
+      "aria-pressed": stopped,
+      disabled,
+      title: disabledTitle,
+      onClick: () => levers.change("board.stop", !stopped)
+    },
+    /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-stop", "aria-hidden": "true" }),
+    "Стоп"
+  )), /* @__PURE__ */ import_react4.default.createElement("div", { className: "toolbar-right" }, AUTO_LEVERS.map((lever) => {
+    const on = settingValue(settings, lever.key, false) === true;
+    return /* @__PURE__ */ import_react4.default.createElement(
+      "button",
+      {
+        className: "tool-chip" + (on ? " is-on" : ""),
+        key: lever.key,
+        type: "button",
+        "aria-pressed": on,
+        disabled,
+        title: disabledTitle,
+        onClick: () => levers.change(lever.key, !on)
+      },
+      /* @__PURE__ */ import_react4.default.createElement("span", { className: "dot", "aria-hidden": "true" }),
+      lever.label
+    );
+  }), /* @__PURE__ */ import_react4.default.createElement("div", { className: "search toolbar-search" }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react4.default.createElement(
     "input",
     {
       className: "input",
@@ -3317,7 +3601,17 @@ function BoardContent({ model }) {
     }),
     [data]
   );
-  return /* @__PURE__ */ import_react4.default.createElement("div", { className: "board-content" }, /* @__PURE__ */ import_react4.default.createElement(BoardToolbar, { model }), /* @__PURE__ */ import_react4.default.createElement("div", { className: "scope-line", "aria-label": "Сводка доски" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "scope-dot", "aria-hidden": "true" }), /* @__PURE__ */ import_react4.default.createElement("span", null, "Канбан"), /* @__PURE__ */ import_react4.default.createElement("span", { className: "sep" }, "·"), /* @__PURE__ */ import_react4.default.createElement("span", null, "релизы не подключены"), /* @__PURE__ */ import_react4.default.createElement("span", { className: "sep" }, "·"), /* @__PURE__ */ import_react4.default.createElement("span", null, "проверки не подключены"), filtered.length !== data.cards.length ? /* @__PURE__ */ import_react4.default.createElement(import_react4.default.Fragment, null, /* @__PURE__ */ import_react4.default.createElement("span", { className: "sep" }, "·"), /* @__PURE__ */ import_react4.default.createElement("span", null, "показано ", filtered.length)) : null), model.actionError ? /* @__PURE__ */ import_react4.default.createElement("div", { className: "board-alert", role: "alert" }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), /* @__PURE__ */ import_react4.default.createElement("span", null, model.actionError), /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: model.dismissError }, "Скрыть")) : null, model.pending ? /* @__PURE__ */ import_react4.default.createElement("div", { className: "board-confirm", role: "alertdialog", "aria-label": "Подтверждение переноса" }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), /* @__PURE__ */ import_react4.default.createElement("span", null, "Перенести ", model.pending.cardId, " в «", model.pending.columnTitle, "»?"), /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", disabled: model.busy, onClick: model.confirmPending }, "Подтвердить"), /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: model.cancelPending }, "Отмена")) : null, /* @__PURE__ */ import_react4.default.createElement(FilterBar, { model }), /* @__PURE__ */ import_react4.default.createElement("div", { className: "board-viewport" }, /* @__PURE__ */ import_react4.default.createElement(
+  return /* @__PURE__ */ import_react4.default.createElement("div", { className: "board-content" }, /* @__PURE__ */ import_react4.default.createElement(BoardToolbar, { model }), /* @__PURE__ */ import_react4.default.createElement("div", { className: "scope-line", "aria-label": "Сводка доски" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "scope-dot", "aria-hidden": "true" }), /* @__PURE__ */ import_react4.default.createElement("span", null, modeTitle(model.levers.settings)), /* @__PURE__ */ import_react4.default.createElement("span", { className: "sep" }, "·"), /* @__PURE__ */ import_react4.default.createElement("span", null, releaseLine(model.levers.currentRelease)), model.levers.currentRelease?.blocked ? /* @__PURE__ */ import_react4.default.createElement(import_react4.default.Fragment, null, /* @__PURE__ */ import_react4.default.createElement("span", { className: "sep" }, "·"), /* @__PURE__ */ import_react4.default.createElement("span", null, "мержи заблокированы")) : null, filtered.length !== data.cards.length ? /* @__PURE__ */ import_react4.default.createElement(import_react4.default.Fragment, null, /* @__PURE__ */ import_react4.default.createElement("span", { className: "sep" }, "·"), /* @__PURE__ */ import_react4.default.createElement("span", null, "показано ", filtered.length)) : null), model.actionError ? /* @__PURE__ */ import_react4.default.createElement("div", { className: "board-alert", role: "alert" }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), /* @__PURE__ */ import_react4.default.createElement("span", null, model.actionError), /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: model.dismissError }, "Скрыть")) : null, model.pending ? /* @__PURE__ */ import_react4.default.createElement("div", { className: "board-confirm", role: "alertdialog", "aria-label": "Подтверждение переноса" }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), /* @__PURE__ */ import_react4.default.createElement("span", null, "Перенести ", model.pending.cardId, " в «", model.pending.columnTitle, "»?"), /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", disabled: model.busy, onClick: model.confirmPending }, "Подтвердить"), /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: model.cancelPending }, "Отмена")) : null, model.levers.error ? /* @__PURE__ */ import_react4.default.createElement("div", { className: "board-alert", role: "alert" }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), /* @__PURE__ */ import_react4.default.createElement("span", null, model.levers.error), /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: model.levers.dismiss }, "Скрыть")) : null, model.levers.notice ? /* @__PURE__ */ import_react4.default.createElement("div", { className: "board-note", role: "status" }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }), /* @__PURE__ */ import_react4.default.createElement("span", null, model.levers.notice), /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: model.levers.dismiss }, "Скрыть")) : null, model.levers.confirm ? /* @__PURE__ */ import_react4.default.createElement("div", { className: "board-release", role: "alertdialog", "aria-label": "Подтверждение действия релиза" }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), /* @__PURE__ */ import_react4.default.createElement("span", null, model.levers.confirm.kind === "push" ? "Залить релиз " + model.levers.confirm.release.id + "? Ветка уйдёт в origin, затем создастся ПР." : "Заблокировать мержи в релиз " + model.levers.confirm.release.id + "?"), model.levers.confirm.kind === "block" ? /* @__PURE__ */ import_react4.default.createElement(
+    "input",
+    {
+      className: "input",
+      type: "text",
+      "aria-label": "Причина блокировки",
+      placeholder: "Причина (необязательно)",
+      value: model.levers.confirm.reason,
+      onChange: (event) => model.levers.setConfirmReason(event.target.value)
+    }
+  ) : null, /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", disabled: model.levers.busy, onClick: model.levers.confirmAction }, model.levers.busy ? "Выполняю…" : "Подтвердить"), /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: model.levers.cancelConfirm }, "Отмена")) : null, /* @__PURE__ */ import_react4.default.createElement(FilterBar, { model }), /* @__PURE__ */ import_react4.default.createElement("div", { className: "board-viewport" }, /* @__PURE__ */ import_react4.default.createElement(
     "div",
     {
       className: "board-scroll",
@@ -3358,6 +3652,7 @@ function BoardContent({ model }) {
 function BoardView({ transport, search = "", onSearch }) {
   const api = (0, import_react5.useMemo)(() => transport ?? createTransport(), [transport]);
   const [state, reload] = useBoard(api);
+  const levers = useLevers(api);
   const [ownSearch, setOwnSearch] = (0, import_react5.useState)("");
   const activeSearch = onSearch ? search : ownSearch;
   const changeSearch = onSearch ?? setOwnSearch;
@@ -3437,7 +3732,8 @@ function BoardView({ transport, search = "", onSearch }) {
         pending,
         cancelPending: () => setPending(null),
         confirmPending: () => pending && moveCard(pending.cardId, pending.columnId, true),
-        refresh: reload
+        refresh: reload,
+        levers
       }
     }
   ) : /* @__PURE__ */ import_react4.default.createElement("div", { className: "orch-states board-state" }, /* @__PURE__ */ import_react4.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react4.default.createElement(
@@ -5386,7 +5682,7 @@ function poolOf(settings, cards) {
     busy: groups.reduce((sum, group) => sum + group.busy, 0)
   };
 }
-function activeRelease(columns, cards) {
+function activeRelease2(columns, cards) {
   const closed = new Set(FINISHED_TITLES.map((title) => columnByTitle(columns, title)?.id).filter(Boolean));
   const counts = /* @__PURE__ */ new Map();
   for (const card of cards) {
@@ -5472,7 +5768,7 @@ function SidebarBoard({ board, settings, transport, onReload }) {
     }
   }, [transport, onReload]);
   const pool = poolOf(settings, cards);
-  const release = activeRelease(columns, cards);
+  const release = activeRelease2(columns, cards);
   const cardsOf = (id) => cards.filter((card) => card.columnId === id);
   const activeFinished = finished.find((column) => column.id === tab) ?? finished[0] ?? null;
   (0, import_react14.useEffect)(() => {
@@ -12464,16 +12760,16 @@ function parseReleaseResult(payload) {
   const source = isObject5(payload) && isObject5(payload.release) ? payload.release : payload;
   return parseRelease(source);
 }
-function activeRelease2(releases = []) {
+function activeRelease3(releases = []) {
   const rows = releases.filter(isActiveRelease);
   return rows.length ? rows[rows.length - 1] : null;
 }
 function selectedRelease(releases = [], selectedId = null) {
   if (!releases.length) return null;
-  return releases.find((release) => release.id === selectedId) ?? activeRelease2(releases) ?? releases[0];
+  return releases.find((release) => release.id === selectedId) ?? activeRelease3(releases) ?? releases[0];
 }
 function releaseKpi(releases = [], detail = null) {
-  const active = activeRelease2(releases);
+  const active = activeRelease3(releases);
   const cards = Array.isArray(detail?.cards) ? detail.cards.length : null;
   return {
     total: releases.length,
@@ -12951,7 +13247,7 @@ function ReleasesScreen({ transport }) {
   const [selectedId, setSelectedId] = (0, import_react24.useState)(null);
   const current = selectedRelease(releases, selectedId);
   const detailState = useReleaseDetail(api, current?.id ?? null);
-  const active = activeRelease2(releases);
+  const active = activeRelease3(releases);
   const detail = detailState.detail?.release.id === current?.id ? detailState.detail : null;
   const shown = detail?.release ?? current;
   const warnings = releaseWarnings(shown, {
