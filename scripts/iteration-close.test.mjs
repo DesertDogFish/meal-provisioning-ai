@@ -8,7 +8,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
+import { openStore } from './lib/store/index.mjs';
 import { bashPath, describeBash } from './lib/test-bash.mjs';
+import { seedBoardStore } from './tests/seed-board-store.mjs';
 import { seedCiStatus } from './tests/seed-ci-status.mjs';
 
 const ROOT = process.cwd();
@@ -292,6 +294,26 @@ describeBash('k2294: откат записей при нечистом guard', (
     expect(r.code).toBe(1);
     expect(metrics()).toBe(before);
   });
+
+  it('после отката повторный прогон записывает итерацию ровно один раз', () => {
+    makeProject();
+    const args = ['--card', 'k2', '--retro', 'ретро', ...BASE, '--hypothesis', 'H1', '--observation', 'проверено'];
+    const before = snapshot();
+    expect(run(args).code).toBe(1);
+    expect(snapshot()).toEqual(before);
+    stubGuard('process.exit(0);');
+    const second = run(args);
+    expect(second.code, second.out).toBe(0);
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      expect(store.journals.iterations.list().filter((row) => row.card === 'k2')).toHaveLength(1);
+      expect(store.journals.retros.list().filter((row) => row.card === 'k2')).toHaveLength(1);
+    } finally {
+      store.close();
+    }
+    expect(metrics().split('\n').filter((line) => /\|\s*k2\s*\|/.test(line))).toHaveLength(1);
+    expect(snapshot().retro.match(/^## Итерация 6 · k2$/gm) || []).toHaveLength(1);
+  });
 });
 
 describeBash('k2230: свежесть журналов по записи итерации', () => {
@@ -407,8 +429,8 @@ function makeCleanProject({ ownerApprovals = true } = {}) {
     columns: [{ id: 'c1', title: 'Todo' }, { id: 'c2', title: 'In Progress' }, { id: 'c3', title: 'Review' }, { id: 'c4', title: 'Done' }],
     labels: [],
     cards: [
-      { id: 'k2', columnId: 'c4', title: 'closed', priority: 'low', note: 'Задача: tasks/done/2026-12/k2.md', completedAt: now, comments: [{ id: 'c1', content: 'тесты 3/3', source: 'agent', createdAt: now }], images: [] },
-      { id: 'k9', columnId: 'c2', title: 'other coder', priority: 'low', note: 'Задача: tasks/k9.md\nОценка: C2 · 10 мин', comments: [], images: [] },
+      { id: 'k2', columnId: 'c4', title: 'closed', priority: 'P2', note: 'Задача: tasks/done/2026-12/k2.md', completedAt: now, comments: [{ id: 'c1', content: 'тесты 3/3', source: 'agent', createdAt: now }], images: [] },
+      { id: 'k9', columnId: 'c2', title: 'other coder', priority: 'P2', note: 'Задача: tasks/k9.md\nОценка: C2 · 10 мин', comments: [], images: [] },
     ],
   };
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify(board), 'utf8');
@@ -422,6 +444,9 @@ function makeCleanProject({ ownerApprovals = true } = {}) {
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), 'Ревизия инжекта после итерации: 5\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;\n', 'utf8');
   execFileSync(bashPath(), ['-lc', 'git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m "k2: итерация"'], { cwd: dir, encoding: 'utf8' });
+  // Рантайм читает доску только из store (cutover): легаси .dsh-kanban.json выше - исходник фикстуры,
+  // а guard/iteration-close видят карточки k2/k9 после импорта в .dsh/orchestrator.db.
+  seedBoardStore({ board, storeFile: path.join(dir, '.dsh', 'orchestrator.db') });
   // Фикстура «чистого проекта» проходит те же правила цикла, что и живой: Done-карточка k2 закрыта
   // с approve-ревью, пушем в origin/<pool.branch> и зелёным CI (k4004), иначе guard красный не по тесту.
   const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
