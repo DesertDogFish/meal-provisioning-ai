@@ -1144,6 +1144,7 @@ DDL в спеке не дублируется (k5886): единственный 
 | settings_change | key: string, old: any, new: any, ownerInstruction?: string | null | settings-сервис |
 | setting_proposed | key, value?, byAgent: string | null | агент (предложение) |
 | soul_saved / soul_inserted | role, version?: int | null | UI/tools |
+| soul_remove | role, index: int≥0 | null | tools/UI |
 | tick_error | step: string, message: string | null | тик |
 | backup_created / prune_run | sizeBytesBefore/After, removedRows?: int, path?: string (только в лог, не в UI-ответ) | null | backup-сервис |
 | iteration_closed | totalMin, estimateMin?, errorPct? | да/null (lite) | итерация-сервис |
@@ -1160,7 +1161,7 @@ DDL в спеке не дублируется (k5886): единственный 
 | tool_call | tool: string | да | тесты services |
 
 ### Виды вне O.2 (`NON_O2_EVENT_KINDS`)
-Реестр пуст: все виды кода входят в таблицу выше (`NON_O2_EVENT_KINDS = Object.freeze({})` в `dsh-orchestrator/lib/store/event-registry.mjs`). Раньше вне O.2 жили шесть видов - `comment_deleted`, `integrate_files_augmented`, `integrate_tasks_resolved`, `tick`, `release_published`, `tool_call`; их контракты перенесены в O.2, поля сверены с реальными писателями.
+Реестр держит только виды, которые живут в коде, но ещё не внесены в таблицу выше, - каждый с причиной, почему его нет в O.2 (`NON_O2_EVENT_KINDS` в `dsh-orchestrator/lib/store/event-registry.mjs`). `soul_remove` перенесён в O.2 (k5908). Раньше вне O.2 жили шесть видов - `comment_deleted`, `integrate_files_augmented`, `integrate_tasks_resolved`, `tick`, `release_published`, `tool_call`; их контракты перенесены в O.2, поля сверены с реальными писателями.
 
 Новый вид вне O.2 добавляется в реестр только вместе с причиной, а затем вносится в O.2: новый O.2-вид добавляется только записью в O.2 + тестом валидатора (правило ниже).
 
@@ -1384,7 +1385,7 @@ restoreState(store, cardId, flow):
 - **SCHEMA_VERSION = 10** - версия схемы store (`dsh-orchestrator/lib/store/db.mjs:12`); в БД проекта `PRAGMA user_version` = 10. Таблиц 23: v3 (ядро, 14 таблиц), v6 - `notifications` (k5812), v7 - `hypotheses`, `hypothesis_observations` (k5841), v8 - `ci_status` (k5843), v9 - `iterations`, `retros`, `theories`, `experiment_journal` (k5842), v10 - `briefs` (k5868); полный DDL - `schema.sql`.
 - **`agents.status` расширен** значениями `stale` и `dead`: `CHECK (status IN ('running','idle','stale','dead','retired'))` (`dsh-orchestrator/lib/store/schema.sql:139-140`; причина - различение живого статуса §13.6, отклонение от ранней формы O.1 зафиксировано в шапке `schema.sql:8-13`).
 - **`storage.backupKeep`** - ключ реестра настроек, int 1..100 (`dsh-orchestrator/lib/store/settings.mjs:97`); окно копий §6.6 - 7.
-- **Виды событий вне реестра O.2** (`NON_O2_EVENT_KINDS`): не пуст - `soul_remove` (k5824; `dsh-orchestrator/lib/store/event-registry.mjs:400-409`), причина в реестре; шесть прежних видов (`comment_deleted`, `integrate_files_augmented`, `integrate_tasks_resolved`, `tick`, `release_published`, `tool_call`) перенесены в O.2 (`event-registry.mjs:378-395`). `scripts/spec-drift.mjs` показывает `soul_remove` как «вне O.2» - одно известное расхождение (дополнение O.2 отдельной карточкой).
+- **Виды событий вне реестра O.2** (`NON_O2_EVENT_KINDS`): виды, введённые механизмами k5895 (бюджет инжекта), k5931 (перехват зависшего потока) и k5904 (снос worktree), живут в реестре с причиной; `soul_remove` (k5824) перенесён в O.2 (k5908). Шесть прежних видов - `comment_deleted`, `integrate_files_augmented`, `integrate_tasks_resolved`, `tick`, `release_published`, `tool_call` - перенесены в O.2. `scripts/spec-drift.mjs` показывает оставшиеся виды как «вне O.2».
 - **Маршруты панели**: `/settings` (`dsh-orchestrator/client-src/screens/settings.jsx:33`, вкладка `dsh-orchestrator/client-src/shell.jsx:44`; хост-роуты `GET /api/orchestrator/settings` и `POST /api/orchestrator/settings/change` - `dsh-orchestrator/lib/services/panel-routes.mjs:87-88`, реестр `PANEL_ROUTES` с :73) и `/card/:id` (`dsh-orchestrator/client-src/shell.jsx:1303` - `cardIdFromPath`, drawer карточки поверх доски :1499-1501; хост-роуты карточки - `panel-routes.mjs:76-83`). Макет `provisions/orchestrator-panel-app/` - только эталон вида (k5885).
 - **Cutover store завершён**: маркер `migration.complete = true` (вместе с `migration.at` и `migration.counts = {cards: 219, comments: 101, measurements: 52}`) в `.dsh/orchestrator.db`; маркер пишет `writeMigrationMarker` (`dsh-orchestrator/lib/store/settings.mjs:306-310`) при применении миграции (`scripts/migrate-to-store.mjs:1321`), читает `readMigrationMarker` (`settings.mjs:291`).
 - **59 инструментов в реестре**: 58 определений `SPECS` (`dsh-orchestrator/lib/tools/registry.mjs:350`) плюс `orchestrator_status`, который регистрируется отдельно (`dsh-orchestrator/index.js:119`, регистрация :220).
