@@ -590,6 +590,97 @@ test('board: карточка колонки без записи в columns не
   assert.deepEqual(body.cards.map((card) => card.id), ['k1', 'k9'])
 })
 
+/** Доска времени k5936: колонки всех видов, карточки с оценками и замерами, калибровка. */
+function seedTimeBoard(store) {
+  const columns = [
+    ['triage', 'Triage'], ['todo', 'Todo'], ['in_progress', 'In Progress'],
+    ['review', 'Review'], ['done', 'Done'], ['archive', 'Archive'],
+  ]
+  columns.forEach(([id, title], position) => store.columns.save({ id, title, position }))
+  const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60000).toISOString()
+  // Пять пар «оценка 60 -> факт 120 при C2»: доверенный глобальный k = 60, P50 для C2 = 120.
+  for (let i = 1; i <= 5; i += 1) {
+    store.cards.create({ id: 'c' + i, columnId: 'done', title: 'Калибровка ' + i, type: 'feat', complexity: 2, estimateMin: 60 })
+    store.measurements.add({
+      cardId: 'c' + i, agent: 'coder-x', model: 'm1', startTs: minutesAgo(300 + i), finishTs: minutesAgo(180 + i),
+      estimateMin: 60, complexity: 2,
+    })
+  }
+  store.cards.create({ id: 'k1', columnId: 'todo', title: 'Todo с оценкой', type: 'feat', complexity: 2, estimateMin: 60 })
+  store.cards.create({ id: 'k2', columnId: 'todo', title: 'Todo без оценки' })
+  store.cards.create({ id: 'k3', columnId: 'in_progress', title: 'В работе 35 минут', type: 'feat', complexity: 2, estimateMin: 60 })
+  store.measurements.add({ cardId: 'k3', agent: 'coder-x', model: 'm1', startTs: minutesAgo(35) })
+  store.cards.create({ id: 'k4', columnId: 'in_progress', title: 'Перерасход', estimateMin: 60 })
+  store.measurements.add({ cardId: 'k4', agent: 'coder-y', model: 'm1', startTs: minutesAgo(70) })
+  store.cards.create({ id: 'k5', columnId: 'review', title: 'Пауза не входит', estimateMin: 45 })
+  store.measurements.add({
+    cardId: 'k5', agent: 'coder-z', model: 'm1', startTs: minutesAgo(60),
+    segments: [{ startTs: minutesAgo(60), endTs: minutesAgo(50) }, { startTs: minutesAgo(40), endTs: minutesAgo(30) }],
+  })
+  store.cards.create({ id: 'k6', columnId: 'done', title: 'Готовая', type: 'feat', complexity: 2, estimateMin: 60 })
+  store.measurements.add({
+    cardId: 'k6', agent: 'coder-x', model: 'm1', startTs: minutesAgo(30), finishTs: minutesAgo(20), estimateMin: 60, complexity: 2,
+  })
+  store.cards.create({ id: 'k7', columnId: 'archive', title: 'Архив без оценки' })
+}
+
+test('board k5936: время карточки из P50/оценки и работы, суммы колонок, Done/Archive без суммы', async () => {
+  await withRoutes(async ({ routes }) => {
+    const { status, body } = await call(routes, BOARD)
+    assert.equal(status, 200)
+    const cardOf = (id) => body.cards.find((card) => card.id === id)
+    const columnOf = (id) => body.columns.find((column) => column.id === id)
+
+    // Не начатая карточка: P50 калибровки (120) важнее estimateMinutes (60), source честный.
+    assert.deepEqual(
+      [cardOf('k1').forecastMin, cardOf('k1').elapsedMin, cardOf('k1').remainingMin, cardOf('k1').overrunMin, cardOf('k1').started, cardOf('k1').source],
+      [120, 0, 120, 0, false, 'p50'],
+    )
+    // Нет ни истории, ни estimateMinutes - пусто, но поля есть.
+    assert.deepEqual(
+      [cardOf('k2').forecastMin, cardOf('k2').remainingMin, cardOf('k2').overrunMin, cardOf('k2').started, cardOf('k2').source],
+      [null, null, null, false, null],
+    )
+    // Открытый сегмент: 35 минут работы вычтены из прогноза.
+    assert.deepEqual(
+      [cardOf('k3').forecastMin, cardOf('k3').elapsedMin, cardOf('k3').remainingMin, cardOf('k3').overrunMin, cardOf('k3').started],
+      [120, 35, 85, 0, true],
+    )
+    // Время вышло: остаток 0, перерасход 10, фолбэк на оценку 60.
+    assert.deepEqual(
+      [cardOf('k4').forecastMin, cardOf('k4').elapsedMin, cardOf('k4').remainingMin, cardOf('k4').overrunMin, cardOf('k4').source],
+      [60, 70, 0, 10, 'estimate'],
+    )
+    // Пауза (два сегмента по 10 минут) не входит в прошедшее время.
+    assert.deepEqual(
+      [cardOf('k5').elapsedMin, cardOf('k5').remainingMin, cardOf('k5').started],
+      [20, 25, true],
+    )
+
+    // Triage/Todo складывают прогноз; карточка без оценки не ломает сумму, но считается.
+    assert.deepEqual(columnOf('triage').time, {
+      sumKind: 'forecast', sumMin: null, forecastMin: 0, remainingMin: 0, overrunMin: 0, cards: 0, noEstimate: 0,
+    })
+    assert.deepEqual(columnOf('todo').time, {
+      sumKind: 'forecast', sumMin: 120, forecastMin: 120, remainingMin: 120, overrunMin: 0, cards: 2, noEstimate: 1,
+    })
+    // Идущие колонки складывают остаток; перерасход виден отдельной суммой.
+    assert.deepEqual(columnOf('in_progress').time, {
+      sumKind: 'remaining', sumMin: 85, forecastMin: 180, remainingMin: 85, overrunMin: 10, cards: 2, noEstimate: 0,
+    })
+    assert.deepEqual(columnOf('review').time, {
+      sumKind: 'remaining', sumMin: 25, forecastMin: 45, remainingMin: 25, overrunMin: 0, cards: 1, noEstimate: 0,
+    })
+    // Done/Archive - суммы нет (число карточек и без оценки остаются).
+    assert.equal(columnOf('done').time.sumKind, null)
+    assert.equal(columnOf('done').time.sumMin, null)
+    assert.equal(columnOf('done').time.forecastMin, null)
+    assert.equal(columnOf('archive').time.sumMin, null)
+    assert.equal(columnOf('archive').time.noEstimate, 1)
+    assert.equal(columnOf('done').time.cards, 6)
+  }, { seed: seedTimeBoard })
+})
+
 test('move и comment с панели видны на доске и в карточке', async () => {
   await withRoutes(async ({ routes }) => {
     const moved = await call(routes, MOVE, { method: 'POST', body: { id: 'k1', columnId: 'done', confirm: true } })

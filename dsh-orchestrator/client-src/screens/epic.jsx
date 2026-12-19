@@ -12,6 +12,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 
 import EPIC_CSS from '../styles/epic-css.js'
+import { epicTone } from './epic-color.js'
 import { createTransport, isNotConnected } from '../transport.js'
 import { CardDrawer } from './drawer.jsx'
 import { StateView, STATES_CSS } from './states.jsx'
@@ -171,7 +172,7 @@ function StatusIcon({ status = 'waiting', reason }) {
 }
 
 /** Ребёнок эпика: ордер, статус, колонка, заголовок; недоступный - с замком. */
-function EpicChild({ child, order, lock, onOpenCard }) {
+function EpicChild({ child, order, lock, onOpenCard, epicId }) {
   const current = child.status === 'running'
   const open = () => onOpenCard(child.id)
   return (
@@ -181,6 +182,8 @@ function EpicChild({ child, order, lock, onOpenCard }) {
       </span>
       <div
         className="d1-epic-child-card"
+        data-epic={epicTone(epicId ?? child.parent ?? '')}
+        data-epic-role="child"
         role="button"
         tabIndex={0}
         aria-label={'Открыть карточку ' + child.id + ': ' + child.title}
@@ -240,7 +243,7 @@ function EpicChildren({ epic, boardChildren, flags, transport, onOpenCard }) {
         ) : null}
         {note ? <p className="epic-note" role="status"><i className="i i-alert" aria-hidden="true" />{note}</p> : null}
         {children.map((child, index) => (
-          <EpicChild key={child.id} child={child} order={index + 1} lock={lockOf(children, index, flags.free)} onOpenCard={onOpenCard} />
+          <EpicChild key={child.id} child={child} order={index + 1} lock={lockOf(children, index, flags.free)} onOpenCard={onOpenCard} epicId={epic.id} />
         ))}
         <div className="epic-foot">
           <button
@@ -278,7 +281,7 @@ function EpicCard({ epic, boardChildren, flags, transport, onOpenCard }) {
         data-type={epic.type ?? ''}
         data-priority={epic.priority ?? 'P2'}
         data-status={epic.status ?? 'waiting'}
-        data-epic="mint"
+        data-epic={epicTone(epic.id)}
         onClick={toggle}
       >
         <span className="tc-layers" aria-hidden="true"><i className="tc-layer l2" /><i className="tc-layer l1" /></span>

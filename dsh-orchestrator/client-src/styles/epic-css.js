@@ -3,6 +3,8 @@
 // task-card, слои стека, статусные иконки, колонка). Все селекторы скоупятся корнем
 // .orch-epic: панель не красит чужой DSH UI. Токены (--surface, --accent, --r-card, ...)
 // приходят от .orch-panel-root в shell.jsx.
+import EPIC_FRAME_CSS from './epic-frame-css.js'
+
 export default `@scope (.orch-epic) {
   :scope {
     --ic-chev-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
@@ -107,10 +109,7 @@ export default `@scope (.orch-epic) {
   .task-card[data-type="ci"] { --strip: var(--type-ci-strip); }
   .task-card[data-type="docs"] { --strip: var(--type-docs-strip); }
   .task-card[data-type="tech"] { --strip: var(--type-tech-strip); }
-  .task-card[data-epic] .task-card__surface { padding-right: 6px; border-width: 4px; }
-  .task-card[data-epic="mint"] .task-card__surface { border-color: var(--epic-mint); }
-  .task-card[data-epic="mint"] .tc-layer { border-color: var(--epic-mint); }
-  .task-card[data-epic][data-epic-role="child"] .task-card__surface { border-width: 3px; border-style: dashed; box-shadow: none; }
+${EPIC_FRAME_CSS}
   .task-card[data-status="running"] .task-card__surface { background: color-mix(in srgb, var(--success) 4%, var(--surface)); }
   .task-card[data-status="blocked"] .task-card__surface { border-color: color-mix(in srgb, var(--danger) 12%, var(--border)); background: color-mix(in srgb, var(--danger) 6%, var(--surface)); box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 8%, transparent); animation: tc-blocked-glow 2.4s ease-in-out infinite; }
   @keyframes tc-blocked-glow { 0%, 100% { box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 8%, transparent); } 50% { box-shadow: 0 0 15px color-mix(in srgb, var(--danger) 18%, transparent); } }

@@ -36,6 +36,7 @@ const React = (await import('react')).default
 const { act } = await import('react')
 const { createRoot } = await import('react-dom/client')
 const { BoardView } = await import('./board.jsx')
+const { epicTone } = await import('./epic-color.js')
 const { default: entryPlugin } = await import('../entry.jsx')
 
 const COLUMN_DEFS = [
@@ -385,12 +386,17 @@ test('эпик-стек: статусы карточки эпика и дете�
 
   const epicCard = hostElement.querySelector('.d1-epic .task-card')
   assert.equal(epicCard.getAttribute('data-status'), 'waiting')
-  assert.equal(epicCard.getAttribute('data-epic'), 'mint')
+  assert.equal(epicCard.getAttribute('data-epic'), epicTone('k20'))
   assert.equal(epicCard.querySelector('.status-i').getAttribute('data-status'), 'waiting')
   assert.equal(cardOf(hostElement, 'k21'), undefined, 'ребёнок в колонке эпика не дублируется отдельной карточкой')
+  // k5936: ребёнок в другой колонке наследует тон эпика и получает пунктир (data-epic-role=child).
   assert.equal(cardOf(hostElement, 'k22').getAttribute('data-epic-role'), 'child')
-  assert.equal(cardOf(hostElement, 'k22').getAttribute('data-epic'), 'mint')
+  assert.equal(cardOf(hostElement, 'k22').getAttribute('data-epic'), epicTone('k20'))
   assert.equal(cardOf(hostElement, 'k30').getAttribute('data-epic-role'), null)
+  assert.equal(cardOf(hostElement, 'k30').getAttribute('data-epic'), null)
+  const css = cssOf(hostElement)
+  assert.ok(css.includes('.task-card[data-epic][data-epic-role="child"] .task-card__surface'), 'ребёнок эпика должен иметь правило пунктирной рамки')
+  assert.ok(/data-epic\]\[data-epic-role="child"[^}]*border-style:\s*dashed/.test(css), 'рамка ребёнка эпика должна быть пунктирной')
 
   await click(epicCard)
   const childOf = (id) => [...hostElement.querySelectorAll('.d1-epic-child')]
@@ -884,6 +890,54 @@ test('DnD: ребёнка из раскрытого стека можно пер
   assert.deepEqual(calls.move, [{ id: 'k42', columnId: 'review', reason: 'panel' }])
   assert.equal(calls.board, 2)
   assert.ok(cardsIn(hostElement, 'review').includes('k42'))
+})
+
+/** Доска k5936: колонки с суммами и карточки с временем из полей сервера. */
+const TIME_BOARD = {
+  columns: [
+    {
+      id: 'triage', title: 'Triage', position: 0, wipLimit: null, cards: 1,
+      time: { sumKind: 'forecast', sumMin: 60, forecastMin: 60, remainingMin: 60, overrunMin: 0, cards: 1, noEstimate: 0 },
+    },
+    {
+      id: 'in_progress', title: 'In Progress', position: 1, wipLimit: 3, cards: 2,
+      time: { sumKind: 'remaining', sumMin: 25, forecastMin: 120, remainingMin: 25, overrunMin: 10, cards: 2, noEstimate: 0 },
+    },
+    {
+      id: 'done', title: 'Done', position: 2, wipLimit: 20, cards: 1,
+      time: { sumKind: null, sumMin: null, forecastMin: null, remainingMin: null, overrunMin: null, cards: 1, noEstimate: 0 },
+    },
+  ],
+  cards: [
+    briefCard('k50', 'triage', { forecastMin: 60, elapsedMin: 0, remainingMin: 60, overrunMin: 0, started: false, source: 'p50' }),
+    briefCard('k51', 'in_progress', { forecastMin: 60, elapsedMin: 35, remainingMin: 25, overrunMin: 0, started: true, source: 'estimate' }),
+    briefCard('k52', 'in_progress', { forecastMin: 60, elapsedMin: 70, remainingMin: 0, overrunMin: 10, started: true, source: 'estimate' }),
+    briefCard('k53', 'done', { forecastMin: 60, elapsedMin: 10, remainingMin: 50, overrunMin: 0, started: true, source: 'p50' }),
+  ],
+}
+
+test('время k5936: чип в мета-строке карточки, сумма в шапке колонки, Done без суммы', async () => {
+  const { transport } = fakeTransport({ board: TIME_BOARD })
+  const hostElement = await mount(React.createElement(BoardView, { transport }))
+  const chipOf = (id) => cardOf(hostElement, id).querySelector('.tc-time')
+
+  assert.equal(chipOf('k50').textContent, '~60 мин')
+  assert.equal(chipOf('k50').title, 'прогноз 60 мин · прошло 0 мин · осталось 60')
+  assert.equal(chipOf('k51').textContent, 'осталось ~25 мин')
+  assert.equal(chipOf('k52').textContent, 'перерасход 10 мин')
+  assert.ok(chipOf('k52').classList.contains('is-overrun'))
+  assert.equal(chipOf('k53'), null, 'в Done время карточки не рисуется')
+  // Чип живёт в существующей тонкой мета-строке, а не отдельной строкой/плашкой.
+  assert.ok(cardOf(hostElement, 'k51').querySelector('.tc-meta .tc-time'))
+  assert.equal(hostElement.querySelectorAll('.tc-time').length, 3)
+
+  const columnTime = (id) => hostElement.querySelector('section.column[data-col="' + id + '"] .col-time')
+  assert.equal(columnTime('triage').textContent, 'Σ ~1 ч')
+  assert.equal(columnTime('in_progress').textContent, 'Σ ~25 мин')
+  assert.equal(columnTime('in_progress').getAttribute('title'), 'карточек: 2 · без оценки: 0 · перерасход: 10 мин')
+  assert.equal(columnTime('done'), null, 'у Done суммы нет')
+  assert.ok(cssOf(hostElement).includes('.task-card .tc-time'), 'стиль чипа времени в документе')
+  assert.ok(cssOf(hostElement).includes('.col-time'), 'стиль суммы колонки в документе')
 })
 
 /** Подпись элемента тулбара без пробелов по краям. */
