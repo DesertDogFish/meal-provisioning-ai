@@ -69,6 +69,24 @@ test('loading: строки списка и таблицы', () => {
   assert.equal(table.querySelectorAll('.sk-line').length, 6)
 })
 
+test('loading: прошлый снимок остаётся вместо скелетона, без снимка - скелетон', () => {
+  const withSnapshot = render(h(StateView, {
+    state: { status: 'loading', lastData: 5 },
+    skeleton: 'table',
+    children: (value) => h('p', { className: 'snapshot' }, 'снимок ' + value),
+  }))
+  assert.equal(withSnapshot.querySelector('.state-skeleton'), null, 'скелетон не должен гасить снимок')
+  assert.equal(withSnapshot.querySelector('.snapshot').textContent, 'снимок 5')
+
+  const noSnapshot = render(h(StateView, {
+    state: { status: 'loading', lastData: undefined },
+    skeleton: 'table',
+    children: () => h('p', { className: 'snapshot' }, 'не должно рисоваться'),
+  }))
+  assert.ok(noSnapshot.querySelector('.state-skeleton.is-lines'), 'без снимка нужен скелетон')
+  assert.equal(noSnapshot.querySelector('.snapshot'), null)
+})
+
 test('empty: иллюстрация, копия, причина и действие', () => {
   const host = render(h(StateView, {
     state: { status: 'empty', reason: 'событий нет' },

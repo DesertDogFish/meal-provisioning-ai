@@ -383,6 +383,28 @@ test('ошибка офлайн: полоса «Нет связи», после�
   assert.equal(hostElement.querySelectorAll('.agents-table tbody tr').length, AGENTS.length)
 })
 
+test('обновление: ручной reload с таблицей не гасит снимок скелетоном, кнопка занята', async () => {
+  let release
+  const gate = new Promise((resolve) => { release = () => resolve({ agents: AGENTS, cursor: CURSOR }) })
+  const { transport } = fakeTransport({
+    handlers: { [AGENT_TOOLS.list]: (args, n) => (n === 1 ? { agents: AGENTS, cursor: CURSOR } : gate) },
+  })
+  const hostElement = await mount(React.createElement(AgentsScreen, { transport, refreshMs: 0 }))
+  assert.equal(hostElement.querySelectorAll('.agents-table tbody tr').length, AGENTS.length)
+
+  await click(buttonByText(hostElement, 'Обновить'))
+  const busy = buttonByText(hostElement, 'Обновить')
+  assert.equal(busy.disabled, true, 'кнопка показывает занятость')
+  assert.equal(busy.getAttribute('aria-busy'), 'true')
+  assert.equal(hostElement.querySelector('.agents-state .state-skeleton'), null, 'скелетон не должен гасить таблицу')
+  assert.equal(hostElement.querySelectorAll('.agents-table tbody tr').length, AGENTS.length, 'прежний снимок на экране')
+
+  await act(async () => { release(); await gate })
+  await flush()
+  assert.equal(buttonByText(hostElement, 'Обновить').disabled, false)
+  assert.equal(hostElement.querySelectorAll('.agents-table tbody tr').length, AGENTS.length)
+})
+
 test('ошибка загрузки: причина и «Повторить» до данных', async () => {
   const { transport } = fakeTransport({
     handlers: {
@@ -586,15 +608,24 @@ test('пул: словари, разбор ответа и форматиров�
   assert.equal(describePoolError(new PoolDataError('битый ответ')).title, 'Ответ пула не по контракту')
 })
 
-/** Фейковый транспорт пула: initial models, onProbe может подменить список после пробы. */
-function poolTransport({ initial, onProbe } = {}) {
+/**
+ * Фейковый транспорт пула: initial models, onProbe может подменить список после пробы,
+ * onList - перехватить ответ списка (n-й вызов, можно вернуть ожидающий promise).
+ */
+function poolTransport({ initial, onProbe, onList } = {}) {
   const calls = []
   let models = initial ?? []
+  let listCalls = 0
   const transport = {
     call: async (tool, args = {}) => {
       calls.push({ tool, args })
       if (tool === AGENT_TOOLS.list) return { agents: [], cursor: null }
-      if (tool === POOL_TOOLS.list) return { ok: true, at: new Date().toISOString(), models: structuredClone(models) }
+      if (tool === POOL_TOOLS.list) {
+        listCalls += 1
+        const answer = onList?.({ args, n: listCalls })
+        if (answer) return answer
+        return { ok: true, at: new Date().toISOString(), models: structuredClone(models) }
+      }
       if (tool === POOL_TOOLS.probe) {
         const answer = onProbe ? onProbe(args) : null
         if (answer?.models) models = answer.models
@@ -670,6 +701,30 @@ test('пул: «Проверить сейчас» в строке шлёт poolP
     .find((tr) => tr.textContent.includes('sub/alpha'))
   assert.ok(updated.textContent.includes('активна'), 'после успешной пробы строка активна')
   assert.ok(updated.textContent.includes('ок'), 'последняя проба ok')
+})
+
+test('пул: ручной reload с таблицей не гасит снимок скелетоном, кнопка занята', async () => {
+  let release
+  const gate = new Promise((resolve) => {
+    release = () => resolve({ ok: true, at: new Date().toISOString(), models: [poolRow({ model: 'sub/gamma' })] })
+  })
+  const { transport } = poolTransport({ initial: [poolRow()], onList: ({ n }) => (n > 1 ? gate : null) })
+  const hostElement = await mount(React.createElement(AgentsScreen, { transport, refreshMs: 0 }))
+  await click(buttonByText(hostElement, 'Пул'))
+  await wait(20)
+  assert.ok(hostElement.querySelector('table[aria-label="Пул"]'))
+
+  await click(buttonByText(hostElement, 'Обновить'))
+  const busy = buttonByText(hostElement, 'Обновить')
+  assert.equal(busy.disabled, true, 'кнопка показывает занятость')
+  assert.equal(busy.getAttribute('aria-busy'), 'true')
+  assert.ok(hostElement.querySelector('table[aria-label="Пул"]'), 'таблица пула остаётся на экране')
+  assert.equal(hostElement.querySelector('.pool-state .state-skeleton'), null)
+
+  await act(async () => { release(); await gate })
+  await flush()
+  assert.ok(hostElement.textContent.includes('sub/gamma'), 'после ответа таблица заменяется новыми данными')
+  assert.equal(buttonByText(hostElement, 'Обновить').disabled, false)
 })
 
 test('пул: роут не подключён - честное состояние «Пул не подключён»', async () => {

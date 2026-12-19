@@ -2488,7 +2488,7 @@ function StateView({ state, onRetry, onShowLog, empty, skeleton = "list", childr
     case "ready":
       return /* @__PURE__ */ import_react2.default.createElement(import_react2.default.Fragment, null, children(state.data));
     case "loading":
-      return /* @__PURE__ */ import_react2.default.createElement(StateSkeleton, { variant: skeleton });
+      return state.lastData === void 0 ? /* @__PURE__ */ import_react2.default.createElement(StateSkeleton, { variant: skeleton }) : /* @__PURE__ */ import_react2.default.createElement(import_react2.default.Fragment, null, children(state.lastData));
     case "empty":
       return /* @__PURE__ */ import_react2.default.createElement(EmptyPanel, { copy: empty, reason: state.reason });
     case "offline":
@@ -14198,8 +14198,8 @@ function useAgentsFeed(transport, refreshMs) {
     return () => window.clearInterval(timer);
   }, [load, refreshMs, pendingCount]);
   const reload = (0, import_react26.useCallback)(() => {
-    void load(false);
-  }, [load]);
+    void load(dataOf2(state) !== void 0);
+  }, [load, state]);
   const dismissActionError = (0, import_react26.useCallback)(() => setActionError(null), []);
   return { state, cursor, refreshing, reload, pending, actionError: actionError2, dismissActionError, ping, stop, handover, retire };
 }
@@ -14441,8 +14441,8 @@ function PoolPanel({ transport, refreshMs }) {
     if (aliveRef.current) await load(true);
   }, [load, transport]);
   const reload = (0, import_react26.useCallback)(() => {
-    void load(false);
-  }, [load]);
+    void load(state.status === "ready" || state.lastData !== void 0);
+  }, [load, state]);
   const data = state.status === "ready" ? state.data : state.lastData;
   const cooldownCount = Array.isArray(data) ? data.filter((entry) => !entry.availability.available).length : 0;
   return /* @__PURE__ */ import_react25.default.createElement("div", { className: "orch-states agents-state pool-state" }, /* @__PURE__ */ import_react25.default.createElement(
