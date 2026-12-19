@@ -6,6 +6,7 @@ import { createEventsRepository } from './events.mjs';
 import { createAgentsRepository } from './agents.mjs';
 import { createMeasurementsRepository } from './measurements.mjs';
 import { createNotificationsRepository } from './notifications.mjs';
+import { createCiStatusRepository } from './ci-status.mjs';
 import { createSettingsRepository } from './settings.mjs';
 
 /** Открыть хранилище в файле (по умолчанию .dsh/orchestrator.db проекта) и собрать репозитории. */
@@ -22,6 +23,7 @@ export function openStore({ file = '', root } = {}) {
     agents: createAgentsRepository(db),
     measurements: createMeasurementsRepository(db),
     notifications: createNotificationsRepository(db),
+    ciStatus: createCiStatusRepository(db),
     settings: createSettingsRepository(db),
     // Идемпотентность мутаций (P18, §6.4): тула берёт receipts.once вместо своей транзакции.
     receipts: createReceiptsRepository(db),

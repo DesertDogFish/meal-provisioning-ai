@@ -33,6 +33,12 @@ function section(name) {
   return null;
 }
 
+/** Ветка цикла: pool.branch из process-config.json (k4373), дефолт main. */
+export function poolBranch(config = loadProcessConfig()) {
+  const branch = config?.pool?.branch;
+  return typeof branch === 'string' && branch.trim() ? branch.trim() : 'main';
+}
+
 /** Текст пула (как для parsePool) + подпись источника. */
 export function poolConfig() {
   const fromConfig = section('pool');

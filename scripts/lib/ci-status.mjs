@@ -1,43 +1,41 @@
 /**
  * k4373: общие части ворот «пуш при красном CI запрещён, пропуск - только с CI-фиксом».
  *
- * Здесь ЧИСТЫЕ правила (тестируются без git и без файлов) и чтение источников:
+ * Здесь ЧИСТЫЕ правила (тестируются без git и без файлов) и доступ к источнику статуса:
  *   - parsePushRefs: строки stdin pre-push → ссылки пушей хука;
  *   - hasCiFixMarker / ciFixCommits: маркер CI-фикса в сообщении коммита;
  *   - prePushDecision: статус CI + свежесть по sha + анти-дедлок → { block, reason };
  *   - poolBranch: ветка цикла из scripts/process-config.json (не хардкод main);
- *   - readCiStatus: tmp/ci-status.json (в worktree - общий файл главного checkout).
+ *   - readCiStatus/writeCiStatus: статус CI в store главного checkout (k5843);
+ *     tmp/ci-status.json - только явный экспорт для внешних инструментов (--out).
  *
  * Сами git-вызовы и exit-коды хука - в scripts/pre-push.mjs.
  */
 import { ciRedDecision } from './ci-red.mjs';
-import { readSessionFile } from './session-files.mjs';
-import { loadProcessConfig } from './session-settings.mjs';
-import { cycleBranch } from './slice-cycle.mjs';
+import { readCiStatus as readStoreCiStatus, writeCiStatus as writeStoreCiStatus } from '../../dsh-orchestrator/lib/store/ci-status.mjs';
+import { poolBranch } from './session-settings.mjs';
 
-export const CI_STATUS_FILE = 'tmp/ci-status.json';
+export { poolBranch };
+
 /** Маркер CI-фикса: «ci-red» в заголовке или теле коммита (простой вариант из карточки k4373). */
 export const CI_FIX_MARKER = /\bci-red\b/i;
-
-/** Ветка цикла: pool.branch из process-config.json; нет настройки - дефолт cycleBranch. */
-export function poolBranch(config = loadProcessConfig()) {
-  return cycleBranch(config?.pool?.branch);
-}
 
 /** Адрес списка прогонов GitHub Actions по ветке (ветка - из pool-конфига, k4373). */
 export function ciRunsUrl(repo, branch, perPage = 10) {
   return `https://api.github.com/repos/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&per_page=${perPage}`;
 }
 
-/** tmp/ci-status.json или null: нет файла/битый JSON - не падение, гейт остаётся мягким. */
-export function readCiStatus(rel = CI_STATUS_FILE) {
-  const text = readSessionFile(rel);
-  if (text == null) return null;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
+/**
+ * Статус CI ветки цикла из store (k5843): нет БД/строки - null, гейт остаётся мягким.
+ * Опции store (storeFile/root) нужны тестам и cutover-check; боевой путь - главный checkout.
+ */
+export function readCiStatus({ branch = poolBranch(), ...options } = {}) {
+  return readStoreCiStatus({ branch, ...options });
+}
+
+/** Записать статус CI в store; ветка по умолчанию - ветка цикла. */
+export function writeCiStatus(status, options = {}) {
+  return writeStoreCiStatus({ ...status, branch: status?.branch || poolBranch() }, options);
 }
 
 /** Строки stdin pre-push: `<local ref> <local sha> <remote ref> <remote sha>`. */
