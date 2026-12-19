@@ -40,6 +40,7 @@ const { act } = await import('react')
 const { createRoot } = await import('react-dom/client')
 const { ToolError } = await import('../transport.js')
 const { SidebarScreen, path, label, Component, default: descriptor } = await import('./sidebar.jsx')
+const { default: SIDEBAR_CSS } = await import('../styles/sidebar-css.js')
 
 const COLUMNS = [
   { id: 'triage', title: 'Triage', position: 0, wipLimit: null, cards: 2 },
@@ -116,6 +117,9 @@ test('маршрут /sidebar: контейнер S7 с пулом, релизо
   assert.equal(text(view.host, '.sb-pool-label'), 'Пул 2/3')
   assert.equal(view.host.querySelectorAll('.pd').length, 3)
   assert.equal(view.host.querySelectorAll('.pd.on').length, 2)
+  // Имя модели короткое, полное - в тултипе
+  assert.deepEqual([...view.host.querySelectorAll('.sb-pool-name')].map((node) => node.textContent), ['savant', 'flash'])
+  assert.match(view.host.querySelector('.sb-pool-group').getAttribute('data-tip'), /sub\/subq-savant-1\.4/)
   assert.equal(text(view.host, '.sb-release'), 'rel-17.12')
   assert.equal(view.host.querySelector('.sb-open').getAttribute('href'), '#/board')
   assert.ok(view.host.querySelector('.sb-board'), 'нет скролла стека')
@@ -160,6 +164,53 @@ test('Done/Archive: вкладки переключают списки', async (
   assert.equal(flyout.querySelector('[data-tab="archive"]').getAttribute('aria-selected'), 'true')
   assert.deepEqual([...flyout.querySelectorAll('.sb-flyout-body .sb-card-id')].map((node) => node.textContent), ['k7'])
   await view.unmount()
+})
+
+test('Archive: полоса сразу открывает вкладку Archive', async () => {
+  const view = await mount(fakeTransport())
+  await view.click(view.host.querySelector('[data-strip="archive"]'))
+  const flyout = view.host.querySelector('.sb-flyout-right')
+  assert.ok(flyout)
+  assert.equal(flyout.querySelector('[data-tab="archive"]').getAttribute('aria-selected'), 'true')
+  assert.deepEqual([...flyout.querySelectorAll('.sb-flyout-body .sb-card-id')].map((node) => node.textContent), ['k7'])
+  await view.unmount()
+})
+
+test('Esc и клик по scrim закрывают выезжающую панель', async () => {
+  const view = await mount(fakeTransport())
+  await view.click(view.host.querySelector('[data-strip="triage"]'))
+  assert.ok(view.host.querySelector('.sb-flyout-left'))
+  await act(async () => {
+    window.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  })
+  assert.equal(view.host.querySelector('.sb-flyout'), null)
+
+  await view.click(view.host.querySelector('[data-strip="triage"]'))
+  assert.ok(view.host.querySelector('.sb-scrim'))
+  await view.click(view.host.querySelector('.sb-scrim'))
+  assert.equal(view.host.querySelector('.sb-flyout'), null)
+  assert.equal(view.host.querySelector('.sb-scrim'), null)
+  await view.unmount()
+})
+
+test('карточка: тип, критичность, статус и мета', async () => {
+  const view = await mount(fakeTransport())
+  const cards = [...view.host.querySelectorAll('.sb-board .sb-card')]
+  assert.equal(cards[0].getAttribute('data-type'), 'feat')
+  assert.equal(cards[0].getAttribute('data-priority'), 'P2')
+  assert.equal(cards[0].getAttribute('data-status'), 'running')
+  assert.ok(cards[0].querySelector('.sb-crit-dot'))
+  assert.ok(cards[0].querySelector('.sb-status[data-status="running"] svg'))
+  assert.match(cards[0].querySelector('.sb-card-meta').textContent, /coder-1m/)
+  // Без агента и меток мета остаётся: статус есть у каждой карточки
+  assert.ok(cards[1].querySelector('.sb-card-meta .sb-status'))
+  await view.unmount()
+})
+
+test('CSS: панель тянется по ширине контейнера, без потолка 480', () => {
+  assert.match(SIDEBAR_CSS, /width:\s*100%/)
+  assert.doesNotMatch(SIDEBAR_CSS, /max-width:\s*480px/)
+  assert.match(SIDEBAR_CSS, /@scope \(\.orch-sb\)/)
 })
 
 test('S10: ошибка связи показана, повтор перезагружает панель', async () => {
