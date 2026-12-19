@@ -251,6 +251,7 @@ writing-plans/executing-plans (крупные срезы), systematic-debugging 
 | Понять гейты, пул, срез, дрейф | `references/gates.md` |
 | Базовые 12 + новые практики и их носители | `references/practices.md` |
 | Как писать `run_code`, когда батчить, грабли PTC/OPS | `references/ptc.md` |
+| Оценка карточек: C1–C5, база, P50/P80, калибровка, качество и бэктест | `references/estimation.md` |
 | Какие практики Aegis применимы | `references/aegis.md` |
 | Перенос/ревью экрана с макетом (mock-port) | `skills/mock-port/SKILL.md` → `skills/port-mock.md`, `skills/port-review.md` |
 | Как установить режим | `INSTALL.md` |
