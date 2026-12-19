@@ -67,7 +67,7 @@ describe('setting_propose', () => {
   it('невалидное значение - INVALID_ARGUMENT, событие не пишется', () => {
     assert.equal(codeOf(() => make().settingPropose({ key: 'board.mode', value: 'nope' })), ERROR_CODES.INVALID_ARGUMENT);
     assert.equal(
-      codeOf(() => make().settingPropose({ key: 'pool.models', value: [{ model: 'm', count: 0 }] })),
+      codeOf(() => make().settingPropose({ key: 'pool.models', value: [{ model: 'm', count: -1 }] })),
       ERROR_CODES.INVALID_ARGUMENT,
     );
     assert.deepEqual(eventsOf('setting_proposed'), []);

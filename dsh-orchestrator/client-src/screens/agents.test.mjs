@@ -655,6 +655,10 @@ test('пул: вкладка показывает модели, cooldown, окн
       model: 'tokenrouter/beta', count: 1, maxWorkers: 1, free: 1,
       availability: { available: true, state: 'active', scope: null, until: null, remainingSec: null, windowKind: null, reason: '', detail: '', source: null, streak: 0, lastProbeAt: null, lastProbeResult: null, lastProbeDetail: null },
     }),
+    poolRow({
+      model: 'sub/gamma', count: 0, maxWorkers: 0, free: 0,
+      availability: { available: true, state: 'active', scope: null, until: null, remainingSec: null, windowKind: null, reason: '', detail: '', source: null, streak: 0, lastProbeAt: null, lastProbeResult: null, lastProbeDetail: null },
+    }),
   ]
   const { transport } = poolTransport({ initial: models })
   const hostElement = await mount(React.createElement(AgentsScreen, { transport, refreshMs: 0 }))
@@ -673,6 +677,9 @@ test('пул: вкладка показывает модели, cooldown, окн
   assert.ok(alpha.textContent.includes('Проверить сейчас'))
   const beta = [...table.querySelectorAll('tbody tr')].find((tr) => tr.textContent.includes('tokenrouter/beta'))
   assert.ok(beta.textContent.includes('активна'))
+  const gamma = [...table.querySelectorAll('tbody tr')].find((tr) => tr.textContent.includes('sub/gamma'))
+  assert.ok(gamma.textContent.includes('0/0'))
+  assert.ok(gamma.textContent.includes('выключена'))
   assert.ok(hostElement.textContent.includes('в cooldown 1'))
 })
 

@@ -775,6 +775,7 @@ function PoolRow({ entry, pending, onProbe }) {
       <td className="mono pool-model">{entry.model}</td>
       <td className="pool-slots">
         {entry.count}/{entry.maxWorkers} · занято {entry.busy} · свободно {entry.free}
+        {entry.count === 0 ? <span className="pool-scope">выключена</span> : null}
       </td>
       <td>
         <span className={'pool-status is-' + a.state}>

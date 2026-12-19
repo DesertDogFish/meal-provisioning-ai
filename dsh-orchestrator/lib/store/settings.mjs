@@ -28,8 +28,10 @@ const isoDate = () => ({ kind: 'isoDate' });
 /** Значение «есть» или null: пустой срок/дата в настройке — это null, а не пустая строка. */
 const nullable = (schema) => ({ kind: 'nullable', schema });
 
+// k5947: count 0 - модель выключена: запись остаётся в пуле, но слотов не даёт
+// (spawn.normalizePool и планировщик давно допускают 0); maxWorkers 0 - модель без кодеров.
 const modelEntry = () => obj(
-  { model: str(), count: int(1, 32), maxWorkers: int(1, 64), supportsImages: bool() },
+  { model: str(), count: int(0, 32), maxWorkers: int(0, 64), supportsImages: bool() },
   { required: ['model', 'count'] },
 );
 

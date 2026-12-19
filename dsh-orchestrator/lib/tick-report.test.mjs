@@ -67,7 +67,8 @@ before(async () => {
     kind: 'iteration_closed', ts: '2026-12-18T10:30:00.000Z', actor: 'lead',
     payload: { iteration: 42, card: 'k7', totalMin: 25, estimateMin: 20, errorPct: 25 },
   });
-  store.settings.set('pool.models', [{ model: 'm-a', count: 2 }, { model: 'm-b', count: 1 }]);
+  // m-c с count 0 - выключенная модель: в пуле есть, слотов не даёт (k5947).
+  store.settings.set('pool.models', [{ model: 'm-a', count: 2 }, { model: 'm-b', count: 1 }, { model: 'm-c', count: 0, maxWorkers: 0 }]);
 });
 
 after(async () => {
@@ -127,6 +128,7 @@ describe('tick-report: разделы из store', () => {
     assert.match(text, /слотов занято: 1 из 3/);
     assert.match(text, /m-a ×2: занято 1, свободно 1/);
     assert.match(text, /m-b ×1: занято 0, свободно 1/);
+    assert.match(text, /m-c ×0: занято 0, свободно 0/);
   });
 
   it('источники, которых нет в store, приходят параметрами', () => {
