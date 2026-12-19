@@ -1023,7 +1023,8 @@ var epic_css_default = `@scope (.orch-epic) {
   .epic-states > * { flex: 1; }
 
   /* ---------- карточка-стопка: TaskCard + EpicStack ---------- */
-  .d1-epic { display: flex; flex-direction: column; }
+  /* flex: none - эпик не сжимается в колонке доски (и в .epic-stack): иначе раскрытые дети вылезают на соседние карточки */
+  .d1-epic, :scope.d1-epic { display: flex; flex-direction: column; flex: none; min-height: auto; background: none; }
   .d1-epic + .d1-epic { margin-top: 16px; }
 
   .task-card { position: relative; display: block; width: 100%; border-radius: var(--r-card); color: var(--text); outline: none; transition: transform var(--dur-fast) var(--ease-out); }
@@ -1031,7 +1032,7 @@ var epic_css_default = `@scope (.orch-epic) {
   .task-card:has(.tc-stack-n:not(:empty)) { margin-top: 8px; }
   .d1-stack-card:has(.tc-stack-n:empty) .tc-layers,
   .d1-stack-card:has(.tc-stack-n:empty) .tc-stack { display: none; }
-  .task-card:hover { transform: translateY(-1px); }
+  /* hover не двигает карточку: transform на :hover ломает hit-area и даёт мигание у края */
   .task-card:active { transform: scale(0.99); }
   .task-card:focus-visible .task-card__surface { outline: 2px solid var(--accent); outline-offset: 2px; }
   .task-card .task-card__surface { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 6px; min-height: 84px; padding: 10px 10px 10px 14px; border: 2px solid var(--border); border-radius: var(--r-card); background: var(--surface); transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out); }
@@ -1095,6 +1096,7 @@ var epic_css_default = `@scope (.orch-epic) {
   .d1-epic-child-card:hover { border-color: var(--border-strong); }
   .d1-epic-child-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .d1-epic-child.is-locked .d1-epic-child-card { background: var(--bg); }
+  .d1-epic-child.is-dragging .d1-epic-child-card { opacity: 0.35; }
   .d1-epic-child.is-current .d1-epic-child-card { border-color: var(--accent); background: var(--accent-soft); }
   .d1-child-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .d1-child-top .tc-id { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: var(--lh-micro); }
@@ -2756,7 +2758,7 @@ var BOARD_CSS = `
   .task-card { position: relative; display: block; width: 100%; border-radius: var(--r-card); color: var(--text); outline: none; cursor: grab; user-select: none; -webkit-user-select: none; transition: transform var(--dur-fast) var(--ease-out); }
   .task-card:active { cursor: grabbing; }
   .task-card.is-dragging { opacity: 0.35; }
-  .task-card:hover { transform: translateY(-1px); }
+  /* hover меняет только цвет рамки: без transform, чтобы карточка не дёргалась под курсором */
   .task-card:active { transform: scale(0.99); }
   .task-card:focus-visible .task-card__surface { outline: 2px solid var(--accent); outline-offset: 2px; }
   .task-card .task-card__surface { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 6px; min-height: 84px; padding: 10px 10px 10px 14px; border: 2px solid var(--border); border-radius: var(--r-card); background: var(--surface); transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out); }
@@ -2941,16 +2943,24 @@ function EpicProgress({ progress }) {
     /* @__PURE__ */ import_react4.default.createElement("span", { className: "epic-progress-fill", style: { width: progress.percent + "%" } })
   ));
 }
-function EpicChildRow({ child, order, lock, onOpen }) {
+function EpicChildRow({ child, order, lock, onOpen, dnd }) {
   const current = child.status === "running";
-  return /* @__PURE__ */ import_react4.default.createElement("div", { className: "d1-epic-child" + (lock.locked ? " is-locked" : "") + (current ? " is-current" : "") }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "d1-order" + (lock.locked ? " is-locked" : ""), "aria-hidden": "true" }, lock.locked ? /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-lock" }) : order), /* @__PURE__ */ import_react4.default.createElement(
+  const dragging = dnd?.dragId === child.id;
+  return /* @__PURE__ */ import_react4.default.createElement("div", { className: "d1-epic-child" + (lock.locked ? " is-locked" : "") + (current ? " is-current" : "") + (dragging ? " is-dragging" : "") }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "d1-order" + (lock.locked ? " is-locked" : ""), "aria-hidden": "true" }, lock.locked ? /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-lock" }) : order), /* @__PURE__ */ import_react4.default.createElement(
     "div",
     {
       className: "d1-epic-child-card",
       role: "button",
       tabIndex: 0,
+      draggable: true,
       "aria-label": "Открыть карточку " + child.id + ": " + child.title,
       onClick: onOpen,
+      onDragStart: (event) => {
+        event.dataTransfer?.setData("text/plain", child.id);
+        if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+        dnd?.onDragStart?.(child.id);
+      },
+      onDragEnd: dnd?.onDragEnd,
       onKeyDown: (event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
@@ -2973,7 +2983,7 @@ function EpicChildRow({ child, order, lock, onOpen }) {
     lock.locked ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "d1-lock", title: lock.reason }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-lock" })) : null
   ));
 }
-function EpicStack({ epic, stack, flags, onOpenCard }) {
+function EpicStack({ epic, stack, flags, onOpenCard, dnd }) {
   const [open, setOpen] = (0, import_react5.useState)(() => Boolean(readUiPrefs().openEpics[epic.id]));
   const toggle = (0, import_react5.useCallback)(() => {
     setOpen((value) => !value);
@@ -3012,7 +3022,8 @@ function EpicStack({ epic, stack, flags, onOpenCard }) {
       child,
       order: index + 1,
       lock: lockOf(stack, index, flags.free),
-      onOpen: () => onOpenCard?.(child.id)
+      onOpen: () => onOpenCard?.(child.id),
+      dnd
     }
   )), /* @__PURE__ */ import_react4.default.createElement("div", { className: "epic-foot" }, /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-secondary btn-sm epic-add", type: "button", onClick: () => onOpenCard?.(epic.id) }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-chev-right", "aria-hidden": "true" }), "Открыть карточку эпика")))) : null);
 }
@@ -3035,6 +3046,8 @@ function BoardColumn({ model, column, cards, epics }) {
     );
   }
   const isDrop = dnd.dropColumn === column.id;
+  const epicHere = new Set(cards.filter((card) => epics.children.get(card.id)?.length).map((card) => card.id));
+  const visibleCards = cards.filter((card) => !(card.parent && epicHere.has(card.parent)));
   return /* @__PURE__ */ import_react4.default.createElement(
     "section",
     {
@@ -3080,11 +3093,11 @@ function BoardColumn({ model, column, cards, epics }) {
           dnd.onDrop(column.id);
         }
       },
-      cards.map((card) => {
+      visibleCards.map((card) => {
         const stack = epics.children.get(card.id);
-        return stack?.length ? /* @__PURE__ */ import_react4.default.createElement(EpicStack, { key: card.id, epic: card, stack, flags: epics.flags, onOpenCard: dnd.onOpen }) : /* @__PURE__ */ import_react4.default.createElement(BoardCard, { key: card.id, card, dnd });
+        return stack?.length ? /* @__PURE__ */ import_react4.default.createElement(EpicStack, { key: card.id, epic: card, stack, flags: epics.flags, onOpenCard: dnd.onOpen, dnd }) : /* @__PURE__ */ import_react4.default.createElement(BoardCard, { key: card.id, card, dnd });
       }),
-      cards.length === 0 ? /* @__PURE__ */ import_react4.default.createElement("p", { className: "col-empty" }, "Карточек нет") : null
+      visibleCards.length === 0 ? /* @__PURE__ */ import_react4.default.createElement("p", { className: "col-empty" }, "Карточек нет") : null
     )
   );
 }

@@ -171,15 +171,13 @@ async function choose(select, value) {
 }
 
 /** Drag-and-drop без DragEvent: dataTransfer - обычный объект, drop бьёт по телу колонки. */
-async function drag(hostElement, cardId, columnId) {
-  const card = [...hostElement.querySelectorAll('.task-card')]
-    .find((node) => node.getAttribute('aria-label')?.startsWith(cardId + ':'))
-  assert.ok(card, 'нет карточки ' + cardId)
+async function dragNode(hostElement, node, columnId) {
+  assert.ok(node, 'нечего тащить')
   const dataTransfer = { data: {}, effectAllowed: '', setData(type, value) { this.data[type] = value } }
   await act(async () => {
     const event = new window.Event('dragstart', { bubbles: true })
     Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
-    card.dispatchEvent(event)
+    node.dispatchEvent(event)
   })
   const body = hostElement.querySelector('section.column[data-col="' + columnId + '"] .col-body')
   assert.ok(body, 'нет колонки ' + columnId)
@@ -189,6 +187,13 @@ async function drag(hostElement, cardId, columnId) {
     body.dispatchEvent(event)
   })
   await flush()
+}
+
+async function drag(hostElement, cardId, columnId) {
+  const card = [...hostElement.querySelectorAll('.task-card')]
+    .find((node) => node.getAttribute('aria-label')?.startsWith(cardId + ':'))
+  assert.ok(card, 'нет карточки ' + cardId)
+  await dragNode(hostElement, card, columnId)
 }
 
 /** id карточек колонки в порядке разметки. */
@@ -327,8 +332,9 @@ test('эпик-стек: статусы карточки эпика и дете�
   assert.equal(epicCard.getAttribute('data-status'), 'waiting')
   assert.equal(epicCard.getAttribute('data-epic'), 'mint')
   assert.equal(epicCard.querySelector('.status-i').getAttribute('data-status'), 'waiting')
-  assert.equal(cardOf(hostElement, 'k21').getAttribute('data-epic-role'), 'child')
-  assert.equal(cardOf(hostElement, 'k21').getAttribute('data-epic'), 'mint')
+  assert.equal(cardOf(hostElement, 'k21'), undefined, 'ребёнок в колонке эпика не дублируется отдельной карточкой')
+  assert.equal(cardOf(hostElement, 'k22').getAttribute('data-epic-role'), 'child')
+  assert.equal(cardOf(hostElement, 'k22').getAttribute('data-epic'), 'mint')
   assert.equal(cardOf(hostElement, 'k30').getAttribute('data-epic-role'), null)
 
   await click(epicCard)
@@ -541,7 +547,11 @@ test('эпик: карточка с детьми - S9-стек, раскрыти
   const hostElement = await mount(React.createElement(BoardView, { transport }))
 
   assert.equal(hostElement.querySelectorAll('.d1-epic').length, 1, 'эпик - только родитель с детьми')
-  assert.equal(hostElement.querySelectorAll('.task-card').length, EPIC_CARDS.length)
+  assert.equal(
+    hostElement.querySelectorAll('.task-card').length,
+    EPIC_CARDS.length - 1,
+    'ребёнок k21 в колонке эпика не дублируется отдельной карточкой',
+  )
   const epic = hostElement.querySelector('.d1-epic')
   const card = epic.querySelector('.task-card')
   assert.equal(card.getAttribute('aria-expanded'), 'false')
@@ -620,5 +630,133 @@ test('эпик: ребёнок стека открывает свою карто
   await flush()
   assert.deepEqual(calls.card, ['k22', 'k20'])
   assert.equal(hostElement.querySelector('.drawer-id').textContent, 'k20')
+})
+
+
+const SAME_COLUMN_CHILDREN = ['k41', 'k42', 'k43', 'k44', 'k45'].map((id, index) => briefCard(id, 'todo', {
+  parent: 'k40',
+  orderNo: index + 1,
+  status: index === 0 ? 'running' : 'waiting',
+}))
+const SAME_COLUMN_CARDS = [
+  briefCard('k40', 'todo', { title: 'Эпик с пятью детьми в той же колонке', agent: 'lead' }),
+  ...SAME_COLUMN_CHILDREN,
+  briefCard('k99', 'review'),
+]
+const SAME_COLUMN_BOARD = {
+  columns: COLUMN_DEFS.map(([id, title, wipLimit], position) => ({
+    id,
+    title,
+    position,
+    wipLimit,
+    cards: SAME_COLUMN_CARDS.filter((card) => card.columnId === id).length,
+  })),
+  cards: SAME_COLUMN_CARDS,
+}
+
+test('эпик: 5 детей в той же колонке - клик раскрывает/сворачивает, дублей нет, дети кликабельны', async () => {
+  const { transport, calls } = fakeTransport({ board: SAME_COLUMN_BOARD })
+  const hostElement = await mount(React.createElement(BoardView, { transport }))
+  const topLevelIds = () => [...hostElement.querySelectorAll('.task-card')]
+    .map((node) => node.getAttribute('aria-label')?.split(':')[0])
+
+  assert.deepEqual(
+    [...hostElement.querySelectorAll('section.column[data-col="todo"] .task-card')].map((node) => node.getAttribute('aria-label')?.split(':')[0]),
+    ['k40'],
+    'дети из колонки эпика не рисуются отдельными BoardCard',
+  )
+  assert.equal(hostElement.querySelectorAll('.d1-epic-child').length, 0)
+  assert.equal(hostElement.querySelector('.d1-epic .task-card').getAttribute('aria-expanded'), 'false')
+
+  await click(hostElement.querySelector('.d1-epic .task-card'))
+
+  const epic = hostElement.querySelector('.d1-epic')
+  assert.ok(epic.classList.contains('is-open'))
+  assert.equal(hostElement.querySelector('.d1-epic .task-card').getAttribute('aria-expanded'), 'true')
+  assert.ok(epic.querySelector('.d1-epic-children'))
+  assert.deepEqual(
+    [...epic.querySelectorAll('.d1-epic-child .tc-id')].map((node) => node.textContent),
+    ['k41', 'k42', 'k43', 'k44', 'k45'],
+    'подзадачи видны в стеке по ордеру',
+  )
+  assert.equal(epic.querySelectorAll('.d1-epic-child-card[role="button"]').length, 5)
+  assert.deepEqual(topLevelIds().sort(), ['k40', 'k99'], 'раскрытие не создаёт дублей карточек')
+
+  await click(epic.querySelectorAll('.d1-epic-child-card')[2])
+  await flush()
+  assert.deepEqual(calls.card, ['k43'], 'ребёнок стека кликабелен')
+  assert.equal(hostElement.querySelector('.drawer-id').textContent, 'k43')
+  await click(hostElement.querySelector('.drawer-close'))
+  await flush()
+
+  await click(hostElement.querySelector('.d1-epic .task-card'))
+  assert.equal(hostElement.querySelector('.d1-epic .task-card').getAttribute('aria-expanded'), 'false')
+  assert.equal(hostElement.querySelector('.d1-epic-children'), null)
+})
+
+test('hover: наведение не раскрывает эпик и не меняет состояние', async () => {
+  const { transport } = fakeTransport({ board: SAME_COLUMN_BOARD })
+  const hostElement = await mount(React.createElement(BoardView, { transport }))
+  const card = hostElement.querySelector('.d1-epic .task-card')
+  await act(async () => {
+    card.dispatchEvent(new window.Event('mouseover', { bubbles: true }))
+    card.dispatchEvent(new window.Event('mouseenter'))
+  })
+  assert.equal(card.getAttribute('aria-expanded'), 'false')
+  assert.equal(hostElement.querySelector('.d1-epic-children'), null)
+
+  await click(card)
+  await act(async () => {
+    card.dispatchEvent(new window.Event('mouseover', { bubbles: true }))
+    card.dispatchEvent(new window.Event('mouseout', { bubbles: true }))
+  })
+  assert.equal(hostElement.querySelector('.d1-epic .task-card').getAttribute('aria-expanded'), 'true')
+  assert.equal(hostElement.querySelectorAll('.d1-epic-child').length, 5, 'hover не сворачивает раскрытый стек')
+})
+
+test('эпик: openEpics в panel.ui ставится при раскрытии и снимается при сворачивании', async () => {
+  const storage = window.localStorage
+  const previous = globalThis.localStorage
+  globalThis.localStorage = storage
+  storage.clear()
+  try {
+    const hostElement = await mount(React.createElement(BoardView, { transport: fakeTransport({ board: SAME_COLUMN_BOARD }).transport }))
+    await click(hostElement.querySelector('.d1-epic .task-card'))
+    assert.deepEqual(JSON.parse(storage.getItem('panel.ui')).openEpics, { k40: true })
+    await click(hostElement.querySelector('.d1-epic .task-card'))
+    assert.deepEqual(JSON.parse(storage.getItem('panel.ui')).openEpics, {})
+  } finally {
+    storage.clear()
+    if (previous === undefined) delete globalThis.localStorage
+    else globalThis.localStorage = previous
+  }
+})
+
+test('фильтр: ребёнок без родителя в выдаче остаётся отдельной карточкой', async () => {
+  const { transport } = fakeTransport({ board: EPIC_BOARD })
+  const hostElement = await mount(React.createElement(BoardView, { transport }))
+
+  await type(hostElement.querySelector('input[aria-label="Поиск по карточкам"]'), 'k22')
+  assert.deepEqual(
+    [...hostElement.querySelectorAll('.task-card')].map((node) => node.getAttribute('aria-label')?.split(':')[0]),
+    ['k22'],
+    'отфильтрованный ребёнок не теряется, когда родитель-эпик не в выдаче',
+  )
+  assert.equal(hostElement.querySelector('.d1-epic'), null)
+})
+
+test('DnD: ребёнка из раскрытого стека можно перенести в другую колонку', async () => {
+  const { transport, calls } = fakeTransport({ board: SAME_COLUMN_BOARD })
+  const hostElement = await mount(React.createElement(BoardView, { transport }))
+  await click(hostElement.querySelector('.d1-epic .task-card'))
+
+  const child = [...hostElement.querySelectorAll('.d1-epic-child')]
+    .find((node) => node.querySelector('.tc-id')?.textContent === 'k42')
+    .querySelector('.d1-epic-child-card')
+  await dragNode(hostElement, child, 'review')
+
+  assert.deepEqual(calls.move, [{ id: 'k42', columnId: 'review', reason: 'panel' }])
+  assert.equal(calls.board, 2)
+  assert.ok(cardsIn(hostElement, 'review').includes('k42'))
 })
 
