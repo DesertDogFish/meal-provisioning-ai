@@ -36,7 +36,7 @@
 `scripts/install-hooks.mjs` ставит три хука (автоматически через `npm ci` / `prepare` / `worktree add`):
 - **pre-commit:** `check-staged-scope`, `guard --strict` (включая `coverage-include`), `lint-budget`, `coverage-gate`, `dep-budget`, `dup-budget` (по продуктовым путям), сид-валидатор.
 - **commit-msg:** Conventional Commits (`type(k####): описание`).
-- **pre-push:** `node scripts/check-coverage-include.mjs` (BL-34 R5: новые файлы `src/utils|api|components` обязаны быть в `coverage.include` или `scripts/coverage-include-legacy.txt`) и `node scripts/ci-local.mjs`: lint с бюджетом из `package.json`, фронтенд-тесты с `VITEST_MAX_WORKERS=8`, `guard --strict --ci` (в `--ci` судится только закрытое состояние, живая работа кодеров не красит). `--e2e` добавляет e2e.
+- **pre-push:** всегда `guard --strict --ci` (в `--ci` судится только закрытое состояние, живая работа кодеров не красит). Продуктовые проверки — только если пуш-диапазон трогает `src/`, `backend/` или `e2e/` (решает `push-scope.mjs`, то же правило, что у pre-commit k5889): `node scripts/check-coverage-include.mjs` (BL-34 R5: новые файлы `src/utils|api|components` обязаны быть в `coverage.include` или `scripts/coverage-include-legacy.txt`) и `node scripts/ci-local.mjs`: lint с бюджетом из `package.json`, фронтенд-тесты с `VITEST_MAX_WORKERS=8`, CI-гейт `scripts/pre-push.mjs`. `--e2e` добавляет e2e. Процессный/бандловый диапазон (`dsh-orchestrator/**`, `tasks/**`, `docs/**`, `skills/**`, `scripts/**`) продукт не трогает и `--no-verify` не требует (k5905).
 
 Быстрая локальная проверка перед пушем, если хуки не сработали/обойдены:
 ```bash
