@@ -35,11 +35,11 @@ __export(entry_exports, {
   default: () => entry_default
 });
 module.exports = __toCommonJS(entry_exports);
-var import_react18 = __toESM(require("react"), 1);
+var import_react20 = __toESM(require("react"), 1);
 
 // client-src/shell.jsx
-var import_react16 = __toESM(require("react"), 1);
-var import_react17 = require("react");
+var import_react18 = __toESM(require("react"), 1);
+var import_react19 = require("react");
 
 // client-src/screens/board.jsx
 var import_react3 = __toESM(require("react"), 1);
@@ -2558,10 +2558,10 @@ function parseMetrics(value) {
   if (metrics === null || typeof metrics !== "object" || Array.isArray(metrics)) {
     throw new ToolError("MALFORMED", "В ответе метрик нет объекта metrics");
   }
-  const window = value.window;
+  const window2 = value.window;
   const measurements = metrics.measurements;
   return {
-    window: { from: textOrNull(window?.from), to: textOrNull(window?.to) },
+    window: { from: textOrNull(window2?.from), to: textOrNull(window2?.to) },
     cardsByColumn: distributionEntries(metrics.cards?.byColumn),
     cardsByStatus: distributionEntries(metrics.cards?.byStatus),
     eventsByKind: distributionEntries(metrics.events?.byKind),
@@ -8392,6 +8392,690 @@ var routes = Object.freeze([
   Object.freeze({ path: HISTORY_PATH, label: historyLabel, Component: historyComponent })
 ]);
 
+// client-src/screens/notifications.jsx
+var import_react16 = __toESM(require("react"), 1);
+var import_react17 = require("react");
+
+// client-src/styles/notifications-css.js
+var notifications_css_default = `/* S8 · Уведомления - стили страницы 08-notifications макета
+   provisions/orchestrator-panel-app: 08-notifications.css (страница) + app.css
+   (центр уведомлений, тост, колокол, кнопки, иконки), перенесены 1:1.
+   Все селекторы скоупятся корнем .orch-notif-ui: панель не красит чужой DSH UI.
+   Токены (--surface, --text, --accent, ...) приходят от .orch-panel-root в shell.jsx.
+   Отличия от макета только там, где панель живёт в слоте, а не в окне браузера:
+   .notif-page - 100% вместо 100vh; .toast-stack не fixed, а плавающий слой
+   .toast-layer (страница S8 показывает стек в колонке макета). */
+
+@scope (.orch-notif-ui) {
+  :scope {
+    /* иконки-маски S8: модуль самодостаточен, даже если shell.jsx ещё не смонтирован */
+    --ic-bell: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9'/%3E%3Cpath d='M13.7 21a2 2 0 0 1-3.4 0'/%3E%3C/svg%3E");
+    --ic-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E");
+    --ic-chev-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    --ic-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l9.5 17h-19L12 3z'/%3E%3Cpath d='M12 9v5M12 17.5h.01'/%3E%3C/svg%3E");
+    --ic-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E");
+    --ic-activity: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12h4l3-8 4 16 3-8h4'/%3E%3C/svg%3E");
+    --ic-play: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 5l11 7-11 7V5z'/%3E%3C/svg%3E");
+
+    --font-sans: var(--orch-font, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
+    --r-card: var(--orch-radius-md, 10px);
+    --r-panel: var(--orch-radius, 14px);
+    --r-icon: var(--orch-radius-sm, 6px);
+    --r-pill: 999px;
+
+    color: var(--text);
+    font: 14px/20px var(--font-sans);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  h1, h2, p { margin: 0; }
+  button { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  input, select { font: inherit; color: inherit; }
+
+  /* ---------- иконки (app.css) ---------- */
+  .i { --sz: 16px; display: inline-block; width: var(--sz); height: var(--sz); flex: none; background-color: currentColor;
+       -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
+  .i-bell { --icon: var(--ic-bell); }
+  .i-x { --icon: var(--ic-x); }
+  .i-chev-down { --icon: var(--ic-chev-down); }
+  .i-alert { --icon: var(--ic-alert); }
+  .i-check { --icon: var(--ic-check); }
+  .i-activity { --icon: var(--ic-activity); }
+  .i-play { --icon: var(--ic-play); }
+
+  /* ---------- кнопки (app.css) ---------- */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px;
+         border: 1px solid transparent; border-radius: var(--r-card); font-family: var(--font-sans);
+         font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 500; white-space: nowrap; cursor: pointer;
+         transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out),
+                     color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+  .btn .i { --sz: 16px; }
+  .btn:hover { border-color: var(--border-strong); background: var(--surface-2); }
+  .btn:active { transform: scale(0.98); }
+  .btn-secondary { background: var(--surface); border-color: var(--border); color: var(--text); }
+  .btn-secondary:hover { background: var(--surface-2); border-color: var(--border-strong); }
+  .btn-ghost { background: transparent; border-color: transparent; color: var(--text-muted); }
+  .btn-ghost:hover { background: var(--surface-2); border-color: transparent; color: var(--text); }
+  .btn-sm { height: 28px; padding: 0 10px; font-size: var(--fs-small); line-height: var(--lh-small); }
+  .btn-sm .i { --sz: 14px; }
+  .btn[disabled], .is-disabled { opacity: 0.4; pointer-events: none; cursor: not-allowed; }
+
+  /* ---------- страница S8 (08-notifications.css) ---------- */
+  .notif-page {
+    height: 100%; /* макет: min-height 100vh - панель живёт в слоте, а не в окне */
+    overflow: auto;
+    padding: 32px 24px;
+    background: var(--bg);
+    color: var(--text);
+  }
+  .notif-wrap { width: 100%; max-width: 1100px; margin: 0 auto; }
+  .notif-page-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 24px; }
+  .notif-page-head h1 { color: var(--text); font-size: var(--fs-h1); line-height: var(--lh-h1); font-weight: 600; letter-spacing: -0.01em; }
+  .notif-page-head p { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .eyebrow { color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600;
+             letter-spacing: 0.08em; text-transform: uppercase; }
+  .notif-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; align-items: start; gap: 48px; }
+  .spec-col { min-width: 0; }
+  .spec-label { margin-bottom: 8px; color: var(--text-dim); font-size: var(--fs-small); line-height: var(--lh-small);
+                font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+  .spec-label:not(:first-child) { margin-top: 20px; }
+
+  /* ---------- чат-строка (08-notifications.css) ---------- */
+  .chat-surface { overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--surface); }
+  .chat-line { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px;
+               font-size: var(--fs-body); line-height: var(--lh-body); }
+  .chat-line + .chat-line { border-top: 1px solid var(--border); }
+  .chat-line .i { --sz: 16px; flex: none; }
+  .chat-line.is-success { color: var(--success-ink); }
+  .chat-line.is-warning { color: var(--warning-ink); }
+  /* дополнено к макету: тона уведомлений danger/accent тоже красят строку */
+  .chat-line.is-danger { color: var(--danger-ink); }
+  .chat-line.is-accent { color: var(--accent-ink); }
+
+  .notif-col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+
+  @media (max-width: 960px) {
+    .notif-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  }
+
+  /* ---------- центр уведомлений (app.css) ---------- */
+  .notif-center { width: 360px; max-width: 100%; overflow: hidden; background: var(--surface);
+                   border: 1px solid var(--border); border-radius: var(--r-panel); box-shadow: var(--shadow-toast); }
+  .notif-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 44px;
+                padding: 0 8px 0 14px; border-bottom: 1px solid var(--border); }
+  .notif-title { font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; }
+  .notif-readall { display: inline-flex; align-items: center; height: 28px; padding: 0 8px; border-radius: var(--r-icon);
+                   color: var(--accent-ink); font-size: var(--fs-small); line-height: var(--lh-small);
+                   transition: background var(--dur-fast) var(--ease-out); }
+  .notif-readall:hover { background: var(--accent-soft); }
+  .notif-readall[disabled] { opacity: 0.4; pointer-events: none; cursor: not-allowed; }
+  .notif-list { display: flex; flex-direction: column; padding: 4px; }
+  .notif-item { position: relative; display: flex; align-items: flex-start; gap: 10px; width: 100%;
+                padding: 8px 10px; border-radius: var(--r-card); background: transparent; text-align: left;
+                transition: background var(--dur-fast) var(--ease-out); }
+  .notif-item:hover { background: var(--bg); }
+  .notif-item[disabled] { opacity: 0.55; cursor: progress; }
+  .notif-icon { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%;
+                background: var(--surface-2); color: var(--text-muted); }
+  .notif-icon .i { --sz: 14px; }
+  .notif-icon.is-danger { background: var(--danger-soft); color: var(--danger); }
+  .notif-icon.is-warning { background: var(--warning-soft); color: var(--warning); }
+  .notif-icon.is-success { background: var(--success-soft); color: var(--success); }
+  .notif-icon.is-accent { background: var(--accent-soft); color: var(--accent-ink); }
+  .notif-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding-right: 12px; }
+  .notif-text { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--text); }
+  .notif-time { font-size: var(--fs-micro); line-height: var(--lh-micro); color: var(--text-muted); }
+  .notif-dot { position: absolute; top: 14px; right: 10px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+
+  /* ---------- колокол (components.css) ---------- */
+  .notif-bell { position: relative; display: inline-flex; }
+  .app-bell { position: relative; display: grid; place-items: center; width: 28px; height: 28px;
+              border-radius: var(--r-icon); color: var(--text-muted);
+              transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  .app-bell:hover { background: var(--surface-2); color: var(--text); }
+  .app-bell .i-bell { --sz: 18px; }
+  .app-bell-count { position: absolute; top: -4px; right: -4px; display: grid; place-items: center; min-width: 16px;
+                    height: 16px; padding: 0 4px; border: 2px solid var(--surface); border-radius: var(--r-pill);
+                    background: var(--accent-fill); color: var(--accent-contrast); font-size: var(--fs-micro);
+                    line-height: 1; font-weight: 600; }
+  .notif-pop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 100; }
+
+  /* ---------- тост (app.css) ---------- */
+  .toast { position: relative; display: flex; flex-direction: column; gap: 8px; width: 360px; max-width: 100%;
+           padding: 12px 12px 10px 14px; border: 1px solid var(--border); border-left: 4px solid var(--tone, var(--accent));
+           border-radius: var(--r-panel); background: var(--surface); box-shadow: var(--shadow-toast); color: var(--text); }
+  .toast--danger { --tone: var(--danger); }
+  .toast--warning { --tone: var(--warning); }
+  .toast--success { --tone: var(--success); }
+  .toast--accent { --tone: var(--accent); }
+  .toast-head { display: flex; align-items: flex-start; gap: 8px; padding-right: 24px; }
+  .toast-icon { --sz: 18px; margin-top: 1px; color: var(--tone, var(--accent)); }
+  .toast-title { font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; }
+  .toast-count { margin-left: 6px; color: var(--text-muted); font-size: var(--fs-micro); font-weight: 500; }
+  .toast-close { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; display: grid; place-items: center;
+                 border-radius: var(--r-icon); color: var(--text-muted); }
+  .toast-close:hover { background: var(--surface-2); color: var(--text); }
+  .toast-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .toast-text { flex: 1 1 160px; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+                overflow: hidden; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .toast-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+  .toast-actions .btn { height: 28px; padding: 0 8px; border-radius: var(--r-icon); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .toast-actions .btn-accent { color: var(--accent-ink); }
+
+  /* ---------- стек тостов (app.css + слой для каркаса) ---------- */
+  .toast-layer { position: fixed; right: 16px; bottom: 16px; z-index: 120; display: flex; justify-content: flex-end;
+                 max-width: calc(100vw - 32px); pointer-events: none; }
+  .toast-stack { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: 100%; }
+  .toast-stack .toast { pointer-events: auto; animation: notif-toast-in var(--dur-toast) var(--ease-out); }
+  @keyframes notif-toast-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  /* ---------- дополнено: подсказки, матрица, звук, состояния ---------- */
+  .notif-hint { padding: 4px 2px; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .notif-hint.is-error { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 10px;
+                          border-radius: var(--r-card); background: var(--danger-soft); color: var(--danger-ink); }
+  .notif-matrix { width: 100%; border-collapse: collapse; font-size: var(--fs-small); line-height: var(--lh-small); }
+  .notif-matrix th { padding: 4px 6px; color: var(--text-muted); font-weight: 600; text-align: left; }
+  .notif-matrix th:not(:first-child) { width: 44px; text-align: center; }
+  .notif-matrix td { padding: 5px 6px; border-top: 1px solid var(--border); vertical-align: middle; }
+  .notif-matrix td:not(:first-child) { text-align: center; }
+  .notif-matrix td.notif-matrix-action { width: 92px; text-align: right; }
+  .notif-matrix input[type="checkbox"] { accent-color: var(--accent); }
+  .notif-sound { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; }
+  .notif-sound .field { flex: 1 1 150px; min-width: 0; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field-label { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; }
+  .select-wrap { position: relative; }
+  .select { width: 100%; height: 32px; padding: 0 28px 0 10px; border: 1px solid var(--border); border-radius: var(--r-card);
+            background: var(--surface); color: var(--text); font-size: var(--fs-small); appearance: none; }
+  .select-wrap .i-chev-down { position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+                              color: var(--text-muted); pointer-events: none; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .notif-state { height: auto; min-height: 220px; padding: 12px; overflow: visible; background: transparent; gap: 8px; }
+  .notif-state .state-body { padding: 12px 0; }
+  .orch-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+                          clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+}
+`;
+
+// client-src/screens/notifications.jsx
+var NOTIFICATION_ROUTES = Object.freeze({
+  list: "notifications",
+  read: "notificationAck",
+  readAll: "notificationsAck"
+});
+var KINDS = Object.freeze(["danger", "warning", "success", "accent"]);
+var SEVERITY_KIND = Object.freeze({ danger: "danger", warning: "warning", success: "success", action: "warning", info: "accent" });
+var KIND_ICON = Object.freeze({ danger: "i-alert", warning: "i-alert", success: "i-check", accent: "i-activity" });
+var MINUTE = 6e4;
+function timeAgo(iso, now = Date.now()) {
+  const at = Date.parse(iso);
+  if (!Number.isFinite(at)) return "";
+  const diff = Math.max(0, now - at);
+  if (diff < MINUTE) return "сейчас";
+  if (diff < 60 * MINUTE) return Math.floor(diff / MINUTE) + " мин назад";
+  if (diff < 24 * 60 * MINUTE) return Math.floor(diff / (60 * MINUTE)) + " ч назад";
+  return Math.floor(diff / (24 * 60 * MINUTE)) + " дн назад";
+}
+function isObject3(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function parseNotification(raw, now = Date.now()) {
+  if (!isObject3(raw)) throw new ToolError("MALFORMED", "Уведомление - не объект");
+  const id = typeof raw.id === "string" ? raw.id : typeof raw.id === "number" ? String(raw.id) : "";
+  if (!id) throw new ToolError("MALFORMED", "У уведомления нет id");
+  const text = [raw.text, raw.title].find((value) => typeof value === "string" && value.trim());
+  if (!text) throw new ToolError("MALFORMED", "У уведомления " + id + " нет текста");
+  const kind = KINDS.includes(raw.kind) ? raw.kind : SEVERITY_KIND[raw.severity] ?? "accent";
+  const time = typeof raw.time === "string" && raw.time ? raw.time : typeof raw.createdAt === "string" ? timeAgo(raw.createdAt, now) : "";
+  return {
+    id,
+    kind,
+    text: text.trim(),
+    time,
+    read: raw.read === true,
+    cardId: typeof raw.cardId === "string" && raw.cardId ? raw.cardId : null
+  };
+}
+function parseNotifications(response, now = Date.now()) {
+  if (!isObject3(response) || !Array.isArray(response.notifications)) {
+    throw new ToolError("MALFORMED", "Ответ уведомлений без списка notifications");
+  }
+  return response.notifications.map((raw) => parseNotification(raw, now));
+}
+async function loadNotifications(transport, now = Date.now()) {
+  return parseNotifications(await transport.call(NOTIFICATION_ROUTES.list), now);
+}
+async function markNotificationRead(transport, id) {
+  await transport.call(NOTIFICATION_ROUTES.read, { id });
+}
+async function markAllNotificationsRead(transport) {
+  await transport.call(NOTIFICATION_ROUTES.readAll);
+}
+function describeNotificationsError(cause) {
+  const message = cause?.message ?? String(cause);
+  if (cause?.code === "NOT_CONNECTED") {
+    return {
+      title: "Уведомления не подключены",
+      message,
+      hint: "Роуты уведомлений появятся после среза хранилища уведомлений - экран не выдумывает данные."
+    };
+  }
+  return { title: "Не удалось загрузить уведомления", message };
+}
+function actionErrorText(cause) {
+  return describeNotificationsError(cause).title + ": " + (cause?.message ?? cause);
+}
+function useNotifications(transport) {
+  const [state, setState] = (0, import_react17.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react17.useState)(0);
+  const [actionError2, setActionError] = (0, import_react17.useState)(null);
+  const [busy, setBusy] = (0, import_react17.useState)(null);
+  const reload = (0, import_react17.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react17.useEffect)(() => {
+    let alive = true;
+    setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
+    loadNotifications(transport).then((list) => {
+      if (alive) setState(list.length ? { status: "ready", data: list } : { status: "empty", data: list });
+    }).catch((cause) => {
+      if (!alive) return;
+      setState((prev) => ({
+        status: cause?.code === "OFFLINE" ? "offline" : "error",
+        error: describeNotificationsError(cause),
+        lastData: prev.data ?? prev.lastData
+      }));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [transport, attempt]);
+  const markRead = (0, import_react17.useCallback)(async (id) => {
+    setBusy(id);
+    setActionError(null);
+    try {
+      await markNotificationRead(transport, id);
+      setState((prev) => ({
+        ...prev,
+        data: (prev.data ?? []).map((item) => item.id === id ? { ...item, read: true } : item)
+      }));
+    } catch (cause) {
+      setActionError(actionErrorText(cause));
+    } finally {
+      setBusy(null);
+    }
+  }, [transport]);
+  const readAll = (0, import_react17.useCallback)(async () => {
+    setBusy("all");
+    setActionError(null);
+    try {
+      await markAllNotificationsRead(transport);
+      setState((prev) => ({ ...prev, data: (prev.data ?? []).map((item) => ({ ...item, read: true })) }));
+    } catch (cause) {
+      setActionError(actionErrorText(cause));
+    } finally {
+      setBusy(null);
+    }
+  }, [transport]);
+  return { state, list: state.data ?? state.lastData ?? [], reload, markRead, readAll, busy, actionError: actionError2 };
+}
+var TOAST_HIDE_MS = 6e3;
+var TOAST_DEDUPE_MS = 10 * 6e4;
+var TOAST_LIMIT = 4;
+function toastKey(toast) {
+  return toast.kind + "|" + toast.title + "|" + (toast.text ?? "");
+}
+function dedupeToasts(toasts, now = Date.now(), windowMs = TOAST_DEDUPE_MS) {
+  const groups = [];
+  for (const toast of toasts) {
+    const key = toastKey(toast);
+    const group = groups.find((item) => item.key === key && now - item.firstSeen < windowMs);
+    if (group) {
+      group.toast = toast;
+      group.ids.push(toast.id);
+      group.count += 1;
+      continue;
+    }
+    groups.push({ key, toast, ids: [toast.id], count: 1, firstSeen: toast.at ?? now });
+  }
+  return groups;
+}
+function useToastQueue(limit = TOAST_LIMIT) {
+  const [toasts, setToasts] = (0, import_react17.useState)([]);
+  const nextId = (0, import_react17.useRef)(1);
+  const push = (0, import_react17.useCallback)((toast) => {
+    const item = { ...toast, id: nextId.current, at: Date.now() };
+    nextId.current += 1;
+    setToasts((prev) => [...prev, item].slice(-limit));
+  }, [limit]);
+  const dismiss = (0, import_react17.useCallback)((id) => setToasts((prev) => prev.filter((toast) => toast.id !== id)), []);
+  return { toasts, push, dismiss };
+}
+function ToastActionButton({ action, onDismiss, onOpenCard }) {
+  if (action.href) {
+    return /* @__PURE__ */ import_react16.default.createElement("a", { className: "btn btn-ghost btn-accent", href: action.href }, action.label);
+  }
+  return /* @__PURE__ */ import_react16.default.createElement(
+    "button",
+    {
+      className: "btn btn-ghost" + (action.cardId ? " btn-accent" : ""),
+      type: "button",
+      onClick: () => {
+        if (action.cardId) onOpenCard?.(action.cardId);
+        else onDismiss();
+      }
+    },
+    action.label
+  );
+}
+function ToastItem({ group, hideMs, onDismiss, onOpenCard }) {
+  const { toast, count } = group;
+  const dismissRef = (0, import_react17.useRef)(onDismiss);
+  dismissRef.current = onDismiss;
+  (0, import_react17.useEffect)(() => {
+    const timer = window.setTimeout(() => dismissRef.current(), hideMs);
+    return () => window.clearTimeout(timer);
+  }, [toast.id, hideMs]);
+  const actions = toast.actions?.length ? toast.actions.slice(0, 2) : [...toast.cardId ? [{ label: "Открыть", cardId: toast.cardId }] : [], { label: "Скрыть" }].slice(0, 2);
+  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "toast toast--" + toast.kind, role: "status" }, /* @__PURE__ */ import_react16.default.createElement("button", { className: "toast-close", type: "button", "aria-label": "Закрыть уведомление", onClick: onDismiss }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })), /* @__PURE__ */ import_react16.default.createElement("div", { className: "toast-head" }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i toast-icon " + KIND_ICON[toast.kind], "aria-hidden": "true" }), /* @__PURE__ */ import_react16.default.createElement("span", { className: "toast-title" }, toast.title, count > 1 ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "toast-count" }, "×", count) : null)), toast.text || actions.length ? /* @__PURE__ */ import_react16.default.createElement("div", { className: "toast-row" }, toast.text ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "toast-text" }, toast.text) : null, actions.length ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "toast-actions" }, actions.map((action) => /* @__PURE__ */ import_react16.default.createElement(ToastActionButton, { key: action.label, action, onDismiss, onOpenCard }))) : null) : null);
+}
+function ToastStack({ toasts, onDismiss, onOpenCard, hideMs = TOAST_HIDE_MS }) {
+  const groups = dedupeToasts(toasts);
+  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "toast-stack", "aria-live": "polite", "aria-label": "Уведомления" }, groups.map((group) => /* @__PURE__ */ import_react16.default.createElement(
+    ToastItem,
+    {
+      key: group.toast.id,
+      group,
+      hideMs,
+      onDismiss: () => group.ids.forEach(onDismiss),
+      onOpenCard
+    }
+  )));
+}
+function ChatLine({ kind = "accent", text }) {
+  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "chat-line is-" + kind }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i " + KIND_ICON[kind], "aria-hidden": "true" }), /* @__PURE__ */ import_react16.default.createElement("span", null, text));
+}
+function unreadOf(list) {
+  return list.filter((item) => !item.read).length;
+}
+function NotifHead({ unread, busy, onReadAll }) {
+  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react16.default.createElement("button", { className: "notif-readall", type: "button", onClick: onReadAll, disabled: !unread || busy }, "Прочитать все"));
+}
+function NotificationList({ notifications, onOpen, busyId = null }) {
+  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "notif-list" }, notifications.map((item) => /* @__PURE__ */ import_react16.default.createElement(
+    "button",
+    {
+      key: item.id,
+      className: "notif-item",
+      type: "button",
+      disabled: busyId === item.id,
+      onClick: () => onOpen(item)
+    },
+    /* @__PURE__ */ import_react16.default.createElement("span", { className: "notif-icon is-" + item.kind, "aria-hidden": "true" }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i " + KIND_ICON[item.kind] })),
+    /* @__PURE__ */ import_react16.default.createElement("span", { className: "notif-body" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "notif-text" }, item.text), /* @__PURE__ */ import_react16.default.createElement("span", { className: "notif-time" }, item.time)),
+    item.read ? null : /* @__PURE__ */ import_react16.default.createElement("span", { className: "notif-dot", "aria-label": "Непрочитанное" })
+  )));
+}
+function NotificationCenterPanel({ model, onOpen }) {
+  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "notif-center" }, /* @__PURE__ */ import_react16.default.createElement(NotifHead, { unread: unreadOf(model.list), busy: model.busy !== null, onReadAll: model.readAll }), /* @__PURE__ */ import_react16.default.createElement("div", { className: "orch-states notif-state" }, /* @__PURE__ */ import_react16.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react16.default.createElement(
+    StateView,
+    {
+      state: model.state,
+      onRetry: model.reload,
+      empty: { title: "Уведомлений нет", text: "Панель ещё не записала ни одного события." }
+    },
+    (list) => /* @__PURE__ */ import_react16.default.createElement(NotificationList, { notifications: list, onOpen, busyId: model.busy })
+  )), model.actionError ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "notif-hint is-error", role: "alert" }, model.actionError) : null);
+}
+var NOTIF_EVENTS = Object.freeze([
+  Object.freeze({ id: "decision_needed", label: "Нужно решение оркестратора", example: "нужно решение · Pre-release", tone: "warning" }),
+  Object.freeze({ id: "ci_red", label: "CI красный (PR / ветка)", example: "CI на ПР красный", tone: "danger" }),
+  Object.freeze({ id: "release_ready", label: "Релиз готов к пушу", example: "Релиз готов к пушу: проверки зелёные", tone: "success" }),
+  Object.freeze({ id: "provider_error", label: "Сбой провайдера / поток встал", example: "Провайдер исчерпал повторы: поток встал", tone: "danger" }),
+  Object.freeze({ id: "agent_fail", label: "Пересоздание агента не удалось", example: "Пересоздание агента не удалось", tone: "danger" }),
+  Object.freeze({ id: "gate_failed", label: "Релизная проверка упала", example: "Релизная проверка упала: tests", tone: "warning" }),
+  Object.freeze({ id: "card_done", label: "Карточка завершена / переход стадии", example: "карточка завершена · 43 мин", tone: "success" }),
+  Object.freeze({ id: "integrate_refusal", label: "Отказ интеграции / guard", example: "Отказ интеграции: скоуп не закреплён", tone: "accent" })
+]);
+var NOTIF_EVENT_BY_ID = Object.freeze(Object.fromEntries(NOTIF_EVENTS.map((event) => [event.id, event])));
+var CHANNELS = Object.freeze([
+  Object.freeze({ id: "chat", label: "чат" }),
+  Object.freeze({ id: "toast", label: "тост" }),
+  Object.freeze({ id: "sound", label: "звук" })
+]);
+function frozenMatrix(matrix) {
+  for (const channels of Object.values(matrix)) Object.freeze(channels);
+  return Object.freeze(matrix);
+}
+var DEFAULT_MATRIX = frozenMatrix({
+  decision_needed: { chat: true, toast: true, sound: true },
+  ci_red: { chat: true, toast: true, sound: true },
+  release_ready: { chat: true, toast: true, sound: true },
+  provider_error: { chat: true, toast: true, sound: false },
+  agent_fail: { chat: true, toast: true, sound: false },
+  gate_failed: { chat: true, toast: true, sound: false },
+  card_done: { chat: false, toast: false, sound: false },
+  integrate_refusal: { chat: false, toast: false, sound: false }
+});
+var SOUND_OPTIONS = Object.freeze([
+  Object.freeze({ id: "click", label: "Щелчок" }),
+  Object.freeze({ id: "uwu", label: "Уву" }),
+  Object.freeze({ id: "none", label: "Без звука" })
+]);
+var SOUND_IDS = SOUND_OPTIONS.map((option) => option.id);
+var DEFAULT_PREFS = Object.freeze({ matrix: DEFAULT_MATRIX, sound: "click", volume: 0.6 });
+var NOTIF_STORAGE_KEY = "panel.notifications";
+function defaultStorage() {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+function cloneMatrix(matrix) {
+  return Object.fromEntries(Object.keys(matrix).map((key) => [key, { ...matrix[key] }]));
+}
+function defaultPrefs() {
+  return { ...DEFAULT_PREFS, matrix: cloneMatrix(DEFAULT_MATRIX) };
+}
+function readPrefs(storage = defaultStorage()) {
+  try {
+    const raw = storage?.getItem(NOTIF_STORAGE_KEY);
+    if (!raw) return defaultPrefs();
+    const parsed = JSON.parse(raw);
+    const matrix = cloneMatrix(DEFAULT_MATRIX);
+    for (const key of Object.keys(matrix)) {
+      const saved = parsed.matrix?.[key];
+      if (saved) matrix[key] = { ...matrix[key], ...saved };
+    }
+    return {
+      matrix,
+      sound: SOUND_IDS.includes(parsed.sound) ? parsed.sound : DEFAULT_PREFS.sound,
+      volume: typeof parsed.volume === "number" ? Math.min(1, Math.max(0, parsed.volume)) : DEFAULT_PREFS.volume
+    };
+  } catch {
+    return defaultPrefs();
+  }
+}
+function writePrefs(prefs, storage = defaultStorage()) {
+  try {
+    storage?.setItem(NOTIF_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+  }
+}
+var audioContext = null;
+function audio() {
+  if (typeof window === "undefined") return null;
+  const Ctor = window.AudioContext ?? window.webkitAudioContext;
+  if (!Ctor) return null;
+  if (!audioContext) audioContext = new Ctor();
+  return audioContext;
+}
+function playNotificationSound(sound, volume) {
+  if (sound === "none") return false;
+  const ctx = audio();
+  if (!ctx || ctx.state === "suspended") return false;
+  const gain = ctx.createGain();
+  gain.gain.value = Math.min(1, Math.max(0, volume)) * 0.2;
+  gain.connect(ctx.destination);
+  const osc = ctx.createOscillator();
+  osc.connect(gain);
+  if (sound === "click") {
+    osc.type = "square";
+    osc.frequency.value = 880;
+    osc.start();
+    osc.stop(ctx.currentTime + 0.04);
+  } else {
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(620, ctx.currentTime);
+    osc.frequency.linearRampToValueAtTime(920, ctx.currentTime + 0.12);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.14);
+  }
+  return true;
+}
+function shouldPlaySound(unlocked, channels, sound) {
+  return unlocked && channels.sound && sound !== "none";
+}
+function useAudioUnlock() {
+  const [unlocked, setUnlocked] = (0, import_react17.useState)(false);
+  (0, import_react17.useEffect)(() => {
+    if (unlocked) return void 0;
+    const onGesture = () => setUnlocked(true);
+    document.addEventListener("pointerdown", onGesture, { once: true });
+    document.addEventListener("keydown", onGesture, { once: true });
+    return () => {
+      document.removeEventListener("pointerdown", onGesture);
+      document.removeEventListener("keydown", onGesture);
+    };
+  }, [unlocked]);
+  return { unlocked, unlock: () => setUnlocked(true) };
+}
+function deliverNotification(eventId, prefs, deps) {
+  const info = NOTIF_EVENT_BY_ID[eventId];
+  if (!info) throw new Error("deliverNotification: неизвестное событие «" + eventId + "»");
+  const channels = prefs.matrix[eventId];
+  if (channels.chat) deps.notify({ kind: info.tone, text: info.example });
+  if (channels.toast) {
+    deps.toast(info.tone, info.label, info.example, { actions: [{ label: "Скрыть" }] });
+  }
+  const sound = shouldPlaySound(deps.unlocked, channels, prefs.sound);
+  if (sound) deps.play(prefs.sound, prefs.volume);
+  return { chat: channels.chat, toast: channels.toast, sound };
+}
+function emptyChatText(status, error) {
+  if (status === "loading") return "загрузка…";
+  if (status === "error" || status === "offline") return error?.title ?? "уведомления не подключены";
+  return "уведомлений нет";
+}
+function ChatSurface({ lines, status, error }) {
+  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "chat-surface" }, lines.length ? lines.map((line) => /* @__PURE__ */ import_react16.default.createElement(ChatLine, { key: line.key, kind: line.kind, text: line.text })) : /* @__PURE__ */ import_react16.default.createElement("div", { className: "chat-line" }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), /* @__PURE__ */ import_react16.default.createElement("span", null, emptyChatText(status, error))));
+}
+function MatrixTable({ prefs, onToggle, onShow }) {
+  return /* @__PURE__ */ import_react16.default.createElement("table", { className: "notif-matrix" }, /* @__PURE__ */ import_react16.default.createElement("thead", null, /* @__PURE__ */ import_react16.default.createElement("tr", null, /* @__PURE__ */ import_react16.default.createElement("th", { scope: "col" }, "событие"), CHANNELS.map((channel) => /* @__PURE__ */ import_react16.default.createElement("th", { key: channel.id, scope: "col" }, channel.label)), /* @__PURE__ */ import_react16.default.createElement("th", { scope: "col" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "orch-visually-hidden" }, "действие")))), /* @__PURE__ */ import_react16.default.createElement("tbody", null, NOTIF_EVENTS.map((event) => /* @__PURE__ */ import_react16.default.createElement("tr", { key: event.id }, /* @__PURE__ */ import_react16.default.createElement("td", null, event.label), CHANNELS.map((channel) => /* @__PURE__ */ import_react16.default.createElement("td", { key: channel.id }, /* @__PURE__ */ import_react16.default.createElement(
+    "input",
+    {
+      type: "checkbox",
+      "aria-label": event.label + ": " + channel.label,
+      checked: prefs.matrix[event.id][channel.id],
+      onChange: () => onToggle(event.id, channel.id)
+    }
+  ))), /* @__PURE__ */ import_react16.default.createElement("td", { className: "notif-matrix-action" }, /* @__PURE__ */ import_react16.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: () => onShow(event.id) }, "Показать"))))));
+}
+function deliveryText(result) {
+  if (!result) return "нажми «Показать» - каналы возьмутся из матрицы";
+  return "последняя доставка: чат " + (result.chat ? "да" : "нет") + " · тост " + (result.toast ? "да" : "нет") + " · звук " + (result.sound ? "да" : "нет");
+}
+function SoundControls({ prefs, onChange, onPlay }) {
+  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "notif-sound" }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react16.default.createElement("label", { className: "field-label", htmlFor: "sound-id" }, "Сигнал"), /* @__PURE__ */ import_react16.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react16.default.createElement("select", { className: "select", id: "sound-id", value: prefs.sound, onChange: (event) => onChange({ ...prefs, sound: event.target.value }) }, SOUND_OPTIONS.map((option) => /* @__PURE__ */ import_react16.default.createElement("option", { key: option.id, value: option.id }, option.label))), /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }))), /* @__PURE__ */ import_react16.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react16.default.createElement("label", { className: "field-label", htmlFor: "sound-volume" }, "Громкость ", Math.round(prefs.volume * 100), "%"), /* @__PURE__ */ import_react16.default.createElement(
+    "input",
+    {
+      id: "sound-volume",
+      type: "range",
+      min: "0",
+      max: "1",
+      step: "0.1",
+      value: prefs.volume,
+      onChange: (event) => onChange({ ...prefs, volume: Number(event.target.value) })
+    }
+  )), /* @__PURE__ */ import_react16.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onPlay }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-play", "aria-hidden": "true" }), "Прослушать"));
+}
+function ChannelsSection({ model }) {
+  const { lines, status, error, prefs, lastDelivery, unlocked, onToggle, onShow, onChange, onPlay } = model;
+  return /* @__PURE__ */ import_react16.default.createElement("section", { className: "spec-col", "aria-label": "Чат-строки, каналы и звук" }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "spec-label" }, "Чат-строки"), /* @__PURE__ */ import_react16.default.createElement(ChatSurface, { lines, status, error }), /* @__PURE__ */ import_react16.default.createElement("div", { className: "spec-label" }, "Матрица «событие × канал»"), /* @__PURE__ */ import_react16.default.createElement(MatrixTable, { prefs, onToggle, onShow }), /* @__PURE__ */ import_react16.default.createElement("p", { className: "notif-hint" }, deliveryText(lastDelivery)), /* @__PURE__ */ import_react16.default.createElement("div", { className: "spec-label" }, "Звук"), /* @__PURE__ */ import_react16.default.createElement(SoundControls, { prefs, onChange, onPlay }), /* @__PURE__ */ import_react16.default.createElement("p", { className: "notif-hint" }, unlocked ? "жест был: звук разрешён" : "звук молчит до первого клика - это ограничение браузера"));
+}
+function CenterColumn({ model, toasts, onOpen, onOpenCard, onDismiss }) {
+  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "notif-col" }, /* @__PURE__ */ import_react16.default.createElement("section", { "aria-label": "Центр уведомлений" }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "spec-label" }, "Центр уведомлений"), /* @__PURE__ */ import_react16.default.createElement(NotificationCenterPanel, { model, onOpen })), /* @__PURE__ */ import_react16.default.createElement("section", { "aria-label": "Тост" }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "spec-label" }, "Тост"), /* @__PURE__ */ import_react16.default.createElement(ToastStack, { toasts, onDismiss, onOpenCard }), toasts.length ? null : /* @__PURE__ */ import_react16.default.createElement("p", { className: "notif-hint" }, "Тостов нет: включи событие в матрице и нажми «Показать» - тост появится здесь и скроется через 6 с.")));
+}
+function NotificationsPage({ transport: provided }) {
+  const transport = (0, import_react17.useMemo)(() => provided ?? createTransport(), [provided]);
+  const model = useNotifications(transport);
+  const [openCardId, setOpenCardId] = (0, import_react17.useState)(null);
+  const [prefs, setPrefs] = (0, import_react17.useState)(readPrefs);
+  const { unlocked, unlock } = useAudioUnlock();
+  const { toasts, push, dismiss } = useToastQueue();
+  const [lines, setLines] = (0, import_react17.useState)([]);
+  const [lastDelivery, setLastDelivery] = (0, import_react17.useState)(null);
+  const lineSeq = (0, import_react17.useRef)(0);
+  function update(next) {
+    setPrefs(next);
+    writePrefs(next);
+  }
+  function toggleChannel(eventId, channel) {
+    update({
+      ...prefs,
+      matrix: { ...prefs.matrix, [eventId]: { ...prefs.matrix[eventId], [channel]: !prefs.matrix[eventId][channel] } }
+    });
+  }
+  function showEvent(eventId) {
+    setLastDelivery(deliverNotification(eventId, prefs, {
+      notify: (item) => setLines((prev) => [{ key: "demo-" + lineSeq.current++, ...item }, ...prev].slice(0, 5)),
+      toast: (kind, title, text, extra) => push({ kind, title, text, ...extra }),
+      play: playNotificationSound,
+      unlocked
+    }));
+  }
+  function openNotification(item) {
+    if (item.cardId) setOpenCardId(item.cardId);
+    void model.markRead(item.id);
+  }
+  const chatLines = [
+    ...lines,
+    ...model.list.slice(0, 3).map((item) => ({ key: item.id, kind: item.kind, text: item.text }))
+  ];
+  return /* @__PURE__ */ import_react16.default.createElement("main", { className: "orch-notif-ui notif-page" }, /* @__PURE__ */ import_react16.default.createElement("style", null, notifications_css_default), /* @__PURE__ */ import_react16.default.createElement("div", { className: "notif-wrap" }, /* @__PURE__ */ import_react16.default.createElement("header", { className: "notif-page-head" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "eyebrow" }, "S8 · уведомления"), /* @__PURE__ */ import_react16.default.createElement("h1", null, "Уведомления"), /* @__PURE__ */ import_react16.default.createElement("p", null, "Тост, чат-строка и центр уведомлений.")), /* @__PURE__ */ import_react16.default.createElement("div", { className: "notif-grid" }, /* @__PURE__ */ import_react16.default.createElement(
+    ChannelsSection,
+    {
+      model: {
+        lines: chatLines,
+        status: model.state.status,
+        error: model.state.error,
+        prefs,
+        lastDelivery,
+        unlocked,
+        onToggle: toggleChannel,
+        onShow: showEvent,
+        onChange: update,
+        onPlay: () => {
+          unlock();
+          playNotificationSound(prefs.sound, prefs.volume);
+        }
+      }
+    }
+  ), /* @__PURE__ */ import_react16.default.createElement(
+    CenterColumn,
+    {
+      model,
+      toasts,
+      onOpen: openNotification,
+      onOpenCard: setOpenCardId,
+      onDismiss: dismiss
+    }
+  ))), openCardId ? /* @__PURE__ */ import_react16.default.createElement(CardDrawer, { cardId: openCardId, transport, onClose: () => setOpenCardId(null) }) : null);
+}
+var Component5 = NotificationsPage;
+
 // client-src/shell.jsx
 var PANEL_ID = "@local/dsh-orchestrator";
 var PROJECT_NAME = "meal-provisioning";
@@ -9638,13 +10322,13 @@ function currentPath(location = globalThis.location) {
   return path.startsWith("/") ? path : "/board";
 }
 function useRoute() {
-  const [path, setPath] = (0, import_react17.useState)(() => currentPath());
-  (0, import_react17.useEffect)(() => {
+  const [path, setPath] = (0, import_react19.useState)(() => currentPath());
+  (0, import_react19.useEffect)(() => {
     const onChange = () => setPath(currentPath());
     globalThis.addEventListener?.("hashchange", onChange);
     return () => globalThis.removeEventListener?.("hashchange", onChange);
   }, []);
-  const navigate = (0, import_react17.useCallback)((next) => {
+  const navigate = (0, import_react19.useCallback)((next) => {
     if (globalThis.location) globalThis.location.hash = next;
     setPath(next);
   }, []);
@@ -9662,22 +10346,22 @@ function systemTheme() {
   return globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 function usePanelTheme() {
-  const [choice, setChoice] = (0, import_react17.useState)(storedThemeChoice);
-  const [system, setSystem] = (0, import_react17.useState)(systemTheme);
-  (0, import_react17.useEffect)(() => {
+  const [choice, setChoice] = (0, import_react19.useState)(storedThemeChoice);
+  const [system, setSystem] = (0, import_react19.useState)(systemTheme);
+  (0, import_react19.useEffect)(() => {
     const media = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
     if (!media) return;
     const onChange = () => setSystem(media.matches ? "dark" : "light");
     media.addEventListener?.("change", onChange);
     return () => media.removeEventListener?.("change", onChange);
   }, []);
-  (0, import_react17.useEffect)(() => {
+  (0, import_react19.useEffect)(() => {
     try {
       globalThis.localStorage?.setItem(THEME_KEY, choice);
     } catch {
     }
   }, [choice]);
-  const cycle = (0, import_react17.useCallback)(() => {
+  const cycle = (0, import_react19.useCallback)(() => {
     setChoice((current) => current === "light" ? "dark" : current === "dark" ? "system" : "light");
   }, []);
   return { choice, resolved: choice === "system" ? system : choice, cycle };
@@ -9691,17 +10375,17 @@ function activeTab(path) {
   return "board";
 }
 function PanelLink({ to, navigate, children, ...rest }) {
-  return /* @__PURE__ */ import_react16.default.createElement("a", { href: "#" + to, ...rest, onClick: (event) => {
+  return /* @__PURE__ */ import_react18.default.createElement("a", { href: "#" + to, ...rest, onClick: (event) => {
     event.preventDefault();
     navigate(to);
   } }, children);
 }
 function BrandMark() {
-  return /* @__PURE__ */ import_react16.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react16.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react16.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react16.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react16.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react16.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react16.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
+  return /* @__PURE__ */ import_react18.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react18.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react18.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react18.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react18.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react18.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react18.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
 }
 var SEARCH_WRAP_STYLE = { position: "relative", flex: "0 1 200px", minWidth: 0 };
 function GlobalSearch({ search, onSearch }) {
-  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "search", style: SEARCH_WRAP_STYLE }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react16.default.createElement(
+  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "search", style: SEARCH_WRAP_STYLE }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react18.default.createElement(
     "input",
     {
       className: "input",
@@ -9711,13 +10395,13 @@ function GlobalSearch({ search, onSearch }) {
       value: search,
       onChange: (event) => onSearch(event.target.value)
     }
-  ), search ? /* @__PURE__ */ import_react16.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => onSearch("") }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null);
+  ), search ? /* @__PURE__ */ import_react18.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => onSearch("") }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null);
 }
 var HINT_STYLE = { margin: 0, padding: "8px 14px", color: "var(--text-muted)", fontSize: "var(--fs-small)", lineHeight: "var(--lh-small)" };
 function NotificationCenter() {
-  const [open, setOpen] = (0, import_react17.useState)(false);
-  const wrapRef = (0, import_react17.useRef)(null);
-  (0, import_react17.useEffect)(() => {
+  const [open, setOpen] = (0, import_react19.useState)(false);
+  const wrapRef = (0, import_react19.useRef)(null);
+  (0, import_react19.useEffect)(() => {
     if (!open) return;
     const onDown = (event) => {
       if (!wrapRef.current?.contains(event.target)) setOpen(false);
@@ -9732,7 +10416,7 @@ function NotificationCenter() {
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
-  return /* @__PURE__ */ import_react16.default.createElement("div", { ref: wrapRef, style: { position: "relative" } }, /* @__PURE__ */ import_react16.default.createElement(
+  return /* @__PURE__ */ import_react18.default.createElement("div", { ref: wrapRef, style: { position: "relative" } }, /* @__PURE__ */ import_react18.default.createElement(
     "button",
     {
       className: "app-bell",
@@ -9741,13 +10425,13 @@ function NotificationCenter() {
       "aria-expanded": open,
       onClick: () => setOpen((value) => !value)
     },
-    /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" })
-  ), open ? /* @__PURE__ */ import_react16.default.createElement("div", { className: "notif-center", style: { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 100 } }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react16.default.createElement("button", { className: "notif-readall", type: "button", disabled: true }, "Прочитать все")), /* @__PURE__ */ import_react16.default.createElement("div", { className: "notif-list" }, /* @__PURE__ */ import_react16.default.createElement("p", { style: HINT_STYLE }, "Уведомлений нет"))) : null);
+    /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" })
+  ), open ? /* @__PURE__ */ import_react18.default.createElement("div", { className: "notif-center", style: { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 100 } }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react18.default.createElement("button", { className: "notif-readall", type: "button", disabled: true }, "Прочитать все")), /* @__PURE__ */ import_react18.default.createElement("div", { className: "notif-list" }, /* @__PURE__ */ import_react18.default.createElement("p", { style: HINT_STYLE }, "Уведомлений нет"))) : null);
 }
 function ShellHeader({ path, navigate, theme, search, onSearch }) {
   const active = activeTab(path);
   const themeLabel = theme.choice === "system" ? "системная" : theme.choice === "light" ? "светлая" : "тёмная";
-  return /* @__PURE__ */ import_react16.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react16.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react16.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react16.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react16.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react16.default.createElement(GlobalSearch, { search, onSearch })), /* @__PURE__ */ import_react16.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react16.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react16.default.createElement("div", { className: "app-header-right" }, /* @__PURE__ */ import_react16.default.createElement("button", { className: "app-project", type: "button", "aria-label": "Проект: " + PROJECT_NAME }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react16.default.createElement("span", { className: "app-project-name" }, PROJECT_NAME), /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react16.default.createElement(
+  return /* @__PURE__ */ import_react18.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react18.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react18.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react18.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react18.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react18.default.createElement(GlobalSearch, { search, onSearch })), /* @__PURE__ */ import_react18.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react18.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react18.default.createElement("div", { className: "app-header-right" }, /* @__PURE__ */ import_react18.default.createElement("button", { className: "app-project", type: "button", "aria-label": "Проект: " + PROJECT_NAME }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react18.default.createElement("span", { className: "app-project-name" }, PROJECT_NAME), /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react18.default.createElement(
     "button",
     {
       className: "btn-icon tip",
@@ -9756,11 +10440,11 @@ function ShellHeader({ path, navigate, theme, search, onSearch }) {
       "aria-label": "Переключить тему (сейчас " + themeLabel + ")",
       onClick: theme.cycle
     },
-    /* @__PURE__ */ import_react16.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
-  ), /* @__PURE__ */ import_react16.default.createElement(PanelLink, { className: "btn-icon tip", to: "/sidebar", navigate, "data-tip": "Боковая панель S7", "aria-label": "Боковая панель" }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-panel-right", "aria-hidden": "true" })), /* @__PURE__ */ import_react16.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react16.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react16.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react16.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react16.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react16.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react16.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react16.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react16.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react16.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
+    /* @__PURE__ */ import_react18.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
+  ), /* @__PURE__ */ import_react18.default.createElement(PanelLink, { className: "btn-icon tip", to: "/sidebar", navigate, "data-tip": "Боковая панель S7", "aria-label": "Боковая панель" }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-panel-right", "aria-hidden": "true" })), /* @__PURE__ */ import_react18.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react18.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react18.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react18.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react18.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react18.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react18.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react18.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react18.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react18.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
 }
 function PendingView({ tab }) {
-  return /* @__PURE__ */ import_react16.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react16.default.createElement(
+  return /* @__PURE__ */ import_react18.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react18.default.createElement(
     StateView2,
     {
       kind: "empty",
@@ -9771,38 +10455,41 @@ function PendingView({ tab }) {
 }
 function RouteContent({ path, transport, search, onSearch }) {
   if (path === "/board" || path.startsWith("/board/")) {
-    return /* @__PURE__ */ import_react16.default.createElement(BoardView, { transport, search, onSearch });
+    return /* @__PURE__ */ import_react18.default.createElement(BoardView, { transport, search, onSearch });
   }
   if (path === "/metrics" || path.startsWith("/metrics/")) {
-    return /* @__PURE__ */ import_react16.default.createElement(MetricsScreen, { transport });
+    return /* @__PURE__ */ import_react18.default.createElement(MetricsScreen, { transport });
   }
   if (path === "/journal" || path.startsWith("/journal/")) {
-    return /* @__PURE__ */ import_react16.default.createElement(Component, { transport });
+    return /* @__PURE__ */ import_react18.default.createElement(Component, { transport });
   }
   if (path === "/sidebar" || path.startsWith("/sidebar/")) {
-    return /* @__PURE__ */ import_react16.default.createElement(Component2, { transport });
+    return /* @__PURE__ */ import_react18.default.createElement(Component2, { transport });
+  }
+  if (path === "/notifications" || path.startsWith("/notifications/")) {
+    return /* @__PURE__ */ import_react18.default.createElement(Component5, { transport });
   }
   if (path === "/settings/soul/history") {
-    return /* @__PURE__ */ import_react16.default.createElement(historyComponent, { transport });
+    return /* @__PURE__ */ import_react18.default.createElement(historyComponent, { transport });
   }
   if (path === "/settings/soul") {
-    return /* @__PURE__ */ import_react16.default.createElement(Component4, { transport });
+    return /* @__PURE__ */ import_react18.default.createElement(Component4, { transport });
   }
   if (path === "/settings" || path.startsWith("/settings/")) {
-    return /* @__PURE__ */ import_react16.default.createElement(Component3, { transport, route: path });
+    return /* @__PURE__ */ import_react18.default.createElement(Component3, { transport, route: path });
   }
   const tab = TABS.find((item) => path === item.path || path.startsWith(item.path + "/"));
-  return /* @__PURE__ */ import_react16.default.createElement(PendingView, { tab: tab ?? TABS[0] });
+  return /* @__PURE__ */ import_react18.default.createElement(PendingView, { tab: tab ?? TABS[0] });
 }
 function SidebarView({ size = 16 }) {
-  return /* @__PURE__ */ import_react16.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ import_react16.default.createElement("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }), /* @__PURE__ */ import_react16.default.createElement("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" }));
+  return /* @__PURE__ */ import_react18.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ import_react18.default.createElement("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }), /* @__PURE__ */ import_react18.default.createElement("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" }));
 }
 function AppShell({ transport: provided, initialSearch = "" }) {
-  const transport = (0, import_react17.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react19.useMemo)(() => provided ?? createTransport(), [provided]);
   const [path, navigate] = useRoute();
-  const [search, setSearch] = (0, import_react17.useState)(initialSearch);
+  const [search, setSearch] = (0, import_react19.useState)(initialSearch);
   const theme = usePanelTheme();
-  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react16.default.createElement(ShellHeader, { path, navigate, theme, search, onSearch: setSearch }), /* @__PURE__ */ import_react16.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react16.default.createElement(RouteContent, { path, transport, search, onSearch: setSearch }))));
+  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react18.default.createElement(ShellHeader, { path, navigate, theme, search, onSearch: setSearch }), /* @__PURE__ */ import_react18.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react18.default.createElement(RouteContent, { path, transport, search, onSearch: setSearch }))));
 }
 
 // client-src/entry.jsx

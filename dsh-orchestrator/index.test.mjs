@@ -131,10 +131,11 @@ test('apply registers the canonical tool set with JSON Schemas and executors', (
   apply(ctx)
   assert.equal(name, 'dsh-orchestrator')
   assert.deepEqual(inject, ['tools'])
-  assert.equal(registered.length, CANONICAL.length + 1)
+  assert.equal(registered.length, CANONICAL.length + 2)
   assert.equal(new Set(registered.map((tool) => tool.name)).size, registered.length)
   const names = registered.map((tool) => tool.name)
   for (const expected of CANONICAL) assert.ok(names.includes(expected), expected)
+  assert.ok(names.includes('guard_check'), 'guard_check')
   for (const tool of registered) {
     assert.equal(typeof tool.description, 'string')
     assert.equal(tool.parameters.type, 'object')

@@ -16,6 +16,7 @@ import { Component as JournalScreen } from './screens/journal.jsx'
 import { Component as SidebarScreen } from './screens/sidebar.jsx'
 import { Component as SettingsScreen } from './screens/settings.jsx'
 import { Component as SoulView, historyComponent as SoulHistoryView } from './screens/soul.jsx'
+import { Component as NotificationsScreen } from './screens/notifications.jsx'
 import { createTransport } from './transport.js'
 
 /** id клиента: им же помечается <style>, чтобы хост знал владельца. */
@@ -1515,6 +1516,9 @@ function RouteContent({ path, transport, search, onSearch }) {
   }
   if (path === '/sidebar' || path.startsWith('/sidebar/')) {
     return <SidebarScreen transport={transport} />
+  }
+  if (path === '/notifications' || path.startsWith('/notifications/')) {
+    return <NotificationsScreen transport={transport} />
   }
   if (path === '/settings/soul/history') {
     return <SoulHistoryView transport={transport} />

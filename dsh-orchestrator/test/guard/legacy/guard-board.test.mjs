@@ -1,0 +1,131 @@
+// Тесты правил guard по доске (k4334): dispatch-хвосты после ротации Done и потеря карточек.
+// Guard здесь настоящий, проект - мини-репо в temp; среда (bash/WSL) не нужна: git зовётся напрямую.
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { copyScriptsFixture } from '../../../testlib/fixtures.mjs';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { expect } from '../../../testlib/expect.mjs';
+
+let dir = null;
+
+const CARD = (id, columnId = 'c1') => ({ id, columnId, title: id, note: `Задача: tasks/${id}.md\nОценка: C2 · 10 мин`, comments: [], images: [] });
+
+/** Мини-проект: скрипты из репозитория, доска, журналы и git-коммит (как в guard-git.test.mjs). */
+function makeProject({ cards = [CARD('k1')], extraFiles = {} } = {}) {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-board-'));
+  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+  copyScriptsFixture(dir, ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs', 'mode-guard.mjs', 'process-budget.mjs', 'install-hooks.mjs', 'check-staged-scope.mjs', 'worktree.mjs']);
+  fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ schemaVersion: 6, completedColumnId: 'c4', columns: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }], labels: [], cards }), 'utf8');
+  for (const c of cards) fs.writeFileSync(path.join(dir, 'tasks', c.id + '.md'), 'Status: READY\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), '', 'utf8');
+  fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), '## Итерация 1 · k1\nx\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| дата | карточка |\n|---|---|\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), '', 'utf8');
+  fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), 'Ревизия инжекта после итерации: 1\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;\n', 'utf8');
+  for (const [rel, body] of Object.entries(extraFiles)) {
+    const full = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, body, 'utf8');
+  }
+  const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
+  git('init', '-q');
+  git('config', 'user.email', 't@t');
+  git('config', 'user.name', 't');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'k1: base');
+  execFileSync('node', ['scripts/install-hooks.mjs'], { cwd: dir, encoding: 'utf8' });
+  const later = new Date(Date.now() + 60_000);
+  for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md', 'tasks/improvement-cycle.md']) {
+    try { fs.utimesSync(path.join(dir, f), later, later); } catch { continue; }
+  }
+  return dir;
+}
+
+function guard(args = []) {
+  try {
+    return { code: 0, out: execFileSync('node', ['scripts/guard.mjs', ...args], { cwd: dir, encoding: 'utf8', timeout: 60000 }) };
+  } catch (e) {
+    return { code: e.status ?? 1, out: `${e.stdout || ''}${e.stderr || ''}` };
+  }
+}
+
+/** Выполнить ESM-код в проекте (импорты относительны корню проекта). */
+function runIn(code) {
+  const file = path.join(dir, 'tmp-run.mjs');
+  fs.writeFileSync(file, code, 'utf8');
+  try { return execFileSync('node', [file], { cwd: dir, encoding: 'utf8' }); } finally { fs.rmSync(file, { force: true }); }
+}
+
+const boardFile = () => path.join(dir, '.dsh-kanban.json');
+const readBoard = () => JSON.parse(fs.readFileSync(boardFile(), 'utf8'));
+const writeBoard = (b) => fs.writeFileSync(boardFile(), JSON.stringify(b), 'utf8');
+
+beforeEach(() => { dir = null; });
+afterEach(() => {
+  if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+  dir = null;
+});
+
+describe('guard.mjs: доска и хвосты ротации Done (k4334)', () => {
+  it('dispatch-ghost.json карточки вне доски - не проблема «диспетч», а хвост ротации', () => {
+    makeProject({ extraFiles: { 'tmp/dispatch-ghost.json': JSON.stringify({ agent: 'ghost', card: 'k9', at: new Date().toISOString() }) } });
+    const r = guard();
+    expect(r.out).not.toMatch(/карточки k9 нет на доске/);
+    expect(r.out).toMatch(/хвосты ротации Done/);
+  });
+
+  it('удаление Done-карточки не считается потерей', () => {
+    makeProject({ cards: [CARD('k1'), CARD('k2', 'c4')] });
+    runIn(`import { withBoard } from './scripts/lib/board.mjs'; withBoard(() => {});`);
+    const board = readBoard();
+    delete board.revision; // панель DSH revision не пишет
+    board.cards = board.cards.filter((c) => c.id !== 'k2').concat({ id: 'k3', columnId: 'c1', title: 'new', note: 'Задача: tasks/k3.md', comments: [] });
+    writeBoard(board);
+    const r = guard();
+    expect(r.out).not.toMatch(/потеряны карточки/);
+  });
+
+  it('удаление живой карточки по-прежнему потеря', () => {
+    makeProject({ cards: [CARD('k1'), CARD('k2', 'c4')] });
+    runIn(`import { withBoard } from './scripts/lib/board.mjs'; withBoard(() => {});`);
+    const board = readBoard();
+    delete board.revision;
+    board.cards = board.cards.filter((c) => c.id !== 'k1');
+    writeBoard(board);
+    const r = guard();
+    expect(r.out).toMatch(/потеряны карточки: k1/);
+  });
+});
+
+describe('guard.mjs: подсказки ведут на существующие скрипты', () => {
+  // Тест в пакете: корень репозитория - на 4 уровня выше test/guard/legacy.
+  const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
+  // Команда вида `node scripts/foo.mjs`: шаблоны `${…}` не ловятся, проверяется только конкретный путь.
+  const commandsIn = (text) => [...String(text ?? '').matchAll(/node\s+(scripts\/[A-Za-z0-9_./-]+\.mjs)/g)].map((m) => m[1]);
+  const missingScripts = (commands) => [...new Set(commands)].filter((rel) => !fs.existsSync(path.join(ROOT, rel)));
+
+  it('каждая команда из подсказок guard.mjs и problem-help.mjs существует', () => {
+    // «Как починить» печатает guard.mjs, «Что вызвать» - lib/problem-help.mjs: правило одно на оба.
+    const sources = ['dsh-orchestrator/lib/guard/run.mjs', 'dsh-orchestrator/lib/guard/lib/problem-help.mjs'];
+    const commands = sources.flatMap((rel) => commandsIn(fs.readFileSync(path.join(ROOT, rel), 'utf8')));
+    expect(commands.length).toBeGreaterThan(20);
+    expect(missingScripts(commands)).toEqual([]);
+  });
+
+  it('файл задачи без карточки → подсказка чинится доской, а не мёртвым скриптом', () => {
+    makeProject({ cards: [], extraFiles: { 'tasks/orphan.md': 'Status: READY\n' } });
+    const j = JSON.parse(guard(['--json']).out.trim().split('\n').at(-1));
+    const problem = j.problems.find((p) => /файлов задач без карточки/.test(p.text));
+    expect(problem, j.problems.map((p) => p.text).join(' | ')).toBeTruthy();
+    expect(problem.fix).not.toMatch(/rebuild-board/);
+    expect(problem.fix).toMatch(/card_create/);
+    // Все команды из текста проблем этого прогона - реальные скрипты.
+    expect(missingScripts(j.problems.flatMap((p) => commandsIn(p.fix)))).toEqual([]);
+  });
+});

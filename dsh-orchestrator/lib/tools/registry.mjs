@@ -29,6 +29,8 @@ import { ReleaseToolError } from './releases.mjs';
 import { SettingToolError, createSettingTools } from './settings.mjs';
 import { SoulToolError, createSoulTools } from './soul.mjs';
 import { SpawnToolError, createSpawnTools } from './spawn.mjs';
+import { GuardToolError, createGuardTools } from './guard.mjs';
+import { GUARD_SECTIONS } from '../guard/index.mjs';
 
 /** Отказ уровня реестра: нет workspace, сервис не смонтирован, плагин выгружен. */
 export class RegistryToolError extends Error {
@@ -255,7 +257,19 @@ function renderFlowEvent(_args, value) {
     ...failed.map((check) => '· ' + check.id + (check.detail ? ': ' + check.detail : ''))].join('\n');
 }
 
+/** guard_check: вердикт одной строкой и первые проблемы - полный список в canonical value. */
+function renderGuardCheck(_args, value) {
+  if (!value || typeof value !== 'object') return summarize(value);
+  const head = value.ok
+    ? 'guard: чисто · проверок пройдено ' + value.passedChecks.length
+    : 'guard: проблем ' + value.problems.length + ' · проверок пройдено ' + value.passedChecks.length;
+  const shown = (value.problems ?? []).slice(0, 5).map((problem) => '· [' + (problem.section ?? 'process') + '] ' + problem.text);
+  if ((value.problems ?? []).length > shown.length) shown.push('… ещё ' + ((value.problems ?? []).length - shown.length));
+  return [head, ...shown].join('\n');
+}
+
 const RENDER_BY_NAME = Object.freeze({
+  guard_check: renderGuardCheck,
   card_show: renderCardShow,
   flow_event: renderFlowEvent,
   setting_show: renderSettingShow,
@@ -304,7 +318,7 @@ export function defineTool({ name, description, parameters, invoke, render = (_a
           || error instanceof ReleaseToolError || error instanceof ProviderError
           || error instanceof CiToolError || error instanceof ExperimentToolError
           || error instanceof MaintenanceToolError || error instanceof NotificationToolError
-          || error instanceof RegistryToolError) {
+          || error instanceof RegistryToolError || error instanceof GuardToolError) {
           return { ok: false, code: error.code, message: error.message };
         }
         if (error instanceof TypeError) return { ok: false, code: 'INVALID_ARGUMENT', message: error.message };
@@ -771,6 +785,16 @@ const SPECS = Object.freeze([
     call: (api, args) => api.maintenance.pruneRun(args),
   },
   {
+    name: 'guard_check',
+    description: 'Run the process guard from the package and return its verdict; section narrows problems to one group (board, journals, hypotheses, agents, delivery, hygiene, process).',
+    parameters: objectSchema({
+      strict: boolean('Treat problems as blocking (CLI parity: exit code 1); the rule set is unchanged.'),
+      ci: boolean('CI mode: skip rules that depend on the session settings.'),
+      section: text('Only problems of this section: ' + GUARD_SECTIONS.join(', ') + '.'),
+    }),
+    call: (api, args) => api.guard.guardCheck(args),
+  },
+  {
     name: 'experiment_list',
     description: 'List experiments, optionally filtered by status.',
     parameters: objectSchema({
@@ -864,6 +888,7 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
       notifications: createNotificationTools({ store, actor }),
       models: createModelTools({ catalog }),
       pool: async () => createPoolTools({ store, actor, modelCatalog: await catalogOrNull() }),
+      guard: createGuardTools({ root, exec }),
     };
   };
 
