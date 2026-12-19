@@ -73,6 +73,7 @@ import { openStore } from '../store/index.mjs';
 import { resolveDbPath } from '../store/db.mjs';
 import { closedStageCoverage } from '../process/stage-health.mjs';
 import { readReviews as readReviewsFromStore } from '../services/reviews.mjs';
+import { readCiStatus } from '../store/ci-status.mjs';
 import { formatInjectBudgetLine, injectBudgetStatus } from '../services/inject-source.mjs';
 /**
  * k5805: движок guard. Тело перенесено из scripts/guard.mjs дословно - правила и пороги
@@ -142,6 +143,32 @@ const ok = [];
 const rawJournal = readMetricsRawJournal();
 
 const add = (rule, text, fix, { cards = [], part = '' } = {}) => problems.push({ rule, text, fix, cards, part });
+
+/** Ветка цикла для ключа ci_status (k5843/k5909): pool.branch из store, иначе main. */
+const poolCiBranch = () => parsePool(poolConfig().text).pool.branch || 'main';
+
+/**
+ * Статус CI (k5843/k5909): один источник - store (.dsh/orchestrator.db → ci_status) по ветке цикла.
+ * tmp/ci-status.json - только legacy-фолбэк/экспорт для внешних инструментов: читаем его,
+ * лишь когда в store статуса нет, чтобы старый файл не перебивал актуальный статус.
+ */
+const readCiStatusForGuard = (branch = poolCiBranch()) => {
+  let fromStore = null;
+  try {
+    fromStore = readCiStatus({ branch, root: projectRoot() });
+  } catch { /* store не прочитан - пробуем legacy-файл */ }
+  if (fromStore) return { status: fromStore, source: 'store', branch, tmpError: false };
+  let raw = null;
+  try { raw = readSessionFile('tmp/ci-status.json'); } catch { raw = null; }
+  if (raw != null) {
+    try {
+      return { status: JSON.parse(raw), source: 'tmp', branch, tmpError: false };
+    } catch {
+      return { status: null, source: null, branch, tmpError: true };
+    }
+  }
+  return { status: null, source: null, branch, tmpError: false };
+};
 
 /* ---------- k4645 #18: чужой долг в worktree ---------- */
 /**
@@ -294,18 +321,20 @@ if (ciMode) {
   if (!problems.some((p) => p.rule === 'хуки')) ok.push('хуки: pre-commit и commit-msg стоят от генератора');
 } catch { /* нет git — проверка не блокирует */ }
 
-if (!ciMode && projectFs.existsSync('tmp/ci-status.json')) {
-  try {
-    const ci = JSON.parse(projectFs.readFileSync('tmp/ci-status.json', 'utf8'));
-    if (!ci.sha) {
-      // Не problem: без GH_TOKEN файл не пересобрать, а блокировать все коммиты нельзя.
-      // Видимость даём, доверие — нет: spawn-guard такой статус зелёным не считает.
-      ok.push('ci: tmp/ci-status.json без sha (старый формат) — «зелёный» не доказан, пересобери: node scripts/ci-status.mjs');
-    } else {
-      ok.push(`ci: статус ${ci.conclusion ?? (ci.red ? 'red' : 'green')} по ${String(ci.sha).slice(0, 8)}${(ci.jobs || []).length ? ' · упали: ' + ci.jobs.join(', ') : ''}`);
-    }
-  } catch {
+if (!ciMode) {
+  const ciInfo = readCiStatusForGuard();
+  if (ciInfo.tmpError) {
     add('ci', 'tmp/ci-status.json не читается', 'node scripts/ci-status.mjs');
+  } else if (ciInfo.status) {
+    const ci = ciInfo.status;
+    const src = ciInfo.source === 'store' ? `store → ci_status[${ciInfo.branch}]` : 'tmp/ci-status.json (legacy)';
+    if (!ci.sha) {
+      // Не problem: без GH_TOKEN статус не пересобрать, а блокировать все коммиты нельзя.
+      // Видимость даём, доверие — нет: spawn-guard такой статус зелёным не считает.
+      ok.push(`ci: ${src} без sha (старый формат) — «зелёный» не доказан, пересобери: node scripts/ci-status.mjs`);
+    } else {
+      ok.push(`ci: статус ${ci.conclusion ?? (ci.red ? 'red' : 'green')} по ${String(ci.sha).slice(0, 8)}${(ci.jobs || []).length ? ' · упали: ' + ci.jobs.join(', ') : ''} (${src})`);
+    }
   }
 }
 
@@ -577,9 +606,8 @@ if (board) {
     try { settings = JSON.parse(workerSettingsConfig().text ?? ''); } catch { /* нет настроек - дефолт */ }
     let localQueue = { active: false, reason: '', closedByCi: false };
     try {
-      let ciStatus = null;
-      try { ciStatus = JSON.parse(readSessionFile('tmp/ci-status.json') ?? 'null'); } catch { ciStatus = null; }
-      const qBranch = parsePool(poolConfig().text).pool.branch || 'main';
+      const qBranch = poolCiBranch();
+      const ciStatus = readCiStatusForGuard(qBranch).status;
       let qHeadSha = null;
       try { qHeadSha = projectExecFileSync('git', ['rev-parse', '--verify', qBranch], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null; } catch { qHeadSha = null; }
       localQueue = readLocalQueue({ file: LOCAL_QUEUE_FILE, ciStatus, now: new Date(), headSha: qHeadSha });
@@ -1044,8 +1072,7 @@ if (rawJournal.mtime) {
     const just = poolShortfall({ pool: poolInfo.pool, activeCoders, retroText });
     let idleError = null;
     if (just.justified) {
-      let ciStatus = null;
-      try { ciStatus = JSON.parse(readSessionFile('tmp/ci-status.json') ?? 'null'); } catch { /* статуса нет — правило CI не применяется */ }
+      const ciStatus = readCiStatusForGuard().status;
       let currentSha = null;
       try { currentSha = projectExecSync('git rev-parse HEAD', { encoding: 'utf8' }).trim() || null; } catch { /* нет git */ }
       const readTaskText = (ref) => { try { return projectFs.readFileSync(ref, 'utf8'); } catch { return ''; } };

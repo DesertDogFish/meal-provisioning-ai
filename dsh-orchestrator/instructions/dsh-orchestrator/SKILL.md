@@ -152,7 +152,7 @@ whenToUse: The user says "режим оркестратора", asks to take the
 16. **Пуш и CI — ворота:** тесты перед пушем (`npm run test` для `src/**`, полный `mvn test` для
     `backend/**`), числа в карточку; при красном CI не пушим — все кодеры на `ci-red` фикс,
     накопленное заливается вместе с фиксом; **«красный» = хоть один job не success**
-    (`ci-status.mjs`, `tmp/ci-status.json`); pre-push гоняет `ci-local.mjs` и `guard --strict --ci`.
+    (`ci-status.mjs` пишет store → `ci_status`; `tmp/ci-status.json` — только legacy-экспорт); pre-push гоняет `ci-local.mjs` и `guard --strict --ci`.
 17. **Гейты закрытия:** Done — по локальной приёмке (принятый результат + запись итерации
     `iteration-close`), пуша и CI не ждём; закрытие — полным `guard --closing-card <id>
     --closing-iteration <n>` (его зовёт `iteration-close`). Пуш-гейт k4004 остаётся: `guard`
