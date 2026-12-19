@@ -72,6 +72,7 @@ import { isKnowledgeArchived } from '../process/knowledge-archive.mjs';
 import { openStore } from '../store/index.mjs';
 import { resolveDbPath } from '../store/db.mjs';
 import { closedStageCoverage } from '../process/stage-health.mjs';
+import { readReviews as readReviewsFromStore } from '../services/reviews.mjs';
 import { formatInjectBudgetLine, injectBudgetStatus } from '../services/inject-source.mjs';
 /**
  * k5805: движок guard. Тело перенесено из scripts/guard.mjs дословно - правила и пороги
@@ -231,12 +232,19 @@ if (closingCard && !closingIteration) {
   );
 }
 
-/** Записи независимого ревью (tasks/reviews.jsonl): битые строки не роняют guard. */
+/**
+ * Записи независимого ревью из store (k5887): tasks/reviews.jsonl - рендер/экспорт,
+ * а не источник. Store недоступен - пусто: guard не выдумывает вердикты из файла.
+ */
+let reviewsCache = null;
 const readReviews = () => {
+  if (reviewsCache) return reviewsCache;
   try {
-    return projectFs.readFileSync('tasks/reviews.jsonl', 'utf8').split(/\r?\n/).filter(Boolean)
-      .map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
-  } catch { return []; }
+    reviewsCache = readReviewsFromStore({ root: projectRoot() });
+  } catch {
+    reviewsCache = [];
+  }
+  return reviewsCache;
 };
 
 /** Объём и файлы среза карточки из git: те же коммиты, что у scanCommits, плюс имена файлов. */
@@ -724,7 +732,7 @@ if (board) {
         const policy = reviewPolicy({ card: c, changedLines: diff.changedLines, files: diff.files, settings: policySettings });
         if (!policy.required) continue;
         required++;
-        add('ревью', `${c.id}: ${policy.reasons.join('; ') || 'политика ревью'} - обязателен ревьюер, а approve нет`, `проведи ревью и запиши: node scripts/review-record.mjs --card ${c.id} --reviewer <кто> --verdict approve --commit <sha>`, { cards: [c.id] });
+        add('ревью', `${c.id}: ${policy.reasons.join('; ') || 'политика ревью'} - обязателен ревьюер, а approve нет`, `проведи ревью и запиши вердикт инструментом review_verdict (проверить: dsh-orchestrator reviews list --card ${c.id})`, { cards: [c.id] });
       }
       if (!required) ok.push('ревью: Done-карточки проверены политикой (UI/критичность/гейты/объём)');
     }

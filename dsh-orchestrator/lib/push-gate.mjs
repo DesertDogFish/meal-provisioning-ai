@@ -2,7 +2,7 @@
  * Ворота «ветка цикла не висит впереди origin» (k4004).
  *
  * Чистое правило без git-вызовов: guard сам собирает незапушенные коммиты
- * и approve-коммиты из tasks/reviews.jsonl. Красный, если:
+ * и approve-коммиты из журнала ревью store (k5887). Красный, если:
  *   - среди незапушенных есть approve-коммит, или
  *   - самый старый незапушенный коммит старше N минут (gates.unpushedMainMinutes).
  */
@@ -17,7 +17,7 @@ export function unpushedMainMinutesOf(settings = {}) {
 
 /**
  * aheadCommits: [{ sha, at }] — незапушенные коммиты origin/branch..branch, at в мс.
- * approveCommits: sha approve-записей из tasks/reviews.jsonl (короткий sha — префикс полного).
+ * approveCommits: sha approve-записей журнала ревью store (короткий sha — префикс полного).
  */
 export function pushGateProblems({
   branch = 'main',

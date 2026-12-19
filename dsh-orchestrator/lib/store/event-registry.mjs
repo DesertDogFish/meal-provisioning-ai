@@ -56,6 +56,9 @@ export const O2_EVENT_REGISTRY = Object.freeze({
     commitRef: req('text'),
     remarksCount: opt('nonNegativeInteger'),
     notes: opt('text'),
+    // k5887: числа проверки ревьюера (passed/failed/remarksCount) - часть вердикта,
+    // по ним строится строка tasks/reviews.jsonl и t-review в метриках.
+    numbers: opt('object'),
   }),
   test_verdict: contract(true, {
     verdict: req('text'),

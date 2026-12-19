@@ -1154,7 +1154,13 @@ describe('k4530: пуш-правило не в pre-commit; заморозка H'
     git('add', '-A');
     git('commit', '-q', '--no-verify', '-m', 'k2: approve');
     const approve = git('rev-parse', 'HEAD');
-    fs.appendFileSync(path.join(dir, 'tasks', 'reviews.jsonl'), JSON.stringify({ card: 'k2', reviewer: 'lead', verdict: 'approve', commit: approve }) + '\n');
+    // k5887: вердикты рантайм читает из store; tasks/reviews.jsonl - рендер/экспорт.
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      store.reviews.importRows([{ at: new Date().toISOString(), card: 'k2', reviewer: 'lead', verdict: 'approve', commit: approve }]);
+    } finally {
+      store.close();
+    }
 
     expect(guard().out).toMatch(/незапушенные approve-коммиты/);
     expect(guard(['--pre-commit']).out).not.toMatch(/незапушенные approve-коммиты/);
