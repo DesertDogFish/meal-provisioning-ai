@@ -1,10 +1,11 @@
 // k4537: разрешение владельца - один источник чтения (lib/owner-approval) и CLI.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { cleanupAll, tempDir } from '../dsh-orchestrator/testlib/temp.mjs';
 
 import {
   expiresAtOf,
@@ -13,6 +14,11 @@ import {
   ownerApprovalFromConfig,
   parseOwnerApprovals,
 } from './lib/owner-approval.mjs';
+
+// k5921: после каждого теста убираем его каталог (раньше не убирались вовсе).
+afterEach(() => {
+  cleanupAll();
+});
 
 const NOW = new Date('2026-12-17T10:00:00Z');
 const GLOBAL = {
@@ -134,7 +140,7 @@ describe('owner-approve CLI', () => {
   const run = (cwd, ...args) => execFileSync(process.execPath, [cli, ...args], { cwd, encoding: 'utf8' });
 
   it('add/list/remove и без дублей', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'owner-approve-cli-'));
+    const dir = tempDir('owner-approve-cli-');
     expect(run(dir, 'add', '--card', 'k1', '--quote', 'разрешаю')).toMatch(/добавлено/);
     expect(run(dir, 'add', '--card', 'k1', '--quote', 'разрешаю')).toMatch(/уже есть/);
     const list = run(dir, 'list');
