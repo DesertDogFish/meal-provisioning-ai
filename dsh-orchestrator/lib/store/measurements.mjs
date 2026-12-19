@@ -55,30 +55,60 @@ export function createMeasurementsRepository(db) {
   const activeStmt = db.prepare(
     'SELECT * FROM measurements WHERE agent = ? AND finish_ts IS NULL ORDER BY start_ts DESC, id DESC LIMIT 1',
   );
+  const byStartStmt = db.prepare(
+    "SELECT * FROM measurements WHERE start_ts = ? AND COALESCE(agent, '') = ? ORDER BY id DESC LIMIT 1",
+  );
+  const enrichStmt = db.prepare(
+    'UPDATE measurements SET card_id = COALESCE(card_id, ?), model = COALESCE(model, ?),'
+    + ' estimate_min = COALESCE(estimate_min, ?), complexity = COALESCE(complexity, ?) WHERE id = ?',
+  );
+
+  /** Запись замера: finishTs не передан - замер открыт (таймер идёт), метрики необязательны. */
+  const add = ({
+    cardId = null, agent = null, model = null, startTs = nowIso(), finishTs = null, estimateMin = null,
+    complexity = null, stages = [], stagesSource = 'agent', tokensIn = null, tokensOut = null,
+    toolCalls = null, retries = null, rounds = null,
+  } = {}) => {
+    if (!STAGES_SOURCES.includes(stagesSource)) {
+      throw new TypeError('measurements.stagesSource: одно из ' + STAGES_SOURCES.join('|'));
+    }
+    const result = insertStmt.run(
+      cardId, agent, model, startTs, finishTs, estimateMin, complexityValue(complexity), stagesJson(stages), stagesSource,
+      counter(tokensIn, 'measurements.tokensIn'), counter(tokensOut, 'measurements.tokensOut'),
+      counter(toolCalls, 'measurements.toolCalls'), counter(retries, 'measurements.retries'),
+      counter(rounds, 'measurements.rounds'),
+    );
+    return toMeasurement(getStmt.get(result.lastInsertRowid));
+  };
+  /** Финиш закрывает замер; stages не передан - этапы остаются как были. */
+  const finish = (id, { finishTs = nowIso(), stages } = {}) => {
+    finishStmt.run(finishTs, stages === undefined ? null : stagesJson(stages), id);
+    return toMeasurement(getStmt.get(id));
+  };
+
+  /**
+   * Идемпотентная запись по ключу (agent, startTs): нет строки - добавить, открытая -
+   * дозаполнить и при finishTs закрыть, закрытая - не трогать. Повтор записи журнала
+   * не плодит дублей и не переписывает уже записанный финиш.
+   */
+  const upsert = ({
+    cardId = null, agent = null, model = null, startTs, finishTs = null, estimateMin = null,
+    complexity = null, stages = [],
+  } = {}) => {
+    if (!startTs) throw new TypeError('measurements.upsert: startTs обязателен');
+    const existing = toMeasurement(byStartStmt.get(startTs, agent ?? ''));
+    if (!existing) return { measurement: add({ cardId, agent, model, startTs, finishTs, estimateMin, complexity, stages }), created: true, closed: false };
+    if (existing.finishTs !== null) return { measurement: existing, created: false, closed: false };
+    enrichStmt.run(cardId, model, estimateMin, complexityValue(complexity), existing.id);
+    if (finishTs === null) return { measurement: toMeasurement(getStmt.get(existing.id)), created: false, closed: false };
+    const measurement = finish(existing.id, { finishTs, stages: stages.length ? stages : undefined });
+    return { measurement, created: false, closed: true };
+  };
 
   return {
-    /** Запись замера: finishTs не передан - замер открыт (таймер идёт), метрики необязательны. */
-    add({
-      cardId = null, agent = null, model = null, startTs = nowIso(), finishTs = null, estimateMin = null,
-      complexity = null, stages = [], stagesSource = 'agent', tokensIn = null, tokensOut = null,
-      toolCalls = null, retries = null, rounds = null,
-    } = {}) {
-      if (!STAGES_SOURCES.includes(stagesSource)) {
-        throw new TypeError('measurements.stagesSource: одно из ' + STAGES_SOURCES.join('|'));
-      }
-      const result = insertStmt.run(
-        cardId, agent, model, startTs, finishTs, estimateMin, complexityValue(complexity), stagesJson(stages), stagesSource,
-        counter(tokensIn, 'measurements.tokensIn'), counter(tokensOut, 'measurements.tokensOut'),
-        counter(toolCalls, 'measurements.toolCalls'), counter(retries, 'measurements.retries'),
-        counter(rounds, 'measurements.rounds'),
-      );
-      return toMeasurement(getStmt.get(result.lastInsertRowid));
-    },
-    /** Финиш закрывает замер; stages не передан - этапы остаются как были. */
-    finish(id, { finishTs = nowIso(), stages } = {}) {
-      finishStmt.run(finishTs, stages === undefined ? null : stagesJson(stages), id);
-      return toMeasurement(getStmt.get(id));
-    },
+    add,
+    finish,
+    upsert,
     /** Добавление этапа - чтение-изменение-запись под транзакцией, чтобы этапы не терялись. */
     appendStage(id, stage) {
       return withTransaction(db, () => {

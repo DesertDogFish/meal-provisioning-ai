@@ -107,6 +107,7 @@ import { isEmptyMeasure } from './lib/measure-empty.mjs';
 import { MIN_TRUST, estimateFor } from './lib/estimate/from-queries.mjs';
 import { openStore } from './lib/store/index.mjs';
 import { resolveDbPath } from './lib/store/db.mjs';
+import { calibrationRecordsFromStore } from '../dsh-orchestrator/lib/estimate.mjs';
 import { resolveSessionFile } from './lib/session-files.mjs';
 import { analyzeTimerJournal } from './rules/timer-journal.mjs';
 
@@ -142,6 +143,100 @@ function storeForecast({ complexity, model = '', type = '' } = {}) {
 const minutes = (a, b) => Math.round(((b - a) / 60000) * 10) / 10;
 
 const append = (rec) => fs.appendFileSync(RAW, JSON.stringify(rec) + '\n');
+
+/**
+ * Store оркестратора, если БД уже есть: тестовый проект без .dsh не обзаводится базой
+ * от таймера, а ошибка store не отменяет запись журнала - он остаётся источником.
+ */
+function withStore(fn) {
+  const file = resolveDbPath();
+  if (!fs.existsSync(file)) return null;
+  let store;
+  try {
+    store = openStore({ file });
+  } catch (error) {
+    console.warn(`  store недоступен (${file}): ${error?.message ?? error} - источник журнал`);
+    return null;
+  }
+  try {
+    return fn(store);
+  } finally {
+    store.close();
+  }
+}
+
+/** Сложность store - INTEGER 1..5 или null: журнал мог записать мусор. */
+const storeComplexity = (value) => (Number.isInteger(value) && value >= 1 && value <= 5 ? value : null);
+
+/** Оценка в минутах: положительное число или null (0 и пусто - «не мерили»). */
+const positiveMinutes = (value) => {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+
+/** Этапы finish-записи в форму store: в журнале stage_min в минутах, store хранит секунды. */
+function stageEntries(stageMin) {
+  return Object.entries(stageMin ?? {})
+    .map(([name, min]) => ({ name, sec: Math.round(Number(min) * 60) }))
+    .filter((s) => s.name && s.sec > 0);
+}
+
+/** Карточка есть в store - можно ставить card_id: чужой id ломает внешний ключ. */
+const cardRef = (store, card) => (card && store.cards.get(card) ? card : null);
+
+/**
+ * Замер из записи журнала: start открывает, finish закрывает и переносит этапы.
+ * Ключ идемпотентности - (agent, start_ts): повтор команды не плодит дублей.
+ */
+function writeMeasurement(store, rec) {
+  const started = rec.kind === 'start';
+  return store.measurements.upsert({
+    cardId: cardRef(store, rec.card),
+    agent: rec.agent || null,
+    model: rec.model || null,
+    startTs: started ? rec.ts : rec.start_ts || rec.ts,
+    finishTs: started ? null : rec.ts,
+    estimateMin: positiveMinutes(rec.estimate_min),
+    complexity: storeComplexity(rec.complexity),
+    stages: started ? [] : stageEntries(rec.stage_min),
+  });
+}
+
+/** Живой start/finish в store: журнал пишется всегда, store - когда развёрнут. */
+function syncMeasurement(rec) {
+  if (!rec || (rec.kind !== 'start' && rec.kind !== 'finish')) return null;
+  return withStore((store) => writeMeasurement(store, rec));
+}
+
+/**
+ * Хвост журнала в store (идемпотентно): finish-записи, которых в store ещё нет,
+ * дописываются, открытые тем же стартом - закрываются. Окно калибровки в store
+ * после этого покрывает тот же участок истории, что файл.
+ */
+function syncJournalTail(store, records) {
+  let created = 0;
+  let closed = 0;
+  for (const rec of records) {
+    if (rec?.kind !== 'finish') continue;
+    const result = writeMeasurement(store, rec);
+    if (result.created) created += 1;
+    if (result.closed) closed += 1;
+  }
+  return { created, closed };
+}
+
+/**
+ * Записи калибровки: store - источник правды, журнал - фолбэк, пока store пуст или
+ * недоступен. Перед чтением хвост журнала переносится в store.
+ * Порядок хронологический: дедуп «последний finish» идёт по порядку записей.
+ */
+function calibrationRecords(fileRecords = readAll()) {
+  const storeRecords = withStore((store) => {
+    syncJournalTail(store, fileRecords);
+    return calibrationRecordsFromStore(store).sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
+  });
+  return storeRecords?.length ? storeRecords : fileRecords;
+}
 
 /**
  * Секунды этапа: по таймстемпам (start_ts → ts), если они есть, иначе — записанный --sec.
@@ -374,7 +469,9 @@ if (cmd === 'start') {
     .filter((r) => r.agent === startAgent && r.card === card);
   for (const prev of duplicates) {
     if (previousAll.some((r) => r.kind === 'finish' && r.start_ts === prev.ts)) continue;
-    append(buildFinishRecord(previousAll, prev, { outcome: 'закрыт новым стартом', closedBy: 'orphan' }));
+    const auto = buildFinishRecord(previousAll, prev, { outcome: 'закрыт новым стартом', closedBy: 'orphan' });
+    append(auto);
+    syncMeasurement(auto);
     console.log(`закрыт предыдущий открытый старт ${prev.agent || '(без агента)'} на ${prev.card} (${prev.ts}) — новый старт той же карточки`);
   }
   const rec = {
@@ -390,6 +487,7 @@ if (cmd === 'start') {
     worktree: get('worktree') || '',
   };
   append(rec);
+  syncMeasurement(rec);
   console.log(`старт: ${rec.role} ${rec.agent} на ${rec.card}`);
   if (rec.complexity !== null) {
     const fromStore = storeForecast({ complexity: rec.complexity, model: rec.model });
@@ -397,7 +495,7 @@ if (cmd === 'start') {
       console.log(`  прогноз (БД): C${rec.complexity} · медиана ${fromStore.medianMin} мин · p90 ${fromStore.p90Min} мин (${fromStore.level}, n=${fromStore.n})${fromStore.excludedEmpty ? ' · исключено пустых: ' + fromStore.excludedEmpty : ''}`);
     } else {
       if (fromStore) console.log(`  прогноз по БД: мало замеров (n=${fromStore.n} < ${MIN_TRUST}) - старый путь`);
-      const prediction = predictFor(rec.complexity, rec, calibrateCoefficients(readAll(), { window: calibrationWindowSize() }));
+      const prediction = predictFor(rec.complexity, rec, calibrateCoefficients(calibrationRecords(), { window: calibrationWindowSize() }));
       if (prediction.minutes !== null) {
         console.log(`  прогноз: C${rec.complexity} × k=${prediction.k} = ${prediction.minutes} мин (${prediction.group}, n=${prediction.n}, доверие: ${prediction.trust})`);
       }
@@ -510,7 +608,7 @@ if (cmd === 'start') {
     process.exit(2);
   }
   const explicitMin = Number(get('min') || 0) || noted?.min || null;
-  const calibration = calibrateCoefficients(readAll(), { window: calibrationWindowSize() });
+  const calibration = calibrateCoefficients(calibrationRecords(), { window: calibrationWindowSize() });
   const calibrated = estimateMinutes(complexity, calibration);
   const min = explicitMin ?? calibrated;
   if (!min) {
@@ -667,6 +765,7 @@ if (cmd === 'start') {
     closedBy: orphanSet.has(started) ? 'orphan' : 'agent',
   });
   append(rec);
+  syncMeasurement(rec);
   if (!rec.stage_count) {
     console.log('  WARNING: этапы не сняты (stage_min пуст) — iteration-close потребует stage-записи; добери задним числом из отчёта');
   }
@@ -677,6 +776,7 @@ if (cmd === 'start') {
   console.log(`${rec.card} ${rec.role}: всего ${rec.total_min} мин (разгон ${rec.start_lag_min ?? '~'})${parts ? ' | ' + parts : ''}${estimateText}${rec.branch ? ' | ветка ' + rec.branch : ''}${rec.worktree ? ' | worktree ' + rec.worktree : ''}${rec.empty ? ' | пустой замер: в калибровку не войдёт' : ''}`);
 } else if (cmd === 'report') {
   const all = readAll();
+  const calibrationSource = calibrationRecords(all);
   // Одна строка на карточку и роль: повторный finish не удваивает счёт в отчёте.
   const finishesByCard = new Map();
   for (const r of all) {
@@ -729,7 +829,7 @@ if (cmd === 'start') {
   for (const [model, list] of Object.entries(byModel)) {
     console.log(`  ${model}: n=${list.length} · всего ${med(list.map((r) => r.total_min))} мин`);
   }
-  const pairs = estimatePairs(all)
+  const pairs = estimatePairs(calibrationSource)
     .filter((p) => !cardFilter || p.card === cardFilter)
     .slice(-Number(get('last') || 20));
   if (pairs.length) {
@@ -743,7 +843,7 @@ if (cmd === 'start') {
       console.log(`  ${String(p.card).padEnd(9)} ${(p.complexity === null ? ' ~' : 'C' + p.complexity).padEnd(3)} ${String(p.estimate).padStart(7)} ${String(p.fact).padStart(6)} ${sign(p.errorMin).padStart(7)} ${sign(p.errorPct).padStart(6)}%${mark}`);
     }
   }
-  const calibration = calibrateCoefficients(all, { window: Number(get('last') || 0) || calibrationWindowSize() });
+  const calibration = calibrateCoefficients(calibrationSource, { window: Number(get('last') || 0) || calibrationWindowSize() });
   if (calibration.n) {
     console.log(`\nкалибровка (окно ${calibration.window} пар с C, период: ${calibration.period}, k = медиана факта/C с усадкой, исключено пустых: ${calibration.excludedEmpty}):`);
     for (const g of calibration.groups) {
