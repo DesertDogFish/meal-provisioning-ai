@@ -302,7 +302,7 @@ if (board) {
   else if (lite && c && !hasTaskFile) console.log(`предупреждение: карточка ${card} без tasks-файла - лайт-поток идёт по note карточки, сверка scope пропущена`);
   const cardEstimate = c ? parseCardEstimate(c) : null;
   if (c && !cardEstimate) {
-    fails.push(`у карточки ${card} нет оценки (поля complexity и estimateMinutes или «Оценка: C1–C5 · N мин» в note) — без неё нечего сверять с фактом и планировать слот`);
+    fails.push(`у карточки ${card} нет оценки (поля complexity и estimateMinutes) — заполни их card_change: без оценки нечего сверять с фактом и планировать слот`);
   } else if (cardEstimate && cardEstimate.complexity === 5) {
     fails.push(`карточка ${card} сложности C5 не запускается срезом: нужен спайк с таймбоксом и декомпозиция на дочерние C1–C4 (методика k5926)`);
   } else if (cardEstimate) {

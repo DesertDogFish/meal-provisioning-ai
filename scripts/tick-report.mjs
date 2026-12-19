@@ -92,7 +92,7 @@ function cardProgress(card, start, records, calibration) {
     source: prediction?.source ?? null,
     lowData: prediction?.lowData ?? null,
     calibrationReason: prediction?.source,
-    estimateReason: noEstimate ? 'в карточке нет полей complexity/estimateMinutes и строки «Оценка: C… · N мин»' : undefined,
+    estimateReason: noEstimate ? 'в полях complexity/estimateMinutes карточки нет оценки' : undefined,
   };
 }
 

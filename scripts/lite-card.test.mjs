@@ -37,7 +37,7 @@ function makeProject() {
     completedColumnId: 'c4',
     columns: [{ id: 'c1', title: 'Todo' }, { id: 'c2', title: 'In Progress' }, { id: 'c3', title: 'Review' }, { id: 'c4', title: 'Done' }],
     labels: [],
-    cards: [{ id: 'k1', columnId: 'c2', title: 'lite с карточкой', note: 'Задача: tasks/k1.md\nОценка: C2 · 20 мин', comments: [], images: [] }],
+    cards: [{ id: 'k1', columnId: 'c2', title: 'lite с карточкой', note: 'Задача: tasks/k1.md', complexity: 2, estimateMinutes: 20, comments: [], images: [] }],
   }), 'utf8');
   seedBoardStore({ boardFile: path.join(dir, '.dsh-kanban.json'), storeFile: path.join(dir, '.dsh', 'orchestrator.db') });
   git(['init', '-q']);

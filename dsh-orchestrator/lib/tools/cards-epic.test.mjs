@@ -138,3 +138,22 @@ describe('epic_reorder: права', () => {
     assert.equal(reorderEvents()[0].actor, 'user');
   });
 });
+
+describe('epic_children: оценка детей - в полях карточки', () => {
+  it('complexity и estimateMinutes пишутся в поля ребёнка', () => {
+    const created = tools.epicChildren(EPIC, [{ title: 'С оценкой', complexity: 3, estimateMinutes: 45 }]);
+
+    assert.equal(created.length, 1);
+    assert.equal(created[0].complexity, 3);
+    assert.equal(created[0].estimateMinutes, 45);
+    assert.equal(store.cards.get(created[0].id).estimateMin, 45);
+    assert.equal(created[0].parent, EPIC);
+  });
+
+  it('половина оценки отклоняется, ребёнок не создан', () => {
+    const before = store.cards.listChildren(EPIC).length;
+
+    assert.throws(() => tools.epicChildren(EPIC, [{ title: 'Половина', complexity: 2 }]), /парой/);
+    assert.equal(store.cards.listChildren(EPIC).length, before);
+  });
+});

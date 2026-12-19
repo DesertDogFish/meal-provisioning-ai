@@ -24,7 +24,8 @@ const fixture = projectFixture({ root: ROOT, id: import.meta.url });
 const GUARD_SCRIPTS = ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs', 'mode-guard.mjs', 'process-budget.mjs', 'install-hooks.mjs', 'check-staged-scope.mjs', 'worktree.mjs', 'migrate-to-store.mjs', 'worktree-lease.mjs', 'check-coverage-include.mjs', 'dep-budget.json', 'dup-budget.json', 'lint-budget.json', 'lint-budget-debt.json', 'process-budget.json', 'coverage-include-legacy.txt', 'confirmed-rules.json', 'knip-budget.json', 'coverage-baseline.json'];
 let dir = null;
 
-const CARD = (id, columnId, note = 'Задача: tasks/t.md\nОценка: C2 · 10 мин', extra = {}) => ({ id, columnId, title: id, note, comments: [], images: [], createdAt: '2026-12-01T00:00:00.000Z', ...extra });
+// Оценка живёт в полях карточки (k5928): note - только описание задачи, строка «Оценка: …» в нём ничего не значит.
+const CARD = (id, columnId, note = 'Задача: tasks/t.md', extra = {}) => ({ id, columnId, title: id, note, comments: [], images: [], createdAt: '2026-12-01T00:00:00.000Z', complexity: 2, estimateMinutes: 10, ...extra });
 
 function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6, completedColumnId = 'c4', taskFiles = {}, feedback = null, cycle = null, cycleJson = null, retro = null } = {}) {
   dir = fixture.reset('guard', (d) => {
@@ -1129,15 +1130,16 @@ describe('k3541: Triage - разбор и оценка до старта', () =>
     };
     writeBoard('Задача: tasks/t.md');
     expect(guard().out).toMatch(/Triage без оценки/);
+    // k5928: строка оценки в note больше не считается оценкой - только поля карточки.
     writeBoard('Задача: tasks/t.md\nОценка: C2 · 10 мин');
-    expect(guard().out).not.toMatch(/Triage без оценки/);
+    expect(guard().out).toMatch(/Triage без оценки/);
     writeBoard('Задача: tasks/t.md', { complexity: 3, estimateMinutes: 30 });
     expect(guard().out).not.toMatch(/Triage без оценки/);
     writeBoard('Задача: tasks/t.md', { complexity: 3 });
     expect(guard().out).toMatch(/Triage без оценки/);
   });
 
-  it('k5901: открытая карточка с полями complexity/estimateMinutes оценена без строки в note', () => {
+  it('k5928: открытая карточка оценена только полями complexity/estimateMinutes, note не источник', () => {
     makeProject({ taskFiles: { 't.md': 'Status: TODO\n' } });
     const writeBoard = (note, extra = {}) => {
       fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({
@@ -1150,12 +1152,15 @@ describe('k3541: Triage - разбор и оценка до старта', () =>
     };
     writeBoard('Задача: tasks/t.md');
     expect(guard().out).toMatch(/открытых карточек без оценки: 1/);
+    writeBoard('Задача: tasks/t.md\nОценка: C2 · 10 мин');
+    expect(guard().out).toMatch(/открытых карточек без оценки: 1/);
     writeBoard('Задача: tasks/t.md', { complexity: 3, estimateMinutes: 30 });
     expect(guard().out).not.toMatch(/открытых карточек без оценки/);
     writeBoard('Задача: tasks/t.md', { complexity: 3 });
     expect(guard().out).toMatch(/открытых карточек без оценки: 1/);
-    // фикс-сообщение подсказывает поля, а не только запись в note
+    // фикс-сообщение подсказывает поля карточки, а не запись в note
     expect(guard().out).toMatch(/поля complexity и estimateMinutes/);
+    expect(guard().out).not.toMatch(/Оценка: C1–C5 · N мин/);
   });
 });
 

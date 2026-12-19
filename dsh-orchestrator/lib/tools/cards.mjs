@@ -114,13 +114,31 @@ const normalizeComplexity = (value) => {
   return number;
 };
 
-/** Минуты оценки - колонка cards.estimate_min: целое >= 1 или null (дробные минуты note округляются миграцией). */
+/** Минуты оценки - колонка cards.estimate_min: целое >= 1 или null (дробные минуты не принимаются). */
 const normalizeEstimateMinutes = (value) => {
   if (value === null || value === undefined) return null;
   if (!Number.isInteger(value) || value < 1) {
     throw new TypeError('estimateMinutes: целое число минут >= 1 или null');
   }
   return value;
+};
+
+/**
+ * Оценка при создании карточки: complexity и estimateMinutes идут парой или не идут вовсе.
+ * Одно поле без другого - ошибка: половина оценки всё равно считается «нет оценки»
+ * (readEstimate требует полную пару), а молча потерять второе поле хуже явного отказа.
+ * Явные null у обоих - осознанное «без оценки» (эпик, приёмка).
+ */
+const estimateFields = (params, label = 'create') => {
+  const hasComplexity = params.complexity !== undefined;
+  const hasMinutes = params.estimateMinutes !== undefined;
+  if (hasComplexity !== hasMinutes) {
+    throw new TypeError(label + ': complexity и estimateMinutes задаются парой (или оба null)');
+  }
+  return {
+    complexity: hasComplexity ? normalizeComplexity(params.complexity) : null,
+    estimateMin: hasMinutes ? normalizeEstimateMinutes(params.estimateMinutes) : null,
+  };
 };
 
 /** Причина статуса: канон O.1 - release_block; v3-написание через дефис принимается как алиас. */
@@ -238,7 +256,7 @@ const donePatch = (ts) => ({
 
   const BRIEF_FIELDS = Object.freeze([
     'id', 'title', 'columnId', 'column', 'type', 'priority', 'status', 'statusReason',
-    'tags', 'complexity', 'agent', 'model', 'release', 'parent', 'orderNo',
+    'tags', 'complexity', 'estimateMinutes', 'agent', 'model', 'release', 'parent', 'orderNo',
   ]);
   const toBrief = (card) => {
     const full = toCard(card);
@@ -301,7 +319,7 @@ const donePatch = (ts) => ({
   };
 
   /** Общая часть create и epicChildren: без своей транзакции (вызывающий уже открыл). */
-  const createInTx = (params = {}) => {
+  const createInTx = (params = {}, label = 'create') => {
     if (!isPlainObject(params)) throw new TypeError('create: объект параметров обязателен');
     const { title, column, type = null, priority = null, note = null, parent = null, orderNo = null } = params;
     requireText(title, 'create.title');
@@ -315,9 +333,17 @@ const donePatch = (ts) => ({
     } else if (orderNo !== null) {
       order = requirePositiveInteger(orderNo, 'create.orderNo');
     }
+    const estimate = estimateFields(params, label);
+    // Жёсткое требование оценки вне колонки приёма (первой): в неё карточку кладут до разбора,
+    // а Todo/Review/In Progress - это уже работа, и без оценки её не с чем сверять (guard).
+    const intake = store.columns.list()[0];
+    if (intake?.id !== target.id && estimate.complexity === null && estimate.estimateMin === null) {
+      throw new TypeError(label + ': вне колонки приёма «' + intake.title + '» карточка создаётся с оценкой - передай complexity и estimateMinutes');
+    }
     const id = nextCardId();
     const card = store.cards.create({
       id, columnId: target.id, title, type, priority, note, parentId: parent, orderNo: order,
+      complexity: estimate.complexity, estimateMin: estimate.estimateMin,
     });
     const changes = { title: card.title, columnId: card.columnId };
     if (type !== null) changes.type = card.type;
@@ -325,6 +351,8 @@ const donePatch = (ts) => ({
     if (note !== null) changes.note = card.note;
     if (parent !== null) changes.parentId = card.parentId;
     if (order !== null) changes.orderNo = card.orderNo;
+    if (card.complexity !== null) changes.complexity = card.complexity;
+    if (card.estimateMin !== null) changes.estimateMin = card.estimateMin;
     append(EVENT_KIND.cardCreated, id, { changes });
     return id;
   };
@@ -602,13 +630,16 @@ const donePatch = (ts) => ({
       let next = used.length ? Math.max(...used) : 0;
       const ids = [];
       for (const child of children) {
-        if (!isPlainObject(child)) throw new TypeError('epicChildren.children[]: объект { title, orderNo? } обязателен');
+        if (!isPlainObject(child)) throw new TypeError('epicChildren.children[]: объект { title, orderNo?, complexity?, estimateMinutes? } обязателен');
         requireText(child.title, 'epicChildren.children[].title');
         const order = child.orderNo === undefined ? next + 1 : requirePositiveInteger(child.orderNo, 'epicChildren.children[].orderNo');
         if (used.includes(order)) fail(ERROR_CODES.ORDER_CONFLICT, 'ордер ' + order + ' у эпика «' + parent + '» уже занят');
         used.push(order);
         next = Math.max(next, order);
-        ids.push(createInTx({ title: child.title, parent, orderNo: order }));
+        ids.push(createInTx({
+          title: child.title, parent, orderNo: order,
+          complexity: child.complexity, estimateMinutes: child.estimateMinutes,
+        }, 'epicChildren.children[]'));
       }
       return ids.map((childId) => get(childId));
     });

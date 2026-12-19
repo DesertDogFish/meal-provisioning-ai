@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openStore } from './lib/store/index.mjs';
 import { readMigrationMarker } from './lib/store/settings.mjs';
 import {
-  buildPlan, complexityFromNote, mapPriority, minutesByCard, orderParentsFirst, parentFromNote, parseArgs,
+  buildPlan, complexityFromNote, estimateMinutesFromNote, mapPriority, minutesByCard, orderParentsFirst, parentFromNote, parseArgs,
   parseMetricsLog, parseRetroLog, planRetro, planSettings, requiresAck, runMigration, taskFileFromNote, typeFromLabel,
 } from './migrate-to-store.mjs';
 import { SEMANTIC_COLUMN_IDS, semanticColumnId } from './lib/board.mjs';
@@ -187,9 +187,12 @@ describe('преобразования источника', () => {
     expect(mapPriority('urgent')).toBe('P2');
   });
 
-  it('C, родитель и файл задачи берутся из note', () => {
+  it('C, минуты, родитель и файл задачи берутся из note', () => {
     expect(complexityFromNote('Задача: tasks/k1.md\nОценка: C3 · 30 мин')).toBe(3);
     expect(complexityFromNote('без оценки')).toBeNull();
+    expect(estimateMinutesFromNote('Задача: tasks/k1.md\nОценка: C3 · 30 мин')).toBe(30);
+    expect(estimateMinutesFromNote('Оценка: C2 · 7,5 мин')).toBe(8);
+    expect(estimateMinutesFromNote('без оценки')).toBeNull();
     expect(parentFromNote('Родитель: k2928 (tasks/x.md)')).toBe('k2928');
     expect(parentFromNote('нет родителя')).toBeNull();
     expect(taskFileFromNote('Задача: tasks/k1.md\nКратко: x')).toBe('tasks/k1.md');
@@ -245,13 +248,22 @@ describe('план из источников', () => {
     const p = plan();
     const byId = (id) => p.cards.find((card) => card.input.id === id).input;
     expect(byId('k1')).toMatchObject({
-      columnId: 'todo', priority: 'P0', complexity: 3, type: 'bug', tags: ['bug'],
+      columnId: 'todo', priority: 'P0', complexity: 3, estimateMin: 30, type: 'bug', tags: ['bug'],
       status: 'waiting', legacySource: 'tasks/k1.md', dueAt: '2026-12-20',
     });
     expect(byId('k2').columnId).toBe('triage');
     expect(byId('k3')).toMatchObject({ columnId: 'done', status: 'done', doneAt: '2026-12-04T10:00:00.000Z' });
     expect(byId('k4')).toMatchObject({ columnId: 'review', parentId: 'k1', orderNo: 1 });
     expect(byId('k5')).toMatchObject({ columnId: 'triage', priority: 'P2', legacySource: null });
+  });
+
+  it('поля complexity/estimateMinutes карточки главнее note-строки', () => {
+    const board = boardFixture();
+    const k1 = board.cards.find((card) => card.id === 'k1');
+    k1.complexity = 2;
+    k1.estimateMinutes = 10;
+    const p = buildPlan({ board, boardFile, metricsRecords: [], retroText: RETRO, processConfig: CONFIG });
+    expect(p.cards.find((card) => card.input.id === 'k1').input).toMatchObject({ complexity: 2, estimateMin: 10 });
   });
 
   it('Archive на доске: карточки попадают в archive, а не в triage (k5763)', () => {

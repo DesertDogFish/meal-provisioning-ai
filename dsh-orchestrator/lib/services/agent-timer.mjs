@@ -65,12 +65,12 @@ function boardCard(cardId) {
   try {
     return readBoardCard(cardId).card;
   } catch (error) {
-    console.warn(`  доска недоступна: ${error?.message ?? error} - оценка из note не прочитана`);
+    console.warn(`  доска недоступна: ${error?.message ?? error} - оценка карточки не прочитана`);
     return null;
   }
 }
 
-/** Оценка карточки: поля complexity/estimateMinutes, note-конвенция - фолбэк; доска - источник правды. */
+/** Оценка карточки: только поля complexity/estimateMinutes; доска - источник правды. */
 function cardEstimate(cardId) {
   const card = boardCard(cardId);
   return card ? parseCardEstimate(card) : null;
@@ -107,7 +107,7 @@ function diffVolume() {
 }
 
 import { DEFAULT_IDLE_MIN, idleSince, pausedMinutes } from '../process/timer-idle.mjs';
-import { DEFAULT_WINDOW, calibrateCoefficients, calibrationWindowOf, estimatePairs, formatCardEstimate, parseCardEstimate, predictFor } from '../guard/lib/estimate-calibration.mjs';
+import { DEFAULT_WINDOW, calibrateCoefficients, calibrationWindowOf, estimatePairs, parseCardEstimate, predictFor } from '../guard/lib/estimate-calibration.mjs';
 import { isEmptyMeasure } from '../guard/lib/measure-empty.mjs';
 import { openStore } from '../store/index.mjs';
 import { resolveDbPath } from '../store/db.mjs';
@@ -527,7 +527,7 @@ if (cmd === 'start') {
   const noted = cardEstimate(card);
   const complexity = complexityArg(get('complexity')) ?? noted?.complexity ?? null;
   if (complexity === null) {
-    console.error('нужно --complexity <1-5> или оценка «Оценка: C… · N мин» в note карточки на доске');
+    console.error('нужно --complexity <1-5> или поля complexity/estimateMinutes карточки на доске');
     process.exit(2);
   }
   // k5930: один замер на пару агент+карточка. Повторный start - ПРОДОЛЖЕНИЕ того же
@@ -677,7 +677,7 @@ if (cmd === 'start') {
   const noted = cardEstimate(cardId);
   const complexity = complexityArg(get('complexity')) ?? noted?.complexity ?? null;
   if (complexity === null) {
-    console.error('нужна сложность: --complexity 1-5 или note карточки «Оценка: C4 · 20 мин» (--card <id>)');
+    console.error('нужна сложность: --complexity 1-5 или поля complexity/estimateMinutes карточки (--card <id>)');
     process.exit(2);
   }
   const explicitMin = Number(get('min') || 0) || noted?.min || null;
@@ -701,7 +701,7 @@ if (cmd === 'start') {
   } else if (calibrated !== null) {
     console.log(`  из факта: C${complexity} · P50 ${calibrated} мин · P80 ${prediction.p80} · [${prediction.p10};${prediction.p90}] (n=${prediction.n}, ${prediction.source}, окно ${calibration.window})`);
   }
-  console.log('  в note карточки: ' + formatCardEstimate(complexity, min));
+  console.log('  в карточку (card_change): complexity=' + complexity + ', estimateMinutes=' + min);
 } else if (cmd === 'heartbeat') {
   const hbAgent = get('agent');
   if (!hbAgent) {

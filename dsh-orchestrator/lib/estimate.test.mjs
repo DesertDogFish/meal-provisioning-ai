@@ -1,12 +1,11 @@
-// Единый владелец оценки: поле карточки в приоритете, note-конвенция - фолбэк на время
-// перехода; card_change доносит complexity и estimateMinutes до store.
+// Единый владелец оценки: только поля карточки complexity/estimateMinutes; note не читается (k5928).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
-import { calibrationRecordsFromStore, formatEstimate, readEstimate } from './estimate.mjs';
+import { calibrationRecordsFromStore, readEstimate } from './estimate.mjs';
 import { TRUST, calibrateCoefficients, parseCardEstimate, predictFor } from './guard/lib/estimate-calibration.mjs';
 import { parseRawRecords } from './guard/lib/metrics-raw.mjs';
 import { openStore } from './store/index.mjs';
@@ -14,67 +13,48 @@ import { createCardTools } from './tools/cards.mjs';
 
 const card = (over = {}) => ({ id: 'k1', note: '', complexity: null, estimateMinutes: null, ...over });
 
-describe('readEstimate: поле сильнее note', () => {
-  it('complexity и estimateMinutes из полей побеждают note', () => {
+describe('readEstimate: только поля карточки', () => {
+  it('complexity и estimateMinutes из полей', () => {
     assert.deepEqual(
-      readEstimate(card({ complexity: 4, estimateMinutes: 30, note: 'Задача: tasks/x.md\nОценка: C2 · 10 мин' })),
-      { complexity: 4, minutes: 30, source: 'field' },
+      readEstimate(card({ complexity: 4, estimateMinutes: 30, note: 'Задача: tasks/x.md' })),
+      { complexity: 4, minutes: 30 },
     );
   });
 
   it('store-поле estimateMin - то же значение минут', () => {
-    assert.deepEqual(
-      readEstimate({ complexity: 3, estimateMin: 45, note: 'Оценка: C1 · 5 мин' }),
-      { complexity: 3, minutes: 45, source: 'field' },
-    );
+    assert.deepEqual(readEstimate({ complexity: 3, estimateMin: 45 }), { complexity: 3, minutes: 45 });
+    // битое estimateMinutes не прячет валидный estimateMin: это одно значение под двумя именами
+    assert.deepEqual(readEstimate({ complexity: 3, estimateMinutes: 0, estimateMin: 45 }), { complexity: 3, minutes: 45 });
   });
 
-  it('полей нет - оценка из note', () => {
-    assert.deepEqual(
-      readEstimate(card({ note: 'Задача: tasks/x.md\nОценка: C2 · 7.5 мин' })),
-      { complexity: 2, minutes: 7.5, source: 'note' },
-    );
+  it('строка «Оценка: …» в note не считается оценкой', () => {
+    assert.equal(readEstimate(card({ note: 'Задача: tasks/x.md\nОценка: C2 · 7.5 мин' })), null);
   });
 
-  it('неполное или битое поле не блокирует note-фолбэк', () => {
-    assert.deepEqual(readEstimate(card({ complexity: 5, note: 'Оценка: C2 · 10 мин' })), { complexity: 2, minutes: 10, source: 'note' });
-    assert.deepEqual(readEstimate(card({ complexity: 9, estimateMinutes: 20, note: 'Оценка: C1 · 5 мин' })), { complexity: 1, minutes: 5, source: 'note' });
-    assert.deepEqual(readEstimate(card({ complexity: 3, estimateMinutes: 0, note: 'Оценка: C2 · 10 мин' })), { complexity: 2, minutes: 10, source: 'note' });
+  it('неполное или битое поле - «нет оценки», а не note-фолбэк', () => {
+    assert.equal(readEstimate(card({ complexity: 5, note: 'Оценка: C2 · 10 мин' })), null);
+    assert.equal(readEstimate(card({ complexity: 9, estimateMinutes: 20, note: 'Оценка: C1 · 5 мин' })), null);
+    assert.equal(readEstimate(card({ complexity: 3, estimateMinutes: 0, note: 'Оценка: C2 · 10 мин' })), null);
+    assert.equal(readEstimate(card({ estimateMinutes: 20 })), null);
   });
 
-  it('оценки нет ни в полях, ни в note - null', () => {
-    assert.equal(readEstimate(card({ note: 'Задача: tasks/x.md' })), null);
-    assert.equal(readEstimate(card({ note: 'Оценка: C9 · 20 мин' })), null);
+  it('пустая карточка, не объект и строка note - null', () => {
+    assert.equal(readEstimate(card()), null);
     assert.equal(readEstimate(null), null);
+    assert.equal(readEstimate('Оценка: C2 · 10 мин'), null);
   });
 });
 
-describe('parseCardEstimate: поля карточки сильнее note', () => {
+describe('parseCardEstimate: поля карточки, note не источник', () => {
   it('объект карточки читает поля complexity/estimateMinutes и estimateMin', () => {
-    assert.deepEqual(
-      parseCardEstimate({ complexity: 4, estimateMinutes: 30, note: 'Оценка: C2 · 10 мин' }),
-      { complexity: 4, min: 30 },
-    );
+    assert.deepEqual(parseCardEstimate({ complexity: 4, estimateMinutes: 30, note: 'Оценка: C2 · 10 мин' }), { complexity: 4, min: 30 });
     assert.deepEqual(parseCardEstimate({ complexity: 3, estimateMin: 45, note: '' }), { complexity: 3, min: 45 });
   });
 
-  it('строка note и неполное поле - фолбэк на note, пусто - null', () => {
-    assert.deepEqual(parseCardEstimate('Задача: tasks/x.md\nОценка: C2 · 7.5 мин'), { complexity: 2, min: 7.5 });
-    assert.deepEqual(parseCardEstimate({ complexity: 3, note: 'Оценка: C1 · 5 мин' }), { complexity: 1, min: 5 });
-    assert.equal(parseCardEstimate({ note: 'Задача: tasks/x.md' }), null);
-  });
-});
-
-describe('formatEstimate: каноническая note-строка', () => {
-  it('собирает «Оценка: C# · N мин» и не теряет дробные минуты', () => {
-    assert.equal(formatEstimate({ complexity: 3, minutes: 20 }), 'Оценка: C3 · 20 мин');
-    assert.equal(formatEstimate({ complexity: 2, minutes: 7.5 }), 'Оценка: C2 · 7.5 мин');
-  });
-
-  it('мусор - null, а не строка с NaN', () => {
-    assert.equal(formatEstimate({ complexity: 0, minutes: 20 }), null);
-    assert.equal(formatEstimate({ complexity: 3, minutes: 0 }), null);
-    assert.equal(formatEstimate(null), null);
+  it('неполное поле и note-строка - null', () => {
+    assert.equal(parseCardEstimate({ complexity: 3, note: 'Оценка: C1 · 5 мин' }), null);
+    assert.equal(parseCardEstimate({ note: 'Задача: tasks/x.md\nОценка: C2 · 7.5 мин' }), null);
+    assert.equal(parseCardEstimate('Задача: tasks/x.md\nОценка: C2 · 7.5 мин'), null);
   });
 });
 
@@ -118,7 +98,7 @@ describe('predictFor: коэффициент уровня C сильнее гл�
   });
 });
 
-describe('card_change: complexity и estimateMinutes доезжают до store', () => {
+describe('card_create/card_change: complexity и estimateMinutes доезжают до store', () => {
   let dir;
   let store;
   let cardTools;
@@ -128,7 +108,6 @@ describe('card_change: complexity и estimateMinutes доезжают до store
     store = openStore({ file: path.join(dir, 'orchestrator.db') });
     store.columns.save({ id: 'todo', title: 'Todo', position: 0 });
     cardTools = createCardTools({ store, actor: 'lead', rulesVersion: 'test-rules' });
-    cardTools.create({ title: 'С оценкой' });
   });
 
   afterEach(() => {
@@ -136,20 +115,59 @@ describe('card_change: complexity и estimateMinutes доезжают до store
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
-  it('пишет оба поля и отдаёт их в карточке', () => {
-    const changed = cardTools.update('k1', { complexity: 'C3', estimateMinutes: 45 });
-    assert.equal(changed.complexity, 3);
-    assert.equal(changed.estimateMinutes, 45);
-    assert.equal(store.cards.get('k1').estimateMin, 45);
-    assert.deepEqual(readEstimate(changed), { complexity: 3, minutes: 45, source: 'field' });
+  it('create пишет оба поля и отдаёт их в карточке', () => {
+    const created = cardTools.create({ title: 'С оценкой', complexity: 'C3', estimateMinutes: 45 });
+    assert.equal(created.complexity, 3);
+    assert.equal(created.estimateMinutes, 45);
+    assert.equal(store.cards.get(created.id).estimateMin, 45);
+    assert.deepEqual(readEstimate(created), { complexity: 3, minutes: 45 });
   });
 
-  it('null очищает поле, мусор отклоняется', () => {
-    cardTools.update('k1', { estimateMinutes: 30 });
-    assert.equal(cardTools.update('k1', { estimateMinutes: null }).estimateMinutes, null);
-    assert.throws(() => cardTools.update('k1', { estimateMinutes: 0 }), /estimateMinutes/);
-    assert.throws(() => cardTools.update('k1', { estimateMinutes: 7.5 }), /estimateMinutes/);
-    assert.equal(store.cards.get('k1').estimateMin, null);
+  it('create: одно поле без другого - отказ, карточка не создана', () => {
+    assert.throws(() => cardTools.create({ title: 'Половина', complexity: 3 }), /парой/);
+    assert.throws(() => cardTools.create({ title: 'Половина', estimateMinutes: 30 }), /парой/);
+    assert.equal(store.cards.list().length, 0);
+  });
+
+  it('create: явные null - осознанное «без оценки»', () => {
+    const created = cardTools.create({ title: 'Без оценки', complexity: null, estimateMinutes: null });
+    assert.equal(created.complexity, null);
+    assert.equal(created.estimateMinutes, null);
+  });
+
+  it('create: вне колонки приёма без оценки нельзя, в колонке приёма можно', () => {
+    store.columns.save({ id: 'work', title: 'In Progress', position: 1 });
+    assert.throws(() => cardTools.create({ title: 'Сразу в работу', column: 'work' }), /с оценкой/);
+    const created = cardTools.create({ title: 'Сразу в работу', column: 'work', complexity: 2, estimateMinutes: 20 });
+    assert.equal(created.complexity, 2);
+    assert.equal(created.estimateMinutes, 20);
+    // первая колонка - приём: там карточка может ждать разбора без оценки
+    assert.equal(cardTools.create({ title: 'В приём' }).complexity, null);
+  });
+
+  it('create: мусор отклоняется', () => {
+    assert.throws(() => cardTools.create({ title: 'x', complexity: 9, estimateMinutes: 30 }), /complexity/);
+    assert.throws(() => cardTools.create({ title: 'x', complexity: 2, estimateMinutes: 0 }), /estimateMinutes/);
+    assert.throws(() => cardTools.create({ title: 'x', complexity: 2, estimateMinutes: 7.5 }), /estimateMinutes/);
+    assert.equal(store.cards.list().length, 0);
+  });
+
+  it('change пишет оба поля и отдаёт их в карточке', () => {
+    const created = cardTools.create({ title: 'Базовая' });
+    const changed = cardTools.update(created.id, { complexity: 'C3', estimateMinutes: 45 });
+    assert.equal(changed.complexity, 3);
+    assert.equal(changed.estimateMinutes, 45);
+    assert.equal(store.cards.get(created.id).estimateMin, 45);
+    assert.deepEqual(readEstimate(changed), { complexity: 3, minutes: 45 });
+  });
+
+  it('change: null очищает поле, мусор отклоняется', () => {
+    const created = cardTools.create({ title: 'Базовая' });
+    cardTools.update(created.id, { estimateMinutes: 30 });
+    assert.equal(cardTools.update(created.id, { estimateMinutes: null }).estimateMinutes, null);
+    assert.throws(() => cardTools.update(created.id, { estimateMinutes: 0 }), /estimateMinutes/);
+    assert.throws(() => cardTools.update(created.id, { estimateMinutes: 7.5 }), /estimateMinutes/);
+    assert.equal(store.cards.get(created.id).estimateMin, null);
   });
 });
 

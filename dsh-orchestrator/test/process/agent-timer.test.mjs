@@ -74,13 +74,13 @@ describe('agent-timer: калибровка оценок по факту (k2503)
     { kind: 'finish', card: 'k5', agent: 'a1', complexity: 4, estimate_min: 90, total_min: 26 },
   ];
 
-  it('estimate без --min считает минуты из калибровки (P50/P80/интервал) и печатает строку для note', () => {
+  it('estimate без --min считает минуты из калибровки (P50/P80/интервал) и печатает поля карточки', () => {
     makeProject();
     seed(HISTORY);
     const out = run(['estimate', '--agent', 'coder-1', '--complexity', '4']);
     expect(out).toContain('из факта: C4 · P50 22 мин · P80 24 · [19;25]');
     expect(out).toContain('доверие: группа · n=5');
-    expect(out).toContain('в note карточки: Оценка: C4 · 22 мин');
+    expect(out).toContain('в карточку (card_change): complexity=4, estimateMinutes=22');
     expect(records().find((r) => r.kind === 'estimate')).toMatchObject({ min: 22, complexity: 4 });
   });
 
@@ -128,7 +128,7 @@ describe('agent-timer: калибровка оценок по факту (k2503)
     expect(typeof finish.error_pct).toBe('number');
   });
 
-  it('start без --complexity и без оценки в note - ошибка, а не C ~', () => {
+  it('start без --complexity и без оценки в полях - ошибка, а не C ~', () => {
     makeProject();
     const res = spawnSync('node', ['scripts/agent-timer.mjs', 'start', '--card', 'k1', '--agent', 'c1'], { cwd: dir, encoding: 'utf8' });
     expect(res.status).toBe(2);
@@ -186,21 +186,21 @@ describe('agent-timer: stage по таймстемпам (#19, k4645)', () => {
 });
 
 describe('agent-timer: C и минуты из карточки, идемпотентный finish (k3530)', () => {
-  const board = (note) => seedBoardStore({
+  const board = (card) => seedBoardStore({
     storeFile: path.join(dir, '.dsh', 'orchestrator.db'),
-    board: { cards: [{ id: 'k1', note }] },
+    board: { cards: [{ id: 'k1', ...card }] },
   });
 
-  it('start берёт C и минуты из note карточки, если флагов нет', () => {
+  it('start берёт C и минуты из полей карточки, если флагов нет', () => {
     makeProject();
-    board('Задача: tasks/x.md\nОценка: C4 · 20 мин');
+    board({ complexity: 4, estimateMinutes: 20 });
     run(['start', '--card', 'k1', '--agent', 'c1']);
     expect(records()[0]).toMatchObject({ complexity: 4, estimate_min: 20 });
   });
 
-  it('--complexity побеждает note; мусор в --complexity - ошибка, а не C7', () => {
+  it('--complexity побеждает поля; мусор в --complexity - ошибка, а не C7', () => {
     makeProject();
-    board('Оценка: C4 · 20 мин');
+    board({ complexity: 4, estimateMinutes: 20 });
     run(['start', '--card', 'k1', '--agent', 'c1', '--complexity', '2']);
     expect(records()[0]).toMatchObject({ complexity: 2, estimate_min: 20 });
     const bad = spawnSync('node', ['scripts/agent-timer.mjs', 'start', '--card', 'k1', '--agent', 'c2', '--complexity', '7'], { cwd: dir, encoding: 'utf8' });
@@ -208,11 +208,11 @@ describe('agent-timer: C и минуты из карточки, идемпоте
     expect(bad.stderr).toContain('--complexity: нужно целое 1-5');
   });
 
-  it('estimate --card берёт C и минуты из note и пишет их в замер', () => {
+  it('estimate --card берёт C и минуты из полей и пишет их в замер', () => {
     makeProject();
-    board('Оценка: C2 · 7.5 мин');
+    board({ complexity: 2, estimateMinutes: 8 });
     run(['estimate', '--card', 'k1', '--agent', 'c1']);
-    expect(records().find((r) => r.kind === 'estimate')).toMatchObject({ card: 'k1', complexity: 2, min: 7.5 });
+    expect(records().find((r) => r.kind === 'estimate')).toMatchObject({ card: 'k1', complexity: 2, min: 8 });
   });
 
   it('estimate без C - отказ: без сложности калибровать нечего', () => {
@@ -284,7 +284,7 @@ describe('agent-timer: доска из store, а не из архивного JS
     git('add', '-A');
     git('commit', '-q', '-m', 'init');
     git('worktree', 'add', '-q', wt, '-b', 'wt-test');
-    seedBoardStore({ storeFile: path.join(main, '.dsh', 'orchestrator.db'), board: { cards: [{ id: 'k1', note: 'Оценка: C4 · 20 мин' }] } });
+    seedBoardStore({ storeFile: path.join(main, '.dsh', 'orchestrator.db'), board: { cards: [{ id: 'k1', complexity: 4, estimateMinutes: 20 }] } });
     expect(fs.existsSync(path.join(main, '.dsh-kanban.json'))).toBe(false);
     expect(fs.existsSync(path.join(wt, '.dsh-kanban.json'))).toBe(false);
     const runIn = (args) => execFileSync('node', ['scripts/agent-timer.mjs', ...args], { cwd: wt, encoding: 'utf8' });
@@ -298,9 +298,9 @@ describe('agent-timer: доска из store, а не из архивного JS
 });
 
 describe('agent-timer: один замер на работу, повторный start - продолжение (k5930)', () => {
-  const board = (note = 'Оценка: C2 · 15 мин') => seedBoardStore({
+  const board = (fields = { complexity: 2, estimateMinutes: 15 }) => seedBoardStore({
     storeFile: path.join(dir, '.dsh', 'orchestrator.db'),
-    board: { cards: [{ id: 'k1', note }] },
+    board: { cards: [{ id: 'k1', note: '', ...fields }] },
   });
   const withStore = (fn) => {
     const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });

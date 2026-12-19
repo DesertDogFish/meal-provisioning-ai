@@ -533,7 +533,7 @@ if (board) {
   const terminalCols = completedColumnIds(board);
   const noEst = (board.cards || []).filter((c) => !terminalCols.has(c.columnId) && !parseCardEstimate(c));
   if (noEst.length) {
-    add('доска', `открытых карточек без оценки: ${noEst.length} (${noEst.map((c) => c.id).join(', ')})`, 'заполни поля complexity и estimateMinutes (card_change; старые карточки — строка «Оценка: C1–C5 · N мин» в note) до старта (калибровка — scripts/lib/estimate-calibration.mjs)');
+    add('доска', `открытых карточек без оценки: ${noEst.length} (${noEst.map((c) => c.id).join(', ')})`, 'заполни поля complexity и estimateMinutes (card_change) до старта (калибровка — lib/guard/lib/estimate-calibration.mjs)');
   }
 }
 // --ci судит залитое состояние, а не живую работу: dispatch-записи активных агентов пропускаются.
@@ -663,7 +663,7 @@ if (board) {
   const triage = board.cards.filter((c) => c.columnId === TRIAGE_COLUMN);
   const unestimated = triage.filter((c) => !parseCardEstimate(c));
   if (unestimated.length) {
-    add('доска', `карточек в Triage без оценки: ${unestimated.length} (${unestimated.map((c) => c.id).join(', ')})`, 'прочитай задачу, разбери и заполни complexity и estimateMinutes (card_change) или запиши «Оценка: C# · N мин» в note; после разбора Triage → Todo');
+    add('доска', `карточек в Triage без оценки: ${unestimated.length} (${unestimated.map((c) => c.id).join(', ')})`, 'прочитай задачу, разбери и заполни complexity и estimateMinutes (card_change); после разбора Triage → Todo');
   } else if (triage.length) {
     ok.push(`доска: в Triage ${triage.length} карточек, у всех есть оценка (разбор до старта)`);
   }

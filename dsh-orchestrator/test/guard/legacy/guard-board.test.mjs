@@ -15,7 +15,8 @@ const fixture = projectFixture({ root: ROOT, id: import.meta.url });
 const GUARD_SCRIPTS = ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs', 'mode-guard.mjs', 'process-budget.mjs', 'install-hooks.mjs', 'check-staged-scope.mjs', 'worktree.mjs', 'migrate-to-store.mjs', 'worktree-lease.mjs', 'check-coverage-include.mjs', 'dep-budget.json', 'dup-budget.json', 'lint-budget.json', 'lint-budget-debt.json', 'process-budget.json', 'coverage-include-legacy.txt', 'confirmed-rules.json', 'knip-budget.json', 'coverage-baseline.json'];
 let dir = null;
 
-const CARD = (id, columnId = 'c1') => ({ id, columnId, title: id, note: `Задача: tasks/${id}.md\nОценка: C2 · 10 мин`, comments: [], images: [] });
+// Оценка - в полях карточки (k5928), note её больше не хранит.
+const CARD = (id, columnId = 'c1') => ({ id, columnId, title: id, note: `Задача: tasks/${id}.md`, complexity: 2, estimateMinutes: 10, comments: [], images: [] });
 
 /** Мини-проект: скрипты из репозитория, доска, журналы и git-коммит (как в guard-git.test.mjs). */
 function makeProject({ cards = [CARD('k1')], extraFiles = {} } = {}) {

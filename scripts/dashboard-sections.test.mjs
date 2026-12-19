@@ -238,7 +238,7 @@ describe('dashboard-sections: секции', () => {
       columns: [{ id: 'c1', title: 'Todo' }, { id: 'c4', title: 'Done' }],
       completedColumnId: 'c4',
       cards: [
-        { id: 'k1', columnId: 'c1', title: 'с оценкой', priority: 'high', createdAt: '2026-12-13T00:00:00.000Z', note: 'Задача: tasks/x.md\nОценка: C4 · 20 мин' },
+        { id: 'k1', columnId: 'c1', title: 'с оценкой', priority: 'high', createdAt: '2026-12-13T00:00:00.000Z', note: 'Задача: tasks/x.md', complexity: 4, estimateMinutes: 20 },
         { id: 'k2', columnId: 'c1', title: 'без', priority: 'low', createdAt: '2026-12-13T00:00:00.000Z', note: 'Задача: tasks/y.md' },
       ],
     };
@@ -249,12 +249,12 @@ describe('dashboard-sections: секции', () => {
     expect(md).toContain('- **оценка открытых: 1 из 2 карточек**');
   });
 
-  it('note-конвенция: разбор строки оценки и мусора', () => {
-    expect(parseCardEstimate('Оценка: C4 · 20 мин')).toEqual({ complexity: 4, min: 20 });
-    expect(parseCardEstimate('текст\nОценка: C2 · 7.5 мин\nещё')).toEqual({ complexity: 2, min: 7.5 });
-    expect(parseCardEstimate('Оценка: C9 · 20 мин')).toBeNull();
-    expect(parseCardEstimate('нет строки')).toBeNull();
-    expect(parseCardEstimate('')).toBeNull();
+  it('оценка читается из полей карточки, note и мусор - не оценка', () => {
+    expect(parseCardEstimate({ complexity: 4, estimateMinutes: 20 })).toEqual({ complexity: 4, min: 20 });
+    expect(parseCardEstimate({ complexity: 2, estimateMin: 7.5 })).toEqual({ complexity: 2, min: 7.5 });
+    expect(parseCardEstimate({ note: 'Оценка: C4 · 20 мин' })).toBeNull();
+    expect(parseCardEstimate({ complexity: 9, estimateMinutes: 20 })).toBeNull();
+    expect(parseCardEstimate(null)).toBeNull();
   });
 
   it('файл: маркер первой строкой и обе секции', () => {
