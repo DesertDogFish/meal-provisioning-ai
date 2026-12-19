@@ -20,6 +20,7 @@ import { spawnSync } from 'node:child_process';
 
 import { commitSubject, commitSubjectProblem } from '../guard/lib/hooks.mjs';
 import { matchAllowed, parseAllowedFiles, parseBriefSlice } from '../process/staged-scope.mjs';
+import { CODER_CONTRACT_MARKER } from '../process/coder-brief.mjs';
 import { leaseFileIn, normalizeWorktree, readLeases } from '../worktree-lease.mjs';
 
 export const ERROR_CODES = Object.freeze({
@@ -413,6 +414,17 @@ export function createGitTools({
           'slice_commit: агент ' + self + ' коммитит только свой срез (lease: ' + lease.card + '), запрошено ' + card);
       }
       card = card ?? lease.card;
+    }
+    // k5966: бриф кодера - «только код». Если он уже получен (маркер контракта в текущем
+    // брифе карточки), коммит среза делает оркестратор: кодер присылает отчёт, а не коммит.
+    if (actor === 'agent' && card) {
+      const briefText = (() => {
+        try { return String(store?.briefs?.current?.(card)?.text ?? ''); } catch { return ''; }
+      })();
+      if (briefText.toLowerCase().includes(CODER_CONTRACT_MARKER)) {
+        fail(ERROR_CODES.FORBIDDEN,
+          'slice_commit: кодер ' + self + ' не коммитит - по брифу обвязку (коммит/мерж/журналы) делает оркестратор; пришли отчёт');
+      }
     }
     const files = stringList(args.files, 'slice_commit.files');
     const briefPath = optionalText(args.brief, 'slice_commit.brief');

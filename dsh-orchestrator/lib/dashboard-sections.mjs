@@ -689,7 +689,7 @@ export function sectionInject(templateText, { hypothesis = 'H…' } = {}) {
     'Правила:',
     ...blocks.map((b) => '  ' + b.line),
     'Проверки: skills/testing.md (копируй команды, не изобретай)',
-    'Не коммить в main: срез - в свою ветку кодера (node scripts/slice.mjs commit).',
+    'Ничего не коммить: коммит, мерж и журналы делает оркестратор.',
   ];
   out.push('', '### Как выглядит инжект (шаблон; H цикла — заглушка, его подставляет scripts/brief.mjs)', '', 'Период: текущий шаблон · источник: scripts/inject-template.md → scripts/brief.mjs --inject-only', '', '```text', ...preview, '```');
   return out.join('\n');

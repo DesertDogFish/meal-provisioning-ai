@@ -11,6 +11,7 @@ import { copyBaseRepo, commitRepo } from '../../testlib/repo-fixture.mjs';
 import { resolveLeaseFile } from './handover.mjs';
 import { normalizeWorktree, readLeases } from '../worktree-lease.mjs';
 import { buildFlowLaunch, cleanupCardWorktrees, modelAgentOptions } from './flow-launch.mjs';
+import { coderBriefProblems, processStepsInBrief } from '../process/coder-brief.mjs';
 
 const CARD = 'k6904';
 const MODEL = 'test/subq';
@@ -95,6 +96,33 @@ describe('buildFlowLaunch', () => {
     assert.match(launch.brief, /СОУЛ-РЕВЬЮЕРА k6904/);
     assert.match(launch.brief, /ЧУЖОЙ-МАРКЕР|inj-foreign/);
     assert.doesNotMatch(launch.brief, /ИНЖЕКТ-МАРКЕР k6904/);
+  });
+
+  it('k5966: бриф кодера - только код: границы, тесты среза, отчёт и никакой обвязки', () => {
+    const launch = buildFlowLaunch({
+      store, cardId: CARD, role: 'coder', agent: 'coder-1s', model: MODEL,
+      worktree: 'D:/wt/coder-1s', testCommands: 'npm run test -- lib/process/coder-brief.test.mjs',
+    });
+
+    assert.match(launch.brief, /чужие файлы не трогай/);
+    assert.match(launch.brief, /тесты среза: npm run test -- lib\/process\/coder-brief\.test\.mjs/);
+    assert.match(launch.brief, /ничего не коммить/);
+    assert.match(launch.brief, /отчёт:/);
+    assert.doesNotMatch(launch.brief, /срез коммить в свою ветку/);
+    assert.deepEqual(coderBriefProblems(launch.brief), []);
+    assert.deepEqual(processStepsInBrief(launch.brief), []);
+  });
+
+  it('k5966: бриф кодера без команды в карточке не выдумывает прогон', () => {
+    const launch = buildFlowLaunch({ store, cardId: CARD, role: 'coder', agent: 'coder-2s', worktree: 'D:/wt/coder-2s' });
+    assert.match(launch.brief, /тесты среза: не заданы в карточке/);
+  });
+
+  it('k5966: ревьюер не получает контракт кодера', () => {
+    const launch = buildFlowLaunch({ store, cardId: CARD, role: 'reviewer', agent: 'review-1s', worktree: 'D:/wt/review-1s' });
+    assert.doesNotMatch(launch.brief, /ничего не коммить/);
+    assert.doesNotMatch(launch.brief, /тесты среза:/);
+    assert.match(launch.brief, /срез коммить в свою ветку/);
   });
 
   it('modelAgentOptions режет provider/model по первому слэшу', () => {

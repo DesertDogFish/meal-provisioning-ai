@@ -599,7 +599,7 @@ describeBash('k4400: lite-поток без карточки', () => {
     '## Правила кодинга',
     '- К1. Одна ответственность за срез; мёртвый код не оставляем.',
     '',
-    'Не коммить в main: коммит в ветку coder-x через slice.mjs commit.',
+    'Ничего не коммить: пришли отчёт - коммит и мерж делает оркестратор.',
   ].join('\n');
   const writeConfig = (liteWork = LITE_SETTINGS) => {
     const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });

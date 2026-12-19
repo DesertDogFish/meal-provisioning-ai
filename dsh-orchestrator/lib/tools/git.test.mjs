@@ -55,11 +55,12 @@ function makeRepo({ withOrigin = false, branch = 'dev' } = {}) {
   return { base, repo, origin };
 }
 
-function makeStore({ branch = 'dev', cards = {} } = {}) {
+function makeStore({ branch = 'dev', cards = {}, briefs = null } = {}) {
   const events = [];
   return {
     settings: { get: (key, fallback) => (key === 'pool.branch' ? branch : fallback) },
     cards: { get: (id) => cards[id] ?? null },
+    ...(briefs ? { briefs: { current: (card) => briefs[card] ?? null } } : {}),
     events: { append: (event) => { events.push(event); return { id: events.length, ...event }; } },
     eventsList: events,
   };
@@ -255,6 +256,28 @@ describe('slice_commit - права агента', () => {
     assert.equal(merge.code, ERROR_CODES.FORBIDDEN);
     const push = errorOf(() => coder.gitPush({ branch: 'dev', confirm: true }));
     assert.equal(push.code, ERROR_CODES.FORBIDDEN);
+  });
+
+  it('k5966: по брифу «только код» агент не коммитит - коммит у оркестратора; старый бриф не блокирует', () => {
+    const { repo } = makeRepo();
+    writeLease(repo, { owner: 'coder-b', card: 'k20' });
+    const cards = { k20: { id: 'k20', note: 'файлы: src/a.ts' } };
+    const coderBrief = { current: () => ({ text: '## Карточка k20\n- ничего не коммить, не мержить: обвязку делает оркестратор.' }) };
+    const store = makeStore({ cards, briefs: { k20: coderBrief.current() } });
+    const coder = makeTools(repo, { actor: 'agent', agent: 'coder-b', store });
+
+    fs.appendFileSync(path.join(repo, 'src', 'a.ts'), 'a4\n', 'utf8');
+    const refused = errorOf(() => coder.sliceCommit({ message: 'feat(k20): a' }));
+    assert.equal(refused.code, ERROR_CODES.FORBIDDEN);
+    assert.match(refused.message, /оркестратор/);
+    assert.match(git(repo, ['status', '--porcelain=v1', '--', 'src/a.ts']), /M src\/a\.ts/);
+
+    // Тот же агент, но бриф прежний (без контракта) - коммит разрешён, переход не ломает цикл.
+    const legacyStore = makeStore({ cards });
+    const legacyCoder = makeTools(repo, { actor: 'agent', agent: 'coder-b', store: legacyStore });
+    const committed = legacyCoder.sliceCommit({ message: 'feat(k20): a' });
+    assert.equal(committed.ok, true);
+    assert.deepEqual(committed.files, ['src/a.ts']);
   });
 });
 

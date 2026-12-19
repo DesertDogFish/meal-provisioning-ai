@@ -10,6 +10,8 @@
 // из типа карточки и проверяется spawn-guard.
 //
 // Тип определяется по метке карточки и по названию/файлу задачи.
+// k5966: бриф кодера - короткий «только код»: карточка, границы, тесты среза и отчёт;
+// процессные шаги (коммит/мерж/guard/журналы) остаются оркестратору и бандлу.
 
 import fs from 'node:fs';
 import { readBoardCard } from '../guard/lib/board-source.mjs';
@@ -20,6 +22,9 @@ import { parseModes, renderEnvironmentBlock, renderModeBlock } from '../process/
 import { checkFront } from '../process/port-ready.mjs';
 import { COMMON_CONTRACT, MODE_RULES, renderRulesReportLine, renderSliceRulesBlock } from '../process/slice-rules.mjs';
 import { parseAllowedFiles } from '../process/staged-scope.mjs';
+import {
+  CODER_NO_PROCESS_LINE, CODER_REPORT_LINE, renderCoderTestLines, sliceTestCommands,
+} from '../process/coder-brief.mjs';
 import { loadProcessConfig } from '../session-settings.mjs';
 import { DEFAULT_WINDOW, calibrateCoefficients, calibrationWindowOf, parseCardEstimate, predictFor } from '../guard/lib/estimate-calibration.mjs';
 import { calibrationRecordsFromStore } from '../estimate.mjs';
@@ -126,9 +131,9 @@ if (lite) {
   const poolBranch = loadProcessConfig()?.pool?.branch || 'main';
   const currentBranch = sh('git branch --show-current');
   const branch = arg('branch') || (currentBranch.ok ? currentBranch.out : '');
-  const commitLine = branch && branch !== poolBranch
-    ? `Не коммить в main: коммит в ветку ${branch} через slice.mjs commit.`
-    : 'Не коммить в main: коммит в ветку кодера (не main) через slice.mjs commit.';
+  // k5966: кодер только код - коммит/мерж/журналы делает оркестратор, бриф не толкает его к обвязке.
+  const commitLine = 'Ничего не коммить: пришли отчёт (файлы, тесты) - коммит, мерж и журналы делает оркестратор.';
+  const branchLine = branch && branch !== poolBranch ? `Ветка среза: ${branch} (не main).` : '';
   const ruleLines = [...COMMON_CONTRACT, ...MODE_RULES.code].map((r) => `- ${r.id}. ${r.text}`).join('\n');
   const liteBrief = [
     'сгенерировано brief.mjs',
@@ -144,6 +149,8 @@ if (lite) {
     '## Правила кодинга',
     ruleLines,
     '',
+    '- границы: чужие файлы не трогай.',
+    ...(branchLine ? [branchLine] : []),
     commitLine,
     '',
   ].join('\n');
@@ -169,7 +176,10 @@ const label = (card.label || '').toLowerCase();
 /** Скилы, которые обязательны для этого типа карточки. */
 // coding-rules, testing и test-task сюда НЕ входят: они выдаются в фазах кода и тестов
 const isReviewer = /^review/i.test(role) || /^review/i.test(agent);
-const skills = new Set(['skills/principles.md', 'skills/kanban-workflow.md']);
+// k5966: кодер - отдельный короткий бриф «только код»; у ревьюера/тестировщика остаётся прежний.
+const isCoder = !isReviewer && (role === 'coder' || (!role && /^coder/i.test(agent)));
+const skills = new Set(['skills/principles.md']);
+if (!isCoder) skills.add('skills/kanban-workflow.md');
 if (label.includes('mock-port') || /перенос|макет|паритет/.test(text)) {
   if (isReviewer) skills.add('skills/port-review.md');
   skills.add('skills/port-mock.md');
@@ -185,6 +195,8 @@ if (label.includes('bug') || /баг|дефект|не работает|теря
 if (/план|декомпоз|срез|экранов|несколько поведений/.test(text)) aegis.add('writing-plans');
 if (/guard|spawn-guard|гейт|ревью|review/.test(text)) aegis.add('requesting-code-review');
 if (/поток|субагент|пул|worktree|параллел/.test(text)) aegis.add('subagent-driven-development');
+// Кодеру из Aegis остаётся только техническая отладка: планы/ревью/оркестрация - не его работа.
+if (isCoder) for (const processSkill of ['writing-plans', 'requesting-code-review', 'subagent-driven-development']) aegis.delete(processSkill);
 
 // k5902: роль/Соул/вставки/инжект - из store; файловый шаблон только fallback в inject-source.
 const soulRole = soulRoleOf(agent, role);
@@ -198,6 +210,15 @@ const injectSource = loadInjectSource({
   card,
   taskText: taskTextForInject,
   note: card.note || '',
+});
+
+// k5966: команда тестов среза - явный --tests, строка «Тесты/Проверки:» карточки/задачи
+// или минимальный прогон по файлам среза; ничего не нашли - честное «не заданы».
+const testCommands = sliceTestCommands({
+  explicit: arg('tests'),
+  taskText: taskTextForInject,
+  card,
+  files: parseAllowedFiles(taskTextForInject + '\n' + (card.note ?? '')),
 });
 
 
@@ -278,8 +299,9 @@ if (injectOnly) {
     ...(injectSource.observations?.length ? ['Наблюдения карточки:', ...injectSource.observations.map((l) => '  ' + l)] : []),
     'Практики (docs/practices.md, выборка под карточку):',
     ...practiceLines.map((l) => '  ' + l),
-    'Проверки: skills/testing.md (копируй команды, не изобретай)',
-    'Не коммить в main: срез - в свою ветку кодера (node scripts/slice.mjs commit).',
+    ...(isCoder
+      ? [...renderCoderTestLines(testCommands), CODER_NO_PROCESS_LINE]
+      : ['Проверки: skills/testing.md (копируй команды, не изобретай)', 'Не коммить в main: срез - в свою ветку кодера (node scripts/slice.mjs commit).']),
   ].join('\n'));
   process.exit(0);
 }
@@ -307,11 +329,12 @@ const taskPathLine = (() => {
 const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 16);
 const commitQ = sh('git log -1 --format="%h %s" -- src backend e2e');
 const lastCommit = !commitQ.ok ? `не определено (${commitQ.err}: shell не смог вызвать git)` : commitQ.out || 'нет коммитов кода';
-const frontVerdict = await checkFront();
-const envBlock = renderEnvironmentBlock({ front: frontVerdict });
+// k5966: кодера не гоняем по процессным пробам (стенд/порт) - ему нужен только код.
+const frontVerdict = isCoder ? null : await checkFront();
+const envBlock = isCoder ? '' : renderEnvironmentBlock({ front: frontVerdict });
 const cardEstimate = parseCardEstimate(card);
 const calibratedLine = (() => {
-  if (!cardEstimate) return '- оценка: не задана в полях complexity/estimateMinutes карточки (spawn-guard не пропустит старт без оценки)';
+  if (!cardEstimate) return '- оценка: не задана в полях complexity/estimateMinutes карточки' + (isCoder ? '' : ' (spawn-guard не пропустит старт без оценки)');
   try {
     const input = calibrationInput();
     const calibration = calibrateCoefficients(input.records, { window: input.window });
@@ -354,6 +377,38 @@ const minimal = argv.includes('--minimal');
 // Категории простоев: список приходит из одной точки правды (scripts/blocked-reasons.mjs),
 // чтобы бриф и валидация agent-timer не разъезжались.
 const blockedCategories = BLOCKED_REASONS.map((r) => `\`${r}\` (${BLOCKED_REASON_HINTS[r]})`).join(', ');
+// k5966: хвост брифа кодера - тесты среза и отчёт, без процессной обвязки.
+const coderTail = isCoder
+  ? [
+      '- границы: правь только файлы среза; чужие файлы не трогай.',
+      ['## Тесты среза', ...renderCoderTestLines(testCommands)].join('\n'),
+      ['## Отчёт', '- что изменено (файл:строка), числа прогонов, что «не применимо»/«не проверял»', '- ' + renderRulesReportLine(modeValue), CODER_REPORT_LINE].join('\n'),
+      CODER_NO_PROCESS_LINE,
+    ].join('\n\n')
+  : [
+      '## Проверки',
+      '- стенд: `node scripts/backend.mjs status` (:8080); при ожидании читать `node scripts/backend.mjs logs --tail 50` и не ждать дольше 2 минут без лога',
+      '- фронт :5173: лог дев-сервера — вывод джобы `Start frontend dev server` (снять через job_output), отдельного файла нет',
+      '- код: `npm run test`, `npm run typecheck:all`, `npx eslint` по изменённым файлам',
+      '- typecheck своего среза: `node scripts/typecheck-scope.mjs` (не краснеть из-за чужих файлов; `--all` — весь проект)',
+      '- гейты паритета: `node scripts/parity/full-diff.mjs --screen <slug>` (фикстура 50 для экранов похода)',
+      '- интерактив по сценарию задачи (обязателен, если карточка меняет поведение UI)',
+      '- в конце: `node scripts/polygon.mjs --reset` → «эталон: ДА»',
+      '',
+      '## Блокеры (этап blocked)',
+      '- ждёшь, перезапускаешь или разбираешься с окружением → запиши простой с причиной и минутами:',
+      `  \`node scripts/agent-timer.mjs stage --agent ${agent} --name blocked --reason <категория> --sec <секунды> --note "<что именно>"\``,
+      '- просто работал → ничего не пиши: blocked только про вынужденный простой.',
+      '- категории: ' + blockedCategories,
+      '',
+      '## Отчёт',
+      '- что изменено (файл:строка), числа прогонов, что «не применимо»/«не проверял»',
+      '- ' + renderRulesReportLine(modeValue),
+      `- этапы с минутами: именованные этапы (study/implement/tests/gates/interactive/report) пишутся автоматически из session-событий (hooks); явно — \`stage_report\` (card, stage, sec) или \`node scripts/agent-timer.mjs stage --agent ${agent} --name <этап> --mode ${modeArg} --sec <секунды>\` — только если автоматических этапов нет или нужно уточнить (не дублируй их); замер только с \`other\` — work_unknown и в калибровку k не входит`,
+      '',
+      'Не коммить в main: срез коммитится в свою ветку кодера (node scripts/slice.mjs commit); мерж/пуш - оркестратор.',
+    ].join('\n');
+
 const brief = `сгенерировано brief.mjs
 # Бриф: ${agent} (карточка ${cardId})${minimal ? ' · минимальный' : ''}
 
@@ -385,27 +440,7 @@ ${practiceLines.join('\n')}
 ${minimal ? '' : `## Прочитать скилы (обязательно для этой карточки)\n${[...skills].map((s) => `- ${s}`).join('\n')}`}
 
 ${aegis.size ? '\n## Aegis-практики (если скилы доступны)\n' + [...aegis].map((a) => '- ' + a).join('\n') + '\n' : ''}
-## Проверки
-- стенд: \`node scripts/backend.mjs status\` (:8080); при ожидании читать \`node scripts/backend.mjs logs --tail 50\` и не ждать дольше 2 минут без лога
-- фронт :5173: лог дев-сервера — вывод джобы \`Start frontend dev server\` (снять через job_output), отдельного файла нет
-- код: \`npm run test\`, \`npm run typecheck:all\`, \`npx eslint\` по изменённым файлам
-- typecheck своего среза: \`node scripts/typecheck-scope.mjs\` (не краснеть из-за чужих файлов; \`--all\` — весь проект)
-- гейты паритета: \`node scripts/parity/full-diff.mjs --screen <slug>\` (фикстура 50 для экранов похода)
-- интерактив по сценарию задачи (обязателен, если карточка меняет поведение UI)
-- в конце: \`node scripts/polygon.mjs --reset\` → «эталон: ДА»
-
-## Блокеры (этап blocked)
-- ждёшь, перезапускаешь или разбираешься с окружением → запиши простой с причиной и минутами:
-  \`node scripts/agent-timer.mjs stage --agent ${agent} --name blocked --reason <категория> --sec <секунды> --note "<что именно>"\`
-- просто работал → ничего не пиши: blocked только про вынужденный простой.
-- категории: ${blockedCategories}
-
-## Отчёт
-- что изменено (файл:строка), числа прогонов, что «не применимо»/«не проверял»
-- ${renderRulesReportLine(modeValue)}
-- этапы с минутами: именованные этапы (study/implement/tests/gates/interactive/report) пишутся автоматически из session-событий (hooks); явно — \`stage_report\` (card, stage, sec) или \`node scripts/agent-timer.mjs stage --agent ${agent} --name <этап> --mode ${modeArg} --sec <секунды>\` — только если автоматических этапов нет или нужно уточнить (не дублируй их); замер только с \`other\` — work_unknown и в калибровку k не входит
-
-Не коммить в main: срез коммитится в свою ветку кодера (node scripts/slice.mjs commit); мерж/пуш - оркестратор.
+${coderTail}
 `;
 
 fs.writeFileSync(out, brief);
