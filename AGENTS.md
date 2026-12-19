@@ -312,7 +312,7 @@ provisions/        дизайн-система (design-pack) и макеты (de
 | Писать код (качество R1–R12) | `skills/coding-rules.md` |
 | Походы/каталог/деньги/mock/auth | `skills/domain-rules.md` |
 | Нужен инструмент/плагин/скилл или оптимизация процесса | `skills/research-tools.md` |
-| Оценить задачу C1-C5 (сложность, риски, лимиты) | `skills/estimation.md` |
+| Оценить задачу C1-C5 (сложность, риски, лимиты) | бандл `@local/dsh-orchestrator`: `dsh-orchestrator/instructions/dsh-orchestrator/references/estimation.md` (ссылка в `SKILL.md`) |
 | Мой мандат и правила оркестрации (роль, флоу, режимы, инструменты) | `skills/orchestrator.md` |
 | Брифовать саб-агента / принять отчёт | `skills/subagent-brief.md` |
 | Ретро захода: что сработало, какие грабли | `skills/retro.md` — обновлять в конце каждого захода |
