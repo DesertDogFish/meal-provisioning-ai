@@ -26,6 +26,7 @@ const CANONICAL = [
   'notification_list', 'notification_ack', 'notification_ack_all',
   'git_status', 'git_diff', 'slice_commit', 'slice_merge', 'git_push', 'guard_check',
   'improvement_list', 'improvement_choose', 'improvement_close',
+  'config_show', 'config_import', 'config_export',
 ]
 
 /**
