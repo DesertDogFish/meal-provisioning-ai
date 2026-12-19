@@ -47,6 +47,10 @@ whenToUse: The user says "режим оркестратора", asks to take the
 Метаданные определения (`metadata`) — name, description, JSON-схема аргументов и
 `output.render`; но имена и сигнатуры берутся из SDK текущего шага, а не из памяти.
 
+**Приём работы:** Triage не стартует без апрува владельца; найденные оркестратором баги заводятся сразу в Todo с полным описанием; бриф живёт в карточке (вкладка «Бриф», `brief_set`/`brief_show`), tmp-файл - только явный `--out`; приёмка - оркестратор по диффу и тестам.
+
+**Никаких внешних файлов.** Бандл не читает и не пишет файлов в проекте: runtime-состояние (доска, карточки, брифы, dispatch, флоу, журналы, метрики, локи, ci-статус, конфиг процесса) живёт в store `.dsh/orchestrator.db`. Единственное исключение - вложения (attachments), пока не решено хранить их в БД. Markdown и JSON-дампы - только явный экспорт по запросу. Конфиг, поставляемый самим бандлом, лежит в пакете.
+
 **Динамические данные не держи в памяти.** Пул, агенты, слоты, доска, замеры, колонки, релизы,
 настройки меняются каждую минуту: перед решением спрашивай API (`pool_show`, `agent_status`,
 `orchestrator_status`, `card_find`, `metric_show`, `log_tail`, `ci_status`), а не прошлый вывод.
@@ -96,7 +100,7 @@ whenToUse: The user says "режим оркестратора", asks to take the
 3. **Guard и spawn-guard до старта агента.** Читать `node scripts/guard-api.mjs --measure --strict`
    и `node scripts/process-settings.mjs --key <ключ>`; красный гейт → выполнить `nextActions`/`починить:`.
 4. **Dispatch только через `scripts/dispatch.mjs`** (он прогоняет spawn-guard до отправки);
-   бриф собирает `scripts/brief.mjs`, задание пишется файлом. До dispatch — `agent-timer start`
+   бриф живёт в карточке (store, вкладка «Бриф», инструменты brief_set/brief_show), задание читается оттуда; scripts/brief.mjs с tmp-файлом - переходный путь до k5807. До dispatch — `agent-timer start`
    с моделью из пула, после — живой субагент и `spawn-ack`.
 5. **Пул и worktree:** состав пула — из `scripts/process-config.json` (см. практику 13) и
    `pool_show`; каждому кодеру свой worktree, общий стенд под замком.

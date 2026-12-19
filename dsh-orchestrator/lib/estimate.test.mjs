@@ -6,7 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
-import { formatEstimate, readEstimate } from './estimate.mjs';
+import { calibrationRecordsFromStore, formatEstimate, readEstimate } from './estimate.mjs';
+import { calibrateCoefficients } from './guard/lib/estimate-calibration.mjs';
+import { parseRawRecords } from './guard/lib/metrics-raw.mjs';
 import { openStore } from './store/index.mjs';
 import { createCardTools } from './tools/cards.mjs';
 
@@ -94,3 +96,81 @@ describe('card_change: complexity и estimateMinutes доезжают до store
     assert.equal(store.cards.get('k1').estimateMin, null);
   });
 });
+
+describe('calibrationRecordsFromStore: store - тот же факт, что журнал', () => {
+  let dir;
+  let store;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'estimate-records-'));
+    store = openStore({ file: path.join(dir, 'orchestrator.db') });
+    store.columns.save({ id: 'todo', title: 'Todo', position: 0 });
+  });
+
+  afterEach(() => {
+    store.close();
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+
+  const START = '2026-12-18T10:00:00.000Z';
+  const at = (minutes) => new Date(Date.parse(START) + minutes * 60000).toISOString();
+
+  /** Один и тот же факт двумя путями: замер в store и finish-строка журнала. */
+  const CASES = [
+    { card: 'k1', complexity: 1, estimateMin: 10, minutes: 10, stages: [{ name: 'implement', sec: 600 }] },
+    { card: 'k2', complexity: 2, estimateMin: 20, minutes: 30, stages: [{ name: 'implement', sec: 1800 }] },
+    { card: 'k3', complexity: 3, estimateMin: 30, minutes: 40, stages: [{ name: 'study', sec: 600 }, { name: 'implement', sec: 1800 }] },
+    { card: 'k4', complexity: 4, estimateMin: 40, minutes: 60, stages: [{ name: 'implement', sec: 3600 }] },
+  ];
+
+  const seed = () => {
+    for (const c of CASES) {
+      store.cards.create({ id: c.card, columnId: 'todo', title: c.card });
+      store.measurements.add({
+        cardId: c.card, agent: 'coder-1', model: 'sub/model', complexity: c.complexity,
+        startTs: START, finishTs: at(c.minutes), estimateMin: c.estimateMin, stages: c.stages,
+      });
+    }
+  };
+
+  /** Те же замеры глазами журнала: finish-строка, как её пишет таймер. */
+  const journal = () => CASES.map((c) => JSON.stringify({
+    kind: 'finish', card: c.card, agent: 'coder-1', role: 'coder', model: 'sub/model',
+    complexity: c.complexity, estimate_min: c.estimateMin, total_min: c.minutes,
+    stage_min: Object.fromEntries(c.stages.map((s) => [s.name, s.sec / 60])),
+    ts: at(c.minutes),
+  })).join('\n');
+
+  it('k из store равен k из файла на одинаковых данных', () => {
+    seed();
+    const fromStore = calibrateCoefficients(calibrationRecordsFromStore(store), { window: 30 });
+    const fromFile = calibrateCoefficients(parseRawRecords(journal()), { window: 30 });
+    const units = (calibration) => Object.fromEntries(calibration.pairs.map((p) => [p.card, p.unit]));
+    assert.deepEqual(units(fromStore), units(fromFile));
+    assert.equal(fromStore.n, fromFile.n);
+    assert.equal(fromStore.global, fromFile.global);
+  });
+
+  it('пустой замер не входит ни из store, ни из файла', () => {
+    store.cards.create({ id: 'k1', columnId: 'todo', title: 'k1' });
+    store.measurements.add({
+      cardId: 'k1', agent: 'coder-1', complexity: 1, estimateMin: 10,
+      startTs: START, finishTs: at(0.3), stages: [{ name: 'other', sec: 20 }],
+    });
+    assert.deepEqual(calibrationRecordsFromStore(store), []);
+    const raw = JSON.stringify({
+      kind: 'finish', card: 'k1', agent: 'coder-1', role: 'coder', complexity: 1,
+      estimate_min: 10, total_min: 0.3, stage_min: { other: 0.3 }, ts: at(0.3),
+    });
+    assert.equal(calibrateCoefficients(parseRawRecords(raw)).excludedEmpty, 1);
+  });
+
+  it('без карточки, без оценки и незакрытый замер пропускаются', () => {
+    seed();
+    store.measurements.add({ agent: 'coder-1', startTs: START, finishTs: at(5), estimateMin: 10 });
+    store.measurements.add({ cardId: 'k1', agent: 'coder-1', startTs: START, finishTs: at(5) });
+    store.measurements.add({ cardId: 'k1', agent: 'coder-1', startTs: START, estimateMin: 10 });
+    assert.equal(calibrationRecordsFromStore(store).length, CASES.length);
+  });
+});
+

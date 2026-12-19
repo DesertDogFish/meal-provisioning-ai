@@ -23,7 +23,7 @@ const opt = (type) => Object.freeze({ type, required: false });
 const contract = (cardRequired, fields) => Object.freeze({ cardRequired, fields: Object.freeze(fields) });
 
 /**
- * Виды O.2: 59 видов из таблицы приложения O.2 (tasks/orchestrator-plugin-epic.md).
+ * Виды O.2: 65 видов из таблицы приложения O.2 (tasks/orchestrator-plugin-epic.md).
  * cardRequired - колонка card_id: «да» -> true, «null»/«null допустим» -> false.
  */
 export const O2_EVENT_REGISTRY = Object.freeze({
@@ -375,53 +375,34 @@ export const O2_EVENT_REGISTRY = Object.freeze({
     model: req('text'),
     provider: req('text'),
   }),
+  // Перенесены из NON_O2_EVENT_KINDS: контракты уже жили в коде, O.2 дополнен ими.
+  comment_deleted: contract(true, {
+    commentId: req('text'),
+    author: opt('text'),
+  }),
+  integrate_files_augmented: contract(false, {
+    files: req('stringArray'),
+    source: req('text'),
+  }),
+  integrate_tasks_resolved: contract(true, {
+    files: req('stringArray'),
+    takenFrom: req('text'),
+    branch: req('text'),
+  }),
+  tick: contract(false, {}),
+  release_published: contract(false, {}),
+  tool_call: contract(true, { tool: req('text') }),
 });
 
 /**
- * Виды вне таблицы O.2, которые уже живут в коде и журнале. Каждый - с причиной:
- * либо его пишет существующий код, либо он заведён отдельной карточкой и в O.2-таблицу
- * ещё не внесён. Новый вид сюда добавляется только вместе с причиной.
+ * Виды вне таблицы O.2. Сейчас пуст: все виды кода внесены в O.2.
+ * Новый вид сюда добавляется только вместе с причиной, почему его нет в O.2.
  */
-export const NON_O2_EVENT_KINDS = Object.freeze({
-  comment_deleted: Object.freeze({
-    reason: 'заведён k5229: удаление комментария; в таблице O.2 спеки вида нет - дополнение спеки отдельной карточкой',
-    contract: contract(true, {
-      commentId: req('text'),
-      author: opt('text'),
-    }),
-  }),
-  tick: Object.freeze({
-    reason: 'пишут тесты board-io как маркер времени журнала; O.2 такого вида не содержит',
-    contract: contract(false, {}),
-  }),
-  release_published: Object.freeze({
-    reason: 'вид в CARD_HISTORY_KINDS ретенции (prune.mjs): история карточек не чистится; писателей нет, тест prune пишет его как защищённый вид',
-    contract: contract(false, {}),
-  }),
-  tool_call: Object.freeze({
-    reason: 'пишут тесты services как атрибуцию вызова инструмента; O.2 такого вида не содержит',
-    contract: contract(true, { tool: req('text') }),
-  }),
-  integrate_files_augmented: Object.freeze({
-    reason: 'пишет services/integrate.mjs: список файлов, не входивших в срез; в O.2 вида нет',
-    contract: contract(false, {
-      files: req('stringArray'),
-      source: req('text'),
-    }),
-  }),
-  integrate_tasks_resolved: Object.freeze({
-    reason: 'пишет scripts/integrate.mjs: как разрешены конфликты файлов задачи; в O.2 вида нет',
-    contract: contract(true, {
-      files: req('stringArray'),
-      takenFrom: req('text'),
-      branch: req('text'),
-    }),
-  }),
-});
+export const NON_O2_EVENT_KINDS = Object.freeze({});
 
 /**
- * Единая таблица для валидатора: O.2-виды и виды вне O.2 (с причинами выше).
- * По ней строится EVENT_PAYLOADS; тест полноты проверяет её против таблицы O.2.
+ * Единая таблица для валидатора: O.2-виды и (если появятся) виды вне O.2 с причинами.
+ * Тест полноты проверяет её против таблицы O.2.
  */
 export const EVENT_PAYLOADS = Object.freeze(Object.fromEntries([
   ...Object.entries(O2_EVENT_REGISTRY),

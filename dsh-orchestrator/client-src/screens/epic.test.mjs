@@ -172,6 +172,32 @@ test('чистые хелперы: эпики по ордеру, прогрес�
   assert.ok(locked.reason.includes('k102'))
 })
 
+test('статусы: data-status на карточке и детях, смена статуса меняет иконку и текущего', async () => {
+  const board = structuredClone(BOARD)
+  const transport = {
+    board: async () => board,
+    call: async () => { throw new ToolError('NOT_CONNECTED', NOT_CONNECTED_TEXT) },
+  }
+  const hostElement = await mount(React.createElement(EpicScreen, { transport }))
+
+  const card = hostElement.querySelector('.task-card')
+  assert.equal(card.getAttribute('data-status'), 'waiting')
+  assert.equal(card.querySelector('.status-i').getAttribute('data-status'), 'waiting')
+
+  await click(card)
+  const childOf = (id) => [...hostElement.querySelectorAll('.d1-epic-child')]
+    .find((node) => node.querySelector('.tc-id')?.textContent === id)
+  assert.equal(childOf('k102').querySelector('.status-i').getAttribute('data-status'), 'running')
+  assert.ok(childOf('k102').classList.contains('is-current'))
+  assert.equal(childOf('k101').querySelector('.status-i').getAttribute('data-status'), 'waiting')
+
+  board.cards.find((item) => item.id === 'k102').status = 'blocked'
+  await click(hostElement.querySelector('.col-add'))
+
+  assert.equal(childOf('k102').querySelector('.status-i').getAttribute('data-status'), 'blocked')
+  assert.equal(childOf('k102').classList.contains('is-current'), false)
+})
+
 test('loading: до ответа транспорта - скелетон из S10', async () => {
   let resolveBoard
   const transport = {
