@@ -25,7 +25,7 @@ export default `/* S3 · Drawer карточки - стили страницы 0
   80% { transform: translateX(1px); }
 }
 
-@scope (.orch-panel-root) {
+@scope (.orch-card-drawer) {
   /* ---------- иконки (набор drawer'а) ---------- */
   :scope {
     --ic-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E");
@@ -474,6 +474,25 @@ export default `/* S3 · Drawer карточки - стили страницы 0
   [data-state="attachments"] .pane-attachments,
   [data-state="attachments-empty"] .pane-attachments,
   [data-state="measures"] .pane-measures { display: block; }
+
+  /* ---------- шапка панели: card.css ---------- */
+  .pane-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+
+  .pane-title {
+    color: var(--text-dim);
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
 
   [data-state="comments"] .drawer-body { display: flex; flex-direction: column; overflow: hidden; }
   [data-state="comments"] .pane-comments { display: flex; flex: 1; flex-direction: column; min-height: 0; }

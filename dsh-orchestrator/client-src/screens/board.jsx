@@ -1014,7 +1014,7 @@ export function BoardView({ transport, search = '', onSearch }) {
   }), [dragId, dropColumn, requestMove])
 
   return (
-    <section className="surface-panel board orch-board" aria-label="Доска оркестратора">
+    <section className="surface-panel orch-board" aria-label="Доска оркестратора">
       <style>{BOARD_CSS}</style>
       <style>{EPIC_CSS}</style>
       {state.status === 'ready' ? (

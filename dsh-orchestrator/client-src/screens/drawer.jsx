@@ -813,10 +813,10 @@ function EpicStackSection({ card, transport, onOpenCard }) {
   const open = (id) => onOpenCard?.(id)
 
   return (
-    <section className="orch-epic epic-drawer" aria-label="Стек эпика">
+    <section className="orch-epic" aria-label="Стек эпика">
       <style>{EPIC_CSS}</style>
-      <div className="epic-drawer-head">
-        <span className="meta-label">Стек эпика</span>
+      <div className="pane-head">
+        <span className="pane-title">Стек эпика</span>
       </div>
       {state.status === 'loading' ? <p className="empty-note" role="status">Загрузка стека…</p> : null}
       {state.status === 'error' ? (
@@ -841,7 +841,7 @@ function EpicStackSection({ card, transport, onOpenCard }) {
               <span className="epic-progress-fill" style={{ width: state.progress.percent + '%' }} />
             </span>
           </div>
-          <div className="d1-epic-children-inner epic-drawer-children">
+          <div className="d1-epic-children-inner">
             {state.children.map((child, index) => (
               <div className={'d1-epic-child' + (child.status === 'running' ? ' is-current' : '')} key={child.id}>
                 <span className="d1-order" aria-hidden="true">{index + 1}</span>

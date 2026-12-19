@@ -330,7 +330,7 @@ test('стек эпика: дети по orderNo из /board, прогресс �
   const opened = []
   const view = await mount({ cardId: 'k4687', transport, onOpenCard: (id) => opened.push(id) })
 
-  const section = view.host.querySelector('.epic-drawer')
+  const section = view.host.querySelector('.orch-epic')
   assert.ok(section, 'нет секции «Стек эпика»')
   assert.ok(section.textContent.includes('Стек эпика'))
   assert.deepEqual(
@@ -351,7 +351,7 @@ test('стек эпика: сбой /board - честная заметка, draw
     board: Object.assign(new Error('store недоступен'), { code: 'HTTP_500' }),
   })
   const view = await mount({ cardId: 'k4687', transport })
-  const alert = view.host.querySelector('.epic-drawer .notice[role="alert"]')
+  const alert = view.host.querySelector('.orch-epic .notice[role="alert"]')
   assert.ok(alert)
   assert.ok(alert.textContent.includes('store недоступен'))
   await view.unmount()
@@ -360,7 +360,7 @@ test('стек эпика: сбой /board - честная заметка, draw
 test('стек эпика: без детей секции нет и /board не дёргается', async () => {
   const transport = fakeTransport()
   const view = await mount({ cardId: 'k4687', transport })
-  assert.equal(view.host.querySelector('.epic-drawer'), null)
+  assert.equal(view.host.querySelector('.orch-epic'), null)
   assert.equal(transport.calls.some(([tool]) => tool === 'board'), false)
   await view.unmount()
 })

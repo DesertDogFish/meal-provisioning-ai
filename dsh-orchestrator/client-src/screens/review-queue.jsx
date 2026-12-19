@@ -626,7 +626,7 @@ export function ReviewQueueScreen({ transport }) {
                   <ComplexitySpectrum cards={cards} active={complexity} onPick={setComplexity} />
 
                   <div className="review-toolbar">
-                    <div className="seg review-filter" role="group" aria-label="Фильтр по вердикту">
+                    <div className="seg" role="group" aria-label="Фильтр по вердикту">
                       <button
                         type="button"
                         className={stateFilter === 'all' ? 'is-active' : undefined}
