@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
+import { boardCalibration, cardTime, columnTime, measurementsByCard } from '../board-time.mjs';
 import { calibrationRecordsFromStore } from '../estimate.mjs';
 import { needsOwner, stageByColumn } from '../flow-engine/engine.mjs';
 import { flowForCard } from '../flow-runner.mjs';
@@ -692,10 +693,22 @@ function createHandlers(resolve) {
   /**
    * Доска целиком: колонки со счётчиками и краткие карточки tools.find.
    * limit = число карточек, чтобы find не обрезал доску молча (у него дефолт 50).
+   * k5936: на карточку - время (прогноз/прошло/остаток/перерасход), на колонку - сумма
+   * прогноза или остатка (Done/Archive без суммы); считает сервер, клиент только рисует.
    */
   const board = (request) => {
     const { store, tools } = resolve(request);
     const total = cardCount(store);
+    const now = new Date();
+    const calibration = boardCalibration(store);
+    const byCard = measurementsByCard(store);
+    const cards = tools.find({ limit: Math.max(1, total) })
+      .map((card) => ({ ...card, ...cardTime(card, byCard.get(card.id) ?? [], calibration, now) }));
+    const byColumn = new Map();
+    for (const card of cards) {
+      if (!byColumn.has(card.columnId)) byColumn.set(card.columnId, []);
+      byColumn.get(card.columnId).push(card);
+    }
     return json(200, {
       columns: store.columns.list().map((column) => ({
         id: column.id,
@@ -703,8 +716,9 @@ function createHandlers(resolve) {
         position: column.position,
         wipLimit: column.wipLimit,
         cards: store.cards.countByColumn(column.id),
+        time: columnTime(column, byColumn.get(column.id) ?? []),
       })),
-      cards: tools.find({ limit: Math.max(1, total) }),
+      cards,
     });
   };
 

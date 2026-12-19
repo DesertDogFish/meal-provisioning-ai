@@ -995,6 +995,20 @@ var drawer_css_default = `/* S3 · Drawer карточки - стили стра
 }
 `;
 
+// client-src/styles/epic-frame-css.js
+var epic_frame_css_default = `
+  [data-epic="mint"] { --epic-color: var(--epic-mint); }
+  [data-epic="blue"] { --epic-color: var(--epic-blue); }
+  [data-epic="yellow"] { --epic-color: var(--epic-yellow); }
+  [data-epic="pink"] { --epic-color: var(--epic-pink); }
+  [data-epic="violet"] { --epic-color: var(--epic-violet); }
+  [data-epic="orange"] { --epic-color: var(--epic-orange); }
+  .task-card[data-epic] .task-card__surface { padding-right: 6px; border-width: 4px; border-color: var(--epic-color); }
+  .task-card[data-epic] .tc-layer { border-color: var(--epic-color); }
+  .task-card[data-epic][data-epic-role="child"] .task-card__surface { border-width: 3px; border-style: dashed; box-shadow: none; }
+  .d1-epic-child-card[data-epic] { border-color: var(--epic-color); border-style: dashed; }
+`;
+
 // client-src/styles/epic-css.js
 var epic_css_default = `@scope (.orch-epic) {
   :scope {
@@ -1100,10 +1114,7 @@ var epic_css_default = `@scope (.orch-epic) {
   .task-card[data-type="ci"] { --strip: var(--type-ci-strip); }
   .task-card[data-type="docs"] { --strip: var(--type-docs-strip); }
   .task-card[data-type="tech"] { --strip: var(--type-tech-strip); }
-  .task-card[data-epic] .task-card__surface { padding-right: 6px; border-width: 4px; }
-  .task-card[data-epic="mint"] .task-card__surface { border-color: var(--epic-mint); }
-  .task-card[data-epic="mint"] .tc-layer { border-color: var(--epic-mint); }
-  .task-card[data-epic][data-epic-role="child"] .task-card__surface { border-width: 3px; border-style: dashed; box-shadow: none; }
+${epic_frame_css_default}
   .task-card[data-status="running"] .task-card__surface { background: color-mix(in srgb, var(--success) 4%, var(--surface)); }
   .task-card[data-status="blocked"] .task-card__surface { border-color: color-mix(in srgb, var(--danger) 12%, var(--border)); background: color-mix(in srgb, var(--danger) 6%, var(--surface)); box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 8%, transparent); animation: tc-blocked-glow 2.4s ease-in-out infinite; }
   @keyframes tc-blocked-glow { 0%, 100% { box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 8%, transparent); } 50% { box-shadow: 0 0 15px color-mix(in srgb, var(--danger) 18%, transparent); } }
@@ -2280,6 +2291,18 @@ function CardDrawer({ cardId, transport: provided, onClose, onOpenCard }) {
 // client-src/screens/epic.jsx
 var import_react3 = __toESM(require("react"), 1);
 
+// client-src/screens/epic-color.js
+var EPIC_TONES = Object.freeze(["mint", "blue", "yellow", "pink", "violet", "orange"]);
+function epicTone(id) {
+  const text = String(id ?? "");
+  let hash = 2166136261;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return EPIC_TONES[(hash >>> 0) % EPIC_TONES.length];
+}
+
 // client-src/screens/states.jsx
 var import_react2 = __toESM(require("react"), 1);
 var STATES_CSS = `
@@ -2578,13 +2601,15 @@ function StatusIcon({ status = "waiting", reason }) {
     }
   );
 }
-function EpicChild({ child, order, lock, onOpenCard }) {
+function EpicChild({ child, order, lock, onOpenCard, epicId }) {
   const current = child.status === "running";
   const open = () => onOpenCard(child.id);
   return /* @__PURE__ */ import_react3.default.createElement("div", { className: "d1-epic-child" + (lock.locked ? " is-locked" : "") + (current ? " is-current" : "") }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "d1-order" + (lock.locked ? " is-locked" : ""), "aria-hidden": "true" }, lock.locked ? /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-lock" }) : order), /* @__PURE__ */ import_react3.default.createElement(
     "div",
     {
       className: "d1-epic-child-card",
+      "data-epic": epicTone(epicId ?? child.parent ?? ""),
+      "data-epic-role": "child",
       role: "button",
       tabIndex: 0,
       "aria-label": "Открыть карточку " + child.id + ": " + child.title,
@@ -2620,7 +2645,7 @@ function EpicChildren({ epic, boardChildren, flags, transport, onOpenCard }) {
       "aria-valuenow": progress.done
     },
     /* @__PURE__ */ import_react3.default.createElement("span", { className: "epic-progress-fill", style: { width: progress.percent + "%" } })
-  )), nearest.length ? /* @__PURE__ */ import_react3.default.createElement("div", { className: "epic-ribbon", "aria-label": "Ближайшие по ордеру" }, nearest.map((child) => /* @__PURE__ */ import_react3.default.createElement("span", { className: "epic-ribbon-chip", key: child.id }, child.id))) : null, note ? /* @__PURE__ */ import_react3.default.createElement("p", { className: "epic-note", role: "status" }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), note) : null, children.map((child, index) => /* @__PURE__ */ import_react3.default.createElement(EpicChild, { key: child.id, child, order: index + 1, lock: lockOf(children, index, flags.free), onOpenCard })), /* @__PURE__ */ import_react3.default.createElement("div", { className: "epic-foot" }, /* @__PURE__ */ import_react3.default.createElement(
+  )), nearest.length ? /* @__PURE__ */ import_react3.default.createElement("div", { className: "epic-ribbon", "aria-label": "Ближайшие по ордеру" }, nearest.map((child) => /* @__PURE__ */ import_react3.default.createElement("span", { className: "epic-ribbon-chip", key: child.id }, child.id))) : null, note ? /* @__PURE__ */ import_react3.default.createElement("p", { className: "epic-note", role: "status" }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), note) : null, children.map((child, index) => /* @__PURE__ */ import_react3.default.createElement(EpicChild, { key: child.id, child, order: index + 1, lock: lockOf(children, index, flags.free), onOpenCard, epicId: epic.id })), /* @__PURE__ */ import_react3.default.createElement("div", { className: "epic-foot" }, /* @__PURE__ */ import_react3.default.createElement(
     "button",
     {
       className: "btn btn-secondary btn-sm epic-add",
@@ -2650,7 +2675,7 @@ function EpicCard({ epic, boardChildren, flags, transport, onOpenCard }) {
       "data-type": epic.type ?? "",
       "data-priority": epic.priority ?? "P2",
       "data-status": epic.status ?? "waiting",
-      "data-epic": "mint",
+      "data-epic": epicTone(epic.id),
       onClick: toggle
     },
     /* @__PURE__ */ import_react3.default.createElement("span", { className: "tc-layers", "aria-hidden": "true" }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "tc-layer l2" }), /* @__PURE__ */ import_react3.default.createElement("i", { className: "tc-layer l1" })),
@@ -2716,6 +2741,49 @@ var Component = EpicScreen;
 
 // client-src/screens/board.jsx
 var import_react5 = require("react");
+
+// client-src/screens/board-time.js
+var int = (value) => {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.round(number) : 0;
+};
+function durationLabel(minutes) {
+  const total = Math.max(0, int(minutes));
+  if (total < 60) return total + " мин";
+  const hours = Math.floor(total / 60);
+  const rest = total % 60;
+  return rest ? hours + " ч " + rest + " м" : hours + " ч";
+}
+function cardTimeView(card, column) {
+  if (!card || card.forecastMin === null || card.forecastMin === void 0) return null;
+  const sumKind = column?.time?.sumKind ?? null;
+  if (!sumKind) return null;
+  const forecast = int(card.forecastMin);
+  const elapsed = int(card.elapsedMin);
+  const overrun = card.overrunMin === null || card.overrunMin === void 0 ? 0 : int(card.overrunMin);
+  const remaining = card.remainingMin === null || card.remainingMin === void 0 ? 0 : Math.max(0, int(card.remainingMin));
+  if (overrun > 0) {
+    return {
+      text: "перерасход " + overrun + " мин",
+      title: "прогноз " + forecast + " мин · прошло " + elapsed + " мин · перерасход " + overrun + " мин",
+      overrun: true
+    };
+  }
+  const title = "прогноз " + forecast + " мин · прошло " + elapsed + " мин · осталось " + remaining;
+  if (card.started === true) return { text: "осталось ~" + remaining + " мин", title, overrun: false };
+  return { text: "~" + forecast + " мин", title, overrun: false };
+}
+function columnTimeView(column) {
+  const time = column?.time;
+  if (!time || !time.sumKind || time.sumMin === null || time.sumMin === void 0) return null;
+  const sum = Math.max(0, int(time.sumMin));
+  const overrun = time.overrunMin === null || time.overrunMin === void 0 ? 0 : int(time.overrunMin);
+  const parts = ["карточек: " + int(time.cards), "без оценки: " + int(time.noEstimate)];
+  if (overrun > 0) parts.push("перерасход: " + overrun + " мин");
+  return { text: "Σ ~" + durationLabel(sum), title: parts.join(" · "), overrun: overrun > 0 };
+}
+
+// client-src/screens/board.jsx
 var DONE_TITLE = "done";
 var IN_PROGRESS_TITLE = "in progress";
 var EMPTY_FILTERS = Object.freeze({
@@ -2910,6 +2978,8 @@ var BOARD_CSS = `
   .col-name { color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; white-space: nowrap; }
   .col-wip { color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .col-wip.is-over { color: var(--danger); font-weight: 600; }
+  /* k5936: неброская сумма колонки: сжимается/обрезается первой, не ломая шапку. */
+  .col-time { min-width: 0; flex: 0 1 auto; overflow: hidden; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
   .count-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .col-add { display: grid; place-items: center; width: 28px; height: 28px; margin-left: auto; flex: none; border-radius: var(--r-icon); color: var(--text-muted); cursor: pointer; }
   .col-add:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
@@ -2949,6 +3019,7 @@ var BOARD_CSS = `
   .task-card .task-card__surface { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 6px; min-height: 84px; padding: 10px 10px 10px 14px; border: 2px solid var(--border); border-radius: var(--r-card); background: var(--surface); transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out); }
   .task-card .task-card__surface::before { content: ""; position: absolute; top: 8px; bottom: 8px; left: 0; width: 6px; border-radius: 0 3px 3px 0; background: var(--strip, var(--border-strong)); }
   .task-card:hover .task-card__surface { border-color: var(--border-strong); }
+  ${epic_frame_css_default}
   .task-card[data-type="feat"] { --strip: var(--type-feat-strip); }
   .task-card[data-type="bug"] { --strip: var(--type-bug-strip); }
   .task-card[data-type="process"] { --strip: var(--type-process-strip); }
@@ -2972,6 +3043,9 @@ var BOARD_CSS = `
   .task-card .tc-status { --sz: 14px; }
   .task-card .tc-agent { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
   .task-card .tc-tags { overflow: hidden; color: var(--text-dim); font-size: var(--fs-micro); text-overflow: ellipsis; }
+  /* k5936: время - мелкий чип в той же мета-строке, не новая строка и не плашка. */
+  .task-card .tc-time { display: inline-flex; align-items: center; flex: none; height: 18px; margin-left: auto; padding: 0 5px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-dim); font-size: var(--fs-micro); line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .task-card .tc-time.is-overrun { background: var(--danger-soft); color: var(--danger-ink); font-weight: 600; }
 
   /* ---------- статусные иконки: app.css ---------- */
   .status-i { --sz: 14px; }
@@ -3229,9 +3303,10 @@ function useLevers(transport) {
     supported
   };
 }
-function BoardCard({ card, dnd }) {
+function BoardCard({ card, dnd, column }) {
   const dragging = dnd.dragId === card.id;
   const epicRole = card.parent ? "child" : void 0;
+  const time = cardTimeView(card, column);
   return /* @__PURE__ */ import_react4.default.createElement(
     "article",
     {
@@ -3241,7 +3316,7 @@ function BoardCard({ card, dnd }) {
       "data-type": card.type ?? "feat",
       "data-priority": card.priority ?? "P2",
       "data-status": card.status ?? "waiting",
-      "data-epic": epicRole ? "mint" : void 0,
+      "data-epic": epicRole ? epicTone(card.parent) : void 0,
       "data-epic-role": epicRole,
       "aria-label": card.id + ": " + card.title,
       onDragStart: (event) => {
@@ -3260,7 +3335,7 @@ function BoardCard({ card, dnd }) {
         "aria-label": "Статус: " + (card.status ?? "waiting"),
         title: card.statusReason || void 0
       }
-    ), card.agent ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-agent" }, card.agent) : null, card.tags?.length ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-tags" }, card.tags.join(" · ")) : null))
+    ), card.agent ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-agent" }, card.agent) : null, card.tags?.length ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-tags" }, card.tags.join(" · ")) : null, time ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-time" + (time.overrun ? " is-overrun" : ""), title: time.title }, time.text) : null))
   );
 }
 function EpicProgress({ progress }) {
@@ -3277,13 +3352,15 @@ function EpicProgress({ progress }) {
     /* @__PURE__ */ import_react4.default.createElement("span", { className: "epic-progress-fill", style: { width: progress.percent + "%" } })
   ));
 }
-function EpicChildRow({ child, order, lock, onOpen, dnd }) {
+function EpicChildRow({ child, order, lock, onOpen, dnd, epicId }) {
   const current = child.status === "running";
   const dragging = dnd?.dragId === child.id;
   return /* @__PURE__ */ import_react4.default.createElement("div", { className: "d1-epic-child" + (lock.locked ? " is-locked" : "") + (current ? " is-current" : "") + (dragging ? " is-dragging" : "") }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "d1-order" + (lock.locked ? " is-locked" : ""), "aria-hidden": "true" }, lock.locked ? /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-lock" }) : order), /* @__PURE__ */ import_react4.default.createElement(
     "div",
     {
       className: "d1-epic-child-card",
+      "data-epic": epicTone(epicId ?? child.parent ?? ""),
+      "data-epic-role": "child",
       role: "button",
       tabIndex: 0,
       draggable: true,
@@ -3334,7 +3411,7 @@ function EpicStack({ epic, stack, flags, onOpenCard, dnd }) {
       "data-type": epic.type ?? "feat",
       "data-priority": epic.priority ?? "P2",
       "data-status": epic.status ?? "waiting",
-      "data-epic": "mint",
+      "data-epic": epicTone(epic.id),
       onClick: toggle
     },
     /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-layers", "aria-hidden": "true" }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "tc-layer l2" }), /* @__PURE__ */ import_react4.default.createElement("i", { className: "tc-layer l1" })),
@@ -3357,7 +3434,8 @@ function EpicStack({ epic, stack, flags, onOpenCard, dnd }) {
       order: index + 1,
       lock: lockOf(stack, index, flags.free),
       onOpen: () => onOpenCard?.(child.id),
-      dnd
+      dnd,
+      epicId: epic.id
     }
   )), /* @__PURE__ */ import_react4.default.createElement("div", { className: "epic-foot" }, /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-secondary btn-sm epic-add", type: "button", onClick: () => onOpenCard?.(epic.id) }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-chev-right", "aria-hidden": "true" }), "Открыть карточку эпика")))) : null);
 }
@@ -3383,6 +3461,7 @@ function BoardColumn({ model, column, cards, epics }) {
   const epicHere = new Set(cards.filter((card) => epics.children.get(card.id)?.length).map((card) => card.id));
   const visibleCards = cards.filter((card) => !(card.parent && epicHere.has(card.parent)));
   const isPreRelease = column.title.trim().toLowerCase() === PRE_RELEASE_TITLE;
+  const time = columnTimeView(column);
   const levers = model.levers;
   const release = levers.currentRelease;
   const releaseTitle = (supported) => !supported ? NOT_CONNECTED_TITLE : release ? void 0 : "Выберите релиз в тулбаре";
@@ -3393,7 +3472,7 @@ function BoardColumn({ model, column, cards, epics }) {
       "data-col": column.id,
       "aria-label": column.title
     },
-    /* @__PURE__ */ import_react4.default.createElement("div", { className: "col-head" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "col-name" }, column.title), /* @__PURE__ */ import_react4.default.createElement("span", { className: "count-chip" }, cards.length), column.wipLimit != null ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "col-wip" + (cards.length > column.wipLimit ? " is-over" : "") }, cards.length, " / ", column.wipLimit) : null, /* @__PURE__ */ import_react4.default.createElement(
+    /* @__PURE__ */ import_react4.default.createElement("div", { className: "col-head" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "col-name" }, column.title), /* @__PURE__ */ import_react4.default.createElement("span", { className: "count-chip" }, cards.length), time ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "col-time" + (time.overrun ? " is-overrun" : ""), title: time.title }, time.text) : null, column.wipLimit != null ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "col-wip" + (cards.length > column.wipLimit ? " is-over" : "") }, cards.length, " / ", column.wipLimit) : null, /* @__PURE__ */ import_react4.default.createElement(
       "button",
       {
         className: "col-add",
@@ -3468,7 +3547,7 @@ function BoardColumn({ model, column, cards, epics }) {
       },
       visibleCards.map((card) => {
         const stack = epics.children.get(card.id);
-        return stack?.length ? /* @__PURE__ */ import_react4.default.createElement(EpicStack, { key: card.id, epic: card, stack, flags: epics.flags, onOpenCard: dnd.onOpen, dnd }) : /* @__PURE__ */ import_react4.default.createElement(BoardCard, { key: card.id, card, dnd });
+        return stack?.length ? /* @__PURE__ */ import_react4.default.createElement(EpicStack, { key: card.id, epic: card, stack, flags: epics.flags, onOpenCard: dnd.onOpen, dnd }) : /* @__PURE__ */ import_react4.default.createElement(BoardCard, { key: card.id, card, dnd, column });
       }),
       visibleCards.length === 0 ? /* @__PURE__ */ import_react4.default.createElement("p", { className: "col-empty" }, "Карточек нет") : null
     )
@@ -9185,7 +9264,7 @@ var SUBROUTES = Object.freeze([
   Object.freeze({ path: "/sidebar", label: "Все настройки в боковой панели" })
 ]);
 var bool = (label3, hint) => ({ kind: "boolean", label: label3, hint });
-var int = (label3, hint, min, max) => ({ kind: "number", label: label3, hint, min, max, integer: true });
+var int2 = (label3, hint, min, max) => ({ kind: "number", label: label3, hint, min, max, integer: true });
 var dec = (label3, hint, min, max) => ({ kind: "number", label: label3, hint, min, max });
 var str = (label3, hint, extra = {}) => ({ kind: "string", label: label3, hint, ...extra });
 var sel = (label3, hint, options, labels) => ({ kind: "select", label: label3, hint, options, labels });
@@ -9200,12 +9279,12 @@ var REGISTRY = new Map([
     "pool.models": json("Модели пула", "Имя модели, слоты, maxWorkers и поддержка картинок.", "array"),
     "pool.branch": str("Ветка цикла среза", "Сюда интегрируются принятые срезы."),
     "pool.slotSemantics": sel("Слот пула", "exclusive - один кодер, pair - кодер и ревьюер одной модели.", ["exclusive", "pair"], { exclusive: "Один кодер", pair: "Кодер + ревьюер" }),
-    "review.wipLimit": int("Лимит Review", "Сколько карточек в Review, пока новые старты кодеров запрещены.", 1, 10),
-    "agents.maxSessionMinutes": int("Максимальная сессия", "Минут жизни агента до пересоздания по TTL.", 1, 1440),
-    "agents.maxContextTokens": int("Контекст агента", "Порог контекста, после которого сессия сворачивается.", 0, Number.MAX_SAFE_INTEGER),
-    "agents.maxWorkersWarn": int("Порог воркеров", "Предупреждение о числе кодеров на модель.", 1, 64),
-    "agents.stalePingMin": int("Порог зависания", "Минут без контакта с агентом до пометки «завис».", 1, 120),
-    "agents.stallMin": int("Порог перехвата", "Минут без действий, файлов и отчёта до признака «завис» и штатного перехвата.", 1, 1440)
+    "review.wipLimit": int2("Лимит Review", "Сколько карточек в Review, пока новые старты кодеров запрещены.", 1, 10),
+    "agents.maxSessionMinutes": int2("Максимальная сессия", "Минут жизни агента до пересоздания по TTL.", 1, 1440),
+    "agents.maxContextTokens": int2("Контекст агента", "Порог контекста, после которого сессия сворачивается.", 0, Number.MAX_SAFE_INTEGER),
+    "agents.maxWorkersWarn": int2("Порог воркеров", "Предупреждение о числе кодеров на модель.", 1, 64),
+    "agents.stalePingMin": int2("Порог зависания", "Минут без контакта с агентом до пометки «завис».", 1, 120),
+    "agents.stallMin": int2("Порог перехвата", "Минут без действий, файлов и отчёта до признака «завис» и штатного перехвата.", 1, 1440)
   }),
   ...registryOf("access", {
     "git.token": secret("Git-токен", "Чтение и запись репозитория. Текущее значение не показывается."),
@@ -9217,8 +9296,8 @@ var REGISTRY = new Map([
     "board.mode": sel("Режим доски", "kanban - обычный, release - по релизам.", ["kanban", "release"]),
     "board.intakeOpen": bool("Принимать из Triage", "Открыт ли вход новым карточкам."),
     "board.stop": bool("Стоп-кран доски", "Останавливает работу оркестратора до выключения."),
-    "board.doneLimit": int("Лимит Done", "Сколько завершённых карточек держать на доске.", 0, 1e3),
-    "board.archiveAfterDays": int("Архив: порог, дней", "После порога карточка уходит в архив.", 0, 3650),
+    "board.doneLimit": int2("Лимит Done", "Сколько завершённых карточек держать на доске.", 0, 1e3),
+    "board.archiveAfterDays": int2("Архив: порог, дней", "После порога карточка уходит в архив.", 0, 3650),
     "board.theme": sel("Тема", "Тема панели.", ["system", "light", "dark"], { system: "Системная", light: "Светлая", dark: "Тёмная" }),
     "board.density": sel("Плотность", "Плотность интерфейса.", ["comfortable", "compact"], { comfortable: "Комфортная", compact: "Компактная" })
   }),
@@ -9232,12 +9311,12 @@ var REGISTRY = new Map([
     "release.branchPattern": str("Шаблон релизной ветки", "Имя релизной ветки по шаблону."),
     "release.targetBranch": str("Целевая ветка", "Куда мержится релиз."),
     "release.checks": json("Проверки релиза", "Команда, обязательность, таймаут и when каждой проверки.", "array"),
-    "release.ciTimeoutMin": int("Таймаут CI", "Сколько минут ждать CI релиза.", 1, 240),
+    "release.ciTimeoutMin": int2("Таймаут CI", "Сколько минут ждать CI релиза.", 1, 240),
     "release.pushBy": sel("Кто пушит релиз", "Владелец, оркестратор или автоматически.", ["owner", "orchestrator", "auto"]),
     "release.gitProvider": sel("Провайдер", "auto - GitHub при токене, иначе manual.", ["auto", "github", "manual"], { auto: "Авто", github: "GitHub", manual: "manual" }),
     "release.autoPush": bool("Авто-пуш", "Пушить срез после зелёных проверок."),
     "release.autoMergePr": bool("Авто-мерж ПР", "Мержить ПР после зелёного CI и approve."),
-    "release.blockRemindMin": int("Напоминание блокировки", "Как часто напоминать о заблокированных мержах.", 0, 1440),
+    "release.blockRemindMin": int2("Напоминание блокировки", "Как часто напоминать о заблокированных мержах.", 0, 1440),
     "integrate.preCheck": bool("Проверки перед интеграцией", "Гонять проверки перед мержем среза.")
   }),
   ...registryOf("automation", {
@@ -9246,14 +9325,14 @@ var REGISTRY = new Map([
     "automation.sandboxWrite": sel("Режим записи", "Права песочницы: full, confirm или readonly.", ["full", "confirm", "readonly"], { full: "Полный доступ", confirm: "С подтверждением", readonly: "Только чтение" }),
     "automation.agentCannotChangeSettings": bool("Агент не меняет настройки", "Воркеры могут только предложить изменение."),
     "automation.leadCanChangeSettings": bool("Оркестратор меняет по команде", "Только по явной команде владельца из чата."),
-    "automation.errorBudgetWindowCards": int("Окно бюджета ошибок", "Сколько карточек смотреть для доли красных.", 5, 200),
-    "automation.errorBudgetMaxRedPct": int("Бюджет ошибок, %", "Порог красных в окне бюджета.", 1, 100),
-    "tick.intervalSec": int("Интервал тика", "Период тика оркестратора, секунд.", 1, 3600),
-    "suspended.remindMin": int("Напоминание suspended", "Как часто напоминать о suspended-карточках.", 0, 1440),
-    "prev.waitRemindMin": int("Ожидание prev", "Сколько минут ждать prev-карточку перед напоминанием.", 1, 10080),
+    "automation.errorBudgetWindowCards": int2("Окно бюджета ошибок", "Сколько карточек смотреть для доли красных.", 5, 200),
+    "automation.errorBudgetMaxRedPct": int2("Бюджет ошибок, %", "Порог красных в окне бюджета.", 1, 100),
+    "tick.intervalSec": int2("Интервал тика", "Период тика оркестратора, секунд.", 1, 3600),
+    "suspended.remindMin": int2("Напоминание suspended", "Как часто напоминать о suspended-карточках.", 0, 1440),
+    "prev.waitRemindMin": int2("Ожидание prev", "Сколько минут ждать prev-карточку перед напоминанием.", 1, 10080),
     "orchestration.singleOrchestrator": bool("Один оркестратор", "Один оркестратор на проект."),
     "stages.required": bool("Требовать замеры этапов", "Агент обязан писать stage-замеры."),
-    "slice.maxFiles": int("Файлов в срезе", "Сколько файлов может менять один срез.", 1, 20),
+    "slice.maxFiles": int2("Файлов в срезе", "Сколько файлов может менять один срез.", 1, 20),
     "retry.backoff": sel("Паузы повторов", "Интервалы повторов в секундах.", ["10/30/60", "30/60/120"]),
     "brief.injectLimit": sel("Что в брифе", "Только id (ids) или полные тексты (full).", ["ids", "full"], { ids: "Только id", full: "Полные тексты" }),
     "worktree.syncBeforeCommit": bool("Синхронизация worktree", "Синхронизировать с веткой перед коммитом."),
@@ -9267,19 +9346,19 @@ var REGISTRY = new Map([
   }),
   ...registryOf("experiments", {
     "experiments.painWeights": json("Веса боли", "Вес каждой метрики в функции боли.", "object"),
-    "experiments.maxConcurrent": int("maxConcurrent", "Сколько экспериментов идёт одновременно.", 1, 16),
-    "experiments.nStopCards": int("nStop карточек", "Сколько карточек на руку до остановки.", 1, 1e3),
-    "experiments.nStopEvents": int("nStop событий", "Сколько событий на руку до остановки.", 1, 1e4),
+    "experiments.maxConcurrent": int2("maxConcurrent", "Сколько экспериментов идёт одновременно.", 1, 16),
+    "experiments.nStopCards": int2("nStop карточек", "Сколько карточек на руку до остановки.", 1, 1e3),
+    "experiments.nStopEvents": int2("nStop событий", "Сколько событий на руку до остановки.", 1, 1e4),
     "experiments.killCriterion": dec("kill-критерий", "Доля ухудшения, при которой эксперимент останавливается (0..1).", 0, 1),
-    "experiments.calibrationWindow": int("Окно калибровки", "Окно калибровки k, карточек; 0 — вся история.", 0, 180)
+    "experiments.calibrationWindow": int2("Окно калибровки", "Окно калибровки k, карточек; 0 — вся история.", 0, 180)
   }),
   ...registryOf("data", {
-    "storage.maxDbBytes": int("Предел базы", "Предел размера базы, байт.", 256 * 1024 * 1024, 1024 * 1024 * 1024),
-    "storage.backupKeep": int("Хранить backup", "Сколько backup-копий держать.", 1, 100),
-    "storage.eventsDays": int("События, дней", "Сколько дней хранить события.", 1, 3650),
-    "storage.measurementDays": int("Замеры, дней", "Сколько дней хранить замеры.", 1, 3650),
-    "storage.retentionDays": int("Ретенция журнала", "Общая ретенция событий, дней; 0 - хранить всё.", 0, Number.MAX_SAFE_INTEGER),
-    "storage.pruneToMb": int("Prune до", "До какого размера чистить базу, МБ; 0 - не чистить.", 0, Number.MAX_SAFE_INTEGER)
+    "storage.maxDbBytes": int2("Предел базы", "Предел размера базы, байт.", 256 * 1024 * 1024, 1024 * 1024 * 1024),
+    "storage.backupKeep": int2("Хранить backup", "Сколько backup-копий держать.", 1, 100),
+    "storage.eventsDays": int2("События, дней", "Сколько дней хранить события.", 1, 3650),
+    "storage.measurementDays": int2("Замеры, дней", "Сколько дней хранить замеры.", 1, 3650),
+    "storage.retentionDays": int2("Ретенция журнала", "Общая ретенция событий, дней; 0 - хранить всё.", 0, Number.MAX_SAFE_INTEGER),
+    "storage.pruneToMb": int2("Prune до", "До какого размера чистить базу, МБ; 0 - не чистить.", 0, Number.MAX_SAFE_INTEGER)
   }),
   ...registryOf("data", {
     "migration.complete": readonly("Миграция завершена", "Маркер полноты переноса доски в store."),

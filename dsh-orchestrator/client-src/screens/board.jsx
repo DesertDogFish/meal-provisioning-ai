@@ -15,6 +15,9 @@ import { columnFlags, groupEpics, lockOf, progressOf } from './epic.jsx'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import EPIC_CSS from '../styles/epic-css.js'
+import EPIC_FRAME_CSS from '../styles/epic-frame-css.js'
+import { cardTimeView, columnTimeView } from './board-time.js'
+import { epicTone } from './epic-color.js'
 import { StateView, STATES_CSS } from './states.jsx'
 import { createTransport } from '../transport.js'
 import { readUiPrefs, toggledFlag, updateUiPrefs } from '../ui-prefs.js'
@@ -220,6 +223,8 @@ export const BOARD_CSS = `
   .col-name { color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; white-space: nowrap; }
   .col-wip { color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .col-wip.is-over { color: var(--danger); font-weight: 600; }
+  /* k5936: неброская сумма колонки: сжимается/обрезается первой, не ломая шапку. */
+  .col-time { min-width: 0; flex: 0 1 auto; overflow: hidden; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
   .count-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .col-add { display: grid; place-items: center; width: 28px; height: 28px; margin-left: auto; flex: none; border-radius: var(--r-icon); color: var(--text-muted); cursor: pointer; }
   .col-add:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
@@ -259,6 +264,7 @@ export const BOARD_CSS = `
   .task-card .task-card__surface { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 6px; min-height: 84px; padding: 10px 10px 10px 14px; border: 2px solid var(--border); border-radius: var(--r-card); background: var(--surface); transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out); }
   .task-card .task-card__surface::before { content: ""; position: absolute; top: 8px; bottom: 8px; left: 0; width: 6px; border-radius: 0 3px 3px 0; background: var(--strip, var(--border-strong)); }
   .task-card:hover .task-card__surface { border-color: var(--border-strong); }
+  ${EPIC_FRAME_CSS}
   .task-card[data-type="feat"] { --strip: var(--type-feat-strip); }
   .task-card[data-type="bug"] { --strip: var(--type-bug-strip); }
   .task-card[data-type="process"] { --strip: var(--type-process-strip); }
@@ -282,6 +288,9 @@ export const BOARD_CSS = `
   .task-card .tc-status { --sz: 14px; }
   .task-card .tc-agent { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
   .task-card .tc-tags { overflow: hidden; color: var(--text-dim); font-size: var(--fs-micro); text-overflow: ellipsis; }
+  /* k5936: время - мелкий чип в той же мета-строке, не новая строка и не плашка. */
+  .task-card .tc-time { display: inline-flex; align-items: center; flex: none; height: 18px; margin-left: auto; padding: 0 5px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-dim); font-size: var(--fs-micro); line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .task-card .tc-time.is-overrun { background: var(--danger-soft); color: var(--danger-ink); font-weight: 600; }
 
   /* ---------- статусные иконки: app.css ---------- */
   .status-i { --sz: 14px; }
@@ -588,10 +597,12 @@ function useLevers(transport) {
 }
 
 /** Карточка доски: id, приоритет, сложность, заголовок, статус, агент, теги. */
-function BoardCard({ card, dnd }) {
+function BoardCard({ card, dnd, column }) {
   const dragging = dnd.dragId === card.id
-  // Ребёнок эпика (parent из store) получает пунктирную обводку и цвет эпика, как в макете.
+  // Ребёнок эпика (parent из store) получает пунктирную обводку тона эпика (k5936).
   const epicRole = card.parent ? 'child' : undefined
+  // Время - из полей сервера: неначатая «~60 мин», в работе «осталось ~25 мин», перерасход акцентом.
+  const time = cardTimeView(card, column)
   return (
     <article
       className={'task-card' + (dragging ? ' is-dragging' : '')}
@@ -600,7 +611,7 @@ function BoardCard({ card, dnd }) {
       data-type={card.type ?? 'feat'}
       data-priority={card.priority ?? 'P2'}
       data-status={card.status ?? 'waiting'}
-      data-epic={epicRole ? 'mint' : undefined}
+      data-epic={epicRole ? epicTone(card.parent) : undefined}
       data-epic-role={epicRole}
       aria-label={card.id + ': ' + card.title}
       onDragStart={(event) => {
@@ -627,6 +638,7 @@ function BoardCard({ card, dnd }) {
           />
           {card.agent ? <span className="tc-agent">{card.agent}</span> : null}
           {card.tags?.length ? <span className="tc-tags">{card.tags.join(' · ')}</span> : null}
+          {time ? <span className={'tc-time' + (time.overrun ? ' is-overrun' : '')} title={time.title}>{time.text}</span> : null}
         </span>
       </span>
     </article>
@@ -654,7 +666,7 @@ function EpicProgress({ progress }) {
 }
 
 /** Ребёнок эпика в стеке доски: ордер, статус, колонка, заголовок; недоступный - с замком. */
-function EpicChildRow({ child, order, lock, onOpen, dnd }) {
+function EpicChildRow({ child, order, lock, onOpen, dnd, epicId }) {
   const current = child.status === 'running'
   const dragging = dnd?.dragId === child.id
   return (
@@ -664,6 +676,8 @@ function EpicChildRow({ child, order, lock, onOpen, dnd }) {
       </span>
       <div
         className="d1-epic-child-card"
+        data-epic={epicTone(epicId ?? child.parent ?? '')}
+        data-epic-role="child"
         role="button"
         tabIndex={0}
         draggable
@@ -724,7 +738,7 @@ function EpicStack({ epic, stack, flags, onOpenCard, dnd }) {
         data-type={epic.type ?? 'feat'}
         data-priority={epic.priority ?? 'P2'}
         data-status={epic.status ?? 'waiting'}
-        data-epic="mint"
+        data-epic={epicTone(epic.id)}
         onClick={toggle}
       >
         <span className="tc-layers" aria-hidden="true"><i className="tc-layer l2" /><i className="tc-layer l1" /></span>
@@ -765,6 +779,7 @@ function EpicStack({ epic, stack, flags, onOpenCard, dnd }) {
                 lock={lockOf(stack, index, flags.free)}
                 onOpen={() => onOpenCard?.(child.id)}
                 dnd={dnd}
+                epicId={epic.id}
               />
             ))}
             <div className="epic-foot">
@@ -808,6 +823,8 @@ function BoardColumn({ model, column, cards, epics }) {
     .map((card) => card.id))
   const visibleCards = cards.filter((card) => !(card.parent && epicHere.has(card.parent)))
   const isPreRelease = column.title.trim().toLowerCase() === PRE_RELEASE_TITLE
+  // Сумма колонки - поля сервера; Done/Archive приходят с sumKind null и суммы не имеют.
+  const time = columnTimeView(column)
   const levers = model.levers
   const release = levers.currentRelease
   // Кнопка релиза отключена только без данных: нет релиза, нет роута или идёт запрос.
@@ -823,6 +840,7 @@ function BoardColumn({ model, column, cards, epics }) {
       <div className="col-head">
         <span className="col-name">{column.title}</span>
         <span className="count-chip">{cards.length}</span>
+        {time ? <span className={'col-time' + (time.overrun ? ' is-overrun' : '')} title={time.title}>{time.text}</span> : null}
         {column.wipLimit != null ? (
           <span className={'col-wip' + (cards.length > column.wipLimit ? ' is-over' : '')}>
             {cards.length} / {column.wipLimit}
@@ -896,7 +914,7 @@ function BoardColumn({ model, column, cards, epics }) {
           const stack = epics.children.get(card.id)
           return stack?.length
             ? <EpicStack key={card.id} epic={card} stack={stack} flags={epics.flags} onOpenCard={dnd.onOpen} dnd={dnd} />
-            : <BoardCard key={card.id} card={card} dnd={dnd} />
+            : <BoardCard key={card.id} card={card} dnd={dnd} column={column} />
         })}
         {visibleCards.length === 0 ? <p className="col-empty">Карточек нет</p> : null}
       </div>
