@@ -10,6 +10,14 @@
 
 ### Added
 
+- k5968: авто-финализация среза - инструмент `finalize_slice {card, agent?, worktree?, files?, tests?,
+  message?, merge?, skipTests?, dryRun?, verifyCommit?, testTimeoutMin?}`: коммит worktree кодера
+  (файлы среза; pre-commit хук кодера не запускается, заголовок и скоуп проверяет бандл), прогон
+  тестов среза до мержа (`test_run`), мерж в `pool.branch` сервисом integrate (`integrate_*`),
+  `ready_for_accept`, событие `stage`, пауза замера и перевод карточки в Review. Идемпотентно
+  (повтор - noop), отказы `EMPTY`/`FILES`/`TESTS`/`CONFLICT`/`CI`/`DIRTY`/`TESTS_AFTER_MERGE`
+  (безопасный мерж после красных тестов откатывается). Сервис - `lib/services/finalize-slice.mjs`,
+  инструмент - `lib/tools/finalize.mjs`; агент не финализирует свой срез (самоприёмка запрещена).
 - k5949: ручка «без обходов» `gates.forbidBypass` (bool, по умолчанию false; реестр §O.6,
   `PROCESS_SETTING_KEYS`, `DEFAULT_CONFIG`/`CONFIG_SCHEMA`): при включении guard добавляет
   правило `обход` (маркеры `bypass-count` в последних 5 итерациях, журналы из главного

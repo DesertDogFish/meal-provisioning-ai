@@ -36,7 +36,7 @@ plugin_manager { action: "install_bundle", target: "<repo>/skills/dsh-orchestrat
 | `spawn_request`, `agent_status`, `agent_ping`, `agent_stop`, `agent_handover`, `recover_agents` | просьба поднять поток (решает сервис), живой статус/завис, пинг, остановка сессии, штатный перехват в том же worktree и восстановление сессий после рестарта DSH |
 | `pool_show`, `pool_change`, `pool_probe`, `model_catalog` | состав пула, смена модели, ручная проба недоступной модели, каталог моделей профиля (read-only) |
 | `worktree_list`, `worktree_add`, `worktree_sync`, `worktree_remove` | worktree и lease: осмотр, создание/переиспользование, синхронизация с веткой цикла, снос |
-| `git_status`, `git_diff`, `slice_commit`, `slice_merge`, `git_push` | git-цикл среза: состояние/дифф, коммит только файлов среза, мерж в ветку цикла, пуш |
+| `git_status`, `git_diff`, `slice_commit`, `slice_merge`, `finalize_slice`, `git_push` | git-цикл среза: состояние/дифф, коммит только файлов среза, мерж в ветку цикла, финализация среза одним вызовом (коммит+тесты+мерж+события), пуш |
 | `setting_show`, `setting_change`, `setting_propose` | настроечные ключи: чтение, смена по свитчу прав, предложение |
 | `config_show`, `config_import`, `config_export` | конфигурация процесса в store: действующие ключи с источником, импорт файла (dry-run/confirm), экспорт в файл или объектом |
 | `metric_show`, `log_tail`, `tick_report` | метрики из журнала, хвост событий и отчёт тика |

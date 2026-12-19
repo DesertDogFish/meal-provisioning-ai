@@ -37,6 +37,7 @@ import { HookToolError, createHookTools } from './hooks.mjs';
 import { ImprovementToolError, createImprovementTools } from './improvements.mjs';
 import { WorktreeToolError, createWorktreeTools } from './worktree.mjs';
 import { GitToolError, createGitTools } from './git.mjs';
+import { createFinalizeTools } from './finalize.mjs';
 
 import { GUARD_SECTIONS } from '../guard/index.mjs';
 
@@ -1196,6 +1197,24 @@ const SPECS = Object.freeze([
     call: (api, args) => api.git.sliceMerge(args),
   },
   {
+    name: 'finalize_slice',
+    description: 'Finalize a slice in one call: commit the coder worktree (no coder pre-commit hooks), run the slice tests, merge into the cycle branch, write slice events and leave the card in Review; idempotent, refuses with a reason on an empty diff, out-of-scope files, red tests or a merge conflict.',
+    parameters: objectSchema({
+      card: text('Card id.'),
+      agent: text('Coder agent whose worktree is finalized; default: the card worktree lease.'),
+      worktree: text('Explicit worktree path (default: the card lease).'),
+      files: list('Slice file patterns (default: card «файлы:» or the brief list).', { type: 'string' }),
+      tests: list('Test commands (default: card/brief «Тесты:» or by changed files).', { type: 'string' }),
+      message: text('Commit message (Conventional Commits; default from the card title).'),
+      merge: boolean('Merge the slice branch into the cycle branch (default true).'),
+      skipTests: boolean('Do not run the slice tests (the result says so).'),
+      dryRun: boolean('Plan only: resolve the worktree and commit, change nothing.'),
+      verifyCommit: boolean('Run git hooks on the bundle commit (default false: the bundle validates the message and scope itself).'),
+      testTimeoutMin: integer('Timeout per test command in minutes (default 20).', 1),
+    }, ['card']),
+    call: (api, args) => api.finalize.finalizeSlice(args),
+  },
+  {
     name: 'git_push',
     description: 'Push the cycle branch to a remote with a normal git push (pre-push hooks and CI gates run; no --no-verify).',
     parameters: objectSchema({
@@ -1413,7 +1432,7 @@ const SPECS = Object.freeze([
 ]);
 
 /**
- * 80 определений A-среза: актор и store разрешаются на каждом вызове из exec.
+ * Определения A-среза: актор и store разрешаются на каждом вызове из exec.
  *
  * @param {object} params
  *   workspace - createWorkspaceScope(); catalog - async () => string[] каталог моделей профиля;
@@ -1464,9 +1483,12 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
   const apiFor = (root, exec) => {
     const { actor, agent } = actorKind(exec);
     const store = workspace.storeFor(root);
+    const cwd = exec?.agent?.session?.header?.cwd ?? root;
+    const cards = createCardTools({ store, actor, agent, root });
+    const flow = createFlowTools({ store, actor, agent, root });
     let release;
     return {
-      cards: createCardTools({ store, actor, agent, root }),
+      cards,
       briefs: createBriefTools({ store, agent }),
       settings: createSettingTools({ store, actor, agent }),
       config: createConfigTools({ store, actor, agent, root }),
@@ -1474,7 +1496,7 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
       improvements: createImprovementTools({ store, actor }),
       attachments: createAttachmentTools({ store, root, actor, agent }),
       board: createBoardIoTools({ store, actor }),
-      flow: createFlowTools({ store, actor, agent, root }),
+      flow,
       // Лениво: runtime требует store.releases, и его отсутствие не должно ломать остальные инструменты.
       get release() {
         return (release ??= createReleaseRuntime({ store, actor, provider }));
@@ -1492,10 +1514,8 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
       journals: createJournalTools({ root, store, actor }),
       hooks: createHookTools({ root }),
       worktree: createWorktreeTools({ root, store, actor, agent }),
-      git: createGitTools({
-        root, store, actor, agent,
-        cwd: exec?.agent?.session?.header?.cwd ?? root,
-      }),
+      git: createGitTools({ root, store, actor, agent, cwd }),
+      finalize: createFinalizeTools({ store, root, cwd, actor, agent, flow, cards }),
     };
   };
 

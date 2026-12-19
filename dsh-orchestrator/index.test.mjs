@@ -24,7 +24,7 @@ const CANONICAL = [
   'worktree_list', 'worktree_add', 'worktree_sync', 'worktree_remove',
   'experiment_list', 'experiment_start', 'experiment_stop',
   'notification_list', 'notification_ack', 'notification_ack_all',
-  'git_status', 'git_diff', 'slice_commit', 'slice_merge', 'git_push', 'guard_check',
+  'git_status', 'git_diff', 'slice_commit', 'slice_merge', 'finalize_slice', 'git_push', 'guard_check',
   'improvement_list', 'improvement_choose', 'improvement_close',
   'config_show', 'config_import', 'config_export',
 ]
