@@ -90,6 +90,46 @@ describe('spec-drift: O.1 DDL', () => {
     expect(rows['items.status'].status).toBe('расхождение');
   });
 
+  it('режим ссылки: O.1 без sql-блока ссылается на schema.sql, сверяются путь и версия (k5886)', () => {
+    const refSpec = [
+      '# Спека',
+      '',
+      '## O.1 DDL: источник — `dsh-orchestrator/lib/store/schema.sql`',
+      '',
+      'Текущая версия схемы: `PRAGMA user_version = 3` (`SCHEMA_VERSION = 3`).',
+      '',
+      '## O.2 Payload-контракты событий (все kind)',
+      '',
+    ].join('\n');
+    const spec = extractO1(refSpec);
+    expect(spec).toMatchObject({
+      found: true,
+      userVersion: 3,
+      ddl: '',
+      reference: 'dsh-orchestrator/lib/store/schema.sql',
+    });
+    const rows = compareDdl({
+      specDdl: spec.ddl,
+      codeDdl: CODE_DDL,
+      specUserVersion: spec.userVersion,
+      codeSchemaVersion: 3,
+      specReference: spec.reference,
+      codeSchemaPath: 'dsh-orchestrator\\lib\\store\\schema.sql',
+    });
+    expect(rows.map((row) => row.element)).toEqual(['источник DDL', 'PRAGMA user_version']);
+    expect(rows.filter((row) => row.status !== 'совпадает')).toEqual([]);
+    const wrong = compareDdl({
+      specDdl: spec.ddl,
+      codeDdl: CODE_DDL,
+      specUserVersion: 10,
+      codeSchemaVersion: 9,
+      specReference: 'other/schema.sql',
+      codeSchemaPath: 'dsh-orchestrator/lib/store/schema.sql',
+    });
+    expect(byElement(wrong)['источник DDL']).toMatchObject({ status: 'расхождение' });
+    expect(byElement(wrong)['PRAGMA user_version']).toMatchObject({ status: 'расхождение' });
+  });
+
   it('разбор DDL: таблица, колонки и уникальность индекса', () => {
     const parsed = parseSchemaSql("CREATE TABLE t (a TEXT NOT NULL DEFAULT 'x', b INTEGER CHECK (b IN (1,2))); CREATE UNIQUE INDEX ux ON t(a);");
     expect([...parsed.tables.keys()]).toEqual(['t']);

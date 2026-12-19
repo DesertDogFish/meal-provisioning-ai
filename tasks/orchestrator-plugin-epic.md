@@ -214,9 +214,9 @@ Triage → Todo → In Progress → Review → Testing → Pre-release → Done 
 
 Основа — UI-DATA-MODEL §2 (сущности, enum, связи), SQL-эскиз уточнён до DDL. Существующая БД v2 (k4636/k4678) мигрирует на v3 одной транзакцией (§6.3).
 
-## 6.1 Таблицы (карта сущностей; канонический DDL — Приложение O.1)
+## 6.1 Таблицы (карта сущностей; канонический DDL — `dsh-orchestrator/lib/store/schema.sql`)
 
-Полный DDL с CHECK-ограничениями, индексами и seed — **Приложение O.1** (единственный источник формы таблиц для C0; расхождение кода с ним = баг). Здесь — карта сущностей:
+Полный DDL с CHECK-ограничениями, индексами и seed — **`dsh-orchestrator/lib/store/schema.sql`** (единственный источник формы таблиц; ссылка и список версий — Приложение O.1; расхождение кода со схемой = баг). Здесь — карта сущностей:
 
 | Таблица | Назначение | Кто пишет |
 |---|---|---|
@@ -243,7 +243,7 @@ Triage → Todo → In Progress → Review → Testing → Pre-release → Done 
 
 ## 6.3 Миграции
 - `PRAGMA user_version`; v3 — одна транзакция (ALTER TABLE ADD COLUMN для отсутствующих — существующий механизм db.mjs, применённый теперь ко всем таблицам, не только measurements).
-- Текущая версия схемы — 6 (`SCHEMA_VERSION`, `dsh-orchestrator/lib/store/db.mjs:12`): v4 пересобрал `agents` (stale/dead), v5 — `measurements` (stages_json NOT NULL), v6 — таблица `notifications` (центр уведомлений S8); подробно — O.1 «Миграция v3→v6».
+- Текущая версия схемы — 10 (`SCHEMA_VERSION`, `dsh-orchestrator/lib/store/db.mjs:12`): v4 пересобрал `agents` (stale/dead), v5 — `measurements` (stages_json NOT NULL), v6 — таблица `notifications` (центр уведомлений S8), v7 — `hypotheses`/`hypothesis_observations` (k5841), v8 — `ci_status` (k5843), v9 — `iterations`/`retros`/`theories`/`experiment_journal` (k5842), v10 — `briefs` (k5868); подробно — O.1 «Миграция v3→v10».
 - **Downgrade запрещён молча**: если версия БД > поддерживаемой кодом — стартовать с явной ошибкой «БД новее кода: обнови плагин или откати backup», а не работать вслепую (исправление поведения v2).
 - Перед миграцией — автоматический backup (§6.6) в `.dsh/backups/`.
 - Старые строки: новые поля null/дефолт; `complexity` TEXT→INTEGER с конвертацией нечисловых в null + запись числа таких строк в отчёт миграции (лог, не событие тика — миграция идёт до старта тика).
@@ -1060,143 +1060,24 @@ TTL tmp-проекта: старше 24 ч или сверх бюджета (н�
 
 Этот приложение — источник для срезов C0/A/B: здесь финальные формы, по которым пишется код без додумывания. Расхождение кода с приложением = баг кода или правка приложения до коммита.
 
-## O.1 Финальный DDL v6 (schema.sql для C0)
+## O.1 DDL: источник — `dsh-orchestrator/lib/store/schema.sql`
 
-```sql
--- orchestrator.db, PRAGMA user_version = 6 (было 5; SCHEMA_VERSION = 6 - dsh-orchestrator/lib/store/db.mjs:12). Время — ISO-8601 UTC строкой.
-PRAGMA foreign_keys = ON;
+DDL в спеке не дублируется (k5886): единственный источник формы таблиц (колонки, CHECK, индексы) — `dsh-orchestrator/lib/store/schema.sql`, применяется он из `dsh-orchestrator/lib/store/db.mjs` (`schemaSql()`, `migrate()`). Изменение формы таблиц — правкой schema.sql, не спеки; расхождение кода со схемой = баг кода.
 
-CREATE TABLE IF NOT EXISTS columns (
-  id TEXT PRIMARY KEY, title TEXT NOT NULL, position INTEGER NOT NULL UNIQUE, wip_limit INTEGER
-);
-CREATE TABLE IF NOT EXISTS releases (
-  id TEXT PRIMARY KEY, name TEXT NOT NULL,
-  source_branch TEXT NOT NULL, release_branch TEXT NOT NULL, target_branch TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'preparing' CHECK (status IN ('preparing','running','blocked','pushing','done','cancelled')),
-  blocked INTEGER NOT NULL DEFAULT 0 CHECK (blocked IN (0,1)), block_reason TEXT, scope_locked_at TEXT,
-  pr_url TEXT, created_at TEXT NOT NULL, pushed_at TEXT, CHECK (release_branch <> target_branch)
-);
-CREATE TABLE IF NOT EXISTS cards (
-  id TEXT PRIMARY KEY, column_id TEXT NOT NULL REFERENCES columns(id), title TEXT NOT NULL,
-  type TEXT NOT NULL DEFAULT 'feat', priority TEXT NOT NULL DEFAULT 'P2',
-  status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('running','suspended','blocked','waiting','done','failed')),
-  status_reason TEXT CHECK (status_reason IS NULL OR status_reason IN ('manual','release_block','prev','stop')),
-  blocked_reason TEXT, complexity INTEGER CHECK (complexity IS NULL OR complexity BETWEEN 1 AND 5),
-  estimate_min INTEGER CHECK (estimate_min IS NULL OR estimate_min > 0), due_at TEXT,
-  release_id TEXT REFERENCES releases(id),
-  parent_id TEXT REFERENCES cards(id), prev_id TEXT REFERENCES cards(id),
-  order_no INTEGER CHECK (order_no IS NULL OR order_no >= 1),
-  needs_images INTEGER NOT NULL DEFAULT 0 CHECK (needs_images IN (0,1)),
-  tags_json TEXT NOT NULL DEFAULT '[]', note TEXT NOT NULL DEFAULT '',
-  current_agent TEXT, current_model TEXT, pr_url TEXT, commit_ref TEXT, legacy_source TEXT,
-  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, done_at TEXT,
-  CHECK (parent_id IS NULL OR parent_id <> id), CHECK (prev_id IS NULL OR prev_id <> id)
-);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_cards_epic_order ON cards(parent_id, order_no) WHERE parent_id IS NOT NULL AND order_no IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_cards_column ON cards(column_id);
-CREATE INDEX IF NOT EXISTS idx_cards_parent ON cards(parent_id, order_no);
-CREATE INDEX IF NOT EXISTS idx_cards_release ON cards(release_id);
-CREATE INDEX IF NOT EXISTS idx_cards_status ON cards(status);
-CREATE INDEX IF NOT EXISTS idx_cards_prev ON cards(prev_id);
+Текущая версия схемы: `PRAGMA user_version = 10` (`SCHEMA_VERSION = 10`, `dsh-orchestrator/lib/store/db.mjs:12`).
 
-CREATE TABLE IF NOT EXISTS card_comments (
-  id TEXT PRIMARY KEY, card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
-  author TEXT NOT NULL, source TEXT NOT NULL CHECK (source IN ('human','agent')),
-  text TEXT NOT NULL, requires_ack INTEGER NOT NULL DEFAULT 0 CHECK (requires_ack IN (0,1)), created_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_comments_card ON card_comments(card_id, created_at);
-CREATE TABLE IF NOT EXISTS card_comment_acks (
-  comment_id TEXT NOT NULL REFERENCES card_comments(id) ON DELETE CASCADE,
-  agent TEXT NOT NULL, acked_at TEXT NOT NULL, PRIMARY KEY (comment_id, agent)
-);
-CREATE TABLE IF NOT EXISTS attachments (
-  id TEXT PRIMARY KEY, card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
-  name TEXT NOT NULL, mime TEXT NOT NULL CHECK (mime IN ('image/png','image/jpeg','image/webp','image/gif')),
-  size INTEGER NOT NULL CHECK (size > 0 AND size <= 5242880), rel_path TEXT NOT NULL UNIQUE,
-  added_by TEXT NOT NULL, added_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_attachments_card ON attachments(card_id);
+Таблицы (23):
 
-CREATE TABLE IF NOT EXISTS events (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, kind TEXT NOT NULL,
-  card_id TEXT REFERENCES cards(id), agent TEXT, model TEXT, actor TEXT NOT NULL DEFAULT 'system',
-  exp_id TEXT, arm INTEGER CHECK (arm IS NULL OR arm IN (0,1)),
-  rules_version TEXT NOT NULL, payload_json TEXT NOT NULL DEFAULT '{}'
-);
-CREATE INDEX IF NOT EXISTS idx_events_card ON events(card_id, ts);
-CREATE INDEX IF NOT EXISTS idx_events_kind ON events(kind, ts);
-CREATE INDEX IF NOT EXISTS idx_events_exp ON events(exp_id, arm, ts) WHERE exp_id IS NOT NULL;
+| Версия | Таблицы | Карточка |
+|---|---|---|
+| v3 (ядро) | `columns`, `releases`, `cards`, `card_comments`, `card_comment_acks`, `attachments`, `events`, `agents`, `measurements`, `release_check_runs`, `settings`, `soul_versions`, `experiments`, `command_receipts` | k4636, k4721, k4749 |
+| v6 | `notifications` (+ индексы `idx_notifications_unacked`, `idx_notifications_card`) | k5812 |
+| v7 | `hypotheses`, `hypothesis_observations` (+ `idx_hypothesis_observations_h`) | k5841 |
+| v8 | `ci_status` | k5843 |
+| v9 | `iterations` (+ `idx_iterations_number`), `retros` (+ `idx_retros_iteration`), `theories` (+ `idx_theories_id`), `experiment_journal` | k5842 |
+| v10 | `briefs` | k5868 |
 
-CREATE TABLE IF NOT EXISTS agents (
-  -- base_name/model: было TEXT NOT NULL в O.1 v3; код допускает NULL (waiver - dsh-orchestrator/lib/store/schema.sql:8-12).
-  name TEXT PRIMARY KEY, base_name TEXT, model TEXT,
-  -- status: было CHECK IN ('running','idle','retired'); stale/dead различает live-status §13.6 (schema.sql:13-14, 139-140).
-  status TEXT NOT NULL DEFAULT 'idle' CHECK (status IN ('running','idle','stale','dead','retired')),
-  slot TEXT, last_seen_at TEXT, last_action_at TEXT, last_action_label TEXT,
-  created_at TEXT NOT NULL, retired_at TEXT
-);
-CREATE TABLE IF NOT EXISTS measurements (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, card_id TEXT REFERENCES cards(id),
-  -- agent/model: было TEXT NOT NULL в O.1 v3; код допускает NULL (waiver - dsh-orchestrator/lib/store/schema.sql:8-12).
-  agent TEXT, model TEXT, start_ts TEXT NOT NULL, finish_ts TEXT,
-  estimate_min INTEGER, complexity INTEGER CHECK (complexity IS NULL OR complexity BETWEEN 1 AND 5),
-  -- stages_json: было DEFAULT '{}' в O.1 v3; store читает JSON-массив этапов (schema.sql:17-18).
-  stages_json TEXT NOT NULL DEFAULT '[]',
-  stages_source TEXT NOT NULL DEFAULT 'agent' CHECK (stages_source IN ('agent','hooks','mixed')),
-  tokens_in INTEGER CHECK (tokens_in IS NULL OR tokens_in >= 0),
-  tokens_out INTEGER CHECK (tokens_out IS NULL OR tokens_out >= 0),
-  tool_calls INTEGER CHECK (tool_calls IS NULL OR tool_calls >= 0),
-  retries INTEGER CHECK (retries IS NULL OR retries >= 0),
-  rounds INTEGER CHECK (rounds IS NULL OR rounds >= 0)
-);
-CREATE INDEX IF NOT EXISTS idx_measurements_card ON measurements(card_id, start_ts);
-CREATE INDEX IF NOT EXISTS idx_measurements_open ON measurements(finish_ts) WHERE finish_ts IS NULL;
-
-CREATE TABLE IF NOT EXISTS release_check_runs (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, release_id TEXT NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
-  name TEXT NOT NULL, ok INTEGER NOT NULL CHECK (ok IN (0,1)), numbers_json TEXT NOT NULL DEFAULT '{}',
-  duration_sec INTEGER, ts TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS soul_versions (
-  role TEXT NOT NULL, version INTEGER NOT NULL, soul_text TEXT NOT NULL,
-  changed_by TEXT NOT NULL, changed_at TEXT NOT NULL, PRIMARY KEY (role, version)
-);
-CREATE TABLE IF NOT EXISTS experiments (
-  id TEXT PRIMARY KEY, lever_id TEXT NOT NULL, title TEXT NOT NULL, flag_key TEXT NOT NULL,
-  metric TEXT NOT NULL, direction TEXT NOT NULL CHECK (direction IN ('up','down')),
-  threshold_pct REAL NOT NULL, n_stop_cards INTEGER NOT NULL, n_stop_events INTEGER NOT NULL,
-  status TEXT NOT NULL DEFAULT 'running' CHECK (status IN ('running','adopted','reverted','extended','set_aside')),
-  priors_json TEXT NOT NULL DEFAULT '{}', decision_rule_json TEXT NOT NULL DEFAULT '{}', result_json TEXT,
-  started_at TEXT NOT NULL, stopped_at TEXT
-);
-CREATE TABLE IF NOT EXISTS command_receipts (
-  receipt_key TEXT PRIMARY KEY, tool TEXT NOT NULL, result_json TEXT NOT NULL, created_at TEXT NOT NULL
-);
-
--- Уведомления центра S8 (k5812): payload - JSON-объект строкой, как events.payload_json.
--- acked_at/acked_by заполняются один раз: повторный ack не перезаписывает первый.
-CREATE TABLE IF NOT EXISTS notifications (
-  id TEXT PRIMARY KEY,
-  kind TEXT NOT NULL,
-  card_id TEXT,
-  payload TEXT NOT NULL,
-  created_at TEXT NOT NULL,
-  acked_at TEXT,
-  acked_by TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_notifications_unacked ON notifications(created_at) WHERE acked_at IS NULL;
-CREATE INDEX IF NOT EXISTS idx_notifications_card ON notifications(card_id, created_at);
-```
-
-### Сверка DDL с schema.sql (18.12.2026, дополнено 19.12.2026)
-DDL выше приведён к `dsh-orchestrator/lib/store/schema.sql` при `SCHEMA_VERSION = 6` (`dsh-orchestrator/lib/store/db.mjs:12`); прежние значения O.1 v3 сохранены комментариями внутри блока, таблица `notifications` и её индексы добавлены при v6.
-- `PRAGMA user_version` 3 → 6: версия схемы - `db.mjs:12`, ставится миграцией (`db.mjs:346-377`); v4–v6 - ниже.
-- `agents.status`: CHECK расширен `stale` и `dead` (`schema.sql:139-140`) - live-status §13.6 различает их; прежний набор running|idle|retired их не вмещал (k4831).
-- `agents.base_name`, `agents.model`, `measurements.agent`, `measurements.model`: в коде nullable (`schema.sql:137-138, 152-153`) - waiver в шапке `schema.sql:8-12` (store API пишет NULL, v2-строки содержат NULL; ужесточение - k5085).
-- `measurements.stages_json`: DEFAULT '[]' (`schema.sql:158`); с v5 NOT NULL - миграция отказывает при NULL с числами (`db.mjs:162-183, 247-273`).
-- `notifications` и индексы `idx_notifications_unacked`/`idx_notifications_card`: таблица центра уведомлений S8 (k5812) добавлена в v6 (`schema.sql:226-236`); payload - JSON-объект строкой, как `events.payload_json`.
-
+Форма колонок (nullable/NOT NULL, CHECK, DEFAULT), индексы и внешние ключи — только в `schema.sql`; сверка O.1 с кодом — `scripts/spec-drift.mjs` (режим ссылки: путь и версия).
 ### Миграция v2→v3 (одна транзакция, backup до неё)
 1. Backup (§6.6) → `.dsh/backups/pre-v3-<ts>/` (БД + attachments-индекс).
 2. `PRAGMA foreign_keys=OFF` **до** `BEGIN` (внутри транзакции pragma не действует) на время переноса id колонок (SQLite не умеет ON UPDATE CASCADE для PK у нас), затем одна транзакция; после COMMIT — `PRAGMA foreign_keys=ON` и `PRAGMA foreign_key_check` (пусто — иначе откат к backup):
@@ -1205,14 +1086,19 @@ DDL выше приведён к `dsh-orchestrator/lib/store/schema.sql` при 
    - `ALTER TABLE cards ADD COLUMN` для всех отсутствующих полей §6.1; `measurements.complexity TEXT→INTEGER`: новая колонка `complexity_int`, `UPDATE … CAST` только для строк, где `complexity GLOB '[1-5]'`, остальные null + счётчик в отчёт; затем rebuild таблицы rename-способом (SQLite: create new, copy, drop, rename) уже внутри транзакции.
    - Новые таблицы `IF NOT EXISTS`; индексы; `PRAGMA user_version=3`.
 3. `foreign_key_check` чист; сверка отчёта: число карточек до=после, колонок стало 8, нечисловых complexity — N (лог).
-4. Downgrade: `user_version > 6` → ошибка старта (§6.3; в коде `SchemaDowngradeError`, `dsh-orchestrator/lib/store/db.mjs:28-34, 346-352`; на момент v3 порог был 3).
+4. Downgrade: `user_version > SCHEMA_VERSION` (10) → ошибка старта (§6.3; в коде `SchemaDowngradeError`, `dsh-orchestrator/lib/store/db.mjs:29-34, 348-352`; на момент v3 порог был 3).
 
-### Миграция v3→v6 (фактический код)
-- v4: CHECK `agents.status` расширен - таблица `agents` пересобирается по schema.sql с переносом строк и проверкой счётчика потерь (`dsh-orchestrator/lib/store/db.mjs:275-294`).
+### Миграция v3→v10 (фактический код)
+- v4: CHECK `agents.status` расширен (`stale`, `dead`) - таблица `agents` пересобирается по schema.sql с переносом строк и проверкой счётчика потерь (`dsh-orchestrator/lib/store/db.mjs:276-294`).
 - v5: `measurements.stages_json` NOT NULL - пересборка `measurements`; при NULL миграция отказывает с именем колонки и числом строк, ничего не подставляя (`db.mjs:162-183, 247-273`).
-- v6: таблица `notifications` и два индекса - `db.exec(schemaSql())` создаёт их `IF NOT EXISTS`, отдельной пересборки нет (`schema.sql:226-236`).
-- Недостающие колонки добираются `ALTER TABLE ADD COLUMN` по `REQUIRED_COLUMNS` (`db.mjs:42-96, 148-160`).
-- `PRAGMA user_version = 6` ставится в конце транзакции (`db.mjs:370`); база новее кода не открывается - `SchemaDowngradeError` (`db.mjs:28-34, 346-352`).
+- v6: `notifications` и два индекса - `db.exec(schemaSql())` создаёт их `IF NOT EXISTS`, отдельной пересборки нет (`schema.sql:238-248`).
+- v7: `hypotheses`, `hypothesis_observations`, `idx_hypothesis_observations_h` - `db.exec(schemaSql())`, `IF NOT EXISTS` (`schema.sql:253-273`).
+- v8: `ci_status` - `db.exec(schemaSql())`, `IF NOT EXISTS` (`schema.sql:188-196`).
+- v9: `iterations`, `retros`, `theories`, `experiment_journal` и их индексы - `db.exec(schemaSql())`, `IF NOT EXISTS` (`schema.sql:278-337`).
+- v10: `briefs` - `db.exec(schemaSql())`, `IF NOT EXISTS` (`schema.sql:342-351`).
+- Недостающие колонки добираются `ALTER TABLE ADD COLUMN` по `REQUIRED_COLUMNS` (`db.mjs:42-87, 148-160`).
+- `PRAGMA user_version = ${SCHEMA_VERSION}` ставится в конце транзакции (`db.mjs:370`); база новее кода не открывается - `SchemaDowngradeError` (`db.mjs:29-34, 348-352`).
+
 
 ## O.2 Payload-контракты событий (все kind)
 
@@ -1491,15 +1377,14 @@ restoreState(store, cardId, flow):
 
 ---
 
-# Состояние реализации на 18.12.2026
+# Состояние реализации на 19.12.2026
 
-Дополнение к спеке: сверка с фактическим кодом 18.12.2026. Существующие разделы не переписаны; O.1, O.2 и O.6 синхронизированы с кодом правками в своих разделах (прежние значения сохранены в комментариях и скобках); каждый факт ниже - с путём к коду.
+Дополнение к спеке: сверка с фактическим кодом 19.12.2026 (k5886). O.1 больше не дублирует DDL: источник формы таблиц — `dsh-orchestrator/lib/store/schema.sql` (ссылка и список таблиц/версий — O.1); O.2 и O.6 синхронизированы с кодом в своих разделах; каждый факт ниже - с путём к коду. Живые числа доски, пула и store — в `docs/STATUS.md` (снимок со временем).
 
-- **SCHEMA_VERSION = 6** - версия схемы store (`dsh-orchestrator/lib/store/db.mjs:12`); в БД проекта `PRAGMA user_version` = 6 (v6 - таблица `notifications`, центр уведомлений S8, `schema.sql:226-236`).
-- **`agents.status` расширен** значениями `stale` и `dead`: `CHECK (status IN ('running','idle','stale','dead','retired'))` (`dsh-orchestrator/lib/store/schema.sql:140`; причина - различение живого статуса §13.6, waiver в шапке `schema.sql:13`).
-- **`storage.backupKeep`** - ключ реестра настроек, int 1..100 (`dsh-orchestrator/lib/store/settings.mjs:93`); окно копий §6.6 - 7.
-- **Виды событий вне реестра O.2** (`NON_O2_EVENT_KINDS`): реестр пуст - шесть прежних видов (`comment_deleted`, `integrate_files_augmented`, `tick`, `release_published`, `tool_call`, `integrate_tasks_resolved`) внесены в O.2 (`dsh-orchestrator/lib/store/event-registry.mjs`).
-- **Маршруты панели**: `/settings` (`dsh-orchestrator/client-src/screens/settings.jsx:33`, вкладка `dsh-orchestrator/client-src/shell.jsx:44`; хост-роуты `GET /api/orchestrator/settings` и `POST /api/orchestrator/settings/change` - `dsh-orchestrator/lib/services/panel-routes.mjs:70-71`, реестр `PANEL_ROUTES` с :56) и `/card/:id` (`dsh-orchestrator/client-src/shell.jsx:1585` - drawer карточки поверх доски; хост-роут карточки `GET /api/orchestrator/card` - `panel-routes.mjs:59`, мутации карточки - :60-66). Макет `provisions/orchestrator-panel-app/` - только эталон вида (k5885).
-- **Cutover store завершён**: 219 карточек и маркер `migration.complete = true` (вместе с `migration.at` и `migration.counts = {cards: 219, comments: 101, measurements: 52}`) в `.dsh/orchestrator.db`; маркер пишет `writeMigrationMarker` (`dsh-orchestrator/lib/store/settings.mjs:302-305`) при применении миграции (`scripts/migrate-to-store.mjs:1321`), читает проверка (`scripts/cutover-check.mjs:42-43`).
-- **50 инструментов в реестре**: 49 определений A-среза (`dsh-orchestrator/lib/tools/registry.mjs:792`, массив `SPECS` - с :329) плюс `orchestrator_status`, который регистрируется отдельно (`dsh-orchestrator/index.js:166`).
-
+- **SCHEMA_VERSION = 10** - версия схемы store (`dsh-orchestrator/lib/store/db.mjs:12`); в БД проекта `PRAGMA user_version` = 10. Таблиц 23: v3 (ядро, 14 таблиц), v6 - `notifications` (k5812), v7 - `hypotheses`, `hypothesis_observations` (k5841), v8 - `ci_status` (k5843), v9 - `iterations`, `retros`, `theories`, `experiment_journal` (k5842), v10 - `briefs` (k5868); полный DDL - `schema.sql`.
+- **`agents.status` расширен** значениями `stale` и `dead`: `CHECK (status IN ('running','idle','stale','dead','retired'))` (`dsh-orchestrator/lib/store/schema.sql:139-140`; причина - различение живого статуса §13.6, отклонение от ранней формы O.1 зафиксировано в шапке `schema.sql:8-13`).
+- **`storage.backupKeep`** - ключ реестра настроек, int 1..100 (`dsh-orchestrator/lib/store/settings.mjs:97`); окно копий §6.6 - 7.
+- **Виды событий вне реестра O.2** (`NON_O2_EVENT_KINDS`): не пуст - `soul_remove` (k5824; `dsh-orchestrator/lib/store/event-registry.mjs:400-409`), причина в реестре; шесть прежних видов (`comment_deleted`, `integrate_files_augmented`, `integrate_tasks_resolved`, `tick`, `release_published`, `tool_call`) перенесены в O.2 (`event-registry.mjs:378-395`). `scripts/spec-drift.mjs` показывает `soul_remove` как «вне O.2» - одно известное расхождение (дополнение O.2 отдельной карточкой).
+- **Маршруты панели**: `/settings` (`dsh-orchestrator/client-src/screens/settings.jsx:33`, вкладка `dsh-orchestrator/client-src/shell.jsx:44`; хост-роуты `GET /api/orchestrator/settings` и `POST /api/orchestrator/settings/change` - `dsh-orchestrator/lib/services/panel-routes.mjs:87-88`, реестр `PANEL_ROUTES` с :73) и `/card/:id` (`dsh-orchestrator/client-src/shell.jsx:1303` - `cardIdFromPath`, drawer карточки поверх доски :1499-1501; хост-роуты карточки - `panel-routes.mjs:76-83`). Макет `provisions/orchestrator-panel-app/` - только эталон вида (k5885).
+- **Cutover store завершён**: маркер `migration.complete = true` (вместе с `migration.at` и `migration.counts = {cards: 219, comments: 101, measurements: 52}`) в `.dsh/orchestrator.db`; маркер пишет `writeMigrationMarker` (`dsh-orchestrator/lib/store/settings.mjs:306-310`) при применении миграции (`scripts/migrate-to-store.mjs:1321`), читает `readMigrationMarker` (`settings.mjs:291`).
+- **59 инструментов в реестре**: 58 определений `SPECS` (`dsh-orchestrator/lib/tools/registry.mjs:350`) плюс `orchestrator_status`, который регистрируется отдельно (`dsh-orchestrator/index.js:119`, регистрация :220).

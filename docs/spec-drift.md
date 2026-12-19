@@ -396,3 +396,16 @@
 - Остаток: 6 видов O.2 живут в коде вне закрытого реестра O.2 (причины - в O.2 «Виды вне O.2», `event-registry.mjs:380-420`); `board.stop` и `release.gitProvider` читаются кодом (`spawn.mjs:348`, `git-provider/factory.mjs:10`), но не зарегистрированы в `SETTING_SCHEMAS` (`settings.mjs:38-112`) - это правка кода, не спеки.
 
 
+---
+
+## Прогон 19.12.2026 после перевода O.1 на ссылку на schema.sql (k5886)
+
+- Команда: `node scripts/spec-drift.mjs` (без `--write`: прежние отчёты не перезаписываются).
+- Спека: tasks/orchestrator-plugin-epic.md (sha256: 1f8b9d22689fba21fc54dab515497275e247b98cb222a0f8d4f162ce272b9f55).
+- До правок: элементов 307, расхождений 14.
+  - По секциям: O.1 DDL - 13 из 165; O.2 события - 1 из 66; §6.6 / O.6 настройки - 0 из 76.
+  - O.1: `PRAGMA user_version` 6 → 10, 8 таблиц (`ci_status`, `hypotheses`, `hypothesis_observations`, `iterations`, `retros`, `theories`, `experiment_journal`, `briefs`) и 4 индекса не описаны в спеке; O.2: `soul_remove` вне O.2 (k5824).
+- После правок: элементов 144, расхождений 1.
+  - По секциям: O.1 DDL - 0 из 2 (ссылка на `dsh-orchestrator/lib/store/schema.sql` и версия 10); O.2 события - 1 из 66 (`soul_remove`, известное расхождение k5824); §6.6 / O.6 настройки - 0 из 76.
+  - По статусам: совпадает 143, вне O.2 1.
+- O.1 больше не дублирует DDL: `scripts/spec-drift.mjs` в режиме ссылки (`extractO1` без sql-блока) сверяет путь `schema.sql` и версию, построчная сверка DDL не ведётся; тесты `scripts/spec-drift.test.mjs` - 14 passed.
