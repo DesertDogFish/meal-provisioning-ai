@@ -359,9 +359,7 @@ provisions/        дизайн-система (design-pack) и макеты (de
 - **CI-резерв:** пул встал (CI красный / пул кончился) → временное расширение на размер пула под CI-only
   карточки с записью в `tasks/ci-reserve.jsonl` (`node scripts/lib/ci-reserve.mjs open|close|list`);
   после зелёного CI резерв закрывается.
-- **Done гейтится программно:** полный `guard --closing-card <id> --closing-iteration <номер>` (из
-  `iteration-close`; голый `--closing-card` без номера итерации — красный) не закрывает карточку
-  без approve-коммита в `origin/<branch>` и зелёного CI; worktree после Done ловится по живому lease.
+- **Done по локальной приёмке** (решение владельца 19.12.2026, k5851): карточка закрывается по принятому результату и записи итерации (`iteration-close`); требование approve-коммита в `origin/<branch>` и зелёного CI снято. Worktree после Done ловится по живому lease.
 - **Недопушенный main и красный CI (k4004):** `guard` красный, если `pool.branch` впереди
   `origin/<branch>` дольше `gates.unpushedMainMinutes` минут или есть незапушенные approve-коммиты;
   `integrate.mjs` не мержит новый срез при свежем красном CI на main (кроме `ci-red`-карточек).
