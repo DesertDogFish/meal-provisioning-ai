@@ -35,11 +35,11 @@ __export(entry_exports, {
   default: () => entry_default
 });
 module.exports = __toCommonJS(entry_exports);
-var import_react31 = __toESM(require("react"), 1);
+var import_react33 = __toESM(require("react"), 1);
 
 // client-src/shell.jsx
-var import_react29 = __toESM(require("react"), 1);
-var import_react30 = require("react");
+var import_react31 = __toESM(require("react"), 1);
+var import_react32 = require("react");
 
 // client-src/screens/board.jsx
 var import_react4 = __toESM(require("react"), 1);
@@ -13174,6 +13174,145 @@ function NewCardScreen({ transport: provided }) {
 }
 var Component12 = NewCardScreen;
 
+// client-src/screens/tick-report.jsx
+var import_react29 = __toESM(require("react"), 1);
+var import_react30 = require("react");
+
+// client-src/styles/tick-report-css.js
+var tick_report_css_default = `
+@scope (.orch-tick-report) {
+  .i-shield { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z'/%3E%3C/svg%3E"); }
+  .i-layers { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l9 5-9 5-9-5 9-5zM3 12l9 5 9-5M3 16l9 5 9-5'/%3E%3C/svg%3E"); }
+  .i-check { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E"); }
+  .i-arrow-right { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6'/%3E%3C/svg%3E"); }
+  .i-flag { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 21V4M5 4h11l-2 4 2 4H5'/%3E%3C/svg%3E"); }
+  .modal-backdrop { position: fixed; inset: 0; z-index: 40; background: var(--overlay); }
+  .modal { position: fixed; top: 50%; left: 50%; z-index: 50; display: flex; flex-direction: column; width: 960px; height: 720px; max-width: calc(100vw - 32px); max-height: 100vh; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-panel); box-shadow: var(--shadow-modal); transform: translate(-50%, -50%); }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; height: 56px; padding: 0 16px 0 24px; border-bottom: 1px solid var(--border); }
+  .modal-title { font-size: var(--fs-h1); line-height: var(--lh-h1); font-weight: 600; }
+  .modal-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; height: 64px; padding: 0 24px; border-top: 1px solid var(--border); background: var(--surface); }
+  .modal-actions { display: flex; align-items: center; gap: 8px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--r-card); font-family: var(--font-sans); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+  .btn:hover { border-color: var(--border-strong); background: var(--surface-2); }
+  .btn-primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-contrast); }
+  .btn-primary:hover { background: var(--accent-fill-hover); border-color: var(--accent-fill-hover); }
+  .btn-secondary { background: var(--surface); border-color: var(--border); color: var(--text); }
+  .btn-secondary:hover { background: var(--surface-2); border-color: var(--border-strong); }
+  .tr-modal { width: 660px; }
+  .tr-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px 24px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .tr-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--bg); }
+  .tr-fact { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .tr-kicker { color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+  .tr-fact strong { color: var(--text); font-size: var(--fs-h2); line-height: var(--lh-h2); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tr-fact:last-child strong { font-size: var(--fs-body); line-height: var(--lh-h2); }
+  .tr-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .tr-chip { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--r-chip); background: var(--surface); color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tr-chip .i { --sz: 13px; }
+  .tr-chip.is-ok { border-color: transparent; background: var(--success-soft); color: var(--success-ink); }
+  .tr-section { margin-top: 18px; }
+  .tr-section-title { color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; }
+  .tr-events { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; border-top: 1px solid var(--border); }
+  .tr-event { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .tr-event-icon { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: var(--r-icon); background: var(--accent-soft); color: var(--accent-ink); }
+  .tr-event-icon .i { --sz: 13px; }
+  .tr-event-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .tr-event-main { color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .tr-event-meta { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; }
+  .tr-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+  .tr-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .tr-check { display: flex; align-items: center; gap: 6px; color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .tr-check .i { --sz: 14px; color: var(--success); }
+  .tr-check.is-bad .i { color: var(--danger); }
+  .tr-next { margin-top: 8px; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .tr-foot-hint { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .orch-states.tr-state { height: auto; min-height: 0; padding: 0; overflow: visible; background: transparent; }
+  .tr-state .state-body { padding: 16px 0; }
+}
+`;
+
+// client-src/screens/tick-report.jsx
+var numberOrNull3 = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+var textOrNull2 = (value) => typeof value === "string" && value !== "" ? value : null;
+var clockMs = (ms) => Number.isFinite(ms) ? new Date(ms).toISOString().slice(11, 16) : null;
+function formatDuration(ms) {
+  if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) return null;
+  const total = Math.round(ms / 1e3);
+  if (!total) return ms > 0 ? "<1 с" : "0 с";
+  const minutes = Math.floor(total / 60);
+  const rest = total % 60;
+  return minutes ? minutes + " мин" + (rest ? " " + rest + " с" : "") : rest + " с";
+}
+function timeRange(at, durationMs) {
+  const start = Date.parse(at);
+  const from = clockMs(start);
+  if (!from || durationMs === null) return from;
+  const to = clockMs(start + durationMs);
+  return to ? from + "–" + to : from;
+}
+function parseTickReport(value) {
+  const tick = value?.tick ?? value;
+  if (tick === null || typeof tick !== "object" || Array.isArray(tick)) {
+    throw new ToolError("MALFORMED", "Ответ отчёта тика - не объект");
+  }
+  return {
+    at: textOrNull2(tick.at),
+    durationMs: numberOrNull3(tick.durationMs),
+    pool: { busy: numberOrNull3(tick.pool?.busy), total: numberOrNull3(tick.pool?.total) },
+    spawnDecisions: numberOrNull3(tick.spawnDecisions),
+    guardOk: typeof tick.guardOk === "boolean" ? tick.guardOk : null,
+    errors: Array.isArray(tick.errors) ? tick.errors.filter((item) => typeof item === "string") : null,
+    checks: (Array.isArray(tick.checks) ? tick.checks : []).filter((item) => item && typeof item.id === "string").map((item) => ({ id: item.id, ok: item.ok === true, note: textOrNull2(item.note) }))
+  };
+}
+function isEmptyTickReport(data) {
+  return !data.at && data.durationMs === null && data.guardOk === null && data.pool.total === null && data.errors === null && data.checks.length === 0;
+}
+function describeError13(cause) {
+  const code = cause?.code ?? "ERROR";
+  const message = cause?.message ?? String(cause);
+  if (code !== "MALFORMED") return { code, message };
+  return { code, message, hint: "Ответ tick_report не совпал с контрактом: обновите панель и плагин." };
+}
+function useTickReport(transport) {
+  const [state, setState] = (0, import_react30.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react30.useState)(0);
+  const reload = (0, import_react30.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react30.useEffect)(() => {
+    let alive = true;
+    setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
+    transport.call("tick_report", {}).then((value) => {
+      if (!alive) return;
+      const data = parseTickReport(value);
+      setState(isEmptyTickReport(data) ? { status: "empty", data } : { status: "ready", data });
+    }).catch((cause) => {
+      if (alive) setState((prev) => ({ status: cause?.code === "OFFLINE" ? "offline" : "error", error: describeError13(cause), lastData: prev.data ?? prev.lastData }));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [transport, attempt]);
+  return [state, reload];
+}
+var Icon4 = ({ name }) => /* @__PURE__ */ import_react29.default.createElement("i", { className: "i i-" + name, "aria-hidden": "true" });
+var Fact = ({ kicker, children }) => /* @__PURE__ */ import_react29.default.createElement("div", { className: "tr-fact" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "tr-kicker" }, kicker), /* @__PURE__ */ import_react29.default.createElement("strong", null, children));
+function TickReportBody({ data }) {
+  const at = data?.at ?? null;
+  const guard = data?.guardOk ?? null;
+  const errors = data?.errors ?? null;
+  const meta = "тик" + (at ? " · " + (clockMs(Date.parse(at)) ?? "") : "");
+  const events = [];
+  if (data?.spawnDecisions !== null && data?.spawnDecisions !== void 0) events.push({ icon: "arrow-right", main: "решений о спавне: " + data.spawnDecisions });
+  for (const error of errors ?? []) events.push({ icon: "flag", main: error });
+  return /* @__PURE__ */ import_react29.default.createElement(import_react29.default.Fragment, null, /* @__PURE__ */ import_react29.default.createElement("div", { className: "tr-summary" }, /* @__PURE__ */ import_react29.default.createElement(Fact, { kicker: "Тик" }, at ? at.slice(0, 10) : "—"), /* @__PURE__ */ import_react29.default.createElement(Fact, { kicker: "Время" }, at ? timeRange(at, data.durationMs) ?? "—" : "—"), /* @__PURE__ */ import_react29.default.createElement(Fact, { kicker: "Длительность" }, formatDuration(data?.durationMs) ?? "—")), /* @__PURE__ */ import_react29.default.createElement("div", { className: "tr-chips" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "tr-chip" + (guard === true ? " is-ok" : "") }, /* @__PURE__ */ import_react29.default.createElement(Icon4, { name: "shield" }), "guard ", guard === null ? "—" : guard ? "ok" : "ошибка"), /* @__PURE__ */ import_react29.default.createElement("span", { className: "tr-chip" }, /* @__PURE__ */ import_react29.default.createElement(Icon4, { name: "layers" }), "пул ", data?.pool.busy ?? "—", "/", data?.pool.total ?? "—"), /* @__PURE__ */ import_react29.default.createElement("span", { className: "tr-chip" }, /* @__PURE__ */ import_react29.default.createElement(Icon4, { name: "check" }), "ошибок ", errors ? errors.length : "—")), /* @__PURE__ */ import_react29.default.createElement("section", { className: "tr-section", "aria-label": "Что сделано за тик" }, /* @__PURE__ */ import_react29.default.createElement("h2", { className: "tr-section-title" }, "Что сделано"), /* @__PURE__ */ import_react29.default.createElement("div", { className: "tr-events" }, events.length ? events.map((event, index) => /* @__PURE__ */ import_react29.default.createElement("div", { className: "tr-event", key: index }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "tr-event-icon", "aria-hidden": "true" }, /* @__PURE__ */ import_react29.default.createElement(Icon4, { name: event.icon })), /* @__PURE__ */ import_react29.default.createElement("span", { className: "tr-event-text" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "tr-event-main" }, event.main), /* @__PURE__ */ import_react29.default.createElement("span", { className: "tr-event-meta" }, meta)))) : /* @__PURE__ */ import_react29.default.createElement("p", { className: "tr-event-meta" }, "не подключено: списка событий нет в отчёте тика"))), /* @__PURE__ */ import_react29.default.createElement("div", { className: "tr-cols" }, /* @__PURE__ */ import_react29.default.createElement("section", { className: "tr-section", "aria-label": "Проверки тика" }, /* @__PURE__ */ import_react29.default.createElement("h2", { className: "tr-section-title" }, "Проверки"), /* @__PURE__ */ import_react29.default.createElement("div", { className: "tr-list" }, data?.checks.length ? data.checks.map((check) => /* @__PURE__ */ import_react29.default.createElement("span", { className: "tr-check" + (check.ok ? "" : " is-bad"), key: check.id }, /* @__PURE__ */ import_react29.default.createElement(Icon4, { name: check.ok ? "check" : "x" }), check.id, check.note ? " · " + check.note : "")) : /* @__PURE__ */ import_react29.default.createElement("span", { className: "tr-check" }, data ? "проверок нет" : "не подключено"))), /* @__PURE__ */ import_react29.default.createElement("section", { className: "tr-section", "aria-label": "Следующие шаги" }, /* @__PURE__ */ import_react29.default.createElement("h2", { className: "tr-section-title" }, "Дальше"), /* @__PURE__ */ import_react29.default.createElement("p", { className: "tr-next" }, "не подключено: следующего шага нет в отчёте тика"))));
+}
+function TickReportScreen({ transport: provided }) {
+  const transport = (0, import_react30.useMemo)(() => provided ?? createTransport(), [provided]);
+  const [state, reload] = useTickReport(transport);
+  const disconnected = state.error?.code === "NOT_CONNECTED";
+  return /* @__PURE__ */ import_react29.default.createElement("section", { className: "orch-tick-report", "aria-label": "Отчёт тика" }, /* @__PURE__ */ import_react29.default.createElement("style", null, tick_report_css_default), /* @__PURE__ */ import_react29.default.createElement("div", { className: "modal-backdrop", "aria-hidden": "true" }), /* @__PURE__ */ import_react29.default.createElement("div", { className: "modal tr-modal", role: "dialog", "aria-modal": "true", "aria-labelledby": "tr-title" }, /* @__PURE__ */ import_react29.default.createElement("div", { className: "modal-head" }, /* @__PURE__ */ import_react29.default.createElement("h1", { className: "modal-title", id: "tr-title" }, "Отчёт тика"), /* @__PURE__ */ import_react29.default.createElement("a", { className: "btn-icon", href: "#/board", "aria-label": "Закрыть отчёт тика" }, /* @__PURE__ */ import_react29.default.createElement("i", { className: "i i-x", "aria-hidden": "true" }))), /* @__PURE__ */ import_react29.default.createElement("div", { className: "tr-body" }, disconnected ? /* @__PURE__ */ import_react29.default.createElement(TickReportBody, { data: null }) : /* @__PURE__ */ import_react29.default.createElement("div", { className: "orch-states tr-state" }, /* @__PURE__ */ import_react29.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react29.default.createElement(StateView, { state, skeleton: "list", onRetry: reload, empty: { title: "Отчёт пуст", text: "У тика нет данных для отчёта." } }, (data) => /* @__PURE__ */ import_react29.default.createElement(TickReportBody, { data })))), /* @__PURE__ */ import_react29.default.createElement("div", { className: "modal-foot" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "tr-foot-hint" }, disconnected ? state.error.message : "Отчёт собран по событиям журнала за тик."), /* @__PURE__ */ import_react29.default.createElement("div", { className: "modal-actions" }, /* @__PURE__ */ import_react29.default.createElement("a", { className: "btn btn-secondary", href: "#/board" }, "Закрыть"), /* @__PURE__ */ import_react29.default.createElement("a", { className: "btn btn-primary", href: "#/journal" }, "Открыть журнал")))));
+}
+var Component13 = TickReportScreen;
+
 // client-src/shell.jsx
 var PANEL_ID = "@local/dsh-orchestrator";
 var PROJECT_NAME = "meal-provisioning";
@@ -14420,13 +14559,13 @@ function currentPath(location = globalThis.location) {
   return path2.startsWith("/") ? path2 : "/board";
 }
 function useRoute() {
-  const [path2, setPath] = (0, import_react30.useState)(() => currentPath());
-  (0, import_react30.useEffect)(() => {
+  const [path2, setPath] = (0, import_react32.useState)(() => currentPath());
+  (0, import_react32.useEffect)(() => {
     const onChange = () => setPath(currentPath());
     globalThis.addEventListener?.("hashchange", onChange);
     return () => globalThis.removeEventListener?.("hashchange", onChange);
   }, []);
-  const navigate = (0, import_react30.useCallback)((next) => {
+  const navigate = (0, import_react32.useCallback)((next) => {
     if (globalThis.location) globalThis.location.hash = next;
     setPath(next);
   }, []);
@@ -14444,22 +14583,22 @@ function systemTheme() {
   return globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 function usePanelTheme() {
-  const [choice, setChoice] = (0, import_react30.useState)(storedThemeChoice);
-  const [system, setSystem] = (0, import_react30.useState)(systemTheme);
-  (0, import_react30.useEffect)(() => {
+  const [choice, setChoice] = (0, import_react32.useState)(storedThemeChoice);
+  const [system, setSystem] = (0, import_react32.useState)(systemTheme);
+  (0, import_react32.useEffect)(() => {
     const media = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
     if (!media) return;
     const onChange = () => setSystem(media.matches ? "dark" : "light");
     media.addEventListener?.("change", onChange);
     return () => media.removeEventListener?.("change", onChange);
   }, []);
-  (0, import_react30.useEffect)(() => {
+  (0, import_react32.useEffect)(() => {
     try {
       globalThis.localStorage?.setItem(THEME_KEY, choice);
     } catch {
     }
   }, [choice]);
-  const cycle = (0, import_react30.useCallback)(() => {
+  const cycle = (0, import_react32.useCallback)(() => {
     setChoice((current) => current === "light" ? "dark" : current === "dark" ? "system" : "light");
   }, []);
   return { choice, resolved: choice === "system" ? system : choice, cycle };
@@ -14473,17 +14612,17 @@ function activeTab(path2) {
   return "board";
 }
 function PanelLink({ to, navigate, children, ...rest }) {
-  return /* @__PURE__ */ import_react29.default.createElement("a", { href: "#" + to, ...rest, onClick: (event) => {
+  return /* @__PURE__ */ import_react31.default.createElement("a", { href: "#" + to, ...rest, onClick: (event) => {
     event.preventDefault();
     navigate(to);
   } }, children);
 }
 function BrandMark() {
-  return /* @__PURE__ */ import_react29.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react29.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react29.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react29.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react29.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react29.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react29.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
+  return /* @__PURE__ */ import_react31.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react31.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react31.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react31.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react31.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react31.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react31.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
 }
 var SEARCH_WRAP_STYLE = { position: "relative", flex: "0 1 200px", minWidth: 0 };
 function GlobalSearch({ search, onSearch }) {
-  return /* @__PURE__ */ import_react29.default.createElement("div", { className: "search", style: SEARCH_WRAP_STYLE }, /* @__PURE__ */ import_react29.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react29.default.createElement(
+  return /* @__PURE__ */ import_react31.default.createElement("div", { className: "search", style: SEARCH_WRAP_STYLE }, /* @__PURE__ */ import_react31.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react31.default.createElement(
     "input",
     {
       className: "input",
@@ -14493,13 +14632,13 @@ function GlobalSearch({ search, onSearch }) {
       value: search,
       onChange: (event) => onSearch(event.target.value)
     }
-  ), search ? /* @__PURE__ */ import_react29.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => onSearch("") }, /* @__PURE__ */ import_react29.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null);
+  ), search ? /* @__PURE__ */ import_react31.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => onSearch("") }, /* @__PURE__ */ import_react31.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null);
 }
 var HINT_STYLE = { margin: 0, padding: "8px 14px", color: "var(--text-muted)", fontSize: "var(--fs-small)", lineHeight: "var(--lh-small)" };
 function NotificationCenter() {
-  const [open, setOpen] = (0, import_react30.useState)(false);
-  const wrapRef = (0, import_react30.useRef)(null);
-  (0, import_react30.useEffect)(() => {
+  const [open, setOpen] = (0, import_react32.useState)(false);
+  const wrapRef = (0, import_react32.useRef)(null);
+  (0, import_react32.useEffect)(() => {
     if (!open) return;
     const onDown = (event) => {
       if (!wrapRef.current?.contains(event.target)) setOpen(false);
@@ -14514,7 +14653,7 @@ function NotificationCenter() {
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
-  return /* @__PURE__ */ import_react29.default.createElement("div", { ref: wrapRef, style: { position: "relative" } }, /* @__PURE__ */ import_react29.default.createElement(
+  return /* @__PURE__ */ import_react31.default.createElement("div", { ref: wrapRef, style: { position: "relative" } }, /* @__PURE__ */ import_react31.default.createElement(
     "button",
     {
       className: "app-bell",
@@ -14523,13 +14662,13 @@ function NotificationCenter() {
       "aria-expanded": open,
       onClick: () => setOpen((value) => !value)
     },
-    /* @__PURE__ */ import_react29.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" })
-  ), open ? /* @__PURE__ */ import_react29.default.createElement("div", { className: "notif-center", style: { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 100 } }, /* @__PURE__ */ import_react29.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react29.default.createElement("button", { className: "notif-readall", type: "button", disabled: true }, "Прочитать все")), /* @__PURE__ */ import_react29.default.createElement("div", { className: "notif-list" }, /* @__PURE__ */ import_react29.default.createElement("p", { style: HINT_STYLE }, "Уведомлений нет"))) : null);
+    /* @__PURE__ */ import_react31.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" })
+  ), open ? /* @__PURE__ */ import_react31.default.createElement("div", { className: "notif-center", style: { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 100 } }, /* @__PURE__ */ import_react31.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react31.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react31.default.createElement("button", { className: "notif-readall", type: "button", disabled: true }, "Прочитать все")), /* @__PURE__ */ import_react31.default.createElement("div", { className: "notif-list" }, /* @__PURE__ */ import_react31.default.createElement("p", { style: HINT_STYLE }, "Уведомлений нет"))) : null);
 }
 function ShellHeader({ path: path2, navigate, theme, search, onSearch }) {
   const active = activeTab(path2);
   const themeLabel = theme.choice === "system" ? "системная" : theme.choice === "light" ? "светлая" : "тёмная";
-  return /* @__PURE__ */ import_react29.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react29.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react29.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react29.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react29.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react29.default.createElement(GlobalSearch, { search, onSearch })), /* @__PURE__ */ import_react29.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react29.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react29.default.createElement("div", { className: "app-header-right" }, /* @__PURE__ */ import_react29.default.createElement("button", { className: "app-project", type: "button", "aria-label": "Проект: " + PROJECT_NAME }, /* @__PURE__ */ import_react29.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react29.default.createElement("span", { className: "app-project-name" }, PROJECT_NAME), /* @__PURE__ */ import_react29.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react29.default.createElement(
+  return /* @__PURE__ */ import_react31.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react31.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react31.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react31.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react31.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react31.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react31.default.createElement(GlobalSearch, { search, onSearch })), /* @__PURE__ */ import_react31.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react31.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react31.default.createElement("div", { className: "app-header-right" }, /* @__PURE__ */ import_react31.default.createElement("button", { className: "app-project", type: "button", "aria-label": "Проект: " + PROJECT_NAME }, /* @__PURE__ */ import_react31.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react31.default.createElement("span", { className: "app-project-name" }, PROJECT_NAME), /* @__PURE__ */ import_react31.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react31.default.createElement(
     "button",
     {
       className: "btn-icon tip",
@@ -14538,11 +14677,11 @@ function ShellHeader({ path: path2, navigate, theme, search, onSearch }) {
       "aria-label": "Переключить тему (сейчас " + themeLabel + ")",
       onClick: theme.cycle
     },
-    /* @__PURE__ */ import_react29.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
-  ), /* @__PURE__ */ import_react29.default.createElement(PanelLink, { className: "btn-icon tip", to: "/sidebar", navigate, "data-tip": "Боковая панель S7", "aria-label": "Боковая панель" }, /* @__PURE__ */ import_react29.default.createElement("i", { className: "i i-panel-right", "aria-hidden": "true" })), /* @__PURE__ */ import_react29.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react29.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react29.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react29.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react29.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react29.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react29.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react29.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react29.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react29.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react29.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react29.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react29.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
+    /* @__PURE__ */ import_react31.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
+  ), /* @__PURE__ */ import_react31.default.createElement(PanelLink, { className: "btn-icon tip", to: "/sidebar", navigate, "data-tip": "Боковая панель S7", "aria-label": "Боковая панель" }, /* @__PURE__ */ import_react31.default.createElement("i", { className: "i i-panel-right", "aria-hidden": "true" })), /* @__PURE__ */ import_react31.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react31.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react31.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react31.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react31.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react31.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react31.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react31.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react31.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react31.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react31.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react31.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react31.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react31.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
 }
 function PendingView({ tab }) {
-  return /* @__PURE__ */ import_react29.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react29.default.createElement(
+  return /* @__PURE__ */ import_react31.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react31.default.createElement(
     StateView2,
     {
       kind: "empty",
@@ -14553,62 +14692,65 @@ function PendingView({ tab }) {
 }
 function RouteContent({ path: path2, transport, search, onSearch }) {
   if (path2 === "/board" || path2.startsWith("/board/")) {
-    return /* @__PURE__ */ import_react29.default.createElement(BoardView, { transport, search, onSearch });
+    return /* @__PURE__ */ import_react31.default.createElement(BoardView, { transport, search, onSearch });
   }
   if (path2 === "/metrics/experiments") {
-    return /* @__PURE__ */ import_react29.default.createElement(Component10, { transport });
+    return /* @__PURE__ */ import_react31.default.createElement(Component10, { transport });
   }
   if (path2 === "/agents" || path2.startsWith("/agents/")) {
-    return /* @__PURE__ */ import_react29.default.createElement(Component11, { transport });
+    return /* @__PURE__ */ import_react31.default.createElement(Component11, { transport });
   }
   if (path2 === "/new-card" || path2.startsWith("/new-card/")) {
-    return /* @__PURE__ */ import_react29.default.createElement(Component12, { transport });
+    return /* @__PURE__ */ import_react31.default.createElement(Component12, { transport });
+  }
+  if (path2 === "/tick-report" || path2.startsWith("/tick-report/")) {
+    return /* @__PURE__ */ import_react31.default.createElement(Component13, { transport });
   }
   if (path2 === "/settings/experiments") {
-    return /* @__PURE__ */ import_react29.default.createElement(settingsComponent, { transport });
+    return /* @__PURE__ */ import_react31.default.createElement(settingsComponent, { transport });
   }
   if (path2 === "/metrics" || path2.startsWith("/metrics/")) {
-    return /* @__PURE__ */ import_react29.default.createElement(MetricsScreen, { transport });
+    return /* @__PURE__ */ import_react31.default.createElement(MetricsScreen, { transport });
   }
   if (path2 === "/journal" || path2.startsWith("/journal/")) {
-    return /* @__PURE__ */ import_react29.default.createElement(Component2, { transport });
+    return /* @__PURE__ */ import_react31.default.createElement(Component2, { transport });
   }
   if (path2 === "/sidebar" || path2.startsWith("/sidebar/")) {
-    return /* @__PURE__ */ import_react29.default.createElement(Component3, { transport });
+    return /* @__PURE__ */ import_react31.default.createElement(Component3, { transport });
   }
   if (path2 === "/notifications" || path2.startsWith("/notifications/")) {
-    return /* @__PURE__ */ import_react29.default.createElement(Component7, { transport });
+    return /* @__PURE__ */ import_react31.default.createElement(Component7, { transport });
   }
   if (path2 === "/epic" || path2.startsWith("/epic/")) {
-    return /* @__PURE__ */ import_react29.default.createElement(Component, { transport });
+    return /* @__PURE__ */ import_react31.default.createElement(Component, { transport });
   }
   if (path2 === "/review-queue" || path2.startsWith("/review-queue/")) {
-    return /* @__PURE__ */ import_react29.default.createElement(Component8, { transport });
+    return /* @__PURE__ */ import_react31.default.createElement(Component8, { transport });
   }
   if (path2 === "/releases" || path2.startsWith("/releases/")) {
-    return /* @__PURE__ */ import_react29.default.createElement(Component9, { transport });
+    return /* @__PURE__ */ import_react31.default.createElement(Component9, { transport });
   }
   if (path2 === "/settings/soul/history") {
-    return /* @__PURE__ */ import_react29.default.createElement(historyComponent, { transport });
+    return /* @__PURE__ */ import_react31.default.createElement(historyComponent, { transport });
   }
   if (path2 === "/settings/soul") {
-    return /* @__PURE__ */ import_react29.default.createElement(Component6, { transport });
+    return /* @__PURE__ */ import_react31.default.createElement(Component6, { transport });
   }
   if (path2 === "/settings" || path2.startsWith("/settings/")) {
-    return /* @__PURE__ */ import_react29.default.createElement(Component5, { transport, route: path2 });
+    return /* @__PURE__ */ import_react31.default.createElement(Component5, { transport, route: path2 });
   }
   const tab = TABS.find((item) => path2 === item.path || path2.startsWith(item.path + "/"));
-  return /* @__PURE__ */ import_react29.default.createElement(PendingView, { tab: tab ?? TABS[0] });
+  return /* @__PURE__ */ import_react31.default.createElement(PendingView, { tab: tab ?? TABS[0] });
 }
 function SidebarView({ size = 16 }) {
-  return /* @__PURE__ */ import_react29.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ import_react29.default.createElement("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }), /* @__PURE__ */ import_react29.default.createElement("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" }));
+  return /* @__PURE__ */ import_react31.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ import_react31.default.createElement("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }), /* @__PURE__ */ import_react31.default.createElement("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" }));
 }
 function AppShell({ transport: provided, initialSearch = "" }) {
-  const transport = (0, import_react30.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react32.useMemo)(() => provided ?? createTransport(), [provided]);
   const [path2, navigate] = useRoute();
-  const [search, setSearch] = (0, import_react30.useState)(initialSearch);
+  const [search, setSearch] = (0, import_react32.useState)(initialSearch);
   const theme = usePanelTheme();
-  return /* @__PURE__ */ import_react29.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react29.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react29.default.createElement(ShellHeader, { path: path2, navigate, theme, search, onSearch: setSearch }), /* @__PURE__ */ import_react29.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react29.default.createElement(RouteContent, { path: path2, transport, search, onSearch: setSearch }))));
+  return /* @__PURE__ */ import_react31.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react31.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react31.default.createElement(ShellHeader, { path: path2, navigate, theme, search, onSearch: setSearch }), /* @__PURE__ */ import_react31.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react31.default.createElement(RouteContent, { path: path2, transport, search, onSearch: setSearch }))));
 }
 
 // client-src/entry.jsx
@@ -14638,10 +14780,10 @@ var plugin = {
             id: "dsh-orchestrator:orchestrator",
             title: () => "Оркестратор",
             description: () => "Доска, пул и настройки оркестратора",
-            icon: (size) => /* @__PURE__ */ import_react31.default.createElement(SidebarView, { size }),
+            icon: (size) => /* @__PURE__ */ import_react33.default.createElement(SidebarView, { size }),
             order: 31,
             single: true,
-            component: () => /* @__PURE__ */ import_react31.default.createElement(Component3, null)
+            component: () => /* @__PURE__ */ import_react33.default.createElement(Component3, null)
           }));
         }
       });
