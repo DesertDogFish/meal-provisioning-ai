@@ -143,4 +143,7 @@ export default `@scope (.orch-sb) {
 @keyframes sb-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
 @keyframes sb-sway { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
 @keyframes sb-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-2px); } 40% { transform: translateX(2px); } 60% { transform: translateX(-1px); } 80% { transform: translateX(1px); } }
-@keyframes sb-blocked-glow { 0%, 100% { box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 8%, transparent); } 50% { box-shadow: 0 0 15px color-mix(in srgb, var(--danger) 18%, transparent); } }`
+@keyframes sb-blocked-glow { 0%, 100% { box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 8%, transparent); } 50% { box-shadow: 0 0 15px color-mix(in srgb, var(--danger) 18%, transparent); } }
+
+/* standalone-обёртка better-sidebar: .orch-panel-root с токенами вокруг .orch-sb */
+@scope (.orch-sb-standalone) { :scope { height: 100%; min-height: 0; } }`

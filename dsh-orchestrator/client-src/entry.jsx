@@ -43,7 +43,7 @@ const plugin = {
             icon: (size) => <SidebarView size={size} />,
             order: 31,
             single: true,
-            component: () => <SidebarScreen />,
+            component: () => <SidebarScreen standalone />,
           }))
         },
       })

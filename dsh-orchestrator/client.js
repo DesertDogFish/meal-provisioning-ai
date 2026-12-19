@@ -5818,7 +5818,10 @@ var sidebar_css_default = `@scope (.orch-sb) {
 @keyframes sb-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
 @keyframes sb-sway { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
 @keyframes sb-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-2px); } 40% { transform: translateX(2px); } 60% { transform: translateX(-1px); } 80% { transform: translateX(1px); } }
-@keyframes sb-blocked-glow { 0%, 100% { box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 8%, transparent); } 50% { box-shadow: 0 0 15px color-mix(in srgb, var(--danger) 18%, transparent); } }`;
+@keyframes sb-blocked-glow { 0%, 100% { box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 8%, transparent); } 50% { box-shadow: 0 0 15px color-mix(in srgb, var(--danger) 18%, transparent); } }
+
+/* standalone-обёртка better-sidebar: .orch-panel-root с токенами вокруг .orch-sb */
+@scope (.orch-sb-standalone) { :scope { height: 100%; min-height: 0; } }`;
 
 // client-src/screens/sidebar.jsx
 var TRIAGE_TITLE = "triage";
@@ -6028,11 +6031,32 @@ function useSidebarData(transport) {
 function SidebarSnapshot({ board }) {
   return /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-snapshot" }, board.columns.map((column) => /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-snapshot-row", key: column.id }, /* @__PURE__ */ import_react13.default.createElement("span", null, column.title), /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-count" }, column.cards))));
 }
-function SidebarScreen({ transport: provided }) {
+var THEME_KEY = "panel.theme";
+function useSidebarTheme() {
+  const read = () => {
+    try {
+      const saved = globalThis.localStorage?.getItem(THEME_KEY);
+      if (saved === "light" || saved === "dark") return saved;
+    } catch {
+    }
+    return globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  };
+  const [theme, setTheme] = (0, import_react14.useState)(read);
+  (0, import_react14.useEffect)(() => {
+    const media = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
+    if (!media) return void 0;
+    const onChange = () => setTheme(read());
+    media.addEventListener?.("change", onChange);
+    return () => media.removeEventListener?.("change", onChange);
+  }, []);
+  return theme;
+}
+function SidebarScreen({ transport: provided, standalone = false }) {
   const transport = (0, import_react14.useMemo)(() => provided ?? createTransport(), [provided]);
   const [state, reload] = useSidebarData(transport);
   const data = state.data ?? state.lastData;
-  return /* @__PURE__ */ import_react13.default.createElement("aside", { className: "orch-sb", "aria-label": "Боковая панель оркестратора" }, /* @__PURE__ */ import_react13.default.createElement("style", null, sidebar_css_default), state.status === "ready" ? /* @__PURE__ */ import_react13.default.createElement(SidebarBoard, { board: data.board, settings: data.settings, transport, onReload: reload }) : /* @__PURE__ */ import_react13.default.createElement("div", { className: "orch-states sb-state" }, /* @__PURE__ */ import_react13.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react13.default.createElement(
+  const theme = useSidebarTheme();
+  const panel = /* @__PURE__ */ import_react13.default.createElement("aside", { className: "orch-sb", "aria-label": "Боковая панель оркестратора" }, /* @__PURE__ */ import_react13.default.createElement("style", null, sidebar_css_default), state.status === "ready" ? /* @__PURE__ */ import_react13.default.createElement(SidebarBoard, { board: data.board, settings: data.settings, transport, onReload: reload }) : /* @__PURE__ */ import_react13.default.createElement("div", { className: "orch-states sb-state" }, /* @__PURE__ */ import_react13.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react13.default.createElement(
     StateView,
     {
       state,
@@ -6042,6 +6066,8 @@ function SidebarScreen({ transport: provided }) {
     },
     (last) => /* @__PURE__ */ import_react13.default.createElement(SidebarSnapshot, { board: last.board })
   )));
+  if (!standalone) return panel;
+  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "orch-panel-root orch-sb-standalone", "data-theme": theme }, panel);
 }
 var Component4 = SidebarScreen;
 
@@ -15262,7 +15288,7 @@ function GlobalSearch({ transport, navigate, onSearch, debounceMs = SEARCH_DEBOU
 // client-src/shell.jsx
 var PANEL_ID = "@local/dsh-orchestrator";
 var PROJECT_NAME = "meal-provisioning";
-var THEME_KEY = "panel.theme";
+var THEME_KEY2 = "panel.theme";
 var TABS = Object.freeze([
   { id: "board", path: "/board", label: "Доска" },
   { id: "agents", path: "/agents", label: "Агенты" },
@@ -16523,7 +16549,7 @@ function cardIdFromPath(path2) {
 }
 function storedThemeChoice() {
   try {
-    const saved = globalThis.localStorage?.getItem(THEME_KEY);
+    const saved = globalThis.localStorage?.getItem(THEME_KEY2);
     if (saved === "light" || saved === "dark" || saved === "system") return saved;
   } catch {
   }
@@ -16544,7 +16570,7 @@ function usePanelTheme() {
   }, []);
   (0, import_react35.useEffect)(() => {
     try {
-      globalThis.localStorage?.setItem(THEME_KEY, choice);
+      globalThis.localStorage?.setItem(THEME_KEY2, choice);
     } catch {
     }
   }, [choice]);
@@ -16614,7 +16640,7 @@ function ShellHeader({ path: path2, navigate, theme, transport, onSearch }) {
       onClick: theme.cycle
     },
     /* @__PURE__ */ import_react34.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
-  ), /* @__PURE__ */ import_react34.default.createElement(PanelLink, { className: "btn-icon tip", to: "/sidebar", navigate, "data-tip": "Боковая панель S7", "aria-label": "Боковая панель" }, /* @__PURE__ */ import_react34.default.createElement("i", { className: "i i-panel-right", "aria-hidden": "true" })), /* @__PURE__ */ import_react34.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react34.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react34.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react34.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react34.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react34.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react34.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react34.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react34.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react34.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react34.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react34.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react34.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react34.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
+  ), /* @__PURE__ */ import_react34.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react34.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react34.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react34.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react34.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react34.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react34.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react34.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react34.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react34.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react34.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react34.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react34.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react34.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
 }
 function PendingView({ tab }) {
   return /* @__PURE__ */ import_react34.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react34.default.createElement(
@@ -16735,7 +16761,7 @@ var plugin = {
             icon: (size) => /* @__PURE__ */ import_react36.default.createElement(SidebarView, { size }),
             order: 31,
             single: true,
-            component: () => /* @__PURE__ */ import_react36.default.createElement(Component4, null)
+            component: () => /* @__PURE__ */ import_react36.default.createElement(Component4, { standalone: true })
           }));
         }
       });

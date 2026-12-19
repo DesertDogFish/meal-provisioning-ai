@@ -1454,9 +1454,6 @@ function ShellHeader({ path, navigate, theme, transport, onSearch }) {
         >
           <i className={'i ' + (theme.resolved === 'dark' ? 'i-moon' : 'i-sun')} aria-hidden="true" />
         </button>
-        <PanelLink className="btn-icon tip" to="/sidebar" navigate={navigate} data-tip="Боковая панель S7" aria-label="Боковая панель">
-          <i className="i i-panel-right" aria-hidden="true" />
-        </PanelLink>
         <NotificationCenter />
         <details className="app-profile">
           <summary className="app-avatar" aria-label="Профиль — DD">DD</summary>

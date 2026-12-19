@@ -123,11 +123,11 @@ async function flush() {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
 }
 
-async function mount(transport) {
+async function mount(transport, props = {}) {
   const host = window.document.createElement('div')
   window.document.body.append(host)
   const root = createRoot(host)
-  await act(async () => { root.render(React.createElement(SidebarScreen, { transport })) })
+  await act(async () => { root.render(React.createElement(SidebarScreen, { transport, ...props })) })
   return {
     host,
     async click(node) {
@@ -233,6 +233,15 @@ test('карточка: тип, критичность, статус и мета
   assert.match(cards[0].querySelector('.sb-card-meta').textContent, /coder-1m/)
   // Без агента и меток мета остаётся: статус есть у каждой карточки
   assert.ok(cards[1].querySelector('.sb-card-meta .sb-status'))
+  await view.unmount()
+})
+
+test('standalone (better-sidebar): S7 обёрнут в .orch-panel-root с токенами и темой', async () => {
+  const view = await mount(fakeTransport(), { standalone: true })
+  const root = view.host.querySelector('.orch-panel-root')
+  assert.ok(root, 'нет обёртки .orch-panel-root — токены не определены')
+  assert.equal(root.getAttribute('data-theme'), 'light')
+  assert.ok(root.querySelector('.orch-sb'), 'панель S7 не внутри обёртки')
   await view.unmount()
 })
 

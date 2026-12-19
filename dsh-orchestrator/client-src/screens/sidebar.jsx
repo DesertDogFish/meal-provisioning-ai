@@ -393,12 +393,35 @@ function SidebarSnapshot({ board }) {
   )
 }
 
+const THEME_KEY = 'panel.theme'
+
+/** Тема для standalone-монтажа (better-sidebar): тот же ключ panel.theme, что у AppShell. */
+function useSidebarTheme() {
+  const read = () => {
+    try {
+      const saved = globalThis.localStorage?.getItem(THEME_KEY)
+      if (saved === 'light' || saved === 'dark') return saved
+    } catch { /* приватный режим без localStorage */ }
+    return globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  }
+  const [theme, setTheme] = useState(read)
+  useEffect(() => {
+    const media = globalThis.matchMedia?.('(prefers-color-scheme: dark)')
+    if (!media) return undefined
+    const onChange = () => setTheme(read())
+    media.addEventListener?.('change', onChange)
+    return () => media.removeEventListener?.('change', onChange)
+  }, [])
+  return theme
+}
+
 /** Экран S7: GET /board и GET /settings через транспорт, состояния S10. */
-export function SidebarScreen({ transport: provided }) {
+export function SidebarScreen({ transport: provided, standalone = false }) {
   const transport = useMemo(() => provided ?? createTransport(), [provided])
   const [state, reload] = useSidebarData(transport)
   const data = state.data ?? state.lastData
-  return (
+  const theme = useSidebarTheme()
+  const panel = (
     <aside className="orch-sb" aria-label="Боковая панель оркестратора">
       <style>{SIDEBAR_CSS}</style>
       {state.status === 'ready' ? (
@@ -417,6 +440,14 @@ export function SidebarScreen({ transport: provided }) {
         </div>
       )}
     </aside>
+  )
+  // В better-sidebar таб монтируется вне AppShell: без .orch-panel-root токены
+  // --surface/--text/--accent/... не определены и панель выглядит голым текстом.
+  if (!standalone) return panel
+  return (
+    <div className="orch-panel-root orch-sb-standalone" data-theme={theme}>
+      {panel}
+    </div>
   )
 }
 
