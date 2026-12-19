@@ -339,3 +339,18 @@ CREATE TABLE IF NOT EXISTS experiment_journal (
   stopped_at TEXT,
   reason     TEXT NOT NULL DEFAULT ''
 );
+
+-- Брифы карточек (k5868): бриф живёт в store, а не в tmp-файле. Версии не перезаписываются:
+-- текущая - максимальная version карточки, hash (sha256 текста) отличает версии между собой,
+-- agent - для кого написан бриф (NULL - общий бриф карточки). O.1 таблицу пока не описывает -
+-- O.1 правит владелец, не код.
+CREATE TABLE IF NOT EXISTS briefs (
+  id         TEXT PRIMARY KEY,
+  card_id    TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  agent      TEXT,
+  version    INTEGER NOT NULL CHECK (version >= 1),
+  text       TEXT NOT NULL,
+  hash       TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (card_id, version)
+);

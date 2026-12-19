@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mainCheckoutRoot } from '../session-files.mjs';
 
 /** Версия схемы, которую понимает этот код. БД с большей версией не открывается (downgrade запрещён). */
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 export const DEFAULT_DB_RELATIVE_PATH = path.join('.dsh', 'orchestrator.db');
 export const DEFAULT_BUSY_TIMEOUT_MS = 5000;
 /** Сколько backup-копий БД держим перед миграциями (§6.6). */

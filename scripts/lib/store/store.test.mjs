@@ -501,8 +501,8 @@ describe('db: миграция схемы', () => {
     const db = openDatabase({ file: v5File });
     try {
       expect(schemaVersion(db)).toBe(SCHEMA_VERSION);
-      expect(SCHEMA_VERSION).toBe(9);
-      expect(SCHEMA_VERSION).toBe(9);
+      expect(SCHEMA_VERSION).toBe(10);
+      expect(SCHEMA_VERSION).toBe(10);
       expect(db.prepare("SELECT type, name FROM sqlite_master WHERE name = 'notifications' OR name LIKE 'idx_notifications%' ORDER BY name").all()
         .map((row) => ({ type: row.type, name: row.name }))).toEqual([
         { type: 'index', name: 'idx_notifications_card' },
