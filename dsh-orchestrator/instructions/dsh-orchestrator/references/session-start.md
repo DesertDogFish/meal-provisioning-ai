@@ -5,8 +5,11 @@
 
 ## Порядок источников
 
-1. **Доска** `.dsh-kanban.json` через `kanban_get` (или `node scripts/kanban.mjs list` без панели):
-   колонки Todo / In Progress / Review / Done; что в работе, что ждёт ревью, что дальше.
+1. **Доска** — store `.dsh/orchestrator.db` через `orchestrator_status` (сводка по колонкам;
+   срез карточек — `card_find`, одна — `card_show`). JSON `.dsh-kanban.json` — архив, а не рантайм:
+   в него не писать, обмен — `board_export`/`board_import`. Панель `@local/dsh-orchestrator`
+   показывает тот же store (`/api/orchestrator/*`), CLI `node scripts/kanban.mjs list` — только
+   когда инструментов доски нет.
 2. **Файл задачи** активной карточки `tasks/<имя>.md`: цель, подзадачи, заметки, чекбоксы.
    Статус в шапке — производный от колонки (k4156), руками помеченную строку не править.
 3. **Git**: `git status --short` (чужие незакоммиченные файлы не трогать), `git log --oneline -10`.
@@ -15,7 +18,8 @@
    какой пул/лимиты/ветка/ворота. Красное чини по `nextActions`.
 5. **Журналы**: хвост `tasks/retro-log.md`, последние строки `tasks/metrics-log.md`,
    открытые гипотезы `tasks/improvement-cycle.md` (`node scripts/hypotheses.mjs`),
-   практики `node scripts/practices.mjs list`, теории `node scripts/theories.mjs gate`.
+   практики `node scripts/practices.mjs list`, теории `node scripts/theories.mjs gate`;
+   числа из store — `metric_show`, хвост событий — `log_tail`.
 6. **Флоу активной карточки**: `node scripts/flow.mjs status --card <id>` (`tmp/flow/<id>.json`).
 7. **Настройки процесса**: `scripts/process-config.json` (pool + workers + gates; в git) —
    `node scripts/process-settings.mjs --key pool.size`. **Рантайм `tmp/`**:
@@ -27,7 +31,7 @@
 
 ## Чеклист (копировать в работу)
 
-- [ ] `kanban_get`: есть ли In Progress? Если да — беру её первой; в работе не больше пула
+- [ ] `orchestrator_status`: есть ли In Progress? Если да — беру её первой; в работе не больше пула
       (сейчас 1×`sub/subq-savant-1.4` + 2×`opencode-go/deepseek-v4.1-flash` = 3 кодера + 3 ревьюера;
       значения — из `process-settings.mjs`, а не из памяти).
 - [ ] PTC: помню, что напрямую вызывается только `run_code`, остальные инструменты — через
@@ -38,8 +42,9 @@
 - [ ] Файл задачи открыт и обновлён до первой правки; `Status:` не править руками.
 - [ ] `guard-api --measure --strict` зелёный; красное чинится по `nextActions`/`починить:`.
 - [ ] `drift.mjs` не показывает расхождений (или они записаны в задачу).
-- [ ] Пул/ветка/ворота прочитаны из `process-settings.mjs`; worktree под мою карточку свежий
-      (`worktree.mjs add`/`sync`), lease взят, стенд поднят или замок свободен.
+- [ ] Пул/ветка/ворота прочитаны из `process-settings.mjs` (`pool_show` — фактический пул store);
+      worktree под мою карточку свежий (`worktree.mjs add`/`sync`), lease взят, стенд поднят или
+      замок свободен.
 - [ ] Замер открыт ДО spawn-guard (`agent-timer start`, модель из `pool.models`), бриф с
       «Изоляция: worktree …»; после dispatch — живой субагент и `spawn-ack`.
 - [ ] Ревью — по коммиту в read-only снимке (`review-checkout.mjs create`, approve с `--review-dir`);
@@ -52,12 +57,13 @@
 ## Если доски нет
 
 Работать строго по `tasks/*.md`: статус в шапке файла, всё для доски — в «Заметки» с `[BOARD]`.
-Не выдумывать карточки и не писать в файл доски руками.
+Не выдумывать карточки и не писать в файл доски руками: JSON доски меняется только
+`board_import` с `confirm`, store не редактируется в обход инструментов.
 
 ## Handoff в конце сессии
 
 Перед завершением оставить состояние вне чата:
-- комментарий в карточку с результатом и числами (`kanban_add_comment`);
+- комментарий в карточку с результатом и числами (`card_comment`);
 - обновлённый файл задачи (чекбоксы, заметки, «Результаты»);
 - закрытая итерация (`iteration-close`), если работа была;
 - при незавершённом флоу — `flow.mjs status` и запись «следующий шаг» в карточку;

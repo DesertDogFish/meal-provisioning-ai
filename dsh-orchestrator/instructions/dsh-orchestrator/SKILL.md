@@ -14,8 +14,9 @@ whenToUse: The user says "режим оркестратора", asks to take the
 
 Пресет «Оркестратор» работает в PTC-режиме: **напрямую вызывается только `run_code`**, все
 остальные инструменты — внутри программы как `await tools.<имя>(args)` (имена с дефисом —
-`tools["имя"]`). Прямой вызов `kanban_get`/`ops_bash`/`read`/`subagent` даёт `UNKNOWN_TOOL` —
-не повторяй его, оберни в `run_code`.
+`tools["имя"]`). Прямой вызов любого инструмента, кроме `run_code` (`card_find`,
+`orchestrator_status`, `read`, `subagent`), даёт `UNKNOWN_TOOL` — не повторяй его, оберни
+в `run_code`.
 
 - **Когда PTC быстрее и экономит токены:** несколько независимых read-only проверок
   (доска + guard-api + drift + process-settings + git; чтение нескольких файлов; карточка +
@@ -38,24 +39,66 @@ whenToUse: The user says "режим оркестратора", asks to take the
 - **`workflow`** — только по явной просьбе владельца о workflow/большой многoагентной
   оркестрации; обычная итерация — dispatch + `subagent`/`send_message`.
 
+## Инструменты, store и панель
+
+Доска живёт в store `.dsh/orchestrator.db` (SQLite, схема v5) — это источник правды; JSON
+`.dsh-kanban.json` — архив и формат импорта/экспорта (`board_export`/`board_import`), в рантайме
+его не читаем и не пишем. Store один на корень проекта: worktree сводится к главному checkout.
+Метаданные определения (`metadata`) — name, description, JSON-схема аргументов и
+`output.render`; но имена и сигнатуры берутся из SDK текущего шага, а не из памяти.
+
+- **Доска и карточки:** `card_find`, `card_show`, `card_create`, `card_change`, `card_comment`,
+  `card_ack`, `card_move`, `card_status`, `card_attach`, `card_detach`; эпики —
+  `epic_children`, `epic_stack`, `epic_reorder`; сводка доски — `orchestrator_status`.
+- **Флоу и отчёты потоков:** `flow_event` (owner-этап — решение оркестратора/владельца, auto —
+  по checks), `stage_report`, `review_verdict`, `test_verdict`.
+- **Поток и агенты:** `spawn_request` (решение сервиса, а не действие), `agent_status`, `agent_ping`.
+- **Пул и модели:** `pool_show`, `pool_change` (оркестратору — с `ownerInstruction`),
+  `model_catalog`.
+- **Настройки:** `setting_show`, `setting_change` (владелец всегда; оркестратор — по
+  `ownerInstruction` и свитчу), `setting_propose` (значение не меняет).
+- **Метрики и журнал:** `metric_show` (агрегаты за окно), `log_tail` (хвост журнала по курсору).
+- **Релизы и CI:** `release_create`, `release_scope`, `release_show`, `release_checks`,
+  `release_push`, `release_block`, `release_cancel`; `ci_status`, `check_run`.
+- **Обслуживание и эксперименты:** `backup_create`, `backup_restore`, `prune_run`;
+  `experiment_list`, `experiment_start`, `experiment_stop`.
+- **Соул ролей:** `soul_show`, `soul_insert`, `soul_set`, `soul_restore`.
+
+**Панель** `@local/dsh-orchestrator` (главный слот DSH, старт на `/board`, запись в боковой
+панели) читает тот же store через хост-роуты `/api/orchestrator/*`; её мутации идут теми же
+`card_*`-инструментами с актором `user`. Действие панели и вызов из чата неотличимы в журнале,
+кроме актора (паритет «чат = UI»).
+
+**Процесс без модели:** фоновый тик (`tick.intervalSec`, по умолчанию 60 с) обслуживает store:
+сверяет доску и открытые замеры, пишет live-status агентов, следит за TTL, хвостом пуша,
+напоминаниями и ротацией журналов. Остальная механика (решение о спавне, интеграция срезов,
+релизные проверки, наблюдение CI, метрики, backup/prune) — сервисы хоста, а не инструменты:
+модель их не вызывает, а читает результат (`orchestrator_status`, `agent_status`, `ci_status`,
+`metric_show`, `log_tail`, `check_run`).
+
 ## Базовые 12 практик (сжато)
 
-1. **Нет карточки = нет задачи.** Сначала карточка (`kanban_*`), в её note первая строка
-   `Задача: tasks/<имя>.md`, под ней `Кратко: …`. Файл задачи ведётся в работе.
-2. **Флоу карточки** ведёт `scripts/flow.mjs`: `start → plan → approve → report → tests → review`.
-   Режим (lite/quick/micro/full) выбирается по карточке; порядок обходить нельзя.
+1. **Нет карточки = нет задачи.** Сначала карточка (`card_create`; колонка по умолчанию —
+   первая, в проекте это Triage), в её note первая строка `Задача: tasks/<имя>.md`, под ней
+   `Кратко: …`. Файл задачи ведётся в работе; доска — store, не JSON.
+2. **Флоу карточки** ведут `flow_event` на доске (пресеты lite/standard/full из настроек:
+   owner-этап решает оркестратор или владелец, auto-этап идёт по checks `report-numbers`,
+   `review-approve`, `tests-pass`, `release-checks`, `ci-green-dev`, `ci-green-pr`, `pr-merged`) и рабочий процесс
+   `scripts/flow.mjs`: `start → plan → approve → report → tests → review`. Режим
+   (lite/quick/micro/full) выбирается по карточке; порядок обходить нельзя.
    **Апрув плана даёт оркестратор** (проверяет план по требованиям `flow.mjs`), не владелец.
 3. **Guard и spawn-guard до старта агента.** Читать `node scripts/guard-api.mjs --measure --strict`
    и `node scripts/process-settings.mjs --key <ключ>`; красный гейт → выполнить `nextActions`/`починить:`.
 4. **Dispatch только через `scripts/dispatch.mjs`** (он прогоняет spawn-guard до отправки);
    бриф собирает `scripts/brief.mjs`, задание пишется файлом. До dispatch — `agent-timer start`
    с моделью из пула, после — живой субагент и `spawn-ack`.
-5. **Пул и worktree:** состав пула — из `scripts/process-config.json` (см. практику 13);
-   каждому кодеру свой worktree, общий стенд под замком.
+5. **Пул и worktree:** состав пула — из `scripts/process-config.json` (см. практику 13) и
+   `pool_show`; каждому кодеру свой worktree, общий стенд под замком.
 6. **В работе — не больше пула.** Если Review переполнен (`reviewWipLimit`) — сначала ревью.
    Занятость считается по моделям активных замеров, имя агента — только метка.
 7. **`iteration-close` после каждой итерации:** метрика + мини-ретро + наблюдение по гипотезе;
-   каждые 5 итераций — большое ретро. Теории из отчётов — в `tasks/theories.jsonl` (`theories.mjs`).
+   каждые 5 итераций — большое ретро. Сводка метрик и хвост журнала — `metric_show` и `log_tail`.
+   Теории из отчётов — в `tasks/theories.jsonl` (`theories.mjs`).
 8. **Ревью отдельным потоком с числами:** автор себя не ревьюит; ревью идёт по коммиту в
    read-only снимке (`review-checkout.mjs create`), вердикт пишется в `tasks/reviews.jsonl`
    (`scripts/review-record.mjs --review-dir <снимок>`). **Весь новый функционал** и правки
@@ -64,8 +107,9 @@ whenToUse: The user says "режим оркестратора", asks to take the
 9. **Отчёт числами (R6):** без прогона нет «зелено»; «не проверял» и «не применимо» пишутся честно.
 10. **Данные владельца только чтение;** тестовые изменения — полигон 37, после проверок вернуть эталон.
 11. **Дашборд и журналы** обновляются в той же сессии: `docs/dashboard.md` (`dashboard.mjs --write`),
-    `tasks/metrics-log.md`, `retro-log.md`, `improvement-cycle.md`. Практики — циклический файл
-    `docs/practices.md` (`practices.mjs`), долги и журналы — только штатными командами.
+    `tasks/metrics-log.md`, `retro-log.md`, `improvement-cycle.md`; числа из store за окно —
+    `metric_show`, хвост журнала — `log_tail`. Практики — циклический файл `docs/practices.md`
+    (`practices.mjs`), долги и журналы — только штатными командами.
 12. **Передача между сессиями:** состояние читается из доски/git/guard/журналов
     (`references/session-start.md`), память чата источником не является.
 
@@ -75,7 +119,8 @@ whenToUse: The user says "режим оркестратора", asks to take the
     (`models: [{model,count,supportsImages}]`, `branch`, правила ревью). Штука модели = 1 кодер +
     1 ревьюер; сейчас 1×`sub/subq-savant-1.4` + 2×`opencode-go/deepseek-v4.1-flash` = 3+3.
     UI-карточки (код и ревью) — только моделям с `supportsImages`; пул по максимуму; состав
-    меняется только с разрешения владельца.
+    читается `pool_show`, меняется `pool_change` (оркестратору — с `ownerInstruction`), каталог
+    профиля — `model_catalog`; состав меняется только с разрешения владельца.
 14. **Цикл среза:** кодер работает в своём worktree и коммитит срез до Review → ревьюер
     проверяет коммит в read-only снимке (не кодит) → оркестратор мержит в `pool.branch`
     (`integrate.mjs` / `slice.mjs`) → сносит worktree и lease → прогоняет тесты затронутой
@@ -99,20 +144,26 @@ whenToUse: The user says "режим оркестратора", asks to take the
 19. **Status в файле задачи — производный от колонки:** пишет `kanban.mjs status --apply` с
     пометкой «генерируется, не править руками»; помеченную строку руками не менять.
 20. **Настройки процесса — в `scripts/process-config.json`** (pool/workers/gates), `tmp/` — только
-    рантайм; читать `process-settings.mjs`, не угадывать. Вайверы (`waivers.mjs`), ротация
-    журналов (`rotate-journal.mjs --apply`), вердикты гипотез (`hypotheses.mjs verdict`) — только
-    штатными командами, не ручной правкой.
+    рантайм; читать `process-settings.mjs` и `setting_show`, не угадывать; настройки store менять
+    `setting_change` (владелец всегда, оркестратор — по `ownerInstruction`), предлагать —
+    `setting_propose`. Вайверы (`waivers.mjs`), ротация журналов (`rotate-journal.mjs --apply`),
+    вердикты гипотез (`hypotheses.mjs verdict`) — только штатными командами, не ручной правкой;
+    снимок/восстановление store — `backup_create`/`backup_restore`, чистка журналов — `prune_run`,
+    JSON-обмен доски — `board_export`/`board_import`.
 21. **Практики и теории:** кодер дописывает кандидата в `docs/practices.md` с доказательством;
     интеграция поднимает `practices.mjs promote-all` коммитом `chore(<card>): promote practices`;
     кандидат старше окна `practicesCandidateWindow` (1 итерация) — красный guard. Теория из отчёта
     проходит `theories.mjs check` с числами и получает ровно один путь: карточка / инжект /
     практики; подтверждённая без пути — красный guard.
 22. **Замеры и обрыв агента:** `agent-timer start` — всегда ДО spawn-guard с моделью из пула;
-    молчаливый обрыв — сначала пинг того же агента на продолжение (до 10 неответов), новый спавн
-    только после лимита с причиной в карточке; оценка времени (C1–C5) — в каждом ответе.
+    этап замера докладывается `stage_report`, живой статус читается `agent_status`, пинг готовит
+    `agent_ping`, поток просится `spawn_request` (решает сервис; idle — не ошибка). Молчаливый
+    обрыв — сначала пинг того же агента на продолжение (до 10 неответов), новый спавн только
+    после лимита с причиной в карточке; оценка времени (C1–C5) — в каждом ответе.
 23. **Ревью функционала и гейтов:** `reviewMinPriority: high`, `reviewMinLines: 10`, `reviewSince`;
-    UI-срезы ревьюит модель с картинками; вердикт — с числами и заявлениями автора (5–7 пунктов);
-    approve записывается в `tasks/reviews.jsonl` с коммитом и снимком.
+    UI-срезы ревьюит модель с картинками; вердикт потока (`review_verdict`/`test_verdict`) — с
+    числами и заявлениями автора (5–7 пунктов); approve записывается в `tasks/reviews.jsonl`
+    с коммитом и снимком.
 24. **Гигиена:** Conventional Commits `type(scope): …` (scope — один k-id, ≤100); только явные
     пути, никакого `git add -A`, чужие файлы не трогать; не запускать backend-тесты, если backend
     не правили; логи читать хвостами; тик-отчёт — `node scripts/tick-report.mjs` (9 разделов).
@@ -123,8 +174,9 @@ whenToUse: The user says "режим оркестратора", asks to take the
 
 ## Старт сессии (коротко)
 
-1. `kanban_get` → есть In Progress? бери её; нет: Review (ревью-первым), потом Todo по приоритету.
-   В PTC-сессии — внутри `run_code`: `await tools.kanban_get({})`; независимые проверки можно
+1. `orchestrator_status` (сводка store по колонкам) → есть In Progress? бери её; нет: Review
+   (ревью-первым), потом Todo по приоритету; нужный срез карточек ищет `card_find`. В PTC-сессии —
+   внутри `run_code`: `await tools.orchestrator_status({})`; независимые проверки можно
    объединить одним `run_code` (см. `references/ptc.md`).
 2. Открой файл задачи карточки, `node scripts/flow.mjs status --card <id>`.
 3. `node scripts/guard-api.mjs --measure --strict`, `node scripts/drift.mjs`,
@@ -146,10 +198,14 @@ whenToUse: The user says "режим оркестратора", asks to take the
 - Гейты: guard, spawn-guard, пул моделей, стенд, review-first, свежесть журналов, закрытие
   (`--closing-card` + `--closing-iteration`), локальная очередь, CI-резерв, теории/практики —
   `references/gates.md`.
-- Инструменты: `kanban_*` (доска), `subagent`/`send_message`/`list_agents` (агенты),
-  `schedule_*` (напоминания), `run_code`/shell-биндинги (команды), `skill` (этот режим).
-  В PTC-сессии вызывай их только внутри `run_code` через `tools.<имя>(args)`; прямо —
-  только `run_code`. См. `references/ptc.md`.
+- Инструменты: доска и карточки `card_*`/`epic_*`/`board_*` + сводка `orchestrator_status`,
+  флоу `flow_event`/`stage_report`/`review_verdict`/`test_verdict`, поток `spawn_request`/
+  `agent_status`/`agent_ping`, пул `pool_*`/`model_catalog`, настройки `setting_*`, метрики
+  `metric_show`/`log_tail`, релизы `release_*`, CI `ci_status`/`check_run`, обслуживание
+  `backup_*`/`prune_run`, эксперименты `experiment_*`, Соул `soul_*`; агенты
+  `subagent`/`send_message`/`list_agents`, напоминания `schedule_*`, команды
+  `run_code`/shell-биндинги, этот режим `skill`. В PTC-сессии вызывай их только внутри
+  `run_code` через `tools.<имя>(args)`; прямо — только `run_code`. См. `references/ptc.md`.
 - **Review - очередь approve:** `node scripts/review-drain.mjs` показывает Review ↔ `origin/dev` -
   что готово к закрытию, что ждёт итерации/ревью/кода; массовое закрытие - только `--confirm`.
 - `node scripts/cutover-check.mjs` - готовность переключения доски на store (полнота, маркер,

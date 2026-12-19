@@ -9,7 +9,7 @@
 node scripts/guard-api.mjs --measure --strict   # проблемы, бюджеты, nextActions
 node scripts/process-settings.mjs --json        # пул, лимиты, ветка, ворота
 node scripts/drift.mjs                          # расхождения источников правды
-node scripts/kanban.mjs list                    # без панели; с панелью - kanban_get
+node scripts/kanban.mjs list                    # CLI проекта; доска - orchestrator_status/card_find
 ```
 Выбрать карточку: In Progress (если есть) → Review (ревью-первым) → Todo по приоритету.
 Лимит In Progress — по пулу моделей из `scripts/process-config.json` (сейчас 3 кодера + 3 ревьюера).
@@ -18,16 +18,20 @@ node scripts/kanban.mjs list                    # без панели; с пан
 независимы — их можно выполнить одним `run_code` с `Promise.all` и вернуть только сводку/хвосты
 (`references/ptc.md`). Имя shell-биндинга бери из SDK шага (`ops_bash` в ops-пресетах, `pwsh`/`bash`
 в оркестраторском стандартном составе); мутации — последовательно; долгие команды — с `timeoutMs`
-или в фоне. Прямой вызов `kanban_get`/`ops_bash`/`read`/`subagent` вне `run_code` = `UNKNOWN_TOOL`.
+или в фоне. Прямой вызов любого инструмента, кроме `run_code` (`card_find`, `orchestrator_status`,
+`read`, `subagent`), вне `run_code` = `UNKNOWN_TOOL`.
 
 ## 1. Карточка в работу
-- Перевести в In Progress (`kanban_move_card` / `kanban.mjs move <id> c2`).
+- Перевести в In Progress (`card_move` / `kanban.mjs move <id> c2`; по флоу — `flow_event`).
 - Убедиться, что в note есть `Задача: tasks/<имя>.md` и `Кратко:`; файл задачи открыть.
 - Обновить файл задачи до первой правки (цель, заметки, чекбоксы).
 - Строка `Status:` в файле задачи — производная от колонки (k4156): помеченную
   «(генерируется, не править руками)» не править руками; `kanban.mjs status --apply` обновит её.
 
 ## 2. Флоу
+
+Флоу доски двигает `flow_event` (пресет карточки: owner-этап — `decision` от оркестратора,
+auto-этап — по checks); рабочий процесс среза ведёт `scripts/flow.mjs`:
 ```bash
 node scripts/flow.mjs start --card <id> --agent <имя>
 ```
@@ -71,10 +75,13 @@ node scripts/dispatch.mjs --agent <coder> --card <id> --brief tmp/brief-<coder>.
   main и получают `ACCESS_DENIED`), напечатанное dispatch сообщение — как есть.
 - Проверить `list_agents`, затем `node scripts/spawn-ack.mjs` — dispatch без живого субагента =
   задание в пустоту (guard ловит).
+- Решение о потоке и живой статус: `spawn_request` (assigned или idle с причиной) и
+  `agent_status`; пинг зависшему готовит `agent_ping`.
 
 ## 5. Работа кодера, коммит и отчёт
 - Кодер сохраняет каждый файл сразу; работает в своём worktree; не трогает чужие незакоммиченные
   файлы; **перед сдачей в Review коммитит срез в своём worktree** (Conventional Commits, scope — один k-id).
+- Этапы замера докладываются `stage_report` (stage, sec или timestamps, summary).
 - Отчёт: `файл:строка`, числа прогонов, «не проверял»/«не применимо» с причиной, блок «Теория для проверки».
 ```bash
 node scripts/flow.mjs report --card <id> --file tmp/report-<id>.md
@@ -88,8 +95,8 @@ node scripts/review-checkout.mjs create --card <id> --commit <sha> --reviewer <�
 node scripts/review-record.mjs --card <id> --reviewer <reviewer> --verdict approve \
   --notes "PASS/FAIL по пунктам + правки" --commit <sha> --review-dir <снимок>
 ```
-- Ревьюер не кодит: только чтение, проверки, вердикт. Approve без целого снимка или от того, кто
-  стартовал кодером по карточке, отклоняется механически.
+- Ревьюер не кодит: только чтение, проверки, вердикт (`review_verdict`; тесты — `test_verdict`).
+  Approve без целого снимка или от того, кто стартовал кодером по карточке, отклоняется механически.
 - После approve/тестов:
 ```bash
 node scripts/flow.mjs tests  --card <id> --file tmp/tests-<id>.md --commit <sha>
@@ -115,6 +122,8 @@ node scripts/flow.mjs review --card <id> --commit <sha>
 - Автоматика шагов — `scripts/slice.mjs` (`commit`, `finish`, `snapshot`, `review`, `merge`, `done`, `run`).
 
 ## 8. Закрытие итерации
+
+Числа из store за окно — `metric_show`, хвост событий — `log_tail`.
 ```bash
 node scripts/iteration-close.mjs --card <id> --t-code <мин> \
   --retro "что узнали, что сработало, что провалилось" \
@@ -135,7 +144,7 @@ stage `gates` и последний `start` (gates, model), `e2e/flakes.json` (f
 `origin/<branch>` и зелёного CI не закрывается.
 
 ## 9. Завершение карточки
-- Комментарий в карточку: что сделано, числа проверок, что не проверено (`kanban_add_comment`).
+- Комментарий в карточку: что сделано, числа проверок, что не проверено (`card_comment`).
 - Ревью пройдено и CI зелёный → карточка в Done; затем файл задачи закрывается (`skills/close-task.md`:
   `git mv tasks/<имя>.md tasks/done/<YYYY-MM>/`), коммит доски и файла задачи — вместе с работой.
 - В цикле среза коммит/пуш/мерж/закрытие карточки — штатная работа оркестратора (отдельного
