@@ -6,10 +6,13 @@ import { openStore } from '../store/index.mjs';
 import {
   AUTO_PROBE_INTERVAL_MS, COOLDOWN_LADDER, classifyAvailabilityError, ladderStep,
   parseDurationMs, providerRetryAfterMs, recordProbeFailure, recordProviderFailure,
-  recordProviderSuccess, splitModelRoute, windowKindForMs,
+  recordProviderSuccess, retryAfterFromText, splitModelRoute, windowKindForMs,
 } from './model-availability.mjs';
 
 const NOW = new Date('2026-12-19T10:00:00.000Z');
+const RESET_NOW = new Date('2026-12-20T10:00:00.000Z');
+const TOKENHARBOR_RESET = '2026-12-26T15:52:00.000Z';
+const TOKENHARBOR_TEXT = 'free_tier_limit_reached: Your next rolling 7-day period starts on 26 Dec 2026 at 15:52 UTC';
 const T = (ms = 0) => new Date(NOW.getTime() + ms).toISOString();
 let store = null;
 
@@ -125,6 +128,111 @@ describe('окно из ответа провайдера или лестниц�
     assert.equal(upstream.window.durationMs, 60_000);
     assert.equal(classifyAvailabilityError(httpError(401, 'invalid api key'), { now: NOW }).actionable, false);
     assert.equal(classifyAvailabilityError(new Error('boom'), { now: NOW }).actionable, false);
+  });
+});
+
+describe('k5975: человекочитаемая дата сброса и free-tier лимит', () => {
+  it('реальный текст tokenharbor: until точен, окно week, провайдерский лимит', () => {
+    const error = Object.assign(new Error(TOKENHARBOR_TEXT), {
+      status: 429, code: 'free_tier_limit_reached',
+    });
+    const result = classifyAvailabilityError(error, { now: RESET_NOW });
+    assert.equal(result.cls, 'quota');
+    assert.equal(result.providerWide, true);
+    assert.equal(result.actionable, true);
+    assert.equal(result.window.until, TOKENHARBOR_RESET);
+    assert.equal(result.window.windowKind, 'week');
+    assert.equal(result.window.durationMs, Date.parse(TOKENHARBOR_RESET) - RESET_NOW.getTime());
+  });
+
+  it('варианты формулировок: starts on/resets on/period starts, год, месяцы и смещение', () => {
+    const expected = Date.parse(TOKENHARBOR_RESET);
+    const variants = [
+      'Your next rolling 7-day period starts on 26 Dec 2026 at 15:52 UTC',
+      'limit reached; resets on 26 December 2026 at 15:52 UTC',
+      'period starts 26 Dec 2026 15:52 UTC',
+      'resets on 26 Dec 2026 at 17:52 +02:00',
+      'starts on 26 Dec 2026 at 10:52 -0500',
+      'resets on Dec 26, 2026 at 15:52 UTC',
+      'resets on 26th Dec 2026 at 15:52 GMT',
+    ];
+    for (const text of variants) {
+      const duration = retryAfterFromText(text, RESET_NOW.getTime());
+      assert.equal(duration, expected - RESET_NOW.getTime(), text);
+      assert.equal(new Date(RESET_NOW.getTime() + duration).toISOString(), TOKENHARBOR_RESET, text);
+    }
+    assert.equal(retryAfterFromText('starts on 26 Dec at 15:52 UTC', RESET_NOW.getTime()), expected - RESET_NOW.getTime());
+    assert.equal(
+      retryAfterFromText('resets on 19 Dec at 15:52 UTC', RESET_NOW.getTime()),
+      Date.parse('2027-12-19T15:52:00Z') - RESET_NOW.getTime(),
+    );
+    assert.equal(retryAfterFromText('starts on 31 Feb 2026 at 15:52 UTC', RESET_NOW.getTime()), null);
+  });
+
+  it('ISO-вариант и Retry-After не сломаны', () => {
+    assert.equal(providerRetryAfterMs('resets on 2026-12-19T12:30:00Z', NOW.getTime()), 2.5 * 3_600_000);
+    assert.equal(providerRetryAfterMs('resets on 2026-12-19T14:30:00+02:00', NOW.getTime()), 2.5 * 3_600_000);
+    assert.equal(providerRetryAfterMs('Retry-After: 45s', NOW.getTime()), 45_000);
+    const byHeader = classifyAvailabilityError(httpError(429, 'Too Many Requests', { headers: { 'retry-after': '90' } }), { now: NOW });
+    assert.equal(byHeader.window.durationMs, 90_000);
+    assert.equal(byHeader.window.windowKind, '5min');
+  });
+
+  it('free-tier/allowance limit - providerWide и quota, обычный 429 без окна остаётся лестницей', () => {
+    const freeTier = classifyAvailabilityError({ status: 429, code: 'free_tier_limit_reached', message: 'free tier limit reached' }, { now: RESET_NOW });
+    assert.equal(freeTier.cls, 'quota');
+    assert.equal(freeTier.providerWide, true);
+    const allowance = classifyAvailabilityError({ status: 429, message: 'allowance exhausted' }, { now: RESET_NOW });
+    assert.equal(allowance.providerWide, true);
+    const plain = classifyAvailabilityError(httpError(429, 'Too Many Requests'), { now: RESET_NOW });
+    assert.equal(plain.providerWide, false);
+    assert.equal(plain.window, null);
+  });
+
+  it('окно free-tier из текста: week до 26.12, provider-wide, streak не накручивается', () => {
+    const s = open();
+    const route = 'tokenrouter/deepseek-v4.1-flash:free';
+    const error = () => Object.assign(new Error(TOKENHARBOR_TEXT), {
+      status: 429, code: 'free_tier_limit_reached',
+    });
+    const first = recordProviderFailure({ store: s, model: route, error: error(), now: RESET_NOW });
+    assert.equal(first.recorded, true);
+    assert.equal(first.providerWide, true);
+    assert.equal(first.scope, 'provider');
+    assert.equal(first.windowKind, 'week');
+    assert.equal(first.streak, 1);
+    assert.equal(first.until, TOKENHARBOR_RESET);
+    assert.equal(s.modelAvailability.get('tokenrouter', null).source, 'auto');
+
+    const second = recordProviderFailure({
+      store: s, model: route, error: error(), now: new Date(RESET_NOW.getTime() + 5 * 60_000),
+    });
+    assert.equal(second.streak, 1, 'повтор в активном окне не накручивает лестницу');
+    assert.equal(second.windowKind, 'week');
+    assert.equal(second.until, TOKENHARBOR_RESET);
+
+    const effective = s.modelAvailability.effective('tokenrouter', 'deepseek-v4.1-flash:free', {
+      now: new Date(RESET_NOW.getTime() + 10 * 60_000),
+    });
+    assert.equal(effective.available, false);
+    assert.equal(effective.scope, 'provider');
+    assert.equal(effective.windowKind, 'week');
+    assert.equal(effective.until, TOKENHARBOR_RESET);
+    assert.equal(effective.source, 'auto');
+    assert.equal(effective.streak, 1);
+    assert.equal(s.modelAvailability.effective('tokenrouter', 'other-model', { now: RESET_NOW }).available, false);
+  });
+
+  it('обычный 429 без окна по-прежнему идёт по лестнице 1 мин -> 5 мин', () => {
+    const s = open();
+    const first = recordProviderFailure({ store: s, model: 'sub/m1', error: httpError(429), now: RESET_NOW });
+    assert.equal(first.windowKind, 'minute');
+    assert.equal(first.until, new Date(RESET_NOW.getTime() + 60_000).toISOString());
+    const escalated = recordProviderFailure({
+      store: s, model: 'sub/m1', error: httpError(429), now: new Date(RESET_NOW.getTime() + 2 * 60_000),
+    });
+    assert.equal(escalated.streak, 2);
+    assert.equal(escalated.windowKind, '5min');
   });
 });
 
