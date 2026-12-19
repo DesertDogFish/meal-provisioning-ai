@@ -99,7 +99,7 @@ function fixtureCard(overrides = {}) {
 }
 
 /** Транспорт-фейк: помнит вызовы и обновляет карточку так же, как роуты панели. */
-function fakeTransport(initial = fixtureCard(), { board: initialBoard, brief } = {}) {
+function fakeTransport(initial = fixtureCard(), { board: initialBoard, brief, measures } = {}) {
   const calls = []
   let card = initial
   return {
@@ -119,6 +119,10 @@ function fakeTransport(initial = fixtureCard(), { board: initialBoard, brief } =
       if (brief && (tool === 'brief' || tool === 'briefs')) {
         if (brief.error) throw brief.error
         return tool === 'brief' ? { ok: true, brief: brief.current ?? null } : { ok: true, briefs: brief.versions ?? [] }
+      }
+      if (measures && tool === 'measures') {
+        if (measures.error) throw measures.error
+        return { ok: true, card: 'k4687', measurements: measures.list ?? [] }
       }
       throw notConnected(tool)
     },
@@ -286,6 +290,106 @@ test('замеры: нет роута - честное «не подключен
   await view.click(tab(view.host, 'measures'))
   assert.equal(view.drawer.getAttribute('data-state'), 'measures')
   assert.ok(view.host.querySelector('.pane-measures').textContent.includes('не подключён'))
+  await view.unmount()
+})
+
+const MEASURE_CLOSED = Object.freeze({
+  id: 12,
+  card: 'k4687',
+  agent: 'coder-1m',
+  model: 'SubQ Savant 1.4',
+  startTs: '2026-12-18T09:00:00.000Z',
+  finishTs: '2026-12-18T09:40:00.000Z',
+  estimateMin: 45,
+  complexity: 3,
+  totalMin: 40,
+  workMin: 30,
+  stages: [
+    { name: 'study', sec: 600 },
+    { name: 'implement', sec: 1200 },
+    { name: 'blocked', sec: 300 },
+  ],
+  open: false,
+  status: 'closed',
+})
+const MEASURE_OPEN = Object.freeze({
+  id: 13,
+  card: 'k4687',
+  agent: 'coder-2',
+  model: 'pool/model',
+  startTs: '2026-12-18T10:00:00.000Z',
+  finishTs: null,
+  estimateMin: null,
+  complexity: null,
+  totalMin: null,
+  workMin: 10,
+  stages: [{ name: 'study', sec: 600 }],
+  open: true,
+  status: 'open',
+})
+
+test('замеры: вкладка грузит список только при открытии и рендерит поля', async () => {
+  const transport = fakeTransport(fixtureCard(), { measures: { list: [MEASURE_OPEN, MEASURE_CLOSED] } })
+  const view = await mount({ cardId: 'k4687', transport })
+  assert.equal(transport.calls.some(([tool]) => tool === 'measures'), false, 'до открытия вкладки транспорт не дёргается')
+
+  await view.click(tab(view.host, 'measures'))
+  assert.equal(view.drawer.getAttribute('data-state'), 'measures')
+  const pane = view.host.querySelector('.pane-measures')
+  assert.equal(pane.textContent.includes('не подключён'), false, 'вкладка не должна показывать «не подключено»')
+  assert.equal(pane.querySelector('.measure-count').textContent, '2')
+  const items = [...pane.querySelectorAll('.measure-item')]
+  assert.equal(items.length, 2)
+  assert.ok(items[0].textContent.includes('coder-2'))
+  assert.ok(items[0].textContent.includes('pool/model'))
+  assert.ok(items[0].textContent.includes('открыт'))
+  assert.equal(items[0].querySelector('.measure-status').classList.contains('measure-status--open'), true)
+  assert.ok(items[0].textContent.includes('работа: 10 мин'))
+  assert.equal(items[0].querySelector('.measure-stage-name').textContent, 'study')
+  assert.equal(items[0].querySelector('.measure-stage-time').textContent, '10 мин')
+
+  assert.ok(items[1].textContent.includes('coder-1m'))
+  assert.ok(items[1].textContent.includes('SubQ Savant 1.4'))
+  assert.ok(items[1].textContent.includes('закрыт'))
+  assert.equal(items[1].querySelector('.measure-status').classList.contains('measure-status--closed'), true)
+  assert.ok(items[1].textContent.includes('сложность: C3'))
+  assert.ok(items[1].textContent.includes('оценка: 45 мин'))
+  assert.ok(items[1].textContent.includes('всего: 40 мин'))
+  assert.ok(items[1].textContent.includes('работа: 30 мин'))
+  assert.ok(items[1].textContent.includes('старт:'))
+  assert.ok(items[1].textContent.includes('финиш:'))
+  assert.deepEqual(
+    [...items[1].querySelectorAll('.measure-stage')].map((node) => node.textContent),
+    ['study10 мин', 'implement20 мин', 'blocked5 мин'],
+  )
+  assert.deepEqual(transport.calls.filter(([tool]) => tool === 'measures'), [['measures', { id: 'k4687' }]])
+
+  await view.click(tab(view.host, 'history'))
+  await view.click(tab(view.host, 'measures'))
+  assert.equal(transport.calls.filter(([tool]) => tool === 'measures').length, 1, 'повторное открытие не дёргает транспорт')
+  await view.unmount()
+})
+
+test('замеры: пустое состояние «замеров нет»', async () => {
+  const view = await mount({ cardId: 'k4687', transport: fakeTransport(fixtureCard(), { measures: { list: [] } }) })
+  await view.click(tab(view.host, 'measures'))
+  assert.equal(view.host.querySelector('.pane-measures .empty-note').textContent, 'Замеров по карточке ещё нет.')
+  assert.equal(view.host.querySelector('.measure-item'), null)
+  await view.unmount()
+})
+
+test('замеры: ошибка транспорта - заметка и повтор', async () => {
+  const measures = { error: new Error('store недоступен'), list: [] }
+  const view = await mount({ cardId: 'k4687', transport: fakeTransport(fixtureCard(), { measures }) })
+  await view.click(tab(view.host, 'measures'))
+  const alert = view.host.querySelector('.pane-measures .notice[role="alert"]')
+  assert.ok(alert, 'нет заметки об ошибке')
+  assert.ok(alert.textContent.includes('store недоступен'))
+
+  measures.error = null
+  measures.list = [MEASURE_CLOSED]
+  await view.click(alert.querySelector('button'))
+  assert.equal(view.host.querySelectorAll('.pane-measures .measure-item').length, 1)
   await view.unmount()
 })
 

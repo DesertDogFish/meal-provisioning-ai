@@ -756,6 +756,62 @@ export default `/* S3 · Drawer карточки - стили страницы 0
     overflow-wrap: anywhere;
   }
 
+  /* ---------- замеры ---------- */
+  .measure-count {
+    padding: 0 6px;
+    border-radius: var(--r-pill);
+    background: var(--surface-2);
+    color: var(--text-dim);
+    font-size: var(--fs-micro);
+    line-height: 1.6;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .measure-list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+  .measure-item {
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-card);
+    background: var(--bg);
+  }
+  .measure-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .measure-agent { color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; }
+  .measure-model { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .measure-status {
+    margin-left: auto;
+    padding: 1px 6px;
+    border-radius: var(--r-chip);
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .measure-status--open { background: var(--accent-soft); color: var(--accent-ink); }
+  .measure-status--closed { background: var(--surface-2); color: var(--text-muted); }
+  .measure-meta {
+    display: flex;
+    align-items: center;
+    gap: 4px 10px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+    color: var(--text-muted);
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+  }
+  .measure-stages { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+  .measure-stage {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px;
+    border-radius: var(--r-chip);
+    background: var(--surface-2);
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+  }
+  .measure-stage-name { color: var(--text); font-weight: 500; }
+  .measure-stage-time { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
   /* ---------- вложения ---------- */
   .attach-filled { display: none; }
   [data-state="attachments"] .attach-filled { display: block; }
