@@ -470,9 +470,11 @@ function useAgentsFeed(transport, refreshMs) {
     return () => window.clearInterval(timer)
   }, [load, refreshMs, pendingCount])
 
+  // Ручное обновление: при наличии снимка - тихий повтор (таблица не гаснет,
+  // кнопка показывает занятость); скелетон только на первой загрузке.
   const reload = useCallback(() => {
-    void load(false)
-  }, [load])
+    void load(dataOf(state) !== undefined)
+  }, [load, state])
 
   const dismissActionError = useCallback(() => setActionError(null), [])
 
@@ -870,7 +872,8 @@ function PoolPanel({ transport, refreshMs }) {
     if (aliveRef.current) await load(true)
   }, [load, transport])
 
-  const reload = useCallback(() => { void load(false) }, [load])
+  // Та же логика, что у ленты агентов: со снимком - тихий повтор без скелетона.
+  const reload = useCallback(() => { void load(state.status === 'ready' || state.lastData !== undefined) }, [load, state])
   const data = state.status === 'ready' ? state.data : state.lastData
   const cooldownCount = Array.isArray(data) ? data.filter((entry) => !entry.availability.available).length : 0
 

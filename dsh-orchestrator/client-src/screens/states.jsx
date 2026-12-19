@@ -311,7 +311,11 @@ export function StateView({ state, onRetry, onShowLog, empty, skeleton = 'list',
     case 'ready':
       return <>{children(state.data)}</>
     case 'loading':
-      return <StateSkeleton variant={skeleton} />
+      // stale-while-revalidate: пока идёт повторная загрузка, на экране остаётся прошлый
+      // снимок; скелетон - только когда показывать ещё нечего.
+      return state.lastData === undefined
+        ? <StateSkeleton variant={skeleton} />
+        : <>{children(state.lastData)}</>
     case 'empty':
       return <EmptyPanel copy={empty} reason={state.reason} />
     case 'offline':
