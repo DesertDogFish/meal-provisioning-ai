@@ -62,11 +62,16 @@ describe('metric_show', () => {
 
     assert.equal(result.ok, true);
     assert.deepEqual(result.window, { from: FROM, to: TO });
-    assert.deepEqual(result.metrics, {
+    const { signals, ...rest } = result.metrics;
+    assert.deepEqual(rest, {
       cards: { byColumn: { done: 1, todo: 1 }, byStatus: { done: 1, waiting: 1 } },
       events: { byKind: { done: 1, stage: 1, tick: 1 } },
       measurements: { count: 2, totalMin: 40 },
     });
+    // k5893: сигналы - отдельный агрегат; в этом окне событий сигналов нет.
+    assert.equal(signals.list.length, 10);
+    assert.deepEqual(signals.suggested, []);
+    assert.deepEqual(signals.candidates, []);
     assert.equal(store.events.list({ afterId: 0 }).length, 3, 'чтение не пишет события');
   });
 
@@ -86,11 +91,13 @@ describe('metric_show', () => {
 
     const result = tools.metricShow({ from: '2025-01-01T00:00:00.000Z', to: '2025-01-02T00:00:00.000Z' });
 
-    assert.deepEqual(result.metrics, {
+    const { signals, ...rest } = result.metrics;
+    assert.deepEqual(rest, {
       cards: { byColumn: {}, byStatus: {} },
       events: { byKind: {} },
       measurements: { count: 0, totalMin: 0 },
     });
+    assert.ok(signals.list.every((signal) => signal.value === null && signal.n === 0));
   });
 
   it('без окна берёт последние 30 дней до сейчас', () => {
@@ -110,6 +117,53 @@ describe('metric_show', () => {
     ]) {
       assert.throws(() => tools.metricShow(args), isCode('INVALID_ARGUMENT'), JSON.stringify(args));
     }
+  });
+});
+
+describe('metric_show: signals (k5893)', () => {
+  /** Три ошибки провайдера - порог повторяемости count-сигнала (3) перешагнут. */
+  function seedProviderErrors() {
+    store.cards.create({ id: 'k1', columnId: 'todo', title: 'Первая' });
+    for (let i = 0; i < 3; i += 1) {
+      store.events.append({
+        kind: 'provider_error', ts: '2026-01-01T10:0' + i + ':00.000Z', cardId: 'k1', agent: 'coder-1',
+        payload: { cls: 'rate_limit', model: 'pool/model' },
+      });
+    }
+  }
+
+  it('считает сигналы окна с числами и открытыми кандидатами store', () => {
+    seedProviderErrors();
+    const saved = store.signals.addObservation({
+      signal: 'provider_error', bucket: '2026-01-01T10', windowFrom: FROM, windowTo: TO,
+      n: 3, value: 3, share: 1, trend: 'up', unit: 'events', evidence: [1, 2, 3], repeatable: true,
+    });
+    store.signals.openCandidate({
+      signal: 'provider_error', observationId: saved.row.id, title: 'Ошибки провайдера',
+      value: 3, n: 3, threshold: 3, evidence: [1, 2, 3],
+    });
+
+    const result = tools.metricShow({ from: FROM, to: TO, metrics: ['signals'] });
+
+    assert.deepEqual(Object.keys(result.metrics), ['signals']);
+    const { list, suggested, candidates } = result.metrics.signals;
+    const provider = list.find((signal) => signal.id === 'provider_error');
+    assert.equal(provider.value, 3);
+    assert.equal(provider.n, 3);
+    assert.equal(provider.repeatable, true);
+    assert.deepEqual(provider.evidence, [1, 2, 3]);
+    assert.deepEqual(suggested.map((item) => item.signal), ['provider_error']);
+    assert.deepEqual(candidates.map((item) => item.signal), ['provider_error']);
+  });
+
+  it('окно задаёт числа: событие вне окна не считается, а чтение не пишет', () => {
+    seedProviderErrors();
+    const before = store.events.list({ afterId: 0 }).length;
+    const inside = tools.metricShow({ from: FROM, to: TO, metrics: ['signals'] });
+    assert.equal(inside.metrics.signals.list.find((signal) => signal.id === 'provider_error').value, 3);
+    const outside = tools.metricShow({ from: '2025-01-01T00:00:00.000Z', to: '2025-01-02T00:00:00.000Z', metrics: ['signals'] });
+    assert.equal(outside.metrics.signals.list.find((signal) => signal.id === 'provider_error').value, null);
+    assert.equal(store.events.list({ afterId: 0 }).length, before);
   });
 });
 

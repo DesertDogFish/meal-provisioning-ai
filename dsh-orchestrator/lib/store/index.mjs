@@ -14,6 +14,9 @@ import { createCiStatusRepository } from './ci-status.mjs';
 import { createSettingsRepository } from './settings.mjs';
 import { createInjectsRepository } from './injects.mjs';
 
+import { createSignalsRepository } from './signals.mjs';
+
+
 // Проверка непустой строки без trim: хвостовые переводы строк в lesson - часть рендера журнала.
 const requireText = (value, name) => {
   if (typeof value !== 'string' || !value.trim()) throw new TypeError(name + ': непустая строка обязательна');
@@ -372,6 +375,8 @@ export function openStore({ file = '', root } = {}) {
     hypotheses: createHypothesesRepository(db),
     ciStatus: createCiStatusRepository(db),
     settings: createSettingsRepository(db),
+    // k5893: авто-наблюдения сигналов и кандидаты улучшения - пишет сервис, читают guard/UX.
+    signals: createSignalsRepository(db),
     journals: {
       iterations: createIterationsRepository(db),
       retros: createRetrosRepository(db),

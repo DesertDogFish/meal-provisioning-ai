@@ -10,6 +10,7 @@
  * возможен только после агрегатного метода в store.
  */
 import { EVENT_ACTORS } from '../store/events.mjs';
+import { computeSignals, improvementCandidates, previousWindowStart } from '../process/metrics/signals.mjs';
 
 /** Окно metric_show по умолчанию: последние 30 дней до момента вызова. */
 export const DEFAULT_WINDOW_DAYS = 30;
@@ -23,6 +24,7 @@ export const AGGREGATES = Object.freeze([
   'cards.byColumn',
   'cards.byStatus',
   'events.byKind',
+  'signals',
   'measurements.count',
   'measurements.totalMin',
 ]);
@@ -187,10 +189,27 @@ export function createMetricTools({ store, actor = 'lead' } = {}) {
       }
     }
 
-    if (selected.has('events.byKind')) {
+    const needSignals = selected.has('signals');
+    if (selected.has('events.byKind') || needSignals) {
+      // Окно сигналов начинается раньше: тренд сравнивает с предыдущим окном той же длины.
+      const previousSince = needSignals ? previousWindowStart(window.from, window.to) : null;
       // afterId: 0 снимает дефолтную страницу list (100 событий): окно читается целиком.
-      const events = store.events.list({ since: window.from, until: window.to, afterId: 0 });
-      metrics.events = { byKind: toDistribution(countBy(events, (event) => event.kind)) };
+      const events = store.events.list({ since: previousSince ?? window.from, until: window.to, afterId: 0 });
+      if (selected.has('events.byKind')) {
+        const current = events.filter((event) => inWindow(event.ts, window.fromMs, window.toMs));
+        metrics.events = { byKind: toDistribution(countBy(current, (event) => event.kind)) };
+      }
+      // k5893: сигналы - только чтение: числа окна из событий и открытые кандидаты store.
+      if (needSignals) {
+        const signals = computeSignals(events, { since: window.from, until: window.to, previousSince });
+        metrics.signals = {
+          list: signals,
+          suggested: improvementCandidates(signals),
+          candidates: typeof store.signals?.listCandidates === 'function'
+            ? store.signals.listCandidates({ status: 'open', limit: 20 })
+            : [],
+        };
+      }
     }
 
     if (selected.has('measurements.count') || selected.has('measurements.totalMin')) {

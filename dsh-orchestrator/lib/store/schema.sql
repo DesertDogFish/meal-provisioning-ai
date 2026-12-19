@@ -367,3 +367,53 @@ CREATE TABLE IF NOT EXISTS inject_rules (
   updated_at     TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_inject_rules_status ON inject_rules(status);
+
+-- Сигналы процесса (k5893, §14.1/§15): сервис сам копит наблюдения с числами из
+-- событий, человек их не вводит. Одно наблюдение на сигнал и bucket (час): повтор
+-- прохода идемпотентен. evidence_json - id событий, из которых получены числа
+-- (наблюдение проверяемо), detail_json - разбивка (правила guard, причины и т.п.).
+CREATE TABLE IF NOT EXISTS signal_observations (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  signal        TEXT NOT NULL,
+  bucket        TEXT NOT NULL,
+  window_from   TEXT NOT NULL,
+  window_to     TEXT NOT NULL,
+  n             INTEGER NOT NULL CHECK (n >= 0),
+  value         REAL,
+  share         REAL,
+  trend         TEXT CHECK (trend IS NULL OR trend IN ('up','down','flat')),
+  unit          TEXT NOT NULL,
+  evidence_json TEXT NOT NULL DEFAULT '[]',
+  detail_json   TEXT NOT NULL DEFAULT '{}',
+  repeatable    INTEGER NOT NULL DEFAULT 0 CHECK (repeatable IN (0,1)),
+  created_at    TEXT NOT NULL,
+  UNIQUE (signal, bucket)
+);
+CREATE INDEX IF NOT EXISTS idx_signal_observations_signal ON signal_observations(signal, window_to);
+
+-- Кандидат улучшения: сигнал перешагнул порог повторяемости. Открытый кандидат
+-- на сигнал один (частичный уникальный индекс); закрытие - статусом, не удалением.
+CREATE TABLE IF NOT EXISTS signal_candidates (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  signal         TEXT NOT NULL,
+  observation_id INTEGER NOT NULL REFERENCES signal_observations(id) ON DELETE CASCADE,
+  title          TEXT NOT NULL,
+  value          REAL,
+  n              INTEGER NOT NULL,
+  threshold      REAL,
+  status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','acknowledged','closed')),
+  evidence_json  TEXT NOT NULL DEFAULT '[]',
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_signal_candidates_open ON signal_candidates(signal) WHERE status = 'open';
+CREATE INDEX IF NOT EXISTS idx_signal_candidates_status ON signal_candidates(status, created_at);
+
+-- Отметка прохода сбора по bucket: тик не пересчитывает окно дважды за час,
+-- даже если сигналов в окне не было (иначе пустой журнал сканировался бы каждую минуту).
+CREATE TABLE IF NOT EXISTS signal_runs (
+  bucket TEXT PRIMARY KEY,
+  ran_at TEXT NOT NULL
+);
+
+
