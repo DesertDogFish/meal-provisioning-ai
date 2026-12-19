@@ -12,6 +12,7 @@ import { resolveLeaseFile } from './handover.mjs';
 import { normalizeWorktree, readLeases } from '../worktree-lease.mjs';
 import { buildFlowLaunch, cleanupCardWorktrees, modelAgentOptions } from './flow-launch.mjs';
 import { briefSize, cardBriefDigest, coderBriefProblems, processStepsInBrief } from '../process/coder-brief.mjs';
+import { roleCraftProblems } from '../process/role-craft.mjs';
 
 const CARD = 'k6904';
 const MODEL = 'test/subq';
@@ -144,7 +145,7 @@ describe('buildFlowLaunch', () => {
     assert.deepEqual(coderBriefProblems(launch.brief), []);
   });
 
-  it('k5967: бриф кодера как минимум вдвое короче полного дублирования карточки', () => {
+  it('k5967: задание кодера - выжимка карточки (вдвое короче полного дубля), весь бриф в бюджете токенов', () => {
     const note = [
       'Цель: починить срез и не раздувать бриф.',
       'Факты: ' + 'повторяющийся процессный шум карточки. '.repeat(30),
@@ -154,18 +155,43 @@ describe('buildFlowLaunch', () => {
     store.cards.create({ id: 'k6906', columnId: 'todo', type: 'feat', title: 'Карточка с шумом', note });
     const launch = buildFlowLaunch({ store, cardId: 'k6906', role: 'coder', agent: 'coder-1s', worktree: 'D:/wt/coder-1s' });
 
-    // Сколько занял бы прежний бриф: тот же хвост, но задание - title + note целиком.
+    // Полное задание без выжимки: title + note целиком - с ним сравнивается задание брифа.
     const digest = cardBriefDigest({ card: store.cards.get('k6906'), id: 'k6906', note });
     const fullTask = '## Задание (k6906)\nКарточка с шумом\n\n' + note;
-    const before = launch.brief.length - digest.text.length + fullTask.length;
 
-    assert.ok(launch.brief.length * 2 <= before, `бриф ${launch.brief.length} не вдвое короче ${before}`);
-    assert.ok(briefSize(launch.brief).approxTokens <= 400, JSON.stringify(briefSize(launch.brief)));
+    assert.ok(digest.text.length * 2 <= fullTask.length, `задание ${digest.text.length} не вдвое короче ${fullTask.length}`);
+    // k5969: весь бриф несёт ещё и ролевое ремесло - бюджет поднят с 400 до 600 токенов осознанно.
+    assert.ok(briefSize(launch.brief).approxTokens <= 600, JSON.stringify(briefSize(launch.brief)));
   });
 
   it('k5966: бриф кодера без команды в карточке не выдумывает прогон', () => {
     const launch = buildFlowLaunch({ store, cardId: CARD, role: 'coder', agent: 'coder-2s', worktree: 'D:/wt/coder-2s' });
     assert.match(launch.brief, /тесты среза: не заданы в карточке/);
+  });
+
+  it('k5969: бриф каждой роли содержит своё ремесло и ссылку на проектные скилы', () => {
+    const roles = [
+      { role: 'coder', agent: 'coder-1s', title: 'кодер' },
+      { role: 'reviewer', agent: 'review-1s', title: 'ревьюер' },
+      { role: 'tester', agent: 'test-1s', title: 'тестер' },
+    ];
+    for (const item of roles) {
+      const launch = buildFlowLaunch({
+        store, cardId: CARD, role: item.role, agent: item.agent, model: MODEL, worktree: 'D:/wt/' + item.agent,
+      });
+      assert.match(launch.brief, new RegExp('## Ремесло: ' + item.title), item.role);
+      assert.match(launch.brief, /проектные скилы skills\/\*\.md/i, item.role);
+      assert.deepEqual(roleCraftProblems(item.role, launch.brief), [], item.role);
+      const others = roles.filter((other) => other.role !== item.role);
+      for (const other of others) assert.doesNotMatch(launch.brief, new RegExp('## Ремесло: ' + other.title), item.role + ' не получает ' + other.role);
+    }
+  });
+
+  it('k5969: ремесло кодера не добавляет процессных шагов в бриф', () => {
+    const launch = buildFlowLaunch({ store, cardId: CARD, role: 'coder', agent: 'coder-1s', worktree: 'D:/wt/coder-1s' });
+    assert.match(launch.brief, /## Ремесло: кодер/);
+    assert.deepEqual(processStepsInBrief(launch.brief), []);
+    assert.deepEqual(coderBriefProblems(launch.brief), []);
   });
 
   it('k5966: ревьюер не получает контракт кодера', () => {

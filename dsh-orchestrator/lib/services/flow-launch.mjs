@@ -16,6 +16,7 @@ import {
   CODER_BOUNDARY_LINE, CODER_NO_PROCESS_LINE, CODER_REPORT_LINE, cardBriefDigest,
   mentionedFiles, renderCoderTestLines, sliceTestCommands,
 } from '../process/coder-brief.mjs';
+import { renderRoleCraftBlock } from '../process/role-craft.mjs';
 import { resolveLeaseFile } from './handover.mjs';
 import { storeInjectSource } from './inject-source.mjs';
 
@@ -96,30 +97,35 @@ export function buildFlowLaunch({
     : [];
   const isCoderStage = stageRole === 'coder';
   const sliceFiles = isCoderStage ? mentionedFiles(note) : [];
-  const cardLines = isCoderStage
-    ? [
-        '## Карточка ' + current.id,
-        ...(wtNormalized ? ['- Изоляция: worktree ' + wtNormalized] : []),
-        CODER_BOUNDARY_LINE,
-        ...(sliceFiles.length ? ['- файлы из карточки: ' + sliceFiles.join(', ')] : []),
-        ...handoverLine,
-        ...(pending.length ? ['- непрочитанные комментарии (подтверди прочтение, card_ack): ' + pending.join(', ')] : []),
-        ...renderCoderTestLines(sliceTestCommands({
-          explicit: testCommands, taskText: note, card: current, files: sliceFiles,
-        })),
-        CODER_NO_PROCESS_LINE,
-        CODER_REPORT_LINE,
-      ]
-    : [
-        '## Карточка ' + current.id,
-        '- роль: ' + stageRole + (model ? ' · модель: ' + model : ''),
-        '- агент: ' + agentName + ' · ветка: ' + branchName,
-        ...(wtNormalized ? ['- Изоляция: worktree ' + wtNormalized] : []),
-        '- работай в своём worktree; срез коммить в свою ветку, не в main; чужие файлы не трогай.',
-        ...handoverLine,
-        ...(pending.length ? ['- непрочитанные комментарии (подтверди прочтение, card_ack): ' + pending.join(', ')] : []),
-        ...(inject.observations?.length ? inject.observations : []),
-      ];
+  // k5969: ремесло роли даёт бандл, домен - проектные скилы (ссылка, а не пересказ).
+  const roleCraftBlock = renderRoleCraftBlock(isCoderStage ? 'coder' : stageRole);
+  const cardLines = [
+    ...(isCoderStage
+      ? [
+          '## Карточка ' + current.id,
+          ...(wtNormalized ? ['- Изоляция: worktree ' + wtNormalized] : []),
+          CODER_BOUNDARY_LINE,
+          ...(sliceFiles.length ? ['- файлы из карточки: ' + sliceFiles.join(', ')] : []),
+          ...handoverLine,
+          ...(pending.length ? ['- непрочитанные комментарии (подтверди прочтение, card_ack): ' + pending.join(', ')] : []),
+          ...renderCoderTestLines(sliceTestCommands({
+            explicit: testCommands, taskText: note, card: current, files: sliceFiles,
+          })),
+          CODER_NO_PROCESS_LINE,
+          CODER_REPORT_LINE,
+        ]
+      : [
+          '## Карточка ' + current.id,
+          '- роль: ' + stageRole + (model ? ' · модель: ' + model : ''),
+          '- агент: ' + agentName + ' · ветка: ' + branchName,
+          ...(wtNormalized ? ['- Изоляция: worktree ' + wtNormalized] : []),
+          '- работай в своём worktree; срез коммить в свою ветку, не в main; чужие файлы не трогай.',
+          ...handoverLine,
+          ...(pending.length ? ['- непрочитанные комментарии (подтверди прочтение, card_ack): ' + pending.join(', ')] : []),
+          ...(inject.observations?.length ? inject.observations : []),
+        ]),
+    ...(roleCraftBlock ? ['', roleCraftBlock] : []),
+  ];
   const taskBlock = isCoderStage
     ? cardBriefDigest({ card: current, id: current.id, note }).text
     : '## Задание (' + current.id + ')\n' + current.title + (note.trim() ? '\n\n' + note.trim() : '');

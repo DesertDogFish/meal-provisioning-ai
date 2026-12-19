@@ -290,6 +290,24 @@ describe('brief.mjs', () => {
     expect(r.brief.length).toBeLessThan(1400);
   });
 
+  it('k5969: бриф каждой роли содержит своё ремесло; кодер - ссылку на проектные скилы', () => {
+    for (const [agent, title] of [['coder-62h', 'кодер'], ['review-62h', 'ревьюер'], ['test-62h', 'тестер']]) {
+      const r = runBrief([], {}, agent);
+      expect(r.code).toBe(0);
+      expect(r.brief).toContain('## Ремесло: ' + title);
+      expect(r.brief).toMatch(/проектные скилы/i);
+      for (const other of ['кодер', 'ревьюер', 'тестер'].filter((t) => t !== title)) {
+        expect(r.brief).not.toContain('## Ремесло: ' + other);
+      }
+    }
+  });
+
+  it('k5969: размер брифа печатается числами (символы, строки, оценка токенов)', () => {
+    const r = runBrief([], {}, 'coder-62h');
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/\d+ символов · \d+ строк · ~\d+ токенов/);
+  });
+
   it('k5966: бриф кодера короче общего - минимум токенов', () => {
     const coder = runBrief([], {}, 'coder-62h');
     const reviewer = runBrief([], {}, 'review-62h');
