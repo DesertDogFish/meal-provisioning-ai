@@ -116,6 +116,14 @@ export function createFlowTools({ store, actor = 'lead', agent = null, rulesVers
       'на auto-этапе «' + stage + '» decision - только manual_override актора user|lead', stage, checks);
   };
 
+  /** k5891/k5907: карточка в Done не держит открытый замер (слот пула свободен). */
+  const closeOpenMeasurements = (cardId, ts) => {
+    if (!store.measurements?.list || !store.measurements?.finish) return;
+    for (const measurement of store.measurements.list({ cardId, open: true })) {
+      store.measurements.finish(measurement.id, { finishTs: ts });
+    }
+  };
+
   /** Мутация перехода одной транзакцией receipt: карточка, журнал колонок и flow_transition. */
   const persist = ({ card, flow, from, to, event, decision }) => {
     const ts = new Date().toISOString();
@@ -131,6 +139,7 @@ export function createFlowTools({ store, actor = 'lead', agent = null, rulesVers
       store.cards.update(card.id, {
         status: 'done', statusReason: null, blockedReason: null, doneAt: ts, currentAgent: null, currentModel: null,
       });
+      closeOpenMeasurements(card.id, ts);
     } else {
       store.cards.update(card.id, { status: 'waiting', statusReason: null, blockedReason: null });
     }
@@ -143,6 +152,11 @@ export function createFlowTools({ store, actor = 'lead', agent = null, rulesVers
       rulesVersion,
       payload: { from, to, event, decision: decision ?? null, actor },
     });
+    if (flow.stages[to].final) {
+      store.events.append({
+        kind: 'done', ts, cardId: card.id, actor, agent, rulesVersion, payload: {},
+      });
+    }
     return { ok: true, from, to, eventId: record.id };
   };
 
@@ -164,8 +178,10 @@ export function createFlowTools({ store, actor = 'lead', agent = null, rulesVers
     const state = restoreState(flow, journal, cardRow);
     const stage = flow.stages[state.stage];
     const resolved = resolvedEvent(stage, event, decision);
+    // k5907: повтор того же события идемпотентен только если оно уже не описано на текущем
+    // этапе; иначе одно и то же имя (accept) ведёт coding → review → done.
     const repeated = repeatResult(journal[0], resolved, decision, state.stage);
-    if (repeated) return repeated;
+    if (repeated && !Object.hasOwn(stage?.transitions ?? {}, resolved)) return repeated;
     if (resolved !== FAIL_EVENT && !Object.hasOwn(stage?.transitions ?? {}, resolved)) {
       return refusal(ERROR_CODES.UNKNOWN_EVENT,
         'событие «' + resolved + '» не описано на этапе «' + state.stage + '»', state.stage);

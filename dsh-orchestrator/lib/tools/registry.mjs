@@ -720,7 +720,7 @@ const SPECS = Object.freeze([
   },
   {
     name: 'flow_event',
-    description: 'Apply one flow event to a card: moves it along the preset, checks the stage, records the transition.',
+    description: 'Apply one flow event to a card: moves it along the preset (Todo→In Progress→Review→Done; events start/accept/return), records the transition and done.',
     parameters: objectSchema({
       card: text('Card id.'),
       event: text('Event name from the stage transitions.'),

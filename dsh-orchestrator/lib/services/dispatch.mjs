@@ -54,6 +54,13 @@ function ensureCardInProgress(card) {
     store.transaction(() => {
       store.cards.move(card, 'in_progress');
       store.events.columnMove({ cardId: card, from: current.columnId, to: 'in_progress', reason: 'dispatch' });
+      // k5907: перенос dispatch фиксируется и во флоу-журнале, чтобы реплей этапа не отставал.
+      store.events.append({
+        kind: 'flow_transition',
+        cardId: card,
+        actor: 'system',
+        payload: { from: current.columnId, to: 'in_progress', event: 'manual_move', decision: null, reason: 'dispatch', actor: 'system' },
+      });
     });
     return { moved: true, reason: '', from: current.columnId };
   } catch (e) {

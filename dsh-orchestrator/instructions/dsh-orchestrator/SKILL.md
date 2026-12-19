@@ -91,12 +91,14 @@ whenToUse: The user says "режим оркестратора", asks to take the
 1. **Нет карточки = нет задачи.** Сначала карточка (`card_create`; колонка по умолчанию —
    первая, в проекте это Triage), в её note первая строка `Задача: tasks/<имя>.md`, под ней
    `Кратко: …`. Файл задачи ведётся в работе; доска — store, не JSON.
-2. **Флоу карточки** ведут `flow_event` на доске (пресеты lite/standard/full из настроек:
-   owner-этап решает оркестратор или владелец, auto-этап идёт по checks `report-numbers`,
-   `review-approve`, `tests-pass`, `release-checks`, `ci-green-dev`, `ci-green-pr`, `pr-merged`) и рабочий процесс
-   `scripts/flow.mjs`: `start → plan → approve → report → tests → review`. Режим
-   (lite/quick/micro/full) выбирается по карточке; порядок обходить нельзя.
-   **Апрув плана даёт оркестратор** (проверяет план по требованиям `flow.mjs`), не владелец.
+2. **Флоу карточки** ведут `flow_event` и `card_move` - оба штатные (k5907): пресеты
+   lite/standard/full повторяют фактический цикл `Todo → In Progress → Review → Done`
+   (full добавляет testing), переходы по фактам `start` / `accept` / `return`, проверки
+   базовых этапов пусты. На owner-этапе (`flow.manualMode=true`) решает оркестратор или
+   владелец; на auto (`accept` без decision, `return`) переход идёт сразу, без обязательных
+   `ready_for_accept`/плана. Каждый перенос пишет `manual_move`/`flow_transition` и пару
+   колонок, закрытие в Done - событие `done` и снятие открытого замера; ручные обходы через
+   metric.mjs не нужны. Старый план/апрув/ревью из `flow.mjs` в живом цикле не требуется.
 3. **Guard и spawn-guard до старта агента.** Читать `node scripts/guard-api.mjs --measure --strict`
    и `node scripts/process-settings.mjs --key <ключ>`; красный гейт → выполнить `nextActions`/`починить:`.
 4. **Dispatch только через `scripts/dispatch.mjs`** (он прогоняет spawn-guard до отправки);

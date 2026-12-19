@@ -309,6 +309,14 @@ function receiptOnce(store, { cardId, event, decision, actor, lastTransitionId, 
   }).receipt.result;
 }
 
+/** k5891/k5907: карточка в Done не держит открытый замер (слот пула свободен). */
+function closeOpenMeasurements(store, cardId, ts) {
+  if (!store.measurements?.list || !store.measurements?.finish) return;
+  for (const measurement of store.measurements.list({ cardId, open: true })) {
+    store.measurements.finish(measurement.id, { finishTs: ts });
+  }
+}
+
 /** Запись перехода одной транзакцией: колонка + status + пара колонок + flow_transition. */
 function persistTransition(store, { card, state, next, flow, actor, event, decision, checks, lastTransitionId, attribution }) {
   const fromColumn = card.columnId;
@@ -326,6 +334,8 @@ function persistTransition(store, { card, state, next, flow, actor, event, decis
         store.cards.update(card.id, {
           status: 'done', statusReason: null, blockedReason: null, doneAt: ts, currentAgent: null, currentModel: null,
         });
+        closeOpenMeasurements(store, card.id, ts);
+        store.events.append({ kind: 'done', ts, cardId: card.id, actor, ...attribution, payload: {} });
       } else {
         store.cards.update(card.id, { status: 'waiting', statusReason: null, blockedReason: null });
       }
@@ -427,7 +437,10 @@ export function applyEvent({ store, cardId, event, decision, actor = 'system', r
     return { ok: false, reason: 'decision accept на auto-этапе разрешён только manual_override актора user|lead', state, checks };
   }
   const resolved = resolveEvent(flow, state, event, decision);
-  if (isRepeat(journal[0], resolved, decision, state.stage)) {
+  // k5907: повтор идемпотентен, только если событие уже не описано на текущем этапе;
+  // одно и то же имя (accept) законно ведёт coding → review → done.
+  if (isRepeat(journal[0], resolved, decision, state.stage)
+    && !Object.hasOwn(flow.stages[state.stage]?.transitions ?? {}, resolved)) {
     return { ok: true, moved: false, reason: 'событие уже применено', state, checks };
   }
   const unknown = unknownEventReason(flow, state, resolved);
@@ -482,6 +495,8 @@ export function manualMove({ store, cardId, toColumn, actor = 'user', reason = n
       if (toColumn === 'done') {
         store.cards.complete(cardId, ts);
         store.cards.update(cardId, { statusReason: null, blockedReason: null, currentAgent: null, currentModel: null });
+        closeOpenMeasurements(store, cardId, ts);
+        store.events.append({ kind: 'done', ts, cardId, actor, ...attribution, payload: {} });
       } else {
         store.cards.update(cardId, { status: 'waiting', statusReason: null, blockedReason: null, doneAt: null });
       }

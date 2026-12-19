@@ -59,16 +59,37 @@ describe('flow_event: auto-этап', () => {
     assert.equal(transition.rulesVersion, '7');
   });
 
-  it('провал проверок этапа - отказ CHECKS_FAILED с проверками', () => {
+  it('k5907: переход по факту идёт без обязательных артефактов проверок', () => {
     tools.flowEvent({ card: CARD, event: 'start' });
 
     const result = tools.flowEvent({ card: CARD, event: 'submit' });
 
-    assert.equal(result.ok, false);
-    assert.equal(code(result), ERROR_CODES.CHECKS_FAILED);
-    assert.equal(result.state, 'coding');
-    assert.deepEqual(result.checks.map((check) => [check.id, check.ok]), [['report-numbers', false]]);
-    assert.equal(card().columnId, 'in_progress');
+    assert.equal(result.ok, true);
+    assert.equal(result.from, 'coding');
+    assert.equal(result.to, 'review');
+    assert.equal(card().columnId, 'review');
+    assert.equal(store.events.list({ cardId: CARD, kind: 'ready_for_accept' }).length, 0);
+  });
+
+  it('k5907: полный цикл Todo→In Progress→Review→Done через flow_event с событиями', () => {
+    const started = tools.flowEvent({ card: CARD, event: 'start' });
+    const review = tools.flowEvent({ card: CARD, event: 'accept' });
+    const done = tools.flowEvent({ card: CARD, event: 'accept' });
+
+    assert.deepEqual([started.to, review.to, done.to], ['coding', 'review', 'done']);
+    assert.equal(card().columnId, 'done');
+    assert.equal(card().status, 'done');
+    assert.notEqual(card().doneAt, null);
+    // Каждый переход оставил пару column_leave/column_enter и flow_transition.
+    assert.equal(store.events.list({ cardId: CARD, kind: 'column_enter' }).length, 3);
+    assert.equal(store.events.list({ cardId: CARD, kind: 'column_leave' }).length, 3);
+    assert.deepEqual(
+      transitions().reverse().map((event) => [event.payload.from, event.payload.to, event.payload.event]),
+      [['todo', 'coding', 'start'], ['coding', 'review', 'accept'], ['review', 'done', 'accept']],
+    );
+    // Закрытие зафиксировано событием done и снимает открытый замер.
+    assert.equal(store.events.list({ cardId: CARD, kind: 'done' }).length, 1);
+    assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 0);
   });
 });
 
@@ -84,7 +105,7 @@ describe('flow_event: owner-этап', () => {
     assert.equal(result.ok, false);
     assert.equal(code(result), ERROR_CODES.DECISION_REQUIRED);
     assert.equal(result.state, 'coding');
-    assert.ok(result.checks.length > 0);
+    assert.deepEqual(result.checks, []);
     assert.equal(transitions().length, 1);
   });
 

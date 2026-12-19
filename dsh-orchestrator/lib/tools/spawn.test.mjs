@@ -76,6 +76,10 @@ describe('spawn_request', () => {
     assert.equal(store.cards.get(CARD).columnId, 'in_progress');
     assert.equal(store.cards.get(CARD).currentAgent, result.agent);
     assert.equal(store.events.list({ cardId: CARD, kind: 'spawn_assigned' }).length, 1);
+    // k5907: перенос spawn в In Progress фиксируется во флоу-журнале для реплея этапа.
+    const transition = store.events.list({ cardId: CARD, kind: 'flow_transition' })[0];
+    assert.equal(transition.payload.event, 'manual_move');
+    assert.deepEqual([transition.payload.from, transition.payload.to], ['todo', 'in_progress']);
   });
 
   it('занятый пул - idle(no_slots), а не второй поток', async () => {
@@ -103,6 +107,7 @@ describe('spawn_request', () => {
     assert.equal(done.currentAgent, null);
     assert.equal(done.currentModel, null);
     assert.equal(store.events.list({ cardId: CARD, kind: 'spawn_assigned' }).length, 1, 'история назначения в событиях');
+    assert.equal(store.events.list({ cardId: CARD, kind: 'done' }).length, 1, 'закрытие карточки - событие done');
     assert.deepEqual(busyAgents(store), []);
 
     const next = spawn.spawnRequest({ card: NEXT, role: 'coder' });

@@ -476,6 +476,7 @@ test('attachment: без id - 400, неизвестное вложение - 404
 
 test('flow/event: переход идёт тем же инструментом, отказ - с reason, state и checks', async () => {
   await withRoutes(async ({ routes, store }) => {
+    store.columns.save({ id: 'review', title: 'Review', position: 3 })
     const started = await call(routes, FLOW, { method: 'POST', body: { card: 'k1', event: 'start' } })
     assert.equal(started.status, 200)
     assert.equal(started.body.ok, true)
@@ -483,13 +484,17 @@ test('flow/event: переход идёт тем же инструментом, 
     assert.equal(started.body.to, 'coding')
     assert.equal(store.cards.get('k1').columnId, 'in_progress')
 
-    const refused = await call(routes, FLOW, { method: 'POST', body: { card: 'k1', event: 'submit' } })
-    assert.equal(refused.status, 200)
-    assert.equal(refused.body.ok, false)
-    assert.match(refused.body.reason, /^CHECKS_FAILED:/)
-    assert.equal(refused.body.state, 'coding')
-    assert.ok(refused.body.checks.some((check) => check.id === 'report-numbers' && check.ok === false))
-    assert.equal(store.cards.get('k1').columnId, 'in_progress')
+    const review = await call(routes, FLOW, { method: 'POST', body: { card: 'k1', event: 'submit' } })
+    assert.equal(review.status, 200)
+    assert.equal(review.body.ok, true)
+    assert.equal(review.body.to, 'review')
+    assert.equal(store.cards.get('k1').columnId, 'review')
+
+    const done = await call(routes, FLOW, { method: 'POST', body: { card: 'k1', event: 'accept' } })
+    assert.equal(done.status, 200)
+    assert.equal(done.body.ok, true)
+    assert.equal(done.body.to, 'done')
+    assert.equal(store.cards.get('k1').columnId, 'done')
   })
 })
 

@@ -1,5 +1,5 @@
 /**
- * k4682/k4765: пресеты флоу по O.3 - lite / standard / full, с наследованием через extends.
+ * k4682/k4765/k5907: пресеты флоу по O.3 - lite / standard / full, с наследованием через extends.
  *
  * Пресет - обычный flow { id, start, stages } (см. engine.mjs). Пресет может
  * наследовать другой: этапы родителя наследуются, одноимённые - переопределяются,
@@ -7,22 +7,22 @@
  * (transitions заменяется целиком - половинчатая таблица переходов опаснее
  * отсутствующей), остальные остаются от родителя.
  *
+ * k5907: пресеты совпадают с фактическим циклом карточки на доске:
+ *   lite     todo → coding(in_progress) → done
+ *   standard lite + review:             coding → review → done
+ *   full     standard + testing:        review → testing → done
+ * Этапы plan/approve/pre_release из старой спеки убраны из базовых пресетов: в живом
+ * цикле их нет (релиз - отдельный процесс), а проверки этапов пусты - переходы идут по
+ * фактам start / accept / return, без обязательных ручных артефактов вроде
+ * ready_for_accept. Каталог checks (evaluateChecks) остаётся для кастомных схем.
+ *
  * Колонки этапов - семантические id доски (§6.2): todo, in_progress, review,
- * testing, pre_release, done. attention в базовых пресетах всегда 'auto':
- * ручной режим (§8.3) - чистая трансформация applyManualMode, а не вторая таблица.
+ * testing, done. attention в базовых пресетах всегда 'auto': ручной режим (§8.3) -
+ * чистая трансформация applyManualMode, а не вторая таблица.
  *
- *   lite     todo → coding → pre_release → done
- *   standard lite + review:            coding → review → pre_release
- *   full     standard + testing:       review → testing → pre_release
- *
- * События флоу (O.3): start, submit, approve, pass, complete, return, block.
+ * События флоу (O.3): start, submit, accept, approve, pass, complete, return, block.
  * block - не переход этапа: его разбирает runner (status=blocked), ключ в
  * transitions документационный.
- *
- * O.3 для standard пишет «pre_release.checks: [ci-green-dev] // без изменений».
- * Здесь пресет наследует четыре проверки lite: пометка «без изменений» и §O.4
- * требуют release-checks/ci-green-pr/pr-merged на всех уровнях, буквальный
- * список из одной проверки ослабил бы standard против lite.
  */
 
 const PRESET_DEFS = Object.freeze({
@@ -34,12 +34,8 @@ const PRESET_DEFS = Object.freeze({
         transitions: { start: 'coding', default: 'coding' },
       },
       coding: {
-        column: 'in_progress', attention: 'auto', checks: ['report-numbers'], onFail: 'block',
-        transitions: { submit: 'pre_release', accept: 'pre_release', return: 'coding', block: 'coding', default: 'pre_release' },
-      },
-      pre_release: {
-        column: 'pre_release', attention: 'auto', checks: ['release-checks', 'ci-green-dev', 'ci-green-pr', 'pr-merged'], onFail: 'back',
-        transitions: { complete: 'done', accept: 'done', return: 'coding', default: 'done' },
+        column: 'in_progress', attention: 'auto', checks: [], onFail: 'block',
+        transitions: { submit: 'done', accept: 'done', complete: 'done', return: 'coding', block: 'coding', default: 'done' },
       },
       done: {
         column: 'done', attention: 'auto', checks: [], onFail: 'block', final: true,
@@ -53,18 +49,18 @@ const PRESET_DEFS = Object.freeze({
       // только переходы: остальные поля coding наследуются от lite (мерж, не с нуля)
       coding: { transitions: { submit: 'review', accept: 'review', return: 'coding', block: 'coding', default: 'review' } },
       review: {
-        column: 'review', attention: 'auto', checks: ['review-approve'], onFail: 'back',
-        transitions: { approve: 'pre_release', accept: 'pre_release', return: 'coding', default: 'pre_release' },
+        column: 'review', attention: 'auto', checks: [], onFail: 'back',
+        transitions: { approve: 'done', accept: 'done', complete: 'done', return: 'coding', block: 'review', default: 'done' },
       },
     },
   },
   full: {
     extends: 'standard',
     stages: {
-      review: { transitions: { approve: 'testing', accept: 'testing', return: 'coding', default: 'testing' } },
+      review: { transitions: { approve: 'testing', accept: 'testing', return: 'coding', block: 'review', default: 'testing' } },
       testing: {
-        column: 'testing', attention: 'auto', checks: ['tests-pass'], onFail: 'back',
-        transitions: { pass: 'pre_release', accept: 'pre_release', return: 'coding', default: 'pre_release' },
+        column: 'testing', attention: 'auto', checks: [], onFail: 'back',
+        transitions: { pass: 'done', accept: 'done', complete: 'done', return: 'coding', block: 'testing', default: 'done' },
       },
     },
   },

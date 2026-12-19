@@ -12,8 +12,8 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 
 import { calibrationRecordsFromStore } from '../estimate.mjs';
-import { needsOwner } from '../flow-engine/engine.mjs';
-import { FLOW_EVENT, flowForCard, restoreState } from '../flow-runner.mjs';
+import { needsOwner, stageByColumn } from '../flow-engine/engine.mjs';
+import { flowForCard } from '../flow-runner.mjs';
 import { createManualProvider } from '../git-provider/manual.mjs';
 import { withProjectRoot } from '../guard/context.mjs';
 import { readLiveAgentsSnapshot } from '../live-agents-snapshot.mjs';
@@ -413,12 +413,18 @@ function withTempFile(name, bytes, run) {
   }
 }
 
-/** Состояние флоу карточки для кнопок этапа: этап, доступные переходы и кто принимает решение. */
+/**
+ * Состояние флоу карточки для кнопок этапа: этап, доступные переходы и кто принимает решение.
+ * k5907: этап берётся по фактической колонке карточки, а не по журналу: так панель не
+ * показывает фантомный этап после ручного/сервисного переноса. Колонка вне флоу
+ * (triage, pre_release, archive) - честный этап без переходов.
+ */
 function flowView(store, cardId) {
   const card = store.cards.get(cardId);
   const flow = flowForCard(card, store.settings.all());
-  const journal = store.events.list({ cardId, kind: FLOW_EVENT, limit: FLOW_JOURNAL_LIMIT });
-  const state = restoreState(flow, journal, card);
+  const stageId = stageByColumn(flow, card.columnId);
+  if (!stageId) return { stage: card.columnId, owner: false, transitions: [] };
+  const state = { stage: stageId };
   const transitions = Object.keys(flow.stages[state.stage]?.transitions ?? {})
     .filter((name) => name !== 'default' && name !== 'block');
   return { stage: state.stage, owner: needsOwner(flow, state), transitions };
