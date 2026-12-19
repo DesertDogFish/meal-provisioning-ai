@@ -136,7 +136,7 @@ test('apply registers the canonical tool set with JSON Schemas and executors', (
   const { ctx, registered, effects } = stubContext()
   apply(ctx)
   assert.equal(name, 'dsh-orchestrator')
-  assert.deepEqual(inject, ['tools'])
+  assert.deepEqual(inject, ['tools', 'timer'])
   // +1: orchestrator_status регистрирует apply(), остальные - слои tools/registry.
   assert.equal(registered.length, CANONICAL.length + 1)
   assert.equal(new Set(registered.map((tool) => tool.name)).size, registered.length)
@@ -178,6 +178,77 @@ test('the tick loop defaults to 60 s and records a failing tick as tick_error', 
   assert.equal(store.eventLog[0].kind, 'tick_error')
   assert.deepEqual(store.eventLog[0].payload, { step: 'tick_loop', message: 'boom' })
 })
+
+test('k5943: тик стартует при объявленном timer и пишет снимок с живыми кодерами', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-tick-snapshot-'))
+  const registered = []
+  const effects = []
+  const intervals = []
+  const leadAgent = { id: 'lead-1', session: { id: 'lead-1', header: { cwd: dir } } };
+  // Cordis отдаёт ctx.interval только при объявленном inject timer: без него чтение
+  // бросает "cannot get property timer without inject" и эффект тика падает молча.
+  const ctx = {
+    tools: { register(definition) { registered.push(definition); return () => {}; } },
+    workingDirectory: { defaultDirectory: dir },
+    get(name) {
+      if (name === 'subagents') {
+        return {
+          rootOf: () => ({ id: 'root-lead' }),
+          listDescendants: async () => [{ kind: 'child', mode: 'continuable', id: 's-coder', path: 'coder-1d-17' }],
+        };
+      }
+      if (name === 'agents') return { get: (id) => ({ status: id === 's-coder' ? 'running' : 'idle' }) };
+      return undefined;
+    },
+    effect(body) { const dispose = body(); effects.push(dispose); return dispose; },
+    inject(deps, callback) {
+      if (!deps.includes('workspaceRegistry') || deps.includes('connection')) return;
+      const declared = new Set([...inject, ...deps]);
+      const childCtx = {
+        workspaceRegistry: { list: () => [] },
+        effect(body) { const dispose = body(); effects.push(dispose); return dispose; },
+        get interval() {
+          if (!declared.has('timer')) throw new Error('cannot get property "timer" without inject');
+          return (callbackFn, ms) => {
+            const entry = { callback: callbackFn, ms, active: true };
+            intervals.push(entry);
+            return () => { entry.active = false; };
+          };
+        },
+      };
+      callback(childCtx);
+    },
+  };
+  try {
+    apply(ctx);
+    assert.equal(intervals.length, 1, 'цикл тика зарегистрирован');
+    assert.equal(intervals[0].ms, 60000);
+    // Вызов инструмента ведущим агентом запоминает caller для фонового снимка.
+    const tickReport = registered.find((definition) => definition.name === 'tick_report');
+    assert.ok(tickReport);
+    await tickReport.execute({}, { agent: leadAgent, signal: new AbortController().signal });
+    intervals[0].callback();
+    let snapshot = null;
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      try {
+        const data = JSON.parse(await readFile(join(dir, '.dsh', 'agents-live.json'), 'utf8'));
+        if (Array.isArray(data?.agents) && data.agents.some((row) => row?.name === 'coder-1d-17')) {
+          snapshot = data;
+          break;
+        }
+      } catch { /* снимок ещё не записан */ }
+    }
+    assert.ok(snapshot, 'тик перезаписал снимок живыми агентами');
+    assert.deepEqual(snapshot.agents, [{ name: 'coder-1d-17', status: 'running' }]);
+    assert.ok(Date.now() - Date.parse(snapshot.at) <= 5 * 60000, 'снимок свежий');
+  } finally {
+    for (const dispose of effects.reverse()) {
+      if (typeof dispose === 'function') await dispose();
+    }
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
 test('registry tools declare their documented arguments', () => {
   const { registered } = applyPlugin()
