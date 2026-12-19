@@ -54,7 +54,7 @@ import { cardIterations, currentIteration, gateProblems, isInCard, isKnownStatus
 import { extractNumber, flattenNumbers, loosenedKeys } from './lib/budget-guard.mjs';
 import { buildDriftReport } from './lib/drift.mjs';
 import { confirmedHypothesisIds, declaredHypothesisIds, injectRevision } from './rules/inject-sync.mjs';
-import { TRIAGE_COLUMN, completedColumnIds, taskFileFromNote } from './rules/task-status.mjs';
+import { TRIAGE_COLUMN, completedColumnIds, taskFileFromNote, taskFilesMentionedInNote } from './rules/task-status.mjs';
 import { liveTimers } from './rules/timer-journal.mjs';
 import { lastSegmentActivity, readMeasurementStates, roleOfAgentName } from './lib/measurement-pauses.mjs';
 import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
@@ -653,7 +653,9 @@ if (board) {
       }
     }
   } catch { /* нет git — правило не блокирует */ }
-  const covered = new Set(board.cards.map(refOf).filter(Boolean));
+  // Охват файлов - по любому упоминанию в note (проза включительно): файл задачи может
+  // обслуживать пачку карточек, а строгая ссылка (taskFileFromNote) - про файл САМОЙ карточки.
+  const covered = new Set(board.cards.flatMap((c) => taskFilesMentionedInNote(c.note).map((ref) => ref.split('/').pop())));
   const docs = new Set(['BOARD-STATE.md', 'agent-test-trip.md', 'improvement-cycle.md', 'metrics-log.md', 'retro-log.md', 'agent-feedback.md']);
   const missing = [...taskFiles].filter((f) => !covered.has(f) && !docs.has(f));
   if (missing.length) {

@@ -45,10 +45,28 @@ export function completedColumnIds(board) {
 /** Маркер производного Status: строку пишет kanban status --apply, руками не правят. */
 export const GENERATED_MARK = '(генерируется, не править руками)';
 
-/** Ссылка на файл задачи из note карточки: tasks/<имя>.md или tasks/done/<месяц>/<имя>.md. */
+/**
+ * Ссылка на файл задачи из note карточки: tasks/<имя>.md или tasks/done/<месяц>/<имя>.md.
+ *
+ * k5920: считается только явная ссылка - строка «Задача: <путь>» или строка, начинающаяся
+ * с пути. Упоминание пути в прозе (спека, журнал, пример в тексте) файлом задачи карточки
+ * не является: иначе guard видел «один файл в разных колонках» у самодостаточных карточек.
+ */
+/**
+ * Все упоминания файлов задач в тексте note, включая прозу: для правил охвата
+ * («файлов задач без карточки»), где важно, знает ли доска о файле вообще,
+ * а не является ли он файлом задачи конкретной карточки (это - taskFileFromNote).
+ */
+export function taskFilesMentionedInNote(note) {
+  return [...String(note ?? '').matchAll(/tasks\/(?:done\/[0-9-]+\/)?[A-Za-z0-9_.-]+\.md/g)].map((m) => m[0]);
+}
+
 export function taskFileFromNote(note) {
-  const m = String(note ?? '').match(/tasks\/((?:done\/[0-9-]+\/)?[A-Za-z0-9_.-]+\.md)/);
-  return m ? m[0] : null;
+  for (const line of String(note ?? '').split(/\r?\n/)) {
+    const m = line.match(/^[ \t]*(?:Задача:[ \t]*)?(tasks\/(?:done\/[0-9-]+\/)?[A-Za-z0-9_.-]+\.md)(?![A-Za-z0-9_.-])/);
+    if (m) return m[1];
+  }
+  return null;
 }
 
 /** Нормализованный статус из сырой строки после «Status:». '' = статуса нет. */
