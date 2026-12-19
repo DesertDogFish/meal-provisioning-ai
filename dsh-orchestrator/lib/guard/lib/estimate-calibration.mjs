@@ -542,20 +542,12 @@ export function looStats(records = [], { window: size = DEFAULT_WINDOW, minTrust
   };
 }
 
-/** Строка note-конвенции карточки: «Оценка: C4 · 20 мин». */
-export function formatCardEstimate(complexity, minutes) {
-  const level = complexityOf(complexity);
-  const min = num(minutes);
-  if (level === null || min === null) return null;
-  return 'Оценка: C' + level + ' · ' + min + ' мин';
-}
-
 /**
- * Оценка карточки: структурные поля complexity/estimateMinutes (или estimateMin) сильнее
- * note-конвенции, note - фолбэк для старых карточек. Принимает карточку или строку note.
- * Нет оценки или мусор - null.
+ * Оценка карточки: только структурные поля complexity/estimateMinutes (или estimateMin).
+ * Note не читается (k5928): строка «Оценка: …» в нём не делает карточку оценённой.
+ * Нет полной пары полей или мусор - null.
  */
-export function parseCardEstimate(cardOrNote) {
-  const estimate = readEstimate(typeof cardOrNote === 'string' || cardOrNote == null ? { note: cardOrNote } : cardOrNote);
+export function parseCardEstimate(card) {
+  const estimate = readEstimate(card);
   return estimate ? { complexity: estimate.complexity, min: estimate.minutes } : null;
 }

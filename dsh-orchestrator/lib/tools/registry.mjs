@@ -423,7 +423,7 @@ const boolean = (description) => ({ type: 'boolean', description });
 const json = (description) => ({ description });
 const list = (description, items) => ({ type: 'array', description, items });
 
-const CARD_PATCH = 'Patch fields: title, type, priority, note, parent, orderNo, tags, complexity, agent, release, prev, status, statusReason.';
+const CARD_PATCH = 'Patch fields: title, type, priority, note, parent, orderNo, tags, complexity, estimateMinutes, agent, release, prev, status, statusReason.';
 
 /** Канонический список A-среза (Приложение K): имя -> аргументы -> вызов lib. */
 const SPECS = Object.freeze([
@@ -452,7 +452,7 @@ const SPECS = Object.freeze([
   },
   {
     name: 'card_create',
-    description: 'Create a card in a board column (first column by default).',
+    description: 'Create a card in a board column (first column by default). Outside the first (intake) column an estimate is required: complexity and estimateMinutes together.',
     parameters: objectSchema({
       title: text('Card title.'),
       column: text('Column id or title; defaults to the first column.'),
@@ -461,6 +461,8 @@ const SPECS = Object.freeze([
       note: text('Card description in Markdown.'),
       parent: text('Parent card id.'),
       orderNo: integer('Order inside the parent epic.', 1),
+      complexity: integer('Estimate complexity C1-C5; pass together with estimateMinutes.', 1),
+      estimateMinutes: integer('Estimate in minutes; pass together with complexity.', 1),
     }, ['title']),
     call: (api, args) => api.cards.create(args),
   },
@@ -590,7 +592,12 @@ const SPECS = Object.freeze([
     description: 'Create child cards of an epic with ordered positions.',
     parameters: objectSchema({
       parent: text('Parent card id.'),
-      children: list('Children to create.', objectSchema({ title: text('Child title.'), orderNo: integer('Order inside the epic.', 1) }, ['title'])),
+      children: list('Children to create.', objectSchema({
+        title: text('Child title.'),
+        orderNo: integer('Order inside the epic.', 1),
+        complexity: integer('Estimate complexity C1-C5; pass together with estimateMinutes.', 1),
+        estimateMinutes: integer('Estimate in minutes; pass together with complexity.', 1),
+      }, ['title'])),
     }, ['parent', 'children']),
     call: (api, args) => api.cards.epicChildren(args.parent, args.children),
   },

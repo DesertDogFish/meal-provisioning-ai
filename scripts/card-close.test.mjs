@@ -51,7 +51,7 @@ function initRepo(message = 'base') {
  */
 function project({
   column = 'c3',
-  note = 'Задача: tasks/t.md\nОценка: C2 · 10 мин',
+  note = 'Задача: tasks/t.md',
   task = '# Задача: тест\nStatus: IN_PROGRESS\n\n## Результаты\nсделано: тест\n',
   retro = '## Итерация 7 · k2\nx\n',
   metrics = '| дата | карточка | t_code |\n|---|---|---|\n| 2026-12-11 | k2 | 5 |\n',
@@ -71,7 +71,7 @@ function project({
     completedColumnId: 'c4',
     columns: [{ id: 'c1', title: 'Todo' }, { id: 'c2', title: 'In Progress' }, { id: 'c3', title: 'Review' }, { id: 'c4', title: 'Done' }],
     labels: [],
-    cards: [{ id: 'k2', columnId: column, title: 'закрытие', note, priority: 'high', comments: [], images: [] }],
+    cards: [{ id: 'k2', columnId: column, title: 'закрытие', note, priority: 'high', complexity: 2, estimateMinutes: 10, comments: [], images: [] }],
   }), 'utf8');
   write('tasks/t.md', task);
   write('tasks/retro-log.md', retro);

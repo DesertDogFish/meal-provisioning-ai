@@ -18,7 +18,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 const ROOT = process.cwd();
 let dir = null;
 
-const CARD = (id, columnId, note = 'Задача: tasks/t.md\nОценка: C2 · 10 мин', extra = {}) => ({ id, columnId, title: id, note, comments: [], images: [], createdAt: '2026-12-01T00:00:00.000Z', ...extra });
+// Оценка живёт в полях карточки (k5928): note - только описание задачи, строка «Оценка: …» в нём ничего не значит.
+const CARD = (id, columnId, note = 'Задача: tasks/t.md', extra = {}) => ({ id, columnId, title: id, note, comments: [], images: [], createdAt: '2026-12-01T00:00:00.000Z', complexity: 2, estimateMinutes: 10, ...extra });
 
 function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6, completedColumnId = 'c4', taskFiles = {}, feedback = null, cycle = null, cycleJson = null, retro = null } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-'));
@@ -1116,18 +1117,21 @@ describe('k3541: Triage - разбор и оценка до старта', () =>
 
   it('карточка в Triage без оценки - замечание, с оценкой - нет', () => {
     makeProject({ taskFiles: { 't.md': 'Status: TRIAGE\n' } });
-    const writeBoard = (note) => {
+    const writeBoard = (note, extra = {}) => {
       fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({
         schemaVersion: 6, completedColumnId: 'c4',
         columns: [{ id: 'c3467' }, { id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }],
         labels: [{ name: 'bug' }],
-        cards: [{ id: 'k1', columnId: 'c3467', title: 't', note, comments: [] }],
+        cards: [{ id: 'k1', columnId: 'c3467', title: 't', note, comments: [], ...extra }],
       }), 'utf8');
       seedBoardStore({ boardFile: path.join(dir, '.dsh-kanban.json'), storeFile: path.join(dir, '.dsh', 'orchestrator.db') });
     };
     writeBoard('Задача: tasks/t.md');
     expect(guard().out).toMatch(/Triage без оценки/);
+    // k5928: строка оценки в note больше не считается оценкой - только поля карточки.
     writeBoard('Задача: tasks/t.md\nОценка: C2 · 10 мин');
+    expect(guard().out).toMatch(/Triage без оценки/);
+    writeBoard('Задача: tasks/t.md', { complexity: 3, estimateMinutes: 30 });
     expect(guard().out).not.toMatch(/Triage без оценки/);
   });
 });

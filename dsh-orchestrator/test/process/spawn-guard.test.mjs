@@ -25,13 +25,12 @@ function sh(cmd, cwd) {
   return execFileSync(bashPath(), ['-lc', cmd], { cwd, encoding: 'utf8' });
 }
 
-const BOARD_CARD = { id: 'k1', columnId: 'c1', title: 't', note: 'Задача: tasks/t.md\nОценка: C2 · 20 мин' };
+const BOARD_CARD = { id: 'k1', columnId: 'c1', title: 't', note: 'Задача: tasks/t.md', complexity: 2, estimateMinutes: 20 };
 
 const SELF_CONTAINED_NOTE = [
   'Цель: научить spawn-guard принимать самодостаточную карточку без файла задачи.',
   'Декомпозиция: 1) проверка note; 2) тесты; 3) сообщения и комментарии.',
   'Критерий: запуск по самодостаточной карточке без ссылки на файл проходит.',
-  'Оценка: C3 · 30 мин',
 ].join('\n');
 
 /** Мини-проект: пустая доска, свежие журналы, инжект без маркеров, чистый git. */
@@ -274,7 +273,7 @@ describeBash('spawn-guard.mjs', () => {
   });
 
   it('красный CI не блокирует карточку dep-гейта (ci-red), блокирует продукт', () => {
-    const depCard = { id: 'k1', columnId: 'c1', title: 'components → api: 16 рёбер → 0 (границы слоёв)', note: 'Задача: tasks/dep-components-to-api.md\nОценка: C5 · 120 мин' };
+    const depCard = { id: 'k1', columnId: 'c1', title: 'components → api: 16 рёбер → 0 (границы слоёв)', note: 'Задача: tasks/dep-components-to-api.md', complexity: 5, estimateMinutes: 120 };
     makeProject({ cards: [depCard] });
     const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
     seedCiStatus({ dir, status: { red: true, jobs: ['Frontend Tests'], sha: head, at: new Date().toISOString() } });
@@ -465,17 +464,16 @@ describeBash('k2230: свежесть журналов подтверждает�
     expect(r.code).toBe(0);
   });
 
-  it('карточка без оценки в note — запуск запрещён', () => {
-    makeProject({ cards: [{ ...BOARD_CARD, note: 'Задача: tasks/t.md' }] });
+  it('карточка без оценки в полях — запуск запрещён', () => {
+    makeProject({ cards: [{ ...BOARD_CARD, complexity: null, estimateMinutes: null }] });
     startTimer('coder-x');
     const r = run({ brief: writeBrief(GOOD_BRIEF) });
     expect(r.code).not.toBe(0);
     expect(r.out).toMatch(/нет оценки/);
   });
 
-  it('k5901: карточка с полями complexity/estimateMinutes — запуск без строки оценки в note разрешён', () => {
-    const note = SELF_CONTAINED_NOTE.replace('Оценка: C3 · 30 мин', '').trim();
-    makeProject({ cards: [{ id: 'k1', columnId: 'c1', title: 't', note, complexity: 4, estimateMinutes: 30 }] });
+  it('k5928: карточка с полями complexity/estimateMinutes — запуск без строки оценки в note разрешён', () => {
+    makeProject({ cards: [{ id: 'k1', columnId: 'c1', title: 't', note: SELF_CONTAINED_NOTE, complexity: 4, estimateMinutes: 30 }] });
     startTimer('coder-x');
     const r = run({ brief: writeBrief(GOOD_BRIEF) });
     expect(r.out).not.toMatch(/нет оценки/);
@@ -522,7 +520,7 @@ describeBash('k2230: свежесть журналов подтверждает�
   });
 
   it('k3576: ci-red карточка стартует при флейках сверх лимита — флейк-гейт не применяется', () => {
-    const ciCard = { id: 'k3295', columnId: 'c2', title: 'CI: починить красный Frontend Tests', note: 'Задача: tasks/ci-red.md\nОценка: C3 · 40 мин' };
+    const ciCard = { id: 'k3295', columnId: 'c2', title: 'CI: починить красный Frontend Tests', note: 'Задача: tasks/ci-red.md', complexity: 3, estimateMinutes: 40 };
     makeProject({ cards: [ciCard] });
     fs.mkdirSync(path.join(dir, 'e2e'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'e2e', 'flakes.json'), JSON.stringify({ quarantine: Array.from({ length: 6 }, (_, i) => ({ test: 'M-' + i, reason: 'флейк', date: '2026-12-13' })) }), 'utf8');
@@ -535,7 +533,7 @@ describeBash('k2230: свежесть журналов подтверждает�
   });
 
   it('k3576: продуктовая карточка при тех же флейках по-прежнему блокируется', () => {
-    const productCard = { id: 'k3296', columnId: 'c1', title: 'новая фича экрана', note: 'Задача: tasks/feature.md\nОценка: C3 · 40 мин' };
+    const productCard = { id: 'k3296', columnId: 'c1', title: 'новая фича экрана', note: 'Задача: tasks/feature.md', complexity: 3, estimateMinutes: 40 };
     makeProject({ cards: [productCard] });
     fs.mkdirSync(path.join(dir, 'e2e'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'e2e', 'flakes.json'), JSON.stringify({ quarantine: Array.from({ length: 6 }, (_, i) => ({ test: 'M-' + i, reason: 'флейк', date: '2026-12-13' })) }), 'utf8');
@@ -548,8 +546,8 @@ describeBash('k2230: свежесть журналов подтверждает�
   });
 
   it('k3576: смешанный случай — продуктовая карточка в работе, ci-red старт блокируется', () => {
-    const ciCard = { id: 'k3295', columnId: 'c1', title: 'CI: починить красный Frontend Tests', note: 'Задача: tasks/ci-red.md\nОценка: C3 · 40 мин' };
-    const workingProduct = { id: 'k3296', columnId: 'c2', title: 'новая фича экрана', note: 'Задача: tasks/feature.md\nОценка: C3 · 40 мин' };
+    const ciCard = { id: 'k3295', columnId: 'c1', title: 'CI: починить красный Frontend Tests', note: 'Задача: tasks/ci-red.md', complexity: 3, estimateMinutes: 40 };
+    const workingProduct = { id: 'k3296', columnId: 'c2', title: 'новая фича экрана', note: 'Задача: tasks/feature.md', complexity: 3, estimateMinutes: 40 };
     makeProject({ cards: [ciCard, workingProduct] });
     fs.mkdirSync(path.join(dir, 'e2e'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'e2e', 'flakes.json'), JSON.stringify({ quarantine: Array.from({ length: 6 }, (_, i) => ({ test: 'M-' + i, reason: 'флейк', date: '2026-12-13' })) }), 'utf8');
@@ -705,7 +703,7 @@ describeBash('k4400: lite-поток без карточки', () => {
   });
 
   it('k5900: lite с самодостаточной карточкой без tasks-файла - запуск разрешён', () => {
-    makeProject({ cards: [{ id: 'k1', columnId: 'c1', title: 't', note: SELF_CONTAINED_NOTE }] });
+    makeProject({ cards: [{ id: 'k1', columnId: 'c1', title: 't', note: SELF_CONTAINED_NOTE, complexity: 3, estimateMinutes: 30 }] });
     writeConfig();
     startTimer('coder-x', 'k1');
     const r = run({ lite: true, liteCard: 'k1', brief: writeBrief(LITE_BRIEF), extraArgs: ['--worktree', 'D:/wt/x'] });
@@ -717,7 +715,7 @@ describeBash('k4400: lite-поток без карточки', () => {
 
 describeBash('k5900: самодостаточная карточка без ссылки на файл задачи', () => {
   it('полное описание в note (≥160 символов, цель/декомпозиция/критерий) - запуск разрешён', () => {
-    makeProject({ cards: [{ id: 'k1', columnId: 'c1', title: 't', note: SELF_CONTAINED_NOTE }] });
+    makeProject({ cards: [{ id: 'k1', columnId: 'c1', title: 't', note: SELF_CONTAINED_NOTE, complexity: 3, estimateMinutes: 30 }] });
     startTimer('coder-x');
     const r = run({ brief: writeBrief(GOOD_BRIEF) });
     expect(r.code, r.out).toBe(0);
@@ -755,7 +753,9 @@ describeBash('k3964: потолок CI-резерва при repairBypass и я�
     id,
     columnId,
     title: 'CI: починить красный гейт',
-    note: 'Задача: tasks/ci-red.md\nОценка: C2 · 20 мин\nКатегория: process',
+    note: 'Задача: tasks/ci-red.md\nКатегория: process',
+    complexity: 2,
+    estimateMinutes: 20,
   });
   const POOL_1 = { size: 1, members: ['coder-x'], reviewer: 1, approvedBy: 'owner', date: '2026-12-17', worktreePolicy: '' };
 
@@ -786,7 +786,9 @@ describeBash('k3964: потолок CI-резерва при repairBypass и я�
       id: 'k1',
       columnId: 'c1',
       title: 'CI: красный Frontend Tests',
-      note: 'Задача: tasks/feature.md\nОценка: C2 · 20 мин\nКатегория: product',
+      note: 'Задача: tasks/feature.md\nКатегория: product',
+      complexity: 2,
+      estimateMinutes: 20,
     };
     makeProject({ cards: [product] });
     const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
@@ -836,8 +838,8 @@ describeBash('k3952: repairOnly снимает review-first', () => {
     fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'tmp', 'worker-settings.json'), JSON.stringify({ reviewWipLimit: limit, reviewFirst: true, approvedBy: 'owner', date: '2026-12-13' }), 'utf8');
   };
-  const CI_CARD = { id: 'k3295', columnId: 'c1', title: 'CI: починить красный Frontend Tests', note: 'Задача: tasks/ci-red.md\nОценка: C3 · 40 мин' };
-  const PRODUCT_CARD = { id: 'k3296', columnId: 'c1', title: 'новая фича экрана', note: 'Задача: tasks/feature.md\nОценка: C3 · 40 мин' };
+  const CI_CARD = { id: 'k3295', columnId: 'c1', title: 'CI: починить красный Frontend Tests', note: 'Задача: tasks/ci-red.md', complexity: 3, estimateMinutes: 40 };
+  const PRODUCT_CARD = { id: 'k3296', columnId: 'c1', title: 'новая фича экрана', note: 'Задача: tasks/feature.md', complexity: 3, estimateMinutes: 40 };
 
   it('ci-red стартует при Review=3 > лимита 2 - правило не применяется', () => {
     makeProject({ cards: [CI_CARD, ...inReview(3)] });

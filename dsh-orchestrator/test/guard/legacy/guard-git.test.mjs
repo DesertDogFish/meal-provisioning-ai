@@ -19,7 +19,8 @@ function sh(cmd) {
 }
 
 // createdAt обязателен store-схеме: без него migrate-to-store отказывает и guard видит пустую доску.
-const CARD = (id, columnId = 'c1') => ({ id, columnId, title: id, note: `Задача: tasks/${id}.md\nОценка: C2 · 10 мин`, comments: [], images: [], createdAt: '2026-12-01T00:00:00.000Z' });
+// Оценка - в полях карточки (k5928), note её больше не хранит.
+const CARD = (id, columnId = 'c1') => ({ id, columnId, title: id, note: `Задача: tasks/${id}.md`, complexity: 2, estimateMinutes: 10, comments: [], images: [], createdAt: '2026-12-01T00:00:00.000Z' });
 const START = (card, agent, extra = {}) => ({
   kind: 'start', ts: new Date().toISOString(), card, agent, role: 'coder',
   model: 'provider/model', brief: 'tmp/brief-' + agent + '.md', estimate_min: 10, complexity: 2, ...extra,

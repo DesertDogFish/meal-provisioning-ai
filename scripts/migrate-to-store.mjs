@@ -76,10 +76,20 @@ export function mapPriority(value) {
   return PRIORITY_BY_BOARD[value] ?? DEFAULT_PRIORITY;
 }
 
+// Legacy-импорт доски - единственное место, где note ещё разбирается: он ПЕРЕНОСИТ старую
+// прозу в поля complexity/estimateMinutes (k5928), а рантайм оценку из note больше не читает.
+
 /** C из note карточки «Оценка: C3 · 30 мин»; нет отметки - null. */
 export function complexityFromNote(note) {
   const match = /Оценка:\s*C([1-5])\b/.exec(String(note ?? ''));
   return match ? Number(match[1]) : null;
+}
+
+/** Минуты из той же note-строки; дробные округляются до целого (колонка estimate_min - целая). */
+export function estimateMinutesFromNote(note) {
+  const match = /Оценка:\s*C[1-5]\s*·\s*(\d+(?:[.,]\d+)?)\s*мин/.exec(String(note ?? ''));
+  const minutes = match ? Math.round(Number(match[1].replace(',', '.'))) : null;
+  return minutes !== null && minutes > 0 ? minutes : null;
 }
 
 /** Родитель из note «Родитель: k2928 (tasks/…)»; нет строки - null. */
@@ -310,7 +320,9 @@ export function planBoard(board, { boardFile = '' } = {}) {
         type: typeFromLabel(label),
         priority: mapPriority(card.priority),
         status: DONE_COLUMNS.has(column) ? 'done' : 'waiting',
-        complexity: complexityFromNote(card.note),
+        // Поля карточки главнее note: note-строка - только legacy-источник для карточек без полей.
+        complexity: positiveInt(card.complexity) ?? complexityFromNote(card.note),
+        estimateMin: positiveInt(card.estimateMinutes ?? card.estimateMin) ?? estimateMinutesFromNote(card.note),
         note: String(card.note ?? ''),
         parentId: parent,
         orderNo,

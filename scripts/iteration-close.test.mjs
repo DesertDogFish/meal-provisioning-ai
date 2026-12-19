@@ -44,7 +44,7 @@ function makeProject({ cycle = REGISTRY + '| H1 | 12.12 | база | p | про�
   fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), retro, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| дата | карточка | t_code |\n|---|---|---|\n| 2026-12-11 | k1 | 5 |\n', 'utf8');
   if (inject !== null) fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), inject, 'utf8');
-  fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards: [{ id: 'k2', columnId: 'c1', title: 't', note: 'Задача: tasks/t.md\nОценка: C2 · 10 мин', comments: [], images: [] }], completedColumnId: 'c4' }), 'utf8');
+  fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards: [{ id: 'k2', columnId: 'c1', title: 't', note: 'Задача: tasks/t.md', complexity: 2, estimateMinutes: 10, comments: [], images: [] }], completedColumnId: 'c4' }), 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 't.md'), 'Status: READY\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), [
     JSON.stringify({ kind: 'start', ts: '2026-12-13T10:00:00Z', agent: 'a', card: 'k2', role: 'coder', model: 'm/x', brief: 'brief.md' }),
@@ -335,7 +335,7 @@ function makeCleanProject({ ownerApprovals = true } = {}) {
     labels: [],
     cards: [
       { id: 'k2', columnId: 'c4', title: 'closed', priority: 'P2', note: 'Задача: tasks/done/2026-12/k2.md', completedAt: now, comments: [{ id: 'c1', content: 'тесты 3/3', source: 'agent', createdAt: now }], images: [] },
-      { id: 'k9', columnId: 'c2', title: 'other coder', priority: 'P2', note: 'Задача: tasks/k9.md\nОценка: C2 · 10 мин', comments: [], images: [] },
+      { id: 'k9', columnId: 'c2', title: 'other coder', priority: 'P2', note: 'Задача: tasks/k9.md', complexity: 2, estimateMinutes: 10, comments: [], images: [] },
     ],
   };
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify(board), 'utf8');

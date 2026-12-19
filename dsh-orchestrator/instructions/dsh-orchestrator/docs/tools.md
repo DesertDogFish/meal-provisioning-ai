@@ -25,14 +25,14 @@ Deny by default: незарегистрированная агентная се�
 |---|---|---|---|
 | `card_find` | поиск карточек: query, column, status, type, agent, model, release, tag, parent, limit → краткий список | когда нужен срез доски или карточка перед действием | все |
 | `card_show` | полная карточка: поля, комментарии, дети, события | перед работой с карточкой и для отчёта | все; agent - только своя |
-| `card_create` | создать карточку (title 3..120, column по умолчанию triage, type, priority, note, parent+orderNo, prevId) | новая работа в Triage; ребёнок эпика | user/lead |
-| `card_change` | изменить поля карточки (id и created_at неизменяемы) | разбор Triage, оценка C, правки из drawer | user/lead |
+| `card_create` | создать карточку (title 3..120, column по умолчанию triage, type, priority, note, parent+orderNo, complexity+estimateMinutes парой; вне колонки приёма оценка обязательна) | новая работа в Triage; ребёнок эпика | user/lead |
+| `card_change` | изменить поля карточки (id и created_at неизменяемы; complexity/estimateMinutes — оценка в полях, не в note) | разбор Triage, оценка C, правки из drawer | user/lead |
 | `card_comment` | добавить комментарий, при необходимости `requiresAck` | решения, числа проверок, замечания; обязательные к прочтению - с флагом | user/lead |
 | `card_ack` | подтвердить прочтение обязательного комментария | первым делом после спавна: readAck по списку брифа | agent - своей карточки |
 | `card_move` | перенести карточку в колонку (manual_move; в Done - confirm/override) | DnD владельца; оркестратор - по флоу или по запросу; Triage→Todo по запросу | user/lead |
 | `card_status` | сменить статус карточки (клик по метке) | снять suspended(manual), пометить статус | user/lead |
 | `card_attach` | вложить файл (≤10 на карточку, ≤5 МБ, png/jpeg/webp/gif) | скриншоты, артефакты среза | user/lead |
-| `epic_children` | создать дочерние эпика с orderNo | декомпозиция эпика в Triage | lead/user |
+| `epic_children` | создать дочерние эпика с orderNo и оценкой (complexity+estimateMinutes парой) | декомпозиция эпика в Triage | lead/user |
 | `epic_stack` | стек детей эпика по ордеру | показать стек, разбор эпика | lead/user |
 | `epic_reorder` | переупорядочить детей (orderNo уникален) | меняется контракт параллельности эпика | lead/user |
 

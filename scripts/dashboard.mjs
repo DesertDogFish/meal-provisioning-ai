@@ -232,7 +232,7 @@ const pushSignal = (() => {
     return null;
   }
 })();
-const triageNoEstimate = cards.filter((c) => c.columnTitle === 'Triage' && !parseCardEstimate(c.note)).map((c) => c.id);
+const triageNoEstimate = cards.filter((c) => c.columnTitle === 'Triage' && !parseCardEstimate(c)).map((c) => c.id);
 const doneCards = cards.filter((c) => c.columnId === board.completedColumnId);
 const approvedCards = new Set(reviews.filter((r) => r.verdict === 'approve').map((r) => r.card));
 const reviewWithoutApprove = cards.filter((c) => c.columnTitle === 'Review' && !approvedCards.has(c.id));

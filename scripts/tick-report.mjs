@@ -59,7 +59,7 @@ function lastStage(records, start) {
 }
 
 function cardProgress(card, start, records, calibration) {
-  const estimate = parseCardEstimate(card.note);
+  const estimate = parseCardEstimate(card);
   const complexity = estimate?.complexity ?? start?.complexity ?? null;
   const baseMin = estimate?.min ?? start?.estimate_min ?? null;
   const prediction = complexity != null
@@ -82,7 +82,7 @@ function cardProgress(card, start, records, calibration) {
     n: prediction?.n ?? null,
     trust: prediction?.trust ?? null,
     calibrationReason: prediction?.source,
-    estimateReason: noEstimate ? 'в note карточки нет строки «Оценка: C… · N мин»' : undefined,
+    estimateReason: noEstimate ? 'в полях complexity/estimateMinutes карточки нет оценки' : undefined,
   };
 }
 

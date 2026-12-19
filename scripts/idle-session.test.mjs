@@ -74,7 +74,7 @@ describe('idle-justification: факты вместо текста', () => {
       ...BOARD,
       cards: [
         { id: 'k1', columnId: 'c1', title: 'заблокирована', note: 'Задача: tasks/k1.md\nБлок: ждём' },
-        { id: 'k2', columnId: 'c1', title: 'готова', note: 'Задача: tasks/k2.md\nОценка: C3 · 20 мин' },
+        { id: 'k2', columnId: 'c1', title: 'готова', note: 'Задача: tasks/k2.md', complexity: 3, estimateMinutes: 20 },
         { id: 'k3', columnId: 'c3', title: 'в ревью', note: 'Задача: tasks/k3.md' },
       ],
     };
@@ -84,7 +84,7 @@ describe('idle-justification: факты вместо текста', () => {
     });
     expect(r.error).toMatch(/k2 готова - запусти/);
     expect(readyTodoCards(board, { taskExists: () => true, readTaskText: () => 'Status: READY\n' }).map((c) => c.id)).toEqual(['k2']);
-    const overlap = { ...board, cards: board.cards.concat([{ id: 'k4', columnId: 'c1', title: 'та же задача', note: 'Задача: tasks/k3.md\nОценка: C2 · 10 мин' }]) };
+    const overlap = { ...board, cards: board.cards.concat([{ id: 'k4', columnId: 'c1', title: 'та же задача', note: 'Задача: tasks/k3.md', complexity: 2, estimateMinutes: 10 }]) };
     expect(readyTodoCards(overlap, { taskExists: () => true, readTaskText: () => 'Status: READY\n' }).map((c) => c.id)).toEqual(['k2']);
   });
 

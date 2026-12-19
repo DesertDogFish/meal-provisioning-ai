@@ -57,6 +57,8 @@ export function seedBoardStore({ board = null, boardFile = '', storeFile }) {
         columnId: cardColumn(card.columnId),
         title: card.title ?? card.id,
         note: card.note ?? '',
+        complexity: card.complexity ?? null,
+        estimateMin: card.estimateMinutes ?? card.estimateMin ?? null,
         tags: card.label ? [card.label] : [],
         priority: card.priority ?? 'P2',
         createdAt: card.createdAt ?? '2026-12-01T00:00:00.000Z',

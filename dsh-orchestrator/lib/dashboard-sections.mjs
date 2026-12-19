@@ -103,6 +103,9 @@ export function boardData(board) {
     priority: c.priority ?? null,
     createdAt: c.createdAt ?? null,
     note: c.note ?? '',
+    // Оценка - поля карточки (k5928); estimateMinutes - контракт инструментов, estimateMin - колонка store.
+    complexity: c.complexity ?? null,
+    estimateMinutes: c.estimateMinutes ?? c.estimateMin ?? null,
   }));
   const counts = Object.fromEntries(columns.map((c) => [c.title, cards.filter((x) => x.columnId === c.id).length]));
   return { columns, cards, counts, completedColumnId: board?.completedColumnId ?? null };
@@ -338,7 +341,7 @@ function ciLines({ ci = null, push = null } = {}) {
 function boardLines(board = {}) {
   const out = [];
   const triage = board.triageNoEstimate ?? [];
-  if (triage.length) out.push(problemLine('board', 'доска: ' + triage.length + ' в Triage без разбора (нет оценки): ' + triage.slice(0, 5).join(', '), 'разбери и добавь «Оценка: C… · N мин» в note карточки'));
+  if (triage.length) out.push(problemLine('board', 'доска: ' + triage.length + ' в Triage без разбора (нет оценки): ' + triage.slice(0, 5).join(', '), 'разбери и заполни поля complexity и estimateMinutes (card_change)'));
   if (board.done != null && board.doneLimit != null && board.done > board.doneLimit) out.push(problemLine('board', 'Done сверх лимита: ' + board.done + ' из ' + board.doneLimit, 'node scripts/card.mjs close --card <id> … (ротация Done)'));
   if (board.filesOutsideBoard > 0) out.push(problemLine('board', 'файлы задач не из доски: ' + board.filesOutsideBoard, 'node scripts/guard.mjs'));
   return out;
@@ -497,7 +500,7 @@ export function sectionBoard(board, { poolSize = DEFAULT_POOL.size, now = new Da
     metricLine({ label: 'на ревью', value: review.length, unit: pluralRu(review.length, 'карточка', 'карточки', 'карточек'), period: 'снимок сейчас', source: '.dsh-kanban.json', reading: 'ревью-долг: high без ревью ' + highReview.length + (highReview.length ? ' - не сдавать дальше' : ' - норма') }),
     metricLine({ label: 'закрыто', value: done.length, unit: pluralRu(done.length, 'карточка', 'карточки', 'карточек'), period: 'вся история доски', source: '.dsh-kanban.json', reading: 'Done - история среза, а не очередь' }),
     metricLine({ label: 'приоритет открытых', value: priorityLine, period: 'снимок сейчас', source: '.dsh-kanban.json', reading: 'high - риск: деньги, данные, блокеры; low - косметика' }),
-    metricLine({ label: 'оценка открытых', value: estimated + ' из ' + open.length, unit: pluralRu(open.length, 'карточки', 'карточек', 'карточек'), period: 'снимок сейчас', source: '.dsh-kanban.json · note «Оценка: C4 · 20 мин»', reading: estimated < open.length ? 'у ' + (open.length - estimated) + ' нет оценки (' + open.filter((c) => !estimateOf(c)).slice(0, 5).map((c) => c.id).join(', ') + '…) — оценка обязательна перед стартом, иначе не с чем сверять факт' : 'у каждой открытой карточки есть оценка' }),
+    metricLine({ label: 'оценка открытых', value: estimated + ' из ' + open.length, unit: pluralRu(open.length, 'карточки', 'карточек', 'карточек'), period: 'снимок сейчас', source: '.dsh-kanban.json · поля complexity/estimateMinutes', reading: estimated < open.length ? 'у ' + (open.length - estimated) + ' нет оценки (' + open.filter((c) => !estimateOf(c)).slice(0, 5).map((c) => c.id).join(', ') + '…) — оценка обязательна перед стартом, иначе не с чем сверять факт' : 'у каждой открытой карточки есть оценка' }),
   ];
   if (oldest) {
     const age = ageOf(oldest);
@@ -507,7 +510,7 @@ export function sectionBoard(board, { poolSize = DEFAULT_POOL.size, now = new Da
   for (const c of columns) {
     lines.push('| ' + c.title + (c.id === completedColumnId ? ' (готово)' : '') + ' | ' + counts[c.title] + ' | ' + (columnMeaning[c.title] ?? '—') + ' |');
   }
-  lines.push('', '### Открытые карточки (' + open.length + ')', '', 'Период: снимок сейчас · источник: .dsh-kanban.json · оценка - из note «Оценка: C4 · 20 мин»', '',
+  lines.push('', '### Открытые карточки (' + open.length + ')', '', 'Период: снимок сейчас · источник: .dsh-kanban.json · оценка - из полей complexity/estimateMinutes', '',
     '| карточка | колонка | приоритет | создана | возраст | оценка |', '|---|---|---|---|---|---|');
   if (!openSorted.length) lines.push('| — | — | — | — | — | — |');
   for (const c of openSorted) {
@@ -1077,7 +1080,7 @@ export function dashboardLegend() {
     '- «выборка n=5 из 196» - размер выборки и объём журнала. «нет данных: <причина>» значит «не замерено», а не ноль; «0» - это ноль.',
     '- «как читать» - вердикт по шкале: хорошо / норма / плохо; пороги указаны в скобках.',
     '- «тренд» показывается только когда есть предыдущие 5 итераций с замерами; без них хвоста «тренд» у строки нет.',
-    '- Оценка карточки пишется в её note строкой «Оценка: C4 · 20 мин» (C1-C5 - сложность, минуты - ожидаемое время): дашборд показывает её в таблице открытых карточек, а после закрытия сверяет с фактом.',
+    '- Оценка карточки живёт в её полях complexity (C1-C5 - сложность) и estimateMinutes (ожидаемое время): дашборд показывает её в таблице открытых карточек, а после закрытия сверяет с фактом. Note - только описание задачи.',
     '',
     '**Содержание:** 0. Сводка · 1. Срез · 2. Доска · 3. Практики · 4. Инжект · 5. Теории · 6. Метрики · 7. Приёмка · 8. Улучшение · 9. Хвосты · 10. Фидбек · 11. Оценки · 12. Бюджеты качества · 13. Настройки процесса.',
   ].join('\n');
