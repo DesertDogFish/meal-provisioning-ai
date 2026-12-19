@@ -17,6 +17,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { CardDrawer } from './drawer.jsx'
 import { StateView, STATES_CSS } from './states.jsx'
+import { readFeedCache, writeFeedCache } from '../feed-cache.js'
+import { useSmartPolling } from '../polling-hooks.js'
 import { createTransport, ToolError } from '../transport.js'
 import JOURNAL_CSS from '../styles/journal-css.js'
 
@@ -241,16 +243,24 @@ function describeError(cause) {
  * При сбое последний снимок остаётся в lastData, чтобы S10 показал его под полосой.
  */
 function useJournalFeed(transport) {
-  const [state, setState] = useState({ status: 'loading' })
+  // Кеш ленты: переключение вкладок не перечитывает весь журнал заново.
+  const cached = readFeedCache(transport, 'journal')
+  const [state, setState] = useState(() => (cached
+    ? { status: cached.events.length ? 'ready' : 'empty', data: cached }
+    : { status: 'loading' }))
+  const [refreshing, setRefreshing] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const reload = useCallback(() => setAttempt((value) => value + 1), [])
 
   useEffect(() => {
     let alive = true
+    // SWR: прошлый снимок остаётся на экране, пока идёт повтор.
     setState((prev) => (prev.data || prev.lastData ? prev : { status: 'loading' }))
+    setRefreshing(true)
     loadJournalEvents(transport)
       .then((feed) => {
         if (!alive) return
+        writeFeedCache(transport, 'journal', feed)
         setState(feed.events.length ? { status: 'ready', data: feed } : { status: 'empty', data: feed })
       })
       .catch((cause) => {
@@ -261,10 +271,11 @@ function useJournalFeed(transport) {
           lastData: prev.data ?? prev.lastData,
         }))
       })
+      .finally(() => { if (alive) setRefreshing(false) })
     return () => { alive = false }
   }, [transport, attempt])
 
-  return [state, reload]
+  return [state, reload, refreshing]
 }
 
 /* ---------- куски экрана ---------- */
@@ -352,13 +363,14 @@ function Filters({ model }) {
 }
 
 function LiveBar({ model }) {
-  const { live, pending, error, onToggle, onFlush } = model
+  const { live, pending, error, refreshing, onToggle, onFlush } = model
   return (
     <div className={'journal-live' + (live ? '' : ' is-paused') + (error ? ' is-down' : '')} aria-label="Живая лента">
       <span className="live-status" title={error ?? undefined}>
         <span className="live-dot" aria-hidden="true" />
         {error ? 'нет связи' : live ? 'live' : 'пауза'}
       </span>
+      {refreshing ? <span className="live-busy" role="status" aria-label="Обновление журнала">обновление…</span> : null}
       <button className="btn btn-secondary btn-sm" type="button" aria-pressed={!live} onClick={onToggle}>
         <i className={'i ' + (live ? 'i-pause' : 'i-play')} aria-hidden="true" />
         {live ? 'Пауза' : 'Продолжить'}
@@ -445,7 +457,7 @@ export function JournalView({
   pollIntervalMs = POLL_INTERVAL_MS,
 }) {
   const transport = useMemo(() => provided ?? createTransport(), [provided])
-  const [state, reload] = useJournalFeed(transport)
+  const [state, reload, refreshing] = useJournalFeed(transport)
   const [filters, setFilters] = useState(EMPTY_FILTERS)
   const [liveEvents, setLiveEvents] = useState([])
   const [pending, setPending] = useState([])
@@ -494,27 +506,24 @@ export function JournalView({
   liveRef.current = live
   const pollBusy = useRef(false)
   const pollable = state.status === 'ready' || state.status === 'empty'
-
-  useEffect(() => {
-    if (!pollable) return undefined
-    const timer = setInterval(async () => {
-      if (pollBusy.current) return
-      pollBusy.current = true
-      try {
-        const fresh = await readJournalTail(transport, lastIdRef.current)
-        setLiveError(null)
-        if (!fresh.length) return
-        lastIdRef.current = Math.max(lastIdRef.current, ...fresh.map((event) => event.id))
-        if (liveRef.current) setLiveEvents((prev) => [...fresh, ...prev])
-        else setPending((prev) => [...fresh, ...prev])
-      } catch (cause) {
-        setLiveError(cause?.message ?? String(cause))
-      } finally {
-        pollBusy.current = false
-      }
-    }, pollIntervalMs)
-    return () => clearInterval(timer)
-  }, [transport, pollIntervalMs, pollable])
+  const pollTail = useCallback(async () => {
+    if (pollBusy.current) return
+    pollBusy.current = true
+    try {
+      const fresh = await readJournalTail(transport, lastIdRef.current)
+      setLiveError(null)
+      if (!fresh.length) return
+      lastIdRef.current = Math.max(lastIdRef.current, ...fresh.map((event) => event.id))
+      if (liveRef.current) setLiveEvents((prev) => [...fresh, ...prev])
+      else setPending((prev) => [...fresh, ...prev])
+    } catch (cause) {
+      setLiveError(cause?.message ?? String(cause))
+    } finally {
+      pollBusy.current = false
+    }
+  }, [transport])
+  // Live-опрос спит, пока вкладка скрыта или окно без фокуса; на возврате догоняет.
+  const pollRef = useSmartPolling(pollTail, pollIntervalMs, { enabled: pollable })
 
   const patchFilter = useCallback((key, value) => setFilters((prev) => ({ ...prev, [key]: value })), [])
   const toggleType = useCallback((type) => setFilters((prev) => ({
@@ -547,10 +556,10 @@ export function JournalView({
 
   return (
     <>
-      <section className="surface-panel journal orch-journal" aria-label="Журнал событий оркестратора">
+      <section className="surface-panel journal orch-journal" aria-label="Журнал событий оркестратора" ref={pollRef}>
         <style>{JOURNAL_CSS}</style>
         <Filters model={{ filters, typeOptions, actorOptions, cardOptions, onPatch: patchFilter, onToggleType: toggleType }} />
-        <LiveBar model={{ live, pending, error: liveError, onToggle: toggleLive, onFlush: flushPending }} />
+        <LiveBar model={{ live, pending, error: liveError, refreshing, onToggle: toggleLive, onFlush: flushPending }} />
         <JournalFeed model={{
           state: feedState,
           incomplete,

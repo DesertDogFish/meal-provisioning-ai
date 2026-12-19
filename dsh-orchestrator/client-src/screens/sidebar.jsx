@@ -13,7 +13,7 @@
  * CSS живёт строкой в styles/sidebar-css.js: сборка клиента - esbuild без CSS-загрузчика.
  */
 import React from 'react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { StateView, STATES_CSS } from './states.jsx'
 import { columnFlags, epicIndex, progressOf } from './epic.jsx'
@@ -265,7 +265,7 @@ function Levers({ settings, onToggle, pending }) {
 }
 
 /** Содержимое панели: шапка с пулом и релизом, стек доски, полосы, выезжающие панели, рычаги. */
-function SidebarBoard({ board, settings, transport, onReload, settingsError = null }) {
+function SidebarBoard({ board, settings, transport, onReload, refreshing = false, settingsError = null }) {
   const columns = board.columns
   const cards = board.cards
   // Счётчики - общий состав с основной Доской (board-data.js): все карточки колонки.
@@ -312,6 +312,7 @@ function SidebarBoard({ board, settings, transport, onReload, settingsError = nu
         <div className="sb-head-left">
           <PoolRow pool={pool} />
           <span className="sb-release tip" data-tip={release ? 'Активный релиз: ' + release : 'Активного релиза нет'}>{release ?? 'без релиза'}</span>
+          {refreshing ? <span className="sb-refreshing" role="status" aria-label="Обновление доски">обновление…</span> : null}
         </div>
         <a className="sb-open" href="#/board"><Icon name="expand" />Открыть полную</a>
       </header>
@@ -400,8 +401,9 @@ function describeError(cause) {
  * с рычагами. Состояние экрана сводится к прежнему loading -> ready | empty,
  * сбой -> error | offline; доска под ошибкой не гасится (SWR источника).
  */
-function useSidebarData(transport) {
-  const [board, refreshBoard] = useBoardSource(transport)
+function useSidebarData(transport, rootRef) {
+  // Подписка на доску живёт, только пока панель видна: скрытый сайдбар не опрашивает доску.
+  const [board, refreshBoard] = useBoardSource(transport, { rootRef })
   const [settings, setSettings] = useState({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
 
@@ -428,6 +430,7 @@ function useSidebarData(transport) {
       return {
         status: board.data.columns.length ? 'ready' : 'empty',
         data: { board: board.data, settings: settings.data ?? {} },
+        refreshing: Boolean(board.refreshing),
         settingsError: settings.status === 'error' ? settings.error : null,
       }
     }
@@ -477,14 +480,15 @@ function useSidebarTheme() {
 /** Экран S7: GET /board и GET /settings через транспорт, состояния S10. */
 export function SidebarScreen({ transport: provided, standalone = false }) {
   const transport = useMemo(() => provided ?? createTransport(), [provided])
-  const [state, reload] = useSidebarData(transport)
+  const rootRef = useRef(null)
+  const [state, reload] = useSidebarData(transport, rootRef)
   const data = state.data
   const theme = useSidebarTheme()
   const panel = (
-    <aside className="orch-sb" aria-label="Боковая панель оркестратора">
+    <aside className="orch-sb" aria-label="Боковая панель оркестратора" ref={rootRef}>
       <style>{SIDEBAR_CSS}</style>
       {state.status === 'ready' ? (
-        <SidebarBoard board={data.board} settings={data.settings} transport={transport} onReload={reload} settingsError={state.settingsError} />
+        <SidebarBoard board={data.board} settings={data.settings} transport={transport} onReload={reload} refreshing={state.refreshing} settingsError={state.settingsError} />
       ) : (
         <div className="orch-states sb-state">
           <style>{STATES_CSS}</style>

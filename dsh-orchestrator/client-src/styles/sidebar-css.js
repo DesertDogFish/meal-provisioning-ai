@@ -36,6 +36,9 @@ export default `@scope (.orch-sb) {
   .sb-release { display: inline-flex; align-items: center; flex: none; height: 22px; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .sb-open { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; height: 28px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--r-card); color: var(--accent-ink); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; text-decoration: none; white-space: nowrap; }
   .sb-open:hover { background: var(--surface-2); }
+/* Занятость тихого повтора доски: прошлый снимок на экране, текст не прыгает. */
+.sb-refreshing { flex: none; color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; animation: sb-pulse 1.4s ease-in-out infinite; }
+@keyframes sb-pulse { 50% { opacity: .45; } }
 
   /* ---------- каркас: стек, полосы, выезжающие панели ---------- */
   .sb-main { position: relative; display: flex; flex: 1; min-height: 0; gap: 8px; padding: 8px 10px; }

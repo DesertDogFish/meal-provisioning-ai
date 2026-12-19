@@ -742,3 +742,40 @@ test('пул: роут не подключён - честное состояни
   assert.ok(hostElement.textContent.includes('Пул не подключён'))
   assert.equal(hostElement.querySelector('table[aria-label="Пул"]'), null)
 })
+
+test('k5974: скрытая вкладка останавливает автообновление, возврат догоняет', async (t) => {
+  t.after(() => { delete document.hidden })
+  const { transport, calls } = fakeTransport()
+  await mount(React.createElement(AgentsScreen, { transport, refreshMs: 20 }))
+  await wait(60)
+  const lists = () => calls.filter((call) => call.tool === AGENT_TOOLS.list).length
+  assert.ok(lists() >= 2, 'до скрытия автообновление идёт')
+
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
+  await act(async () => { document.dispatchEvent(new window.Event('visibilitychange')) })
+  await wait(5)
+  const before = lists()
+  await wait(70)
+  assert.equal(lists(), before, 'в скрытой вкладке тиков нет')
+
+  delete document.hidden
+  await act(async () => { document.dispatchEvent(new window.Event('visibilitychange')) })
+  await wait(30)
+  assert.ok(lists() > before, 'возврат догнал ленту')
+})
+
+test('k5974: повторный монтаж показывает кеш без скелетона и тихо обновляет', async () => {
+  const { transport, calls } = fakeTransport()
+  const first = await mount(React.createElement(AgentsScreen, { transport, refreshMs: 0 }))
+  assert.ok(first.querySelector('.agents-table'))
+  await act(async () => { root.unmount() })
+  host.remove()
+  root = null
+  host = null
+
+  const second = await mount(React.createElement(AgentsScreen, { transport, refreshMs: 0 }))
+  assert.ok(second.querySelector('.agents-table'), 'кеш отдаёт таблицу сразу')
+  assert.equal(second.querySelector('.agents-state .state-skeleton'), null, 'скелетон не мигает')
+  await flush()
+  assert.ok(calls.filter((call) => call.tool === AGENT_TOOLS.list).length >= 2, 'тихое обновление прошло')
+})

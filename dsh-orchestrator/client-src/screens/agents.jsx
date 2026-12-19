@@ -20,6 +20,8 @@
 import React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import { readFeedCache, writeFeedCache } from '../feed-cache.js'
+import { useSmartPolling } from '../polling-hooks.js'
 import AGENTS_CSS from '../styles/agents-css.js'
 import { createTransport, isNotConnected, ToolError } from '../transport.js'
 import { readUiPrefs, updateUiPrefs } from '../ui-prefs.js'
@@ -344,12 +346,14 @@ function replaceAgent(state, next) {
  * Пока действие в полёте, ответ списка не затирает оптимистичную строку.
  */
 function useAgentsFeed(transport, refreshMs) {
-  const [state, setState] = useState({ status: 'loading' })
-  const [cursor, setCursor] = useState(null)
+  // Кеш ленты: возврат на экран показывает прошлый снимок сразу и тихо его обновляет.
+  const cached = readFeedCache(transport, 'agents')
+  const [state, setState] = useState(() => (cached ? { status: 'ready', data: cached.agents } : { status: 'loading' }))
+  const [cursor, setCursor] = useState(cached?.cursor ?? null)
   const [refreshing, setRefreshing] = useState(false)
   const [pending, setPending] = useState({})
   const [actionError, setActionError] = useState(null)
-  const cursorRef = useRef(null)
+  const cursorRef = useRef(cached?.cursor ?? null)
   const aliveRef = useRef(true)
   const inFlightRef = useRef(false)
   // Зеркало pending: защищает от двойного клика до перерисовки и от ответа поллинга в полёте.
@@ -368,6 +372,7 @@ function useAgentsFeed(transport, refreshMs) {
       if (Object.keys(pendingRef.current).length) return
       // Строка агента уникальна по id: повтор в ответе сервера не размножает таблицу.
       const agents = dedupeById(page.agents)
+      writeFeedCache(transport, 'agents', { agents, cursor: page.cursor })
       setState(agents.length ? { status: 'ready', data: agents } : { status: 'empty' })
     } catch (cause) {
       if (!aliveRef.current) return
@@ -455,20 +460,16 @@ function useAgentsFeed(transport, refreshMs) {
 
   useEffect(() => {
     aliveRef.current = true
-    void load(false)
+    // С кешем первый повтор тихий: таблица уже на экране, скелетон не мигает.
+    void load(readFeedCache(transport, 'agents') !== undefined)
     return () => {
       aliveRef.current = false
     }
-  }, [load])
+  }, [load, transport])
 
   const pendingCount = Object.keys(pending).length
-  useEffect(() => {
-    if (refreshMs <= 0 || pendingCount > 0) return undefined
-    const timer = window.setInterval(() => {
-      void load(true)
-    }, refreshMs)
-    return () => window.clearInterval(timer)
-  }, [load, refreshMs, pendingCount])
+  // Фоновое обновление идёт только пока на экран смотрят; пока действие в полёте - пауза.
+  const pollRef = useSmartPolling(() => { void load(true) }, refreshMs, { enabled: pendingCount === 0 })
 
   // Ручное обновление: при наличии снимка - тихий повтор (таблица не гаснет,
   // кнопка показывает занятость); скелетон только на первой загрузке.
@@ -478,7 +479,7 @@ function useAgentsFeed(transport, refreshMs) {
 
   const dismissActionError = useCallback(() => setActionError(null), [])
 
-  return { state, cursor, refreshing, reload, pending, actionError, dismissActionError, ping, stop, handover, retire }
+  return { state, cursor, refreshing, reload, pending, actionError, dismissActionError, ping, stop, handover, retire, pollRef }
 }
 
 /* ---------- части экрана ---------- */
@@ -813,7 +814,11 @@ function PoolRow({ entry, pending, onProbe }) {
 }
 
 function PoolPanel({ transport, refreshMs }) {
-  const [state, setState] = useState({ status: 'loading' })
+  // Тот же кеш ленты: вкладка «Пул» открывается без скелетона, если снимок уже был.
+  const cached = readFeedCache(transport, 'pool')
+  const [state, setState] = useState(() => (cached
+    ? { status: cached.models.length ? 'ready' : 'empty', data: cached.models, at: cached.at }
+    : { status: 'loading' }))
   const [refreshing, setRefreshing] = useState(false)
   const [pending, setPending] = useState(null)
   const [actionError, setActionError] = useState(null)
@@ -830,6 +835,7 @@ function PoolPanel({ transport, refreshMs }) {
       const page = parsePoolResponse(await transport.call(POOL_TOOLS.list, {}))
       if (!aliveRef.current) return
       if (pendingRef.current) return
+      writeFeedCache(transport, 'pool', { models: page.models, at: page.at })
       setState(page.models.length ? { status: 'ready', data: page.models, at: page.at } : { status: 'empty' })
     } catch (cause) {
       if (!aliveRef.current) return
@@ -846,15 +852,13 @@ function PoolPanel({ transport, refreshMs }) {
 
   useEffect(() => {
     aliveRef.current = true
-    void load(false)
+    // С кешем первый повтор тихий: таблица уже на экране, скелетон не мигает.
+    void load(readFeedCache(transport, 'pool') !== undefined)
     return () => { aliveRef.current = false }
-  }, [load])
+  }, [load, transport])
 
-  useEffect(() => {
-    if (refreshMs <= 0 || pending) return undefined
-    const timer = window.setInterval(() => { void load(true) }, refreshMs)
-    return () => window.clearInterval(timer)
-  }, [load, pending, refreshMs])
+  // Фоновый опрос - только на видимой панели с фокусом окна.
+  const pollRef = useSmartPolling(() => { void load(true) }, refreshMs, { enabled: !pending })
 
   const probe = useCallback(async (model = null) => {
     if (pendingRef.current) return
@@ -879,7 +883,7 @@ function PoolPanel({ transport, refreshMs }) {
   const cooldownCount = Array.isArray(data) ? data.filter((entry) => !entry.availability.available).length : 0
 
   return (
-    <div className="orch-states agents-state pool-state">
+    <div className="orch-states agents-state pool-state" ref={pollRef}>
       <StateView
         state={state}
         onRetry={reload}
@@ -956,7 +960,7 @@ function PoolPanel({ transport, refreshMs }) {
  */
 export function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
   const api = useMemo(() => transport ?? createTransport(), [transport])
-  const { state, cursor, refreshing, reload, pending, actionError, dismissActionError, ping, stop, handover, retire } = useAgentsFeed(api, refreshMs)
+  const { state, cursor, refreshing, reload, pending, actionError, dismissActionError, ping, stop, handover, retire, pollRef } = useAgentsFeed(api, refreshMs)
   const [tab, setTab] = useState('agents')
   // Выбранный статус-фильтр переживает уход с экрана и перезагрузку панели (panel.ui).
   const [status, setStatus] = useState(() => readUiPrefs().agentsStatus)
@@ -974,7 +978,7 @@ export function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
   const refreshLabel = refreshMs > 0 ? 'каждые ' + Math.round(refreshMs / 1000) + ' с' : 'вручную'
 
   return (
-    <section className="surface-panel orch-agents" aria-label="Агенты">
+    <section className="surface-panel orch-agents" aria-label="Агенты" ref={pollRef}>
       <style>{AGENTS_CSS}</style>
       <style>{STATES_CSS}</style>
       <div className="dash">

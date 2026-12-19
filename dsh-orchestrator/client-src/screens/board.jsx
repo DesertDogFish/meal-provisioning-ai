@@ -310,6 +310,8 @@ export const BOARD_CSS = `
 
   /* ---------- футер ---------- */
   .panel-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; height: 40px; padding: 0 12px; border-top: 1px solid var(--border); background: var(--surface); }
+/* Занятость тихого повтора: старые данные на экране, иконка обновления крутится. */
+.btn .i.is-spinning { animation: board-spin 1.4s linear infinite; transform-origin: center; }
   .footer-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; }
   .footer-meta .sep { color: var(--text-muted); }
 
@@ -1222,9 +1224,15 @@ function BoardContent({ model }) {
           <span>колонок {data.columns.length}</span>
           {model.busy ? <><span className="sep">·</span><span>перенос…</span></> : null}
         </div>
-        <button className="btn btn-secondary btn-sm" type="button" onClick={model.refresh} disabled={model.busy}>
-          <i className="i i-refresh" aria-hidden="true" />
-          Обновить
+        <button
+          className="btn btn-secondary btn-sm"
+          type="button"
+          onClick={model.refresh}
+          disabled={model.busy || model.refreshing}
+          aria-busy={model.refreshing}
+        >
+          <i className={'i i-refresh' + (model.refreshing ? ' is-spinning' : '')} aria-hidden="true" />
+          {model.refreshing ? 'Обновление…' : 'Обновить'}
         </button>
       </footer>
     </div>
@@ -1237,7 +1245,8 @@ function BoardContent({ model }) {
  */
 export function BoardView({ transport, search = '', onSearch }) {
   const api = useMemo(() => transport ?? createTransport(), [transport])
-  const [state, refresh] = useBoardSource(api)
+  const rootRef = useRef(null)
+  const [state, refresh] = useBoardSource(api, { rootRef })
   const levers = useLevers(api)
   // Поиск контролируемый, когда его держит шапка панели; без onSearch - свой state.
   const [ownSearch, setOwnSearch] = useState(() => readUiPrefs().boardSearch)
@@ -1315,7 +1324,7 @@ export function BoardView({ transport, search = '', onSearch }) {
   }), [dragId, dropColumn, requestMove])
 
   return (
-    <section className="surface-panel orch-board" aria-label="Доска оркестратора">
+    <section className="surface-panel orch-board" aria-label="Доска оркестратора" ref={rootRef}>
       <style>{BOARD_CSS}</style>
       <style>{EPIC_CSS}</style>
       {state.status === 'ready' ? (
@@ -1337,6 +1346,7 @@ export function BoardView({ transport, search = '', onSearch }) {
             cancelPending: () => setPending(null),
             confirmPending: () => pending && moveCard(pending.cardId, pending.columnId, true),
             refresh,
+            refreshing: Boolean(state.refreshing),
             levers,
           }}
         />

@@ -203,3 +203,88 @@ test('общий источник: один на транспорт, разны�
   assert.equal(sharedBoardSource(first), sharedBoardSource(first))
   assert.notEqual(sharedBoardSource(first), sharedBoardSource(second))
 })
+
+test('k5974: blur снимает таймер, focus - один догон и один таймер', async () => {
+  const { transport, timers, time, win, source } = setup()
+  const unsubscribe = source.subscribe(() => {})
+  await flush()
+  assert.equal(timers.size, 1)
+
+  win.dispatch('blur')
+  assert.equal(timers.size, 0, 'окно без фокуса не опрашивает')
+
+  time.advance(2000)
+  win.dispatch('focus')
+  await flush()
+  assert.equal(transport.calls.length, 2, 'возврат догнал снимок')
+  assert.equal(timers.size, 1, 'интервал не удвоился')
+  unsubscribe()
+})
+
+test('k5974: скрытие вкладки событием снимает таймер, возврат - догон', async () => {
+  const { transport, timers, time, doc, source } = setup()
+  const unsubscribe = source.subscribe(() => {})
+  await flush()
+  assert.equal(timers.size, 1)
+
+  doc.hidden = true
+  doc.dispatch('visibilitychange')
+  assert.equal(timers.size, 0)
+
+  doc.hidden = false
+  time.advance(2000)
+  doc.dispatch('visibilitychange')
+  await flush()
+  assert.equal(transport.calls.length, 2)
+  assert.equal(timers.size, 1)
+  unsubscribe()
+})
+
+test('k5974: без подписчиков таймера нет, и события не шлют запросы', async () => {
+  const { transport, timers, doc, win, source } = setup()
+  const unsubscribe = source.subscribe(() => {})
+  await flush()
+  unsubscribe()
+  assert.equal(timers.size, 0)
+
+  doc.dispatch('visibilitychange')
+  win.dispatch('focus')
+  await flush()
+  assert.equal(transport.calls.length, 1, 'источник без слушателей молчит')
+})
+
+test('k5974: на время повтора refreshing виден, прежние данные не гаснут (SWR)', async () => {
+  let release
+  const pending = new Promise((resolve) => { release = resolve })
+  let calls = 0
+  const transport = {
+    board() {
+      calls += 1
+      return calls === 1 ? Promise.resolve(structuredClone(BOARD)) : pending
+    },
+  }
+  const timers = fakeTimers()
+  const time = clock()
+  const source = createBoardSource(transport, {
+    document: fakeEvents({ hidden: false }),
+    window: fakeEvents(),
+    now: time.now,
+    setInterval: timers.setInterval,
+    clearInterval: timers.clearInterval,
+  })
+  const unsubscribe = source.subscribe(() => {})
+  await flush()
+  assert.equal(source.getSnapshot().refreshing, false)
+
+  time.advance(BOARD_REFRESH_MS)
+  timers.tick()
+  const during = source.getSnapshot()
+  assert.equal(during.refreshing, true, 'повтор помечен занятым')
+  assert.equal(during.status, 'ready', 'скелетон не гасит доску')
+  assert.equal(during.data.cards.length, 1)
+
+  release(structuredClone(BOARD))
+  await flush()
+  assert.equal(source.getSnapshot().refreshing, false)
+  unsubscribe()
+})

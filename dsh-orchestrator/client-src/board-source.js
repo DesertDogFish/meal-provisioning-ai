@@ -3,13 +3,21 @@
  * (Доска и боковая панель в одном окне), тихое обновление по интервалу, по
  * возврату вкладки/фокусу и после мутаций.
  *
+ * Поллингом управляет общий умный поллинг (polling.js): пока вкладка скрыта,
+ * окно без фокуса или корень панели вне вьюпорта, таймер не держится; на
+ * возврате - один догоняющий refresh и снова интервал. Подписка сама решает,
+ * слушать ли источник: скрытая боковая панель отписывается, а не опрашивает
+ * доску в фоне (useBoardSource с rootRef).
+ *
  * Снимок не гасится на время повтора (stale-while-revalidate): сбой обновления
  * оставляет последнюю доску на экране с пометкой stale, а не переводит экран в
  * ошибку. Ошибка - только когда показывать ещё нечего.
  */
-import { useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
 
 import { normalizeBoard } from './board-data.js'
+import { createSmartPolling } from './polling.js'
+import { useInView } from './polling-hooks.js'
 
 /** Интервал тихого обновления: 8 с - в диапазоне карточки (5-10 с). */
 export const BOARD_REFRESH_MS = 8000
@@ -51,8 +59,7 @@ export function createBoardSource(transport, options = {}) {
   let snapshot = { status: 'loading' }
   let inflight = null
   let lastStartedAt = 0
-  let timer = null
-  let listening = false
+  let polling = null
 
   function publish(next) {
     snapshot = next
@@ -65,6 +72,8 @@ export function createBoardSource(transport, options = {}) {
     const startedAt = now()
     if (!force && lastStartedAt && startedAt - lastStartedAt < minRefreshGapMs) return Promise.resolve(snapshot)
     lastStartedAt = startedAt
+    // Индикатор повтора: старые данные остаются (SWR), экран показывает занятость.
+    publish({ ...snapshot, refreshing: true })
     inflight = Promise.resolve()
       .then(() => transport.board())
       .then((answer) => {
@@ -75,6 +84,7 @@ export function createBoardSource(transport, options = {}) {
           error: null,
           updatedAt: now(),
           stale: false,
+          refreshing: false,
         })
         return data
       })
@@ -82,8 +92,8 @@ export function createBoardSource(transport, options = {}) {
         const error = describeError(cause)
         // SWR: снимок под ошибкой не гасится, доска остаётся до восстановления связи.
         publish(snapshot.data
-          ? { ...snapshot, stale: true, error }
-          : { status: cause?.code === 'OFFLINE' ? 'offline' : 'error', error, updatedAt: 0 })
+          ? { ...snapshot, stale: true, error, refreshing: false }
+          : { status: cause?.code === 'OFFLINE' ? 'offline' : 'error', error, updatedAt: 0, refreshing: false })
         return null
       })
       .finally(() => { inflight = null })
@@ -93,29 +103,24 @@ export function createBoardSource(transport, options = {}) {
   /** Принудительное обновление: ручная кнопка, повтор после ошибки, мутация. */
   const refresh = () => load({ force: true })
 
-  function onVisibility() {
-    if (!doc?.hidden) load()
-  }
-
-  function onFocus() {
-    load()
-  }
-
   function listen() {
-    if (listening) return
-    listening = true
-    doc?.addEventListener?.('visibilitychange', onVisibility)
-    win?.addEventListener?.('focus', onFocus)
-    timer = setTimer(() => { if (!doc?.hidden) load() }, intervalMs)
+    if (polling) return
+    polling = createSmartPolling({
+      callback: () => { load() },
+      intervalMs,
+      document: doc,
+      window: win,
+      now,
+      setInterval: setTimer,
+      clearInterval: clearTimer,
+    })
+    polling.start()
   }
 
   function unlisten() {
-    if (!listening) return
-    listening = false
-    doc?.removeEventListener?.('visibilitychange', onVisibility)
-    win?.removeEventListener?.('focus', onFocus)
-    if (timer !== null) clearTimer(timer)
-    timer = null
+    if (!polling) return
+    polling.stop()
+    polling = null
   }
 
   /** Первая загрузка или проверка свежести уже имеющегося снимка. */
@@ -164,9 +169,20 @@ export function sharedBoardSource(transport) {
   return source
 }
 
-/** Хук снимка доски: [state, refresh]; state - {status, data?, error?, updatedAt?, stale?}. */
-export function useBoardSource(transport) {
+const subscribeNothing = () => () => {}
+
+/**
+ * Хук снимка доски: [state, refresh]; state - {status, data?, error?, updatedAt?, stale?, refreshing?}.
+ * rootRef - ref корня панели: пока он вне вьюпорта (свёрнутый сайдбар), подписка
+ * не держится и источник не опрашивается; на возврате ensureFresh догоняет.
+ */
+export function useBoardSource(transport, { rootRef } = {}) {
   const source = useMemo(() => sharedBoardSource(transport), [transport])
-  const snapshot = useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot)
+  const inView = useInView(rootRef)
+  const subscribe = useCallback(
+    (listener) => (inView ? source.subscribe(listener) : subscribeNothing()),
+    [inView, source],
+  )
+  const snapshot = useSyncExternalStore(subscribe, source.getSnapshot, source.getSnapshot)
   return [snapshot, source.refresh]
 }
