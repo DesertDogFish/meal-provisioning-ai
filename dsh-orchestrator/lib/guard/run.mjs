@@ -39,7 +39,8 @@ import { hookBodyProblem } from './lib/hooks.mjs';
 import { reviewFirstIssue } from './lib/review-first.mjs';
 import { pushGateProblems, unpushedMainMinutesOf } from '../push-gate.mjs';
 import { LOCAL_QUEUE_FILE, readLocalQueue } from './lib/local-queue.mjs';
-import { calibrateCoefficients, estimateMinutes, parseCardEstimate } from './lib/estimate-calibration.mjs';
+import { calibrateCoefficients, parseCardEstimate, predictFor } from './lib/estimate-calibration.mjs';
+import { calibrationRecordsFromStore } from '../estimate.mjs';
 import { ciRepairContext, processWipIssue } from './lib/process-card.mjs';
 import { duplicateBigRetros, repeatedBigRetroLines, repeatedRetroLines } from './lib/retro-quality.mjs';
 import { countOpenFlakes } from './lib/flakes-counter.mjs';
@@ -937,13 +938,35 @@ if (rawJournal.mtime) {
     const noComplexity = active.filter(([a, r]) => !(r.complexity || estimates.get(a)?.complexity)).map(([a]) => a);
     if (noComplexity.length) add('агенты', `активные запуски без оценки сложности: ${noComplexity.join(', ')}`, 'node scripts/agent-timer.mjs estimate --agent <имя> --min <минуты> --complexity <1-5>');
     try {
-      const calibration = calibrateCoefficients(raw, { window: guardSettings.calibrationWindow });
+      // Тот же источник и расчёт, что у тика/брифа/панели: store-замеры, а журнал - фолбэк.
+      let calibrationRecords = raw;
+      try {
+        const dbFile = resolveDbPath({ root: projectRoot() });
+        if (projectFs.existsSync(dbFile)) {
+          const store = openStore({ file: dbFile });
+          try {
+            const fromStore = calibrationRecordsFromStore(store);
+            if (fromStore.length) calibrationRecords = fromStore;
+          } finally {
+            store.close();
+          }
+        }
+      } catch { /* store недоступен - считаем по журналу */ }
+      const calibration = calibrateCoefficients(calibrationRecords, { window: guardSettings.calibrationWindow });
       for (const [a, r] of active) {
         const est = Number(r.estimate_min || estimates.get(a)?.min || 0) || null;
         const comp = Number(r.complexity || estimates.get(a)?.complexity || 0) || null;
-        const adj = comp ? estimateMinutes(comp, calibration) : null;
+        const activeCard = board?.cards?.find((item) => item.id === r.card) ?? null;
+        const prediction = comp
+          ? predictFor(comp, {
+            model: r.model || activeCard?.model || null,
+            kind: r.task_kind || activeCard?.type || null,
+            role: r.role || 'coder',
+          }, calibration)
+          : null;
+        const adj = prediction?.minutes ?? null;
         if (est && adj && est > guardSettings.calibrationWarnFactor * adj) {
-          ok.push(`агенты: ${a} карточка ${r.card} оценка ${est} мин > ${guardSettings.calibrationWarnFactor}× скорректированного прогноза ${adj} мин — замечание калибровки`);
+          ok.push(`агенты: ${a} карточка ${r.card} оценка ${est} мин > ${guardSettings.calibrationWarnFactor}× скорректированного прогноза ${adj} мин (${prediction.trust}, n=${prediction.n}) — замечание калибровки`);
         }
       }
     } catch { /* калибровка недоступна — не блокируем */ }

@@ -1346,5 +1346,53 @@ describe('k5851: Done по локальной приёмке - origin и CI не
   });
 });
 
+describe('k5923: guard берёт прогноз по иерархии и печатает уровень доверия', () => {
+  beforeEach(() => { dir = null; });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('предупреждение калибровки: C2-коэффициент (19 мин, доверие C, n=3), а не глобальный k', () => {
+    makeProject({
+      cards: [CARD('k1', 'c2', 'Задача: tasks/t.md\nОценка: C2 · 100 мин')],
+      taskFiles: { 't.md': 'Status: IN_PROGRESS\n' },
+    });
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      const columnId = store.columns.list()[0].id;
+      const closed = [
+        { card: 'h1', complexity: 1, minutes: 15, model: 'm-a' },
+        { card: 'h2', complexity: 1, minutes: 15, model: 'm-b' },
+        { card: 'h3', complexity: 1, minutes: 15, model: 'm-c' },
+        { card: 'h4', complexity: 2, minutes: 12, model: 'm-a' },
+        { card: 'h5', complexity: 2, minutes: 12, model: 'm-b' },
+        { card: 'h6', complexity: 2, minutes: 12, model: 'm-c' },
+        { card: 'h7', complexity: 3, minutes: 60, model: 'm-a' },
+        { card: 'h8', complexity: 3, minutes: 60, model: 'm-b' },
+        { card: 'h9', complexity: 3, minutes: 60, model: 'm-c' },
+      ];
+      closed.forEach((item, index) => {
+        store.cards.create({ id: item.card, columnId, title: item.card, type: 'feat' });
+        const start = Date.UTC(2026, 11, 18, 8, index * 2, 0);
+        store.measurements.add({
+          cardId: item.card, agent: 'coder-2', model: item.model, complexity: item.complexity,
+          estimateMin: item.complexity * 3,
+          startTs: new Date(start).toISOString(), finishTs: new Date(start + item.minutes * 60000).toISOString(),
+        });
+      });
+    } finally {
+      store.close();
+    }
+    fs.appendFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), JSON.stringify({
+      kind: 'start', ts: new Date().toISOString(), card: 'k1', agent: 'coder-x', role: 'coder',
+      model: 'm-a', brief: 'tmp/b.md', estimate_min: 100, complexity: 2, task_kind: 'feat',
+    }) + '\n');
+    const j = JSON.parse(guard(['--json']).out.trim().split('\n').at(-1));
+    expect(j.ok.join('\n')).toMatch(/замечание калибровки/);
+    expect(j.ok.join('\n')).toMatch(/скорректированного прогноза 19 мин \(C, n=3\)/);
+  });
+});
+
 
 

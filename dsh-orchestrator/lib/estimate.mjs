@@ -85,6 +85,20 @@ export function calibrationRecordsFromStore(store) {
     throw new TypeError('calibrationRecordsFromStore: нужен store с measurements.list');
   }
   const records = [];
+  const kindByCard = new Map();
+  // Тип карточки - тот же признак task_kind, что пишет агент в start/finish журнала:
+  // замер сам его не хранит, а группа «модель × тип × C» без него не собиралась бы.
+  const kindOf = (cardId) => {
+    if (!cardId) return '';
+    if (!kindByCard.has(cardId)) {
+      let kind = '';
+      try {
+        kind = store.cards?.get?.(cardId)?.type ?? '';
+      } catch { /* карточки нет - тип не указан */ }
+      kindByCard.set(cardId, kind);
+    }
+    return kindByCard.get(cardId);
+  };
   for (const measurement of store.measurements.list({ open: false, limit: MEASUREMENTS_LIMIT })) {
     if (!measurement?.cardId || measurement.finishTs == null) continue;
     if (!(Number(measurement.estimateMin) > 0)) continue;
@@ -97,6 +111,7 @@ export function calibrationRecordsFromStore(store) {
       agent: measurement.agent ?? '',
       role: roleOfAgent(measurement.agent),
       model: measurement.model ?? '',
+      task_kind: kindOf(measurement.cardId),
       complexity: measurement.complexity ?? null,
       estimate_min: Number(measurement.estimateMin),
       total_min: total,

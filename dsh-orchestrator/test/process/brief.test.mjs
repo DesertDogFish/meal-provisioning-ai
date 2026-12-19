@@ -321,6 +321,37 @@ describe('brief.mjs', () => {
     expect(r.brief).not.toMatch(/Режим code:/);
   });
 
+  it('k5923: калибровка брифа берёт уровень C из иерархии и печатает доверие и n', () => {
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      const closed = [
+        { card: 'h1', complexity: 1, minutes: 15, model: 'm-a' },
+        { card: 'h2', complexity: 1, minutes: 15, model: 'm-b' },
+        { card: 'h3', complexity: 1, minutes: 15, model: 'm-c' },
+        { card: 'h4', complexity: 2, minutes: 12, model: 'm-a' },
+        { card: 'h5', complexity: 2, minutes: 12, model: 'm-b' },
+        { card: 'h6', complexity: 2, minutes: 12, model: 'm-c' },
+        { card: 'h7', complexity: 3, minutes: 60, model: 'm-a' },
+        { card: 'h8', complexity: 3, minutes: 60, model: 'm-b' },
+        { card: 'h9', complexity: 3, minutes: 60, model: 'm-c' },
+      ];
+      closed.forEach((item, index) => {
+        store.cards.create({ id: item.card, columnId: 'todo', title: item.card, type: 'feat' });
+        const start = Date.UTC(2026, 11, 18, 8, index * 2, 0);
+        store.measurements.add({
+          cardId: item.card, agent: 'coder-2', model: item.model, complexity: item.complexity,
+          estimateMin: item.complexity * 3,
+          startTs: new Date(start).toISOString(), finishTs: new Date(start + item.minutes * 60000).toISOString(),
+        });
+      });
+    } finally {
+      store.close();
+    }
+    const r = runBrief();
+    expect(r.code).toBe(0);
+    expect(r.brief).toContain('скорректированный прогноз 19 мин (C×k, k=9.6, n=3, доверие: C, группа: C2)');
+  });
+
   it('lite: только задание, файлы и правила текстом - без skills, карточки и гипотезы', () => {
     writeProcessConfig();
     const r = runLite(['--task-text', 'починить падающий парсер дат в отчёте', '--files', 'a.mjs,b.mjs', '--lines', '12', '--branch', 'coder-x']);

@@ -21,7 +21,7 @@ import { checkFront } from '../process/port-ready.mjs';
 import { COMMON_CONTRACT, MODE_RULES, renderRulesReportLine, renderSliceRulesBlock } from '../process/slice-rules.mjs';
 import { parseAllowedFiles } from '../process/staged-scope.mjs';
 import { loadProcessConfig } from '../session-settings.mjs';
-import { calibrateCoefficients, estimateMinutes, parseCardEstimate } from '../guard/lib/estimate-calibration.mjs';
+import { calibrateCoefficients, parseCardEstimate, predictFor } from '../guard/lib/estimate-calibration.mjs';
 import { loadProcessBudget, processSettings } from '../guard/lib/process-budget.mjs';
 import { parseRawRecords } from '../guard/lib/metrics-raw.mjs';
 import { calibrationRecordsFromStore } from '../estimate.mjs';
@@ -315,10 +315,15 @@ const calibratedLine = (() => {
   if (!cardEstimate) return '- оценка: не задана в полях complexity/estimateMinutes и в note карточки (spawn-guard не пропустит старт без оценки)';
   try {
     const records = calibrationRecords();
-    const adj = estimateMinutes(cardEstimate.complexity, calibrateCoefficients(records, { window: processSettings(loadProcessBudget()).calibrationWindow }));
-    return adj == null
+    const calibration = calibrateCoefficients(records, { window: processSettings(loadProcessBudget()).calibrationWindow });
+    const prediction = predictFor(cardEstimate.complexity, {
+      model: card.model || null,
+      kind: card.type || null,
+      role: isReviewer ? 'reviewer' : 'coder',
+    }, calibration);
+    return prediction.minutes == null
       ? `- оценка: C${cardEstimate.complexity} · база ${cardEstimate.min} мин; калиброванного прогноза нет (нет истории)`
-      : `- оценка: C${cardEstimate.complexity} · база ${cardEstimate.min} мин; скорректированный прогноз ${adj} мин (C×k по истории)`;
+      : `- оценка: C${cardEstimate.complexity} · база ${cardEstimate.min} мин; скорректированный прогноз ${prediction.minutes} мин (C×k, k=${prediction.k}, n=${prediction.n}, доверие: ${prediction.trust}, группа: ${prediction.group ?? '—'})`;
   } catch {
     return `- оценка: C${cardEstimate.complexity} · база ${cardEstimate.min} мин; калибровка недоступна`;
   }
