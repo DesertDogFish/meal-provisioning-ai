@@ -35,7 +35,15 @@ const ICON_PATHS = {
   inbox: <><path d="M2 9h3l1 2h4l1-2h3" /><path d="M3 3h10l1 6v4H2V9l1-6z" /></>,
   user: <><circle cx="8" cy="5.5" r="2.5" /><path d="M3 13c0-2.5 2.2-4 5-4s5 1.5 5 4" /></>,
   stop: <rect x="4" y="4" width="8" height="8" rx="1.5" />,
+  refresh: <><path d="M13.5 8a5.5 5.5 0 1 1-1.61-3.89" /><path d="M13.5 2.5V5H11" /></>,
+  pause: <path d="M6 4v8M10 4v8" />,
+  lock: <><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></>,
+  clock: <><circle cx="8" cy="8" r="5.5" /><path d="M8 5v3.3l2 1.3" /></>,
+  check: <path d="M3.5 8.5l3 3 6-7" />,
 }
+
+/** Иконка статуса как в макете (status-i): форма говорит о состоянии, цвет - о стадии. */
+const STATUS_ICONS = Object.freeze({ running: 'refresh', suspended: 'pause', blocked: 'lock', waiting: 'clock', done: 'check', failed: 'x' })
 
 /** Иконки - инлайновые SVG: маска shell (класс .i) скрыла бы вложенную разметку. */
 function Icon({ name }) {
@@ -56,6 +64,13 @@ function modelKey(value) {
   return String(value ?? '').toLowerCase().split('/').pop().replace(/[^a-z0-9]+/g, '')
 }
 
+/** Короткое имя для строки пула: 'opencode-go/deepseek-v4.1-flash' -> 'flash'; полное имя остаётся в тултипе. */
+function shortModelName(value) {
+  const base = String(value ?? '').split('/').pop()
+  const words = base.split('-').filter((part) => part && !/^v?\d+(\.\d+)*$/.test(part))
+  return words.at(-1) ?? base
+}
+
 /**
  * Пул из настроек: модели с числом воркеров и занятость по running-карточкам этих моделей.
  * Без pool.models строка пула честно пустая, а не выдуманная.
@@ -67,7 +82,7 @@ function poolOf(settings, cards) {
     const count = Math.max(1, Number(entry.count) || 1)
     const key = modelKey(entry.model)
     const busy = Math.min(count, running.filter((card) => modelKey(card.model) === key).length)
-    return { model: String(entry.model ?? ''), name: String(entry.model ?? '').split('/').pop(), count, busy }
+    return { model: String(entry.model ?? ''), name: shortModelName(entry.model), count, busy }
   })
   return {
     groups,
@@ -104,21 +119,20 @@ function PoolRow({ pool }) {
 }
 
 function CardRow({ card }) {
+  const status = card.status ?? 'waiting'
   return (
-    <article className="sb-card" data-type={card.type ?? 'feat'} aria-label={card.id + ': ' + card.title}>
+    <article className="sb-card" data-type={card.type ?? 'feat'} data-priority={card.priority ?? 'P2'} data-status={status} aria-label={card.id + ': ' + card.title}>
       <span className="sb-card-top">
         <span className="sb-card-id">{card.id}</span>
-        {card.priority ? <span className="sb-card-priority">{card.priority}</span> : null}
+        {card.priority ? <span className="sb-card-priority"><i className="sb-crit-dot" aria-hidden="true" />{card.priority}</span> : null}
         {card.complexity ? <span className="sb-card-c">C{card.complexity}</span> : null}
-        <span className="sb-status" data-status={card.status ?? 'waiting'} aria-hidden="true" />
       </span>
       <span className="sb-card-title">{card.title}</span>
-      {card.agent || card.tags?.length ? (
-        <span className="sb-card-meta">
-          {card.agent ? <span className="sb-card-agent">{card.agent}</span> : null}
-          {card.tags?.length ? <span className="sb-card-tags">{card.tags.join(' · ')}</span> : null}
-        </span>
-      ) : null}
+      <span className="sb-card-meta">
+        <span className="sb-status" data-status={status} aria-hidden="true"><Icon name={STATUS_ICONS[status] ?? 'clock'} /></span>
+        {card.agent ? <span className="sb-card-agent">{card.agent}</span> : null}
+        {card.tags?.length ? <span className="sb-card-tags">{card.tags.join(' · ')}</span> : null}
+      </span>
     </article>
   )
 }
@@ -228,8 +242,8 @@ function SidebarBoard({ board, settings }) {
   useEffect(() => {
     if (!open) return undefined
     const onKey = (event) => { if (event.key === 'Escape') setOpen(null) }
-    globalThis.addEventListener?.('keydown', onKey)
-    return () => globalThis.removeEventListener?.('keydown', onKey)
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
   }, [open])
 
   return (
