@@ -11,22 +11,21 @@
  */
 import React from 'react'
 import { CardDrawer } from './drawer.jsx'
-import { columnFlags, groupEpics, lockOf, progressOf } from './epic.jsx'
+import { columnFlags, epicIndex, lockOf, progressOf } from './epic.jsx'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import EPIC_CSS from '../styles/epic-css.js'
 import EPIC_FRAME_CSS from '../styles/epic-frame-css.js'
 import { cardTimeView, columnTimeView } from './board-time.js'
+import { countInProgress, visibleColumnCards } from '../board-data.js'
 import { epicTone } from './epic-color.js'
 import { StateView, STATES_CSS } from './states.jsx'
 import { createTransport } from '../transport.js'
 import { readUiPrefs, toggledFlag, updateUiPrefs } from '../ui-prefs.js'
+import { useBoardSource } from '../board-source.js'
 
 /** Ключ колонки, перенос в которую требует подтверждения (как DONE_TITLE в card tools). */
 const DONE_TITLE = 'done'
-
-/** Стартовая колонка рабочего потока: по ней считается «в работе» в сводке. */
-const IN_PROGRESS_TITLE = 'in progress'
 
 /** Пустые фильтры: '' значит «условие не задано». */
 const EMPTY_FILTERS = Object.freeze({
@@ -323,50 +322,6 @@ export const BOARD_CSS = `
 }
 `
 
-/** Ошибка транспорта -> копия состояния S10: заголовок, причина, подсказка. */
-function describeError(cause) {
-  const message = cause?.message ?? String(cause)
-  if (cause?.code === 'NOT_CONNECTED') {
-    return {
-      title: 'Доска не подключена',
-      message,
-      hint: 'У инструмента board нет роута панели: проверьте, что плагин оркестратора загружен.',
-    }
-  }
-  return { title: 'Не удалось загрузить доску', message }
-}
-
-/**
- * Данные доски из транспорта: loading -> ready | empty, сбой -> error | offline.
- * При сбое последний снимок остаётся в lastData, чтобы S10 показал его под полосой.
- */
-function useBoard(transport) {
-  const [state, setState] = useState({ status: 'loading' })
-  const [attempt, setAttempt] = useState(0)
-  const reload = useCallback(() => setAttempt((value) => value + 1), [])
-
-  useEffect(() => {
-    let alive = true
-    setState((prev) => (prev.data || prev.lastData ? prev : { status: 'loading' }))
-    transport.board()
-      .then((data) => {
-        if (!alive) return
-        setState(data.columns.length ? { status: 'ready', data } : { status: 'empty', data })
-      })
-      .catch((cause) => {
-        if (!alive) return
-        setState((prev) => ({
-          status: cause?.code === 'OFFLINE' ? 'offline' : 'error',
-          error: describeError(cause),
-          lastData: prev.data ?? prev.lastData,
-        }))
-      })
-    return () => { alive = false }
-  }, [transport, attempt])
-
-  return [state, reload]
-}
-
 /** Уникальные непустые значения поля карточек (или тегов) по алфавиту. */
 function uniqueValues(cards, pick) {
   const values = new Set()
@@ -404,14 +359,6 @@ function cardMatches(card, filters, search) {
   if (filters.agent && card.agent !== filters.agent) return false
   if (filters.tag && !(card.tags ?? []).includes(filters.tag)) return false
   return true
-}
-
-/** Карточек в работе: те, что лежат в колонке In Progress. */
-function countInProgress(data) {
-  const ids = new Set(data.columns
-    .filter((column) => column.title.trim().toLowerCase() === IN_PROGRESS_TITLE)
-    .map((column) => column.id))
-  return data.cards.filter((card) => ids.has(card.columnId)).length
 }
 
 /** Активные условия строкой чипов: значение фильтра берётся из вариантов, а не из сырого id. */
@@ -816,12 +763,8 @@ function BoardColumn({ model, column, cards, epics }) {
   }
 
   const isDrop = dnd.dropColumn === column.id
-  // Дети эпика из этой же колонки живут в его стеке, а не отдельными карточками (S9):
-  // иначе один и тот же ребёнок рисуется дважды и перекрывает соседей.
-  const epicHere = new Set(cards
-    .filter((card) => epics.children.get(card.id)?.length)
-    .map((card) => card.id))
-  const visibleCards = cards.filter((card) => !(card.parent && epicHere.has(card.parent)))
+  // Дети эпика из этой же колонки живут в его стеке, а не отдельными карточками (S9).
+  const visibleCards = visibleColumnCards(cards, epics.children)
   const isPreRelease = column.title.trim().toLowerCase() === PRE_RELEASE_TITLE
   // Сумма колонки - поля сервера; Done/Archive приходят с sumKind null и суммы не имеют.
   const time = columnTimeView(column)
@@ -1164,10 +1107,7 @@ function BoardContent({ model }) {
   const inProgress = countInProgress(data)
   // Эпики - из того же ответа /board: родитель с детьми (parent=id), дети по orderNo.
   const epics = useMemo(
-    () => ({
-      children: new Map(groupEpics(data.cards, data.columns).map((group) => [group.epic.id, group.children])),
-      flags: columnFlags(data.columns),
-    }),
+    () => ({ ...epicIndex(data.cards, data.columns), flags: columnFlags(data.columns) }),
     [data],
   )
 
@@ -1297,7 +1237,7 @@ function BoardContent({ model }) {
  */
 export function BoardView({ transport, search = '', onSearch }) {
   const api = useMemo(() => transport ?? createTransport(), [transport])
-  const [state, reload] = useBoard(api)
+  const [state, refresh] = useBoardSource(api)
   const levers = useLevers(api)
   // Поиск контролируемый, когда его держит шапка панели; без onSearch - свой state.
   const [ownSearch, setOwnSearch] = useState(() => readUiPrefs().boardSearch)
@@ -1316,7 +1256,7 @@ export function BoardView({ transport, search = '', onSearch }) {
   const [busy, setBusy] = useState(false)
   const [openCardId, setOpenCardId] = useState(null)
 
-  const data = state.data ?? state.lastData
+  const data = state.data
   const setFilter = useCallback((key, value) => {
     const next = { ...filters, [key]: value }
     setFilters(next)
@@ -1337,13 +1277,14 @@ export function BoardView({ transport, search = '', onSearch }) {
     setPending(null)
     try {
       await api.move({ id: cardId, columnId, reason: 'panel', ...(confirm ? { confirm: true } : {}) })
-      reload()
+      // Мутация меняет доску у всех подписчиков источника, а не только у этого экрана.
+      await refresh()
     } catch (cause) {
       setActionError(cause?.message ?? String(cause))
     } finally {
       setBusy(false)
     }
-  }, [api, reload])
+  }, [api, refresh])
 
   const requestMove = useCallback((cardId, columnId) => {
     if (!data) return
@@ -1395,7 +1336,7 @@ export function BoardView({ transport, search = '', onSearch }) {
             pending,
             cancelPending: () => setPending(null),
             confirmPending: () => pending && moveCard(pending.cardId, pending.columnId, true),
-            refresh: reload,
+            refresh,
             levers,
           }}
         />
@@ -1405,7 +1346,7 @@ export function BoardView({ transport, search = '', onSearch }) {
           <StateView
             state={state}
             skeleton="board"
-            onRetry={reload}
+            onRetry={refresh}
             empty={{
               title: 'Доска пуста',
               text: 'В store нет ни одной колонки: создайте колонки и карточки, и доска появится здесь.',
@@ -1416,7 +1357,12 @@ export function BoardView({ transport, search = '', onSearch }) {
         </div>
       )}
       {openCardId ? (
-        <CardDrawer cardId={openCardId} transport={api} onClose={() => setOpenCardId(null)} onOpenCard={setOpenCardId} />
+        <CardDrawer
+          cardId={openCardId}
+          transport={api}
+          onClose={() => { setOpenCardId(null); refresh() }}
+          onOpenCard={setOpenCardId}
+        />
       ) : null}
     </section>
   )

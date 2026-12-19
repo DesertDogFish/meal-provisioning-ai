@@ -437,7 +437,7 @@ test('error: сбой /board показывает состояние ошибк�
   assert.ok([...hostElement.querySelectorAll('button')].some((button) => button.textContent.includes('Повторить')))
 })
 
-test('offline: сбой сети после загрузки оставляет последний снимок доски', async () => {
+test('offline: сбой обновления не гасит доску - остаётся последний снимок (SWR)', async () => {
   let offline = false
   const transport = {
     board: async () => {
@@ -451,10 +451,10 @@ test('offline: сбой сети после загрузки оставляет 
   await click(hostElement.querySelector('.panel-footer .btn'))
   await flush()
 
-  assert.ok(hostElement.querySelector('.offline-bar[role="status"]'))
-  assert.ok(hostElement.textContent.includes('Нет связи с плагином'))
-  assert.equal(hostElement.querySelectorAll('.offline-col').length, 8)
-  assert.ok(hostElement.textContent.includes('Доска остаётся по последнему снимку'))
+  // k5973: тихий повтор упал - таблица не гаснет и не уезжает в состояние ошибки.
+  assert.equal(hostElement.querySelector('.offline-bar'), null)
+  assert.equal(hostElement.querySelectorAll('section.column').length, 8)
+  assert.ok(hostElement.textContent.includes('в работе'))
 })
 
 test('поиск: фильтрует карточки по id и показывает чип сброса', async () => {
