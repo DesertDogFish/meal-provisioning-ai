@@ -321,6 +321,43 @@ describe('вердикты потоков: review_verdict и test_verdict', () =
     assert.equal(events('review_verdict')[0].payload.commitRef, 'abc1234');
   });
 
+  it('k5887: numbers и remarksCount остаются в событии, а не теряются', () => {
+    const reviewTools = createFlowTools({ store, actor: 'agent', agent: 'review-1' });
+
+    reviewTools.reviewVerdict({ card: CARD, verdict: 'block', numbers: { passed: 1, failed: 2 }, remarksCount: 2, notes: 'P1' });
+
+    assert.deepEqual(events('review_verdict')[0].payload, {
+      verdict: 'reject', numbers: { passed: 1, failed: 2 }, remarksCount: 2, notes: 'P1',
+    });
+  });
+
+  it('k5887: commitRef последнего сданного среза, если у карточки поле пустое', () => {
+    for (const [ts, commitRef] of [['2026-12-19T09:00:00.000Z', 'old0000'], ['2026-12-19T10:00:00.000Z', 'abc1234']]) {
+      store.events.append({
+        kind: 'ready_for_accept', ts, cardId: CARD, actor: 'agent', agent: 'coder-1',
+        payload: { commitRef, numbers: { passed: 3, failed: 0 }, artifacts: ['a.mjs'] },
+      });
+    }
+    const reviewTools = createFlowTools({ store, actor: 'agent', agent: 'review-1' });
+
+    reviewTools.reviewVerdict({ card: CARD, verdict: 'approve' });
+
+    assert.equal(events('review_verdict')[0].payload.commitRef, 'abc1234');
+  });
+
+  it('k5887: поле карточки важнее последнего ready_for_accept', () => {
+    store.events.append({
+      kind: 'ready_for_accept', cardId: CARD, actor: 'agent', agent: 'coder-1',
+      payload: { commitRef: 'abc1234', numbers: { passed: 3, failed: 0 }, artifacts: ['a.mjs'] },
+    });
+    store.cards.update(CARD, { commitRef: 'def5678' });
+    const reviewTools = createFlowTools({ store, actor: 'agent', agent: 'review-1' });
+
+    reviewTools.reviewVerdict({ card: CARD, verdict: 'approve' });
+
+    assert.equal(events('review_verdict')[0].payload.commitRef, 'def5678');
+  });
+
   it('agent без имени и неизвестная карточка - отказы с кодом', () => {
     const leadTools = createFlowTools({ store, actor: 'lead' });
     assert.equal(code(leadTools.reviewVerdict({ card: CARD, verdict: 'approve' })), ERROR_CODES.INVALID_ARGUMENT);

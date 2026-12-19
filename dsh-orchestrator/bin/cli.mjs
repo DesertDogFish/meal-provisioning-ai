@@ -3,8 +3,10 @@
  * k5866: CLI пакета - точка входа git-хуков, которые ставит hook_install.
  *   dsh-orchestrator hook <pre-commit|commit-msg|pre-push> [аргументы git]
  *   dsh-orchestrator knowledge archive [--dry-run]
+ *   dsh-orchestrator reviews import|render|list [--file/--out/--card …]
  * Проверки те же, что у guard и валидатора заголовка: без scripts/ проекта.
  * knowledge archive: перенос старых гипотез/теорий в экспорт-архив (k5896).
+ * reviews: вердикты ревью в store; tasks/reviews.jsonl - только импорт хвоста и экспорт (k5887).
  */
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -17,8 +19,9 @@ import { mainCheckoutRoot } from '../lib/session-files.mjs';
 import { resolveDbPath } from '../lib/store/db.mjs';
 import { openStore } from '../lib/store/index.mjs';
 import { main as knowledgeMain } from '../lib/process/knowledge-archive.mjs';
+import { main as reviewsMain } from '../lib/services/reviews.mjs';
 
-const USAGE = 'использование: dsh-orchestrator hook <pre-commit|commit-msg|pre-push> | dsh-orchestrator knowledge archive [--dry-run]';
+const USAGE = 'использование: dsh-orchestrator hook <pre-commit|commit-msg|pre-push> | dsh-orchestrator knowledge archive [--dry-run] | dsh-orchestrator reviews import|render|list [--file/--out/--card …]';
 
 /** guard для хука: код возврата без выхода (pre-push гоняет шаги после guard). */
 function guardExitCode(options) {
@@ -149,6 +152,10 @@ function main(argv = process.argv.slice(2)) {
   const [command, name, ...rest] = argv;
   if (command === 'knowledge') {
     knowledgeMain([name, ...rest].filter(Boolean));
+    return;
+  }
+  if (command === 'reviews') {
+    process.exitCode = reviewsMain([name, ...rest].filter(Boolean));
     return;
   }
   if (command !== 'hook') {

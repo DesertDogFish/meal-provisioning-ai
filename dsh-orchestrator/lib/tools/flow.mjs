@@ -355,6 +355,13 @@ export function createFlowTools({
     const noAgent = agentRefusal();
     if (noAgent) return noAgent;
     const canonical = EVENT_VERDICT[kind][verdict];
+    // k5887: commitRef - поле вердикта. Поле карточки заполняется не всегда, поэтому
+    // источник тот же, к которому вердикт относится: последний сданный срез (ready_for_accept).
+    const commitRef = isFilled(cardRow.commitRef)
+      ? cardRow.commitRef
+      : store.events.list({ cardId: cardRow.id, kind: 'ready_for_accept', limit: 1 })
+        .map((event) => event.payload?.commitRef)
+        .find(isFilled) ?? null;
     const record = store.events.append({
       kind,
       cardId: cardRow.id,
@@ -363,8 +370,9 @@ export function createFlowTools({
       rulesVersion,
       payload: {
         verdict: canonical,
-        ...(isFilled(cardRow.commitRef) ? { commitRef: cardRow.commitRef } : {}),
+        ...(commitRef ? { commitRef } : {}),
         ...(numbers !== undefined ? { numbers } : {}),
+        ...(remarksCount !== undefined ? { remarksCount } : {}),
         ...(notes !== undefined ? { notes } : {}),
       },
     });

@@ -73,6 +73,16 @@ function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6
   return dir;
 }
 
+/** Вердикт ревью в store: тем же импортом, что штатный перенос хвоста reviews.jsonl. */
+function seedReview(rows) {
+  const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+  try {
+    return store.reviews.importRows(rows);
+  } finally {
+    store.close();
+  }
+}
+
 function guard(args = [], cwd = dir) {
   let out;
   let code = 0;
@@ -1182,7 +1192,7 @@ describe('k4530: пуш-правило не в pre-commit; заморозка H'
     git('add', '-A');
     git('commit', '-q', '--no-verify', '-m', 'k2: approve');
     const approve = git('rev-parse', 'HEAD');
-    fs.appendFileSync(path.join(dir, 'tasks', 'reviews.jsonl'), JSON.stringify({ card: 'k2', reviewer: 'lead', verdict: 'approve', commit: approve }) + '\n');
+    seedReview([{ at: new Date().toISOString(), card: 'k2', reviewer: 'lead', verdict: 'approve', commit: approve }]);
 
     expect(guard().out).toMatch(/незапушенные approve-коммиты/);
     expect(guard(['--pre-commit']).out).not.toMatch(/незапушенные approve-коммиты/);
@@ -1340,15 +1350,37 @@ describe('k5851: Done по локальной приёмке - origin и CI не
       worktreePolicy: 'all-coders', deliverySince: '2026-12-16',
     }), 'utf8');
     const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
-    fs.writeFileSync(path.join(dir, 'tasks', 'reviews.jsonl'), JSON.stringify({
+    seedReview([{
       at: '2026-12-16T10:00:00.000Z', card: 'k1', reviewer: 'review-1', verdict: 'approve', commit: sha, notes: '',
-    }) + '\n', 'utf8');
+    }]);
     fs.appendFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| 2026-12-16 | k1 | 20 | 5 | 1 | 2 | 0 | 5 | 10 | PASS | [этапы: study 2 · итого 2] |\n');
 
     const r = guard(['--closing-card', 'k1', '--closing-iteration', '1']);
     expect(r.out).toMatch(/метрика: k1 .*этап/);
     expect(has(r.out, 'доставка')).toBe(false);
     expect(r.out).not.toMatch(/пуш не доказан|CI не доказан|не отправлен в origin/);
+  });
+
+  it('k5887: approve только в tasks/reviews.jsonl не считается - источник вердиктов store', () => {
+    makeProject({
+      cards: [CARD('k1', 'c4', 'Задача: tasks/t.md', { completedAt: '2026-12-16T09:00:00Z', priority: 'high' })],
+      taskFiles: { 't.md': 'Status: DONE\n' },
+      retro: '## Итерация 1 · k1\nx\nпростой обоснован до 2099-01-01T00:00:00Z: тест\n',
+    });
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'coder-pool.json'), JSON.stringify({
+      size: 1, members: ['coder-1'], reviewer: 1, approvedBy: 'owner', date: '2026-12-15',
+      worktreePolicy: 'all-coders', deliverySince: '2026-12-16',
+    }), 'utf8');
+    const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
+    const verdict = { at: '2026-12-16T10:00:00.000Z', card: 'k1', reviewer: 'review-1', verdict: 'approve', commit: sha, notes: '' };
+    fs.writeFileSync(path.join(dir, 'tasks', 'reviews.jsonl'), JSON.stringify(verdict) + '\n', 'utf8');
+
+    expect(guard().out).toMatch(/обязателен ревьюер, а approve нет/);
+
+    seedReview([verdict]);
+
+    expect(guard().out).not.toMatch(/обязателен ревьюер, а approve нет/);
   });
 });
 

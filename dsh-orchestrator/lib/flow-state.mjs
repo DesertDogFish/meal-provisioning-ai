@@ -3,7 +3,7 @@
  *
  * tmp/flow/<card>.json не коммитится и после перезапуска сессии исчезал - фаза становилась
  * неизвестной, и новая сессия начинала карточку заново. Здесь фаза выводится из долговечных
- * артефактов: колонка карточки на доске + tasks/reviews.jsonl + файл задачи. tmp/flow - кэш:
+ * артефактов: колонка карточки на доске + журнал ревью store + файл задачи. tmp/flow - кэш:
  * он может уточнить фазу, но не откатить durable-веху (Review/Done не отменяются старым кэшем).
  */
 
@@ -14,7 +14,7 @@ export function phaseRank(phase) {
   return Number.isInteger(RANK[phase]) ? RANK[phase] : 0;
 }
 
-/** Строки reviews.jsonl: битая строка не ломает чтение лога. */
+/** Строки журнала ревью (store.reviews.list или его JSONL-рендер): битая строка не ломает чтение. */
 export function parseReviews(text = '') {
   const out = [];
   for (const line of String(text).split(/\r?\n/)) {
@@ -56,7 +56,7 @@ export function taskEvidence(text = '') {
 
 /**
  * Реконструкция фазы из долговечных артефактов.
- * card - id; boardCard - карточка доски (columnId); reviews - записи reviews.jsonl;
+ * card - id; boardCard - карточка доски (columnId); reviews - записи журнала ревью store;
  * taskText - содержимое файла задачи.
  */
 export function reconstructFlowState({ card, boardCard = null, reviews = [], taskText = '' } = {}) {
@@ -82,7 +82,7 @@ export function reconstructFlowState({ card, boardCard = null, reviews = [], tas
   } else if (column === 'c3' || lastBlock) {
     phase = 'review';
     if (!lastApprove) {
-      missing.push('approve-запись в tasks/reviews.jsonl (node scripts/review-record.mjs --card ' + card + ' --reviewer <кто> --verdict approve --commit <sha> --review-dir <снимок>)');
+      missing.push('approve-запись в журнале ревью store (инструмент review_verdict: card ' + card + ', verdict approve, commitRef среза)');
     }
     if (lastBlock) missing.push('переделать замечания block-ревью');
   } else if (column === 'c2') {
