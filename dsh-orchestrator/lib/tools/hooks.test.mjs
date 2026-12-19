@@ -5,10 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { afterEach, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import {
-  HOOK_NAMES, HookToolError, OWNER_MARKER, createHookTools, gitCommonDir, hookBody,
+  CLI_PATH, HOOK_NAMES, HookToolError, OWNER_MARKER, createHookTools, gitCommonDir, hookBody,
 } from './hooks.mjs';
+
+const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 const dirs = [];
 
@@ -44,7 +47,8 @@ describe('hookBody', () => {
       const body = hookBody(name);
       assert.match(body, /^#!\/bin\/sh\n/);
       assert.equal(body.split(OWNER_MARKER).length - 1, 1);
-      assert.match(body, new RegExp('dsh-orchestrator hook ' + name + ' "\\$@"'));
+      assert.ok(body.includes('hook ' + name + ' "$@"'), body);
+      assert.ok(body.includes(CLI_PATH.replace(/\\/g, '/')), body);
       assert.doesNotMatch(body, /scripts\//);
     }
     assert.throws(() => hookBody('post-commit'),
@@ -86,7 +90,7 @@ describe('hookInstall и hookUninstall', () => {
     assert.deepEqual(fs.readFileSync(backup), original);
     const installed = read(path.join(hooksDir, 'pre-commit'));
     assert.match(installed, new RegExp(OWNER_MARKER));
-    assert.match(installed, /dsh-orchestrator hook pre-commit/);
+    assert.match(installed, /hook pre-commit "\$@"/);
 
     assert.equal(tools.hookInstall().ok, true);
     assert.equal(read(path.join(hooksDir, 'pre-commit')), installed);
@@ -130,41 +134,29 @@ describe('hookInstall и hookUninstall', () => {
   });
 });
 
+describe('bin пакета', () => {
+  it('package.json объявляет dsh-orchestrator на существующем bin/cli.mjs', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(packageRoot, 'package.json'), 'utf8'));
+    assert.equal(pkg.bin['dsh-orchestrator'], 'bin/cli.mjs');
+    assert.equal(fs.existsSync(path.join(packageRoot, pkg.bin['dsh-orchestrator'])), true);
+  });
+});
+
 describe('коммит через установленный хук', () => {
-  it('красный guard отклоняет коммит, зелёный пропускает', () => {
+  it('реальный CLI отклоняет плохой заголовок и пропускает хороший', () => {
     const dir = repo();
-    const bin = tempDir();
-    const log = path.join(bin, 'calls.log');
-    const red = path.join(bin, 'red');
-    const cli = path.join(bin, 'dsh-orchestrator');
-    fs.writeFileSync(cli, [
-      '#!/bin/sh',
-      'echo "$2" >> "$DSH_HOOK_LOG"',
-      'if [ -f "$DSH_HOOK_RED" ]; then echo "guard red" >&2; exit 1; fi',
-      'exit 0',
-      '',
-    ].join('\n'));
-    fs.chmodSync(cli, 0o755);
     createHookTools({ root: dir }).hookInstall();
+    // Проверяется commit-msg: guard-хукам в temp-репо нечего судить - там нет доски и журналов.
+    fs.rmSync(path.join(hooksOf(dir), 'pre-commit'));
+    fs.rmSync(path.join(hooksOf(dir), 'pre-push'));
     fs.writeFileSync(path.join(dir, 'file.txt'), 'one\n');
     git(dir, ['add', 'file.txt']);
-    const pathKey = Object.keys(process.env).find((key) => key.toLowerCase() === 'path') ?? 'PATH';
-    const env = {
-      ...process.env,
-      [pathKey]: bin + path.delimiter + process.env[pathKey],
-      DSH_HOOK_LOG: log,
-      DSH_HOOK_RED: red,
-    };
 
-    fs.writeFileSync(red, '1');
-    assert.throws(() => git(dir, ['commit', '-m', 'feat: red'], { env, stdio: 'pipe' }),
-      (error) => /guard red/.test(String(error.stderr)));
-    assert.match(read(log), /pre-commit/);
+    assert.throws(() => git(dir, ['commit', '-m', 'плохой заголовок'], { stdio: 'pipe' }),
+      (error) => /Conventional Commits/.test(String(error.stderr)));
     assert.throws(() => git(dir, ['rev-parse', '--verify', 'HEAD']));
 
-    fs.rmSync(red);
-    git(dir, ['commit', '-m', 'feat: green'], { env });
-    assert.equal(git(dir, ['log', '-1', '--pretty=%s']), 'feat: green');
-    assert.match(read(log), /commit-msg/);
+    git(dir, ['commit', '-m', 'feat(k5866): реальный CLI в хуке']);
+    assert.equal(git(dir, ['log', '-1', '--pretty=%s']), 'feat(k5866): реальный CLI в хуке');
   });
 });

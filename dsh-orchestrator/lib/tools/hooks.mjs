@@ -9,10 +9,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 export const HOOK_NAMES = Object.freeze(['pre-commit', 'commit-msg', 'pre-push']);
 export const OWNER_MARKER = '# dsh-orchestrator';
 const BACKUP_SUFFIX = '.dsh-backup';
+
+/** CLI пакета (bin/cli.mjs от lib/tools/hooks.mjs): хук зовёт его, а не scripts/ проекта. */
+export const CLI_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'cli.mjs');
+
+/** Путь в тексте sh-хука: git исполняет его через sh и на Windows, где обратный слэш - спецсимвол. */
+const shellPath = (file) => String(file).replace(/\\/g, '/');
 
 export const HOOK_ERROR_CODES = Object.freeze({
   CONFIG: 'CONFIG',
@@ -62,7 +69,8 @@ export function gitCommonDir(root) {
 }
 
 /**
- * Тело управляемого хука: маркер владельца и вызов CLI пакета.
+ * Тело управляемого хука: маркер владельца и вызов CLI пакета по его пути.
+ * Путь, а не имя команды: bin пакета не попадает в PATH обычного git-хука.
  *
  * @param {'pre-commit'|'commit-msg'|'pre-push'} name имя хука.
  * @returns {string} исполняемый текст хука.
@@ -74,7 +82,7 @@ export function hookBody(name) {
   return [
     '#!/bin/sh',
     OWNER_MARKER + ': управляемый хук - ставит и снимает плагин, вручную не редактировать.',
-    'dsh-orchestrator hook ' + name + ' "$@"',
+    'exec node "' + shellPath(CLI_PATH) + '" hook ' + name + ' "$@"',
     '',
   ].join('\n');
 }
