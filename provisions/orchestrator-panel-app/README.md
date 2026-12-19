@@ -1,6 +1,12 @@
-# Оркестратор — React + Vite + TypeScript
+# Оркестратор — макет-эталон дизайна (React + Vite + TypeScript)
 
-Сборка 21 экрана дизайна `provisions/orchestrator-panel` в рабочее веб-приложение.
+> **Это макет-эталон, а не рантайм панели (k5885).** Живой источник кода панели —
+> `dsh-orchestrator/client-src/`, сборка в `dsh-orchestrator/client.js` командой
+> `npm run build:client` в `dsh-orchestrator/`. Здесь только витрина 21 экрана дизайна
+> с mock-транспортом для сверки вида (`compare_design`, порт экранов); своей сборки
+> `client.js` у макета нет. Правки интерфейса для DSH вносить в `client-src`, не сюда.
+
+Витрина 21 экрана дизайна `provisions/orchestrator-panel` (только просмотр/сверка).
 
 ## Запуск
 
@@ -13,7 +19,7 @@ npm run dev
 Vite поднимает приложение на <http://127.0.0.1:5174/>.
 
 ```bash
-npm run build   # tsc + production-сборка
+npm run build   # tsc + production-сборка витрины макета
 npm run preview
 ```
 

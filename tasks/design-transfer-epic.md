@@ -3,18 +3,18 @@
 Status: READY
 Created: 2026-12-19
 Карточка: будет создана в store · родитель: k4618
-Источники: `D:/Study/Code/meal-provisioning-notes/UI-SPEC.md` (v1.3, S1-S10 + §5A), `UI-DATA-MODEL.md`, эталон вида `provisions/orchestrator-panel-app/`, архитектура `tasks/orchestrator-bundle-portable-spec.md`.
+Источники: `D:/Study/Code/meal-provisioning-notes/UI-SPEC.md` (v1.3, S1-S10 + §5A), `UI-DATA-MODEL.md`, эталон вида `provisions/orchestrator-panel-app/` (макет-эталон, не рантайм; k5885), архитектура `tasks/orchestrator-bundle-portable-spec.md`.
 
 ## Зачем
 Старый UI-клиент бандла удалён (коммит 83e80bf8): он монтировал макет целиком, стартовал не с доски и не был ни одним рабочим экраном. Переносим дизайн заново - экран за экраном, - на реальные роуты /api/orchestrator/*.
 
 ## Принципы переноса
-1. Один экран = один модуль в `dsh-orchestrator/client-src/`; сборка бандла одной командой `npm run build:client` в `dsh-orchestrator/client.js` (lazy-CJS `window.__ModuleLoader__.load({id:'@local/dsh-orchestrator', factory(require)})`).
+1. Один экран = один модуль в `dsh-orchestrator/client-src/`; сборка бандла одной командой `npm run build:client` в `dsh-orchestrator/client.js` (lazy-CJS `window.__ModuleLoader__.load({id:'@local/dsh-orchestrator', factory(require)})`). Живой источник кода панели — только `dsh-orchestrator/client-src/`; макет `provisions/orchestrator-panel-app` клиент не собирает (k5885).
 2. React - внешний из `require('react')`; CSS инлайнится и скоупится под `.orch-panel-root` (@scope), глобальные body/:root/data-theme не трогаются.
 3. Никакого fake-транспорта в плагине: данные только из хост-роутов; инструмент без роута показывает честное «не подключено».
 4. Слоты DSH: `main` (key orchestrator) стартует с `/board`; `sidebar.panellist` (id orchestrator, order 31) - компактный SidebarView.
 5. Экран считается рабочим, когда все его контролы ходят в реальные роуты, есть состояния S10 (loading/empty/error/offline) и тест на контракт.
-6. Эталон вида - макет `provisions/orchestrator-panel-app` (его экраны и CSS); эталон поведения - UI-SPEC и UI-DATA-MODEL.
+6. Эталон вида - макет-эталон `provisions/orchestrator-panel-app` (его экраны и CSS; только чтение, не рантайм и не сборка клиента); эталон поведения - UI-SPEC и UI-DATA-MODEL.
 
 ## Что берём и как используем
 - **Габариты и слоты** (UI-SPEC §1): полная панель - слот main; боковая 380px - слот sidebar.panellist; drawer - оверлей внутри панели.
