@@ -2,7 +2,7 @@
 // k2302: генерация брифа не трогает стенд - --inject-only не вызывает бэкенд вовсе.
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { expect } from '../../testlib/expect.mjs';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import { openStore } from '../../lib/store/index.mjs';
 import { seedBoardStore } from '../../testlib/seed-board-store.mjs';
+import { commitRepo, copyBaseRepo } from '../../testlib/repo-fixture.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const REGISTRY = '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n';
@@ -32,20 +33,18 @@ console.log('порт 8080: не слушает | API: не отвечает (н
 
 let dir = null;
 
-function git(...args) {
-  return execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
-}
-
 function makeProject() {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brief-'));
-  fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  for (const f of ['brief.mjs', 'brief-env.mjs', 'blocked-reasons.mjs', 'hypotheses.mjs', 'process-budget.mjs']) {
-    fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
-  }
-  fs.cpSync(path.join(ROOT, 'scripts', 'lib'), path.join(dir, 'scripts', 'lib'), { recursive: true });
-  fs.cpSync(path.join(ROOT, 'scripts', 'rules'), path.join(dir, 'scripts', 'rules'), { recursive: true });
-  fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(dir, 'dsh-orchestrator'), { recursive: true });
+  copyBaseRepo(dir, 'brief', (tpl) => {
+    fs.mkdirSync(path.join(tpl, 'scripts', 'lib'), { recursive: true });
+    for (const f of ['brief.mjs', 'brief-env.mjs', 'blocked-reasons.mjs', 'hypotheses.mjs', 'process-budget.mjs']) {
+      fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(tpl, 'scripts', f));
+    }
+    fs.cpSync(path.join(ROOT, 'scripts', 'lib'), path.join(tpl, 'scripts', 'lib'), { recursive: true });
+    fs.cpSync(path.join(ROOT, 'scripts', 'rules'), path.join(tpl, 'scripts', 'rules'), { recursive: true });
+    fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(tpl, 'dsh-orchestrator'), { recursive: true });
+  });
   fs.writeFileSync(path.join(dir, 'scripts', 'backend.mjs'), FAKE_BACKEND, 'utf8');
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), '[правило-один] текст правила\n[не-коммить] **Не коммить**\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 't.md'), 'Status: READY\n', 'utf8');
@@ -63,12 +62,7 @@ function makeProject() {
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards: [CARD], completedColumnId: 'c4' }), 'utf8');
   // Рантайм читает доску из store: фикстура импортируется до первого запуска брифа.
   seedBoardStore({ boardFile: path.join(dir, '.dsh-kanban.json'), storeFile: path.join(dir, '.dsh', 'orchestrator.db') });
-  git('init', '-q');
-  git('config', 'user.email', 't@t');
-  git('config', 'user.name', 't');
-  git('config', 'commit.gpgsign', 'false');
-  git('add', '-A');
-  git('commit', '-q', '-m', 'base');
+  commitRepo(dir, 'base');
 }
 
 /** Прогон брифа в фикстуре: код, вывод, миллисекунды, вызовы фейкового backend.mjs. */
