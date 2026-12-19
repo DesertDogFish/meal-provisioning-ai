@@ -193,17 +193,17 @@ function Flyout({ side, title, count, onClose, children }) {
 }
 
 /**
- * Рычаги из настроек. Мутации в этом срезе нет (transport.js не знает settingsChange),
- * поэтому кнопки показывают состояние и честно отключены, а не притворяются живыми.
+ * Рычаги из настроек: клик меняет значение через POST /settings/change (settingsChange
+ * транспорта), затем экран перезагружает состояние. Пока клик в работе - кнопки disabled.
  */
-function Levers({ settings }) {
+function Levers({ settings, onToggle, pending }) {
   const board = settings?.board ?? {}
   const flow = settings?.flow ?? {}
   const items = [
-    { id: 'mode', icon: 'board', on: board.mode !== 'release', label: 'Режим: ' + (board.mode === 'release' ? 'Релизы' : 'Канбан') },
-    { id: 'intake', icon: 'inbox', on: Boolean(board.intakeOpen), label: 'Приём из Triage: ' + (board.intakeOpen ? 'открыт' : 'закрыт') },
-    { id: 'manual', icon: 'user', on: Boolean(flow.manualMode), label: 'Ручной режим: ' + (flow.manualMode ? 'включён' : 'выключен') },
-    { id: 'stop', icon: 'stop', danger: true, on: Boolean(board.stop), label: board.stop ? 'Стоп: этапы не берут новые карточки' : 'Стоп выключен: этапы берут карточки' },
+    { id: 'mode', icon: 'board', title: 'Режим', key: 'board.mode', value: board.mode === 'release' ? 'kanban' : 'release', on: board.mode !== 'release', label: 'Режим: ' + (board.mode === 'release' ? 'Релизы' : 'Канбан') },
+    { id: 'intake', icon: 'inbox', title: 'Приём из Triage', key: 'board.intakeOpen', value: !board.intakeOpen, on: Boolean(board.intakeOpen), label: 'Приём из Triage: ' + (board.intakeOpen ? 'открыт' : 'закрыт') },
+    { id: 'manual', icon: 'user', title: 'Ручной режим', key: 'flow.manualMode', value: !flow.manualMode, on: Boolean(flow.manualMode), label: 'Ручной режим: ' + (flow.manualMode ? 'включён' : 'выключен') },
+    { id: 'stop', icon: 'stop', title: 'Стоп', danger: true, key: 'board.stop', value: !board.stop, on: Boolean(board.stop), label: board.stop ? 'Стоп: этапы не берут новые карточки' : 'Стоп выключен: этапы берут карточки' },
   ]
   return (
     <div className="sb-levers" role="group" aria-label="Быстрые рычаги">
@@ -216,7 +216,8 @@ function Levers({ settings }) {
           data-tip={item.label}
           aria-label={item.label}
           aria-pressed={item.on}
-          disabled
+          disabled={pending != null}
+          onClick={() => onToggle(item)}
         >
           <Icon name={item.icon} />
         </button>
@@ -226,7 +227,7 @@ function Levers({ settings }) {
 }
 
 /** Содержимое панели: шапка с пулом и релизом, стек доски, полосы, выезжающие панели, рычаги. */
-function SidebarBoard({ board, settings }) {
+function SidebarBoard({ board, settings, transport, onReload }) {
   const columns = board.columns
   const cards = board.cards
   const triage = columnByTitle(columns, TRIAGE_TITLE)
@@ -234,6 +235,20 @@ function SidebarBoard({ board, settings }) {
   const stack = columns.filter((column) => ![...FINISHED_TITLES, TRIAGE_TITLE].includes(String(column.title).trim().toLowerCase()))
   const [open, setOpen] = useState(null)
   const [tab, setTab] = useState(null)
+  const [pending, setPending] = useState(null)
+  const [leverError, setLeverError] = useState('')
+  const toggleLever = useCallback(async (lever) => {
+    setPending(lever.id)
+    setLeverError('')
+    try {
+      await transport.settingsChange({ key: lever.key, value: lever.value, ownerInstruction: null })
+      onReload()
+    } catch (cause) {
+      setLeverError('Не удалось переключить «' + lever.title + '»: ' + (cause?.message ?? String(cause)))
+    } finally {
+      setPending(null)
+    }
+  }, [transport, onReload])
   const pool = poolOf(settings, cards)
   const release = activeRelease(columns, cards)
   const cardsOf = (id) => cards.filter((card) => card.columnId === id)
@@ -306,7 +321,10 @@ function SidebarBoard({ board, settings }) {
         ) : null}
       </div>
 
-      <footer className="sb-foot"><Levers settings={settings} /></footer>
+      <footer className="sb-foot">
+        <Levers settings={settings} onToggle={toggleLever} pending={pending} />
+        {leverError ? <span className="sb-lever-error" role="alert">{leverError}</span> : null}
+      </footer>
     </>
   )
 }
@@ -384,7 +402,7 @@ export function SidebarScreen({ transport: provided }) {
     <aside className="orch-sb" aria-label="Боковая панель оркестратора">
       <style>{SIDEBAR_CSS}</style>
       {state.status === 'ready' ? (
-        <SidebarBoard board={data.board} settings={data.settings} />
+        <SidebarBoard board={data.board} settings={data.settings} transport={transport} onReload={reload} />
       ) : (
         <div className="orch-states sb-state">
           <style>{STATES_CSS}</style>

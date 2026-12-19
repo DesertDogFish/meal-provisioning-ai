@@ -735,6 +735,29 @@ test('settings/change меняет значение, невалидное и н�
   })
 })
 
+test('settings/change: ownerInstruction null меняет рычаги панели, GET /settings показывает новое', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    const changes = [
+      ['board.mode', 'release'],
+      ['board.intakeOpen', false],
+      ['flow.manualMode', true],
+      ['board.stop', true],
+    ]
+    for (const [key, value] of changes) {
+      const res = await call(routes, SETTINGS_CHANGE, { method: 'POST', body: { key, value, ownerInstruction: null } })
+      assert.equal(res.status, 200)
+      assert.equal(res.body.ok, true)
+      assert.equal(store.settings.get(key), value)
+    }
+    const shown = await call(routes, SETTINGS)
+    assert.equal(shown.status, 200)
+    assert.equal(shown.body.settings.board.mode, 'release')
+    assert.equal(shown.body.settings.board.intakeOpen, false)
+    assert.equal(shown.body.settings.flow.manualMode, true)
+    assert.equal(shown.body.settings.board.stop, true)
+  })
+})
+
 test('soul: показ, вставка, установка текста и откат версии', async () => {
   await withRoutes(async ({ routes, store }) => {
     const empty = await call(routes, SOUL + '?role=coder')

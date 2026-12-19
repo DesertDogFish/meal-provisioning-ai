@@ -153,6 +153,7 @@ export function createTransport({ fetchImpl, baseUrl = PANEL_BASE, location = gl
     experimentList: (params = {}) => call('experimentList', params),
     journal: (params = {}) => call('journal', params),
     settings: () => call('settings'),
+    settingsChange: (params) => call('settingsChange', params),
     soul: (role) => call('soul', { role }),
     notifications: (params = {}) => call('notifications', params),
     notificationAck: (id) => call('notificationAck', { id }),

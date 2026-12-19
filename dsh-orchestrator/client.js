@@ -1256,6 +1256,7 @@ function createTransport({ fetchImpl, baseUrl = PANEL_BASE, location = globalThi
     experimentList: (params = {}) => call("experimentList", params),
     journal: (params = {}) => call("journal", params),
     settings: () => call("settings"),
+    settingsChange: (params) => call("settingsChange", params),
     soul: (role) => call("soul", { role }),
     notifications: (params = {}) => call("notifications", params),
     notificationAck: (id) => call("notificationAck", { id }),
@@ -5068,6 +5069,7 @@ var sidebar_css_default = `@scope (.orch-sb) {
   .sb-levers .sb-icon-btn.is-danger { background: var(--danger-soft); color: var(--danger-ink); }
   .sb-levers .sb-icon-btn.is-danger:hover { background: var(--danger-soft); color: var(--danger-ink); }
   .sb-levers .sb-icon-btn[disabled] { cursor: default; }
+  .sb-lever-error { flex: 1; min-width: 0; overflow: hidden; color: var(--danger); font-size: var(--fs-micro); line-height: var(--lh-micro); text-overflow: ellipsis; white-space: nowrap; }
 
   /* ---------- чипы, тултипы, иконки ---------- */
   .sb-count { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -5180,14 +5182,14 @@ function Strip({ title, count, side, onOpen }) {
 function Flyout({ side, title, count, onClose, children }) {
   return /* @__PURE__ */ import_react13.default.createElement("aside", { className: "sb-flyout sb-flyout-" + side, "aria-label": title }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-flyout-head" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-flyout-title" }, title, count != null ? /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-count" }, count) : null), /* @__PURE__ */ import_react13.default.createElement("button", { className: "sb-icon-btn tip", type: "button", "data-tip": "Свернуть", "aria-label": "Свернуть " + title, onClick: onClose }, /* @__PURE__ */ import_react13.default.createElement(Icon2, { name: "x" }))), children, /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-flyout-foot" }, /* @__PURE__ */ import_react13.default.createElement("button", { className: "sb-flyout-collapse", type: "button", onClick: onClose }, /* @__PURE__ */ import_react13.default.createElement(Icon2, { name: side === "left" ? "chevLeft" : "chevRight" }), "Свернуть")));
 }
-function Levers({ settings }) {
+function Levers({ settings, onToggle, pending }) {
   const board = settings?.board ?? {};
   const flow = settings?.flow ?? {};
   const items = [
-    { id: "mode", icon: "board", on: board.mode !== "release", label: "Режим: " + (board.mode === "release" ? "Релизы" : "Канбан") },
-    { id: "intake", icon: "inbox", on: Boolean(board.intakeOpen), label: "Приём из Triage: " + (board.intakeOpen ? "открыт" : "закрыт") },
-    { id: "manual", icon: "user", on: Boolean(flow.manualMode), label: "Ручной режим: " + (flow.manualMode ? "включён" : "выключен") },
-    { id: "stop", icon: "stop", danger: true, on: Boolean(board.stop), label: board.stop ? "Стоп: этапы не берут новые карточки" : "Стоп выключен: этапы берут карточки" }
+    { id: "mode", icon: "board", title: "Режим", key: "board.mode", value: board.mode === "release" ? "kanban" : "release", on: board.mode !== "release", label: "Режим: " + (board.mode === "release" ? "Релизы" : "Канбан") },
+    { id: "intake", icon: "inbox", title: "Приём из Triage", key: "board.intakeOpen", value: !board.intakeOpen, on: Boolean(board.intakeOpen), label: "Приём из Triage: " + (board.intakeOpen ? "открыт" : "закрыт") },
+    { id: "manual", icon: "user", title: "Ручной режим", key: "flow.manualMode", value: !flow.manualMode, on: Boolean(flow.manualMode), label: "Ручной режим: " + (flow.manualMode ? "включён" : "выключен") },
+    { id: "stop", icon: "stop", title: "Стоп", danger: true, key: "board.stop", value: !board.stop, on: Boolean(board.stop), label: board.stop ? "Стоп: этапы не берут новые карточки" : "Стоп выключен: этапы берут карточки" }
   ];
   return /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-levers", role: "group", "aria-label": "Быстрые рычаги" }, items.map((item) => /* @__PURE__ */ import_react13.default.createElement(
     "button",
@@ -5199,12 +5201,13 @@ function Levers({ settings }) {
       "data-tip": item.label,
       "aria-label": item.label,
       "aria-pressed": item.on,
-      disabled: true
+      disabled: pending != null,
+      onClick: () => onToggle(item)
     },
     /* @__PURE__ */ import_react13.default.createElement(Icon2, { name: item.icon })
   )));
 }
-function SidebarBoard({ board, settings }) {
+function SidebarBoard({ board, settings, transport, onReload }) {
   const columns = board.columns;
   const cards = board.cards;
   const triage = columnByTitle(columns, TRIAGE_TITLE);
@@ -5212,6 +5215,20 @@ function SidebarBoard({ board, settings }) {
   const stack = columns.filter((column) => ![...FINISHED_TITLES, TRIAGE_TITLE].includes(String(column.title).trim().toLowerCase()));
   const [open, setOpen] = (0, import_react14.useState)(null);
   const [tab, setTab] = (0, import_react14.useState)(null);
+  const [pending, setPending] = (0, import_react14.useState)(null);
+  const [leverError, setLeverError] = (0, import_react14.useState)("");
+  const toggleLever = (0, import_react14.useCallback)(async (lever) => {
+    setPending(lever.id);
+    setLeverError("");
+    try {
+      await transport.settingsChange({ key: lever.key, value: lever.value, ownerInstruction: null });
+      onReload();
+    } catch (cause) {
+      setLeverError("Не удалось переключить «" + lever.title + "»: " + (cause?.message ?? String(cause)));
+    } finally {
+      setPending(null);
+    }
+  }, [transport, onReload]);
   const pool = poolOf(settings, cards);
   const release = activeRelease(columns, cards);
   const cardsOf = (id) => cards.filter((card) => card.columnId === id);
@@ -5240,7 +5257,7 @@ function SidebarBoard({ board, settings }) {
     },
     column.title,
     /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-count" }, cardsOf(column.id).length)
-  ))), /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-flyout-body" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-flyout-list" }, cardsOf(activeFinished.id).map((card) => /* @__PURE__ */ import_react13.default.createElement(CardRow, { key: card.id, card }))))) : null), /* @__PURE__ */ import_react13.default.createElement("footer", { className: "sb-foot" }, /* @__PURE__ */ import_react13.default.createElement(Levers, { settings })));
+  ))), /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-flyout-body" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "sb-flyout-list" }, cardsOf(activeFinished.id).map((card) => /* @__PURE__ */ import_react13.default.createElement(CardRow, { key: card.id, card }))))) : null), /* @__PURE__ */ import_react13.default.createElement("footer", { className: "sb-foot" }, /* @__PURE__ */ import_react13.default.createElement(Levers, { settings, onToggle: toggleLever, pending }), leverError ? /* @__PURE__ */ import_react13.default.createElement("span", { className: "sb-lever-error", role: "alert" }, leverError) : null));
 }
 function describeError6(cause) {
   const message = cause?.message ?? String(cause);
@@ -5289,7 +5306,7 @@ function SidebarScreen({ transport: provided }) {
   const transport = (0, import_react14.useMemo)(() => provided ?? createTransport(), [provided]);
   const [state, reload] = useSidebarData(transport);
   const data = state.data ?? state.lastData;
-  return /* @__PURE__ */ import_react13.default.createElement("aside", { className: "orch-sb", "aria-label": "Боковая панель оркестратора" }, /* @__PURE__ */ import_react13.default.createElement("style", null, sidebar_css_default), state.status === "ready" ? /* @__PURE__ */ import_react13.default.createElement(SidebarBoard, { board: data.board, settings: data.settings }) : /* @__PURE__ */ import_react13.default.createElement("div", { className: "orch-states sb-state" }, /* @__PURE__ */ import_react13.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react13.default.createElement(
+  return /* @__PURE__ */ import_react13.default.createElement("aside", { className: "orch-sb", "aria-label": "Боковая панель оркестратора" }, /* @__PURE__ */ import_react13.default.createElement("style", null, sidebar_css_default), state.status === "ready" ? /* @__PURE__ */ import_react13.default.createElement(SidebarBoard, { board: data.board, settings: data.settings, transport, onReload: reload }) : /* @__PURE__ */ import_react13.default.createElement("div", { className: "orch-states sb-state" }, /* @__PURE__ */ import_react13.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react13.default.createElement(
     StateView,
     {
       state,
