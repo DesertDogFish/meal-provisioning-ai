@@ -13,6 +13,7 @@ import {
   commitSubject,
   commitSubjectProblem,
   hookBody,
+  prePushHookBody,
 } from './hooks.mjs';
 
 test('в изменённых берутся только сид-файлы библиотеки блюд', () => {
@@ -20,6 +21,12 @@ test('в изменённых берутся только сид-файлы би
     changedSeedFiles(['src/a.ts', 'scripts/dish-library/recipes-batch2.json', 'tasks/x.md']),
     ['scripts/dish-library/recipes-batch2.json'],
   );
+});
+
+test('k4530: pre-commit передаёт --pre-commit, pre-push остаётся на guard --ci', () => {
+  assert.match(hookBody(), /guard\.mjs --strict --pre-commit/);
+  assert.match(prePushHookBody(), /guard\.mjs --strict --ci/);
+  assert.doesNotMatch(prePushHookBody(), /--pre-commit/);
 });
 
 test('хук прогоняет валидатор по изменённым сидам', () => {

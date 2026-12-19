@@ -1,0 +1,311 @@
+// flow_event: инструмент флоу поверх store - переход, решение, повтор, отказы.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+
+import { ERROR_CODES, MAX_STAGE_SEC, createFlowTools } from './flow.mjs';
+import { FLOW_EVENT } from '../flow-runner.mjs';
+import { openStore } from '../store/index.mjs';
+
+const CARD = 'k6000';
+const COLUMNS = ['todo', 'in_progress', 'review', 'testing', 'pre_release', 'done']
+  .map((id, position) => ({ id, title: id, position }));
+
+let dir;
+let store;
+let tools;
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-tools-'));
+  store = openStore({ file: path.join(dir, 'orchestrator.db') });
+  for (const column of COLUMNS) store.columns.save(column);
+  store.cards.create({ id: CARD, columnId: 'todo', title: 'Событие флоу', type: 'process' });
+  tools = createFlowTools({ store, actor: 'lead' });
+});
+
+afterEach(() => {
+  store?.close();
+  store = null;
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  dir = null;
+});
+
+const card = () => store.cards.get(CARD);
+const transitions = () => store.events.list({ cardId: CARD, kind: FLOW_EVENT });
+const code = (result) => String(result.reason).split(':')[0];
+
+describe('flow_event: auto-этап', () => {
+  it('двигает карточку по пресету и пишет flow_transition', () => {
+    const result = tools.flowEvent({ card: CARD, event: 'start' });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.from, 'todo');
+    assert.equal(result.to, 'coding');
+    assert.ok(Number.isInteger(result.eventId));
+    assert.equal(card().columnId, 'in_progress');
+    const transition = transitions()[0];
+    assert.equal(transition.id, result.eventId);
+    assert.deepEqual(transition.payload, { from: 'todo', to: 'coding', event: 'start', decision: null, actor: 'lead' });
+  });
+
+  it('пишет actor/agent/rulesVersion в flow_transition', () => {
+    const agentTools = createFlowTools({ store, actor: 'agent', agent: 'coder-1', rulesVersion: '7' });
+
+    agentTools.flowEvent({ card: CARD, event: 'start' });
+
+    const transition = transitions()[0];
+    assert.equal(transition.actor, 'agent');
+    assert.equal(transition.agent, 'coder-1');
+    assert.equal(transition.rulesVersion, '7');
+  });
+
+  it('провал проверок этапа - отказ CHECKS_FAILED с проверками', () => {
+    tools.flowEvent({ card: CARD, event: 'start' });
+
+    const result = tools.flowEvent({ card: CARD, event: 'submit' });
+
+    assert.equal(result.ok, false);
+    assert.equal(code(result), ERROR_CODES.CHECKS_FAILED);
+    assert.equal(result.state, 'coding');
+    assert.deepEqual(result.checks.map((check) => [check.id, check.ok]), [['report-numbers', false]]);
+    assert.equal(card().columnId, 'in_progress');
+  });
+});
+
+describe('flow_event: owner-этап', () => {
+  beforeEach(() => {
+    store.settings.set('flow.manualMode', true);
+    tools.flowEvent({ card: CARD, event: 'start' }); // todo остаётся auto
+  });
+
+  it('без decision не двигает и возвращает проверки этапа', () => {
+    const result = tools.flowEvent({ card: CARD, event: 'accept' });
+
+    assert.equal(result.ok, false);
+    assert.equal(code(result), ERROR_CODES.DECISION_REQUIRED);
+    assert.equal(result.state, 'coding');
+    assert.ok(result.checks.length > 0);
+    assert.equal(transitions().length, 1);
+  });
+
+  it('агент не решает на owner-этапе', () => {
+    const agentTools = createFlowTools({ store, actor: 'agent', agent: 'coder-1' });
+
+    const result = agentTools.flowEvent({ card: CARD, event: 'accept', decision: true });
+
+    assert.equal(result.ok, false);
+    assert.equal(code(result), ERROR_CODES.DECISION_FORBIDDEN);
+    assert.equal(card().columnId, 'in_progress');
+    assert.equal(transitions().length, 1);
+  });
+
+  it('оркестратор решает: decision true двигает дальше', () => {
+    const result = tools.flowEvent({ card: CARD, event: 'accept', decision: true });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.from, 'coding');
+    assert.equal(result.to, 'review');
+    assert.equal(card().columnId, 'review');
+  });
+});
+
+describe('flow_event: повтор и отказы', () => {
+  it('повтор того же события идемпотентен', () => {
+    const first = tools.flowEvent({ card: CARD, event: 'start' });
+    const eventsBefore = store.events.list({ cardId: CARD }).length;
+
+    const second = tools.flowEvent({ card: CARD, event: 'start' });
+
+    assert.deepEqual(second, first);
+    assert.equal(store.events.list({ cardId: CARD }).length, eventsBefore);
+    assert.equal(transitions().length, 1);
+  });
+
+  it('неизвестная карточка и событие - отказы с кодом', () => {
+    const missing = tools.flowEvent({ card: 'k404', event: 'start' });
+    assert.equal(code(missing), ERROR_CODES.CARD_NOT_FOUND);
+    assert.equal(missing.state, null);
+
+    const unknown = tools.flowEvent({ card: CARD, event: 'nonsense' });
+    assert.equal(code(unknown), ERROR_CODES.UNKNOWN_EVENT);
+    assert.equal(unknown.state, 'todo');
+  });
+
+  it('неверные аргументы - INVALID_ARGUMENT', () => {
+    assert.equal(code(tools.flowEvent({ event: 'start' })), ERROR_CODES.INVALID_ARGUMENT);
+    assert.equal(code(tools.flowEvent({ card: CARD, event: 'start', decision: 'yes' })), ERROR_CODES.INVALID_ARGUMENT);
+  });
+
+  it('агент не форсирует auto-этап decision-ом', () => {
+    const agentTools = createFlowTools({ store, actor: 'agent', agent: 'coder-1' });
+
+    const result = agentTools.flowEvent({ card: CARD, event: 'start', decision: true });
+
+    assert.equal(code(result), ERROR_CODES.DECISION_FORBIDDEN);
+    assert.equal(card().columnId, 'todo');
+  });
+});
+
+describe('stage_report: событие stage и замер', () => {
+  let agentTools;
+  let measurement;
+  beforeEach(() => {
+    agentTools = createFlowTools({ store, actor: 'agent', agent: 'coder-1' });
+    measurement = store.measurements.add({ cardId: CARD, agent: 'coder-1', startTs: '2026-12-18T10:00:00.000Z' });
+  });
+
+  const stages = () => store.events.list({ cardId: CARD, kind: 'stage' });
+  const measured = () => store.measurements.get(measurement.id).stages;
+
+  it('пишет событие stage и этап в замер агента', () => {
+    const result = agentTools.stageReport({ card: CARD, stage: 'implement', sec: 120, summary: 'правлю flow.mjs' });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.measured, true);
+    assert.ok(Number.isInteger(result.eventId));
+    const [event] = stages();
+    assert.equal(event.id, result.eventId);
+    assert.equal(event.kind, 'stage');
+    assert.equal(event.cardId, CARD);
+    assert.equal(event.actor, 'agent');
+    assert.equal(event.agent, 'coder-1');
+    assert.equal(event.rulesVersion, '1');
+    assert.deepEqual(event.payload, { stage: 'implement', sec: 120, summary: 'правлю flow.mjs' });
+    assert.equal(measured().length, 1);
+    assert.equal(measured()[0].name, 'implement');
+    assert.equal(measured()[0].sec, 120);
+    assert.equal(measured()[0].summary, 'правлю flow.mjs');
+  });
+
+  it('timestamps дают sec, маркер старта и время события', () => {
+    const result = agentTools.stageReport({
+      card: CARD,
+      stage: 'tests',
+      timestamps: { start: '2026-12-18T10:00:00.000Z', end: '2026-12-18T10:01:30.000Z' },
+    });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.sec, 90);
+    const [event] = stages();
+    assert.equal(event.ts, '2026-12-18T10:01:30.000Z');
+    assert.equal(event.payload.at, '2026-12-18T10:00:00.000Z');
+    assert.equal(measured()[0].startedAt, '2026-12-18T10:00:00.000Z');
+  });
+
+  it('чужой stage - отказ, ничего не пишется', () => {
+    const result = agentTools.stageReport({ card: CARD, stage: 'deploy', sec: 60 });
+
+    assert.equal(result.ok, false);
+    assert.equal(code(result), ERROR_CODES.INVALID_ARGUMENT);
+    assert.match(result.reason, /чужой/);
+    assert.equal(stages().length, 0);
+    assert.equal(measured().length, 0);
+  });
+
+  it('длительность: sec или timestamps, ровно один и в границах', () => {
+    const both = agentTools.stageReport({
+      card: CARD, stage: 'implement', sec: 60,
+      timestamps: { start: '2026-12-18T10:00:00.000Z', end: '2026-12-18T10:01:00.000Z' },
+    });
+    assert.equal(code(both), ERROR_CODES.INVALID_ARGUMENT);
+    assert.equal(code(agentTools.stageReport({ card: CARD, stage: 'implement' })), ERROR_CODES.INVALID_ARGUMENT);
+    assert.equal(code(agentTools.stageReport({ card: CARD, stage: 'implement', sec: 0 })), ERROR_CODES.INVALID_ARGUMENT);
+    assert.equal(code(agentTools.stageReport({ card: CARD, stage: 'implement', sec: MAX_STAGE_SEC + 1 })), ERROR_CODES.INVALID_ARGUMENT);
+    const reversed = agentTools.stageReport({
+      card: CARD, stage: 'implement',
+      timestamps: { start: '2026-12-18T10:01:00.000Z', end: '2026-12-18T10:00:00.000Z' },
+    });
+    assert.equal(code(reversed), ERROR_CODES.INVALID_ARGUMENT);
+    assert.equal(stages().length, 0);
+  });
+
+  it('без открытого замера событие пишется, measured=false', () => {
+    const other = createFlowTools({ store, actor: 'agent', agent: 'coder-2' });
+
+    const result = other.stageReport({ card: CARD, stage: 'study', sec: 30 });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.measured, false);
+    assert.equal(stages().length, 1);
+    assert.equal(measured().length, 0);
+  });
+
+  it('agent без имени - INVALID_ARGUMENT', () => {
+    const leadTools = createFlowTools({ store, actor: 'lead' });
+
+    const result = leadTools.stageReport({ card: CARD, stage: 'implement', sec: 60 });
+
+    assert.equal(code(result), ERROR_CODES.INVALID_ARGUMENT);
+    assert.match(result.reason, /agent/);
+  });
+
+  it('card не найдена - CARD_NOT_FOUND', () => {
+    const result = agentTools.stageReport({ card: 'k404', stage: 'implement', sec: 60 });
+
+    assert.equal(code(result), ERROR_CODES.CARD_NOT_FOUND);
+    assert.equal(stages().length, 0);
+  });
+});
+
+describe('вердикты потоков: review_verdict и test_verdict', () => {
+  const events = (kind) => store.events.list({ cardId: CARD, kind });
+
+  it('review_verdict approve: событие с актором-агентом, числами и пояснением', () => {
+    const reviewTools = createFlowTools({ store, actor: 'agent', agent: 'review-1' });
+
+    const result = reviewTools.reviewVerdict({
+      card: CARD, verdict: 'approve', numbers: { passed: 12, failed: 0 }, notes: 'замечаний нет',
+    });
+
+    assert.equal(result.ok, true);
+    const [event] = events('review_verdict');
+    assert.equal(event.id, result.eventId);
+    assert.equal(event.actor, 'agent');
+    assert.equal(event.agent, 'review-1');
+    assert.deepEqual(event.payload, { verdict: 'approve', numbers: { passed: 12, failed: 0 }, notes: 'замечаний нет' });
+  });
+
+  it('block - канон O.2: review reject, test fail', () => {
+    const reviewTools = createFlowTools({ store, actor: 'agent', agent: 'review-1' });
+    const testTools = createFlowTools({ store, actor: 'agent', agent: 'tester-1' });
+
+    assert.equal(reviewTools.reviewVerdict({ card: CARD, verdict: 'block', notes: 'P1' }).verdict, 'reject');
+    assert.equal(testTools.testVerdict({ card: CARD, verdict: 'block', numbers: { passed: 1, failed: 1 } }).verdict, 'fail');
+    assert.equal(events('review_verdict')[0].payload.verdict, 'reject');
+    assert.equal(events('test_verdict')[0].payload.verdict, 'fail');
+  });
+
+  it('approve у тестов - канон ok', () => {
+    const testTools = createFlowTools({ store, actor: 'agent', agent: 'tester-1' });
+
+    const result = testTools.testVerdict({ card: CARD, verdict: 'approve', numbers: { passed: 4, failed: 0 } });
+
+    assert.equal(result.verdict, 'ok');
+    assert.equal(events('test_verdict')[0].payload.verdict, 'ok');
+  });
+
+  it('неизвестный verdict - INVALID_ARGUMENT', () => {
+    const reviewTools = createFlowTools({ store, actor: 'agent', agent: 'review-1' });
+
+    assert.equal(code(reviewTools.reviewVerdict({ card: CARD, verdict: 'lgtm' })), ERROR_CODES.INVALID_ARGUMENT);
+    assert.equal(events('review_verdict').length, 0);
+  });
+
+  it('commitRef карточки попадает в событие', () => {
+    store.cards.update(CARD, { commitRef: 'abc1234' });
+    const reviewTools = createFlowTools({ store, actor: 'agent', agent: 'review-1' });
+
+    reviewTools.reviewVerdict({ card: CARD, verdict: 'approve' });
+
+    assert.equal(events('review_verdict')[0].payload.commitRef, 'abc1234');
+  });
+
+  it('agent без имени и неизвестная карточка - отказы с кодом', () => {
+    const leadTools = createFlowTools({ store, actor: 'lead' });
+    assert.equal(code(leadTools.reviewVerdict({ card: CARD, verdict: 'approve' })), ERROR_CODES.INVALID_ARGUMENT);
+    const reviewTools = createFlowTools({ store, actor: 'agent', agent: 'review-1' });
+    assert.equal(code(reviewTools.testVerdict({ card: 'k404', verdict: 'approve' })), ERROR_CODES.CARD_NOT_FOUND);
+  });
+});

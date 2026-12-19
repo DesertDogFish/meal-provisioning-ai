@@ -1,0 +1,354 @@
+-- Схема БД оркестратора - единственный источник DDL (k4636, k4721, k4749, k5886):
+-- Приложение O.1 спеки (tasks/orchestrator-plugin-epic.md) ссылается сюда за формой таблиц.
+-- Применяется целиком из db.mjs при user_version < SCHEMA_VERSION. Таблицы IF NOT EXISTS:
+-- повторное применение безопасно, старые БД добирают колонки ALTER TABLE в db.mjs.
+-- Время - ISO-8601 UTC строкой: лексикографический порядок совпадает с хронологическим.
+--
+-- Сознательные отклонения от ранней формы O.1 (k4749; подробно - tasks/revise-v41.md):
+--  1) measurements.agent/model nullable: store API пишет туда NULL по умолчанию
+--     (measurements.add), v2-строки тоже содержат NULL; ужесточение требует правки API и вызовов
+--     вне среза (k5085). measurements.stages_json с v5 NOT NULL: миграция отказывает при NULL.
+--  2) agents.base_name/model nullable: agents.register вне среза допускает null
+--     (k5085: то же ограничение среза, что у measurements.agent/model).
+--  3) agents.status: live-status (§13.6) различает stale/dead; схема v4 принимает пять статусов (k4831).
+-- events.payload_json хранит JSON 'null', когда payload нет: колонка NOT NULL, а контракт
+-- events.append по-прежнему отдаёт null (не строку "null").
+-- measurements.stages_json: DEFAULT '[]' - store читает JSON-массив этапов
+-- (toMeasurement), объект '{}' ломал бы appendStage; NOT NULL с v5 (k5085).
+-- PRAGMA foreign_keys здесь не ставится: это настройка соединения, её включает openDatabase;
+-- файл схемы описывает только форму таблиц (иначе сырые потребители schemaSql получают чужой режим).
+
+CREATE TABLE IF NOT EXISTS columns (
+  id        TEXT PRIMARY KEY,
+  title     TEXT NOT NULL,
+  position  INTEGER NOT NULL UNIQUE,
+  wip_limit INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS releases (
+  id              TEXT PRIMARY KEY,
+  name            TEXT NOT NULL,
+  source_branch   TEXT NOT NULL,
+  release_branch  TEXT NOT NULL,
+  target_branch   TEXT NOT NULL,
+  status          TEXT NOT NULL DEFAULT 'preparing'
+                  CHECK (status IN ('preparing','running','blocked','pushing','done','cancelled')),
+  blocked         INTEGER NOT NULL DEFAULT 0 CHECK (blocked IN (0,1)),
+  block_reason    TEXT,
+  scope_locked_at TEXT,
+  pr_url          TEXT,
+  created_at      TEXT NOT NULL,
+  pushed_at       TEXT,
+  CHECK (release_branch <> target_branch)
+);
+
+-- cards: column_id - семантический id (triage|todo|in_progress|review|testing|pre_release|done|archive).
+-- Легаси c1..c4 мапятся миграцией (db.mjs). status_reason: manual|release_block|prev|stop.
+CREATE TABLE IF NOT EXISTS cards (
+  id             TEXT PRIMARY KEY,
+  column_id      TEXT NOT NULL REFERENCES columns(id),
+  title          TEXT NOT NULL,
+  type           TEXT NOT NULL DEFAULT 'feat',
+  priority       TEXT NOT NULL DEFAULT 'P2',
+  status         TEXT NOT NULL DEFAULT 'waiting'
+                 CHECK (status IN ('running','suspended','blocked','waiting','done','failed')),
+  status_reason  TEXT CHECK (status_reason IS NULL OR status_reason IN ('manual','release_block','prev','stop')),
+  blocked_reason TEXT,
+  complexity     INTEGER CHECK (complexity IS NULL OR complexity BETWEEN 1 AND 5),
+  estimate_min   INTEGER CHECK (estimate_min IS NULL OR estimate_min > 0),
+  due_at         TEXT,
+  release_id     TEXT REFERENCES releases(id),
+  parent_id      TEXT REFERENCES cards(id),
+  prev_id        TEXT REFERENCES cards(id),
+  order_no       INTEGER CHECK (order_no IS NULL OR order_no >= 1),
+  needs_images   INTEGER NOT NULL DEFAULT 0 CHECK (needs_images IN (0,1)),
+  tags_json      TEXT NOT NULL DEFAULT '[]',
+  note           TEXT NOT NULL DEFAULT '',
+  current_agent  TEXT,
+  current_model  TEXT,
+  pr_url         TEXT,
+  commit_ref     TEXT,
+  legacy_source  TEXT,
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL,
+  done_at        TEXT,
+  CHECK (parent_id IS NULL OR parent_id <> id),
+  CHECK (prev_id IS NULL OR prev_id <> id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_cards_epic_order ON cards(parent_id, order_no)
+  WHERE parent_id IS NOT NULL AND order_no IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_cards_column ON cards(column_id);
+CREATE INDEX IF NOT EXISTS idx_cards_parent ON cards(parent_id, order_no);
+CREATE INDEX IF NOT EXISTS idx_cards_release ON cards(release_id);
+CREATE INDEX IF NOT EXISTS idx_cards_status ON cards(status);
+CREATE INDEX IF NOT EXISTS idx_cards_prev ON cards(prev_id);
+
+CREATE TABLE IF NOT EXISTS card_comments (
+  id           TEXT PRIMARY KEY,
+  card_id      TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  author       TEXT NOT NULL,
+  source       TEXT NOT NULL CHECK (source IN ('human','agent')),
+  text         TEXT NOT NULL,
+  requires_ack INTEGER NOT NULL DEFAULT 0 CHECK (requires_ack IN (0,1)),
+  created_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_comments_card ON card_comments(card_id, created_at);
+
+CREATE TABLE IF NOT EXISTS card_comment_acks (
+  comment_id TEXT NOT NULL REFERENCES card_comments(id) ON DELETE CASCADE,
+  agent      TEXT NOT NULL,
+  acked_at   TEXT NOT NULL,
+  PRIMARY KEY (comment_id, agent)
+);
+
+-- Вложения: файлы вне БД (.dsh/attachments/<card>/<id>-<name>), наружу отдаётся id, не путь.
+CREATE TABLE IF NOT EXISTS attachments (
+  id       TEXT PRIMARY KEY,
+  card_id  TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  name     TEXT NOT NULL,
+  mime     TEXT NOT NULL CHECK (mime IN ('image/png','image/jpeg','image/webp','image/gif')),
+  size     INTEGER NOT NULL CHECK (size > 0 AND size <= 5242880),
+  rel_path TEXT NOT NULL UNIQUE,
+  added_by TEXT NOT NULL,
+  added_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_attachments_card ON attachments(card_id);
+
+CREATE TABLE IF NOT EXISTS events (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts            TEXT NOT NULL,
+  kind          TEXT NOT NULL,
+  card_id       TEXT REFERENCES cards(id),
+  agent         TEXT,
+  model         TEXT,
+  actor         TEXT NOT NULL DEFAULT 'system',
+  exp_id        TEXT,
+  arm           INTEGER CHECK (arm IS NULL OR arm IN (0,1)),
+  rules_version TEXT NOT NULL,
+  payload_json  TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_events_card ON events(card_id, ts);
+CREATE INDEX IF NOT EXISTS idx_events_kind ON events(kind, ts);
+CREATE INDEX IF NOT EXISTS idx_events_exp ON events(exp_id, arm, ts) WHERE exp_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS agents (
+  name              TEXT PRIMARY KEY,
+  base_name         TEXT,
+  model             TEXT,
+  status            TEXT NOT NULL DEFAULT 'idle'
+                    CHECK (status IN ('running','idle','stale','dead','retired')),
+  slot              TEXT,
+  last_seen_at      TEXT,
+  last_action_at    TEXT,
+  last_action_label TEXT,
+  created_at        TEXT NOT NULL,
+  retired_at        TEXT
+);
+
+CREATE TABLE IF NOT EXISTS measurements (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  card_id       TEXT REFERENCES cards(id),
+  agent         TEXT,
+  model         TEXT,
+  start_ts      TEXT NOT NULL,
+  finish_ts     TEXT,
+  estimate_min  INTEGER,
+  complexity    INTEGER CHECK (complexity IS NULL OR complexity BETWEEN 1 AND 5),
+  stages_json   TEXT NOT NULL DEFAULT '[]',
+  stages_source TEXT NOT NULL DEFAULT 'agent' CHECK (stages_source IN ('agent','hooks','mixed')),
+  tokens_in     INTEGER CHECK (tokens_in IS NULL OR tokens_in >= 0),
+  tokens_out    INTEGER CHECK (tokens_out IS NULL OR tokens_out >= 0),
+  tool_calls    INTEGER CHECK (tool_calls IS NULL OR tool_calls >= 0),
+  retries       INTEGER CHECK (retries IS NULL OR retries >= 0),
+  rounds        INTEGER CHECK (rounds IS NULL OR rounds >= 0)
+);
+CREATE INDEX IF NOT EXISTS idx_measurements_card ON measurements(card_id, start_ts);
+CREATE INDEX IF NOT EXISTS idx_measurements_open ON measurements(finish_ts) WHERE finish_ts IS NULL;
+
+CREATE TABLE IF NOT EXISTS release_check_runs (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  release_id   TEXT NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+  name         TEXT NOT NULL,
+  ok           INTEGER NOT NULL CHECK (ok IN (0,1)),
+  numbers_json TEXT NOT NULL DEFAULT '{}',
+  duration_sec INTEGER,
+  ts           TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key        TEXT PRIMARY KEY,
+  value_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+-- Статус CI по ветке (k5843): runtime-состояние процесса, общее для всех worktree,
+-- а не эфемерный tmp-файл. branch - PK: на ветку один актуальный статус; jobs_json -
+-- JSON-массив упавших job'ов (как events.payload_json). conclusion нужен правилам:
+-- cancelled/timed_out не красные, но и не зелёные.
+CREATE TABLE IF NOT EXISTS ci_status (
+  branch     TEXT PRIMARY KEY,
+  sha        TEXT NOT NULL DEFAULT '',
+  red        INTEGER NOT NULL DEFAULT 0 CHECK (red IN (0,1)),
+  conclusion TEXT NOT NULL DEFAULT '',
+  jobs_json  TEXT NOT NULL DEFAULT '[]',
+  run_url    TEXT NOT NULL DEFAULT '',
+  checked_at TEXT NOT NULL
+);
+
+-- Снапшоты Соула: откат обязателен, поэтому каждая запись - версия, а не перезапись.
+CREATE TABLE IF NOT EXISTS soul_versions (
+  role       TEXT NOT NULL,
+  version    INTEGER NOT NULL,
+  soul_text  TEXT NOT NULL,
+  changed_by TEXT NOT NULL,
+  changed_at TEXT NOT NULL,
+  PRIMARY KEY (role, version)
+);
+
+CREATE TABLE IF NOT EXISTS experiments (
+  id                 TEXT PRIMARY KEY,
+  lever_id           TEXT NOT NULL,
+  title              TEXT NOT NULL,
+  flag_key           TEXT NOT NULL,
+  metric             TEXT NOT NULL,
+  direction          TEXT NOT NULL CHECK (direction IN ('up','down')),
+  threshold_pct      REAL NOT NULL,
+  n_stop_cards       INTEGER NOT NULL,
+  n_stop_events      INTEGER NOT NULL,
+  status             TEXT NOT NULL DEFAULT 'running'
+                     CHECK (status IN ('running','adopted','reverted','extended','set_aside')),
+  priors_json        TEXT NOT NULL DEFAULT '{}',
+  decision_rule_json TEXT NOT NULL DEFAULT '{}',
+  result_json        TEXT,
+  started_at         TEXT NOT NULL,
+  stopped_at         TEXT
+);
+
+-- Идемпотентность мутаций (P18): ключ = хэш(инструмент + аргументы + актор + ключ вызова),
+-- результат пишется в той же транзакции, что и мутация.
+CREATE TABLE IF NOT EXISTS command_receipts (
+  receipt_key TEXT PRIMARY KEY,
+  tool        TEXT NOT NULL,
+  result_json TEXT NOT NULL,
+  created_at  TEXT NOT NULL
+);
+
+-- Уведомления центра S8 (k5812): payload - JSON-объект строкой, как events.payload_json.
+-- acked_at/acked_by заполняются один раз: повторный ack не перезаписывает первый.
+CREATE TABLE IF NOT EXISTS notifications (
+  id         TEXT PRIMARY KEY,
+  kind       TEXT NOT NULL,
+  card_id    TEXT,
+  payload    TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  acked_at   TEXT,
+  acked_by   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_unacked ON notifications(created_at) WHERE acked_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_notifications_card ON notifications(card_id, created_at);
+-- Гипотезы цикла улучшения (k5841): store - единственный писатель реестра,
+-- tasks/improvement-cycle.md - его рендер. Наблюдения - дочерние строки: история не
+-- перезаписывается, hypotheses.status хранит текущее состояние. evidence - вердиктная
+-- ячейка «доказательство» из Markdown: без неё рендер терял бы текст вердикта.
+CREATE TABLE IF NOT EXISTS hypotheses (
+  id         TEXT PRIMARY KEY,
+  text       TEXT NOT NULL,
+  prediction TEXT NOT NULL DEFAULT '',
+  metric     TEXT NOT NULL DEFAULT '',
+  status     TEXT NOT NULL DEFAULT 'проверяется',
+  evidence   TEXT NOT NULL DEFAULT '',
+  card_id    TEXT REFERENCES cards(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS hypothesis_observations (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  hypothesis_id TEXT NOT NULL REFERENCES hypotheses(id) ON DELETE CASCADE,
+  iteration     INTEGER NOT NULL CHECK (iteration >= 0),
+  text          TEXT NOT NULL,
+  status        TEXT,
+  created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_hypothesis_observations_h ON hypothesis_observations(hypothesis_id, id);
+
+-- Журналы процесса в store (k5842): источник правды - эти таблицы, tasks/*.md|jsonl - только
+-- рендер для git и людей. Имена колонок - поля рендера, поэтому строка журнала восстанавливается
+-- один в один; append-only, как и сами журналы.
+CREATE TABLE IF NOT EXISTS iterations (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  iteration TEXT,
+  card      TEXT NOT NULL,
+  date      TEXT NOT NULL,
+  t_code    TEXT NOT NULL,
+  t_review  TEXT NOT NULL,
+  rounds    TEXT NOT NULL,
+  gates     TEXT NOT NULL,
+  flakes    TEXT NOT NULL,
+  files     TEXT NOT NULL,
+  tree      TEXT NOT NULL,
+  outcome   TEXT NOT NULL,
+  note      TEXT NOT NULL DEFAULT '',
+  model     TEXT,
+  kind      TEXT,
+  ts        TEXT NOT NULL,
+  -- k5891: происхождение строки - замер (measured), ручной ввод (manual) или
+  -- опровергнутая ручная строка до k5891 (unreliable: числа заменены «нет данных»).
+  source    TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('measured','manual','unreliable'))
+);
+CREATE INDEX IF NOT EXISTS idx_iterations_number ON iterations(iteration);
+
+CREATE TABLE IF NOT EXISTS retros (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  iteration TEXT NOT NULL,
+  card      TEXT NOT NULL,
+  lesson    TEXT NOT NULL,
+  ts        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_retros_iteration ON retros(iteration);
+
+-- theories - реестр теорий: журнал «последняя строка по id побеждает», payload_json хранит
+-- запись целиком (tasks/theories.jsonl рендерится из неё без потерь).
+CREATE TABLE IF NOT EXISTS theories (
+  seq          INTEGER PRIMARY KEY AUTOINCREMENT,
+  id           TEXT NOT NULL,
+  at           TEXT NOT NULL,
+  card         TEXT,
+  agent        TEXT,
+  status       TEXT NOT NULL,
+  evidence     TEXT NOT NULL DEFAULT '',
+  path         TEXT,
+  observed     TEXT NOT NULL DEFAULT '',
+  payload_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_theories_id ON theories(id, seq);
+
+-- experiment_journal - журнал петли экспериментов (tasks/experiments.jsonl). Это не A/B-таблица
+-- experiments выше: у той пре-регистрация, у журнала - решение по правилу, одно на эксперимент.
+CREATE TABLE IF NOT EXISTS experiment_journal (
+  seq        INTEGER PRIMARY KEY AUTOINCREMENT,
+  id         TEXT NOT NULL UNIQUE,
+  rule_id    TEXT NOT NULL,
+  decision   TEXT NOT NULL CHECK (decision IN ('adopt','revert','extend','set_aside')),
+  effect_pct REAL,
+  ci_json    TEXT,
+  n_cards    INTEGER NOT NULL DEFAULT 0,
+  n_events   INTEGER NOT NULL DEFAULT 0,
+  started_at TEXT NOT NULL,
+  stopped_at TEXT,
+  reason     TEXT NOT NULL DEFAULT ''
+);
+
+-- Брифы карточек (k5868): бриф живёт в store, а не в tmp-файле. Версии не перезаписываются:
+-- текущая - максимальная version карточки, hash (sha256 текста) отличает версии между собой,
+-- agent - для кого написан бриф (NULL - общий бриф карточки).
+CREATE TABLE IF NOT EXISTS briefs (
+  id         TEXT PRIMARY KEY,
+  card_id    TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  agent      TEXT,
+  version    INTEGER NOT NULL CHECK (version >= 1),
+  text       TEXT NOT NULL,
+  hash       TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (card_id, version)
+);

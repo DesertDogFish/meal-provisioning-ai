@@ -6,6 +6,10 @@
 // фидбек (сортировка, статусы). Git-правила (журналы, дерево, коммит) — в отдельном файле.
 import { execFileSync } from 'node:child_process';
 import { UPDATED_PREFIX, contentHash, markerWithHash } from './lib/dashboard-sections.mjs';
+import { withBoard } from './lib/board.mjs';
+import { openStore } from './lib/store/index.mjs';
+import { seedBoardStore } from './tests/seed-board-store.mjs';
+import { seedCiStatus } from './tests/seed-ci-status.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,13 +18,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 const ROOT = process.cwd();
 let dir = null;
 
-const CARD = (id, columnId, note = 'Задача: tasks/t.md\nОценка: C2 · 10 мин', extra = {}) => ({ id, columnId, title: id, note, comments: [], images: [], ...extra });
+const CARD = (id, columnId, note = 'Задача: tasks/t.md\nОценка: C2 · 10 мин', extra = {}) => ({ id, columnId, title: id, note, comments: [], images: [], createdAt: '2026-12-01T00:00:00.000Z', ...extra });
 
 function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6, completedColumnId = 'c4', taskFiles = {}, feedback = null, cycle = null, cycleJson = null, retro = null } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
+  fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(dir, 'dsh-orchestrator'), { recursive: true });
   fs.rmSync(path.join(dir, 'scripts', 'process-config.json'), { force: true });
   fs.writeFileSync(
     path.join(dir, '.dsh-kanban.json'),
@@ -57,6 +62,12 @@ function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6
       continue;
     }
   }
+  // Рантайм читает доску из store: тестовая доска импортируется тем же migrate-to-store,
+  // что и в жизни. Store не должен попадать в git status - в проекте он в .gitignore.
+  try {
+    fs.appendFileSync(path.join(dir, '.git', 'info', 'exclude'), '\n.dsh/\n');
+    execFileSync('node', ['scripts/migrate-to-store.mjs', '--apply'], { cwd: dir, stdio: 'ignore', timeout: 60000 });
+  } catch { /* доска не мигрирует - guard увидит пустую доску и это заметно в тесте */ }
   return dir;
 }
 
@@ -91,6 +102,75 @@ describe('guard.mjs: API-режим --json', () => {
     expect(Array.isArray(j.problems)).toBe(true);
     expect(j.problems.some((p) => p.text.includes('DONE'))).toBe(true);
     expect(j.counts.problems).toBe(j.problems.length);
+  });
+});
+
+describe('guard.mjs: --worktree - чужой долг не блокирует (k4645 #18)', () => {
+  let wtParent = null;
+  const addLinked = () => {
+    wtParent = fs.mkdtempSync(path.join(os.tmpdir(), 'wtx-'));
+    const wt = path.join(wtParent, 'wt-x');
+    execFileSync('git', ['worktree', 'add', '-q', wt, '-b', 'coder-x'], { cwd: dir, encoding: 'utf8' });
+    return wt;
+  };
+  const acquire = (wt, card) => execFileSync('node', ['scripts/worktree-lease.mjs', 'acquire', '--worktree', wt, '--owner', 'coder-x', '--card', card], { cwd: dir, encoding: 'utf8' });
+  const lastJson = (out) => JSON.parse(out.trim().split('\n').at(-1));
+  afterEach(() => {
+    if (wtParent && fs.existsSync(wtParent)) fs.rmSync(wtParent, { recursive: true, force: true });
+    wtParent = null;
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('своя карточка (lease) блокирует, чужая - предупреждение', () => {
+    makeProject({
+      cards: [CARD('k1', 'c2', 'Задача: tasks/k1.md\nОценка: C2 · 10 мин'), CARD('k2', 'c2', 'Задача: tasks/k2.md\nОценка: C2 · 10 мин')],
+      taskFiles: { 'k1.md': 'Status: IN_PROGRESS\n', 'k2.md': 'Status: IN_PROGRESS\n' },
+    });
+    const wt = addLinked();
+    acquire(wt, 'k1');
+    const r = guard(['--worktree', wt, '--json'], wt);
+    const j = lastJson(r.out);
+    const own = j.problems.map((p) => p.text).join('\n');
+    const foreign = j.foreign.map((p) => p.text).join('\n');
+    expect(own).toMatch(/k1/);
+    expect(own).not.toMatch(/k2/);
+    expect(foreign).toMatch(/k2/);
+    expect(foreign).not.toMatch(/k1/);
+    // в linked worktree режим включается сам, без флага
+    const auto = lastJson(guard(['--json'], wt).out);
+    expect(auto.foreign.map((p) => p.text).join('\n')).toMatch(/k2/);
+    // в главном checkout (вне worktree) чужой долг по-прежнему блокирует
+    const off = lastJson(guard(['--json'], dir).out);
+    expect(off.problems.map((p) => p.text).join('\n')).toMatch(/k2/);
+  });
+
+  it('только чужой долг - --strict выходит 0', () => {
+    makeProject({
+      cards: [CARD('k1', 'c2', 'Задача: tasks/k1.md\nОценка: C2 · 10 мин'), CARD('k2', 'c2', 'Задача: tasks/k2.md\nОценка: C2 · 10 мин')],
+      taskFiles: { 'k1.md': 'Status: IN_PROGRESS\n', 'k2.md': 'Status: IN_PROGRESS\n' },
+    });
+    const wt = addLinked();
+    // конфиг пишем в само дерево: untracked файл главного checkout в linked worktree не виден
+    const wtStore = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      wtStore.settings.set('pool.models', [{ model: 'm/1', count: 2 }]);
+      wtStore.settings.set('pool.branch', 'dev');
+      wtStore.settings.set('pool.worktreePolicy', 'all-coders');
+      wtStore.settings.set('pool.approvedBy', 'owner');
+      wtStore.settings.set('pool.date', '2026-12-17');
+    } finally { wtStore.close(); }
+    acquire(wt, 'k1');
+    fs.appendFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), JSON.stringify({
+      kind: 'start', ts: new Date().toISOString(), card: 'k1', agent: 'coder-x', role: 'coder',
+      model: 'm/1', brief: 'tmp/brief-coder-x.md', estimate_min: 10, complexity: 2, worktree: wt.replace(/\\/g, '/'),
+    }) + '\n');
+    const r = guard(['--worktree', wt, '--json', '--strict'], wt);
+    const j = lastJson(r.out);
+    expect(j.counts.foreign).toBeGreaterThan(0);
+    expect(j.foreign.map((p) => p.text).join('\n')).toMatch(/k2/);
+    expect(j.problems).toEqual([]);
+    expect(r.code).toBe(0);
   });
 });
 
@@ -240,14 +320,20 @@ describe('guard.mjs: доска и WIP', () => {
     expect(has(r.out, 'WIP')).toBe(true);
   });
 
-  it('пул из отслеживаемого scripts/process-config.json (а не tmp)', () => {
+  it('пул из store (а не tmp)', () => {
     makeProject({
       cards: [CARD('k1', 'c2', 'Задача: tasks/t.md\nОценка: C2 · 10 мин')],
       taskFiles: { 't.md': 'Status: IN_PROGRESS\n' },
     });
-    fs.writeFileSync(path.join(dir, 'scripts', 'process-config.json'), JSON.stringify({ pool: { size: 1, members: ['coder-1'], models: { 'coder-1': 'm/x' }, reviewer: 0, approvedBy: 'owner', date: '2026-12-14', worktreePolicy: 'all-coders' } }), 'utf8');
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      store.settings.set('pool.models', [{ model: 'm/x', count: 1 }]);
+      store.settings.set('pool.worktreePolicy', 'all-coders');
+      store.settings.set('pool.approvedBy', 'owner');
+      store.settings.set('pool.date', '2026-12-14');
+    } finally { store.close(); }
     const r = guard();
-    expect(r.out).toMatch(/пул: пул 1 \(coder-1\).*scripts\/process-config\.json → pool/);
+    expect(r.out).toMatch(/пул: пул 1 \(coder-1\).*store → pool/);
   });
 
   it('пул объявлен на 3: три In Progress — не косяк WIP', () => {
@@ -277,27 +363,35 @@ describe('guard.mjs: доска и WIP', () => {
 
   it('completedAt у карточки не в Done → косяк', () => {
     makeProject({
-      cards: [CARD('k1', 'c1', 'Задача: tasks/t.md', { completedAt: '2026-12-12T00:00:00Z' })],
+      cards: [CARD('k1', 'c1', 'Задача: tasks/t.md')],
       taskFiles: { 't.md': 'Status: READY\n' },
     });
+    // В store дата закрытия - отдельное поле done_at: ставим её карточке не в Done.
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      store.cards.update('k1', { doneAt: '2026-12-12T00:00:00Z' });
+    } finally {
+      store.close();
+    }
     const r = guard();
     expect(r.out).toMatch(/completedAt у карточек не в Done/);
   });
 
-  it('метка, которой нет в labels → косяк (панель покажет «доска испорчена»)', () => {
+  it('метки store выводятся из tags карточек - «призрачной» метки не бывает', () => {
     makeProject({
       cards: [CARD('k1', 'c1', 'Задача: tasks/t.md', { label: 'ghost' })],
       labels: [{ name: 'bug' }],
       taskFiles: { 't.md': 'Status: READY\n' },
     });
     const r = guard();
-    expect(r.out).toMatch(/несуществующие метки/);
+    // Файловые labels больше не источник: метка карточки - её tag в store.
+    expect(r.out).not.toMatch(/несуществующие метки/);
   });
 
-  it('schemaVersion не 6 → косяк', () => {
+  it('доска из store нормализуется в schemaVersion 6: старый файл не подставляется', () => {
     makeProject({ cards: [CARD('k1', 'c1')], schemaVersion: 5, taskFiles: { 't.md': 'Status: READY\n' } });
     const r = guard();
-    expect(r.out).toMatch(/schemaVersion не 6/);
+    expect(r.out).not.toMatch(/schemaVersion не 6/);
   });
 
   it('свежая H без наблюдений не считается мёртвой', () => {
@@ -372,6 +466,10 @@ describe('guard.mjs: доска и WIP', () => {
     expect(clean.code).toBe(0);
 
     fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ schemaVersion: 5, completedColumnId: 'c4', columns: [], labels: [], cards: [CARD('k9', 'c1')] }), 'utf8');
+    // Store - источник рантайма: без него доска пуста, и tasks/t.md остаётся сиротой.
+    for (const f of ['orchestrator.db', 'orchestrator.db-wal', 'orchestrator.db-shm']) {
+      fs.rmSync(path.join(dir, '.dsh', f), { force: true });
+    }
     expect(guard(['--strict']).code).toBe(1);
   });
 });
@@ -597,7 +695,7 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     startAgent();
     const r = guard();
     expect(r.out).toMatch(/пул не объявлен/);
-    expect(r.out).toMatch(/< пул 2/);
+    expect(r.out).toMatch(/< WIP 2/);
   });
 
   it('объявленный пул 1 и один активный кодер → нехватки нет', () => {
@@ -605,7 +703,7 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     writePool({ ...POOL, size: 1, members: ['coder-x'] });
     startAgent();
     const r = guard();
-    expect(r.out).not.toMatch(/< пул 1/);
+    expect(r.out).not.toMatch(/< WIP 1/);
     expect(r.out).toMatch(/пул: пул 1/);
   });
 
@@ -618,7 +716,7 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     writePool(POOL);
     startAgent();
     const r = guard();
-    expect(r.out).not.toMatch(/< пул 2/);
+    expect(r.out).not.toMatch(/< WIP 2/);
     expect(r.out).toMatch(/простой обоснован/);
   });
 
@@ -635,7 +733,7 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     expect(r.out).toMatch(/должна называть k-id/);
     expect(r.out).toMatch(/Что вызвать/);
     expect(r.out).toMatch(/Параметры:/);
-    expect(r.out).toMatch(/откуда: scripts\/process-config\.json → pool\.members/);
+    expect(r.out).toMatch(/откуда: store → pool\.models/);
     expect(r.out).toMatch(/варианты:/);
   });
 
@@ -676,10 +774,9 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     expect(r.out).toMatch(/обоснование простоя повторяется 3\+ итераций/);
   });
 
-  it('tmp/ci-status.json без sha → заметно «пересобери», но не блокирует (нет токена — не тупик)', () => {
+  it('статус CI без sha → заметно «пересобери», но не блокирует (нет токена — не тупик)', () => {
     makeProject();
-    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'tmp', 'ci-status.json'), JSON.stringify({ red: false, conclusion: 'success', jobs: [], at: new Date().toISOString() }), 'utf8');
+    seedCiStatus({ dir, status: { red: false, conclusion: 'success', jobs: [], at: new Date().toISOString() } });
     const r = guard();
     expect(r.out).toMatch(/без sha/);
     expect(r.out).toMatch(/пересобери: node scripts\/ci-status\.mjs/);
@@ -804,7 +901,7 @@ describe('k2153: простой из пула и живых агентов', () 
     writePool2();
     const r = guard();
     expect(has(r.out, 'простой'), 'OUT_LOW: ' + r.out.replace(/\n/g, ' | ')).toBe(true);
-    expect(r.out).toMatch(/< пул 2/);
+    expect(r.out).toMatch(/< WIP 2/);
   });
 });
 
@@ -833,7 +930,7 @@ describe('k2529: пул по максимуму - Todo и свободный с�
     startAgent2('coder-1', 'k1');
     const r = guard();
     expect(has(r.out, 'простой'), 'OUT_1: ' + r.out.replace(/\n/g, ' | ')).toBe(true);
-    expect(r.out).toMatch(/< пул 2/);
+    expect(r.out).toMatch(/< WIP 2/);
   });
 
   it('Todo и 2 кодера - зелёное', () => {
@@ -842,7 +939,7 @@ describe('k2529: пул по максимуму - Todo и свободный с�
     startAgent2('coder-1', 'k1');
     startAgent2('coder-2', 'k2');
     const r = guard();
-    expect(r.out, 'OUT_2: ' + r.out.replace(/\n/g, ' | ')).not.toMatch(/< пул 2/);
+    expect(r.out, 'OUT_2: ' + r.out.replace(/\n/g, ' | ')).not.toMatch(/< WIP 2/);
   });
 
   it('обоснование «нет подходящей» с причиной и сроком - зелёное (пересечение называет карточку в Review)', () => {
@@ -854,7 +951,7 @@ describe('k2529: пул по максимуму - Todo и свободный с�
     writePool2();
     startAgent2('coder-1', 'k1');
     const r = guard();
-    expect(r.out, 'OUT_J: ' + r.out.replace(/\n/g, ' | ')).not.toMatch(/< пул 2/);
+    expect(r.out, 'OUT_J: ' + r.out.replace(/\n/g, ' | ')).not.toMatch(/< WIP 2/);
     expect(r.out).toMatch(/простой обоснован/);
   });
 });
@@ -902,7 +999,7 @@ describe('k3670: смесь моделей пула — занятость по 
     startAgent('coder-2bb', 'k2', SAVANT);
     const r = guard();
     expect(has(r.out, 'простой')).toBe(true);
-    expect(r.out).toMatch(/< пул 3/);
+    expect(r.out).toMatch(/< WIP 3/);
     expect(r.out).toMatch(/свободен слот на opencode-go\/deepseek-v4\.1-flash/);
     expect(r.out).not.toMatch(/не объявлена в пуле/);
   });
@@ -925,7 +1022,7 @@ describe('k3670: смесь моделей пула — занятость по 
     startAgent('coder-2bb', 'k2', SAVANT);
     startAgent('coder-2cc', 'k3', DEEPSEEK);
     const r = guard();
-    expect(r.out).not.toMatch(/< пул 3/);
+    expect(r.out).not.toMatch(/< WIP 3/);
     expect(r.out).not.toMatch(/занята .* сверх объявленной смеси/);
   });
 
@@ -1007,6 +1104,60 @@ describe('k2429: простой ревьюера при Review>0 - красно�
     expect(r.out).not.toMatch(/ревьюер не запущен/);
   });
 });
+
+describe('k3541: Triage - разбор и оценка до старта', () => {
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('карточка в Triage без оценки - замечание, с оценкой - нет', () => {
+    makeProject({ taskFiles: { 't.md': 'Status: TRIAGE\n' } });
+    const writeBoard = (note) => {
+      fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({
+        schemaVersion: 6, completedColumnId: 'c4',
+        columns: [{ id: 'c3467' }, { id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }],
+        labels: [{ name: 'bug' }],
+        cards: [{ id: 'k1', columnId: 'c3467', title: 't', note, comments: [] }],
+      }), 'utf8');
+      seedBoardStore({ boardFile: path.join(dir, '.dsh-kanban.json'), storeFile: path.join(dir, '.dsh', 'orchestrator.db') });
+    };
+    writeBoard('Задача: tasks/t.md');
+    expect(guard().out).toMatch(/Triage без оценки/);
+    writeBoard('Задача: tasks/t.md\nОценка: C2 · 10 мин');
+    expect(guard().out).not.toMatch(/Triage без оценки/);
+  });
+});
+
+describe('k4530: пуш-правило не в pre-commit; заморозка H', () => {
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('--pre-commit снимает пуш-проблему, обычный прогон её видит, --ci не менялся', () => {
+    makeProject();
+    const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
+    git('branch', '-M', 'main');
+    git('update-ref', 'refs/remotes/origin/main', git('rev-parse', 'HEAD'));
+    fs.writeFileSync(path.join(dir, 'src', 'b.ts'), 'export const b = 2;\n', 'utf8');
+    git('add', '-A');
+    git('commit', '-q', '--no-verify', '-m', 'k2: approve');
+    const approve = git('rev-parse', 'HEAD');
+    fs.appendFileSync(path.join(dir, 'tasks', 'reviews.jsonl'), JSON.stringify({ card: 'k2', reviewer: 'lead', verdict: 'approve', commit: approve }) + '\n');
+
+    expect(guard().out).toMatch(/незапушенные approve-коммиты/);
+    expect(guard(['--pre-commit']).out).not.toMatch(/незапушенные approve-коммиты/);
+    expect(guard(['--ci']).out).not.toMatch(/незапушенные approve-коммиты/);
+  });
+});
+
 
 describe('k3748: guard из worktree читает файлы задач через главный checkout', () => {
   let wt = null;
@@ -1112,6 +1263,29 @@ describe('k3872: закрытие итерации не делает H «бук�
     const r = guard(['--closing-card', 'k1', '--closing-iteration', '9']);
     expect(r.out).not.toMatch(PROBLEM);
     expect(r.out).toMatch(/движется 1/);
+  });
+});
+
+describe('k4586: подсказка guard «доска записана CLI»', () => {
+  beforeEach(() => { dir = null; });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  const jsonOf = (r) => JSON.parse(r.out.trim().split('\n').at(-1));
+
+  it('после CLI-записи подсказывает перезагрузить панель, после записи панели - молчит', () => {
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' } });
+    const boardFile = path.join(dir, '.dsh-kanban.json');
+    withBoard((b) => { b.cards[0].title = 'записано CLI'; }, { file: boardFile });
+    expect(jsonOf(guard(['--json'])).notes.join(' ')).toMatch(/доска записана CLI/);
+
+    // панель пишет своей копией из памяти и транзакцию не обновляет: подсказка снимается
+    const board = JSON.parse(fs.readFileSync(boardFile, 'utf8'));
+    board.cards[0].title = 'записано панелью';
+    fs.writeFileSync(boardFile, JSON.stringify(board), 'utf8');
+    expect(jsonOf(guard(['--json'])).notes.join(' ')).not.toMatch(/доска записана CLI/);
   });
 });
 

@@ -7,13 +7,15 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+
+import { bashPath, describeBash } from './lib/test-bash.mjs';
 
 const ROOT = process.cwd();
 let dir = null;
 
 function sh(cmd, cwd) {
-  return execFileSync('bash', ['-lc', cmd], { cwd, encoding: 'utf8' });
+  return execFileSync(bashPath(), ['-lc', cmd], { cwd, encoding: 'utf8' });
 }
 
 /** Мини-репозиторий: git init + файлы, чтобы git diff/ls-files работали как в проекте. */
@@ -23,6 +25,7 @@ function makeRepo(files) {
   fs.copyFileSync(path.join(ROOT, 'scripts', 'typecheck-scope.mjs'), path.join(dir, 'scripts', 'typecheck-scope.mjs'));
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'session-files.mjs'), path.join(dir, 'scripts', 'lib', 'session-files.mjs'));
+  fs.cpSync(path.join(ROOT, 'dsh-orchestrator'), path.join(dir, 'dsh-orchestrator'), { recursive: true });
   sh('git init -q && git config user.email t@t && git config user.name t', dir);
   fs.writeFileSync(path.join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: true, noEmit: true, jsx: 'react-jsx', moduleResolution: 'bundler', module: 'ESNext', target: 'ES2020', skipLibCheck: true }, include: ['src'] }, null, 2));
   sh('git add -A && git commit -q -m base', dir);
@@ -52,7 +55,7 @@ function run(args = ['--json']) {
   return { code, json, raw: out };
 }
 
-describe('typecheck-scope.mjs', () => {
+describeBash('typecheck-scope.mjs', () => {
   beforeEach(() => {
     dir = null;
   });
@@ -70,7 +73,7 @@ describe('typecheck-scope.mjs', () => {
     expect(r.code).toBe(0);
   });
 
-  it('берёт только .ts/.tsx и игнорирует node_modules, dist, tmp, coverage', () => {
+  it('берёт только .ts/.tsx и игнорирует node_modules, dist, tmp, coverage, provisions', () => {
     makeRepo({
       'src/a.ts': 'export const a = 1;\n',
       'src/b.tsx': 'export const b = 2;\n',
@@ -79,6 +82,7 @@ describe('typecheck-scope.mjs', () => {
       'dist/y.ts': 'nope\n',
       'tmp/z.ts': 'nope\n',
       'coverage/w.ts': 'nope\n',
+      'provisions/orchestrator-panel-app/src/panel.ts': 'nope\n',
     });
     const r = run();
     expect(r.json, `не JSON: ${r.raw.slice(0, 300)}`).not.toBeNull();
@@ -88,6 +92,7 @@ describe('typecheck-scope.mjs', () => {
     expect(scope.some((f) => f.includes('node_modules'))).toBe(false);
     expect(scope.some((f) => f.includes('dist/'))).toBe(false);
     expect(scope.some((f) => f.includes('tmp/'))).toBe(false);
+    expect(scope.some((f) => f.includes('provisions/'))).toBe(false);
     expect(scope.some((f) => f.endsWith('.md'))).toBe(false);
   });
 

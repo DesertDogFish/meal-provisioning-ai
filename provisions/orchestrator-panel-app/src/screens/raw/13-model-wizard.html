@@ -1,0 +1,154 @@
+<div class="page-under" aria-hidden="true" inert>
+    <iframe class="under-frame" src="/06-settings?state=models" title="Настройки под мастером добавления модели" tabindex="-1"></iframe>
+  </div>
+  <div class="modal-backdrop" aria-hidden="true"></div>
+
+  <div class="modal mzw-modal" role="dialog" aria-modal="true" aria-labelledby="mzw-title">
+    <div class="modal-head">
+      <h1 class="modal-title" id="mzw-title">Добавить модель в пул</h1>
+      <a class="btn-icon" href="/06-settings?state=models" aria-label="Закрыть мастер"><i class="i i-x" aria-hidden="true"></i></a>
+    </div>
+
+    <div class="modal-body mzw-body">
+      <nav class="mzw-steps" aria-label="Шаги мастера">
+        <a class="mzw-step" data-step="model" href="?state=model"><span class="mzw-num" aria-hidden="true">1</span>Модель</a>
+        <a class="mzw-step" data-step="check" href="?state=check"><span class="mzw-num" aria-hidden="true">2</span>Проверка</a>
+        <a class="mzw-step" data-step="slots" href="?state=slots"><span class="mzw-num" aria-hidden="true">3</span>Слоты</a>
+      </nav>
+
+      <section class="mzw-content" data-step="model" aria-label="Шаг 1. Модель">
+        <p class="mzw-lead">Выбери провайдера из профиля DSH и модель из его каталога. Если каталог не отдан runtime, можно ввести <span class="mono">provider/model-id</span> вручную.</p>
+
+        <div class="mzw-grid">
+          <div class="field">
+            <label class="field-label" for="mzw-provider">Провайдер</label>
+            <div class="select-wrap">
+              <select class="select" id="mzw-provider">
+                <option selected>opencode-go</option>
+                <option>subq</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="mzw-model">id модели</label>
+            <div class="select-wrap">
+              <select class="select" id="mzw-model">
+                <option selected>deepseek-v4.1-pro</option>
+                <option>deepseek-v4.1-flash</option>
+              </select>
+              <i class="i i-chev-down" aria-hidden="true"></i>
+            </div>
+          </div>
+        </div>
+
+        <label class="mzw-check">
+          <input type="checkbox" checked aria-label="Модель понимает картинки">
+          <span class="mzw-check-box" aria-hidden="true"></span>
+          <span>понимает картинки</span>
+        </label>
+
+        <p class="field-hint">Если модель уже в <span class="mono">allowedModels</span> профиля, мастер после проверки сразу перейдёт к шагу «Слоты».</p>
+      </section>
+
+      <section class="mzw-content" data-step="check" aria-label="Шаг 2. Проверка профиля DSH">
+        <div class="mzw-summary">
+          <div class="mzw-summary-main">
+            <span class="mzw-summary-label">Выбранная модель</span>
+            <span class="mzw-summary-model">opencode-go/deepseek-v4.1-pro</span>
+          </div>
+          <span class="tag">нет в allowedModels</span>
+        </div>
+
+        <div class="mzw-banner">
+          <i class="i i-alert" aria-hidden="true"></i>
+          <div><strong>Модель не зарегистрирована в профиле DSH: спавн её не увидит.</strong>Добавь запись провайдера и строку в allowedModels. Плагин сам файл профиля не правит.</div>
+        </div>
+
+        <div class="mzw-code-card">
+          <div class="mzw-code-head"><span>cordis.patch.yml</span><span>сниппет</span></div>
+          <pre class="mzw-code">providers:
+  opencode-go:
+    id: opencode-go
+    contextWindow: 200000
+    maxTokens: 8192
+    input: [text, image]
+allowedModels:
+  - opencode-go/deepseek-v4.1-pro</pre>
+        </div>
+
+        <div class="mzw-code-actions">
+          <button class="btn btn-secondary" type="button"><i class="i i-copy" aria-hidden="true"></i>Скопировать сниппет</button>
+          <button class="btn btn-ghost" type="button"><i class="i i-expand" aria-hidden="true"></i>Открыть файл профиля</button>
+        </div>
+
+        <div class="mzw-status">
+          <span class="field-label">Статус в пуле</span>
+          <span class="tag">неактивна: нет в профиле</span>
+        </div>
+
+        <p class="field-hint">Можно добавить в пул сразу — статус unregistered. Тик раз в минуту перепроверит каталог после правки конфига и перезапуска DSH; когда модель появится, она станет active без повторных действий.</p>
+      </section>
+
+      <section class="mzw-content" data-step="slots" aria-label="Шаг 3. Слоты">
+        <div class="mzw-summary">
+          <div class="mzw-summary-main">
+            <span class="mzw-summary-label">Модель</span>
+            <span class="mzw-summary-model">opencode-go/deepseek-v4.1-pro</span>
+          </div>
+          <span class="tag">unregistered</span>
+        </div>
+
+        <div class="mzw-grid">
+          <div class="field">
+            <label class="field-label" for="mzw-count">count</label>
+            <input class="input" id="mzw-count" type="number" min="1" max="8" value="1">
+          </div>
+          <div class="field">
+            <label class="field-label" for="mzw-maxworkers">maxWorkers</label>
+            <input class="input" id="mzw-maxworkers" type="number" min="1" max="8" value="1">
+          </div>
+        </div>
+
+        <div class="mzw-preview">
+          <div class="mzw-preview-head"><span>Итоговый пул</span><span>WIP</span></div>
+          <div class="mzw-preview-row"><span class="mono">deepseek-v4.1-flash</span><span class="count">× 2 · 2</span></div>
+          <div class="mzw-preview-row"><span class="mono">savant-1.4</span><span class="count">× 1 · 1</span></div>
+          <div class="mzw-preview-row"><span class="mono">deepseek-v4.1-pro</span><span class="count">× 1 · 1</span></div>
+          <div class="mzw-preview-total"><span>Слотов 4 · сумма WIP 4</span><span>порог 3</span></div>
+        </div>
+
+        <div class="notice notice--warning">
+          <i class="i i-alert" aria-hidden="true"></i>
+          <div>Сумма WIP 4 выше порога 3 — оркестратор будет предупреждать, но не блокировать работу.</div>
+        </div>
+
+        <p class="field-hint">Модель добавится как unregistered; удаление из пула модель из профиля DSH не удаляет.</p>
+      </section>
+    </div>
+
+    <div class="modal-foot mzw-foot" data-foot="model">
+      <span class="mzw-foot-hint">Шаг 1 из 3 · профиль DSH</span>
+      <div class="modal-actions">
+        <a class="btn btn-secondary" href="/06-settings?state=models">Отмена</a>
+        <a class="btn btn-primary" href="?state=check">Проверить</a>
+      </div>
+    </div>
+
+    <div class="modal-foot mzw-foot" data-foot="check">
+      <span class="mzw-foot-hint">Шаг 2 из 3 · проверка каталога</span>
+      <div class="modal-actions">
+        <a class="btn btn-secondary" href="?state=model">Назад</a>
+        <a class="btn btn-primary" href="?state=slots">Далее</a>
+      </div>
+    </div>
+
+    <div class="modal-foot mzw-foot" data-foot="slots">
+      <span class="mzw-foot-hint">Шаг 3 из 3 · слоты</span>
+      <div class="modal-actions">
+        <a class="btn btn-secondary" href="?state=check">Назад</a>
+        <a class="btn btn-primary" href="/06-settings?state=models">Добавить в пул</a>
+      </div>
+    </div>
+  </div>

@@ -1,0 +1,365 @@
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { copyScriptsFixture } from '../../testlib/fixtures.mjs';
+import { seedBoardStore } from '../../testlib/seed-board-store.mjs';
+import { afterEach, describe, it } from 'node:test';
+import { expect } from '../../testlib/expect.mjs';
+
+let dir = null;
+
+function makeProject() {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'timer-'));
+  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+  copyScriptsFixture(dir, ['agent-timer.mjs', 'blocked-reasons.mjs', 'mode-guard.mjs', 'process-budget.mjs']);
+  return dir;
+}
+function run(args) {
+  return execFileSync('node', ['scripts/agent-timer.mjs', ...args], { cwd: dir, encoding: 'utf8' });
+}
+const records = () => fs.readFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), 'utf8')
+  .split('\n').filter(Boolean).map((l) => JSON.parse(l));
+
+afterEach(() => {
+  if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  dir = null;
+});
+
+describe('agent-timer: branch/worktree ревьюемого (k2089)', () => {
+  it('start сохраняет ветку и worktree, finish переносит их в замер', () => {
+    makeProject();
+    run(['start', '--card', 'k1', '--agent', 'rev-1', '--role', 'reviewer', '--branch', 'feat/x', '--worktree', '../wt-x', '--complexity', '2']);
+    run(['finish', '--agent', 'rev-1', '--outcome', 'PASS']);
+    // finish теперь дописывает stage-записи (#12): ищем по kind, а не по порядку.
+    const start = records().find((r) => r.kind === 'start');
+    const finish = records().find((r) => r.kind === 'finish');
+    expect(start).toMatchObject({ kind: 'start', branch: 'feat/x', worktree: '../wt-x' });
+    expect(finish).toMatchObject({ kind: 'finish', branch: 'feat/x', worktree: '../wt-x' });
+  });
+
+  it('без флагов - пустые строки, а не undefined', () => {
+    makeProject();
+    run(['start', '--card', 'k1', '--agent', 'coder-1', '--complexity', '2']);
+    expect(records()[0]).toMatchObject({ branch: '', worktree: '' });
+  });
+});
+
+describe('reviewer-readonly: имя review* стартует только ревьюером', () => {
+  it('review-1 без --role reviewer - отказ', () => {
+    makeProject();
+    const res = spawnSync('node', ['scripts/agent-timer.mjs', 'start', '--card', 'k1', '--agent', 'review-1', '--complexity', '2'], { cwd: dir, encoding: 'utf8' });
+    expect(res.status).toBe(2);
+    expect(res.stderr).toMatch(/не кодит/);
+  });
+
+  it('review-1 с --role reviewer - старт с ролью reviewer', () => {
+    makeProject();
+    run(['start', '--card', 'k1', '--agent', 'review-1', '--role', 'reviewer', '--complexity', '2']);
+    expect(records()[0]).toMatchObject({ kind: 'start', role: 'reviewer', agent: 'review-1' });
+  });
+});
+
+describe('agent-timer: калибровка оценок по факту (k2503)', () => {
+  const seed = (records) => {
+    fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), records.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  };
+  const HISTORY = [
+    { kind: 'finish', card: 'k1', agent: 'a1', complexity: 4, estimate_min: 90, total_min: 18 },
+    { kind: 'finish', card: 'k2', agent: 'a1', complexity: 4, estimate_min: 90, total_min: 20 },
+  ];
+
+  it('estimate без --min считает минуты из калибровки и печатает строку для note карточки', () => {
+    makeProject();
+    seed(HISTORY);
+    const out = run(['estimate', '--agent', 'coder-1', '--complexity', '4']);
+    expect(out).toContain('из факта: C4 × 4.8 мин/ед = 19 мин');
+    expect(out).toContain('в note карточки: Оценка: C4 · 19 мин');
+    expect(records().find((r) => r.kind === 'estimate')).toMatchObject({ min: 19, complexity: 4 });
+  });
+
+  it('estimate с ручной оценкой показывает расхождение с калибровкой', () => {
+    makeProject();
+    seed(HISTORY);
+    const out = run(['estimate', '--agent', 'coder-1', '--complexity', '4', '--min', '90']);
+    expect(out).toContain('калибровка: C4 × 4.8 = 19 мин');
+    expect(out).toContain('ручная оценка выше на 71 мин');
+    expect(records().find((r) => r.kind === 'estimate')).toMatchObject({ min: 90, complexity: 4 });
+  });
+
+  it('estimate без истории и без --min - ошибка, а не константа 3.7', () => {
+    makeProject();
+    const res = spawnSync('node', ['scripts/agent-timer.mjs', 'estimate', '--agent', 'coder-1', '--complexity', '4'], { cwd: dir, encoding: 'utf8' });
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain('нет истории для C4');
+    expect(fs.existsSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'))).toBe(false);
+  });
+
+  it('report: по каждой итерации ошибка в минутах и %, калибровка коэффициентов', () => {
+    makeProject();
+    seed(HISTORY);
+    const out = run(['report', '--last', '20']);
+    expect(out).toContain('оценка: n=2');
+    expect(out).toContain('медиана |ошибки|');
+    expect(out).toContain('в пределах ±30% 0/2 (0%)');
+    expect(out).toContain('карточка   C   оценка');
+    expect(out).toContain('k1');
+    expect(out).toContain('-72');
+    expect(out).toContain('-80%');
+    expect(out).toContain('калибровка (окно 2 пар с C');
+    expect(out).toContain('C4: 4.8 мин/ед · n=2');
+    expect(out).toContain('константа 3.7 не используется');
+  });
+
+  it('finish пишет error_pct и within30, start хранит сложность', () => {
+    makeProject();
+    run(['start', '--card', 'k1', '--agent', 'c1', '--estimate', '20', '--complexity', '3']);
+    run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
+    const start = records().find((r) => r.kind === 'start');
+    const finish = records().find((r) => r.kind === 'finish');
+    expect(start).toMatchObject({ complexity: 3, estimate_min: 20 });
+    expect(finish).toMatchObject({ estimate_min: 20, complexity: 3, within30: false });
+    expect(typeof finish.error_pct).toBe('number');
+  });
+
+  it('start без --complexity и без оценки в note - ошибка, а не C ~', () => {
+    makeProject();
+    const res = spawnSync('node', ['scripts/agent-timer.mjs', 'start', '--card', 'k1', '--agent', 'c1'], { cwd: dir, encoding: 'utf8' });
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain('--complexity');
+  });
+
+  it('finish не берёт complexity из последнего estimate агента чужой карточки', () => {
+    makeProject();
+    run(['estimate', '--agent', 'c1', '--card', 'k2', '--min', '20', '--complexity', '5']);
+    fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'),
+      JSON.stringify({ kind: 'start', ts: new Date().toISOString(), card: 'k3', role: 'coder', agent: 'c1', model: '', brief: '', estimate_min: 10, complexity: null }) + '\n' +
+      JSON.stringify({ kind: 'estimate', ts: new Date().toISOString(), agent: 'c1', card: 'k2', min: 20, complexity: 5 }) + '\n', 'utf8');
+    run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
+    const finish = records().filter((r) => r.kind === 'finish').at(-1);
+    expect(finish.card).toBe('k3');
+    expect(finish.complexity).toBeNull();
+  });
+});
+
+describe('agent-timer: stage по таймстемпам (#19, k4645)', () => {
+  const isoAgo = (min) => new Date(Date.now() - min * 60000).toISOString();
+  const writeJournal = (all) => fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), all.map((r) => JSON.stringify(r)).join('\n') + '\n');
+
+  it('--start пишет маркер, завершение считает секунды по таймстемпам и игнорирует --sec', () => {
+    makeProject();
+    run(['start', '--card', 'k1', '--agent', 'c1', '--complexity', '2']);
+    run(['stage', '--agent', 'c1', '--name', 'implement', '--start']);
+    const marker = records().find((r) => r.kind === 'stage-start');
+    expect(marker).toMatchObject({ agent: 'c1', name: 'implement' });
+    const all = records();
+    for (const r of all) if (r.kind === 'stage-start') r.ts = isoAgo(2);
+    writeJournal(all);
+    const out = run(['stage', '--agent', 'c1', '--name', 'implement', '--sec', '5']);
+    expect(out).toContain('--sec 5 игнорирован');
+    const done = records().find((r) => r.kind === 'stage');
+    expect(done.start_ts).toBe(all.find((r) => r.kind === 'stage-start').ts);
+    expect(done.sec).toBeGreaterThanOrEqual(119);
+    expect(done.sec).toBeLessThanOrEqual(121);
+  });
+
+  it('finish считает stage_min из таймстемпов, старые записи без start_ts - из sec', () => {
+    makeProject();
+    writeJournal([
+      { kind: 'start', ts: isoAgo(10), card: 'k1', agent: 'c1', role: 'coder', complexity: 2, estimate_min: 10, model: 'm/1' },
+      { kind: 'stage-start', ts: isoAgo(5), agent: 'c1', name: 'implement' },
+      { kind: 'stage', ts: isoAgo(6), agent: 'c1', name: 'study', sec: 90 },
+    ]);
+    run(['stage', '--agent', 'c1', '--name', 'implement']);
+    run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
+    const finish = records().find((r) => r.kind === 'finish');
+    expect(finish.stage_min.implement).toBeGreaterThanOrEqual(4.9);
+    expect(finish.stage_min.implement).toBeLessThanOrEqual(5.1);
+    expect(finish.stage_min.study).toBe(1.5);
+  });
+});
+
+describe('agent-timer: C и минуты из карточки, идемпотентный finish (k3530)', () => {
+  const board = (note) => seedBoardStore({
+    storeFile: path.join(dir, '.dsh', 'orchestrator.db'),
+    board: { cards: [{ id: 'k1', note }] },
+  });
+
+  it('start берёт C и минуты из note карточки, если флагов нет', () => {
+    makeProject();
+    board('Задача: tasks/x.md\nОценка: C4 · 20 мин');
+    run(['start', '--card', 'k1', '--agent', 'c1']);
+    expect(records()[0]).toMatchObject({ complexity: 4, estimate_min: 20 });
+  });
+
+  it('--complexity побеждает note; мусор в --complexity - ошибка, а не C7', () => {
+    makeProject();
+    board('Оценка: C4 · 20 мин');
+    run(['start', '--card', 'k1', '--agent', 'c1', '--complexity', '2']);
+    expect(records()[0]).toMatchObject({ complexity: 2, estimate_min: 20 });
+    const bad = spawnSync('node', ['scripts/agent-timer.mjs', 'start', '--card', 'k1', '--agent', 'c2', '--complexity', '7'], { cwd: dir, encoding: 'utf8' });
+    expect(bad.status).toBe(2);
+    expect(bad.stderr).toContain('--complexity: нужно целое 1-5');
+  });
+
+  it('estimate --card берёт C и минуты из note и пишет их в замер', () => {
+    makeProject();
+    board('Оценка: C2 · 7.5 мин');
+    run(['estimate', '--card', 'k1', '--agent', 'c1']);
+    expect(records().find((r) => r.kind === 'estimate')).toMatchObject({ card: 'k1', complexity: 2, min: 7.5 });
+  });
+
+  it('estimate без C - отказ: без сложности калибровать нечего', () => {
+    makeProject();
+    const res = spawnSync('node', ['scripts/agent-timer.mjs', 'estimate', '--agent', 'c1', '--min', '20'], { cwd: dir, encoding: 'utf8' });
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain('нужна сложность');
+  });
+
+  it('finish пишет C старта, а повторный finish не добавляет запись', () => {
+    makeProject();
+    run(['start', '--card', 'k1', '--agent', 'c1', '--estimate', '20', '--complexity', '3']);
+    run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
+    const again = run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
+    const finishes = records().filter((r) => r.kind === 'finish');
+    expect(finishes).toHaveLength(1);
+    expect(finishes[0]).toMatchObject({ complexity: 3, estimate_min: 20, start_ts: records()[0].ts });
+    expect(again).toContain('уже закрыт');
+  });
+
+  it('секунды этапа: отрицательные, нулевые и больше 24 ч - отказ без записи (#22)', () => {
+    makeProject();
+    const stage = (sec) => spawnSync('node', ['scripts/agent-timer.mjs', 'stage', '--agent', 'c1', '--name', 'study', '--sec', String(sec)], { cwd: dir, encoding: 'utf8' });
+    const journal = path.join(dir, 'tasks', 'metrics-raw.jsonl');
+
+    const negative = stage(-10320);
+    expect(negative.status).toBe(2);
+    expect(negative.stderr).toMatch(/sec должен быть положительным числом/);
+    expect(negative.stderr).toMatch(/\[DateTimeOffset\]::Parse\(\.\.\.\)\.ToUnixTimeSeconds\(\)/);
+    expect(fs.existsSync(journal)).toBe(false);
+
+    expect(stage(0).status).toBe(2);
+    expect(stage(90000).stderr).toMatch(/24 ч/);
+    expect(fs.existsSync(journal)).toBe(false);
+
+    run(['stage', '--agent', 'c1', '--name', 'study', '--sec', '90']);
+    expect(records()[0]).toMatchObject({ kind: 'stage', name: 'study', sec: 90 });
+  });
+
+  it('finish переносит доп признаки: тип, этапы, простой, попытки, перезапуск', () => {
+    makeProject();
+    run(['start', '--card', 'k1', '--agent', 'c1', '--estimate', '20', '--complexity', '3', '--kind', 'bug']);
+    run(['stage', '--agent', 'c1', '--name', 'implement', '--sec', '120']);
+    run(['stage', '--agent', 'c1', '--name', 'blocked', '--reason', 'env', '--sec', '60']);
+    run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
+    const first = records().find((r) => r.kind === 'finish');
+    expect(first).toMatchObject({ task_kind: 'bug', attempts: 1, restart: false, blocked_min: 1, stage_count: 2 });
+    expect(first.stages).toEqual(['implement', 'blocked']);
+    run(['start', '--card', 'k1', '--agent', 'c1', '--estimate', '20', '--complexity', '3']);
+    run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
+    const second = records().filter((r) => r.kind === 'finish')[1];
+    expect(second).toMatchObject({ attempts: 2, restart: true });
+  });
+});
+
+describe('agent-timer: доска из store, а не из архивного JSON (worktree)', () => {
+  it('старт и финиш в worktree без .dsh-kanban.json: C и минуты из store главного checkout', () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'timer-wt-'));
+    dir = base;
+    const main = path.join(base, 'main');
+    const wt = path.join(base, 'wt');
+    fs.mkdirSync(path.join(main, 'scripts'), { recursive: true });
+    fs.mkdirSync(path.join(main, 'tasks'), { recursive: true });
+    copyScriptsFixture(main, ['agent-timer.mjs', 'blocked-reasons.mjs', 'mode-guard.mjs', 'process-budget.mjs']);
+    const git = (...args) => execFileSync('git', args, { cwd: main, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    git('init', '-q');
+    git('config', 'user.email', 't@t');
+    git('config', 'user.name', 't');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'init');
+    git('worktree', 'add', '-q', wt, '-b', 'wt-test');
+    seedBoardStore({ storeFile: path.join(main, '.dsh', 'orchestrator.db'), board: { cards: [{ id: 'k1', note: 'Оценка: C4 · 20 мин' }] } });
+    expect(fs.existsSync(path.join(main, '.dsh-kanban.json'))).toBe(false);
+    expect(fs.existsSync(path.join(wt, '.dsh-kanban.json'))).toBe(false);
+    const runIn = (args) => execFileSync('node', ['scripts/agent-timer.mjs', ...args], { cwd: wt, encoding: 'utf8' });
+    runIn(['start', '--card', 'k1', '--agent', 'c1']);
+    runIn(['finish', '--agent', 'c1', '--outcome', 'PASS']);
+    const all = fs.readFileSync(path.join(main, 'tasks', 'metrics-raw.jsonl'), 'utf8')
+      .split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    expect(all.find((r) => r.kind === 'start')).toMatchObject({ complexity: 4, estimate_min: 20 });
+    expect(all.find((r) => r.kind === 'finish')).toMatchObject({ complexity: 4, estimate_min: 20 });
+  });
+});
+
+describe('agent-timer: stage --mode сверяется с брифом до записи (k5219)', () => {
+  const brief = (text, agent = 'a1') => {
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', `brief-${agent}.md`), text, 'utf8');
+  };
+  const stage = (args) => spawnSync('node', ['scripts/agent-timer.mjs', 'stage', ...args], { cwd: dir, encoding: 'utf8' });
+  const stages = () => records().filter((r) => r.kind === 'stage');
+
+  it('режим из брифа записывается', () => {
+    makeProject();
+    brief('## Режим среза: code\n');
+    const res = stage(['--agent', 'a1', '--name', 'implement', '--sec', '60', '--mode', 'code']);
+    expect(res.status).toBe(0);
+    expect(stages()).toEqual([expect.objectContaining({ name: 'implement', mode: ['code'] })]);
+  });
+
+  it('чужой режим - отказ кодом 2 с подсказкой, ничего не записано', () => {
+    makeProject();
+    brief('## Режим среза: code\n');
+    const res = stage(['--agent', 'a1', '--name', 'tests', '--sec', '60', '--mode', 'tests']);
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain('из брифа: code');
+    expect(fs.existsSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'))).toBe(false);
+  });
+
+  it('бриф не найден - предупреждение, но запись', () => {
+    makeProject();
+    const res = stage(['--agent', 'a1', '--name', 'study', '--sec', '60', '--mode', 'code']);
+    expect(res.status).toBe(0);
+    expect(res.stderr).toContain('не с чем сверить');
+    expect(stages()).toEqual([expect.objectContaining({ name: 'study', mode: ['code'] })]);
+  });
+
+  it('несколько режимов в брифе - любой из них ок, чужой - отказ', () => {
+    makeProject();
+    brief('## Режим среза: code, tests\n');
+    expect(stage(['--agent', 'a1', '--name', 'tests', '--sec', '60', '--mode', 'tests']).status).toBe(0);
+    const bad = stage(['--agent', 'a1', '--name', 'tests', '--sec', '60', '--mode', 'review']);
+    expect(bad.status).toBe(2);
+    expect(bad.stderr).toContain('из брифа: code, tests');
+    expect(stages()).toHaveLength(1);
+  });
+
+  it('без --mode при объявленном режиме - отказ', () => {
+    makeProject();
+    brief('## Режим среза: code\n');
+    const res = stage(['--agent', 'a1', '--name', 'implement', '--sec', '60']);
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain('без --mode');
+    expect(fs.existsSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'))).toBe(false);
+  });
+
+  it('нет tmp/brief-<agent>.md, но старт замера помнит режимы - сверка по ним', () => {
+    makeProject();
+    fs.mkdirSync(path.join(dir, 'tmp'));
+    fs.writeFileSync(path.join(dir, 'tmp', 'other.md'), '## Режим среза: code\n', 'utf8');
+    run(['start', '--card', 'k1', '--agent', 'a1', '--brief', 'tmp/other.md', '--complexity', '2']);
+    const res = stage(['--agent', 'a1', '--name', 'tests', '--sec', '60', '--mode', 'tests']);
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain('из брифа: code');
+  });
+
+  it('неизвестный режим отклоняется словарём до записи', () => {
+    makeProject();
+    brief('## Режим среза: code\n');
+    const res = stage(['--agent', 'a1', '--name', 'implement', '--sec', '60', '--mode', 'super-mode']);
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain('неизвестный режим super-mode');
+    expect(fs.existsSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'))).toBe(false);
+  });
+});

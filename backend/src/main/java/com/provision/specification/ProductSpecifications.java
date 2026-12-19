@@ -20,11 +20,15 @@ public final class ProductSpecifications {
     private ProductSpecifications() {
     }
 
-    /** ILIKE %query% по name ИЛИ code. */
+    /** Справочник продуктов - только глобальные записи ({@code tripId IS NULL}):
+     * trip-scoped копии похода в каталоге не показываются. */
     public static Specification<Ingredient> isGlobal() {
         return (root, query, cb) -> cb.isNull(root.get("tripId"));
     }
 
+    /** ILIKE %query% по name ИЛИ code. LIKE-параметр экранируется
+     * {@code SearchEscape.like}: {@code %} и {@code _} пользователя - буквальные,
+     * поиск «100%» не матчит весь каталог. */
     public static Specification<Ingredient> matchesQuery(String query) {
         return (root, cq, cb) -> {
             if (query == null || query.isBlank()) {

@@ -1,31 +1,33 @@
 #!/usr/bin/env node
-// Архивация Done-карточек доски (k2615): Done уходят с доски в JSON-архив, ids остаются.
+// Архивация Done-карточек доски (k2615): Done сверх лимита уходят в терминальную колонку Archive.
 //
-//   node scripts/archive-done.mjs                 # архивировать Done (кроме удержанных)
-//   node scripts/archive-done.mjs --dry-run       # только посчитать, ничего не писать
-//   node scripts/archive-done.mjs --force         # архивировать и удержанные (сломает guard!)
-//   node scripts/archive-done.mjs --board <файл> --archive <файл> --tasks <каталог>
+//   node scripts/archive-done.mjs                  # архивировать Done сверх лимита (кроме удержанных)
+//   node scripts/archive-done.mjs --dry-run        # только посчитать, ничего не писать
+//   node scripts/archive-done.mjs --force          # не удерживать карточки с активным файлом задачи
+//   node scripts/archive-done.mjs --store <файл> --tasks <каталог> --limit <N>
 //
 // Правила:
-//   • доска меняется ТОЛЬКО через scripts/lib/board.mjs (блокировка, схема, .bak, .last-good, ревизия);
-//   • сначала архив (атомарно), потом удаление с доски: сбой посредине не теряет карточки;
-//   • Done-карточка, на файл задачи которой до сих пор ссылается только она (файл активен),
-//     по умолчанию ОСТАЁТСЯ: иначе guard скажет «файлов задач без карточки» (правило guard не ослабляем);
-//   • архив дописывается: повторный прогон не теряет ранее сохранённые карточки (merge по id).
+//   • источник доски - store (scripts/lib/board-source.mjs): после cutover .dsh-kanban.json не читается;
+//   • перенос - cards.move в Archive: doneAt сохраняется, id и история остаются в store;
+//   • Done-карточка, на активный файл задачи которой ссылается только она, по умолчанию ОСТАЁТСЯ:
+//     иначе guard скажет «файлов задач без карточки» (правило guard не ослабляем).
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { boardPath, readBoardSafe, revisionOf, withBoard } from './lib/board.mjs';
+import { warnPanelWriter } from './lib/board.mjs';
+import { readBoardSourceSafe } from './lib/board-source.mjs';
+import { openStore } from './lib/store/index.mjs';
+import { loadProcessBudget, processSettings } from './process-budget.mjs';
 
 const DEFAULT_TASKS = 'tasks';
 
 export const doneColumnOf = (board) =>
   board.completedColumnId || ((board.columns || []).find((c) => /done|готово/i.test(c.title || '')) || {}).id || 'c4';
 
-export function defaultArchiveFile(tasksDir = DEFAULT_TASKS, now = new Date()) {
-  const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  return path.join(tasksDir, `board-archive-${ym}.json`);
+/** Потолок Done - тот же, что у guard (scripts/process-budget.json), а не своё число. */
+export function doneLimit() {
+  return processSettings(loadProcessBudget()).doneLimit;
 }
 
 /** Активные файлы задач (tasks/*.md) и уже перенесённые в tasks/done/**. */
@@ -44,7 +46,7 @@ export function taskFilesOf(tasksDir = DEFAULT_TASKS) {
   return { active, done };
 }
 
-/** Ссылка карточки на файл задачи — тем же правилом, что у guard (активный или tasks/done). */
+/** Ссылка карточки на файл задачи - тем же правилом, что у guard (активный или tasks/done). */
 export function refOf(card, files) {
   const m = (card.note || '').match(/tasks\/((?:done\/[0-9-]+\/)?[A-Za-z0-9_.-]+\.md)/);
   if (!m) return null;
@@ -58,23 +60,7 @@ function activeRefOf(card, active) {
   return m && active.has(m[1]) ? m[1] : null;
 }
 
-function readArchive(file) {
-  try {
-    const a = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return { archivedAt: typeof a.archivedAt === 'string' ? a.archivedAt : null, cards: Array.isArray(a.cards) ? a.cards : [] };
-  } catch {
-    return { archivedAt: null, cards: [] };
-  }
-}
-
-function writeArchive(file, archive) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(archive, null, 2) + '\n', 'utf8');
-  fs.renameSync(tmp, file); 
-}
-
-/** Разделить Done на «архивировать» и «удержать» (удержание — чтобы guard не покраснел). */
+/** Разделить Done на «архивировать» и «удержать» (удержание - чтобы guard не покраснел). */
 export function splitDone(board, { tasksDir = DEFAULT_TASKS, keepActive = true } = {}) {
   const files = taskFilesOf(tasksDir);
   const doneCol = doneColumnOf(board);
@@ -94,59 +80,77 @@ export function splitDone(board, { tasksDir = DEFAULT_TASKS, keepActive = true }
   return { doneCol, doneCards, kept, remove };
 }
 
+const doneAge = (card) => String(card.completedAt ?? card.createdAt ?? '');
+const oldestFirst = (a, b) => doneAge(a).localeCompare(doneAge(b)) || String(a.id).localeCompare(String(b.id));
+
 /**
- * Архивировать Done-карточки и убрать их с доски.
+ * Что уйдёт в Archive: Done сверх лимита, старейшие первыми. Удержанная карточка места
+ * не занимает - вместо неё берётся следующая по возрасту, иначе один занятый файл задачи
+ * держал бы Done сверх лимита, пока файл не закроют.
+ */
+export function planArchive(board, { tasksDir = DEFAULT_TASKS, keepActive = true, limit = doneLimit() } = {}) {
+  const { doneCol, doneCards, kept } = splitDone(board, { tasksDir, keepActive });
+  const keptIds = new Set(kept.map((entry) => entry.id));
+  const need = Math.max(0, doneCards.length - limit);
+  const ids = [...doneCards]
+    .sort(oldestFirst)
+    .filter((card) => !keptIds.has(card.id))
+    .slice(0, need)
+    .map((card) => card.id);
+  return { doneCol, doneCards, kept, ids };
+}
+
+/** Колонка Archive в store: семантический id, иначе по названию; без неё переносить некуда. */
+function archiveColumnOf(store) {
+  const columns = store.columns.list();
+  const column = columns.find((c) => c.id === 'archive') ?? columns.find((c) => /archive|архив/i.test(String(c.title ?? '')));
+  if (!column) throw new Error('в store нет колонки Archive (archive) - переносить Done некуда');
+  return column;
+}
+
+/**
+ * Архивировать Done-карточки сверх лимита: перенос в Archive через store, doneAt не меняется.
  * Возвращает числа для отчёта; ничего не пишет при dryRun.
  */
-export function archiveDone({ file, archiveFile, tasksDir = DEFAULT_TASKS, keepActive = true, dryRun = false } = {}) {
-  const boardFile = boardPath(file);
-  const archivePath = path.resolve(archiveFile || defaultArchiveFile(tasksDir));
-  const before = readBoardSafe(boardFile);
-  if (!before.board) throw new Error('доска не читается: ' + before.problems.slice(0, 3).join('; '));
-
-  const preview = splitDone(before.board, { tasksDir, keepActive });
+export function archiveDone({ storeFile, tasksDir = DEFAULT_TASKS, keepActive = true, dryRun = false, limit = doneLimit() } = {}) {
+  const read = readBoardSourceSafe({ storeFile });
+  if (!read.board) {
+    const reasons = [read.storeError, ...read.problems].filter(Boolean).slice(0, 3);
+    throw new Error('доска не читается (' + read.source + ': ' + read.path + ') - ' + reasons.join('; '));
+  }
+  const plan = planArchive(read.board, { tasksDir, keepActive, limit });
   const base = {
-    board: boardFile,
-    archiveFile: archivePath,
-    doneBefore: preview.doneCards.length,
-    wouldArchive: preview.remove.length,
-    kept: preview.kept,
+    source: read.source,
+    store: read.path,
+    limit,
+    doneBefore: plan.doneCards.length,
+    wouldArchive: plan.ids.length,
+    kept: plan.kept,
   };
-  if (dryRun) return { ...base, dryRun: true, archived: 0, doneAfter: preview.doneCards.length, revisionBefore: revisionOf(before.board), revisionAfter: revisionOf(before.board) };
-  if (!preview.remove.length) {
-    return { ...base, dryRun: false, archived: 0, doneAfter: preview.doneCards.length, revisionBefore: revisionOf(before.board), revisionAfter: revisionOf(before.board) };
+  if (dryRun) return { ...base, dryRun: true, archived: 0, doneAfter: plan.doneCards.length };
+  if (!plan.ids.length) return { ...base, dryRun: false, archived: 0, doneAfter: plan.doneCards.length };
+  if (read.source !== 'store') {
+    throw new Error('источник доски - не store (' + read.source + ': ' + read.path + '): архивация невозможна до миграции');
   }
 
-  let applied = null;
-  withBoard((board) => {
-    const { remove, kept } = splitDone(board, { tasksDir, keepActive });
-    if (!remove.length) {
-      applied = { archived: 0, kept };
-      return;
-    }
-    const now = new Date().toISOString();
-    const prev = readArchive(archivePath);
-    const byId = new Map(prev.cards.map((c) => [c && c.id, c]));
-    for (const card of remove) {
-      if (!byId.has(card.id)) byId.set(card.id, { ...card, archivedAt: now });
-    }
-    writeArchive(archivePath, { archivedAt: now, cards: [...byId.values()] });
-    const ids = new Set(remove.map((c) => c.id));
-    board.cards = board.cards.filter((c) => !ids.has(c.id));
-    applied = { archived: remove.length, kept };
-  }, { file: boardFile });
+  const store = openStore({ file: storeFile });
+  let archived = 0;
+  try {
+    const archive = archiveColumnOf(store);
+    store.transaction(() => {
+      for (const id of plan.ids) {
+        if (!store.cards.get(id)) continue;
+        store.cards.move(id, archive.id);
+        archived += 1;
+      }
+    });
+  } finally {
+    store.close();
+  }
 
-  const after = readBoardSafe(boardFile);
-  const doneAfter = after.board ? after.board.cards.filter((c) => c.columnId === preview.doneCol).length : null;
-  return {
-    ...base,
-    dryRun: false,
-    archived: applied ? applied.archived : 0,
-    kept: applied ? applied.kept : preview.kept,
-    doneAfter,
-    revisionBefore: revisionOf(before.board),
-    revisionAfter: after.board ? revisionOf(after.board) : null,
-  };
+  const after = readBoardSourceSafe({ storeFile });
+  const doneAfter = after.board ? after.board.cards.filter((c) => c.columnId === plan.doneCol).length : null;
+  return { ...base, dryRun: false, archived, doneAfter };
 }
 
 function parseArgs(argv) {
@@ -155,17 +159,20 @@ function parseArgs(argv) {
     const a = argv[i];
     if (a === '--dry-run') opts.dryRun = true;
     else if (a === '--force') opts.keepActive = false;
-    else if (a === '--board') opts.file = argv[++i];
-    else if (a === '--archive') opts.archiveFile = argv[++i];
+    else if (a === '--store') opts.storeFile = argv[++i];
     else if (a === '--tasks') opts.tasksDir = argv[++i];
+    else if (a === '--limit') opts.limit = Number(argv[++i]);
     else throw new Error('неизвестный аргумент: ' + a);
   }
+  if (opts.limit !== undefined && (!Number.isInteger(opts.limit) || opts.limit < 0)) throw new Error('--limit: целое >= 0');
   return opts;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    console.log(JSON.stringify(archiveDone(parseArgs(process.argv.slice(2))), null, 2));
+    const opts = parseArgs(process.argv.slice(2));
+    if (!opts.dryRun) warnPanelWriter();
+    console.log(JSON.stringify(archiveDone(opts), null, 2));
   } catch (e) {
     console.error('archive-done: ' + (e && e.message ? e.message : e));
     process.exitCode = 1;

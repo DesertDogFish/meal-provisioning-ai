@@ -18,6 +18,7 @@ import path from 'node:path';
 import {
   defaultReviewDir, sealTree, unsealTree, verifyReviewDir, writeReviewManifest,
 } from './lib/review-readonly.mjs';
+import { mainCheckoutRoot } from './lib/session-files.mjs';
 
 const argv = process.argv.slice(2);
 const cmd = argv[0] || 'verify';
@@ -40,10 +41,14 @@ if (cmd === 'create') {
   if (!card || !commitArg || !reviewer) fail('нужно --card <id> --commit <sha> --reviewer <имя>');
   let commit;
   try { commit = git(source, ['rev-parse', '--verify', commitArg + '^{commit}']); } catch { fail('коммит ' + commitArg + ' не найден в ' + source); }
-  const head = git(source, ['rev-parse', 'HEAD']);
-  if (head !== commit) fail('HEAD кодера ' + head.slice(0, 10) + ' ≠ ревьюируемого коммита ' + commit.slice(0, 10) + ': ревью идёт по последнему коммиту среза (иначе часть правок не видна)');
-  const dirty = git(source, ['status', '--porcelain=v1']);
-  if (dirty) fail('в worktree кодера есть незакоммиченные правки (' + dirty.split('\n').length + ' строк) - срез для ревью не зафиксирован: пусть кодер закоммитит');
+  // Чистое дерево обязательно только у worktree кодера: в главном checkout коммит доски и
+  // правки других потоков сдвигают HEAD и дерево, а снимок фиксирует ровно --commit (k4614).
+  const main = mainCheckoutRoot(source);
+  const isMainCheckout = path.resolve(main).toLowerCase() === path.resolve(source).toLowerCase();
+  if (!isMainCheckout) {
+    const dirty = git(source, ['status', '--porcelain=v1']);
+    if (dirty) fail('в worktree кодера есть незакоммиченные правки (' + dirty.split('\n').length + ' строк) - срез для ревью не зафиксирован: пусть кодер закоммитит');
+  }
   const dir = path.resolve(arg('dir', defaultReviewDir({ source, card })));
   if (fs.existsSync(dir)) fail('каталог снимка уже существует: ' + dir + ' (сначала remove или укажи другой --dir)');
   fs.mkdirSync(path.dirname(dir), { recursive: true });
@@ -65,6 +70,10 @@ if (cmd === 'create') {
   console.log('  карточка ' + card + ' · коммит ' + commit.slice(0, 10) + ' · файлов ' + manifest.files + ' · запечатано ' + sealed);
   console.log('  хэш дерева ' + manifest.treeHash.slice(0, 16) + ' · .git нет · запись закрыта');
   console.log('  вердикт: node scripts/review-record.mjs --card ' + card + ' --reviewer ' + reviewer + ' --verdict approve --commit ' + commit.slice(0, 10) + ' --review-dir "' + dir + '"');
+  // Снимок запечатан (0444/0555): тесты и запись в нём падают EPERM (k4046), а два падения
+  // ревьюера без вердикта - сигнал оркестратору, а не переспавн (k4544).
+  console.log('  тесты - в writable worktree: node scripts/review-tests.mjs --card ' + card + ' --commit ' + commit.slice(0, 10) + ' --from <worktree кодера>; снимок - только чтение кода');
+  console.log('  два падения ревьюера без вердикта - ревью проводит оркестратор с evidence (skills/orchestrator.md)');
 } else if (cmd === 'verify') {
   const card = arg('card');
   const commit = arg('commit');

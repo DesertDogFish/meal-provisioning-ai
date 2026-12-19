@@ -1,0 +1,975 @@
+/**
+ * k5766: сборка инструментов оркестратора в нативные DSH tools (A-срез).
+ *
+ * Фабрики lib/tools возвращают доменные функции, а DSH ждёт определение
+ * {name, description, parameters, output, execute}. Здесь один адаптер на всех:
+ * канонический результат - объект, ожидаемый отказ - значение, актор - из exec,
+ * store - один на корень проекта (главный checkout для worktree).
+ */
+import path from 'node:path';
+
+import { createManualProvider } from '../git-provider/manual.mjs';
+import { ProviderError } from '../git-provider/provider.mjs';
+import { mainCheckoutRoot } from '../session-files.mjs';
+import { openStore } from '../store/index.mjs';
+import { buildTickReport } from '../tick-report.mjs';
+import { AttachmentError, createAttachmentTools } from './attachments.mjs';
+import { BoardIoError, createBoardIoTools } from './board-io.mjs';
+import { CardToolError, createCardTools } from './cards.mjs';
+import { CiToolError, createCiTools } from './ci.mjs';
+import { EXPERIMENT_STATUSES, ExperimentToolError, createExperimentTools } from './experiments.mjs';
+import { MAX_STAGE_SEC, STAGE_NAMES, createFlowTools } from './flow.mjs';
+import { JournalToolError, createJournalTools } from './journals.mjs';
+import { MaintenanceToolError, createMaintenanceTools } from './maintenance.mjs';
+import { MetricToolError, createMetricTools } from './metrics.mjs';
+import { ModelToolError, createModelTools } from './models.mjs';
+import { NotificationToolError, createNotificationTools } from './notifications.mjs';
+import { PoolToolError, createPoolTools } from './pool.mjs';
+import { createReleaseRuntime } from './release-runtime.mjs';
+import { ReleaseToolError } from './releases.mjs';
+import { SettingToolError, createSettingTools } from './settings.mjs';
+import { SoulToolError, createSoulTools } from './soul.mjs';
+import { SpawnToolError, createSpawnTools } from './spawn.mjs';
+import { GuardToolError, createGuardTools } from './guard.mjs';
+import { HookToolError, createHookTools } from './hooks.mjs';
+import { GUARD_SECTIONS } from '../guard/index.mjs';
+
+/** Отказ уровня реестра: нет workspace, сервис не смонтирован, плагин выгружен. */
+export class RegistryToolError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = 'RegistryToolError';
+    this.code = code;
+  }
+}
+
+/** Канонический результат DSH-инструмента всегда объект: массив карточек заворачивается в {ok, result}. */
+const OUTPUT_SCHEMA = Object.freeze({ type: 'object' });
+
+/**
+ * Актор вызова (§16.1) по exec-контексту DSH.
+ *
+ * Факты runtime: exec.agent необязателен (dsh-tools/src/contracts.ts:186-188), у агента есть
+ * session (dsh-agent/src/runtime-types.ts:190-197), у сессии - header (dsh-session/src/index.ts:574),
+ * в заголовке parentSession (dsh-session/src/types.ts:112), origin 'subagent' (:122) и delegationDepth (:128).
+ * Deny by default: lead получает только явный верхний уровень; всё неоднозначное - agent.
+ *
+ * @param {{agent?: {id?: string, session?: {id?: string, header?: object}}}} [exec] контекст вызова DSH.
+ * @returns {{actor: 'user'|'lead'|'agent', agent: string|null}} актор и имя агента-исполнителя.
+ */
+export function actorKind(exec) {
+  const session = exec?.agent?.session;
+  if (!session) return { actor: 'user', agent: null };
+  const header = session.header ?? {};
+  const isChild = header.origin === 'subagent'
+    || header.parentSession !== undefined
+    || (Number.isInteger(header.delegationDepth) && header.delegationDepth > 0);
+  if (isChild) return { actor: 'agent', agent: String(header.id ?? session.id ?? exec.agent.id) };
+  return { actor: 'lead', agent: null };
+}
+
+/**
+ * Store на workspace с кэшем по корню проекта и закрытием при выгрузке плагина.
+ *
+ * @param {{open?: (options: {root: string}) => object, checkoutRoot?: (cwd: string) => string}} [adapters]
+ *   open - открытие store (подмена в тестах), checkoutRoot - правило главного checkout.
+ */
+export function createWorkspaceScope({ open = openStore, checkoutRoot = mainCheckoutRoot } = {}) {
+  const roots = new Map();
+  const stores = new Map();
+  let disposed = false;
+  let lastRoot = null;
+
+  /** Корень проекта из cwd сессии: worktree сводится к главному checkout, иначе появится вторая БД. */
+  const rootOf = (exec) => {
+    const cwd = exec?.agent?.session?.header?.cwd;
+    if (typeof cwd !== 'string' || cwd.trim() === '') {
+      throw new RegistryToolError('NO_WORKSPACE', 'инструмент требует agent-сессии с рабочим каталогом (exec.agent.session.header.cwd)');
+    }
+    const key = path.resolve(cwd);
+    if (!roots.has(key)) roots.set(key, path.resolve(checkoutRoot(key)));
+    lastRoot = roots.get(key);
+    return lastRoot;
+  };
+
+  /** Повторный вызов отдаёт тот же дескриптор: второй store на тот же файл не открывается. */
+  const storeFor = (root) => {
+    if (disposed) throw new RegistryToolError('CONFIG', 'реестр инструментов выгружен: store закрыт');
+    if (!stores.has(root)) stores.set(root, open({ root }));
+    return stores.get(root);
+  };
+
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    for (const store of stores.values()) store.close();
+    stores.clear();
+    roots.clear();
+    lastRoot = null;
+  };
+
+  return {
+    rootOf, storeFor, dispose,
+    get lastRoot() { return lastRoot; },
+    get size() { return stores.size; },
+  };
+}
+
+/**
+ * Каталог моделей профиля DSH для pool_show/pool_change (§13.7).
+ * Пустой каталог - это не «моделей нет», а «не удалось узнать»: отказ CONFIG честнее ложного unregistered.
+ *
+ * @param {object} llm сервис ctx.llm (listProviders, listModels).
+ * @returns {Promise<string[]>} модели строками provider/id.
+ */
+export async function loadModelCatalog(llm) {
+  if (!llm || typeof llm.listProviders !== 'function' || typeof llm.listModels !== 'function') {
+    throw new RegistryToolError('CONFIG', 'сервис llm недоступен: каталог моделей профиля не прочитан (pool_show/pool_change требуют профиль DSH с сервисом llm)');
+  }
+  const models = [];
+  for (const provider of llm.listProviders() ?? []) {
+    if (typeof provider?.id !== 'string' || !provider.id) continue;
+    const list = (await llm.listModels(provider.id)) ?? [];
+    for (const model of list) {
+      if (typeof model?.id === 'string' && model.id) models.push((model.provider || provider.id) + '/' + model.id);
+    }
+  }
+  if (!models.length) {
+    throw new RegistryToolError('CONFIG', 'каталог моделей профиля пуст (llm без кредов?): статус пула не определяется, а не «unregistered»');
+  }
+  return models;
+}
+
+/**
+ * Ленивый каталог для пула: llm разрешается на каждом вызове инструмента, а не при загрузке плагина.
+ * ctx.get('llm') в корне профиля может быть undefined, а позже отдать сервис - поэтому не кэшируем.
+ *
+ * @param {() => object | undefined} resolveLlm вернуть сервис llm или undefined.
+ * @returns {() => Promise<string[]>} каталог моделей строками provider/id.
+ */
+export function createModelCatalog(resolveLlm) {
+  if (typeof resolveLlm !== 'function') throw new TypeError('createModelCatalog.resolveLlm: функция обязательна');
+  return () => loadModelCatalog(resolveLlm());
+}
+
+const MAX_TEXT = 240;
+const MAX_ITEMS = 20;
+const MAX_KEYS = 30;
+
+/** Короткая строка значения: длинный текст не раздувает ответ инструмента. */
+function clip(text, max = MAX_TEXT) {
+  return text.length > max ? text.slice(0, max - 1) + '…' : text;
+}
+
+function scalar(value) {
+  if (value === null || value === undefined) return 'null';
+  return typeof value === 'string' ? clip(value) : String(value);
+}
+
+const BRIEF_KEYS = Object.freeze(['id', 'title', 'name', 'key', 'model', 'column', 'status', 'count', 'busy', 'free']);
+
+/** Одна строка об объекте: значимые поля вместо всего JSON. */
+function briefItem(item) {
+  if (item === null || typeof item !== 'object') return scalar(item);
+  const parts = [];
+  for (const key of BRIEF_KEYS) {
+    const value = item[key];
+    if (value !== undefined && value !== null && typeof value !== 'object') parts.push(key + '=' + scalar(value));
+  }
+  return parts.length ? parts.join(' ') : '{' + Object.keys(item).slice(0, 6).join(',') + '}';
+}
+
+/** Компактный текст значения: массивы - построчно, объекты - ключ: значение, глубина обрезается. */
+function summarize(value, indent = '') {
+  if (value === null || value === undefined || typeof value !== 'object') return scalar(value);
+  if (Array.isArray(value)) {
+    if (!value.length) return '[]';
+    const lines = value.slice(0, MAX_ITEMS)
+      .map((item) => indent + '· ' + (item !== null && typeof item === 'object' ? briefItem(item) : scalar(item)));
+    if (value.length > MAX_ITEMS) lines.push(indent + '… ещё ' + (value.length - MAX_ITEMS));
+    return value.length + ':\n' + lines.join('\n');
+  }
+  const entries = Object.entries(value);
+  if (!entries.length) return '{}';
+  const lines = entries.slice(0, MAX_KEYS).map(([key, item]) => {
+    const text = item !== null && typeof item === 'object' ? summarize(item, indent + '  ') : scalar(item);
+    return indent + key + ': ' + text;
+  });
+  if (entries.length > MAX_KEYS) lines.push(indent + '… ещё ' + (entries.length - MAX_KEYS) + ' полей');
+  return lines.join('\n');
+}
+
+const line = (card) => [card.id, card.column ? '[' + card.column + ']' : '', card.title]
+  .filter(Boolean).join(' ');
+
+/** card_show: главное + размеры вложенных списков, без полного объекта. */
+function renderCardShow(_args, card) {
+  const head = line(card)
+    + (card.status ? ' · ' + card.status : '')
+    + (card.agent ? ' · agent=' + card.agent : '')
+    + (card.complexity ? ' · C' + card.complexity : '');
+  const counts = ['comments', 'children', 'events']
+    .filter((key) => Array.isArray(card[key]))
+    .map((key) => key + '=' + card[key].length);
+  return [head, ...(counts.length ? [counts.join(' · ')] : [])].join('\n');
+}
+
+function renderSettingShow(_args, value) {
+  if (value && typeof value === 'object' && 'key' in value) {
+    if (value.secret) return value.key + ' = ' + (value.set ? '<set>' : '<not set>');
+    return value.key + ' = ' + summarize(value.value);
+  }
+  return summarize(value);
+}
+
+function renderPoolShow(_args, rows) {
+  if (!Array.isArray(rows)) return summarize(rows);
+  return rows.map((row) => row.model + ' ' + row.count + '/' + row.maxWorkers
+    + ' busy=' + row.busy + ' free=' + row.free
+    + (row.supportsImages ? ' images' : '') + ' ' + row.status).join('\n');
+}
+
+/** board_export: сводка счётчиков; сам дамп остаётся в canonical value, а не в тексте. */
+function renderBoardExport(_args, value) {
+  const lines = ['exported ' + (value.exportedAt ?? '?') + (value.path ? ' -> ' + value.path : ' (dump в ответе)')];
+  for (const [name, count] of Object.entries(value.counts ?? {})) {
+    lines.push('· ' + name + ': ' + (count !== null && typeof count === 'object' ? summarize(count) : scalar(count)));
+  }
+  if (value.dump) lines.push('dump: ' + Object.keys(value.dump).join(', ') + ' (полный JSON — в canonical value)');
+  return lines.join('\n');
+}
+
+/** board_import: отчёт сверки N→N по таблицам. */
+function renderBoardImport(_args, value) {
+  const lines = [value.message ?? (value.dryRun ? 'dry-run' : 'импорт выполнен')];
+  if (value.path) lines.push('path: ' + value.path);
+  for (const [name, table] of Object.entries(value.report?.tables ?? {})) {
+    lines.push('· ' + name + ': file=' + table.file + ' inserted=' + table.inserted + ' skipped=' + table.skipped
+      + ' after=' + table.after + ' match=' + table.match);
+  }
+  return lines.join('\n');
+}
+
+/** flow_event: состоявшийся переход или отказ с причиной и непройденными проверками этапа. */
+function renderFlowEvent(_args, value) {
+  if (!value || typeof value !== 'object') return summarize(value);
+  if (value.ok !== false) return 'flow ' + value.from + ' → ' + value.to + ' · transition ' + value.eventId;
+  const failed = (value.checks ?? []).filter((check) => !check.ok);
+  return ['ОТКАЗ ' + (value.reason ?? 'без причины') + (value.state ? ' · этап ' + value.state : ''),
+    ...failed.map((check) => '· ' + check.id + (check.detail ? ': ' + check.detail : ''))].join('\n');
+}
+
+/** guard_check: вердикт одной строкой и первые проблемы - полный список в canonical value. */
+function renderGuardCheck(_args, value) {
+  if (!value || typeof value !== 'object') return summarize(value);
+  const head = value.ok
+    ? 'guard: чисто · проверок пройдено ' + value.passedChecks.length
+    : 'guard: проблем ' + value.problems.length + ' · проверок пройдено ' + value.passedChecks.length;
+  const shown = (value.problems ?? []).slice(0, 5).map((problem) => '· [' + (problem.section ?? 'process') + '] ' + problem.text);
+  if ((value.problems ?? []).length > shown.length) shown.push('… ещё ' + ((value.problems ?? []).length - shown.length));
+  return [head, ...shown].join('\n');
+}
+
+const RENDER_BY_NAME = Object.freeze({
+  guard_check: renderGuardCheck,
+  card_show: renderCardShow,
+  flow_event: renderFlowEvent,
+  setting_show: renderSettingShow,
+  pool_show: renderPoolShow,
+  board_export: renderBoardExport,
+  board_import: renderBoardImport,
+});
+
+/**
+ * Адаптер одного DSH-инструмента: конверт результата, отображение и разбор отказов.
+ *
+ * @param {object} spec
+ *   name - каноническое имя; description - что делает; parameters - JSON Schema аргументов;
+ *   invoke(args, exec) - вызов lib; render(args, value) - компактный текст (по умолчанию summarize).
+ */
+export function defineTool({ name, description, parameters, invoke, render = (_args, value) => summarize(value) }) {
+  if (typeof name !== 'string' || !name) throw new TypeError('defineTool.name: непустая строка обязательна');
+  if (typeof description !== 'string' || !description) throw new TypeError('defineTool.description: непустая строка обязательна');
+  if (typeof invoke !== 'function') throw new TypeError('defineTool.invoke: функция обязательна');
+  return Object.freeze({
+    name,
+    description,
+    parameters,
+    output: {
+      schema: OUTPUT_SCHEMA,
+      render: (args, value) => [{
+        type: 'text',
+        text: value?.ok === false
+          ? 'ОШИБКА ' + (value.code ?? 'FAILED') + ': ' + (value.message ?? 'без описания')
+          : render(args, value?.result),
+      }],
+    },
+    async execute(args, exec) {
+      exec?.signal?.throwIfAborted?.();
+      try {
+        const result = await invoke(args ?? {}, exec);
+        exec?.signal?.throwIfAborted?.();
+        return { ok: true, result: result ?? null };
+      } catch (error) {
+        if (error?.name === 'AbortError') throw error;
+        if (error instanceof CardToolError || error instanceof SettingToolError
+          || error instanceof PoolToolError || error instanceof AttachmentError
+          || error instanceof BoardIoError || error instanceof SoulToolError
+          || error instanceof MetricToolError || error instanceof ModelToolError
+          || error instanceof SpawnToolError
+          || error instanceof ReleaseToolError || error instanceof ProviderError
+          || error instanceof CiToolError || error instanceof ExperimentToolError
+          || error instanceof MaintenanceToolError || error instanceof NotificationToolError
+          || error instanceof JournalToolError
+          || error instanceof RegistryToolError || error instanceof GuardToolError
+          || error instanceof HookToolError) {
+          return { ok: false, code: error.code, message: error.message };
+        }
+        if (error instanceof TypeError) return { ok: false, code: 'INVALID_ARGUMENT', message: error.message };
+        throw error;
+      }
+    },
+  });
+}
+
+const objectSchema = (properties = {}, required = []) => ({
+  type: 'object',
+  additionalProperties: true,
+  properties,
+  ...(required.length ? { required } : {}),
+});
+const text = (description) => ({ type: 'string', description });
+const integer = (description, minimum) => ({ type: 'integer', description, ...(minimum === undefined ? {} : { minimum }) });
+const boolean = (description) => ({ type: 'boolean', description });
+const json = (description) => ({ description });
+const list = (description, items) => ({ type: 'array', description, items });
+
+const CARD_PATCH = 'Patch fields: title, type, priority, note, parent, orderNo, tags, complexity, agent, release, prev, status, statusReason.';
+
+/** Канонический список A-среза (Приложение K): имя -> аргументы -> вызов lib. */
+const SPECS = Object.freeze([
+  {
+    name: 'card_find',
+    description: 'Find cards on the project board by text and filters; returns a brief list.',
+    parameters: objectSchema({
+      query: text('Text matched against card id, title and note.'),
+      column: text('Column id (todo) or title (Todo).'),
+      status: text('Card status: running, suspended, blocked, waiting, done, failed.'),
+      agent: text('Current agent name.'),
+      model: text('Model of the current agent.'),
+      type: text('Card type (feat, bug, ...).'),
+      parent: text('Parent card id (epic).'),
+      tag: text('Tag.'),
+      release: text('Release id.'),
+      limit: integer('Maximum cards to return (default 50).', 1),
+    }),
+    call: (api, args) => api.cards.find(args),
+  },
+  {
+    name: 'card_show',
+    description: 'Show one card with its comments, children and recent events.',
+    parameters: objectSchema({ id: text('Card id, e.g. k5766.') }, ['id']),
+    call: (api, args) => api.cards.get(args.id),
+  },
+  {
+    name: 'card_create',
+    description: 'Create a card in a board column (first column by default).',
+    parameters: objectSchema({
+      title: text('Card title.'),
+      column: text('Column id or title; defaults to the first column.'),
+      type: text('Card type.'),
+      priority: text('Priority: P0, P1, P2, P3.'),
+      note: text('Card description in Markdown.'),
+      parent: text('Parent card id.'),
+      orderNo: integer('Order inside the parent epic.', 1),
+    }, ['title']),
+    call: (api, args) => api.cards.create(args),
+  },
+  {
+    name: 'card_change',
+    description: 'Change card fields by patch; confirm is required for release_block.',
+    parameters: objectSchema({
+      id: text('Card id.'),
+      patch: { type: 'object', additionalProperties: true, description: CARD_PATCH },
+      confirm: boolean('Confirm a dangerous change (release_block).'),
+    }, ['id', 'patch']),
+    call: (api, args) => api.cards.update(args.id, args.patch, { confirm: args.confirm === true }),
+  },
+  {
+    name: 'card_comment',
+    description: 'Add a comment to a card; requiresAck marks it for agent acknowledgement.',
+    parameters: objectSchema({
+      id: text('Card id.'),
+      text: text('Comment text.'),
+      requiresAck: boolean('The comment needs an agent acknowledgement.'),
+    }, ['id', 'text']),
+    call: (api, args) => api.cards.comment(args.id, args.text, { requiresAck: args.requiresAck === true }),
+  },
+  {
+    name: 'card_ack',
+    description: 'Acknowledge a card comment as the calling agent.',
+    parameters: objectSchema({
+      id: text('Card id.'),
+      commentId: text('Comment id.'),
+      agent: text('Agent name to record; defaults to the caller.'),
+    }, ['id', 'commentId']),
+    call: (api, args) => api.cards.ack(args.id, args.commentId, args.agent === undefined ? {} : { agent: args.agent }),
+  },
+  {
+    name: 'card_move',
+    description: 'Move a card to another column; moving to Done needs confirm.',
+    parameters: objectSchema({
+      id: text('Card id.'),
+      column: text('Target column id or title.'),
+      reason: text('Why the card moves.'),
+      confirm: boolean('Confirm a move to Done.'),
+    }, ['id', 'column', 'reason']),
+    call: (api, args) => api.cards.move(args.id, args.column, args.reason, { confirm: args.confirm === true }),
+  },
+  {
+    name: 'card_status',
+    description: 'Set a card status (running, suspended, blocked, waiting, done, failed).',
+    parameters: objectSchema({
+      id: text('Card id.'),
+      status: text('New status.'),
+      reason: text('Status reason: manual, release_block, prev, stop.'),
+      confirm: boolean('Confirm release_block.'),
+    }, ['id', 'status']),
+    call: (api, args) => api.cards.status(args.id, args.status, args.reason ?? null, { confirm: args.confirm === true }),
+  },
+  {
+    name: 'setting_show',
+    description: 'Show one setting by key, or every setting as a tree; secrets are only marked set or not set.',
+    parameters: objectSchema({ key: text('Setting key, e.g. board.mode; omit for all.') }),
+    call: (api, args) => api.settings.settingShow(args.key === undefined ? {} : { key: args.key }),
+  },
+  {
+    name: 'setting_change',
+    description: 'Change one setting; the lead needs ownerInstruction, an agent is refused or downgraded to a proposal.',
+    parameters: objectSchema({
+      key: text('Setting key from registry O.6.'),
+      value: json('New value, validated against the setting registry.'),
+      ownerInstruction: text('Quote or paraphrase of the owner command.'),
+    }, ['key', 'value']),
+    call: (api, args) => api.settings.settingChange(args),
+  },
+  {
+    name: 'setting_propose',
+    description: 'Propose a setting value without changing it; any actor may, the owner decides.',
+    parameters: objectSchema({
+      key: text('Setting key from registry O.6.'),
+      value: json('Proposed value, validated against the setting registry.'),
+      reason: text('Why the value is proposed (optional).'),
+    }, ['key', 'value']),
+    call: (api, args) => api.settings.settingPropose(args),
+  },
+  {
+    name: 'pool_show',
+    description: 'Show the model pool: count, maxWorkers, busy and free slots, registration status.',
+    parameters: objectSchema(),
+    call: async (api) => (await api.pool()).poolShow(),
+  },
+  {
+    name: 'pool_change',
+    description: 'Change one pool model (count or maxWorkers); the lead needs ownerInstruction.',
+    parameters: objectSchema({
+      model: text('Model route provider/id.'),
+      count: integer('Declared pool count.', 0),
+      maxWorkers: integer('Coder ceiling for the model.', 0),
+      ownerInstruction: text('Quote or paraphrase of the owner command.'),
+    }, ['model']),
+    call: async (api, args) => (await api.pool()).poolChange(args),
+  },
+  {
+    name: 'model_catalog',
+    description: 'Read-only catalog of the profile models grouped by provider; provider filters the list.',
+    parameters: objectSchema({
+      provider: text('Provider id to filter (e.g. sub); an unknown provider returns an empty list.'),
+    }),
+    call: (api, args) => api.models.modelCatalog(args),
+  },
+  {
+    name: 'card_attach',
+    description: 'Attach an image file to a card; the file is copied into the project .dsh/attachments.',
+    parameters: objectSchema({
+      id: text('Card id.'),
+      path: text('Path of the source image (png, jpeg, webp, gif).'),
+    }, ['id', 'path']),
+    call: (api, args) => api.attachments.attach({ id: args.id, path: args.path }),
+  },
+  {
+    name: 'card_detach',
+    description: 'Remove an attachment from a card by attachment id.',
+    parameters: objectSchema({
+      id: text('Card id.'),
+      attachmentId: text('Attachment id.'),
+    }, ['id', 'attachmentId']),
+    call: (api, args) => api.attachments.detach({ id: args.id, attachmentId: args.attachmentId }),
+  },
+  {
+    name: 'epic_children',
+    description: 'Create child cards of an epic with ordered positions.',
+    parameters: objectSchema({
+      parent: text('Parent card id.'),
+      children: list('Children to create.', objectSchema({ title: text('Child title.'), orderNo: integer('Order inside the epic.', 1) }, ['title'])),
+    }, ['parent', 'children']),
+    call: (api, args) => api.cards.epicChildren(args.parent, args.children),
+  },
+  {
+    name: 'epic_stack',
+    description: 'List children of an epic in order.',
+    parameters: objectSchema({ parent: text('Parent card id.') }, ['parent']),
+    call: (api, args) => api.cards.epicStack(args.parent),
+  },
+  {
+    name: 'epic_reorder',
+    description: 'Reorder the children of an epic: ids is the full new order.',
+    parameters: objectSchema({
+      parent: text('Parent card id.'),
+      ids: list('Child ids in the new order (a full permutation of the epic children).', { type: 'string' }),
+    }, ['parent', 'ids']),
+    call: (api, args) => api.cards.epicReorder({ parent: args.parent, ids: args.ids }),
+  },
+  {
+    name: 'board_export',
+    description: 'Export the board store as a JSON dump; returns the dump or writes it to path.',
+    parameters: objectSchema({
+      path: text('Write the dump to this file; omit to return it in the answer.'),
+      eventsDays: integer('Events window in days (default 30).', 1),
+      eventsLimit: integer('Events limit (default 5000).', 1),
+      measurementsLimit: integer('Measurements limit (default 5000).', 1),
+    }),
+    call: (api, args) => api.board.boardExport(args),
+  },
+  {
+    name: 'board_import',
+    description: 'Import a board dump; dry-run by default, writes only with confirm.',
+    parameters: objectSchema({
+      path: text('Path of the dump file.'),
+      confirm: boolean('Write the import (default false = dry-run).'),
+    }, ['path']),
+    call: (api, args) => api.board.boardImport({ path: args.path, confirm: args.confirm === true }),
+  },
+  {
+    name: 'flow_event',
+    description: 'Apply one flow event to a card: moves it along the preset, checks the stage, records the transition.',
+    parameters: objectSchema({
+      card: text('Card id.'),
+      event: text('Event name from the stage transitions.'),
+      decision: boolean('Owner-stage decision: true accepts, false returns.'),
+    }, ['card', 'event']),
+    call: (api, args) => api.flow.flowEvent(args),
+  },
+  {
+    name: 'stage_report',
+    description: 'Report a stage of the work: writes a stage event and the stage of the open agent measurement.',
+    parameters: objectSchema({
+      card: text('Card id.'),
+      stage: text('Stage name: ' + STAGE_NAMES.join(', ') + '.'),
+      sec: integer('Stage duration in seconds (1..' + MAX_STAGE_SEC + '); exactly one of sec/timestamps.', 1),
+      timestamps: {
+        type: 'object',
+        additionalProperties: false,
+        description: 'Stage {start, end} as ISO-8601 instead of sec.',
+        properties: { start: { type: 'string' }, end: { type: 'string' } },
+        required: ['start', 'end'],
+      },
+      summary: text('What was done at the stage.'),
+    }, ['card', 'stage']),
+    call: (api, args) => api.flow.stageReport(args),
+  },
+  {
+    name: 'review_verdict',
+    description: 'Record a review verdict for a card: approve accepts, block returns the slice to the author.',
+    parameters: objectSchema({
+      card: text('Card id.'),
+      verdict: text('approve or block.'),
+      numbers: json('Check numbers, e.g. {passed: 4, failed: 0}.'),
+      notes: text('Short explanation of the verdict.'),
+    }, ['card', 'verdict']),
+    call: (api, args) => api.flow.reviewVerdict(args),
+  },
+  {
+    name: 'test_verdict',
+    description: 'Record a test verdict for a card: approve means the tests passed, block returns the slice to the author.',
+    parameters: objectSchema({
+      card: text('Card id.'),
+      verdict: text('approve or block.'),
+      numbers: json('Test numbers, e.g. {passed: 24, failed: 0}.'),
+      notes: text('Short explanation of the verdict.'),
+    }, ['card', 'verdict']),
+    call: (api, args) => api.flow.testVerdict(args),
+  },
+  {
+    name: 'soul_show',
+    description: 'Show the role Soul text, the orchestrator insertions and the version history.',
+    parameters: objectSchema({ role: text('Role: coder, reviewer, tester or orchestrator.') }, ['role']),
+    call: (api, args) => api.soul.soulShow(args),
+  },
+  {
+    name: 'soul_insert',
+    description: 'Insert an orchestrator note into a role Soul; the orchestrator role needs ownerInstruction.',
+    parameters: objectSchema({
+      role: text('Role: coder, reviewer, tester or orchestrator.'),
+      text: text('Insertion text.'),
+      ownerInstruction: text('Quote or paraphrase of the owner command (orchestrator role only).'),
+    }, ['role', 'text']),
+    call: (api, args) => api.soul.soulInsert(args),
+  },
+  {
+    name: 'soul_remove',
+    description: 'Remove one orchestrator insertion from a role Soul by index; the orchestrator role needs ownerInstruction.',
+    parameters: objectSchema({
+      role: text('Role: coder, reviewer, tester or orchestrator.'),
+      index: integer('Insertion index (0-based).', 0),
+      ownerInstruction: text('Quote or paraphrase of the owner command (orchestrator role only).'),
+    }, ['role', 'index']),
+    call: (api, args) => api.soul.soulRemove(args),
+  },
+  {
+    name: 'soul_set',
+    description: 'Set the role Soul text; only the owner (actor user) may, and every write is a new version.',
+    parameters: objectSchema({
+      role: text('Role: coder, reviewer, tester or orchestrator.'),
+      text: text('New Soul text.'),
+    }, ['role', 'text']),
+    call: (api, args) => api.soul.soulSet(args),
+  },
+  {
+    name: 'soul_restore',
+    description: 'Restore a role Soul from a version; only the owner (actor user) may, and the restore is a new version.',
+    parameters: objectSchema({
+      role: text('Role: coder, reviewer, tester or orchestrator.'),
+      version: integer('Version to restore (1-based).', 1),
+    }, ['role', 'version']),
+    call: (api, args) => api.soul.soulRestore(args),
+  },
+  {
+    name: 'metric_show',
+    description: 'Show metric aggregates over a time window: cards by column and status, events by kind, measurements count and total minutes.',
+    parameters: objectSchema({
+      from: text('Window start, ISO-8601 (default: 30 days before to).'),
+      to: text('Window end, ISO-8601 (default: now).'),
+      metrics: list('Aggregate names to compute (default: all).', { type: 'string' }),
+    }),
+    call: (api, args) => api.metrics.metricShow(args),
+  },
+  {
+    name: 'journal_rotate',
+    description: 'Rotate one process journal into the archive: plan by default, apply writes (orchestrator/owner only).',
+    parameters: objectSchema({
+      file: text('Journal file (default: retro journal from the workspace config).'),
+      keep: integer('Iterations/rows to keep in the live file (default: process budget).', 1),
+      apply: boolean('Write the archive and shorten the live file; omit for the plan.'),
+    }),
+    call: (api, args) => api.journals.journalRotate(args),
+  },
+  {
+    name: 'iteration_close',
+    description: 'Record an iteration metric and retro, run the closing guard and roll the records back when it is red for anything but iteration debt.',
+    parameters: objectSchema({
+      card: text('Card id.'),
+      retro: text('Mini-retro: what was learned.'),
+      iteration: integer('Iteration number; default: next from the retro journal.', 1),
+      files: text('Changed files (number).'),
+      lines: text('Changed lines (goes into the note).'),
+      flakes: text('Flaky tests, e.g. "1 из 4".'),
+      tree: text('Dirty tree files.'),
+      outcome: text('Outcome, e.g. PASS.'),
+      note: text('Extra note.'),
+      model: text('Model route.'),
+      kind: text('Task kind.'),
+    }, ['card', 'retro', 'files']),
+    call: (api, args) => api.journals.iterationClose(args),
+  },
+  {
+    name: 'tick_report',
+    description: 'Render the orchestrator tick report: work in progress, last iteration, calibration, hypotheses, next card and pool.',
+    parameters: objectSchema({
+      now: text('Report time, ISO-8601 (default: now).'),
+    }),
+    call: (api, args) => api.tick.tickReport(args),
+  },
+  {
+    name: 'log_tail',
+    description: 'Tail the event journal after a cursor; filter by kind or card and page with limit.',
+    parameters: objectSchema({
+      kind: text('Event kind, exact match.'),
+      card: text('Card id, exact match.'),
+      since: integer('Cursor: id of the last applied event (default 0).', 0),
+      limit: integer('Page size (default 100).', 1),
+    }),
+    call: (api, args) => api.metrics.logTail(args),
+  },
+  {
+    name: 'spawn_request',
+    description: 'Request a flow for a card stage: the spawn service decides assigned (agent, model, slot) or idle with a reason.',
+    parameters: objectSchema({
+      card: text('Card id; omit to ask the service without a card.'),
+      role: text('Stage role: coder, reviewer or tester (default coder).'),
+    }),
+    call: (api, args) => api.spawn.spawnRequest(args),
+  },
+  {
+    name: 'agent_status',
+    description: 'Show the live status of agents (running, idle, stale, dead) with pings and failures; includes live session subagents even when absent from the store registry; filter by agent or card.',
+    parameters: objectSchema({
+      agent: text('Agent name; defaults to the calling agent.'),
+      card: text('Card id to narrow the agents of one card.'),
+    }),
+    call: (api, args) => api.spawn.agentStatus(args),
+  },
+  {
+    name: 'agent_ping',
+    description: 'Build a ping message for an agent and deliver it to a live session subagent when available; delivery to store-only agents is up to the host.',
+    parameters: objectSchema({ agent: text('Agent name.') }, ['agent']),
+    call: (api, args) => api.spawn.agentPing(args),
+  },
+  {
+    name: 'release_create',
+    description: 'Create a release; id and branches default to the release.* settings.',
+    parameters: objectSchema({
+      name: text('Release name; defaults to the release branch.'),
+      id: text('Release id; defaults to rel-<date>.'),
+      sourceBranch: text('Source branch (default release.sourceBranch or dev).'),
+      releaseBranch: text('Release branch (default release.branchPattern with the date).'),
+      targetBranch: text('Target branch (default release.targetBranch or main).'),
+    }),
+    call: (api, args) => api.release.create(args),
+  },
+  {
+    name: 'release_scope',
+    description: 'Add cards to a release; a card of another release refuses the whole set.',
+    parameters: objectSchema({
+      release: text('Release id.'),
+      cards: list('Card ids.', { type: 'string' }),
+    }, ['release', 'cards']),
+    call: (api, args) => api.release.scope(args),
+  },
+  {
+    name: 'release_show',
+    description: 'Show a release with its cards, checks and scope state.',
+    parameters: objectSchema({ release: text('Release id.') }, ['release']),
+    call: (api, args) => api.release.show(args),
+  },
+  {
+    name: 'release_checks',
+    description: 'Run the release checks on the host; the scope must be locked first.',
+    parameters: objectSchema({ release: text('Release id.') }, ['release']),
+    call: (api, args) => api.release.checks(args),
+  },
+  {
+    name: 'release_push',
+    description: 'Push the release branch, read its CI, open the PR and merge it when release.autoMergePr is on; confirm is required.',
+    parameters: objectSchema({
+      release: text('Release id.'),
+      confirm: boolean('Confirm: the push and PR change external state.'),
+    }, ['release']),
+    call: (api, args) => api.release.push(args),
+  },
+  {
+    name: 'release_block',
+    description: 'Block new merges into a release with a reason.',
+    parameters: objectSchema({
+      release: text('Release id.'),
+      reason: text('Why the release is blocked.'),
+    }, ['release']),
+    call: (api, args) => api.release.block(args),
+  },
+  {
+    name: 'release_cancel',
+    description: 'Cancel a release; confirm is required because it changes the release state.',
+    parameters: objectSchema({
+      release: text('Release id.'),
+      confirm: boolean('Confirm the cancellation.'),
+    }, ['release']),
+    call: (api, args) => api.release.cancel(args),
+  },
+  {
+    name: 'ci_status',
+    description: 'Read the CI status of a branch or pull request through the git provider.',
+    parameters: objectSchema({
+      branch: text('Branch name; exactly one of branch or pr.'),
+      pr: text('Pull request number; exactly one of branch or pr.'),
+    }),
+    call: (api, args) => api.ci.ciStatus(args),
+  },
+  {
+    name: 'check_run',
+    description: 'Show saved release checks and stage events for a card, release or stage.',
+    parameters: objectSchema({
+      card: text('Card id.'),
+      release: text('Release id.'),
+      stage: text('Stage name.'),
+    }),
+    call: (api, args) => api.ci.checkRun(args),
+  },
+  {
+    name: 'backup_create',
+    description: 'Create a consistent backup of the orchestrator store in .dsh/backups.',
+    parameters: objectSchema(),
+    call: (api) => api.maintenance.backupCreate(),
+  },
+  {
+    name: 'backup_restore',
+    description: 'Copy a backup to a target path; owner only, confirm required, the live store file cannot be replaced.',
+    parameters: objectSchema({
+      file: text('Backup file path.'),
+      confirm: boolean('Confirm the restore.'),
+      target: text('Where to put the restored copy (replace the live store only while it is closed).'),
+    }, ['file']),
+    call: (api, args) => api.maintenance.backupRestore(args),
+  },
+  {
+    name: 'prune_run',
+    description: 'Prune old events and measurements by the retention settings; confirm is required.',
+    parameters: objectSchema({ confirm: boolean('Confirm the prune.') }),
+    call: (api, args) => api.maintenance.pruneRun(args),
+  },
+  {
+    name: 'guard_check',
+    description: 'Run the process guard from the package and return its verdict; section narrows problems to one group (board, journals, hypotheses, agents, delivery, hygiene, process).',
+    parameters: objectSchema({
+      strict: boolean('Treat problems as blocking (CLI parity: exit code 1); the rule set is unchanged.'),
+      ci: boolean('CI mode: skip rules that depend on the session settings.'),
+      section: text('Only problems of this section: ' + GUARD_SECTIONS.join(', ') + '.'),
+    }),
+    call: (api, args) => api.guard.guardCheck(args),
+  },
+  {
+    name: 'hook_install',
+    description: 'Install the orchestrator git hooks (pre-commit, commit-msg, pre-push) into the common git dir; existing hooks are backed up byte-for-byte first.',
+    parameters: objectSchema(),
+    call: (api) => api.hooks.hookInstall(),
+  },
+  {
+    name: 'hook_uninstall',
+    description: 'Remove the orchestrator git hooks and restore the backed-up originals byte-for-byte; foreign hooks without a backup are left untouched.',
+    parameters: objectSchema(),
+    call: (api) => api.hooks.hookUninstall(),
+  },
+  {
+    name: 'experiment_list',
+    description: 'List experiments, optionally filtered by status.',
+    parameters: objectSchema({
+      status: text('Experiment status: ' + EXPERIMENT_STATUSES.join(', ') + '.'),
+    }),
+    call: (api, args) => api.experiments.experimentList(args),
+  },
+  {
+    name: 'experiment_start',
+    description: 'Start an experiment: a running record and an experiment_started event in one transaction.',
+    parameters: objectSchema({
+      name: text('Lever/setting key, e.g. review.wipLimit.'),
+      arm: integer('Arm A/B: 0 (A) or 1 (B); omit for none.', 0),
+      rulesVersion: text('Rules version recorded with the experiment.'),
+    }, ['name']),
+    call: (api, args) => api.experiments.experimentStart(args),
+  },
+  {
+    name: 'experiment_stop',
+    description: 'Stop a running experiment with a reason; a second stop is refused.',
+    parameters: objectSchema({
+      id: text('Experiment id.'),
+      reason: text('Why the experiment stops.'),
+    }, ['id', 'reason']),
+    call: (api, args) => api.experiments.experimentStop(args),
+  },
+  {
+    name: 'notification_list',
+    description: 'List orchestrator notifications, newest first, with the unread count; unackedOnly hides acknowledged ones.',
+    parameters: objectSchema({
+      unackedOnly: boolean('Only notifications not acknowledged yet.'),
+    }),
+    call: (api, args) => api.notifications.notificationList(args),
+  },
+  {
+    name: 'notification_ack',
+    description: 'Mark a notification as read; repeating it is idempotent and keeps the first ack time.',
+    parameters: objectSchema({ id: text('Notification id.') }, ['id']),
+    call: (api, args) => api.notifications.notificationAck(args),
+  },
+]);
+
+/**
+ * 53 определения A-среза: актор и store разрешаются на каждом вызове из exec.
+ *
+ * @param {object} params
+ *   workspace - createWorkspaceScope(); catalog - async () => string[] каталог моделей профиля;
+ *   provider - GitProvider релизов (по умолчанию manual: статус CI вводит владелец);
+ *   liveAgents - адаптер живых субагентов сессии DSH ({list(caller, signal), send(caller, name, text, signal)}).
+ * @returns {object[]} определения для ctx.tools.register.
+ */
+export function createToolDefinitions({ workspace, catalog, provider = createManualProvider(), liveAgents = null }) {
+  if (!workspace || typeof workspace.rootOf !== 'function' || typeof workspace.storeFor !== 'function') {
+    throw new TypeError('createToolDefinitions.workspace: нужен createWorkspaceScope()');
+  }
+  if (typeof catalog !== 'function') throw new TypeError('createToolDefinitions.catalog: функция каталога моделей обязательна');
+
+  /**
+   * Каталог для пула: сбой каталога не отказ всех пуловых инструментов - pool_show без него
+   * честно отдаёт status unknown, а pool_change отказывает CONFIG (pool.mjs).
+   * model_catalog при этом по-прежнему отказывает CONFIG: ему каталог и есть результат.
+   */
+  const catalogOrNull = async () => {
+    try {
+      return await catalog();
+    } catch {
+      return null;
+    }
+  };
+
+  const liveFor = (exec) => {
+    if (!liveAgents) return null;
+    const caller = exec?.agent ?? null;
+    const signal = exec?.signal;
+    // k5890: вызов ведущего агента запоминает caller, чтобы фоновый снимок живости
+    // (guard/drift CLI) обновлялся без явного caller; вызовы субагентов его не перетирают.
+    if (caller && actorKind(exec).actor === 'lead') liveAgents.remember?.(caller);
+    return {
+      list: () => liveAgents.list(caller, signal),
+      send: (name, text) => liveAgents.send(caller, name, text, signal),
+    };
+  };
+
+  const apiFor = (root, exec) => {
+    const { actor, agent } = actorKind(exec);
+    const store = workspace.storeFor(root);
+    let release;
+    return {
+      cards: createCardTools({ store, actor, agent }),
+      settings: createSettingTools({ store, actor, agent }),
+      experiments: createExperimentTools({ store, actor }),
+      attachments: createAttachmentTools({ store, root, actor, agent }),
+      board: createBoardIoTools({ store, actor }),
+      flow: createFlowTools({ store, actor, agent }),
+      // Лениво: runtime требует store.releases, и его отсутствие не должно ломать остальные инструменты.
+      get release() {
+        return (release ??= createReleaseRuntime({ store, actor, provider }));
+      },
+      soul: createSoulTools({ store, actor, agent }),
+      metrics: createMetricTools({ store, actor }),
+      tick: { tickReport: (args = {}) => buildTickReport({ store, now: args.now ? new Date(args.now) : new Date() }) },
+      spawn: createSpawnTools({ store, actor, agent, liveAgents: liveFor(exec) }),
+      ci: createCiTools({ store, actor, provider }),
+      maintenance: createMaintenanceTools({ store, actor, root }),
+      notifications: createNotificationTools({ store, actor }),
+      models: createModelTools({ catalog }),
+      pool: async () => createPoolTools({ store, actor, modelCatalog: await catalogOrNull() }),
+      guard: createGuardTools({ root, exec, liveAgents: liveFor(exec) }),
+      journals: createJournalTools({ root, store, actor }),
+      hooks: createHookTools({ root }),
+    };
+  };
+
+  return SPECS.map((spec) => defineTool({
+    name: spec.name,
+    description: spec.description,
+    parameters: spec.parameters,
+    render: RENDER_BY_NAME[spec.name],
+    async invoke(args, exec) {
+      const api = apiFor(workspace.rootOf(exec), exec);
+      return spec.call(api, args);
+    },
+  }));
+}

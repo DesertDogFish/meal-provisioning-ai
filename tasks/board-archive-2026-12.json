@@ -1,5 +1,5 @@
 {
-  "archivedAt": "2026-12-15T23:05:50.822Z",
+  "archivedAt": "2026-12-16T23:01:07.757Z",
   "cards": [
     {
       "id": "k1733",
@@ -6821,6 +6821,541 @@
       "images": [],
       "completedAt": "2026-12-15T23:00:45.187Z",
       "archivedAt": "2026-12-15T23:01:05.054Z"
+    },
+    {
+      "id": "k3701",
+      "columnId": "c4",
+      "title": "Разобрать 32 открытых совета агентов",
+      "note": "Задача: tasks/feedback-backlog.md\nКратко: 32 совета без исхода блокируют итерации; пройти каждый - применить, завести карточку или закрыть с причиной до порога 10. Оценка: C4 · 90 мин",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-15T04:25:55.392Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4232",
+          "content": "Закрыто: коммит 668b8bcf влит в main (8e9ef73b), approve review-39, итерация 294. Реестр: 0 открыто, 9 в карточках (k4216/k4218/k4220/k4222/k3992/k3028), 5 применено, 22 закрыто. Дочерние карточки остаются в Todo.",
+          "source": "agent",
+          "createdAt": "2026-12-16T06:08:08.999Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T06:08:08.987Z",
+      "archivedAt": "2026-12-16T18:00:07.677Z"
+    },
+    {
+      "id": "k4107",
+      "columnId": "c4",
+      "title": "Тесты: backend fast-профиль по тегу integration (срез 2 k3285)",
+      "note": "Задача: tasks/tests-parallel-fast-profile.md\nРодитель: k3285 (эпик параллельных тестов), срез 2.\nКратко: профиль fast исключает интеграционные по @Tag(\"integration\"), а не по имени файла; 25 классов/96 тестов убраны из PR-гейта.\n\nОценка: C3 · 20 мин",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T00:30:08.006Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4237",
+          "content": "Закрыто: коммит d3da5554 влит в main (b0c6b43c), approve review-38, итерация 295 + большое ретро цикла 291-295. 7 контрактных тестов, мутации A/B 4 failed / 3 passed, откат 7 passed.",
+          "source": "agent",
+          "createdAt": "2026-12-16T06:18:19.194Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T06:18:19.180Z",
+      "archivedAt": "2026-12-16T18:00:07.677Z"
+    },
+    {
+      "id": "k4191",
+      "columnId": "c4",
+      "title": "Worktree отстаёт от main - ложный красный guard у кодеров",
+      "note": "Задача: tasks/worktree-sync-stale-guard.md\nКратко: worktree, срезанный со старого коммита, читает устаревшие журналы и файлы задач, guard краснеет на чужом долге и блокирует коммит. Нужен worktree.mjs sync + диагностика «worktree отстал» вместо чужого долга.\nОценка: C2 · 15 мин",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T04:19:42.317Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4251",
+          "content": "Закрыто: фикс 8b184778 влит в main (f4e9f568), approve review-43, итерация 296. worktree sync с fetch первым; тесты worktree-sync 7 / worktree 10 / guard-git 26.",
+          "source": "agent",
+          "createdAt": "2026-12-16T07:08:09.300Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T07:08:09.288Z",
+      "archivedAt": "2026-12-16T18:00:07.677Z"
+    },
+    {
+      "id": "k4228",
+      "columnId": "c4",
+      "title": "Баг: DnD-перестановка блюд не сохраняется (0 PATCH, reload откатывает)",
+      "note": "Задача: tasks/dnd-move-not-persisted.md\nКратко: useTripMutations меняет только локальный state при drag блюда между днями; на сервер ничего не уходит, после reload перестановка теряется. Нужен PATCH + syncQueue с откатом.\nОценка: C2 · 20 мин",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T05:52:31.869Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4257",
+          "content": "Закрыто: фикс 8e9aad4d влит в main (после approve review-44), итерация 297. DnD через syncQueue: RED 4 failed | 2 passed на старом коде, GREEN 6 passed; npm test 313/2476.",
+          "source": "agent",
+          "createdAt": "2026-12-16T07:32:43.125Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T07:32:43.113Z",
+      "archivedAt": "2026-12-16T18:00:07.677Z"
+    },
+    {
+      "id": "k3476",
+      "columnId": "c4",
+      "title": "Чистка комментариев: backend entity + dto",
+      "note": "Задача: tasks/code-comments-backend-entity.md\nРодитель: k3474\nКратко: срез чистки комментариев по политике эпика (внутри методов - 0, Javadoc/контракт - оставить), с числами до/после и зелёными гейтами. Оценка: C2 · 20 мин",
+      "label": "tech",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-14T23:40:59.899Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3512",
+          "content": "coder-2g: чистка комментариев backend entity+dto - 27 файлов, строк комментариев 323 → 299 (-24), дифф 129/154 только комментарии (проверено скриптом: 0 изменённых не-комментарных строк). Удалены k-/V-/BL-номера и история, сохранены Javadoc контракта, поля/константы, машинные инварианты. Числа: mvn compile exit 0, ArchitectureBoundariesTest 12/12, внутри методов 0 комментариев, кодировка чистая. Правки в wt-coder-2g не закоммичены.",
+          "source": "agent",
+          "createdAt": "2026-12-14T23:52:27.117Z"
+        },
+        {
+          "id": "m4292",
+          "content": "Закрыто: коммит e91ddeff влит в main (1db63afb), approve review-45, итерация 298. Комментарии entity/dto 786 -> 299 (-62%), 0 не-комментарных изменений (strip-compare), ArchitectureBoundariesTest 12/12 до и после.",
+          "source": "agent",
+          "createdAt": "2026-12-16T08:44:11.401Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T08:44:11.378Z",
+      "archivedAt": "2026-12-16T18:00:07.677Z"
+    },
+    {
+      "id": "k3956",
+      "columnId": "c4",
+      "title": "Карта паритета selector-map смещает кнопки этапов: ложные расхождения",
+      "note": "Задача: tasks/parity-selector-map-stages.md\nКратко: nav.stages button:nth-child(N) в карте, а в макете первым ребёнком идёт span.stages-thumb - цветовые расхождения этапов и FAIL stage-menu ложные. Оценка: C2 · 20 мин",
+      "label": "tech",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-15T17:02:16.705Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4296",
+          "content": "Проверка 16.12.2026 (coder-27): фикс S2 уже в main (404bcb83, карта на data-st вместо nth-child). Гейты stage-экранов сейчас: trip-menu 0 пропусков / 0 расхождений / 0 наложений (21 роль), trip-checks 0/0/0 (19 ролей), trip-itog 0/0/0 (6 ролей). По записи S2 было: trip-menu 1/6, trip-checks 0/3, trip-itog 0/3 - ложные цветовые расхождения и FAIL stage-menu ушли, остаточные ширины тоже закрыты позже. Кода не менял: чинить нечего, срез пустой. Ограничение сессии: запись в tasks/ и worktree wt-coder-27 отклонена ACCESS_DENIED, поэтому закрытие карточки и коммит - за оркестратором.",
+          "source": "agent",
+          "createdAt": "2026-12-16T08:50:59.984Z"
+        },
+        {
+          "id": "m4298",
+          "content": "Проверено coder-27: проблема уже исправлена в main коммитом 404bcb83 (S2 k3450) - селекторы этапов через data-st, а не nth-child. full-diff: trip-menu 0/0/0 (21 роль), trip-checks 0/0/0 (19), trip-itog 0/0/0 (6). Кода не менял, срез пустой.",
+          "source": "agent",
+          "createdAt": "2026-12-16T08:51:41.941Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T08:52:56.349Z",
+      "archivedAt": "2026-12-16T18:00:07.677Z"
+    },
+    {
+      "id": "k4303",
+      "columnId": "c4",
+      "title": "Чистка комментариев: backend service + controller",
+      "note": "Задача: tasks/code-comments-backend-service.md\nКратко: продолжить политику k3476 на backend service и controller - убрать номера задач/историю/пересказ, сохранить Javadoc API и инварианты.\nРодитель: k3474\nОценка: C2 · 20 мин",
+      "label": "tech",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-16T08:55:34.067Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4307",
+          "content": "Закрыто: коммит ebca1a5e влит в main (531966e4), approve review-46, итерация 300 (+ большое ретро цикла 296-300). Комментарии service+controller 2310 -> 1731, номера задач 112 -> 0, strip-compare 87/87 - 0 не-комментарных изменений.",
+          "source": "agent",
+          "createdAt": "2026-12-16T10:25:23.622Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T10:25:23.587Z",
+      "archivedAt": "2026-12-16T18:00:07.677Z"
+    },
+    {
+      "id": "k4245",
+      "columnId": "c4",
+      "title": "Баг: категория рецептов id 16 «��упы» - битая кодировка",
+      "note": "Задача: tasks/recipe-category-encoding.md\nКратко: в /recipe-categories есть категория id 16 с названием из U+FFFD («��упы», 1 блюдо) рядом с нормальной «СУПЫ» (127). Починить сид/импорт или слить.\nОценка: C1 · 10 мин",
+      "label": "bug",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-16T06:40:21.512Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4318",
+          "content": "Закрыто: миграция V68 влита в main (f15be5b9), approve review-48, итерация 302. U+FFFD 0, «СУПЫ» 128 блюд, 15 категорий; RecipeCategoryMigrationTest 16/16, FlywayUpgradeIntegrationTest 4/4.",
+          "source": "agent",
+          "createdAt": "2026-12-16T11:53:01.196Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T11:51:53.366Z",
+      "archivedAt": "2026-12-16T18:00:07.677Z"
+    },
+    {
+      "id": "k3958",
+      "columnId": "c4",
+      "title": "Бриф пишет «фронт :5173 готов», а порт не слушает",
+      "note": "Задача: tasks/brief-frontend-ready.md\nКратко: бриф утверждает «фронт :5173 готов», а порт не слушает - проверять реально и писать честно.\nОценка: C2 · 15 мин",
+      "label": "bug",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-15T17:02:16.717Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4324",
+          "content": "Закрыто: фикс 990bdcd5 влит в main (009888af), approve review-49, итерация 303. backend.mjs использует общий portOpen, точек net.connect 2, проба IPv4/IPv6, 32 passed.",
+          "source": "agent",
+          "createdAt": "2026-12-16T12:15:16.923Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T11:57:52.236Z",
+      "archivedAt": "2026-12-16T18:00:07.677Z"
+    },
+    {
+      "id": "k4156",
+      "columnId": "c4",
+      "title": "Процесс: цельные операции - card.mjs start/close, авто-iteration-close, одна точка состояния",
+      "note": "Задача: tasks/process-compound-commands.md\nКратко: убрать 10-15 ручных операций на карточку: составные card.mjs, iteration-close без анкеты, доска как ведущий источник (md - история), ревью только для UI/гейтов/крупных правок. Поправки владельца 16.12 учтены.\nОценка: C3 · 45 мин",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T01:40:49.158Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4165",
+          "content": "S1 (iteration-close без анкеты) влит в main d3abecc2 (approve review-25 на e77e9b92). Замечание review-25 не блокер: scripts/slice.mjs:378-379 всё ещё зовёт metricFields с неотфильтрованными finish/lastStartForCard - тот же эффект роли возможен в slice.mjs done. Взять в S2 (card.mjs) или отдельной карточкой.",
+          "source": "agent",
+          "createdAt": "2026-12-16T02:29:27.214Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T12:14:52.584Z",
+      "archivedAt": "2026-12-16T18:00:07.677Z"
+    },
+    {
+      "id": "k4194",
+      "columnId": "c4",
+      "title": "Разбор: время решения в «Решённых» (res-when) - decidedAt в контракте",
+      "note": "Задача: tasks/resolution-decided-at.md\nКратко: ResolutionItem не отдаёт время решения, поэтому res-when в «Решённых» не рисуется. Нужен аддитивный decidedAt в backend DTO, mock и TS-типах + тесты.\nОценка: C2 · 20 мин",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-16T04:53:39.980Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4352",
+          "content": "Закрыто: срез 4ce537ca/02396cf3 влит в main (1d6deb5a), approve review-51, итерация 305. decidedAt из существующих меток без миграции; 314/2481, mvn 11/0/0/0; паритет res-when optional.",
+          "source": "agent",
+          "createdAt": "2026-12-16T13:41:55.892Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T13:41:24.019Z",
+      "archivedAt": "2026-12-16T18:00:07.677Z"
+    },
+    {
+      "id": "k4355",
+      "columnId": "c4",
+      "title": "brief.mjs: явная гипотеза только из открытых (отказ на подтверждённую)",
+      "note": "Задача: tasks/brief-explicit-hypothesis-status.md\nКратко: --hypothesis H84 (подтверждённая) проезжал в бриф вместо реальной открытой H85; нужен exit 3 на закрытую и тест.\nОценка: C1 · 15 мин",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-16T13:59:37.382Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4371",
+          "content": "Закрыто: коммит 5070e303 влит в main (d4b2a74f), approve review-54, итерация 308. Закрытая H -> exit 3, открытая -> 0; brief.test.mjs 10 failed -> 13 passed.",
+          "source": "agent",
+          "createdAt": "2026-12-16T14:32:42.675Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T14:32:08.235Z",
+      "archivedAt": "2026-12-16T18:00:07.677Z"
+    },
+    {
+      "id": "k4337",
+      "columnId": "c4",
+      "title": "ci-red: semgrep detect-non-literal-regexp в backend-fast-profile.test.mjs",
+      "note": "Задача: tasks/ci-red-dynamic-regexp.md\nКратко: Security Scans красный из-за RegExp(id) в тесте k4107 - убрать динамический regexp или экранировать + nosemgrep с причиной.\nОценка: C1 · 10 мин",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T13:25:49.224Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4395",
+          "content": "Закрыто: фикс aa792e80 влит в main (21a2d618), approve review-56, итерация 309. semgrep 0 findings, мутация id=nope краснеет, 7 passed.",
+          "source": "agent",
+          "createdAt": "2026-12-16T15:33:41.061Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T15:33:41.044Z",
+      "archivedAt": "2026-12-16T18:00:07.677Z"
+    },
+    {
+      "id": "k4366",
+      "columnId": "c4",
+      "title": "stand-lock: --agent как алиас --owner и понятная ошибка",
+      "note": "Задача: tasks/stand-lock-agent-alias.md\nКратко: acquire --agent молча (по факту с exit 2) не берёт замок - принять алиас и подсказать в ошибке.\nОценка: C1 · 15 мин",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-16T14:26:27.587Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4403",
+          "content": "Закрыто: фикс 051621ca влит в main (dc828695), approve review-55, итерация 310. stand-lock принимает --agent как алиас --owner; 9 passed (4 CLI-теста).",
+          "source": "agent",
+          "createdAt": "2026-12-16T15:59:52.494Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T15:36:25.998Z",
+      "archivedAt": "2026-12-16T18:00:07.677Z"
+    },
+    {
+      "id": "k4400",
+      "columnId": "c4",
+      "title": "Lite-поток: простые не-UI задачи без карточки в брифе и без ревью",
+      "note": "Задача: tasks/lite-workflow.md\nКратко: настройка liteWork + brief --lite (только правила кодинга текстом, без ссылок на доки и карточки) + spawn-guard/dispatch без карточки; снизить время простых фиксов.\nОценка: C3 · 60 мин",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T15:53:49.520Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4421",
+          "content": "Доказательства закрытия: срез 0363bd7a (feat(k4400): lite-поток) в origin/main, итерация 313 закрыта; approve владельца записан по 0363bd7a6c (16.12.2026). Машинная проверка CI после пуша не выполнена: в сессии нет GH_TOKEN.",
+          "source": "agent",
+          "createdAt": "2026-12-16T17:59:10.792Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T17:40:58.697Z",
+      "archivedAt": "2026-12-16T18:00:07.677Z"
+    },
+    {
+      "id": "k4377",
+      "columnId": "c4",
+      "title": "ci-red: Process Guard - mock-digest.test.mjs:115 падает в CI",
+      "note": "Задача: tasks/ci-red-process-guard.md\nКратко: тест зелёный локально, красный на Linux-раннере - найти чувствительность к окружению и убрать её, не ослабляя тест.\nОценка: C2 · 25 мин",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T14:58:17.289Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4423",
+          "content": "Доказательства: approve review-57 @125b96e650; mock-digest с браузерами 5 passed (8.0 s), без браузеров 4 failed | 1 passed (:115:53); YAML валиден, дифф +4/-0; итерация 311 закрыта.",
+          "source": "agent",
+          "createdAt": "2026-12-16T17:59:10.807Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T17:55:57.058Z",
+      "archivedAt": "2026-12-16T18:00:07.677Z"
+    },
+    {
+      "id": "k4383",
+      "columnId": "c4",
+      "title": "CI: кэш браузеров Playwright в e2e-джобах",
+      "note": "Задача: tasks/ci-playwright-cache.md\nКратко: actions/cache для ~/.cache/ms-playwright по hashFiles(package-lock) и install-deps вместо install на попадании.\nОценка: C1 · 15 мин",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T15:09:01.198Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4425",
+          "content": "Доказательства: approve review-58 @b4a2c871; дифф 2 файла +75/-0; YAML обоих workflow парсится (yaml.safe_load); покрыты 5 мест install; итерация 312 закрыта.",
+          "source": "agent",
+          "createdAt": "2026-12-16T17:59:10.819Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T17:55:57.071Z",
+      "archivedAt": "2026-12-16T18:00:07.677Z"
+    },
+    {
+      "id": "k4386",
+      "columnId": "c4",
+      "title": "ci-red: покрытие RecipeCategoryScreen.tsx 77.77% < 80%",
+      "note": "Задача: tasks/ci-red-coverage-recipe-category.md\nКратко: Frontend Tests зелёные (313/2475), но coverage per-file 77.77% < 80% - добавить тесты на непокрытые ветки или удалить мёртвое.\nОценка: C2 · 25 мин",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T15:13:47.432Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4445",
+          "content": "Закрыто: срез 5da57b1f (RecipeCategoryScreen.test.tsx +73), ревью review-1 APPROVE (DA:97=1, DA:133=1, обе ветки, LF:9/LH:9, полный набор 315/2485 passed), итерация 314, мерж d7d98da6 в origin/dev. Не проверено: зелёный CI по коммиту - CI красный на Process Guard и E2E stand (унаследовано).",
+          "source": "agent",
+          "createdAt": "2026-12-16T20:00:48.746Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T19:59:58.390Z",
+      "archivedAt": "2026-12-16T22:51:33.033Z"
+    },
+    {
+      "id": "k4413",
+      "columnId": "c4",
+      "title": "Уборка worktree/ревью-снимков/tmp автоматом (prune)",
+      "note": "Задача: tasks/worktree-prune.md\nКратко: 88 брошенных каталогов wt-* при 2 зарегистрированных деревьях; нужна безопасная команда prune (снять junction node_modules, удалить влитые/брошенные деревья и старые снимки) и чистка tmp.\nОценка: C3 · 45 мин",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-16T16:51:30.375Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4447",
+          "content": "Закрыто: коммиты 9c5b5fd5 (реализация) + 5253e86a (тесты), ревью review-2 APPROVE PASS 6/6 (worktree 17/17 + sync 7/7, eslint 0), итерация 315 (большое ретро записано), мерж cf95277e в origin/dev.",
+          "source": "agent",
+          "createdAt": "2026-12-16T20:00:48.761Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T19:59:58.404Z",
+      "archivedAt": "2026-12-16T22:51:33.033Z"
+    },
+    {
+      "id": "k4334",
+      "columnId": "c4",
+      "title": "Закрытие карточки: авто-ротация Done и чистка хвостов одним вызовом",
+      "note": "Задача: tasks/close-cascade.md\nКратко: card.mjs close при лимите Done сам удаляет старейшую карточку и её dispatch-хвосты; guard не считает это потерей.\nОценка: C3 · 40 мин",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T13:18:10.539Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4449",
+          "content": "Закрыто: коммит a0aa8308, ревью review-3 APPROVE PASS 6/6 (card 15/15 + guard-board 3/3, eslint 0), итерация 316, мерж 083926b2 в origin/dev.",
+          "source": "agent",
+          "createdAt": "2026-12-16T20:00:48.775Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T19:59:58.418Z",
+      "archivedAt": "2026-12-16T22:51:33.033Z"
+    },
+    {
+      "id": "k4460",
+      "columnId": "c4",
+      "title": "E2E shared stand: recheck-recipes-editor падает fetch failed (дочерняя k3450)",
+      "note": "Задача: tasks/e2e-recheck-recipes.md\nКратко: 2 спека k3450 в CI E2E shared stand красные (fetch failed, 112-150ms): разобрать причину (стенд/переменные/код) и починить.\nОценка: C3 · 40 мин\nфайлы: e2e/helpers/recheck-nav.ts e2e/recheck-recipes-editor.spec.ts tasks/e2e-recheck-recipes.md",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T22:01:13.688Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": "2026-12-16T22:51:12.539Z",
+      "archivedAt": "2026-12-16T22:51:33.033Z"
+    },
+    {
+      "id": "k4389",
+      "columnId": "c4",
+      "title": "CI: разнести Backend Tests (6 мин) на параллельные джобы",
+      "note": "Задача: tasks/ci-backend-parallel.md\nКратко: самый долгий job - backend 6 мин; разнести unit (fast) и integration по параллельным джобам или forkCount/T, замерить до/после.\nОценка: C2 · 30 мин",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T15:15:57.995Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": "2026-12-16T22:51:12.556Z",
+      "archivedAt": "2026-12-16T22:51:33.033Z"
+    },
+    {
+      "id": "k4451",
+      "columnId": "c4",
+      "title": "ci-red: Process Guard - 18 scripts-тестов красные на Linux",
+      "note": "Задача: tasks/ci-red-process-guard-scripts.md\nКратко: 5 файлов / 18 тестов scripts красные на Linux-раннере (board-фикстуры не копируют scripts/rules, платформенные ожидания); чинить причину, не ослабляя тесты.\nОценка: C3 · 40 мин",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T20:03:18.552Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": "2026-12-16T22:51:12.572Z",
+      "archivedAt": "2026-12-16T22:51:33.033Z"
+    },
+    {
+      "id": "k4434",
+      "columnId": "c4",
+      "title": "ci-red: knip-бюджет мёртвого кода - exports 100 > 99",
+      "note": "Задача: tasks/ci-red-knip-budget.md\nКратко: удалить мёртвые алиасы SyncTimeParts/syncTimeParts в syncTime.ts, вернуть knip-бюджет (exports 99, types 30); Frontend Tests красный на dev и main.\nОценка: C2 · 10 мин",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T19:33:35.565Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": "2026-12-16T22:51:12.587Z",
+      "archivedAt": "2026-12-16T22:51:33.033Z"
+    },
+    {
+      "id": "k4373",
+      "columnId": "c4",
+      "title": "pre-push: отказ при красном CI (пропуск только с CI-фиксом)",
+      "note": "Задача: tasks/pre-push-ci-gate.md\nКратко: хук не знает удалённый CI - отказывать при red=true, но пропускать пуш, везущий ci-red фикс (анти-дедлок).\nОценка: C2 · 30 мин",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T14:41:36.810Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": "2026-12-16T23:00:38.983Z",
+      "archivedAt": "2026-12-16T23:01:07.757Z"
+    },
+    {
+      "id": "k4178",
+      "columnId": "c4",
+      "title": "Security: semgrep detect-non-literal-regexp в tree-diff.mjs - CI красный",
+      "note": "Задача: tasks/semgrep-tree-diff-regexp.md\nКратко: auto-скан semgrep находит new RegExp(p,'i') в scripts/parity/lib/tree-diff.mjs:55 - security job красный на main вне зависимости от карточек. Починить или подавить с причиной.\nОценка: C1 · 5 мин",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-16T04:00:30.637Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m4185",
+          "content": "Закрыто: nosemgrep на tree-diff.mjs:55 (a2606bfe, влито в main), итерация 288. Числа: semgrep auto 0 findings (было 1 blocking), parity 67/0, guard зелёный. Ревью не требовалось: 1 строка, не UI (правило владельца).",
+          "source": "agent",
+          "createdAt": "2026-12-16T04:11:25.079Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-16T23:00:39.000Z",
+      "archivedAt": "2026-12-16T23:01:07.757Z"
     }
   ]
 }

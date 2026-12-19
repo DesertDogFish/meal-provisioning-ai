@@ -1,0 +1,76 @@
+/**
+ * Дефолты конфигурации режима: значения пакета, когда проект ничего не задал.
+ *
+ * Проект переопределяет их в .dsh-orchestrator.json (отслеживаемый файл в корне).
+ * scripts/process-config.json читается на время перехода как legacy-источник: проектный
+ * файл сильнее по каждому ключу, старый не удаляется до полного перехода.
+ * Форма - прежняя форма process-config.json: pool (вместе с branch и review*), workers,
+ * gates, liteWork, agents, ownerApprovals. Числа совпадают с владельцами правил:
+ * coder-pool.mjs (пул), review-first.mjs (Review), process-card.mjs (слоты), push-gate.mjs
+ * (ворота), review-policy.mjs (порог ревью), agent-lifecycle.mjs (жизнь агента).
+ */
+
+/** Порог ревью по строкам: один владелец - здесь, review-policy.mjs реэкспортирует. */
+export const DEFAULT_REVIEW_MIN_LINES = 10;
+
+const isIntAtLeast = (min) => (value) => (Number.isInteger(value) && value >= min ? true : 'целое >= ' + min);
+const isBoolean = (value) => (typeof value === 'boolean' ? true : 'true|false');
+const isText = (value) => (typeof value === 'string' ? true : 'строка');
+
+/** Схема известных ключей: секция -> ключ -> проверка (true или описание ожидаемого).
+ * Незнакомые ключи не проверяются, но сохраняются: схема не должна терять данные при импорте. */
+export const CONFIG_SCHEMA = Object.freeze({
+  pool: Object.freeze({
+    models: (value) => (Array.isArray(value) && value.every((unit) => unit
+      && typeof unit.model === 'string' && unit.model.trim() && Number.isInteger(unit.count) && unit.count >= 1)
+      ? true : 'массив { model: строка, count: целое >= 1 }'),
+    branch: (value) => (typeof value === 'string' && value.trim() ? true : 'непустая строка (ветка цикла)'),
+    worktreePolicy: isText,
+    reviewRequiredForUi: isBoolean,
+    uiCardsOnlyForImageModels: isBoolean,
+    reviewMinPriority: (value) => (['low', 'medium', 'high', 'critical'].includes(value)
+      ? true : 'low|medium|high|critical'),
+    reviewMinLines: isIntAtLeast(0),
+  }),
+  workers: Object.freeze({
+    processWipLimit: isIntAtLeast(1),
+    reviewWipLimit: isIntAtLeast(0),
+    reviewFirst: isBoolean,
+  }),
+  gates: Object.freeze({ unpushedMainMinutes: isIntAtLeast(0) }),
+  liteWork: Object.freeze({
+    enabled: isBoolean,
+    skipPlan: isBoolean,
+    skipReview: isBoolean,
+    brief: (value) => (value === 'minimal' ? true : 'minimal'),
+    nonUiOnly: isBoolean,
+    maxFiles: isIntAtLeast(1),
+    maxLines: isIntAtLeast(1),
+  }),
+  agents: Object.freeze({ maxSessionMinutes: isIntAtLeast(0), maxWorkersWarn: isIntAtLeast(1) }),
+  ownerApprovals: Object.freeze({
+    enabled: isBoolean,
+    by: isText,
+    since: (value) => (value === null || typeof value === 'string' ? true : 'null или ISO-дата'),
+    quote: isText,
+    maxAgeHours: isIntAtLeast(1),
+  }),
+});
+
+/** Полный набор дефолтов: без проектного файла режим работает на нём. */
+export const DEFAULT_CONFIG = Object.freeze({
+  pool: Object.freeze({
+    branch: 'main',
+    reviewRequiredForUi: true,
+    uiCardsOnlyForImageModels: true,
+    reviewMinPriority: 'high',
+    reviewMinLines: DEFAULT_REVIEW_MIN_LINES,
+  }),
+  workers: Object.freeze({ processWipLimit: 1, reviewWipLimit: 2, reviewFirst: true }),
+  gates: Object.freeze({ unpushedMainMinutes: 30 }),
+  liteWork: Object.freeze({
+    enabled: false, skipPlan: true, skipReview: true, brief: 'minimal', nonUiOnly: true, maxFiles: 3, maxLines: 40,
+  }),
+  agents: Object.freeze({ maxSessionMinutes: 60, maxWorkersWarn: 12 }),
+  ownerApprovals: Object.freeze({ enabled: false, by: 'owner', since: null, quote: '', maxAgeHours: 24 }),
+});

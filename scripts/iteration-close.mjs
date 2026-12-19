@@ -4,8 +4,9 @@
 //     --retro "шаг 5 сдан; study 4 мин, потому что карта файлов была в брифе"
 //
 // Что делает:
-//   0) k2498: --no-hypothesis требует прямого разрешения владельца (--owner-ok "цитата"
-//      или запись tmp/owner-approvals.json {card, at, quote}) - иначе exit 4 до записей;
+//   0) k2498/k4537: --no-hypothesis требует прямого разрешения владельца (--owner-ok "цитата",
+//      запись tmp/owner-approvals.json {card, at, quote} или scripts/process-config.json
+//      → ownerApprovals) - иначе exit 4 до записей;
 //   1) дописывает строку в tasks/metrics-log.md (через scripts/metric.mjs);
 //   2) дописывает запись в tasks/retro-log.md;
 //   3) каждые 5 итераций (по числу записей метрик) требует --big-retro и пишет
@@ -22,22 +23,30 @@ import fs from 'node:fs';
 import { execFileSync, execSync } from 'node:child_process';
 
 import { guardFailureExcerpt, runIterationTail } from './lib/iteration-tail.mjs';
-import { duplicateOf, loadRegistry } from './lib/hypothesis-registry.mjs';
+import { duplicateOf, isOpen, loadRegistry } from './lib/hypothesis-registry.mjs';
+import { describeOwnerApproval, findOwnerApproval as findOwnerApprovalIn } from './lib/owner-approval.mjs';
 
 import { scanCommits } from './lib/git-scan.mjs';
 import { metricFields } from './lib/slice-cycle.mjs';
-import { REQUIRED_FIELDS, describeProblem, parseNaSpecs, validateMetricFields } from './lib/metrics-fields.mjs';
+import { JOURNAL_FILES, journalCommitMessage, journalCommitPlan } from './lib/stages.mjs';
+import { REQUIRED_FIELDS, describeProblem, naValue, parseNaSpecs, validateMetricFields } from './lib/metrics-fields.mjs';
 import { parseRawRecords, reviewerMinutesForCard, stagesForCard } from './lib/metrics-raw.mjs';
 import { parseReviewLog, reviewAutoForCard } from './lib/reviews-log.mjs';
+import { openStore, renderRetroEntry } from './lib/store/index.mjs';
 import { onlyIterationDebt } from './lib/guard-verdict.mjs';
 import { freshnessProblems } from './lib/iteration-freshness.mjs';
-import { analyzeIterations } from './rules/iteration-log.mjs';
 import { analyzeTimerJournal } from './rules/timer-journal.mjs';
 import { confirmedHypothesisIds, missingFromInject, readRuleIds } from './rules/inject-sync.mjs';
-import { VERDICT_N } from './lib/hypothesis-machine.mjs';
+import { OPEN_HYPOTHESES_MAX, VERDICT_N } from './lib/hypothesis-machine.mjs';
 import { hypothesisStatus } from './lib/hypothesis-status.mjs';
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
 import { appliedInIterations, cardIterations, gateProblems, parseFeedback, readRegistry } from './lib/feedback-registry.mjs';
+import { guardOutcome, journalFiles, nextIterationNumber, recordRetro, rollbackIteration, snapshotJournals, workspaceJournalPaths } from '../dsh-orchestrator/lib/services/iteration.mjs';
+import { poolBranch } from '../dsh-orchestrator/lib/session-settings.mjs';
+import {
+  MEASURED_VALUE_FIELDS, manualFieldError, measuredFieldValues, metricsForCard,
+} from '../dsh-orchestrator/lib/services/iteration-metrics.mjs';
+
 
 const args = process.argv.slice(2);
 const get = (k, def = '') => {
@@ -48,11 +57,8 @@ const flag = (k) => args.includes('--' + k);
 // Повторяемые флаги (--na): один флаг - несколько значений.
 const getAll = (k) => args.reduce((acc, a, i) => (a === '--' + k && args[i + 1] && !args[i + 1].startsWith('--') ? [...acc, args[i + 1]] : acc), []);
 
-const FILES = {
-  metrics: 'tasks/metrics-log.md',
-  retro: 'tasks/retro-log.md',
-  cycle: 'tasks/improvement-cycle.md',
-};
+const JOURNALS = workspaceJournalPaths();
+const FILES = { metrics: JOURNALS.metrics, retro: JOURNALS.retro, cycle: JOURNALS.cycle };
 const card = get('card');
 const retro = get('retro');
 const bigRetro = get('big-retro');
@@ -60,37 +66,24 @@ if (!card || !retro) {
   console.error('нужны --card <id> и --retro "<что узнали>"');
   process.exit(2);
 }
+// k5891: t-code/t-review/rounds/gates считаются из закрытых замеров store,
+// ручной ввод этих обязательных полей не принимается.
+for (const key of MEASURED_VALUE_FIELDS) {
+  if (get(key).trim()) {
+    console.error(manualFieldError(key));
+    process.exit(4);
+  }
+}
 
 // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- dev-скрипт: команды - node scripts/*.mjs из констант
 const run = (cmd) => execSync(cmd, { stdio: 'pipe', encoding: 'utf8' });
 const dry = flag('dry-run');
 // Снимок журналов ДО записей: если финальный guard не чист, всё откатывается. Иначе совет
 // «повтори» после провала создаёт дубль итерации (случилось на итерации 61, 12.12.2026).
-const snapshot = new Map();
-if (!dry) {
-  for (const f of [...Object.values(FILES), 'tasks/metrics-raw.jsonl', 'scripts/inject-template.md']) {
-    try {
-      snapshot.set(f, fs.readFileSync(f));
-    } catch {
-      snapshot.set(f, null);
-    }
-  }
-}
-const countMetrics = () => fs.readFileSync(FILES.metrics, 'utf8').split('\n').filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|\s*k\d+/.test(l)).length;
-const countRetro = () => (fs.readFileSync(FILES.retro, 'utf8').match(/^## Итерация \d+/gm) || []).length;
-// Номер итерации: единый источник — scripts/iterations.mjs (он умеет суффиксы 13b/14b и
-// не даёт двум раундам получить один номер). Фолбэк — старый подсчёт, если скрипта нет.
-function nextIteration() {
-  let last;
-  try {
-    last = analyzeIterations(fs.readFileSync(FILES.retro, 'utf8')).last;
-  } catch {
-    last = null;
-  }
-  if (Number.isFinite(last) && last > 0) return last + 1;
-  return Math.max(countMetrics(), countRetro()) + 1;
-}
-const iteration = nextIteration();
+const snapshot = dry ? new Map() : snapshotJournals(journalFiles(JOURNALS, ['scripts/inject-template.md']));
+// Номер итерации: единый источник - сервис итерации в пакете (суффиксы 13b/14b
+// и запрет двух раундов с одним номером).
+const iteration = nextIterationNumber({ paths: JOURNALS });
 
 /**
  * Выбор гипотезы для этого раунда: та же логика, что в brief.mjs — каждый раунд НОВАЯ гипотеза.
@@ -100,6 +93,44 @@ const iteration = nextIteration();
 // Состояние H - из того же модуля, что у guard (scripts/lib/hypothesis-status.mjs):
 // одна лексика статусов, одно правило «буксует/дедлайн», без подпроцесса.
 const readText = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return ''; } };
+
+// k4586: авто-H - отказ содержит готовую строку для копирования, а не только требование.
+// Источник: --report, иначе reportFile из флоу карточки, иначе само ретро.
+function reportSource() {
+  const explicit = get('report');
+  if (explicit) return { file: explicit, text: readText(explicit) };
+  try {
+    const flow = JSON.parse(readText(`tmp/flow/${card}.json`));
+    if (flow && flow.reportFile) return { file: flow.reportFile, text: readText(flow.reportFile) };
+  } catch { /* флоу не начат или кэш битый */ }
+  return { file: '', text: '' };
+}
+
+/** Числа замера из текста: они становятся метрикой предсказания. */
+function measuredNumbers(text) {
+  const found = String(text ?? '').match(/\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?\s*(?:passed|failed|тест\w*|файл\w*|строк\w*|мин\w*|%|гейт\w*)/gi) || [];
+  return [...new Set(found.map((s) => s.trim()))].slice(0, 5);
+}
+
+/**
+ * Готовая H из отчёта: что проверялось -> гипотеза, числа замера -> предсказание и метрика.
+ * limitReached - открытых H уже максимум: новую предлагать нельзя, только наблюдение.
+ */
+function hSuggestion({ report = '', retro = '', open = [] } = {}) {
+  if (open.length >= OPEN_HYPOTHESES_MAX) return { limitReached: true, openIds: open.map((r) => r.id) };
+  const text = String(report || retro || '');
+  const lines = text.split(/\r?\n/)
+    .map((l) => l.replace(/^[#>*\-\s]+/, '').replace(/[*_`]/g, '').trim())
+    .filter(Boolean);
+  const what = (lines.find((l) => l.length >= 20 && /\d/.test(l)) || lines.find((l) => l.length >= 20) || '')
+    .slice(0, 140);
+  const numbers = measuredNumbers(text);
+  const h = (what ? `Срез ${card}: ${what}` : `Срез ${card} проходит заявленные проверки без регрессий`).replace(/"/g, "'");
+  const prediction = numbers.length
+    ? `повторный прогон тех же проверок не хуже: ${numbers.join(' · ')}`
+    : 'guard --strict чист и тесты среза зелёные';
+  return { limitReached: false, h, prediction, source: report ? 'отчёт' : 'ретро', numbers };
+}
 const hypothesisStatusNow = () => hypothesisStatus({
   registry: loadRegistry().rows,
   cycleText: readText('tasks/improvement-cycle.md'),
@@ -131,6 +162,12 @@ if (needBig && !bigRetro) {
   process.exit(1);
 }
 
+// k5891 (§15): правило «каждая итерация даёт новую гипотезу/наблюдение» снято;
+// гипотезы/теории - архив, а не действующая сущность.
+const hypothesisExempt = true;
+const exemptReason = 'правило гипотезы на итерацию снято (k5891)';
+if (hypothesisExempt) console.log('H не требуется: ' + exemptReason);
+
 const noHypothesis = get('no-hypothesis');
 if (flag('no-hypothesis') && !noHypothesis) {
   console.error('--no-hypothesis требует причину: --no-hypothesis "почему проверять нечего" (причина попадёт в ретро)');
@@ -141,31 +178,38 @@ if (noHypothesis && (get('new-hypothesis') || get('observation'))) {
   process.exit(4);
 }
 const ownerOk = get('owner-ok').trim();
-function findOwnerApproval() {
-  if (ownerOk) return { quote: ownerOk, source: '--owner-ok' };
-  try {
-    const raw = JSON.parse(fs.readFileSync('tmp/owner-approvals.json', 'utf8'));
-    const list = Array.isArray(raw) ? raw : Array.isArray(raw?.approvals) ? raw.approvals : raw?.card ? [raw] : [];
-    const mine = list
-      .filter((r) => r && r.card === card && typeof r.quote === 'string' && r.quote.trim())
-      .sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
-    return mine.length ? { quote: mine[0].quote.trim(), source: 'tmp/owner-approvals.json' } : null;
-  } catch {
-    return null;
-  }
+// k4537: разрешение читается одним владельцем (lib/owner-approval.mjs): --owner-ok >
+// запись tmp/owner-approvals.json по карточке > scripts/process-config.json → ownerApprovals.
+// k4541: нулевой/docs-срез (hypothesisExempt) не требует ни H, ни разрешения владельца.
+const findOwnerApproval = () => findOwnerApprovalIn({ card, cliQuote: ownerOk });
+const ownerApproval = noHypothesis && !hypothesisExempt ? findOwnerApproval() : null;
+// k4599: мастер-выключатель ownerApprovals.enabled=false гасит и --owner-ok, и tmp-записи.
+if (ownerApproval?.ok === false) {
+  console.error('  ' + ownerApproval.reason + ': включи ownerApprovals.enabled в store;');
+  console.error('  пока выключатель выключен, не действуют ни --owner-ok, ни tmp-записи owner-approve.');
 }
-const ownerApproval = noHypothesis ? findOwnerApproval() : null;
-if (noHypothesis && !ownerApproval) {
+if (noHypothesis && !hypothesisExempt && !ownerApproval?.ok) {
   console.error('--no-hypothesis без прямого разрешения владельца запрещён: сначала спроси владельца.');
   console.error('  передай цитату: --owner-ok "<цитата разрешения>"');
-  console.error('  или запись: tmp/owner-approvals.json [{"card":"k…","at":"…","quote":"…"}]');
+  console.error(`  или запиши: node scripts/owner-approve.mjs add --card ${card} --quote "<цитата>" [--hours N]`);
+  console.error('  или включи глобальную настройку: store → ownerApprovals');
   process.exit(4);
 }
-const ownerQuote = ownerApproval ? ownerApproval.quote.replace(/\s+/g, ' ').trim() : '';
-if (!get('new-hypothesis') && !get('observation') && !noHypothesis) {
+const ownerQuote = ownerApproval?.ok ? ownerApproval.quote.replace(/\s+/g, ' ').trim() : '';
+if (!get('new-hypothesis') && !get('observation') && !noHypothesis && !hypothesisExempt) {
   console.error('ИТЕРАЦИЯ НЕ ЗАКРЫТА: нужна новая гипотеза или наблюдение (правило владельца 12.12.2026).');
-  console.error('  new H:    --new-hypothesis "…" --prediction "…"');
-  console.error('  проверка: --observation "…"   (гипотеза выберется сама — та, что давно не проверялась)');
+  const source = reportSource();
+  let openRows = [];
+  try { openRows = loadRegistry().rows.filter((r) => isOpen(r.status)); } catch { /* реестра нет - лимита нет */ }
+  const suggestion = hSuggestion({ report: source.text, retro, open: openRows });
+  if (suggestion.limitReached) {
+    console.error(`  открытых H уже ${openRows.length}/${OPEN_HYPOTHESES_MAX} (лимит): новую не завести - проверь открытую наблюдением:`);
+    console.error(`  --hypothesis ${openRows[0]?.id || 'H…'} --observation "<что увидел: число/где>"`);
+  } else {
+    console.error('  готовая H для копирования (' + suggestion.source + '):');
+    console.error(`  --new-hypothesis "${suggestion.h}" --prediction "${suggestion.prediction}"`);
+  }
+  console.error('  проверка открытой: --observation "…"   (гипотеза выберется сама - та, что давно не проверялась)');
   console.error('  нечего проверять: --no-hypothesis "причина" (пул исчерпан - причина уйдёт в ретро)');
   console.error('  посмотреть, что открыто: node scripts/hypotheses.mjs');
   process.exit(6);
@@ -257,15 +301,40 @@ let rawRecords = [];
 try { rawRecords = parseRawRecords(fs.readFileSync('tasks/metrics-raw.jsonl', 'utf8')); } catch { /* журнала нет - авто пустое */ }
 let reviewRecords = [];
 try { reviewRecords = parseReviewLog(fs.readFileSync('tasks/reviews.jsonl', 'utf8')); } catch { /* журнала нет - авто пустое */ }
+// k5891: обязательные поля и этапы - из закрытых замеров store. Ручной self-report
+// в metrics-raw остаётся только легаси-фолбэком для старых карточек без замера.
+let measuredStore;
+try {
+  measuredStore = openStore();
+} catch (e) {
+  console.error('store: метрика не записана: ' + (e?.message || e));
+  process.exit(5);
+}
+let measured;
+let measuredValues;
+const measuredNa = [];
+try {
+  measured = metricsForCard(measuredStore, card);
+  measuredValues = measuredFieldValues(measured, na, naValue);
+  for (const key of MEASURED_VALUE_FIELDS) {
+    if (na.has(key) && String(na.get(key)).trim()) measuredNa.push([key, na.get(key)]);
+    na.delete(key);
+  }
+} finally {
+  measuredStore?.close();
+}
 const stagesOfCard = stagesForCard(rawRecords, card);
+const hasMeasuredStages = measured.stageEntries.length > 0;
 let stagesApproval = null;
-if (!stagesOfCard.length) {
+if (!stagesOfCard.length && !hasMeasuredStages) {
   stagesApproval = findOwnerApproval();
-  if (!stagesApproval) {
-    console.error(`ЭТАПЫ НЕ СНЯТЫ по ${card}: нет stage-записей в tasks/metrics-raw.jsonl - запиши этапы (node scripts/agent-timer.mjs stage …) или --stages-na "<причина>" --owner-ok "<цитата>"`);
+  if (!stagesApproval?.ok) {
+    if (stagesApproval?.ok === false) console.error('  ' + stagesApproval.reason + ': включи ownerApprovals.enabled в store (настройки процесса).');
+    console.error(`ЭТАПЫ НЕ СНЯТЫ по ${card}: нет этапов в замере store и stage-записей в tasks/metrics-raw.jsonl - запиши этапы или --stages-na "<причина>" --owner-ok "<цитата>"`);
+
     process.exit(1);
   }
-  console.warn('этапы не сняты по разрешению владельца: ' + stagesApproval.quote);
+  console.warn('этапы не сняты по разрешению владельца: ' + describeOwnerApproval(stagesApproval));
 }
 
 // Автоисточники: те же правила, что у slice.mjs (metricFields), - одна логика на два входа.
@@ -306,17 +375,20 @@ const flakesAuto = quarantineCount();
 // Явный флаг сильнее автоисточника; --na - явный отказ от значения, поэтому сильнее авто
 // (значение и причина одного поля вместе - ошибка, её ловит validateMetricFields).
 const explicit = {
-  't-code': get('t-code'), 't-review': get('t-review'), files: get('files'), lines: get('lines'),
-  rounds: get('rounds'), gates: get('gates'), model: get('model'), kind: get('kind'),
+  files: get('files'), lines: get('lines'), model: get('model'), kind: get('kind'),
 };
 const resolved = {};
 for (const { key } of REQUIRED_FIELDS) {
-  if (explicit[key]) resolved[key] = explicit[key];
+  if (MEASURED_VALUE_FIELDS.includes(key)) resolved[key] = measuredValues[key];
+  else if (explicit[key]) resolved[key] = explicit[key];
   else if (na.has(key)) resolved[key] = '';
   else resolved[key] = metricAuto[key] || '';
 }
-const autoFilled = REQUIRED_FIELDS.filter(({ key }) => !explicit[key] && !na.has(key) && metricAuto[key]);
+const autoFilled = REQUIRED_FIELDS.filter(({ key }) => !MEASURED_VALUE_FIELDS.includes(key) && !explicit[key] && !na.has(key) && metricAuto[key]);
 if (autoFilled.length) console.error('[авто] ' + autoFilled.map(({ key }) => `${key}=${metricAuto[key]}`).join(' · '));
+const measuredRaw = { 't-code': measured.tCode, 't-review': measured.tReview, rounds: measured.rounds, gates: measured.gates };
+const measuredFilled = MEASURED_VALUE_FIELDS.filter((key) => measuredRaw[key] !== null && measuredRaw[key] !== undefined);
+if (measuredFilled.length) console.error('[замер] ' + measuredFilled.map((key) => `${key}=${resolved[key]}`).join(' · '));
 const metricProblems = validateMetricFields(resolved, { na });
 if (metricProblems.length) {
   const missing = metricProblems.filter((p) => p.code === 'missing').map((p) => p.field);
@@ -328,9 +400,15 @@ if (metricProblems.length) {
   process.exit(missing.length ? 1 : 4);
 }
 
-const metricArgv = ['--card', card];
-for (const { key } of REQUIRED_FIELDS) if (resolved[key]) metricArgv.push('--' + key, resolved[key]);
+// k5842: номер итерации уходит в store вместе со строкой метрики (metric.mjs пишет iterations).
+const metricArgv = ['--card', card, '--iteration', String(iteration)];
+for (const { key } of REQUIRED_FIELDS) {
+  if (MEASURED_VALUE_FIELDS.includes(key)) continue;
+  if (resolved[key]) metricArgv.push('--' + key, resolved[key]);
+}
 for (const [field, reason] of na) metricArgv.push('--na', `${field}: ${reason}`);
+// Причина отсутствия замера (--na) доходит до metric.mjs и не превращается в число.
+for (const [field, reason] of measuredNa) metricArgv.push('--na', `${field}: ${reason}`);
 for (const k of ['tree', 'outcome', 'note']) if (get(k)) metricArgv.push('--' + k, get(k));
 const flakes = get('flakes') || flakesAuto;
 if (flakes) metricArgv.push('--flakes', flakes);
@@ -343,16 +421,29 @@ else execFileSync('node', ['scripts/metric.mjs', ...metricArgv], { encoding: 'ut
 // 2) мини-ретро
 // k2498: без разрешения владельца итерация без гипотезы не закрывается - цитата идёт рядом с причиной.
 const noHypothesisLines = noHypothesis
-  ? `\n- Без гипотезы: ${noHypothesis.trim()}\n- Владелец разрешил: ${ownerQuote}\n`
+  ? `\n- Без гипотезы: ${noHypothesis.trim()}\n` + (ownerApproval ? `- Владелец разрешил: ${ownerQuote}\n` : `- H не требуется: ${exemptReason}\n`)
   : '';
 const stagesNaLines = stagesNaReason
   ? `\n- Этапы не сняты: ${stagesNaReason}${stagesApproval ? ` (разрешение владельца: ${stagesApproval.quote})` : ''}\n`
   : '';
 const appliedNow = appliedInIterations(feedbackRows, { iterations: [iteration], cardMap: feedbackCardMap });
 const feedbackLine = `\n- Фидбек: применено за итерацию ${iteration}: ${appliedNow.length}${appliedNow.length ? ` (${appliedNow.map((r) => `#${r.n} → ${r.card}`).join(', ')})` : ''}\n`;
-const retroBlock = `\n## Итерация ${iteration} · ${card}\nСнято: ${new Date().toISOString()}\n\n${retro.trim()}\n` + stagesNaLines + noHypothesisLines + feedbackLine;
-if (dry) console.log(`[dry-run] дописал бы в ${FILES.retro}:\n${retroBlock}`);
-else fs.appendFileSync(FILES.retro, retroBlock);
+// k5842: тело ретро пишется в store (retros), а tasks/retro-log.md получает его рендер.
+const retroBody = `${retro.trim()}\n` + stagesNaLines + noHypothesisLines + feedbackLine;
+const retroEntry = { iteration: String(iteration), card, lesson: retroBody, ts: new Date().toISOString() };
+if (dry) console.log(`[dry-run] дописал бы в ${FILES.retro}:\n${renderRetroEntry(retroEntry)}`);
+else {
+  let store;
+  try {
+    store = openStore();
+    recordRetro({ store, entry: retroEntry, paths: FILES });
+  } catch (e) {
+    console.error('store: ретро не записано: ' + (e?.message || e));
+    process.exit(5);
+  } finally {
+    store?.close();
+  }
+}
 
 const newHypothesis = get('new-hypothesis');
 const prediction = get('prediction');
@@ -363,6 +454,9 @@ let addedH = null;
 if (newHypothesis) {
   if (!prediction) {
     console.error('--new-hypothesis требует --prediction "<что предсказываем и по какой метрике>"');
+    process.exitCode = 4;
+  } else if (loadRegistry().rows.filter((r) => isOpen(r.status)).length >= OPEN_HYPOTHESES_MAX) {
+    console.error(`открытых гипотез уже ${OPEN_HYPOTHESES_MAX} (лимит): опиши наблюдение по открытой (--hypothesis H… --observation "…") или дай вердикт: node scripts/hypotheses.mjs verdict …`);
     process.exitCode = 4;
   } else {
     const cycleText = fs.readFileSync(FILES.cycle, 'utf8');
@@ -419,7 +513,7 @@ if (observation && hypothesis) {
 
 // Главное правило уже проверено в шаге 0 (до записей); здесь только финальное напоминание.
 // k2230: наблюдение без записанной гипотезы - формальное, оно НЕ засчитывает итерацию.
-if (!addedH && !(observation && hypothesis) && !noHypothesis) {
+if (!addedH && !(observation && hypothesis) && !noHypothesis && !hypothesisExempt) {
   console.error('ИТЕРАЦИЯ НЕ ЗАКРЫТА: нужна новая гипотеза или наблюдение (правило владельца 12.12.2026).');
   process.exitCode = 6;
 }
@@ -428,7 +522,7 @@ if (observation && !hypothesis && !addedH) {
   process.exitCode = 6;
 }
 if (noHypothesis) {
-  console.warn('итерация закрывается без гипотезы, причина записана в ретро: ' + noHypothesis.trim() + ` (разрешение: ${ownerApproval.source})`);
+  console.warn('итерация закрывается без гипотезы, причина записана в ретро: ' + noHypothesis.trim() + (ownerApproval ? ` (разрешение: ${describeOwnerApproval(ownerApproval)})` : ` (H не требуется: ${exemptReason})`));
 }
 if (needBig) {
   const block = `\n### Большое ретро после итерации ${iteration} (${new Date().toISOString().slice(0, 10)})\n\n${bigRetro.trim()}\n`;
@@ -546,44 +640,72 @@ try {
   }
   if (!dry && keep.length) console.warn(`свежие замеры (< ${STALE_MIN} мин) не закрываю - возможно, агент ещё работает: ${keep.join(', ')}`);
 } catch { /* журнал таймеров необязателен */ }
-const runGuard = () => {
-try {
-  let g = '';
-  let debtOnly = false;
+/**
+ * k4612 (#17): журналы итерации коммитятся сразу после записей.
+ * Иначе worktree читает устаревшую копию журналов и получает ложный красный guard.
+ * В основной ветке коммит делает оркестратор (правило «не коммить в main»), а не этот скрипт.
+ */
+function commitJournals() {
   try {
-    g = execSync(`node scripts/guard.mjs --strict --closing-card ${card} --closing-iteration ${iteration}`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  } catch (e) {
-    const out = String((e && e.stdout) || '') + String((e && e.stderr) || '');
-    if (!onlyIterationDebt(out)) {
-      for (const [f, buf] of snapshot) {
-        try {
-          if (buf === null) fs.unlinkSync(f);
-          else fs.writeFileSync(f, buf);
-        } catch { continue; }
-      }
-      console.error('guard НЕ чист — итерация НЕ закрыта' + (dry ? '' : ': записи откатаны, повтор безопасен') + '. Разберись с замечаниями:\n' + guardFailureExcerpt(out));
-      process.exit(1);
+    const files = JOURNAL_FILES.filter((f) => fs.existsSync(f));
+    const changed = execFileSync('git', ['status', '--porcelain', '--', ...files], { encoding: 'utf8' })
+      .split(/\r?\n/).filter(Boolean).map((l) => l.slice(3).trim());
+    let branch = '';
+    try { branch = execFileSync('git', ['branch', '--show-current'], { encoding: 'utf8' }).trim(); } catch { branch = ''; }
+    let pool = '';
+    try { pool = poolBranch(); } catch { pool = ''; }
+    const plan = journalCommitPlan({ changed, branch, poolBranch: pool });
+    if (!plan.commit) {
+      console.log('журналы: ' + plan.reason);
+      return;
     }
-    debtOnly = true;
-    g = out.split('\n').filter((l) => /итерации/.test(l)).join('\n');
+    execFileSync('git', ['add', '--', ...plan.files], { encoding: 'utf8' });
+    execFileSync('git', ['commit', '-m', journalCommitMessage({ card, iteration })], { encoding: 'utf8' });
+    console.log(`журналы закоммичены (${branch}): ${plan.files.join(', ')}`);
+  } catch (e) {
+    console.warn('журналы не закоммичены: ' + String(e?.stderr || e?.message || e).trim().split(/\r?\n/).slice(-3).join(' '));
   }
-  if (debtOnly) {
+}
+
+/** Откат незакрытой итерации: файлы из снимка и строки этой итерации из store (иначе повтор даст дубль). */
+function rollbackWrites() {
+  if (dry) return;
+  let store = null;
+  try {
+    store = openStore();
+    rollbackIteration({ snapshot, store, iteration });
+  } catch (e) {
+    console.warn('store: записи итерации не откатились: ' + (e?.message || e));
+    rollbackIteration({ snapshot, iteration });
+  } finally {
+    store?.close();
+  }
+}
+
+/** Финальный guard: чисто - коммитим журналы, долг итераций - сохраняем записи, иначе откат. */
+const runGuard = () => {
+  let output = '';
+  let failed = false;
+  try {
+    output = execSync(`node scripts/guard.mjs --strict --closing-card ${card} --closing-iteration ${iteration}`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (e) {
+    failed = true;
+    output = String((e && e.stdout) || '') + String((e && e.stderr) || '');
+  }
+  const outcome = guardOutcome({ ok: !failed, output, isDebtOnly: onlyIterationDebt });
+  if (outcome.status === 'red') {
+    rollbackWrites();
+    console.error('guard НЕ чист — итерация НЕ закрыта' + (dry ? '' : ': записи откатаны, повтор безопасен') + '. Разберись с замечаниями:\n' + guardFailureExcerpt(outcome.excerpt));
+    process.exit(1);
+  }
+  if (outcome.status === 'iteration-debt') {
     console.warn(`итерация ${iteration}: метрика и ретро записаны; guard красный ТОЛЬКО по долгу итераций (записи сохранены, не откачены)`);
+    commitJournals();
     return;
   }
-  const first = String(g || '').trim().split('\n')[0];
+  const first = String(output || '').trim().split('\n')[0];
   console.log(`итерация ${iteration}: метрика и ретро записаны${needBig ? ', большое ретро тоже' : ''} — журналы свежее кода; guard --strict чист${first ? ' (' + first + ')' : ''}`);
-} catch (e) {
-  const out = String((e && e.stdout) || '') + String((e && e.stderr) || '');
-  for (const [f, buf] of snapshot) {
-    try {
-      if (buf === null) fs.unlinkSync(f);
-      else fs.writeFileSync(f, buf);
-    } catch { continue; }
-  }
-  console.error('guard НЕ чист — итерация НЕ закрыта' + (dry ? '' : ': записи откатаны, повтор безопасен') + '. Разберись с замечаниями:\n' + guardFailureExcerpt(out));
-  process.exit(1);
-}
+  commitJournals();
 };
 runIterationTail({
   rebuildDashboard: () => {

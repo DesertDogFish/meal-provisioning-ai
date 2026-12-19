@@ -1,6 +1,6 @@
 # Задача: обсудить ублочный экран «Разобрать» — смысл и работа
 
-Status: READY (генерируется, не править руками)
+Status: REVIEW (генерируется, не править руками)
 Created: 2026-12-04
 Closed:
 
@@ -30,7 +30,25 @@ Closed:
 - Это планирование; итог — решение в `ARCHITECTURE.md` + отдельные задачи на реализацию.
 - На канбане: карточка k205 (обсудить «Разобрать»).
 
+## Решение владельца (17.12.2026)
+1. **Экранов ровно два**: один для матчинга и один для истории. Лишние экраны убрать - кодер смотрит макет (`provisions/design-pack/`) и приводит к этому.
+2. **Карточка** - по нормализованному названию; внутри источники и число рецептов.
+3. **Матчинг**: точное совпадение применяется автоматически; похожее - только с подтверждением и видимой разницей.
+4. **«По вкусу» / «Отложить» - убрать**: такого быть не должно.
+5. **Мобилка**: все экраны, что есть на вебе, переводим и на мобильную вёрстку (не «только чтение»).
+6. **Пустые и безвыходные состояния - придумать самим** (владелец 17.12: «ну что-то придумайте там»). Решение кодера:
+   - пусто: «Разбирать нечего» + что это значит (все названия сматчены) + счётчики (сколько разобрано за всё время) + ссылка на экран истории;
+   - нет кандидатов: явно объяснить, что похожего в каталоге нет, и дать два пути - «создать продукт» или «оставить название как есть» (с объяснением последствий);
+   - ошибка загрузки: причина + повтор, без пустого экрана;
+   - всё на одном языке, без тупиков: из любого состояния есть действие.
+
+## Файлы среза (17.12.2026: два экрана, срез coder-1g)
+файлы: ARCHITECTURE.md src/utils/resolutionView.ts src/utils/resolutionView.test.ts src/pages/resolution/ResolutionTabs.tsx src/pages/resolution/ResolutionWebView.tsx src/pages/resolution/ResolutionWebView.test.tsx src/pages/resolution/ResolutionListPanel.tsx src/pages/resolution/ResolutionListPanel.test.tsx src/pages/resolution/ResolutionEmpty.tsx src/pages/resolution/useResolutionPage.ts src/pages/resolution/useResolutionPage.confirm.test.ts src/pages/mobile/ResolutionMobile.tsx src/api/resolutionContract.test.ts tasks/resolution-brainstorm.md
+
 ## Заметки
-Код не писать до решения владельца.
+Решение получено; код можно писать по пунктам выше.
+
+## Файлы среза (фактические, после первого среза k2928)
+файлы: src/api/resolutionContract.test.ts src/pages/mobile/ResolutionMobile.tsx src/pages/resolution/ResolutionEmpty.tsx src/pages/resolution/ResolutionListPanel.test.tsx src/pages/resolution/ResolutionListPanel.tsx src/pages/resolution/ResolutionTabs.tsx src/pages/resolution/ResolutionWebView.test.tsx src/pages/resolution/ResolutionWebView.tsx src/pages/resolution/useResolutionPage.confirm.test.ts src/pages/resolution/useResolutionPage.ts src/utils/resolutionView.test.ts src/utils/resolutionView.ts
 
 ## Результаты (заполнить при закрытии)

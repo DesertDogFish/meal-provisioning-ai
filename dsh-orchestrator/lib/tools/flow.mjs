@@ -1,0 +1,343 @@
+/**
+ * flow_event: событие флоу карточки поверх store.
+ *
+ * Слой не пишет SQL: состояние этапа восстанавливается реплеем flow_transition
+ * (flow-runner.restoreState), переход берётся из таблицы пресета (flow-engine.nextState),
+ * проверки этапа исполняет flow-runner.evaluateChecks. Мутация - одна транзакция receipt
+ * (store.receipts): колонка карточки, status, пара column_leave/column_enter и
+ * flow_transition с actor/agent/rulesVersion. Ключ receipt - flow_event, card, event,
+ * decision и id последнего перехода (O.7): повтор после ответа не пишет второй переход,
+ * а новый переход делает ключ новым.
+ *
+ * Ответ: {ok:true, from, to, eventId} | {ok:false, reason, state, checks:[{id,ok,detail}]}.
+ * reason начинается с кода ошибки (ERROR_CODES), state - этап флоу или null.
+ *
+ * Отчёты потоков (App K): stage_report пишет событие stage и этап открытого замера
+ * агента, review_verdict / test_verdict - события вердиктов. Вердикт потока -
+ * approve|block, в журнал идёт канон O.2: review approve|reject, test ok|fail
+ * (по ним flow-runner считает review-approve и tests-pass).
+ */
+import { FAIL_EVENT, RETURN_EVENT, needsOwner, nextState } from '../flow-engine/engine.mjs';
+import {
+  ACTORS, FLOW_EVENT, evaluateChecks, flowForCard, restoreState,
+} from '../flow-runner.mjs';
+
+export const ERROR_CODES = Object.freeze({
+  CARD_NOT_FOUND: 'CARD_NOT_FOUND',
+  UNKNOWN_EVENT: 'UNKNOWN_EVENT',
+  DECISION_REQUIRED: 'DECISION_REQUIRED',
+  DECISION_FORBIDDEN: 'DECISION_FORBIDDEN',
+  CHECKS_FAILED: 'CHECKS_FAILED',
+  INVALID_ARGUMENT: 'INVALID_ARGUMENT',
+});
+
+/** Акторы, которым разрешено решение: оркестратор и владелец (manual_override на auto). */
+export const DECIDER_ACTORS = Object.freeze(['user', 'lead']);
+export const RULES_VERSION = '1';
+/** Этапы замера (§14): те же имена, что у agent-timer (scripts/lib/stages.mjs) - чужое имя не мерится. */
+export const STAGE_NAMES = Object.freeze([
+  'bootstrap', 'study', 'data', 'implement', 'tests', 'gates', 'interactive', 'report', 'blocked', 'other',
+]);
+/** Потолок длительности этапа - сутки (§10.4: 0 < sec ≤ 86400). */
+export const MAX_STAGE_SEC = 86400;
+/** Вердикты потока: approve - принято, block - возврат автору. */
+export const VERDICTS = Object.freeze(['approve', 'block']);
+/** Канон O.2 вердиктов: поток говорит approve|block, журнал хранит значения контракта. */
+const EVENT_VERDICT = Object.freeze({
+  review_verdict: Object.freeze({ approve: 'approve', block: 'reject' }),
+  test_verdict: Object.freeze({ approve: 'ok', block: 'fail' }),
+});
+
+const RECEIPT_TOOL = 'flow_event';
+const JOURNAL_LIMIT = 1000;
+
+const isFilled = (value) => typeof value === 'string' && value.trim().length > 0;
+const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** Отказ контракта: reason начинается с кода, state - этап (или null), checks - проверки этапа. */
+const refusal = (code, message, state = null, checks = []) => ({
+  ok: false,
+  reason: code + ': ' + message,
+  state,
+  checks,
+});
+
+/**
+ * Инструменты флоу над одним хранилищем.
+ *
+ * @param {{store: object, actor?: 'user'|'lead'|'agent'|'system',
+ *   agent?: string|null, rulesVersion?: string}} params
+ *   store - результат openStore; actor - кто вызывает (колонка events.actor);
+ *   agent - имя агента-исполнителя (колонка events.agent); rulesVersion - версия правил.
+ */
+export function createFlowTools({ store, actor = 'lead', agent = null, rulesVersion = RULES_VERSION } = {}) {
+  if (!store || typeof store.cards?.get !== 'function' || typeof store.events?.append !== 'function'
+    || typeof store.receipts?.once !== 'function' || typeof store.settings?.all !== 'function') {
+    throw new TypeError('createFlowTools.store: нужен открытый store (openStore)');
+  }
+  if (!ACTORS.includes(actor)) throw new TypeError('createFlowTools.actor: один из ' + ACTORS.join(', '));
+  if (typeof rulesVersion !== 'string' || !rulesVersion.trim()) {
+    throw new TypeError('createFlowTools.rulesVersion: непустая строка обязательна');
+  }
+  if (agent !== null && !isFilled(agent)) throw new TypeError('createFlowTools.agent: непустая строка или null');
+  if (actor === 'agent' && agent === null) {
+    throw new TypeError('createFlowTools.agent: для actor=agent имя агента обязательно');
+  }
+
+  const journalOf = (cardId) => store.events.list({ cardId, kind: FLOW_EVENT, limit: JOURNAL_LIMIT });
+
+  /** Имя события, которое реально применяется: decision false - возврат (return) или провал (fail). */
+  const resolvedEvent = (stage, event, decision) => {
+    if (decision !== false) return event;
+    return Object.hasOwn(stage?.transitions ?? {}, RETURN_EVENT) ? RETURN_EVENT : FAIL_EVENT;
+  };
+
+  /** Повтор уже записанного перехода: тот же этап, событие и решение - отдаём прежний результат. */
+  const repeatResult = (last, event, decision, stage) => {
+    const payload = last?.payload;
+    if (!payload || payload.to !== stage) return null;
+    if ((payload.event ?? null) !== event || (payload.decision ?? null) !== (decision ?? null)) return null;
+    return { ok: true, from: payload.from, to: payload.to, eventId: last.id };
+  };
+
+  /** Права на decision: owner требует решения, auto его запрещает кроме manual_override user|lead. */
+  const decisionRefusal = (stage, owner, decision, checks) => {
+    const canDecide = DECIDER_ACTORS.includes(actor);
+    if (owner && decision === undefined) {
+      return refusal(ERROR_CODES.DECISION_REQUIRED,
+        'нужно решение оркестратора: decision true принимает, false возвращает', stage, checks);
+    }
+    if (decision === undefined || canDecide) return null;
+    if (owner) {
+      return refusal(ERROR_CODES.DECISION_FORBIDDEN,
+        'owner-этап «' + stage + '» решает оркестратор или владелец, не «' + actor + '»', stage, checks);
+    }
+    return refusal(ERROR_CODES.DECISION_FORBIDDEN,
+      'на auto-этапе «' + stage + '» decision - только manual_override актора user|lead', stage, checks);
+  };
+
+  /** Мутация перехода одной транзакцией receipt: карточка, журнал колонок и flow_transition. */
+  const persist = ({ card, flow, from, to, event, decision }) => {
+    const ts = new Date().toISOString();
+    const toColumn = flow.stages[to].column;
+    if (toColumn !== card.columnId) {
+      store.cards.move(card.id, toColumn);
+      store.events.columnMove({
+        cardId: card.id, from: card.columnId, to: toColumn,
+        reason: 'флоу: ' + from + ' → ' + to, actor, agent, rulesVersion, ts,
+      });
+    }
+    if (flow.stages[to].final) {
+      store.cards.update(card.id, {
+        status: 'done', statusReason: null, blockedReason: null, doneAt: ts, currentAgent: null, currentModel: null,
+      });
+    } else {
+      store.cards.update(card.id, { status: 'waiting', statusReason: null, blockedReason: null });
+    }
+    const record = store.events.append({
+      kind: FLOW_EVENT,
+      ts,
+      cardId: card.id,
+      actor,
+      agent,
+      rulesVersion,
+      payload: { from, to, event, decision: decision ?? null, actor },
+    });
+    return { ok: true, from, to, eventId: record.id };
+  };
+
+  /**
+   * Событие флоу: card - id карточки, event - имя из transitions этапа,
+   * decision - решение на owner-этапе (true - вперёд, false - назад).
+   */
+  const flowEvent = ({ card, event, decision } = {}) => {
+    if (!isFilled(card)) return refusal(ERROR_CODES.INVALID_ARGUMENT, 'card: непустая строка обязательна');
+    if (!isFilled(event)) return refusal(ERROR_CODES.INVALID_ARGUMENT, 'event: непустая строка обязательна');
+    if (decision !== undefined && typeof decision !== 'boolean') {
+      return refusal(ERROR_CODES.INVALID_ARGUMENT, 'decision: true или false');
+    }
+    const cardRow = store.cards.get(card);
+    if (!cardRow) return refusal(ERROR_CODES.CARD_NOT_FOUND, 'карточка «' + card + '» не найдена');
+    const settings = store.settings.all();
+    const flow = flowForCard(cardRow, settings);
+    const journal = journalOf(card);
+    const state = restoreState(flow, journal, cardRow);
+    const stage = flow.stages[state.stage];
+    const resolved = resolvedEvent(stage, event, decision);
+    const repeated = repeatResult(journal[0], resolved, decision, state.stage);
+    if (repeated) return repeated;
+    if (resolved !== FAIL_EVENT && !Object.hasOwn(stage?.transitions ?? {}, resolved)) {
+      return refusal(ERROR_CODES.UNKNOWN_EVENT,
+        'событие «' + resolved + '» не описано на этапе «' + state.stage + '»', state.stage);
+    }
+    const checks = evaluateChecks({ store, card: cardRow, flow, state, settings });
+    const owner = needsOwner(flow, state);
+    const refused = decisionRefusal(state.stage, owner, decision, checks);
+    if (refused) return refused;
+    const forward = decision !== false && resolved !== RETURN_EVENT;
+    const override = decision !== undefined && DECIDER_ACTORS.includes(actor);
+    if (!owner && !override && forward) {
+      const failed = checks.filter((check) => !check.ok);
+      if (failed.length) {
+        return refusal(ERROR_CODES.CHECKS_FAILED,
+          'не пройдены проверки этапа «' + state.stage + '»: ' + failed.map((check) => check.id).join(', '),
+          state.stage, checks);
+      }
+    }
+    const next = nextState(flow, state, resolved);
+    if (next.stage === state.stage) {
+      return refusal(ERROR_CODES.INVALID_ARGUMENT,
+        'событие «' + resolved + '» не меняет этап «' + state.stage + '»', state.stage, checks);
+    }
+    return store.receipts.once({
+      tool: RECEIPT_TOOL,
+      args: { cardId: card, event, decision: decision ?? null },
+      actor,
+      idemKey: String(journal[0]?.id ?? 0),
+      execute: () => persist({
+        card: cardRow, flow, from: state.stage, to: next.stage, event: resolved, decision,
+      }),
+    }).receipt.result;
+  };
+
+  /** Имя агента-исполнителя обязательно: отчёт пишет агент своего потока, а не безымянный. */
+  const agentRefusal = () => (isFilled(agent)
+    ? null
+    : refusal(ERROR_CODES.INVALID_ARGUMENT, 'agent: имя агента обязательно (отчёт пишет агент потока)'));
+
+  /**
+   * Длительность этапа: sec или timestamps {start, end} (ISO-8601) - ровно один источник.
+   * timestamps дают ещё и маркер старта (at) и время события (end).
+   */
+  const stageDuration = (sec, timestamps) => {
+    if (sec !== undefined && timestamps !== undefined) {
+      return { error: refusal(ERROR_CODES.INVALID_ARGUMENT, 'sec и timestamps вместе: нужен ровно один источник длительности') };
+    }
+    if (sec !== undefined) {
+      if (!Number.isInteger(sec) || sec < 1 || sec > MAX_STAGE_SEC) {
+        return { error: refusal(ERROR_CODES.INVALID_ARGUMENT, 'sec: целое 1..' + MAX_STAGE_SEC) };
+      }
+      return { sec, at: null, ts: null };
+    }
+    if (timestamps !== undefined) {
+      if (!isPlainObject(timestamps)) {
+        return { error: refusal(ERROR_CODES.INVALID_ARGUMENT, 'timestamps: объект {start, end} с ISO-датами') };
+      }
+      const start = Date.parse(timestamps.start);
+      const end = Date.parse(timestamps.end);
+      if (!Number.isFinite(start) || !Number.isFinite(end)) {
+        return { error: refusal(ERROR_CODES.INVALID_ARGUMENT, 'timestamps.start/end: ISO-даты обязательны') };
+      }
+      const sec = Math.round((end - start) / 1000);
+      if (sec < 1 || sec > MAX_STAGE_SEC) {
+        return { error: refusal(ERROR_CODES.INVALID_ARGUMENT, 'timestamps: длительность ' + sec + ' с вне 1..' + MAX_STAGE_SEC) };
+      }
+      return { sec, at: new Date(start).toISOString(), ts: new Date(end).toISOString() };
+    }
+    return { error: refusal(ERROR_CODES.INVALID_ARGUMENT, 'sec или timestamps: длительность этапа обязательна') };
+  };
+
+  /** Аргументы stage_report: имена и ровно один источник длительности. */
+  const stageArgs = ({ card, stage, sec, timestamps, summary } = {}) => {
+    if (!isFilled(card)) return { error: refusal(ERROR_CODES.INVALID_ARGUMENT, 'card: непустая строка обязательна') };
+    if (!isFilled(stage)) return { error: refusal(ERROR_CODES.INVALID_ARGUMENT, 'stage: непустая строка обязательна') };
+    if (!STAGE_NAMES.includes(stage)) {
+      return {
+        error: refusal(ERROR_CODES.INVALID_ARGUMENT,
+          'stage «' + stage + '» чужой: допустимые ' + STAGE_NAMES.join(', ')),
+      };
+    }
+    if (summary !== undefined && !isFilled(summary)) {
+      return { error: refusal(ERROR_CODES.INVALID_ARGUMENT, 'summary: непустая строка или без поля') };
+    }
+    const duration = stageDuration(sec, timestamps);
+    return duration.error ? duration : { duration };
+  };
+
+  /**
+   * Отчёт этапа: stage - имя этапа замера, sec или timestamps - длительность,
+   * summary - что сделано. Пишет событие stage и, если у агента открыт замер,
+   * этап в его stages (без открытого замера событие остаётся, measured=false).
+   */
+  const stageReport = (args = {}) => {
+    const { card, stage, summary } = args;
+    const checked = stageArgs(args);
+    if (checked.error) return checked.error;
+    const { duration } = checked;
+    const cardRow = store.cards.get(card);
+    if (!cardRow) return refusal(ERROR_CODES.CARD_NOT_FOUND, 'карточка «' + card + '» не найдена');
+    const noAgent = agentRefusal();
+    if (noAgent) return noAgent;
+    const ts = duration.ts ?? new Date().toISOString();
+    return store.transaction(() => {
+      const measurement = store.measurements.activeFor(agent);
+      const record = store.events.append({
+        kind: 'stage',
+        ts,
+        cardId: cardRow.id,
+        agent,
+        actor,
+        rulesVersion,
+        payload: {
+          stage,
+          sec: duration.sec,
+          ...(duration.at ? { at: duration.at } : {}),
+          ...(summary ? { summary } : {}),
+        },
+      });
+      if (measurement) {
+        store.measurements.appendStage(measurement.id, {
+          name: stage,
+          sec: duration.sec,
+          ts,
+          ...(duration.at ? { startedAt: duration.at } : {}),
+          ...(summary ? { summary } : {}),
+        });
+      }
+      return { ok: true, eventId: record.id, stage, sec: duration.sec, measured: Boolean(measurement) };
+    });
+  };
+
+  /**
+   * Вердикт потока: verdict approve|block, numbers - числа проверки, notes - пояснение.
+   * commitRef берётся у карточки (срез, к которому относится вердикт). Пишет
+   * событие kind с каноническим значением вердикта O.2.
+   */
+  const verdictReport = (kind, { card, verdict, numbers, notes } = {}) => {
+    if (!isFilled(card)) return refusal(ERROR_CODES.INVALID_ARGUMENT, 'card: непустая строка обязательна');
+    if (!isFilled(verdict)) return refusal(ERROR_CODES.INVALID_ARGUMENT, 'verdict: approve|block обязателен');
+    if (!VERDICTS.includes(verdict)) {
+      return refusal(ERROR_CODES.INVALID_ARGUMENT, 'verdict «' + verdict + '» неизвестен: approve|block');
+    }
+    if (numbers !== undefined && !isPlainObject(numbers)) {
+      return refusal(ERROR_CODES.INVALID_ARGUMENT, 'numbers: объект чисел или без поля');
+    }
+    if (notes !== undefined && !isFilled(notes)) {
+      return refusal(ERROR_CODES.INVALID_ARGUMENT, 'notes: непустая строка или без поля');
+    }
+    const cardRow = store.cards.get(card);
+    if (!cardRow) return refusal(ERROR_CODES.CARD_NOT_FOUND, 'карточка «' + card + '» не найдена');
+    const noAgent = agentRefusal();
+    if (noAgent) return noAgent;
+    const canonical = EVENT_VERDICT[kind][verdict];
+    const record = store.events.append({
+      kind,
+      cardId: cardRow.id,
+      agent,
+      actor,
+      rulesVersion,
+      payload: {
+        verdict: canonical,
+        ...(isFilled(cardRow.commitRef) ? { commitRef: cardRow.commitRef } : {}),
+        ...(numbers !== undefined ? { numbers } : {}),
+        ...(notes !== undefined ? { notes } : {}),
+      },
+    });
+    return { ok: true, eventId: record.id, kind, verdict: canonical };
+  };
+
+  const reviewVerdict = (args = {}) => verdictReport('review_verdict', args);
+  const testVerdict = (args = {}) => verdictReport('test_verdict', args);
+
+  return Object.freeze({ flowEvent, stageReport, reviewVerdict, testVerdict });
+}

@@ -3,16 +3,18 @@
     "models": [
       {
         "model": "sub/subq-savant-1.4",
-        "count": 1,
+        "count": 2,
+        "maxWorkers": 2,
         "supportsImages": false
       },
       {
         "model": "opencode-go/deepseek-v4.1-flash",
         "count": 2,
+        "maxWorkers": 2,
         "supportsImages": true
       }
     ],
-    "branch": "main",
+    "branch": "dev",
     "deliverySince": "2026-12-16",
     "approvedBy": "owner",
     "date": "2026-12-15",
@@ -27,7 +29,6 @@
       "extra": "pool.size",
       "journal": "tasks/ci-reserve.jsonl"
     },
-    "note": "15.12.2026: пул задан моделями с количествами (штука модели = 1 кодер + 1 ревьюер), а не списком слотов. 2 × sub/subq-savant-1.4 (без картинок) + 1 × opencode-go/deepseek-v4.1-flash (картинки) = 3 кодера и 3 ревьюера. UI-карточки идут только моделям с картинками; reviewMinPriority - с какой критичности обязателен ревьюер. branch - ветка цикла (мерж/пуш/CI). deliverySince - с какой даты Done требует доказанный пуш и зелёный CI (карточки, закрытые в день введения, не судим задним числом). worktree всем кодерам; guard при красном блокирует старт",
     "reviewRequiredForUi": true,
     "uiCardsOnlyForImageModels": true,
     "reviewMinPriority": "high",
@@ -37,11 +38,11 @@
   "workers": {
     "reviewWipLimit": 3,
     "reviewFirst": true,
-    "processWipLimit": 3,
+    "processWipLimit": 4,
     "approvedBy": "owner",
     "date": "2026-12-13",
     "note": "при Review > reviewWipLimit новые старты кодеров запрещены, кодеры идут ревьюить",
-    "processWipNote": "14.12.2026: процессный лимит 1 → 2. Причина: при лимите 1 правило «>= лимита» краснело даже на одной процессной карточке (k2847), то есть запрещало любую процессную работу. Владелец требует держать пул по максимуму; процессные карточки (линт/деп-бюджет) не конфликтуют по файлам. Позже владелец поднял до 3 (tmp/worker-settings.json → processWipLimit 3).",
+    "processWipNote": "14.12.2026: процессный лимит 1 → 2. Причина: при лимите 1 правило «>= лимита» краснело даже на одной процессной карточке (k2847), то есть запрещало любую процессную работу. Владелец требует держать пул по максимуму; процессные карточки (линт/деп-бюджет) не конфликтуют по файлам. Позже владелец поднял до 3 (tmp/worker-settings.json → processWipLimit 3). 19.12.2026 владелец поднял до 4: пул = 4 потока, лимит 3 не давал держать пул полным.",
     "updatedBy": "owner",
     "updatedAt": "2026-12-14"
   },
@@ -51,14 +52,31 @@
     "date": "2026-12-15",
     "note": "k4004: guard красный, если ветка цикла (pool.branch) впереди origin/<branch> дольше unpushedMainMinutes минут или содержит незапушенные approve-коммиты. Закрытие карточки считается только полным вызовом guard --closing-card + --closing-iteration (через iteration-close.mjs)."
   },
+  "agents": {
+    "maxSessionMinutes": 60,
+    "approvedBy": "owner",
+    "date": "2026-12-17",
+    "note": "k4603: жизнь кодера/ревьюера в минутах. На спавне НОВОЙ карточки агент старше порога пересоздаётся: новое имя <имя>-<n+1>, lease release/acquire, sync того же worktree. 0 или нет значения - дефолт 60."
+  },
   "liteWork": {
     "enabled": true,
     "skipPlan": true,
     "skipReview": true,
     "brief": "minimal",
-    "nonUiOnly": true,
-    "maxFiles": 3,
-    "maxLines": 40
+    "nonUiOnly": false,
+    "maxFiles": 6,
+    "maxLines": 400,
+    "approvedBy": "owner",
+    "date": "2026-12-18",
+    "note": "владелец 18.12.2026: все задачи по бандлу оркестратора идут лайт-флоу; лимиты подняты под реальные срезы (панель/инструменты), без плана и ревью."
   },
-  "note": "process-14.12 (15.12.2026): настройки процесса — в отслеживаемом файле, не в tmp/. Перенесено владельцем из tmp/coder-pool.json и tmp/worker-settings.json без изменения значений. tmp/ — только эфемерный рантайм (брифы, dispatch, spawned, ci-status, stand-lock)."
+  "ownerApprovals": {
+    "enabled": false,
+    "by": "owner",
+    "since": null,
+    "quote": "",
+    "maxAgeHours": 24,
+    "note": "k4537: разрешение владельца как настройка. enabled:true + quote = апрув для iteration-close (--no-hypothesis/--stages-na); lease-force требует точечную запись по карточке. Срок - maxAgeHours от since, если задан. Включает владелец/оркестратор; точечно - node scripts/owner-approve.mjs add --card <k…> --quote \"…\" [--hours N]."
+  },
+  "note": "process-14.12 (15.12.2026): настройки процесса — в отслеживаемом файле, не в tmp/. Перенесено владельцем из tmp/coder-pool.json и tmp/worker-settings.json без изменения значений. tmp/ — только эфемерный рантайм (брифы, dispatch, spawned, stand-lock); статус CI - в store (ci_status)."
 }

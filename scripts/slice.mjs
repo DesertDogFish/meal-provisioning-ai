@@ -9,6 +9,7 @@
  *   node scripts/slice.mjs review   --card k3946 --reviewer <имя> [--brief <файл>]
  *   node scripts/slice.mjs review   --card k3946 --reviewer <имя> --verdict approve|block --notes "..." [--commit <sha>]
  *   node scripts/slice.mjs merge    --card k3946 --from coder-4 [--no-push] [--wait-ci <сек>]
+ *   node scripts/slice.mjs handoff  --card k3946 [--agent coder-4] [--worktree <путь>] [--commit <sha>]
  *   node scripts/slice.mjs done     --card k3946 --retro "..." [--observation "..."] [--move]
  *   node scripts/slice.mjs run      --card k3946 --agent coder-4 --reviewer <имя> --retro "..." [--until <шаг>] [--wait-review <мин>] [--wait-ci <сек>]
  *
@@ -26,11 +27,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-import { boardPath } from './lib/board.mjs';
+import { readBoardSourceSafe } from './lib/board-source.mjs';
+import { readCiStatus } from './lib/ci-status.mjs';
 import { parsePool } from './coder-pool.mjs';
-import { poolConfig } from './lib/session-settings.mjs';
+import { loadProcessConfig, poolConfig } from './lib/session-settings.mjs';
 import { mainCheckoutRoot } from './lib/session-files.mjs';
-import { matchAllowed, parseAllowedFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
+import { liteScopeProblems, parseAllowedFiles, parseBriefSlice, sliceFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
 import { commitSubjectProblem } from './lib/hooks.mjs';
 import { lastStartForCard, parseRawRecords, stagesForCard } from './lib/metrics-raw.mjs';
 import { parseReviewLog, reviewAutoForCard } from './lib/reviews-log.mjs';
@@ -72,7 +74,8 @@ const mainFile = (rel) => path.join(MAIN, rel);
 const worktree = () => path.resolve(get('worktree', ROOT));
 
 function board() {
-  try { return JSON.parse(readText(boardPath())); } catch { return null; }
+  // k5809: доска живёт в store - тот же источник, что у brief/dispatch/guard (k4951/k4971).
+  return readBoardSourceSafe().board;
 }
 const cardOf = (id) => (board()?.cards ?? []).find((c) => c.id === id) ?? null;
 const taskFileOf = (card) => String(card?.note ?? '').match(/tasks\/[A-Za-z0-9_./-]+\.md/)?.[0] ?? '';
@@ -83,6 +86,29 @@ function poolBranch() {
     return (text && parsePool(text).pool.branch) || 'main';
   } catch { return 'main'; }
 }
+/**
+ * P-22 (k4541): перед guard подтянуть ветку цикла в worktree - guard читает журналы
+ * дерева, и в устаревшей копии чужой закрытый долг выглядит красным.
+ * Только fast-forward: незакоммиченные правки не теряются; при расхождении веток
+ * или конфликте правок - понятный отказ с ручной командой.
+ */
+function syncPoolBranch(wt) {
+  const pool = poolBranch();
+  const ref = git(['-C', wt, 'rev-parse', '--verify', 'refs/heads/' + pool], { cwd: wt, allowFail: true });
+  if (ref.code) {
+    console.log(`P-22: ветки ${pool} нет в этом дереве - подтягивание пропущено`);
+    return 0;
+  }
+  const behind = Number(git(['-C', wt, 'rev-list', '--count', 'HEAD..' + pool], { cwd: wt, allowFail: true }).out || 0);
+  if (!behind) return 0;
+  const r = git(['-C', wt, 'merge', '--ff-only', pool], { cwd: wt, allowFail: true });
+  if (r.code) {
+    return fail(`worktree отстаёт от ${pool} на ${behind} коммит(ов), fast-forward не прошёл (расхождение веток или правки конфликтуют). Разберись вручную: git -C "${wt}" merge ${pool} (или rebase), затем повтори commit\n${r.out}`);
+  }
+  console.log(`P-22: подтянул ${pool} в worktree (${behind} коммит(ов), fast-forward)`);
+  return 0;
+}
+
 function isMainCheckout(cwd = ROOT) {
   const top = git(['rev-parse', '--show-toplevel'], { cwd, allowFail: true }).out;
   const norm = (p) => path.resolve(p).toLowerCase();
@@ -94,9 +120,6 @@ const approves = (card) => reviewRecords().filter((r) => r && r.card === card &&
 function approvedCommit(card, commit = '') {
   const list = approves(card);
   return commit ? list.find((r) => sameCommit(r.commit, commit)) : list.at(-1);
-}
-function ciStatus() {
-  try { return JSON.parse(readText(mainFile('tmp/ci-status.json')) || 'null'); } catch { return null; }
 }
 function isAncestor(a, b, cwd = MAIN) {
   const r = git(['merge-base', '--is-ancestor', String(a), String(b)], { cwd, allowFail: true });
@@ -155,9 +178,9 @@ function stageSliceFiles(card, wt, dirty) {
   const taskText = readText(path.join(wt, taskRel)) || readText(mainFile(taskRel));
   const allowed = parseAllowedFiles(taskText);
   const files = porcelainPaths(dirty);
-  const inScope = allowed.length ? files.filter((f) => allowed.some((p) => matchAllowed(p, f))) : files;
+  const inScope = sliceFiles(files, allowed);
   const outOfScope = files.filter((f) => !inScope.includes(f));
-  if (outOfScope.length) console.log('вне списка карточки (не коммичу): ' + outOfScope.join(', '));
+  if (outOfScope.length) console.log('вне списка карточки (не коммичу): ' + outOfScope.join(', ') + ' - допиши их в «файлы:» задачи, иначе integrate дополнит список из git diff (H93)');
   if (!inScope.length) return { code: fail('все изменённые файлы вне списка карточки - коммитить нечего') };
   const staged = git(['-C', wt, 'diff', '--cached', '--name-only'], { cwd: wt }).out.split(/\r?\n/).filter(Boolean);
   const foreignStaged = staged.filter((f) => !inScope.includes(f));
@@ -167,6 +190,71 @@ function stageSliceFiles(card, wt, dirty) {
   const scope = stagedScopeProblems({ staged: stagedAfter, allowedPatterns: allowed });
   if (scope.blocked.length) return { code: fail('staged вне списка карточки: ' + scope.blocked.join(', ')) };
   return { code: 0, inScope, taskText, cardData };
+}
+
+/** Объём фактического диффа в файлах среза: added+deleted, untracked - по содержимому. */
+function changedVolume(wt, files) {
+  const stat = git(['-C', wt, 'diff', '--numstat', 'HEAD', '--', ...files], { cwd: wt, allowFail: true }).out;
+  const seen = new Map();
+  for (const line of stat.split(/\r?\n/).filter(Boolean)) {
+    const [add, del, file] = line.split('\t');
+    seen.set(file, (Number(add) || 0) + (Number(del) || 0));
+  }
+  let total = 0;
+  for (const file of files) {
+    if (seen.has(file)) { total += seen.get(file); continue; }
+    const text = readText(path.join(wt, file));
+    total += text ? text.split('\n').length - (text.endsWith('\n') ? 1 : 0) : 0;
+  }
+  return total;
+}
+
+/** k5809: коммит lite-среза по карточке - файлы и объём из брифа, лимиты liteWork не ослабляются. */
+function commitLite(card, wt, dirty) {
+  const cfg = loadProcessConfig()?.liteWork;
+  if (cfg?.enabled !== true) return fail('liteWork выключен: lite-коммит запрещён (store → liteWork.enabled)');
+  const briefPath = get('brief');
+  const briefText = (briefPath
+    ? [path.resolve(wt, briefPath), path.resolve(briefPath), mainFile(briefPath)].map(readText).find(Boolean)
+    : '') || '';
+  const slice = parseBriefSlice(briefText);
+  const filesArg = get('files').split(',').map((f) => f.trim()).filter(Boolean);
+  const allowed = filesArg.length ? filesArg : slice.files;
+  if (!allowed.length) return fail('нужен --brief <lite-бриф> или --files "a.mjs,b.mjs" - список файлов среза');
+  const changedFiles = porcelainPaths(dirty);
+  const inScope = sliceFiles(changedFiles, allowed);
+  const outOfScope = changedFiles.filter((f) => !inScope.includes(f));
+  if (outOfScope.length) console.log('вне списка lite-брифа (не коммичу): ' + outOfScope.join(', '));
+  if (!inScope.length) return fail('все изменённые файлы вне списка lite-брифа - коммитить нечего');
+  const changedLines = changedVolume(wt, inScope);
+  const cardData = cardOf(card);
+  if (!cardData) return fail(`карточки ${card} нет в доске - lite-коммит без карточки запрещён`);
+  const taskRel = taskFileOf(cardData);
+  const taskText = taskRel ? (readText(path.join(wt, taskRel)) || readText(mainFile(taskRel))) : '';
+  const problems = liteScopeProblems({
+    cfg,
+    brief: { files: allowed, lines: slice.lines },
+    changed: { files: inScope, lines: changedLines },
+    cardFiles: parseAllowedFiles(taskText),
+  });
+  if (problems.length) return fail('lite-скоуп: ' + problems.join('; '));
+  const staged = git(['-C', wt, 'diff', '--cached', '--name-only'], { cwd: wt }).out.split(/\r?\n/).filter(Boolean);
+  const foreign = staged.filter((f) => !inScope.includes(f));
+  if (foreign.length) return fail('в индексе уже чужие файлы: ' + foreign.join(', ') + ' - убери их из индекса');
+  git(['-C', wt, 'add', '--', ...inScope], { cwd: wt });
+  const stagedAfter = git(['-C', wt, 'diff', '--cached', '--name-only'], { cwd: wt }).out.split(/\r?\n/).filter(Boolean);
+  const scope = stagedScopeProblems({ staged: stagedAfter, allowedPatterns: allowed });
+  if (scope.blocked.length) return fail('staged вне списка lite-брифа: ' + scope.blocked.join(', '));
+  const summary = get('summary') || cardData?.title || 'lite-срез';
+  const message = get('message') || commitMessage({ card, type: get('type', 'feat'), summary });
+  const msgProblem = commitSubjectProblem(message);
+  if (msgProblem) return fail(msgProblem);
+  if (has('dry-run')) return ok(`[dry-run] ${message} · файлов ${inScope.length} · строк ${changedLines}`);
+  const commit = git(['-C', wt, 'commit', '-m', message], { cwd: wt, allowFail: true });
+  if (commit.code) return fail('коммит не прошёл: ' + commit.out);
+  const sha = git(['-C', wt, 'rev-parse', 'HEAD'], { cwd: wt }).out;
+  const stat = git(['-C', wt, 'show', '--shortstat', '--format=', sha], { cwd: wt }).out;
+  return ok(`commit ${shortSha(sha)} · файлов ${inScope.length}${stat ? ' ·' + stat : ''}`);
 }
 
 function cmdCommit() {
@@ -185,6 +273,10 @@ function cmdCommit() {
     if (subject.includes(card)) return ok(`уже закоммичено: ${shortSha(head)} (${subject})`);
     return ok('нечего коммитить: дерево чистое');
   }
+  const synced = syncPoolBranch(wt);
+  if (synced) return synced;
+  // k5809: lite-коммит - файлы и объём из брифа, карточка ведёт учёт (id в сообщении коммита).
+  if (has('lite')) return commitLite(card, wt, dirty);
   const staged = stageSliceFiles(card, wt, dirty);
   if (staged.code) return staged.code;
   const summary = get('summary') || staged.cardData?.title || staged.taskText.match(/^#\s*Задача:\s*(.+)$/m)?.[1] || '';
@@ -295,19 +387,44 @@ function finishFlowReview(card, commit) {
   return ok(`approve записан по ${shortSha(commit)}`);
 }
 
+/**
+ * k4645 #17: сдача среза одной командой - карточка в Review, напоминание о замере.
+ * Замер НЕ закрываю: его закрывает оркестратор (старт/финиш живут в главном checkout).
+ */
+function cmdHandoff() {
+  const cardId = get('card');
+  if (!cardId) return fail('нужен --card <id>');
+  const commit = sliceCommitOf(cardId);
+  if (!commit) return fail(`нет коммита среза по ${cardId} - сначала node scripts/slice.mjs commit --card ${cardId} --agent <имя>`);
+  const b = board();
+  const card = cardOf(cardId);
+  if (!b || !card) return fail('карточки нет на доске: ' + cardId);
+  if (card.columnId === b.completedColumnId) return fail(`карточка ${cardId} уже в Done - сдавать нечего`);
+  const review = (b.columns ?? []).find((c) => /^review$/i.test(String(c.title ?? '').trim()));
+  if (!review) return fail('на доске нет колонки Review');
+  const agent = get('agent');
+  const reminder = 'замер не закрыт: его закрывает оркестратор'
+    + (agent ? ` - node scripts/agent-timer.mjs finish --agent ${agent} --card ${cardId} --outcome PASS` : ' (agent-timer finish)');
+  if (card.columnId === review.id) return ok(`${cardId} уже в Review (${review.id}) · ${reminder}`);
+  const r = node(['scripts/kanban.mjs', 'move', cardId, review.id], { cwd: MAIN, allowFail: true });
+  console.log(r.out);
+  if (r.code) return fail('карточка не переведена в Review: ' + r.out);
+  return ok(`${cardId} → Review (${review.id}) по ${shortSha(commit)} · ${reminder}`);
+}
+
 function checkCi() {
   const head = git(['rev-parse', 'HEAD'], { cwd: MAIN }).out;
   const waitSec = Number(get('wait-ci', '0')) || 0;
   const deadline = Date.now() + waitSec * 1000;
   const refresh = node(['scripts/ci-status.mjs'], { cwd: MAIN, allowFail: true });
   if (refresh.out) console.log(refresh.out.split(/\r?\n/).slice(-2).join('\n'));
-  let status = ciStatus();
+  let status = readCiStatus();
   let problems = ciProblems({ head, ciStatus: status, isAncestor: (a, b) => isAncestor(a, b) });
   while (problems.length && waitSec && Date.now() < deadline) {
     sleep(20);
     const r = node(['scripts/ci-status.mjs'], { cwd: MAIN, allowFail: true });
     console.log(r.out);
-    status = ciStatus();
+    status = readCiStatus();
     problems = ciProblems({ head, ciStatus: status, isAncestor: (a, b) => isAncestor(a, b) });
   }
   if (!problems.length) return ok(`CI зелёный: ${shortSha(status.sha)} ${status.conclusion}`);
@@ -450,7 +567,7 @@ function cmdRun() {
     }
     if (step === 'merge' && !has('wait-ci')) {
       const head = git(['rev-parse', 'HEAD'], { cwd: MAIN }).out;
-      if (ciProblems({ head, ciStatus: ciStatus(), isAncestor: (a, b) => isAncestor(a, b) }).length) {
+      if (ciProblems({ head, ciStatus: readCiStatus(), isAncestor: (a, b) => isAncestor(a, b) }).length) {
         console.log('· CI ещё не зелёный: повтори slice.mjs run (идемпотентно)');
         return 0;
       }
@@ -460,10 +577,10 @@ function cmdRun() {
   return 0;
 }
 
-const COMMANDS = { ...STEP, status: cmdStatus, run: cmdRun };
+const COMMANDS = { ...STEP, handoff: cmdHandoff, status: cmdStatus, run: cmdRun };
 const fn = COMMANDS[cmd];
 if (!fn) {
-  console.error('использование: status | commit | finish | snapshot | review | merge | done | run (см. шапку файла)');
+  console.error('использование: status | commit | finish | handoff | snapshot | review | merge | done | run (см. шапку файла)');
   process.exitCode = 2;
 } else {
   process.exitCode = fn();

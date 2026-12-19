@@ -13,6 +13,8 @@
 // с полем reason), по карточкам — из маркера «[блокеры: …]», который пишет metric.mjs.
 
 import fs from 'node:fs';
+// k4903: статистика метрик (медиана, перцентили) живёт в metrics/queries.mjs - своей копии не держим.
+import { median, nearestRankPercentile } from './lib/metrics/queries.mjs';
 
 const METRICS = 'tasks/metrics-log.md';
 const RAW = 'tasks/metrics-raw.jsonl';
@@ -28,17 +30,6 @@ const readIf = (p) => {
   }
 };
 
-const median = (arr) => {
-  if (!arr.length) return null;
-  const a = [...arr].sort((x, y) => x - y);
-  const mid = Math.floor(a.length / 2);
-  return a.length % 2 ? a[mid] : (a[mid - 1] + a[mid]) / 2;
-};
-const p90 = (arr) => {
-  if (!arr.length) return null;
-  const a = [...arr].sort((x, y) => x - y);
-  return a[Math.min(a.length - 1, Math.floor(a.length * 0.9))];
-};
 const num = (v) => {
   const s = String(v ?? '').trim();
   if (!s || /^~+$/.test(s)) return null;
@@ -264,8 +255,9 @@ const blockers = {
   },
 };
 
-const tCodeAll = cards.map((c) => c.tCode).filter((v) => v !== null);
-const tReviewAll = cards.map((c) => c.tReview).filter((v) => v !== null);
+// p90 - nearest-rank, поэтому массивы отсортированы заранее: медиане порядок безразличен.
+const tCodeAll = cards.map((c) => c.tCode).filter((v) => v !== null).sort((a, b) => a - b);
+const tReviewAll = cards.map((c) => c.tReview).filter((v) => v !== null).sort((a, b) => a - b);
 const emptyRuns = rows.filter((r) => r.files === 0 && r.tree === 0).length;
 // Заглушки: в колонке t_review массово стоит одно и то же значение («5» — 11 строк из 46).
 // Настоящие замеры ревью не могут повторяться ровно с такими же числами, поэтому признак —
@@ -283,10 +275,10 @@ const reviewReliable = reviewRawValues.length > 0 && !reviewSuspicious.dominant;
 const report = {
   rows: rows.length,
   cards: cards.length,
-  tCode: { median: median(tCodeAll), p90: p90(tCodeAll), n: tCodeAll.length },
+  tCode: { median: median(tCodeAll), p90: nearestRankPercentile(tCodeAll, 0.9), n: tCodeAll.length },
   tReview: {
     median: median(tReviewAll),
-    p90: p90(tReviewAll),
+    p90: nearestRankPercentile(tReviewAll, 0.9),
     n: tReviewAll.length,
     // t_review уходит в отчёт только если в колонке лежат настоящие замеры
     reliable: reviewReliable,
@@ -351,6 +343,57 @@ if (report.blockers.trend) {
 }
 console.log(`  interactive (ожидание руками, НЕ блокер): ${report.blockers.interactive.min} мин (${report.blockers.interactive.pct}%)`);
 console.log(`СЛЕДУЮЩИЙ ЦИКЛ ДОЛЖЕН БИТЬ ПО: ${report.top2.join(' и ')}`);
+
+// k4595: калибровка прогноза по реальному журналу - n, LOO и уровень доверия.
+// В урезанном дереве (тесты отчёта копируют только его самого) модулей может не быть:
+// тогда секция честно пропускается, а отчёт продолжает работать.
+try {
+  const [{ DEFAULT_WINDOW, calibrateCoefficients, looStats }, { loadProcessBudget, processSettings }] = await Promise.all([
+    import('./lib/estimate-calibration.mjs'),
+    import('./process-budget.mjs'),
+  ]);
+  const calibrationWindowSize = (() => {
+    try {
+      return processSettings(loadProcessBudget()).calibrationWindow;
+    } catch {
+      return DEFAULT_WINDOW;
+    }
+  })();
+  const rawRecords = (raw || '')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      try {
+        return JSON.parse(line);
+      } catch {
+        return null;
+      }
+    })
+    .filter(Boolean);
+  const calibration = calibrateCoefficients(rawRecords, { window: calibrationWindowSize });
+  console.log('калибровка оценок:');
+  if (calibration.n) {
+    const loo = looStats(rawRecords, { window: calibrationWindowSize });
+    const trusts = calibration.groups.reduce((acc, g) => {
+      acc[g.trust] = (acc[g.trust] || 0) + 1;
+      return acc;
+    }, {});
+    console.log(`  пар в окне ${calibration.n} из ${calibration.withC} с C (окно ${calibrationWindowSize}) · исключено «включает разгон/blocked»: ${calibration.excludedWait} · исключено пустых: ${calibration.excludedEmpty} · глобальный k ${calibration.global}`);
+    console.log(`  LOO: n=${loo.n} · медиана |ошибки| ${loo.medianAbsErrorPct ?? '—'}% · в пределах ±30% ${loo.within30}/${loo.n} (${loo.shareWithin30 ?? '—'}%)`);
+    console.log('  доверие групп: ' + (Object.entries(trusts).map(([trust, count]) => trust + ' ×' + count).join(' · ') || 'групп нет'));
+    const byFeature = calibration.features
+      .filter((f) => f.n >= 2)
+      .sort((a, b) => b.n - a.n)
+      .slice(0, 8)
+      .map((f) => f.label + ' ' + f.value + ' n=' + f.n + ' k=' + (f.k ?? '—'));
+    if (byFeature.length) console.log('  k по признакам: ' + byFeature.join(' · '));
+  } else {
+    console.log('  нет пар с оценкой, фактом и C - калибровать нечего'
+      + (calibration.excludedEmpty ? ` · исключено пустых: ${calibration.excludedEmpty}` : ''));
+  }
+} catch (e) {
+  console.log('калибровка оценок: недоступна (' + (e && e.message ? e.message : e) + ')');
+}
 try {
   const { fileStats, formatSection, trend, worstFiles } = await import('./lib/quality-metrics.mjs');
   const entries = [];

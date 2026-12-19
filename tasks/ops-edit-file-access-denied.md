@@ -1,6 +1,6 @@
 # Задача: ops_edit_file отказывает (ACCESS_DENIED) на файлах tasks/, хотя danger-full-access
 
-Status: TODO
+Status: TRIAGE (генерируется, не править руками)
 Created: 2026-12-15
 Карточка: k3992
 

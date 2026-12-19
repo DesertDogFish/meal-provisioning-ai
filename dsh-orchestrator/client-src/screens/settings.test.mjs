@@ -1,0 +1,450 @@
+/**
+ * S6 · settings.jsx: дескриптор маршрута и подмаршруты, разбор дерева настроек,
+ * группы реестра, валидация по реестру и экран на фейковом транспорте
+ * (loading/error/empty, сохранение settings/change, тост, confirm несохранённого,
+ * Соул и история версий). node:test + happy-dom + react-dom/client;
+ * JSX модуля грузится esbuild-хуком, как у metrics.test.mjs.
+ */
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { registerHooks } from 'node:module'
+import { afterEach, test } from 'node:test'
+
+import { transformSync } from 'esbuild'
+import { Window } from 'happy-dom'
+
+registerHooks({
+  load(url, context, nextLoad) {
+    if (!new URL(url).pathname.endsWith('.jsx')) return nextLoad(url, context)
+    const { code } = transformSync(fs.readFileSync(new URL(url), 'utf8'), {
+      loader: 'jsx',
+      jsx: 'transform',
+      jsxFactory: 'React.createElement',
+      jsxFragment: 'React.Fragment',
+      format: 'esm',
+    })
+    return { format: 'module', source: code, shortCircuit: true }
+  },
+})
+
+const window = new Window()
+globalThis.window = window
+globalThis.document = window.document
+Object.defineProperty(globalThis, 'navigator', { value: window.navigator, configurable: true })
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const React = (await import('react')).default
+const { act } = await import('react')
+const { createRoot } = await import('react-dom/client')
+const { notConnected, ToolError } = await import('../transport.js')
+const {
+  SettingsApp, SUBROUTES, SECTIONS, parseSettings, flattenSettings, groupSettings,
+  validateDraft, settingMeta, sectionOfPath, pathOfSection, matchesSettingQuery, formatSettingValue,
+} = await import('./settings.jsx')
+const descriptor = (await import('./settings.jsx')).default
+
+/** Реестр с четырьмя типами: число, выбор, секрет и дробное число. */
+const TREE = {
+  agents: { maxSessionMinutes: 45 },
+  board: { theme: 'system', doneLimit: 20 },
+  git: { token: { set: true } },
+  notifications: { volume: 0.5 },
+}
+
+/** Ответ /soul: текст роли, вставка и две версии без текста снапшотов. */
+const SOUL = {
+  role: 'coder',
+  soul: '## Роль\nТы кодер оркестратора.',
+  insertions: [{ text: 'Не трогай чужие файлы', author: 'lead', at: '2026-12-18T10:00:00.000Z' }],
+  versions: [
+    { version: 12, changedBy: 'владелец', changedAt: '2026-12-17T14:20:00.000Z' },
+    { version: 11, changedBy: 'lead', changedAt: '2026-12-16T19:20:00.000Z' },
+  ],
+}
+
+/**
+ * Фейковый транспорт панели: settings/soul отдают фикстуры, call пишет вызовы.
+ * failSettings/failChange/failSoul подменяют сбой без сети.
+ */
+function fakeTransport({ tree = TREE, registry = null, soul = SOUL, failSettings = null, failChange = null, failSoul = null } = {}) {
+  const calls = []
+  const transport = {
+    settings: async () => {
+      if (failSettings) throw failSettings
+      return registry === null
+        ? { settings: structuredClone(tree) }
+        : { settings: structuredClone(tree), registry: structuredClone(registry) }
+    },
+    soul: async (role) => {
+      if (failSoul) throw failSoul
+      return { ...structuredClone(soul), role }
+    },
+    call: async (name, args) => {
+      calls.push({ name, args })
+      if (name === 'settingsChange') {
+        if (failChange) throw failChange
+        return { ok: true, changed: true, key: args.key, new: args.value }
+      }
+      return { ok: true }
+    },
+  }
+  return { transport, calls }
+}
+
+let root = null
+let host = null
+
+async function mount(element) {
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  await act(async () => { root.render(element) })
+  return host
+}
+
+async function flush() {
+  await act(async () => {})
+}
+
+async function click(element) {
+  await act(async () => { element.click() })
+}
+
+/** Значение контрола как у пользователя: нативный сеттер + input/change. */
+async function setValue(element, value) {
+  const tag = element.tagName
+  const proto = tag === 'SELECT' ? window.HTMLSelectElement.prototype
+    : tag === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype
+      : window.HTMLInputElement.prototype
+  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set
+  await act(async () => {
+    setter?.call(element, value)
+    element.dispatchEvent(new window.Event(tag === 'SELECT' ? 'change' : 'input', { bubbles: true }))
+  })
+}
+
+afterEach(async () => {
+  if (root) await act(async () => { root.unmount() })
+  host?.remove()
+  root = null
+  host = null
+  document.body.innerHTML = ''
+})
+
+/* ---------- чистые функции ---------- */
+
+test('дескриптор маршрута и подмаршруты', () => {
+  assert.equal(descriptor.path, '/settings')
+  assert.equal(descriptor.label, 'Настройки')
+  assert.equal(descriptor.Component, SettingsApp)
+  assert.deepEqual(Object.keys(descriptor).sort(), ['Component', 'label', 'path'])
+  const paths = SUBROUTES.map((route) => route.path)
+  for (const required of ['/settings/access', '/settings/experiments', '/settings/soul', '/settings/soul/history', '/sidebar']) {
+    assert.ok(paths.includes(required), 'нет подмаршрута ' + required)
+  }
+  assert.ok(SECTIONS.every((section) => paths.includes(pathOfSection(section.id))))
+})
+
+test('путь -> раздел: подмаршруты, хвосты и неизвестный путь', () => {
+  assert.equal(sectionOfPath('/settings'), 'models')
+  assert.equal(sectionOfPath('/settings/models'), 'models')
+  assert.equal(sectionOfPath('/settings/access'), 'access')
+  assert.equal(sectionOfPath('/settings/experiments'), 'experiments')
+  assert.equal(sectionOfPath('/settings/soul'), 'soul')
+  assert.equal(sectionOfPath('/settings/soul/history'), 'soul-history')
+  assert.equal(sectionOfPath('/settings/all'), 'all')
+  assert.equal(sectionOfPath('/sidebar'), 'sidebar')
+  assert.equal(sectionOfPath('/settings/unknown'), 'models')
+  assert.equal(pathOfSection('soul-history'), '/settings/soul/history')
+  assert.equal(pathOfSection('sidebar'), '/sidebar')
+})
+
+test('дерево настроек: известный ключ - лист, секрет - флаг, группа раскрывается', () => {
+  const entries = parseSettings({ settings: TREE })
+  assert.deepEqual(entries.map((entry) => entry.key), [
+    'agents.maxSessionMinutes', 'board.doneLimit', 'board.theme', 'git.token', 'notifications.volume',
+  ])
+  const secret = entries.find((entry) => entry.key === 'git.token')
+  assert.deepEqual(secret.value, { set: true })
+  assert.equal(secret.secret, true)
+  assert.equal(formatSettingValue(secret.value), 'задан')
+  assert.equal(groupSettings(entries).length, 4)
+
+  assert.throws(() => parseSettings(null), /не объект/)
+  assert.throws(() => parseSettings({}), /нет дерева settings/)
+  assert.throws(() => flattenSettings(null), (error) => error instanceof ToolError && error.code === 'MALFORMED')
+})
+
+test('группы реестра по префиксу ключа', () => {
+  const groups = groupSettings(parseSettings({ settings: TREE }))
+  assert.deepEqual(groups.map((group) => group.prefix), ['agents', 'board', 'git', 'notifications'])
+  assert.deepEqual(groups[1].entries.map((entry) => entry.key), ['board.doneLimit', 'board.theme'])
+})
+
+test('валидация по реестру: границы числа, выбор, JSON и секрет', () => {
+  const limit = settingMeta('board.doneLimit', 20)
+  assert.equal(validateDraft(limit, '20'), null)
+  assert.equal(validateDraft(limit, ''), 'Введи число')
+  assert.equal(validateDraft(limit, '1001'), 'Не больше 1000')
+  const theme = settingMeta('board.theme', 'system')
+  assert.equal(validateDraft(theme, 'dark'), null)
+  assert.equal(validateDraft(theme, 'neon'), 'Выбери значение из списка')
+  const models = settingMeta('pool.models', [])
+  assert.equal(validateDraft(models, '[]'), null)
+  assert.equal(validateDraft(models, '{}'), 'Ожидается JSON-массив')
+  assert.equal(validateDraft(models, '['), 'Невалидный JSON')
+  assert.equal(validateDraft(settingMeta('git.token', { set: true }), ''), 'Введи новый секрет')
+})
+
+test('поиск по реестру: ключ, подпись и описание', () => {
+  const entries = parseSettings({ settings: TREE })
+  assert.equal(entries.filter((entry) => matchesSettingQuery(entry, 'board')).length, 2)
+  assert.equal(entries.filter((entry) => matchesSettingQuery(entry, 'лимит Done')).length, 1)
+  assert.equal(entries.filter((entry) => matchesSettingQuery(entry, '')).length, entries.length)
+})
+
+/* ---------- экран ---------- */
+
+test('экран: раздел доски из GET /settings, навигация и поля', async () => {
+  const { transport } = fakeTransport()
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/board' }))
+
+  assert.ok(hostElement.querySelector('.settings-nav'))
+  assert.equal(hostElement.querySelector('.set-pane[data-pane="board"]').getAttribute('aria-label'), 'Доска')
+  const nav = [...hostElement.querySelectorAll('.set-nav-item')].map((node) => node.textContent)
+  assert.equal(nav.length, SECTIONS.length)
+  assert.ok(nav.includes('Модели и лимиты'))
+  assert.equal(hostElement.querySelector('#set-board-doneLimit').value, '20')
+  const theme = [...hostElement.querySelectorAll('.setall-row[data-setting="board.theme"] .seg button')]
+  assert.deepEqual(theme.map((node) => node.textContent), ['Системная', 'Светлая', 'Тёмная'])
+  assert.equal(theme[0].getAttribute('aria-pressed'), 'true')
+})
+
+test('сохранение: изменённый ключ уходит одним settings/change, тост и перезагрузка', async () => {
+  const { transport, calls } = fakeTransport()
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/board' }))
+
+  await setValue(hostElement.querySelector('#set-board-doneLimit'), '21')
+  const save = hostElement.querySelector('.settings-foot .btn-primary')
+  assert.equal(save.disabled, false)
+  await click(save)
+  await flush()
+
+  assert.deepEqual(calls, [{ name: 'settingsChange', args: { key: 'board.doneLimit', value: 21 } }])
+  assert.ok(hostElement.querySelector('.set-toast.is-success'))
+  assert.ok(hostElement.textContent.includes('Сохранено настроек: 1'))
+})
+
+test('сохранение: два изменённых ключа - по вызову на ключ, оба значения', async () => {
+  const { transport, calls } = fakeTransport()
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/all' }))
+
+  await setValue(hostElement.querySelector('#set-board-doneLimit'), '25')
+  await setValue(hostElement.querySelector('#set-notifications-volume'), '0.8')
+  await click(hostElement.querySelector('.settings-foot .btn-primary'))
+  await flush()
+
+  assert.deepEqual(calls.map((call) => call.args), [
+    { key: 'board.doneLimit', value: 25 },
+    { key: 'notifications.volume', value: 0.8 },
+  ])
+})
+
+test('сохранение: отказ роута показывается у поля и тостом, черновик остаётся', async () => {
+  const { transport } = fakeTransport({ failChange: notConnected('settingsChange') })
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/board' }))
+
+  await setValue(hostElement.querySelector('#set-board-doneLimit'), '30')
+  await click(hostElement.querySelector('.settings-foot .btn-primary'))
+  await flush()
+
+  const row = hostElement.querySelector('.setall-row[data-setting="board.doneLimit"]')
+  assert.ok(row.classList.contains('has-error'))
+  assert.ok(row.querySelector('.setall-error').textContent.includes('не подключён'))
+  assert.ok(hostElement.querySelector('.set-toast.is-error'))
+  assert.equal(hostElement.querySelector('#set-board-doneLimit').value, '30')
+})
+
+test('ошибка загрузки: панель S10 с причиной и повтором', async () => {
+  const { transport } = fakeTransport({ failSettings: new ToolError('INTERNAL', 'store настроек недоступен') })
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/board' }))
+  assert.ok(hostElement.textContent.includes('store настроек недоступен'))
+  assert.ok([...hostElement.querySelectorAll('button')].some((button) => button.textContent.includes('Повторить')))
+})
+
+test('нет связи: офлайн-полоса вместо пустого экрана', async () => {
+  const { transport } = fakeTransport({ failSettings: new ToolError('OFFLINE', 'Нет связи с панелью оркестратора') })
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/board' }))
+  assert.ok(hostElement.querySelector('.offline-bar'))
+  assert.ok(hostElement.textContent.includes('Нет связи с плагином'))
+})
+
+test('доступ: секрет показывается флагом, значение не выводится', async () => {
+  const { transport } = fakeTransport()
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/access' }))
+  const row = hostElement.querySelector('.setall-row[data-setting="git.token"]')
+  assert.equal(row.querySelector('.setall-secret-value').textContent, 'задан')
+  assert.equal(row.querySelector('input[type="password"]').value, '')
+})
+
+test('несохранённое: уход из раздела спрашивает, «Остаться» оставляет, «Уйти» переключает', async () => {
+  const { transport } = fakeTransport()
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/board' }))
+  await setValue(hostElement.querySelector('#set-board-doneLimit'), '22')
+
+  await click(hostElement.querySelector('[data-nav="data"]'))
+  assert.ok(hostElement.querySelector('.set-confirm'))
+  assert.ok(hostElement.textContent.includes('Уйти без сохранения?'))
+
+  await click([...hostElement.querySelectorAll('.set-confirm button')].find((button) => button.textContent === 'Остаться'))
+  assert.equal(hostElement.querySelector('.set-confirm'), null)
+  assert.equal(hostElement.querySelector('#set-board-doneLimit').value, '22')
+
+  await click(hostElement.querySelector('[data-nav="data"]'))
+  await click([...hostElement.querySelectorAll('.set-confirm button')].find((button) => button.textContent === 'Уйти'))
+  assert.ok(hostElement.querySelector('.set-pane[data-pane="data"]'))
+  assert.equal(hostElement.querySelector('#set-board-doneLimit'), null)
+})
+
+test('все настройки и боковая секция: поиск по реестру', async () => {
+  const { transport } = fakeTransport()
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/sidebar' }))
+  assert.ok(hostElement.querySelector('.setall'))
+  assert.equal(hostElement.querySelectorAll('.setall-group').length, 4)
+  await setValue(hostElement.querySelector('.setall-search'), 'board')
+  assert.equal(hostElement.querySelectorAll('.setall-group').length, 1)
+  assert.ok(hostElement.textContent.includes('2 из 5'))
+})
+
+test('Соул: текст роли из GET /soul, сохранение уходит soul_set', async () => {
+  const { transport, calls } = fakeTransport()
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/soul' }))
+
+  assert.equal(hostElement.querySelectorAll('.role-item').length, 4)
+  const area = hostElement.querySelector('.md-area')
+  assert.equal(area.value, SOUL.soul)
+  assert.equal(hostElement.querySelectorAll('.insert-card').length, 1)
+
+  await setValue(area, SOUL.soul + '\nНовое правило.')
+  await click(hostElement.querySelector('.set-row-actions .btn-primary'))
+  await flush()
+  assert.deepEqual(calls.map((call) => call.name), ['soulSet'])
+  assert.equal(calls[0].args.role, 'coder')
+  assert.ok(calls[0].args.text.includes('Новое правило.'))
+})
+
+test('Соул не подключён: честная ошибка вместо выдуманного текста', async () => {
+  const { transport } = fakeTransport({ failSoul: notConnected('soul') })
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/soul' }))
+  assert.ok(hostElement.textContent.includes('Инструмент «soul» не подключён к панели'))
+})
+
+test('История версий: список версий, выбор и восстановление', async () => {
+  const { transport, calls } = fakeTransport()
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/soul/history' }))
+
+  assert.equal(hostElement.querySelectorAll('.hist-item').length, 2)
+  assert.ok(hostElement.querySelector('.hist-detail').textContent.includes('Версия v12'))
+  await click([...hostElement.querySelectorAll('.hist-item')][1])
+  assert.ok(hostElement.querySelector('.hist-detail').textContent.includes('Версия v11'))
+  await click(hostElement.querySelector('.hist-detail .btn-primary'))
+  await flush()
+  assert.deepEqual(calls, [{ name: 'soulRestore', args: { role: 'coder', version: 11 } }])
+})
+
+/* ---------- реестр S6: store + process-config ---------- */
+
+test('реестр хоста: источники, секции и недостающие ключи «не задано»', () => {
+  const entries = parseSettings({
+    settings: { board: { theme: 'dark' } },
+    registry: [
+      { source: 'store', key: 'board.theme', value: 'dark', type: 'select', section: 'board', editable: true },
+      { source: 'process-config', key: 'process.processWipLimit', value: 4, type: 'number', section: 'models', editable: false, description: 'процессных в работе' },
+      { source: 'pool', key: 'process.pool.size', value: 4, type: 'number', section: 'models', editable: false },
+    ],
+  })
+  const byKey = new Map(entries.map((entry) => [entry.key, entry]))
+  assert.equal(byKey.get('board.theme').source, 'store')
+  assert.equal(byKey.get('process.processWipLimit').source, 'process-config')
+  assert.equal(byKey.get('process.processWipLimit').editable, false)
+  assert.equal(byKey.get('process.pool.size').source, 'pool')
+  assert.equal(byKey.get('board.doneLimit').missing, true)
+  assert.equal(byKey.get('board.doneLimit').value, undefined)
+})
+
+test('все вкладки S6: хотя бы одна строка или явное «не задано»', async () => {
+  for (const section of SECTIONS.filter((item) => item.id !== 'soul')) {
+    const { transport } = fakeTransport({ tree: {}, registry: [] })
+    const hostElement = await mount(React.createElement(SettingsApp, { transport, route: pathOfSection(section.id) }))
+    assert.ok(hostElement.querySelectorAll('.setall-row').length > 0, 'пустая вкладка ' + section.id)
+    assert.ok(hostElement.textContent.includes('не задано'), 'нет явного «не задано» на вкладке ' + section.id)
+    await act(async () => { root.unmount() })
+    host.remove()
+    root = null
+    host = null
+  }
+})
+
+test('строка процесса: значение из пула, источник подписан, контрол не редактируется', async () => {
+  const registry = [{ source: 'pool', key: 'process.pool.size', value: 4, type: 'number', section: 'models', editable: false, description: 'потолок кодеров' }]
+  const { transport } = fakeTransport({ tree: {}, registry })
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/models' }))
+  const row = hostElement.querySelector('.setall-row[data-setting="process.pool.size"]')
+  assert.ok(row)
+  assert.ok(row.textContent.includes('pool'))
+  assert.ok(row.textContent.includes('потолок кодеров'))
+  assert.equal(row.querySelector('input'), null)
+  assert.ok(row.textContent.includes('4'))
+})
+
+test('доска: колонки приходят строкой реестра и рисуются таблицей', async () => {
+  const registry = [{ source: 'store', key: 'board.columns', value: [{ id: 'todo', title: 'Todo', position: 1, wipLimit: 5 }], type: 'json', section: 'board', editable: false }]
+  const { transport } = fakeTransport({ tree: {}, registry })
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/board' }))
+  const row = hostElement.querySelector('.col-settings-row')
+  assert.ok(row)
+  assert.ok(row.textContent.includes('Todo'))
+  assert.equal(row.querySelector('input').value, '5')
+})
+
+test('сохранение: значение меняется в источнике и возвращается после перезагрузки', async () => {
+  const tree = { board: { doneLimit: 20 } }
+  const transport = {
+    settings: async () => ({ settings: structuredClone(tree) }),
+    call: async (name, args) => {
+      if (name !== 'settingsChange') return { ok: true }
+      const [group, key] = args.key.split('.')
+      tree[group][key] = args.value
+      return { ok: true, changed: true }
+    },
+  }
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/board' }))
+  await setValue(hostElement.querySelector('#set-board-doneLimit'), '21')
+  await click(hostElement.querySelector('.settings-foot .btn-primary'))
+  await flush()
+  assert.equal(tree.board.doneLimit, 21)
+  assert.equal(hostElement.querySelector('#set-board-doneLimit').value, '21')
+})
+
+test('сохранение: NEEDS_OWNER_INSTRUCTION открывает поле команды и повтор уходит с ней', async () => {
+  const calls = []
+  const transport = {
+    settings: async () => ({ settings: { board: { doneLimit: 20 } } }),
+    call: async (name, args) => {
+      calls.push({ name, args })
+      if (!args.ownerInstruction) throw new ToolError('NEEDS_OWNER_INSTRUCTION', 'нужна команда владельца')
+      return { ok: true }
+    },
+  }
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/board' }))
+  await setValue(hostElement.querySelector('#set-board-doneLimit'), '21')
+  await click(hostElement.querySelector('.settings-foot .btn-primary'))
+  await flush()
+  const input = hostElement.querySelector('input[aria-label="Команда владельца для board.doneLimit"]')
+  assert.ok(input)
+  await setValue(input, 'подними лимит Done')
+  await click([...hostElement.querySelectorAll('button')].find((button) => button.textContent.includes('Повторить с командой')))
+  await flush()
+  assert.deepEqual(calls.at(-1).args, { key: 'board.doneLimit', value: 21, ownerInstruction: 'подними лимит Done' })
+})
+

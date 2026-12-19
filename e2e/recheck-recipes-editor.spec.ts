@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test, expect } from '@playwright/test';
 
-import { BACKEND, BASE, log, login, wireStand } from './helpers/recheck-nav';
+import { BACKEND, BASE, log, login, probeStand, wireStand } from './helpers/recheck-nav';
 
 /**
  * k3450 / S5: перепроверка редактора блюда ДЕЙСТВИЕМ (веб + мобильный).
@@ -10,6 +10,14 @@ import { BACKEND, BASE, log, login, wireStand } from './helpers/recheck-nav';
  */
 
 test.use({ serviceWorkers: 'block' });
+
+let standReady = false;
+test.beforeAll(async () => {
+  standReady = await probeStand();
+});
+test.beforeEach(() => {
+  test.skip(!standReady, 'нужен живой стенд :8080 (перепроверка k3450)');
+});
 
 const ADMIN_EMAIL = 'admin@provision.app';
 let adminToken = '';

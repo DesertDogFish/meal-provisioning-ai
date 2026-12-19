@@ -7,7 +7,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { duplicateOf, normalizeHypothesis } from './lib/hypothesis-registry.mjs';
-import { cardCategory, ciRepairContext, isCiGateRepairCard, isProcessCard, processProductSplit, processWipIssue } from './lib/process-card.mjs';
+import { cardCategory, ciRepairContext, explicitCategory, isCiGateRepairCard, isProcessCard, processProductSplit, processWipIssue } from './lib/process-card.mjs';
 import { cleanInjectLine, injectDeadIds } from './lib/inject-hygiene.mjs';
 import { repeatedRetroLines } from './lib/retro-quality.mjs';
 import { coverageWaiver, staleSummary } from './coverage-gate.mjs';
@@ -23,6 +23,7 @@ import { countFlakeyIterations, countOpenFlakes, isFlakeFixCard } from './lib/fl
 import { oldestDoneOverLimit } from './lib/board-done.mjs';
 import { reviewerMinutesForCard } from './lib/metrics-raw.mjs';
 import { collectConfirmedRules } from './rules-sync.mjs';
+import { knownSessionIds } from './spawn-ack.mjs';
 import { matchAllowed, parseAllowedFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
 import { finishedWithoutMetric } from './lib/journal-freshness.mjs';
 import { parsePractices, promoteCandidate, selectPractices } from './lib/practices.mjs';
@@ -221,6 +222,20 @@ describe('process-14.12: добор пунктов', () => {
     expect(cardCategory({ title: 'новая фича экрана', note: 'Задача: tasks/feature.md', label: 'feat' })).toBe('product');
   });
 
+  it('k3964: явная категория карточки выигрывает у текстовой эвристики', () => {
+    expect(explicitCategory({ note: 'Категория: product' })).toBe('product');
+    expect(explicitCategory({ category: 'ci-red' })).toBe('ci-red');
+    expect(explicitCategory({ note: 'Категория: что-то' })).toBeNull();
+    // продуктовая карточка с «CI»/«guard» в тексте и явной product-категорией не идёт в починку CI
+    const productWithCi = { title: 'Журнал питания', note: 'Категория: product\nCI: зелёный, guard не нужен', label: 'user' };
+    expect(cardCategory(productWithCi)).toBe('product');
+    expect(isProcessCard(productWithCi)).toBe(false);
+    expect(isCiGateRepairCard(productWithCi)).toBe(false);
+    // явная починка process/ci-red по-прежнему считается обходом
+    expect(isCiGateRepairCard({ note: 'Категория: process' })).toBe(true);
+    expect(cardCategory({ note: 'Категория: ci-red' })).toBe('ci-red');
+  });
+
   it('k3576: пул починки CI/гейтов — только пока в работе нет продуктовой карточки', () => {
     const ci = { id: 'k1', columnId: 'c2', title: 'CI: починить Frontend Tests' };
     const process = { id: 'k2', columnId: 'c2', title: 'process guard: лимиты' };
@@ -275,21 +290,27 @@ describe('process-14.12: добор пунктов', () => {
     expect(dispatchEligible({ next: null, card: 'k1' }).ok).toBe(false);
   });
 
-  it('spawn-ack без sessionID из tools.subagent не принимается', () => {
+  it('spawn-ack: sessionID сверяется с runtime-хранилищем DSH, а не принимается текстом', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ack-'));
+    const home = path.join(dir, 'dsh-home');
+    const real = '750133f1-9d4d-457e-8a60-b08b8d6f95c4';
+    fs.mkdirSync(path.join(home, 'sessions', '--ws--', 'session-' + real), { recursive: true });
     fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
     fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
     copyScriptsFixture(dir, ['spawn-ack.mjs']);
     const run = (args) => {
       try {
-        execFileSync('node', ['scripts/spawn-ack.mjs', ...args], { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+        execFileSync('node', ['scripts/spawn-ack.mjs', ...args], { cwd: dir, encoding: 'utf8', stdio: 'pipe', env: { ...process.env, DSH_HOME: home } });
         return 0;
       } catch (e) { return e.status ?? 1; }
     };
     expect(run(['--agent', 'coder-1', '--card', 'k1'])).toBe(2);
-    expect(run(['--agent', 'coder-1', '--card', 'k1', '--session', 'ses_abc'])).toBe(0);
+    expect(run(['--agent', 'coder-1', '--card', 'k1', '--session', 'ses_abc'])).toBe(1);
+    expect(run(['--agent', 'coder-1', '--card', 'k1', '--session', 'session-' + real])).toBe(0);
     const ack = JSON.parse(fs.readFileSync(path.join(dir, 'tmp', 'spawned-coder-1.json'), 'utf8'));
-    expect(ack.session).toBe('ses_abc');
+    expect(ack.session).toBe('session-' + real);
+    expect(knownSessionIds({ root: path.join(home, 'sessions') }).has(real)).toBe(true);
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 
   it('даты: дата-время по Москве и точные минуты назад', () => {

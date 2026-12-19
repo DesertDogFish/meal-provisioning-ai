@@ -6,8 +6,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { copyScriptsFixture } from './lib/test-fixtures.mjs';
+import { median, nearestRankPercentile, percentile } from './lib/metrics/queries.mjs';
 
-const ROOT = process.cwd();
 let dir;
 
 const HEADER = '| дата | карточка | t_code, мин | t_review, мин | раунды | гейтов | флейки | файлов | дерево | итог | заметка |\n|---|---|---|---|---|---|---|---|---|---|---|';
@@ -16,10 +17,10 @@ const ROW = (date, card, tCode, tReview, files = 5, tree = 10, note = '') =>
 
 function makeProject({ rows = [], stages = [] }) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mrep-'));
-  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'metrics-report.mjs'), path.join(dir, 'scripts', 'metrics-report.mjs'));
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'mode-stats.mjs'), path.join(dir, 'scripts', 'mode-stats.mjs'));
+  // общий хелпер копирует скрипт вместе с транзитивными импортами (lib/metrics/queries.mjs):
+  // ручной список файлов отставал от импорт-графа (k4694).
+  copyScriptsFixture(dir, ['metrics-report.mjs']);
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), [HEADER, ...rows].join('\n'), 'utf8');
   const raw = stages.map((s) => JSON.stringify({ kind: 'stage', name: s.name, agent: 'a', sec: s.sec, ...(s.reason ? { reason: s.reason } : {}) }));
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), raw.join('\n'), 'utf8');
@@ -46,6 +47,21 @@ describe('metrics-report.mjs', () => {
     const j = JSON.parse(run().out);
     expect(j.tCode.median).toBe(35);
     expect(j.tCode.n).toBe(2);
+  });
+
+  it('медиана и p90 - из queries.mjs: ожидания считаются теми же функциями, а не вручную', () => {
+    const values = [10, 20, 30, 41];
+    makeProject({ rows: values.map((v, i) => ROW('2026-12-12', `k${i}`, String(v), '4')) });
+    const j = JSON.parse(run().out);
+    expect(j.tCode.median).toBe(median(values));
+    expect(j.tCode.p90).toBe(nearestRankPercentile([...values].sort((a, b) => a - b), 0.9));
+    expect(j.tCode.n).toBe(values.length);
+  });
+
+  it('p90 - ближайший ранг (значение из выборки), а не интерполяция: вывод отчёта не меняется', () => {
+    const sorted = [10, 20, 30, 40];
+    expect(nearestRankPercentile(sorted, 0.9)).toBe(40);
+    expect(percentile(sorted, 0.9)).toBe(37);
   });
 
   it('агрегат по карточке: несколько строк одной карточки не раздувают n', () => {
@@ -160,9 +176,7 @@ describe('metrics-report.mjs', () => {
 
   it('нет файлов вообще — отчёт не падает', () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mrep-empty-'));
-    fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
-    fs.copyFileSync(path.join(ROOT, 'scripts', 'metrics-report.mjs'), path.join(dir, 'scripts', 'metrics-report.mjs'));
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'mode-stats.mjs'), path.join(dir, 'scripts', 'mode-stats.mjs'));
+    copyScriptsFixture(dir, ['metrics-report.mjs']);
     const r = run();
     expect(r.code).toBe(0);
     expect(JSON.parse(r.out).rows).toBe(0);

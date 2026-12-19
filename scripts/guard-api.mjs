@@ -2,6 +2,8 @@
 /**
  * process-14.12: API-фасад guard для оркестратора — один вызов вместо чтения кода.
  *   node scripts/guard-api.mjs [--measure] [--ci] [--strict]
+ *   node scripts/guard-api.mjs bypass [--window N] [--since N] [--json]
+ *       отчёт счётчика обходов (scripts/bypass-count.mjs); код возврата - его же.
  * Без --measure факты бюджетов не меряются (статус «не измерено», бюджет виден);
  * с --measure запускаются lint/dep/dup анализаторы (медленно, это генерация фактов).
  * Выход — один JSON: { generatedAt, guard:{problems,ok,counts}, budgets:[...], nextActions:[...] }.
@@ -13,6 +15,7 @@ import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 
 import { measure } from './coverage-gate.mjs';
+import { runBypassCommand } from './bypass-count.mjs';
 import { collectSettings } from './lib/process-settings.mjs';
 import { lintBudgetStatus, localDate } from './lib/dashboard-sections.mjs';
 import { measureProcess, BUDGET_FILE } from './process-budget.mjs';
@@ -54,6 +57,8 @@ export function buildBudgetsView({ lintBudget = {}, depBudget = {}, dupBudget = 
 const isMain = process.argv[1] && import.meta.url === new URL('file://' + process.argv[1].replace(/\\/g, '/')).href;
 if (isMain) {
   const argv = process.argv.slice(2);
+  // Команда отчёта, не правило guard: порог обходов считается счётчиком, код возврата - его.
+  if (argv[0] === 'bypass') process.exit(runBypassCommand(argv.slice(1)));
   const measureMode = argv.includes('--measure');
   const ci = argv.includes('--ci');
   const strict = argv.includes('--strict');

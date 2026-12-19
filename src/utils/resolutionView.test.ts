@@ -14,6 +14,7 @@ import {
   amountLabel,
   amountSummary,
   autoLinkedItems,
+  countForTab,
   countResolution,
   createCandidates,
   dishCount,
@@ -51,10 +52,11 @@ const base: ResolutionItem = {
 };
 
 describe('resolutionView — вкладки и статусы', () => {
-  it('связанные и отложенные не требуют работы, обычная строка — требует', () => {
+  it('решённые не требуют работы, обычная строка и легаси-«отложенная» — требуют', () => {
     expect(isActionable(base)).toBe(true);
     expect(isActionable({ ...base, status: 'RESOLVED' })).toBe(false);
-    expect(isActionable({ ...base, status: 'DEFERRED' })).toBe(false);
+    // k2928: действия «Отложить» больше нет; старый статус не должен прятать строку от человека.
+    expect(isActionable({ ...base, status: 'DEFERRED' })).toBe(true);
     expect(isActionable({ ...base, status: 'SUGGESTED' })).toBe(true);
     expect(isActionable({ ...base, occurrences: [
       { recipeId: 'r1', recipeName: 'A', raw: 'соль по вкусу', amount: 0, unit: null },
@@ -81,7 +83,7 @@ describe('resolutionView — вкладки и статусы', () => {
     expect(c.auto + c.waiting + c.rejected + c.linked).toBe(report.items.length);
   });
 
-  it('itemsForTab раскладывает карточки по вкладкам', () => {
+  it('itemsForTab раскладывает карточки по двум экранам: матчинг и история', () => {
     const report: ResolutionReport = {
       summary: { total: 6, resolved: 1, suggested: 0, unresolved: 3, percentResolved: 16 },
       items: [
@@ -93,14 +95,18 @@ describe('resolutionView — вкладки и статусы', () => {
         { ...base, nameNorm: 'f', status: 'AUTO_LINKED' },
       ],
     };
-    expect(itemsForTab(report, 'active').map((i) => i.nameNorm)).toEqual(['b', 'c', 'f']);
-    expect(itemsForTab(report, 'deferred').map((i) => i.nameNorm)).toEqual(['d']);
-    expect(itemsForTab(report, 'auto').map((i) => i.nameNorm)).toEqual(['f']);
-    expect(itemsForTab(report, 'waiting').map((i) => i.nameNorm)).toEqual(['b', 'c', 'd']);
-    expect(itemsForTab(report, 'rejected').map((i) => i.nameNorm)).toEqual(['e']);
-    expect(itemsForTab(report, 'linked').map((i) => i.nameNorm)).toEqual(['a']);
-    expect(itemsForTab(report, 'all')).toHaveLength(6);
-    expect(itemsForTab(null, 'all')).toEqual([]);
+    expect(itemsForTab(report, 'match').map((i) => i.nameNorm)).toEqual(['b', 'c', 'd', 'f']);
+    expect(itemsForTab(report, 'history').map((i) => i.nameNorm)).toEqual(['a', 'e']);
+    expect(itemsForTab(null, 'match')).toEqual([]);
+  });
+
+  it('countForTab: два экрана делят счётчики без пересечений', () => {
+    const counts = {
+      active: 0, deferred: 0, resolved: 2, autoLinked: 1, auto: 1,
+      waiting: 3, rejected: 4, linked: 2,
+    };
+    expect(countForTab(counts, 'match')).toBe(4);
+    expect(countForTab(counts, 'history')).toBe(6);
   });
 
   it('autoLinkedItems — только связанные', () => {

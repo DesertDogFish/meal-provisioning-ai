@@ -3,6 +3,9 @@
 //   node scripts/metric.mjs --card k1693 --t-code 12 --t-review 8 --rounds 1 \
 //     --gates 4 --flakes "1 из 4" --files 6 --tree 79 --outcome PASS --note "ручные позиции"
 //
+// k5842: строка пишется в store (таблица iterations), а tasks/metrics-log.md - её рендер.
+// --iteration <номер> связывает строку с итерацией (его передаёт iteration-close.mjs).
+//
 // k1893: этапы замеров (scripts/agent-timer.mjs) собираются в ту же строку из
 // tasks/metrics-raw.jsonl. Не было замеров вовсе — передай --stages-na: это явное
 // «не применимо», которое guard отличает от забытых этапов.
@@ -18,6 +21,11 @@ import path from 'node:path';
 
 import { describeProblem, naValue, parseNaSpecs, validateMetricFields } from './lib/metrics-fields.mjs';
 import { parseRawRecords, stagesForCard } from './lib/metrics-raw.mjs';
+import { openStore } from './lib/store/index.mjs';
+import { recordMetric } from '../dsh-orchestrator/lib/services/iteration.mjs';
+import {
+  MEASURED_VALUE_FIELDS, manualFieldError, measuredFieldValues, metricsForCard, stageTotals,
+} from '../dsh-orchestrator/lib/services/iteration-metrics.mjs';
 
 /**
  * k1908: «не замерено» в человекочитаемой таблице. Тильда `~` читалась двояко
@@ -25,7 +33,6 @@ import { parseRawRecords, stagesForCard } from './lib/metrics-raw.mjs';
  * Старые строки с `~` остаются валидными: разбор идёт по разделителям, не по значению.
  */
 const DASH = '—';
-const LOG = path.join(process.cwd(), 'tasks', 'metrics-log.md');
 const args = process.argv.slice(2);
 const get = (k) => {
   const i = args.indexOf('--' + k);
@@ -38,6 +45,14 @@ const card = get('card');
 if (!card) {
   console.error('нужно --card <id|имя>');
   process.exit(2);
+}
+// k5891: обязательные t-code/t-review/rounds/gates не принимаются из рук -
+// только из закрытых замеров store (metricsForCard).
+for (const key of MEASURED_VALUE_FIELDS) {
+  if (get(key).trim()) {
+    console.error(manualFieldError(key));
+    process.exit(4);
+  }
 }
 
 const RAW = path.join(process.cwd(), 'tasks', 'metrics-raw.jsonl');
@@ -109,7 +124,6 @@ function stageTotalsForCard(target) {
   };
 }
 
-const stages = stageTotalsForCard(card);
 // «Этапов нет» и «этапы не применимы» - разные факты: guard проверяет явность.
 // k2501: «не применимо» требует причины - иначе это забытый замер под другим словом.
 const stagesNa = args.includes('--stages-na');
@@ -137,11 +151,27 @@ if (reviewNa) {
   na.set('t-review', reviewNa);
 }
 
+// k5891: метрика и этапы - из store (events+measurements), ручные значения
+// t-code/t-review/rounds/gates отклонены выше; причина --na остаётся только
+// для случая, когда замер не дал значения.
+let store;
+try {
+  store = openStore();
+} catch (e) {
+  console.error('store: метрика не записана: ' + (e?.message || e));
+  process.exit(5);
+}
+const measured = metricsForCard(store, card);
+const measuredValues = measuredFieldValues(measured, na, naValue);
+for (const key of MEASURED_VALUE_FIELDS) na.delete(key);
+const storedStages = stageTotals(measured.stageEntries);
+const stages = storedStages ?? stageTotalsForCard(card);
+
 const cell = (k, def = DASH) => (na.has(k) ? naValue(na.get(k)) : get(k) || def);
 const flakeCellValue = () => {
   if (na.has('flakes')) return naValue(na.get('flakes'));
   const raw = get('flakes').trim();
-  const gatesRaw = get('gates').trim();
+  const gatesRaw = String(measuredValues.gates ?? '');
   const gatesN = /^\d+$/.test(gatesRaw) && Number(gatesRaw) > 0 ? gatesRaw : '';
   if (!raw) return gatesN ? '0 из ' + gatesN : DASH;
   if (/^0$/.test(raw)) return gatesN ? '0 из ' + gatesN : DASH;
@@ -156,11 +186,12 @@ const row = {
   // локальная дата: UTC-срез сдвигал ночные итерации на предыдущий день
   date: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
   card,
-  t_code: cell('t-code'),
-  t_review: cell('t-review'),
-  rounds: cell('rounds'),
-  gates: cell('gates'),
+  tCode: measuredValues['t-code'],
+  tReview: measuredValues['t-review'],
+  rounds: measuredValues.rounds,
+  gates: measuredValues.gates,
   flakes: flakeCellValue(),
+  source: measured.coderCount > 0 ? 'measured' : 'manual',
   files: cell('files'),
   tree: get('tree') || DASH,
   outcome: get('outcome') || DASH,
@@ -188,31 +219,26 @@ const row = {
 };
 
 const incomplete = validateMetricFields({
-  't-code': get('t-code'), 't-review': get('t-review'), files: get('files'), lines: get('lines'),
-  rounds: get('rounds'), gates: get('gates'), model: get('model'), kind: get('kind'),
+  't-code': measuredValues['t-code'], 't-review': measuredValues['t-review'], files: get('files'), lines: get('lines'),
+  rounds: measuredValues.rounds, gates: measuredValues.gates, model: get('model'), kind: get('kind'),
 }, { na });
 if (incomplete.length) {
   console.error('МЕТРИКА НЕПОЛНАЯ: строка не записана.');
   for (const p of incomplete) console.error('  • ' + describeProblem(p));
   process.exit(4);
 }
+// k5842: сначала store, потом файл - строка рендерится из записанной строки, а не из argv:
+// metrics-log.md не может разойтись с источником правды (запись журнала - сервис итерации).
+let result;
+try {
+  result = recordMetric({
+    store, row, iteration: get('iteration') || null, model: get('model') || null, kind: get('kind') || null,
+  });
+} catch (e) {
+  console.error('store: метрика не записана: ' + (e?.message || e));
+  process.exit(5);
+} finally {
+  store?.close();
+}
 
-const header = `# Метрики итераций (append-only)
-
-Одна строка на итерацию. Заполняется при закрытии карточки: \`node scripts/metric.mjs --card …\`.
-**Как читать:** «нет данных: <причина>» значит «не замерено, и вот почему»; «0» - это
-ноль, а не «не замерено». Старые строки с «—» читаются так же, но причины в них нет.
-Минуты — рабочие минуты этапа, «итого» — их сумма. Этапы перечислены словами в заметке.
-«[блокеры: …]» — сколько минут агент тупил (blocked), из-за чего и доля от времени этапов.
-Машинные данные лежат в \`tasks/metrics-raw.jsonl\` — его читают скрипты, человеку он не нужен.
-Анализ итераций — \`tasks/improvement-cycle.md\`.
-
-| дата | карточка | минут кода | минут ревью | раунды | гейтов | флейки | файлов | дерево | итог | заметка |
-|---|---|---|---|---|---|---|---|---|---|---|
-`;
-const line = `| ${row.date} | ${row.card} | ${row.t_code} | ${row.t_review} | ${row.rounds} | ${row.gates} | ${row.flakes} | ${row.files} | ${row.tree} | ${row.outcome} | ${row.note} |\n`;
-
-if (!fs.existsSync(LOG)) fs.writeFileSync(LOG, header + line);
-else fs.appendFileSync(LOG, line);
-
-console.log('записано:', line.trim());
+console.log('записано:', result.line.trim());

@@ -1,0 +1,97 @@
+<div class="page-under" aria-hidden="true" inert>
+    <iframe class="under-frame" src="/02-board-dark" title="Доска под настройками" tabindex="-1"></iframe>
+  </div>
+  <div class="modal-backdrop" aria-hidden="true"></div>
+
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="hist-title">
+    <div class="modal-head">
+      <div class="hist-head-left">
+        <a class="btn btn-ghost btn-sm hist-back" href="/06b-roles-soul-dark"><i class="i i-arrow-left" aria-hidden="true"></i>Роли и Соул</a>
+        <h1 class="modal-title" id="hist-title">История версий</h1>
+      </div>
+      <a class="btn-icon" href="/06b-roles-soul-dark" aria-label="Закрыть историю версий"><i class="i i-x" aria-hidden="true"></i></a>
+    </div>
+
+    <div class="hist-body">
+      <aside class="hist-list" aria-label="Версии роли Кодер">
+        <div class="hist-list-head">
+          <span class="hist-kicker">Роль</span>
+          <span class="hist-role">Кодер</span>
+          <span class="tag">3 вставки</span>
+        </div>
+        <p class="hist-list-hint">Выберите версию, чтобы посмотреть изменения.</p>
+
+        <div class="hist-items">
+          <button class="hist-item" type="button">
+            <span class="hist-version">v12 <span class="tag">текущая</span></span>
+            <span class="hist-meta">17.12.2026, 14:20 · владелец</span>
+            <span class="hist-summary">Вставка про UI-карточки</span>
+          </button>
+          <button class="hist-item is-selected" type="button" aria-current="true">
+            <span class="hist-version">v11</span>
+            <span class="hist-meta">16.12.2026, 19:20 · lead</span>
+            <span class="hist-summary">Уточнили границы среза и правило про чужие файлы</span>
+          </button>
+          <button class="hist-item" type="button">
+            <span class="hist-version">v10</span>
+            <span class="hist-meta">16.12.2026, 18:05 · lead</span>
+            <span class="hist-summary">Правило про два падения</span>
+          </button>
+          <button class="hist-item" type="button">
+            <span class="hist-version">v9</span>
+            <span class="hist-meta">15.12.2026, 11:40 · lead</span>
+            <span class="hist-summary">Первая версия Соула Кодера</span>
+          </button>
+          <button class="hist-item" type="button">
+            <span class="hist-version">v8</span>
+            <span class="hist-meta">14.12.2026, 16:10 · владелец</span>
+            <span class="hist-summary">Импорт правил из инжекта</span>
+          </button>
+        </div>
+      </aside>
+
+      <section class="hist-detail" aria-label="Изменения версии v11">
+        <div class="hist-detail-head">
+          <div>
+            <div class="hist-kicker">Версия v11</div>
+            <h2 class="hist-title">Уточнили границы среза</h2>
+            <p class="hist-sub">16.12.2026, 19:20 · lead</p>
+          </div>
+          <span class="tag">Соул и вставки</span>
+        </div>
+
+        <section class="hist-section" aria-label="Изменения Соула">
+          <h3 class="hist-section-title">Соул</h3>
+          <div class="hist-diff" role="group" aria-label="Диф Соула версии v11">
+            <div class="hist-line"><span class="hist-sign"></span><code>## Роль</code></div>
+            <div class="hist-line is-del"><span class="hist-sign">−</span><code>Ты — кодер оркестратора. Делаешь срез по карточке.</code></div>
+            <div class="hist-line is-add"><span class="hist-sign">+</span><code>Ты — кодер оркестратора. Делаешь небольшой срез по карточке и не выходишь за её рамки.</code></div>
+            <div class="hist-line"><span class="hist-sign"></span><code>## Правила</code></div>
+            <div class="hist-line is-add"><span class="hist-sign">+</span><code>- Не меняй чужие файлы</code></div>
+            <div class="hist-line"><span class="hist-sign"></span><code>## Стиль</code></div>
+            <div class="hist-line is-add"><span class="hist-sign">+</span><code>Пиши коротко и по делу.</code></div>
+          </div>
+        </section>
+
+        <section class="hist-section" aria-label="Изменения вставок">
+          <h3 class="hist-section-title">Вставки</h3>
+          <div class="hist-same">Версия v11 не меняла вставки — их две, как в v10.</div>
+        </section>
+
+        <div class="hist-detail-foot">
+          <span class="hist-hint">Восстановление создаст новую версию — текущая не пропадёт.</span>
+          <div class="modal-actions">
+            <button class="btn btn-secondary btn-sm" type="button"><i class="i i-copy" aria-hidden="true"></i>Сравнить с текущей</button>
+            <button class="btn btn-primary btn-sm" type="button"><i class="i i-refresh" aria-hidden="true"></i>Восстановить</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="modal-foot">
+      <span class="hist-foot-hint">Версии хранятся 30 дней · восстановление обратимо</span>
+      <div class="modal-actions">
+        <a class="btn btn-secondary" href="/06b-roles-soul-dark">Закрыть</a>
+      </div>
+    </div>
+  </div>

@@ -111,12 +111,16 @@ node scripts/review-checkout.mjs create --card <k-id> --commit <sha> --reviewer 
 Вердикт пишется машинно:
 
 ```bash
-node scripts/review-record.mjs --card <k-id> --reviewer <имя> --verdict approve|block --commit <sha> --review-dir <снимок>
+# полный прогон затронутой стороны - в writable worktree (снимок read-only, тесты туда не пишут):
+node scripts/review-tests.mjs --card <k-id> --commit <sha> --from <worktree кодера>
+
+node scripts/review-record.mjs --card <k-id> --reviewer <имя> --verdict approve|block --commit <sha> --review-dir <снимок> --tests <evidence.json>
 ```
 
 `approve` отклоняется механически, если: нет `--review-dir`; снимок изменён, не от того коммита или
-карточки; в снимке появился `.git`; ревьюер стартовал кодером по этой карточке (журнал замеров).
-`block` пишется без снимка.
+карточки; в снимке появился `.git`; ревьюер стартовал кодером по этой карточке (журнал замеров);
+нет `--tests` или evidence не сходится с коммитом снимка, красный, без чисел либо с таймаутом (k4328).
+`block` пишется без снимка и без evidence.
 
 ## Пересечение файлов с карточкой в Review (правило)
 

@@ -1,5 +1,8 @@
 # Dependencies
 node_modules/
+
+# SQLite store оркестратора (состояние, не код)
+.dsh/
 .pnp
 .pnp.js
 
@@ -44,6 +47,9 @@ Thumbs.db
 # DSH project-local skills: рабочая копия режима оркестратора (канон в skills/dsh-orchestrator/)
 .dsh/skills/
 
+# Локальная БД оркестратора (scripts/lib/store): состояние рантайма, не в git
+.dsh/orchestrator.db*
+
 # Local read-only helper scripts (UTF-8 readers; not part of the repo)
 scripts/read_utf8.py
 scripts/read_chunk.py
@@ -69,3 +75,7 @@ public/mock-compare/
 
 # временные скриншоты/пробы (не в git)
 tmp/
+
+# резервные копии панели доски - не в git
+.dsh-kanban.json.bak
+.dsh-kanban.json.last-good

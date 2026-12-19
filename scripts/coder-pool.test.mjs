@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_POOL, MAX_POOL, parsePool, poolImageModels, poolLine, poolLoad, poolModelLoad, poolModelMix, poolShortfall, poolSlotForAgent, shortfallJustification } from './coder-pool.mjs';
+import { DEFAULT_POOL, maxWorkersOf, parsePool, poolImageModels, poolLine, poolLoad, poolModelLoad, poolModelMix, poolShortfall, poolSizeOf, poolSlotForAgent, shortfallJustification } from './coder-pool.mjs';
 
 const NOW = new Date('2026-12-12T12:00:00Z');
 const valid = JSON.stringify({ size: 2, members: ['coder-a', 'coder-b'], reviewer: 1, approvedBy: 'владелец', date: '2026-12-12', worktreePolicy: 'all-coders', midSessionChange: { allowed: true, requiresApproval: 'owner' } });
@@ -48,7 +48,7 @@ describe('coder-pool: пул кодеров как файл сессии', () =>
     expect(one.pool).toMatchObject({ size: 1, reviewer: 1, members: ['coder-1'], models: { 'coder-1': 'm/a' } });
     const two = parsePool(cfg([{ model: 'm/a', count: 2 }]));
     expect(two.pool).toMatchObject({ size: 2, reviewer: 2, members: ['coder-1', 'coder-2'], models: { 'coder-1': 'm/a', 'coder-2': 'm/a' } });
-    expect(two.pool.modelUnits).toEqual([{ model: 'm/a', count: 2, supportsImages: false }]);
+    expect(two.pool.modelUnits).toEqual([{ model: 'm/a', count: 2, maxWorkers: 2, supportsImages: false }]);
     const mixed = parsePool(cfg([{ model: 'm/a', count: 1, supportsImages: true }, { model: 'm/b', count: 1 }]));
     expect(mixed.pool).toMatchObject({ size: 2, reviewer: 2, members: ['coder-1', 'coder-2'], models: { 'coder-1': 'm/a', 'coder-2': 'm/b' } });
     expect(poolImageModels(mixed.pool)).toEqual(['m/a']);
@@ -72,6 +72,12 @@ describe('coder-pool: пул кодеров как файл сессии', () =>
     expect(poolSlotForAgent('coder-3b', ['coder-1', 'coder-2', 'coder-3'])).toBe('coder-3');
     expect(poolSlotForAgent('coder-1p', ['coder-1', 'coder-2'])).toBe('coder-1');
     expect(poolSlotForAgent('review-1', ['coder-1'])).toBeNull();
+  });
+
+  it('k4614 #15: числовой суффикс TTL-пересоздания не выбивает агента из пула', () => {
+    expect(poolSlotForAgent('coder-2d-2', ['coder-1', 'coder-2', 'coder-3'])).toBe('coder-2');
+    expect(poolSlotForAgent('coder-2d-2', ['coder-2d'])).toBe('coder-2d');
+    expect(poolSlotForAgent('coder-1-2', ['coder-1'])).toBe('coder-1');
   });
 
   it('k3670: смесь моделей пула и занятость по факту модели, а не по имени агента', () => {
@@ -110,10 +116,98 @@ describe('coder-pool: пул кодеров как файл сессии', () =>
     expect(poolModelMix({ ...DEFAULT_POOL })).toEqual([]);
   });
 
-  it('size вне 1..MAX: замечание, размер зажимается', () => {
+  it('k4670: maxWorkers по моделям - дефолт count, 0 = только ревью, WIP = сумма', () => {
+    const cfg = (models) => JSON.stringify({ models, approvedBy: 'owner', date: '2026-12-17', worktreePolicy: 'all-coders' });
+    const def = parsePool(cfg([{ model: 'm/a', count: 2 }, { model: 'm/b', count: 1 }]));
+    expect(def.problems).toEqual([]);
+    expect(def.pool.modelUnits.map((u) => maxWorkersOf(u))).toEqual([2, 1]);
+    // WIP кодеров (pool.size) - сумма maxWorkers, а не сумма count
+    expect(def.pool.size).toBe(3);
+    const limited = parsePool(cfg([{ model: 'm/a', count: 2, maxWorkers: 1 }, { model: 'm/b', count: 1, maxWorkers: 0 }]));
+    expect(limited.problems).toEqual([]);
+    expect(limited.pool.size).toBe(1);
+    // names-слоты остаются: members по count, но свободных не больше WIP
+    expect(limited.pool.members).toHaveLength(3);
+    expect(poolLoad({ pool: limited.pool, active: [] }).free).toHaveLength(1);
+    // count остаётся штуками модели: ревьюеров maxWorkers не режет
+    expect(limited.pool.reviewer).toBe(3);
+    // модель с maxWorkers 0 не даёт места кодеру: занятость по модели упирается в 0
+    const load = poolModelLoad({ pool: limited.pool, active: [{ agent: 'coder-x', model: 'm/b' }] });
+    expect(load.rows.find((row) => row.model === 'm/b')).toMatchObject({ declared: 0, busy: 1, free: 0 });
+    expect(load.freeModels).toEqual(['m/a']);
+    // невалидный maxWorkers - замечание, значение падает на count
+    const bad = parsePool(cfg([{ model: 'm/a', count: 1, maxWorkers: -1 }]));
+    expect(bad.problems.join(' ')).toMatch(/maxWorkers/);
+    expect(maxWorkersOf(bad.pool.modelUnits[0])).toBe(1);
+  });
+
+  it('k4691: предел задают числа - 7 кодеров из трёх моделей суммируются', () => {
+    const info = parsePool(JSON.stringify({
+      models: [
+        { model: 'm/a', count: 3, maxWorkers: 3 },
+        { model: 'm/b', count: 1, maxWorkers: 1 },
+        { model: 'm/c', count: 3, maxWorkers: 3 },
+      ],
+      approvedBy: 'owner', date: '2026-12-17', worktreePolicy: 'all-coders',
+    }));
+    expect(info.problems).toEqual([]);
+    expect(info.pool.size).toBe(7);
+    expect(info.pool.members).toHaveLength(7);
+    expect(info.pool.reviewer).toBe(7);
+  });
+
+  it('k4691: maxWorkers 0 - модель только ревьюит и в WIP кодеров не входит', () => {
+    const info = parsePool(JSON.stringify({
+      models: [{ model: 'm/a', count: 2, maxWorkers: 2 }, { model: 'm/b', count: 2, maxWorkers: 0 }],
+      approvedBy: 'owner', date: '2026-12-17', worktreePolicy: 'all-coders',
+    }));
+    expect(info.pool.size).toBe(2); // 2 + 0, а не 4
+    expect(poolModelLoad({ pool: info.pool, active: [] }).rows.find((r) => r.model === 'm/b')).toMatchObject({ declared: 0, free: 0 });
+    expect(poolShortfall({ pool: info.pool, activeCoders: 2 }).short).toBe(false);
+  });
+
+  it('k4691: пустой состав или сумма 0 - дефолт 1', () => {
+    expect(poolSizeOf([])).toBe(1);
+    expect(poolSizeOf([{ model: 'm/a', count: 1, maxWorkers: 0 }])).toBe(1);
+    const empty = parsePool(JSON.stringify({ models: [], approvedBy: 'owner', date: '2026-12-17', worktreePolicy: 'all-coders' }));
+    expect(empty.pool.size).toBe(1);
+    expect(empty.problems.join(' ')).toMatch(/ни одной штуки/);
+  });
+
+  it('k4691: большая сумма - предупреждение про ресурсы, а не отказ', () => {
+    const models = [
+      { model: 'm/a', count: 5, maxWorkers: 5 },
+      { model: 'm/b', count: 4, maxWorkers: 4 },
+      { model: 'm/c', count: 4, maxWorkers: 4 },
+    ];
+    const cfg = JSON.stringify({ models, approvedBy: 'owner', date: '2026-12-17', worktreePolicy: 'all-coders' });
+    const warned = parsePool(cfg, { maxWorkersWarn: 12 });
+    expect(warned.problems).toEqual([]);
+    expect(warned.pool.size).toBe(13);
+    expect(warned.warnings.join(' ')).toMatch(/ресурсы машины/);
+    expect(poolLine(warned)).toContain('⚠');
+    // порог - настройка, а не константа: 20 убирает предупреждение
+    expect(parsePool(cfg, { maxWorkersWarn: 20 }).warnings).toEqual([]);
+  });
+
+  it('k4670: нехватка кодеров считается до WIP, а не до слотов', () => {
+    const info = parsePool(JSON.stringify({ models: [{ model: 'm/a', count: 2, maxWorkers: 1 }], approvedBy: 'owner', date: '2026-12-17', worktreePolicy: 'all-coders' }));
+    expect(poolShortfall({ pool: info.pool, activeCoders: 1 })).toMatchObject({ short: false, size: 1 });
+    expect(poolShortfall({ pool: info.pool, activeCoders: 0 })).toMatchObject({ short: true, free: 1 });
+  });
+
+  it('k4670: модель с maxWorkers 0 не получает UI-кодеров, даже если умеет картинки', () => {
+    const info = parsePool(JSON.stringify({
+      models: [{ model: 'm/img', count: 1, maxWorkers: 0, supportsImages: true }, { model: 'm/plain', count: 1 }],
+      approvedBy: 'owner', date: '2026-12-17', worktreePolicy: 'all-coders',
+    }));
+    expect(poolImageModels(info.pool)).toEqual([]);
+  });
+
+  it('k4691: размер больше не зажимается потолком (MAX_POOL отменён)', () => {
     const big = parsePool(JSON.stringify({ ...JSON.parse(valid), size: 9 }));
-    expect(big.pool.size).toBe(MAX_POOL);
-    expect(big.problems.join(' ')).toMatch(/лимита платформы/);
+    expect(big.pool.size).toBe(9);
+    expect(big.problems).toEqual([]);
     const zero = parsePool(JSON.stringify({ ...JSON.parse(valid), size: 0 }));
     expect(zero.pool.size).toBe(2);
     expect(zero.problems.join(' ')).toMatch(/>= 1/);

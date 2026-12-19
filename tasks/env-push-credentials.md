@@ -1,6 +1,6 @@
 # Задача: пуш в origin невозможен - нет credential helper/токена в среде
 
-Status: TODO
+Status: TRIAGE (генерируется, не править руками)
 Created: 2026-12-15
 Карточка: k3989
 

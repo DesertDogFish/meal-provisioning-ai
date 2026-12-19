@@ -1,0 +1,393 @@
+// Публичный фасад хранилища оркестратора (k4636): наружу отдаются только репозитории.
+// Соединение SQLite не покидает scripts/lib/store/ - слой можно заменить на HTTP/MCP.
+import { createHash, randomUUID } from 'node:crypto';
+
+import { createReceiptsRepository, nowIso, openDatabase, resolveDbPath, withTransaction } from './db.mjs';
+import { createCardsRepository, createColumnsRepository } from './cards.mjs';
+import { createReleasesRepository } from './releases.mjs';
+import { createEventsRepository } from './events.mjs';
+import { createAgentsRepository } from './agents.mjs';
+import { createMeasurementsRepository } from './measurements.mjs';
+import { createNotificationsRepository } from './notifications.mjs';
+import { createHypothesesRepository } from './hypotheses.mjs';
+import { createCiStatusRepository } from './ci-status.mjs';
+import { createSettingsRepository } from './settings.mjs';
+
+// Проверка непустой строки без trim: хвостовые переводы строк в lesson - часть рендера журнала.
+const requireText = (value, name) => {
+  if (typeof value !== 'string' || !value.trim()) throw new TypeError(name + ': непустая строка обязательна');
+  return value;
+};
+const cell = (value) => String(value ?? '');
+
+// --- журналы процесса (k5842): источник правды - store, tasks/*.md|jsonl - только рендер ---
+// Репозитории append-only; render собирает файл из строк store, повтор идемпотентен (тест).
+
+/** Строка tasks/metrics-log.md в формате живого журнала; недостоверные помечены в note. */
+export function renderMetricRow(row) {
+  const note = row.source === 'unreliable' && !String(row.note ?? '').includes('[недостоверно')
+    ? String(row.note ?? '').trim() + ' [недостоверно: ручной ввод]'
+    : row.note;
+  return `| ${row.date} | ${row.card} | ${row.tCode} | ${row.tReview} | ${row.rounds} | ${row.gates} | ${row.flakes} | ${row.files} | ${row.tree} | ${row.outcome} | ${note} |`;
+}
+
+const toIteration = (row) => (row ? {
+  id: Number(row.id), iteration: row.iteration, card: row.card, date: row.date,
+  tCode: row.t_code, tReview: row.t_review, rounds: row.rounds, gates: row.gates,
+  flakes: row.flakes, files: row.files, tree: row.tree, outcome: row.outcome,
+  note: row.note, model: row.model, kind: row.kind, ts: row.ts,
+  source: row.source ?? 'manual', unreliable: (row.source ?? 'manual') === 'unreliable',
+} : null);
+
+/** Метрики итераций: одна строка - одна итерация (iteration у прямой записи metric.mjs пустая). */
+export function createIterationsRepository(db) {
+  const insertStmt = db.prepare(
+    'INSERT INTO iterations (iteration, card, date, t_code, t_review, rounds, gates, flakes, files, tree, outcome, note, model, kind, ts, source) '
+    + 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  );
+  const getStmt = db.prepare('SELECT * FROM iterations WHERE id = ?');
+  const listStmt = db.prepare('SELECT * FROM iterations ORDER BY id');
+  const removeStmt = db.prepare('DELETE FROM iterations WHERE iteration = ?');
+  return {
+    add(entry = {}) {
+      const result = insertStmt.run(
+        entry.iteration == null ? null : String(entry.iteration),
+        requireText(entry.card, 'iterations.card'), requireText(entry.date, 'iterations.date'),
+        cell(entry.tCode), cell(entry.tReview), cell(entry.rounds), cell(entry.gates), cell(entry.flakes),
+        cell(entry.files), cell(entry.tree), cell(entry.outcome), cell(entry.note),
+        entry.model || null, entry.kind || null, entry.ts ?? nowIso(),
+        ['measured', 'manual', 'unreliable'].includes(entry.source) ? entry.source : 'manual',
+      );
+      return toIteration(getStmt.get(result.lastInsertRowid));
+    },
+    list: () => listStmt.all().map(toIteration),
+    /** Откат незакрытой итерации: её строки не должны пережить красный guard. */
+    removeByIteration: (iteration) => removeStmt.run(String(iteration)).changes,
+    render: () => {
+      const rows = listStmt.all().map(toIteration);
+      return rows.map(renderMetricRow).join('\n') + (rows.length ? '\n' : '');
+    },
+  };
+}
+
+/** Запись tasks/retro-log.md: заголовок итерации и её урок. */
+export function renderRetroEntry(entry) {
+  return `\n## Итерация ${entry.iteration} · ${entry.card}\nСнято: ${entry.ts}\n\n${entry.lesson}`;
+}
+
+const toRetro = (row) => (row
+  ? { id: Number(row.id), iteration: row.iteration, card: row.card, lesson: row.lesson, ts: row.ts }
+  : null);
+
+/** Мини-ретро итерации: lesson - тело записи вместе с пометками «без H», этапов и фидбека. */
+export function createRetrosRepository(db) {
+  const insertStmt = db.prepare('INSERT INTO retros (iteration, card, lesson, ts) VALUES (?, ?, ?, ?)');
+  const getStmt = db.prepare('SELECT * FROM retros WHERE id = ?');
+  const listStmt = db.prepare('SELECT * FROM retros ORDER BY id');
+  const removeStmt = db.prepare('DELETE FROM retros WHERE iteration = ?');
+  return {
+    add(entry = {}) {
+      const result = insertStmt.run(
+        requireText(entry.iteration, 'retros.iteration'), requireText(entry.card, 'retros.card'),
+        requireText(entry.lesson, 'retros.lesson'), entry.ts ?? nowIso(),
+      );
+      return toRetro(getStmt.get(result.lastInsertRowid));
+    },
+    list: () => listStmt.all().map(toRetro),
+    removeByIteration: (iteration) => removeStmt.run(String(iteration)).changes,
+    render: () => listStmt.all().map(toRetro).map(renderRetroEntry).join(''),
+  };
+}
+
+const toTheory = (row) => (row ? {
+  seq: Number(row.seq), id: row.id, at: row.at, card: row.card, agent: row.agent,
+  status: row.status, evidence: row.evidence, path: row.path, observed: row.observed,
+  payload: JSON.parse(row.payload_json),
+} : null);
+
+/**
+ * Реестр теорий - журнал: истина о теории - её последняя строка, старые не удаляются.
+ * payload_json хранит запись целиком, поэтому tasks/theories.jsonl восстанавливается без потерь.
+ */
+export function createTheoriesRepository(db) {
+  const insertStmt = db.prepare(
+    'INSERT INTO theories (id, at, card, agent, status, evidence, path, observed, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  );
+  const listStmt = db.prepare('SELECT * FROM theories ORDER BY seq');
+  const latestStmt = db.prepare(
+    'SELECT t.* FROM theories t JOIN (SELECT id, MAX(seq) AS seq FROM theories GROUP BY id) m ON m.seq = t.seq ORDER BY t.seq',
+  );
+  return {
+    add(record) {
+      if (record === null || typeof record !== 'object' || Array.isArray(record)) {
+        throw new TypeError('theories: запись должна быть объектом');
+      }
+      insertStmt.run(
+        requireText(record.id, 'theories.id'), requireText(record.at, 'theories.at'),
+        record.card ?? null, record.agent ?? null, requireText(record.status, 'theories.status'),
+        cell(record.evidence), record.path ?? null, cell(record.observed), JSON.stringify(record),
+      );
+    },
+    list: () => listStmt.all().map(toTheory),
+    latest: () => latestStmt.all().map(toTheory),
+    render: () => {
+      const rows = listStmt.all();
+      return rows.map((row) => row.payload_json).join('\n') + (rows.length ? '\n' : '');
+    },
+  };
+}
+
+/** Порядок полей строки tasks/experiments.jsonl: стабильный дифф и предсказуемый JSON. */
+const EXPERIMENT_JOURNAL_FIELDS = Object.freeze([
+  'id', 'ruleId', 'decision', 'effectPct', 'ci', 'nCards', 'nEvents', 'startedAt', 'stoppedAt', 'reason',
+]);
+const EXPERIMENT_DECISIONS = Object.freeze(['adopt', 'revert', 'extend', 'set_aside']);
+
+export function renderExperimentJournalEntry(entry) {
+  return JSON.stringify(Object.fromEntries(EXPERIMENT_JOURNAL_FIELDS.map((key) => [key, entry[key]])));
+}
+
+const toExperimentJournalEntry = (row) => (row ? {
+  id: row.id, ruleId: row.rule_id, decision: row.decision, effectPct: row.effect_pct,
+  ci: row.ci_json === null ? null : JSON.parse(row.ci_json), nCards: Number(row.n_cards),
+  nEvents: Number(row.n_events), startedAt: row.started_at, stoppedAt: row.stopped_at, reason: row.reason,
+} : null);
+
+/** Журнал петли экспериментов: одно решение на эксперимент, повтор id отклоняется. */
+export function createExperimentJournalRepository(db) {
+  const insertStmt = db.prepare(
+    'INSERT INTO experiment_journal (id, rule_id, decision, effect_pct, ci_json, n_cards, n_events, started_at, stopped_at, reason) '
+    + 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  );
+  const getStmt = db.prepare('SELECT * FROM experiment_journal WHERE id = ?');
+  const listStmt = db.prepare('SELECT * FROM experiment_journal ORDER BY seq');
+  return {
+    add(entry = {}) {
+      const id = requireText(entry.id, 'experiment_journal.id');
+      if (getStmt.get(id)) throw new TypeError('experiment_journal.id: «' + id + '» уже записан - одно решение на эксперимент');
+      if (!EXPERIMENT_DECISIONS.includes(entry.decision)) {
+        throw new TypeError('experiment_journal.decision: одно из ' + EXPERIMENT_DECISIONS.join('|'));
+      }
+      const ci = entry.ci ?? null;
+      if (ci !== null && (!Array.isArray(ci) || ci.length !== 2 || !ci.every((v) => typeof v === 'number' && Number.isFinite(v)))) {
+        throw new TypeError('experiment_journal.ci: [low, high] из двух чисел или null');
+      }
+      if (entry.effectPct != null && !Number.isFinite(entry.effectPct)) {
+        throw new TypeError('experiment_journal.effectPct: конечное число или null');
+      }
+      const nCards = entry.nCards ?? 0;
+      const nEvents = entry.nEvents ?? 0;
+      if (!Number.isInteger(nCards) || nCards < 0) throw new TypeError('experiment_journal.nCards: целое >= 0');
+      if (!Number.isInteger(nEvents) || nEvents < 0) throw new TypeError('experiment_journal.nEvents: целое >= 0');
+      insertStmt.run(
+        id, requireText(entry.ruleId, 'experiment_journal.ruleId'), entry.decision, entry.effectPct ?? null,
+        ci === null ? null : JSON.stringify(ci), nCards, nEvents,
+        requireText(entry.startedAt, 'experiment_journal.startedAt'), entry.stoppedAt ?? null, cell(entry.reason),
+      );
+      return toExperimentJournalEntry(getStmt.get(id));
+    },
+    get: (id) => toExperimentJournalEntry(getStmt.get(id)),
+    list: () => listStmt.all().map(toExperimentJournalEntry),
+    render: () => {
+      const rows = listStmt.all().map(toExperimentJournalEntry);
+      return rows.map(renderExperimentJournalEntry).join('\n') + (rows.length ? '\n' : '');
+    },
+  };
+}
+
+// --- вердикты ревью (k5840): журнал review_verdict - единственный реестр approve/block ---
+// Строка tasks/reviews.jsonl - рендер события. Поля файла, которых нет в контракте O.2
+// (minutes, reviewDir, treeHash, tests), едут в payload: рендер и t-review без них теряли бы данные.
+
+/** Вердикт файла -> канонический вердикт O.2: block и reject - один отказ. */
+const REVIEW_VERDICT_TO_O2 = Object.freeze({ approve: 'approve', block: 'reject', reject: 'reject' });
+/** Обратно для рендера: журнал хранит O.2, файл и его потребители знают approve/block. */
+const O2_VERDICT_TO_FILE = Object.freeze({ approve: 'approve', reject: 'block' });
+/** Поля строки файла: остальные сохраняются в payload как метаданные ревью. */
+const REVIEW_ROW_FIELDS = Object.freeze(['at', 'card', 'reviewer', 'verdict', 'notes', 'commit']);
+/** Поля payload события: остальное - метаданные строки файла. */
+const REVIEW_PAYLOAD_FIELDS = Object.freeze(['verdict', 'commitRef', 'notes', 'card']);
+
+/**
+ * Строка reviews.jsonl -> данные события review_verdict.
+ * Обязательны card, commit и verdict (approve|block|reject); at - время вердикта.
+ * null - строка неполная: импорт её считает и не пишет.
+ */
+export function reviewRowToEvent(row = {}) {
+  const card = typeof row.card === 'string' ? row.card.trim() : '';
+  const commit = typeof row.commit === 'string' ? row.commit.trim() : '';
+  const verdict = REVIEW_VERDICT_TO_O2[String(row.verdict ?? '').trim()];
+  if (!card || !commit || !verdict) return null;
+  const payload = { verdict, commitRef: commit };
+  if (typeof row.notes === 'string' && row.notes.trim()) payload.notes = row.notes;
+  for (const [key, value] of Object.entries(row)) {
+    if (!REVIEW_ROW_FIELDS.includes(key)) payload[key] = value;
+  }
+  const ts = typeof row.at === 'string' && !Number.isNaN(Date.parse(row.at)) ? row.at : undefined;
+  return { ts, card, agent: typeof row.reviewer === 'string' && row.reviewer.trim() ? row.reviewer : null, payload };
+}
+
+/** Событие review_verdict -> строка в форме прежнего reviews.jsonl. */
+function toReviewRow(event) {
+  const payload = event.payload ?? {};
+  const row = {
+    at: event.ts,
+    card: event.cardId ?? payload.card ?? '',
+    reviewer: event.agent ?? '',
+    verdict: O2_VERDICT_TO_FILE[payload.verdict] ?? payload.verdict,
+    notes: payload.notes ?? '',
+    commit: payload.commitRef ?? '',
+  };
+  for (const [key, value] of Object.entries(payload)) {
+    if (!REVIEW_PAYLOAD_FIELDS.includes(key)) row[key] = value;
+  }
+  return row;
+}
+
+const reviewKey = (card, commit, verdict) => [card ?? '', commit ?? '', verdict ?? ''].join('\u0000');
+
+/**
+ * Вердикты ревью в журнале событий. list отдаёт строки в форме файла (потребители
+ * переходят на них без правки разбора), approved - единственная проверка spawn-guard,
+ * importRows переносит файл в store идемпотентно, render собирает архив обратно.
+ */
+export function createReviewsRepository(db) {
+  const allStmt = db.prepare("SELECT * FROM events WHERE kind = 'review_verdict' ORDER BY ts, id");
+  const byCardStmt = db.prepare(
+    "SELECT * FROM events WHERE kind = 'review_verdict' AND (card_id = ? OR json_extract(payload_json, '$.card') = ?) ORDER BY ts, id",
+  );
+  const cardStmt = db.prepare('SELECT 1 FROM cards WHERE id = ?');
+  const insertStmt = db.prepare(
+    'INSERT INTO events (ts, kind, card_id, agent, actor, rules_version, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  );
+  // Строка журнала -> событие в форме events.list: репозиторий ревью читает только эти поля.
+  const toEvent = (row) => ({
+    ts: row.ts, cardId: row.card_id, agent: row.agent,
+    payload: row.payload_json === null ? null : JSON.parse(row.payload_json),
+  });
+  const list = ({ card } = {}) => (card ? byCardStmt.all(card, card) : allStmt.all()).map(toEvent).map(toReviewRow);
+  return {
+    list,
+    /** Approve по карточке: есть ли среди её вердиктов хотя бы один approve. */
+    approved: (card) => list({ card }).some((row) => row.verdict === 'approve'),
+    /**
+     * Импорт строк файла: ключ идемпотентности - card+commit+verdict, повтор только
+     * считает skipped. Карточки может уже не быть в доске - тогда card_id пустой
+     * (FK на cards не нарушается), а id карточки остаётся в payload.card.
+     */
+    importRows(rows = []) {
+      const known = new Set(allStmt.all().map((event) => {
+        const payload = JSON.parse(event.payload_json) ?? {};
+        return reviewKey(event.card_id ?? payload.card, payload.commitRef, payload.verdict);
+      }));
+      const result = { imported: 0, skipped: 0, invalid: 0 };
+      withTransaction(db, () => {
+        for (const row of rows) {
+          const event = reviewRowToEvent(row);
+          if (!event) { result.invalid += 1; continue; }
+          const key = reviewKey(event.card, event.payload.commitRef, event.payload.verdict);
+          if (known.has(key)) { result.skipped += 1; continue; }
+          const cardExists = Boolean(cardStmt.get(event.card));
+          const payload = cardExists ? event.payload : { card: event.card, ...event.payload };
+          insertStmt.run(event.ts ?? nowIso(), 'review_verdict', cardExists ? event.card : null, event.agent, 'agent', '', JSON.stringify(payload));
+          known.add(key);
+          result.imported += 1;
+        }
+      });
+      return result;
+    },
+    /** tasks/reviews.jsonl из журнала: файл - архив/шим, а не второй источник правды. */
+    render: () => {
+      const rows = allStmt.all().map(toEvent).map(toReviewRow);
+      return rows.map((row) => JSON.stringify(row)).join('\n') + (rows.length ? '\n' : '');
+    },
+  };
+}
+
+// --- брифы карточек (k5868): бриф живёт в store, а не в tmp-файле ---
+
+const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
+
+const toBrief = (row) => (row ? {
+  id: row.id, cardId: row.card_id, agent: row.agent, version: Number(row.version),
+  text: row.text, hash: row.hash, createdAt: row.created_at,
+} : null);
+
+/**
+ * Версии брифа карточки: бриф - история, текущая версия - максимальная.
+ * hash считается здесь: он описывает сохранённый текст, а не то, что передал вызывающий.
+ */
+export function createBriefsRepository(db) {
+  const getStmt = db.prepare('SELECT * FROM briefs WHERE id = ?');
+  const listStmt = db.prepare('SELECT * FROM briefs WHERE card_id = ? ORDER BY version DESC');
+  const currentStmt = db.prepare('SELECT * FROM briefs WHERE card_id = ? ORDER BY version DESC LIMIT 1');
+  const cardStmt = db.prepare('SELECT 1 FROM cards WHERE id = ?');
+  // Версия вычисляется в том же INSERT: два читателя не получат один номер.
+  const insertStmt = db.prepare(
+    'INSERT INTO briefs (id, card_id, agent, version, text, hash, created_at) '
+    + 'SELECT ?, ?, ?, COALESCE(MAX(version), 0) + 1, ?, ?, ? FROM briefs WHERE card_id = ?',
+  );
+
+  const requireCardId = (cardId) => {
+    requireText(cardId, 'briefs.cardId');
+    if (!cardStmt.get(cardId)) throw new TypeError('briefs.cardId: карточка «' + cardId + '» не найдена');
+    return cardId;
+  };
+
+  return {
+    /** Новая версия брифа; agent - для кого бриф, null - общий бриф карточки. */
+    add({ id = randomUUID(), cardId, agent = null, text, createdAt = nowIso() } = {}) {
+      requireCardId(cardId);
+      requireText(text, 'briefs.text');
+      if (agent !== null) requireText(agent, 'briefs.agent');
+      requireText(id, 'briefs.id');
+      requireText(createdAt, 'briefs.createdAt');
+      insertStmt.run(id, cardId, agent, text, sha256(text), createdAt, cardId);
+      return toBrief(getStmt.get(id));
+    },
+    /** Текущая версия карточки или null. */
+    current: (cardId) => toBrief(currentStmt.get(requireCardId(cardId))),
+    /** Все версии, новые первыми. */
+    list: (cardId) => listStmt.all(requireCardId(cardId)).map(toBrief),
+  };
+}
+
+/** Открыть хранилище в файле (по умолчанию .dsh/orchestrator.db проекта) и собрать репозитории. */
+export function openStore({ file = '', root } = {}) {
+  const dbFile = resolveDbPath({ root, file });
+  const db = openDatabase({ file: dbFile });
+  let closed = false;
+  const store = {
+    file: dbFile,
+    columns: createColumnsRepository(db),
+    cards: createCardsRepository(db),
+    events: createEventsRepository(db),
+    reviews: createReviewsRepository(db),
+    briefs: createBriefsRepository(db),
+    agents: createAgentsRepository(db),
+    measurements: createMeasurementsRepository(db),
+    notifications: createNotificationsRepository(db),
+    hypotheses: createHypothesesRepository(db),
+    ciStatus: createCiStatusRepository(db),
+    settings: createSettingsRepository(db),
+    journals: {
+      iterations: createIterationsRepository(db),
+      retros: createRetrosRepository(db),
+      theories: createTheoriesRepository(db),
+      experiments: createExperimentJournalRepository(db),
+    },
+    // Идемпотентность мутаций (P18, §6.4): тула берёт receipts.once вместо своей транзакции.
+    receipts: createReceiptsRepository(db),
+    transaction: (fn) => withTransaction(db, fn),
+    close() {
+      if (closed) return;
+      closed = true;
+      db.close();
+    },
+  };
+  // store.releases - доменный фасад §12 поверх базового CRUD cards.releases:
+  // createReleaseRuntime требует полный контракт (addCards, block, setStatus, checks,
+  // scopeLocked, active, cards, lockScope).
+  store.releases = createReleasesRepository(store);
+  return store;
+}

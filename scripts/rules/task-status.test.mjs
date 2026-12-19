@@ -39,6 +39,12 @@ describe('task-status: расхождения доски и файлов', () =>
     expect(boardStatusDrift(board, { readFile: readFrom({ 'tasks/t.md': 'Status: READY\n' }) })).toEqual({ items: [], cards: 1, manual: 1, generated: 0, stale: 0 });
   });
 
+  it('k3541: Triage - своя колонка и свой Status TRIAGE', () => {
+    expect(normalizeTaskStatus('TRIAGE')).toBe('TRIAGE');
+    const board = { cards: [CARD('k1', 'c3467', 'Задача: tasks/t.md')] };
+    expect(boardStatusDrift(board, { readFile: readFrom({ 'tasks/t.md': 'Status: TRIAGE\n' }) }).items).toEqual([]);
+  });
+
   it('колонка In Progress, а файл READY - расхождение', () => {
     const board = { cards: [CARD('k1', 'c2', 'Задача: tasks/t.md')] };
     const { items } = boardStatusDrift(board, { readFile: readFrom({ 'tasks/t.md': 'Status: READY\n' }) });

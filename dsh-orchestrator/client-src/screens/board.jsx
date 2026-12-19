@@ -1,0 +1,1086 @@
+/**
+ * S2 · Доска, перенесённая 1:1 из макета provisions/orchestrator-panel-app:
+ * BoardView, BoardColumn, BoardToolbar, FilterBar, карточка и CSS доски.
+ *
+ * Данные - только реальный транспорт client-src/transport.js: GET /board отдаёт
+ * колонки и краткие карточки store, move - перенос карточки. Моков и INITIAL_CARDS нет.
+ * Состояния loading/empty/error/offline - уже перенесённый S10 (screens/states.jsx).
+ *
+ * CSS доски живёт строкой в этом файле: сборка клиента - esbuild без CSS-загрузчика,
+ * поэтому отдельный styles/board.css не попал бы в бандл (так же устроен STATES_CSS).
+ */
+import React from 'react'
+import { CardDrawer } from './drawer.jsx'
+import { columnFlags, groupEpics, lockOf, progressOf } from './epic.jsx'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+
+import EPIC_CSS from '../styles/epic-css.js'
+import { StateView, STATES_CSS } from './states.jsx'
+import { createTransport } from '../transport.js'
+import { readUiPrefs, toggledFlag, updateUiPrefs } from '../ui-prefs.js'
+
+/** Ключ колонки, перенос в которую требует подтверждения (как DONE_TITLE в card tools). */
+const DONE_TITLE = 'done'
+
+/** Стартовая колонка рабочего потока: по ней считается «в работе» в сводке. */
+const IN_PROGRESS_TITLE = 'in progress'
+
+/** Пустые фильтры: '' значит «условие не задано». */
+const EMPTY_FILTERS = Object.freeze({
+  column: '', status: '', type: '', priority: '', complexity: '', agent: '', tag: '',
+})
+
+/** Порядок полей панели фильтров и их подписи (данные, которые реально есть у карточки). */
+const FILTER_KEYS = Object.freeze(['column', 'status', 'type', 'priority', 'complexity', 'agent', 'tag'])
+const FILTER_LABELS = Object.freeze({
+  column: 'Колонка', status: 'Статус', type: 'Тип', priority: 'Приоритет',
+  complexity: 'Сложность', agent: 'Агент', tag: 'Тег',
+})
+
+/** Шаг прокрутки стрелками доски: ширина стандартной колонки. */
+const ARROW_STEP = 288
+
+/** Подпись отключённого контрола: действие макета без роута панели не притворяется живым. */
+const NOT_CONNECTED_TITLE = 'Не подключено: у панели нет роута для этого действия'
+
+/** Рычаги авто-режима макета: показываются, но без роута - отключены. */
+const AUTO_LEVERS = Object.freeze(['Авто-пуш', 'Авто-мерж ПР', 'Авто-ретраи', 'Failover модели'])
+
+/** Колонка с действиями релиза (Pre-release) - по заголовку, как Done в card tools. */
+const PRE_RELEASE_TITLE = 'pre-release'
+
+export const BOARD_CSS = `
+/* ---------- иконки доски: маски app.css, которых не было в S1 ---------- */
+@property --tc-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes tc-border-run {
+  to { --tc-angle: 360deg; }
+}
+
+@keyframes tc-blocked-glow {
+  0%, 100% { box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 8%, transparent); }
+  50% { box-shadow: 0 0 15px color-mix(in srgb, var(--danger) 18%, transparent); }
+}
+
+@keyframes board-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes board-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+@keyframes board-sway {
+  0%, 100% { transform: rotate(-8deg); }
+  50% { transform: rotate(8deg); }
+}
+
+@scope (.orch-board) {
+  :scope {
+    --ic-chev-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 6l-6 6 6 6'/%3E%3C/svg%3E");
+    --ic-chev-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E");
+    --ic-filter: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M4 6h16M7 12h10M10 18h4'/%3E%3C/svg%3E");
+    --ic-refresh: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6'/%3E%3C/svg%3E");
+    --ic-pause: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M9 5v14M15 5v14'/%3E%3C/svg%3E");
+    --ic-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E");
+    --ic-clock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E");
+    --ic-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E");
+    --ic-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l9.5 17h-19L12 3zM12 9v5'/%3E%3Cpath d='M12 17.5h.01'/%3E%3C/svg%3E");
+    --ic-stop: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Crect x='5' y='5' width='14' height='14' rx='2'/%3E%3C/svg%3E");
+    --ic-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
+    --ic-arrow-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M6 11l6-6 6 6'/%3E%3C/svg%3E");
+
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  .i-chev-left { --icon: var(--ic-chev-left); }
+  .i-chev-right { --icon: var(--ic-chev-right); }
+  .i-filter { --icon: var(--ic-filter); }
+  .i-refresh { --icon: var(--ic-refresh); }
+  .i-pause { --icon: var(--ic-pause); }
+  .i-lock { --icon: var(--ic-lock); }
+  .i-clock { --icon: var(--ic-clock); }
+  .i-check { --icon: var(--ic-check); }
+  .i-alert { --icon: var(--ic-alert); }
+  .i-stop { --icon: var(--ic-stop); }
+  .i-plus { --icon: var(--ic-plus); }
+  .i-arrow-up { --icon: var(--ic-arrow-up); }
+
+  /* ---------- кнопки и поля: app.css ---------- */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--r-card); font-family: var(--font-sans); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+  .btn .i { --sz: 16px; }
+  .btn:hover { border-color: var(--border-strong); background: var(--surface-2); }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-contrast); }
+  .btn-primary:hover { background: var(--accent-fill-hover); border-color: var(--accent-fill-hover); }
+  .btn-secondary { background: var(--surface); border-color: var(--border); color: var(--text); }
+  .btn-secondary:hover { background: var(--surface-2); border-color: var(--border-strong); }
+  .btn-sm { height: 28px; padding: 0 10px; font-size: var(--fs-small); line-height: var(--lh-small); }
+  .btn-sm .i { --sz: 14px; }
+  .btn[disabled] { opacity: 0.4; pointer-events: none; cursor: not-allowed; }
+
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .field-label { font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 500; color: var(--text-dim); }
+  .select { width: 100%; min-width: 0; height: 32px; padding: 0 28px 0 10px; appearance: none; -webkit-appearance: none; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); cursor: pointer; transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+  .select:hover { border-color: var(--border-strong); }
+  .select:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring); }
+  .select-wrap { position: relative; display: block; min-width: 0; }
+  .select-wrap .i { position: absolute; top: 50%; right: 9px; --sz: 14px; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
+
+  /* ---------- доска: каркас ---------- */
+  .board-content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; min-height: 48px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface); }
+  .toolbar-left, .toolbar-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0; }
+  .toolbar-right { justify-content: flex-end; }
+  .lever { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); white-space: nowrap; }
+  .lever-label { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .toolbar-search { flex: 0 1 220px; width: 220px; min-width: 170px; }
+  .release-lever { gap: 6px; }
+  .release-lever .select-wrap { width: 112px; }
+  .release-lever .select { height: 28px; padding: 0 26px 0 8px; font-size: var(--fs-small); line-height: var(--lh-small); }
+  .lever .switch { color: var(--text); }
+  .seg { display: inline-flex; align-items: center; height: 32px; padding: 2px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface-2); }
+  .seg button { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--r-icon); color: var(--text-dim); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; white-space: nowrap; transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  .seg button:hover:not(:disabled) { color: var(--text); }
+  .seg button.is-active { border-color: var(--border); background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+  .seg button:disabled { opacity: 0.55; cursor: not-allowed; }
+  .switch { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 28px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--text); cursor: pointer; user-select: none; }
+  .switch > input { position: absolute; width: 1px; height: 1px; opacity: 0; margin: 0; }
+  .switch-track { position: relative; flex: none; width: 36px; height: 20px; border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--surface-2); transition: background var(--dur-switch) var(--ease-out), border-color var(--dur-switch) var(--ease-out); }
+  .switch-track::after { content: ""; position: absolute; top: 1px; left: 1px; width: 16px; height: 16px; border-radius: 50%; background: var(--switch-knob); box-shadow: var(--shadow-sm); transition: transform var(--dur-switch) var(--ease-spring); }
+  .switch > input:checked + .switch-track { border-color: var(--accent); background: var(--accent); }
+  .switch > input:checked + .switch-track::after { transform: translateX(16px); }
+  .switch > input:focus-visible + .switch-track { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .switch > input:disabled + .switch-track { opacity: 0.4; }
+  .switch:has(input:disabled) { cursor: not-allowed; opacity: 0.7; }
+  .tool-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--r-chip); background: var(--surface); color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); white-space: nowrap; transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  .tool-chip .dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--border-strong); }
+  .tool-chip:hover:not(:disabled) { border-color: var(--border-strong); }
+  .tool-chip.is-on { border-color: transparent; background: var(--accent-soft); color: var(--accent-ink); font-weight: 500; }
+  .tool-chip.is-on .dot { background: var(--accent); }
+  .tool-chip:disabled { opacity: 0.55; cursor: not-allowed; }
+  .stop-btn { gap: 4px; height: 28px; padding: 0 8px; font-size: var(--fs-small); }
+  .stop-btn .i { --sz: 14px; color: var(--danger); }
+  .filter-btn { gap: 6px; }
+  .filter-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-micro); line-height: 18px; font-weight: 600; }
+
+  .scope-line { display: flex; align-items: center; gap: 6px; flex: none; flex-wrap: wrap; min-height: 28px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--surface); color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .scope-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--accent); }
+
+  /* ---------- фильтры ---------- */
+  .filters-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 40px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--bg); }
+  .filter-chip { display: inline-flex; align-items: center; gap: 2px; height: 28px; padding: 0 4px 0 8px; border: 1px solid var(--border); border-radius: var(--r-chip); background: var(--surface); color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); white-space: nowrap; }
+  .filter-chip button { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 4px; color: var(--text-muted); }
+  .filter-chip button:hover { background: var(--surface-2); color: var(--text); }
+  .filter-reset { height: 28px; padding: 0 8px; border-radius: var(--r-icon); color: var(--accent-ink); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; }
+  .filter-reset:hover { background: var(--accent-soft); }
+  .filter-pop { position: relative; }
+  .filter-pop > summary { list-style: none; }
+  .filter-pop > summary::-webkit-details-marker { display: none; }
+  .filter-pop[open] > summary { border-color: var(--border-strong); background: var(--surface-2); }
+  .filter-pop:not([open]) > .filter-panel { display: none; }
+  .filter-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 40; width: 560px; max-width: calc(100vw - 24px); padding: 16px; border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--surface); box-shadow: var(--shadow-lg); }
+  .filter-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .filter-panel-title { margin: 0; color: var(--text); font-size: var(--fs-h2); line-height: var(--lh-h2); font-weight: 600; }
+  .filter-panel-note { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; }
+  .filter-panel-hint { margin: 4px 0 0; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .filter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+  .filter-panel-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 16px; }
+
+  /* ---------- колонки ---------- */
+  .board-viewport { position: relative; display: flex; flex: 1; min-height: 0; }
+  .board-scroll { flex: 1; min-width: 0; min-height: 0; overflow-x: auto; overflow-y: hidden; padding: 12px 52px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .columns { display: flex; align-items: stretch; gap: 8px; width: max-content; min-width: 100%; height: 100%; }
+  .column { display: flex; flex-direction: column; flex: none; min-height: 0; }
+  .col-triage { width: 240px; }
+  .col-standard { width: 280px; }
+  .column[data-col="done"], .column[data-col="archive"] { width: 240px; }
+  .col-head { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 2px 6px; }
+  .col-name { color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; white-space: nowrap; }
+  .col-wip { color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .col-wip.is-over { color: var(--danger); font-weight: 600; }
+  .count-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .col-add { display: grid; place-items: center; width: 28px; height: 28px; margin-left: auto; flex: none; border-radius: var(--r-icon); color: var(--text-muted); cursor: pointer; }
+  .col-add:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+  .col-add:disabled { opacity: 0.45; cursor: not-allowed; }
+  .col-add .i { --sz: 16px; }
+  .col-fold { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: var(--r-icon); color: var(--text-muted); cursor: pointer; }
+  .col-fold:hover { background: var(--surface-2); color: var(--text); }
+  .col-fold .i { --sz: 16px; }
+  .pre-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 0 2px 8px; }
+  .pre-actions .btn { height: 24px; padding: 0 6px; gap: 4px; font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .pre-actions .btn .i { --sz: 12px; }
+  .col-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow-x: hidden; overflow-y: auto; padding: 8px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--col-bg); scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .col-body.is-drop { border-color: var(--accent); background: var(--accent-soft); }
+  .col-empty { margin: auto 0; padding: 12px 4px; color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); text-align: center; }
+  .col-collapsed { display: flex; flex-direction: column; align-items: center; gap: 8px; flex: none; width: 40px; height: 100%; padding: 10px 0; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--col-bg); color: var(--text-muted); font: inherit; cursor: pointer; transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+  .col-collapsed:hover { border-color: var(--border-strong); background: var(--surface-2); color: var(--text); }
+  .col-collapsed-n { display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 4px; border: 1px solid var(--border); border-radius: var(--r-chip); background: var(--surface); color: var(--text); font-size: var(--fs-micro); line-height: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .col-collapsed-label { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; letter-spacing: 0.02em; writing-mode: vertical-rl; }
+  .col-collapsed-chevron { --sz: 12px; color: var(--text-muted); }
+  .col-collapsed:hover .col-collapsed-chevron { color: var(--text); }
+
+  .board-arrow { position: absolute; top: 50%; z-index: 4; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 50%; background: color-mix(in srgb, var(--surface) 92%, transparent); color: var(--text); box-shadow: var(--shadow-md); backdrop-filter: blur(6px); cursor: pointer; transform: translateY(-50%); transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+  .board-arrow--prev { left: 10px; }
+  .board-arrow--next { right: 10px; }
+  .board-arrow .i { --sz: 18px; }
+  .board-arrow:hover:not(:disabled) { border-color: var(--border-strong); background: var(--surface); }
+  .board-arrow:disabled { opacity: 0.32; cursor: default; }
+  .board-arrow[hidden] { display: none; }
+
+  /* ---------- карточка ---------- */
+  .task-card { position: relative; display: block; width: 100%; border-radius: var(--r-card); color: var(--text); outline: none; cursor: grab; user-select: none; -webkit-user-select: none; transition: transform var(--dur-fast) var(--ease-out); }
+  .task-card:active { cursor: grabbing; }
+  .task-card.is-dragging { opacity: 0.35; }
+  /* hover меняет только цвет рамки: без transform, чтобы карточка не дёргалась под курсором */
+  .task-card:active { transform: scale(0.99); }
+  .task-card:focus-visible .task-card__surface { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .task-card .task-card__surface { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 6px; min-height: 84px; padding: 10px 10px 10px 14px; border: 2px solid var(--border); border-radius: var(--r-card); background: var(--surface); transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out); }
+  .task-card .task-card__surface::before { content: ""; position: absolute; top: 8px; bottom: 8px; left: 0; width: 6px; border-radius: 0 3px 3px 0; background: var(--strip, var(--border-strong)); }
+  .task-card:hover .task-card__surface { border-color: var(--border-strong); }
+  .task-card[data-type="feat"] { --strip: var(--type-feat-strip); }
+  .task-card[data-type="bug"] { --strip: var(--type-bug-strip); }
+  .task-card[data-type="process"] { --strip: var(--type-process-strip); }
+  .task-card[data-type="ci"] { --strip: var(--type-ci-strip); }
+  .task-card[data-type="docs"] { --strip: var(--type-docs-strip); }
+  .task-card[data-type="tech"] { --strip: var(--type-tech-strip); }
+  .task-card[data-status="running"] .task-card__surface { background: color-mix(in srgb, var(--success) 4%, var(--surface)); }
+  .task-card[data-status="running"] .task-card__surface::after { content: ""; position: absolute; inset: -2px; z-index: 2; padding: 2px; border-radius: calc(var(--r-card) + 2px); background: conic-gradient(from var(--tc-angle), transparent 0deg, transparent 300deg, color-mix(in srgb, var(--accent) 35%, transparent) 322deg, var(--accent) 342deg, transparent 358deg); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; pointer-events: none; animation: tc-border-run 2.6s linear infinite; }
+  .task-card[data-status="blocked"] .task-card__surface { border-color: color-mix(in srgb, var(--danger) 12%, var(--border)); background: color-mix(in srgb, var(--danger) 6%, var(--surface)); animation: tc-blocked-glow 2.4s ease-in-out infinite; }
+  .task-card .tc-top { display: flex; align-items: center; gap: 6px; height: 18px; min-width: 0; }
+  .task-card .tc-id { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; }
+  .task-card .tc-crit { display: inline-flex; align-items: center; gap: 4px; color: var(--text); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; white-space: nowrap; }
+  .task-card .tc-crit-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--crit-p3); }
+  .task-card[data-priority="P0"] .tc-crit-dot { background: var(--crit-p0); }
+  .task-card[data-priority="P1"] .tc-crit-dot { background: var(--crit-p1); }
+  .task-card[data-priority="P2"] .tc-crit-dot { background: var(--crit-p2); }
+  .task-card[data-priority="P3"] .tc-crit-dot { background: var(--crit-p3); }
+  .task-card .tc-c { display: inline-flex; align-items: center; height: 18px; margin-left: auto; padding: 0 5px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: 1; font-weight: 600; white-space: nowrap; }
+  .task-card .tc-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; letter-spacing: -0.005em; overflow-wrap: anywhere; }
+  .task-card .tc-meta { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 18px; margin-top: auto; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); white-space: nowrap; }
+  .task-card .tc-status { --sz: 14px; }
+  .task-card .tc-agent { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+  .task-card .tc-tags { overflow: hidden; color: var(--text-dim); font-size: var(--fs-micro); text-overflow: ellipsis; }
+
+  /* ---------- статусные иконки: app.css ---------- */
+  .status-i { --sz: 14px; }
+  .status-i[data-status="running"] { --icon: var(--ic-refresh); color: var(--st-running); animation: board-spin 1.4s linear infinite; transform-origin: center; }
+  .status-i[data-status="suspended"] { --icon: var(--ic-pause); color: var(--st-suspended); }
+  .status-i[data-status="blocked"] { --icon: var(--ic-lock); color: var(--st-blocked); animation: board-sway var(--dur-sway) ease-in-out infinite; }
+  .status-i[data-status="waiting"] { --icon: var(--ic-clock); color: var(--st-waiting); animation: board-breathe var(--dur-breathe) ease-in-out infinite; }
+  .status-i[data-status="done"] { --icon: var(--ic-check); color: var(--st-done); }
+  .status-i[data-status="failed"] { --icon: var(--ic-x); color: var(--st-failed); }
+
+  /* ---------- полосы ошибки и подтверждения ---------- */
+  .board-alert, .board-confirm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 12px; border-bottom: 1px solid var(--danger); background: var(--danger-soft); color: var(--danger-ink); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .board-alert .i, .board-confirm .i { --sz: 14px; }
+  .board-alert .btn, .board-confirm .btn { margin-left: auto; }
+  .board-confirm { border-bottom-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+
+  /* ---------- футер ---------- */
+  .panel-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; height: 40px; padding: 0 12px; border-top: 1px solid var(--border); background: var(--surface); }
+  .footer-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; }
+  .footer-meta .sep { color: var(--text-muted); }
+
+  /* ---------- состояния S10 внутри доски ---------- */
+  .board-state { flex: 1; min-height: 0; background: var(--surface); }
+  .board-state .state-body, .board-state .state-stack { flex: 1; }
+
+  /* ---------- стек эпика: S9 (epic.jsx) внутри колонки ---------- */
+  .board-epic .epic-foot .btn { width: 100%; justify-content: center; }
+}
+`
+
+/** Ошибка транспорта -> копия состояния S10: заголовок, причина, подсказка. */
+function describeError(cause) {
+  const message = cause?.message ?? String(cause)
+  if (cause?.code === 'NOT_CONNECTED') {
+    return {
+      title: 'Доска не подключена',
+      message,
+      hint: 'У инструмента board нет роута панели: проверьте, что плагин оркестратора загружен.',
+    }
+  }
+  return { title: 'Не удалось загрузить доску', message }
+}
+
+/**
+ * Данные доски из транспорта: loading -> ready | empty, сбой -> error | offline.
+ * При сбое последний снимок остаётся в lastData, чтобы S10 показал его под полосой.
+ */
+function useBoard(transport) {
+  const [state, setState] = useState({ status: 'loading' })
+  const [attempt, setAttempt] = useState(0)
+  const reload = useCallback(() => setAttempt((value) => value + 1), [])
+
+  useEffect(() => {
+    let alive = true
+    setState((prev) => (prev.data || prev.lastData ? prev : { status: 'loading' }))
+    transport.board()
+      .then((data) => {
+        if (!alive) return
+        setState(data.columns.length ? { status: 'ready', data } : { status: 'empty', data })
+      })
+      .catch((cause) => {
+        if (!alive) return
+        setState((prev) => ({
+          status: cause?.code === 'OFFLINE' ? 'offline' : 'error',
+          error: describeError(cause),
+          lastData: prev.data ?? prev.lastData,
+        }))
+      })
+    return () => { alive = false }
+  }, [transport, attempt])
+
+  return [state, reload]
+}
+
+/** Уникальные непустые значения поля карточек (или тегов) по алфавиту. */
+function uniqueValues(cards, pick) {
+  const values = new Set()
+  for (const card of cards) for (const value of pick(card)) if (value) values.add(value)
+  // Поля карточек бывают числами (complexity, orderNo): сравниваем строковые представления.
+  return [...values].sort((a, b) => String(a).localeCompare(String(b)))
+}
+
+/** Варианты значений для селектов панели фильтров из реального ответа доски. */
+function filterOptions(data) {
+  const plain = (values) => values.map((value) => ({ value, label: value }))
+  return {
+    column: data.columns.map((column) => ({ value: column.id, label: column.title })),
+    status: plain(uniqueValues(data.cards, (card) => [card.status])),
+    type: plain(uniqueValues(data.cards, (card) => [card.type])),
+    priority: plain(uniqueValues(data.cards, (card) => [card.priority])),
+    complexity: plain(uniqueValues(data.cards, (card) => [card.complexity])),
+    agent: plain(uniqueValues(data.cards, (card) => [card.agent])),
+    tag: plain(uniqueValues(data.cards, (card) => card.tags ?? [])),
+  }
+}
+
+/** Карточка проходит все условия сразу: поиск по id/тексту/агенту/тегам и каждый фильтр. */
+function cardMatches(card, filters, search) {
+  const query = search.trim().toLowerCase()
+  if (query) {
+    const haystack = [card.id, card.title, card.agent, ...(card.tags ?? [])].join(' ').toLowerCase()
+    if (!haystack.includes(query)) return false
+  }
+  if (filters.column && card.columnId !== filters.column) return false
+  if (filters.status && card.status !== filters.status) return false
+  if (filters.type && card.type !== filters.type) return false
+  if (filters.priority && card.priority !== filters.priority) return false
+  if (filters.complexity && card.complexity !== filters.complexity) return false
+  if (filters.agent && card.agent !== filters.agent) return false
+  if (filters.tag && !(card.tags ?? []).includes(filters.tag)) return false
+  return true
+}
+
+/** Карточек в работе: те, что лежат в колонке In Progress. */
+function countInProgress(data) {
+  const ids = new Set(data.columns
+    .filter((column) => column.title.trim().toLowerCase() === IN_PROGRESS_TITLE)
+    .map((column) => column.id))
+  return data.cards.filter((card) => ids.has(card.columnId)).length
+}
+
+/** Активные условия строкой чипов: значение фильтра берётся из вариантов, а не из сырого id. */
+function activeFilterItems(filters, search, options) {
+  const items = FILTER_KEYS
+    .filter((key) => filters[key])
+    .map((key) => {
+      const match = options[key].find((option) => option.value === filters[key])
+      return { key, label: FILTER_LABELS[key] + ': ' + (match?.label ?? filters[key]) }
+    })
+  if (search.trim()) items.push({ key: 'search', label: 'Поиск: ' + search.trim() })
+  return items
+}
+
+/** Карточка доски: id, приоритет, сложность, заголовок, статус, агент, теги. */
+function BoardCard({ card, dnd }) {
+  const dragging = dnd.dragId === card.id
+  // Ребёнок эпика (parent из store) получает пунктирную обводку и цвет эпика, как в макете.
+  const epicRole = card.parent ? 'child' : undefined
+  return (
+    <article
+      className={'task-card' + (dragging ? ' is-dragging' : '')}
+      draggable
+      onClick={() => dnd.onOpen?.(card.id)}
+      data-type={card.type ?? 'feat'}
+      data-priority={card.priority ?? 'P2'}
+      data-status={card.status ?? 'waiting'}
+      data-epic={epicRole ? 'mint' : undefined}
+      data-epic-role={epicRole}
+      aria-label={card.id + ': ' + card.title}
+      onDragStart={(event) => {
+        event.dataTransfer?.setData('text/plain', card.id)
+        if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
+        dnd.onDragStart(card.id)
+      }}
+      onDragEnd={dnd.onDragEnd}
+    >
+      <span className="task-card__surface">
+        <span className="tc-top">
+          <span className="tc-id">{card.id}</span>
+          {card.priority ? <span className="tc-crit"><i className="tc-crit-dot" aria-hidden="true" />{card.priority}</span> : null}
+          {card.complexity ? <span className="tc-c">{card.complexity}</span> : null}
+        </span>
+        <span className="tc-title">{card.title}</span>
+        <span className="tc-meta">
+          <i
+            className="i status-i tc-status"
+            data-status={card.status ?? 'waiting'}
+            role="img"
+            aria-label={'Статус: ' + (card.status ?? 'waiting')}
+            title={card.statusReason || undefined}
+          />
+          {card.agent ? <span className="tc-agent">{card.agent}</span> : null}
+          {card.tags?.length ? <span className="tc-tags">{card.tags.join(' · ')}</span> : null}
+        </span>
+      </span>
+    </article>
+  )
+}
+
+/** Прогресс стека: готово N из M и полоса - разметка S9 из epic.jsx. */
+function EpicProgress({ progress }) {
+  return (
+    <div className="epic-progress">
+      <span className="epic-progress-text">готово {progress.done} из {progress.total}</span>
+      <span className="epic-progress-percent">{progress.percent}%</span>
+      <span
+        className="epic-progress-bar"
+        role="progressbar"
+        aria-label="Прогресс эпика"
+        aria-valuemin={0}
+        aria-valuemax={progress.total}
+        aria-valuenow={progress.done}
+      >
+        <span className="epic-progress-fill" style={{ width: progress.percent + '%' }} />
+      </span>
+    </div>
+  )
+}
+
+/** Ребёнок эпика в стеке доски: ордер, статус, колонка, заголовок; недоступный - с замком. */
+function EpicChildRow({ child, order, lock, onOpen, dnd }) {
+  const current = child.status === 'running'
+  const dragging = dnd?.dragId === child.id
+  return (
+    <div className={'d1-epic-child' + (lock.locked ? ' is-locked' : '') + (current ? ' is-current' : '') + (dragging ? ' is-dragging' : '')}>
+      <span className={'d1-order' + (lock.locked ? ' is-locked' : '')} aria-hidden="true">
+        {lock.locked ? <i className="i i-lock" /> : order}
+      </span>
+      <div
+        className="d1-epic-child-card"
+        role="button"
+        tabIndex={0}
+        draggable
+        aria-label={'Открыть карточку ' + child.id + ': ' + child.title}
+        onClick={onOpen}
+        onDragStart={(event) => {
+          event.dataTransfer?.setData('text/plain', child.id)
+          if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
+          dnd?.onDragStart?.(child.id)
+        }}
+        onDragEnd={dnd?.onDragEnd}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            onOpen()
+          }
+        }}
+      >
+        <div className="d1-child-top">
+          <span className="tc-id">{child.id}</span>
+          <i
+            className="i status-i"
+            data-status={child.status ?? 'waiting'}
+            role="img"
+            aria-label={'Статус: ' + (child.status ?? 'waiting')}
+            title={child.statusReason || undefined}
+          />
+          <span className="d1-child-col">{child.column ?? child.columnId ?? ''}</span>
+        </div>
+        <span className="d1-child-title">{child.title}</span>
+        {current ? <span className="d1-current">в работе</span> : null}
+        {lock.locked ? <span className="d1-lock" title={lock.reason}><i className="i i-lock" /></span> : null}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Эпик на доске: S9-стек (epic.jsx) - карточка-стопка с числом детей,
+ * раскрытие вниз в детей по orderNo с прогрессом и замками. Дети и прогресс -
+ * из GET /board, без моков.
+ */
+function EpicStack({ epic, stack, flags, onOpenCard, dnd }) {
+  const [open, setOpen] = useState(() => Boolean(readUiPrefs().openEpics[epic.id]))
+  const toggle = useCallback(() => {
+    setOpen((value) => !value)
+    updateUiPrefs((prefs) => ({ ...prefs, openEpics: toggledFlag(prefs.openEpics, epic.id) }))
+  }, [epic.id])
+  const progress = progressOf(stack, flags.done)
+
+  return (
+    <div className={'orch-epic board-epic d1-epic' + (open ? ' is-open is-opening' : '')}>
+      <button
+        className="task-card d1-stack-card"
+        type="button"
+        aria-expanded={open}
+        aria-label={epic.id + ': ' + epic.title}
+        data-type={epic.type ?? 'feat'}
+        data-priority={epic.priority ?? 'P2'}
+        data-status={epic.status ?? 'waiting'}
+        data-epic="mint"
+        onClick={toggle}
+      >
+        <span className="tc-layers" aria-hidden="true"><i className="tc-layer l2" /><i className="tc-layer l1" /></span>
+        <span className="task-card__surface">
+          <span className="tc-top">
+            <span className="tc-id">{epic.id}</span>
+            <span className="tc-crit"><i className="tc-crit-dot" aria-hidden="true" />{epic.priority ?? 'P2'}</span>
+            {epic.complexity ? <span className="tc-c">{epic.complexity}</span> : null}
+          </span>
+          <span className="tc-title">{epic.title}</span>
+          <span className="tc-meta">
+            <i
+              className="i status-i tc-status"
+              data-status={epic.status ?? 'waiting'}
+              role="img"
+              aria-label={'Статус: ' + (epic.status ?? 'waiting')}
+              title={epic.statusReason || undefined}
+            />
+            {epic.agent ? <span className="tc-agent">{epic.agent}</span> : null}
+            <span className="tc-done">готово {progress.done}/{progress.total}</span>
+            <i className="i i-chev-down tc-chevron" aria-hidden="true" />
+          </span>
+        </span>
+        <span className="tc-stack" aria-hidden="true">
+          <i className="tc-stack-layer a" /><i className="tc-stack-layer b" /><i className="tc-stack-layer c" />
+          <span className="tc-stack-n">{stack.length}</span>
+        </span>
+      </button>
+      {open ? (
+        <div className="d1-epic-children">
+          <div className="d1-epic-children-inner">
+            <EpicProgress progress={progress} />
+            {stack.map((child, index) => (
+              <EpicChildRow
+                key={child.id}
+                child={child}
+                order={index + 1}
+                lock={lockOf(stack, index, flags.free)}
+                onOpen={() => onOpenCard?.(child.id)}
+                dnd={dnd}
+              />
+            ))}
+            <div className="epic-foot">
+              <button className="btn btn-secondary btn-sm epic-add" type="button" onClick={() => onOpenCard?.(epic.id)}>
+                <i className="i i-chev-right" aria-hidden="true" />
+                Открыть карточку эпика
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/** Колонка доски: счётчик, WIP, сворачивание, карточки и приём переноса. */
+function BoardColumn({ model, column, cards, epics }) {
+  const { collapsed, toggleColumn, dnd } = model
+  if (collapsed[column.id]) {
+    return (
+      <button
+        className="col-collapsed"
+        type="button"
+        data-col={column.id}
+        title={'Развернуть колонку ' + column.title}
+        aria-label={'Развернуть ' + column.title + ', карточек ' + cards.length}
+        onClick={() => toggleColumn(column.id)}
+      >
+        <span className="col-collapsed-n">{cards.length}</span>
+        <span className="col-collapsed-label">{column.title}</span>
+        <i className="i i-chev-right col-collapsed-chevron" aria-hidden="true" />
+      </button>
+    )
+  }
+
+  const isDrop = dnd.dropColumn === column.id
+  // Дети эпика из этой же колонки живут в его стеке, а не отдельными карточками (S9):
+  // иначе один и тот же ребёнок рисуется дважды и перекрывает соседей.
+  const epicHere = new Set(cards
+    .filter((card) => epics.children.get(card.id)?.length)
+    .map((card) => card.id))
+  const visibleCards = cards.filter((card) => !(card.parent && epicHere.has(card.parent)))
+  return (
+    <section
+      className={'column ' + (column.id === 'triage' ? 'col-triage' : 'col-standard')}
+      data-col={column.id}
+      aria-label={column.title}
+    >
+      <div className="col-head">
+        <span className="col-name">{column.title}</span>
+        <span className="count-chip">{cards.length}</span>
+        {column.wipLimit != null ? (
+          <span className={'col-wip' + (cards.length > column.wipLimit ? ' is-over' : '')}>
+            {cards.length} / {column.wipLimit}
+          </span>
+        ) : null}
+        <button
+          className="col-add"
+          type="button"
+          disabled
+          title={NOT_CONNECTED_TITLE}
+          aria-label={'Добавить карточку в ' + column.title}
+        >
+          <i className="i i-plus" aria-hidden="true" />
+        </button>
+        <button
+          className="col-fold"
+          type="button"
+          title={'Свернуть колонку ' + column.title}
+          aria-label={'Свернуть колонку ' + column.title}
+          onClick={() => toggleColumn(column.id)}
+        >
+          <i className="i i-chev-left" aria-hidden="true" />
+        </button>
+      </div>
+      {column.title.trim().toLowerCase() === PRE_RELEASE_TITLE ? (
+        <div className="pre-actions" role="group" aria-label="Действия релиза в Pre-release">
+          <button className="btn btn-secondary btn-sm" type="button" disabled title={NOT_CONNECTED_TITLE}>
+            <i className="i i-check" aria-hidden="true" />Проверить
+          </button>
+          <button className="btn btn-secondary btn-sm" type="button" disabled title={NOT_CONNECTED_TITLE}>
+            <i className="i i-arrow-up" aria-hidden="true" />Залить
+          </button>
+          <button className="btn btn-secondary btn-sm" type="button" disabled title={NOT_CONNECTED_TITLE}>
+            <i className="i i-lock" aria-hidden="true" />Заблокировать мержи
+          </button>
+        </div>
+      ) : null}
+      <div
+        className={'col-body' + (isDrop ? ' is-drop' : '')}
+        onDragOver={(event) => {
+          event.preventDefault()
+          dnd.onDragOver(column.id)
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) dnd.onDragLeave(column.id)
+        }}
+        onDrop={(event) => {
+          event.preventDefault()
+          dnd.onDrop(column.id)
+        }}
+      >
+        {visibleCards.map((card) => {
+          const stack = epics.children.get(card.id)
+          return stack?.length
+            ? <EpicStack key={card.id} epic={card} stack={stack} flags={epics.flags} onOpenCard={dnd.onOpen} dnd={dnd} />
+            : <BoardCard key={card.id} card={card} dnd={dnd} />
+        })}
+        {visibleCards.length === 0 ? <p className="col-empty">Карточек нет</p> : null}
+      </div>
+    </section>
+  )
+}
+
+/** Тулбар доски: счётчики, поиск и выпадающая панель фильтров. */
+function BoardToolbar({ model }) {
+  const { data, filters } = model
+  const options = useMemo(() => filterOptions(data), [data])
+  const filtersRef = useRef(null)
+  const activeCount = FILTER_KEYS.filter((key) => filters[key]).length
+
+  return (
+    <div className="toolbar">
+      <div className="toolbar-left">
+        <label className="lever release-lever">
+          <span className="lever-label">Релиз</span>
+          <span className="select-wrap">
+            <select className="select" aria-label="Активный релиз" defaultValue="" disabled title={NOT_CONNECTED_TITLE}>
+              <option value="">Канбан</option>
+            </select>
+            <i className="i i-chev-down" aria-hidden="true" />
+          </span>
+        </label>
+        <div className="lever">
+          <span className="lever-label">Режим</span>
+          <div className="seg" role="group" aria-label="Режим работы">
+            <button type="button" className="is-active" aria-pressed="true" disabled title={NOT_CONNECTED_TITLE}>Канбан</button>
+            <button type="button" aria-pressed="false" disabled title={NOT_CONNECTED_TITLE}>Релиз</button>
+          </div>
+        </div>
+        <label className="switch" title={NOT_CONNECTED_TITLE}>
+          <input type="checkbox" checked={false} readOnly disabled aria-label="Приём из Triage открыт" />
+          <span className="switch-track" />
+          <span>Приём из Triage</span>
+        </label>
+        <label className="switch" title={NOT_CONNECTED_TITLE}>
+          <input type="checkbox" checked={false} readOnly disabled aria-label="Ручной режим" />
+          <span className="switch-track" />
+          <span>Ручной режим</span>
+        </label>
+        <button className="btn btn-secondary btn-sm stop-btn" type="button" aria-pressed="false" disabled title={NOT_CONNECTED_TITLE}>
+          <i className="i i-stop" aria-hidden="true" />
+          Стоп
+        </button>
+      </div>
+      <div className="toolbar-right">
+        {AUTO_LEVERS.map((label) => (
+          <button className="tool-chip" key={label} type="button" aria-pressed="false" disabled title={NOT_CONNECTED_TITLE}>
+            <span className="dot" aria-hidden="true" />
+            {label}
+          </button>
+        ))}
+        <div className="search toolbar-search">
+          <i className="i i-search" aria-hidden="true" />
+          <input
+            className="input"
+            type="search"
+            placeholder="Поиск по id, тексту, агенту…"
+            aria-label="Поиск по карточкам"
+            value={model.search}
+            onChange={(event) => model.onSearch?.(event.target.value)}
+          />
+          {model.search ? (
+            <button className="search-clear" type="button" aria-label="Очистить поиск" onClick={() => model.onSearch?.('')}>
+              <i className="i i-x" aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
+        <details className="filter-pop" ref={filtersRef}>
+          <summary className="btn btn-secondary filter-btn">
+            <i className="i i-filter" aria-hidden="true" />
+            Фильтры
+            {activeCount ? <span className="filter-count">{activeCount}</span> : null}
+          </summary>
+          <div className="filter-panel" role="group" aria-label="Фильтры доски">
+            <div className="filter-panel-head">
+              <h2 className="filter-panel-title">Фильтры</h2>
+              <span className="filter-panel-note">Активно: {activeCount}</span>
+            </div>
+            <p className="filter-panel-hint">Показываются карточки, подходящие под все условия.</p>
+            <div className="filter-grid">
+              {FILTER_KEYS.map((key) => (
+                <div className="field" key={key}>
+                  <label className="field-label" htmlFor={'board-filter-' + key}>{FILTER_LABELS[key]}</label>
+                  <div className="select-wrap">
+                    <select
+                      className="select"
+                      id={'board-filter-' + key}
+                      value={filters[key]}
+                      onChange={(event) => model.setFilter(key, event.target.value)}
+                    >
+                      <option value="">Все</option>
+                      {options[key].map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                    </select>
+                    <i className="i i-chev-down" aria-hidden="true" />
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="filter-panel-actions">
+              <button className="btn btn-secondary btn-sm" type="button" onClick={model.resetFilters}>Сбросить всё</button>
+              <button
+                className="btn btn-primary btn-sm"
+                type="button"
+                onClick={() => { if (filtersRef.current) filtersRef.current.open = false }}
+              >
+                Применить
+              </button>
+            </div>
+          </div>
+        </details>
+      </div>
+    </div>
+  )
+}
+
+/** Строка активных фильтров: чип на каждое условие и общий сброс. */
+function FilterBar({ model }) {
+  const options = useMemo(() => filterOptions(model.data), [model.data])
+  const items = activeFilterItems(model.filters, model.search, options)
+  if (!items.length) return null
+
+  const clear = (key) => (key === 'search' ? model.onSearch?.('') : model.setFilter(key, ''))
+  return (
+    <div className="filters-bar" aria-label="Активные фильтры">
+      {items.map((item) => (
+        <span className="filter-chip" key={item.key}>
+          {item.label}
+          <button type="button" aria-label={'Убрать фильтр «' + item.label + '»'} onClick={() => clear(item.key)}>
+            <i className="i i-x" aria-hidden="true" />
+          </button>
+        </span>
+      ))}
+      <button
+        className="filter-reset"
+        type="button"
+        onClick={() => { model.resetFilters(); model.onSearch?.('') }}
+      >
+        Сброс
+      </button>
+    </div>
+  )
+}
+
+/** Снимок доски под полосой offline/error: колонки и число карточек из последнего ответа. */
+function BoardSnapshot({ data }) {
+  return (
+    <div className="offline-wrap">
+      <div className="offline-snapshot" aria-hidden="true">
+        {data.columns.map((column) => (
+          <div className="offline-col" key={column.id}>
+            <span className="offline-col-title">{column.title}</span>
+            {Array.from({ length: Math.min(column.cards, 6) }, (_, index) => <span className="offline-card" key={index} />)}
+          </div>
+        ))}
+      </div>
+      <p className="offline-note">Доска остаётся по последнему снимку; изменения недоступны до восстановления связи.</p>
+    </div>
+  )
+}
+
+/** Готовый экран доски: тулбар, сводка, фильтры, колонки и футер. */
+function BoardContent({ model }) {
+  const { data } = model
+  const scrollRef = useRef(null)
+  const [scroll, setScroll] = useState({ left: 0, max: 0 })
+
+  useEffect(() => {
+    const element = scrollRef.current
+    if (!element) return
+    const update = () => setScroll({ left: element.scrollLeft, max: element.scrollWidth - element.clientWidth })
+    update()
+    globalThis.addEventListener?.('resize', update)
+    return () => globalThis.removeEventListener?.('resize', update)
+  }, [data.columns.length, model.collapsed])
+
+  const filtered = data.cards.filter((card) => cardMatches(card, model.filters, model.search))
+  const byColumn = new Map(data.columns.map((column) => [column.id, []]))
+  for (const card of filtered) byColumn.get(card.columnId)?.push(card)
+  const inProgress = countInProgress(data)
+  // Эпики - из того же ответа /board: родитель с детьми (parent=id), дети по orderNo.
+  const epics = useMemo(
+    () => ({
+      children: new Map(groupEpics(data.cards, data.columns).map((group) => [group.epic.id, group.children])),
+      flags: columnFlags(data.columns),
+    }),
+    [data],
+  )
+
+  return (
+    <div className="board-content">
+      <BoardToolbar model={model} />
+      <div className="scope-line" aria-label="Сводка доски">
+        <span className="scope-dot" aria-hidden="true" />
+        <span>Канбан</span>
+        <span className="sep">·</span>
+        <span>релизы не подключены</span>
+        <span className="sep">·</span>
+        <span>проверки не подключены</span>
+        {filtered.length !== data.cards.length ? <><span className="sep">·</span><span>показано {filtered.length}</span></> : null}
+      </div>
+      {model.actionError ? (
+        <div className="board-alert" role="alert">
+          <i className="i i-alert" aria-hidden="true" />
+          <span>{model.actionError}</span>
+          <button className="btn btn-secondary btn-sm" type="button" onClick={model.dismissError}>Скрыть</button>
+        </div>
+      ) : null}
+      {model.pending ? (
+        <div className="board-confirm" role="alertdialog" aria-label="Подтверждение переноса">
+          <i className="i i-alert" aria-hidden="true" />
+          <span>Перенести {model.pending.cardId} в «{model.pending.columnTitle}»?</span>
+          <button className="btn btn-primary btn-sm" type="button" disabled={model.busy} onClick={model.confirmPending}>Подтвердить</button>
+          <button className="btn btn-secondary btn-sm" type="button" onClick={model.cancelPending}>Отмена</button>
+        </div>
+      ) : null}
+      <FilterBar model={model} />
+      <div className="board-viewport">
+        <div
+          className="board-scroll"
+          ref={scrollRef}
+          aria-label="Колонки доски, прокрутка по горизонтали"
+          onScroll={(event) => setScroll({
+            left: event.currentTarget.scrollLeft,
+            max: event.currentTarget.scrollWidth - event.currentTarget.clientWidth,
+          })}
+        >
+          <div className="columns">
+            {data.columns.map((column) => (
+              <BoardColumn key={column.id} model={model} column={column} cards={byColumn.get(column.id) ?? []} epics={epics} />
+            ))}
+          </div>
+        </div>
+        <button
+          className="board-arrow board-arrow--prev"
+          type="button"
+          aria-label="Прокрутить доску влево"
+          title="Влево"
+          hidden={scroll.max <= 2}
+          disabled={scroll.left <= 1}
+          onClick={() => scrollRef.current?.scrollBy({ left: -ARROW_STEP, behavior: 'smooth' })}
+        >
+          <i className="i i-chev-left" aria-hidden="true" />
+        </button>
+        <button
+          className="board-arrow board-arrow--next"
+          type="button"
+          aria-label="Прокрутить доску вправо"
+          title="Вправо"
+          hidden={scroll.max <= 2}
+          disabled={scroll.left >= scroll.max - 1}
+          onClick={() => scrollRef.current?.scrollBy({ left: ARROW_STEP, behavior: 'smooth' })}
+        >
+          <i className="i i-chev-right" aria-hidden="true" />
+        </button>
+      </div>
+      <footer className="panel-footer">
+        <div className="footer-meta">
+          <span>карточек {data.cards.length}</span>
+          <span className="sep">·</span>
+          <span>в работе {inProgress}</span>
+          <span className="sep">·</span>
+          <span>колонок {data.columns.length}</span>
+          {model.busy ? <><span className="sep">·</span><span>перенос…</span></> : null}
+        </div>
+        <button className="btn btn-secondary btn-sm" type="button" onClick={model.refresh} disabled={model.busy}>
+          <i className="i i-refresh" aria-hidden="true" />
+          Обновить
+        </button>
+      </footer>
+    </div>
+  )
+}
+
+/**
+ * Экран S2 «Доска»: GET /board через транспорт, перенос карточки (move),
+ * фильтры и состояния S10. onSearch приходит из шапки панели, чтобы поиск был общим.
+ */
+export function BoardView({ transport, search = '', onSearch }) {
+  const api = useMemo(() => transport ?? createTransport(), [transport])
+  const [state, reload] = useBoard(api)
+  // Поиск контролируемый, когда его держит шапка панели; без onSearch - свой state.
+  const [ownSearch, setOwnSearch] = useState('')
+  const activeSearch = onSearch ? search : ownSearch
+  const changeSearch = onSearch ?? setOwnSearch
+  const [filters, setFilters] = useState(EMPTY_FILTERS)
+  const [collapsed, setCollapsed] = useState(() => readUiPrefs().collapsedColumns)
+  const [dragId, setDragId] = useState(null)
+  const [dropColumn, setDropColumn] = useState(null)
+  const [pending, setPending] = useState(null)
+  const [actionError, setActionError] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [openCardId, setOpenCardId] = useState(null)
+
+  const data = state.data ?? state.lastData
+  const setFilter = useCallback((key, value) => setFilters((prev) => ({ ...prev, [key]: value })), [])
+  const resetFilters = useCallback(() => setFilters(EMPTY_FILTERS), [])
+  const toggleColumn = useCallback((id) => {
+    setCollapsed((prev) => toggledFlag(prev, id))
+    updateUiPrefs((prefs) => ({ ...prefs, collapsedColumns: toggledFlag(prefs.collapsedColumns, id) }))
+  }, [])
+
+  const moveCard = useCallback(async (cardId, columnId, confirm = false) => {
+    setBusy(true)
+    setActionError(null)
+    setPending(null)
+    try {
+      await api.move({ id: cardId, columnId, reason: 'panel', ...(confirm ? { confirm: true } : {}) })
+      reload()
+    } catch (cause) {
+      setActionError(cause?.message ?? String(cause))
+    } finally {
+      setBusy(false)
+    }
+  }, [api, reload])
+
+  const requestMove = useCallback((cardId, columnId) => {
+    if (!data) return
+    const card = data.cards.find((item) => item.id === cardId)
+    const column = data.columns.find((item) => item.id === columnId)
+    if (!card || !column || card.columnId === columnId) return
+    if (column.title.trim().toLowerCase() === DONE_TITLE) {
+      setPending({ cardId, columnId, columnTitle: column.title })
+      return
+    }
+    moveCard(cardId, columnId)
+  }, [data, moveCard])
+
+  const dnd = useMemo(() => ({
+    dragId,
+    dropColumn,
+    onDragStart: setDragId,
+    onDragEnd: () => { setDragId(null); setDropColumn(null) },
+    onDragOver: setDropColumn,
+    onDragLeave: (columnId) => setDropColumn((prev) => (prev === columnId ? null : prev)),
+    onDrop: (columnId) => {
+      const cardId = dragId
+      setDragId(null)
+      setDropColumn(null)
+      if (cardId) requestMove(cardId, columnId)
+    },
+    onOpen: setOpenCardId,
+  }), [dragId, dropColumn, requestMove])
+
+  return (
+    <section className="surface-panel orch-board" aria-label="Доска оркестратора">
+      <style>{BOARD_CSS}</style>
+      <style>{EPIC_CSS}</style>
+      {state.status === 'ready' ? (
+        <BoardContent
+          model={{
+            data: state.data,
+            search: activeSearch,
+            onSearch: changeSearch,
+            filters,
+            setFilter,
+            resetFilters,
+            collapsed,
+            toggleColumn,
+            dnd,
+            busy,
+            actionError,
+            dismissError: () => setActionError(null),
+            pending,
+            cancelPending: () => setPending(null),
+            confirmPending: () => pending && moveCard(pending.cardId, pending.columnId, true),
+            refresh: reload,
+          }}
+        />
+      ) : (
+        <div className="orch-states board-state">
+          <style>{STATES_CSS}</style>
+          <StateView
+            state={state}
+            skeleton="board"
+            onRetry={reload}
+            empty={{
+              title: 'Доска пуста',
+              text: 'В store нет ни одной колонки: создайте колонки и карточки, и доска появится здесь.',
+            }}
+          >
+            {(lastData) => <BoardSnapshot data={lastData} />}
+          </StateView>
+        </div>
+      )}
+      {openCardId ? (
+        <CardDrawer cardId={openCardId} transport={api} onClose={() => setOpenCardId(null)} onOpenCard={setOpenCardId} />
+      ) : null}
+    </section>
+  )
+}
+
+export default BoardView

@@ -1,20 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { invariantDiff, polygonTripId } from './polygon-invariant.mjs';
-
-const ETALON_SNAPSHOT = {
-  overrides: 0,
-  bought: 0,
-  exclusions: 0,
-  manualItems: 0,
-  checksGrandTotal: null,
-  progress: { stage: 'shopping', meals: 1, checklistTotal: 4, facts: 0, totalCost: 266.12 },
-  days: [
-    { id: 112, meals: [{ id: 97 }] },
-    { id: 113, meals: [] },
-    { id: 114, meals: [] },
-  ],
-};
+import { ETALON_SNAPSHOT, invariantDiff, polygonTripId, standDownMessage } from './polygon-invariant.mjs';
 
 describe('polygon-invariant: эталон полигона проверяется кодом', () => {
   it('походы владельца и чужие id отвергаются, 37 принимается', () => {
@@ -65,5 +51,20 @@ describe('polygon-invariant: эталон полигона проверяетс�
     const snapshot = { ...ETALON_SNAPSHOT, days: [{ id: 200, meals: [{ id: 1 }] }] };
     expect(invariantDiff(snapshot).length).toBeGreaterThan(0);
     expect(invariantDiff(snapshot, { days: ['200'], meals: { '200': ['1'] } })).toEqual([]);
+  });
+});
+
+describe('polygon-invariant: недоступный стенд - причина, а не стектрейс', () => {
+  it('сетевой отказ fetch -> «стенд не поднят» с адресом и командой подъёма', () => {
+    const refused = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
+    const msg = standDownMessage('http://localhost:8080/api/v1', refused);
+    expect(msg).toMatch(/стенд не поднят/);
+    expect(msg).toMatch(/localhost:8080/);
+    expect(msg).toMatch(/ECONNREFUSED/);
+    expect(msg).toMatch(/node scripts\/backend\.mjs up/);
+  });
+
+  it('не сетевая ошибка -> null: её не прячем под «стенд не поднят»', () => {
+    expect(standDownMessage('http://x', new Error('логин не удался: 401'))).toBeNull();
   });
 });

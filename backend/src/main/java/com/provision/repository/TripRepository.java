@@ -43,9 +43,13 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
     @Query("SELECT t FROM Trip t WHERE t.user.id = :userId ORDER BY t.startDate DESC")
     List<Trip> findByUserId(@Param("userId") Long userId);
 
+    /** Батч для списка походов ({@code TripService.getUserTrips}): все дни одним запросом.
+     * Два плоских запроса вместо fetch-join'ов - иначе декартово раздувание строк
+     * и потеря порядка {@code startDate DESC} основного запроса. */
     @Query("SELECT d FROM TripDay d WHERE d.trip.id IN :tripIds")
     List<com.provision.entity.TripDay> findDaysByTripIds(@Param("tripIds") List<Long> tripIds);
 
+    /** Вторая половина батча: блюда с рецептами по дням из {@link #findDaysByTripIds}. */
     @Query("SELECT m FROM TripMeal m JOIN FETCH m.recipe WHERE m.tripDay.id IN :dayIds")
     List<com.provision.entity.TripMeal> findMealsWithRecipesByDayIds(@Param("dayIds") List<Long> dayIds);
 

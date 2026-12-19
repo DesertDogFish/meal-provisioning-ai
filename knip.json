@@ -17,7 +17,8 @@
   ],
   "ignoreBinaries": [
     "netstat",
-    "tasklist"
+    "tasklist",
+    "mvn"
   ],
   "ignoreExportsUsedInFile": true,
   "exclude": [

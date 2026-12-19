@@ -1,0 +1,42 @@
+{
+  "name": "@local/dsh-orchestrator",
+  "version": "2.0.0",
+  "description": "Оркестратор проекта meal-provisioning для DeepSeek Harness",
+  "type": "module",
+  "main": "index.js",
+  "bin": {
+    "dsh-orchestrator": "bin/cli.mjs"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./lib/store": "./lib/store/index.mjs",
+    "./lib/*": "./lib/*.mjs"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "lib",
+    "instructions"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "build:client": "esbuild client-src/entry.jsx --bundle --format=cjs --platform=browser --charset=utf8 --tsconfig=client-src/tsconfig.json --jsx=transform --jsx-factory=React.createElement --jsx-fragment=React.Fragment --external:react --external:react-dom --external:react-dom/client --external:react/jsx-runtime --banner:js=\"window.__ModuleLoader__.load({id:'@local/dsh-orchestrator',factory(require){var module={exports:{}};var exports=module.exports;\" --footer:js=\"return module.exports.default ?? module.exports;}});\" --outfile=client.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "engines": {
+    "dsh": "0.2.2-rc.5"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  }
+}

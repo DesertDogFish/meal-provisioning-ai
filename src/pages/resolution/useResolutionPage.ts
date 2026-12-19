@@ -65,7 +65,7 @@ export function useResolutionPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<ResolutionTab>('waiting');
+  const [tab, setTab] = useState<ResolutionTab>('match');
   const [decisions, setDecisions] = useState<LocalDecisionSets>(emptyDecisions);
   const [createFor, setCreateFor] = useState<ResolutionItem | null>(null);
   const [confirmedLinks, setConfirmedLinks] = useState<ConfirmedLink[]>([]);
@@ -134,10 +134,9 @@ export function useResolutionPage() {
     const order = new Map(confirmedLinks.map((link, index) => [link.nameNorm, index]));
     const items: ResolutionItem[] = report.items.map((item) => {
       const rejected = decisions.REJECTED.has(item.nameNorm);
-      const deferred = decisions.DEFERRED.has(item.nameNorm);
       const mapped: ResolutionItem = {
         ...item,
-        status: rejected ? 'REJECTED' : deferred ? 'DEFERRED' : item.status,
+        status: rejected ? 'REJECTED' : item.status,
         similar: rejected ? [] : item.similar,
       };
       const link = byName.get(item.nameNorm);
@@ -163,18 +162,15 @@ export function useResolutionPage() {
     const suggested = items.filter((i) => i.status === 'SUGGESTED' || i.status === 'AUTO_LINKED').length;
     const unresolved = items.filter((i) => i.status === 'UNRESOLVED').length;
     const rejected = items.filter((i) => i.status === 'REJECTED').length;
-    const deferredCount = items.filter((i) => i.status === 'DEFERRED').length;
-    const denom = items.length - deferredCount;
     return {
       summary: {
-        total: denom,
+        total: items.length,
         resolved,
         suggested,
         unresolved,
         rejected,
-        deferred: deferredCount,
         autoLinked,
-        percentResolved: denom === 0 ? 100 : Math.round((resolved * 100) / denom),
+        percentResolved: items.length === 0 ? 100 : Math.round((resolved * 100) / items.length),
       },
       items,
     };
@@ -265,13 +261,6 @@ export function useResolutionPage() {
     }
   };
 
-  const handleToggleDefer = (item: ResolutionItem) => {
-    const on = !decisions.DEFERRED.has(item.nameNorm);
-    void applyDecision(item, 'DEFERRED', on);
-    if (on) showInfo(`«${item.displayName}» отложено`);
-    else showSuccess(`«${item.displayName}» вернулось из отложенных`);
-  };
-
   const handleReject = (item: ResolutionItem) => {
     void applyDecision(item, 'REJECTED', true);
     showInfo(`«${item.displayName}» отклонено`);
@@ -304,11 +293,9 @@ export function useResolutionPage() {
   return {
     loading, busy, error, tab, setTab, counts, items, products, categories, createFor, setCreateFor,
     allItems: view?.items ?? [],
-    runAgain, handlePick, handleConfirm, handleToggleDefer,
+    runAgain, handlePick, handleConfirm,
     handleReject, handleUndoReject, handleCreated,
     reload: load,
-    deferredCount: counts.deferred,
-    decisionSets: decisions,
     recentlyLinked: confirmedLinks.map((link) => link.nameNorm),
   };
 }

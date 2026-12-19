@@ -22,6 +22,10 @@ public interface TripIngredientSubstitutionRepository extends JpaRepository<Trip
     List<TripIngredientSubstitution> findByTripIdWithIngredients(@Param("tripId") Long tripId);
     void deleteByTripIdAndRecipeIdAndFromIngredientId(Long tripId, Long recipeId, Long fromIngredientId);
 
+    /** Правки состава без состава рецептов: {@code recipe.ingredients} здесь не грузим -
+     * в агрегации закупки состав приходит батчем из
+     * {@code RecipeRepository.findAllWithIngredientsByIds}, а дедупликация сущностей
+     * в persistence context отдаёт те же рецепты уже с составом. */
     @Query("SELECT s FROM TripIngredientSubstitution s " +
            "JOIN FETCH s.recipe r " +
            "LEFT JOIN FETCH s.fromIngredient " +

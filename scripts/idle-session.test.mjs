@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { bashPath, itBash } from './lib/test-bash.mjs';
+
 import {
   blockedReason, normalizeIdleReason, readyTodoCards, repeatedIdleJustifications, validateIdleJustification,
 } from './lib/idle-justification.mjs';
@@ -116,13 +118,13 @@ describe('idle-justification: факты вместо текста', () => {
 });
 
 describe('session-files: tmp/ главного checkout общий для worktree', () => {
-  it('worktree читает tmp/coder-pool.json из главного дерева, а свой — в приоритете', () => {
+  itBash('worktree читает tmp/coder-pool.json из главного дерева, а свой — в приоритете', () => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sess-'));
     const main = path.join(tmp, 'repo');
     const wt = path.join(tmp, 'wt-x');
     fs.mkdirSync(path.join(main, 'scripts'), { recursive: true });
     fs.writeFileSync(path.join(main, 'scripts', 'guard.mjs'), '// fixture\n', 'utf8');
-    const sh = (cmd, cwd) => execFileSync('bash', ['-lc', cmd], { cwd, encoding: 'utf8' });
+    const sh = (cmd, cwd) => execFileSync(bashPath(), ['-lc', cmd], { cwd, encoding: 'utf8' });
     sh('git init -q && git config user.email t@t && git config user.name t && git add -A >/dev/null 2>&1; git commit -q --allow-empty -m base', main);
     fs.mkdirSync(path.join(main, 'tmp'), { recursive: true });
     fs.writeFileSync(path.join(main, 'tmp', 'coder-pool.json'), JSON.stringify({ size: 3 }), 'utf8');

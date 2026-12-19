@@ -13,20 +13,24 @@ import zlib from 'node:zlib';
 import { execFileSync, execSync } from 'node:child_process';
 
 import { boardPath } from './lib/board.mjs';
-import { activeAgents, parseRawRecords } from './lib/metrics-raw.mjs';
-import { countFlakeyIterations } from './lib/flakes-counter.mjs';
+import { activeAgents, openStartRecords, parseRawRecords } from './lib/metrics-raw.mjs';
+import { countFlakeyIterations, countOpenFlakes } from './lib/flakes-counter.mjs';
 
 import {
-  boardData, dashboardLegend, lintDebtFor, localDate, moscowNow, parseMetricsRows, parseRetroIterations, renderDashboard, sectionAcceptance, sectionBoard, sectionBudgets,
+  boardData, dashboardLegend, hypothesisSignals, lintDebtFor, localDate, moscowNow, parseMetricsRows, parseRetroIterations, renderDashboard, sectionAcceptance, sectionBoard, sectionBudgets,
   sectionHypotheses, sectionImprovement, sectionEstimateCalibration, sectionFeedback, sectionInject, sectionMetrics, sectionPractices, sectionSettings, sectionSnapshot,
   sectionSummary, sectionTails,
 } from './lib/dashboard-sections.mjs';
 import { readyTodoCards } from './lib/idle-justification.mjs';
 import { BUDGET_FILE, loadProcessBudget, measureProcess, processSettings } from './process-budget.mjs';
-import { DEFAULT_POOL, parsePool } from './coder-pool.mjs';
+import { DEFAULT_POOL, parsePool, poolLoad, poolModelLoad } from './coder-pool.mjs';
+import { parseCardEstimate } from './lib/estimate-calibration.mjs';
+import { parseTheoryLog, summarizeTheories } from './lib/theories.mjs';
+import { loadWaivers } from './lib/waivers.mjs';
 import { collectSettings } from './lib/process-settings.mjs';
 import { parsePractices } from './lib/practices.mjs';
 import { poolConfig } from './lib/session-settings.mjs';
+import { readCiStatus } from './lib/ci-status.mjs';
 import { measure as measureCoverage } from './coverage-gate.mjs';
 import { DEFAULT_BASELINE, LIMIT_FACTOR, summarizeSizes } from './bundle-size.mjs';
 
@@ -47,7 +51,7 @@ const metrics = parseMetricsRows(read('tasks/metrics-log.md'));
 const board = parseJson(read(boardPath()) || '{}', {});
 const poolInfo = parsePool(poolConfig().text);
 const pool = poolInfo.pool;
-const ciStatus = parseJson(read('tmp/ci-status.json') || 'null', null);
+const ciStatus = readCiStatus();
 const improvement = read('tasks/improvement-cycle.md');
 const inject = read('scripts/inject-template.md');
 const feedback = read('tasks/agent-feedback.md');
@@ -72,7 +76,8 @@ const lastMetricTs = (() => {
   const mine = rawRecords.filter((r) => r.card === lastMetricCard && r.ts && Number.isFinite(Date.parse(r.ts)));
   return mine.length ? mine.map((r) => r.ts).sort().at(-1) : (metrics.at(-1)?.date ?? null);
 })();
-const firstOpenHypothesis = (improvement.match(/^\|\s*(H\d+)\s*\|.*\|\s*(?:проверяется|в проверке)/m) || [])[1] || 'H…';
+const hypothesisInfo = hypothesisSignals(improvement);
+const firstOpenHypothesis = hypothesisInfo.rows[0]?.id || 'H…';
 const gates = [
   { name: 'guard', protects: 'доска, журналы, итерации, дрейф, дашборд', command: 'node scripts/guard.mjs --strict', scripted: true },
   { name: 'spawn-guard', protects: 'бриф и старт субагента', command: 'node scripts/spawn-guard.mjs --agent … --card … --brief …', scripted: true },
@@ -201,7 +206,76 @@ const budgetsDebt = Object.keys(budgetsData.lint.budget ?? {}).filter((key) => l
   debts: lintDebts, rule: key, fact: budgetsData.lint.fact?.[key] ?? null, limit: budgetsData.lint.budget[key], today: todayLocal,
 })).length;
 const guardProblems = guardError ? null : guardReport ? guardReport.counts?.problems ?? 0 : Number(guardText?.match(/Проблемы: (\d+) штуки?/)?.[1] ?? 0);
-const hypothesesOpen = (improvement.match(/^\|\s*H\d+\s*\|.*\|\s*(проверяется|в проверке|ожидает-ci)/gm) || []).length;
+const hypothesesOpen = hypothesisInfo.open;
+// k4606: факты для сводки проблем. Источники уже прочитаны выше; git спрашивается
+// только про пуш-хвост ветки пула, остальное - счётчики и списки.
+const nowMs = nowDate.getTime();
+const minutesSince = (iso) => {
+  const ts = Date.parse(iso);
+  return Number.isFinite(ts) ? Math.max(0, Math.round((nowMs - ts) / 60000)) : null;
+};
+const openStarts = openStartRecords(rawRecords, { staleMin: guardSettings.staleMin });
+const boardCardIds = new Set(cards.map((c) => c.id));
+const modelLoad = poolModelLoad({
+  pool,
+  active: openStarts.map((s) => ({ agent: s.agent, role: s.role || 'coder', model: s.model || '' })),
+});
+const pushSignal = (() => {
+  const branch = pool?.branch || 'dev';
+  try {
+    const ahead = Number(execSync('git rev-list --count origin/' + branch + '..' + branch, { encoding: 'utf8' }).trim()) || 0;
+    if (!ahead) return { branch, ahead, minutes: null };
+    const stamps = execSync('git log origin/' + branch + '..' + branch + ' --format=%ct', { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean).map(Number).filter(Number.isFinite);
+    const oldest = stamps.length ? Math.min(...stamps) : null;
+    return { branch, ahead, minutes: oldest == null ? null : Math.max(0, Math.round((nowMs - oldest * 1000) / 60000)) };
+  } catch {
+    return null;
+  }
+})();
+const triageNoEstimate = cards.filter((c) => c.columnTitle === 'Triage' && !parseCardEstimate(c.note)).map((c) => c.id);
+const doneCards = cards.filter((c) => c.columnId === board.completedColumnId);
+const approvedCards = new Set(reviews.filter((r) => r.verdict === 'approve').map((r) => r.card));
+const reviewWithoutApprove = cards.filter((c) => c.columnTitle === 'Review' && !approvedCards.has(c.id));
+const theoryInfo = summarizeTheories(parseTheoryLog(theories), { now: nowDate });
+const waiverInfo = loadWaivers('tasks/waivers.jsonl', nowDate);
+const waiversExpiring = waiverInfo.records.filter((r) => r.until && (Date.parse(r.until) - nowMs) / 86400000 <= 14);
+const signals = {
+  guard: {
+    problems: guardError ? null : (guardReport?.counts?.problems ?? null),
+    error: guardError,
+    byRule: guardReport?.counts?.byRule ?? {},
+    command: guardList[0]?.command || 'node scripts/guard.mjs',
+  },
+  iteration: { label: retro.at(-1)?.label ?? null, ageMin: minutesSince(lastMetricTs), staleAfterMin: 1440 },
+  journalsStale: (guardReport?.problems ?? []).some((p) => p.rule === 'итерации' && /журнал/i.test(p.text)),
+  pool: {
+    size: pool?.size ?? DEFAULT_POOL.size,
+    busy: poolLoad({ pool, active: activeCoders }).busy,
+    models: modelLoad.rows,
+    todo: cards.filter((c) => c.columnTitle === 'Todo').length,
+    inProgress: inProgress.length,
+  },
+  timers: {
+    openWithoutCard: openStarts.filter((s) => !s.card || !boardCardIds.has(s.card)).map((s) => s.agent || '(без агента)'),
+    inProgressWithoutTimer: inProgress.filter((c) => !openStarts.some((s) => s.card === c.id)).map((c) => c.id),
+  },
+  agents: {
+    active: openStarts.length,
+    stale: openStarts.map((s) => ({ agent: s.agent || '(без агента)', minutes: minutesSince(s.ts) })).filter((a) => a.minutes != null),
+  },
+  ci: ciStatus ? { red: ciStatus.red === true, branch: pool?.branch || 'dev', sha: ciStatus.sha || '', jobs: ciStatus.jobs || [] } : null,
+  push: pushSignal,
+  board: {
+    triageNoEstimate,
+    done: doneCards.length,
+    doneLimit: guardSettings.doneLimit,
+    filesOutsideBoard: Number(String((guardReport?.problems ?? []).find((p) => /файлов задач без карточки/.test(p.text))?.text.match(/: (\d+)/)?.[1] ?? 0) || 0),
+  },
+  hypotheses: { open: hypothesisInfo.open, withoutObservations: hypothesisInfo.withoutObservations },
+  theories: { confirmedWithoutPath: theoryInfo.unrouted.map((t) => t.id) },
+  debts: { waiversExpiring, flakesOpen: countOpenFlakes(parseJson(read('e2e/flakes.json'), {})), flakesMax: guardSettings.flakesMax, quarantine: flakeCounts.quarantine },
+};
+
 const out = renderDashboard({
   date: now.date,
   time: now.time,
@@ -212,7 +286,7 @@ const out = renderDashboard({
       inProgressCount: inProgress.length, poolSize: pool?.size ?? DEFAULT_POOL.size,
       guardProblems, guardList, budgetsOver, budgetsDebt, flakeRuns, flakesMax: guardSettings.flakesMax, flakesWindow: guardSettings.flakesWindow,
       practices: budgetsData.practices, hypothesesOpen, readyTodo: readyTodos.map((c) => c.id),
-      reviewDebt: cards.filter((c) => c.columnTitle === 'Review'), now: nowDate,
+      reviewDebt: reviewWithoutApprove, signals, now: nowDate,
     }),
     sectionSnapshot({ iteration: retro.at(-1)?.label ?? null, date: lastMetricTs, inProgress, metrics, today: now.date, now: nowDate, poolSize: pool?.size ?? DEFAULT_POOL.size }),
     sectionBoard(board, { today: now.date, poolSize: pool?.size ?? DEFAULT_POOL.size, now: nowDate }),

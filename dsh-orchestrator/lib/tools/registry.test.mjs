@@ -1,0 +1,505 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+import { openStore } from '../store/index.mjs'
+import { CardToolError } from './cards.mjs'
+import {
+  actorKind, createModelCatalog, createToolDefinitions, createWorkspaceScope, defineTool, RegistryToolError,
+} from './registry.mjs'
+
+/** Temporary project root removed in finally: no test touches the owner's .dsh data. */
+async function withTempDir(run) {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-registry-'))
+  try {
+    return await run(dir)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+/** Execution context as the DSH agent loop provides it. */
+function execFor(dir, header = {}) {
+  return {
+    agent: { session: { header: { cwd: dir, id: 'sess-lead', ...header } } },
+    signal: new AbortController().signal,
+  }
+}
+
+/** Workspace, board columns and the 52 definitions over a temporary store. */
+async function setup(dir) {
+  const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
+  const store = workspace.storeFor(dir)
+  store.columns.save({ id: 'todo', title: 'Todo', position: 0 })
+  store.columns.save({ id: 'review', title: 'Review', position: 1 })
+  store.settings.set('pool.models', [{ model: 'sub/subq-savant-1.4', count: 2 }])
+  const definitions = createToolDefinitions({ workspace, catalog: async () => ['sub/subq-savant-1.4'] })
+  return { workspace, byName: new Map(definitions.map((tool) => [tool.name, tool])) }
+}
+
+test('definitions: 58 canonical names, unique, full DSH contract', () => {
+  const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
+  try {
+    const definitions = createToolDefinitions({ workspace, catalog: async () => ['sub/subq-savant-1.4'] })
+    assert.equal(definitions.length, 58)
+    assert.equal(new Set(definitions.map((tool) => tool.name)).size, 58)
+    for (const tool of definitions) {
+      assert.equal(typeof tool.description, 'string')
+      assert.equal(tool.parameters.type, 'object')
+      assert.equal(tool.output.schema.type, 'object')
+      assert.equal(typeof tool.output.render, 'function')
+      assert.equal(typeof tool.execute, 'function')
+    }
+  } finally {
+    workspace.dispose()
+  }
+})
+
+test('notification tools: ack через адаптер идемпотентен, доменный отказ - значением', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      workspace.storeFor(dir).notifications.create({ id: 'n1', kind: 'ci_red' })
+      const listed = await byName.get('notification_list').execute({}, execFor(dir))
+      assert.equal(listed.ok, true)
+      assert.equal(listed.result.unackedCount, 1)
+
+      const ack = byName.get('notification_ack')
+      const first = await ack.execute({ id: 'n1' }, execFor(dir))
+      assert.equal(first.ok, true)
+      assert.equal(first.result.unackedCount, 0)
+      const second = await ack.execute({ id: 'n1' }, execFor(dir))
+      assert.equal(second.result.ackedAt, first.result.ackedAt)
+
+      assert.deepEqual(await ack.execute({ id: 'нет-такого' }, execFor(dir)),
+        { ok: false, code: 'NOTIFICATION_NOT_FOUND', message: 'уведомление «нет-такого» не найдено' })
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+test('actorKind: no session is the owner, root session is the lead, child is an agent', () => {
+  assert.deepEqual(actorKind(), { actor: 'user', agent: null })
+  assert.deepEqual(actorKind({ agent: {} }), { actor: 'user', agent: null })
+  assert.deepEqual(actorKind(execFor('C:/w')), { actor: 'lead', agent: null })
+  for (const header of [{ parentSession: 's0' }, { origin: 'subagent' }, { delegationDepth: 1 }]) {
+    assert.deepEqual(actorKind(execFor('C:/w', { id: 's1', ...header })), { actor: 'agent', agent: 's1' })
+  }
+})
+
+test('actorKind: an ambiguous session is an agent, deny by default', () => {
+  const exec = { agent: { session: { id: 'sess-7', header: { parentSession: 's0' } } } }
+  assert.deepEqual(actorKind(exec), { actor: 'agent', agent: 'sess-7' })
+})
+
+test('workspace resolves the main checkout root and keeps one store per root', () => {
+  const opened = []
+  const closed = []
+  const workspace = createWorkspaceScope({
+    checkoutRoot: (cwd) => join(resolve(cwd), '..', 'main'),
+    open: ({ root }) => {
+      opened.push(root)
+      return { close() { closed.push(root) } }
+    },
+  })
+  const exec = execFor('C:/work/wt')
+  const first = workspace.storeFor(workspace.rootOf(exec))
+  const second = workspace.storeFor(workspace.rootOf(exec))
+  assert.equal(first, second)
+  assert.equal(opened.length, 1)
+  assert.equal(workspace.size, 1)
+  workspace.dispose()
+  assert.deepEqual(closed, opened)
+  assert.equal(workspace.size, 0)
+})
+
+test('workspace without a session cwd is a readable NO_WORKSPACE failure', () => {
+  const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
+  try {
+    assert.throws(() => workspace.rootOf({ agent: { session: { header: {} } } }), /рабочим каталогом/)
+  } finally {
+    workspace.dispose()
+  }
+})
+
+test('dispose closes the SQLite store and the file reopens', async () => {
+  await withTempDir(async (dir) => {
+    const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
+    const store = workspace.storeFor(dir)
+    assert.equal(workspace.storeFor(dir), store)
+    store.settings.set('board.mode', 'release')
+    workspace.dispose()
+    assert.throws(() => workspace.storeFor(dir), /выгружен/)
+    const reopened = openStore({ root: dir })
+    try {
+      assert.equal(reopened.settings.get('board.mode'), 'release')
+    } finally {
+      reopened.close()
+    }
+  })
+})
+
+test('defineTool: domain error becomes a value, TypeError becomes INVALID_ARGUMENT, the rest is rethrown', async () => {
+  const signal = new AbortController().signal
+  const domain = defineTool({
+    name: 't_domain', description: 'd', parameters: { type: 'object' },
+    invoke: () => { throw new CardToolError('CARD_NOT_FOUND', 'карточка не найдена') },
+  })
+  assert.deepEqual(await domain.execute({}, { signal }),
+    { ok: false, code: 'CARD_NOT_FOUND', message: 'карточка не найдена' })
+
+  const invalid = defineTool({
+    name: 't_invalid', description: 'd', parameters: { type: 'object' },
+    invoke: () => { throw new TypeError('id обязателен') },
+  })
+  assert.deepEqual(await invalid.execute({}, { signal }),
+    { ok: false, code: 'INVALID_ARGUMENT', message: 'id обязателен' })
+
+  const unexpected = defineTool({
+    name: 't_boom', description: 'd', parameters: { type: 'object' },
+    invoke: () => { throw new RangeError('boom') },
+  })
+  await assert.rejects(unexpected.execute({}, { signal }), /boom/)
+})
+
+test('defineTool rethrows AbortError and checks the signal before invoking', async () => {
+  const controller = new AbortController()
+  controller.abort()
+  let called = false
+  const tool = defineTool({
+    name: 't_abort', description: 'd', parameters: { type: 'object' },
+    invoke: () => { called = true },
+  })
+  await assert.rejects(tool.execute({}, { signal: controller.signal }), { name: 'AbortError' })
+  assert.equal(called, false)
+
+  const midFlight = defineTool({
+    name: 't_abort_mid', description: 'd', parameters: { type: 'object' },
+    invoke: () => {
+      const error = new Error('aborted')
+      error.name = 'AbortError'
+      throw error
+    },
+  })
+  await assert.rejects(midFlight.execute({}, { signal: new AbortController().signal }), { name: 'AbortError' })
+})
+
+test('defineTool returns an object envelope and renders compact text', async () => {
+  const tool = defineTool({
+    name: 't_render', description: 'd', parameters: { type: 'object' },
+    invoke: () => ({ id: 'k1', title: 'x' }),
+    render: (_args, value) => 'card ' + value.id,
+  })
+  const value = await tool.execute({}, { signal: new AbortController().signal })
+  assert.deepEqual(value, { ok: true, result: { id: 'k1', title: 'x' } })
+  assert.deepEqual(tool.output.render({}, value), [{ type: 'text', text: 'card k1' }])
+  assert.match(tool.output.render({}, { ok: false, code: 'E1', message: 'bad' })[0].text, /ОШИБКА E1: bad/)
+})
+
+test('smoke: card_create -> card_find -> card_move -> setting_show', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const exec = execFor(dir)
+      const created = await byName.get('card_create').execute({ title: 'Smoke' }, exec)
+      assert.equal(created.ok, true)
+      assert.match(created.result.id, /^k\d+$/)
+      const found = await byName.get('card_find').execute({}, exec)
+      assert.equal(found.result.length, 1)
+      const moved = await byName.get('card_move').execute({ id: created.result.id, column: 'Review', reason: 'smoke' }, exec)
+      assert.equal(moved.result.column, 'Review')
+      const shown = await byName.get('setting_show').execute({ key: 'board.mode' }, exec)
+      assert.equal(shown.result.key, 'board.mode')
+      const noWorkspace = await byName.get('card_find').execute({}, { signal: new AbortController().signal })
+      assert.equal(noWorkspace.code, 'NO_WORKSPACE')
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+test('setting_change: an agent is refused, the lead needs ownerInstruction', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const agentExec = execFor(dir, { id: 'sess-agent', parentSession: 'sess-lead' })
+      const refused = await byName.get('setting_change').execute({ key: 'board.mode', value: 'release' }, agentExec)
+      assert.equal(refused.ok, false)
+      assert.equal(refused.code, 'SETTINGS_FORBIDDEN')
+
+      const noInstruction = await byName.get('setting_change').execute({ key: 'board.mode', value: 'release' }, execFor(dir))
+      assert.equal(noInstruction.ok, false)
+      assert.equal(noInstruction.code, 'NEEDS_OWNER_INSTRUCTION')
+
+      const allowed = await byName.get('setting_change')
+        .execute({ key: 'board.mode', value: 'release', ownerInstruction: 'владелец сказал' }, execFor(dir))
+      assert.equal(allowed.ok, true)
+      assert.equal(allowed.result.changed, true)
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+test('pool_show uses the profile catalog; without it the status is unknown and pool_change refuses CONFIG', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const pool = await byName.get('pool_show').execute({}, execFor(dir))
+      assert.equal(pool.ok, true)
+      assert.equal(pool.result[0].status, 'active')
+      assert.equal(pool.result[0].free, 2)
+
+      const noCatalog = createToolDefinitions({
+        workspace,
+        catalog: async () => { throw new RegistryToolError('CONFIG', 'нет каталога') },
+      })
+      const degraded = await noCatalog.find((tool) => tool.name === 'pool_show').execute({}, execFor(dir))
+      assert.equal(degraded.ok, true)
+      assert.deepEqual(degraded.result.map((row) => [row.model, row.status, row.maxWorkers, row.free]),
+        [['sub/subq-savant-1.4', 'unknown', 2, 2]])
+
+      const refused = await noCatalog.find((tool) => tool.name === 'pool_change')
+        .execute({ model: 'sub/subq-savant-1.4', count: 3, ownerInstruction: 'владелец: три слота' }, execFor(dir))
+      assert.deepEqual([refused.ok, refused.code], [false, 'CONFIG'])
+      assert.equal(workspace.storeFor(dir).settings.get('pool.models')[0].count, 2, 'отказ не меняет пул')
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+test('the model catalog is resolved lazily per pool call and degrades to unknown without llm', async () => {
+  await withTempDir(async (dir) => {
+    const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
+    workspace.storeFor(dir).settings.set('pool.models', [{ model: 'sub/subq-savant-1.4', count: 2 }])
+    let resolved = 0
+    let llm
+    const byName = new Map(createToolDefinitions({
+      workspace,
+      catalog: createModelCatalog(() => { resolved += 1; return llm }),
+    }).map((tool) => [tool.name, tool]))
+    try {
+      assert.equal(resolved, 0)
+      const other = await byName.get('setting_show').execute({ key: 'board.mode' }, execFor(dir))
+      assert.equal(other.ok, true)
+      assert.equal(resolved, 0, 'не-пуловый инструмент не читает каталог')
+
+      const noLlm = await byName.get('pool_show').execute({}, execFor(dir))
+      assert.equal(noLlm.ok, true)
+      assert.deepEqual(noLlm.result.map((row) => [row.model, row.status, row.free]),
+        [['sub/subq-savant-1.4', 'unknown', 2]])
+
+      const asked = []
+      llm = {
+        listProviders: () => [{ id: 'sub' }],
+        listModels: async (provider) => { asked.push(provider); return [{ id: 'subq-savant-1.4' }] },
+      }
+      const shown = await byName.get('pool_show').execute({}, execFor(dir))
+      assert.equal(shown.ok, true)
+      assert.deepEqual(shown.result.map((row) => [row.model, row.status, row.free]),
+        [['sub/subq-savant-1.4', 'active', 2]])
+      assert.deepEqual(asked, ['sub'])
+      assert.equal(resolved, 2, 'каталог разрешается на каждом вызове, а не один раз')
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+/** Journal line writer: one JSON record per line, as agent-timer writes tasks/metrics-raw.jsonl. */
+async function writeJournal(dir, records) {
+  await mkdir(join(dir, 'tasks'), { recursive: true })
+  await writeFile(join(dir, 'tasks', 'metrics-raw.jsonl'), records.map((record) => JSON.stringify(record)).join('\n') + '\n')
+}
+
+test('pool_show counts an open journal start and frees the slot after finish', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const start = { kind: 'start', ts: '2026-12-19T01:00:00.000Z', agent: 'coder-1', card: 'k1', model: 'sub/subq-savant-1.4', role: 'coder' }
+      await writeJournal(dir, [start])
+      const started = await byName.get('pool_show').execute({}, execFor(dir))
+      assert.deepEqual([started.result[0].busy, started.result[0].free], [1, 1])
+
+      await appendFile(join(dir, 'tasks', 'metrics-raw.jsonl'),
+        JSON.stringify({ kind: 'finish', ts: '2026-12-19T01:10:00.000Z', agent: 'coder-1', card: 'k1', start_ts: start.ts }) + '\n')
+      const finished = await byName.get('pool_show').execute({}, execFor(dir))
+      assert.deepEqual([finished.result[0].busy, finished.result[0].free], [0, 2])
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+test('pool_show counts one measurement seen in store and journal once and keeps store-only agents', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const store = workspace.storeFor(dir)
+      const startTs = '2026-12-19T02:00:00.000Z'
+      store.measurements.add({ agent: 'coder-1', model: 'sub/subq-savant-1.4', startTs })
+      await writeJournal(dir, [{ kind: 'start', ts: startTs, agent: 'coder-1', card: 'k1', model: 'sub/subq-savant-1.4', role: 'coder' }])
+      const doubled = await byName.get('pool_show').execute({}, execFor(dir))
+      assert.deepEqual([doubled.result[0].busy, doubled.result[0].free], [1, 1], 'один замер в двух источниках - один слот')
+
+      store.measurements.add({ agent: 'coder-2', model: 'sub/subq-savant-1.4', startTs: '2026-12-19T02:05:00.000Z' })
+      const union = await byName.get('pool_show').execute({}, execFor(dir))
+      assert.deepEqual([union.result[0].busy, union.result[0].free], [2, 0])
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+const REPO_SCRIPTS = new URL('../../../scripts/', import.meta.url)
+const hasSpawnGuardSources = existsSync(new URL('rules/timer-journal.mjs', REPO_SCRIPTS))
+  && existsSync(new URL('coder-pool.mjs', REPO_SCRIPTS))
+
+test('pool_show busy matches the spawn-guard view of the same journal', { skip: !hasSpawnGuardSources && 'scripts/ вне репозитория' }, async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const records = [
+        { kind: 'start', ts: '2026-12-19T03:00:00.000Z', agent: 'coder-1', card: 'k1', model: 'sub/subq-savant-1.4', role: 'coder' },
+        { kind: 'start', ts: '2026-12-19T03:01:00.000Z', agent: 'coder-2', card: 'k2', model: 'sub/subq-savant-1.4', role: 'coder' },
+        { kind: 'finish', ts: '2026-12-19T03:05:00.000Z', agent: 'coder-2', card: 'k2', start_ts: '2026-12-19T03:01:00.000Z' },
+        // Осиротевший старт: у агента был более поздний старт, и тот закрыт - слот не держит.
+        { kind: 'start', ts: '2026-12-19T03:02:00.000Z', agent: 'coder-3', card: 'k3', model: 'sub/subq-savant-1.4', role: 'coder' },
+        { kind: 'start', ts: '2026-12-19T03:03:00.000Z', agent: 'coder-3', card: 'k3', model: 'sub/subq-savant-1.4', role: 'coder' },
+        { kind: 'finish', ts: '2026-12-19T03:04:00.000Z', agent: 'coder-3', card: 'k3', start_ts: '2026-12-19T03:03:00.000Z' },
+      ]
+      await writeJournal(dir, records)
+      const shown = await byName.get('pool_show').execute({}, execFor(dir))
+
+      // Сверка с тем же счётом, что у spawn-guard: открытые старты журнала + штуки модели.
+      const { liveTimers } = await import(new URL('rules/timer-journal.mjs', REPO_SCRIPTS).href)
+      const { parsePool, poolModelLoad } = await import(new URL('coder-pool.mjs', REPO_SCRIPTS).href)
+      const { started } = liveTimers(records)
+      const active = [...started.entries()].map(([agent, record]) => ({ ...record, agent }))
+      const pool = parsePool(JSON.stringify({
+        models: [{ model: 'sub/subq-savant-1.4', count: 2 }], approvedBy: 'test', date: '2026-12-19', worktreePolicy: 'all-coders',
+      }), { maxWorkersWarn: 12 }).pool
+      const expected = poolModelLoad({ pool, active }).rows.find((row) => row.model === 'sub/subq-savant-1.4').busy
+      assert.equal(expected, 1)
+      assert.equal(shown.result[0].busy, expected)
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+test('pool_change with the catalog changes one model and writes the settings_change event', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const changed = await byName.get('pool_change')
+        .execute({ model: 'sub/subq-savant-1.4', count: 3, ownerInstruction: 'владелец: три слота' }, execFor(dir))
+      assert.equal(changed.ok, true)
+      assert.deepEqual(
+        [changed.result.registered, changed.result.changed, changed.result.count, changed.result.maxWorkers],
+        [true, true, 3, 3])
+      assert.ok(changed.result.eventId)
+      const shown = await byName.get('pool_show').execute({}, execFor(dir))
+      assert.deepEqual([shown.result[0].count, shown.result[0].free], [3, 3])
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+test('smoke: metric and spawn tools are wired through the registry', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const exec = execFor(dir)
+      const metrics = await byName.get('metric_show').execute({}, exec)
+      assert.equal(metrics.ok, true)
+      assert.ok(metrics.result.window.from)
+      const tail = await byName.get('log_tail').execute({ limit: 1 }, exec)
+      assert.deepEqual([tail.ok, tail.result.events.length], [true, 0])
+      const spawn = await byName.get('spawn_request').execute({}, exec)
+      assert.equal(spawn.result.decision, 'idle')
+      const status = await byName.get('agent_status').execute({}, exec)
+      assert.equal(status.ok, true)
+      assert.ok(Array.isArray(status.result.agents))
+      const ping = await byName.get('agent_ping').execute({ agent: 'nobody' }, exec)
+      assert.deepEqual([ping.ok, ping.code], [false, 'AGENT_NOT_FOUND'])
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+test('agent_status/agent_ping: живые субагенты сессии через DSH-адаптер registry', async () => {
+  await withTempDir(async (dir) => {
+    const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
+    try {
+      const store = workspace.storeFor(dir)
+      store.columns.save({ id: 'in_progress', title: 'In Progress', position: 1 })
+      store.settings.set('pool.models', [{ model: 'sub/subq', count: 1 }])
+      store.cards.create({ id: 'k1', columnId: 'in_progress', title: 'Поток' })
+      store.cards.update('k1', { currentAgent: 'coder-84h', status: 'running' })
+      const liveCalls = []
+      const liveAgents = {
+        list: async (caller, signal) => {
+          liveCalls.push({ kind: 'list', caller, signal })
+          return [{ name: 'coder-84h', status: 'running', sessionId: 's-84h' }]
+        },
+        send: async (caller, name, text, signal) => {
+          liveCalls.push({ kind: 'send', caller, name, text, signal })
+          return { messageId: 'msg-1' }
+        },
+      }
+      const definitions = createToolDefinitions({ workspace, catalog: async () => ['sub/subq'], liveAgents })
+      const byName = new Map(definitions.map((tool) => [tool.name, tool]))
+      const exec = execFor(dir)
+      const status = await byName.get('agent_status').execute({ agent: 'coder-84h' }, exec)
+      assert.equal(status.ok, true)
+      assert.equal(status.result.agents[0].name, 'coder-84h')
+      assert.equal(status.result.agents[0].status, 'running')
+      assert.equal(liveCalls[0].caller, exec.agent)
+      assert.equal(liveCalls[0].signal, exec.signal)
+      const ping = await byName.get('agent_ping').execute({ agent: 'coder-84h' }, exec)
+      assert.equal(ping.ok, true)
+      assert.equal(ping.result.delivered, true)
+      assert.equal(ping.result.messageId, 'msg-1')
+      const sendCall = liveCalls.find((call) => call.kind === 'send')
+      assert.equal(sendCall.caller, exec.agent)
+      assert.equal(sendCall.name, 'coder-84h')
+      assert.match(sendCall.text, /^\[live-status\] coder-84h: /)
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+test('smoke: flow_event and soul tools keep the exec actor and the domain errors', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const exec = execFor(dir)
+      const inserted = await byName.get('soul_insert').execute({ role: 'coder', text: 'Сначала тесты.' }, exec)
+      assert.equal(inserted.ok, true)
+      assert.equal(inserted.result.insertion.author, 'lead')
+      const shown = await byName.get('soul_show').execute({ role: 'coder' }, exec)
+      assert.deepEqual(shown.result.insertions.map((item) => item.text), ['Сначала тесты.'])
+      const set = await byName.get('soul_set').execute({ role: 'coder', text: 'Ты кодер.' }, exec)
+      assert.deepEqual([set.ok, set.code], [false, 'SOUL_FORBIDDEN'])
+      const restored = await byName.get('soul_restore').execute({ role: 'coder', version: 1 }, exec)
+      assert.deepEqual([restored.ok, restored.code], [false, 'SOUL_FORBIDDEN'])
+
+      workspace.storeFor(dir).columns.save({ id: 'in_progress', title: 'In Progress', position: 2 })
+      const card = await byName.get('card_create').execute({ title: 'Flow' }, exec)
+      const moved = await byName.get('flow_event').execute({ card: card.result.id, event: 'start' }, exec)
+      assert.deepEqual([moved.result.ok, moved.result.from, moved.result.to], [true, 'todo', 'coding'])
+      assert.match(byName.get('flow_event').output.render({}, moved)[0].text, /^flow todo → coding/)
+    } finally {
+      workspace.dispose()
+    }
+  })
+})

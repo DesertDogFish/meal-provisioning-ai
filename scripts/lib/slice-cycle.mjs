@@ -84,7 +84,7 @@ export function sliceState(facts = {}) {
 /** CI: зелёный только по нужному коммиту. isAncestor(a,b) - a предок b (true/false/null). */
 export function ciProblems({ head = '', ciStatus = null, isAncestor = () => null } = {}) {
   if (!clean(head)) return ['не определён коммит для сверки CI'];
-  if (!ciStatus) return ['CI не проверен: нет tmp/ci-status.json (node scripts/ci-status.mjs)'];
+  if (!ciStatus) return ['CI не проверен: нет статуса CI в store (node scripts/ci-status.mjs)'];
   if (!ciStatus.sha) return ['в статусе CI нет sha: зелёный не доказан'];
   if (ciStatus.red || !/^success$/i.test(String(ciStatus.conclusion ?? ''))) {
     return [`CI не зелёный: ${ciStatus.conclusion ?? 'red'}`];
