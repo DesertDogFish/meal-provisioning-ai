@@ -61,3 +61,32 @@ export function readLiveAgentsSnapshot({ root = process.cwd(), now = Date.now(),
     return new Set();
   }
 }
+/**
+ * k5931: убрать имена из снимка живых субагентов при перехвате (handover).
+ * Старый агент больше не живой владелец worktree: guard/drift не должен считать
+ * его живым стартом до следующего обновления снимка тиком. Нет файла - ничего.
+ */
+export function dropLiveAgentsSnapshot({ root = process.cwd(), names = [], now = Date.now() } = {}) {
+  const drop = new Set((Array.isArray(names) ? names : []).filter((name) => typeof name === 'string' && name.trim()));
+  if (!drop.size) return { file: liveAgentsSnapshotPath(root), dropped: 0 };
+  const file = liveAgentsSnapshotPath(root);
+  let data;
+  try {
+    data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return { file, dropped: 0 };
+  }
+  const agents = (Array.isArray(data?.agents) ? data.agents : []).filter((row) => !drop.has(row?.name));
+  const dropped = (Array.isArray(data?.agents) ? data.agents.length : 0) - agents.length;
+  if (!dropped) return { file, dropped: 0 };
+  const payload = JSON.stringify({ at: new Date(now).toISOString(), agents }) + '\n';
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = file + '.' + process.pid + '.tmp';
+    fs.writeFileSync(tmp, payload, 'utf8');
+    fs.renameSync(tmp, file);
+  } catch {
+    try { fs.writeFileSync(file, payload, 'utf8'); } catch { /* снимок не критичен */ }
+  }
+  return { file, dropped };
+}

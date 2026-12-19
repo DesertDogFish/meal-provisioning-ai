@@ -13,8 +13,13 @@
  *   | {decision:'idle', reason, detail} - idle не ошибка: «ждать» тоже ответ сервиса.
  * agent_ping не отправляет пинг: он возвращает готовый шаблон, доставка - забота хоста.
  */
+import path from 'node:path';
+
 import { SPAWN_ROLES, chooseForStage } from '../services/spawn.mjs';
 import { collectAgentStatus, pingMessage } from '../services/live-status.mjs';
+import {
+  HANDOVER_ERROR_CODES, HandoverError, detectStalled, handover, resolveLeaseFile,
+} from '../services/handover.mjs';
 import { EVENT_ACTORS } from '../store/events.mjs';
 
 export const RULES_VERSION = '1';
@@ -27,6 +32,9 @@ export const ERROR_CODES = Object.freeze({
   AGENT_NOT_FOUND: 'AGENT_NOT_FOUND',
   INVALID_ARGUMENT: 'INVALID_ARGUMENT',
   CONFIG: 'CONFIG',
+  SESSION_STOP_UNAVAILABLE: 'SESSION_STOP_UNAVAILABLE',
+  SESSION_STOP_FAILED: 'SESSION_STOP_FAILED',
+  ...HANDOVER_ERROR_CODES,
 });
 
 /** Роль этапа по умолчанию: spawn_request без role - это просьба поднять кодера. */
@@ -64,7 +72,7 @@ const optionalText = (value, name) => (value === null || value === undefined ? n
  *   liveAgents - адаптер живых субагентов сессии DSH (services/session-agents.mjs):
  *   дополняет реестр store и доставляет пинг живому агенту.
  */
-export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVersion = RULES_VERSION, liveAgents = null } = {}) {
+export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVersion = RULES_VERSION, liveAgents = null, root = null, now = () => new Date() } = {}) {
   const missing = [
     !has(store?.cards?.get) && 'cards.get',
     !has(store?.cards?.list) && 'cards.list',
@@ -89,8 +97,16 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
     throw new TypeError('createSpawnTools.agent: непустая строка или null');
   }
   if (liveAgents !== null && typeof liveAgents?.list !== 'function') {
-    throw new TypeError('createSpawnTools.liveAgents: нужен адаптер {list, send} или null');
+    throw new TypeError('createSpawnTools.liveAgents: нужен адаптер {list, send, stop} или null');
   }
+  if (root !== null && (typeof root !== 'string' || !root.trim())) {
+    throw new TypeError('createSpawnTools.root: непустая строка или null');
+  }
+  if (typeof now !== 'function') throw new TypeError('createSpawnTools.now: функция часов обязательна');
+  const projectRoot = root ?? (typeof store?.file === 'string' && store.file && store.file !== ':memory:'
+    ? path.dirname(path.dirname(store.file))
+    : null);
+  const leaseFileOf = () => (projectRoot ? resolveLeaseFile(projectRoot) : null);
 
   /**
    * Отказ сервиса на невалидных настройках/данных store - CONFIG: аргументы вызова
@@ -122,7 +138,7 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
     if (cardId !== null && !cardRow) {
       fail(ERROR_CODES.CARD_NOT_FOUND, 'spawn_request.card: карточка «' + cardId + '» не найдена');
     }
-    const outcome = configCall('spawn_request', () => chooseForStage(cardRow, stageRole, { store, now: new Date() }));
+    const outcome = configCall('spawn_request', () => chooseForStage(cardRow, stageRole, { store, now: now() }));
     const provenance = { requestedBy: actor, rulesVersion };
     if (outcome.assigned) return { decision: 'assigned', ...outcome.assigned, ...provenance };
     return { decision: 'idle', reason: outcome.idle.reason, detail: outcome.idle.detail ?? null, ...provenance };
@@ -173,7 +189,8 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
     if (cardId !== null && !cardRow) {
       fail(ERROR_CODES.CARD_NOT_FOUND, 'agent_status.card: карточка «' + cardId + '» не найдена');
     }
-    const report = configCall('agent_status', () => collectAgentStatus({ store, now: new Date() }));
+    const at = now();
+    const report = configCall('agent_status', () => collectAgentStatus({ store, now: at }));
     const live = await readLiveAgents();
     const liveByName = new Map(live.map((session) => [session.name, session]));
     const cardsByAgent = new Map();
@@ -188,6 +205,8 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
     const seen = new Set(agents.map((item) => item.name));
     for (const session of live) {
       if (seen.has(session.name)) continue;
+      // k5931: retired в store (после handover) не воскресает как живой из старого дерева сессии.
+      if (store.agents.get(session.name)?.retiredAt) continue;
       seen.add(session.name);
       agents.push(sessionRecord({ session, at: report.at, cardsByAgent }));
     }
@@ -200,13 +219,23 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
     if (cardRow) agents = agents.filter((item) => item.cardId === cardRow.id);
     const names = new Set(agents.map((item) => item.name));
     const sessionNames = new Set(live.map((session) => session.name));
-    // Живой субагент сессии не мёртв и не завис по данным store: его статус - от хоста.
     const alive = (item) => !sessionNames.has(item.agent);
+    const stalls = configCall('agent_status', () => detectStalled({
+      store, now: at, leaseFile: leaseFileOf(),
+    })).filter((stall) => names.has(stall.agent) && (!cardRow || stall.cardId === cardRow.id));
+    const stallByAgent = new Map(stalls.map((stall) => [stall.agent, stall]));
+    agents = agents.map((item) => {
+      const stall = stallByAgent.get(item.name);
+      return stall
+        ? { ...item, stalled: true, stallMin: stall.stallMin, stallMinutes: stall.stallMinutes, stallReason: stall.reason }
+        : item;
+    });
     return {
       at: report.at,
       agents,
       pings: report.pings.filter((item) => names.has(item.agent) && alive(item)),
       failures: report.failures.filter((item) => names.has(item.agent) && alive(item)),
+      stalls,
     };
   };
 
@@ -222,7 +251,7 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
     const known = store.agents.get(name);
     if (!live && !known) fail(ERROR_CODES.AGENT_NOT_FOUND, 'agent_ping.agent: агент «' + name + '» не найден');
     if (!live && known.retiredAt) fail(ERROR_CODES.AGENT_NOT_FOUND, 'agent_ping.agent: агент «' + name + '» уже вышел (retired)');
-    const report = configCall('agent_ping', () => collectAgentStatus({ store, now: new Date() }));
+    const report = configCall('agent_ping', () => collectAgentStatus({ store, now: now() }));
     const stored = report.agents.find((item) => item.name === name) ?? null;
     const minutes = stored?.minutes ?? 0;
     const status = live ? sessionStatusOf(live.status) : (stored?.status ?? known.status ?? 'idle');
@@ -251,5 +280,156 @@ export function createSpawnTools({ store, actor = 'lead', agent = null, rulesVer
     };
   };
 
-  return Object.freeze({ spawnRequest, agentStatus, agentPing });
+  /**
+   * agent_stop (k5931): остановить текущую работу живой сессии агента через
+   * ctx.subagents.interrupt. Без DSH API/адаптера - явный отказ с инструкцией
+   * (кнопка панели или interrupt_agent владельца).
+   */
+  const agentStop = async ({ agent: requested = null, reason = null } = {}) => {
+    const name = requireText(requested, 'agent_stop.agent');
+    const why = optionalText(reason, 'agent_stop.reason');
+    const known = store.agents.get(name);
+    const live = (await readLiveAgents()).find((session) => session.name === name) ?? null;
+    if (!live && !known) fail(ERROR_CODES.AGENT_NOT_FOUND, 'agent_stop.agent: агент «' + name + '» не найден');
+    if (!liveAgents || typeof liveAgents.stop !== 'function') {
+      fail(ERROR_CODES.SESSION_STOP_UNAVAILABLE,
+        'agent_stop: DSH API остановки сессии недоступен; останови сессию кнопкой панели «Стоп» или interrupt_agent владельца');
+    }
+    let stopped;
+    try {
+      stopped = await liveAgents.stop(name);
+    } catch (error) {
+      if (error?.name === 'AbortError') throw error;
+      const message = String(error?.message ?? error);
+      try {
+        store.events.append({
+          kind: 'agent_stop',
+          ts: now().toISOString(),
+          agent: name,
+          actor,
+          rulesVersion,
+          payload: { agent: name, accepted: false, sessionId: null, reason: why, error: message },
+        });
+      } catch { /* событие не должно скрыть отказ остановки */ }
+      fail(ERROR_CODES.SESSION_STOP_FAILED, 'agent_stop: сессия «' + name + '» не остановлена - ' + message);
+    }
+    const accepted = stopped?.accepted !== false;
+    const event = store.events.append({
+      kind: 'agent_stop',
+      ts: now().toISOString(),
+      agent: name,
+      actor,
+      rulesVersion,
+      payload: {
+        agent: name,
+        accepted,
+        sessionId: stopped?.sessionId ?? null,
+        reason: why,
+        error: null,
+      },
+    });
+    return {
+      agent: name,
+      stopped: accepted,
+      accepted,
+      sessionId: stopped?.sessionId ?? null,
+      ...(why === null ? {} : { reason: why }),
+      eventId: event.id,
+    };
+  };
+
+  /**
+   * agent_handover (k5931): штатный перехват зависшего потока - новому агенту
+   * в том же worktree, lease переходит, замеры закрываются/продолжаются с
+   * сохранением оценки/сложности, файлы и дифф пишутся в tmp/handover-<card>.md,
+   * старая сессия останавливается (ctx.subagents.interrupt), если stopSession.
+   */
+  const agentHandover = async ({
+    card = null, agent: toAgent = null, reason = null, worktree = null,
+    wipCommit = false, stopSession = true,
+  } = {}) => {
+    const cardId = requireText(card, 'agent_handover.card');
+    const to = optionalText(toAgent, 'agent_handover.agent');
+    const why = optionalText(reason, 'agent_handover.reason');
+    const wt = optionalText(worktree, 'agent_handover.worktree');
+    if (wipCommit !== undefined && wipCommit !== null && typeof wipCommit !== 'boolean') {
+      fail(ERROR_CODES.INVALID_ARGUMENT, 'agent_handover.wipCommit: true или false');
+    }
+    if (stopSession !== undefined && stopSession !== null && typeof stopSession !== 'boolean') {
+      fail(ERROR_CODES.INVALID_ARGUMENT, 'agent_handover.stopSession: true или false');
+    }
+    const shouldStop = stopSession !== false;
+    let outcome;
+    try {
+      outcome = handover({
+        store, cardId, toAgent: to, reason: why, worktree: wt, root: projectRoot,
+        leaseFile: leaseFileOf(), now: now(), actor, rulesVersion,
+        wipCommit: wipCommit === true, stopSession: shouldStop,
+      });
+    } catch (error) {
+      if (error instanceof HandoverError) fail(error.code, error.message);
+      if (error instanceof TypeError || error instanceof RangeError) {
+        fail(ERROR_CODES.CONFIG, 'agent_handover: конфигурация или данные store невалидны - ' + error.message);
+      }
+      throw error;
+    }
+    let sessionStopped = false;
+    let sessionStopError = null;
+    let sessionStopNote = null;
+    if (!shouldStop) {
+      sessionStopNote = 'stopSession=false: старая сессия не остановлена';
+    } else if (!liveAgents || typeof liveAgents.stop !== 'function') {
+      sessionStopNote = 'DSH API остановки сессии недоступен: останови старую сессию кнопкой панели «Стоп» или interrupt_agent';
+    } else {
+      try {
+        const stopped = await liveAgents.stop(outcome.fromAgent);
+        sessionStopped = stopped?.accepted !== false;
+        const event = store.events.append({
+          kind: 'agent_stop',
+          ts: now().toISOString(),
+          cardId,
+          agent: outcome.fromAgent,
+          actor,
+          rulesVersion,
+          payload: {
+            agent: outcome.fromAgent,
+            accepted: sessionStopped,
+            sessionId: stopped?.sessionId ?? null,
+            reason: 'handover',
+            error: null,
+          },
+        });
+        sessionStopNote = sessionStopped ? null : 'сессия не приняла interrupt';
+        outcome.stopEventId = event.id;
+      } catch (error) {
+        if (error?.name === 'AbortError') throw error;
+        sessionStopError = String(error?.message ?? error);
+        try {
+          store.events.append({
+            kind: 'agent_stop',
+            ts: now().toISOString(),
+            cardId,
+            agent: outcome.fromAgent,
+            actor,
+            rulesVersion,
+            payload: {
+              agent: outcome.fromAgent,
+              accepted: false,
+              sessionId: null,
+              reason: 'handover',
+              error: sessionStopError,
+            },
+          });
+        } catch { /* аудит не должен терять результат перехвата */ }
+      }
+    }
+    return {
+      ...outcome,
+      sessionStopped,
+      ...(sessionStopError === null ? {} : { sessionStopError }),
+      ...(sessionStopNote === null ? {} : { sessionStopNote }),
+    };
+  };
+
+  return Object.freeze({ spawnRequest, agentStatus, agentPing, agentHandover, agentStop });
 }

@@ -7,6 +7,7 @@ import { shortTitle } from './dashboard-sections.mjs';
 import { injectBudgetStatus } from './services/inject-source.mjs';
 import { DEFAULT_WINDOW, calibrateCoefficients, predictFor } from './guard/lib/estimate-calibration.mjs';
 import { calibrationRecordsFromStore } from './estimate.mjs';
+import { detectStalled, resolveLeaseFile } from './services/handover.mjs';
 
 const MISSING = (reason) => 'нет данных: ' + reason;
 
@@ -74,7 +75,7 @@ function sectionInProgress(progress, now) {
       c.model || MISSING('модель не записана'),
       c.stage || 'этап не заявлен',
       estimateText(c),
-      elapsedText(c, now),
+      elapsedText(c, now) + (c.stalled ? ' · завис ' + (c.stallMinutes ?? '?') + ' мин' : ''),
     ].map(cell).join(' | ') + ' |');
   }
   return lines.join('\n');
@@ -342,13 +343,15 @@ function openByCard(measurements) {
  * Раздел 1: карточки колонки In Progress и их открытые замеры; прогноз - тот же
  * predictFor, что в брифе/guard/панели: группа → модель×тип → модель → C → глобальный k.
  */
-function inProgressFromStore(store, calibration) {
+function inProgressFromStore(store, calibration, stalls = []) {
   const column = columnByTitle(store, 'In Progress');
   if (!column) return { error: 'на доске нет колонки In Progress' };
   const byCard = openByCard(openMeasurements(store));
+  const stallByCard = new Map((stalls ?? []).map((stall) => [stall.cardId, stall]));
   return {
     cards: store.cards.listByColumn(column.id).map((card) => {
       const measurement = byCard.get(card.id) ?? null;
+      const stall = stallByCard.get(card.id) ?? null;
       const complexity = card.complexity ?? measurement?.complexity ?? null;
       const baseMin = card.estimateMin ?? measurement?.estimateMin ?? null;
       const agent = measurement?.agent ?? card.currentAgent ?? null;
@@ -382,6 +385,7 @@ function inProgressFromStore(store, calibration) {
           ? undefined
           : (complexity === null ? 'нет сложности C' : (prediction?.source === 'нет данных' ? 'нет калибровки' : prediction?.source ?? 'нет калибровки')),
         estimateReason: noEstimate ? 'у карточки и её замера нет оценки' : undefined,
+        ...(stall ? { stalled: true, stallMinutes: stall.minutes, stallAgent: stall.agent } : {}),
       };
     }),
   };
@@ -489,7 +493,7 @@ const REQUIRED_REPOS = [['columns', 'list'], ['cards', 'listByColumn'], ['events
  * @param {object} [params.pool] - переопределение раздела 9.
  * @returns {string} markdown-блок с теми же 9 разделами, что у renderTickReport
  */
-export function buildTickReport({ store, now = new Date(), ...sources } = {}) {
+export function buildTickReport({ store, now = new Date(), root = null, ...sources } = {}) {
   const missing = REQUIRED_REPOS
     .filter(([repo, method]) => typeof store?.[repo]?.[method] !== 'function')
     .map(([repo]) => repo);
@@ -501,9 +505,15 @@ export function buildTickReport({ store, now = new Date(), ...sources } = {}) {
     closedBefore: lastIteration?.error ? null : lastIteration?.closedAt ?? null,
     window: calibrationWindowOf(store),
   });
+  let stalls = Array.isArray(sources.stalls) ? sources.stalls : null;
+  if (stalls === null && typeof store.agents?.listActive === 'function') {
+    try {
+      stalls = detectStalled({ store, now: at, leaseFile: root ? resolveLeaseFile(root) : null });
+    } catch { stalls = []; }
+  }
   return renderTickReport({
     now: at,
-    inProgress: sources.inProgress ?? inProgressFromStore(store, calibration),
+    inProgress: sources.inProgress ?? inProgressFromStore(store, calibration, stalls ?? []),
     lastIteration,
     practices: sources.practices,
     calibration,

@@ -68,5 +68,46 @@ export function createSessionAgents({ subagents = null, agents = null } = {}) {
     return { messageId };
   };
 
-  return Object.freeze({ list, send, remember });
+  /**
+   * k5931: остановить текущую работу живой сессии агента через DSH API
+   * ctx.subagents.interrupt(targetId, { kind: 'user' }). Имя резолвится через
+   * дерево вызывающего (или запомненного lead), а без него - по строке list()
+   * с sessionId. Без API interrupt - понятная ошибка (тогда остаётся кнопка
+   * панели/явная инструкция владельцу).
+   */
+  const stop = async (caller, name, signal) => {
+    const runtime = serviceOf(subagents);
+    if (!runtime || typeof runtime.interrupt !== 'function') {
+      throw new Error('остановка сессии недоступна: сервис DSH subagents не даёт interrupt');
+    }
+    const actor = caller ?? lastCaller;
+    let targetId = null;
+    if (actor && typeof runtime.resolveName === 'function') {
+      try {
+        targetId = await runtime.resolveName(actor, name, signal);
+      } catch (error) {
+        if (error?.name === 'AbortError') throw error;
+      }
+    }
+    if (!targetId) {
+      const rows = await list(actor ?? caller, signal);
+      targetId = rows.find((row) => row.name === name && row.sessionId)?.sessionId ?? null;
+    }
+    if (!targetId) throw new Error('живая сессия агента «' + name + '» не найдена');
+    runtime.interrupt(targetId, { kind: 'user' });
+    return { accepted: true, sessionId: targetId };
+  };
+
+  /** Остановить живую сессию по известному sessionId (без резолва имени). */
+  const stopById = (sessionId) => {
+    if (typeof sessionId !== 'string' || !sessionId.trim()) throw new Error('stopById: нужен sessionId');
+    const runtime = serviceOf(subagents);
+    if (!runtime || typeof runtime.interrupt !== 'function') {
+      throw new Error('остановка сессии недоступна: сервис DSH subagents не даёт interrupt');
+    }
+    runtime.interrupt(sessionId, { kind: 'user' });
+    return { accepted: true, sessionId };
+  };
+
+  return Object.freeze({ list, send, stop, stopById, remember });
 }

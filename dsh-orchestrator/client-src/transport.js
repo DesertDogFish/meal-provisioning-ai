@@ -48,6 +48,8 @@ export const ROUTES = Object.freeze({
   // §5A.16: агенты, релизы, эксперименты и поиск - те же пути, что у PANEL_ROUTES хоста.
   agentStatus: Object.freeze({ method: 'GET', path: '/agents' }),
   agentPing: Object.freeze({ method: 'POST', path: '/agents/ping' }),
+  agentStop: Object.freeze({ method: 'POST', path: '/agents/stop' }),
+  agentHandover: Object.freeze({ method: 'POST', path: '/agents/handover' }),
   agentRetire: Object.freeze({ method: 'POST', path: '/agents/retire' }),
   releaseList: Object.freeze({ method: 'GET', path: '/releases' }),
   releaseShow: Object.freeze({ method: 'GET', path: '/releases/show' }),
