@@ -99,11 +99,21 @@ export function normalizePool(pool) {
  * agents.status в слое хранилища ещё не пишется (agents.recordLive - контракт §7.2),
  * поэтому «занят» выводится из карточки и замера, а не из кэша статуса.
  */
+const CLOSED_COLUMN_IDS = new Set(['done', 'archive']);
+
+/** Карточка в Done/Archive не держит агента, даже если в строке остался status running. */
+function isClosedCard(store, card) {
+  if (CLOSED_COLUMN_IDS.has(card.columnId)) return true;
+  const title = store.columns?.get?.(card.columnId)?.title?.trim().toLowerCase();
+  return title === 'done' || title === 'archive';
+}
+
 export function busyAgents(store) {
   const active = store.agents.listActive();
   const byName = new Map(active.map((agent) => [agent.name, agent]));
   const busy = new Map();
   for (const card of store.cards.list()) {
+    if (isClosedCard(store, card)) continue;
     if (card.currentAgent && card.status === 'running' && byName.has(card.currentAgent)) {
       busy.set(card.currentAgent, byName.get(card.currentAgent));
     }

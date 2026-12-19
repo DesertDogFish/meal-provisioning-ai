@@ -128,7 +128,9 @@ export function createFlowTools({ store, actor = 'lead', agent = null, rulesVers
       });
     }
     if (flow.stages[to].final) {
-      store.cards.update(card.id, { status: 'done', statusReason: null, blockedReason: null, doneAt: ts });
+      store.cards.update(card.id, {
+        status: 'done', statusReason: null, blockedReason: null, doneAt: ts, currentAgent: null, currentModel: null,
+      });
     } else {
       store.cards.update(card.id, { status: 'waiting', statusReason: null, blockedReason: null });
     }
