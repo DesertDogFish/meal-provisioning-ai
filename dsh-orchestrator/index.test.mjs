@@ -18,6 +18,7 @@ const CANONICAL = [
   'release_create', 'release_scope', 'release_show', 'release_checks', 'release_push',
   'release_block', 'release_cancel',
   'ci_status', 'check_run', 'backup_create', 'backup_restore', 'prune_run',
+  'hook_install', 'hook_uninstall',
   'experiment_list', 'experiment_start', 'experiment_stop',
   'notification_list', 'notification_ack',
 ]

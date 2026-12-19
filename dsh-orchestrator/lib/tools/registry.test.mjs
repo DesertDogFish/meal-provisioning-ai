@@ -40,12 +40,12 @@ async function setup(dir) {
   return { workspace, byName: new Map(definitions.map((tool) => [tool.name, tool])) }
 }
 
-test('definitions: 54 canonical names, unique, full DSH contract', () => {
+test('definitions: 56 canonical names, unique, full DSH contract', () => {
   const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
   try {
     const definitions = createToolDefinitions({ workspace, catalog: async () => ['sub/subq-savant-1.4'] })
-    assert.equal(definitions.length, 54)
-    assert.equal(new Set(definitions.map((tool) => tool.name)).size, 54)
+    assert.equal(definitions.length, 56)
+    assert.equal(new Set(definitions.map((tool) => tool.name)).size, 56)
     for (const tool of definitions) {
       assert.equal(typeof tool.description, 'string')
       assert.equal(tool.parameters.type, 'object')

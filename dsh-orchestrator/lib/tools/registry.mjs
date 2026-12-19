@@ -30,6 +30,7 @@ import { SettingToolError, createSettingTools } from './settings.mjs';
 import { SoulToolError, createSoulTools } from './soul.mjs';
 import { SpawnToolError, createSpawnTools } from './spawn.mjs';
 import { GuardToolError, createGuardTools } from './guard.mjs';
+import { HookToolError, createHookTools } from './hooks.mjs';
 import { GUARD_SECTIONS } from '../guard/index.mjs';
 
 /** Отказ уровня реестра: нет workspace, сервис не смонтирован, плагин выгружен. */
@@ -318,7 +319,8 @@ export function defineTool({ name, description, parameters, invoke, render = (_a
           || error instanceof ReleaseToolError || error instanceof ProviderError
           || error instanceof CiToolError || error instanceof ExperimentToolError
           || error instanceof MaintenanceToolError || error instanceof NotificationToolError
-          || error instanceof RegistryToolError || error instanceof GuardToolError) {
+          || error instanceof RegistryToolError || error instanceof GuardToolError
+          || error instanceof HookToolError) {
           return { ok: false, code: error.code, message: error.message };
         }
         if (error instanceof TypeError) return { ok: false, code: 'INVALID_ARGUMENT', message: error.message };
@@ -805,6 +807,18 @@ const SPECS = Object.freeze([
     call: (api, args) => api.guard.guardCheck(args),
   },
   {
+    name: 'hook_install',
+    description: 'Install the orchestrator git hooks (pre-commit, commit-msg, pre-push) into the common git dir; existing hooks are backed up byte-for-byte first.',
+    parameters: objectSchema(),
+    call: (api) => api.hooks.hookInstall(),
+  },
+  {
+    name: 'hook_uninstall',
+    description: 'Remove the orchestrator git hooks and restore the backed-up originals byte-for-byte; foreign hooks without a backup are left untouched.',
+    parameters: objectSchema(),
+    call: (api) => api.hooks.hookUninstall(),
+  },
+  {
     name: 'experiment_list',
     description: 'List experiments, optionally filtered by status.',
     parameters: objectSchema({
@@ -899,6 +913,7 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
       models: createModelTools({ catalog }),
       pool: async () => createPoolTools({ store, actor, modelCatalog: await catalogOrNull() }),
       guard: createGuardTools({ root, exec }),
+      hooks: createHookTools({ root }),
     };
   };
 
