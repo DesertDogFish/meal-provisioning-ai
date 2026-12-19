@@ -11,6 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { rulesVersion } from '../experiments/effective-settings.mjs';
 import { openStore } from '../store/index.mjs';
+import { createPoolTools } from '../tools/pool.mjs';
 import { TICK_KINDS, tick } from './tick.mjs';
 
 const NOW = new Date('2026-12-17T12:00:00.000Z');
@@ -340,6 +341,84 @@ describe('tick: live-status агентов', () => {
     assert.deepEqual(kinds(events), [TICK_KINDS.tickError, TICK_KINDS.pushOverdue]);
     match(events[0].payload, { step: 'live_status' });
     assert.match(events[0].payload.message, /recordLive/);
+  });
+});
+
+
+describe('tick: автозакрытие зависших замеров', () => {
+  const MODEL = 'test/model-a';
+  const pool = () => createPoolTools({ store }).poolShow();
+  const closeEvents = () => store.events.list({ kind: TICK_KINDS.boardRollback, limit: 1000 })
+    .filter((event) => event.payload?.action === 'close');
+
+  it('мёртвый агент: замер закрыт временем последней активности, слот пула свободен', () => {
+    store.settings.set('pool.models', [{ model: MODEL, count: 1 }]);
+    cardIn('k1', 'c1');
+    store.agents.register({ name: 'coder-dead', model: MODEL, createdAt: ago(30) });
+    const measurement = store.measurements.add({ cardId: 'k1', agent: 'coder-dead', model: MODEL, startTs: ago(25) });
+    contact('coder-dead', 20);
+    assert.deepEqual(pool().map((entry) => [entry.busy, entry.free]), [[1, 0]]);
+
+    const events = run({ liveStatus: { sessions: { 'coder-dead': { status: 'closed', lastSeenAt: ago(2) } } } });
+
+    assert.deepEqual(kinds(events), ['agent_fail', TICK_KINDS.boardRollback]);
+    assert.equal(store.measurements.get(measurement.id).finishTs, ago(20));
+    match(events[1], { agent: 'coder-dead' });
+    match(events[1].payload, {
+      source: 'tick',
+      action: 'close',
+      measurementId: measurement.id,
+      startTs: ago(25),
+      finishTs: ago(20),
+      reason: 'auto:agent-gone',
+    });
+    assert.deepEqual(pool().map((entry) => [entry.busy, entry.free]), [[0, 1]]);
+  });
+
+  it('живой агент: замер не закрывается', () => {
+    store.settings.set('pool.models', [{ model: MODEL, count: 1 }]);
+    cardIn('k1', 'c1');
+    store.agents.register({ name: 'coder-live', model: MODEL, createdAt: ago(15) });
+    const measurement = store.measurements.add({ cardId: 'k1', agent: 'coder-live', model: MODEL, startTs: ago(15) });
+    contact('coder-live', 2);
+    assert.deepEqual(run({ liveStatus: { leases: [{ owner: 'coder-live', heartbeat: ago(1) }] } }), []);
+    assert.equal(store.measurements.get(measurement.id).finishTs, null);
+    assert.equal(pool()[0].busy, 1);
+  });
+
+  it('повторный тик не пишет второе событие', () => {
+    cardIn('k1', 'c1');
+    store.agents.register({ name: 'coder-dead', createdAt: ago(30) });
+    store.measurements.add({ cardId: 'k1', agent: 'coder-dead', startTs: ago(25) });
+    contact('coder-dead', 20);
+    const config = { liveStatus: { sessions: { 'coder-dead': { status: 'closed', lastSeenAt: ago(2) } } } };
+    assert.deepEqual(kinds(run(config)), ['agent_fail', TICK_KINDS.boardRollback]);
+    assert.deepEqual(run(config), []);
+    assert.equal(closeEvents().length, 1);
+  });
+
+  it('TTL: замер без продления закрывается auto:ttl', () => {
+    cardIn('k1', 'c1');
+    store.agents.register({ name: 'coder-idle', createdAt: ago(100) });
+    const measurement = store.measurements.add({ cardId: 'k1', agent: 'coder-idle', startTs: ago(90) });
+    contact('coder-idle', 70);
+    const events = run({
+      agents: { maxSessionMinutes: 60 },
+      liveStatus: { leases: [{ owner: 'coder-idle', heartbeat: ago(1) }] },
+    });
+    assert.deepEqual(kinds(events), [TICK_KINDS.boardRollback, TICK_KINDS.agentTtl]);
+    match(events[0].payload, { action: 'close', measurementId: measurement.id, finishTs: ago(70), reason: 'auto:ttl' });
+    assert.equal(store.measurements.get(measurement.id).finishTs, ago(70));
+  });
+
+  it('TTL с продлением: свежая активность держит замер открытым', () => {
+    cardIn('k1', 'c1');
+    store.agents.register({ name: 'coder-busy', createdAt: ago(100) });
+    const measurement = store.measurements.add({ cardId: 'k1', agent: 'coder-busy', startTs: ago(90) });
+    contact('coder-busy', 2);
+    run({ agents: { maxSessionMinutes: 60 }, liveStatus: { leases: [{ owner: 'coder-busy', heartbeat: ago(1) }] } });
+    assert.equal(store.measurements.get(measurement.id).finishTs, null);
+    assert.equal(closeEvents().length, 0);
   });
 });
 

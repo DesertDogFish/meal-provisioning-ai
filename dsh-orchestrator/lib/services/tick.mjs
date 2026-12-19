@@ -6,6 +6,9 @@
  *  - замеры: открытый замер без карточки закрывается;
  *  - live-status: статус агентов из инфраструктуры пишется в agents; завис - шаблонный
  *    пинг (без модели), мёртв - agent_fail и retired;
+ *  - зависшие замеры: у мёртвого агента (retired/dead) активность старше stalePingMin -
+ *    замер закрывается (auto:agent-gone, finish = последняя активность, не now); замер
+ *    старше TTL без продления - auto:ttl; займ пула освобождается в этом же тике;
  *  - TTL агентов: от первого start-замера дольше agents.maxSessionMinutes - agent_ttl
  *    (пересоздание делает спавн, а не тик);
  *  - хвост пуша: ветка цикла впереди origin дольше gates.unpushedMainMinutes - push_overdue;
@@ -45,6 +48,16 @@ export const TICK_KINDS = Object.freeze({
   pruneRun: 'prune_run',
   guardHit: 'guard_hit',
   tickError: 'tick_error',
+});
+
+/**
+ * Причины автозакрытия зависшего замера. Отдельного вида события в O.2 нет: закрытие
+ * замера пишется board_rollback с action='close' (тот же вид у reconcile осиротевших
+ * замеров), причина - в payload.reason.
+ */
+export const AUTO_CLOSE_REASONS = Object.freeze({
+  agentGone: 'auto:agent-gone',
+  ttl: 'auto:ttl',
 });
 
 /** Дефолты O.6: release.blockRemindMin = 60, suspended.remindMin = 120. */
@@ -226,6 +239,69 @@ function checkLiveStatus({ store, nowMs, config, emitted }) {
     sendPing: typeof live.sendPing === 'function' ? live.sendPing : null,
   });
   emitted.push(...store.events.list({ afterId }));
+}
+
+/** Агент мёртв по live-status: retired терминален, dead - до retire того же тика. */
+const agentIsGone = (agent) => Boolean(agent)
+  && (Boolean(agent.retiredAt) || agent.status === 'retired' || agent.status === 'dead');
+
+/** Последняя активность: действие важнее контакта, у агента без записей - старт замера. */
+function activityAtOf(agent, measurement) {
+  const value = agent?.lastActionAt ?? agent?.lastSeenAt ?? measurement.startTs;
+  const ms = Date.parse(String(value ?? ''));
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+}
+
+/**
+ * Решение по одному открытому замеру или null.
+ * agent-gone: агент мёртв, а активности нет дольше stalePingMin (окно прощения: мёртвый
+ * агент мог оставить хвост в полёте); ttl: замер старше maxSessionMinutes и с тех пор
+ * не продлевался активностью. finishTs - последняя активность, а не now: тик не раздувает факт.
+ */
+function autoCloseDecision({ agent, measurement, nowMs, stalePingMin, ttlMin }) {
+  const activityAt = activityAtOf(agent, measurement);
+  const idleMin = minutesSince(activityAt, nowMs);
+  if (idleMin === null) return null;
+  const startMs = Date.parse(measurement.startTs);
+  const finishTs = Number.isFinite(startMs) && Date.parse(activityAt) < startMs ? measurement.startTs : activityAt;
+  if (agentIsGone(agent) && idleMin > stalePingMin) return { reason: AUTO_CLOSE_REASONS.agentGone, finishTs };
+  const ageMin = minutesSince(measurement.startTs, nowMs);
+  if (ageMin !== null && ageMin >= ttlMin && idleMin >= ttlMin) return { reason: AUTO_CLOSE_REASONS.ttl, finishTs };
+  return null;
+}
+
+/**
+ * Зависшие замеры: закрыть замеры мёртвых агентов и пережившие TTL. Займ пула - это
+ * открытый замер (pool_show считает занятость по ним), поэтому закрытие в том же тике
+ * освобождает слот. Идемпотентность - состоянием: закрытый замер больше не открыт.
+ */
+function autoCloseMeasurements({ store, nowMs, config, emit }) {
+  const stalePingMin = positiveOr(config?.agents?.stalePingMin, DEFAULT_STALE_PING_MIN);
+  const ttlMin = maxSessionMinutes(config);
+  for (const measurement of openMeasurements(store)) {
+    const agent = measurement.agent ? store.agents.get(measurement.agent) : null;
+    const decision = autoCloseDecision({ agent, measurement, nowMs, stalePingMin, ttlMin });
+    if (!decision) continue;
+    const cardId = measurement.cardId && store.cards.get(measurement.cardId) ? measurement.cardId : null;
+    const who = measurement.agent ?? 'без агента';
+    store.transaction(() => {
+      store.measurements.finish(measurement.id, { finishTs: decision.finishTs });
+      emit({
+        kind: TICK_KINDS.boardRollback,
+        cardId,
+        agent: measurement.agent,
+        payload: {
+          source: 'tick',
+          detail: 'закрыт замер ' + measurement.id + ' (' + who + '): ' + decision.reason,
+          measurementId: measurement.id,
+          action: 'close',
+          startTs: measurement.startTs,
+          finishTs: decision.finishTs,
+          reason: decision.reason,
+        },
+      });
+    });
+  }
 }
 
 /**
@@ -455,6 +531,7 @@ export const TICK_CHECKS = Object.freeze([
   ['reconcile_board', reconcileBoard],
   ['reconcile_measurements', reconcileMeasurements],
   ['live_status', checkLiveStatus],
+  ['auto_close_measurements', autoCloseMeasurements],
   ['agent_ttl', checkAgentTtl],
   ['push_tail', checkPushTail],
   ['suspended_remind', checkSuspendedReminders],
