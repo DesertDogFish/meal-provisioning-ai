@@ -8,8 +8,9 @@
 //   node scripts/spec-drift.mjs --write      отчёт в docs/spec-drift.md
 //   node scripts/spec-drift.mjs --strict     exit 1, если есть расхождения
 //
-// Каждая строка отчёта: элемент | спека | код | статус. Спека остаётся источником формы таблиц
-// (O.1) и реестра событий (O.2); рекомендация «чинить кодом или спекой» - эвристика для владельца.
+// Каждая строка отчёта: элемент | спека | код | статус. Источник формы таблиц - schema.sql; O.1
+// ссылается на него (режим ссылки, k5886) или несёт устаревший sql-блок (сверяется построчно).
+// Реестр событий (O.2) остаётся в спеке; рекомендация «чинить кодом или спекой» - эвристика для владельца.
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -190,10 +191,14 @@ export function parseSchemaSql(text) {
   return { tables, indexes };
 }
 
-/** O.1 из спеки: версия схемы из комментария и DDL из sql-фенса. */
+/**
+ * O.1 из спеки: версия схемы и источник DDL. Два режима:
+ * - sql-фенс (```sql ... ```) - legacy-дубль DDL, сверяется построчно с schema.sql;
+ * - без фенса - ссылка на schema.sql (k5886): reference - путь файла-источника формы таблиц.
+ */
 export function extractO1(specText) {
   const section = specSection(specText, 'O\\.1');
-  if (!section) return { found: false, userVersion: null, ddl: '' };
+  if (!section) return { found: false, userVersion: null, ddl: '', reference: '' };
   const lines = section.lines;
   const start = lines.findIndex((line) => /^```sql\b/.test(line.trim()));
   let ddl = '';
@@ -201,8 +206,16 @@ export function extractO1(specText) {
     const end = lines.findIndex((line, index) => index > start && /^```/.test(line.trim()));
     ddl = lines.slice(start + 1, end < 0 ? lines.length : end).join('\n');
   }
-  const version = /PRAGMA\s+user_version\s*=\s*(\d+)/i.exec(ddl);
-  return { found: true, userVersion: version ? Number(version[1]) : null, ddl };
+  const body = lines.join('\n');
+  const version = /PRAGMA\s+user_version\s*=\s*(\d+)/i.exec(ddl || body)
+    ?? /SCHEMA_VERSION\s*=\s*(\d+)/i.exec(body);
+  const refMatch = /`([^`]*schema\.sql)`/.exec(body);
+  return {
+    found: true,
+    userVersion: version ? Number(version[1]) : null,
+    ddl,
+    reference: start >= 0 ? '' : (refMatch ? refMatch[1] : ''),
+  };
 }
 
 const describeColumn = (column) => {
@@ -219,11 +232,24 @@ const sameList = (left, right) => {
   return left.length === right.length && left.every((item, index) => item === right[index]);
 };
 
-/** O.1 DDL против schema.sql: таблицы, колонки, типы, NOT NULL, DEFAULT, CHECK IN, индексы, user_version. */
-export function compareDdl({ specDdl, codeDdl, specUserVersion = null, codeSchemaVersion = null }) {
+/**
+ * O.1 DDL против schema.sql: таблицы, колонки, типы, NOT NULL, DEFAULT, CHECK IN, индексы, user_version.
+ * Режим ссылки (specReference без sql-блока, k5886): одна строка «источник DDL» сверяет путь ссылки
+ * с путём schema.sql, построчная сверка DDL не ведётся - дубля в спеке нет.
+ */
+export function compareDdl({ specDdl, codeDdl, specUserVersion = null, codeSchemaVersion = null, specReference = '', codeSchemaPath = '' }) {
   const spec = parseSchemaSql(specDdl);
   const code = parseSchemaSql(codeDdl);
   const rows = [];
+  const normalizePath = (value) => String(value ?? '').replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
+  if (!String(specDdl ?? '').trim() && specReference) {
+    const expected = codeSchemaPath || 'schema.sql';
+    const sameRef = normalizePath(specReference) === normalizePath(expected);
+    rows.push(row('O.1 DDL', 'источник DDL', specReference, expected,
+      sameRef ? STATUS.match : STATUS.mismatch,
+      sameRef ? '' : 'спека',
+      sameRef ? '' : 'O.1 ссылается на другой файл схемы: источник формы таблиц - schema.sql'));
+  }
   if (specUserVersion !== null || codeSchemaVersion !== null) {
     const same = specUserVersion === codeSchemaVersion;
     rows.push(row('O.1 DDL', 'PRAGMA user_version',
@@ -233,6 +259,7 @@ export function compareDdl({ specDdl, codeDdl, specUserVersion = null, codeSchem
       'спека',
       same ? '' : 'O.1 описывает одну версию, код уже мигрировал дальше: O.1 обновляет владелец'));
   }
+  if (!String(specDdl ?? '').trim() && specReference) return rows;
   for (const table of [...new Set([...spec.tables.keys(), ...code.tables.keys()])]) {
     const specTable = spec.tables.get(table);
     const codeTable = code.tables.get(table);
@@ -592,11 +619,18 @@ export function summarize(rows) {
 }
 
 /** Полный отчёт: строки всех трёх сверок и сводка. */
-export function buildSpecDriftReport({ specText, schemaText, registry, nonO2 = {}, schemaFor, codeKeys = [], dbText = '', backupText = '' }) {
+export function buildSpecDriftReport({ specText, schemaText, registry, nonO2 = {}, schemaFor, codeKeys = [], dbText = '', backupText = '', schemaPath = '' }) {
   const o1 = extractO1(specText);
   const version = /SCHEMA_VERSION\s*=\s*(\d+)/.exec(dbText);
   const rows = [
-    ...compareDdl({ specDdl: o1.ddl, codeDdl: schemaText, specUserVersion: o1.userVersion, codeSchemaVersion: version ? Number(version[1]) : null }),
+    ...compareDdl({
+      specDdl: o1.ddl,
+      codeDdl: schemaText,
+      specUserVersion: o1.userVersion,
+      codeSchemaVersion: version ? Number(version[1]) : null,
+      specReference: o1.reference,
+      codeSchemaPath: schemaPath,
+    }),
     ...compareEvents({ specEvents: extractO2(specText), registry, nonO2 }),
     ...compareSettings({ specSettings: extractO6(specText), schemaFor }),
     ...extraSettingRows({ codeKeys, specSettings: extractO6(specText) }),
@@ -703,7 +737,7 @@ async function main() {
   const report = buildSpecDriftReport({
     specText, schemaText, registry: code.registry, nonO2: code.nonO2, schemaFor: code.schemaFor,
     codeKeys: listRegisteredSettingKeys(settingsText),
-    dbText, backupText,
+    dbText, backupText, schemaPath: pick('schema'),
   });
   if (options.flags.has('json')) {
     process.stdout.write(JSON.stringify(report) + '\n');

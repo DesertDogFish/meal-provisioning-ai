@@ -1,20 +1,19 @@
--- Схема БД оркестратора (k4636, k4721, k4749). Канон формы таблиц - Приложение O.1
--- (tasks/orchestrator-plugin-epic.md, v4.1): расхождение кода с O.1 = баг кода или правка O.1.
+-- Схема БД оркестратора - единственный источник DDL (k4636, k4721, k4749, k5886):
+-- Приложение O.1 спеки (tasks/orchestrator-plugin-epic.md) ссылается сюда за формой таблиц.
 -- Применяется целиком из db.mjs при user_version < SCHEMA_VERSION. Таблицы IF NOT EXISTS:
 -- повторное применение безопасно, старые БД добирают колонки ALTER TABLE в db.mjs.
 -- Время - ISO-8601 UTC строкой: лексикографический порядок совпадает с хронологическим.
 --
--- Waiver-отклонения от O.1 (k4749; причина и follow-up, подробно - tasks/revise-v41.md):
---  1) measurements.agent/model nullable (O.1: NOT NULL): store API пишет туда NULL по умолчанию
+-- Сознательные отклонения от ранней формы O.1 (k4749; подробно - tasks/revise-v41.md):
+--  1) measurements.agent/model nullable: store API пишет туда NULL по умолчанию
 --     (measurements.add), v2-строки тоже содержат NULL; ужесточение требует правки API и вызовов
 --     вне среза (k5085). measurements.stages_json с v5 NOT NULL: миграция отказывает при NULL.
---  2) agents.base_name/model nullable (O.1: NOT NULL): agents.register вне среза допускает null
+--  2) agents.base_name/model nullable: agents.register вне среза допускает null
 --     (k5085: то же ограничение среза, что у measurements.agent/model).
---  3) agents.status: O.1 v4.1 перечисляет running|idle|retired, а live-status (§13.6) различает
---     stale/dead: схема v4 принимает пять статусов (k4831). O.1 правит владелец, не код.
+--  3) agents.status: live-status (§13.6) различает stale/dead; схема v4 принимает пять статусов (k4831).
 -- events.payload_json хранит JSON 'null', когда payload нет: колонка NOT NULL, а контракт
 -- events.append по-прежнему отдаёт null (не строку "null").
--- measurements.stages_json: O.1 DEFAULT '{}', здесь '[]' - store читает JSON-массив этапов
+-- measurements.stages_json: DEFAULT '[]' - store читает JSON-массив этапов
 -- (toMeasurement), объект '{}' ломал бы appendStage; NOT NULL с v5 (k5085).
 -- PRAGMA foreign_keys здесь не ставится: это настройка соединения, её включает openDatabase;
 -- файл схемы описывает только форму таблиц (иначе сырые потребители schemaSql получают чужой режим).
@@ -185,8 +184,7 @@ CREATE TABLE IF NOT EXISTS settings (
 -- Статус CI по ветке (k5843): runtime-состояние процесса, общее для всех worktree,
 -- а не эфемерный tmp-файл. branch - PK: на ветку один актуальный статус; jobs_json -
 -- JSON-массив упавших job'ов (как events.payload_json). conclusion нужен правилам:
--- cancelled/timed_out не красные, но и не зелёные. O.1 таблицу пока не описывает
--- (как notifications, k5812): O.1 правит владелец, не код.
+-- cancelled/timed_out не красные, но и не зелёные.
 CREATE TABLE IF NOT EXISTS ci_status (
   branch     TEXT PRIMARY KEY,
   sha        TEXT NOT NULL DEFAULT '',
@@ -237,7 +235,6 @@ CREATE TABLE IF NOT EXISTS command_receipts (
 
 -- Уведомления центра S8 (k5812): payload - JSON-объект строкой, как events.payload_json.
 -- acked_at/acked_by заполняются один раз: повторный ack не перезаписывает первый.
--- O.1 эпика таблицу пока не описывает - O.1 правит владелец, не код.
 CREATE TABLE IF NOT EXISTS notifications (
   id         TEXT PRIMARY KEY,
   kind       TEXT NOT NULL,
@@ -253,7 +250,6 @@ CREATE INDEX IF NOT EXISTS idx_notifications_card ON notifications(card_id, crea
 -- tasks/improvement-cycle.md - его рендер. Наблюдения - дочерние строки: история не
 -- перезаписывается, hypotheses.status хранит текущее состояние. evidence - вердиктная
 -- ячейка «доказательство» из Markdown: без неё рендер терял бы текст вердикта.
--- O.1 эпика таблицы пока не описывает - O.1 правит владелец, не код.
 CREATE TABLE IF NOT EXISTS hypotheses (
   id         TEXT PRIMARY KEY,
   text       TEXT NOT NULL,
@@ -342,8 +338,7 @@ CREATE TABLE IF NOT EXISTS experiment_journal (
 
 -- Брифы карточек (k5868): бриф живёт в store, а не в tmp-файле. Версии не перезаписываются:
 -- текущая - максимальная version карточки, hash (sha256 текста) отличает версии между собой,
--- agent - для кого написан бриф (NULL - общий бриф карточки). O.1 таблицу пока не описывает -
--- O.1 правит владелец, не код.
+-- agent - для кого написан бриф (NULL - общий бриф карточки).
 CREATE TABLE IF NOT EXISTS briefs (
   id         TEXT PRIMARY KEY,
   card_id    TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
