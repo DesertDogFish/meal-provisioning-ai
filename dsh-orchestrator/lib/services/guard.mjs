@@ -16,7 +16,6 @@ import { runGuard } from '../guard/index.mjs';
 const WATCHED_FILES = Object.freeze([
   'docs/practices.md',
   'e2e/flakes.json',
-  'tmp/ci-status.json',
   'scripts/process-config.json',
   'scripts/process-budget.json',
   'scripts/inject-template.md',

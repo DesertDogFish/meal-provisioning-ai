@@ -38,6 +38,7 @@ import { hookBodyProblem } from './lib/hooks.mjs';
 import { reviewFirstIssue } from './lib/review-first.mjs';
 import { pushGateProblems, unpushedMainMinutesOf } from '../push-gate.mjs';
 import { LOCAL_QUEUE_FILE, readLocalQueue } from './lib/local-queue.mjs';
+import { readCiStatus } from '../store/ci-status.mjs';
 import { calibrateCoefficients, estimateMinutes, parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { ciRepairContext, processWipIssue } from './lib/process-card.mjs';
 import { duplicateBigRetros, repeatedBigRetroLines, repeatedRetroLines } from './lib/retro-quality.mjs';
@@ -276,18 +277,14 @@ if (ciMode) {
   if (!problems.some((p) => p.rule === 'хуки')) ok.push('хуки: pre-commit и commit-msg стоят от генератора');
 } catch { /* нет git — проверка не блокирует */ }
 
-if (!ciMode && projectFs.existsSync('tmp/ci-status.json')) {
-  try {
-    const ci = JSON.parse(projectFs.readFileSync('tmp/ci-status.json', 'utf8'));
-    if (!ci.sha) {
-      // Не problem: без GH_TOKEN файл не пересобрать, а блокировать все коммиты нельзя.
-      // Видимость даём, доверие — нет: spawn-guard такой статус зелёным не считает.
-      ok.push('ci: tmp/ci-status.json без sha (старый формат) — «зелёный» не доказан, пересобери: node scripts/ci-status.mjs');
-    } else {
-      ok.push(`ci: статус ${ci.conclusion ?? (ci.red ? 'red' : 'green')} по ${String(ci.sha).slice(0, 8)}${(ci.jobs || []).length ? ' · упали: ' + ci.jobs.join(', ') : ''}`);
-    }
-  } catch {
-    add('ci', 'tmp/ci-status.json не читается', 'node scripts/ci-status.mjs');
+if (!ciMode) {
+  const ci = readCiStatus({ branch: parsePool(poolConfig().text).pool.branch || 'main' });
+  if (ci && !ci.sha) {
+    // Не problem: без GH_TOKEN статус не пересобрать, а блокировать все коммиты нельзя.
+    // Видимость даём, доверие — нет: spawn-guard такой статус зелёным не считает.
+    ok.push('ci: статус CI без sha (старый формат) — «зелёный» не доказан, пересобери: node scripts/ci-status.mjs');
+  } else if (ci) {
+    ok.push(`ci: статус ${ci.conclusion ?? (ci.red ? 'red' : 'green')} по ${String(ci.sha).slice(0, 8)}${(ci.jobs || []).length ? ' · упали: ' + ci.jobs.join(', ') : ''}`);
   }
 }
 
@@ -517,12 +514,10 @@ if (board) {
     try { settings = JSON.parse(workerSettingsConfig().text ?? ''); } catch { /* нет настроек - дефолт */ }
     let localQueue = { active: false, reason: '', closedByCi: false };
     try {
-      let ciStatus = null;
-      try { ciStatus = JSON.parse(readSessionFile('tmp/ci-status.json') ?? 'null'); } catch { ciStatus = null; }
       const qBranch = parsePool(poolConfig().text).pool.branch || 'main';
       let qHeadSha = null;
       try { qHeadSha = projectExecFileSync('git', ['rev-parse', '--verify', qBranch], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null; } catch { qHeadSha = null; }
-      localQueue = readLocalQueue({ file: LOCAL_QUEUE_FILE, ciStatus, now: new Date(), headSha: qHeadSha });
+      localQueue = readLocalQueue({ file: LOCAL_QUEUE_FILE, ciStatus: readCiStatus({ branch: qBranch }), now: new Date(), headSha: qHeadSha });
     } catch { /* журнал очереди недоступен — режим не активен */ }
     const issue = reviewFirstIssue({ reviewCards, working, settings, agent: process.env.AGENT_NAME ?? '', localQueueActive: localQueue.active, repairOnly: repair.repairOnly });
     if (issue?.bypassed) {
@@ -931,8 +926,7 @@ if (rawJournal.mtime) {
     const just = poolShortfall({ pool: poolInfo.pool, activeCoders, retroText });
     let idleError = null;
     if (just.justified) {
-      let ciStatus = null;
-      try { ciStatus = JSON.parse(readSessionFile('tmp/ci-status.json') ?? 'null'); } catch { /* статуса нет — правило CI не применяется */ }
+      const ciStatus = readCiStatus({ branch: parsePool(poolConfig().text).pool.branch || 'main' });
       let currentSha = null;
       try { currentSha = projectExecSync('git rev-parse HEAD', { encoding: 'utf8' }).trim() || null; } catch { /* нет git */ }
       const readTaskText = (ref) => { try { return projectFs.readFileSync(ref, 'utf8'); } catch { return ''; } };
@@ -1606,8 +1600,7 @@ if (closingCard && board) {
   if (card && card.columnId === board.completedColumnId) {
     const cyclePool = parsePool(poolConfig().text).pool;
     const reviews = readReviews();
-    let ciStatus;
-    try { ciStatus = JSON.parse(readSessionFile('tmp/ci-status.json') ?? 'null'); } catch { ciStatus = null; }
+    const ciStatus = readCiStatus({ branch: cyclePool.branch || 'main' });
     const commitExists = (sha) => {
       try { projectExecFileSync('git', ['cat-file', '-e', String(sha) + '^{commit}'], { stdio: 'ignore' }); return true; } catch { return false; }
     };

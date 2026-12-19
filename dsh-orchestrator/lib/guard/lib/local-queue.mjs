@@ -20,6 +20,8 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { readBoardSafe } from './board.mjs';
 import { projectExecFileSync, projectFs } from '../context.mjs';
+import { readCiStatus } from '../../store/ci-status.mjs';
+import { poolBranch } from '../../session-settings.mjs';
 
 export const LOCAL_QUEUE_FILE = 'tasks/local-queue.jsonl';
 /** Сколько часов запись должна провисеть, чтобы устаревшая причина разрешала stale-close. */
@@ -155,9 +157,8 @@ export function main(argv = process.argv.slice(2)) {
   const file = arg('file') || LOCAL_QUEUE_FILE;
   const records = parseQueue(projectFs.existsSync(file) ? projectFs.readFileSync(file, 'utf8') : '');
   const author = arg('author') || process.env.AGENT_NAME || 'orchestrator';
-  let ciStatus;
-  try { ciStatus = JSON.parse(projectFs.readFileSync('tmp/ci-status.json', 'utf8')); } catch { ciStatus = null; }
-  const branch = arg('branch') || 'main';
+  const branch = arg('branch') || poolBranch();
+  const ciStatus = readCiStatus({ branch });
   let headSha;
   try { headSha = projectExecFileSync('git', ['rev-parse', '--verify', branch], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null; } catch { headSha = null; }
   const now = new Date();

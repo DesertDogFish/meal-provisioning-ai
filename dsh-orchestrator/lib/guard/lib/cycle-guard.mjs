@@ -74,7 +74,7 @@ export function deliveryProblems({
     }
   }
   if (!ciStatus) {
-    problems.push(problem('доставка', `${card.id}: CI не доказан - нет tmp/ci-status.json`, 'собери статус: node scripts/ci-status.mjs (нужен GH_TOKEN) или дождись CI', card.id));
+    problems.push(problem('доставка', `${card.id}: CI не доказан - нет статуса CI в store`, 'собери статус: node scripts/ci-status.mjs (нужен GH_TOKEN) или дождись CI', card.id));
   } else if (!ciStatus.sha) {
     problems.push(problem('доставка', `${card.id}: в статусе CI нет sha - зелёный не доказан`, 'пересобери: node scripts/ci-status.mjs', card.id));
   } else if (ciStatus.red || !/^success$/i.test(String(ciStatus.conclusion ?? ''))) {
