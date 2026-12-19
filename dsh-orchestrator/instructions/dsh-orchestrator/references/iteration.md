@@ -91,9 +91,11 @@ node scripts/flow.mjs report --card <id> --file tmp/report-<id>.md
 - Автор кода не ревьюит себя. Ревью идёт **по коммиту в read-only снимке**, а не в worktree кодера:
 ```bash
 node scripts/review-checkout.mjs create --card <id> --commit <sha> --reviewer <имя> --from <worktree кодера>
-node scripts/review-record.mjs --card <id> --reviewer <reviewer> --verdict approve \
-  --notes "PASS/FAIL по пунктам + правки" --commit <sha> --review-dir <снимок>
 ```
+- Вердикт: инструмент `review_verdict` (субагент — `agent` из контекста, lead — явный
+  `agent`/`reviewer` или роль `lead`): `verdict` approve|block, `numbers`, `notes`; commitRef
+  берётся из карточки/последнего `ready_for_accept`. Пишет в store; `tasks/reviews.jsonl` —
+  только рендер (`reviews render`) и не обязателен.
 - Ревьюер не кодит: только чтение, проверки, вердикт (`review_verdict`; тесты — `test_verdict`).
   Approve без целого снимка или от того, кто стартовал кодером по карточке, отклоняется механически.
 - После approve/тестов:

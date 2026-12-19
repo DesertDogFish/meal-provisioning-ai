@@ -358,11 +358,61 @@ describe('вердикты потоков: review_verdict и test_verdict', () =
     assert.equal(events('review_verdict')[0].payload.commitRef, 'def5678');
   });
 
-  it('agent без имени и неизвестная карточка - отказы с кодом', () => {
+  it('k5948: lead ставит вердикт штатно - роль оркестратора или явный agent/reviewer', () => {
     const leadTools = createFlowTools({ store, actor: 'lead' });
-    assert.equal(code(leadTools.reviewVerdict({ card: CARD, verdict: 'approve' })), ERROR_CODES.INVALID_ARGUMENT);
+
+    const result = leadTools.reviewVerdict({ card: CARD, verdict: 'approve', notes: 'ок' });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.kind, 'review_verdict');
+    const [event] = events('review_verdict');
+    assert.equal(event.id, result.eventId);
+    assert.equal(event.actor, 'lead');
+    assert.equal(event.agent, 'lead');
+    assert.equal(store.reviews.approved(CARD), true);
+    assert.deepEqual(store.reviews.list({ card: CARD }).map((row) => [row.reviewer, row.verdict]), [['lead', 'approve']]);
+
+    const named = leadTools.reviewVerdict({ card: CARD, verdict: 'block', reviewer: 'lead-qa', remarksCount: 1 });
+    assert.equal(named.ok, true);
+    assert.equal(events('review_verdict')[0].agent, 'lead-qa');
+    assert.equal(events('review_verdict')[0].payload.verdict, 'reject');
+
+    const tested = leadTools.testVerdict({ card: CARD, verdict: 'approve', agent: 'lead-qa' });
+    assert.equal(tested.ok, true);
+    assert.equal(events('test_verdict')[0].agent, 'lead-qa');
+  });
+
+  it('k5948: субагент сохраняет agent из контекста и не подменяет его аргументом', () => {
+    const reviewTools = createFlowTools({ store, actor: 'agent', agent: 'review-1' });
+
+    assert.equal(reviewTools.reviewVerdict({ card: CARD, verdict: 'approve', agent: 'review-1' }).ok, true);
+    assert.equal(events('review_verdict')[0].agent, 'review-1');
+    assert.equal(code(reviewTools.reviewVerdict({ card: CARD, verdict: 'approve', agent: 'lead' })), ERROR_CODES.INVALID_ARGUMENT);
+    assert.equal(code(reviewTools.reviewVerdict({ card: CARD, verdict: 'approve', agent: 'review-1', reviewer: 'other' })), ERROR_CODES.INVALID_ARGUMENT);
+    assert.equal(events('review_verdict').length, 1);
+  });
+
+  it('k5948: повтор вердикта по тому же срезу идемпотентен', () => {
+    store.cards.update(CARD, { commitRef: 'abc1234' });
+    const leadTools = createFlowTools({ store, actor: 'lead' });
+
+    const first = leadTools.reviewVerdict({ card: CARD, verdict: 'approve', notes: 'ок' });
+    const second = leadTools.reviewVerdict({ card: CARD, verdict: 'approve', notes: 'ок' });
+    assert.deepEqual(second, first);
+    assert.equal(events('review_verdict').length, 1);
+
+    const block = leadTools.reviewVerdict({ card: CARD, verdict: 'block', remarksCount: 2, notes: 'P1' });
+    const blockRepeat = leadTools.reviewVerdict({ card: CARD, verdict: 'block', remarksCount: 2, notes: 'P1' });
+    assert.deepEqual(blockRepeat, block);
+    assert.equal(events('review_verdict').length, 2);
+    assert.equal(store.events.list({ cardId: CARD, kind: 'review_return' }).length, 1);
+    assert.equal(store.reviews.list({ card: CARD }).length, 2);
+  });
+
+  it('неизвестная карточка - CARD_NOT_FOUND', () => {
     const reviewTools = createFlowTools({ store, actor: 'agent', agent: 'review-1' });
     assert.equal(code(reviewTools.testVerdict({ card: 'k404', verdict: 'approve' })), ERROR_CODES.CARD_NOT_FOUND);
+    assert.equal(code(createFlowTools({ store, actor: 'lead' }).reviewVerdict({ card: 'k404', verdict: 'approve' })), ERROR_CODES.CARD_NOT_FOUND);
   });
 });
 

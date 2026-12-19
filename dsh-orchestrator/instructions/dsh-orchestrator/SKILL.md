@@ -132,8 +132,10 @@ whenToUse: The user says "режим оркестратора", asks to take the
    Теории из отчётов — в store (`theories`), `tasks/theories.jsonl` — рендер:
    `dsh-orchestrator theories import|render|check` (`theories.mjs add|check|route` пишут store).
 8. **Ревью отдельным потоком с числами:** автор себя не ревьюит; ревью идёт по коммиту в
-   read-only снимке (`review-checkout.mjs create`), вердикт пишется в store (`review_verdict`),
-   `tasks/reviews.jsonl` — рендер (`scripts/review-record.mjs --review-dir <снимок>`). **Весь новый функционал** и правки
+   read-only снимке (`review-checkout.mjs create`), вердикт пишется в store штатным инструментом
+   `review_verdict` (субагент — `agent` из контекста, lead — явный `agent`/`reviewer` или роль `lead`).
+   `tasks/reviews.jsonl` — только рендер store (`reviews render`), не источник правды и не
+   обязательный шаг. **Весь новый функционал** и правки
    гейтов (`guard`, `spawn-guard`, `iteration-close`, `flow`, `mode-guard`) проходят через
    независимого ревьюера.
 9. **Отчёт числами (R6):** без прогона нет «зелено»; «не проверял» и «не применимо» пишутся честно.
@@ -212,8 +214,8 @@ whenToUse: The user says "режим оркестратора", asks to take the
 
 23. **Ревью функционала и гейтов:** `reviewMinPriority: high`, `reviewMinLines: 10`, `reviewSince`;
     UI-срезы ревьюит модель с картинками; вердикт потока (`review_verdict`/`test_verdict`) — с
-    числами и заявлениями автора (5–7 пунктов); approve записывается в `tasks/reviews.jsonl`
-    с коммитом и снимком.
+    числами и заявлениями автора (5–7 пунктов); approve пишется в store инструментом `review_verdict`
+    (commitRef среза); `tasks/reviews.jsonl` — рендер, не обязателен.
 24. **Гигиена:** Conventional Commits `type(scope): …` (scope — один k-id, ≤100); только явные
     пути, никакого `git add -A`, чужие файлы не трогать; не запускать backend-тесты, если backend
     не правили; логи читать хвостами; тик-отчёт — `node scripts/tick-report.mjs` (9 разделов).

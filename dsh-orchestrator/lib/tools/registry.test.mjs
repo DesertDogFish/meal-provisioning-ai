@@ -169,6 +169,49 @@ test('notification tools: ack и ack_all через адаптер идемпо�
   })
 })
 
+test('review_verdict k5948: lead пишет вердикт в store без JSONL, guard видит approve, субагент - свой agent', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const store = workspace.storeFor(dir)
+      store.cards.create({ id: 'k1', columnId: 'todo', title: 'Ревью' })
+      const review = byName.get('review_verdict')
+      const leadExec = execFor(dir)
+
+      const first = await review.execute({ card: 'k1', verdict: 'approve', notes: 'ок', numbers: { passed: 3, failed: 0 } }, leadExec)
+      assert.equal(first.ok, true)
+      assert.equal(first.result.kind, 'review_verdict')
+      const [event] = store.events.list({ cardId: 'k1', kind: 'review_verdict' })
+      assert.equal(event.id, first.result.eventId)
+      assert.equal(event.actor, 'lead')
+      assert.equal(event.agent, 'lead')
+      assert.equal(store.reviews.approved('k1'), true)
+      assert.deepEqual(store.reviews.list({ card: 'k1' }).map((row) => [row.reviewer, row.verdict]), [['lead', 'approve']])
+
+      const repeated = await review.execute({ card: 'k1', verdict: 'approve', notes: 'ок' }, leadExec)
+      assert.deepEqual(repeated.result, first.result)
+      assert.equal(store.events.list({ cardId: 'k1', kind: 'review_verdict' }).length, 1)
+
+      const named = await review.execute({ card: 'k1', verdict: 'block', notes: 'P1', reviewer: 'lead-qa' }, leadExec)
+      assert.equal(named.result.ok, true)
+      assert.equal(store.events.list({ cardId: 'k1', kind: 'review_verdict' })[0].agent, 'lead-qa')
+
+      const agentExec = execFor(dir, { id: 'review-1', parentSession: 'sess-lead' })
+      const byAgent = await review.execute({ card: 'k1', verdict: 'approve', notes: 'повторно', reviewer: 'review-1' }, agentExec)
+      assert.equal(byAgent.result.ok, true)
+      const events = store.events.list({ cardId: 'k1', kind: 'review_verdict' })
+      assert.equal(events[0].agent, 'review-1')
+      assert.equal(events[0].actor, 'agent')
+      const forged = await review.execute({ card: 'k1', verdict: 'block', agent: 'lead' }, agentExec)
+      assert.equal(forged.result.ok, false)
+      assert.match(forged.result.reason, /^INVALID_ARGUMENT/)
+      assert.equal(store.reviews.list({ card: 'k1' }).length, 3)
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
 test('actorKind: no session is the owner, root session is the lead, child is an agent', () => {
   assert.deepEqual(actorKind(), { actor: 'user', agent: null })
   assert.deepEqual(actorKind({ agent: {} }), { actor: 'user', agent: null })
