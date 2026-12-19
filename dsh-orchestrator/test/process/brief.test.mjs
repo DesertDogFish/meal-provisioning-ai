@@ -12,6 +12,7 @@ import { openStore } from '../../lib/store/index.mjs';
 import { seedBoardStore } from '../../testlib/seed-board-store.mjs';
 import { commitRepo, initRepo } from '../../testlib/repo-fixture.mjs';
 import { copyScriptsFixture, projectFixture } from '../../testlib/fixtures.mjs';
+import { processStepsInBrief } from '../../lib/process/coder-brief.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const fixture = projectFixture({ root: ROOT, id: import.meta.url });
@@ -261,6 +262,35 @@ describe('brief.mjs', () => {
     expect(r.out).not.toContain('[правило-один]');
   });
 
+  it('k5966: бриф кодера без процессной обвязки - тесты среза и отчёт вместо коммита/guard/метрик', () => {
+    const r = runBrief([], {}, 'coder-62h');
+    expect(r.code).toBe(0);
+    expect(r.brief).toContain('## Тесты среза');
+    expect(r.brief).toContain('- границы:');
+    expect(r.brief).toContain('ничего не коммить');
+    expect(r.brief).not.toContain('## Блокеры');
+    expect(r.brief).not.toContain('agent-timer.mjs stage');
+    expect(r.brief).not.toContain('Не коммить в main');
+    expect(r.brief).not.toContain('skills/kanban-workflow.md');
+    expect(processStepsInBrief(r.brief)).toEqual([]);
+  });
+
+  it('k5966: бриф кодера короче общего - минимум токенов', () => {
+    const coder = runBrief([], {}, 'coder-62h');
+    const reviewer = runBrief([], {}, 'review-62h');
+    expect(coder.code).toBe(0);
+    expect(reviewer.code).toBe(0);
+    expect(coder.brief.length).toBeLessThan(reviewer.brief.length);
+  });
+
+  it('k5966: бриф ревьюера сохраняет процессные шаги (регресс не задет)', () => {
+    const r = runBrief([], {}, 'review-62h');
+    expect(r.code).toBe(0);
+    expect(r.brief).toContain('## Блокеры');
+    expect(r.brief).toContain('agent-timer.mjs stage');
+    expect(r.brief).toContain('Не коммить в main');
+  });
+
   it('пустой Соул: блок Соула и вставок в брифе не выводится', () => {
     const r = runBrief([], {}, 'coder-62h');
     expect(r.code).toBe(0);
@@ -415,7 +445,9 @@ describe('brief.mjs', () => {
     expect(r.brief).toContain('- a.mjs');
     expect(r.brief).toContain('- К1. ');
     expect(r.brief).toContain('- code-6. ');
-    expect(r.brief).toContain('Не коммить в main: коммит в ветку coder-x');
+    expect(r.brief).toContain('Ничего не коммить');
+    expect(r.brief).toContain('Ветка среза: coder-x');
+    expect(r.brief).not.toContain('slice.mjs commit');
     expect(r.brief).not.toContain('skills/');
     expect(r.brief).not.toMatch(/k[0-9]{3,}/);
     expect(r.brief).not.toContain('Гипотеза цикла');

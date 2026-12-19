@@ -6,11 +6,17 @@
 // выделяет spawn-сервис до назначения (allocateWorktree в chooseForStage), замер
 // открывается в applyAssignment; закрытие замера - lifecycle по subagent/end, снос
 // worktree и lease - cleanupCardWorktrees при переводе карточки в Done.
+// k5966: бриф кодера - «только код» (границы, тесты среза, отчёт), без обвязки коммита/мержа.
 import {
   composeBrief, getInsertions, getSoul, soulRoleOf,
 } from '../role-soul.mjs';
 import { createWorktreeTools } from '../tools/worktree.mjs';
 import { readLeases } from '../worktree-lease.mjs';
+import { parseAllowedFiles } from '../process/staged-scope.mjs';
+import {
+  CODER_BOUNDARY_LINE, CODER_NO_PROCESS_LINE, CODER_REPORT_LINE,
+  renderCoderTestLines, sliceTestCommands,
+} from '../process/coder-brief.mjs';
 import { resolveLeaseFile } from './handover.mjs';
 import { storeInjectSource } from './inject-source.mjs';
 
@@ -40,7 +46,8 @@ export function modelAgentOptions(model) {
  *
  * @param {{store: object, card?: object|null, cardId?: string, role?: string, agent: string,
  *   model?: string|null, worktree?: string|null, branch?: string|null, pendingAck?: string[],
- *   now?: Date|string, persist?: boolean}} params
+ *   testCommands?: string|string[]|null, now?: Date|string, persist?: boolean}} params
+ *   testCommands - явные команды тестов среза; иначе берутся из карточки или по файлам среза.
  * @returns {{briefId: string|null, briefVersion: number|null, brief: string, prompt: string,
  *   markers: string[], inject: object, pendingAck: string[], worktree: string|null,
  *   branch: string, isolationLine: string|null, cwd: string|null,
@@ -48,7 +55,7 @@ export function modelAgentOptions(model) {
  */
 export function buildFlowLaunch({
   store, card = null, cardId = '', role = 'coder', agent, model = null, worktree = null,
-  branch = null, pendingAck = [], now = new Date(), persist = true,
+  branch = null, pendingAck = [], testCommands = null, now = new Date(), persist = true,
 } = {}) {
   if (!store?.cards?.get || !store?.settings) {
     throw new TypeError('buildFlowLaunch.store: нужен открытый store (cards/settings)');
@@ -75,15 +82,33 @@ export function buildFlowLaunch({
   const wtPath = typeof worktree === 'string' && worktree.trim() ? worktree.trim() : null;
   const wtNormalized = wtPath ? wtPath.replace(/\\/g, '/') : null;
   const pending = Array.isArray(pendingAck) ? pendingAck.filter((id) => typeof id === 'string' && id.trim()) : [];
-  const cardLines = [
-    '## Карточка ' + current.id,
-    '- роль: ' + stageRole + (model ? ' · модель: ' + model : ''),
-    '- агент: ' + agentName + ' · ветка: ' + branchName,
-    ...(wtNormalized ? ['- Изоляция: worktree ' + wtNormalized] : []),
-    '- работай в своём worktree; срез коммить в свою ветку, не в main; чужие файлы не трогай.',
-    ...(pending.length ? ['- непрочитанные комментарии (подтверди прочтение, card_ack): ' + pending.join(', ')] : []),
-    ...(inject.observations?.length ? inject.observations : []),
-  ];
+  // k5966: кодер только код - ему не нужны коммит/мерж/guard/журналы, а нужны границы,
+  // команда тестов среза и формат отчёта. Ревьюер и тестировщик получают прежние строки.
+  const isCoderStage = stageRole === 'coder';
+  const cardLines = isCoderStage
+    ? [
+        '## Карточка ' + current.id,
+        '- роль: coder' + (model ? ' · модель: ' + model : ''),
+        '- агент: ' + agentName + ' · ветка: ' + branchName,
+        ...(wtNormalized ? ['- Изоляция: worktree ' + wtNormalized] : []),
+        CODER_BOUNDARY_LINE,
+        ...(pending.length ? ['- непрочитанные комментарии (подтверди прочтение, card_ack): ' + pending.join(', ')] : []),
+        ...(inject.observations?.length ? inject.observations : []),
+        ...renderCoderTestLines(sliceTestCommands({
+          explicit: testCommands, taskText: note, card: current, files: parseAllowedFiles(note),
+        })),
+        CODER_NO_PROCESS_LINE,
+        CODER_REPORT_LINE,
+      ]
+    : [
+        '## Карточка ' + current.id,
+        '- роль: ' + stageRole + (model ? ' · модель: ' + model : ''),
+        '- агент: ' + agentName + ' · ветка: ' + branchName,
+        ...(wtNormalized ? ['- Изоляция: worktree ' + wtNormalized] : []),
+        '- работай в своём worktree; срез коммить в свою ветку, не в main; чужие файлы не трогай.',
+        ...(pending.length ? ['- непрочитанные комментарии (подтверди прочтение, card_ack): ' + pending.join(', ')] : []),
+        ...(inject.observations?.length ? inject.observations : []),
+      ];
   const taskBlock = '## Задание (' + current.id + ')\n' + current.title
     + (note.trim() ? '\n\n' + note.trim() : '');
   const injectBlock = inject.text ? '## Инжект (store.injects)\n' + inject.text : '';

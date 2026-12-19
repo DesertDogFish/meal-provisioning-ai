@@ -81,7 +81,7 @@ function liteBriefProblems(brief, cfg = {}, { card = '' } = {}) {
   for (const [re, msg] of [
     [/^## Задание$/m, 'в lite-брифе нет блока ## Задание'],
     [/^## Правила кодинга$/m, 'в lite-брифе нет блока ## Правила кодинга'],
-    [/Не коммить в main/, 'в lite-брифе нет строки «Не коммить в main»'],
+    [/Ничего не коммить/i, 'в lite-брифе нет строки «Ничего не коммить» (обвязка - оркестратор)'],
   ]) if (!re.test(brief)) problems.push(msg);
   if (/skills\//.test(brief)) problems.push('lite-бриф ссылается на skills/ - минимальный бриф без ссылок на доки');
   if (card) {
