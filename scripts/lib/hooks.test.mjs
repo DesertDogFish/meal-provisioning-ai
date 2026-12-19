@@ -1,9 +1,10 @@
-import { test } from 'vitest';
+import { afterEach, test } from 'vitest';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+
+import { cleanupAll, tempDir } from '../../dsh-orchestrator/testlib/temp.mjs';
 
 import {
   COMMIT_TYPES,
@@ -15,6 +16,11 @@ import {
   hookBody,
   prePushHookBody,
 } from './hooks.mjs';
+
+// k5921: фикстуры этого файла раньше не убирались вовсе — теперь tempDir + cleanupAll после теста.
+afterEach(() => {
+  cleanupAll();
+});
 
 test('в изменённых берутся только сид-файлы библиотеки блюд', () => {
   assert.deepEqual(
@@ -40,7 +46,7 @@ const catalog = existsSync('tmp/catalog.json');
 const validate = (file) => execFileSync('node', ['scripts/dish-library/validate-seed.mjs', '--seed', file, '--catalog', 'tmp/catalog.json'], { encoding: 'utf8', stdio: 'pipe' });
 
 test('плохой сид - валидатор красный', { skip: !catalog && 'нет tmp/catalog.json' }, () => {
-  const dir = mkdtempSync(join(tmpdir(), 'hook-'));
+  const dir = tempDir('hook-');
   const file = join(dir, 'bad.json');
   writeFileSync(file, JSON.stringify({ recipes: [{
     name: 'Проба хука', cuisine: 'русская', category: 'супы', complexity: 2, servings: 2, cookMinutes: 10, isTrip: false,
@@ -103,7 +109,7 @@ test('commit-msg хук вызывает проверку заголовка', (
 });
 
 test('check-commit-msg.mjs: хороший заголовок - код 0, плохой - отказ с примером', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cmsg-'));
+  const dir = tempDir('cmsg-');
   const good = join(dir, 'good.txt');
   const bad = join(dir, 'bad.txt');
   writeFileSync(good, 'fix(k2564): заголовок в порядке\n', 'utf8');
@@ -121,7 +127,7 @@ test('check-commit-msg.mjs: хороший заголовок - код 0, пло
 });
 
 test('install-hooks ставит pre-commit и commit-msg в git-репозитории', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'hooks-'));
+  const dir = tempDir('hooks-');
   execFileSync('git', ['init', '-q'], { cwd: dir });
   const out = execFileSync('node', [join(process.cwd(), 'scripts', 'install-hooks.mjs')], { cwd: dir, encoding: 'utf8' });
   assert.match(out, /pre-commit установлен/);

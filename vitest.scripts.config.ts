@@ -10,6 +10,9 @@ export default defineConfig({
   test: {
     environment: 'node',
     globals: true,
+    // k5921: учёт временных каталогов тестов — mkdtemp уходит в project-local tmp/test-tmp
+    // и удаляется afterAll/exit (иначе 3870+ папок копились в %TEMP%).
+    setupFiles: ['./scripts/tests/temp-hygiene.setup.mjs'],
     // Страховка: если прогон изменит реальную доску, весь прогон упадёт (см. файл).
     globalSetup: ['./scripts/tests/board-safety.setup.mjs'],
     // Только тесты процессных скриптов: сами скрипты и их lib-модули (scripts/lib/**).

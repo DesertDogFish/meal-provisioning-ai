@@ -6,9 +6,10 @@
 // Порядок для теста: copyBaseRepo → дописать свои файлы → commitRepo.
 // История остаётся в один коммит: commitRepo делает --amend, а не второй коммит.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+
+import { tempDir } from './temp.mjs';
 
 const templates = new Map();
 
@@ -24,7 +25,7 @@ function git(cwd, args) {
 export function copyBaseRepo(dir, key, populate) {
   let tpl = templates.get(key);
   if (!tpl) {
-    tpl = fs.mkdtempSync(path.join(os.tmpdir(), 'repo-fixture-'));
+    tpl = tempDir('repo-fixture-');
     try {
       populate(tpl);
       git(tpl, ['init', '-q']);
@@ -38,7 +39,7 @@ export function copyBaseRepo(dir, key, populate) {
       throw e;
     }
     templates.set(key, tpl);
-    process.once('exit', () => fs.rmSync(tpl, { recursive: true, force: true }));
+    // k5921: шаблон удаляет общий учёт (testlib/temp.mjs) на exit/afterAll — свой exit-слушатель не нужен.
   }
   fs.cpSync(tpl, dir, { recursive: true, preserveTimestamps: true });
 }

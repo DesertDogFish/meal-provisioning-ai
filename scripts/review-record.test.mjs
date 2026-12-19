@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 
 import { approveProblems, recordReview, validate } from './review-record.mjs';
 import { sealTree, unsealTree, writeReviewManifest } from './lib/review-readonly.mjs';
+import { cleanupAll } from '../dsh-orchestrator/testlib/temp.mjs';
 
 const fresh = () => join(mkdtempSync(join(tmpdir(), 'review-')), 'reviews.jsonl');
 const lines = (file) => readFileSync(file, 'utf8').trim().split('\n').filter(Boolean);
@@ -67,6 +68,8 @@ const evidenceFile = (ev) => {
 
 afterEach(() => {
   for (const dir of sealed.splice(0)) { try { unsealTree(dir); } catch { /* уже снят */ } }
+  // k5921: свежие temp-каталоги теста (review-*, review-snap-*, review-repo-*) убираются сразу, не до afterAll.
+  cleanupAll();
 });
 
 const requireExists = (file) => {

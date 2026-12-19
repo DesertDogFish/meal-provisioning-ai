@@ -10,10 +10,11 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+
+import { tempDir } from '../dsh-orchestrator/testlib/temp.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..');
@@ -21,7 +22,7 @@ const CLI = path.join(HERE, 'kanban.mjs');
 const REAL_BOARD = path.join(REPO_ROOT, '.dsh-kanban.json');
 const REAL_BOARD_REVISION_BEFORE = fs.statSync(REAL_BOARD).mtimeMs + ':' + fs.statSync(REAL_BOARD).size;
 
-const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'kanban-cli-test-'));
+const tmpRoot = tempDir('kanban-cli-test-');
 let boardsCreated = 0;
 
 /** Тестовое состояние: одна карточка с посторонними полями, 4 колонки. */
