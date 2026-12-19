@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import EPIC_CSS from '../styles/epic-css.js'
 import { StateView, STATES_CSS } from './states.jsx'
 import { createTransport } from '../transport.js'
+import { readUiPrefs, toggledFlag, updateUiPrefs } from '../ui-prefs.js'
 
 /** Ключ колонки, перенос в которую требует подтверждения (как DONE_TITLE в card tools). */
 const DONE_TITLE = 'done'
@@ -514,8 +515,11 @@ function EpicChildRow({ child, order, lock, onOpen }) {
  * из GET /board, без моков.
  */
 function EpicStack({ epic, stack, flags, onOpenCard }) {
-  const [open, setOpen] = useState(false)
-  const toggle = useCallback(() => setOpen((value) => !value), [])
+  const [open, setOpen] = useState(() => Boolean(readUiPrefs().openEpics[epic.id]))
+  const toggle = useCallback(() => {
+    setOpen((value) => !value)
+    updateUiPrefs((prefs) => ({ ...prefs, openEpics: toggledFlag(prefs.openEpics, epic.id) }))
+  }, [epic.id])
   const progress = progressOf(stack, flags.done)
 
   return (
@@ -958,7 +962,7 @@ export function BoardView({ transport, search = '', onSearch }) {
   const activeSearch = onSearch ? search : ownSearch
   const changeSearch = onSearch ?? setOwnSearch
   const [filters, setFilters] = useState(EMPTY_FILTERS)
-  const [collapsed, setCollapsed] = useState({})
+  const [collapsed, setCollapsed] = useState(() => readUiPrefs().collapsedColumns)
   const [dragId, setDragId] = useState(null)
   const [dropColumn, setDropColumn] = useState(null)
   const [pending, setPending] = useState(null)
@@ -969,7 +973,10 @@ export function BoardView({ transport, search = '', onSearch }) {
   const data = state.data ?? state.lastData
   const setFilter = useCallback((key, value) => setFilters((prev) => ({ ...prev, [key]: value })), [])
   const resetFilters = useCallback(() => setFilters(EMPTY_FILTERS), [])
-  const toggleColumn = useCallback((id) => setCollapsed((prev) => ({ ...prev, [id]: !prev[id] })), [])
+  const toggleColumn = useCallback((id) => {
+    setCollapsed((prev) => toggledFlag(prev, id))
+    updateUiPrefs((prefs) => ({ ...prefs, collapsedColumns: toggledFlag(prefs.collapsedColumns, id) }))
+  }, [])
 
   const moveCard = useCallback(async (cardId, columnId, confirm = false) => {
     setBusy(true)

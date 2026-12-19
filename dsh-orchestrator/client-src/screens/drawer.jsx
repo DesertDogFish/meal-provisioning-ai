@@ -12,6 +12,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import DRAWER_CSS from '../styles/drawer-css.js'
 import EPIC_CSS from '../styles/epic-css.js'
 import { createTransport, isNotConnected, notConnected } from '../transport.js'
+import { readUiPrefs, updateUiPrefs } from '../ui-prefs.js'
 
 /** Разделы карточки: порядок и подписи - S3 макета плюс «Бриф» и «Замеры». */
 export const CARD_TABS = Object.freeze([
@@ -1045,7 +1046,15 @@ function EpicStackSection({ card, transport, onOpenCard }) {
 export function CardDrawer({ cardId, transport: provided, onClose, onOpenCard }) {
   const transport = useMemo(() => provided ?? createTransport(), [provided])
   const { status, card, error, reload } = useCard(cardId, transport)
-  const [tab, setTab] = useState('description')
+  const [tab, setTabState] = useState(() => {
+    const saved = readUiPrefs().drawerTab
+    return CARD_TABS.some((item) => item.id === saved) ? saved : CARD_TABS[0].id
+  })
+  const setTab = useCallback((next) => {
+    if (!CARD_TABS.some((item) => item.id === next)) return
+    setTabState(next)
+    updateUiPrefs((prefs) => ({ ...prefs, drawerTab: next }))
+  }, [])
   const [draft, setDraft] = useState('')
   const [confirmClose, setConfirmClose] = useState(false)
   const drawerRef = useRef(null)

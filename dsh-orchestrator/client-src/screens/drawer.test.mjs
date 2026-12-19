@@ -462,3 +462,29 @@ test('стек эпика: без детей секции нет и /board не 
   await view.unmount()
 })
 
+test('активная вкладка drawer запоминается между перемонтированиями; битый JSON - дефолт', async () => {
+  const previous = globalThis.localStorage
+  globalThis.localStorage = window.localStorage
+  window.localStorage.clear()
+  try {
+    const first = await mount({ cardId: 'k4687', transport: fakeTransport() })
+    await first.click(tab(first.host, 'history'))
+    assert.equal(tab(first.host, 'history').getAttribute('aria-selected'), 'true')
+    await first.unmount()
+
+    const second = await mount({ cardId: 'k4687', transport: fakeTransport() })
+    assert.equal(tab(second.host, 'history').getAttribute('aria-selected'), 'true')
+    assert.equal(second.host.querySelector('.drawer').getAttribute('data-state'), 'history')
+    await second.unmount()
+
+    window.localStorage.setItem('panel.ui', '{битый')
+    const third = await mount({ cardId: 'k4687', transport: fakeTransport() })
+    assert.equal(tab(third.host, 'description').getAttribute('aria-selected'), 'true')
+    await third.unmount()
+  } finally {
+    window.localStorage.clear()
+    if (previous === undefined) delete globalThis.localStorage
+    else globalThis.localStorage = previous
+  }
+})
+
