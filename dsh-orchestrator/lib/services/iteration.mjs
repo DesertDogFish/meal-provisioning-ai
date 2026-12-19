@@ -234,7 +234,14 @@ export function closeIteration({
     rollbackIteration({ snapshot, store, iteration });
     throw error;
   }
-  const verdict = guard() ?? { ok: true, output: '' };
+  let verdict;
+  try {
+    verdict = guard() ?? { ok: true, output: '' };
+  } catch (error) {
+    // Сбой guard - не «чисто»: записи незакрытой итерации откатываются, повтор безопасен.
+    rollbackIteration({ snapshot, store, iteration });
+    throw error;
+  }
   const outcome = guardOutcome({ ok: verdict.ok !== false, output: verdict.output ?? '', isDebtOnly });
   if (outcome.status === 'red') {
     const rollback = rollbackIteration({ snapshot, store, iteration });

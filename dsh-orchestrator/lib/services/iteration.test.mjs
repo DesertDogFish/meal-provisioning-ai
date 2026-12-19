@@ -126,6 +126,19 @@ describe('closeIteration', () => {
     assert.equal(store.journals.retros.list().length, 1);
   });
 
+  it('сбой самого guard: записи откатаны, ошибка пробрасывается', () => {
+    const before = fileText('retro-log.md');
+    assert.throws(() => closeIteration({
+      store, root: dir, paths: PATHS, card: 'k2', iteration: 6,
+      metric: { row: ROW }, retro: RETRO(6),
+      guard: () => { throw new Error('guard упал'); },
+    }), /guard упал/);
+    assert.equal(fileText('retro-log.md'), before);
+    assert.equal(fileText('metrics-log.md'), null);
+    assert.equal(store.journals.iterations.list().length, 0);
+    assert.equal(store.journals.retros.list().length, 0);
+  });
+
   it('без store или обязательных записей - TypeError до любых записей', () => {
     assert.throws(() => closeIteration({ card: 'k2', iteration: 6, metric: { row: ROW }, retro: RETRO(6) }), TypeError);
     assert.throws(() => closeIteration({ store, card: 'k2', iteration: 6, retro: RETRO(6) }), TypeError);
