@@ -180,11 +180,15 @@ export const O2_EVENT_REGISTRY = Object.freeze({
     failedJobs: opt('stringArray'),
     runUrl: opt('textOrNull'),
     releaseId: opt('text'),
+    // вне O.2: ci_status/releases различают красный ПР тем же событием.
+    prUrl: opt('text'),
   }),
   ci_green: contract(false, {
     branch: req('text'),
     sha: req('text'),
     mttrSec: opt('integer'),
+    // вне O.2: зелёный ПР - тем же событием с адресом ПР (flow-runner ci-green-pr).
+    prUrl: opt('text'),
   }),
   pr_created: contract(false, {
     prUrl: req('text'),

@@ -47,7 +47,7 @@ Deny by default: незарегистрированная агентная се�
 | Инструмент | Что делает | Когда звать | Права |
 |---|---|---|---|
 | `stage_report` | отчёт этапа замера: stage, sec или timestamps, summary | агент докладывает этап/тайминг (fallback к хукам) | agent своего потока |
-| `review_verdict` | вердикт ревью: approve/reject, numbers, notes, commitRef | после ревью среза, по тому же commitRef | агент-ревьюер |
+| `review_verdict` | вердикт ревью: approve/reject, numbers, remarksCount, notes, commitRef; block пишет `review_return` | после ревью среза, по тому же commitRef | агент-ревьюер |
 | `test_verdict` | вердикт тестирования: ok/fail, numbers, checksRef | full-карточка C3+ после тестов | агент-тестировщик |
 | `agent_status` | живой статус агента/карточки + `stalled`/`stalls` (признак «завис» по `agents.stallMin`); агенты всех сессий проекта из heartbeat `agent_live` с пометкой сессии/лида (`owner`, `sessionId`, `remote`); протухший heartbeat → `stale` | проверить «идёт/висит/ждёт/упал/завис» | все |
 | `agent_ping` | пинг агента шаблонной фразой; агенту другой сессии — честный `remote`/`deliveryNote` без ложной доставки | агент завис дольше `agents.stalePingMin` | system/lead |
@@ -95,7 +95,7 @@ store (или `target`/`branch`), файлы среза - `files`, «файлы:
 |---|---|---|---|
 | `git_status` | ветка, HEAD, upstream, ahead/behind, изменения дерева (`changes[]` с кодом porcelain) | перед работой и после мержа | все |
 | `git_diff` | файлы, стат и (по `patch:true`) патч: `range`, `base...branch`, `base`, `staged` или рабочее дерево; `maxLines` режет патч | ревью среза, «что изменилось», сводка для отчёта | все |
-| `slice_commit` | коммит только файлов среза: скоуп = `files` + «файлы:» карточки + список брифа; заголовок Conventional Commits, при карточке scope = её id; хуки не обходятся | сдача среза в своём worktree | user/lead; agent - только свой срез |
+| `slice_commit` | коммит только файлов среза: скоуп = `files` + «файлы:» карточки + список брифа; заголовок Conventional Commits, при карточке scope = её id; хуки не обходятся; с карточкой пишет `ready_for_accept` (commitRef, numbers из аргумента или последнего `test_run`, artifacts из аргумента или файлов среза) | сдача среза в своём worktree | user/lead; agent - только свой срез |
 | `slice_merge` | мерж ветки среза в `pool.branch` (`--no-ff`), отказ при грязном дереве/конфликте с откатом, события `integrate_attempt/integrate_ok/integrate_refusal` | после ревью, в главном checkout | user/lead |
 | `git_push` | обычный `git push` ветки `pool.branch` (или `branch`) в `remote`; `confirm:true` обязателен, pre-push/CI-гейт не обходится, `--no-verify` не подставляется; `dryRun` ничего не отправляет | после мержа, при зелёном CI | user/lead |
 
@@ -143,9 +143,9 @@ store (или `target`/`branch`), файлы среза - `files`, «файлы:
 
 | Инструмент | Что делает | Когда звать | Права |
 |---|---|---|---|
-| `guard_check` | вердикт process-guard из пакета: `{strict?, ci?, section?}` → `{ok, problems[], passedChecks[]}`; секция фильтрует проблемы | перед коммитом/сдачей, диагностика красного guard | все (read-only) |
+| `guard_check` | вердикт process-guard из пакета: `{strict?, ci?, section?}` → `{ok, problems[], passedChecks[]}`; секция фильтрует проблемы; при нарушениях пишет `guard_hit` по правилам (guard CLI - тоже) | перед коммитом/сдачей, диагностика красного guard | все (read-only) |
 | `check_run` | прогнать проверки этапа/релиза | scope закреплён; диагностика прогонов | system; lead |
-| `ci_status` | статус CI ветки или ПР от адаптера GitProvider | перед пушем, при красном CI | все |
+| `ci_status` | статус CI ветки или ПР от адаптера GitProvider; зелёный/красный пишет `ci_green`/`ci_red`, ветка обновляет снимок `ci_status` | перед пушем, при красном CI | все |
 
 ## Релизы
 

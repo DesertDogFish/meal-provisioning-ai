@@ -10,8 +10,12 @@ import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 
 import { runGuard } from '../lib/guard/run.mjs';
+import { recordGuardHitsForRoot } from '../lib/guard/hits.mjs';
 import { commitSubjectProblem } from '../lib/guard/lib/hooks.mjs';
-import { pushScope } from '../lib/guard/lib/push-scope.mjs';
+import { parseRefs, pushScope } from '../lib/guard/lib/push-scope.mjs';
+import { mainCheckoutRoot } from '../lib/session-files.mjs';
+import { resolveDbPath } from '../lib/store/db.mjs';
+import { openStore } from '../lib/store/index.mjs';
 import { main as knowledgeMain } from '../lib/process/knowledge-archive.mjs';
 
 const USAGE = 'использование: dsh-orchestrator hook <pre-commit|commit-msg|pre-push> | dsh-orchestrator knowledge archive [--dry-run]';
@@ -19,7 +23,11 @@ const USAGE = 'использование: dsh-orchestrator hook <pre-commit|com
 /** guard для хука: код возврата без выхода (pre-push гоняет шаги после guard). */
 function guardExitCode(options) {
   try {
-    return runGuard({ root: process.cwd(), ...options }).exitCode;
+    const result = runGuard({ root: process.cwd(), ...options });
+    if (result.problems?.length) {
+      recordGuardHitsForRoot({ root: process.cwd(), problems: result.problems, actor: 'system' });
+    }
+    return result.exitCode;
   } catch (error) {
     console.error('dsh-orchestrator: guard упал - действие запрещено: ' + (error?.message ?? error));
     return 1;
@@ -57,6 +65,34 @@ function runProjectStep(file, refsInput) {
  * Процессный/бандловый диапазон - только guard strict --ci; продуктовый - ещё
  * coverage-include и ci-local (CI-гейт, lint, фронтенд-тесты), как раньше.
  */
+function recordPushFromHook(refsInput) {
+  // git_push-инструмент пишет push сам; маркер в env не даёт хуку задвоить событие.
+  if (process.env.DSH_ORCHESTRATOR_PUSH_EVENT === '1') return;
+  try {
+    const mainRoot = mainCheckoutRoot(process.cwd());
+    const file = resolveDbPath({ root: mainRoot });
+    if (!fs.existsSync(file)) return;
+    const refs = parseRefs(refsInput)
+      .filter((ref) => !/^0+$/.test(String(ref.localSha ?? '')));
+    if (!refs.length) return;
+    const store = openStore({ file });
+    try {
+      for (const ref of refs) {
+        const branch = String(ref.remoteRef || ref.localRef || '').replace(/^refs\/heads\//, '').trim();
+        if (!branch) continue;
+        store.events.append({
+          kind: 'push', agent: null, actor: 'system', rulesVersion: '1',
+          payload: { branch, sha: String(ref.localSha) },
+        });
+      }
+    } finally {
+      store.close();
+    }
+  } catch {
+    /* журнал push - аудит: сбой записи не ломает пуш */
+  }
+}
+
 function prePushHook() {
   const refsInput = readStdinRefs();
   const scope = pushScope({ refsInput, cwd: process.cwd() });
@@ -76,7 +112,9 @@ function prePushHook() {
   if (scope.product && !runProjectStep('scripts/ci-local.mjs', refsInput)) {
     console.error('pre-push: ci-local красный - push запрещён: те же шаги упадут в CI.');
     process.exitCode = 1;
+    return;
   }
+  recordPushFromHook(refsInput);
 }
 
 /** commit-msg: git передаёт файл с сообщением первым аргументом. */
