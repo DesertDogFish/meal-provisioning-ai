@@ -14,6 +14,7 @@ import { parsePractices } from './lib/practices.mjs';
 import { calibrateCoefficients, lastFinishByCard, parseCardEstimate, predictFor } from './lib/estimate-calibration.mjs';
 import { isOpen, parseRegistry } from './lib/hypothesis-registry.mjs';
 import { parsePool } from './coder-pool.mjs';
+import { poolConfig } from '../dsh-orchestrator/lib/session-settings.mjs';
 import { processSettings } from './process-budget.mjs';
 import { removalJournalPath, readRemovals, removalsSince } from './lib/worktree-journal.mjs';
 import { renderTickReport } from './lib/tick-report.mjs';
@@ -280,12 +281,11 @@ function collectNextCard() {
 }
 
 function collectPool(records, now) {
-  const cfg = readJsonRel('scripts/process-config.json');
-  if (!cfg.value) return { error: cfg.error };
-  if (!cfg.value.pool) return { error: 'в scripts/process-config.json нет раздела pool' };
-  const parsed = parsePool(JSON.stringify(cfg.value.pool));
+  const cfg = poolConfig({ root: ROOT });
+  if (!cfg.text) return { error: cfg.source };
+  const parsed = parsePool(cfg.text);
   const units = parsed.pool.modelUnits ?? [];
-  if (!units.length) return { error: 'в scripts/process-config.json → pool.models нет моделей' };
+  if (!units.length) return { error: 'в store → pool.models нет моделей' };
   const openCoders = openStartRecords(records, { now }).filter((r) => (r.role || 'coder') !== 'reviewer');
   const occupiedBy = new Map();
   for (const r of openCoders) {

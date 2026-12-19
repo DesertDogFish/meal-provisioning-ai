@@ -92,9 +92,15 @@ function runBrief(args = [], env = {}, agent = 'probe') {
 
 const LITE_SETTINGS = { enabled: true, skipPlan: true, skipReview: true, brief: 'minimal', nonUiOnly: true, maxFiles: 3, maxLines: 40 };
 
-/** process-config.json фикстуры: lite-поток включён/выключен. */
+/** Настройки процесса фикстуры в store: lite-поток включён/выключен (файл рантайм не читает). */
 function writeProcessConfig(liteWork = LITE_SETTINGS) {
-  fs.writeFileSync(path.join(dir, 'scripts', 'process-config.json'), JSON.stringify({ pool: { branch: 'main' }, liteWork }), 'utf8');
+  const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+  try {
+    store.settings.set('pool.branch', 'main');
+    for (const [key, value] of Object.entries(liteWork)) store.settings.set('liteWork.' + key, value);
+  } finally {
+    store.close();
+  }
 }
 
 /** Заполнить store фикстуры слоями «Роли и Соул»: Соул владельца и вставки оркестратора. */

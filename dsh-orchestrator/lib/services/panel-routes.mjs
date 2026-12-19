@@ -330,19 +330,23 @@ export function processSectionOf(key) {
 const processTypeOf = (value) => (typeof value === 'number' ? 'number' : typeof value === 'boolean' ? 'boolean' : 'string');
 
 /**
- * Настройки процесса строками реестра панели: source - process-config или pool.
- * editable false: у панели нет writer'а tracked-конфига; пул меняет pool_change по команде владельца.
+ * Настройки процесса строками реестра панели: source - store (файл процесса больше
+ * не читается рантаймом, k5877), pool - прежняя подпись строк пула.
+ * editable false: у панели нет writer'а настроек процесса; пул меняет pool_change
+ * по команде владельца, остальное - setting_change.
  */
 function processSettingEntries(store) {
+  const root = projectRoot(store);
   let rows = [];
   try {
-    rows = withProjectRoot(projectRoot(store), () => collectSettings());
+    rows = withProjectRoot(root, () => collectSettings({ root }));
   } catch (error) {
     // Реестр процесса не должен ронять экран store-настроек: показываем то, что прочиталось.
     console.error('orchestrator panel process settings:', error);
   }
   return rows.map((row) => ({
-    source: row.group === 'Пул кодеров' ? 'pool' : 'process-config',
+    // Реестр процесса отдаётся экраном store-настроек: канон всех его строк - store.
+    source: 'store',
     key: 'process.' + row.key,
     value: row.value === null ? undefined : row.value,
     type: processTypeOf(row.value),

@@ -1,17 +1,20 @@
-// k5810: проектный конфиг бандла - дефолты пакета, проектный файл поверх legacy, импорт без потерь.
+// k5877: настройки процесса - в store; scripts/process-config.json - только импорт/экспорт.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, it } from 'node:test';
 
+import { DatabaseSync } from 'node:sqlite';
+
+import { withProjectRoot } from '../project-root.mjs';
+import { openStore } from '../store/index.mjs';
 import { DEFAULT_CONFIG } from './defaults.mjs';
 import {
-  LEGACY_CONFIG_FILE, PROJECT_CONFIG_FILE, initProjectConfig, loadProjectConfig, validateConfig,
+  PROCESS_CONFIG_FILE, configFromSettings, exportProjectConfig, importProjectConfig,
+  loadProjectConfig, settingsFromConfig, validateConfig,
 } from './index.mjs';
 
-const REPO = path.resolve(fileURLToPath(new URL('../../..', import.meta.url)));
 const dirs = [];
 
 function temp() {
@@ -25,80 +28,159 @@ function write(root, file, value) {
 }
 const read = (root, file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
 
+/** Store проекта в temp и наполнение через settings.set (то же, что делает импорт). */
+function storeAt(root) {
+  return openStore({ file: path.join(root, '.dsh', 'orchestrator.db') });
+}
+
 afterEach(() => {
   while (dirs.length) fs.rmSync(dirs.pop(), { recursive: true, force: true });
 });
 
-describe('lib/config: дефолты, проект и legacy', () => {
-  it('без файлов режим работает на дефолтах пакета', () => {
+describe('lib/config: store - единственный рантайм-источник', () => {
+  it('без store режим работает на дефолтах пакета', () => {
     const loaded = loadProjectConfig({ root: temp() });
     assert.deepEqual(loaded.config, DEFAULT_CONFIG);
     assert.deepEqual(loaded.declared, {});
     assert.deepEqual(loaded.problems, []);
-  });
-  it('legacy-конфиг читается как объявленный, дефолты дополняют пустые ключи', () => {
-    const root = temp();
-    write(root, LEGACY_CONFIG_FILE, { pool: { branch: 'dev' }, workers: { reviewWipLimit: 3 } });
-    const loaded = loadProjectConfig({ root });
-    assert.equal(loaded.config.pool.branch, 'dev');
-    assert.equal(loaded.config.workers.reviewWipLimit, 3);
-    assert.equal(loaded.config.workers.processWipLimit, DEFAULT_CONFIG.workers.processWipLimit);
+    assert.equal(loaded.store, false);
   });
 
-  it('при конфликте проектный файл сильнее legacy, остальное берётся из legacy', () => {
+  it('файл process-config рантаймом не читается', () => {
     const root = temp();
-    write(root, LEGACY_CONFIG_FILE, { pool: { branch: 'dev', reviewMinLines: 20 }, gates: { unpushedMainMinutes: 45 } });
-    write(root, PROJECT_CONFIG_FILE, { pool: { branch: 'main' } });
+    write(root, PROCESS_CONFIG_FILE, { pool: { branch: 'dev' }, workers: { reviewWipLimit: 3 } });
     const loaded = loadProjectConfig({ root });
-    assert.equal(loaded.config.pool.branch, 'main');
-    assert.equal(loaded.config.pool.reviewMinLines, 20);
+    assert.equal(loaded.store, false);
+    assert.deepEqual(loaded.declared, {});
+    assert.equal(loaded.config.pool.branch, DEFAULT_CONFIG.pool.branch);
+  });
+
+  it('настройки из store собираются в секции процесса, дефолты дополняют пустые', () => {
+    const root = temp();
+    const store = storeAt(root);
+    try {
+      store.settings.set('pool.branch', 'dev');
+      store.settings.set('pool.deliverySince', '2026-12-16');
+      store.settings.set('workers.reviewWipLimit', 3);
+      store.settings.set('gates.unpushedMainMinutes', 45);
+      store.settings.set('liteWork.enabled', true);
+      store.settings.set('ownerApprovals.enabled', false);
+    } finally {
+      store.close();
+    }
+    const loaded = loadProjectConfig({ root });
+    assert.equal(loaded.store, true);
+    assert.equal(loaded.config.pool.branch, 'dev');
+    assert.equal(loaded.config.pool.deliverySince, '2026-12-16');
+    assert.equal(loaded.config.workers.reviewWipLimit, 3);
+    assert.equal(loaded.config.workers.processWipLimit, DEFAULT_CONFIG.workers.processWipLimit);
     assert.equal(loaded.config.gates.unpushedMainMinutes, 45);
+    assert.equal(loaded.config.liteWork.enabled, true);
+    assert.equal(loaded.config.ownerApprovals.enabled, false);
   });
-  it('битый JSON не роняет чтение: дефолты и проблема в problems', () => {
+
+  it('review.wipLimit - алиас workers.reviewWipLimit, пока новый ключ не задан', () => {
     const root = temp();
-    fs.writeFileSync(path.join(root, PROJECT_CONFIG_FILE), '{oops', 'utf8');
-    const loaded = loadProjectConfig({ root });
-    assert.deepEqual(loaded.config, DEFAULT_CONFIG);
-    assert.match(loaded.problems[0].path, /\.dsh-orchestrator\.json/);
-    assert.match(loaded.problems[0].message, /битый JSON/);
+    const store = storeAt(root);
+    try { store.settings.set('review.wipLimit', 4); } finally { store.close(); }
+    assert.equal(loadProjectConfig({ root }).config.workers.reviewWipLimit, 4);
   });
-  it('схема ловит неверные типы и значения известных ключей', () => {
-    const problems = validateConfig({
-      pool: { models: [{ model: 'm/x', count: 0 }], reviewMinPriority: 'urgent' },
-      workers: { reviewWipLimit: -1 },
-    });
-    assert.deepEqual(problems.map((p) => p.path), ['pool.models', 'pool.reviewMinPriority', 'workers.reviewWipLimit']);
+
+  it('невалидное значение store видно в problems, а не роняет чтение', () => {
+    const root = temp();
+    const store = storeAt(root);
+    store.settings.set('pool.branch', 'dev');
+    store.close();
+    // Обход реестра: старая БД могла сохранить что угодно, читатель обязан пережить.
+    const db = new DatabaseSync(path.join(root, '.dsh', 'orchestrator.db'));
+    try {
+      db.prepare('UPDATE settings SET value_json = ? WHERE key = ?').run(JSON.stringify(42), 'pool.branch');
+    } finally { db.close(); }
+    const loaded = loadProjectConfig({ root });
+    assert.equal(loaded.store, true);
+    assert.deepEqual(loaded.problems.map((p) => p.path), ['store:pool.branch']);
+    assert.equal(loaded.declared.pool.branch, 42);
+  });
+
+  it('инструмент и CLI видят одно: явный root и текущий корень проекта дают один store', () => {
+    const root = temp();
+    const store = storeAt(root);
+    try {
+      store.settings.set('pool.branch', 'dev');
+      store.settings.set('workers.reviewWipLimit', 3);
+      store.settings.set('gates.unpushedMainMinutes', 45);
+    } finally { store.close(); }
+    const explicit = loadProjectConfig({ root });
+    const viaCurrent = withProjectRoot(root, () => loadProjectConfig());
+    assert.deepEqual(viaCurrent.declared, explicit.declared);
+    assert.deepEqual(viaCurrent.config, explicit.config);
+    assert.equal(viaCurrent.storeFile, explicit.storeFile);
+  });
+
+  it('configFromSettings и settingsFromConfig - обратные друг другу', () => {
+    const settings = {
+      'pool.branch': 'dev', 'workers.reviewWipLimit': 2, 'gates.unpushedMainMinutes': 10,
+      'liteWork.maxFiles': 5, 'ownerApprovals.quote': 'разрешаю',
+    };
+    assert.deepEqual(settingsFromConfig(configFromSettings(settings)), settings);
   });
 });
 
-describe('lib/config: одноразовый импорт', () => {
-  it('реальный process-config.json импортируется без потерь', () => {
+describe('lib/config: импорт и экспорт файла процесса', () => {
+  it('импорт переносит файл в store и идемпотентен', () => {
     const root = temp();
-    const source = read(REPO, LEGACY_CONFIG_FILE);
-    const result = initProjectConfig({ root, from: path.join(REPO, LEGACY_CONFIG_FILE) });
+    write(root, PROCESS_CONFIG_FILE, {
+      pool: { branch: 'dev', deliverySince: '2026-12-16', reviewMinPriority: 'high' },
+      workers: { processWipLimit: 4, reviewWipLimit: 3, reviewFirst: true },
+      gates: { unpushedMainMinutes: 30 },
+      liteWork: { enabled: true, maxFiles: 6, maxLines: 400 },
+      agents: { maxSessionMinutes: 60 },
+      ownerApprovals: { enabled: false, by: 'owner', since: null, quote: '', maxAgeHours: 24 },
+    });
+    const first = importProjectConfig({ root });
+    assert.equal(first.ok, true);
+    assert.ok(first.applied.length > 0);
+    assert.equal(first.unchanged.length, 0);
+    const second = importProjectConfig({ root });
+    assert.equal(second.ok, true);
+    assert.equal(second.applied.length, 0);
+    assert.equal(second.unchanged.length, first.keys);
+    const loaded = loadProjectConfig({ root });
+    assert.equal(loaded.config.pool.branch, 'dev');
+    assert.equal(loaded.config.workers.processWipLimit, 4);
+    assert.equal(loaded.config.gates.unpushedMainMinutes, 30);
+    assert.equal(loaded.config.liteWork.maxFiles, 6);
+  });
+
+  it('dry-run ничего не пишет, невалидный файл отклоняется до store', () => {
+    const root = temp();
+    write(root, PROCESS_CONFIG_FILE, { pool: { branch: 'dev' } });
+    const dry = importProjectConfig({ root, dryRun: true });
+    assert.equal(dry.ok, true);
+    assert.equal(dry.applied.length, 1);
+    assert.equal(fs.existsSync(path.join(root, '.dsh', 'orchestrator.db')), false);
+
+    write(root, PROCESS_CONFIG_FILE, { pool: { reviewMinPriority: 'urgent' } });
+    const bad = importProjectConfig({ root });
+    assert.equal(bad.ok, false);
+    assert.match(bad.message, /pool\.reviewMinPriority/);
+    assert.equal(fs.existsSync(path.join(root, '.dsh', 'orchestrator.db')), false);
+  });
+
+  it('экспорт снимает store в файл процесса; метаданные файла не выдумываются', () => {
+    const root = temp();
+    write(root, PROCESS_CONFIG_FILE, {
+      pool: { branch: 'dev', deliverySince: '2026-12-16' },
+      workers: { reviewWipLimit: 3 },
+      gates: { unpushedMainMinutes: 30 },
+    });
+    assert.equal(importProjectConfig({ root }).ok, true);
+    const result = exportProjectConfig({ root, to: 'tmp/export.json' });
     assert.equal(result.ok, true);
-    assert.ok(result.keys > 0);
-    assert.deepEqual(read(root, PROJECT_CONFIG_FILE), source);
-  });
-
-  it('повторный init отказывает без --force, dry-run ничего не пишет', () => {
-    const root = temp();
-    write(root, LEGACY_CONFIG_FILE, { pool: { branch: 'dev' } });
-    assert.equal(initProjectConfig({ root, dryRun: true }).ok, true);
-    assert.equal(fs.existsSync(path.join(root, PROJECT_CONFIG_FILE)), false);
-    assert.equal(initProjectConfig({ root }).ok, true);
-    const again = initProjectConfig({ root });
-    assert.equal(again.ok, false);
-    assert.match(again.message, /--force/);
-    assert.equal(initProjectConfig({ root, force: true }).ok, true);
-  });
-
-  it('без источника импорт отказывает, старый конфиг не трогается', () => {
-    assert.match(initProjectConfig({ root: temp() }).message, /нет источника/);
-    const root = temp();
-    write(root, LEGACY_CONFIG_FILE, { pool: { branch: 'dev' } });
-    const before = fs.readFileSync(path.join(root, LEGACY_CONFIG_FILE), 'utf8');
-    assert.equal(initProjectConfig({ root }).ok, true);
-    assert.equal(fs.readFileSync(path.join(root, LEGACY_CONFIG_FILE), 'utf8'), before);
+    const exported = read(root, 'tmp/export.json');
+    assert.equal(exported.pool.branch, 'dev');
+    assert.equal(exported.pool.deliverySince, '2026-12-16');
+    assert.equal(exported.workers.reviewWipLimit, 3);
+    assert.equal(exported.gates.unpushedMainMinutes, 30);
   });
 });

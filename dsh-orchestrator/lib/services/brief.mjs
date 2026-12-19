@@ -95,7 +95,7 @@ const shNode = (args, timeout = SH_TIMEOUT) => {
 if (lite) {
   const liteCfg = loadProcessConfig()?.liteWork;
   if (liteCfg?.enabled !== true) {
-    console.error('liteWork выключен: включи scripts/process-config.json → liteWork.enabled или используй обычный бриф с карточкой');
+    console.error('liteWork выключен: включи liteWork.enabled в store (setting_change) или используй обычный бриф с карточкой');
     process.exit(3);
   }
   // k5809: карточка даёт задание и файлы, но бриф остаётся лайтовым и карточку не называет.

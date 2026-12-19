@@ -182,7 +182,7 @@ export function cutoverPlan({ quietMin = DEFAULT_QUIET_MIN } = {}) {
       'Проверить в новой панели: карточек столько же, сколько на доске, In Progress - с открытыми замерами.',
     ],
     commit: [
-      'В ветку цикла (pool.branch из scripts/process-config.json): код и тесты cutover-check, '
+      'В ветку цикла (pool.branch из store): код и тесты cutover-check, '
         + 'tasks/cutover-checklist.md и отчёт среза.',
       'Не коммитить .dsh/orchestrator.db* (он в .gitignore) и tmp-файлы: БД и статусы - локальное состояние, не исходники.',
       '.dsh-kanban.json остаётся архивом источника: после cutover его правки - только импорт/экспорт (Приложение M.1).',

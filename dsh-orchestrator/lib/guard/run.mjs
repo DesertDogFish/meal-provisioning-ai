@@ -123,8 +123,8 @@ const closingIteration = (() => {
 })();
 const processBudget = loadProcessBudget();
 const guardSettings = processSettings(processBudget);
-const POOL_SRC = 'scripts/process-config.json → pool';
-const WORKERS_SRC = 'scripts/process-config.json → workers';
+const POOL_SRC = 'store → pool';
+const WORKERS_SRC = 'store → workers';
 const problems = []; // { rule, text, fix }
 const ok = [];
 // k3949: журнал замеров - из главного checkout (туда пишет agent-timer), читается один раз.

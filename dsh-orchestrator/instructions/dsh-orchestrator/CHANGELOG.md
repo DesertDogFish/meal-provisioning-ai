@@ -8,6 +8,13 @@
 
 ## [Unreleased]
 
+### Changed
+
+- k5877: настройки процесса (pool, workers, gates, liteWork, agents, ownerApprovals и пути
+  журналов итерации) читаются из store (`settings`); `scripts/process-config.json` -
+  только формат импорта/экспорта (`lib/config/cli.mjs import|export`). Состав ключей процесса -
+  один реестр `PROCESS_SETTING_KEYS` в `lib/store/settings.mjs`.
+
 ## [2.0.0] - 2026-12-18
 
 Крупная переделка режима: от «скилл + скрипты проекта» к плагину DSH со своим store.

@@ -628,10 +628,10 @@ test('settings: реестр S6 объединяет store, колонки и п
     assert.equal(columns.editable, false)
 
     const wip = byKey.get('process.processWipLimit')
-    assert.equal(wip.source, 'process-config')
+    assert.equal(wip.source, 'store')
     assert.equal(wip.section, 'models')
     assert.equal(wip.editable, false)
-    assert.equal(byKey.get('process.pool.size').source, 'pool')
+    assert.equal(byKey.get('process.pool.size').source, 'store')
     assert.equal(byKey.get('process.doneLimit').section, 'board')
 
     // Каждая строка реестра живёт в своей вкладке S6: процесс - только в PROCESS_SECTIONS,
