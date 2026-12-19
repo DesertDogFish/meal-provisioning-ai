@@ -153,14 +153,14 @@ spawn-guard до замера, чужой worktree в брифе и протух
 До TTL 75% стартов шли на агенте старше 60 мин (28 стартов после первого, медиана 125 мин) -
 зачем порог и когда переиспользование всё-таки дешевле: `docs/worker-distribution.md`.
 
-### Lite-поток: когда без карточки (k4400)
-Простая не-UI правка (фикс, мелкий код) не требует карточки, плана и ревью - если объём в лимитах `liteWork`
-(`node scripts/process-settings.mjs --key liteWork`; сейчас ≤ 3 файлов / ≤ 40 строк, настройка в `scripts/process-config.json`).
+### Lite-поток: без карточки или с карточкой (k4400/k5809)
+Простая не-UI правка (фикс, мелкий код) не требует плана и ревью - если объём в лимитах `liteWork`
+(`node scripts/process-settings.mjs --key liteWork`; значения - в `scripts/process-config.json`, не запоминай их).
 Порядок:
-1. Свежий worktree этого запуска (как выше) и замер: `node scripts/agent-timer.mjs start --card lite-<имя> --agent <имя> --model <модель> --brief tmp/brief-<имя>.md --estimate <мин> --complexity <1-5>` - карточки нет, метка служебная (метрики и spawn-ack).
-2. Бриф: `node scripts/brief.mjs --lite --agent <имя> --task-text "<проблема и критерий>" --files "a.mjs,b.mjs" --lines <N> --branch <ветка worktree>`.
-3. `node scripts/dispatch.mjs --lite --agent <имя> --brief tmp/brief-<имя>.md --task-text "<то же>" --worktree <worktree>` → `tmp/dispatch-<имя>.json` с `lite:true`.
-4. Агент кодит в своей ветке; коммит среза делает оркестратор после сдачи (`slice.mjs commit` требует карточку).
+1. Свежий worktree этого запуска (как выше) и замер: `node scripts/agent-timer.mjs start --card <id карточки|lite-<имя>> --agent <имя> --model <модель> --brief tmp/brief-<имя>.md --estimate <мин> --complexity <1-5>` - без карточки метка служебная (`lite-<имя>`), с карточкой - её id: учёт идёт на карточку.
+2. Бриф: `node scripts/brief.mjs --lite [--card <id>] --agent <имя> [--task-text "<проблема и критерий>"] [--files "a.mjs,b.mjs"] [--lines <N>] --branch <ветка worktree>` - с карточкой задание и файлы берутся из неё, бриф остаётся минимальным и карточку не называет.
+3. `node scripts/dispatch.mjs --lite [--card <id>] --agent <имя> --brief tmp/brief-<имя>.md [--task-text "<то же>"] --worktree <worktree>` → `tmp/dispatch-<имя>.json` с `lite:true` (и `card` при карточке); spawn-guard проверяет объём/scope и замер на карточке, плана не требует.
+4. Агент кодит в своей ветке; коммит среза: `node scripts/slice.mjs commit --lite --card <id> --agent <имя> --brief <бриф>` (или прежний полный путь по файлу задачи).
 Полный поток (`flow.mjs`: план → апрув → отчёт → тесты, плюс ревью) остаётся для UI, денег, миграций, нескольких поведений и всего, что больше лимитов. Сомневаешься в типе или объёме - не угадывай: полный поток с карточкой.
 
 ## Долги контура: только штатные команды (14.12.2026)

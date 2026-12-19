@@ -46,9 +46,11 @@ test('зелёный: spawn-guard пропустил - сообщение и з�
   assert.equal(existsSync(join(dir, 'tmp', 'dispatch-coder-x.json')), true);
 });
 
-const runLiteDispatch = (dir) => {
+const runLiteDispatch = (dir, { extra = [], taskText = 'починить падающий парсер дат в отчёте' } = {}) => {
+  const args = [DISPATCH, '--lite', '--agent', 'coder-x', '--brief', 'brief.md', ...extra];
+  if (taskText) args.push('--task-text', taskText);
   try {
-    const out = execFileSync('node', [DISPATCH, '--lite', '--agent', 'coder-x', '--brief', 'brief.md', '--task-text', 'починить падающий парсер дат в отчёте'], { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+    const out = execFileSync('node', args, { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
     return { code: 0, out };
   } catch (e) {
     return { code: e.status ?? 1, out: String((e.stdout || '') + (e.stderr || '')) };
@@ -64,6 +66,23 @@ test('lite: без --card, запись dispatch с lite:true и без card', (
   assert.equal(rec.card, undefined);
   assert.match(rec.taskText, /парсер дат/);
   assert.match(r.out, /## Правила кодинга|Гипотеза цикла/);
+});
+
+test('lite+карточка: card в dispatch-записи, в guard-аргументах и в замере', () => {
+  const dir = setup("import fs from 'node:fs';fs.writeFileSync('guard-argv.json', JSON.stringify(process.argv.slice(2)));process.exit(0);");
+  writeFileSync(join(dir, '.dsh-kanban.json'), JSON.stringify({ cards: [{ id: 'k1', columnId: 'c2', title: 't', note: '' }] }), 'utf8');
+  seedBoardStore({ boardFile: join(dir, '.dsh-kanban.json'), storeFile: join(dir, '.dsh', 'orchestrator.db') });
+  writeAgentTimer(dir);
+  const r = runLiteDispatch(dir, { extra: ['--card', 'k1', '--model', 'test/model'], taskText: '' });
+  assert.equal(r.code, 0, r.out);
+  const rec = JSON.parse(readFileSync(join(dir, 'tmp', 'dispatch-coder-x.json'), 'utf8'));
+  assert.equal(rec.lite, true);
+  assert.equal(rec.card, 'k1');
+  assert.equal(rec.taskText, undefined);
+  const guardArgv = JSON.parse(readFileSync(join(dir, 'guard-argv.json'), 'utf8'));
+  assert.ok(guardArgv.includes('--lite'));
+  assert.equal(guardArgv[guardArgv.indexOf('--card') + 1], 'k1');
+  assert.equal(startRecords(dir).at(-1).card, 'k1');
 });
 
 test('lite без --task-text: отказ до spawn-guard', () => {

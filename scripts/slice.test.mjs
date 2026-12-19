@@ -6,6 +6,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
+import { readBoardSourceSafe } from './lib/board-source.mjs';
+import { seedBoardStore } from './tests/seed-board-store.mjs';
 
 const SLICE = path.resolve('scripts/slice.mjs');
 let dir = null;
@@ -28,6 +30,8 @@ function writeCard({ files = 'scripts/a.mjs', note } = {}) {
     labels: [], cards: [{ id: 'k1', columnId: 'c2', title: 'тест среза', note: note ?? 'Задача: tasks/k1.md', comments: [], images: [] }],
   }), 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'k1.md'), `Status: IN_PROGRESS\nфайлы: ${files}\n`, 'utf8');
+  // k5809: рантайм читает доску из store - фикстура импортируется, как в brief/spawn-guard тестах.
+  seedBoardStore({ boardFile: path.join(dir, '.dsh-kanban.json'), storeFile: path.join(dir, '.dsh', 'orchestrator.db') });
   git(['add', '-A']);
   git(['commit', '-q', '-m', 'chore: card']);
 }
@@ -137,8 +141,8 @@ describe('slice handoff (k4645 #17)', () => {
     expect(first.code).toBe(0);
     expect(first.out).toMatch(/→ Review/);
     expect(first.out).toMatch(/замер не закрыт/);
-    const board = JSON.parse(fs.readFileSync(path.join(dir, '.dsh-kanban.json'), 'utf8'));
-    expect(board.cards[0].columnId).toBe('c3');
+    const cardColumn = () => readBoardSourceSafe({ storeFile: path.join(dir, '.dsh', 'orchestrator.db') }).board.cards.find((c) => c.id === 'k1')?.columnId;
+    expect(cardColumn()).toBe('c3');
     const second = run(['handoff', '--card', 'k1']);
     expect(second.code).toBe(0);
     expect(second.out).toMatch(/уже в Review/);
@@ -149,8 +153,8 @@ describe('slice handoff (k4645 #17)', () => {
     const r = run(['handoff', '--card', 'k1']);
     expect(r.code).toBe(1);
     expect(r.out).toMatch(/нет коммита среза/);
-    const board = JSON.parse(fs.readFileSync(path.join(dir, '.dsh-kanban.json'), 'utf8'));
-    expect(board.cards[0].columnId).toBe('c2');
+    const cardColumn = () => readBoardSourceSafe({ storeFile: path.join(dir, '.dsh', 'orchestrator.db') }).board.cards.find((c) => c.id === 'k1')?.columnId;
+    expect(cardColumn()).toBe('c2');
   });
 });
 
@@ -174,5 +178,76 @@ describe('slice finish', () => {
     expect(second.code).toBe(0);
     expect(second.out).toMatch(/замер уже закрыт/);
     expect(countFinishes()).toBe(1);
+  });
+});
+
+describe('slice commit lite (k5809)', () => {
+  const writeLiteConfig = (liteWork = { enabled: true, maxFiles: 6, maxLines: 40 }) =>
+    fs.writeFileSync(path.join(dir, 'scripts', 'process-config.json'), JSON.stringify({ pool: { branch: 'main' }, liteWork }), 'utf8');
+  const BRIEF = [
+    'сгенерировано brief.mjs',
+    '# Бриф: coder-1 · lite',
+    '',
+    '## Задание',
+    'починить падающий парсер дат в отчёте',
+    '',
+    '## Файлы среза',
+    'Файлы среза: 1 · строк: 2',
+    '- scripts/a.mjs',
+    '',
+    '## Правила кодинга',
+    '- К1. Одна ответственность за срез; мёртвый код не оставляем.',
+    '',
+    'Не коммить в main: коммит в ветку coder-1 через slice.mjs commit.',
+  ].join('\n');
+  const writeBrief = (text = BRIEF) => {
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'brief.md'), text, 'utf8');
+  };
+
+  it('коммитит только файлы брифа, id карточки - в заголовке', () => {
+    writeCard({ files: 'scripts' });
+    writeLiteConfig();
+    writeBrief();
+    git(['checkout', '-q', '-b', 'coder-1']);
+    fs.appendFileSync(path.join(dir, 'scripts', 'a.mjs'), '// правка\n');
+    fs.writeFileSync(path.join(dir, 'scripts', 'b.mjs'), 'export const b = 2;\n', 'utf8');
+    const r = run(['commit', '--lite', '--card', 'k1', '--agent', 'coder-1', '--brief', 'tmp/brief.md']);
+    expect(r.code).toBe(0);
+    expect(git(['show', '--name-only', '--format=', 'HEAD']).split(/\r?\n/).filter(Boolean)).toEqual(['scripts/a.mjs']);
+    expect(git(['log', '-1', '--pretty=%s'])).toBe('feat(k1): тест среза');
+  });
+
+  it('фактический объём сверх maxLines - отказ до коммита', () => {
+    writeCard({ files: 'scripts' });
+    writeLiteConfig({ enabled: true, maxFiles: 6, maxLines: 2 });
+    writeBrief();
+    git(['checkout', '-q', '-b', 'coder-1']);
+    fs.appendFileSync(path.join(dir, 'scripts', 'a.mjs'), '// один\n// два\n// три\n');
+    const before = commitCount();
+    const r = run(['commit', '--lite', '--card', 'k1', '--agent', 'coder-1', '--brief', 'tmp/brief.md']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/maxLines/);
+    expect(commitCount()).toBe(before);
+  });
+
+  it('файлов больше maxFiles - отказ', () => {
+    writeCard({ files: 'scripts' });
+    writeLiteConfig({ enabled: true, maxFiles: 1, maxLines: 40 });
+    // Паттерн каталога в брифе: фактически в срез попадают два файла при потолке 1.
+    writeBrief(BRIEF.replace('- scripts/a.mjs', '- scripts/'));
+    git(['checkout', '-q', '-b', 'coder-1']);
+    fs.appendFileSync(path.join(dir, 'scripts', 'a.mjs'), '// правка\n');
+    fs.writeFileSync(path.join(dir, 'scripts', 'b.mjs'), 'export const b = 2;\n', 'utf8');
+    const r = run(['commit', '--lite', '--card', 'k1', '--agent', 'coder-1', '--brief', 'tmp/brief.md']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/maxFiles/);
+  });
+
+  it('status по store не печатает ложное done', () => {
+    writeCard();
+    const r = run(['status', '--card', 'k1']);
+    expect(r.code).toBe(0);
+    expect(r.out).not.toMatch(/✓ done/);
   });
 });

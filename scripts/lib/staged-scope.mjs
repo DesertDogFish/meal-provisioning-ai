@@ -70,3 +70,35 @@ export function sliceFiles(files = [], allowedPatterns = []) {
   const patterns = [...PROCESS_ALWAYS_ALLOWED, ...allowedPatterns];
   return (files ?? []).filter((f) => patterns.some((pat) => matchAllowed(pat, f)));
 }
+
+/** Файлы и объём из минимального lite-брифа: «Файлы среза: N · строк: M» и список под ней. */
+export function parseBriefSlice(brief) {
+  const text = String(brief ?? '');
+  const volume = text.match(/^Файлы среза:\s*(\d+)\s*·\s*строк:\s*(.+)$/m);
+  const section = text.split(/^## /m).find((s) => s.startsWith('Файлы среза')) || '';
+  const files = [...section.matchAll(/^- (.+)$/gm)].map((m) => m[1].trim()).filter(Boolean);
+  const linesText = volume ? volume[2].trim() : '';
+  const lines = linesText && linesText !== 'не указано' && Number.isFinite(Number(linesText)) ? Number(linesText) : null;
+  return { declared: volume ? Number(volume[1]) : null, linesText, lines, files };
+}
+
+/**
+ * k5809: границы лёгкого среза - объём брифа и факта плюс файлы карточки.
+ * Один список причин для spawn-guard (до старта) и slice (до коммита): правило не двоится.
+ */
+export function liteScopeProblems({ cfg = {}, brief = {}, changed = {}, cardFiles = [] } = {}) {
+  const problems = [];
+  const maxFiles = Number(cfg.maxFiles ?? 3);
+  const maxLines = Number(cfg.maxLines ?? 40);
+  const briefFiles = brief.files ?? [];
+  if (briefFiles.length > maxFiles) problems.push(`файлов ${briefFiles.length} > liteWork.maxFiles ${maxFiles}`);
+  if (brief.lines != null && brief.lines > maxLines) problems.push(`строк ${brief.lines} > liteWork.maxLines ${maxLines}`);
+  const changedFiles = changed.files ?? [];
+  if (changedFiles.length > maxFiles) problems.push(`фактически файлов ${changedFiles.length} > liteWork.maxFiles ${maxFiles}`);
+  if (changed.lines != null && changed.lines > maxLines) problems.push(`фактически строк ${changed.lines} > liteWork.maxLines ${maxLines}`);
+  if (cardFiles.length) {
+    const outside = briefFiles.filter((f) => !cardFiles.some((pat) => matchAllowed(pat, f)));
+    if (outside.length) problems.push(`вне списка «файлы:» карточки: ${outside.join(', ')}`);
+  }
+  return problems;
+}
