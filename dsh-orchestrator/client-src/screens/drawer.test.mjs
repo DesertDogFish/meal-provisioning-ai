@@ -99,7 +99,7 @@ function fixtureCard(overrides = {}) {
 }
 
 /** Транспорт-фейк: помнит вызовы и обновляет карточку так же, как роуты панели. */
-function fakeTransport(initial = fixtureCard(), { board: initialBoard } = {}) {
+function fakeTransport(initial = fixtureCard(), { board: initialBoard, brief } = {}) {
   const calls = []
   let card = initial
   return {
@@ -115,6 +115,10 @@ function fakeTransport(initial = fixtureCard(), { board: initialBoard } = {}) {
       if (tool === 'change') {
         card = { ...card, note: args.patch.note }
         return { ok: true, card }
+      }
+      if (brief && (tool === 'brief' || tool === 'briefs')) {
+        if (brief.error) throw brief.error
+        return tool === 'brief' ? { ok: true, brief: brief.current ?? null } : { ok: true, briefs: brief.versions ?? [] }
       }
       throw notConnected(tool)
     },
@@ -166,6 +170,13 @@ async function mount(props) {
         node.dispatchEvent(new window.Event('input', { bubbles: true }))
       })
     },
+    async choose(node, value) {
+      const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(node), 'value').set
+      await act(async () => {
+        setter.call(node, value)
+        node.dispatchEvent(new window.Event('change', { bubbles: true }))
+      })
+    },
     async unmount() { await act(async () => { root.unmount() }); host.remove() },
   }
 }
@@ -173,7 +184,7 @@ async function mount(props) {
 const tab = (host, id) => host.querySelector('[data-tab="' + id + '"]')
 const button = (host, label) => [...host.querySelectorAll('button')].find((node) => node.textContent.trim().startsWith(label))
 
-test('шапка: карточка из транспорта, мета и пять табов', async () => {
+test('шапка: карточка из транспорта, мета и шесть табов', async () => {
   const view = await mount({ cardId: 'k4687', transport: fakeTransport() })
   assert.equal(view.drawer.getAttribute('data-state'), 'description')
   assert.equal(view.host.querySelector('.drawer-id').textContent, 'k4687')
@@ -275,6 +286,92 @@ test('замеры: нет роута - честное «не подключен
   await view.click(tab(view.host, 'measures'))
   assert.equal(view.drawer.getAttribute('data-state'), 'measures')
   assert.ok(view.host.querySelector('.pane-measures').textContent.includes('не подключён'))
+  await view.unmount()
+})
+
+const BRIEF = Object.freeze({
+  version: 3,
+  text: '## Задание\nСделай вкладку брифа',
+  hash: 'abc123def4567890',
+  agent: 'lead',
+  createdAt: CREATED,
+})
+const BRIEF_OLD = Object.freeze({ ...BRIEF, version: 2, text: 'старая версия брифа' })
+
+test('бриф: вкладка грузит текущую версию и список только при открытии', async () => {
+  const brief = { current: BRIEF, versions: [BRIEF_OLD, BRIEF] }
+  const transport = fakeTransport(fixtureCard(), { brief })
+  const view = await mount({ cardId: 'k4687', transport })
+
+  assert.equal(transport.calls.some(([tool]) => tool === 'brief' || tool === 'briefs'), false, 'до открытия вкладки транспорт не дёргается')
+  await view.click(tab(view.host, 'brief'))
+  assert.equal(view.drawer.getAttribute('data-state'), 'brief')
+  assert.equal(tab(view.host, 'brief').getAttribute('aria-selected'), 'true')
+  assert.equal(view.host.querySelector('.brief-text').textContent, BRIEF.text)
+  assert.deepEqual(
+    [...view.host.querySelectorAll('.brief-version option')].map((node) => node.textContent),
+    ['v3 · текущая', 'v2'],
+    'версии идут от новой к старой, текущая помечена',
+  )
+  assert.equal(view.host.querySelector('.brief-hash').textContent, 'abc123def456')
+  assert.equal(view.host.querySelector('.brief-current').textContent, 'текущая')
+  assert.deepEqual(transport.calls.filter(([tool]) => tool === 'brief' || tool === 'briefs'), [
+    ['brief', { id: 'k4687' }],
+    ['briefs', { id: 'k4687' }],
+  ])
+
+  await view.choose(view.host.querySelector('.brief-version'), '2')
+  assert.equal(view.host.querySelector('.brief-text').textContent, BRIEF_OLD.text)
+  assert.equal(view.host.querySelector('.brief-current'), null)
+
+  await view.click(tab(view.host, 'history'))
+  await view.click(tab(view.host, 'brief'))
+  assert.equal(transport.calls.filter(([tool]) => tool === 'brief' || tool === 'briefs').length, 2, 'повторное открытие не дёргает транспорт')
+  await view.unmount()
+})
+
+test('бриф: пустое состояние «брифа нет»', async () => {
+  const view = await mount({ cardId: 'k4687', transport: fakeTransport(fixtureCard(), { brief: { current: null, versions: [] } }) })
+  await view.click(tab(view.host, 'brief'))
+  assert.equal(view.host.querySelector('.pane-brief .empty-note').textContent, 'Брифа нет.')
+  assert.equal(view.host.querySelector('.brief-text'), null)
+  await view.unmount()
+})
+
+test('бриф: ошибка транспорта - заметка и повтор', async () => {
+  const brief = { error: new Error('store недоступен') }
+  const view = await mount({ cardId: 'k4687', transport: fakeTransport(fixtureCard(), { brief }) })
+  await view.click(tab(view.host, 'brief'))
+  const alert = view.host.querySelector('.pane-brief .notice[role="alert"]')
+  assert.ok(alert, 'нет заметки об ошибке')
+  assert.ok(alert.textContent.includes('store недоступен'))
+
+  brief.error = null
+  brief.current = BRIEF
+  brief.versions = [BRIEF]
+  await view.click(alert.querySelector('button'))
+  assert.equal(view.host.querySelector('.brief-text').textContent, BRIEF.text)
+  await view.unmount()
+})
+
+test('бриф: нет роута - честное «не подключено»', async () => {
+  const view = await mount({ cardId: 'k4687', transport: fakeTransport() })
+  await view.click(tab(view.host, 'brief'))
+  assert.ok(view.host.querySelector('.pane-brief .notice').textContent.includes('не подключён'))
+  await view.unmount()
+})
+
+test('бриф: копирование текста текущей версии', async () => {
+  const copied = []
+  Object.defineProperty(window.navigator, 'clipboard', {
+    value: { writeText: async (text) => { copied.push(text) } },
+    configurable: true,
+  })
+  const view = await mount({ cardId: 'k4687', transport: fakeTransport(fixtureCard(), { brief: { current: BRIEF, versions: [BRIEF] } }) })
+  await view.click(tab(view.host, 'brief'))
+  await view.click(view.host.querySelector('.brief-copy'))
+  assert.deepEqual(copied, [BRIEF.text])
+  assert.ok(view.host.querySelector('.brief-notice').textContent.includes('Скопировано'))
   await view.unmount()
 })
 

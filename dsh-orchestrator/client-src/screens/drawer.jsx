@@ -13,10 +13,11 @@ import DRAWER_CSS from '../styles/drawer-css.js'
 import EPIC_CSS from '../styles/epic-css.js'
 import { createTransport, isNotConnected, notConnected } from '../transport.js'
 
-/** Разделы карточки: порядок и подписи - S3 макета плюс «Замеры» из MeasuresSection. */
+/** Разделы карточки: порядок и подписи - S3 макета плюс «Бриф» и «Замеры». */
 export const CARD_TABS = Object.freeze([
   { id: 'description', label: 'Описание' },
   { id: 'comments', label: 'Комментарии' },
+  { id: 'brief', label: 'Бриф' },
   { id: 'history', label: 'История' },
   { id: 'attachments', label: 'Вложения' },
   { id: 'measures', label: 'Замеры' },
@@ -535,6 +536,160 @@ function HistoryPane({ card }) {
   )
 }
 
+/**
+ * Строка брифа из ответа роута. Контракт brief_show/brief_list бандла
+ * (k5807): { version, text, hash, agent, createdAt }.
+ */
+function briefRow(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const text = typeof raw.text === 'string' ? raw.text : ''
+  if (!text) return null
+  return {
+    version: raw.version ?? 1,
+    text,
+    hash: raw.hash ?? '',
+    agent: raw.agent ?? '',
+    createdAt: raw.createdAt ?? '',
+  }
+}
+
+/** Версии по убыванию: номер может прийти и числом, и строкой. */
+const byVersionDesc = (a, b) => String(b.version).localeCompare(String(a.version), undefined, { numeric: true })
+
+/** Ответ GET /card/brief: обёртка brief или сам результат инструмента. */
+function briefCurrent(raw) {
+  return briefRow(raw?.brief ?? raw)
+}
+
+/** Ответ GET /card/briefs: массив, обёртка briefs/versions или сам ответ. */
+function briefVersions(raw) {
+  const list = Array.isArray(raw) ? raw : raw?.briefs ?? raw?.versions ?? []
+  return list.map(briefRow).filter(Boolean).sort(byVersionDesc)
+}
+
+/** Версии для выбора: текущая в списке, даже если роут списка её не вернул. */
+function withCurrentVersion(versions, current) {
+  if (!current || versions.some((item) => String(item.version) === String(current.version))) return versions
+  return [...versions, current].sort(byVersionDesc)
+}
+
+/** Копирование текста: Clipboard API (панель открыта на localhost - защищённый контекст). */
+async function copyToClipboard(text) {
+  if (!navigator.clipboard?.writeText) throw new Error('буфер обмена недоступен')
+  await navigator.clipboard.writeText(text)
+}
+
+/**
+ * Бриф и его версии: загрузка только когда вкладка открыта (лениво), повтор - кнопкой
+ * или следующим открытием после ошибки. Запросы не нужны, пока вкладка не открыта.
+ */
+function useBrief(cardId, transport, active) {
+  const [state, setState] = useState({ status: 'idle', current: null, versions: [], error: null })
+  const request = useRef(0)
+
+  const load = useCallback(async () => {
+    const token = ++request.current
+    setState((prev) => ({ ...prev, status: prev.current || prev.versions.length ? 'ready' : 'loading', error: null }))
+    try {
+      const [one, many] = await Promise.all([
+        transport.call('brief', { id: cardId }),
+        transport.call('briefs', { id: cardId }),
+      ])
+      if (token !== request.current) return
+      const versions = briefVersions(many)
+      setState({ status: 'ready', current: briefCurrent(one) ?? versions[0] ?? null, versions, error: null })
+    } catch (error) {
+      if (token === request.current) setState((prev) => ({ ...prev, status: 'error', error }))
+    }
+  }, [cardId, transport])
+
+  useEffect(() => {
+    if (active && state.status === 'idle') void load()
+  }, [active, load, state.status])
+
+  useEffect(() => () => { request.current += 1 }, [])
+
+  return { ...state, load }
+}
+
+/** Вкладка «Бриф»: текущая версия, выбор версии и копирование текста. */
+function BriefPane({ cardId, transport, active }) {
+  const { status, current, versions, error, load } = useBrief(cardId, transport, active)
+  const [selected, setSelected] = useState(null)
+  const [notice, setNotice] = useState(null)
+  const options = useMemo(() => withCurrentVersion(versions, current), [versions, current])
+  const shown = (selected === null ? null : options.find((item) => String(item.version) === selected)) ?? current
+
+  useEffect(() => { setNotice(null) }, [shown?.version])
+
+  const copy = async () => {
+    try {
+      await copyToClipboard(shown.text)
+      setNotice('Скопировано в буфер обмена')
+    } catch (cause) {
+      setNotice('Не удалось скопировать: ' + (cause?.message ?? cause))
+    }
+  }
+
+  return (
+    <section
+      className="drawer-pane pane-brief"
+      id="drawer-pane-brief"
+      role="tabpanel"
+      aria-labelledby="drawer-tab-brief"
+      aria-label="Бриф"
+    >
+      {status === 'idle' || status === 'loading' ? (
+        <div className="drawer-loading" role="status"><i className="i i-refresh" aria-hidden="true" />Загрузка брифа…</div>
+      ) : null}
+      {status === 'error' ? (
+        isNotConnected(error) ? <NotConnected tool="brief" /> : (
+          <div className="notice notice--danger" role="alert">
+            <i className="i i-alert" aria-hidden="true" />
+            <span>{error.message}</span>
+            <button className="btn btn-secondary btn-sm" type="button" onClick={load}>Повторить</button>
+          </div>
+        )
+      ) : null}
+      {status === 'ready' && !shown ? <p className="empty-note">Брифа нет.</p> : null}
+      {shown ? (
+        <>
+          <div className="brief-bar">
+            {options.length > 1 ? (
+              <>
+                <label className="brief-version-label" htmlFor="brief-version">Версия</label>
+                <select
+                  id="brief-version"
+                  className="brief-version"
+                  value={String(shown.version)}
+                  onChange={(event) => setSelected(event.target.value)}
+                >
+                  {options.map((item) => (
+                    <option key={item.version} value={String(item.version)}>
+                      v{item.version}{current && String(item.version) === String(current.version) ? ' · текущая' : ''}
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : <span className="brief-version-label">v{shown.version}</span>}
+            {shown.hash ? <span className="brief-hash mono" title={shown.hash}>{shown.hash.slice(0, 12)}</span> : null}
+            <button className="btn btn-secondary btn-sm brief-copy" type="button" onClick={copy}>
+              <i className="i i-journal" aria-hidden="true" />Копировать
+            </button>
+          </div>
+          <div className="brief-meta">
+            {shown.agent ? <span>Агент: {shown.agent}</span> : null}
+            {shown.createdAt ? <span>{formatRelative(shown.createdAt)}</span> : null}
+            {current && String(shown.version) === String(current.version) ? <span className="brief-current">текущая</span> : null}
+          </div>
+          {notice ? <p className="brief-notice" role="status">{notice}</p> : null}
+          <pre className="brief-text">{shown.text}</pre>
+        </>
+      ) : null}
+    </section>
+  )
+}
+
 function Lightbox({ attachment, onClose }) {
   useEffect(() => {
     const onKey = (event) => { if (event.key === 'Escape') onClose() }
@@ -973,6 +1128,7 @@ export function CardDrawer({ cardId, transport: provided, onClose, onOpenCard })
                 extras={<EpicStackSection card={card} transport={transport} onOpenCard={onOpenCard} />}
               />
               <CommentsPane card={card} transport={transport} onReload={reload} />
+              <BriefPane key={cardId} cardId={cardId} transport={transport} active={tab === 'brief'} />
               <HistoryPane card={card} />
               <AttachmentsPane card={card} transport={transport} onReload={reload} />
               <MeasuresPane />

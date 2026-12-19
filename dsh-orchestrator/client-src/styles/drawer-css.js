@@ -449,6 +449,7 @@ export default `/* S3 · Drawer карточки - стили страницы 0
   }
   [data-state="description"] .drawer-tab[data-tab="description"],
   [data-state="comments"] .drawer-tab[data-tab="comments"],
+  [data-state="brief"] .drawer-tab[data-tab="brief"],
   [data-state="history"] .drawer-tab[data-tab="history"],
   [data-state="attachments"] .drawer-tab[data-tab="attachments"],
   [data-state="attachments-empty"] .drawer-tab[data-tab="attachments"],
@@ -470,6 +471,7 @@ export default `/* S3 · Drawer карточки - стили страницы 0
   .drawer-pane { display: none; }
   [data-state="description"] .pane-description,
   [data-state="comments"] .pane-comments,
+  [data-state="brief"] .pane-brief,
   [data-state="history"] .pane-history,
   [data-state="attachments"] .pane-attachments,
   [data-state="attachments-empty"] .pane-attachments,
@@ -703,6 +705,56 @@ export default `/* S3 · Drawer карточки - стили страницы 0
     font-weight: 600;
   }
   .card-event-payload { color: var(--text-muted); overflow-wrap: anywhere; }
+
+  /* ---------- бриф ---------- */
+  .brief-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .brief-version-label { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .brief-version {
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-icon);
+    background: var(--surface);
+    color: var(--text);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+  }
+  .brief-version:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .brief-hash { color: var(--text-muted); }
+  .brief-copy { margin-left: auto; }
+  .brief-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+    color: var(--text-muted);
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+  }
+  .brief-current {
+    padding: 1px 6px;
+    border-radius: var(--r-chip);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-weight: 500;
+  }
+  .brief-notice { margin-bottom: 8px; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .brief-text {
+    margin: 0;
+    max-height: 52vh;
+    overflow: auto;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-card);
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: var(--fs-mono);
+    line-height: 20px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
 
   /* ---------- вложения ---------- */
   .attach-filled { display: none; }
