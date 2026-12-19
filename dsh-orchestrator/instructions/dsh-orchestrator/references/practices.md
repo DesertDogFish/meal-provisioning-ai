@@ -9,34 +9,34 @@
 
 | # | Практика прошлого чата | Носитель в режиме | Статус |
 |---|---|---|---|
-| 1 | Канбан — единственный вход: нет карточки = нет задачи; у карточки файл задачи; Status — производный от колонки (k4156) | `kanban_*`/`scripts/kanban.mjs`, `kanban status --apply`, правило в `SKILL.md` | перенесено |
+| 1 | Канбан — единственный вход: нет карточки = нет задачи; у карточки файл задачи; Status — производный от колонки (k4156) | `card_*`/`scripts/kanban.mjs`, `kanban status --apply`, правило в `SKILL.md` | перенесено |
 | 2 | Флоу по режимам, порядок план → апрув → код → отчёт → тесты; апрув плана даёт оркестратор | `scripts/flow.mjs`, `skills/orchestrator.md` | перенесено |
 | 3 | Guard и spawn-guard до старта агента | `scripts/guard.mjs`, `scripts/guard-api.mjs`, `scripts/spawn-guard.mjs` | перенесено |
 | 4 | Dispatch только через `dispatch.mjs`; бриф из `brief.mjs`, задание из файла; таймер до spawn-guard, `spawn-ack` после живого субагента | `scripts/brief.mjs` + `scripts/dispatch.mjs` + `scripts/spawn-ack.mjs` | перенесено |
-| 5 | Пул моделей с количествами; worktree всем; read-only снимок ревью; общий стенд под замком | `scripts/process-config.json` (pool), `worktree.mjs`, `review-checkout.mjs`, `stand-lock.mjs` | перенесено |
+| 5 | Пул моделей с количествами; worktree всем; read-only снимок ревью; общий стенд под замком | `scripts/process-config.json` (pool), `pool_show`, `worktree.mjs`, `review-checkout.mjs`, `stand-lock.mjs` | перенесено |
 | 6 | Не больше пула карточек в работе; ревью-первым, если Review переполнен | `spawn-guard` + `scripts/process-config.json` (workers), `lib/local-queue.mjs` | перенесено |
 | 7 | `iteration-close`: метрика + мини-ретро + гипотеза; каждые 5 итераций большое ретро; теории в `theories.jsonl` | `scripts/iteration-close.mjs`, `scripts/agent-timer.mjs`, `scripts/theories.mjs` | перенесено |
-| 8 | Ревью отдельным потоком с числами; автор себя не ревьюит; весь новый функционал и правки гейтов через ревьюера; вердикт в `tasks/reviews.jsonl` | `subagent`/`send_message` + `review-checkout.mjs` + `review-record.mjs` | перенесено |
+| 8 | Ревью отдельным потоком с числами; автор себя не ревьюит; весь новый функционал и правки гейтов через ревьюера; вердикт в `tasks/reviews.jsonl` | `subagent`/`send_message` + `review-checkout.mjs` + `review-record.mjs` + `review_verdict` | перенесено |
 | 9 | Отчёт числами (R6): без прогона нет «зелено» | правило + проверка в `flow.mjs report` | перенесено |
 | 10 | Данные владельца только чтение; полигон 37 для тестовых изменений | правило + `scripts/polygon.mjs` | перенесено |
-| 11 | Дашборд и журналы: `docs/dashboard.md`, метрики, ретро, цикл улучшений; практики — циклический файл | `scripts/dashboard.mjs --write`, журналы, `docs/practices.md`, `practices.mjs` | перенесено |
+| 11 | Дашборд и журналы: `docs/dashboard.md`, метрики, ретро, цикл улучшений; практики — циклический файл | `scripts/dashboard.mjs --write`, журналы, `metric_show`/`log_tail`, `docs/practices.md`, `practices.mjs` | перенесено |
 | 12 | Передача оркестратора: состояние из доски/git/guard, а не из памяти чата | `references/session-start.md` | перенесено |
 
 ## Новые практики (15–16.12.2026)
 
 | # | Практика | Носитель в режиме | Статус |
 |---|---|---|---|
-| 13 | Пул = модели с количествами (`models: [{model,count,supportsImages}]`): штука модели = 1 кодер + 1 ревьюер; сейчас 1×савант + 2×flash = 3+3; UI-карточки только моделям с картинками; пул по максимуму | `scripts/process-config.json` → pool, `scripts/process-settings.mjs`, `spawn-guard` | перенесено |
+| 13 | Пул = модели с количествами (`models: [{model,count,supportsImages}]`): штука модели = 1 кодер + 1 ревьюер; сейчас 1×савант + 2×flash = 3+3; UI-карточки только моделям с картинками; пул по максимуму | `scripts/process-config.json` → pool, `scripts/process-settings.mjs`, `pool_show`/`pool_change`/`model_catalog`, `spawn-guard` | перенесено |
 | 14 | Цикл среза: коммит в worktree → ревью по коммиту в read-only снимке → мерж оркестратором → снос worktree/lease → тесты → пуш → зелёный CI → Done | `scripts/slice.mjs`, `review-checkout.mjs`, `integrate.mjs`, `review-record.mjs` | перенесено |
 | 15 | Worktree-дисциплина: sync первым шагом, свежий worktree на запуск, lease, `cwd` субагента = worktree, строка «Изоляция: worktree …» в брифе | `scripts/worktree.mjs`, `scripts/worktree-lease.mjs`, `brief.mjs`, `dispatch.mjs` | перенесено |
 | 16 | Пуш и CI как ворота: тесты перед пушем, запрет пуша при красном CI, `ci-red` первым слотом, «красный» = любой job не success, pre-push гейт | `scripts/ci-status.mjs`, `scripts/ci-local.mjs`, `scripts/install-hooks.mjs` | перенесено |
 | 17 | Гейты закрытия, локальная очередь, CI-резерв: `guard --closing-card` + `--closing-iteration`, k4004 (недопушенный main), очередь и резерв | `guard.mjs`, `lib/local-queue.mjs`, `lib/ci-reserve.mjs`, `integrate.mjs` | перенесено |
 | 18 | Штатные обязанности оркестратора: апрув плана, коммит/пуш/мерж/закрытие в цикле среза — без отдельного разрешения; вне цикла — только по просьбе владельца | `skills/orchestrator.md`, `AGENTS.md`, `flow.mjs` | перенесено |
 | 19 | Status задачи — производный от колонки доски: пишет `kanban.mjs status --apply`, помеченную строку не править руками | `scripts/kanban.mjs`, `scripts/lib/board.mjs`, `guard.mjs` | перенесено |
-| 20 | Настройки процесса и долги — только штатными командами: `process-config.json`, `process-settings.mjs`, `guard-api.mjs`, `waivers.mjs`, `rotate-journal.mjs`, `hypotheses.mjs verdict` | скрипты проекта | перенесено |
+| 20 | Настройки процесса и долги — только штатными командами: `process-config.json`, `process-settings.mjs`, `guard-api.mjs`, `waivers.mjs`, `rotate-journal.mjs`, `hypotheses.mjs verdict` | скрипты проекта, `setting_*`, `backup_*`, `prune_run` | перенесено |
 | 21 | Практики и теории: кандидат в `docs/practices.md` с доказательством, `promote-all` на интеграции, окно кандидата; теория → check с числами → ровно один путь (карточка/инжект/практики) | `docs/practices.md`, `scripts/practices.mjs`, `scripts/theories.mjs`, `tasks/theories.jsonl` | перенесено |
-| 22 | Замеры и обрыв: `agent-timer start` до spawn-guard с моделью из пула; обязательные поля `iteration-close` + автосбор; молчаливый обрыв — пинг того же агента до 10 неответов; оценка C1–C5 в каждом ответе | `agent-timer.mjs`, `iteration-close.mjs`, `dispatch.mjs`, `spawn-ack.mjs` | перенесено |
-| 23 | Независимое ревью функционала и гейтов: пороги `reviewMinPriority`/`reviewMinLines`/`reviewSince`, UI-ревью моделью с картинками, 5–7 заявлений автора с числами | `process-config.json` → pool.review*, `review-record.mjs`, `tasks/reviews.jsonl` | перенесено |
+| 22 | Замеры и обрыв: `agent-timer start` до spawn-guard с моделью из пула; обязательные поля `iteration-close` + автосбор; молчаливый обрыв — пинг того же агента до 10 неответов; оценка C1–C5 в каждом ответе | `agent-timer.mjs`, `iteration-close.mjs`, `dispatch.mjs`, `spawn-ack.mjs`, `stage_report`, `agent_status` | перенесено |
+| 23 | Независимое ревью функционала и гейтов: пороги `reviewMinPriority`/`reviewMinLines`/`reviewSince`, UI-ревью моделью с картинками, 5–7 заявлений автора с числами | `process-config.json` → pool.review*, `review-record.mjs`, `review_verdict`/`test_verdict`, `tasks/reviews.jsonl` | перенесено |
 | 24 | Гигиена оркестратора: Conventional Commits с одним k-id, явные пути (не `git add -A`), не гонять backend-тесты без правок backend, хвосты логов, тик-отчёт 9 разделов, данные владельца | правило + `tick-report.mjs`, `polygon.mjs` | перенесено |
 | 25 | PTC-режим: только `run_code` напрямую, батчинг независимых read-only вызовов через `Promise.all` с компактным возвратом; мутации последовательно; `timeoutMs`/фон для долгих команд; известные грабли OPS (`ops_edit_file` `ACCESS_DENIED`) и безопасный fallback | `references/ptc.md`, `tool-executor-ptc` + `run_code` | перенесено |
 
@@ -44,9 +44,13 @@
 
 ### 1. Канбан — единственный вход
 - Карточка = единица работы; файл задачи `tasks/<имя>.md` — содержание, карточка — статус и обсуждение.
-- Инструменты доски приоритетны; CLI `node scripts/kanban.mjs` только когда инструментов нет
-  (headless), после CLI при живой панели её надо перезагрузить.
-- Файл доски руками не править никогда: один писатель `scripts/lib/board.mjs`.
+- Инструменты доски (`card_*`, `epic_*`, `board_export`/`board_import`, сводка
+  `orchestrator_status`) приоритетны; CLI `node scripts/kanban.mjs` только когда инструментов
+  нет (headless), после CLI при живой панели её надо перезагрузить.
+- Источник правды — store `.dsh/orchestrator.db` (SQLite, схема v5); `.dsh-kanban.json`
+  — архив и формат импорта/экспорта, в рантайме не читается. Файл доски руками не править
+  никогда: для легаси-формата один писатель `scripts/lib/board.mjs`, store меняется только
+  инструментами.
 - Статус в шапке файла задачи — производное от колонки (k4156):`node scripts/kanban.mjs status --apply`
   пишет строку с пометкой «генерируется, не править руками». Помеченную строку руками не менять;
   непомеченный `Status:` считается ручным и сверяется с колонкой.
@@ -86,6 +90,8 @@
 - Worktree каждому кодеру: `node scripts/worktree.mjs add <имя>`, первый шаг в дереве —
   `node scripts/worktree.mjs sync <имя>`; lease — `node scripts/worktree-lease.mjs acquire`,
   снос — `remove <имя>`; упавший worktree не переиспользовать.
+- Фактический пул store: `pool_show`; смена одной модели — `pool_change` (оркестратору с
+  `ownerInstruction`), каталог моделей профиля DSH — `model_catalog`.
 - Общий стенд: `node scripts/stand-lock.mjs acquire --owner <имя> [--reason e2e]`,
   `release --owner <имя>`, `status`; TTL 30 минут.
 - Состав пула посреди сессии меняется только с разрешения владельца.
@@ -117,7 +123,8 @@
 - Ревью идёт по коммиту в read-only снимке:
   `review-checkout.mjs create --card <id> --commit <sha> --reviewer <имя> --from <worktree кодера>`;
   ревьюер не кодит — читает, проверяет, выносит вердикт.
-- Вердикт: `node scripts/review-record.mjs --card <id> --reviewer <имя> --verdict approve|block \\
+- Вердикт потока: `review_verdict` (approve|block, numbers, notes), тесты — `test_verdict`.
+- Запись процесса: `node scripts/review-record.mjs --card <id> --reviewer <имя> --verdict approve|block \\
   --notes "…" --commit <sha> --review-dir <снимок>` → строка в `tasks/reviews.jsonl`.
 - После approve: `node scripts/flow.mjs review --card <id>` (сверяет commit).
 - UI-срезы (код и ревью) — только модель с `supportsImages`; пороги ревью — `reviewMinPriority: high`,
@@ -135,7 +142,8 @@
 ### 11. Дашборд, журналы, практики и долги
 - `docs/dashboard.md` пересобирается из журналов и доски: `node scripts/dashboard.mjs --write`.
 - Журналы: `tasks/metrics-log.md`, `tasks/retro-log.md`, `tasks/improvement-cycle.md`,
-  `tasks/metrics-raw.jsonl` (сырые замеры `agent-timer`).
+  `tasks/metrics-raw.jsonl` (сырые замеры `agent-timer`); числа из store за окно — `metric_show`,
+  хвост журнала событий — `log_tail`.
 - Практики — циклический файл `docs/practices.md` (бюджет 60 активных / 18 КБ): кодер дописывает
   кандидата с доказательством, интеграция `integrate.mjs` зовёт `practices.mjs promote-all` и
   коммитит `chore(<card>): promote practices`; кандидат старше окна `practicesCandidateWindow`
@@ -163,6 +171,8 @@
   пула или сверх count отклоняется spawn-guard с подсказкой «свободен слот на <модель>».
 - UI-карточки (кодинг и ревью) — только моделям с `supportsImages: true`; если таких в пуле нет —
   любому слоту. Слот с картинками не держать пустым, пока есть UI-карточки.
+- Инструменты пула: `pool_show` (count/maxWorkers/busy/free/status), `pool_change` (одна
+  модель; оркестратору нужен `ownerInstruction`), `model_catalog` (каталог профиля DSH).
 - Пул по максимуму: свободный слот при готовых карточках не держим; простой допустим только при
   объективном отсутствии подходящей карточки (строка обоснования в ретро/карточке).
 - Пул встал (CI красный / пул кончился) → CI-резерв: `node scripts/lib/ci-reserve.mjs open --card <id>
@@ -236,6 +246,11 @@
   `iterations.mjs --check` и `guard-api.mjs`.
 - Гипотезы: `node scripts/hypotheses.mjs verdict <H> --status подтверждена|опровергнута|снята|ожидает-ci
   --evidence "…"`. Ручная правка `waivers.jsonl` и журналов — обход.
+- Настройки store: `setting_show`; `setting_change` (владелец всегда, оркестратор по
+  `ownerInstruction` и `automation.leadCanChangeSettings`), `setting_propose` (значение не меняет).
+  Обслуживание store: `backup_create`/`backup_restore` (восстановление только владельцу, `confirm`,
+  копия в `target`), `prune_run` (confirm); JSON доски —
+  `board_export`/`board_import` (импорт dry-run по умолчанию).
 
 ### 21. Практики и теории
 - `docs/practices.md` — циклический файл, бюджет 60 активных записей / 18 КБ. Жизненный цикл:
@@ -256,6 +271,9 @@
   stage `gates` + `start`, `e2e/flakes.json`); нет этапов — `--stages-na "<причина>"`.
 - Молчаливый обрыв агента: сначала пинг того же агента на продолжение (до 10 неответов или лимита
   фреймворка); замер не закрывать и нового не спавнить; нового — только после лимита с причиной.
+- Этапы замера докладываются `stage_report` (stage, sec или timestamps, summary); живой статус
+  агента читается `agent_status`, пинг готовит `agent_ping`, поток просится `spawn_request`
+  (решает сервис; idle — не ошибка).
 - Оценка времени сообщается в каждом ответе: сложность C1–C5, калиброванные минуты, после
   закрытия — факт, ошибка в минутах и %.
 
@@ -266,6 +284,7 @@
 - Бриф ревьюера — по `skills/subagent-brief.md`: 5–7 заявлений автора, каждое проверяется
   действием и числом. Пороги: `reviewRequiredForUi`, `reviewMinPriority: high`, `reviewMinLines: 10`,
   `reviewSince`. UI-ревизия — моделью с `supportsImages`.
+- Вердикт потока фиксируют `review_verdict` и `test_verdict` (approve|block, numbers, notes).
 - Approve без целого снимка или от того, кто стартовал кодером по карточке, отклоняется механически.
 
 ### 24. Гигиена оркестратора

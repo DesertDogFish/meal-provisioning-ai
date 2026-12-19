@@ -176,6 +176,38 @@ node scripts/theories.mjs gate                # подтверждённая б�
   fallback — нативный `edit` из SDK или `ops_write_file` полной записью по ревизии. Подробности и
   каркасы — `references/ptc.md`.
 
+## Инструменты плагина в гейтах
+
+Источник правды гейтов — store `.dsh/orchestrator.db` (SQLite, схема v5), а не JSON доски:
+`.dsh-kanban.json` — архив и формат импорта/экспорта (`board_export`/`board_import`; импорт
+по умолчанию dry-run, запись только с `confirm`). Store один на корень проекта (worktree
+сводится к главному checkout). Панель `@local/dsh-orchestrator` читает тот же store через
+`/api/orchestrator/*`, её мутации идут теми же `card_*`-инструментами с актором `user`:
+действие панели и вызов из чата неотличимы в журнале, кроме актора. Метаданные определения
+(`metadata`) — name, description, JSON-схема аргументов и `output.render`; но имена и аргументы
+берутся из SDK шага.
+
+| Семейство | Инструменты | Что закрывает гейт |
+|---|---|---|
+| Доска | `orchestrator_status`, `card_find`, `card_show`, `card_create`, `card_change`, `card_comment`, `card_ack`, `card_move`, `card_status`, `card_attach`, `card_detach` | колонка и статус карточки, комментарии-обязательства, перенос в Done (`confirm`) |
+| Эпики | `epic_children`, `epic_stack`, `epic_reorder` | уникальный `orderNo`, контракт параллельности детей |
+| Флоу | `flow_event`, `stage_report`, `review_verdict`, `test_verdict` | checks этапа, owner-решение, вердикты ревью и тестов |
+| Поток | `spawn_request`, `agent_status`, `agent_ping` | слоты пула, живой/завис/мёртв, пинг без модели |
+| Пул | `pool_show`, `pool_change`, `model_catalog` | состав и занятость пула, регистрация модели в профиле DSH |
+| Настройки | `setting_show`, `setting_change`, `setting_propose` | свитч прав: владелец всегда, оркестратор по `ownerInstruction` и `automation.leadCanChangeSettings`, агент только предлагает |
+| Метрики | `metric_show`, `log_tail` | агрегаты store за окно и хвост журнала по курсору |
+| Релизы | `release_create`, `release_scope`, `release_show`, `release_checks`, `release_push`, `release_block`, `release_cancel` | скоуп закреплён, проверки, push/PR/merge (`confirm`), блокировка и отмена |
+| CI | `ci_status`, `check_run` | статус ветки/ПР через GitProvider; сохранённые проверки релиза и stage-события карточки |
+| Обслуживание | `backup_create`, `backup_restore`, `prune_run` | снимок store, восстановление копии (только владелец, `confirm`, в `target`), ретенция журналов (`confirm`) |
+| Эксперименты | `experiment_list`, `experiment_start`, `experiment_stop` | A/B-петля настроек и её статусы |
+| Соул | `soul_show`, `soul_insert`, `soul_set`, `soul_restore` | текст роли, вставки оркестратора, версии и откат |
+
+Процесс без модели: фоновый тик (`tick.intervalSec`, по умолчанию 60 с) сверяет доску и замеры,
+пишет live-status, следит за TTL, хвостом пуша, напоминаниями и ротацией журналов; решение
+о спавне, интеграция срезов, релизные проверки, наблюдение CI, метрики и prune — сервисы хоста.
+Модель читает их результат (`orchestrator_status`, `agent_status`, `ci_status`, `metric_show`,
+`log_tail`, `check_run`), а не вызывает механику.
+
 ## Диагностика процесса
 ```bash
 node scripts/iterations.mjs        # дубли и разрывы номеров итераций
