@@ -9,6 +9,7 @@ import {
 } from './lib/tools/registry.mjs'
 import { createCardTools } from './lib/tools/cards.mjs'
 import { registerPanelRoutes } from './lib/services/panel-routes.mjs'
+import { createSessionAgents } from './lib/services/session-agents.mjs'
 import { TICK_KINDS, tick } from './lib/services/tick.mjs'
 import { mainCheckoutRoot } from './lib/session-files.mjs'
 
@@ -205,8 +206,13 @@ export function apply(ctx) {
   // Пул требует каталог моделей профиля; без сервиса llm карточки работают, пул честно отказывает CONFIG.
   // ctx.get в момент вызова: в корне профиля inject(['llm']) не срабатывает, хотя сервис доступен.
   const catalog = createModelCatalog(() => ctx.get('llm'))
+  // Живые субагенты сессии DSH (k5884): agent_status/agent_ping видят дерево хоста, а не только store.
+  const liveAgents = createSessionAgents({
+    subagents: () => ctx.get?.('subagents') ?? null,
+    agents: () => ctx.get?.('agents') ?? null,
+  })
 
-  for (const definition of createToolDefinitions({ workspace, catalog })) {
+  for (const definition of createToolDefinitions({ workspace, catalog, liveAgents })) {
     ctx.tools.register(definition)
   }
   ctx.tools.register(createStatusTool(workspace))

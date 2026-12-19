@@ -435,6 +435,49 @@ test('smoke: metric and spawn tools are wired through the registry', async () =>
   })
 })
 
+test('agent_status/agent_ping: живые субагенты сессии через DSH-адаптер registry', async () => {
+  await withTempDir(async (dir) => {
+    const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
+    try {
+      const store = workspace.storeFor(dir)
+      store.columns.save({ id: 'in_progress', title: 'In Progress', position: 1 })
+      store.settings.set('pool.models', [{ model: 'sub/subq', count: 1 }])
+      store.cards.create({ id: 'k1', columnId: 'in_progress', title: 'Поток' })
+      store.cards.update('k1', { currentAgent: 'coder-84h', status: 'running' })
+      const liveCalls = []
+      const liveAgents = {
+        list: async (caller, signal) => {
+          liveCalls.push({ kind: 'list', caller, signal })
+          return [{ name: 'coder-84h', status: 'running', sessionId: 's-84h' }]
+        },
+        send: async (caller, name, text, signal) => {
+          liveCalls.push({ kind: 'send', caller, name, text, signal })
+          return { messageId: 'msg-1' }
+        },
+      }
+      const definitions = createToolDefinitions({ workspace, catalog: async () => ['sub/subq'], liveAgents })
+      const byName = new Map(definitions.map((tool) => [tool.name, tool]))
+      const exec = execFor(dir)
+      const status = await byName.get('agent_status').execute({ agent: 'coder-84h' }, exec)
+      assert.equal(status.ok, true)
+      assert.equal(status.result.agents[0].name, 'coder-84h')
+      assert.equal(status.result.agents[0].status, 'running')
+      assert.equal(liveCalls[0].caller, exec.agent)
+      assert.equal(liveCalls[0].signal, exec.signal)
+      const ping = await byName.get('agent_ping').execute({ agent: 'coder-84h' }, exec)
+      assert.equal(ping.ok, true)
+      assert.equal(ping.result.delivered, true)
+      assert.equal(ping.result.messageId, 'msg-1')
+      const sendCall = liveCalls.find((call) => call.kind === 'send')
+      assert.equal(sendCall.caller, exec.agent)
+      assert.equal(sendCall.name, 'coder-84h')
+      assert.match(sendCall.text, /^\[live-status\] coder-84h: /)
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
 test('smoke: flow_event and soul tools keep the exec actor and the domain errors', async () => {
   await withTempDir(async (dir) => {
     const { workspace, byName } = await setup(dir)

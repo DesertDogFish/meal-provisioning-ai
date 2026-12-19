@@ -848,7 +848,7 @@ function createHandlers(resolve) {
   const spawnToolsOf = (request) => createSpawnTools({ store: resolve(request).store, actor: 'user' });
 
   /** Агенты страницами: курсор - смещение в списке активных, его же клиент передаёт обратно. */
-  const agentStatus = (request) => {
+  const agentStatus = async (request) => {
     const { cursor, limit } = queryArgs(request, { cursor: 'integer', limit: 'integer' });
     const start = cursor ?? 0;
     const size = limit ?? AGENT_PAGE_LIMIT;
@@ -856,7 +856,7 @@ function createHandlers(resolve) {
     if (size < 1 || size > AGENT_PAGE_LIMIT) {
       throw new PanelHttpError(400, PANEL_ERROR_CODES.INVALID_ARGUMENT, 'limit: от 1 до ' + AGENT_PAGE_LIMIT);
     }
-    const report = spawnToolsOf(request).agentStatus({});
+    const report = await spawnToolsOf(request).agentStatus({});
     const page = report.agents.slice(start, start + size);
     const names = new Set(page.map((agent) => agent.name));
     const next = start + page.length;
@@ -873,7 +873,7 @@ function createHandlers(resolve) {
   const agentPing = async (request) => {
     assertSameOrigin(request);
     const body = await readJsonBody(request);
-    return json(200, { ok: true, ...spawnToolsOf(request).agentPing({ agent: field(body, 'agent') }) });
+    return json(200, { ok: true, ...(await spawnToolsOf(request).agentPing({ agent: field(body, 'agent') })) });
   };
 
   /**

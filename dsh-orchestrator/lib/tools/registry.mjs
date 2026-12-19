@@ -716,7 +716,7 @@ const SPECS = Object.freeze([
   },
   {
     name: 'agent_status',
-    description: 'Show the live status of agents (running, idle, stale, dead) with pings and failures; filter by agent or card.',
+    description: 'Show the live status of agents (running, idle, stale, dead) with pings and failures; includes live session subagents even when absent from the store registry; filter by agent or card.',
     parameters: objectSchema({
       agent: text('Agent name; defaults to the calling agent.'),
       card: text('Card id to narrow the agents of one card.'),
@@ -725,7 +725,7 @@ const SPECS = Object.freeze([
   },
   {
     name: 'agent_ping',
-    description: 'Build a ping message for a stalled agent; delivery is up to the host.',
+    description: 'Build a ping message for an agent and deliver it to a live session subagent when available; delivery to store-only agents is up to the host.',
     parameters: objectSchema({ agent: text('Agent name.') }, ['agent']),
     call: (api, args) => api.spawn.agentPing(args),
   },
@@ -900,10 +900,11 @@ const SPECS = Object.freeze([
  *
  * @param {object} params
  *   workspace - createWorkspaceScope(); catalog - async () => string[] каталог моделей профиля;
- *   provider - GitProvider релизов (по умолчанию manual: статус CI вводит владелец).
+ *   provider - GitProvider релизов (по умолчанию manual: статус CI вводит владелец);
+ *   liveAgents - адаптер живых субагентов сессии DSH ({list(caller, signal), send(caller, name, text, signal)}).
  * @returns {object[]} определения для ctx.tools.register.
  */
-export function createToolDefinitions({ workspace, catalog, provider = createManualProvider() }) {
+export function createToolDefinitions({ workspace, catalog, provider = createManualProvider(), liveAgents = null }) {
   if (!workspace || typeof workspace.rootOf !== 'function' || typeof workspace.storeFor !== 'function') {
     throw new TypeError('createToolDefinitions.workspace: нужен createWorkspaceScope()');
   }
@@ -920,6 +921,16 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
     } catch {
       return null;
     }
+  };
+
+  const liveFor = (exec) => {
+    if (!liveAgents) return null;
+    const caller = exec?.agent ?? null;
+    const signal = exec?.signal;
+    return {
+      list: () => liveAgents.list(caller, signal),
+      send: (name, text) => liveAgents.send(caller, name, text, signal),
+    };
   };
 
   const apiFor = (root, exec) => {
@@ -940,7 +951,7 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
       soul: createSoulTools({ store, actor, agent }),
       metrics: createMetricTools({ store, actor }),
       tick: { tickReport: (args = {}) => buildTickReport({ store, now: args.now ? new Date(args.now) : new Date() }) },
-      spawn: createSpawnTools({ store, actor, agent }),
+      spawn: createSpawnTools({ store, actor, agent, liveAgents: liveFor(exec) }),
       ci: createCiTools({ store, actor, provider }),
       maintenance: createMaintenanceTools({ store, actor, root }),
       notifications: createNotificationTools({ store, actor }),
