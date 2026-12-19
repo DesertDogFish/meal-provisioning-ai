@@ -119,16 +119,19 @@ API; никакого SQL в сервисах, инструментах и кл�
 
 Чистые функции без IO, store и DSH:
 - таблицы пресетов флоу (`lite`, `standard`, `full`) как данные, не ветвления в коде;
+  k5907 базовые пресеты повторяют фактический цикл карточки: lite `todo → coding → done`,
+  standard + review, full + testing (pre_release/plan/approve из старой спеки убраны, checks
+  базовых этапов пусты - переходы идут по фактам start/accept/return);
 - `validateFlow(flow, columns)` - полный перечень ошибок загрузки (пустой пресет, неизвестная
   колонка/check, недостижимые этапы, циклы без выхода, битые extends);
-- `applyManualMode(flow, manualMode)` - чистая трансформация: этапы coding/review/testing/
-  pre_release получают `attention:'owner'`, todo/done остаются auto;
+- `applyManualMode(flow, manualMode)` - чистая трансформация: рабочие этапы
+  (coding/review/testing/pre_release) получают `attention:'owner'`, todo/done остаются auto;
 - `flowForCard(card, settings)` - эффективный флоу карточки (тип × пресет × ручной режим ×
   рука эксперимента).
 
 Контракт этапа: `{id, column, attention: owner|auto, checks[], onFail: back|block,
 transitions{event: stageId, default}, final?}`. Движок ничего не исполняет: проверки этапа
-гоняет сервис, переход применяет runner.
+(`evaluateChecks`) остаются каталогом для кастомных схем, а базовые переходы их не требуют.
 
 ## 5. flow-runner - применение события
 
@@ -144,11 +147,16 @@ status blocked) → одной транзакцией `cards.move` + `cards.setS
 + `events.append(flow_transition)` + receipt → идемпотентно сверить с последним
 `flow_transition` при отсутствии intervening `manual_move`.
 
-Приём событий потоков (intake) - часть runner/тика: агентские события не двигают карточку
-сами. `ready_for_accept → submit` (после integrate), `review_verdict approve → approve`,
-`reject → return`, `test_verdict ok → pass`, `fail → return`, `blocked → block`. На
-owner-этапе переход ждёт decision оркестратора (статус waiting), на auto - применяется сразу
-при зелёных checks.
+k5907 контракт этапов и фактов:
+- колонка карточки - источник истины этапа; каждый перенос фиксирует пару
+  `column_leave/column_enter` и `flow_transition` с `event:'manual_move'` (card_move,
+  spawn при todo→in_progress, dispatch); поэтому реплей этапа не расходится с доской;
+- этап двигают `flow_event` (события start/accept/approve/pass/return, на owner-этапе -
+  decision оркестратора) и `card_move` (ручной путь, тоже штатный); факты потоков
+  `review_verdict`/`test_verdict` пишутся в журнал и доступны checks кастомных схем, но
+  сами карточку не двигают и обязательными не являются;
+- переход в Done (`flow_event` или `card_move`) завершает карточку, снимает открытый замер
+  и пишет событие `done`; ручных обходов через metric.mjs не требуется.
 
 Кто пишет status (один писатель на пару «колонка, статус»):
 

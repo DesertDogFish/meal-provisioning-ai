@@ -46,6 +46,7 @@ export const EVENT_KIND = Object.freeze({
   statusChange: 'status_change',
   manualMove: 'manual_move',
   flowTransition: 'flow_transition',
+  done: 'done',
   settingsChange: 'settings_change',
 });
 
@@ -564,6 +565,8 @@ const donePatch = (ts) => ({
       append(EVENT_KIND.flowTransition, id, {
         from: card.columnId, to: target.id, event: 'manual_move', reason: text, actor,
       }, { ts });
+      // k5907: закрытие карточки фиксируется событием done (цепочка событий полная, без обходов).
+      if (isDoneColumn(target)) append(EVENT_KIND.done, id, {}, { ts });
       return get(id);
     });
   };
@@ -584,6 +587,7 @@ const donePatch = (ts) => ({
         store.cards.setStatus(id, value, text);
       }
       append(EVENT_KIND.statusChange, id, { from: card.status, to: value, reason: text });
+      if (value === 'done') append(EVENT_KIND.done, id, {}, { ts: new Date().toISOString() });
       return get(id);
     });
   };

@@ -93,12 +93,12 @@ describe('needsOwner: attention этапа', () => {
 
 describe('пресеты O.3', () => {
   const CHAINS = {
-    lite: ['todo', 'coding', 'pre_release', 'done'],
-    standard: ['todo', 'coding', 'review', 'pre_release', 'done'],
-    full: ['todo', 'coding', 'review', 'testing', 'pre_release', 'done'],
+    lite: ['todo', 'coding', 'done'],
+    standard: ['todo', 'coding', 'review', 'done'],
+    full: ['todo', 'coding', 'review', 'testing', 'done'],
   };
   const COLUMNS_OF = {
-    todo: 'todo', coding: 'in_progress', review: 'review', testing: 'testing', pre_release: 'pre_release', done: 'done',
+    todo: 'todo', coding: 'in_progress', review: 'review', testing: 'testing', done: 'done',
   };
 
   for (const name of PRESET_NAMES) {
@@ -124,10 +124,11 @@ describe('пресеты O.3', () => {
     });
   }
 
-  it('release-этап называется pre_release и живёт в pre_release, а не в review', () => {
-    const flow = preset('lite');
-    assert.equal(flow.stages.release, undefined);
-    assert.equal(flow.stages.pre_release.column, 'pre_release');
+  it('k5907: pre_release не входит в базовый флоу - релиз идёт отдельным процессом', () => {
+    for (const name of PRESET_NAMES) {
+      assert.equal(preset(name).stages.release, undefined);
+      assert.equal(preset(name).stages.pre_release, undefined);
+    }
   });
 
   it('testing только в full и в своей колонке', () => {
@@ -140,6 +141,21 @@ describe('пресеты O.3', () => {
     assert.equal(nextState(flow, at('testing'), 'return').stage, 'coding');
     assert.equal(nextState(flow, at('review'), 'return').stage, 'coding');
     assert.equal(nextState(flow, at('coding'), 'return').stage, 'coding');
+  });
+
+  it('k5907: фактические переходы start / accept / return ведут к Done', () => {
+    const flow = preset('standard');
+    assert.equal(nextState(flow, at('todo'), 'start').stage, 'coding');
+    assert.equal(nextState(flow, at('coding'), 'accept').stage, 'review');
+    assert.equal(nextState(flow, at('review'), 'accept').stage, 'done');
+    assert.equal(nextState(flow, at('review'), 'approve').stage, 'done');
+    assert.equal(nextState(flow, at('review'), 'return').stage, 'coding');
+    for (const name of PRESET_NAMES) {
+      const current = preset(name);
+      for (const id of Object.keys(current.stages)) {
+        assert.deepEqual(current.stages[id].checks, [], name + '.' + id + ': checks базового пресета пусты');
+      }
+    }
   });
 
   for (const name of PRESET_NAMES) {
@@ -161,9 +177,10 @@ describe('пресеты O.3', () => {
     });
     assert.equal(standard.stages.coding.column, lite.stages.coding.column);
     assert.deepEqual(full.stages.review.transitions, {
-      approve: 'testing', accept: 'testing', return: 'coding', default: 'testing',
+      approve: 'testing', accept: 'testing', return: 'coding', block: 'review', default: 'testing',
     });
-    assert.deepEqual(full.stages.pre_release, standard.stages.pre_release);
+    assert.equal(full.stages.testing.column, 'testing');
+    assert.equal(standard.stages.pre_release, undefined);
   });
 
   it('неизвестный пресет - ошибка со списком доступных', () => {

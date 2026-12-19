@@ -22,6 +22,17 @@
   лимит 10 живых инжектов). Настройки `improvements.injectLimit`, `openWindowHours`,
   `effectWindowDays`, `minSamples`.
 
+### Fixed
+
+- k5907: флоу карточки совпадает с фактическим циклом. Пресеты `lite`/`standard`/`full`
+  ведут `todo → coding(in_progress) → [review] → [testing] → done` без фантомных
+  plan/approve/pre_release и обязательных checks; переходы по фактам `start`/`accept`/`return`
+  (повтор `accept` на следующем этапе больше не глушится идемпотентностью). `flow_event` и
+  `card_move` - оба штатные: пишут `flow_transition`/`column_leave`/`column_enter`, spawn и
+  dispatch при переносе в In Progress тоже пишут `flow_transition manual_move`. Закрытие в
+  Done (`flow_event`, `card_move`, `card_status done`) фиксируется событием `done` и снимает
+  открытый замер; панель показывает этап по фактической колонке без фантомов.
+
 ### Changed
 
 - k5877: настройки процесса (pool, workers, gates, liteWork, agents, ownerApprovals и пути

@@ -315,6 +315,17 @@ function applyAssignment({ store, card, role, slot, slotLabel, choice, worktree,
       const payload = { from: 'todo', to: 'in_progress', reason: 'spawn' };
       store.events.append({ kind: 'column_leave', ts, cardId: card.id, agent: choice.name, ...attribution, payload });
       store.events.append({ kind: 'column_enter', ts, cardId: card.id, agent: choice.name, ...attribution, payload });
+      // k5907: перенос сервисом тоже фиксируется во флоу-журнале (manual_move), иначе реплей
+      // этапа расходится с фактической колонкой карточки.
+      store.events.append({
+        kind: 'flow_transition',
+        ts,
+        cardId: card.id,
+        agent: choice.name,
+        actor: 'system',
+        ...attribution,
+        payload: { from: 'todo', to: 'in_progress', event: 'manual_move', decision: null, reason: 'spawn', actor: 'system' },
+      });
     }
     store.cards.update(card.id, { currentAgent: choice.name, currentModel: slot.model, status: 'running' });
     if (!choice.reused) store.agents.register({ name: choice.name, baseName: choice.baseName, model: slot.model, createdAt: iso(at) });

@@ -92,4 +92,27 @@ describe('Done сбрасывает агента', () => {
     assert.equal(card.currentAgent, AGENT);
     assert.equal(card.currentModel, MODEL);
   });
+
+  it('k5907: полный цикл card_move Todo→In Progress→Review→Done пишет события и закрывает замер', () => {
+    store.cards.move(CARD, 'todo');
+    store.measurements.add({ cardId: CARD, agent: AGENT, startTs: '2026-12-19T10:00:00.000Z' });
+
+    tools.move(CARD, 'in_progress', 'старт', {});
+    tools.move(CARD, 'Review', 'на ревью', {});
+    const done = tools.move(CARD, 'Done', 'принято', { confirm: true });
+
+    assert.equal(done.columnId, 'done');
+    assert.equal(done.status, 'done');
+    // Каждый перенос - manual_move + flow_transition, закрытие - ещё и done.
+    assert.equal(store.events.list({ cardId: CARD, kind: 'manual_move' }).length, 3);
+    assert.equal(store.events.list({ cardId: CARD, kind: 'flow_transition' }).length, 3);
+    assert.equal(store.events.list({ cardId: CARD, kind: 'done' }).length, 1);
+    assert.equal(store.events.list({ cardId: CARD, kind: 'column_enter' }).length, 3);
+    assert.deepEqual(
+      store.events.list({ cardId: CARD, kind: 'flow_transition' }).reverse()
+        .map((event) => [event.payload.from, event.payload.to, event.payload.event]),
+      [['todo', 'in_progress', 'manual_move'], ['in_progress', 'review', 'manual_move'], ['review', 'done', 'manual_move']],
+    );
+    assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 0);
+  });
 });

@@ -229,53 +229,40 @@ describe('applyEvent: owner-этап (manualMode)', () => {
   });
 });
 
-describe('applyEvent: checks исполняются', () => {
+describe('applyEvent: k5907 фактические переходы без обязательных артефактов', () => {
   beforeEach(() => newCard({ type: 'process', commitRef: 'abc1234' }));
 
-  it('auto-этап двигается, когда проверки зелёные', () => {
+  it('coding → review без ready_for_accept и без ручных обходов', () => {
     apply({ event: 'start' }); // coding
-    seed('ready_for_accept', { numbers: { passed: 12, failed: 0 }, artifacts: ['tmp/report.md'], commitRef: 'abc1234' });
+    assert.equal(events('ready_for_accept').length, 0);
 
-    assert.partialDeepStrictEqual(apply({ event: 'submit' }), { ok: true, moved: true, to: 'review' });
+    const result = apply({ event: 'accept' });
+
+    assert.partialDeepStrictEqual(result, { ok: true, moved: true, from: 'coding', to: 'review' });
+    assert.deepEqual(result.checks, []);
+    assert.equal(card().columnId, 'review');
   });
 
-  it('провал проверки на auto-этапе с onFail=block ставит blocked с именем проверки', () => {
-    apply({ event: 'start' }); // coding
-    seed('ready_for_accept', { numbers: { passed: 12, failed: 3 }, artifacts: ['tmp/report.md'], commitRef: 'abc1234' });
+  it('review → done по accept/approve: карточка завершена, status done и событие done', () => {
+    apply({ event: 'start' });
+    apply({ event: 'accept' });
 
-    const result = apply({ event: 'submit' });
+    const result = apply({ event: 'accept' });
 
-    assert.partialDeepStrictEqual(result, { ok: true, blocked: true });
-    assert.equal(card().status, 'blocked');
-    assert.match(card().blockedReason, /report-numbers/);
-    assert.equal(card().columnId, 'in_progress');
+    assert.partialDeepStrictEqual(result, { ok: true, moved: true, from: 'review', to: 'done' });
+    assert.equal(card().columnId, 'done');
+    assert.equal(card().status, 'done');
+    assert.notEqual(card().doneAt, null);
+    assert.equal(events('done').length, 1);
   });
 
-  it('провал проверки на auto-этапе с onFail=back возвращает по таблице', () => {
-    // review: onFail back, return → coding
-    manualMove({ store, cardId: CARD, toColumn: 'review', actor: 'user' });
+  it('close завершает открытый замер карточки (слот пула свободен)', () => {
+    store.measurements.add({ cardId: CARD, agent: 'coder-1', startTs: '2026-12-18T10:00:00.000Z' });
+    apply({ event: 'start' });
+    apply({ event: 'accept' });
+    apply({ event: 'accept' });
 
-    const result = apply({ event: 'approve' });
-
-    assert.partialDeepStrictEqual(result, { ok: true, moved: true, from: 'review', to: 'coding' });
-    assert.equal(flowEvents().at(-1).payload.event, 'fail');
-  });
-
-  it('устаревшая проверка (до входа в этап) не считается', () => {
-    seed('ready_for_accept', { numbers: { passed: 1, failed: 0 }, artifacts: ['x'], commitRef: 'abc1234' },
-      { ts: '2020-01-01T00:00:00.000Z' });
-    apply({ event: 'start' }); // вход в coding позже события
-
-    assert.partialDeepStrictEqual(apply({ event: 'submit' }), { ok: true, blocked: true });
-  });
-
-  it('checks owner-этапа - информация: accept проходит при красных проверках', () => {
-    apply({ event: 'start', settings: MANUAL }); // coding, owner
-
-    const result = apply({ event: 'submit', decision: 'accept', settings: MANUAL });
-
-    assert.partialDeepStrictEqual(result, { ok: true, moved: true, to: 'review' });
-    assert.equal(result.checks.find((c) => c.id === 'report-numbers').ok, false);
+    assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 0);
   });
 });
 
@@ -502,8 +489,7 @@ describe('applyEvent: финальный этап', () => {
 
     apply({ event: 'start', settings: MANUAL });
     apply({ event: 'submit', decision: 'accept', settings: MANUAL }); // review
-    apply({ event: 'approve', decision: 'accept', settings: MANUAL }); // pre_release
-    const result = apply({ event: 'complete', decision: 'accept', settings: MANUAL }); // done
+    const result = apply({ event: 'approve', decision: 'accept', settings: MANUAL }); // done
 
     assert.partialDeepStrictEqual(result, { ok: true, moved: true, to: 'done' });
     assert.equal(card().columnId, 'done');
@@ -511,6 +497,7 @@ describe('applyEvent: финальный этап', () => {
     assert.notEqual(card().doneAt, null);
     assert.equal(card().currentAgent, null);
     assert.equal(card().currentModel, null);
+    assert.equal(events('done').length, 1);
   });
 });
 

@@ -29,7 +29,7 @@ Deny by default: незарегистрированная агентная се�
 | `card_change` | изменить поля карточки (id и created_at неизменяемы) | разбор Triage, оценка C, правки из drawer | user/lead |
 | `card_comment` | добавить комментарий, при необходимости `requiresAck` | решения, числа проверок, замечания; обязательные к прочтению - с флагом | user/lead |
 | `card_ack` | подтвердить прочтение обязательного комментария | первым делом после спавна: readAck по списку брифа | agent - своей карточки |
-| `card_move` | перенести карточку в колонку (manual_move; в Done - confirm/override) | DnD владельца; оркестратор - по флоу или по запросу; Triage→Todo по запросу | user/lead |
+| `card_move` | перенести карточку в колонку: пишет manual_move + flow_transition + pair колонок; в Done - confirm, status done и событие done | DnD владельца; оркестратор - штатный ручной путь наравне с flow_event; Triage→Todo по запросу | user/lead |
 | `card_status` | сменить статус карточки (клик по метке) | снять suspended(manual), пометить статус | user/lead |
 | `card_attach` | вложить файл (≤10 на карточку, ≤5 МБ, png/jpeg/webp/gif) | скриншоты, артефакты среза | user/lead |
 | `epic_children` | создать дочерние эпика с orderNo | декомпозиция эпика в Triage | lead/user |
@@ -40,7 +40,13 @@ Deny by default: незарегистрированная агентная се�
 
 | Инструмент | Что делает | Когда звать | Права |
 |---|---|---|---|
-| `flow_event` | событие флоу: card, event из transitions этапа, decision на owner-этапе → {ok, state} или причина с checks | owner-этап: принять/вернуть; на auto переход делает runner сам | lead (owner); system (auto по checks) |
+| `flow_event` | событие флоу: card, event из transitions этапа (start/accept/approve/pass/return), decision на owner-этапе → {ok, from, to, eventId} или причина с checks | пресеты повторяют фактический цикл Todo→In Progress→Review→Done (full + testing); переходы по фактам start/accept/return, проверки базовых этапов пусты; в Done пишет событие done и снимает замер | lead/user; на owner-этапе - decision оркестратора/владельца |
+
+Контракт флоу (k5907): колонка карточки - источник истины этапа; `flow_event` и `card_move`
+оба штатные и пишут `flow_transition` + `column_leave/column_enter`, поэтому реплей не
+расходится с доской. Закрытие в Done любым из них фиксируется событием `done`. Факты потоков
+(`review_verdict`, `test_verdict`, `ready_for_accept`) остаются в журнале для метрик и
+кастомных checks, но обязательных ручных артефактов для перехода нет.
 
 ## Потоки и агентские события
 
