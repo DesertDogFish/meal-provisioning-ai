@@ -115,6 +115,8 @@ describe('tick-report: разделы из store', () => {
     assert.match(text, /25 мин против 20 мин \(Δ \+5 мин, \+25%\)/);
     // 5: k - из тех же пар и тем же расчётом; окно store 180, C2 усажен к глобальному.
     assert.match(text, /глобальный k: 15 \(окно 15 пар из 180\)/);
+    // k5933: доля work_unknown видна в тик-отчёте.
+    assert.match(text, /работа не разделена \(other\): 0% \(0 из 15 пар с C\)/);
     assert.match(text, /по сложности: C1 15 · C2 10 · C3 17\.8 · C4 15 · C5 15/);
     assert.match(text, /доверие уровней: C1 C \(n=5\) · C2 C \(n=5\) · C3 C \(n=5\)/);
     assert.match(text, /- качество прогноза \(rolling-origin, n=5 из 15/);
@@ -160,6 +162,30 @@ describe('tick-report: крайние случаи', () => {
     } finally {
       empty.close();
       await rm(emptyDir, { recursive: true, force: true });
+    }
+  });
+
+  it('k5933: тик-отчёт показывает ненулевую долю work_unknown (other) среди пар с C', async () => {
+    const mixDir = await mkdtemp(join(tmpdir(), 'tick-report-mix-'));
+    const mix = openStore({ file: join(mixDir, 'orchestrator.db') });
+    try {
+      mix.columns.save({ id: 'c1', title: 'Todo', position: 1 });
+      const seed = (card, stages) => {
+        mix.cards.create({ id: card, columnId: 'c1', title: card, type: 'feat' });
+        mix.measurements.add({
+          cardId: card, agent: 'coder-2', model: 'm-a', complexity: 2, estimateMin: 12,
+          startTs: '2026-12-18T08:00:00.000Z', finishTs: '2026-12-18T08:12:00.000Z',
+          stages, stagesSource: stages.some((s) => s.name !== 'other') ? 'hooks' : 'agent',
+        });
+      };
+      seed('w1', [{ name: 'implement', sec: 720 }]);
+      seed('u1', [{ name: 'other', sec: 720 }]);
+      const text = buildTickReport({ store: mix, now: NOW });
+      assert.match(text, /работа не разделена \(other\): 50% \(1 из 2 пар с C\)/);
+      assert.match(text, /именованных работ 1 · legacy clean 0/);
+    } finally {
+      mix.close();
+      await rm(mixDir, { recursive: true, force: true });
     }
   });
 

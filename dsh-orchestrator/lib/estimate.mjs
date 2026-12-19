@@ -33,15 +33,21 @@ export function readEstimate(card) {
 /** Предел чтения замеров: measurements.list по умолчанию отдаёт 100 строк, калибровке нужен журнал целиком. */
 const MEASUREMENTS_LIMIT = 10000;
 
-/** Этапы замера в минутах по имени: один этап может прийти несколькими кусками. */
+/**
+ * Этапы замера в минутах по имени: один этап может прийти несколькими кусками.
+ * k5933: секунды копим до округления - иначе каждый мелкий кусок (2-4 с) давал
+ * 0.1 мин и сумма этапа завышалась в разы, искажая факт калибровки.
+ */
 function stageMinutes(stages) {
-  const out = {};
+  const secByName = {};
   for (const stage of Array.isArray(stages) ? stages : []) {
     const sec = Number(stage?.sec);
     const name = String(stage?.name ?? '');
     if (!name || !Number.isFinite(sec) || sec <= 0) continue;
-    out[name] = Math.round(((out[name] ?? 0) + sec / 60) * 10) / 10;
+    secByName[name] = (secByName[name] ?? 0) + sec;
   }
+  const out = {};
+  for (const [name, sec] of Object.entries(secByName)) out[name] = Math.round((sec / 60) * 10) / 10;
   return out;
 }
 

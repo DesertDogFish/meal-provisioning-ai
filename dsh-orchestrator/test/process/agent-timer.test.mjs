@@ -427,6 +427,12 @@ describe('agent-timer: один замер на работу, повторный
     board();
     run(['start', '--card', 'k1', '--agent', 'c1', '--model', 'm/1']);
     run(['stage', '--agent', 'c1', '--name', 'implement', '--sec', '120']);
+    withStore((store) => {
+      const open = store.measurements.activeFor('c1');
+      expect(open.stages).toHaveLength(1);
+      expect(open.stages[0]).toMatchObject({ name: 'implement', sec: 120 });
+      expect(open.stagesSource).toBe('agent');
+    });
     run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
     // журнал удалён: store - источник правды и самодостаточен для калибровки
     fs.rmSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), { force: true });
@@ -436,6 +442,28 @@ describe('agent-timer: один замер на работу, повторный
       expect(records[0]).toMatchObject({ kind: 'finish', card: 'k1', estimate_min: 15, complexity: 2 });
       expect(records[0].total_min).toBeGreaterThanOrEqual(0);
       expect(records[0].stage_min).toMatchObject({ implement: 2 });
+      const rows = store.measurements.list({ cardId: 'k1', limit: 100 });
+      expect(rows[0].stages).toHaveLength(1, 'этап не задвоен при finish');
+    });
+  });
+
+  it('k5933: именованные этапы в store не затираются авто-other при finish', () => {
+    makeProject();
+    board();
+    run(['start', '--card', 'k1', '--agent', 'c1', '--model', 'm/1']);
+    withStore((store) => {
+      const open = store.measurements.activeFor('c1');
+      store.measurements.appendStage(open.id, { name: 'study', sec: 30 });
+      store.measurements.appendStage(open.id, { name: 'tests', sec: 90 });
+    });
+    run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
+    withStore((store) => {
+      const open = store.measurements.activeFor('c1');
+      expect(open.stages.map((s) => s.name)).toEqual(['study', 'tests']);
+      expect(open.stages.some((s) => s.name === 'other')).toBe(false);
+      const records = calibrationRecordsFromStore(store);
+      expect(records[0].stage_min).toMatchObject({ study: 0.5, tests: 1.5 });
+      expect(records[0].stage_min.other).toBe(undefined);
     });
   });
 

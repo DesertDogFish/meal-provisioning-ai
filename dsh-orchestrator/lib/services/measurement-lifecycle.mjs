@@ -35,10 +35,49 @@ const TOOL_STAGES = Object.freeze({
   ops_inspect_local_file: 'study',
   ops_edit: 'implement',
   ops_write: 'implement',
+  // k5933: инструменты реальных сессий DSH (мета-тулы, карточка, git, проверки)
+  // тоже дают именованный этап, а не авто-other.
+  git_status: 'study',
+  git_diff: 'study',
+  skill: 'study',
+  card_show: 'study',
+  card_find: 'study',
+  card_comment: 'report',
+  card_ack: 'report',
+  card_create: 'report',
+  card_change: 'report',
+  card_move: 'report',
+  card_status: 'report',
+  card_attach: 'report',
+  card_detach: 'report',
+  orchestrator_status: 'study',
+  agent_status: 'study',
+  pool_show: 'study',
+  metric_show: 'study',
+  log_tail: 'study',
+  setting_show: 'study',
+  soul_show: 'study',
+  notification_list: 'study',
+  model_catalog: 'study',
+  list_agents: 'study',
+  todo_write: 'study',
+  guard_check: 'gates',
+  check_run: 'gates',
+  tick_report: 'gates',
+  release_checks: 'gates',
+  stage_report: 'report',
+  flow_event: 'report',
+  review_verdict: 'report',
+  test_verdict: 'report',
+  preview_page: 'interactive',
+  look_design: 'interactive',
+  check_design: 'interactive',
+  compare_design: 'interactive',
 });
 
 const INTERACTIVE_CMD = /(playwright|browser|curl\b|invoke-webrequest|http:\/\/localhost|localhost:\d+)/i;
 const STUDY_CMD = /(git\s+(status|diff|log|branch)|get-childitem|select-string|get-content|\brg\b)/i;
+const REPORT_CMD = /(git\s+(commit|push)|node\s+scripts\/(metric|slice|iteration-close|agent-timer)\.mjs\b)/i;
 
 /** Этап по имени инструмента и аргументам (команда shell определяет tests/gates/interactive). */
 export function stageForTool(name, args) {
@@ -51,6 +90,7 @@ export function stageForTool(name, args) {
     if (GATE_COMMAND_RE.test(command)) return 'gates';
     if (INTERACTIVE_CMD.test(command)) return 'interactive';
     if (STUDY_CMD.test(command)) return 'study';
+    if (REPORT_CMD.test(command)) return 'report';
     return 'other';
   }
   if (/^ops_/.test(tool)) return 'implement';
@@ -151,9 +191,25 @@ export function projectSessionTrace(events = []) {
     if (!name || !(sec > 0)) return;
     stages.push({ name, sec });
   };
+  // k5933: этап каждого интервала считаем один раз; остаток шага модели (размышление
+  // без вызова инструмента) относим к ближайшему именованному этапу сессии, а не в other.
+  const RESIDUAL_NON_WORK = new Set(['other', 'blocked', 'bootstrap']);
+  const stageOfTool = (tool) => stageForTool(tool.name, tool.args);
+  const namedStageOf = (tool) => {
+    const stage = stageOfTool(tool);
+    return RESIDUAL_NON_WORK.has(stage) ? null : stage;
+  };
+  const nearestNamedStage = (step) => {
+    const before = intervals.filter((tool) => tool.end <= step.start)
+      .map(namedStageOf).filter(Boolean);
+    if (before.length) return before[before.length - 1];
+    const after = intervals.filter((tool) => tool.start >= step.end)
+      .map(namedStageOf).find(Boolean);
+    return after ?? 'other';
+  };
   const coveredByStep = new Map();
   for (const tool of intervals) {
-    const stage = stageForTool(tool.name, tool.args);
+    const stage = stageOfTool(tool);
     const sec = roundSec(tool.end - tool.start);
     addStage(stage, sec);
     let step = steps.find((item) => item.turn === tool.turn && item.step === tool.step);
@@ -180,7 +236,8 @@ export function projectSessionTrace(events = []) {
     if (residualMs <= 0) continue;
     const stepTools = intervals.filter((tool) => (tool.turn === step.turn && tool.step === step.step)
       || (tool.start >= step.start && tool.start <= step.end));
-    const dominant = stepTools.length ? stageForTool(stepTools[0].name, stepTools[0].args) : 'other';
+    const stepNamed = stepTools.map(namedStageOf).find(Boolean);
+    const dominant = stepNamed ?? nearestNamedStage(step);
     addStage(dominant, roundSec(residualMs));
   }
   // if no step events - tool intervals already produce stages; if no tools and no steps, stages empty.
@@ -469,16 +526,17 @@ export function createMeasurementLifecycle({ store, now = () => new Date() } = {
     if (!measurement) return null;
     const events = eventsBySession.get(id) ?? [];
     const trace = projectSessionTrace(events);
+    // k5933: пустая сессия не перезаписывает stages_source (hooks/mixed) на agent.
+    const merge = {
+      tokensIn: trace.tokensIn,
+      tokensOut: trace.tokensOut,
+      toolCalls: trace.toolCalls,
+      retries: trace.retries,
+      rounds: trace.rounds,
+      ...(trace.stages.length ? { stages: trace.stages, stagesSource: 'hooks' } : {}),
+    };
     const paused = typeof store.measurements.mergeSession === 'function'
-      ? store.measurements.mergeSession(measurement.id, {
-        stages: trace.stages,
-        stagesSource: trace.stages.length ? 'hooks' : 'agent',
-        tokensIn: trace.tokensIn,
-        tokensOut: trace.tokensOut,
-        toolCalls: trace.toolCalls,
-        retries: trace.retries,
-        rounds: trace.rounds,
-      })
+      ? store.measurements.mergeSession(measurement.id, merge)
       : measurement;
     const closed = typeof store.measurements.closeSegment === 'function'
       ? store.measurements.closeSegment(measurement.id, iso(at))

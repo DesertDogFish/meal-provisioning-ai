@@ -12,6 +12,7 @@ import { openStore } from '../store/index.mjs';
 import { chooseForStage } from './spawn.mjs';
 import { createCardTools } from '../tools/cards.mjs';
 import { calibrationRecordsFromStore } from '../estimate.mjs';
+import { estimatePairs } from '../guard/lib/estimate-calibration.mjs';
 import { workMinutes } from '../measurement-segments.mjs';
 import {
   createMeasurementLifecycle, openMeasurementForAssignment, projectSessionTrace, resumeMeasurement, stageForTool,
@@ -54,6 +55,33 @@ describe('stageForTool', () => {
     assert.equal(stageForTool('pwsh', { command: 'node scripts/guard.mjs --strict' }), 'gates');
     assert.equal(stageForTool('pwsh', { command: 'git status --short' }), 'study');
     assert.equal(stageForTool('pwsh', { command: 'Write-Output hi' }), 'other');
+    // k5933: реальные мета-тулы и команды сессий дают именованные этапы, а не other.
+    assert.equal(stageForTool('run_code'), 'other');
+    assert.equal(stageForTool('card_show'), 'study');
+    assert.equal(stageForTool('guard_check'), 'gates');
+    assert.equal(stageForTool('stage_report'), 'report');
+    assert.equal(stageForTool('preview_page'), 'interactive');
+    assert.equal(stageForTool('pwsh', { command: 'git commit -m "fix(k1): x"' }), 'report');
+  });
+
+  it('k5933: остаток шага без инструмента относится к ближайшему именованному этапу, не other', () => {
+    const events = [
+      { type: 'step/start', seq: 1, time: Date.parse(iso(0)), data: { turn: 1, step: 1 } },
+      { type: 'tool/ptc-dispatch-start', seq: 2, time: Date.parse(iso(0)), data: { subCallId: 'c1', name: 'read', arguments: {} } },
+      { type: 'tool/ptc-dispatch', seq: 3, time: Date.parse(iso(10)), data: { subCallId: 'c1', name: 'read', arguments: {}, content: [] } },
+      { type: 'step/end', seq: 4, time: Date.parse(iso(10)), data: { turn: 1, step: 1 } },
+      // шаг только с размышлением: инструментов нет, но это работа вокруг study.
+      { type: 'step/start', seq: 5, time: Date.parse(iso(20)), data: { turn: 1, step: 2 } },
+      { type: 'step/end', seq: 6, time: Date.parse(iso(30)), data: { turn: 1, step: 2 } },
+      { type: 'step/start', seq: 7, time: Date.parse(iso(40)), data: { turn: 1, step: 3 } },
+      { type: 'tool/ptc-dispatch-start', seq: 8, time: Date.parse(iso(40)), data: { subCallId: 'c2', name: 'edit', arguments: {} } },
+      { type: 'tool/ptc-dispatch', seq: 9, time: Date.parse(iso(50)), data: { subCallId: 'c2', name: 'edit', arguments: {}, content: [] } },
+      { type: 'step/end', seq: 10, time: Date.parse(iso(50)), data: { turn: 1, step: 3 } },
+    ];
+    const trace = projectSessionTrace(events);
+    assert.equal(sumSeconds(trace.stages, 'other'), 0, 'размышление не должно уходить в other');
+    assert.equal(sumSeconds(trace.stages, 'study'), 10 + 10);
+    assert.equal(sumSeconds(trace.stages, 'implement'), 10);
   });
 });
 
@@ -360,6 +388,33 @@ describe('k5911: test_run, provider_error и счётчики из session-со�
     const paused = lifecycle.onSubagentEnd({ id: 's-tr' }, at(1));
     assert.equal(paused.toolCalls, 1);
     assert.equal(paused.rounds, 1);
+  });
+
+  it('k5933: замер с именованными этапами даёт work, с одним other - work_unknown; секунды этапов копятся до округления', () => {
+    store.cards.create({ id: 'k-work', columnId: 'todo', title: 'Работа' });
+    store.cards.create({ id: 'k-other', columnId: 'todo', title: 'Other' });
+    store.measurements.add({
+      cardId: 'k-work', agent: 'coder-w', model: MODEL, complexity: 2, estimateMin: 10,
+      startTs: at(0), finishTs: at(10),
+      stages: [{ name: 'study', sec: 4 }, { name: 'study', sec: 4 }, { name: 'implement', sec: 592 }],
+      stagesSource: 'hooks',
+    });
+    store.measurements.add({
+      cardId: 'k-other', agent: 'coder-o', model: MODEL, complexity: 2, estimateMin: 10,
+      startTs: at(20), finishTs: at(30),
+      stages: [{ name: 'other', sec: 600 }],
+    });
+    const records = calibrationRecordsFromStore(store);
+    const workRec = records.find((r) => r.card === 'k-work');
+    assert.equal(workRec.stage_min.study, 0.1, '8 секунд study = 0.1 мин, а не 0.2 от двух кусков по 0.1');
+    assert.equal(workRec.stage_min.implement, 9.9);
+    const pairs = estimatePairs(records);
+    const workPair = pairs.find((p) => p.card === 'k-work');
+    const otherPair = pairs.find((p) => p.card === 'k-other');
+    assert.equal(workPair.basis, 'work');
+    assert.equal(workPair.fact, 10);
+    assert.equal(otherPair.basis, 'unknown');
+    assert.equal(otherPair.workUnknown, true);
   });
 
   it('llm/retry пишет provider_error, успешный ответ - provider_recovered; счётчики замера заполняются', () => {

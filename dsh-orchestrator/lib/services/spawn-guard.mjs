@@ -35,6 +35,7 @@ import {
   CALIBRATION_WARN_FACTOR, DEFAULT_WINDOW, calibrateCoefficients, calibrationWindowOf, parseCardEstimate, predictFor,
 } from '../guard/lib/estimate-calibration.mjs';
 import { calibrationRecordsFromStore } from '../estimate.mjs';
+import { closedStageCoverage } from '../process/stage-health.mjs';
 import { countOpenFlakes, isFlakeFixCard } from '../guard/lib/flakes-counter.mjs';
 import path from 'node:path';
 import { findLiveLease, leaseFileIn, readLeases, releaseIfIdle } from '../worktree-lease.mjs';
@@ -316,6 +317,12 @@ if (board) {
           const calibration = calibrateCoefficients(calibrationRecordsFromStore(store), {
             window: calibrationWindowOf(store, DEFAULT_WINDOW),
           });
+          const gap = closedStageCoverage(store, card);
+          if (gap.missing > 0) {
+            const stageWarning = `у закрытого замера ${card} нет именованных этапов (${gap.missing}/${gap.total}, только other/пусто) — новый замер обязан получить именованные этапы (hooks/stage_report), иначе work_unknown`;
+            console.warn(`предупреждение этапов ${card}: ${stageWarning}`);
+            try { store.cards.addComment({ cardId: c.id, author: 'spawn-guard', source: 'agent', text: 'Этапы замера: ' + stageWarning }); } catch { /* комментарий - не блокер */ }
+          }
           const prediction = predictFor(cardEstimate.complexity, {
             model: c.currentModel || c.model || null,
             kind: c.type || null,

@@ -71,6 +71,7 @@ import { projectExecFileSync, projectExecSync, projectFs, projectRoot, withProje
 import { isKnowledgeArchived } from '../process/knowledge-archive.mjs';
 import { openStore } from '../store/index.mjs';
 import { resolveDbPath } from '../store/db.mjs';
+import { closedStageCoverage } from '../process/stage-health.mjs';
 import { formatInjectBudgetLine, injectBudgetStatus } from '../services/inject-source.mjs';
 /**
  * k5805: движок guard. Тело перенесено из scripts/guard.mjs дословно - правила и пороги
@@ -971,6 +972,10 @@ if (rawJournal.mtime) {
         }
       } catch { /* store недоступен - калибровки нет, не выдумываем её из файла */ }
       const calibration = calibrateCoefficients(calibrationRecords, { window: calibrationWindow });
+      // k5933: доля work_unknown видна в guard - провал разбивки этапов не прячется.
+      if (calibration.withC > 0) {
+        ok.push(`калибровка: пар с C ${calibration.withC}, work_unknown ${calibration.excludedUnknownWork} (${calibration.unknownShare ?? 0}%), именованных работ ${calibration.namedWork}, legacy clean ${calibration.legacyClean}`);
+      }
       const factor = CALIBRATION_WARN_FACTOR;
       for (const [a, r] of active) {
         const est = Number(r.estimate_min || estimates.get(a)?.min || 0) || null;
@@ -1190,6 +1195,24 @@ if (closingCard && projectFs.existsSync('tasks/metrics-log.md')) {
   } else {
     ok.push(`метрика: ${closingCard} — этапы не сняты по разрешению владельца`);
   }
+  // k5933: закрытый замер закрываемой карточки обязан иметь именованные этапы
+  // (hooks сессии или stage_report/agent-timer stage); только auto-other/пусто - work_unknown.
+  try {
+    const dbFile = resolveDbPath({ root: projectRoot() });
+    if (projectFs.existsSync(dbFile)) {
+      const store = openStore({ file: dbFile });
+      try {
+        const gap = closedStageCoverage(store, closingCard);
+        if (gap.missing > 0) {
+          add('метрика', `у закрываемой ${closingCard} ${gap.missing} из ${gap.total} закрытых замеров без именованных этапов (только other/пусто) — факт калибровки work_unknown`, `именованные этапы пишутся из session-событий (hooks) или stage_report (card: ${closingCard}, stage, sec); проверь stages замера`);
+        } else if (gap.total > 0 && gap.named > 0) {
+          ok.push(`метрика: ${closingCard} — закрытые замеры с именованными этапами (${gap.named}/${gap.total})`);
+        }
+      } finally {
+        store.close();
+      }
+    }
+  } catch { /* store недоступен - проверку этапов не блокируем */ }
   for (const line of lines) {
     const cells = line.split('|').map((c) => c.trim());
     const tReviewCell = cells[4] ?? '';

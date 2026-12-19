@@ -89,6 +89,28 @@ describe('k5929: работа против ожидания и other', () => {
     assert.equal(cal.n, 0);
     assert.equal(cal.global, null);
     assert.equal(cal.excludedUnknownWork, 1);
+    assert.equal(cal.unknownShare, 100);
+    assert.equal(cal.namedWork, 0);
+  });
+
+  it('k5933: замер с именованными этапами даёт work, доля work_unknown видна среди пар с C', () => {
+    const records = [
+      finish({ card: 'w1', complexity: 2, total_min: 12, stage_min: { study: 4, implement: 8 } }),
+      finish({ card: 'w2', complexity: 2, total_min: 12, stage_min: { implement: 12 } }),
+      finish({ card: 'u1', complexity: 2, total_min: 25, stage_min: { other: 25 } }),
+      finish({ card: 'u2', complexity: 2, total_min: 20, stage_min: { other: 20 } }),
+    ];
+    const pairs = estimatePairs(records);
+    assert.equal(pairs.find((p) => p.card === 'w1').basis, 'work');
+    assert.equal(pairs.find((p) => p.card === 'w1').fact, 12);
+    assert.equal(pairs.find((p) => p.card === 'u1').basis, 'unknown');
+    assert.equal(pairs.find((p) => p.card === 'u1').workUnknown, true);
+    const cal = calibrateCoefficients(records);
+    assert.equal(cal.withC, 4);
+    assert.equal(cal.namedWork, 2);
+    assert.equal(cal.excludedUnknownWork, 2);
+    assert.equal(cal.unknownShare, 50);
+    assert.equal(cal.n, 2, 'в k идут только именованные работы');
   });
 
   it('blocked-only/стартлаг без этапов - ожидание, не работа', () => {

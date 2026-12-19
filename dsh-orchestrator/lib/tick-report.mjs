@@ -158,6 +158,9 @@ function sectionCalibration(cal) {
     return lines.join('\n');
   }
   lines.push('- глобальный k: ' + cal.global + ' (окно ' + cal.n + ' пар' + (cal.window ? ' из ' + cal.window : '') + ')');
+  if (cal.excludedUnknownWork != null) {
+    lines.push('- работа не разделена (other): ' + (cal.unknownShare ?? 0) + '% (' + cal.excludedUnknownWork + ' из ' + (cal.withC ?? 0) + ' пар с C) · именованных работ ' + (cal.namedWork ?? 0) + ' · legacy clean ' + (cal.legacyClean ?? 0) + ' · ожидание ' + (cal.excludedWait ?? 0) + ' · дублей ' + (cal.excludedDuplicate ?? 0));
+  }
   if (cal.previousGlobal == null) {
     lines.push('- с предыдущей итерации: ' + MISSING(cal.previousReason ?? 'до итерации не было пар с C'));
   } else {

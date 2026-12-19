@@ -159,6 +159,11 @@ export function parseMetrics(value) {
     calibration: {
       global: numberOrNull(calibration?.global),
       n: numberOrNull(calibration?.n) ?? 0,
+      withC: numberOrNull(calibration?.withC),
+      excludedUnknownWork: numberOrNull(calibration?.excludedUnknownWork),
+      unknownShare: finiteOrNull(calibration?.unknownShare),
+      namedWork: numberOrNull(calibration?.namedWork),
+      legacyClean: numberOrNull(calibration?.legacyClean),
       period: textOrNull(calibration?.period),
       pairs: objectRows(calibration?.pairs, 'calibration.pairs'),
       groups: objectRows(calibration?.groups, 'calibration.groups'),
@@ -489,6 +494,11 @@ function CalibrationBody({ calibration }) {
         </p>
       )) : <NotConnected empty what={calibration.n > 0 ? 'нет групп с C' : 'нет пар оценка→факт'} />}
       <p className="live-note">глобальный k {formatNumber(calibration.global)} · пар {calibration.n}{calibration.period ? ' · ' + calibration.period : ''}</p>
+      {calibration.excludedUnknownWork != null || calibration.unknownShare != null ? (
+        <p className="live-note">
+          работа не разделена (other): {formatNumber(calibration.unknownShare)}% ({formatNumber(calibration.excludedUnknownWork)} из {formatNumber(calibration.withC)} пар с C) · именованных работ {formatNumber(calibration.namedWork)} · legacy clean {formatNumber(calibration.legacyClean)}
+        </p>
+      ) : null}
       {quality && quality.n > 0 ? (
         <p className="live-note">
           бэктест n={quality.n}: MedAPE {formatNumber(quality.medApe)}% · ±30% {formatNumber(quality.shareWithin30)}% · bias {formatNumber(quality.biasMedian)}% · [P10;P90] {formatNumber(quality.coverage80)}% · P80 {formatNumber(quality.coverageP80)}%

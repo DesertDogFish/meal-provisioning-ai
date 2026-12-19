@@ -800,6 +800,10 @@ export function calibrateCoefficients(records = [], { window: size = DEFAULT_WIN
     : pairs;
   const excludedWait = withC.filter((p) => p.basis === 'wait').length;
   const excludedUnknownWork = withC.filter((p) => p.basis === 'unknown').length;
+  const namedWork = withC.filter((p) => p.basis === 'work').length;
+  const legacyClean = withC.filter((p) => p.basis === 'clean').length;
+  // k5933: доля work_unknown среди пар с C - видна в guard/тике/панели/дашборде.
+  const unknownShare = withC.length ? round1((excludedUnknownWork / withC.length) * 100) : null;
   return {
     ...calibrateFromPairs(weightedPairs, { minTrust, shrink }),
     weighting: resolved.info,
@@ -810,6 +814,9 @@ export function calibrateCoefficients(records = [], { window: size = DEFAULT_WIN
     excludedEmpty: emptyFinishCount(records),
     excludedUnknownWork,
     excludedDuplicate: duplicateFinishCount(records),
+    namedWork,
+    legacyClean,
+    unknownShare,
     windowRequested: Number.isFinite(size) && size >= 0 ? size : null,
   };
 }

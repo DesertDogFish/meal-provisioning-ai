@@ -44,7 +44,7 @@ import { PROVIDER_ERROR_TYPES, failoverModelsEnabled, kickMessage, openProviderE
 import { recordProviderFailure } from '../process/model-availability.mjs';
 import { declaredModes } from '../guard/lib/mode-guard.mjs';
 import { BRIEF_MODES } from '../process/brief-env.mjs';
-import { STAGE_NAMES, parseStageBreakdown, stageRecords, validateStageSec } from '../process/stages.mjs';
+import { STAGE_NAMES, hasNamedWorkStages, parseStageBreakdown, stageRecords, validateStageSec } from '../process/stages.mjs';
 import { leaseFileIn, touchLeases } from '../worktree-lease.mjs';
 import { mainCheckoutRoot } from '../session-files.mjs';
 import { readBoardCard } from '../guard/lib/board-source.mjs';
@@ -260,8 +260,10 @@ function applyJournalRecord(store, rec, { replay = false } = {}) {
       return { measurement: target, created: false, closed: false, paused: true, skipped: true };
     }
     // Этапы при повторе не переносятся: они уже в замере от живого finish.
+    // k5933: именованные этапы уже в store (hooks/stage_report/agent-timer stage CLI) -
+    // агрегат finish-записи не добавляем второй раз; иначе он нужен для старого журнала.
     const stages = replay ? [] : stageEntries(rec.stage_min);
-    if (stages.length && typeof store.measurements.mergeSession === 'function') {
+    if (stages.length && !hasNamedWorkStages(target.stages) && typeof store.measurements.mergeSession === 'function') {
       store.measurements.mergeSession(target.id, { stages });
     }
     // Карточка уже завершена (Done/Archive) - работа кончилась, замер закрывается.
@@ -506,6 +508,17 @@ function ensureStages(all, started) {
     for (const p of parsed.problems) console.warn('  этапы из отчёта: ' + p);
   }
   if (!parsed.stages.length) {
+    // k5933: если у открытого замера в store уже есть именованные этапы (hooks сессии
+    // или stage_report), авто-other не пишем - иначе он засорит разбивку и work_unknown.
+    const storeHasNamed = Boolean(withStore((store) => {
+      const target = store.measurements.activeFor?.(started.agent)
+        ?? (started.card ? store.measurements.openFor?.(started.card, started.agent)?.[0] : null);
+      return target ? hasNamedWorkStages(target.stages) : false;
+    }));
+    if (storeHasNamed) {
+      console.log('  этапов в журнале нет, но у замера в store уже есть именованные этапы - авто-other не пишу');
+      return [];
+    }
     const sec = Math.max(1, Math.round((Date.now() - startMs) / 1000));
     parsed = { stages: [{ name: 'other', sec }], problems: [] };
     console.log(`  этапы не отмечались и разбивки нет - пишу other ${Math.round((sec / 60) * 10) / 10} мин`);
@@ -684,6 +697,19 @@ if (cmd === 'start') {
     const rec = { kind: 'stage', ts: now().toISOString(), agent: stageAgent, name, sec, note: get('note') || '', ...(mode.length ? { mode } : {}), ...(open ? { start_ts: open.ts } : {}) };
     if (name === 'blocked') rec.reason = reason;
     append(rec);
+    // k5933: этап сразу попадает в открытый замер store - имя этапа видно и в hooks-потоке,
+    // не дожидаясь finish (старый поток finish перенесёт только то, что не попало раньше).
+    withStore((store) => {
+      const target = store.measurements.activeFor?.(stageAgent);
+      if (!target || typeof store.measurements.appendStage !== 'function') return null;
+      return store.measurements.appendStage(target.id, {
+        name, sec, ts: rec.ts,
+        ...(reason ? { reason } : {}),
+        ...(mode.length ? { mode } : {}),
+        ...(get('note') ? { summary: get('note') } : {}),
+        ...(open ? { startedAt: open.ts } : {}),
+      });
+    });
     touchMyLeases(stageAgent);
     console.log(`этап ${name}: ${Math.round((sec / 60) * 10) / 10} мин${open ? ' (по таймстемпам)' : ''}${reason ? ' · причина ' + reason : ''}${get('note') ? ' — ' + get('note') : ''}`);
   }

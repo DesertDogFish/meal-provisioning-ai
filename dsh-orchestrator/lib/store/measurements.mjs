@@ -97,7 +97,7 @@ export function createMeasurementsRepository(db) {
     'UPDATE measurements SET estimate_min = COALESCE(estimate_min, ?), complexity = COALESCE(complexity, ?),'
     + ' model = COALESCE(model, ?), stages_json = ?, segments_json = ? WHERE id = ?',
   );
-  const stagesStmt = db.prepare('UPDATE measurements SET stages_json = ? WHERE id = ?');
+  const stagesStmt = db.prepare('UPDATE measurements SET stages_json = ?, stages_source = ? WHERE id = ?');
   const mergeSessionStmt = db.prepare(
     'UPDATE measurements SET stages_json = ?, stages_source = ?, tokens_in = ?, tokens_out = ?,'
     + ' tool_calls = ?, retries = ?, rounds = ? WHERE id = ?',
@@ -250,13 +250,18 @@ export function createMeasurementsRepository(db) {
         return toMeasurement(getStmt.get(id));
       });
     },
-    /** Добавление этапа - чтение-изменение-запись под транзакцией, чтобы этапы не терялись. */
+    /**
+     * Добавление этапа - чтение-изменение-запись под транзакцией, чтобы этапы не терялись.
+     * k5933: если до этого этапы пришли из hooks, а теперь их пишет агент (stage_report/
+     * agent-timer stage), источник становится mixed - видно оба источника.
+     */
     appendStage(id, stage) {
       return withTransaction(db, () => {
         const current = toMeasurement(getStmt.get(id));
         if (!current) return null;
         const stages = [...current.stages, stage];
-        stagesStmt.run(JSON.stringify(stages), id);
+        const source = current.stages.length && current.stagesSource === 'hooks' ? 'mixed' : current.stagesSource;
+        stagesStmt.run(JSON.stringify(stages), source, id);
         return toMeasurement(getStmt.get(id));
       });
     },

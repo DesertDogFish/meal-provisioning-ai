@@ -923,6 +923,32 @@ test('metrics: окно калибровки 0 из store - вся истори�
   }, { seed })
 })
 
+test('k5933: metrics отдаёт долю work_unknown (other) и счётчики именованных этапов', async () => {
+  const seed = (store) => {
+    seedWindow(store)
+    store.cards.create({ id: 'cal-w', columnId: 'todo', title: 'Работа' })
+    store.cards.create({ id: 'cal-u', columnId: 'todo', title: 'Other' })
+    store.measurements.add({
+      cardId: 'cal-w', agent: 'coder-1', model: 'pool/model', complexity: 2, estimateMin: 12,
+      startTs: '2026-01-01T02:00:00.000Z', finishTs: '2026-01-01T02:12:00.000Z',
+      stages: [{ name: 'implement', sec: 720 }], stagesSource: 'hooks',
+    })
+    store.measurements.add({
+      cardId: 'cal-u', agent: 'coder-1', model: 'pool/model', complexity: 2, estimateMin: 12,
+      startTs: '2026-01-01T03:00:00.000Z', finishTs: '2026-01-01T03:12:00.000Z',
+      stages: [{ name: 'other', sec: 720 }],
+    })
+  }
+  await withRoutes(async ({ routes }) => {
+    const { status, body } = await call(routes, METRICS + windowQuery)
+    assert.equal(status, 200)
+    assert.equal(body.calibration.withC, 2)
+    assert.equal(body.calibration.namedWork, 1)
+    assert.equal(body.calibration.excludedUnknownWork, 1)
+    assert.equal(body.calibration.unknownShare, 50)
+  }, { seed })
+})
+
 test('journal отдаёт хвост по возрастанию id, курсор и фильтры kind/card', async () => {
   await withRoutes(async ({ routes }) => {
     const first = await call(routes, JOURNAL + '?limit=2')

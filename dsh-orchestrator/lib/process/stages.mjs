@@ -14,6 +14,23 @@
 
 export const STAGE_NAMES = ['bootstrap', 'study', 'data', 'implement', 'tests', 'gates', 'interactive', 'report', 'blocked', 'other'];
 
+/** k5933: этапы, которые не считаются работой среза (k5929): ожидание и авто-other. */
+export const NON_WORK_STAGES = Object.freeze(['blocked', 'bootstrap', 'other']);
+
+/**
+ * k5933: есть ли в этапах замера хотя бы один именованный рабочий этап.
+ * Принимает массив [{name, sec}] и объект минут {name: min}; нулевые/отрицательные
+ * и не-рабочие этапы не в счёт. Замер без именованных этапов - work_unknown/без разбивки.
+ */
+export function hasNamedWorkStages(stages) {
+  const entries = Array.isArray(stages)
+    ? stages.map((stage) => [String(stage?.name ?? ''), Number(stage?.sec)]).filter(([name, value]) => name && Number.isFinite(value))
+    : (stages && typeof stages === 'object'
+      ? Object.entries(stages).map(([name, value]) => [String(name), Number(value)])
+      : []);
+  return entries.some(([name, value]) => value > 0 && !NON_WORK_STAGES.includes(name));
+}
+
 /** Единицы в секундах: без единицы - минуты, --sec в командной форме - секунды. */
 const UNIT_SEC = { '': 60, 'м': 60, 'мин': 60, 'минута': 60, 'минут': 60, 'min': 60, 'm': 60, 'с': 1, 'сек': 1, 'sec': 1, 's': 1 };
 
