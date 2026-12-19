@@ -66,10 +66,10 @@ function boardCard(cardId) {
   }
 }
 
-/** Оценка из note карточки «Оценка: C4 · 20 мин» - доска единственный источник правды. */
+/** Оценка карточки: поля complexity/estimateMinutes, note-конвенция - фолбэк; доска - источник правды. */
 function cardEstimate(cardId) {
   const card = boardCard(cardId);
-  return card ? parseCardEstimate(card.note) : null;
+  return card ? parseCardEstimate(card) : null;
 }
 
 /** C из флага: только целое 1..5; мусор - null (вызывающий решает, это ошибка или нет). */

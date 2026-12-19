@@ -473,6 +473,15 @@ describeBash('k2230: свежесть журналов подтверждает�
     expect(r.out).toMatch(/нет оценки/);
   });
 
+  it('k5901: карточка с полями complexity/estimateMinutes — запуск без строки оценки в note разрешён', () => {
+    const note = SELF_CONTAINED_NOTE.replace('Оценка: C3 · 30 мин', '').trim();
+    makeProject({ cards: [{ id: 'k1', columnId: 'c1', title: 't', note, complexity: 4, estimateMinutes: 30 }] });
+    startTimer('coder-x');
+    const r = run({ brief: writeBrief(GOOD_BRIEF) });
+    expect(r.out).not.toMatch(/нет оценки/);
+    expect(r.code).toBe(0);
+  });
+
   it('гипотеза брифа вне реестра — запуск запрещён (кейс H68)', () => {
     makeProject();
     startTimer('coder-x');

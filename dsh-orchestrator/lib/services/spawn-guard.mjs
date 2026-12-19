@@ -274,8 +274,8 @@ if (board) {
   else if (!hasTaskFile && !selfContainedNote(c.note)) fails.push(`у карточки ${card} нет самодостаточного описания в note (≥160 символов с «Цель»/«Декомпозиция»/«Критерий») и нет ссылки на файл задачи tasks/<имя>.md`);
   // k5836: в лайт-потоке карточка самодостаточна (правило владельца 19.12) - задание берётся из note.
   else if (lite && c && !hasTaskFile) console.log(`предупреждение: карточка ${card} без tasks-файла - лайт-поток идёт по note карточки, сверка scope пропущена`);
-  if (c && !parseCardEstimate(c.note)) {
-    fails.push(`у карточки ${card} нет оценки («Оценка: C1–C5 · N мин» в note) — без неё нечего сверять с фактом и планировать слот`);
+  if (c && !parseCardEstimate(c)) {
+    fails.push(`у карточки ${card} нет оценки (поля complexity и estimateMinutes или «Оценка: C1–C5 · N мин» в note) — без неё нечего сверять с фактом и планировать слот`);
   }
   try {
     const openFlakes = countOpenFlakes(JSON.parse(fs.readFileSync('e2e/flakes.json', 'utf8')));

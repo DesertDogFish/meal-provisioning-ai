@@ -35,6 +35,8 @@ function cardFromStore(store, card, columnId) {
     columnId: columnId(card.columnId),
     title: card.title,
     note: card.note ?? '',
+    complexity: card.complexity ?? null,
+    estimateMinutes: card.estimateMin ?? null,
     label: card.tags.length ? card.tags[0] : null,
     priority: card.priority ?? null,
     dueDate: card.dueAt ?? null,

@@ -45,7 +45,7 @@ export function readyTodoCards(board, { taskExists = () => true, readTaskText = 
     const ref = cardRef(c);
     if (!ref || !taskExists(ref)) return false;
     if (reviewRefs.has(ref)) return false;
-    if (!parseCardEstimate(c.note)) return false;
+    if (!parseCardEstimate(c)) return false;
     if (blockedReason(c, { taskExists, readTaskText })) return false;
     return true;
   });

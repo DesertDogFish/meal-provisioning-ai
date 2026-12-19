@@ -1117,12 +1117,12 @@ describe('k3541: Triage - разбор и оценка до старта', () =>
 
   it('карточка в Triage без оценки - замечание, с оценкой - нет', () => {
     makeProject({ taskFiles: { 't.md': 'Status: TRIAGE\n' } });
-    const writeBoard = (note) => {
+    const writeBoard = (note, extra = {}) => {
       fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({
         schemaVersion: 6, completedColumnId: 'c4',
         columns: [{ id: 'c3467' }, { id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }],
         labels: [{ name: 'bug' }],
-        cards: [{ id: 'k1', columnId: 'c3467', title: 't', note, comments: [] }],
+        cards: [{ id: 'k1', columnId: 'c3467', title: 't', note, comments: [], ...extra }],
       }), 'utf8');
       seedBoardStore({ boardFile: path.join(dir, '.dsh-kanban.json'), storeFile: path.join(dir, '.dsh', 'orchestrator.db') });
     };
@@ -1130,6 +1130,31 @@ describe('k3541: Triage - разбор и оценка до старта', () =>
     expect(guard().out).toMatch(/Triage без оценки/);
     writeBoard('Задача: tasks/t.md\nОценка: C2 · 10 мин');
     expect(guard().out).not.toMatch(/Triage без оценки/);
+    writeBoard('Задача: tasks/t.md', { complexity: 3, estimateMinutes: 30 });
+    expect(guard().out).not.toMatch(/Triage без оценки/);
+    writeBoard('Задача: tasks/t.md', { complexity: 3 });
+    expect(guard().out).toMatch(/Triage без оценки/);
+  });
+
+  it('k5901: открытая карточка с полями complexity/estimateMinutes оценена без строки в note', () => {
+    makeProject({ taskFiles: { 't.md': 'Status: TODO\n' } });
+    const writeBoard = (note, extra = {}) => {
+      fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({
+        schemaVersion: 6, completedColumnId: 'c4',
+        columns: [{ id: 'c3467' }, { id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }],
+        labels: [{ name: 'bug' }],
+        cards: [{ id: 'k1', columnId: 'c1', title: 't', note, comments: [], ...extra }],
+      }), 'utf8');
+      seedBoardStore({ boardFile: path.join(dir, '.dsh-kanban.json'), storeFile: path.join(dir, '.dsh', 'orchestrator.db') });
+    };
+    writeBoard('Задача: tasks/t.md');
+    expect(guard().out).toMatch(/открытых карточек без оценки: 1/);
+    writeBoard('Задача: tasks/t.md', { complexity: 3, estimateMinutes: 30 });
+    expect(guard().out).not.toMatch(/открытых карточек без оценки/);
+    writeBoard('Задача: tasks/t.md', { complexity: 3 });
+    expect(guard().out).toMatch(/открытых карточек без оценки: 1/);
+    // фикс-сообщение подсказывает поля, а не только запись в note
+    expect(guard().out).toMatch(/поля complexity и estimateMinutes/);
   });
 });
 
