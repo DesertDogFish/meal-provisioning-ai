@@ -25,6 +25,7 @@ import { parseAllowedFiles } from './lib/staged-scope.mjs';
 import { findLiveLease, leaseFileIn, readLeases } from './lib/worktree-lease.mjs';
 import { cardCategory } from './lib/process-card.mjs';
 import { ciRedDecision } from './lib/ci-red.mjs';
+import { readCiStatus } from './lib/ci-status.mjs';
 import { openStore } from './lib/store/index.mjs';
 import { integrateSlice } from './lib/services/integrate.mjs';
 import { attributionContext } from './lib/experiments/effective-settings.mjs';
@@ -89,8 +90,7 @@ try {
 
 // Свежесть и sha статуса CI решает общее правило ci-red.mjs; сервису уходит только
 // блокирующий статус, иначе он блокировал бы и устаревший красный (поведение менялось бы).
-let ciStatus = null;
-try { ciStatus = JSON.parse(fs.readFileSync('tmp/ci-status.json', 'utf8')); } catch { /* нет статуса - проверка мягкая */ }
+const ciStatus = readCiStatus();
 const headSha = runOr(['rev-parse', '--verify', 'HEAD'], '');
 const ciRedCard = Boolean(cardRecord && cardCategory(cardRecord) === 'ci-red');
 const ci = ciRedDecision({ status: ciStatus, processCard: ciRedCard, now: new Date(), currentSha: headSha || null });

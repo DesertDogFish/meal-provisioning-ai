@@ -7,7 +7,7 @@
  *
  * Что проверяет ДО изменений:
  *  - approve-ревью карточки (tasks/reviews.jsonl) по существующему коммиту;
- *  - зелёный CI по этому коммиту (tmp/ci-status.json, правило slice-cycle.ciProblems);
+ *  - зелёный CI по этому коммиту (статус из store, правило slice-cycle.ciProblems);
  *  - в файле задачи есть «## Результаты» (закрытие - не место для пустого отчёта).
  * Что делает: закрывает итерацию (если --iter не задан), переносит файл задачи в
  * tasks/done/<месяц>/, переводит карточку в Done и коммитит доску/файл/журналы.
@@ -18,11 +18,12 @@ import path from 'node:path';
 
 import { defaultDeps, executeSteps } from './card.mjs';
 import { boardPath } from './lib/board.mjs';
+import { readCiStatus } from './lib/ci-status.mjs';
 import {
   JOURNAL_FILES, boardOf, cardOnBoard, ciGate, closeTaskText, commitExists, commitFiles,
   doneColumnId, doneRelFor, forwardedArgs, guardExcerpt, isAncestor, iterationForCard,
   iterationRecorded, latestApprove, mainCheckoutProblem, metricRowForCard, moveTaskBack,
-  moveTaskToDone, noteWithDonePath, parseFlags, readJson, readReviews, readText, restoreFiles,
+  moveTaskToDone, noteWithDonePath, parseFlags, readReviews, readText, restoreFiles,
   setCardState, snapshotFiles, str,
 } from './lib/card-close.mjs';
 
@@ -75,7 +76,7 @@ if (!commitExists(approve.commit)) {
 }
 const ciProblems = ciGate({
   commit: approve.commit,
-  ciStatus: readJson('tmp/ci-status.json'),
+  ciStatus: readCiStatus(),
   isAncestor: (a, b) => isAncestor(a, b),
 });
 if (ciProblems.length) fail('CI не пропускает закрытие: ' + ciProblems.join('; '));

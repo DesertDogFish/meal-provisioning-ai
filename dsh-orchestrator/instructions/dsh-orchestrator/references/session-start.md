@@ -24,7 +24,7 @@
 7. **Настройки процесса**: `scripts/process-config.json` (pool + workers + gates; в git) —
    `node scripts/process-settings.mjs --key pool.size`. **Рантайм `tmp/`**:
    `node scripts/stand-lock.mjs status` (замок стенда), `tmp/dispatch-*.json` (кому что отправлено),
-   `node scripts/ci-status.mjs` → `tmp/ci-status.json` (sha + упавшие job'ы), локальная очередь
+   `node scripts/ci-status.mjs` → store `ci_status` (sha + упавшие job'ы; `--out` — файл), локальная очередь
    `tasks/local-queue.jsonl`, CI-резерв `tasks/ci-reserve.jsonl`.
 8. **Worktree и lease**: `git worktree list`, `node scripts/worktree-lease.mjs ...` (живой lease
    после Done — нарушение); `node scripts/card-context.mjs --card <id>` для истории карточки.

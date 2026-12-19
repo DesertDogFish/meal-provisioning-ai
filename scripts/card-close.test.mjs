@@ -8,6 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { seedCiStatus } from './tests/seed-ci-status.mjs';
+
 const ROOT = process.cwd();
 const YM = (() => {
   const d = new Date();
@@ -84,7 +86,7 @@ function project({
   }
   const sha = git(['rev-parse', 'HEAD']).trim();
   if (reviews !== null) write('tasks/reviews.jsonl', (reviews ?? [{ at: new Date().toISOString(), card: 'k2', reviewer: 'rev', verdict: 'approve', commit: sha }]).map((r) => JSON.stringify(r)).join('\n') + '\n');
-  if (ci !== null) write('tmp/ci-status.json', JSON.stringify(ci ?? { sha, conclusion: 'success' }) + '\n');
+  if (ci !== null) seedCiStatus({ dir, status: ci ?? { sha, conclusion: 'success' } });
   return sha;
 }
 

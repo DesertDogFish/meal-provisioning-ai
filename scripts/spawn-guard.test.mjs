@@ -12,6 +12,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 
 import { bashPath, describeBash } from './lib/test-bash.mjs';
 import { seedBoardStore } from './tests/seed-board-store.mjs';
+import { seedCiStatus } from './tests/seed-ci-status.mjs';
 
 const ROOT = process.cwd();
 let dir = null;
@@ -231,8 +232,7 @@ describeBash('spawn-guard.mjs', () => {
     const depCard = { id: 'k1', columnId: 'c1', title: 'components → api: 16 рёбер → 0 (границы слоёв)', note: 'Задача: tasks/dep-components-to-api.md\nОценка: C5 · 120 мин' };
     makeProject({ cards: [depCard] });
     const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
-    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'tmp', 'ci-status.json'), JSON.stringify({ red: true, jobs: ['Frontend Tests'], sha: head, at: new Date().toISOString() }), 'utf8');
+    seedCiStatus({ dir, status: { red: true, jobs: ['Frontend Tests'], sha: head, at: new Date().toISOString() } });
     startTimer('coder-x');
     const okRun = run({ brief: writeBrief(GOOD_BRIEF) });
     expect(okRun.out).toMatch(/первый слот отдан починке CI/);
@@ -675,8 +675,7 @@ describeBash('k3964: потолок CI-резерва при repairBypass и я�
     };
     makeProject({ cards: [product] });
     const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
-    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'tmp', 'ci-status.json'), JSON.stringify({ red: true, jobs: ['Frontend Tests'], sha: head, at: new Date().toISOString() }), 'utf8');
+    seedCiStatus({ dir, status: { red: true, jobs: ['Frontend Tests'], sha: head, at: new Date().toISOString() } });
     startTimer('coder-x', 'k1');
     const r = run({ card: 'k1', brief: writeBrief(GOOD_BRIEF), extraArgs: ['--worktree', 'D:/wt/x'] });
     expect(r.code).not.toBe(0);

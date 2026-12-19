@@ -20,6 +20,8 @@ const SCHEMA_TABLES = [
   'agents', 'attachments', 'card_comment_acks', 'card_comments', 'cards', 'columns',
   'command_receipts', 'events', 'experiments', 'hypotheses', 'hypothesis_observations',
   'measurements', 'notifications', 'release_check_runs', 'releases', 'settings', 'soul_versions',
+  'ci_status', 'command_receipts', 'events', 'experiments', 'measurements', 'notifications',
+  'release_check_runs', 'releases', 'settings', 'soul_versions',
 ];
 const METRIC_COLUMNS = ['tokens_in', 'tokens_out', 'tool_calls', 'retries', 'rounds'];
 

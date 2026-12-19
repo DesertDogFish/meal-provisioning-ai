@@ -74,14 +74,13 @@ export function resolvePushRange({ refsInput = '', branch, cwd = process.cwd(), 
   };
 }
 
-export function main({ refsInput = readStdinRefs(), cwd = process.cwd(), statusFile } = {}) {
+export function main({ refsInput = readStdinRefs(), cwd = process.cwd(), status = readCiStatus() } = {}) {
   const branch = poolBranch();
   const range = resolvePushRange({ refsInput, branch, cwd });
   if (range.skip) {
     console.log('pre-push: ' + range.skip);
     return 0;
   }
-  const status = readCiStatus(statusFile);
   const commits = commitsInRange(range.remoteSha, range.localSha, cwd) ?? [];
   const fixes = ciFixCommits(commits);
   const decision = prePushDecision({ status, branch, remoteSha: range.remoteSha, hasCiFix: fixes.length > 0 });

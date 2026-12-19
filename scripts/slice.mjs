@@ -28,6 +28,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 import { readBoardSourceSafe } from './lib/board-source.mjs';
+import { readCiStatus } from './lib/ci-status.mjs';
 import { parsePool } from './coder-pool.mjs';
 import { loadProcessConfig, poolConfig } from './lib/session-settings.mjs';
 import { mainCheckoutRoot } from './lib/session-files.mjs';
@@ -119,9 +120,6 @@ const approves = (card) => reviewRecords().filter((r) => r && r.card === card &&
 function approvedCommit(card, commit = '') {
   const list = approves(card);
   return commit ? list.find((r) => sameCommit(r.commit, commit)) : list.at(-1);
-}
-function ciStatus() {
-  try { return JSON.parse(readText(mainFile('tmp/ci-status.json')) || 'null'); } catch { return null; }
 }
 function isAncestor(a, b, cwd = MAIN) {
   const r = git(['merge-base', '--is-ancestor', String(a), String(b)], { cwd, allowFail: true });
@@ -420,13 +418,13 @@ function checkCi() {
   const deadline = Date.now() + waitSec * 1000;
   const refresh = node(['scripts/ci-status.mjs'], { cwd: MAIN, allowFail: true });
   if (refresh.out) console.log(refresh.out.split(/\r?\n/).slice(-2).join('\n'));
-  let status = ciStatus();
+  let status = readCiStatus();
   let problems = ciProblems({ head, ciStatus: status, isAncestor: (a, b) => isAncestor(a, b) });
   while (problems.length && waitSec && Date.now() < deadline) {
     sleep(20);
     const r = node(['scripts/ci-status.mjs'], { cwd: MAIN, allowFail: true });
     console.log(r.out);
-    status = ciStatus();
+    status = readCiStatus();
     problems = ciProblems({ head, ciStatus: status, isAncestor: (a, b) => isAncestor(a, b) });
   }
   if (!problems.length) return ok(`CI зелёный: ${shortSha(status.sha)} ${status.conclusion}`);
@@ -569,7 +567,7 @@ function cmdRun() {
     }
     if (step === 'merge' && !has('wait-ci')) {
       const head = git(['rev-parse', 'HEAD'], { cwd: MAIN }).out;
-      if (ciProblems({ head, ciStatus: ciStatus(), isAncestor: (a, b) => isAncestor(a, b) }).length) {
+      if (ciProblems({ head, ciStatus: readCiStatus(), isAncestor: (a, b) => isAncestor(a, b) }).length) {
         console.log('· CI ещё не зелёный: повтори slice.mjs run (идемпотентно)');
         return 0;
       }
