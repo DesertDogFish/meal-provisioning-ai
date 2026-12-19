@@ -82,6 +82,7 @@ for (const [file, markers] of [
   ['references/iteration.md', ['review-checkout', 'spawn-ack', 'worktree.mjs sync', 'closing-iteration', 'ci-status']],
   ['references/session-start.md', ['process-settings.mjs', 'local-queue', 'review-checkout', 'worktree']],
   ['references/ptc.md', ['run_code', 'Promise.all', 'ops_edit_file', 'timeoutMs', 'ops_discover_tools']],
+  ['references/estimation.md', ['C1', 'C5', 'P50', 'P80', 'MedAPE', 'bias', 'LOO', 'бэктест']],
 ]) {
   const p = path.join(ROOT, file);
   if (!fs.existsSync(p)) { bad('нет ' + file); continue; }
@@ -92,7 +93,9 @@ for (const [file, markers] of [
 }
 
 // ------------------------------------------------------------------ preset
-const presetFile = path.join(ROOT, 'cordis.patch.yml');
+// В бандле package.json и cordis.patch.yml лежат в корне пакета, а SKILL.md — в instructions/.
+const bundleFile = (name) => [path.join(ROOT, name), path.resolve(ROOT, '..', '..', name)].find((p) => fs.existsSync(p)) ?? path.join(ROOT, name);
+const presetFile = bundleFile('cordis.patch.yml');
 if (!fs.existsSync(presetFile)) bad('нет cordis.patch.yml');
 else {
   const y = fs.readFileSync(presetFile, 'utf8');
@@ -104,7 +107,7 @@ else {
   if (/\t/.test(y)) bad('preset: табы в YAML');
   if (problems.length === 0) ok('preset: структура (insert, agent-preset, id, plugins)');
 }
-const presetPkg = path.join(ROOT, 'package.json');
+const presetPkg = bundleFile('package.json');
 if (!fs.existsSync(presetPkg)) bad('нет package.json');
 else {
   const pkg = JSON.parse(fs.readFileSync(presetPkg, 'utf8'));
