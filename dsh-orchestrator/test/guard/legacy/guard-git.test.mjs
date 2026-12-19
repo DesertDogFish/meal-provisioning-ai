@@ -8,6 +8,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { copyScriptsFixture, projectFixture } from '../../../testlib/fixtures.mjs';
 import { commitRepo, initRepo } from '../../../testlib/repo-fixture.mjs';
+import { openStore } from '../../../lib/store/index.mjs';
+import { importJournals } from '../../../lib/services/iteration-journal.mjs';
 import { afterEach, beforeEach, it } from 'node:test';
 import { expect } from '../../../testlib/expect.mjs';
 
@@ -75,7 +77,17 @@ function makeProject({ cards = [CARD('k1')], commitMsg = 'k1: base', extraFiles 
   return dir;
 }
 
+/** Журналы файлов -> store перед guard: рантайм читает только store (k5887). */
+function seedJournals() {
+  const file = path.join(dir, '.dsh', 'orchestrator.db');
+  if (!dir || !fs.existsSync(file)) return;
+  let store;
+  try { store = openStore({ file }); } catch { return; }
+  try { importJournals({ store, root: dir }); } catch { /* store сломан намеренно */ } finally { store.close(); }
+}
+
 function guard(args = []) {
+  seedJournals();
   let out;
   let code = 0;
   try {
@@ -106,6 +118,7 @@ describeBash('guard.mjs: git-правила', () => {
       sh('git worktree add -q -b probe ' + q(wt));
       sh('echo later >> src/a.ts && git add -A && git commit -q --no-verify -m "k1: later"');
       const inWt = () => {
+        seedJournals();
         try {
           return execFileSync('node', ['scripts/guard.mjs', '--json'], { cwd: wt, encoding: 'utf8', timeout: 60000 });
         } catch (e) {

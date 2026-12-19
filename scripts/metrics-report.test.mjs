@@ -8,6 +8,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { copyScriptsFixture, openScriptsFixture } from './lib/test-fixtures.mjs';
 import { median, nearestRankPercentile, percentile } from './lib/metrics/queries.mjs';
+import { parseMetricLines } from '../dsh-orchestrator/lib/services/iteration-journal.mjs';
 import { openStore } from './lib/store/index.mjs';
 
 const fixture = openScriptsFixture({ id: import.meta.url, files: ['metrics-report.mjs'] });
@@ -20,7 +21,11 @@ const ROW = (date, card, tCode, tReview, files = 5, tree = 10, note = '') =>
 function makeProject({ rows = [], stages = [] }) {
   dir = fixture.reset('metrics-report').dir;
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), [HEADER, ...rows].join('\n'), 'utf8');
+  // k5887: рантайм читает журнал метрик из store, markdown - рендер; тест сеет тем же импортом.
+  const metricsText = [HEADER, ...rows].join('\n');
+  fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), metricsText, 'utf8');
+  const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+  try { store.journals.iterations.importRows(parseMetricLines(metricsText)); } finally { store.close(); }
   const raw = stages.map((s) => JSON.stringify({ kind: 'stage', name: s.name, agent: 'a', sec: s.sec, ...(s.reason ? { reason: s.reason } : {}) }));
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), raw.join('\n'), 'utf8');
 }

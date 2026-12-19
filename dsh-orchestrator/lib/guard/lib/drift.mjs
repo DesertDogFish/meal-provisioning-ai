@@ -19,8 +19,6 @@
 // (их же используют guard, spawn-guard и iteration-close), а guard читает buildDriftReport()
 // отсюда, а не перепроверяет доску/журналы своими копиями.
 
-import fs from 'node:fs';
-import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { boardPath } from './board.mjs';
@@ -37,6 +35,7 @@ import { loadProcessBudget, processSettings } from './process-budget.mjs';
 import { projectFs, projectRoot } from '../context.mjs';
 import { readMeasurementStates } from './measurement-pauses.mjs';
 import { isKnowledgeArchived } from '../../process/knowledge-archive.mjs';
+import { readJournalTexts } from '../../services/iteration-journal.mjs';
 
 let argv = process.argv.slice(2);
 const has = (f) => argv.includes('--' + f);
@@ -52,6 +51,9 @@ const readIf = (p) => {
 /** Файл задачи как он есть в проекте: в worktree незатронутые файлы - из главного checkout (k3949). */
 const readTaskFile = (p) => readIf(resolveProjectFile(p));
 
+/** Журналы итераций из store (k5887): markdown - рендер, не источник. */
+const readJournals = () => readJournalTexts({ root: projectRoot() });
+
 function driftBoard(boardFile = boardPath()) {
   const raw = readIf(boardFile);
   if (raw == null) return { error: 'файл доски не читается' };
@@ -65,10 +67,11 @@ function driftBoard(boardFile = boardPath()) {
 }
 
 function driftIterations() {
-  const retro = readIf('tasks/retro-log.md');
-  if (retro == null) return { error: 'нет retro-log.md' };
+  const journals = readJournals();
+  if (!journals.available) return { error: 'нет store журналов итераций' };
+  const retro = journals.retroText;
   const a = analyzeIterations(retro);
-  const metrics = readIf('tasks/metrics-log.md') || '';
+  const metrics = journals.metricsText;
   const metricsRows = metrics.split(/\r?\n/).filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|/.test(l)).length;
   return {
     entries: a.entriesCount,
@@ -99,13 +102,13 @@ function driftInject() {
   const ruleIds = readRuleIds();
   const sync = injectSyncReport({ rows, archiveText, injectText: inject, ruleIds });
   const observed = new Set([...cycle.matchAll(/Наблюдение по (H\d+)\s*\(итерация\s+\d+\)/g)].map((x) => x[1]));
-  const currentIteration = analyzeIterations(readIf('tasks/retro-log.md') || '').last;
+  const currentIteration = analyzeIterations(readJournals().retroText).last;
   const dead = injectDeadIds({ injectText: inject, rows, observedIds: observed, currentIteration });
   return { confirmed: sync.confirmed, missing: sync.missing, dead, rev: sync.rev, listed: sync.listed };
 }
 
 function driftMetrics() {
-  const metrics = readIf('tasks/metrics-log.md') || '';
+  const metrics = readJournals().metricsText;
   const rows = metrics.split(/\r?\n/).filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|/.test(l));
   const approximate = rows.filter((l) => /^\|[^|]*\|[^|]*\|\s*~/.test(l)).length;
   // Живость - тем же порогом, что у guard: один разбор журнала, а не второй цикл.

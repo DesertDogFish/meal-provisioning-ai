@@ -8,6 +8,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { openScriptsFixture } from './lib/test-fixtures.mjs';
+import { openStore } from './lib/store/index.mjs';
+import { importJournals } from '../dsh-orchestrator/lib/services/iteration-journal.mjs';
 
 const ROOT = process.cwd();
 const fixture = openScriptsFixture({ id: import.meta.url, files: ['iterations.mjs'] });
@@ -20,6 +22,9 @@ function makeProject({ retro, cycle = '' }) {
   fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), retro, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), cycle, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| дата | карточка |\n|---|---|\n', 'utf8');
+  // k5887: нумерация читает store; markdown - рендер, поэтому фикстура сеет store из файлов.
+  const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+  try { importJournals({ store, root: dir }); } finally { store.close(); }
 }
 
 function run(args = ['--json']) {
@@ -31,7 +36,8 @@ function run(args = ['--json']) {
   }
 }
 
-const it_ = (n, tail = '') => `## Итерация ${n}${tail ? ' · ' + tail : ''}\nтекст\n\n`;
+// Заголовок живой записи: номер и карточка (импорт в store требует оба поля).
+const it_ = (n, card = 'k' + n) => `## Итерация ${n} · ${card}\nтекст\n\n`;
 
 describe('iterations.mjs', () => {
   beforeEach(() => {
@@ -53,7 +59,8 @@ describe('iterations.mjs', () => {
   });
 
   it('ловит дубль номера', () => {
-    makeProject({ retro: it_(1) + it_(2) + it_(2) });
+    // Две карточки с одним номером: одинаковые итерация+карточка store схлопывает, номер - нет.
+    makeProject({ retro: it_(1) + it_(2) + it_(2, 'k2b') });
     const j = JSON.parse(run().out);
     expect(j.dups.map(String)).toContain('2');
     expect(j.uniqueCount).toBe(2);
@@ -61,7 +68,7 @@ describe('iterations.mjs', () => {
   });
 
   it('--check возвращает exit 1 при дубле и 0 при чистом', () => {
-    makeProject({ retro: it_(1) + it_(1) });
+    makeProject({ retro: it_(1) + it_(1, 'k1b') });
     expect(run(['--check']).code).toBe(1);
     makeProject({ retro: it_(1) + it_(2) });
     expect(run(['--check']).code).toBe(0);

@@ -26,6 +26,7 @@ import { BUDGET_FILE, loadProcessBudget, measureProcess, processSettings } from 
 import { DEFAULT_POOL, parsePool, poolLoad, poolModelLoad } from './coder-pool.mjs';
 import { DEFAULT_WINDOW, calibrationWindowOf, parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { openStore } from '../dsh-orchestrator/lib/store/index.mjs';
+import { readJournalTexts } from '../dsh-orchestrator/lib/services/iteration-journal.mjs';
 import { calibrationRecordsFromStore } from '../dsh-orchestrator/lib/estimate.mjs';
 import { parseTheoryLog, summarizeTheories } from './lib/theories.mjs';
 import { loadWaivers } from './lib/waivers.mjs';
@@ -48,8 +49,10 @@ const parseJson = (text, fallback) => {
   try { return JSON.parse(text); } catch { return fallback; }
 };
 
-const retro = parseRetroIterations(read('tasks/retro-log.md'));
-const metrics = parseMetricsRows(read('tasks/metrics-log.md'));
+// k5887: журналы итераций - из store; markdown-файлы - рендер, не источник.
+const journals = readJournalTexts({ root: process.cwd() });
+const retro = parseRetroIterations(journals.retroText);
+const metrics = parseMetricsRows(journals.metricsText);
 const board = parseJson(read(boardPath()) || '{}', {});
 const poolInfo = parsePool(poolConfig().text);
 const pool = poolInfo.pool;
@@ -58,7 +61,7 @@ const improvement = read('tasks/improvement-cycle.md');
 const inject = read('scripts/inject-template.md');
 const feedback = read('tasks/agent-feedback.md');
 const reviews = read('tasks/reviews.jsonl').split(/\r?\n/).filter(Boolean).map((l) => parseJson(l, {}));
-const retroLines = read('tasks/retro-log.md').split(/\r?\n/).filter((l) => l.trim());
+const retroLines = journals.retroText.split(/\r?\n/).filter((l) => l.trim());
 const theories = read('tasks/theories.jsonl');
 const rawRecords = parseRawRecords(read('tasks/metrics-raw.jsonl'));
 // k5929: записи и окно калибровки - из store (один расчёт/окно), журнал - фолбэк.
@@ -316,7 +319,7 @@ const out = renderDashboard({
     sectionAcceptance({ reviews, cards, now: nowDate }),
     sectionImprovement({ cards, lastRetro: retroLines.at(-1) ?? '' }),
     sectionTails({ guardText, guardError, flakeSum, flakeRuns, flakeQuarantine: flakeCounts.quarantine, flakeQuarantineRows: flakeCounts.quarantineRows, flakesMax: guardSettings.flakesMax, flakesWindow: guardSettings.flakesWindow, notRun: ['parity', 'bundle', 'e2e'] }),
-    sectionFeedback(feedback, { retroText: read('tasks/retro-log.md'), openMax: guardSettings.feedbackOpenMax }),
+    sectionFeedback(feedback, { retroText: journals.retroText, openMax: guardSettings.feedbackOpenMax }),
     sectionEstimateCalibration(calibrationSource.records, { window: calibrationSource.window }),
     budgetsSection,
     sectionSettings(collectSettings({ bundleBaseline: DEFAULT_BASELINE, bundleLimitFactor: LIMIT_FACTOR })),

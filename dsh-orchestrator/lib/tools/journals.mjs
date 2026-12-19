@@ -145,7 +145,7 @@ export function createJournalTools({ root, store = null, actor = 'lead', guard =
   /**
    * iteration_close({card, retro, tCode, tReview, rounds, gates, files, …}):
    * записать метрику и ретро, прогнать финальный guard и откатить записи, если он красный
-   * не только по долгу итераций. Номер итерации по умолчанию - следующий из ретро-журнала.
+   * не только по долгу итераций. Номер итерации по умолчанию - следующий из store.journals (k5887).
    */
   const iterationClose = (args = {}) => {
     requireMutator('iteration_close');

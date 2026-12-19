@@ -565,6 +565,16 @@ describeBash('k2230: свежесть журналов подтверждает�
     sh('git add -A && git commit -q -m "k1: код итерации"', dir);
     const past = new Date(Date.now() - 120_000);
     for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) fs.utimesSync(path.join(dir, f), past, past);
+    // k5887: журнал итераций читается из store - строка k10 с прошедшим временем живёт там,
+    // а запись k1 (граница id) не появляется: свежесть падает на mtime строки store.
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      store.journals.iterations.add({
+        date: '2026-12-13', card: 'k10', tCode: '10', ts: past.toISOString(),
+      });
+    } finally {
+      store.close();
+    }
     startTimer('coder-x');
     const r = run({ brief: writeBrief(GOOD_BRIEF) });
     expect(r.out).toMatch(/старше последнего коммита кода/);

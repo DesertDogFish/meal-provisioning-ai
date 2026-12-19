@@ -74,6 +74,7 @@ import { resolveDbPath } from '../store/db.mjs';
 import { closedStageCoverage } from '../process/stage-health.mjs';
 import { readReviews as readReviewsFromStore } from '../services/reviews.mjs';
 import { readCiStatus } from '../store/ci-status.mjs';
+import { readJournalTexts } from '../services/iteration-journal.mjs';
 import { formatInjectBudgetLine, injectBudgetStatus } from '../services/inject-source.mjs';
 /**
  * k5805: движок guard. Тело перенесено из scripts/guard.mjs дословно - правила и пороги
@@ -274,6 +275,22 @@ const readReviews = () => {
   return reviewsCache;
 };
 
+/**
+ * Тексты журналов итераций из store (k5887, срез 3): tasks/metrics-log.md и
+ * tasks/retro-log.md - рендер/экспорт, а не источник. Store недоступен - пусто:
+ * guard не выдумывает итерации из файла, а правила на пустом журнале молчат.
+ */
+let journalsCache = null;
+const readJournals = () => {
+  if (journalsCache) return journalsCache;
+  try {
+    journalsCache = readJournalTexts({ root: projectRoot() });
+  } catch {
+    journalsCache = { available: false, metricsText: '', retroText: '' };
+  }
+  return journalsCache;
+};
+
 /** Объём и файлы среза карточки из git: те же коммиты, что у scanCommits, плюс имена файлов. */
 const sliceDiffOf = (id) => {
   try {
@@ -464,8 +481,7 @@ if (projectFs.existsSync('docs/practices.md')) {
   if (pProblems.length) add('практики', pProblems.join('; '), 'вытесни лишние снизу: node scripts/practices.mjs promote-all (архив — tasks/archive/practices-evicted.md)');
   else ok.push(`практики: ${parsed.active.length} активных, в бюджете`);
   if (parsed.candidates.length) {
-    const retroText = projectFs.existsSync('tasks/retro-log.md') ? projectFs.readFileSync('tasks/retro-log.md', 'utf8') : '';
-    const metricsText = projectFs.existsSync('tasks/metrics-log.md') ? projectFs.readFileSync('tasks/metrics-log.md', 'utf8') : '';
+    const { retroText, metricsText } = readJournals();
     const cardMap = cardIterations(retroText);
     const window = guardSettings.practicesCandidateWindow;
     const { aged, unknown } = candidateAgeProblems(parsed, {
@@ -785,7 +801,7 @@ if (board) {
           : 'похоже на перезапись устаревшей копией панели. Сверь: node scripts/kanban.mjs verify · восстанови: node scripts/kanban.mjs repair --force',
       );
       if (loss.lost.length) {
-        const metrics = projectFs.existsSync('tasks/metrics-log.md') ? projectFs.readFileSync('tasks/metrics-log.md', 'utf8') : '';
+        const metrics = readJournals().metricsText;
         if (!loss.lost.some((id) => metrics.includes(id))) {
           add('доска', `доска разошлась с last-good без записи итерации: потеря ${loss.lost.join(', ')}`, 'после восстановления закрыть итерацию: node scripts/iteration-close.mjs --card <id> --retro "как потеряли и как защитили"');
         }
@@ -812,7 +828,7 @@ if (board) {
 let boardForIter = null;
 try { boardForIter = boardRead?.board ?? null; } catch { /* нет доски */ }
 if (boardForIter) {
-  const metricsText = projectFs.existsSync('tasks/metrics-log.md') ? projectFs.readFileSync('tasks/metrics-log.md', 'utf8') : '';
+  const metricsText = readJournals().metricsText;
   const doneCards = (boardForIter.cards || []).filter((c) => c.columnId === boardForIter.completedColumnId);
   const { without, fresh, legacy } = splitDoneWithoutIteration(doneCards, metricsText);
   for (const c of fresh) {
@@ -873,7 +889,7 @@ for (const x of removedWithNumericObservations(cycRows, cycText)) {
 }
 // Гипотезное состояние - из одного модуля (scripts/lib/hypothesis-status.mjs):
 // guard больше не считает наблюдения и дедлайны своими регэкспами и не зовёт подпроцесс.
-const retroTextForH = (() => { try { return projectFs.readFileSync('tasks/retro-log.md', 'utf8'); } catch { return ''; } })();
+const retroTextForH = readJournals().retroText;
 // Дата последней закрытой итерации, а не «сегодня»: иначе H, заведённая вчера вечером,
 // утром считается старой и итерация 317 краснеет на границе суток (P-25).
 const lastRetroSection = retroTextForH.slice(Math.max(0, retroTextForH.lastIndexOf('## Итерация')));
@@ -1042,7 +1058,7 @@ if (rawJournal.mtime) {
     const todoCount = board.cards.filter((c) => c.columnId === 'c1').length;
     const reviewCount = board.cards.filter((c) => c.columnId === 'c3').length;
     const activeReviewers = active.filter(([, r]) => r.role === 'reviewer').length;
-    const retroText = projectFs.existsSync('tasks/retro-log.md') ? projectFs.readFileSync('tasks/retro-log.md', 'utf8') : '';
+    const retroText = readJournals().retroText;
     const activeCoders = active.filter(([, r]) => (r.role || 'coder') === 'coder').length;
     const poolCfg = poolConfig();
     const poolText = poolCfg.text;
@@ -1187,10 +1203,10 @@ if (ciMode) {
 
 // 7к) цикл должен бить по самым дорогим этапам (скрипт scripts/metrics-report.mjs).
 // Не запрет: если в ретро написано «цикл бьёт по <этап>: <причина>», косяк снимается.
-if (projectFs.existsSync('scripts/metrics-report.mjs') && projectFs.existsSync('tasks/retro-log.md')) {
+if (projectFs.existsSync('scripts/metrics-report.mjs')) {
   try {
     const m = JSON.parse(projectExecFileSync('node', ['scripts/metrics-report.mjs', '--json'], { encoding: 'utf8' }));
-    const retroText = projectFs.readFileSync('tasks/retro-log.md', 'utf8');
+    const retroText = readJournals().retroText;
     const lastEntry = retroText.slice(Math.max(0, retroText.lastIndexOf('## Итерация')));
     const top2 = m.top2 || [];
     // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- s - имя скрипта из репозитория
@@ -1212,13 +1228,13 @@ if (projectFs.existsSync('scripts/metrics-report.mjs') && projectFs.existsSync('
 // 7с) k1893: закрываемая итерация должна принести этапы, а не только t_code/t_review.
 // Правило включается только с --closing-card (его передаёт iteration-close.mjs): иначе
 // история без этапов красила бы каждый запуск guard.
-if (closingCard && projectFs.existsSync('tasks/metrics-log.md')) {
+if (closingCard) {
   const esc = closingCard.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const rowRe = new RegExp(`^\\|\\s*\\d{4}-\\d{2}-\\d{2}\\s*\\|\\s*${esc}\\s*\\|`);
-  const lines = projectFs.readFileSync('tasks/metrics-log.md', 'utf8').split(/\r?\n/).filter((l) => rowRe.test(l));
+  const lines = readJournals().metricsText.split(/\r?\n/).filter((l) => rowRe.test(l));
   const measured = lines.filter((l) => /\[этапы:\s*[^\]]+\]/.test(l) && !/\[этапы:\s*не применимо\]/i.test(l));
   const na = lines.some((l) => /\[этапы:\s*не применимо\]/i.test(l));
-  const retroText = projectFs.existsSync('tasks/retro-log.md') ? projectFs.readFileSync('tasks/retro-log.md', 'utf8') : '';
+  const retroText = readJournals().retroText;
   const lastEntry = retroText.slice(Math.max(0, retroText.lastIndexOf('## Итерация')));
   const naAllowed = /Этапы не сняты:.*разрешение владельца|Владелец разрешил/i.test(lastEntry);
   if (!lines.length) {
@@ -1399,8 +1415,8 @@ if (iterations && !iterations.error) {
   }
 }
 
-if (projectFs.existsSync('tasks/retro-log.md')) {
-  const retroTextAll = projectFs.readFileSync('tasks/retro-log.md', 'utf8');
+if (readJournals().retroText) {
+  const retroTextAll = readJournals().retroText;
   const idleRepeats = repeatedIdleJustifications(retroTextAll, { count: 3 });
   for (const r of idleRepeats) {
     add('простой', `обоснование простоя повторяется ${r.count}+ итераций подряд: «${r.text.slice(0, 100)}»`, 'пересмотри факты доски: если подходящая карточка появилась — запускай; если ждёшь владельца, это должно быть решением в карточке/файле разрешения, а не копипастой срока');
@@ -1426,8 +1442,8 @@ if (projectFs.existsSync('tasks/retro-log.md')) {
   }
 }
 
-if (!knowledgeArchived && projectFs.existsSync(cyc) && projectFs.existsSync('tasks/retro-log.md') && projectFs.existsSync('scripts/inject-template.md')) {
-  const retro = projectFs.readFileSync('tasks/retro-log.md', 'utf8');
+if (!knowledgeArchived && projectFs.existsSync(cyc) && readJournals().retroText && projectFs.existsSync('scripts/inject-template.md')) {
+  const retro = readJournals().retroText;
   const inject = projectFs.readFileSync('scripts/inject-template.md', 'utf8');
   const iters = [...retro.matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1]));
   const last = iters.length ? Math.max(...iters) : 0;
@@ -1730,7 +1746,7 @@ try {
   // Сверка по sha256 из маркера: без регенерации, без дрейфа доски и без рекурсии.
   const dashProblems = dashboardProblems({
     dashText: dash,
-    metricsText: projectFs.readFileSync('tasks/metrics-log.md', 'utf8'),
+    metricsText: readJournals().metricsText,
   });
   for (const p of dashProblems) add(p.rule, p.text, p.fix);
   dashboardOkLine(dashProblems, (line) => ok.push(line));

@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { UPDATED_PREFIX, contentHash, markerWithHash } from './lib/dashboard-sections.mjs';
 import { withBoard } from './lib/board.mjs';
 import { openStore } from './lib/store/index.mjs';
+import { importJournals } from '../dsh-orchestrator/lib/services/iteration-journal.mjs';
 import { seedBoardStore } from './tests/seed-board-store.mjs';
 import { seedCiStatus } from './tests/seed-ci-status.mjs';
 import fs from 'node:fs';
@@ -72,7 +73,17 @@ function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6
   return dir;
 }
 
+/** Журналы файлов -> store перед guard: рантайм читает только store (k5887). */
+function seedJournals() {
+  const file = path.join(dir, '.dsh', 'orchestrator.db');
+  if (!dir || !fs.existsSync(file)) return;
+  let store;
+  try { store = openStore({ file }); } catch { return; }
+  try { importJournals({ store, root: dir }); } catch { /* store сломан намеренно - тест про это */ } finally { store.close(); }
+}
+
 function guard(args = [], cwd = dir) {
+  seedJournals();
   let out;
   let code = 0;
   try {

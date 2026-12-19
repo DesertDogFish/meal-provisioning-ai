@@ -147,14 +147,21 @@ describe('closeIteration', () => {
 });
 
 describe('nextIterationNumber', () => {
-  it('берёт максимум ретро-журнала + 1', () => {
-    assert.equal(nextIterationNumber({ root: dir, paths: PATHS }), 6);
+  it('берёт максимум store.journals + 1', () => {
+    store.journals.retros.add({ iteration: '5', card: 'k1', lesson: 'старое ретро\n', ts: '2026-12-19T09:00:00.000Z' });
+    assert.equal(nextIterationNumber({ root: dir, store }), 6);
   });
 
-  it('без ретро-журнала считает строки метрик', () => {
-    fs.rmSync(path.join(dir, 'tasks', 'retro-log.md'));
-    fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| 2026-12-19 | k1 | 1 |\n| 2026-12-19 | k2 | 1 |\n', 'utf8');
-    assert.equal(nextIterationNumber({ root: dir, paths: PATHS }), 3);
+  it('без ретро считает строки метрик store', () => {
+    store.journals.iterations.add({ ...ROW, card: 'k1' });
+    store.journals.iterations.add({ ...ROW, card: 'k2' });
+    assert.equal(nextIterationNumber({ root: dir, store }), 3);
+  });
+
+  it('файл журнала не влияет: источник - store (k5887)', () => {
+    fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), '## Итерация 99 · k9\nстарое\n', 'utf8');
+    store.journals.retros.add({ iteration: '7', card: 'k7', lesson: 'из store\n', ts: '2026-12-19T09:00:00.000Z' });
+    assert.equal(nextIterationNumber({ root: dir, store }), 8);
   });
 });
 

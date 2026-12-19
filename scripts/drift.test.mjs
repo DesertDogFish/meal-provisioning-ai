@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { openScriptsFixture } from './lib/test-fixtures.mjs';
+import { openStore } from './lib/store/index.mjs';
+import { importJournals } from '../dsh-orchestrator/lib/services/iteration-journal.mjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const fixture = openScriptsFixture({ id: import.meta.url, files: ['drift.mjs', 'process-budget.mjs'] });
@@ -20,6 +22,9 @@ function makeProject({ retro = '', cycle = '', inject = '', metrics = '', board 
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), metrics, 'utf8');
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), inject, 'utf8');
   if (board !== null) fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify(board), 'utf8');
+  // k5887: журналы файлов -> store: drift читает источник правды, а не markdown-рендер.
+  const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+  try { importJournals({ store, root: dir }); } finally { store.close(); }
   return dir;
 }
 

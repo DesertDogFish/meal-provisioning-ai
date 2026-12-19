@@ -22,7 +22,8 @@ import { boardPath, unchanged, warnPanelWriter, withBoard } from '../guard/lib/b
 import { readBoardSourceSafe } from '../guard/lib/board-source.mjs';
 import { parsePool, poolImageModels, poolLine, poolModelLoad } from '../guard/lib/coder-pool.mjs';
 import { loadProcessConfig, poolConfig, workerSettingsConfig } from '../session-settings.mjs';
-import { freshnessProblems } from '../process/iteration-freshness.mjs'; 
+import { freshnessProblems } from '../process/iteration-freshness.mjs';
+import { readJournalTexts } from './iteration-journal.mjs'; 
 import { DEFAULT_REVIEW_WIP_LIMIT, pickReviewHint, reviewSettingsOf } from '../guard/lib/review-first.mjs'; 
 import { loadProcessBudget, processSettings } from '../guard/lib/process-budget.mjs';
 import { cardCategory, categorySource, ciRepairContext, isCiGateRepairCard, isProcessCard, isUiCard, processWipIssue } from '../guard/lib/process-card.mjs';
@@ -458,9 +459,19 @@ if (board) {
 if (!lite) try {
   const lastCode = Number(execSync('git log -1 --format=%ct -- src backend e2e', { encoding: 'utf8' }).trim()) * 1000;
   const lastMsg = execSync('git log -1 --format=%s -- src backend e2e', { encoding: 'utf8' }).trim();
-  const metricsText = fs.existsSync('tasks/metrics-log.md') ? fs.readFileSync('tasks/metrics-log.md', 'utf8') : '';
+  // k5887: журналы - из store; их mtime больше ничего не доказывает, свежесть меряется
+  // последней записью store против последнего коммита кода.
+  const journals = readJournalTexts({ root: process.cwd() });
+  const metricsText = journals.metricsText;
+  const lastTs = (rows) => rows.reduce((max, row) => Math.max(max, Date.parse(row.ts ?? '') || 0), 0);
   const files = {};
-  for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) if (fs.existsSync(f)) files[f] = fs.statSync(f).mtimeMs;
+  if (journals.available) {
+    // Ноль = записей нет: это не «журнал старше коммита», а пустой журнал (свежесть решает запись итерации).
+    const metricTs = lastTs(journals.metrics);
+    const retroTs = lastTs(journals.retros);
+    if (metricTs) files['tasks/metrics-log.md'] = metricTs;
+    if (retroTs) files['tasks/retro-log.md'] = retroTs;
+  }
   const fresh = freshnessProblems({ metricsText, lastCommitMessage: lastMsg, lastCommitMs: lastCode, files });
   if (processRepair && fresh.length) {
     console.log('обход: карточка чинит процессный контур — блокировка долгом итераций снята (журналы всё равно закрыть до финала)');

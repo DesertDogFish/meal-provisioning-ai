@@ -17,6 +17,7 @@ import { parsePool } from './coder-pool.mjs';
 import { poolConfig } from '../dsh-orchestrator/lib/session-settings.mjs';
 import { openStore } from '../dsh-orchestrator/lib/store/index.mjs';
 import { calibrationRecordsFromStore } from '../dsh-orchestrator/lib/estimate.mjs';
+import { readJournalTexts } from '../dsh-orchestrator/lib/services/iteration-journal.mjs';
 import { removalJournalPath, readRemovals, removalsSince } from './lib/worktree-journal.mjs';
 import { renderTickReport } from './lib/tick-report.mjs';
 
@@ -341,8 +342,10 @@ function collectAll() {
   const records = source.records;
   const windowSize = source.window;
   const calibrationAll = calibrateCoefficients(records, { window: windowSize });
-  const retroRes = readRel('tasks/retro-log.md');
-  const metricsRes = readRel('tasks/metrics-log.md');
+  // k5887: журналы итераций - из store; markdown-файлы - рендер, не источник.
+  const journals = readJournalTexts({ root: ROOT });
+  const retroRes = journals.available ? { text: journals.retroText, error: null } : { text: '', error: 'нет store журналов итераций' };
+  const metricsRes = journals.available ? { text: journals.metricsText, error: null } : { text: '', error: 'нет store журналов итераций' };
   const lastIteration = retroRes.error
     ? { error: retroRes.error }
     : collectLastIteration(retroRes.text, metricsRes.text, records);
