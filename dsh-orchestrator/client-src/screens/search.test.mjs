@@ -108,7 +108,7 @@ test('выдача: подсветка совпадения, подпись ко
   await view.unmount()
 })
 
-test('клавиатура: ↓↑ двигают выбор, Enter отдаёт id и уводит на доску, Esc закрывает', async () => {
+test('клавиатура: ↓↑ двигают выбор, Enter отдаёт id и открывает карточку, Esc закрывает', async () => {
   const cards = ['k1', 'k2', 'k3'].map((cardId) => ({ cardId, title: cardId, column: 'todo', matchType: 'id' }))
   const view = await mount(fakeTransport({ cards }))
   type('k')
@@ -120,13 +120,26 @@ test('клавиатура: ↓↑ двигают выбор, Enter отдаёт
   assert.equal(options()[1].getAttribute('aria-selected'), 'true')
   key('Enter')
   assert.deepEqual(view.picked, ['k2'])
-  assert.deepEqual(view.navigated, ['/board'])
+  assert.deepEqual(view.navigated, ['/card/k2'])
   assert.equal(listbox(), null)
   assert.equal(input().value, '')
   type('k')
   await settle()
   key('Escape')
   assert.equal(listbox(), null)
+  await view.unmount()
+})
+
+test('клавиатура: Ctrl/Cmd+K фокусирует поиск', async () => {
+  const view = await mount(fakeTransport())
+  const shortcut = (init) => act(() => {
+    window.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'k', bubbles: true, cancelable: true, ...init }))
+  })
+  shortcut({ ctrlKey: true })
+  assert.equal(window.document.activeElement, input())
+  input().blur()
+  shortcut({ metaKey: true })
+  assert.equal(window.document.activeElement, input())
   await view.unmount()
 })
 

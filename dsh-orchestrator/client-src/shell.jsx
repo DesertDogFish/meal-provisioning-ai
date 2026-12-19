@@ -10,6 +10,7 @@ import React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { BoardView } from './screens/board.jsx'
+import { CardDrawer } from './screens/drawer.jsx'
 import { StateView } from './screens/placeholder.jsx'
 import { MetricsScreen } from './screens/metrics.jsx'
 import { Component as JournalScreen } from './screens/journal.jsx'
@@ -25,6 +26,7 @@ import { Component as AgentsScreen } from './screens/agents.jsx'
 import { Component as NewCardScreen } from './screens/new-card.jsx'
 import { Component as TickReportScreen } from './screens/tick-report.jsx'
 import { Component as ModelWizardScreen } from './screens/model-wizard.jsx'
+import { GlobalSearch } from './screens/search.jsx'
 import { createTransport } from './transport.js'
 
 /** id клиента: им же помечается <style>, чтобы хост знал владельца. */
@@ -1298,6 +1300,12 @@ function useRoute() {
   return [path, navigate]
 }
 
+/** id карточки из hash-маршрута #/card/<id>: маршрут открывает drawer поверх доски. */
+function cardIdFromPath(path) {
+  const match = /^\/card\/([^/]+)$/.exec(path)
+  return match ? match[1] : null
+}
+
 /** Тема панели как в ThemeProvider макета: светлая / тёмная / системная. */
 function storedThemeChoice() {
   try {
@@ -1363,31 +1371,6 @@ function BrandMark() {
   )
 }
 
-/** Шапка - три равные колонки: поиск сжимается, чтобы не наезжать на табы. */
-const SEARCH_WRAP_STYLE = { position: 'relative', flex: '0 1 200px', minWidth: 0 }
-
-/** Поиск шапки: строка доски фильтрует карточки на активном экране. */
-function GlobalSearch({ search, onSearch }) {
-  return (
-    <div className="search" style={SEARCH_WRAP_STYLE}>
-      <i className="i i-search" aria-hidden="true" />
-      <input
-        className="input"
-        type="text"
-        aria-label="Глобальный поиск карточек"
-        placeholder="Поиск: k-id или текст"
-        value={search}
-        onChange={(event) => onSearch(event.target.value)}
-      />
-      {search ? (
-        <button className="search-clear" type="button" aria-label="Очистить поиск" onClick={() => onSearch('')}>
-          <i className="i i-x" aria-hidden="true" />
-        </button>
-      ) : null}
-    </div>
-  )
-}
-
 const HINT_STYLE = { margin: 0, padding: '8px 14px', color: 'var(--text-muted)', fontSize: 'var(--fs-small)', lineHeight: 'var(--lh-small)' }
 
 /** Колокол шапки: поповер уведомлений, как NotificationCenter макета (список пока пуст). */
@@ -1434,7 +1417,7 @@ function NotificationCenter() {
 }
 
 /** Шапка панели: бренд, поиск, табы, проект, тема, боковая панель, уведомления, профиль. */
-function ShellHeader({ path, navigate, theme, search, onSearch }) {
+function ShellHeader({ path, navigate, theme, transport, onSearch }) {
   const active = activeTab(path)
   const themeLabel = theme.choice === 'system' ? 'системная' : theme.choice === 'light' ? 'светлая' : 'тёмная'
 
@@ -1446,7 +1429,7 @@ function ShellHeader({ path, navigate, theme, search, onSearch }) {
           <span className="app-brand-mark" aria-hidden="true"><BrandMark /></span>
           <span className="app-brand-name">Оркестратор</span>
         </PanelLink>
-        <GlobalSearch search={search} onSearch={onSearch} />
+        <GlobalSearch transport={transport} navigate={navigate} onSearch={onSearch} />
       </div>
 
       <nav className="app-tabs" data-active={active} aria-label="Разделы оркестратора">
@@ -1513,7 +1496,8 @@ function PendingView({ tab }) {
 
 /** Содержимое активного маршрута: доска готова, остальные разделы ждут переноса. */
 function RouteContent({ path, transport, search, onSearch }) {
-  if (path === '/board' || path.startsWith('/board/')) {
+  // #/card/<id> - доска под drawer'ом: drawer рисует AppShell, потому что он оверлей.
+  if (cardIdFromPath(path) || path === '/board' || path.startsWith('/board/')) {
     return <BoardView transport={transport} search={search} onSearch={onSearch} />
   }
   if (path === '/metrics/experiments') {
@@ -1584,14 +1568,23 @@ export function AppShell({ transport: provided, initialSearch = '' }) {
   const [path, navigate] = useRoute()
   const [search, setSearch] = useState(initialSearch)
   const theme = usePanelTheme()
+  const cardId = cardIdFromPath(path)
 
   return (
     <div className="orch-panel-root" data-dsh-panel="orchestrator" data-theme={theme.resolved}>
       <div className="panel-full app-shell">
-        <ShellHeader path={path} navigate={navigate} theme={theme} search={search} onSearch={setSearch} />
+        <ShellHeader path={path} navigate={navigate} theme={theme} transport={transport} onSearch={setSearch} />
         <main className="content-wrap shell-main">
           <RouteContent path={path} transport={transport} search={search} onSearch={setSearch} />
         </main>
+        {cardId ? (
+          <CardDrawer
+            cardId={cardId}
+            transport={transport}
+            onClose={() => navigate('/board')}
+            onOpenCard={(id) => navigate('/card/' + id)}
+          />
+        ) : null}
       </div>
     </div>
   )

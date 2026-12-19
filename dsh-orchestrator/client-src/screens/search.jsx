@@ -6,7 +6,8 @@
  * Данные - реальный транспорт (../transport.js): card_search идёт через call('search').
  * Роута search у панели пока нет (хост-контракт k5801), поэтому список честно пишет
  * «не подключено: search», без мока. Выбор строки отдаёт id в onSearch (фильтр доски)
- * и уводит на /board - как setSearch + navigate макета.
+ * и уводит на hash-маршрут карточки #/card/<id> (drawer поверх доски) - как setSearch +
+ * openCard + navigate макета. Ctrl/Cmd+K фокусирует поле, Esc закрывает список.
  * CSS - строкой в ../styles/search-css.js: esbuild собирает без CSS-загрузчика.
  */
 import React, { useEffect, useId, useRef, useState } from 'react'
@@ -128,6 +129,7 @@ export function GlobalSearch({ transport, navigate, onSearch, debounceMs = SEARC
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const wrapRef = useRef(null)
+  const inputRef = useRef(null)
   const listId = 'global-search-' + useId().replace(/:/g, '')
   const { hits, status, problem } = useCardSearch(api, query, debounceMs)
   const showList = open && query.trim().length > 0
@@ -142,8 +144,19 @@ export function GlobalSearch({ transport, navigate, onSearch, debounceMs = SEARC
     return () => document.removeEventListener('pointerdown', onDown)
   }, [open])
 
+  // Ctrl/Cmd+K - поиск из любого места панели, как в макете.
+  useEffect(() => {
+    const onShortcut = (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'k') return
+      event.preventDefault()
+      inputRef.current?.focus()
+    }
+    document.addEventListener('keydown', onShortcut)
+    return () => document.removeEventListener('keydown', onShortcut)
+  }, [])
+
   function pick(hit) {
-    onSearch?.(hit.cardId); navigate?.('/board')
+    onSearch?.(hit.cardId); navigate?.('/card/' + hit.cardId)
     setQuery(''); setOpen(false)
   }
 
@@ -166,6 +179,7 @@ export function GlobalSearch({ transport, navigate, onSearch, debounceMs = SEARC
       <style>{SEARCH_CSS}</style>
       <i className="i i-search" aria-hidden="true" />
       <input
+        ref={inputRef}
         className="input" type="text" role="combobox" aria-label="Глобальный поиск карточек"
         aria-expanded={showList} aria-controls={listId} aria-autocomplete="list"
         aria-activedescendant={showList && hits[active] ? optionId(listId, active) : undefined}
