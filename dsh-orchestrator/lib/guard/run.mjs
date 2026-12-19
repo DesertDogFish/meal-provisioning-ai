@@ -480,7 +480,8 @@ if (projectFs.existsSync('e2e/flakes.json')) {
   }
 }
 if (board) {
-  const noEst = (board.cards || []).filter((c) => c.columnId !== 'c4' && !parseCardEstimate(c.note));
+  const terminalCols = completedColumnIds(board);
+  const noEst = (board.cards || []).filter((c) => !terminalCols.has(c.columnId) && !parseCardEstimate(c.note));
   if (noEst.length) {
     add('доска', `открытых карточек без оценки: ${noEst.length} (${noEst.map((c) => c.id).join(', ')})`, 'добавь в note карточки строку «Оценка: C1–C5 · N мин» до старта (калибровка — scripts/lib/estimate-calibration.mjs)');
   }
@@ -577,7 +578,8 @@ if (board) {
     const note = String(c.note ?? '');
     return note.length >= 160 && /(Цель|Декомпозиция|Шаги|Что сделать|Критери)/.test(note);
   };
-  const orphans = board.cards.filter((c) => !refOf(c) && !selfContained(c));
+  const archivedCols = completedColumnIds(board);
+  const orphans = board.cards.filter((c) => !archivedCols.has(c.columnId) && !refOf(c) && !selfContained(c));
   if (orphans.length) {
     add(
       'доска',
@@ -736,8 +738,10 @@ if (boardForIter) {
   if (!ciMode && rawJournal.mtime) {
     try {
       // lite-потоки (k4400) идут без карточки и итерации: их финиши - не долг закрытия.
+      // Снятые в Archive карточки (ревизия очереди) не держат журнал: их финиши - не долг закрытия.
+      const archivedIds = new Set((boardForIter.cards || []).filter((c) => c.columnId === 'archive').map((c) => c.id));
       const frozen = finishedWithoutMetric(rawJournal.records, metricsText, { olderThanMin: guardSettings.finishedWithoutMetricMin })
-        .filter((f) => !/^lite-/.test(String(f.card)));
+        .filter((f) => !/^lite-/.test(String(f.card)) && !archivedIds.has(String(f.card)));
       if (frozen.length) {
         add('итерации', `финиши без закрытой итерации старше ${guardSettings.finishedWithoutMetricMin} мин: ${frozen.map((f) => f.card).join(', ')} — журналы замерли`, 'закрой итерации: node scripts/iteration-close.mjs --card <id> --retro "…" (этапы добери stage-записями из отчётов агентов)', {
           cards: frozen.map((f) => f.card),
