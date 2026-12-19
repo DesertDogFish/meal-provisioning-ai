@@ -289,15 +289,36 @@ function projectRoot(store) {
   return path.basename(dir) === '.dsh' ? path.dirname(dir) : dir;
 }
 
-/** Секция S6 для строки процесса: та же вкладка, что у store-ключа, иначе «Все настройки». */
+/**
+ * Вкладки S6, которые принимают строки процесса: id совпадают с SECTIONS панели
+ * (client-src/screens/settings.jsx). 'all' сюда не входит - это агрегирующий вид
+ * «Все настройки», а не место строки.
+ */
+export const PROCESS_SECTIONS = Object.freeze([
+  'models', 'board', 'flow', 'release', 'automation', 'notifications', 'experiments', 'data',
+]);
+
+/**
+ * Секция S6 для строки процесса: первое совпавшее семейство ключа.
+ * Правила покрывают весь реестр process-settings.mjs; 'all' остаётся только fallback'ом
+ * для ключа, которого в них ещё нет, - полноту ловит тест panel-routes.test.mjs.
+ */
 const PROCESS_SECTION_RULES = Object.freeze([
+  // пул и лимиты воркеров
   [/^pool\./, 'models'],
   [/^(processWipLimit|reviewWipLimit|reviewFirst)$/, 'models'],
+  // доска
   [/^doneLimit$/, 'board'],
-  [/^(gates\.|liteWork|staleMin|blockedMin|treeDirtyMax)/, 'automation'],
-  [/^(verdictN|deadlineRounds|staleAfter|reviewPeriod|rotationRounds|calibrationWindow|calibrationWarnFactor|flakes|feedback)/, 'experiments'],
+  // проверки до перехода карточки в Pre-release
+  [/^gates\./, 'release'],
+  // автоматизация: lite-поток, зависший замер, blocked, грязное дерево
+  [/^(liteWork|staleMin|blockedMin|treeDirtyMax)/, 'automation'],
+  // эксперименты и петля: гипотезы, калибровка, флейки, ретро, обратная связь
+  [/^(verdictN|deadlineRounds|staleAfter|reviewPeriod|rotationRounds|calibrationWindow|calibrationWarnFactor|flakes|feedback|quarantineMaxDays)/, 'experiments'],
+  // практики и их кандидаты
   [/^practices/, 'flow'],
-  [/^(journalKb|injectBlocks|injectHypotheses)/, 'data'],
+  // журналы, инжект и бюджеты качества: объём и источники данных процесса
+  [/^(journalKb|injectBlocks|injectHypotheses|journalKeepIterations|finishedWithoutMetricMin|lint:|dep:|dup:|coverage-|bundle:)/, 'data'],
 ]);
 
 export function processSectionOf(key) {

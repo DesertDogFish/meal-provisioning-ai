@@ -9,13 +9,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
+import { collectSettings } from '../guard/lib/process-settings.mjs'
 import { ATTACHMENT_MAX_BYTES } from '../store/cards.mjs'
 import { openStore } from '../store/index.mjs'
 import { createReleasesRepository } from '../store/releases.mjs'
 import { createCardTools } from '../tools/cards.mjs'
-import { createSettingTools } from '../tools/settings.mjs'
+import { createSettingTools, sectionOfSettingKey } from '../tools/settings.mjs'
 import { createSoulTools } from '../tools/soul.mjs'
-import { CARD_EVENT_WINDOW, PANEL_BASE, PANEL_ROUTES, registerPanelRoutes } from './panel-routes.mjs'
+import {
+  CARD_EVENT_WINDOW, PANEL_BASE, PANEL_ROUTES, PROCESS_SECTIONS, processSectionOf, registerPanelRoutes,
+} from './panel-routes.mjs'
 import { NOT_CONNECTED, ROUTES, createTransport } from '../../client-src/transport.js'
 
 const HEALTH = '/api/orchestrator/health'
@@ -630,7 +633,90 @@ test('settings: реестр S6 объединяет store, колонки и п
     assert.equal(wip.editable, false)
     assert.equal(byKey.get('process.pool.size').source, 'pool')
     assert.equal(byKey.get('process.doneLimit').section, 'board')
+
+    // Каждая строка реестра живёт в своей вкладке S6: процесс - только в PROCESS_SECTIONS,
+    // store - везде, кроме намеренно нередактируемых.
+    for (const entry of body.registry) {
+      if (entry.key.startsWith('process.')) {
+        assert.ok(PROCESS_SECTIONS.includes(entry.section), entry.key + ' → ' + entry.section)
+      } else if (entry.editable) {
+        assert.notEqual(entry.section, 'all', entry.key)
+      }
+    }
   })
+})
+
+test('processSectionOf: каждое семейство строк процесса видит свою вкладку S6', () => {
+  const expected = [
+    ['pool.models:sub/subq-savant-1.4', 'models'],
+    ['pool.branch', 'models'],
+    ['processWipLimit', 'models'],
+    ['reviewFirst', 'models'],
+    ['doneLimit', 'board'],
+    ['gates.unpushedMainMinutes', 'release'],
+    ['liteWork.maxFiles', 'automation'],
+    ['staleMin', 'automation'],
+    ['blockedMin', 'automation'],
+    ['treeDirtyMax', 'automation'],
+    ['verdictN', 'experiments'],
+    ['deadlineRounds', 'experiments'],
+    ['staleAfter', 'experiments'],
+    ['reviewPeriod', 'experiments'],
+    ['rotationRounds', 'experiments'],
+    ['calibrationWindow', 'experiments'],
+    ['calibrationWarnFactor', 'experiments'],
+    ['flakesWindow', 'experiments'],
+    ['flakesDefaultMax', 'experiments'],
+    ['feedbackOpenMax', 'experiments'],
+    ['quarantineMaxDays', 'experiments'],
+    ['practices.maxKb', 'flow'],
+    ['practicesCandidateWindow', 'flow'],
+    ['injectBlocks', 'data'],
+    ['journalKb:tasks/retro-log.md', 'data'],
+    ['journalKeepIterations', 'data'],
+    ['finishedWithoutMetricMin', 'data'],
+    ['lint:complexity', 'data'],
+    ['dep:no-circular', 'data'],
+    ['dup:percentage', 'data'],
+    ['coverage-front:pages', 'data'],
+    ['coverage-back:LINE', 'data'],
+    ['bundle:baseline', 'data'],
+  ]
+  for (const [key, section] of expected) assert.equal(processSectionOf(key), section, key)
+})
+
+test('processSectionOf: ни один ключ реестра процесса не остаётся в «Все настройки»', () => {
+  const rows = collectSettings()
+  assert.ok(rows.length > 0)
+  for (const row of rows) {
+    const section = processSectionOf(row.key)
+    assert.notEqual(section, 'all', row.key)
+    assert.ok(PROCESS_SECTIONS.includes(section), row.key + ' → ' + section)
+  }
+})
+
+test('sectionOfSettingKey: store-ключи получают вкладку, нередактируемый легаси-алиас - нет', () => {
+  const expected = [
+    ['pool.branch', 'models'],
+    ['review.wipLimit', 'models'],
+    ['agents.maxSessionMinutes', 'models'],
+    ['git.token', 'access'],
+    ['secretKeySource', 'access'],
+    ['board.mode', 'board'],
+    ['flow.manualMode', 'flow'],
+    ['release.autoPush', 'release'],
+    ['integrate.preCheck', 'release'],
+    ['automation.autoRetry', 'automation'],
+    ['tick.intervalSec', 'automation'],
+    ['notifications.sound', 'notifications'],
+    ['experiments.maxConcurrent', 'experiments'],
+    ['storage.backupKeep', 'data'],
+    ['migration.complete', 'data'],
+    ['role.soul.coder', 'soul'],
+  ]
+  for (const [key, section] of expected) assert.equal(sectionOfSettingKey(key), section, key)
+  // Легаси-алиас нередактируем (READONLY_SETTING_KEYS) - единственный store-ключ в «Все настройки».
+  assert.equal(sectionOfSettingKey('agentCannotChangeSettings'), 'all')
 })
 
 test('settings/change меняет значение, невалидное и неизвестное - отказ без записи', async () => {
