@@ -10,8 +10,6 @@
   "finishedWithoutMetricMin": 40,
   "flakesWindow": 20,
   "flakesMax": 3,
-  "calibrationWindow": 30,
-  "calibrationWarnFactor": 1.5,
   "rotationRounds": 5,
   "reviewPeriod": 5,
   "journalKeepIterations": 60,

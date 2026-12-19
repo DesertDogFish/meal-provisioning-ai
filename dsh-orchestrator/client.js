@@ -4145,7 +4145,7 @@ var DEFAULT_EXPERIMENTS_SETTINGS = Object.freeze({
   nStopCards: MIN_N_STOP_CARDS,
   nStopEvents: MIN_N_STOP_EVENTS,
   killCriterionPct: 40,
-  calibrationWindowCards: 20,
+  calibrationWindowCards: 180,
   errorBudgetThresholdPct: 20
 });
 var EXPERIMENT_TOOLS = Object.freeze({
@@ -4863,7 +4863,18 @@ function parseMetrics(value) {
       n: numberOrNull2(calibration?.n) ?? 0,
       period: textOrNull(calibration?.period),
       pairs: objectRows(calibration?.pairs, "calibration.pairs"),
-      groups: objectRows(calibration?.groups, "calibration.groups")
+      groups: objectRows(calibration?.groups, "calibration.groups"),
+      quality: calibration?.quality && typeof calibration.quality === "object" && !Array.isArray(calibration.quality) ? {
+        n: numberOrNull2(calibration.quality.n) ?? 0,
+        totalPairs: numberOrNull2(calibration.quality.totalPairs),
+        period: textOrNull(calibration.quality.period),
+        medApe: numberOrNull2(calibration.quality.medApe),
+        shareWithin30: numberOrNull2(calibration.quality.shareWithin30),
+        biasMedian: finiteOrNull(calibration.quality.biasMedian),
+        coverage80: numberOrNull2(calibration.quality.coverage80),
+        coverageP80: numberOrNull2(calibration.quality.coverageP80)
+      } : null,
+      active: objectRows(calibration?.active, "calibration.active")
     },
     startLag: objectRows(value.startLag, "startLag")
   };
@@ -5027,7 +5038,9 @@ function StartLagBody({ samples }) {
 }
 function CalibrationBody({ calibration }) {
   const groups = calibration.groups.slice(0, 6);
-  return /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, groups.length ? groups.map((group) => /* @__PURE__ */ import_react9.default.createElement("p", { className: "live-note", key: group.key ?? group.model + group.complexity }, group.model ?? "модель не указана", " · ", finiteOrNull(group.complexity) === null ? "C?" : "C" + group.complexity, " · n=", formatNumber(finiteOrNull(group.n)), " · k=", formatNumber(finiteOrNull(group.k)), " · доверие: ", textOrNull(group.trust) ?? "—")) : /* @__PURE__ */ import_react9.default.createElement(NotConnected2, { empty: true, what: calibration.n > 0 ? "нет групп с C" : "нет пар оценка→факт" }), /* @__PURE__ */ import_react9.default.createElement("p", { className: "live-note" }, "глобальный k ", formatNumber(calibration.global), " · пар ", calibration.n, calibration.period ? " · " + calibration.period : ""));
+  const quality = calibration.quality;
+  const active = calibration.active ?? [];
+  return /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, groups.length ? groups.map((group) => /* @__PURE__ */ import_react9.default.createElement("p", { className: "live-note", key: group.key ?? group.model + group.complexity }, group.model ?? "модель не указана", " · ", finiteOrNull(group.complexity) === null ? "C?" : "C" + group.complexity, " · n=", formatNumber(finiteOrNull(group.n)), " · k=", formatNumber(finiteOrNull(group.k)), " · P80=", formatNumber(finiteOrNull(group.q80)), " · доверие: ", textOrNull(group.trust) ?? "—")) : /* @__PURE__ */ import_react9.default.createElement(NotConnected2, { empty: true, what: calibration.n > 0 ? "нет групп с C" : "нет пар оценка→факт" }), /* @__PURE__ */ import_react9.default.createElement("p", { className: "live-note" }, "глобальный k ", formatNumber(calibration.global), " · пар ", calibration.n, calibration.period ? " · " + calibration.period : ""), quality && quality.n > 0 ? /* @__PURE__ */ import_react9.default.createElement("p", { className: "live-note" }, "бэктест n=", quality.n, ": MedAPE ", formatNumber(quality.medApe), "% · ±30% ", formatNumber(quality.shareWithin30), "% · bias ", formatNumber(quality.biasMedian), "% · [P10;P90] ", formatNumber(quality.coverage80), "% · P80 ", formatNumber(quality.coverageP80), "%") : /* @__PURE__ */ import_react9.default.createElement("p", { className: "live-note" }, "бэктест: нет данных (нужно ≥11 пар)"), active.map((card) => /* @__PURE__ */ import_react9.default.createElement("p", { className: "live-note", key: "active-" + card.card }, card.card, " C", formatNumber(card.complexity), ": P50 ", formatNumber(finiteOrNull(card.p50)), " · P80 ", formatNumber(finiteOrNull(card.p80)), " · [", formatNumber(finiteOrNull(card.p10)), ";", formatNumber(finiteOrNull(card.p90)), "] · ", textOrNull(card.trust) ?? "нет данных", " (n=", formatNumber(finiteOrNull(card.n)), ")")));
 }
 function ExperimentsSection({ transport }) {
   const state = useExperiments(transport);

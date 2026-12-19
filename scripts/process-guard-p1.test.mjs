@@ -262,7 +262,7 @@ describe('process-14.12: добор пунктов', () => {
     expect(processSettings({})).toMatchObject({
       injectHypotheses: 10, doneLimit: 15, staleMin: 15, blockedMin: 15, treeDirtyMax: 30,
       quarantineMaxDays: 30, finishedWithoutMetricMin: 120, flakesWindow: 20, flakesMax: 5,
-      calibrationWindow: 20, calibrationWarnFactor: 2, rotationRounds: 5, reviewPeriod: 5,
+      rotationRounds: 5, reviewPeriod: 5,
     });
     expect(processSettings({ doneLimit: 7, staleMin: 'x' }).doneLimit).toBe(7);
     expect(processSettings({ doneLimit: 7, staleMin: 'x' }).staleMin).toBe(15);

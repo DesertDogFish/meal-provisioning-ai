@@ -68,23 +68,27 @@ describe('agent-timer: калибровка оценок по факту (k2503)
   const HISTORY = [
     { kind: 'finish', card: 'k1', agent: 'a1', complexity: 4, estimate_min: 90, total_min: 18 },
     { kind: 'finish', card: 'k2', agent: 'a1', complexity: 4, estimate_min: 90, total_min: 20 },
+    { kind: 'finish', card: 'k3', agent: 'a1', complexity: 4, estimate_min: 90, total_min: 22 },
+    { kind: 'finish', card: 'k4', agent: 'a1', complexity: 4, estimate_min: 90, total_min: 24 },
+    { kind: 'finish', card: 'k5', agent: 'a1', complexity: 4, estimate_min: 90, total_min: 26 },
   ];
 
-  it('estimate без --min считает минуты из калибровки и печатает строку для note карточки', () => {
+  it('estimate без --min считает минуты из калибровки (P50/P80/интервал) и печатает строку для note', () => {
     makeProject();
     seed(HISTORY);
     const out = run(['estimate', '--agent', 'coder-1', '--complexity', '4']);
-    expect(out).toContain('из факта: C4 × 4.8 мин/ед = 19 мин');
-    expect(out).toContain('в note карточки: Оценка: C4 · 19 мин');
-    expect(records().find((r) => r.kind === 'estimate')).toMatchObject({ min: 19, complexity: 4 });
+    expect(out).toContain('из факта: C4 · P50 22 мин · P80 24 · [19;25]');
+    expect(out).toContain('доверие: группа · n=5');
+    expect(out).toContain('в note карточки: Оценка: C4 · 22 мин');
+    expect(records().find((r) => r.kind === 'estimate')).toMatchObject({ min: 22, complexity: 4 });
   });
 
   it('estimate с ручной оценкой показывает расхождение с калибровкой', () => {
     makeProject();
     seed(HISTORY);
     const out = run(['estimate', '--agent', 'coder-1', '--complexity', '4', '--min', '90']);
-    expect(out).toContain('калибровка: C4 × 4.8 = 19 мин');
-    expect(out).toContain('ручная оценка выше на 71 мин');
+    expect(out).toContain('калибровка: C4 · P50 22 мин');
+    expect(out).toContain('ручная оценка выше на 68 мин');
     expect(records().find((r) => r.kind === 'estimate')).toMatchObject({ min: 90, complexity: 4 });
   });
 
@@ -100,15 +104,15 @@ describe('agent-timer: калибровка оценок по факту (k2503)
     makeProject();
     seed(HISTORY);
     const out = run(['report', '--last', '20']);
-    expect(out).toContain('оценка: n=2');
+    expect(out).toContain('оценка: n=5');
     expect(out).toContain('медиана |ошибки|');
-    expect(out).toContain('в пределах ±30% 0/2 (0%)');
+    expect(out).toContain('в пределах ±30% 0/5 (0%)');
     expect(out).toContain('карточка   C   оценка');
     expect(out).toContain('k1');
     expect(out).toContain('-72');
-    expect(out).toContain('-80%');
-    expect(out).toContain('калибровка (окно 2 пар с C');
-    expect(out).toContain('C4: 4.8 мин/ед · n=2');
+    expect(out).toContain('-400%');
+    expect(out).toContain('калибровка (окно 5 пар с C');
+    expect(out).toContain('C4: 5.5 мин/ед · n=5');
     expect(out).toContain('константа 3.7 не используется');
   });
 

@@ -510,28 +510,30 @@ describe('dashboard-sections: оценка vs факт и калибровка (
   it('сводка: медиана |ошибки|, ±30% и знак систематического промаха', () => {
     const md = sectionEstimateCalibration(RECORDS);
     expect(md).toContain('## 11. Оценки: обещание vs факт');
-    expect(md).toContain('- **медиана |ошибки|: 18 мин**');
-    expect(md).toContain('- **в пределах ±30%: 1 из 5 замеров**');
+    expect(md).toContain('- **медиана |ошибки| базы: 18 мин**');
+    expect(md).toContain('- **в пределах ±30% (факт): 1 из 5 замеров**');
     expect(md).toContain('20% попаданий');
-    expect(md).toContain('- **медиана ошибки со знаком: -66.7 %**');
-    expect(md).toContain('систематически завышаю');
+    expect(md).toContain('- **MedAPE базы: 200 %**');
+    expect(md).toContain('- **bias% базы (медиана): 200 %**');
+    expect(md).toContain('оценка завышает факт');
   });
 
-  it('таблица: по каждой паре C, группа, k, доверие, прогноз и ошибка прогноза', () => {
+  it('честный бэктест: при <11 парах - честное «нет данных», без выдуманных строк', () => {
     const md = sectionEstimateCalibration(RECORDS);
-    expect(md).toContain('| k1 | C3 | модель не указана × тип не указан × C3 | 2 | 4.3 | глобальный | 30 | 12 | 13 | -7.7% |');
-    expect(md).toContain('| k4 | C2 | модель не указана × тип не указан × C2 | 1 | 4.3 | глобальный | 20 | 4.5 | 9 | -50% |');
+    expect(md).toContain('### Честный rolling-origin бэктест');
+    expect(md).toContain('нет честного бэктеста (нужно ≥11 пар с C)');
+    expect(md).toContain('LOO-прогноз (диагностика): MedAPE');
     expect(md).toContain('Без C в окне: 1 шт.');
-    expect(md).not.toContain('| k5 |'); 
-    expect(md).not.toContain('| k6 |'); 
+    expect(md).not.toContain('| k5 |');
+    expect(md).not.toContain('| k6 |');
   });
 
-  it('калибровка: k группы с усадкой, доверие по n, 3.7 не маскируется', () => {
+  it('калибровка: k группы с усадкой, P80, доверие по n, 3.7 не маскируется', () => {
     const md = sectionEstimateCalibration(RECORDS);
-    expect(md).toContain('| C2 | модель не указана × тип не указан × C2 | 1 | 4.5 | 2.3 | 4.3 | глобальный |');
-    expect(md).toContain('| C3 | модель не указана × тип не указан × C3 | 2 | 13.5 | 4.5 | 4.3 | глобальный |');
-    expect(md).toContain('| C4 | модель не указана × тип не указан × C4 | 1 | 18 | 4.5 | 4.3 | глобальный |');
-    expect(md).toContain('| C1 | 4.3 | 0 | глобальный k |');
+    expect(md).toContain('| C2 | модель не указана × тип не указан × coder × режим не указан × C2 | 1 | 4.5 | 2.3 | 4.3 | 3.1 | глобальный k |');
+    expect(md).toContain('| C3 | модель не указана × тип не указан × coder × режим не указан × C3 | 2 | 13.5 | 4.5 | 4.3 | 4.8 | глобальный k |');
+    expect(md).toContain('| C4 | модель не указана × тип не указан × coder × режим не указан × C4 | 1 | 18 | 4.5 | 4.3 | 4.6 | глобальный k |');
+    expect(md).toContain('| C1 | 4.3 | — | 0 | глобальный k |');
     expect(md).toContain('константа 3.7 не используется');
   });
 
@@ -549,8 +551,8 @@ describe('dashboard-sections: оценка vs факт и калибровка (
 
   it('окно: старые замеры не тянут медиану, если окно маленькое', () => {
     const md = sectionEstimateCalibration(RECORDS, { window: 2 });
-    expect(md).toContain('- **в пределах ±30%: 1 из 2 замеров**');
-    expect(md).not.toContain('| k1 | C3 |');
+    expect(md).toContain('- **в пределах ±30% (факт): 1 из 2 замеров**');
+    expect(md).not.toContain('| k1 |');
   });
 });
 
@@ -730,20 +732,21 @@ describe('dashboard-sections: P0/P1/P2 отчёта владельца (k3321)',
     expect(md).toContain('устарел >24 ч');
   });
 
-  it('оценки: дубль finish — одна строка на карточку, окно с C и LOO посчитаны', () => {
+  it('оценки: дубль finish — одна пара на карточку×роль, окно с C и LOO посчитаны', () => {
     const records = [
       { kind: 'finish', ts: '2026-12-15T10:00:00Z', card: 'k1', complexity: 2, estimate_min: 20, total_min: 10 },
       { kind: 'finish', ts: '2026-12-15T10:05:00Z', card: 'k2', complexity: 3, estimate_min: 30, total_min: 20 },
-      { kind: 'finish', ts: '2026-12-15T10:10:00Z', card: 'k1', complexity: 2, estimate_min: 20, total_min: 14 }, 
+      { kind: 'finish', ts: '2026-12-15T10:10:00Z', card: 'k1', complexity: 2, estimate_min: 20, total_min: 14 },
       { kind: 'finish', ts: '2026-12-15T10:15:00Z', card: 'k3', complexity: 3, estimate_min: 30, total_min: 24 },
     ];
     const md = sectionEstimateCalibration(records);
-    expect(md.match(/\| k1 \| C2 \|/g)).toHaveLength(1);
-    expect(md).toContain('| k1 | C2 | модель не указана × тип не указан × C2 | 1 | 7 | глобальный | 20 | 14 | 14 | 0% |');
-    expect(md).not.toContain('| 20 | 10 |');
-    expect(md).toContain('LOO-прогноз: медиана |ошибки|: 13 %');
-    expect(md).toContain('выборка n=3');
+    // 4 finish -> 3 пары (дубль k1 схлопнут, побеждает факт 14, а не 10)
     expect(md).toContain('окно: последние 3 пар с C из 3');
+    expect(md).toContain('| C2 | модель не указана × тип не указан × coder × режим не указан × C2 | 1 | 14 | 7 | 7 | 7.2 | глобальный k |');
+    expect(md).not.toContain('4 пар с C');
+    expect(md).toContain('LOO-прогноз (диагностика): MedAPE: нет данных: в окне нет пар с C - LOO пуст');
+    expect(md).toContain('выборка n=3');
+    expect(md).toContain('честный rolling-origin');
   });
 
   it('инжект: заглушка H подписана; гипотезы: новые сегодня отделены от мёртвых; фидбек — триаж всех открытых', () => {

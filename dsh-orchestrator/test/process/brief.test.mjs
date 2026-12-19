@@ -334,12 +334,15 @@ describe('brief.mjs', () => {
         { card: 'h7', complexity: 3, minutes: 60, model: 'm-a' },
         { card: 'h8', complexity: 3, minutes: 60, model: 'm-b' },
         { card: 'h9', complexity: 3, minutes: 60, model: 'm-c' },
+        { card: 'h10', complexity: 2, minutes: 12, model: 'm-d' },
+        // ревьюер - отдельная роль: C2 набирает n=5, а роль×C2 у кодера n=4 < MIN_TRUST
+        { card: 'h11', complexity: 2, minutes: 12, model: 'm-e', agent: 'review-2' },
       ];
       closed.forEach((item, index) => {
         store.cards.create({ id: item.card, columnId: 'todo', title: item.card, type: 'feat' });
         const start = Date.UTC(2026, 11, 18, 8, index * 2, 0);
         store.measurements.add({
-          cardId: item.card, agent: 'coder-2', model: item.model, complexity: item.complexity,
+          cardId: item.card, agent: item.agent || 'coder-2', model: item.model, complexity: item.complexity,
           estimateMin: item.complexity * 3,
           startTs: new Date(start).toISOString(), finishTs: new Date(start + item.minutes * 60000).toISOString(),
         });
@@ -349,7 +352,8 @@ describe('brief.mjs', () => {
     }
     const r = runBrief();
     expect(r.code).toBe(0);
-    expect(r.brief).toContain('скорректированный прогноз 19 мин (C×k, k=9.6, n=3, доверие: C, группа: C2)');
+    expect(r.brief).toContain('P50 20 мин · P80 24 мин · 80%-й интервал [12; 24] мин · k=10 · доверие: C · n=5 · группа: C2');
+    expect(r.brief).toContain('если работа подходит к P80 (24 мин)');
   });
 
   it('lite: только задание, файлы и правила текстом - без skills, карточки и гипотезы', () => {

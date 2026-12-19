@@ -162,6 +162,19 @@ export function parseMetrics(value) {
       period: textOrNull(calibration?.period),
       pairs: objectRows(calibration?.pairs, 'calibration.pairs'),
       groups: objectRows(calibration?.groups, 'calibration.groups'),
+      quality: calibration?.quality && typeof calibration.quality === 'object' && !Array.isArray(calibration.quality)
+        ? {
+          n: numberOrNull(calibration.quality.n) ?? 0,
+          totalPairs: numberOrNull(calibration.quality.totalPairs),
+          period: textOrNull(calibration.quality.period),
+          medApe: numberOrNull(calibration.quality.medApe),
+          shareWithin30: numberOrNull(calibration.quality.shareWithin30),
+          biasMedian: finiteOrNull(calibration.quality.biasMedian),
+          coverage80: numberOrNull(calibration.quality.coverage80),
+          coverageP80: numberOrNull(calibration.quality.coverageP80),
+        }
+        : null,
+      active: objectRows(calibration?.active, 'calibration.active'),
     },
     startLag: objectRows(value.startLag, 'startLag'),
   }
@@ -463,17 +476,29 @@ function StartLagBody({ samples }) {
   return <p className="live-note">start_lag {formatNumber(median(lags))} · работа {formatNumber(median(works))} · n={samples.length}</p>
 }
 
-/** k по модели × C: группа, n и k; глобальный k - отдельной строкой. */
+/** k по модели × C: группа, n, k, P80; качество бэктеста и активные прогнозы. */
 function CalibrationBody({ calibration }) {
   const groups = calibration.groups.slice(0, 6)
+  const quality = calibration.quality
+  const active = calibration.active ?? []
   return (
     <>
       {groups.length ? groups.map((group) => (
         <p className="live-note" key={group.key ?? group.model + group.complexity}>
-          {group.model ?? 'модель не указана'} · {finiteOrNull(group.complexity) === null ? 'C?' : 'C' + group.complexity} · n={formatNumber(finiteOrNull(group.n))} · k={formatNumber(finiteOrNull(group.k))} · доверие: {textOrNull(group.trust) ?? '—'}
+          {group.model ?? 'модель не указана'} · {finiteOrNull(group.complexity) === null ? 'C?' : 'C' + group.complexity} · n={formatNumber(finiteOrNull(group.n))} · k={formatNumber(finiteOrNull(group.k))} · P80={formatNumber(finiteOrNull(group.q80))} · доверие: {textOrNull(group.trust) ?? '—'}
         </p>
       )) : <NotConnected empty what={calibration.n > 0 ? 'нет групп с C' : 'нет пар оценка→факт'} />}
       <p className="live-note">глобальный k {formatNumber(calibration.global)} · пар {calibration.n}{calibration.period ? ' · ' + calibration.period : ''}</p>
+      {quality && quality.n > 0 ? (
+        <p className="live-note">
+          бэктест n={quality.n}: MedAPE {formatNumber(quality.medApe)}% · ±30% {formatNumber(quality.shareWithin30)}% · bias {formatNumber(quality.biasMedian)}% · [P10;P90] {formatNumber(quality.coverage80)}% · P80 {formatNumber(quality.coverageP80)}%
+        </p>
+      ) : <p className="live-note">бэктест: нет данных (нужно ≥11 пар)</p>}
+      {active.map((card) => (
+        <p className="live-note" key={'active-' + card.card}>
+          {card.card} C{formatNumber(card.complexity)}: P50 {formatNumber(finiteOrNull(card.p50))} · P80 {formatNumber(finiteOrNull(card.p80))} · [{formatNumber(finiteOrNull(card.p10))};{formatNumber(finiteOrNull(card.p90))}] · {textOrNull(card.trust) ?? 'нет данных'} (n={formatNumber(finiteOrNull(card.n))})
+        </p>
+      ))}
     </>
   )
 }

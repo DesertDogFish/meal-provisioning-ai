@@ -79,8 +79,8 @@ describe('tick-report: фикстура', () => {
     expect(report).toContain('| k9102 |');
     expect(report).toContain('| Первая карточка в работе |');
     expect(report).toContain('| coder-1 | model-a | implement |');
-    expect(report).toContain('C3 · прогноз 29 мин (k=5.8, n=4) · база 60 мин');
-    expect(report).toContain('C4 · прогноз 44 мин (k=11, n=2) · база 90 мин');
+    expect(report).toContain('C3 · P50 29 мин (k=5.8, n=4) · база 60 мин');
+    expect(report).toContain('C4 · P50 44 мин (k=11, n=2) · база 90 мин');
     expect(report).toContain('30 мин (с ');
     expect(report).toContain('15 мин (с ');
   });
