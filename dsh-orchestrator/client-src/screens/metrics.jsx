@@ -287,7 +287,7 @@ export function MetricsScreen({ transport }) {
   const [state, reload] = useMetrics(api, days)
 
   return (
-    <section className="surface-panel metrics orch-metrics" aria-label="Метрики проекта">
+    <section className="surface-panel orch-metrics" aria-label="Метрики проекта">
       <style>{METRICS_CSS}</style>
       <style>{STATES_CSS}</style>
       <div className="dash">

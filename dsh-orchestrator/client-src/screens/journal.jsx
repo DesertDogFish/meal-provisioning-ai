@@ -390,7 +390,7 @@ function JournalFeed({ model }) {
   const { state, page, groups, filtered, filters, today, incomplete, onRetry, onReset, onLoadOlder, onOpenCard, scrollRef, onScroll } = model
   return (
     <div className="journal-scroll" aria-label="Лента событий" ref={scrollRef} onScroll={onScroll}>
-      <div className="orch-states journal-state">
+      <div className="orch-states">
         <style>{STATES_CSS}</style>
         <StateView
           state={state}
@@ -406,7 +406,7 @@ function JournalFeed({ model }) {
                     <h2>{dayLabel(group.day, today)}</h2>
                     <span>{group.events.length} событий</span>
                   </div>
-                  <ol className="journal-list">
+                  <ol>
                     {group.events.map((event) => <JournalRow key={event.id} event={event} onOpenCard={onOpenCard} />)}
                   </ol>
                 </div>
