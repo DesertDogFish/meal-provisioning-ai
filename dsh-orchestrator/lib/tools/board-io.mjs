@@ -13,7 +13,6 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { SCHEMA_VERSION } from '../store/db.mjs';
 import {
   clearMigrationMarker, isMigrationMarkerSetting, isSecretSetting, settingSchema, writeMigrationMarker,
 } from '../store/settings.mjs';
@@ -21,8 +20,27 @@ import {
 /** Акторы вызова (§16.1): экспорт - всем, импорт - владельцу и оркестратору по настройке. */
 export const ACTORS = Object.freeze(['user', 'lead', 'agent', 'system']);
 export const DUMP_FORMAT = 'orchestrator-board-export';
-/** Версия дампа = версия схемы БД: импорт чужой схемы молча терял бы колонки. */
-export const DUMP_VERSION = SCHEMA_VERSION;
+/**
+ * k5823: версия формата дампа - отдельно от SCHEMA_VERSION. Бамп схемы БД не инвалидирует
+ * старые дампы: версия растёт только при несовместимом изменении состава или формы дампа.
+ */
+export const DUMP_VERSION = 6;
+
+/**
+ * Конвертации старых форматов дампа: ключ - версия файла, значение - функция, возвращающая
+ * дамп следующей версии. Импорт применяет цепочку до DUMP_VERSION.
+ */
+const DUMP_CONVERSIONS = Object.freeze({
+  // v5 -> v6: схема v6 добавила notifications, но в дамп эта таблица не входит (DUMP_TABLES),
+  // её создаёт migrate() при открытии store. Данные дампа те же - меняется версия формата.
+  5: (dump) => ({ ...dump, version: 6 }),
+});
+
+/** Версии дампа, которые принимает импорт: текущая и те, для которых объявлена конвертация. */
+export const SUPPORTED_DUMP_VERSIONS = Object.freeze(
+  [DUMP_VERSION, ...Object.keys(DUMP_CONVERSIONS).map(Number)].sort((a, b) => a - b),
+);
+
 export const LEAD_CAN_CHANGE_SETTINGS = 'automation.leadCanChangeSettings';
 export const DEFAULT_EVENTS_DAYS = 30;
 export const DEFAULT_EVENTS_LIMIT = 5000;
@@ -37,6 +55,7 @@ export const DUMP_TABLES = Object.freeze([
 
 export const ERROR_CODES = Object.freeze({
   INVALID_DUMP: 'INVALID_DUMP',
+  // Версия дампа вне поддерживаемых: код оставлен прежним ради совместимости потребителей.
   SCHEMA_MISMATCH: 'SCHEMA_MISMATCH',
   SECRETS_IN_DUMP: 'SECRETS_IN_DUMP',
   CONFIRM_REQUIRED: 'CONFIRM_REQUIRED',
@@ -227,7 +246,25 @@ export function createBoardIoTools({ store, actor = 'lead', now = () => new Date
     }
   };
 
-  /** Разбор и проверка дампа: формат, версия схемы, таблицы, секреты, ссылки. */
+  /**
+   * Привести дамп поддерживаемой старой версии к текущей. Неподдерживаемая версия (в том числе
+   * будущая) - отказ с перечнем: молча читать чужой формат нельзя, это потеря полей.
+   */
+  const convertDump = (dump) => {
+    let current = dump;
+    while (current.version !== DUMP_VERSION) {
+      const convert = DUMP_CONVERSIONS[current.version];
+      if (typeof convert !== 'function') {
+        fail(ERROR_CODES.SCHEMA_MISMATCH, 'версия дампа ' + JSON.stringify(current.version)
+          + ' не поддерживается (поддерживаются: ' + SUPPORTED_DUMP_VERSIONS.join(', ')
+          + '): обнови плагин или сделай дамп заново');
+      }
+      current = convert(current);
+    }
+    return current;
+  };
+
+  /** Разбор и проверка дампа: формат, версия дампа, таблицы, секреты, ссылки. */
   const parseDump = (text) => {
     let dump;
     try {
@@ -239,10 +276,7 @@ export function createBoardIoTools({ store, actor = 'lead', now = () => new Date
     if (dump.format !== DUMP_FORMAT) {
       fail(ERROR_CODES.INVALID_DUMP, 'format «' + dump.format + '» - это не дамп доски (ожидается ' + DUMP_FORMAT + ')');
     }
-    if (dump.version !== DUMP_VERSION) {
-      fail(ERROR_CODES.SCHEMA_MISMATCH, 'версия дампа ' + dump.version + ' не совпадает с версией схемы кода '
-        + DUMP_VERSION + ': обнови плагин или сделай дамп заново');
-    }
+    dump = convertDump(dump);
     if (!isPlainObject(dump.tables)) fail(ERROR_CODES.INVALID_DUMP, 'tables: объект таблиц обязателен');
     for (const name of DUMP_TABLES) {
       const table = dump.tables[name];
