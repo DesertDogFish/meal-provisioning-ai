@@ -29,6 +29,7 @@ const SETTINGS = '/api/orchestrator/settings'
 const SETTINGS_CHANGE = '/api/orchestrator/settings/change'
 const SOUL = '/api/orchestrator/soul'
 const SOUL_INSERT = '/api/orchestrator/soul/insert'
+const SOUL_REMOVE = '/api/orchestrator/soul/remove'
 const SOUL_SET = '/api/orchestrator/soul/set'
 const SOUL_RESTORE = '/api/orchestrator/soul/restore'
 const METRICS = '/api/orchestrator/metrics'
@@ -118,14 +119,14 @@ async function call(routes, path, { method = 'GET', body, raw, headers = {} } = 
   return { status: response.status, body: text ? JSON.parse(text) : null }
 }
 
-test('регистрирует 19 роутов и снимает их disposer-ами', async () => {
+test('регистрирует 20 роутов и снимает их disposer-ами', async () => {
   await withRoutes(async ({ routes, disposers }) => {
-    assert.equal(routes.size, 19)
+    assert.equal(routes.size, 20)
     assert.deepEqual(
       [...routes.keys()].sort(),
       PANEL_ROUTES.map((route) => route.method + ' ' + route.path).sort(),
     )
-    assert.equal(disposers.length, 19)
+    assert.equal(disposers.length, 20)
     for (const dispose of disposers) dispose()
     assert.equal(routes.size, 0)
   })
@@ -635,6 +636,11 @@ test('soul: показ, вставка, установка текста и от�
     assert.equal(inserted.status, 200)
     assert.equal(inserted.body.insertions.length, 1)
     assert.equal(inserted.body.insertions[0].author, 'user')
+
+    const removed = await call(routes, SOUL_REMOVE, { method: 'POST', body: { role: 'coder', index: 0 } })
+    assert.equal(removed.status, 200)
+    assert.equal(removed.body.removed.text, 'Вставка оркестратора')
+    assert.equal(removed.body.insertions.length, 0)
 
     const second = await call(routes, SOUL_SET, { method: 'POST', body: { role: 'coder', text: 'Второй Соул' } })
     assert.equal(second.body.version, 2)

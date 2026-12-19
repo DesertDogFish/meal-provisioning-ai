@@ -39,6 +39,7 @@ export const ROUTES = Object.freeze({
   settings: Object.freeze({ method: 'GET', path: '/settings' }),
   soul: Object.freeze({ method: 'GET', path: '/soul' }),
   soulInsert: Object.freeze({ method: 'POST', path: '/soul/insert' }),
+  soulRemove: Object.freeze({ method: 'POST', path: '/soul/remove' }),
   soulSet: Object.freeze({ method: 'POST', path: '/soul/set' }),
   soulRestore: Object.freeze({ method: 'POST', path: '/soul/restore' }),
 })
