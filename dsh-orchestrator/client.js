@@ -10507,10 +10507,22 @@ var plugin = {
       }
     }, "orchestrator: " + slot);
     mount("main", () => ctx.slots.register({ name: "main", key: "orchestrator" }, AppShell));
-    mount("sidebar.panellist", () => ctx.slots.register(
-      { name: "sidebar.panellist", id: "orchestrator", order: 31, label: () => "Оркестратор" },
-      SidebarView
-    ));
+    const betterSidebar = typeof ctx.get === "function" ? ctx.get("betterSidebar") : ctx.betterSidebar;
+    if (betterSidebar?.registerTab) {
+      mount("betterSidebar", () => betterSidebar.registerTab({
+        id: "orchestrator",
+        title: () => "Оркестратор",
+        description: () => "Доска, пул и настройки оркестратора",
+        icon: SidebarView,
+        order: 31,
+        component: () => /* @__PURE__ */ import_react20.default.createElement(Component2, null)
+      }));
+    } else {
+      mount("sidebar.panellist", () => ctx.slots.register(
+        { name: "sidebar.panellist", id: "orchestrator", order: 31, label: () => "Оркестратор" },
+        SidebarView
+      ));
+    }
   }
 };
 var entry_default = plugin;
