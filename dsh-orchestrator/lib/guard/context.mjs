@@ -13,10 +13,21 @@ import path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
 
 import { currentProjectRoot, withProjectRoot as withSharedProjectRoot } from '../project-root.mjs';
+import { mainCheckoutRoot } from '../session-files.mjs';
 
 /** Текущий корень проекта (по умолчанию cwd процесса). */
 export function projectRoot() {
   return currentProjectRoot();
+}
+
+/**
+ * k5965: корень ГЛАВНОГО checkout - общие данные проекта (store .dsh/orchestrator.db,
+ * tmp/, tasks/) живут там, а не в worktree кодера. Guard из worktree обязан читать тот же
+ * store, что и главный checkout: иначе открытый замер не виден и свой же старт красится
+ * в «In Progress без открытого замера».
+ */
+export function mainProjectRoot() {
+  return mainCheckoutRoot(projectRoot());
 }
 
 /** Выполнить fn с корнем проекта root; прежний корень восстанавливается. */

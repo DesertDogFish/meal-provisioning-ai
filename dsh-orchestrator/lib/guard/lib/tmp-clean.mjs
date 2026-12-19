@@ -20,10 +20,9 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 
 import { dispatchedAgents, readMetricsRawJournal } from './metrics-raw.mjs';
-import { mainCheckoutRoot } from '../../session-files.mjs';
 import { isLeaseLive, leaseFileIn, readLeases } from '../../worktree-lease.mjs';
 import { liveTimers } from '../rules/timer-journal.mjs';
-import { projectExecSync, projectFs } from '../context.mjs';
+import { mainProjectRoot, projectExecSync, projectFs } from '../context.mjs';
 
 /** TTL по умолчанию, часы: сутки - мусор старше этого уже не нужен. */
 export const TTL_HOURS = 24;
@@ -199,7 +198,7 @@ export function main(argv = process.argv.slice(2)) {
     dryRun: argv.includes('--dry-run'),
     records,
     leases,
-    dispatchDir: path.join(mainCheckoutRoot(), 'tmp'),
+    dispatchDir: path.join(mainProjectRoot(), 'tmp'),
   });
   console.log(formatClean(result));
 }
