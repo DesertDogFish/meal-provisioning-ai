@@ -185,7 +185,8 @@ CREATE TABLE IF NOT EXISTS settings (
 -- Статус CI по ветке (k5843): runtime-состояние процесса, общее для всех worktree,
 -- а не эфемерный tmp-файл. branch - PK: на ветку один актуальный статус; jobs_json -
 -- JSON-массив упавших job'ов (как events.payload_json). conclusion нужен правилам:
--- cancelled/timed_out не красные, но и не зелёные.
+-- cancelled/timed_out не красные, но и не зелёные. O.1 таблицу пока не описывает
+-- (как notifications, k5812): O.1 правит владелец, не код.
 CREATE TABLE IF NOT EXISTS ci_status (
   branch     TEXT PRIMARY KEY,
   sha        TEXT NOT NULL DEFAULT '',
