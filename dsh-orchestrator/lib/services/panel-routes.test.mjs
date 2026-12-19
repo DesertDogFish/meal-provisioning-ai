@@ -577,6 +577,34 @@ test('settings отдаёт дерево ключей, секреты - марк
   })
 })
 
+test('settings: реестр S6 объединяет store, колонки и процесс с источниками', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    store.settings.set('board.theme', 'light')
+    store.settings.set('git.token', 'super-secret-token')
+    const { status, body } = await call(routes, SETTINGS)
+    assert.equal(status, 200)
+    assert.equal(body.settings.board.theme, 'light')
+
+    const byKey = new Map(body.registry.map((entry) => [entry.key, entry]))
+    const theme = byKey.get('board.theme')
+    assert.deepEqual([theme.source, theme.type, theme.section, theme.editable], ['store', 'select', 'board', true])
+    assert.deepEqual(byKey.get('git.token').value, { set: true })
+    assert.equal(JSON.stringify(body).includes('super-secret-token'), false)
+
+    const columns = byKey.get('board.columns')
+    assert.equal(columns.source, 'store')
+    assert.deepEqual(columns.value.map((column) => column.id), ['todo', 'in_progress', 'done'])
+    assert.equal(columns.editable, false)
+
+    const wip = byKey.get('process.processWipLimit')
+    assert.equal(wip.source, 'process-config')
+    assert.equal(wip.section, 'models')
+    assert.equal(wip.editable, false)
+    assert.equal(byKey.get('process.pool.size').source, 'pool')
+    assert.equal(byKey.get('process.doneLimit').section, 'board')
+  })
+})
+
 test('settings/change меняет значение, невалидное и неизвестное - отказ без записи', async () => {
   await withRoutes(async ({ routes, store }) => {
     const changed = await call(routes, SETTINGS_CHANGE, { method: 'POST', body: { key: 'board.theme', value: 'dark' } })

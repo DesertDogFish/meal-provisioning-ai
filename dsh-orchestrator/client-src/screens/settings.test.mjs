@@ -66,12 +66,14 @@ const SOUL = {
  * Фейковый транспорт панели: settings/soul отдают фикстуры, call пишет вызовы.
  * failSettings/failChange/failSoul подменяют сбой без сети.
  */
-function fakeTransport({ tree = TREE, soul = SOUL, failSettings = null, failChange = null, failSoul = null } = {}) {
+function fakeTransport({ tree = TREE, registry = null, soul = SOUL, failSettings = null, failChange = null, failSoul = null } = {}) {
   const calls = []
   const transport = {
     settings: async () => {
       if (failSettings) throw failSettings
-      return { settings: structuredClone(tree) }
+      return registry === null
+        ? { settings: structuredClone(tree) }
+        : { settings: structuredClone(tree), registry: structuredClone(registry) }
     },
     soul: async (role) => {
       if (failSoul) throw failSoul
@@ -349,3 +351,100 @@ test('История версий: список версий, выбор и во
   await flush()
   assert.deepEqual(calls, [{ name: 'soulRestore', args: { role: 'coder', version: 11 } }])
 })
+
+/* ---------- реестр S6: store + process-config ---------- */
+
+test('реестр хоста: источники, секции и недостающие ключи «не задано»', () => {
+  const entries = parseSettings({
+    settings: { board: { theme: 'dark' } },
+    registry: [
+      { source: 'store', key: 'board.theme', value: 'dark', type: 'select', section: 'board', editable: true },
+      { source: 'process-config', key: 'process.processWipLimit', value: 4, type: 'number', section: 'models', editable: false, description: 'процессных в работе' },
+      { source: 'pool', key: 'process.pool.size', value: 4, type: 'number', section: 'models', editable: false },
+    ],
+  })
+  const byKey = new Map(entries.map((entry) => [entry.key, entry]))
+  assert.equal(byKey.get('board.theme').source, 'store')
+  assert.equal(byKey.get('process.processWipLimit').source, 'process-config')
+  assert.equal(byKey.get('process.processWipLimit').editable, false)
+  assert.equal(byKey.get('process.pool.size').source, 'pool')
+  assert.equal(byKey.get('board.doneLimit').missing, true)
+  assert.equal(byKey.get('board.doneLimit').value, undefined)
+})
+
+test('все вкладки S6: хотя бы одна строка или явное «не задано»', async () => {
+  for (const section of SECTIONS.filter((item) => item.id !== 'soul')) {
+    const { transport } = fakeTransport({ tree: {}, registry: [] })
+    const hostElement = await mount(React.createElement(SettingsApp, { transport, route: pathOfSection(section.id) }))
+    assert.ok(hostElement.querySelectorAll('.setall-row').length > 0, 'пустая вкладка ' + section.id)
+    assert.ok(hostElement.textContent.includes('не задано'), 'нет явного «не задано» на вкладке ' + section.id)
+    await act(async () => { root.unmount() })
+    host.remove()
+    root = null
+    host = null
+  }
+})
+
+test('строка процесса: значение из пула, источник подписан, контрол не редактируется', async () => {
+  const registry = [{ source: 'pool', key: 'process.pool.size', value: 4, type: 'number', section: 'models', editable: false, description: 'потолок кодеров' }]
+  const { transport } = fakeTransport({ tree: {}, registry })
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/models' }))
+  const row = hostElement.querySelector('.setall-row[data-setting="process.pool.size"]')
+  assert.ok(row)
+  assert.ok(row.textContent.includes('pool'))
+  assert.ok(row.textContent.includes('потолок кодеров'))
+  assert.equal(row.querySelector('input'), null)
+  assert.ok(row.textContent.includes('4'))
+})
+
+test('доска: колонки приходят строкой реестра и рисуются таблицей', async () => {
+  const registry = [{ source: 'store', key: 'board.columns', value: [{ id: 'todo', title: 'Todo', position: 1, wipLimit: 5 }], type: 'json', section: 'board', editable: false }]
+  const { transport } = fakeTransport({ tree: {}, registry })
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/board' }))
+  const row = hostElement.querySelector('.col-settings-row')
+  assert.ok(row)
+  assert.ok(row.textContent.includes('Todo'))
+  assert.equal(row.querySelector('input').value, '5')
+})
+
+test('сохранение: значение меняется в источнике и возвращается после перезагрузки', async () => {
+  const tree = { board: { doneLimit: 20 } }
+  const transport = {
+    settings: async () => ({ settings: structuredClone(tree) }),
+    call: async (name, args) => {
+      if (name !== 'settingsChange') return { ok: true }
+      const [group, key] = args.key.split('.')
+      tree[group][key] = args.value
+      return { ok: true, changed: true }
+    },
+  }
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/board' }))
+  await setValue(hostElement.querySelector('#set-board-doneLimit'), '21')
+  await click(hostElement.querySelector('.settings-foot .btn-primary'))
+  await flush()
+  assert.equal(tree.board.doneLimit, 21)
+  assert.equal(hostElement.querySelector('#set-board-doneLimit').value, '21')
+})
+
+test('сохранение: NEEDS_OWNER_INSTRUCTION открывает поле команды и повтор уходит с ней', async () => {
+  const calls = []
+  const transport = {
+    settings: async () => ({ settings: { board: { doneLimit: 20 } } }),
+    call: async (name, args) => {
+      calls.push({ name, args })
+      if (!args.ownerInstruction) throw new ToolError('NEEDS_OWNER_INSTRUCTION', 'нужна команда владельца')
+      return { ok: true }
+    },
+  }
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/board' }))
+  await setValue(hostElement.querySelector('#set-board-doneLimit'), '21')
+  await click(hostElement.querySelector('.settings-foot .btn-primary'))
+  await flush()
+  const input = hostElement.querySelector('input[aria-label="Команда владельца для board.doneLimit"]')
+  assert.ok(input)
+  await setValue(input, 'подними лимит Done')
+  await click([...hostElement.querySelectorAll('button')].find((button) => button.textContent.includes('Повторить с командой')))
+  await flush()
+  assert.deepEqual(calls.at(-1).args, { key: 'board.doneLimit', value: 21, ownerInstruction: 'подними лимит Done' })
+})
+

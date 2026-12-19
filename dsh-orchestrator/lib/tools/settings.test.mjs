@@ -95,3 +95,33 @@ describe('setting_propose', () => {
     assert.equal(JSON.stringify(event.payload).includes('ghp-secret'), false);
   });
 });
+
+describe('settingRegistry', () => {
+  it('плоский реестр: source store, тип по схеме, секция и editable', () => {
+    store.settings.set('board.theme', 'dark');
+    store.settings.set('git.token', 'super-secret');
+    const entries = make('user').settingRegistry();
+    const byKey = new Map(entries.map((entry) => [entry.key, entry]));
+
+    assert.equal(byKey.get('board.mode').source, 'store');
+    assert.equal(byKey.get('board.mode').value, 'kanban');
+    assert.equal(byKey.get('board.mode').type, 'select');
+    assert.equal(byKey.get('board.mode').section, 'board');
+    assert.equal(byKey.get('board.mode').editable, true);
+    assert.equal(byKey.get('board.theme').type, 'select');
+    assert.equal(byKey.get('git.token').type, 'secret');
+    assert.deepEqual(byKey.get('git.token').value, { set: true });
+    assert.equal(entries.some((entry) => JSON.stringify(entry).includes('super-secret')), false);
+  });
+
+  it('чужие ключи: секция по префиксу, editable только у настоящих настроек', () => {
+    store.settings.set('access.tokenHash', '');
+    store.settings.set('role.soul.coder', 'текст');
+    const entries = make('user').settingRegistry();
+    const byKey = new Map(entries.map((entry) => [entry.key, entry]));
+
+    assert.equal(byKey.get('access.tokenHash').editable, false);
+    assert.equal(byKey.get('role.soul.coder').editable, false);
+    assert.equal(byKey.get('role.soul.coder').section, 'soul');
+  });
+});
