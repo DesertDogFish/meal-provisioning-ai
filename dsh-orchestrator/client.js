@@ -10497,14 +10497,20 @@ var plugin = {
   inject: ["slots"],
   apply(ctx) {
     ctx.effect(() => installPanelStyles(), "orchestrator: panel styles");
-    ctx.effect(() => ctx.slots.inject("main", () => ctx.slots.register(
-      { name: "main", key: "orchestrator" },
-      AppShell
-    )), "orchestrator: main panel");
-    ctx.effect(() => ctx.slots.inject("sidebar.panellist", () => ctx.slots.register(
+    const mount = (slot, register) => ctx.effect(() => {
+      try {
+        return ctx.slots.inject(slot, register);
+      } catch (error) {
+        console.warn("[orchestrator] слот " + slot + " недоступен: " + (error?.message ?? error));
+        return () => {
+        };
+      }
+    }, "orchestrator: " + slot);
+    mount("main", () => ctx.slots.register({ name: "main", key: "orchestrator" }, AppShell));
+    mount("sidebar.panellist", () => ctx.slots.register(
       { name: "sidebar.panellist", id: "orchestrator", order: 31, label: () => "Оркестратор" },
       SidebarView
-    )), "orchestrator: sidebar entry");
+    ));
   }
 };
 var entry_default = plugin;
