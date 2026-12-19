@@ -24,6 +24,7 @@ import { loadProcessConfig } from './lib/session-settings.mjs';
 import { calibrateCoefficients, estimateMinutes, parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
 import { parseRawRecords } from './lib/metrics-raw.mjs';
+import { calibrationRecordsFromStore } from '../dsh-orchestrator/lib/estimate.mjs';
 import { parsePractices, selectPractices } from './lib/practices.mjs';
 import { renderTheoryTemplate } from './lib/theories.mjs';
 import { VERDICT_N } from './lib/hypothesis-machine.mjs';
@@ -278,6 +279,28 @@ function readRolePrompt(roleName) {
   }
 }
 
+/**
+ * Записи калибровки: store - источник правды, metrics-raw.jsonl - фолбэк, пока store не дал
+ * ни одной пригодной записи (переходный период) или недоступен. Store нет - сразу файл.
+ */
+function calibrationRecords() {
+  const dbFile = resolveDbPath();
+  if (fs.existsSync(dbFile)) {
+    let store;
+    try {
+      store = openStore({ file: dbFile });
+      const records = calibrationRecordsFromStore(store);
+      if (records.length) return records;
+    } catch (e) {
+      console.error(`калибровка: store не прочитан (${dbFile}): ${e?.message ?? e}`);
+    } finally {
+      store?.close();
+    }
+  }
+  const raw = 'tasks/metrics-raw.jsonl';
+  return parseRawRecords(fs.existsSync(raw) ? fs.readFileSync(raw, 'utf8') : '');
+}
+
 // Порядок в брифе задаёт composeBrief: Соул → вставки → инжект. Пустой Соул
 // возвращает ровно прежний блок инжекта - вывод брифа не меняется.
 const rolePrompt = readRolePrompt(soulRoleOf(agent, role));
@@ -373,7 +396,7 @@ const cardEstimate = parseCardEstimate(card.note);
 const calibratedLine = (() => {
   if (!cardEstimate) return '- оценка: не задана в note карточки (spawn-guard не пропустит старт без оценки)';
   try {
-    const records = parseRawRecords(fs.existsSync('tasks/metrics-raw.jsonl') ? fs.readFileSync('tasks/metrics-raw.jsonl', 'utf8') : '');
+    const records = calibrationRecords();
     const adj = estimateMinutes(cardEstimate.complexity, calibrateCoefficients(records, { window: processSettings(loadProcessBudget()).calibrationWindow }));
     return adj == null
       ? `- оценка: C${cardEstimate.complexity} · база ${cardEstimate.min} мин; калиброванного прогноза нет (нет истории)`
