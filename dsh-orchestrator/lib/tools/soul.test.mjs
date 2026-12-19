@@ -78,6 +78,46 @@ describe('soul_insert', () => {
   });
 });
 
+describe('soul_remove', () => {
+  it('lead убирает вставку по индексу, остальные сохраняют порядок', () => {
+    const lead = toolsFor('lead');
+    lead.soulInsert({ role: 'coder', text: 'первая' });
+    lead.soulInsert({ role: 'coder', text: 'вторая' });
+
+    const result = lead.soulRemove({ role: 'coder', index: 0 });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.removed.text, 'первая');
+    assert.deepEqual(result.insertions.map((item) => item.text), ['вторая']);
+    assert.equal(store.settings.get('role.insertions.coder').length, 1);
+    assert.equal(store.events.list({ kind: 'soul_remove' }).length, 1);
+  });
+
+  it('неверный индекс отклонён, список не меняется', () => {
+    const lead = toolsFor('lead');
+    lead.soulInsert({ role: 'coder', text: 'одна' });
+
+    assert.equal(codeOf(() => lead.soulRemove({ role: 'coder', index: 3 })), 'INVALID_ARGUMENT');
+    assert.equal(codeOf(() => lead.soulRemove({ role: 'coder', index: -1 })), 'INVALID_ARGUMENT');
+    assert.equal(codeOf(() => lead.soulRemove({ role: 'coder', index: 'ноль' })), 'INVALID_ARGUMENT');
+    assert.deepEqual(store.settings.get('role.insertions.coder').map((item) => item.text), ['одна']);
+    assert.equal(store.events.list({ kind: 'soul_remove' }).length, 0);
+  });
+
+  it('в Соул оркестратора - только по команде владельца', () => {
+    const lead = toolsFor('lead');
+    lead.soulInsert({ role: 'orchestrator', text: 'решение', ownerInstruction: 'владелец: запиши' });
+
+    assert.equal(codeOf(() => lead.soulRemove({ role: 'orchestrator', index: 0 })), 'SOUL_FORBIDDEN');
+    assert.equal(store.settings.get('role.insertions.orchestrator').length, 1);
+
+    const removed = lead.soulRemove({ role: 'orchestrator', index: 0, ownerInstruction: 'владелец: убери' });
+
+    assert.equal(removed.removed.text, 'решение');
+    assert.deepEqual(removed.insertions, []);
+  });
+});
+
 describe('soul_set', () => {
   it('lead запрещён: текст владельца не меняется', () => {
     store.settings.set('role.soul.coder', 'Ты кодер.');

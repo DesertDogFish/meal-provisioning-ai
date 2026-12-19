@@ -73,6 +73,7 @@ export const PANEL_ROUTES = Object.freeze([
   Object.freeze({ name: 'settingsChange', method: 'POST', path: PANEL_BASE + '/settings/change' }),
   Object.freeze({ name: 'soul', method: 'GET', path: PANEL_BASE + '/soul' }),
   Object.freeze({ name: 'soulInsert', method: 'POST', path: PANEL_BASE + '/soul/insert' }),
+  Object.freeze({ name: 'soulRemove', method: 'POST', path: PANEL_BASE + '/soul/remove' }),
   Object.freeze({ name: 'soulSet', method: 'POST', path: PANEL_BASE + '/soul/set' }),
   Object.freeze({ name: 'soulRestore', method: 'POST', path: PANEL_BASE + '/soul/restore' }),
 ]);
@@ -557,6 +558,16 @@ function createHandlers(resolve) {
     }));
   };
 
+  /** Удаление вставки по индексу: в роли воркеров свободно, в Соул оркестратора - по ownerInstruction. */
+  const soulRemove = async (request) => {
+    const { soulTools } = ownerTools(request);
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    return json(200, soulTools.soulRemove({
+      role: field(body, 'role'), index: body.index, ownerInstruction: body.ownerInstruction,
+    }));
+  };
+
   /** Текст Соула владельца: только user; пустая строка допустима (очистка). */
   const soulSet = async (request) => {
     const { soulTools } = ownerTools(request);
@@ -578,7 +589,7 @@ function createHandlers(resolve) {
 
   return {
     health, board, card, move, comment, change, ack, attach, detach, attachment, flowEvent, metrics, journal,
-    settings, settingsChange, soul, soulInsert, soulSet, soulRestore,
+    settings, settingsChange, soul, soulInsert, soulRemove, soulSet, soulRestore,
   };
 }
 

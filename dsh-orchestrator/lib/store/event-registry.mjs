@@ -395,10 +395,18 @@ export const O2_EVENT_REGISTRY = Object.freeze({
 });
 
 /**
- * Виды вне таблицы O.2. Сейчас пуст: все виды кода внесены в O.2.
- * Новый вид сюда добавляется только вместе с причиной, почему его нет в O.2.
+ * Виды вне таблицы O.2. Новый вид сюда добавляется только вместе с причиной, почему его нет в O.2.
  */
-export const NON_O2_EVENT_KINDS = Object.freeze({});
+export const NON_O2_EVENT_KINDS = Object.freeze({
+  // k5824: удаление вставки Соула - вид введён инструментом soul_remove, в таблицу O.2 ещё не внесён.
+  soul_remove: Object.freeze({
+    reason: 'k5824: вид появился вместе с инструментом soul_remove; O.2 дополняется отдельно',
+    contract: contract(false, {
+      role: req('text'),
+      index: req('nonNegativeInteger'),
+    }),
+  }),
+});
 
 /**
  * Единая таблица для валидатора: O.2-виды и (если появятся) виды вне O.2 с причинами.

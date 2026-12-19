@@ -613,6 +613,16 @@ const SPECS = Object.freeze([
     call: (api, args) => api.soul.soulInsert(args),
   },
   {
+    name: 'soul_remove',
+    description: 'Remove one orchestrator insertion from a role Soul by index; the orchestrator role needs ownerInstruction.',
+    parameters: objectSchema({
+      role: text('Role: coder, reviewer, tester or orchestrator.'),
+      index: integer('Insertion index (0-based).', 0),
+      ownerInstruction: text('Quote or paraphrase of the owner command (orchestrator role only).'),
+    }, ['role', 'index']),
+    call: (api, args) => api.soul.soulRemove(args),
+  },
+  {
     name: 'soul_set',
     description: 'Set the role Soul text; only the owner (actor user) may, and every write is a new version.',
     parameters: objectSchema({
@@ -838,7 +848,7 @@ const SPECS = Object.freeze([
 ]);
 
 /**
- * 52 определения A-среза: актор и store разрешаются на каждом вызове из exec.
+ * 53 определения A-среза: актор и store разрешаются на каждом вызове из exec.
  *
  * @param {object} params
  *   workspace - createWorkspaceScope(); catalog - async () => string[] каталог моделей профиля;

@@ -1,5 +1,5 @@
 /**
- * Инструменты Соула ролей: soul_show / soul_insert / soul_set / soul_restore (§17.2).
+ * Инструменты Соула ролей: soul_show / soul_insert / soul_remove / soul_set / soul_restore (§17.2).
  *
  * Слой не пишет SQL: чтение и запись - role-soul.mjs поверх store.settings
  * (Соул владельца, вставки оркестратора, снапшоты soul_versions), журнал - store.events.
@@ -10,7 +10,7 @@
  */
 import {
   ACTORS, ROLES, addInsertion, getInsertions, getSoul, listSoulVersions,
-  normalizeRole, restoreSoulVersion, setSoul,
+  normalizeRole, removeInsertion, restoreSoulVersion, setSoul,
 } from '../role-soul.mjs';
 
 export const RULES_VERSION = '1';
@@ -128,6 +128,28 @@ export function createSoulTools({ store, actor = 'lead', agent = null, rulesVers
     };
   };
 
+  /** Удаление вставки по индексу: права те же, что у вставки, - роли воркеров свободно, Соул оркестратора по ownerInstruction. */
+  const soulRemove = ({ role, index, ownerInstruction } = {}) => {
+    const roleValue = requireRole(role);
+    const instruction = optionalText(ownerInstruction, 'soul_remove.ownerInstruction');
+    let result;
+    try {
+      result = removeInsertion(store, roleValue, index, { actor, ownerInstruction: instruction });
+    } catch (error) {
+      if (error instanceof RangeError) fail(ERROR_CODES.INVALID_ARGUMENT, error.message);
+      throw error;
+    }
+    const removedResult = allowed(result);
+    const event = append('soul_remove', { role: roleValue, index });
+    return {
+      ok: true,
+      role: roleValue,
+      removed: removedResult.removed,
+      insertions: removedResult.insertions,
+      eventId: event.id,
+    };
+  };
+
   /** Текст Соула владельца: только user; каждая запись - новая версия в soul_versions. */
   const soulSet = ({ role, text } = {}) => {
     const roleValue = requireRole(role);
@@ -162,5 +184,5 @@ export function createSoulTools({ store, actor = 'lead', agent = null, rulesVers
     };
   };
 
-  return Object.freeze({ soulShow, soulInsert, soulSet, soulRestore });
+  return Object.freeze({ soulShow, soulInsert, soulRemove, soulSet, soulRestore });
 }
