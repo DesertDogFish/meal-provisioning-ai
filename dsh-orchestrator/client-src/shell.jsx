@@ -19,6 +19,10 @@ import { Component as SoulView, historyComponent as SoulHistoryView } from './sc
 import { Component as NotificationsScreen } from './screens/notifications.jsx'
 import { Component as EpicScreen } from './screens/epic.jsx'
 import { Component as ReviewQueueScreen } from './screens/review-queue.jsx'
+import { Component as ReleasesScreen } from './screens/releases.jsx'
+import { Component as ExperimentsScreen, settingsComponent as ExperimentsSettingsScreen } from './screens/experiments.jsx'
+import { Component as AgentsScreen } from './screens/agents.jsx'
+import { Component as NewCardScreen } from './screens/new-card.jsx'
 import { createTransport } from './transport.js'
 
 /** id клиента: им же помечается <style>, чтобы хост знал владельца. */
@@ -1510,6 +1514,18 @@ function RouteContent({ path, transport, search, onSearch }) {
   if (path === '/board' || path.startsWith('/board/')) {
     return <BoardView transport={transport} search={search} onSearch={onSearch} />
   }
+  if (path === '/metrics/experiments') {
+    return <ExperimentsScreen transport={transport} />
+  }
+  if (path === '/agents' || path.startsWith('/agents/')) {
+    return <AgentsScreen transport={transport} />
+  }
+  if (path === '/new-card' || path.startsWith('/new-card/')) {
+    return <NewCardScreen transport={transport} />
+  }
+  if (path === '/settings/experiments') {
+    return <ExperimentsSettingsScreen transport={transport} />
+  }
   if (path === '/metrics' || path.startsWith('/metrics/')) {
     return <MetricsScreen transport={transport} />
   }
@@ -1527,6 +1543,9 @@ function RouteContent({ path, transport, search, onSearch }) {
   }
   if (path === '/review-queue' || path.startsWith('/review-queue/')) {
     return <ReviewQueueScreen transport={transport} />
+  }
+  if (path === '/releases' || path.startsWith('/releases/')) {
+    return <ReleasesScreen transport={transport} />
   }
   if (path === '/settings/soul/history') {
     return <SoulHistoryView transport={transport} />

@@ -35,14 +35,14 @@ __export(entry_exports, {
   default: () => entry_default
 });
 module.exports = __toCommonJS(entry_exports);
-var import_react23 = __toESM(require("react"), 1);
+var import_react30 = __toESM(require("react"), 1);
 
 // client-src/shell.jsx
-var import_react21 = __toESM(require("react"), 1);
-var import_react22 = require("react");
+var import_react28 = __toESM(require("react"), 1);
+var import_react29 = require("react");
 
 // client-src/screens/board.jsx
-var import_react3 = __toESM(require("react"), 1);
+var import_react4 = __toESM(require("react"), 1);
 
 // client-src/screens/drawer.jsx
 var import_react = __toESM(require("react"), 1);
@@ -868,6 +868,203 @@ var drawer_css_default = `/* S3 · Drawer карточки - стили стра
 }
 `;
 
+// client-src/styles/epic-css.js
+var epic_css_default = `@scope (.orch-epic) {
+  :scope {
+    --ic-chev-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    --ic-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E");
+    --ic-refresh: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6'/%3E%3C/svg%3E");
+    --ic-clock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E");
+    --ic-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E");
+    --ic-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E");
+    --ic-pause: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M9 5v14M15 5v14'/%3E%3C/svg%3E");
+    --ic-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l9.5 17h-19L12 3zM12 9v5'/%3E%3Cpath d='M12 17.5h.01'/%3E%3C/svg%3E");
+    --ic-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
+
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: var(--fs-body)/var(--lh-body) var(--font-sans);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  h1, h2, h3, p { margin: 0; }
+  ul { margin: 0; padding: 0; list-style: none; }
+
+  /* ---------- иконки-маски: app.css ---------- */
+  .i { --sz: 16px; display: inline-block; width: var(--sz); height: var(--sz); flex: none; background-color: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
+  .i-chev-down { --icon: var(--ic-chev-down); }
+  .i-lock { --icon: var(--ic-lock); }
+  .i-refresh { --icon: var(--ic-refresh); }
+  .i-plus { --icon: var(--ic-plus); }
+  .i-alert { --icon: var(--ic-alert); }
+
+  /* статусные иконки: маска, цвет и движение по статусу */
+  .status-i { --sz: 14px; }
+  .status-i[data-status="running"] { --icon: var(--ic-refresh); color: var(--st-running); animation: st-spin 1.4s linear infinite; transform-origin: center; }
+  .status-i[data-status="suspended"] { --icon: var(--ic-pause); color: var(--st-suspended); }
+  .status-i[data-status="blocked"] { --icon: var(--ic-lock); color: var(--st-blocked); animation: st-sway var(--dur-sway) ease-in-out infinite; }
+  .status-i[data-status="waiting"] { --icon: var(--ic-clock); color: var(--st-waiting); animation: st-breathe var(--dur-breathe) ease-in-out infinite; }
+  .status-i[data-status="done"] { --icon: var(--ic-check); color: var(--st-done); }
+  .status-i[data-status="failed"] { --icon: var(--ic-x); color: var(--st-failed); animation: st-shake 320ms ease-out 1; }
+  @keyframes st-spin { to { transform: rotate(360deg); } }
+  @keyframes st-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+  @keyframes st-sway { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+  @keyframes st-shake { 0%, 100% { transform: none; } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
+
+  /* ---------- страница S9: 09-epic-stack.css ---------- */
+  /* корень страницы в каркасе панели: занимает слот вкладки (как .journal) */
+  .epic { flex: 1; min-height: 0; }
+  .epic-page { display: flex; align-items: flex-start; justify-content: center; flex: 1; min-height: 0; overflow: auto; padding: 24px; background: var(--bg); }
+  .epic-spec { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; gap: 48px; width: 100%; max-width: 980px; }
+  .epic-copy { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .eyebrow { color: var(--text-dim); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+  .epic-copy h1 { color: var(--text); font-size: var(--fs-h1); line-height: var(--lh-h1); font-weight: 600; letter-spacing: -0.01em; }
+  .epic-copy p { max-width: 48ch; color: var(--text-dim); font-size: var(--fs-body); line-height: var(--lh-body); }
+
+  .order-legend { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+  .order-legend li { display: flex; align-items: flex-start; gap: 10px; }
+  .order-legend strong { display: block; color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; }
+  .order-legend .legend-note { display: block; color: var(--text-dim); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .order-legend .legend-locked strong { color: var(--text-dim); }
+
+  .order-badge { position: absolute; top: 8px; left: 0; z-index: 2; display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid var(--surface); border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-small); line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .order-badge.is-static { position: static; flex: none; }
+  .order-badge.is-locked { background: var(--surface-2); color: var(--text-dim); }
+  .order-badge .i { --sz: 12px; }
+
+  /* ---------- колонка: app.css ---------- */
+  .column { display: flex; flex-direction: column; flex: none; min-height: 0; }
+  .epic-column { justify-self: end; width: 320px; max-width: 100%; }
+  .col-head { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 2px 6px; }
+  .col-name { color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; white-space: nowrap; }
+  .count-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .col-wip { color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .col-add { display: grid; place-items: center; width: 28px; height: 28px; margin-left: auto; flex: none; border: 0; border-radius: var(--r-icon); background: none; color: var(--text-muted); cursor: pointer; }
+  .col-add:hover { background: var(--surface-2); color: var(--text); }
+  .col-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow-x: hidden; overflow-y: auto; padding: 8px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--col-bg); scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .epic-col-body { flex: none; height: auto; overflow: visible; }
+
+  .epic-stack { display: flex; flex-direction: column; max-height: 520px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .epic-states { display: flex; flex-direction: column; min-height: 240px; }
+  .epic-states > * { flex: 1; }
+
+  /* ---------- карточка-стопка: TaskCard + EpicStack ---------- */
+  .d1-epic { display: flex; flex-direction: column; }
+  .d1-epic + .d1-epic { margin-top: 16px; }
+
+  .task-card { position: relative; display: block; width: 100%; border-radius: var(--r-card); color: var(--text); outline: none; transition: transform var(--dur-fast) var(--ease-out); }
+  button.task-card { padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+  .task-card:has(.tc-stack-n:not(:empty)) { margin-top: 8px; }
+  .d1-stack-card:has(.tc-stack-n:empty) .tc-layers,
+  .d1-stack-card:has(.tc-stack-n:empty) .tc-stack { display: none; }
+  .task-card:hover { transform: translateY(-1px); }
+  .task-card:active { transform: scale(0.99); }
+  .task-card:focus-visible .task-card__surface { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .task-card .task-card__surface { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 6px; min-height: 84px; padding: 10px 10px 10px 14px; border: 2px solid var(--border); border-radius: var(--r-card); background: var(--surface); transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out); }
+  .task-card .task-card__surface::before { content: ""; position: absolute; top: 8px; bottom: 8px; left: 0; width: 6px; border-radius: 0 3px 3px 0; background: var(--strip, var(--border-strong)); }
+  .task-card:hover .task-card__surface { border-color: var(--border-strong); }
+  .task-card[data-type="feat"] { --strip: var(--type-feat-strip); }
+  .task-card[data-type="bug"] { --strip: var(--type-bug-strip); }
+  .task-card[data-type="process"] { --strip: var(--type-process-strip); }
+  .task-card[data-type="ci"] { --strip: var(--type-ci-strip); }
+  .task-card[data-type="docs"] { --strip: var(--type-docs-strip); }
+  .task-card[data-type="tech"] { --strip: var(--type-tech-strip); }
+  .task-card[data-epic] .task-card__surface { padding-right: 6px; border-width: 4px; }
+  .task-card[data-epic="mint"] .task-card__surface { border-color: var(--epic-mint); }
+  .task-card[data-epic="mint"] .tc-layer { border-color: var(--epic-mint); }
+  .task-card[data-epic][data-epic-role="child"] .task-card__surface { border-width: 3px; border-style: dashed; box-shadow: none; }
+  .task-card[data-status="running"] .task-card__surface { background: color-mix(in srgb, var(--success) 4%, var(--surface)); }
+  .task-card[data-status="blocked"] .task-card__surface { border-color: color-mix(in srgb, var(--danger) 12%, var(--border)); background: color-mix(in srgb, var(--danger) 6%, var(--surface)); box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 8%, transparent); animation: tc-blocked-glow 2.4s ease-in-out infinite; }
+  @keyframes tc-blocked-glow { 0%, 100% { box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 8%, transparent); } 50% { box-shadow: 0 0 15px color-mix(in srgb, var(--danger) 18%, transparent); } }
+  .task-card[data-status="blocked"] .tc-id,
+  .task-card[data-status="blocked"] .tc-c { color: var(--text-muted); }
+
+  .task-card .tc-layers { position: absolute; top: -8px; right: 14px; left: 14px; height: 20px; z-index: 0; pointer-events: none; }
+  .task-card .tc-layer { position: absolute; right: 0; left: 0; height: 20px; border: 1px solid var(--border-strong); border-radius: var(--r-card); background: var(--surface); }
+  .task-card .tc-layer.l1 { top: 4px; }
+  .task-card .tc-layer.l2 { top: 0; }
+  .task-card .tc-top { display: flex; align-items: center; gap: 6px; height: 18px; min-width: 0; }
+  .task-card:has(.tc-stack-n:not(:empty)) .tc-top { padding-right: 30px; }
+  .task-card .tc-id { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; }
+  .task-card .tc-crit { display: inline-flex; align-items: center; gap: 4px; color: var(--text); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; white-space: nowrap; }
+  .task-card .tc-crit-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--crit-p3); }
+  .task-card[data-priority="P0"] .tc-crit-dot { background: var(--crit-p0); }
+  .task-card[data-priority="P1"] .tc-crit-dot { background: var(--crit-p1); }
+  .task-card[data-priority="P2"] .tc-crit-dot { background: var(--crit-p2); }
+  .task-card[data-priority="P3"] .tc-crit-dot { background: var(--crit-p3); }
+  .task-card .tc-c { display: inline-flex; align-items: center; height: 18px; margin-left: auto; padding: 0 5px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: 1; font-weight: 600; white-space: nowrap; }
+  .task-card .tc-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; letter-spacing: -0.005em; overflow-wrap: anywhere; }
+  .task-card .tc-meta { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 18px; margin-top: auto; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); white-space: nowrap; }
+  .task-card .tc-status { --sz: 14px; }
+  .task-card .tc-agent { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+  .task-card .tc-done { flex: none; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; }
+  .task-card .tc-chevron { --sz: 14px; margin-left: auto; color: var(--text-muted); transition: transform var(--dur-fast) var(--ease-out); }
+  .d1-epic.is-open .tc-chevron { transform: rotate(180deg); }
+  .task-card .tc-stack { position: absolute; top: 7px; right: 8px; width: 26px; height: 24px; }
+  .task-card .tc-stack-layer { position: absolute; width: 12px; height: 14px; border: 1px solid var(--border-strong); border-radius: 3px; background: var(--surface); }
+  .task-card .tc-stack-layer.a { top: 8px; left: 0; }
+  .task-card .tc-stack-layer.b { top: 5px; left: 4px; }
+  .task-card .tc-stack-layer.c { top: 2px; left: 8px; }
+  .task-card .tc-stack-n { position: absolute; right: -2px; bottom: -1px; display: grid; place-items: center; min-width: 16px; height: 16px; padding: 0 3px; border: 2px solid var(--surface); border-radius: var(--r-pill); background: var(--accent-fill); color: var(--accent-contrast); font-size: var(--fs-micro); line-height: 1; font-weight: 600; }
+
+  /* ---------- раскрытый стек: EpicStack ---------- */
+  .d1-epic-children { display: flex; flex-direction: column; min-width: 0; }
+  .d1-epic-children-inner { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 8px 0 2px 18px; }
+  .d1-epic.is-opening .d1-epic-children-inner { animation: d1-epic-in var(--dur-stack) var(--ease-spring); }
+  @keyframes d1-epic-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+  .d1-epic-children-inner::before { content: ""; position: absolute; top: 14px; bottom: 6px; left: 9px; width: 1px; background: var(--border); }
+  .d1-epic-child { position: relative; display: flex; align-items: flex-start; }
+  .d1-order { position: absolute; top: 8px; left: -18px; z-index: 2; display: grid; place-items: center; width: 20px; height: 20px; border: 2px solid var(--surface); border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-micro); line-height: 1; font-weight: 600; }
+  .d1-order.is-locked { background: var(--surface-2); color: var(--text-muted); }
+  .d1-order .i { --sz: 10px; }
+  .d1-epic-child-card { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); cursor: pointer; }
+  .d1-epic-child-card:hover { border-color: var(--border-strong); }
+  .d1-epic-child-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .d1-epic-child.is-locked .d1-epic-child-card { background: var(--bg); }
+  .d1-epic-child.is-current .d1-epic-child-card { border-color: var(--accent); background: var(--accent-soft); }
+  .d1-child-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .d1-child-top .tc-id { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .d1-child-top .status-i { --sz: 13px; }
+  .d1-child-col { margin-left: auto; color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; }
+  .d1-child-title { overflow: hidden; color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .d1-epic-child.is-locked .d1-child-title { color: var(--text-muted); }
+  .d1-epic-child.is-locked .status-i { animation: none; }
+  .d1-current { align-self: flex-start; color: var(--accent-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; }
+  .d1-lock { position: absolute; right: 8px; bottom: 6px; color: var(--warning); }
+  .d1-lock .i { --sz: 12px; }
+
+  /* ---------- прогресс, ближайшие, подвал ---------- */
+  .epic-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; padding: 0 0 4px; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .epic-progress-text { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .epic-progress-percent { font-variant-numeric: tabular-nums; }
+  .epic-progress-bar { grid-column: 1 / -1; height: 4px; overflow: hidden; border-radius: 2px; background: var(--surface-2); }
+  .epic-progress-fill { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width var(--dur-card) var(--ease-out); }
+  .epic-ribbon { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding-bottom: 4px; }
+  .epic-ribbon-chip { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--r-chip); background: var(--surface); color: var(--text-dim); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: 1; }
+  .epic-note { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 6px; padding: 8px 10px; border: 1px solid var(--warning); border-left-width: 4px; border-radius: var(--r-card); background: var(--warning-soft); color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .epic-note .i { --sz: 14px; margin-top: 1px; color: var(--warning); }
+  .epic-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 2px; }
+  .epic-add { align-self: flex-start; margin-top: 4px; }
+
+  /* ---------- кнопки: app.css ---------- */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--r-card); font-family: var(--font-sans); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  .btn .i { --sz: 16px; }
+  .btn-secondary { background: var(--surface); border-color: var(--border); color: var(--text); }
+  .btn-secondary:hover { background: var(--surface-2); border-color: var(--border-strong); }
+  .btn-sm { height: 28px; padding: 0 10px; font-size: var(--fs-small); line-height: var(--lh-small); }
+  .btn-sm .i { --sz: 14px; }
+  .btn[disabled] { opacity: 0.4; pointer-events: none; cursor: not-allowed; }
+
+  @media (max-width: 900px) {
+    .epic-spec { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+    .epic-column { justify-self: start; }
+  }
+}
+`;
+
 // client-src/transport.js
 var PANEL_BASE = "/api/orchestrator";
 var NOT_CONNECTED = "NOT_CONNECTED";
@@ -1117,8 +1314,8 @@ function ActionNotice({ error, message, onRetry }) {
 function NotConnected({ tool }) {
   return /* @__PURE__ */ import_react.default.createElement("div", { className: "notice", role: "status" }, /* @__PURE__ */ import_react.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), /* @__PURE__ */ import_react.default.createElement("span", null, notConnected(tool).message));
 }
-function MetaItem({ label: label2, value }) {
-  return /* @__PURE__ */ import_react.default.createElement("div", { className: "meta-item" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "meta-label" }, label2), /* @__PURE__ */ import_react.default.createElement("span", { className: "meta-value" }, value));
+function MetaItem({ label: label3, value }) {
+  return /* @__PURE__ */ import_react.default.createElement("div", { className: "meta-item" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "meta-label" }, label3), /* @__PURE__ */ import_react.default.createElement("span", { className: "meta-value" }, value));
 }
 function CardLink({ id, onOpenCard, children }) {
   if (!onOpenCard) return /* @__PURE__ */ import_react.default.createElement("span", { className: "link" }, children);
@@ -1179,7 +1376,7 @@ function DrawerHead({ card, cardId, tab, dirty, onTab, onClose }) {
     counts[item.id] ? /* @__PURE__ */ import_react.default.createElement("span", { className: "tab-count" }, counts[item.id]) : null
   ))));
 }
-function DescriptionPane({ draft, dirty, pending, error, onDraft, onSave, onReset }) {
+function DescriptionPane({ draft, dirty, pending, error, onDraft, onSave, onReset, extras }) {
   const areaRef = (0, import_react.useRef)(null);
   const pendingSelection = (0, import_react.useRef)(null);
   (0, import_react.useEffect)(() => {
@@ -1230,7 +1427,8 @@ function DescriptionPane({ draft, dirty, pending, error, onDraft, onSave, onRese
       }
     )),
     /* @__PURE__ */ import_react.default.createElement("div", { className: "save-row" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "save-state" + (dirty ? " is-dirty" : "") }, /* @__PURE__ */ import_react.default.createElement("i", { className: "i " + (dirty ? "i-alert" : "i-check"), "aria-hidden": "true" }), dirty ? "Не сохранено · есть изменения" : "Сохранено")),
-    /* @__PURE__ */ import_react.default.createElement(ActionNotice, { error })
+    /* @__PURE__ */ import_react.default.createElement(ActionNotice, { error }),
+    extras
   );
 }
 function CommentItem({ cardId, comment, transport, onReload }) {
@@ -1474,6 +1672,75 @@ function DrawerFooter({ card, transport, onReload }) {
     "Принять"
   )));
 }
+function doneColumnIds(columns = []) {
+  return new Set(columns.filter((column) => String(column.title ?? "").trim().toLowerCase() === "done").map((column) => column.id));
+}
+function stackProgress(children, doneIds) {
+  const done = children.filter((child) => child.status === "done" || doneIds.has(child.columnId)).length;
+  return { done, total: children.length, percent: children.length ? Math.round(done / children.length * 100) : 0 };
+}
+function childrenFromBoard(data, parent) {
+  const byOrder = (a, b) => (a.orderNo ?? Number.MAX_SAFE_INTEGER) - (b.orderNo ?? Number.MAX_SAFE_INTEGER) || a.id.localeCompare(b.id);
+  return (data?.cards ?? []).filter((item) => item.parent === parent).sort(byOrder);
+}
+function EpicStackSection({ card, transport, onOpenCard }) {
+  const hasChildren = (card.children?.length ?? 0) > 0;
+  const [state, setState] = (0, import_react.useState)({ status: "loading" });
+  (0, import_react.useEffect)(() => {
+    if (!hasChildren) return void 0;
+    let alive = true;
+    setState({ status: "loading" });
+    transport.board().then((data) => {
+      if (!alive) return;
+      const children = childrenFromBoard(data, card.id);
+      setState({ status: "ready", children, progress: stackProgress(children, doneColumnIds(data.columns)) });
+    }).catch((cause) => {
+      if (alive) setState({ status: "error", message: cause?.message ?? String(cause) });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [card.id, hasChildren, transport]);
+  if (!hasChildren) return null;
+  const open = (id) => onOpenCard?.(id);
+  return /* @__PURE__ */ import_react.default.createElement("section", { className: "orch-epic epic-drawer", "aria-label": "Стек эпика" }, /* @__PURE__ */ import_react.default.createElement("style", null, epic_css_default), /* @__PURE__ */ import_react.default.createElement("div", { className: "epic-drawer-head" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "meta-label" }, "Стек эпика")), state.status === "loading" ? /* @__PURE__ */ import_react.default.createElement("p", { className: "empty-note", role: "status" }, "Загрузка стека…") : null, state.status === "error" ? /* @__PURE__ */ import_react.default.createElement("div", { className: "notice", role: "alert" }, /* @__PURE__ */ import_react.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), /* @__PURE__ */ import_react.default.createElement("span", null, "Стек эпика недоступен: ", state.message)) : null, state.status === "ready" ? /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "epic-progress" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "epic-progress-text" }, "готово ", state.progress.done, " из ", state.progress.total), /* @__PURE__ */ import_react.default.createElement("span", { className: "epic-progress-percent" }, state.progress.percent, "%"), /* @__PURE__ */ import_react.default.createElement(
+    "span",
+    {
+      className: "epic-progress-bar",
+      role: "progressbar",
+      "aria-label": "Прогресс эпика",
+      "aria-valuemin": 0,
+      "aria-valuemax": state.progress.total,
+      "aria-valuenow": state.progress.done
+    },
+    /* @__PURE__ */ import_react.default.createElement("span", { className: "epic-progress-fill", style: { width: state.progress.percent + "%" } })
+  )), /* @__PURE__ */ import_react.default.createElement("div", { className: "d1-epic-children-inner epic-drawer-children" }, state.children.map((child, index) => /* @__PURE__ */ import_react.default.createElement("div", { className: "d1-epic-child" + (child.status === "running" ? " is-current" : ""), key: child.id }, /* @__PURE__ */ import_react.default.createElement("span", { className: "d1-order", "aria-hidden": "true" }, index + 1), /* @__PURE__ */ import_react.default.createElement(
+    "div",
+    {
+      className: "d1-epic-child-card",
+      role: "button",
+      tabIndex: 0,
+      "aria-label": "Открыть карточку " + child.id + ": " + child.title,
+      onClick: () => open(child.id),
+      onKeyDown: (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          open(child.id);
+        }
+      }
+    },
+    /* @__PURE__ */ import_react.default.createElement("div", { className: "d1-child-top" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "tc-id" }, child.id), /* @__PURE__ */ import_react.default.createElement(
+      "i",
+      {
+        className: "i status-i",
+        "data-status": child.status ?? "waiting",
+        role: "img",
+        "aria-label": "Статус: " + (child.status ?? "waiting")
+      }
+    ), /* @__PURE__ */ import_react.default.createElement("span", { className: "d1-child-col" }, child.column ?? child.columnId ?? "")),
+    /* @__PURE__ */ import_react.default.createElement("span", { className: "d1-child-title" }, child.title)
+  ))), state.children.length === 0 ? /* @__PURE__ */ import_react.default.createElement("p", { className: "empty-note" }, "В ответе доски детей нет.") : null)) : null);
+}
 function CardDrawer({ cardId, transport: provided, onClose, onOpenCard }) {
   const transport = (0, import_react.useMemo)(() => provided ?? createTransport(), [provided]);
   const { status, card, error, reload } = useCard(cardId, transport);
@@ -1538,7 +1805,8 @@ function CardDrawer({ cardId, transport: provided, onClose, onOpenCard }) {
         error: saveAction.error,
         onDraft: setDraft,
         onSave: saveDescription,
-        onReset: () => setDraft(savedNote)
+        onReset: () => setDraft(savedNote),
+        extras: /* @__PURE__ */ import_react.default.createElement(EpicStackSection, { card, transport, onOpenCard })
       }
     ), /* @__PURE__ */ import_react.default.createElement(CommentsPane, { card, transport, onReload: reload }), /* @__PURE__ */ import_react.default.createElement(HistoryPane, { card }), /* @__PURE__ */ import_react.default.createElement(AttachmentsPane, { card, transport, onReload: reload }), /* @__PURE__ */ import_react.default.createElement(MeasuresPane, null)) : null),
     card ? /* @__PURE__ */ import_react.default.createElement(DrawerFooter, { card, transport, onReload: reload }) : null
@@ -1556,8 +1824,8 @@ function CardDrawer({ cardId, transport: provided, onClose, onOpenCard }) {
   ) : null);
 }
 
-// client-src/screens/board.jsx
-var import_react4 = require("react");
+// client-src/screens/epic.jsx
+var import_react3 = __toESM(require("react"), 1);
 
 // client-src/screens/states.jsx
 var import_react2 = __toESM(require("react"), 1);
@@ -1743,7 +2011,255 @@ function StateView({ state, onRetry, onShowLog, empty, skeleton = "list", childr
   }
 }
 
+// client-src/screens/epic.jsx
+var EPIC_STACK_TOOL = "epic_stack";
+var FREE_COLUMNS = Object.freeze(["pre-release", "done"]);
+var STATUS_LABELS2 = Object.freeze({
+  running: "работает",
+  suspended: "приостановлена",
+  blocked: "заблокирована",
+  waiting: "ждёт",
+  done: "готово",
+  failed: "сбой"
+});
+var MAX_ORDER = Number.MAX_SAFE_INTEGER;
+var columnOf = (card) => card.column ?? card.columnId ?? "";
+function columnIds(columns, titles) {
+  return new Set(columns.filter((column) => titles.includes(String(column.title ?? "").trim().toLowerCase())).map((column) => column.id));
+}
+function columnFlags(columns = []) {
+  return { free: columnIds(columns, FREE_COLUMNS), done: columnIds(columns, ["done"]) };
+}
+function groupEpics(cards = [], columns = []) {
+  const children = /* @__PURE__ */ new Map();
+  for (const card of cards) {
+    if (!card.parent) continue;
+    if (!children.has(card.parent)) children.set(card.parent, []);
+    children.get(card.parent).push(card);
+  }
+  const position = new Map(columns.map((column) => [column.id, column.position ?? 0]));
+  const byId = new Map(cards.map((card) => [card.id, card]));
+  const byOrder = (a, b) => (a.orderNo ?? MAX_ORDER) - (b.orderNo ?? MAX_ORDER) || a.id.localeCompare(b.id);
+  return [...children.entries()].map(([parentId, kids]) => ({
+    epic: byId.get(parentId) ?? { id: parentId, title: parentId },
+    children: [...kids].sort(byOrder)
+  })).sort((a, b) => (position.get(a.epic.columnId) ?? 0) - (position.get(b.epic.columnId) ?? 0) || a.epic.id.localeCompare(b.epic.id));
+}
+function progressOf(children = [], doneIds = /* @__PURE__ */ new Set()) {
+  const done = children.filter((child) => child.status === "done" || doneIds.has(child.columnId)).length;
+  return { done, total: children.length, percent: children.length ? Math.round(done / children.length * 100) : 0 };
+}
+function lockOf(children, index, freeIds) {
+  if (index === 0) return { locked: false };
+  const previous = children[index - 1];
+  if (freeIds.has(previous.columnId)) return { locked: false };
+  return { locked: true, reason: "Доступно после перехода " + previous.id + " в Pre-release" };
+}
+function complexityLabel(value) {
+  if (value === null || value === void 0 || value === "") return null;
+  const text = String(value);
+  return text.startsWith("C") ? text : "C" + text;
+}
+function describeError(cause) {
+  const message = cause?.message ?? String(cause);
+  if (cause?.code === "NOT_CONNECTED") {
+    return {
+      title: "Стек эпика не подключён",
+      message,
+      hint: "У инструмента board нет роута панели: проверьте, что плагин оркестратора загружен."
+    };
+  }
+  return { title: "Не удалось загрузить стек эпика", message };
+}
+function useEpicBoard(transport) {
+  const [state, setState] = (0, import_react3.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react3.useState)(0);
+  const reload = (0, import_react3.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react3.useEffect)(() => {
+    let alive = true;
+    setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
+    transport.board().then((data) => {
+      if (!alive) return;
+      setState({ status: "ready", data });
+    }).catch((cause) => {
+      if (!alive) return;
+      setState((prev) => ({
+        status: cause?.code === "OFFLINE" ? "offline" : "error",
+        error: describeError(cause),
+        lastData: prev.data ?? prev.lastData
+      }));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [transport, attempt]);
+  return [state, reload];
+}
+function useEpicStack(transport, parent) {
+  const [state, setState] = (0, import_react3.useState)({ status: "loading" });
+  (0, import_react3.useEffect)(() => {
+    let alive = true;
+    setState({ status: "loading" });
+    transport.call(EPIC_STACK_TOOL, { parent }).then((stack) => {
+      if (alive) setState({ status: "ready", stack });
+    }).catch((cause) => {
+      if (!alive) return;
+      setState(isNotConnected(cause) ? { status: "not-connected", message: cause.message } : { status: "error", message: cause?.message ?? String(cause) });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [transport, parent]);
+  return state;
+}
+function StatusIcon({ status = "waiting", reason }) {
+  const label3 = STATUS_LABELS2[status] ?? status;
+  return /* @__PURE__ */ import_react3.default.createElement(
+    "i",
+    {
+      className: "i status-i",
+      "data-status": status,
+      role: "img",
+      "aria-label": "Статус: " + label3,
+      title: reason ?? label3
+    }
+  );
+}
+function EpicChild({ child, order, lock, onOpenCard }) {
+  const current = child.status === "running";
+  const open = () => onOpenCard(child.id);
+  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "d1-epic-child" + (lock.locked ? " is-locked" : "") + (current ? " is-current" : "") }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "d1-order" + (lock.locked ? " is-locked" : ""), "aria-hidden": "true" }, lock.locked ? /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-lock" }) : order), /* @__PURE__ */ import_react3.default.createElement(
+    "div",
+    {
+      className: "d1-epic-child-card",
+      role: "button",
+      tabIndex: 0,
+      "aria-label": "Открыть карточку " + child.id + ": " + child.title,
+      onClick: open,
+      onKeyDown: (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          open();
+        }
+      }
+    },
+    /* @__PURE__ */ import_react3.default.createElement("div", { className: "d1-child-top" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "tc-id" }, child.id), /* @__PURE__ */ import_react3.default.createElement(StatusIcon, { status: child.status, reason: child.statusReason }), /* @__PURE__ */ import_react3.default.createElement("span", { className: "d1-child-col" }, columnOf(child))),
+    /* @__PURE__ */ import_react3.default.createElement("span", { className: "d1-child-title" }, child.title),
+    current ? /* @__PURE__ */ import_react3.default.createElement("span", { className: "d1-current" }, "в работе") : null,
+    lock.locked ? /* @__PURE__ */ import_react3.default.createElement("span", { className: "d1-lock", title: lock.reason }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-lock" })) : null
+  ));
+}
+function EpicChildren({ epic, boardChildren, flags, transport, onOpenCard }) {
+  const stack = useEpicStack(transport, epic.id);
+  const live = stack.status === "ready" && Array.isArray(stack.stack) && stack.stack.length > 0;
+  const children = live ? stack.stack : boardChildren;
+  const progress = progressOf(children, flags.done);
+  const nearest = children.filter((child) => child.status !== "done").slice(0, 3);
+  const note = stack.status === "not-connected" ? "Стек эпика не подключён к панели: у инструмента epic_stack нет роута. Порядок детей показан по данным доски." : stack.status === "error" ? "Не удалось перечитать стек: " + stack.message : null;
+  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "d1-epic-children" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "d1-epic-children-inner" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "epic-progress" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "epic-progress-text" }, "готово ", progress.done, " из ", progress.total), /* @__PURE__ */ import_react3.default.createElement("span", { className: "epic-progress-percent" }, progress.percent, "%"), /* @__PURE__ */ import_react3.default.createElement(
+    "span",
+    {
+      className: "epic-progress-bar",
+      role: "progressbar",
+      "aria-label": "Прогресс эпика",
+      "aria-valuemin": 0,
+      "aria-valuemax": progress.total,
+      "aria-valuenow": progress.done
+    },
+    /* @__PURE__ */ import_react3.default.createElement("span", { className: "epic-progress-fill", style: { width: progress.percent + "%" } })
+  )), nearest.length ? /* @__PURE__ */ import_react3.default.createElement("div", { className: "epic-ribbon", "aria-label": "Ближайшие по ордеру" }, nearest.map((child) => /* @__PURE__ */ import_react3.default.createElement("span", { className: "epic-ribbon-chip", key: child.id }, child.id))) : null, note ? /* @__PURE__ */ import_react3.default.createElement("p", { className: "epic-note", role: "status" }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), note) : null, children.map((child, index) => /* @__PURE__ */ import_react3.default.createElement(EpicChild, { key: child.id, child, order: index + 1, lock: lockOf(children, index, flags.free), onOpenCard })), /* @__PURE__ */ import_react3.default.createElement("div", { className: "epic-foot" }, /* @__PURE__ */ import_react3.default.createElement(
+    "button",
+    {
+      className: "btn btn-secondary btn-sm epic-add",
+      type: "button",
+      disabled: true,
+      title: "Не подключено: у панели нет роута для создания дочерней карточки"
+    },
+    /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }),
+    "Дочерняя карточка"
+  ))));
+}
+function EpicCard({ epic, boardChildren, flags, transport, onOpenCard }) {
+  const [open, setOpen] = (0, import_react3.useState)(false);
+  const toggle = (0, import_react3.useCallback)(() => setOpen((value) => !value), []);
+  const progress = progressOf(boardChildren, flags.done);
+  const complexity = complexityLabel(epic.complexity);
+  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "d1-epic" + (open ? " is-open is-opening" : "") }, /* @__PURE__ */ import_react3.default.createElement(
+    "button",
+    {
+      className: "task-card d1-stack-card",
+      type: "button",
+      "aria-expanded": open,
+      "aria-label": epic.id + ": " + epic.title,
+      "data-type": epic.type ?? "",
+      "data-priority": epic.priority ?? "P2",
+      "data-status": epic.status ?? "waiting",
+      "data-epic": "mint",
+      onClick: toggle
+    },
+    /* @__PURE__ */ import_react3.default.createElement("span", { className: "tc-layers", "aria-hidden": "true" }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "tc-layer l2" }), /* @__PURE__ */ import_react3.default.createElement("i", { className: "tc-layer l1" })),
+    /* @__PURE__ */ import_react3.default.createElement("span", { className: "task-card__surface" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "tc-top" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "tc-id" }, epic.id), /* @__PURE__ */ import_react3.default.createElement("span", { className: "tc-crit" }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "tc-crit-dot", "aria-hidden": "true" }), epic.priority ?? "P2"), complexity ? /* @__PURE__ */ import_react3.default.createElement("span", { className: "tc-c" }, complexity) : null), /* @__PURE__ */ import_react3.default.createElement("span", { className: "tc-title" }, epic.title), /* @__PURE__ */ import_react3.default.createElement("span", { className: "tc-meta" }, /* @__PURE__ */ import_react3.default.createElement(StatusIcon, { status: epic.status, reason: epic.statusReason }), epic.agent ? /* @__PURE__ */ import_react3.default.createElement("span", { className: "tc-agent" }, epic.agent) : null, /* @__PURE__ */ import_react3.default.createElement("span", { className: "tc-done" }, "готово ", progress.done, "/", progress.total), /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-chev-down tc-chevron", "aria-hidden": "true" }))),
+    /* @__PURE__ */ import_react3.default.createElement("span", { className: "tc-stack", "aria-hidden": "true" }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "tc-stack-layer a" }), /* @__PURE__ */ import_react3.default.createElement("i", { className: "tc-stack-layer b" }), /* @__PURE__ */ import_react3.default.createElement("i", { className: "tc-stack-layer c" }), /* @__PURE__ */ import_react3.default.createElement("span", { className: "tc-stack-n" }, boardChildren.length))
+  ), open ? /* @__PURE__ */ import_react3.default.createElement(
+    EpicChildren,
+    {
+      epic,
+      boardChildren,
+      flags,
+      transport,
+      onOpenCard
+    }
+  ) : null);
+}
+function OrderLegend({ group, flags }) {
+  if (!group) return null;
+  return /* @__PURE__ */ import_react3.default.createElement("ul", { className: "order-legend" }, group.children.slice(0, 3).map((child, index) => {
+    const lock = lockOf(group.children, index, flags.free);
+    return /* @__PURE__ */ import_react3.default.createElement("li", { key: child.id, className: lock.locked ? "legend-locked" : void 0 }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "order-badge is-static" + (lock.locked ? " is-locked" : ""), "aria-hidden": "true" }, lock.locked ? /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-lock" }) : index + 1), /* @__PURE__ */ import_react3.default.createElement("div", null, /* @__PURE__ */ import_react3.default.createElement("strong", null, child.id, " · ", lock.locked ? "ждёт" : "доступна"), /* @__PURE__ */ import_react3.default.createElement("span", { className: "legend-note" }, index === 0 ? "первая в ордере" : lock.locked ? lock.reason : "предыдущая в " + columnOf(group.children[index - 1]))));
+  }));
+}
+function EpicSnapshot({ data }) {
+  const epics = groupEpics(data.cards, data.columns);
+  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "offline-wrap" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "offline-snapshot", "aria-hidden": "true" }, epics.slice(0, 4).map(({ epic, children }) => /* @__PURE__ */ import_react3.default.createElement("div", { className: "offline-col", key: epic.id }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "offline-col-title" }, epic.id), Array.from({ length: Math.min(children.length, 4) }, (_, index) => /* @__PURE__ */ import_react3.default.createElement("span", { className: "offline-card", key: index }))))), /* @__PURE__ */ import_react3.default.createElement("p", { className: "offline-note" }, "Стек остаётся по последнему снимку доски; изменения недоступны до восстановления связи."));
+}
+function EpicScreen({ transport, onOpenCard }) {
+  const api = (0, import_react3.useMemo)(() => transport ?? createTransport(), [transport]);
+  const [state, reload] = useEpicBoard(api);
+  const [openCardId, setOpenCardId] = (0, import_react3.useState)(null);
+  const openCard = onOpenCard ?? setOpenCardId;
+  const data = state.data ?? state.lastData;
+  const epics = (0, import_react3.useMemo)(() => data ? groupEpics(data.cards, data.columns) : [], [data]);
+  const flags = (0, import_react3.useMemo)(() => columnFlags(data?.columns ?? []), [data]);
+  const childrenTotal = epics.reduce((sum, group) => sum + group.children.length, 0);
+  const viewState = state.status === "ready" && epics.length === 0 ? { ...state, status: "empty" } : state;
+  return /* @__PURE__ */ import_react3.default.createElement("section", { className: "surface-panel epic orch-epic", "aria-label": "Стек эпика оркестратора" }, /* @__PURE__ */ import_react3.default.createElement("style", null, epic_css_default), /* @__PURE__ */ import_react3.default.createElement("main", { className: "epic-page" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "epic-spec" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "epic-copy" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "eyebrow" }, "S9 · стек эпика"), /* @__PURE__ */ import_react3.default.createElement("h1", null, "Стек эпика"), /* @__PURE__ */ import_react3.default.createElement("p", null, "Карточка-стопка эпика: слои со смещением, по клику стек раскрывается вниз, дочерние карточки идут по ордеру."), /* @__PURE__ */ import_react3.default.createElement(OrderLegend, { group: epics[0], flags })), /* @__PURE__ */ import_react3.default.createElement("section", { className: "column epic-column", "aria-label": "Эпики" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "col-head" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "col-name" }, "Эпики"), /* @__PURE__ */ import_react3.default.createElement("span", { className: "count-chip" }, epics.length), /* @__PURE__ */ import_react3.default.createElement("span", { className: "col-wip" }, childrenTotal, " детей"), /* @__PURE__ */ import_react3.default.createElement("button", { className: "col-add", type: "button", "aria-label": "Обновить стек", title: "Обновить", onClick: reload }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "col-body epic-col-body" }, viewState.status === "ready" ? /* @__PURE__ */ import_react3.default.createElement("div", { className: "epic-stack" }, epics.map(({ epic, children }) => /* @__PURE__ */ import_react3.default.createElement(
+    EpicCard,
+    {
+      key: epic.id,
+      epic,
+      boardChildren: children,
+      flags,
+      transport: api,
+      onOpenCard: openCard
+    }
+  ))) : /* @__PURE__ */ import_react3.default.createElement("div", { className: "orch-states epic-states" }, /* @__PURE__ */ import_react3.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react3.default.createElement(
+    StateView,
+    {
+      state: viewState,
+      skeleton: "list",
+      onRetry: reload,
+      empty: {
+        title: "Эпиков нет",
+        text: "На доске нет карточек с детьми: у эпика появится стек, когда у него будет хотя бы одна дочерняя карточка."
+      }
+    },
+    (lastData) => /* @__PURE__ */ import_react3.default.createElement(EpicSnapshot, { data: lastData })
+  )))))), openCardId ? /* @__PURE__ */ import_react3.default.createElement(CardDrawer, { cardId: openCardId, transport: api, onClose: () => setOpenCardId(null), onOpenCard: setOpenCardId }) : null);
+}
+var Component = EpicScreen;
+
 // client-src/screens/board.jsx
+var import_react5 = require("react");
 var DONE_TITLE = "done";
 var IN_PROGRESS_TITLE = "in progress";
 var EMPTY_FILTERS = Object.freeze({
@@ -2014,9 +2530,12 @@ var BOARD_CSS = `
   /* ---------- состояния S10 внутри доски ---------- */
   .board-state { flex: 1; min-height: 0; background: var(--surface); }
   .board-state .state-body, .board-state .state-stack { flex: 1; }
+
+  /* ---------- стек эпика: S9 (epic.jsx) внутри колонки ---------- */
+  .board-epic .epic-foot .btn { width: 100%; justify-content: center; }
 }
 `;
-function describeError(cause) {
+function describeError2(cause) {
   const message = cause?.message ?? String(cause);
   if (cause?.code === "NOT_CONNECTED") {
     return {
@@ -2028,10 +2547,10 @@ function describeError(cause) {
   return { title: "Не удалось загрузить доску", message };
 }
 function useBoard(transport) {
-  const [state, setState] = (0, import_react4.useState)({ status: "loading" });
-  const [attempt, setAttempt] = (0, import_react4.useState)(0);
-  const reload = (0, import_react4.useCallback)(() => setAttempt((value) => value + 1), []);
-  (0, import_react4.useEffect)(() => {
+  const [state, setState] = (0, import_react5.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react5.useState)(0);
+  const reload = (0, import_react5.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react5.useEffect)(() => {
     let alive = true;
     setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
     transport.board().then((data) => {
@@ -2041,7 +2560,7 @@ function useBoard(transport) {
       if (!alive) return;
       setState((prev) => ({
         status: cause?.code === "OFFLINE" ? "offline" : "error",
-        error: describeError(cause),
+        error: describeError2(cause),
         lastData: prev.data ?? prev.lastData
       }));
     });
@@ -2097,7 +2616,8 @@ function activeFilterItems(filters, search, options) {
 }
 function BoardCard({ card, dnd }) {
   const dragging = dnd.dragId === card.id;
-  return /* @__PURE__ */ import_react3.default.createElement(
+  const epicRole = card.parent ? "child" : void 0;
+  return /* @__PURE__ */ import_react4.default.createElement(
     "article",
     {
       className: "task-card" + (dragging ? " is-dragging" : ""),
@@ -2106,6 +2626,8 @@ function BoardCard({ card, dnd }) {
       "data-type": card.type ?? "feat",
       "data-priority": card.priority ?? "P2",
       "data-status": card.status ?? "waiting",
+      "data-epic": epicRole ? "mint" : void 0,
+      "data-epic-role": epicRole,
       "aria-label": card.id + ": " + card.title,
       onDragStart: (event) => {
         event.dataTransfer?.setData("text/plain", card.id);
@@ -2114,22 +2636,108 @@ function BoardCard({ card, dnd }) {
       },
       onDragEnd: dnd.onDragEnd
     },
-    /* @__PURE__ */ import_react3.default.createElement("span", { className: "task-card__surface" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "tc-top" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "tc-id" }, card.id), card.priority ? /* @__PURE__ */ import_react3.default.createElement("span", { className: "tc-crit" }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "tc-crit-dot", "aria-hidden": "true" }), card.priority) : null, card.complexity ? /* @__PURE__ */ import_react3.default.createElement("span", { className: "tc-c" }, card.complexity) : null), /* @__PURE__ */ import_react3.default.createElement("span", { className: "tc-title" }, card.title), /* @__PURE__ */ import_react3.default.createElement("span", { className: "tc-meta" }, card.status ? /* @__PURE__ */ import_react3.default.createElement(
+    /* @__PURE__ */ import_react4.default.createElement("span", { className: "task-card__surface" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-top" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-id" }, card.id), card.priority ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-crit" }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "tc-crit-dot", "aria-hidden": "true" }), card.priority) : null, card.complexity ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-c" }, card.complexity) : null), /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-title" }, card.title), /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-meta" }, /* @__PURE__ */ import_react4.default.createElement(
       "i",
       {
         className: "i status-i tc-status",
-        "data-status": card.status,
+        "data-status": card.status ?? "waiting",
         role: "img",
-        "aria-label": "Статус: " + card.status,
+        "aria-label": "Статус: " + (card.status ?? "waiting"),
         title: card.statusReason || void 0
       }
-    ) : null, card.agent ? /* @__PURE__ */ import_react3.default.createElement("span", { className: "tc-agent" }, card.agent) : null, card.tags?.length ? /* @__PURE__ */ import_react3.default.createElement("span", { className: "tc-tags" }, card.tags.join(" · ")) : null))
+    ), card.agent ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-agent" }, card.agent) : null, card.tags?.length ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-tags" }, card.tags.join(" · ")) : null))
   );
 }
-function BoardColumn({ model, column, cards }) {
+function EpicProgress({ progress }) {
+  return /* @__PURE__ */ import_react4.default.createElement("div", { className: "epic-progress" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "epic-progress-text" }, "готово ", progress.done, " из ", progress.total), /* @__PURE__ */ import_react4.default.createElement("span", { className: "epic-progress-percent" }, progress.percent, "%"), /* @__PURE__ */ import_react4.default.createElement(
+    "span",
+    {
+      className: "epic-progress-bar",
+      role: "progressbar",
+      "aria-label": "Прогресс эпика",
+      "aria-valuemin": 0,
+      "aria-valuemax": progress.total,
+      "aria-valuenow": progress.done
+    },
+    /* @__PURE__ */ import_react4.default.createElement("span", { className: "epic-progress-fill", style: { width: progress.percent + "%" } })
+  ));
+}
+function EpicChildRow({ child, order, lock, onOpen }) {
+  const current = child.status === "running";
+  return /* @__PURE__ */ import_react4.default.createElement("div", { className: "d1-epic-child" + (lock.locked ? " is-locked" : "") + (current ? " is-current" : "") }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "d1-order" + (lock.locked ? " is-locked" : ""), "aria-hidden": "true" }, lock.locked ? /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-lock" }) : order), /* @__PURE__ */ import_react4.default.createElement(
+    "div",
+    {
+      className: "d1-epic-child-card",
+      role: "button",
+      tabIndex: 0,
+      "aria-label": "Открыть карточку " + child.id + ": " + child.title,
+      onClick: onOpen,
+      onKeyDown: (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onOpen();
+        }
+      }
+    },
+    /* @__PURE__ */ import_react4.default.createElement("div", { className: "d1-child-top" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-id" }, child.id), /* @__PURE__ */ import_react4.default.createElement(
+      "i",
+      {
+        className: "i status-i",
+        "data-status": child.status ?? "waiting",
+        role: "img",
+        "aria-label": "Статус: " + (child.status ?? "waiting"),
+        title: child.statusReason || void 0
+      }
+    ), /* @__PURE__ */ import_react4.default.createElement("span", { className: "d1-child-col" }, child.column ?? child.columnId ?? "")),
+    /* @__PURE__ */ import_react4.default.createElement("span", { className: "d1-child-title" }, child.title),
+    current ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "d1-current" }, "в работе") : null,
+    lock.locked ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "d1-lock", title: lock.reason }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-lock" })) : null
+  ));
+}
+function EpicStack({ epic, stack, flags, onOpenCard }) {
+  const [open, setOpen] = (0, import_react5.useState)(false);
+  const toggle = (0, import_react5.useCallback)(() => setOpen((value) => !value), []);
+  const progress = progressOf(stack, flags.done);
+  return /* @__PURE__ */ import_react4.default.createElement("div", { className: "orch-epic board-epic d1-epic" + (open ? " is-open is-opening" : "") }, /* @__PURE__ */ import_react4.default.createElement(
+    "button",
+    {
+      className: "task-card d1-stack-card",
+      type: "button",
+      "aria-expanded": open,
+      "aria-label": epic.id + ": " + epic.title,
+      "data-type": epic.type ?? "feat",
+      "data-priority": epic.priority ?? "P2",
+      "data-status": epic.status ?? "waiting",
+      "data-epic": "mint",
+      onClick: toggle
+    },
+    /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-layers", "aria-hidden": "true" }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "tc-layer l2" }), /* @__PURE__ */ import_react4.default.createElement("i", { className: "tc-layer l1" })),
+    /* @__PURE__ */ import_react4.default.createElement("span", { className: "task-card__surface" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-top" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-id" }, epic.id), /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-crit" }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "tc-crit-dot", "aria-hidden": "true" }), epic.priority ?? "P2"), epic.complexity ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-c" }, epic.complexity) : null), /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-title" }, epic.title), /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-meta" }, /* @__PURE__ */ import_react4.default.createElement(
+      "i",
+      {
+        className: "i status-i tc-status",
+        "data-status": epic.status ?? "waiting",
+        role: "img",
+        "aria-label": "Статус: " + (epic.status ?? "waiting"),
+        title: epic.statusReason || void 0
+      }
+    ), epic.agent ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-agent" }, epic.agent) : null, /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-done" }, "готово ", progress.done, "/", progress.total), /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-chev-down tc-chevron", "aria-hidden": "true" }))),
+    /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-stack", "aria-hidden": "true" }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "tc-stack-layer a" }), /* @__PURE__ */ import_react4.default.createElement("i", { className: "tc-stack-layer b" }), /* @__PURE__ */ import_react4.default.createElement("i", { className: "tc-stack-layer c" }), /* @__PURE__ */ import_react4.default.createElement("span", { className: "tc-stack-n" }, stack.length))
+  ), open ? /* @__PURE__ */ import_react4.default.createElement("div", { className: "d1-epic-children" }, /* @__PURE__ */ import_react4.default.createElement("div", { className: "d1-epic-children-inner" }, /* @__PURE__ */ import_react4.default.createElement(EpicProgress, { progress }), stack.map((child, index) => /* @__PURE__ */ import_react4.default.createElement(
+    EpicChildRow,
+    {
+      key: child.id,
+      child,
+      order: index + 1,
+      lock: lockOf(stack, index, flags.free),
+      onOpen: () => onOpenCard?.(child.id)
+    }
+  )), /* @__PURE__ */ import_react4.default.createElement("div", { className: "epic-foot" }, /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-secondary btn-sm epic-add", type: "button", onClick: () => onOpenCard?.(epic.id) }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-chev-right", "aria-hidden": "true" }), "Открыть карточку эпика")))) : null);
+}
+function BoardColumn({ model, column, cards, epics }) {
   const { collapsed, toggleColumn, dnd } = model;
   if (collapsed[column.id]) {
-    return /* @__PURE__ */ import_react3.default.createElement(
+    return /* @__PURE__ */ import_react4.default.createElement(
       "button",
       {
         className: "col-collapsed",
@@ -2139,20 +2747,20 @@ function BoardColumn({ model, column, cards }) {
         "aria-label": "Развернуть " + column.title + ", карточек " + cards.length,
         onClick: () => toggleColumn(column.id)
       },
-      /* @__PURE__ */ import_react3.default.createElement("span", { className: "col-collapsed-n" }, cards.length),
-      /* @__PURE__ */ import_react3.default.createElement("span", { className: "col-collapsed-label" }, column.title),
-      /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-chev-right col-collapsed-chevron", "aria-hidden": "true" })
+      /* @__PURE__ */ import_react4.default.createElement("span", { className: "col-collapsed-n" }, cards.length),
+      /* @__PURE__ */ import_react4.default.createElement("span", { className: "col-collapsed-label" }, column.title),
+      /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-chev-right col-collapsed-chevron", "aria-hidden": "true" })
     );
   }
   const isDrop = dnd.dropColumn === column.id;
-  return /* @__PURE__ */ import_react3.default.createElement(
+  return /* @__PURE__ */ import_react4.default.createElement(
     "section",
     {
       className: "column " + (column.id === "triage" ? "col-triage" : "col-standard"),
       "data-col": column.id,
       "aria-label": column.title
     },
-    /* @__PURE__ */ import_react3.default.createElement("div", { className: "col-head" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "col-name" }, column.title), /* @__PURE__ */ import_react3.default.createElement("span", { className: "count-chip" }, cards.length), column.wipLimit != null ? /* @__PURE__ */ import_react3.default.createElement("span", { className: "col-wip" + (cards.length > column.wipLimit ? " is-over" : "") }, cards.length, " / ", column.wipLimit) : null, /* @__PURE__ */ import_react3.default.createElement(
+    /* @__PURE__ */ import_react4.default.createElement("div", { className: "col-head" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "col-name" }, column.title), /* @__PURE__ */ import_react4.default.createElement("span", { className: "count-chip" }, cards.length), column.wipLimit != null ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "col-wip" + (cards.length > column.wipLimit ? " is-over" : "") }, cards.length, " / ", column.wipLimit) : null, /* @__PURE__ */ import_react4.default.createElement(
       "button",
       {
         className: "col-add",
@@ -2161,8 +2769,8 @@ function BoardColumn({ model, column, cards }) {
         title: NOT_CONNECTED_TITLE,
         "aria-label": "Добавить карточку в " + column.title
       },
-      /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" })
-    ), /* @__PURE__ */ import_react3.default.createElement(
+      /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" })
+    ), /* @__PURE__ */ import_react4.default.createElement(
       "button",
       {
         className: "col-fold",
@@ -2171,10 +2779,10 @@ function BoardColumn({ model, column, cards }) {
         "aria-label": "Свернуть колонку " + column.title,
         onClick: () => toggleColumn(column.id)
       },
-      /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-chev-left", "aria-hidden": "true" })
+      /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-chev-left", "aria-hidden": "true" })
     )),
-    column.title.trim().toLowerCase() === PRE_RELEASE_TITLE ? /* @__PURE__ */ import_react3.default.createElement("div", { className: "pre-actions", role: "group", "aria-label": "Действия релиза в Pre-release" }, /* @__PURE__ */ import_react3.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }), "Проверить"), /* @__PURE__ */ import_react3.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-arrow-up", "aria-hidden": "true" }), "Залить"), /* @__PURE__ */ import_react3.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "Заблокировать мержи")) : null,
-    /* @__PURE__ */ import_react3.default.createElement(
+    column.title.trim().toLowerCase() === PRE_RELEASE_TITLE ? /* @__PURE__ */ import_react4.default.createElement("div", { className: "pre-actions", role: "group", "aria-label": "Действия релиза в Pre-release" }, /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }), "Проверить"), /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-arrow-up", "aria-hidden": "true" }), "Залить"), /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "Заблокировать мержи")) : null,
+    /* @__PURE__ */ import_react4.default.createElement(
       "div",
       {
         className: "col-body" + (isDrop ? " is-drop" : ""),
@@ -2190,17 +2798,20 @@ function BoardColumn({ model, column, cards }) {
           dnd.onDrop(column.id);
         }
       },
-      cards.map((card) => /* @__PURE__ */ import_react3.default.createElement(BoardCard, { key: card.id, card, dnd })),
-      cards.length === 0 ? /* @__PURE__ */ import_react3.default.createElement("p", { className: "col-empty" }, "Карточек нет") : null
+      cards.map((card) => {
+        const stack = epics.children.get(card.id);
+        return stack?.length ? /* @__PURE__ */ import_react4.default.createElement(EpicStack, { key: card.id, epic: card, stack, flags: epics.flags, onOpenCard: dnd.onOpen }) : /* @__PURE__ */ import_react4.default.createElement(BoardCard, { key: card.id, card, dnd });
+      }),
+      cards.length === 0 ? /* @__PURE__ */ import_react4.default.createElement("p", { className: "col-empty" }, "Карточек нет") : null
     )
   );
 }
 function BoardToolbar({ model }) {
   const { data, filters } = model;
-  const options = (0, import_react4.useMemo)(() => filterOptions(data), [data]);
-  const filtersRef = (0, import_react4.useRef)(null);
+  const options = (0, import_react5.useMemo)(() => filterOptions(data), [data]);
+  const filtersRef = (0, import_react5.useRef)(null);
   const activeCount = FILTER_KEYS.filter((key) => filters[key]).length;
-  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "toolbar" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "toolbar-left" }, /* @__PURE__ */ import_react3.default.createElement("label", { className: "lever release-lever" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "lever-label" }, "Релиз"), /* @__PURE__ */ import_react3.default.createElement("span", { className: "select-wrap" }, /* @__PURE__ */ import_react3.default.createElement("select", { className: "select", "aria-label": "Активный релиз", defaultValue: "", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react3.default.createElement("option", { value: "" }, "Канбан")), /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "lever" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "lever-label" }, "Режим"), /* @__PURE__ */ import_react3.default.createElement("div", { className: "seg", role: "group", "aria-label": "Режим работы" }, /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", className: "is-active", "aria-pressed": "true", disabled: true, title: NOT_CONNECTED_TITLE }, "Канбан"), /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", "aria-pressed": "false", disabled: true, title: NOT_CONNECTED_TITLE }, "Релиз"))), /* @__PURE__ */ import_react3.default.createElement("label", { className: "switch", title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react3.default.createElement("input", { type: "checkbox", checked: false, readOnly: true, disabled: true, "aria-label": "Приём из Triage открыт" }), /* @__PURE__ */ import_react3.default.createElement("span", { className: "switch-track" }), /* @__PURE__ */ import_react3.default.createElement("span", null, "Приём из Triage")), /* @__PURE__ */ import_react3.default.createElement("label", { className: "switch", title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react3.default.createElement("input", { type: "checkbox", checked: false, readOnly: true, disabled: true, "aria-label": "Ручной режим" }), /* @__PURE__ */ import_react3.default.createElement("span", { className: "switch-track" }), /* @__PURE__ */ import_react3.default.createElement("span", null, "Ручной режим")), /* @__PURE__ */ import_react3.default.createElement("button", { className: "btn btn-secondary btn-sm stop-btn", type: "button", "aria-pressed": "false", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-stop", "aria-hidden": "true" }), "Стоп")), /* @__PURE__ */ import_react3.default.createElement("div", { className: "toolbar-right" }, AUTO_LEVERS.map((label2) => /* @__PURE__ */ import_react3.default.createElement("button", { className: "tool-chip", key: label2, type: "button", "aria-pressed": "false", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "dot", "aria-hidden": "true" }), label2)), /* @__PURE__ */ import_react3.default.createElement("div", { className: "search toolbar-search" }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react3.default.createElement(
+  return /* @__PURE__ */ import_react4.default.createElement("div", { className: "toolbar" }, /* @__PURE__ */ import_react4.default.createElement("div", { className: "toolbar-left" }, /* @__PURE__ */ import_react4.default.createElement("label", { className: "lever release-lever" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "lever-label" }, "Релиз"), /* @__PURE__ */ import_react4.default.createElement("span", { className: "select-wrap" }, /* @__PURE__ */ import_react4.default.createElement("select", { className: "select", "aria-label": "Активный релиз", defaultValue: "", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react4.default.createElement("option", { value: "" }, "Канбан")), /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }))), /* @__PURE__ */ import_react4.default.createElement("div", { className: "lever" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "lever-label" }, "Режим"), /* @__PURE__ */ import_react4.default.createElement("div", { className: "seg", role: "group", "aria-label": "Режим работы" }, /* @__PURE__ */ import_react4.default.createElement("button", { type: "button", className: "is-active", "aria-pressed": "true", disabled: true, title: NOT_CONNECTED_TITLE }, "Канбан"), /* @__PURE__ */ import_react4.default.createElement("button", { type: "button", "aria-pressed": "false", disabled: true, title: NOT_CONNECTED_TITLE }, "Релиз"))), /* @__PURE__ */ import_react4.default.createElement("label", { className: "switch", title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react4.default.createElement("input", { type: "checkbox", checked: false, readOnly: true, disabled: true, "aria-label": "Приём из Triage открыт" }), /* @__PURE__ */ import_react4.default.createElement("span", { className: "switch-track" }), /* @__PURE__ */ import_react4.default.createElement("span", null, "Приём из Triage")), /* @__PURE__ */ import_react4.default.createElement("label", { className: "switch", title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react4.default.createElement("input", { type: "checkbox", checked: false, readOnly: true, disabled: true, "aria-label": "Ручной режим" }), /* @__PURE__ */ import_react4.default.createElement("span", { className: "switch-track" }), /* @__PURE__ */ import_react4.default.createElement("span", null, "Ручной режим")), /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-secondary btn-sm stop-btn", type: "button", "aria-pressed": "false", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-stop", "aria-hidden": "true" }), "Стоп")), /* @__PURE__ */ import_react4.default.createElement("div", { className: "toolbar-right" }, AUTO_LEVERS.map((label3) => /* @__PURE__ */ import_react4.default.createElement("button", { className: "tool-chip", key: label3, type: "button", "aria-pressed": "false", disabled: true, title: NOT_CONNECTED_TITLE }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "dot", "aria-hidden": "true" }), label3)), /* @__PURE__ */ import_react4.default.createElement("div", { className: "search toolbar-search" }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react4.default.createElement(
     "input",
     {
       className: "input",
@@ -2210,7 +2821,7 @@ function BoardToolbar({ model }) {
       value: model.search,
       onChange: (event) => model.onSearch?.(event.target.value)
     }
-  ), model.search ? /* @__PURE__ */ import_react3.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => model.onSearch?.("") }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null), /* @__PURE__ */ import_react3.default.createElement("details", { className: "filter-pop", ref: filtersRef }, /* @__PURE__ */ import_react3.default.createElement("summary", { className: "btn btn-secondary filter-btn" }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-filter", "aria-hidden": "true" }), "Фильтры", activeCount ? /* @__PURE__ */ import_react3.default.createElement("span", { className: "filter-count" }, activeCount) : null), /* @__PURE__ */ import_react3.default.createElement("div", { className: "filter-panel", role: "group", "aria-label": "Фильтры доски" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "filter-panel-head" }, /* @__PURE__ */ import_react3.default.createElement("h2", { className: "filter-panel-title" }, "Фильтры"), /* @__PURE__ */ import_react3.default.createElement("span", { className: "filter-panel-note" }, "Активно: ", activeCount)), /* @__PURE__ */ import_react3.default.createElement("p", { className: "filter-panel-hint" }, "Показываются карточки, подходящие под все условия."), /* @__PURE__ */ import_react3.default.createElement("div", { className: "filter-grid" }, FILTER_KEYS.map((key) => /* @__PURE__ */ import_react3.default.createElement("div", { className: "field", key }, /* @__PURE__ */ import_react3.default.createElement("label", { className: "field-label", htmlFor: "board-filter-" + key }, FILTER_LABELS[key]), /* @__PURE__ */ import_react3.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react3.default.createElement(
+  ), model.search ? /* @__PURE__ */ import_react4.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => model.onSearch?.("") }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null), /* @__PURE__ */ import_react4.default.createElement("details", { className: "filter-pop", ref: filtersRef }, /* @__PURE__ */ import_react4.default.createElement("summary", { className: "btn btn-secondary filter-btn" }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-filter", "aria-hidden": "true" }), "Фильтры", activeCount ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "filter-count" }, activeCount) : null), /* @__PURE__ */ import_react4.default.createElement("div", { className: "filter-panel", role: "group", "aria-label": "Фильтры доски" }, /* @__PURE__ */ import_react4.default.createElement("div", { className: "filter-panel-head" }, /* @__PURE__ */ import_react4.default.createElement("h2", { className: "filter-panel-title" }, "Фильтры"), /* @__PURE__ */ import_react4.default.createElement("span", { className: "filter-panel-note" }, "Активно: ", activeCount)), /* @__PURE__ */ import_react4.default.createElement("p", { className: "filter-panel-hint" }, "Показываются карточки, подходящие под все условия."), /* @__PURE__ */ import_react4.default.createElement("div", { className: "filter-grid" }, FILTER_KEYS.map((key) => /* @__PURE__ */ import_react4.default.createElement("div", { className: "field", key }, /* @__PURE__ */ import_react4.default.createElement("label", { className: "field-label", htmlFor: "board-filter-" + key }, FILTER_LABELS[key]), /* @__PURE__ */ import_react4.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react4.default.createElement(
     "select",
     {
       className: "select",
@@ -2218,9 +2829,9 @@ function BoardToolbar({ model }) {
       value: filters[key],
       onChange: (event) => model.setFilter(key, event.target.value)
     },
-    /* @__PURE__ */ import_react3.default.createElement("option", { value: "" }, "Все"),
-    options[key].map((option) => /* @__PURE__ */ import_react3.default.createElement("option", { key: option.value, value: option.value }, option.label))
-  ), /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }))))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "filter-panel-actions" }, /* @__PURE__ */ import_react3.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: model.resetFilters }, "Сбросить всё"), /* @__PURE__ */ import_react3.default.createElement(
+    /* @__PURE__ */ import_react4.default.createElement("option", { value: "" }, "Все"),
+    options[key].map((option) => /* @__PURE__ */ import_react4.default.createElement("option", { key: option.value, value: option.value }, option.label))
+  ), /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }))))), /* @__PURE__ */ import_react4.default.createElement("div", { className: "filter-panel-actions" }, /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: model.resetFilters }, "Сбросить всё"), /* @__PURE__ */ import_react4.default.createElement(
     "button",
     {
       className: "btn btn-primary btn-sm",
@@ -2233,11 +2844,11 @@ function BoardToolbar({ model }) {
   ))))));
 }
 function FilterBar({ model }) {
-  const options = (0, import_react4.useMemo)(() => filterOptions(model.data), [model.data]);
+  const options = (0, import_react5.useMemo)(() => filterOptions(model.data), [model.data]);
   const items = activeFilterItems(model.filters, model.search, options);
   if (!items.length) return null;
   const clear = (key) => key === "search" ? model.onSearch?.("") : model.setFilter(key, "");
-  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "filters-bar", "aria-label": "Активные фильтры" }, items.map((item) => /* @__PURE__ */ import_react3.default.createElement("span", { className: "filter-chip", key: item.key }, item.label, /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", "aria-label": "Убрать фильтр «" + item.label + "»", onClick: () => clear(item.key) }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })))), /* @__PURE__ */ import_react3.default.createElement(
+  return /* @__PURE__ */ import_react4.default.createElement("div", { className: "filters-bar", "aria-label": "Активные фильтры" }, items.map((item) => /* @__PURE__ */ import_react4.default.createElement("span", { className: "filter-chip", key: item.key }, item.label, /* @__PURE__ */ import_react4.default.createElement("button", { type: "button", "aria-label": "Убрать фильтр «" + item.label + "»", onClick: () => clear(item.key) }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })))), /* @__PURE__ */ import_react4.default.createElement(
     "button",
     {
       className: "filter-reset",
@@ -2251,13 +2862,13 @@ function FilterBar({ model }) {
   ));
 }
 function BoardSnapshot({ data }) {
-  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "offline-wrap" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "offline-snapshot", "aria-hidden": "true" }, data.columns.map((column) => /* @__PURE__ */ import_react3.default.createElement("div", { className: "offline-col", key: column.id }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "offline-col-title" }, column.title), Array.from({ length: Math.min(column.cards, 6) }, (_, index) => /* @__PURE__ */ import_react3.default.createElement("span", { className: "offline-card", key: index }))))), /* @__PURE__ */ import_react3.default.createElement("p", { className: "offline-note" }, "Доска остаётся по последнему снимку; изменения недоступны до восстановления связи."));
+  return /* @__PURE__ */ import_react4.default.createElement("div", { className: "offline-wrap" }, /* @__PURE__ */ import_react4.default.createElement("div", { className: "offline-snapshot", "aria-hidden": "true" }, data.columns.map((column) => /* @__PURE__ */ import_react4.default.createElement("div", { className: "offline-col", key: column.id }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "offline-col-title" }, column.title), Array.from({ length: Math.min(column.cards, 6) }, (_, index) => /* @__PURE__ */ import_react4.default.createElement("span", { className: "offline-card", key: index }))))), /* @__PURE__ */ import_react4.default.createElement("p", { className: "offline-note" }, "Доска остаётся по последнему снимку; изменения недоступны до восстановления связи."));
 }
 function BoardContent({ model }) {
   const { data } = model;
-  const scrollRef = (0, import_react4.useRef)(null);
-  const [scroll, setScroll] = (0, import_react4.useState)({ left: 0, max: 0 });
-  (0, import_react4.useEffect)(() => {
+  const scrollRef = (0, import_react5.useRef)(null);
+  const [scroll, setScroll] = (0, import_react5.useState)({ left: 0, max: 0 });
+  (0, import_react5.useEffect)(() => {
     const element = scrollRef.current;
     if (!element) return;
     const update = () => setScroll({ left: element.scrollLeft, max: element.scrollWidth - element.clientWidth });
@@ -2269,7 +2880,14 @@ function BoardContent({ model }) {
   const byColumn = new Map(data.columns.map((column) => [column.id, []]));
   for (const card of filtered) byColumn.get(card.columnId)?.push(card);
   const inProgress = countInProgress(data);
-  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "board-content" }, /* @__PURE__ */ import_react3.default.createElement(BoardToolbar, { model }), /* @__PURE__ */ import_react3.default.createElement("div", { className: "scope-line", "aria-label": "Сводка доски" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "scope-dot", "aria-hidden": "true" }), /* @__PURE__ */ import_react3.default.createElement("span", null, "Канбан"), /* @__PURE__ */ import_react3.default.createElement("span", { className: "sep" }, "·"), /* @__PURE__ */ import_react3.default.createElement("span", null, "релизы не подключены"), /* @__PURE__ */ import_react3.default.createElement("span", { className: "sep" }, "·"), /* @__PURE__ */ import_react3.default.createElement("span", null, "проверки не подключены"), filtered.length !== data.cards.length ? /* @__PURE__ */ import_react3.default.createElement(import_react3.default.Fragment, null, /* @__PURE__ */ import_react3.default.createElement("span", { className: "sep" }, "·"), /* @__PURE__ */ import_react3.default.createElement("span", null, "показано ", filtered.length)) : null), model.actionError ? /* @__PURE__ */ import_react3.default.createElement("div", { className: "board-alert", role: "alert" }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), /* @__PURE__ */ import_react3.default.createElement("span", null, model.actionError), /* @__PURE__ */ import_react3.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: model.dismissError }, "Скрыть")) : null, model.pending ? /* @__PURE__ */ import_react3.default.createElement("div", { className: "board-confirm", role: "alertdialog", "aria-label": "Подтверждение переноса" }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), /* @__PURE__ */ import_react3.default.createElement("span", null, "Перенести ", model.pending.cardId, " в «", model.pending.columnTitle, "»?"), /* @__PURE__ */ import_react3.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", disabled: model.busy, onClick: model.confirmPending }, "Подтвердить"), /* @__PURE__ */ import_react3.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: model.cancelPending }, "Отмена")) : null, /* @__PURE__ */ import_react3.default.createElement(FilterBar, { model }), /* @__PURE__ */ import_react3.default.createElement("div", { className: "board-viewport" }, /* @__PURE__ */ import_react3.default.createElement(
+  const epics = (0, import_react5.useMemo)(
+    () => ({
+      children: new Map(groupEpics(data.cards, data.columns).map((group) => [group.epic.id, group.children])),
+      flags: columnFlags(data.columns)
+    }),
+    [data]
+  );
+  return /* @__PURE__ */ import_react4.default.createElement("div", { className: "board-content" }, /* @__PURE__ */ import_react4.default.createElement(BoardToolbar, { model }), /* @__PURE__ */ import_react4.default.createElement("div", { className: "scope-line", "aria-label": "Сводка доски" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "scope-dot", "aria-hidden": "true" }), /* @__PURE__ */ import_react4.default.createElement("span", null, "Канбан"), /* @__PURE__ */ import_react4.default.createElement("span", { className: "sep" }, "·"), /* @__PURE__ */ import_react4.default.createElement("span", null, "релизы не подключены"), /* @__PURE__ */ import_react4.default.createElement("span", { className: "sep" }, "·"), /* @__PURE__ */ import_react4.default.createElement("span", null, "проверки не подключены"), filtered.length !== data.cards.length ? /* @__PURE__ */ import_react4.default.createElement(import_react4.default.Fragment, null, /* @__PURE__ */ import_react4.default.createElement("span", { className: "sep" }, "·"), /* @__PURE__ */ import_react4.default.createElement("span", null, "показано ", filtered.length)) : null), model.actionError ? /* @__PURE__ */ import_react4.default.createElement("div", { className: "board-alert", role: "alert" }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), /* @__PURE__ */ import_react4.default.createElement("span", null, model.actionError), /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: model.dismissError }, "Скрыть")) : null, model.pending ? /* @__PURE__ */ import_react4.default.createElement("div", { className: "board-confirm", role: "alertdialog", "aria-label": "Подтверждение переноса" }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), /* @__PURE__ */ import_react4.default.createElement("span", null, "Перенести ", model.pending.cardId, " в «", model.pending.columnTitle, "»?"), /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", disabled: model.busy, onClick: model.confirmPending }, "Подтвердить"), /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: model.cancelPending }, "Отмена")) : null, /* @__PURE__ */ import_react4.default.createElement(FilterBar, { model }), /* @__PURE__ */ import_react4.default.createElement("div", { className: "board-viewport" }, /* @__PURE__ */ import_react4.default.createElement(
     "div",
     {
       className: "board-scroll",
@@ -2280,8 +2898,8 @@ function BoardContent({ model }) {
         max: event.currentTarget.scrollWidth - event.currentTarget.clientWidth
       })
     },
-    /* @__PURE__ */ import_react3.default.createElement("div", { className: "columns" }, data.columns.map((column) => /* @__PURE__ */ import_react3.default.createElement(BoardColumn, { key: column.id, model, column, cards: byColumn.get(column.id) ?? [] })))
-  ), /* @__PURE__ */ import_react3.default.createElement(
+    /* @__PURE__ */ import_react4.default.createElement("div", { className: "columns" }, data.columns.map((column) => /* @__PURE__ */ import_react4.default.createElement(BoardColumn, { key: column.id, model, column, cards: byColumn.get(column.id) ?? [], epics })))
+  ), /* @__PURE__ */ import_react4.default.createElement(
     "button",
     {
       className: "board-arrow board-arrow--prev",
@@ -2292,8 +2910,8 @@ function BoardContent({ model }) {
       disabled: scroll.left <= 1,
       onClick: () => scrollRef.current?.scrollBy({ left: -ARROW_STEP, behavior: "smooth" })
     },
-    /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-chev-left", "aria-hidden": "true" })
-  ), /* @__PURE__ */ import_react3.default.createElement(
+    /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-chev-left", "aria-hidden": "true" })
+  ), /* @__PURE__ */ import_react4.default.createElement(
     "button",
     {
       className: "board-arrow board-arrow--next",
@@ -2304,28 +2922,28 @@ function BoardContent({ model }) {
       disabled: scroll.left >= scroll.max - 1,
       onClick: () => scrollRef.current?.scrollBy({ left: ARROW_STEP, behavior: "smooth" })
     },
-    /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-chev-right", "aria-hidden": "true" })
-  )), /* @__PURE__ */ import_react3.default.createElement("footer", { className: "panel-footer" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "footer-meta" }, /* @__PURE__ */ import_react3.default.createElement("span", null, "карточек ", data.cards.length), /* @__PURE__ */ import_react3.default.createElement("span", { className: "sep" }, "·"), /* @__PURE__ */ import_react3.default.createElement("span", null, "в работе ", inProgress), /* @__PURE__ */ import_react3.default.createElement("span", { className: "sep" }, "·"), /* @__PURE__ */ import_react3.default.createElement("span", null, "колонок ", data.columns.length), model.busy ? /* @__PURE__ */ import_react3.default.createElement(import_react3.default.Fragment, null, /* @__PURE__ */ import_react3.default.createElement("span", { className: "sep" }, "·"), /* @__PURE__ */ import_react3.default.createElement("span", null, "перенос…")) : null), /* @__PURE__ */ import_react3.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: model.refresh, disabled: model.busy }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Обновить")));
+    /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-chev-right", "aria-hidden": "true" })
+  )), /* @__PURE__ */ import_react4.default.createElement("footer", { className: "panel-footer" }, /* @__PURE__ */ import_react4.default.createElement("div", { className: "footer-meta" }, /* @__PURE__ */ import_react4.default.createElement("span", null, "карточек ", data.cards.length), /* @__PURE__ */ import_react4.default.createElement("span", { className: "sep" }, "·"), /* @__PURE__ */ import_react4.default.createElement("span", null, "в работе ", inProgress), /* @__PURE__ */ import_react4.default.createElement("span", { className: "sep" }, "·"), /* @__PURE__ */ import_react4.default.createElement("span", null, "колонок ", data.columns.length), model.busy ? /* @__PURE__ */ import_react4.default.createElement(import_react4.default.Fragment, null, /* @__PURE__ */ import_react4.default.createElement("span", { className: "sep" }, "·"), /* @__PURE__ */ import_react4.default.createElement("span", null, "перенос…")) : null), /* @__PURE__ */ import_react4.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: model.refresh, disabled: model.busy }, /* @__PURE__ */ import_react4.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Обновить")));
 }
 function BoardView({ transport, search = "", onSearch }) {
-  const api = (0, import_react4.useMemo)(() => transport ?? createTransport(), [transport]);
+  const api = (0, import_react5.useMemo)(() => transport ?? createTransport(), [transport]);
   const [state, reload] = useBoard(api);
-  const [ownSearch, setOwnSearch] = (0, import_react4.useState)("");
+  const [ownSearch, setOwnSearch] = (0, import_react5.useState)("");
   const activeSearch = onSearch ? search : ownSearch;
   const changeSearch = onSearch ?? setOwnSearch;
-  const [filters, setFilters] = (0, import_react4.useState)(EMPTY_FILTERS);
-  const [collapsed, setCollapsed] = (0, import_react4.useState)({});
-  const [dragId, setDragId] = (0, import_react4.useState)(null);
-  const [dropColumn, setDropColumn] = (0, import_react4.useState)(null);
-  const [pending, setPending] = (0, import_react4.useState)(null);
-  const [actionError2, setActionError] = (0, import_react4.useState)(null);
-  const [busy, setBusy] = (0, import_react4.useState)(false);
-  const [openCardId, setOpenCardId] = (0, import_react4.useState)(null);
+  const [filters, setFilters] = (0, import_react5.useState)(EMPTY_FILTERS);
+  const [collapsed, setCollapsed] = (0, import_react5.useState)({});
+  const [dragId, setDragId] = (0, import_react5.useState)(null);
+  const [dropColumn, setDropColumn] = (0, import_react5.useState)(null);
+  const [pending, setPending] = (0, import_react5.useState)(null);
+  const [actionError2, setActionError] = (0, import_react5.useState)(null);
+  const [busy, setBusy] = (0, import_react5.useState)(false);
+  const [openCardId, setOpenCardId] = (0, import_react5.useState)(null);
   const data = state.data ?? state.lastData;
-  const setFilter = (0, import_react4.useCallback)((key, value) => setFilters((prev) => ({ ...prev, [key]: value })), []);
-  const resetFilters = (0, import_react4.useCallback)(() => setFilters(EMPTY_FILTERS), []);
-  const toggleColumn = (0, import_react4.useCallback)((id) => setCollapsed((prev) => ({ ...prev, [id]: !prev[id] })), []);
-  const moveCard = (0, import_react4.useCallback)(async (cardId, columnId, confirm = false) => {
+  const setFilter = (0, import_react5.useCallback)((key, value) => setFilters((prev) => ({ ...prev, [key]: value })), []);
+  const resetFilters = (0, import_react5.useCallback)(() => setFilters(EMPTY_FILTERS), []);
+  const toggleColumn = (0, import_react5.useCallback)((id) => setCollapsed((prev) => ({ ...prev, [id]: !prev[id] })), []);
+  const moveCard = (0, import_react5.useCallback)(async (cardId, columnId, confirm = false) => {
     setBusy(true);
     setActionError(null);
     setPending(null);
@@ -2338,7 +2956,7 @@ function BoardView({ transport, search = "", onSearch }) {
       setBusy(false);
     }
   }, [api, reload]);
-  const requestMove = (0, import_react4.useCallback)((cardId, columnId) => {
+  const requestMove = (0, import_react5.useCallback)((cardId, columnId) => {
     if (!data) return;
     const card = data.cards.find((item) => item.id === cardId);
     const column = data.columns.find((item) => item.id === columnId);
@@ -2349,7 +2967,7 @@ function BoardView({ transport, search = "", onSearch }) {
     }
     moveCard(cardId, columnId);
   }, [data, moveCard]);
-  const dnd = (0, import_react4.useMemo)(() => ({
+  const dnd = (0, import_react5.useMemo)(() => ({
     dragId,
     dropColumn,
     onDragStart: setDragId,
@@ -2367,7 +2985,7 @@ function BoardView({ transport, search = "", onSearch }) {
     },
     onOpen: setOpenCardId
   }), [dragId, dropColumn, requestMove]);
-  return /* @__PURE__ */ import_react3.default.createElement("section", { className: "surface-panel board orch-board", "aria-label": "Доска оркестратора" }, /* @__PURE__ */ import_react3.default.createElement("style", null, BOARD_CSS), state.status === "ready" ? /* @__PURE__ */ import_react3.default.createElement(
+  return /* @__PURE__ */ import_react4.default.createElement("section", { className: "surface-panel board orch-board", "aria-label": "Доска оркестратора" }, /* @__PURE__ */ import_react4.default.createElement("style", null, BOARD_CSS), /* @__PURE__ */ import_react4.default.createElement("style", null, epic_css_default), state.status === "ready" ? /* @__PURE__ */ import_react4.default.createElement(
     BoardContent,
     {
       model: {
@@ -2389,7 +3007,7 @@ function BoardView({ transport, search = "", onSearch }) {
         refresh: reload
       }
     }
-  ) : /* @__PURE__ */ import_react3.default.createElement("div", { className: "orch-states board-state" }, /* @__PURE__ */ import_react3.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react3.default.createElement(
+  ) : /* @__PURE__ */ import_react4.default.createElement("div", { className: "orch-states board-state" }, /* @__PURE__ */ import_react4.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react4.default.createElement(
     StateView,
     {
       state,
@@ -2400,19 +3018,19 @@ function BoardView({ transport, search = "", onSearch }) {
         text: "В store нет ни одной колонки: создайте колонки и карточки, и доска появится здесь."
       }
     },
-    (lastData) => /* @__PURE__ */ import_react3.default.createElement(BoardSnapshot, { data: lastData })
-  )), openCardId ? /* @__PURE__ */ import_react3.default.createElement(CardDrawer, { cardId: openCardId, transport: api, onClose: () => setOpenCardId(null), onOpenCard: setOpenCardId }) : null);
+    (lastData) => /* @__PURE__ */ import_react4.default.createElement(BoardSnapshot, { data: lastData })
+  )), openCardId ? /* @__PURE__ */ import_react4.default.createElement(CardDrawer, { cardId: openCardId, transport: api, onClose: () => setOpenCardId(null), onOpenCard: setOpenCardId }) : null);
 }
 
 // client-src/screens/placeholder.jsx
-var import_react5 = __toESM(require("react"), 1);
+var import_react6 = __toESM(require("react"), 1);
 function StateView2({ kind = "empty", title, text }) {
-  return /* @__PURE__ */ import_react5.default.createElement("section", { className: "state-view state-" + kind, "data-state": kind, role: "status" }, /* @__PURE__ */ import_react5.default.createElement("h2", { className: "state-title" }, title), text ? /* @__PURE__ */ import_react5.default.createElement("p", { className: "state-text" }, text) : null);
+  return /* @__PURE__ */ import_react6.default.createElement("section", { className: "state-view state-" + kind, "data-state": kind, role: "status" }, /* @__PURE__ */ import_react6.default.createElement("h2", { className: "state-title" }, title), text ? /* @__PURE__ */ import_react6.default.createElement("p", { className: "state-text" }, text) : null);
 }
 
 // client-src/screens/metrics.jsx
-var import_react6 = __toESM(require("react"), 1);
-var import_react7 = require("react");
+var import_react7 = __toESM(require("react"), 1);
+var import_react8 = require("react");
 
 // client-src/styles/metrics-css.js
 var metrics_css_default = `
@@ -2593,7 +3211,7 @@ function formatWindow({ from, to }) {
   if (!from || !to) return "окно не указано";
   return isoMinute(from) + " – " + isoMinute(to) + " UTC";
 }
-function describeError2(cause) {
+function describeError3(cause) {
   const message = cause?.message ?? String(cause);
   if (cause?.code === "NOT_CONNECTED") {
     return { message, hint: "У инструмента metrics нет роута панели: проверьте, что плагин оркестратора загружен." };
@@ -2604,10 +3222,10 @@ function describeError2(cause) {
   return { message };
 }
 function useMetrics(transport, days) {
-  const [state, setState] = (0, import_react7.useState)({ status: "loading" });
-  const [attempt, setAttempt] = (0, import_react7.useState)(0);
-  const reload = (0, import_react7.useCallback)(() => setAttempt((value) => value + 1), []);
-  (0, import_react7.useEffect)(() => {
+  const [state, setState] = (0, import_react8.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react8.useState)(0);
+  const reload = (0, import_react8.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react8.useEffect)(() => {
     let alive = true;
     setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
     transport.metrics(periodWindow(days)).then((value) => {
@@ -2618,7 +3236,7 @@ function useMetrics(transport, days) {
       if (!alive) return;
       setState((prev) => ({
         status: cause?.code === "OFFLINE" ? "offline" : "error",
-        error: describeError2(cause),
+        error: describeError3(cause),
         lastData: prev.data ?? prev.lastData
       }));
     });
@@ -2629,22 +3247,22 @@ function useMetrics(transport, days) {
   return [state, reload];
 }
 function MetricHead({ title, sub }) {
-  return /* @__PURE__ */ import_react6.default.createElement("div", { className: "metric-head" }, /* @__PURE__ */ import_react6.default.createElement("h3", null, title), sub ? /* @__PURE__ */ import_react6.default.createElement("span", { className: "metric-sub" }, sub) : null);
+  return /* @__PURE__ */ import_react7.default.createElement("div", { className: "metric-head" }, /* @__PURE__ */ import_react7.default.createElement("h3", null, title), sub ? /* @__PURE__ */ import_react7.default.createElement("span", { className: "metric-sub" }, sub) : null);
 }
 function NotConnected2({ what }) {
-  return /* @__PURE__ */ import_react6.default.createElement("p", { className: "feed-hint", role: "status" }, NOT_CONNECTED2, ": ", what);
+  return /* @__PURE__ */ import_react7.default.createElement("p", { className: "feed-hint", role: "status" }, NOT_CONNECTED2, ": ", what);
 }
-function Kpi({ label: label2, value, unit, foot }) {
-  return /* @__PURE__ */ import_react6.default.createElement("article", { className: "kpi" }, /* @__PURE__ */ import_react6.default.createElement("span", { className: "kpi-label" }, label2), /* @__PURE__ */ import_react6.default.createElement("span", { className: "kpi-value" }, value, " ", unit ? /* @__PURE__ */ import_react6.default.createElement("span", { className: "unit" }, unit) : null), /* @__PURE__ */ import_react6.default.createElement("span", { className: "kpi-foot" }, foot));
+function Kpi({ label: label3, value, unit, foot }) {
+  return /* @__PURE__ */ import_react7.default.createElement("article", { className: "kpi" }, /* @__PURE__ */ import_react7.default.createElement("span", { className: "kpi-label" }, label3), /* @__PURE__ */ import_react7.default.createElement("span", { className: "kpi-value" }, value, " ", unit ? /* @__PURE__ */ import_react7.default.createElement("span", { className: "unit" }, unit) : null), /* @__PURE__ */ import_react7.default.createElement("span", { className: "kpi-foot" }, foot));
 }
 function DistributionTable({ title, entries }) {
-  return /* @__PURE__ */ import_react6.default.createElement("div", { className: "table-scroll live-table-scroll" }, /* @__PURE__ */ import_react6.default.createElement("table", { className: "iter-table live-table", "aria-label": title }, /* @__PURE__ */ import_react6.default.createElement("thead", null, /* @__PURE__ */ import_react6.default.createElement("tr", null, /* @__PURE__ */ import_react6.default.createElement("th", { scope: "col" }, title), /* @__PURE__ */ import_react6.default.createElement("th", { scope: "col", className: "ta-r" }, "шт"))), /* @__PURE__ */ import_react6.default.createElement("tbody", null, entries.length ? entries.map(([key, count]) => /* @__PURE__ */ import_react6.default.createElement("tr", { key }, /* @__PURE__ */ import_react6.default.createElement("td", { className: "model" }, key), /* @__PURE__ */ import_react6.default.createElement("td", { className: "ta-r" }, count))) : /* @__PURE__ */ import_react6.default.createElement("tr", { className: "is-empty" }, /* @__PURE__ */ import_react6.default.createElement("td", { colSpan: 2 }, "нет данных")))));
+  return /* @__PURE__ */ import_react7.default.createElement("div", { className: "table-scroll live-table-scroll" }, /* @__PURE__ */ import_react7.default.createElement("table", { className: "iter-table live-table", "aria-label": title }, /* @__PURE__ */ import_react7.default.createElement("thead", null, /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("th", { scope: "col" }, title), /* @__PURE__ */ import_react7.default.createElement("th", { scope: "col", className: "ta-r" }, "шт"))), /* @__PURE__ */ import_react7.default.createElement("tbody", null, entries.length ? entries.map(([key, count]) => /* @__PURE__ */ import_react7.default.createElement("tr", { key }, /* @__PURE__ */ import_react7.default.createElement("td", { className: "model" }, key), /* @__PURE__ */ import_react7.default.createElement("td", { className: "ta-r" }, count))) : /* @__PURE__ */ import_react7.default.createElement("tr", { className: "is-empty" }, /* @__PURE__ */ import_react7.default.createElement("td", { colSpan: 2 }, "нет данных")))));
 }
 function LiveBody({ data }) {
-  return /* @__PURE__ */ import_react6.default.createElement(import_react6.default.Fragment, null, /* @__PURE__ */ import_react6.default.createElement("div", { className: "kpi-grid live-kpi", role: "group", "aria-label": "Агрегаты окна" }, /* @__PURE__ */ import_react6.default.createElement(Kpi, { label: "замеров", value: formatNumber(data.measurements.count), foot: "measurements.count" }), /* @__PURE__ */ import_react6.default.createElement(Kpi, { label: "минут замеров", value: formatNumber(data.measurements.totalMin), unit: "мин", foot: "measurements.totalMin" }), /* @__PURE__ */ import_react6.default.createElement(Kpi, { label: "средний замер", value: formatNumber(averageMeasurement(data.measurements)), unit: "мин", foot: "totalMin / count" }), /* @__PURE__ */ import_react6.default.createElement(Kpi, { label: "карточек", value: distributionTotal(data.cardsByColumn), foot: "cards.byColumn" }), /* @__PURE__ */ import_react6.default.createElement(Kpi, { label: "событий", value: distributionTotal(data.eventsByKind), foot: "events.byKind" })), /* @__PURE__ */ import_react6.default.createElement("p", { className: "live-note" }, "Окно: ", formatWindow(data.window)), /* @__PURE__ */ import_react6.default.createElement("div", { className: "live-tables" }, /* @__PURE__ */ import_react6.default.createElement(DistributionTable, { title: "Карточки по колонкам", entries: data.cardsByColumn }), /* @__PURE__ */ import_react6.default.createElement(DistributionTable, { title: "Карточки по статусам", entries: data.cardsByStatus }), /* @__PURE__ */ import_react6.default.createElement(DistributionTable, { title: "События по видам", entries: data.eventsByKind })), /* @__PURE__ */ import_react6.default.createElement("p", { className: "live-note" }, "metrics-report (строки итераций, k, калибровка, эксперименты) не подключён: /metrics отдаёт только агрегаты окна."));
+  return /* @__PURE__ */ import_react7.default.createElement(import_react7.default.Fragment, null, /* @__PURE__ */ import_react7.default.createElement("div", { className: "kpi-grid live-kpi", role: "group", "aria-label": "Агрегаты окна" }, /* @__PURE__ */ import_react7.default.createElement(Kpi, { label: "замеров", value: formatNumber(data.measurements.count), foot: "measurements.count" }), /* @__PURE__ */ import_react7.default.createElement(Kpi, { label: "минут замеров", value: formatNumber(data.measurements.totalMin), unit: "мин", foot: "measurements.totalMin" }), /* @__PURE__ */ import_react7.default.createElement(Kpi, { label: "средний замер", value: formatNumber(averageMeasurement(data.measurements)), unit: "мин", foot: "totalMin / count" }), /* @__PURE__ */ import_react7.default.createElement(Kpi, { label: "карточек", value: distributionTotal(data.cardsByColumn), foot: "cards.byColumn" }), /* @__PURE__ */ import_react7.default.createElement(Kpi, { label: "событий", value: distributionTotal(data.eventsByKind), foot: "events.byKind" })), /* @__PURE__ */ import_react7.default.createElement("p", { className: "live-note" }, "Окно: ", formatWindow(data.window)), /* @__PURE__ */ import_react7.default.createElement("div", { className: "live-tables" }, /* @__PURE__ */ import_react7.default.createElement(DistributionTable, { title: "Карточки по колонкам", entries: data.cardsByColumn }), /* @__PURE__ */ import_react7.default.createElement(DistributionTable, { title: "Карточки по статусам", entries: data.cardsByStatus }), /* @__PURE__ */ import_react7.default.createElement(DistributionTable, { title: "События по видам", entries: data.eventsByKind })), /* @__PURE__ */ import_react7.default.createElement("p", { className: "live-note" }, "metrics-report (строки итераций, k, калибровка, эксперименты) не подключён: /metrics отдаёт только агрегаты окна."));
 }
 function LiveReport({ state, onReload }) {
-  return /* @__PURE__ */ import_react6.default.createElement("section", { className: "metric-card live-metrics", "aria-label": "Живой отчёт metrics-report" }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "metric-head" }, /* @__PURE__ */ import_react6.default.createElement("h3", null, "Живой отчёт metrics-report"), /* @__PURE__ */ import_react6.default.createElement("span", { className: "metric-sub" }, "GET /metrics · агрегаты metric_show"), /* @__PURE__ */ import_react6.default.createElement(
+  return /* @__PURE__ */ import_react7.default.createElement("section", { className: "metric-card live-metrics", "aria-label": "Живой отчёт metrics-report" }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "metric-head" }, /* @__PURE__ */ import_react7.default.createElement("h3", null, "Живой отчёт metrics-report"), /* @__PURE__ */ import_react7.default.createElement("span", { className: "metric-sub" }, "GET /metrics · агрегаты metric_show"), /* @__PURE__ */ import_react7.default.createElement(
     "button",
     {
       className: "btn btn-secondary btn-sm",
@@ -2652,9 +3270,9 @@ function LiveReport({ state, onReload }) {
       onClick: onReload,
       disabled: state.status === "loading"
     },
-    /* @__PURE__ */ import_react6.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }),
+    /* @__PURE__ */ import_react7.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }),
     "Обновить"
-  )), /* @__PURE__ */ import_react6.default.createElement("div", { className: "orch-states metrics-state" }, /* @__PURE__ */ import_react6.default.createElement(
+  )), /* @__PURE__ */ import_react7.default.createElement("div", { className: "orch-states metrics-state" }, /* @__PURE__ */ import_react7.default.createElement(
     StateView,
     {
       state,
@@ -2665,14 +3283,14 @@ function LiveReport({ state, onReload }) {
         text: "metric_show вернул пустые агрегаты: карточек, событий и замеров за период нет."
       }
     },
-    (data) => /* @__PURE__ */ import_react6.default.createElement(LiveBody, { data })
+    (data) => /* @__PURE__ */ import_react7.default.createElement(LiveBody, { data })
   )));
 }
 function MetricsScreen({ transport }) {
-  const api = (0, import_react7.useMemo)(() => transport ?? createTransport(), [transport]);
-  const [days, setDays] = (0, import_react7.useState)(PERIOD_DAYS[0]);
+  const api = (0, import_react8.useMemo)(() => transport ?? createTransport(), [transport]);
+  const [days, setDays] = (0, import_react8.useState)(PERIOD_DAYS[0]);
   const [state, reload] = useMetrics(api, days);
-  return /* @__PURE__ */ import_react6.default.createElement("section", { className: "surface-panel metrics orch-metrics", "aria-label": "Метрики проекта" }, /* @__PURE__ */ import_react6.default.createElement("style", null, metrics_css_default), /* @__PURE__ */ import_react6.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react6.default.createElement("div", { className: "dash" }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "dash-head" }, /* @__PURE__ */ import_react6.default.createElement("div", null, /* @__PURE__ */ import_react6.default.createElement("h1", null, "Метрики"), /* @__PURE__ */ import_react6.default.createElement("p", { className: "dash-sub" }, "meal-provisioning · окно ", days, " дней · агрегаты metric_show")), /* @__PURE__ */ import_react6.default.createElement("div", { className: "seg", role: "group", "aria-label": "Период метрик" }, PERIOD_DAYS.map((value) => /* @__PURE__ */ import_react6.default.createElement(
+  return /* @__PURE__ */ import_react7.default.createElement("section", { className: "surface-panel metrics orch-metrics", "aria-label": "Метрики проекта" }, /* @__PURE__ */ import_react7.default.createElement("style", null, metrics_css_default), /* @__PURE__ */ import_react7.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react7.default.createElement("div", { className: "dash" }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "dash-head" }, /* @__PURE__ */ import_react7.default.createElement("div", null, /* @__PURE__ */ import_react7.default.createElement("h1", null, "Метрики"), /* @__PURE__ */ import_react7.default.createElement("p", { className: "dash-sub" }, "meal-provisioning · окно ", days, " дней · агрегаты metric_show")), /* @__PURE__ */ import_react7.default.createElement("div", { className: "seg", role: "group", "aria-label": "Период метрик" }, PERIOD_DAYS.map((value) => /* @__PURE__ */ import_react7.default.createElement(
     "button",
     {
       key: value,
@@ -2683,7 +3301,7 @@ function MetricsScreen({ transport }) {
     },
     value,
     " дней"
-  )))), /* @__PURE__ */ import_react6.default.createElement("div", { className: "kpi-grid", "aria-label": "Ключевые метрики" }, KPI_CARDS.map((card) => /* @__PURE__ */ import_react6.default.createElement(
+  )))), /* @__PURE__ */ import_react7.default.createElement("div", { className: "kpi-grid", "aria-label": "Ключевые метрики" }, KPI_CARDS.map((card) => /* @__PURE__ */ import_react7.default.createElement(
     Kpi,
     {
       key: card.label,
@@ -2692,12 +3310,12 @@ function MetricsScreen({ transport }) {
       unit: card.unit,
       foot: NOT_CONNECTED2 + ": " + card.missing
     }
-  ))), /* @__PURE__ */ import_react6.default.createElement(LiveReport, { state, onReload: reload }), /* @__PURE__ */ import_react6.default.createElement("div", { className: "charts-row" }, /* @__PURE__ */ import_react6.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react6.default.createElement(MetricHead, { title: "Цикл-тайм по итерациям", sub: "мин · цель 30" }), /* @__PURE__ */ import_react6.default.createElement(NotConnected2, { what: "нет строк итераций для графика" })), /* @__PURE__ */ import_react6.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react6.default.createElement(MetricHead, { title: "Ошибка по C", sub: "ошибка, %" }), /* @__PURE__ */ import_react6.default.createElement(NotConnected2, { what: "нет пар оценка→факт по C" }))), /* @__PURE__ */ import_react6.default.createElement("div", { className: "bottom-row" }, /* @__PURE__ */ import_react6.default.createElement("article", { className: "metric-card table-card" }, /* @__PURE__ */ import_react6.default.createElement(MetricHead, { title: "Последние 20 итераций", sub: "metrics-report не подключён" }), /* @__PURE__ */ import_react6.default.createElement(NotConnected2, { what: "нет строк итераций" })), /* @__PURE__ */ import_react6.default.createElement("div", { className: "bottom-side" }, /* @__PURE__ */ import_react6.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react6.default.createElement(MetricHead, { title: "start_lag vs работа", sub: "медиана, мин" }), /* @__PURE__ */ import_react6.default.createElement(NotConnected2, { what: "нет строк итераций" })), /* @__PURE__ */ import_react6.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react6.default.createElement(MetricHead, { title: "Калибровка", sub: "k по модели × C" }), /* @__PURE__ */ import_react6.default.createElement(NotConnected2, { what: "/metrics не отдаёт калибровку" })))), /* @__PURE__ */ import_react6.default.createElement("section", { className: "exp-section", "aria-label": "Эксперименты" }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "exp-head" }, /* @__PURE__ */ import_react6.default.createElement("div", null, /* @__PURE__ */ import_react6.default.createElement("h2", null, "Эксперименты"), /* @__PURE__ */ import_react6.default.createElement("p", { className: "exp-sub" }, "Идущие, последние решения и бюджет ошибок")), /* @__PURE__ */ import_react6.default.createElement("span", { className: "exp-count" }, NOT_CONNECTED2)), /* @__PURE__ */ import_react6.default.createElement(NotConnected2, { what: "у панели нет роута экспериментов" }))));
+  ))), /* @__PURE__ */ import_react7.default.createElement(LiveReport, { state, onReload: reload }), /* @__PURE__ */ import_react7.default.createElement("div", { className: "charts-row" }, /* @__PURE__ */ import_react7.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react7.default.createElement(MetricHead, { title: "Цикл-тайм по итерациям", sub: "мин · цель 30" }), /* @__PURE__ */ import_react7.default.createElement(NotConnected2, { what: "нет строк итераций для графика" })), /* @__PURE__ */ import_react7.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react7.default.createElement(MetricHead, { title: "Ошибка по C", sub: "ошибка, %" }), /* @__PURE__ */ import_react7.default.createElement(NotConnected2, { what: "нет пар оценка→факт по C" }))), /* @__PURE__ */ import_react7.default.createElement("div", { className: "bottom-row" }, /* @__PURE__ */ import_react7.default.createElement("article", { className: "metric-card table-card" }, /* @__PURE__ */ import_react7.default.createElement(MetricHead, { title: "Последние 20 итераций", sub: "metrics-report не подключён" }), /* @__PURE__ */ import_react7.default.createElement(NotConnected2, { what: "нет строк итераций" })), /* @__PURE__ */ import_react7.default.createElement("div", { className: "bottom-side" }, /* @__PURE__ */ import_react7.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react7.default.createElement(MetricHead, { title: "start_lag vs работа", sub: "медиана, мин" }), /* @__PURE__ */ import_react7.default.createElement(NotConnected2, { what: "нет строк итераций" })), /* @__PURE__ */ import_react7.default.createElement("article", { className: "metric-card" }, /* @__PURE__ */ import_react7.default.createElement(MetricHead, { title: "Калибровка", sub: "k по модели × C" }), /* @__PURE__ */ import_react7.default.createElement(NotConnected2, { what: "/metrics не отдаёт калибровку" })))), /* @__PURE__ */ import_react7.default.createElement("section", { className: "exp-section", "aria-label": "Эксперименты" }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "exp-head" }, /* @__PURE__ */ import_react7.default.createElement("div", null, /* @__PURE__ */ import_react7.default.createElement("h2", null, "Эксперименты"), /* @__PURE__ */ import_react7.default.createElement("p", { className: "exp-sub" }, "Идущие, последние решения и бюджет ошибок")), /* @__PURE__ */ import_react7.default.createElement("span", { className: "exp-count" }, NOT_CONNECTED2)), /* @__PURE__ */ import_react7.default.createElement(NotConnected2, { what: "у панели нет роута экспериментов" }))));
 }
 
 // client-src/screens/journal.jsx
-var import_react8 = __toESM(require("react"), 1);
-var import_react9 = require("react");
+var import_react9 = __toESM(require("react"), 1);
+var import_react10 = require("react");
 
 // client-src/styles/journal-css.js
 var journal_css_default = `/* S5 · Журнал событий - стили страницы 05-journal макета
@@ -2972,7 +3590,7 @@ async function readJournalTail(transport, since) {
   if (!Array.isArray(response?.events)) throw new ToolError("MALFORMED", "Ответ журнала без списка events");
   return response.events.map(parseJournalEvent);
 }
-function describeError3(cause) {
+function describeError4(cause) {
   const message = cause?.message ?? String(cause);
   if (cause?.code === "NOT_CONNECTED") {
     return {
@@ -2984,10 +3602,10 @@ function describeError3(cause) {
   return { title: "Не удалось загрузить журнал", message };
 }
 function useJournalFeed(transport) {
-  const [state, setState] = (0, import_react9.useState)({ status: "loading" });
-  const [attempt, setAttempt] = (0, import_react9.useState)(0);
-  const reload = (0, import_react9.useCallback)(() => setAttempt((value) => value + 1), []);
-  (0, import_react9.useEffect)(() => {
+  const [state, setState] = (0, import_react10.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react10.useState)(0);
+  const reload = (0, import_react10.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react10.useEffect)(() => {
     let alive = true;
     setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
     loadJournalEvents(transport).then((feed) => {
@@ -2997,7 +3615,7 @@ function useJournalFeed(transport) {
       if (!alive) return;
       setState((prev) => ({
         status: cause?.code === "OFFLINE" ? "offline" : "error",
-        error: describeError3(cause),
+        error: describeError4(cause),
         lastData: prev.data ?? prev.lastData
       }));
     });
@@ -3008,20 +3626,20 @@ function useJournalFeed(transport) {
   return [state, reload];
 }
 function TypeFilter({ options, selected, onToggle }) {
-  return /* @__PURE__ */ import_react8.default.createElement("div", { className: "field j-types-field" }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "field-label" }, "Типы событий"), /* @__PURE__ */ import_react8.default.createElement("div", { className: "seg j-types", role: "group", "aria-label": "Типы событий" }, options.length === 0 ? /* @__PURE__ */ import_react8.default.createElement("span", { className: "j-types-empty" }, "нет событий") : null, options.map((type) => {
+  return /* @__PURE__ */ import_react9.default.createElement("div", { className: "field j-types-field" }, /* @__PURE__ */ import_react9.default.createElement("span", { className: "field-label" }, "Типы событий"), /* @__PURE__ */ import_react9.default.createElement("div", { className: "seg j-types", role: "group", "aria-label": "Типы событий" }, options.length === 0 ? /* @__PURE__ */ import_react9.default.createElement("span", { className: "j-types-empty" }, "нет событий") : null, options.map((type) => {
     const info = typeInfo(type);
     const on = selected.includes(type);
-    return /* @__PURE__ */ import_react8.default.createElement("button", { key: type, type: "button", className: on ? "is-active" : void 0, "aria-pressed": on, onClick: () => onToggle(type) }, info.label);
+    return /* @__PURE__ */ import_react9.default.createElement("button", { key: type, type: "button", className: on ? "is-active" : void 0, "aria-pressed": on, onClick: () => onToggle(type) }, info.label);
   })));
 }
-function SelectFilter({ id, label: label2, allLabel, value, options, onChange }) {
-  return /* @__PURE__ */ import_react8.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react8.default.createElement("label", { className: "field-label", htmlFor: id }, label2), /* @__PURE__ */ import_react8.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react8.default.createElement("select", { className: "select", id, value, onChange: (event) => onChange(event.target.value) }, /* @__PURE__ */ import_react8.default.createElement("option", { value: ALL }, allLabel), options.map((option) => /* @__PURE__ */ import_react8.default.createElement("option", { key: option, value: option }, option))), /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })));
+function SelectFilter({ id, label: label3, allLabel, value, options, onChange }) {
+  return /* @__PURE__ */ import_react9.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react9.default.createElement("label", { className: "field-label", htmlFor: id }, label3), /* @__PURE__ */ import_react9.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react9.default.createElement("select", { className: "select", id, value, onChange: (event) => onChange(event.target.value) }, /* @__PURE__ */ import_react9.default.createElement("option", { value: ALL }, allLabel), options.map((option) => /* @__PURE__ */ import_react9.default.createElement("option", { key: option, value: option }, option))), /* @__PURE__ */ import_react9.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })));
 }
-function DateFilter({ id, label: label2, value, onChange }) {
-  return /* @__PURE__ */ import_react8.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react8.default.createElement("label", { className: "field-label", htmlFor: id }, label2), /* @__PURE__ */ import_react8.default.createElement("input", { className: "input", type: "date", id, value, onChange: (event) => onChange(event.target.value) }));
+function DateFilter({ id, label: label3, value, onChange }) {
+  return /* @__PURE__ */ import_react9.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react9.default.createElement("label", { className: "field-label", htmlFor: id }, label3), /* @__PURE__ */ import_react9.default.createElement("input", { className: "input", type: "date", id, value, onChange: (event) => onChange(event.target.value) }));
 }
 function SearchFilter({ value, onChange }) {
-  return /* @__PURE__ */ import_react8.default.createElement("div", { className: "field field-search" }, /* @__PURE__ */ import_react8.default.createElement("label", { className: "field-label", htmlFor: "j-search" }, "Поиск"), /* @__PURE__ */ import_react8.default.createElement("div", { className: "search" }, /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react8.default.createElement(
+  return /* @__PURE__ */ import_react9.default.createElement("div", { className: "field field-search" }, /* @__PURE__ */ import_react9.default.createElement("label", { className: "field-label", htmlFor: "j-search" }, "Поиск"), /* @__PURE__ */ import_react9.default.createElement("div", { className: "search" }, /* @__PURE__ */ import_react9.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react9.default.createElement(
     "input",
     {
       className: "input",
@@ -3031,23 +3649,23 @@ function SearchFilter({ value, onChange }) {
       value,
       onChange: (event) => onChange(event.target.value)
     }
-  ), value ? /* @__PURE__ */ import_react8.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => onChange("") }, /* @__PURE__ */ import_react8.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null));
+  ), value ? /* @__PURE__ */ import_react9.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => onChange("") }, /* @__PURE__ */ import_react9.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null));
 }
 function Filters({ model }) {
   const { filters, typeOptions, actorOptions, cardOptions, onPatch, onToggleType } = model;
-  return /* @__PURE__ */ import_react8.default.createElement("div", { className: "journal-filters" }, /* @__PURE__ */ import_react8.default.createElement(TypeFilter, { options: typeOptions, selected: filters.types, onToggle: onToggleType }), /* @__PURE__ */ import_react8.default.createElement(SelectFilter, { id: "j-card", label: "Карточка", allLabel: "Все карточки", value: filters.card, options: cardOptions, onChange: (value) => onPatch("card", value) }), /* @__PURE__ */ import_react8.default.createElement(SelectFilter, { id: "j-actor", label: "Агент", allLabel: "Все агенты", value: filters.actor, options: actorOptions, onChange: (value) => onPatch("actor", value) }), /* @__PURE__ */ import_react8.default.createElement(DateFilter, { id: "j-from", label: "С даты", value: filters.from, onChange: (value) => onPatch("from", value) }), /* @__PURE__ */ import_react8.default.createElement(DateFilter, { id: "j-to", label: "По дату", value: filters.to, onChange: (value) => onPatch("to", value) }), /* @__PURE__ */ import_react8.default.createElement(SearchFilter, { value: filters.search, onChange: (value) => onPatch("search", value) }));
+  return /* @__PURE__ */ import_react9.default.createElement("div", { className: "journal-filters" }, /* @__PURE__ */ import_react9.default.createElement(TypeFilter, { options: typeOptions, selected: filters.types, onToggle: onToggleType }), /* @__PURE__ */ import_react9.default.createElement(SelectFilter, { id: "j-card", label: "Карточка", allLabel: "Все карточки", value: filters.card, options: cardOptions, onChange: (value) => onPatch("card", value) }), /* @__PURE__ */ import_react9.default.createElement(SelectFilter, { id: "j-actor", label: "Агент", allLabel: "Все агенты", value: filters.actor, options: actorOptions, onChange: (value) => onPatch("actor", value) }), /* @__PURE__ */ import_react9.default.createElement(DateFilter, { id: "j-from", label: "С даты", value: filters.from, onChange: (value) => onPatch("from", value) }), /* @__PURE__ */ import_react9.default.createElement(DateFilter, { id: "j-to", label: "По дату", value: filters.to, onChange: (value) => onPatch("to", value) }), /* @__PURE__ */ import_react9.default.createElement(SearchFilter, { value: filters.search, onChange: (value) => onPatch("search", value) }));
 }
 function LiveBar({ model }) {
   const { live, pending, error, onToggle, onFlush } = model;
-  return /* @__PURE__ */ import_react8.default.createElement("div", { className: "journal-live" + (live ? "" : " is-paused") + (error ? " is-down" : ""), "aria-label": "Живая лента" }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "live-status", title: error ?? void 0 }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "live-dot", "aria-hidden": "true" }), error ? "нет связи" : live ? "live" : "пауза"), /* @__PURE__ */ import_react8.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", "aria-pressed": !live, onClick: onToggle }, /* @__PURE__ */ import_react8.default.createElement("i", { className: "i " + (live ? "i-pause" : "i-play"), "aria-hidden": "true" }), live ? "Пауза" : "Продолжить"), pending.length ? /* @__PURE__ */ import_react8.default.createElement("button", { className: "btn btn-ghost btn-sm j-new", type: "button", onClick: onFlush }, "+", pending.length, " новых") : null);
+  return /* @__PURE__ */ import_react9.default.createElement("div", { className: "journal-live" + (live ? "" : " is-paused") + (error ? " is-down" : ""), "aria-label": "Живая лента" }, /* @__PURE__ */ import_react9.default.createElement("span", { className: "live-status", title: error ?? void 0 }, /* @__PURE__ */ import_react9.default.createElement("span", { className: "live-dot", "aria-hidden": "true" }), error ? "нет связи" : live ? "live" : "пауза"), /* @__PURE__ */ import_react9.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", "aria-pressed": !live, onClick: onToggle }, /* @__PURE__ */ import_react9.default.createElement("i", { className: "i " + (live ? "i-pause" : "i-play"), "aria-hidden": "true" }), live ? "Пауза" : "Продолжить"), pending.length ? /* @__PURE__ */ import_react9.default.createElement("button", { className: "btn btn-ghost btn-sm j-new", type: "button", onClick: onFlush }, "+", pending.length, " новых") : null);
 }
 function JournalRow({ event, onOpenCard }) {
   const info = typeInfo(event.type);
-  return /* @__PURE__ */ import_react8.default.createElement("li", { className: "j-row" }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "j-icon" + (info.tone ? " " + info.tone : ""), "aria-hidden": "true" }, /* @__PURE__ */ import_react8.default.createElement("i", { className: "i " + info.icon })), /* @__PURE__ */ import_react8.default.createElement("p", { className: "j-text" }, eventTitle(event)), event.cardId ? /* @__PURE__ */ import_react8.default.createElement("button", { className: "j-card", type: "button", onClick: () => onOpenCard(event.cardId) }, event.cardId) : /* @__PURE__ */ import_react8.default.createElement("span", { className: "j-card j-card-none" }, "-"), /* @__PURE__ */ import_react8.default.createElement("span", { className: "j-actor" }, event.actor), /* @__PURE__ */ import_react8.default.createElement("span", { className: "j-agent" }, info.label, event.arm === null ? "" : " · arm " + event.arm), /* @__PURE__ */ import_react8.default.createElement("time", { className: "j-time", dateTime: event.ts }, timeLabel(event.ts)));
+  return /* @__PURE__ */ import_react9.default.createElement("li", { className: "j-row" }, /* @__PURE__ */ import_react9.default.createElement("span", { className: "j-icon" + (info.tone ? " " + info.tone : ""), "aria-hidden": "true" }, /* @__PURE__ */ import_react9.default.createElement("i", { className: "i " + info.icon })), /* @__PURE__ */ import_react9.default.createElement("p", { className: "j-text" }, eventTitle(event)), event.cardId ? /* @__PURE__ */ import_react9.default.createElement("button", { className: "j-card", type: "button", onClick: () => onOpenCard(event.cardId) }, event.cardId) : /* @__PURE__ */ import_react9.default.createElement("span", { className: "j-card j-card-none" }, "-"), /* @__PURE__ */ import_react9.default.createElement("span", { className: "j-actor" }, event.actor), /* @__PURE__ */ import_react9.default.createElement("span", { className: "j-agent" }, info.label, event.arm === null ? "" : " · arm " + event.arm), /* @__PURE__ */ import_react9.default.createElement("time", { className: "j-time", dateTime: event.ts }, timeLabel(event.ts)));
 }
 function JournalFeed({ model }) {
   const { state, page, groups, filtered, filters, today, incomplete, onRetry, onReset, onLoadOlder, onOpenCard, scrollRef, onScroll } = model;
-  return /* @__PURE__ */ import_react8.default.createElement("div", { className: "journal-scroll", "aria-label": "Лента событий", ref: scrollRef, onScroll }, /* @__PURE__ */ import_react8.default.createElement("div", { className: "orch-states journal-state" }, /* @__PURE__ */ import_react8.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react8.default.createElement(
+  return /* @__PURE__ */ import_react9.default.createElement("div", { className: "journal-scroll", "aria-label": "Лента событий", ref: scrollRef, onScroll }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "orch-states journal-state" }, /* @__PURE__ */ import_react9.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react9.default.createElement(
     StateView,
     {
       state,
@@ -3055,7 +3673,7 @@ function JournalFeed({ model }) {
       skeleton: "list",
       empty: { title: "Журнал пуст", text: "Плагин ещё не записал ни одного события." }
     },
-    () => filtered.length ? /* @__PURE__ */ import_react8.default.createElement(import_react8.default.Fragment, null, groups.map((group) => /* @__PURE__ */ import_react8.default.createElement("div", { key: group.day }, /* @__PURE__ */ import_react8.default.createElement("div", { className: "day-head" }, /* @__PURE__ */ import_react8.default.createElement("h2", null, dayLabel(group.day, today)), /* @__PURE__ */ import_react8.default.createElement("span", null, group.events.length, " событий")), /* @__PURE__ */ import_react8.default.createElement("ol", { className: "journal-list" }, group.events.map((event) => /* @__PURE__ */ import_react8.default.createElement(JournalRow, { key: event.id, event, onOpenCard }))))), /* @__PURE__ */ import_react8.default.createElement("div", { className: "feed-more" }, /* @__PURE__ */ import_react8.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: onLoadOlder, disabled: page.nextCursor === null }, page.nextCursor === null ? "Старых событий нет" : "Показать ещё"), /* @__PURE__ */ import_react8.default.createElement("span", { className: "feed-count" }, "Показано ", page.events.length, " из ", page.total, incomplete ? " · загружено не всё" : ""))) : /* @__PURE__ */ import_react8.default.createElement("div", { className: "empty-found" }, /* @__PURE__ */ import_react8.default.createElement("p", { className: "feed-hint" }, "Нет событий по фильтру."), hasJournalFilters(filters) ? /* @__PURE__ */ import_react8.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onReset }, "Сбросить фильтры") : null)
+    () => filtered.length ? /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, groups.map((group) => /* @__PURE__ */ import_react9.default.createElement("div", { key: group.day }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "day-head" }, /* @__PURE__ */ import_react9.default.createElement("h2", null, dayLabel(group.day, today)), /* @__PURE__ */ import_react9.default.createElement("span", null, group.events.length, " событий")), /* @__PURE__ */ import_react9.default.createElement("ol", { className: "journal-list" }, group.events.map((event) => /* @__PURE__ */ import_react9.default.createElement(JournalRow, { key: event.id, event, onOpenCard }))))), /* @__PURE__ */ import_react9.default.createElement("div", { className: "feed-more" }, /* @__PURE__ */ import_react9.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: onLoadOlder, disabled: page.nextCursor === null }, page.nextCursor === null ? "Старых событий нет" : "Показать ещё"), /* @__PURE__ */ import_react9.default.createElement("span", { className: "feed-count" }, "Показано ", page.events.length, " из ", page.total, incomplete ? " · загружено не всё" : ""))) : /* @__PURE__ */ import_react9.default.createElement("div", { className: "empty-found" }, /* @__PURE__ */ import_react9.default.createElement("p", { className: "feed-hint" }, "Нет событий по фильтру."), hasJournalFilters(filters) ? /* @__PURE__ */ import_react9.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onReset }, "Сбросить фильтры") : null)
   )));
 }
 function JournalView({
@@ -3064,50 +3682,50 @@ function JournalView({
   windowSize = WINDOW_SIZE,
   pollIntervalMs = POLL_INTERVAL_MS
 }) {
-  const transport = (0, import_react9.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react10.useMemo)(() => provided ?? createTransport(), [provided]);
   const [state, reload] = useJournalFeed(transport);
-  const [filters, setFilters] = (0, import_react9.useState)(EMPTY_FILTERS2);
-  const [liveEvents, setLiveEvents] = (0, import_react9.useState)([]);
-  const [pending, setPending] = (0, import_react9.useState)([]);
-  const [live, setLive] = (0, import_react9.useState)(true);
-  const [liveError, setLiveError] = (0, import_react9.useState)(null);
-  const [shownCursor, setShownCursor] = (0, import_react9.useState)(null);
-  const [openCardId, setOpenCardId] = (0, import_react9.useState)(null);
-  const scrollRef = (0, import_react9.useRef)(null);
+  const [filters, setFilters] = (0, import_react10.useState)(EMPTY_FILTERS2);
+  const [liveEvents, setLiveEvents] = (0, import_react10.useState)([]);
+  const [pending, setPending] = (0, import_react10.useState)([]);
+  const [live, setLive] = (0, import_react10.useState)(true);
+  const [liveError, setLiveError] = (0, import_react10.useState)(null);
+  const [shownCursor, setShownCursor] = (0, import_react10.useState)(null);
+  const [openCardId, setOpenCardId] = (0, import_react10.useState)(null);
+  const scrollRef = (0, import_react10.useRef)(null);
   const loaded = state.data?.events ?? state.lastData?.events ?? [];
   const incomplete = state.data?.complete === false || state.lastData?.complete === false;
-  const events = (0, import_react9.useMemo)(() => sortNewestFirst(dedupeById([...liveEvents, ...loaded])), [liveEvents, loaded]);
-  const typeOptions = (0, import_react9.useMemo)(() => {
+  const events = (0, import_react10.useMemo)(() => sortNewestFirst(dedupeById([...liveEvents, ...loaded])), [liveEvents, loaded]);
+  const typeOptions = (0, import_react10.useMemo)(() => {
     const present = new Set(events.map((event) => event.type));
     const known = JOURNAL_TYPES.map((info) => info.id).filter((id) => present.has(id));
     const rest = [...present].filter((id) => !known.includes(id)).sort();
     const selected = filters.types.filter((id) => !present.has(id));
     return [...known, ...rest, ...selected];
   }, [events, filters.types]);
-  const actorOptions = (0, import_react9.useMemo)(() => {
+  const actorOptions = (0, import_react10.useMemo)(() => {
     const options = new Set(events.map((event) => event.actor));
     if (filters.actor !== ALL) options.add(filters.actor);
     return [...options].sort();
   }, [events, filters.actor]);
-  const cardOptions = (0, import_react9.useMemo)(() => {
+  const cardOptions = (0, import_react10.useMemo)(() => {
     const options = new Set(events.map((event) => event.cardId).filter((id) => id !== null));
     if (filters.card !== ALL) options.add(filters.card);
     return [...options].sort();
   }, [events, filters.card]);
-  const filtered = (0, import_react9.useMemo)(() => filterJournalEvents(events, filters), [events, filters]);
-  const page = (0, import_react9.useMemo)(() => pageByCursor(filtered, shownCursor, windowSize), [filtered, shownCursor, windowSize]);
-  const groups = (0, import_react9.useMemo)(() => groupByDay(page.events), [page.events]);
-  (0, import_react9.useEffect)(() => {
+  const filtered = (0, import_react10.useMemo)(() => filterJournalEvents(events, filters), [events, filters]);
+  const page = (0, import_react10.useMemo)(() => pageByCursor(filtered, shownCursor, windowSize), [filtered, shownCursor, windowSize]);
+  const groups = (0, import_react10.useMemo)(() => groupByDay(page.events), [page.events]);
+  (0, import_react10.useEffect)(() => {
     setShownCursor(null);
   }, [filters]);
-  const lastIdRef = (0, import_react9.useRef)(0);
+  const lastIdRef = (0, import_react10.useRef)(0);
   const knownMax = [...events, ...pending].reduce((max, event) => Math.max(max, event.id), 0);
   lastIdRef.current = Math.max(lastIdRef.current, knownMax);
-  const liveRef = (0, import_react9.useRef)(live);
+  const liveRef = (0, import_react10.useRef)(live);
   liveRef.current = live;
-  const pollBusy = (0, import_react9.useRef)(false);
+  const pollBusy = (0, import_react10.useRef)(false);
   const pollable = state.status === "ready" || state.status === "empty";
-  (0, import_react9.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     if (!pollable) return void 0;
     const timer = setInterval(async () => {
       if (pollBusy.current) return;
@@ -3127,29 +3745,29 @@ function JournalView({
     }, pollIntervalMs);
     return () => clearInterval(timer);
   }, [transport, pollIntervalMs, pollable]);
-  const patchFilter = (0, import_react9.useCallback)((key, value) => setFilters((prev) => ({ ...prev, [key]: value })), []);
-  const toggleType = (0, import_react9.useCallback)((type) => setFilters((prev) => ({
+  const patchFilter = (0, import_react10.useCallback)((key, value) => setFilters((prev) => ({ ...prev, [key]: value })), []);
+  const toggleType = (0, import_react10.useCallback)((type) => setFilters((prev) => ({
     ...prev,
     types: prev.types.includes(type) ? prev.types.filter((item) => item !== type) : [...prev.types, type]
   })), []);
-  const resetFilters = (0, import_react9.useCallback)(() => setFilters(EMPTY_FILTERS2), []);
-  const flushPending = (0, import_react9.useCallback)(() => {
+  const resetFilters = (0, import_react10.useCallback)(() => setFilters(EMPTY_FILTERS2), []);
+  const flushPending = (0, import_react10.useCallback)(() => {
     setLiveEvents((prev) => [...pending, ...prev]);
     setPending([]);
   }, [pending]);
-  const toggleLive = (0, import_react9.useCallback)(() => {
+  const toggleLive = (0, import_react10.useCallback)(() => {
     if (!live) flushPending();
     setLive((value) => !value);
   }, [live, flushPending]);
-  const loadOlder = (0, import_react9.useCallback)(() => {
+  const loadOlder = (0, import_react10.useCallback)(() => {
     if (page.nextCursor !== null) setShownCursor(page.nextCursor);
   }, [page.nextCursor]);
-  const onScroll = (0, import_react9.useCallback)(() => {
+  const onScroll = (0, import_react10.useCallback)(() => {
     const element = scrollRef.current;
     if (element && element.scrollTop <= 8 && page.nextCursor !== null) setShownCursor(page.nextCursor);
   }, [page.nextCursor]);
   const feedState = state.status === "empty" && events.length ? { status: "ready" } : state;
-  return /* @__PURE__ */ import_react8.default.createElement(import_react8.default.Fragment, null, /* @__PURE__ */ import_react8.default.createElement("section", { className: "surface-panel journal orch-journal", "aria-label": "Журнал событий оркестратора" }, /* @__PURE__ */ import_react8.default.createElement("style", null, journal_css_default), /* @__PURE__ */ import_react8.default.createElement(Filters, { model: { filters, typeOptions, actorOptions, cardOptions, onPatch: patchFilter, onToggleType: toggleType } }), /* @__PURE__ */ import_react8.default.createElement(LiveBar, { model: { live, pending, error: liveError, onToggle: toggleLive, onFlush: flushPending } }), /* @__PURE__ */ import_react8.default.createElement(JournalFeed, { model: {
+  return /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, /* @__PURE__ */ import_react9.default.createElement("section", { className: "surface-panel journal orch-journal", "aria-label": "Журнал событий оркестратора" }, /* @__PURE__ */ import_react9.default.createElement("style", null, journal_css_default), /* @__PURE__ */ import_react9.default.createElement(Filters, { model: { filters, typeOptions, actorOptions, cardOptions, onPatch: patchFilter, onToggleType: toggleType } }), /* @__PURE__ */ import_react9.default.createElement(LiveBar, { model: { live, pending, error: liveError, onToggle: toggleLive, onFlush: flushPending } }), /* @__PURE__ */ import_react9.default.createElement(JournalFeed, { model: {
     state: feedState,
     incomplete,
     page,
@@ -3163,23 +3781,21 @@ function JournalView({
     onOpenCard: setOpenCardId,
     scrollRef,
     onScroll
-  } })), openCardId ? /* @__PURE__ */ import_react8.default.createElement(CardDrawer, { cardId: openCardId, transport, onClose: () => setOpenCardId(null), onOpenCard: setOpenCardId }) : null);
+  } })), openCardId ? /* @__PURE__ */ import_react9.default.createElement(CardDrawer, { cardId: openCardId, transport, onClose: () => setOpenCardId(null), onOpenCard: setOpenCardId }) : null);
 }
-var Component = JournalView;
+var Component2 = JournalView;
 
 // client-src/screens/sidebar.jsx
-var import_react10 = __toESM(require("react"), 1);
-var import_react11 = require("react");
+var import_react11 = __toESM(require("react"), 1);
+var import_react12 = require("react");
 
 // client-src/styles/sidebar-css.js
 var sidebar_css_default = `@scope (.orch-sb) {
   :scope {
-    --sb-w: 380px;
     display: flex;
     flex-direction: column;
-    width: var(--sb-w);
-    min-width: 320px;
-    max-width: 480px;
+    width: 100%;
+    min-width: 0;
     height: 100%;
     max-height: 100vh;
     overflow: hidden;
@@ -3201,13 +3817,13 @@ var sidebar_css_default = `@scope (.orch-sb) {
   .sb-pool { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .sb-pool-label { color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .sb-pool-group { display: inline-flex; align-items: center; gap: 4px; min-width: 0; cursor: default; }
-  .sb-pool-name { max-width: 72px; overflow: hidden; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); text-overflow: ellipsis; white-space: nowrap; }
+  .sb-pool-name { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); text-transform: capitalize; white-space: nowrap; }
   .pdots { display: inline-flex; align-items: center; gap: 2px; }
   .pd { display: inline-block; width: 6px; height: 6px; flex: none; border: 1px solid var(--border-strong); border-radius: 50%; background: transparent; }
   .pd.on { border-color: var(--accent); background: var(--accent); }
   .sb-release { display: inline-flex; align-items: center; flex: none; height: 22px; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .sb-open { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 28px; padding: 0 8px; border-radius: var(--r-icon); color: var(--accent-ink); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; text-decoration: none; white-space: nowrap; }
-  .sb-open:hover { background: var(--accent-soft); }
+  .sb-open { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; height: 28px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--r-card); color: var(--accent-ink); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; text-decoration: none; white-space: nowrap; }
+  .sb-open:hover { background: var(--surface-2); }
 
   /* ---------- каркас: стек, полосы, выезжающие панели ---------- */
   .sb-main { position: relative; display: flex; flex: 1; min-height: 0; gap: 8px; padding: 8px 10px; }
@@ -3247,27 +3863,41 @@ var sidebar_css_default = `@scope (.orch-sb) {
   .sb-cards { display: flex; flex-direction: column; gap: 8px; }
   .sb-empty { padding: 8px 2px; color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); }
 
-  /* ---------- компактная карточка (task-card app.css) ---------- */
-  .sb-card { position: relative; display: grid; gap: 6px; padding: 8px 8px 8px 12px; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); }
-  .sb-card::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 3px; background: var(--type-color, var(--border-strong)); }
+  /* ---------- компактная карточка (task-card components.css) ---------- */
+  .sb-card { position: relative; display: flex; flex-direction: column; gap: 6px; min-height: 84px; padding: 10px 10px 10px 14px; border: 2px solid var(--border); border-radius: var(--r-card); background: var(--surface); color: var(--text); transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out); }
+  .sb-card:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+  .sb-card:active { transform: scale(0.99); }
+  .sb-card::before { content: ""; position: absolute; top: 8px; bottom: 8px; left: 0; width: 6px; border-radius: 0 3px 3px 0; background: var(--type-color, var(--border-strong)); }
   .sb-card[data-type="feat"] { --type-color: var(--type-feat-strip); }
   .sb-card[data-type="bug"] { --type-color: var(--type-bug-strip); }
   .sb-card[data-type="process"] { --type-color: var(--type-process-strip); }
   .sb-card[data-type="ci"] { --type-color: var(--type-ci-strip); }
   .sb-card[data-type="docs"] { --type-color: var(--type-docs-strip); }
   .sb-card[data-type="tech"] { --type-color: var(--type-tech-strip); }
-  .sb-card-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
-  .sb-card-id { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: var(--lh-micro); }
-  .sb-card-priority { color: var(--text); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; }
-  .sb-card-c { display: inline-flex; align-items: center; height: 16px; padding: 0 4px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-dim); font-family: var(--font-mono); font-size: 10px; font-weight: 600; }
-  .sb-status { width: 8px; height: 8px; margin-left: auto; flex: none; border-radius: 50%; background: var(--st-waiting, var(--text-muted)); }
-  .sb-status[data-status="running"], .sb-status[data-status="done"] { background: var(--st-running, var(--success)); }
-  .sb-status[data-status="blocked"] { background: var(--st-blocked, var(--warning)); }
-  .sb-status[data-status="failed"] { background: var(--st-failed, var(--danger)); }
-  .sb-card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; overflow-wrap: anywhere; }
-  .sb-card-meta { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
-  .sb-card-agent { overflow: hidden; font-family: var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
-  .sb-card-tags { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sb-card[data-status="running"] { background: color-mix(in srgb, var(--success) 4%, var(--surface)); }
+  .sb-card[data-status="blocked"] { border-color: color-mix(in srgb, var(--danger) 12%, var(--border)); background: color-mix(in srgb, var(--danger) 6%, var(--surface)); animation: sb-blocked-glow 2.4s ease-in-out infinite; }
+  .sb-card[data-status="blocked"] .sb-card-id, .sb-card[data-status="blocked"] .sb-card-c { color: var(--text-dim); }
+  .sb-card-top { display: flex; align-items: center; gap: 6px; height: 18px; min-width: 0; }
+  .sb-card-id { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; }
+  .sb-card-priority { display: inline-flex; align-items: center; gap: 4px; color: var(--text); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; white-space: nowrap; }
+  .sb-crit-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--crit-p3); }
+  .sb-card[data-priority="P0"] .sb-crit-dot { background: var(--crit-p0); }
+  .sb-card[data-priority="P1"] .sb-crit-dot { background: var(--crit-p1); }
+  .sb-card[data-priority="P2"] .sb-crit-dot { background: var(--crit-p2); }
+  .sb-card[data-priority="P3"] .sb-crit-dot { background: var(--crit-p3); }
+  .sb-card-c { display: inline-flex; align-items: center; height: 18px; margin-left: auto; padding: 0 5px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: 1; font-weight: 600; white-space: nowrap; }
+  .sb-card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; letter-spacing: -0.005em; overflow-wrap: anywhere; }
+  .sb-card-meta { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 18px; margin-top: auto; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); white-space: nowrap; }
+  .sb-card-agent { overflow: hidden; color: var(--text); font-weight: 500; text-overflow: ellipsis; }
+  .sb-card-tags { overflow: hidden; text-overflow: ellipsis; }
+  .sb-status { display: inline-grid; place-items: center; width: 14px; height: 14px; flex: none; color: var(--st-waiting, var(--text-muted)); }
+  .sb-status .sb-icon { width: 14px; height: 14px; }
+  .sb-status[data-status="running"] { color: var(--st-running); animation: sb-spin 1.4s linear infinite; transform-origin: center; }
+  .sb-status[data-status="suspended"] { color: var(--st-suspended); }
+  .sb-status[data-status="blocked"] { color: var(--st-blocked); animation: sb-sway var(--dur-sway) ease-in-out infinite; }
+  .sb-status[data-status="waiting"] { color: var(--st-waiting); animation: sb-breathe var(--dur-breathe) ease-in-out infinite; }
+  .sb-status[data-status="done"] { color: var(--st-done); }
+  .sb-status[data-status="failed"] { color: var(--st-failed); animation: sb-shake 320ms ease-out 1; }
 
   /* ---------- низ: быстрые рычаги ---------- */
   .sb-foot { display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex: none; height: 48px; padding: 0 10px; border-top: 1px solid var(--border); background: var(--surface); }
@@ -3277,7 +3907,7 @@ var sidebar_css_default = `@scope (.orch-sb) {
   .sb-levers .sb-icon-btn.is-on { background: var(--accent-soft); color: var(--accent-ink); }
   .sb-levers .sb-icon-btn.is-danger { background: var(--danger-soft); color: var(--danger-ink); }
   .sb-levers .sb-icon-btn.is-danger:hover { background: var(--danger-soft); color: var(--danger-ink); }
-  .sb-levers .sb-icon-btn[disabled] { opacity: 0.75; cursor: default; }
+  .sb-levers .sb-icon-btn[disabled] { cursor: default; }
 
   /* ---------- чипы, тултипы, иконки ---------- */
   .sb-count { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -3286,37 +3916,56 @@ var sidebar_css_default = `@scope (.orch-sb) {
   .tip:hover::after, .tip:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
   .sb-head .tip::after { top: calc(100% + 8px); bottom: auto; }
   .sb-icon { width: 16px; height: 16px; flex: none; }
-  .sb-open .sb-icon, .sb-strip .sb-icon, .sb-flyout-collapse .sb-icon { width: 14px; height: 14px; }
+  .sb-strip .sb-icon { width: 12px; height: 12px; }
+  .sb-flyout-collapse .sb-icon { width: 14px; height: 14px; }
 
   /* ---------- состояния S10 внутри контейнера ---------- */
   .sb-state { flex: 1; min-height: 0; }
   .sb-snapshot { display: flex; flex-direction: column; gap: 6px; }
   .sb-snapshot-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); font-size: var(--fs-small); line-height: var(--lh-small); }
-}`;
+}
+
+/* Анимации карточки: имена с префиксом sb-, чтобы не спорить с чужим DSH UI. */
+@keyframes sb-spin { to { transform: rotate(360deg); } }
+@keyframes sb-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+@keyframes sb-sway { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+@keyframes sb-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-2px); } 40% { transform: translateX(2px); } 60% { transform: translateX(-1px); } 80% { transform: translateX(1px); } }
+@keyframes sb-blocked-glow { 0%, 100% { box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 8%, transparent); } 50% { box-shadow: 0 0 15px color-mix(in srgb, var(--danger) 18%, transparent); } }`;
 
 // client-src/screens/sidebar.jsx
 var TRIAGE_TITLE = "triage";
 var FINISHED_TITLES = Object.freeze(["done", "archive"]);
 var NOT_CONNECTED_TITLE2 = "Не подключено: у панели нет роута для этого действия";
 var ICON_PATHS = {
-  expand: /* @__PURE__ */ import_react10.default.createElement("path", { d: "M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4" }),
-  chevRight: /* @__PURE__ */ import_react10.default.createElement("path", { d: "M6 3l5 5-5 5" }),
-  chevLeft: /* @__PURE__ */ import_react10.default.createElement("path", { d: "M10 3L5 8l5 5" }),
-  plus: /* @__PURE__ */ import_react10.default.createElement("path", { d: "M8 2v12M2 8h12" }),
-  x: /* @__PURE__ */ import_react10.default.createElement("path", { d: "M3 3l10 10M13 3L3 13" }),
-  board: /* @__PURE__ */ import_react10.default.createElement(import_react10.default.Fragment, null, /* @__PURE__ */ import_react10.default.createElement("rect", { x: "2", y: "3", width: "12", height: "10", rx: "1.5" }), /* @__PURE__ */ import_react10.default.createElement("path", { d: "M2 6h12M6 6v7M10 6v7" })),
-  inbox: /* @__PURE__ */ import_react10.default.createElement(import_react10.default.Fragment, null, /* @__PURE__ */ import_react10.default.createElement("path", { d: "M2 9h3l1 2h4l1-2h3" }), /* @__PURE__ */ import_react10.default.createElement("path", { d: "M3 3h10l1 6v4H2V9l1-6z" })),
-  user: /* @__PURE__ */ import_react10.default.createElement(import_react10.default.Fragment, null, /* @__PURE__ */ import_react10.default.createElement("circle", { cx: "8", cy: "5.5", r: "2.5" }), /* @__PURE__ */ import_react10.default.createElement("path", { d: "M3 13c0-2.5 2.2-4 5-4s5 1.5 5 4" })),
-  stop: /* @__PURE__ */ import_react10.default.createElement("rect", { x: "4", y: "4", width: "8", height: "8", rx: "1.5" })
+  expand: /* @__PURE__ */ import_react11.default.createElement("path", { d: "M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4" }),
+  chevRight: /* @__PURE__ */ import_react11.default.createElement("path", { d: "M6 3l5 5-5 5" }),
+  chevLeft: /* @__PURE__ */ import_react11.default.createElement("path", { d: "M10 3L5 8l5 5" }),
+  plus: /* @__PURE__ */ import_react11.default.createElement("path", { d: "M8 2v12M2 8h12" }),
+  x: /* @__PURE__ */ import_react11.default.createElement("path", { d: "M3 3l10 10M13 3L3 13" }),
+  board: /* @__PURE__ */ import_react11.default.createElement(import_react11.default.Fragment, null, /* @__PURE__ */ import_react11.default.createElement("rect", { x: "2", y: "3", width: "12", height: "10", rx: "1.5" }), /* @__PURE__ */ import_react11.default.createElement("path", { d: "M2 6h12M6 6v7M10 6v7" })),
+  inbox: /* @__PURE__ */ import_react11.default.createElement(import_react11.default.Fragment, null, /* @__PURE__ */ import_react11.default.createElement("path", { d: "M2 9h3l1 2h4l1-2h3" }), /* @__PURE__ */ import_react11.default.createElement("path", { d: "M3 3h10l1 6v4H2V9l1-6z" })),
+  user: /* @__PURE__ */ import_react11.default.createElement(import_react11.default.Fragment, null, /* @__PURE__ */ import_react11.default.createElement("circle", { cx: "8", cy: "5.5", r: "2.5" }), /* @__PURE__ */ import_react11.default.createElement("path", { d: "M3 13c0-2.5 2.2-4 5-4s5 1.5 5 4" })),
+  stop: /* @__PURE__ */ import_react11.default.createElement("rect", { x: "4", y: "4", width: "8", height: "8", rx: "1.5" }),
+  refresh: /* @__PURE__ */ import_react11.default.createElement(import_react11.default.Fragment, null, /* @__PURE__ */ import_react11.default.createElement("path", { d: "M13.5 8a5.5 5.5 0 1 1-1.61-3.89" }), /* @__PURE__ */ import_react11.default.createElement("path", { d: "M13.5 2.5V5H11" })),
+  pause: /* @__PURE__ */ import_react11.default.createElement("path", { d: "M6 4v8M10 4v8" }),
+  lock: /* @__PURE__ */ import_react11.default.createElement(import_react11.default.Fragment, null, /* @__PURE__ */ import_react11.default.createElement("rect", { x: "3.5", y: "7", width: "9", height: "6.5", rx: "1.5" }), /* @__PURE__ */ import_react11.default.createElement("path", { d: "M5.5 7V5a2.5 2.5 0 0 1 5 0v2" })),
+  clock: /* @__PURE__ */ import_react11.default.createElement(import_react11.default.Fragment, null, /* @__PURE__ */ import_react11.default.createElement("circle", { cx: "8", cy: "8", r: "5.5" }), /* @__PURE__ */ import_react11.default.createElement("path", { d: "M8 5v3.3l2 1.3" })),
+  check: /* @__PURE__ */ import_react11.default.createElement("path", { d: "M3.5 8.5l3 3 6-7" })
 };
+var STATUS_ICONS = Object.freeze({ running: "refresh", suspended: "pause", blocked: "lock", waiting: "clock", done: "check", failed: "x" });
 function Icon2({ name }) {
-  return /* @__PURE__ */ import_react10.default.createElement("svg", { className: "sb-icon", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, ICON_PATHS[name]);
+  return /* @__PURE__ */ import_react11.default.createElement("svg", { className: "sb-icon", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, ICON_PATHS[name]);
 }
 function columnByTitle(columns, title) {
   return columns.find((column) => String(column.title).trim().toLowerCase() === title) ?? null;
 }
 function modelKey(value) {
   return String(value ?? "").toLowerCase().split("/").pop().replace(/[^a-z0-9]+/g, "");
+}
+function shortModelName(value) {
+  const base = String(value ?? "").split("/").pop();
+  const words = base.split("-").filter((part) => part && !/^v?\d+(\.\d+)*$/.test(part));
+  return words.at(-1) ?? base;
 }
 function poolOf(settings, cards) {
   const models = Array.isArray(settings?.pool?.models) ? settings.pool.models : [];
@@ -3325,7 +3974,7 @@ function poolOf(settings, cards) {
     const count = Math.max(1, Number(entry.count) || 1);
     const key = modelKey(entry.model);
     const busy = Math.min(count, running.filter((card) => modelKey(card.model) === key).length);
-    return { model: String(entry.model ?? ""), name: String(entry.model ?? "").split("/").pop(), count, busy };
+    return { model: String(entry.model ?? ""), name: shortModelName(entry.model), count, busy };
   });
   return {
     groups,
@@ -3343,16 +3992,17 @@ function activeRelease(columns, cards) {
   return [...counts].sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0]?.[0] ?? null;
 }
 function PoolRow({ pool }) {
-  return /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-pool", "aria-label": pool.total ? "Пул: занято " + pool.busy + " из " + pool.total : "Пул: нет данных" }, /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-pool-label" }, pool.total ? "Пул " + pool.busy + "/" + pool.total : "Пул: нет данных"), pool.groups.map((group) => /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-pool-group tip", "data-tip": group.model + " — занято " + group.busy + " из " + group.count, key: group.model }, /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-pool-name" }, group.name), /* @__PURE__ */ import_react10.default.createElement("span", { className: "pdots", "aria-hidden": "true" }, Array.from({ length: group.count }, (_, index) => /* @__PURE__ */ import_react10.default.createElement("i", { className: "pd" + (index < group.busy ? " on" : ""), key: index }))))));
+  return /* @__PURE__ */ import_react11.default.createElement("div", { className: "sb-pool", "aria-label": pool.total ? "Пул: занято " + pool.busy + " из " + pool.total : "Пул: нет данных" }, /* @__PURE__ */ import_react11.default.createElement("span", { className: "sb-pool-label" }, pool.total ? "Пул " + pool.busy + "/" + pool.total : "Пул: нет данных"), pool.groups.map((group) => /* @__PURE__ */ import_react11.default.createElement("span", { className: "sb-pool-group tip", "data-tip": group.model + " — занято " + group.busy + " из " + group.count, key: group.model }, /* @__PURE__ */ import_react11.default.createElement("span", { className: "sb-pool-name" }, group.name), /* @__PURE__ */ import_react11.default.createElement("span", { className: "pdots", "aria-hidden": "true" }, Array.from({ length: group.count }, (_, index) => /* @__PURE__ */ import_react11.default.createElement("i", { className: "pd" + (index < group.busy ? " on" : ""), key: index }))))));
 }
 function CardRow({ card }) {
-  return /* @__PURE__ */ import_react10.default.createElement("article", { className: "sb-card", "data-type": card.type ?? "feat", "aria-label": card.id + ": " + card.title }, /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-card-top" }, /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-card-id" }, card.id), card.priority ? /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-card-priority" }, card.priority) : null, card.complexity ? /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-card-c" }, "C", card.complexity) : null, /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-status", "data-status": card.status ?? "waiting", "aria-hidden": "true" })), /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-card-title" }, card.title), card.agent || card.tags?.length ? /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-card-meta" }, card.agent ? /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-card-agent" }, card.agent) : null, card.tags?.length ? /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-card-tags" }, card.tags.join(" · ")) : null) : null);
+  const status = card.status ?? "waiting";
+  return /* @__PURE__ */ import_react11.default.createElement("article", { className: "sb-card", "data-type": card.type ?? "feat", "data-priority": card.priority ?? "P2", "data-status": status, "aria-label": card.id + ": " + card.title }, /* @__PURE__ */ import_react11.default.createElement("span", { className: "sb-card-top" }, /* @__PURE__ */ import_react11.default.createElement("span", { className: "sb-card-id" }, card.id), card.priority ? /* @__PURE__ */ import_react11.default.createElement("span", { className: "sb-card-priority" }, /* @__PURE__ */ import_react11.default.createElement("i", { className: "sb-crit-dot", "aria-hidden": "true" }), card.priority) : null, card.complexity ? /* @__PURE__ */ import_react11.default.createElement("span", { className: "sb-card-c" }, "C", card.complexity) : null), /* @__PURE__ */ import_react11.default.createElement("span", { className: "sb-card-title" }, card.title), /* @__PURE__ */ import_react11.default.createElement("span", { className: "sb-card-meta" }, /* @__PURE__ */ import_react11.default.createElement("span", { className: "sb-status", "data-status": status, "aria-hidden": "true" }, /* @__PURE__ */ import_react11.default.createElement(Icon2, { name: STATUS_ICONS[status] ?? "clock" })), card.agent ? /* @__PURE__ */ import_react11.default.createElement("span", { className: "sb-card-agent" }, card.agent) : null, card.tags?.length ? /* @__PURE__ */ import_react11.default.createElement("span", { className: "sb-card-tags" }, card.tags.join(" · ")) : null));
 }
 function Group({ column, cards }) {
-  return /* @__PURE__ */ import_react10.default.createElement("section", { className: "sb-group", "aria-label": column.title }, /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-group-head" }, /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-group-name" }, column.title), /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-count" }, cards.length), column.wipLimit != null ? /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-group-wip" + (cards.length > column.wipLimit ? " is-over" : "") }, cards.length, " / ", column.wipLimit) : null, /* @__PURE__ */ import_react10.default.createElement("button", { className: "sb-icon-btn tip", type: "button", disabled: true, "data-tip": NOT_CONNECTED_TITLE2, "aria-label": "Добавить карточку в " + column.title }, /* @__PURE__ */ import_react10.default.createElement(Icon2, { name: "plus" }))), /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-cards" }, cards.map((card) => /* @__PURE__ */ import_react10.default.createElement(CardRow, { key: card.id, card })), !cards.length ? /* @__PURE__ */ import_react10.default.createElement("p", { className: "sb-empty" }, "Карточек нет") : null));
+  return /* @__PURE__ */ import_react11.default.createElement("section", { className: "sb-group", "aria-label": column.title }, /* @__PURE__ */ import_react11.default.createElement("div", { className: "sb-group-head" }, /* @__PURE__ */ import_react11.default.createElement("span", { className: "sb-group-name" }, column.title), /* @__PURE__ */ import_react11.default.createElement("span", { className: "sb-count" }, cards.length), column.wipLimit != null ? /* @__PURE__ */ import_react11.default.createElement("span", { className: "sb-group-wip" + (cards.length > column.wipLimit ? " is-over" : "") }, cards.length, " / ", column.wipLimit) : null, /* @__PURE__ */ import_react11.default.createElement("button", { className: "sb-icon-btn tip", type: "button", disabled: true, "data-tip": NOT_CONNECTED_TITLE2, "aria-label": "Добавить карточку в " + column.title }, /* @__PURE__ */ import_react11.default.createElement(Icon2, { name: "plus" }))), /* @__PURE__ */ import_react11.default.createElement("div", { className: "sb-cards" }, cards.map((card) => /* @__PURE__ */ import_react11.default.createElement(CardRow, { key: card.id, card })), !cards.length ? /* @__PURE__ */ import_react11.default.createElement("p", { className: "sb-empty" }, "Карточек нет") : null));
 }
 function Strip({ title, count, side, onOpen }) {
-  return /* @__PURE__ */ import_react10.default.createElement(
+  return /* @__PURE__ */ import_react11.default.createElement(
     "button",
     {
       className: "sb-strip" + (side === "left" ? " sb-strip-left" : "") + " tip",
@@ -3362,13 +4012,13 @@ function Strip({ title, count, side, onOpen }) {
       "aria-label": "Открыть " + title + ", " + count + " карточек",
       onClick: onOpen
     },
-    /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-strip-n" }, count),
-    /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-strip-label" }, title),
-    /* @__PURE__ */ import_react10.default.createElement(Icon2, { name: side === "left" ? "chevRight" : "chevLeft" })
+    /* @__PURE__ */ import_react11.default.createElement("span", { className: "sb-strip-n" }, count),
+    /* @__PURE__ */ import_react11.default.createElement("span", { className: "sb-strip-label" }, title),
+    /* @__PURE__ */ import_react11.default.createElement(Icon2, { name: side === "left" ? "chevRight" : "chevLeft" })
   );
 }
 function Flyout({ side, title, count, onClose, children }) {
-  return /* @__PURE__ */ import_react10.default.createElement("aside", { className: "sb-flyout sb-flyout-" + side, "aria-label": title }, /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-flyout-head" }, /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-flyout-title" }, title, count != null ? /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-count" }, count) : null), /* @__PURE__ */ import_react10.default.createElement("button", { className: "sb-icon-btn tip", type: "button", "data-tip": "Свернуть", "aria-label": "Свернуть " + title, onClick: onClose }, /* @__PURE__ */ import_react10.default.createElement(Icon2, { name: "x" }))), children, /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-flyout-foot" }, /* @__PURE__ */ import_react10.default.createElement("button", { className: "sb-flyout-collapse", type: "button", onClick: onClose }, /* @__PURE__ */ import_react10.default.createElement(Icon2, { name: side === "left" ? "chevLeft" : "chevRight" }), "Свернуть")));
+  return /* @__PURE__ */ import_react11.default.createElement("aside", { className: "sb-flyout sb-flyout-" + side, "aria-label": title }, /* @__PURE__ */ import_react11.default.createElement("div", { className: "sb-flyout-head" }, /* @__PURE__ */ import_react11.default.createElement("span", { className: "sb-flyout-title" }, title, count != null ? /* @__PURE__ */ import_react11.default.createElement("span", { className: "sb-count" }, count) : null), /* @__PURE__ */ import_react11.default.createElement("button", { className: "sb-icon-btn tip", type: "button", "data-tip": "Свернуть", "aria-label": "Свернуть " + title, onClick: onClose }, /* @__PURE__ */ import_react11.default.createElement(Icon2, { name: "x" }))), children, /* @__PURE__ */ import_react11.default.createElement("div", { className: "sb-flyout-foot" }, /* @__PURE__ */ import_react11.default.createElement("button", { className: "sb-flyout-collapse", type: "button", onClick: onClose }, /* @__PURE__ */ import_react11.default.createElement(Icon2, { name: side === "left" ? "chevLeft" : "chevRight" }), "Свернуть")));
 }
 function Levers({ settings }) {
   const board = settings?.board ?? {};
@@ -3379,7 +4029,7 @@ function Levers({ settings }) {
     { id: "manual", icon: "user", on: Boolean(flow.manualMode), label: "Ручной режим: " + (flow.manualMode ? "включён" : "выключен") },
     { id: "stop", icon: "stop", danger: true, on: Boolean(board.stop), label: board.stop ? "Стоп: этапы не берут новые карточки" : "Стоп выключен: этапы берут карточки" }
   ];
-  return /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-levers", role: "group", "aria-label": "Быстрые рычаги" }, items.map((item) => /* @__PURE__ */ import_react10.default.createElement(
+  return /* @__PURE__ */ import_react11.default.createElement("div", { className: "sb-levers", role: "group", "aria-label": "Быстрые рычаги" }, items.map((item) => /* @__PURE__ */ import_react11.default.createElement(
     "button",
     {
       key: item.id,
@@ -3391,7 +4041,7 @@ function Levers({ settings }) {
       "aria-pressed": item.on,
       disabled: true
     },
-    /* @__PURE__ */ import_react10.default.createElement(Icon2, { name: item.icon })
+    /* @__PURE__ */ import_react11.default.createElement(Icon2, { name: item.icon })
   )));
 }
 function SidebarBoard({ board, settings }) {
@@ -3400,24 +4050,24 @@ function SidebarBoard({ board, settings }) {
   const triage = columnByTitle(columns, TRIAGE_TITLE);
   const finished = FINISHED_TITLES.map((title) => columnByTitle(columns, title)).filter(Boolean);
   const stack = columns.filter((column) => ![...FINISHED_TITLES, TRIAGE_TITLE].includes(String(column.title).trim().toLowerCase()));
-  const [open, setOpen] = (0, import_react11.useState)(null);
-  const [tab, setTab] = (0, import_react11.useState)(null);
+  const [open, setOpen] = (0, import_react12.useState)(null);
+  const [tab, setTab] = (0, import_react12.useState)(null);
   const pool = poolOf(settings, cards);
   const release = activeRelease(columns, cards);
   const cardsOf = (id) => cards.filter((card) => card.columnId === id);
   const activeFinished = finished.find((column) => column.id === tab) ?? finished[0] ?? null;
-  (0, import_react11.useEffect)(() => {
+  (0, import_react12.useEffect)(() => {
     if (!open) return void 0;
     const onKey = (event) => {
       if (event.key === "Escape") setOpen(null);
     };
-    globalThis.addEventListener?.("keydown", onKey);
-    return () => globalThis.removeEventListener?.("keydown", onKey);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [open]);
-  return /* @__PURE__ */ import_react10.default.createElement(import_react10.default.Fragment, null, /* @__PURE__ */ import_react10.default.createElement("header", { className: "sb-head" }, /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-head-left" }, /* @__PURE__ */ import_react10.default.createElement(PoolRow, { pool }), /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-release tip", "data-tip": release ? "Активный релиз: " + release : "Активного релиза нет" }, release ?? "без релиза")), /* @__PURE__ */ import_react10.default.createElement("a", { className: "sb-open", href: "#/board" }, /* @__PURE__ */ import_react10.default.createElement(Icon2, { name: "expand" }), "Открыть полную")), /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-main" + (open ? " is-flyout" : "") }, triage ? /* @__PURE__ */ import_react10.default.createElement(Strip, { title: triage.title, count: cardsOf(triage.id).length, side: "left", onOpen: () => setOpen("triage") }) : null, /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-board", "aria-label": "Центральные колонки доски" }, stack.map((column) => /* @__PURE__ */ import_react10.default.createElement(Group, { key: column.id, column, cards: cardsOf(column.id) })), !stack.length ? /* @__PURE__ */ import_react10.default.createElement("p", { className: "sb-empty" }, "Центральных колонок нет.") : null), finished.length ? /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-strips-right" }, finished.map((column) => /* @__PURE__ */ import_react10.default.createElement(Strip, { key: column.id, title: column.title, count: cardsOf(column.id).length, side: "right", onOpen: () => {
+  return /* @__PURE__ */ import_react11.default.createElement(import_react11.default.Fragment, null, /* @__PURE__ */ import_react11.default.createElement("header", { className: "sb-head" }, /* @__PURE__ */ import_react11.default.createElement("div", { className: "sb-head-left" }, /* @__PURE__ */ import_react11.default.createElement(PoolRow, { pool }), /* @__PURE__ */ import_react11.default.createElement("span", { className: "sb-release tip", "data-tip": release ? "Активный релиз: " + release : "Активного релиза нет" }, release ?? "без релиза")), /* @__PURE__ */ import_react11.default.createElement("a", { className: "sb-open", href: "#/board" }, /* @__PURE__ */ import_react11.default.createElement(Icon2, { name: "expand" }), "Открыть полную")), /* @__PURE__ */ import_react11.default.createElement("div", { className: "sb-main" + (open ? " is-flyout" : "") }, triage ? /* @__PURE__ */ import_react11.default.createElement(Strip, { title: triage.title, count: cardsOf(triage.id).length, side: "left", onOpen: () => setOpen("triage") }) : null, /* @__PURE__ */ import_react11.default.createElement("div", { className: "sb-board", "aria-label": "Центральные колонки доски" }, stack.map((column) => /* @__PURE__ */ import_react11.default.createElement(Group, { key: column.id, column, cards: cardsOf(column.id) })), !stack.length ? /* @__PURE__ */ import_react11.default.createElement("p", { className: "sb-empty" }, "Центральных колонок нет.") : null), finished.length ? /* @__PURE__ */ import_react11.default.createElement("div", { className: "sb-strips-right" }, finished.map((column) => /* @__PURE__ */ import_react11.default.createElement(Strip, { key: column.id, title: column.title, count: cardsOf(column.id).length, side: "right", onOpen: () => {
     setTab(column.id);
     setOpen("finished");
-  } }))) : null, open ? /* @__PURE__ */ import_react10.default.createElement("button", { className: "sb-scrim", type: "button", tabIndex: -1, "aria-label": "Закрыть выезжающую панель", onClick: () => setOpen(null) }) : null, open === "triage" && triage ? /* @__PURE__ */ import_react10.default.createElement(Flyout, { side: "left", title: triage.title, count: cardsOf(triage.id).length, onClose: () => setOpen(null) }, /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-flyout-body" }, /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-flyout-list" }, cardsOf(triage.id).map((card) => /* @__PURE__ */ import_react10.default.createElement(CardRow, { key: card.id, card }))))) : null, open === "finished" && activeFinished ? /* @__PURE__ */ import_react10.default.createElement(Flyout, { side: "right", title: "Done / Archive", onClose: () => setOpen(null) }, /* @__PURE__ */ import_react10.default.createElement("nav", { className: "sb-flyout-tabs", role: "tablist", "aria-label": "Готовые и архив" }, finished.map((column) => /* @__PURE__ */ import_react10.default.createElement(
+  } }))) : null, open ? /* @__PURE__ */ import_react11.default.createElement("button", { className: "sb-scrim", type: "button", tabIndex: -1, "aria-label": "Закрыть выезжающую панель", onClick: () => setOpen(null) }) : null, open === "triage" && triage ? /* @__PURE__ */ import_react11.default.createElement(Flyout, { side: "left", title: triage.title, count: cardsOf(triage.id).length, onClose: () => setOpen(null) }, /* @__PURE__ */ import_react11.default.createElement("div", { className: "sb-flyout-body" }, /* @__PURE__ */ import_react11.default.createElement("div", { className: "sb-flyout-list" }, cardsOf(triage.id).map((card) => /* @__PURE__ */ import_react11.default.createElement(CardRow, { key: card.id, card }))))) : null, open === "finished" && activeFinished ? /* @__PURE__ */ import_react11.default.createElement(Flyout, { side: "right", title: "Done / Archive", onClose: () => setOpen(null) }, /* @__PURE__ */ import_react11.default.createElement("nav", { className: "sb-flyout-tabs", role: "tablist", "aria-label": "Готовые и архив" }, finished.map((column) => /* @__PURE__ */ import_react11.default.createElement(
     "button",
     {
       key: column.id,
@@ -3429,10 +4079,10 @@ function SidebarBoard({ board, settings }) {
       onClick: () => setTab(column.id)
     },
     column.title,
-    /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-count" }, cardsOf(column.id).length)
-  ))), /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-flyout-body" }, /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-flyout-list" }, cardsOf(activeFinished.id).map((card) => /* @__PURE__ */ import_react10.default.createElement(CardRow, { key: card.id, card }))))) : null), /* @__PURE__ */ import_react10.default.createElement("footer", { className: "sb-foot" }, /* @__PURE__ */ import_react10.default.createElement(Levers, { settings })));
+    /* @__PURE__ */ import_react11.default.createElement("span", { className: "sb-count" }, cardsOf(column.id).length)
+  ))), /* @__PURE__ */ import_react11.default.createElement("div", { className: "sb-flyout-body" }, /* @__PURE__ */ import_react11.default.createElement("div", { className: "sb-flyout-list" }, cardsOf(activeFinished.id).map((card) => /* @__PURE__ */ import_react11.default.createElement(CardRow, { key: card.id, card }))))) : null), /* @__PURE__ */ import_react11.default.createElement("footer", { className: "sb-foot" }, /* @__PURE__ */ import_react11.default.createElement(Levers, { settings })));
 }
-function describeError4(cause) {
+function describeError5(cause) {
   const message = cause?.message ?? String(cause);
   if (cause?.code === "NOT_CONNECTED") {
     return {
@@ -3444,10 +4094,10 @@ function describeError4(cause) {
   return { title: "Не удалось загрузить боковую панель", message };
 }
 function useSidebarData(transport) {
-  const [state, setState] = (0, import_react11.useState)({ status: "loading" });
-  const [attempt, setAttempt] = (0, import_react11.useState)(0);
-  const reload = (0, import_react11.useCallback)(() => setAttempt((value) => value + 1), []);
-  (0, import_react11.useEffect)(() => {
+  const [state, setState] = (0, import_react12.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react12.useState)(0);
+  const reload = (0, import_react12.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react12.useEffect)(() => {
     let alive = true;
     setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
     Promise.all([transport.board(), transport.settings()]).then(([board, settings]) => {
@@ -3462,7 +4112,7 @@ function useSidebarData(transport) {
       if (!alive) return;
       setState((prev) => ({
         status: cause?.code === "OFFLINE" ? "offline" : "error",
-        error: describeError4(cause),
+        error: describeError5(cause),
         lastData: prev.data ?? prev.lastData
       }));
     });
@@ -3473,13 +4123,13 @@ function useSidebarData(transport) {
   return [state, reload];
 }
 function SidebarSnapshot({ board }) {
-  return /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-snapshot" }, board.columns.map((column) => /* @__PURE__ */ import_react10.default.createElement("div", { className: "sb-snapshot-row", key: column.id }, /* @__PURE__ */ import_react10.default.createElement("span", null, column.title), /* @__PURE__ */ import_react10.default.createElement("span", { className: "sb-count" }, column.cards))));
+  return /* @__PURE__ */ import_react11.default.createElement("div", { className: "sb-snapshot" }, board.columns.map((column) => /* @__PURE__ */ import_react11.default.createElement("div", { className: "sb-snapshot-row", key: column.id }, /* @__PURE__ */ import_react11.default.createElement("span", null, column.title), /* @__PURE__ */ import_react11.default.createElement("span", { className: "sb-count" }, column.cards))));
 }
 function SidebarScreen({ transport: provided }) {
-  const transport = (0, import_react11.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react12.useMemo)(() => provided ?? createTransport(), [provided]);
   const [state, reload] = useSidebarData(transport);
   const data = state.data ?? state.lastData;
-  return /* @__PURE__ */ import_react10.default.createElement("aside", { className: "orch-sb", "aria-label": "Боковая панель оркестратора" }, /* @__PURE__ */ import_react10.default.createElement("style", null, sidebar_css_default), state.status === "ready" ? /* @__PURE__ */ import_react10.default.createElement(SidebarBoard, { board: data.board, settings: data.settings }) : /* @__PURE__ */ import_react10.default.createElement("div", { className: "orch-states sb-state" }, /* @__PURE__ */ import_react10.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react10.default.createElement(
+  return /* @__PURE__ */ import_react11.default.createElement("aside", { className: "orch-sb", "aria-label": "Боковая панель оркестратора" }, /* @__PURE__ */ import_react11.default.createElement("style", null, sidebar_css_default), state.status === "ready" ? /* @__PURE__ */ import_react11.default.createElement(SidebarBoard, { board: data.board, settings: data.settings }) : /* @__PURE__ */ import_react11.default.createElement("div", { className: "orch-states sb-state" }, /* @__PURE__ */ import_react11.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react11.default.createElement(
     StateView,
     {
       state,
@@ -3487,14 +4137,14 @@ function SidebarScreen({ transport: provided }) {
       onRetry: reload,
       empty: { title: "Доска пуста", text: "В store нет ни одной колонки: боковая панель появится, когда появится доска." }
     },
-    (last) => /* @__PURE__ */ import_react10.default.createElement(SidebarSnapshot, { board: last.board })
+    (last) => /* @__PURE__ */ import_react11.default.createElement(SidebarSnapshot, { board: last.board })
   )));
 }
-var Component2 = SidebarScreen;
+var Component3 = SidebarScreen;
 
 // client-src/screens/settings.jsx
-var import_react12 = __toESM(require("react"), 1);
-var import_react13 = require("react");
+var import_react13 = __toESM(require("react"), 1);
+var import_react14 = require("react");
 
 // client-src/styles/settings-css.js
 var settings_css_default = `@scope (.orch-settings) {
@@ -6550,14 +7200,14 @@ var SUBROUTES = Object.freeze([
   Object.freeze({ path: "/settings/soul/history", label: "История версий" }),
   Object.freeze({ path: "/sidebar", label: "Все настройки в боковой панели" })
 ]);
-var bool = (label2, hint) => ({ kind: "boolean", label: label2, hint });
-var int = (label2, hint, min, max) => ({ kind: "number", label: label2, hint, min, max, integer: true });
-var dec = (label2, hint, min, max) => ({ kind: "number", label: label2, hint, min, max });
-var str = (label2, hint, extra = {}) => ({ kind: "string", label: label2, hint, ...extra });
-var sel = (label2, hint, options, labels) => ({ kind: "select", label: label2, hint, options, labels });
-var secret = (label2, hint) => ({ kind: "secret", label: label2, hint });
-var json = (label2, hint, valueType) => ({ kind: "json", label: label2, hint, valueType });
-var readonly = (label2, hint) => ({ kind: "readonly", label: label2, hint });
+var bool = (label3, hint) => ({ kind: "boolean", label: label3, hint });
+var int = (label3, hint, min, max) => ({ kind: "number", label: label3, hint, min, max, integer: true });
+var dec = (label3, hint, min, max) => ({ kind: "number", label: label3, hint, min, max });
+var str = (label3, hint, extra = {}) => ({ kind: "string", label: label3, hint, ...extra });
+var sel = (label3, hint, options, labels) => ({ kind: "select", label: label3, hint, options, labels });
+var secret = (label3, hint) => ({ kind: "secret", label: label3, hint });
+var json = (label3, hint, valueType) => ({ kind: "json", label: label3, hint, valueType });
+var readonly = (label3, hint) => ({ kind: "readonly", label: label3, hint });
 function registryOf(section, specs) {
   return Object.entries(specs).map(([key, spec]) => [key, { section, ...spec }]);
 }
@@ -6815,7 +7465,7 @@ function groupSettings(entries) {
   }
   return [...groups.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([prefix, list]) => ({ prefix, entries: list }));
 }
-function describeError5(cause) {
+function describeError6(cause) {
   const message = cause?.message ?? String(cause);
   if (cause?.code === "NOT_CONNECTED") {
     return { message, hint: "У инструмента нет роута панели: проверьте, что плагин оркестратора загружен." };
@@ -6838,20 +7488,20 @@ function readPath() {
   return hash.startsWith("/") ? hash : "/settings";
 }
 function useRoutePath(initial) {
-  const [current, setCurrent] = (0, import_react13.useState)(() => initial ?? readPath());
-  (0, import_react13.useEffect)(() => {
+  const [current, setCurrent] = (0, import_react14.useState)(() => initial ?? readPath());
+  (0, import_react14.useEffect)(() => {
     const onChange = () => setCurrent(readPath());
     globalThis.addEventListener?.("hashchange", onChange);
     return () => globalThis.removeEventListener?.("hashchange", onChange);
   }, []);
-  const navigate = (0, import_react13.useCallback)((next) => {
+  const navigate = (0, import_react14.useCallback)((next) => {
     setCurrent(next);
     if (!initial && globalThis.location) globalThis.location.hash = next;
   }, [initial]);
   return [current, navigate];
 }
-function sectionOfPath(path) {
-  const clean = String(path ?? "").replace(/\/+$/, "") || "/settings";
+function sectionOfPath(path2) {
+  const clean = String(path2 ?? "").replace(/\/+$/, "") || "/settings";
   if (clean === "/sidebar") return "sidebar";
   const match = /^\/settings(?:\/(.*))?$/.exec(clean);
   if (!match) return "models";
@@ -6867,14 +7517,14 @@ function pathOfSection(id) {
   return PATH_BY_SECTION[id] ?? "/settings";
 }
 function useSettings(transport) {
-  const [state, setState] = (0, import_react13.useState)({ status: "loading" });
-  const [attempt, setAttempt] = (0, import_react13.useState)(0);
-  const [drafts, setDrafts] = (0, import_react13.useState)({});
-  const [errors, setErrors] = (0, import_react13.useState)({});
-  const [saving, setSaving] = (0, import_react13.useState)(false);
-  const [toast, setToast] = (0, import_react13.useState)(null);
-  const reload = (0, import_react13.useCallback)(() => setAttempt((value) => value + 1), []);
-  (0, import_react13.useEffect)(() => {
+  const [state, setState] = (0, import_react14.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react14.useState)(0);
+  const [drafts, setDrafts] = (0, import_react14.useState)({});
+  const [errors, setErrors] = (0, import_react14.useState)({});
+  const [saving, setSaving] = (0, import_react14.useState)(false);
+  const [toast, setToast] = (0, import_react14.useState)(null);
+  const reload = (0, import_react14.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react14.useEffect)(() => {
     let alive = true;
     setState((prev) => prev.entries ? prev : { status: "loading" });
     loadSettings(transport).then(
@@ -6885,7 +7535,7 @@ function useSettings(transport) {
         if (!alive) return;
         setState((prev) => ({
           status: cause?.code === "OFFLINE" ? "offline" : "error",
-          error: describeError5(cause),
+          error: describeError6(cause),
           lastEntries: prev.entries ?? prev.lastEntries
         }));
       }
@@ -6894,18 +7544,18 @@ function useSettings(transport) {
       alive = false;
     };
   }, [transport, attempt]);
-  (0, import_react13.useEffect)(() => {
+  (0, import_react14.useEffect)(() => {
     if (!toast) return void 0;
     const timer = setTimeout(() => setToast(null), 4e3);
     return () => clearTimeout(timer);
   }, [toast]);
   const entries = state.entries ?? state.lastEntries ?? [];
-  const views = (0, import_react13.useMemo)(() => new Map(entries.map((entry) => [entry.key, fieldView(entry, drafts)])), [entries, drafts]);
-  const dirtyKeys = (0, import_react13.useMemo)(
+  const views = (0, import_react14.useMemo)(() => new Map(entries.map((entry) => [entry.key, fieldView(entry, drafts)])), [entries, drafts]);
+  const dirtyKeys = (0, import_react14.useMemo)(
     () => [...views.values()].filter((view) => view.dirty).map((view) => view.entry.key).sort(),
     [views]
   );
-  const setDraft = (0, import_react13.useCallback)((key, value) => {
+  const setDraft = (0, import_react14.useCallback)((key, value) => {
     setDrafts((prev) => ({ ...prev, [key]: value }));
     setErrors((prev) => {
       if (!(key in prev)) return prev;
@@ -6915,7 +7565,7 @@ function useSettings(transport) {
     });
     setToast(null);
   }, []);
-  const resetDraft = (0, import_react13.useCallback)((key) => {
+  const resetDraft = (0, import_react14.useCallback)((key) => {
     setDrafts((prev) => {
       if (!(key in prev)) return prev;
       const next = { ...prev };
@@ -6923,11 +7573,11 @@ function useSettings(transport) {
       return next;
     });
   }, []);
-  const discard = (0, import_react13.useCallback)(() => {
+  const discard = (0, import_react14.useCallback)(() => {
     setDrafts({});
     setErrors({});
   }, []);
-  const save = (0, import_react13.useCallback)(async (only) => {
+  const save = (0, import_react14.useCallback)(async (only) => {
     const keys = (only ?? dirtyKeys).filter((key) => views.get(key)?.dirty);
     if (!keys.length) return true;
     const problems = {};
@@ -6976,10 +7626,10 @@ function parseSoul(value) {
   };
 }
 function useSoul(transport, role) {
-  const [state, setState] = (0, import_react13.useState)({ status: "loading" });
-  const [attempt, setAttempt] = (0, import_react13.useState)(0);
-  const reload = (0, import_react13.useCallback)(() => setAttempt((value) => value + 1), []);
-  (0, import_react13.useEffect)(() => {
+  const [state, setState] = (0, import_react14.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react14.useState)(0);
+  const reload = (0, import_react14.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react14.useEffect)(() => {
     let alive = true;
     setState((prev) => prev.data ? prev : { status: "loading" });
     if (typeof transport?.soul !== "function") {
@@ -6994,7 +7644,7 @@ function useSoul(transport, role) {
         if (!alive) return;
         setState((prev) => ({
           status: cause?.code === "OFFLINE" ? "offline" : "error",
-          error: describeError5(cause),
+          error: describeError6(cause),
           lastData: prev.data ?? prev.lastData
         }));
       }
@@ -7006,22 +7656,22 @@ function useSoul(transport, role) {
   return [state, reload];
 }
 function NotConnected3({ what }) {
-  return /* @__PURE__ */ import_react12.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "не подключено: ", what);
+  return /* @__PURE__ */ import_react13.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "не подключено: ", what);
 }
-function Switch({ checked, onChange, label: label2, disabled }) {
-  return /* @__PURE__ */ import_react12.default.createElement("label", { className: "switch" }, /* @__PURE__ */ import_react12.default.createElement(
+function Switch({ checked, onChange, label: label3, disabled }) {
+  return /* @__PURE__ */ import_react13.default.createElement("label", { className: "switch" }, /* @__PURE__ */ import_react13.default.createElement(
     "input",
     {
       type: "checkbox",
       checked: checked === true,
       disabled,
-      "aria-label": label2,
+      "aria-label": label3,
       onChange: (event) => onChange(event.target.checked)
     }
-  ), /* @__PURE__ */ import_react12.default.createElement("span", { className: "switch-track" }));
+  ), /* @__PURE__ */ import_react13.default.createElement("span", { className: "switch-track" }));
 }
-function Seg({ label: label2, value, options, labels, onChange, disabled }) {
-  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "seg", role: "group", "aria-label": label2 }, options.map((option) => /* @__PURE__ */ import_react12.default.createElement(
+function Seg({ label: label3, value, options, labels, onChange, disabled }) {
+  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "seg", role: "group", "aria-label": label3 }, options.map((option) => /* @__PURE__ */ import_react13.default.createElement(
     "button",
     {
       key: option,
@@ -7035,7 +7685,7 @@ function Seg({ label: label2, value, options, labels, onChange, disabled }) {
   )));
 }
 function NumberControl({ id, meta, draft, invalid, onChange }) {
-  const input = /* @__PURE__ */ import_react12.default.createElement(
+  const input = /* @__PURE__ */ import_react13.default.createElement(
     "input",
     {
       id,
@@ -7050,13 +7700,13 @@ function NumberControl({ id, meta, draft, invalid, onChange }) {
     }
   );
   const unit = meta.unit ?? "";
-  return unit ? /* @__PURE__ */ import_react12.default.createElement("div", { className: "unit-input" }, input, /* @__PURE__ */ import_react12.default.createElement("span", null, unit)) : input;
+  return unit ? /* @__PURE__ */ import_react13.default.createElement("div", { className: "unit-input" }, input, /* @__PURE__ */ import_react13.default.createElement("span", null, unit)) : input;
 }
 function SelectControl({ id, meta, draft, invalid, onChange }) {
-  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react12.default.createElement("select", { id, className: "select", value: String(draft), "aria-invalid": invalid, onChange: (event) => onChange(event.target.value) }, (meta.options ?? []).map((option) => /* @__PURE__ */ import_react12.default.createElement("option", { key: option, value: option }, meta.labels?.[option] ?? option))), /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }));
+  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react13.default.createElement("select", { id, className: "select", value: String(draft), "aria-invalid": invalid, onChange: (event) => onChange(event.target.value) }, (meta.options ?? []).map((option) => /* @__PURE__ */ import_react13.default.createElement("option", { key: option, value: option }, meta.labels?.[option] ?? option))), /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }));
 }
 function TextControl({ id, draft, invalid, onChange }) {
-  return /* @__PURE__ */ import_react12.default.createElement(
+  return /* @__PURE__ */ import_react13.default.createElement(
     "input",
     {
       id,
@@ -7069,7 +7719,7 @@ function TextControl({ id, draft, invalid, onChange }) {
   );
 }
 function JsonControl({ id, meta, draft, invalid, onChange }) {
-  return /* @__PURE__ */ import_react12.default.createElement(
+  return /* @__PURE__ */ import_react13.default.createElement(
     "textarea",
     {
       id,
@@ -7084,7 +7734,7 @@ function JsonControl({ id, meta, draft, invalid, onChange }) {
 }
 function SecretControl({ id, entry, draft, invalid, onChange }) {
   const set = isSecretMark(entry.value) && entry.value.set === true;
-  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "setall-secret" }, /* @__PURE__ */ import_react12.default.createElement("code", { className: "setall-secret-value" + (set ? "" : " is-empty") }, set ? "задан" : "не задан"), /* @__PURE__ */ import_react12.default.createElement(
+  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "setall-secret" }, /* @__PURE__ */ import_react13.default.createElement("code", { className: "setall-secret-value" + (set ? "" : " is-empty") }, set ? "задан" : "не задан"), /* @__PURE__ */ import_react13.default.createElement(
     "input",
     {
       id,
@@ -7133,23 +7783,23 @@ var LIST_SPECS = Object.freeze({
     ]
   }
 });
-function ListCell({ column, value, label: label2, onChange }) {
-  if (column.type === "switch") return /* @__PURE__ */ import_react12.default.createElement(Switch, { checked: value === true, label: label2, onChange });
+function ListCell({ column, value, label: label3, onChange }) {
+  if (column.type === "switch") return /* @__PURE__ */ import_react13.default.createElement(Switch, { checked: value === true, label: label3, onChange });
   if (column.type === "number") {
-    return /* @__PURE__ */ import_react12.default.createElement("input", { className: "input input-sm", type: "number", min: column.min, max: column.max, value, "aria-label": label2, onChange: (event) => onChange(Number(event.target.value)) });
+    return /* @__PURE__ */ import_react13.default.createElement("input", { className: "input input-sm", type: "number", min: column.min, max: column.max, value, "aria-label": label3, onChange: (event) => onChange(Number(event.target.value)) });
   }
   if (column.type === "select") {
-    return /* @__PURE__ */ import_react12.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react12.default.createElement("select", { className: "select dense", value: String(value ?? ""), "aria-label": label2, onChange: (event) => onChange(event.target.value) }, (column.options ?? []).map((option) => /* @__PURE__ */ import_react12.default.createElement("option", { key: option, value: option }, option))), /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }));
+    return /* @__PURE__ */ import_react13.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react13.default.createElement("select", { className: "select dense", value: String(value ?? ""), "aria-label": label3, onChange: (event) => onChange(event.target.value) }, (column.options ?? []).map((option) => /* @__PURE__ */ import_react13.default.createElement("option", { key: option, value: option }, option))), /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }));
   }
   if (column.type === "color") {
-    return /* @__PURE__ */ import_react12.default.createElement("input", { className: "type-color", type: "color", value: String(value ?? "#000000"), "aria-label": label2, onChange: (event) => onChange(event.target.value) });
+    return /* @__PURE__ */ import_react13.default.createElement("input", { className: "type-color", type: "color", value: String(value ?? "#000000"), "aria-label": label3, onChange: (event) => onChange(event.target.value) });
   }
-  return /* @__PURE__ */ import_react12.default.createElement("input", { className: "input input-sm", type: "text", value: String(value ?? ""), "aria-label": label2, onChange: (event) => onChange(event.target.value) });
+  return /* @__PURE__ */ import_react13.default.createElement("input", { className: "input input-sm", type: "text", value: String(value ?? ""), "aria-label": label3, onChange: (event) => onChange(event.target.value) });
 }
 function ListEditor({ keyName, spec, value, onChange }) {
   const rows = Array.isArray(value) ? value : [];
   const patch = (index, column, next) => onChange(rows.map((row, i) => i === index ? { ...row, [column]: next } : row));
-  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "set-models" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "set-model-row set-model-head" }, spec.columns.map((column) => /* @__PURE__ */ import_react12.default.createElement("span", { key: column.key }, column.label)), /* @__PURE__ */ import_react12.default.createElement("span", null)), rows.length === 0 ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "field-hint" }, "Список пуст.") : null, rows.map((row, index) => /* @__PURE__ */ import_react12.default.createElement("div", { className: "set-model-row", key: index, "data-row": index }, spec.columns.map((column) => /* @__PURE__ */ import_react12.default.createElement(
+  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-models" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-model-row set-model-head" }, spec.columns.map((column) => /* @__PURE__ */ import_react13.default.createElement("span", { key: column.key }, column.label)), /* @__PURE__ */ import_react13.default.createElement("span", null)), rows.length === 0 ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "field-hint" }, "Список пуст.") : null, rows.map((row, index) => /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-model-row", key: index, "data-row": index }, spec.columns.map((column) => /* @__PURE__ */ import_react13.default.createElement(
     ListCell,
     {
       key: column.key,
@@ -7158,7 +7808,7 @@ function ListEditor({ keyName, spec, value, onChange }) {
       label: keyName + "[" + index + "]." + column.key,
       onChange: (next) => patch(index, column.key, next)
     }
-  )), /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn-icon", type: "button", "aria-label": "Удалить строку " + (index + 1), onClick: () => onChange(rows.filter((_, i) => i !== index)) }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-trash", "aria-hidden": "true" })))), /* @__PURE__ */ import_react12.default.createElement("div", null, /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: () => onChange([...rows, { ...spec.empty }]) }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }), spec.addLabel)));
+  )), /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn-icon", type: "button", "aria-label": "Удалить строку " + (index + 1), onClick: () => onChange(rows.filter((_, i) => i !== index)) }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-trash", "aria-hidden": "true" })))), /* @__PURE__ */ import_react13.default.createElement("div", null, /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: () => onChange([...rows, { ...spec.empty }]) }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }), spec.addLabel)));
 }
 function SettingBlock({ view, error, onChange, onReset, onSave, saving }) {
   const { entry, meta, draft, dirty } = view;
@@ -7167,27 +7817,27 @@ function SettingBlock({ view, error, onChange, onReset, onSave, saving }) {
   let control;
   switch (meta.kind) {
     case "boolean":
-      control = /* @__PURE__ */ import_react12.default.createElement(Switch, { checked: draft === true, label: meta.label, onChange });
+      control = /* @__PURE__ */ import_react13.default.createElement(Switch, { checked: draft === true, label: meta.label, onChange });
       break;
     case "number":
-      control = /* @__PURE__ */ import_react12.default.createElement(NumberControl, { id, meta: { ...meta, unit: meta.unit ?? unitOf(entry.key) }, draft, invalid, onChange });
+      control = /* @__PURE__ */ import_react13.default.createElement(NumberControl, { id, meta: { ...meta, unit: meta.unit ?? unitOf(entry.key) }, draft, invalid, onChange });
       break;
     case "select":
-      control = (meta.options ?? []).length <= 3 ? /* @__PURE__ */ import_react12.default.createElement(Seg, { label: meta.label, value: String(draft), options: meta.options ?? [], labels: meta.labels, onChange }) : /* @__PURE__ */ import_react12.default.createElement(SelectControl, { id, meta, draft, invalid, onChange });
+      control = (meta.options ?? []).length <= 3 ? /* @__PURE__ */ import_react13.default.createElement(Seg, { label: meta.label, value: String(draft), options: meta.options ?? [], labels: meta.labels, onChange }) : /* @__PURE__ */ import_react13.default.createElement(SelectControl, { id, meta, draft, invalid, onChange });
       break;
     case "secret":
-      control = /* @__PURE__ */ import_react12.default.createElement(SecretControl, { id, entry, draft, invalid, onChange });
+      control = /* @__PURE__ */ import_react13.default.createElement(SecretControl, { id, entry, draft, invalid, onChange });
       break;
     case "readonly":
-      control = /* @__PURE__ */ import_react12.default.createElement("span", { className: "tag" }, formatSettingValue(entry.value));
+      control = /* @__PURE__ */ import_react13.default.createElement("span", { className: "tag" }, formatSettingValue(entry.value));
       break;
     case "json":
-      control = LIST_SPECS[entry.key] && Array.isArray(entry.value) ? /* @__PURE__ */ import_react12.default.createElement(ListEditor, { keyName: entry.key, spec: LIST_SPECS[entry.key], value: draft, onChange }) : /* @__PURE__ */ import_react12.default.createElement(JsonControl, { id, meta, draft, invalid, onChange });
+      control = LIST_SPECS[entry.key] && Array.isArray(entry.value) ? /* @__PURE__ */ import_react13.default.createElement(ListEditor, { keyName: entry.key, spec: LIST_SPECS[entry.key], value: draft, onChange }) : /* @__PURE__ */ import_react13.default.createElement(JsonControl, { id, meta, draft, invalid, onChange });
       break;
     default:
-      control = /* @__PURE__ */ import_react12.default.createElement(TextControl, { id, draft, invalid, onChange });
+      control = /* @__PURE__ */ import_react13.default.createElement(TextControl, { id, draft, invalid, onChange });
   }
-  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "setall-row" + (error ? " has-error" : ""), "data-setting": entry.key }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "setall-row-head" }, /* @__PURE__ */ import_react12.default.createElement("label", { className: "setall-key", id: id + "-label", htmlFor: id }, meta.label ?? entry.key), /* @__PURE__ */ import_react12.default.createElement("span", { className: "setall-kind" }, kindLabel(meta.kind), meta.unknown ? " · вне реестра" : "")), meta.label && meta.label !== entry.key ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "setall-desc set-mono" }, entry.key) : null, meta.hint ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "setall-desc" }, meta.hint) : null, /* @__PURE__ */ import_react12.default.createElement("div", { className: "setall-control" }, control), error ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "setall-error", role: "alert" }, error) : null, dirty ? /* @__PURE__ */ import_react12.default.createElement("div", { className: "setall-actions" }, /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", disabled: saving, onClick: onSave }, "Сохранить"), /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", disabled: saving, onClick: onReset }, "Сбросить")) : null);
+  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "setall-row" + (error ? " has-error" : ""), "data-setting": entry.key }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "setall-row-head" }, /* @__PURE__ */ import_react13.default.createElement("label", { className: "setall-key", id: id + "-label", htmlFor: id }, meta.label ?? entry.key), /* @__PURE__ */ import_react13.default.createElement("span", { className: "setall-kind" }, kindLabel(meta.kind), meta.unknown ? " · вне реестра" : "")), meta.label && meta.label !== entry.key ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "setall-desc set-mono" }, entry.key) : null, meta.hint ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "setall-desc" }, meta.hint) : null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "setall-control" }, control), error ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "setall-error", role: "alert" }, error) : null, dirty ? /* @__PURE__ */ import_react13.default.createElement("div", { className: "setall-actions" }, /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", disabled: saving, onClick: onSave }, "Сохранить"), /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", disabled: saving, onClick: onReset }, "Сбросить")) : null);
 }
 var GROUPS = Object.freeze({
   models: [
@@ -7243,7 +7893,7 @@ function matchesSettingQuery(entry, query) {
   return [entry.key, meta.label ?? "", meta.hint ?? "", (meta.options ?? []).join(" ")].join(" ").toLowerCase().includes(q);
 }
 function SettingRows({ entries, model }) {
-  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "setall-group" }, entries.map((entry) => /* @__PURE__ */ import_react12.default.createElement(
+  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "setall-group" }, entries.map((entry) => /* @__PURE__ */ import_react13.default.createElement(
     SettingBlock,
     {
       key: entry.key,
@@ -7258,55 +7908,55 @@ function SettingRows({ entries, model }) {
 }
 function Pane({ section, model, extra }) {
   const groups = groupsOf(section.id, model.entries);
-  return /* @__PURE__ */ import_react12.default.createElement("section", { className: "set-pane", "data-pane": section.id, "aria-label": section.title }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "set-head" }, /* @__PURE__ */ import_react12.default.createElement("h2", null, section.title), /* @__PURE__ */ import_react12.default.createElement("p", null, section.description)), groups.map((group) => /* @__PURE__ */ import_react12.default.createElement("div", { className: "set-group", key: group.title }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "flow-subhead" }, /* @__PURE__ */ import_react12.default.createElement("h3", null, group.title), /* @__PURE__ */ import_react12.default.createElement("span", null, group.entries.length)), /* @__PURE__ */ import_react12.default.createElement(SettingRows, { entries: group.entries, model }))), groups.length === 0 ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "setall-empty" }, "В этом разделе нет настроек: реестр store пуст.") : null, extra);
+  return /* @__PURE__ */ import_react13.default.createElement("section", { className: "set-pane", "data-pane": section.id, "aria-label": section.title }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-head" }, /* @__PURE__ */ import_react13.default.createElement("h2", null, section.title), /* @__PURE__ */ import_react13.default.createElement("p", null, section.description)), groups.map((group) => /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-group", key: group.title }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "flow-subhead" }, /* @__PURE__ */ import_react13.default.createElement("h3", null, group.title), /* @__PURE__ */ import_react13.default.createElement("span", null, group.entries.length)), /* @__PURE__ */ import_react13.default.createElement(SettingRows, { entries: group.entries, model }))), groups.length === 0 ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "setall-empty" }, "В этом разделе нет настроек: реестр store пуст.") : null, extra);
 }
 function ModelsExtra({ model }) {
   const view = model.views.get("pool.models");
   const rows = Array.isArray(view?.draft) ? view.draft : [];
   const slots = rows.reduce((sum, row) => sum + (Number(row?.count) || 0), 0);
-  return /* @__PURE__ */ import_react12.default.createElement(import_react12.default.Fragment, null, /* @__PURE__ */ import_react12.default.createElement("div", { className: "models-summary" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "models-summary-label" }, "Слотов в пуле"), /* @__PURE__ */ import_react12.default.createElement("span", { className: "models-summary-value" }, slots), /* @__PURE__ */ import_react12.default.createElement("span", { className: "models-summary-note" }, "порог WIP ", slots)), /* @__PURE__ */ import_react12.default.createElement("div", { className: "dsh-catalog" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "dsh-catalog-head" }, /* @__PURE__ */ import_react12.default.createElement("span", null, "Доступно в профиле DSH"), /* @__PURE__ */ import_react12.default.createElement("span", { className: "tag" }, "read-only")), /* @__PURE__ */ import_react12.default.createElement(NotConnected3, { what: "каталог моделей профиля DSH: панель не читает файл профиля" })));
+  return /* @__PURE__ */ import_react13.default.createElement(import_react13.default.Fragment, null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "models-summary" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "models-summary-label" }, "Слотов в пуле"), /* @__PURE__ */ import_react13.default.createElement("span", { className: "models-summary-value" }, slots), /* @__PURE__ */ import_react13.default.createElement("span", { className: "models-summary-note" }, "порог WIP ", slots)), /* @__PURE__ */ import_react13.default.createElement("div", { className: "dsh-catalog" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "dsh-catalog-head" }, /* @__PURE__ */ import_react13.default.createElement("span", null, "Доступно в профиле DSH"), /* @__PURE__ */ import_react13.default.createElement("span", { className: "tag" }, "read-only")), /* @__PURE__ */ import_react13.default.createElement(NotConnected3, { what: "каталог моделей профиля DSH: панель не читает файл профиля" })));
 }
 function AccessExtra() {
-  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "access-card" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "access-card-head" }, /* @__PURE__ */ import_react12.default.createElement("div", null, /* @__PURE__ */ import_react12.default.createElement("div", { className: "option-title" }, "Data-токен"), /* @__PURE__ */ import_react12.default.createElement("p", { className: "option-desc" }, "Показ один раз, перевыпуск и копирование."))), /* @__PURE__ */ import_react12.default.createElement(NotConnected3, { what: "показ, перевыпуск и копирование data-токена: у панели нет роутов токена" }));
+  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "access-card" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "access-card-head" }, /* @__PURE__ */ import_react13.default.createElement("div", null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "option-title" }, "Data-токен"), /* @__PURE__ */ import_react13.default.createElement("p", { className: "option-desc" }, "Показ один раз, перевыпуск и копирование."))), /* @__PURE__ */ import_react13.default.createElement(NotConnected3, { what: "показ, перевыпуск и копирование data-токена: у панели нет роутов токена" }));
 }
 function BoardExtra() {
-  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "col-settings" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "col-settings-head", "aria-hidden": "true" }, /* @__PURE__ */ import_react12.default.createElement("span", null, "Колонка"), /* @__PURE__ */ import_react12.default.createElement("span", null, "id"), /* @__PURE__ */ import_react12.default.createElement("span", null, "WIP-лимит")), /* @__PURE__ */ import_react12.default.createElement(NotConnected3, { what: "WIP-лимиты колонок: колонки живут в таблице columns store" }));
+  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "col-settings" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "col-settings-head", "aria-hidden": "true" }, /* @__PURE__ */ import_react13.default.createElement("span", null, "Колонка"), /* @__PURE__ */ import_react13.default.createElement("span", null, "id"), /* @__PURE__ */ import_react13.default.createElement("span", null, "WIP-лимит")), /* @__PURE__ */ import_react13.default.createElement(NotConnected3, { what: "WIP-лимиты колонок: колонки живут в таблице columns store" }));
 }
 function FlowExtra({ model }) {
   const view = model.views.get("flow.presets");
   const presets = Array.isArray(view?.draft) ? view.draft : [];
   if (presets.length === 0) return null;
-  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "flow-presets" }, presets.map((preset, index) => /* @__PURE__ */ import_react12.default.createElement("article", { className: "flow-preset", key: String(preset?.name ?? index) }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "flow-preset-head" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "flow-preset-title" }, String(preset?.name ?? "пресет " + (index + 1))), /* @__PURE__ */ import_react12.default.createElement("span", { className: "tag" }, "read-only")), /* @__PURE__ */ import_react12.default.createElement("div", { className: "flow-stages" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "flow-stage" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "flow-stage-meta" }, "этапов: ", Array.isArray(preset?.stages) ? preset.stages.length : 0))))));
+  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "flow-presets" }, presets.map((preset, index) => /* @__PURE__ */ import_react13.default.createElement("article", { className: "flow-preset", key: String(preset?.name ?? index) }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "flow-preset-head" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "flow-preset-title" }, String(preset?.name ?? "пресет " + (index + 1))), /* @__PURE__ */ import_react13.default.createElement("span", { className: "tag" }, "read-only")), /* @__PURE__ */ import_react13.default.createElement("div", { className: "flow-stages" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "flow-stage" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "flow-stage-meta" }, "этапов: ", Array.isArray(preset?.stages) ? preset.stages.length : 0))))));
 }
 function ExperimentsExtra() {
-  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "setall-group" }, /* @__PURE__ */ import_react12.default.createElement("h3", { className: "setall-group-title" }, "Журнал экспериментов", /* @__PURE__ */ import_react12.default.createElement("span", { className: "count-chip" }, "не подключено")), /* @__PURE__ */ import_react12.default.createElement("div", { className: "setall-row" }, /* @__PURE__ */ import_react12.default.createElement(NotConnected3, { what: "журнал экспериментов: у панели нет роута experiments" })));
+  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "setall-group" }, /* @__PURE__ */ import_react13.default.createElement("h3", { className: "setall-group-title" }, "Журнал экспериментов", /* @__PURE__ */ import_react13.default.createElement("span", { className: "count-chip" }, "не подключено")), /* @__PURE__ */ import_react13.default.createElement("div", { className: "setall-row" }, /* @__PURE__ */ import_react13.default.createElement(NotConnected3, { what: "журнал экспериментов: у панели нет роута experiments" })));
 }
 function DataExtra() {
-  return /* @__PURE__ */ import_react12.default.createElement(import_react12.default.Fragment, null, /* @__PURE__ */ import_react12.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "field-label" }, "База и обслуживание"), /* @__PURE__ */ import_react12.default.createElement(NotConnected3, { what: "путь и размер базы, экспорт, prune, backup и восстановление" })), /* @__PURE__ */ import_react12.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "Backup, prune и восстановление - только владелец."));
+  return /* @__PURE__ */ import_react13.default.createElement(import_react13.default.Fragment, null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "field-label" }, "База и обслуживание"), /* @__PURE__ */ import_react13.default.createElement(NotConnected3, { what: "путь и размер базы, экспорт, prune, backup и восстановление" })), /* @__PURE__ */ import_react13.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "Backup, prune и восстановление - только владелец."));
 }
 function extraOf(sectionId, model) {
   switch (sectionId) {
     case "models":
-      return /* @__PURE__ */ import_react12.default.createElement(ModelsExtra, { model });
+      return /* @__PURE__ */ import_react13.default.createElement(ModelsExtra, { model });
     case "access":
-      return /* @__PURE__ */ import_react12.default.createElement(AccessExtra, null);
+      return /* @__PURE__ */ import_react13.default.createElement(AccessExtra, null);
     case "board":
-      return /* @__PURE__ */ import_react12.default.createElement(BoardExtra, null);
+      return /* @__PURE__ */ import_react13.default.createElement(BoardExtra, null);
     case "flow":
-      return /* @__PURE__ */ import_react12.default.createElement(FlowExtra, { model });
+      return /* @__PURE__ */ import_react13.default.createElement(FlowExtra, { model });
     case "experiments":
-      return /* @__PURE__ */ import_react12.default.createElement(ExperimentsExtra, null);
+      return /* @__PURE__ */ import_react13.default.createElement(ExperimentsExtra, null);
     case "data":
-      return /* @__PURE__ */ import_react12.default.createElement(DataExtra, null);
+      return /* @__PURE__ */ import_react13.default.createElement(DataExtra, null);
     default:
       return null;
   }
 }
 function AllRegistry({ model, compact = false }) {
-  const [query, setQuery] = (0, import_react13.useState)("");
-  const visible = (0, import_react13.useMemo)(() => model.entries.filter((entry) => matchesSettingQuery(entry, query)), [model.entries, query]);
-  const groups = (0, import_react13.useMemo)(() => groupSettings(visible), [visible]);
-  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "setall" + (compact ? " setall-compact" : ""), "aria-label": "Все настройки" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "setall-head" }, /* @__PURE__ */ import_react12.default.createElement("h2", null, "Все настройки"), /* @__PURE__ */ import_react12.default.createElement("p", null, "Реестр §6.6: значение, тип и описание каждого ключа. Секреты показываются флагом.")), /* @__PURE__ */ import_react12.default.createElement("div", { className: "setall-toolbar" }, /* @__PURE__ */ import_react12.default.createElement(
+  const [query, setQuery] = (0, import_react14.useState)("");
+  const visible = (0, import_react14.useMemo)(() => model.entries.filter((entry) => matchesSettingQuery(entry, query)), [model.entries, query]);
+  const groups = (0, import_react14.useMemo)(() => groupSettings(visible), [visible]);
+  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "setall" + (compact ? " setall-compact" : ""), "aria-label": "Все настройки" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "setall-head" }, /* @__PURE__ */ import_react13.default.createElement("h2", null, "Все настройки"), /* @__PURE__ */ import_react13.default.createElement("p", null, "Реестр §6.6: значение, тип и описание каждого ключа. Секреты показываются флагом.")), /* @__PURE__ */ import_react13.default.createElement("div", { className: "setall-toolbar" }, /* @__PURE__ */ import_react13.default.createElement(
     "input",
     {
       className: "input setall-search",
@@ -7316,7 +7966,7 @@ function AllRegistry({ model, compact = false }) {
       value: query,
       onChange: (event) => setQuery(event.target.value)
     }
-  ), /* @__PURE__ */ import_react12.default.createElement("span", { className: "setall-count", role: "status" }, model.entries.length ? visible.length + " из " + model.entries.length : "…")), /* @__PURE__ */ import_react12.default.createElement(NotConnected3, { what: "health-check реестра и перенос настроек файлом: у панели нет этих роутов" }), groups.length === 0 ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "setall-empty" }, "Ничего не найдено", query.trim() ? " по «" + query.trim() + "»" : "", ".") : groups.map((group) => /* @__PURE__ */ import_react12.default.createElement("section", { className: "setall-group", "aria-label": "Группа " + group.prefix, key: group.prefix }, /* @__PURE__ */ import_react12.default.createElement("h3", { className: "setall-group-title" }, group.prefix, /* @__PURE__ */ import_react12.default.createElement("span", { className: "count-chip" }, group.entries.length)), group.entries.map((entry) => /* @__PURE__ */ import_react12.default.createElement(
+  ), /* @__PURE__ */ import_react13.default.createElement("span", { className: "setall-count", role: "status" }, model.entries.length ? visible.length + " из " + model.entries.length : "…")), /* @__PURE__ */ import_react13.default.createElement(NotConnected3, { what: "health-check реестра и перенос настроек файлом: у панели нет этих роутов" }), groups.length === 0 ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "setall-empty" }, "Ничего не найдено", query.trim() ? " по «" + query.trim() + "»" : "", ".") : groups.map((group) => /* @__PURE__ */ import_react13.default.createElement("section", { className: "setall-group", "aria-label": "Группа " + group.prefix, key: group.prefix }, /* @__PURE__ */ import_react13.default.createElement("h3", { className: "setall-group-title" }, group.prefix, /* @__PURE__ */ import_react13.default.createElement("span", { className: "count-chip" }, group.entries.length)), group.entries.map((entry) => /* @__PURE__ */ import_react13.default.createElement(
     SettingBlock,
     {
       key: entry.key,
@@ -7356,22 +8006,22 @@ function actionError(cause) {
   return message;
 }
 function SoulScreen({ transport, onNavigate }) {
-  const [role, setRole] = (0, import_react13.useState)(ROLES[0].id);
+  const [role, setRole] = (0, import_react14.useState)(ROLES[0].id);
   const [state, reload] = useSoul(transport, role);
-  const [draft, setDraft] = (0, import_react13.useState)(null);
-  const [insertText, setInsertText] = (0, import_react13.useState)("");
-  const [busy, setBusy] = (0, import_react13.useState)(false);
-  const [notice, setNotice] = (0, import_react13.useState)(null);
-  const [error, setError] = (0, import_react13.useState)(null);
-  const areaRef = (0, import_react13.useRef)(null);
+  const [draft, setDraft] = (0, import_react14.useState)(null);
+  const [insertText, setInsertText] = (0, import_react14.useState)("");
+  const [busy, setBusy] = (0, import_react14.useState)(false);
+  const [notice, setNotice] = (0, import_react14.useState)(null);
+  const [error, setError] = (0, import_react14.useState)(null);
+  const areaRef = (0, import_react14.useRef)(null);
   const data = state.data ?? state.lastData;
-  (0, import_react13.useEffect)(() => {
+  (0, import_react14.useEffect)(() => {
     setDraft(null);
     setInsertText("");
     setNotice(null);
     setError(null);
   }, [role]);
-  (0, import_react13.useEffect)(() => {
+  (0, import_react14.useEffect)(() => {
     setDraft(null);
   }, [data?.soul]);
   const run = async (action) => {
@@ -7398,7 +8048,7 @@ function SoulScreen({ transport, onNavigate }) {
     setDraft(soulText.slice(0, start) + before + soulText.slice(start, end) + after + soulText.slice(end));
     area?.focus();
   };
-  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "rs-body", "aria-label": "Роли и Соул" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "rs-cols" }, /* @__PURE__ */ import_react12.default.createElement("aside", { className: "rs-roles", "aria-label": "Роли" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "rs-roles-head" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "rs-kicker" }, "Роли"), /* @__PURE__ */ import_react12.default.createElement("span", { className: "count-chip" }, ROLES.length)), /* @__PURE__ */ import_react12.default.createElement("div", { className: "rs-role-list" }, ROLES.map((item) => /* @__PURE__ */ import_react12.default.createElement(
+  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "rs-body", "aria-label": "Роли и Соул" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "rs-cols" }, /* @__PURE__ */ import_react13.default.createElement("aside", { className: "rs-roles", "aria-label": "Роли" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "rs-roles-head" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "rs-kicker" }, "Роли"), /* @__PURE__ */ import_react13.default.createElement("span", { className: "count-chip" }, ROLES.length)), /* @__PURE__ */ import_react13.default.createElement("div", { className: "rs-role-list" }, ROLES.map((item) => /* @__PURE__ */ import_react13.default.createElement(
     "button",
     {
       key: item.id,
@@ -7408,9 +8058,9 @@ function SoulScreen({ transport, onNavigate }) {
       "aria-pressed": item.id === role,
       onClick: () => setRole(item.id)
     },
-    /* @__PURE__ */ import_react12.default.createElement("span", { className: "role-top" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "role-icon", "aria-hidden": "true" }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i " + item.icon })), /* @__PURE__ */ import_react12.default.createElement("span", { className: "role-name" }, item.name)),
-    /* @__PURE__ */ import_react12.default.createElement("span", { className: "role-badges" }, item.id === role ? /* @__PURE__ */ import_react12.default.createElement("span", { className: "role-badge" }, "Открыта") : null, item.id === role ? /* @__PURE__ */ import_react12.default.createElement("span", { className: "role-count" }, insertions.length, " вставок") : null)
-  )))), /* @__PURE__ */ import_react12.default.createElement("section", { className: "rs-main", "aria-label": "Соул роли " + roleName(role) }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "rs-main-head" }, /* @__PURE__ */ import_react12.default.createElement("div", null, /* @__PURE__ */ import_react12.default.createElement("div", { className: "rs-kicker" }, "Соул владельца"), /* @__PURE__ */ import_react12.default.createElement("h2", { className: "rs-role-title" }, roleName(role))), /* @__PURE__ */ import_react12.default.createElement("span", { className: "tag" }, "Markdown")), data ? /* @__PURE__ */ import_react12.default.createElement(import_react12.default.Fragment, null, /* @__PURE__ */ import_react12.default.createElement("div", { className: "rs-editor-wrap" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "md-editor rs-editor" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "md-toolbar", role: "toolbar", "aria-label": "Форматирование Соула" }, /* @__PURE__ */ import_react12.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Жирный", onClick: () => surround("**") }, "B"), /* @__PURE__ */ import_react12.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Список", onClick: () => setDraft((soulText ? soulText + "\n" : "") + "- ") }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-journal", "aria-hidden": "true" })), /* @__PURE__ */ import_react12.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Код", onClick: () => surround("`") }, "</>")), /* @__PURE__ */ import_react12.default.createElement(
+    /* @__PURE__ */ import_react13.default.createElement("span", { className: "role-top" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "role-icon", "aria-hidden": "true" }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i " + item.icon })), /* @__PURE__ */ import_react13.default.createElement("span", { className: "role-name" }, item.name)),
+    /* @__PURE__ */ import_react13.default.createElement("span", { className: "role-badges" }, item.id === role ? /* @__PURE__ */ import_react13.default.createElement("span", { className: "role-badge" }, "Открыта") : null, item.id === role ? /* @__PURE__ */ import_react13.default.createElement("span", { className: "role-count" }, insertions.length, " вставок") : null)
+  )))), /* @__PURE__ */ import_react13.default.createElement("section", { className: "rs-main", "aria-label": "Соул роли " + roleName(role) }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "rs-main-head" }, /* @__PURE__ */ import_react13.default.createElement("div", null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "rs-kicker" }, "Соул владельца"), /* @__PURE__ */ import_react13.default.createElement("h2", { className: "rs-role-title" }, roleName(role))), /* @__PURE__ */ import_react13.default.createElement("span", { className: "tag" }, "Markdown")), data ? /* @__PURE__ */ import_react13.default.createElement(import_react13.default.Fragment, null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "rs-editor-wrap" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "md-editor rs-editor" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "md-toolbar", role: "toolbar", "aria-label": "Форматирование Соула" }, /* @__PURE__ */ import_react13.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Жирный", onClick: () => surround("**") }, "B"), /* @__PURE__ */ import_react13.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Список", onClick: () => setDraft((soulText ? soulText + "\n" : "") + "- ") }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-journal", "aria-hidden": "true" })), /* @__PURE__ */ import_react13.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Код", onClick: () => surround("`") }, "</>")), /* @__PURE__ */ import_react13.default.createElement(
     "textarea",
     {
       ref: areaRef,
@@ -7420,7 +8070,7 @@ function SoulScreen({ transport, onNavigate }) {
       value: soulText,
       onChange: (event) => setDraft(event.target.value)
     }
-  ))), /* @__PURE__ */ import_react12.default.createElement("div", { className: "set-row-actions" }, /* @__PURE__ */ import_react12.default.createElement(
+  ))), /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-row-actions" }, /* @__PURE__ */ import_react13.default.createElement(
     "button",
     {
       className: "btn btn-primary btn-sm",
@@ -7432,12 +8082,12 @@ function SoulScreen({ transport, onNavigate }) {
         return "Соул сохранён: новая версия в истории.";
       })
     },
-    /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }),
+    /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }),
     "Сохранить Соул"
-  ), draft !== null ? /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: () => setDraft(null) }, "Отмена") : null)) : /* @__PURE__ */ import_react12.default.createElement("div", { className: "orch-states" }, /* @__PURE__ */ import_react12.default.createElement(StateView, { state, onRetry: reload, skeleton: "list" })), /* @__PURE__ */ import_react12.default.createElement("p", { className: "rs-main-hint" }, "Порядок в итоговом брифе: Соул → вставки → инжект → задание.")), /* @__PURE__ */ import_react12.default.createElement("aside", { className: "rs-feed", "aria-label": "Вставки оркестратора" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "rs-feed-head" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "rs-feed-title" }, "Вставки оркестратора"), /* @__PURE__ */ import_react12.default.createElement("span", { className: "count-chip" }, insertions.length)), insertions.length ? /* @__PURE__ */ import_react12.default.createElement("div", { className: "insert-list" }, insertions.map((value, index) => {
+  ), draft !== null ? /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: () => setDraft(null) }, "Отмена") : null)) : /* @__PURE__ */ import_react13.default.createElement("div", { className: "orch-states" }, /* @__PURE__ */ import_react13.default.createElement(StateView, { state, onRetry: reload, skeleton: "list" })), /* @__PURE__ */ import_react13.default.createElement("p", { className: "rs-main-hint" }, "Порядок в итоговом брифе: Соул → вставки → инжект → задание.")), /* @__PURE__ */ import_react13.default.createElement("aside", { className: "rs-feed", "aria-label": "Вставки оркестратора" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "rs-feed-head" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "rs-feed-title" }, "Вставки оркестратора"), /* @__PURE__ */ import_react13.default.createElement("span", { className: "count-chip" }, insertions.length)), insertions.length ? /* @__PURE__ */ import_react13.default.createElement("div", { className: "insert-list" }, insertions.map((value, index) => {
     const insertion = insertionOf(value);
-    return /* @__PURE__ */ import_react12.default.createElement("article", { className: "insert-card", key: index }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "insert-meta" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "insert-author" }, insertion.author || "оркестратор"), insertion.at ? /* @__PURE__ */ import_react12.default.createElement("span", { className: "insert-time" }, formatStamp(insertion.at)) : null, /* @__PURE__ */ import_react12.default.createElement("button", { className: "insert-remove", type: "button", disabled: true, title: "не подключено: у панели нет роута удаления вставки" }, "убрать")), /* @__PURE__ */ import_react12.default.createElement("p", { className: "insert-text" }, insertion.text));
-  })) : /* @__PURE__ */ import_react12.default.createElement("div", { className: "insert-empty", role: "status" }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-layers", "aria-hidden": "true" }), /* @__PURE__ */ import_react12.default.createElement("span", null, "Вставок пока нет - добавьте первую.")), /* @__PURE__ */ import_react12.default.createElement("div", { className: "insert-add" }, /* @__PURE__ */ import_react12.default.createElement("label", { className: "rs-field-label", htmlFor: "insert-text" }, "Добавить вставку"), /* @__PURE__ */ import_react12.default.createElement(
+    return /* @__PURE__ */ import_react13.default.createElement("article", { className: "insert-card", key: index }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "insert-meta" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "insert-author" }, insertion.author || "оркестратор"), insertion.at ? /* @__PURE__ */ import_react13.default.createElement("span", { className: "insert-time" }, formatStamp(insertion.at)) : null, /* @__PURE__ */ import_react13.default.createElement("button", { className: "insert-remove", type: "button", disabled: true, title: "не подключено: у панели нет роута удаления вставки" }, "убрать")), /* @__PURE__ */ import_react13.default.createElement("p", { className: "insert-text" }, insertion.text));
+  })) : /* @__PURE__ */ import_react13.default.createElement("div", { className: "insert-empty", role: "status" }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-layers", "aria-hidden": "true" }), /* @__PURE__ */ import_react13.default.createElement("span", null, "Вставок пока нет - добавьте первую.")), /* @__PURE__ */ import_react13.default.createElement("div", { className: "insert-add" }, /* @__PURE__ */ import_react13.default.createElement("label", { className: "rs-field-label", htmlFor: "insert-text" }, "Добавить вставку"), /* @__PURE__ */ import_react13.default.createElement(
     "textarea",
     {
       className: "insert-input",
@@ -7447,7 +8097,7 @@ function SoulScreen({ transport, onNavigate }) {
       value: insertText,
       onChange: (event) => setInsertText(event.target.value)
     }
-  ), /* @__PURE__ */ import_react12.default.createElement("div", { className: "insert-add-row" }, /* @__PURE__ */ import_react12.default.createElement(
+  ), /* @__PURE__ */ import_react13.default.createElement("div", { className: "insert-add-row" }, /* @__PURE__ */ import_react13.default.createElement(
     "button",
     {
       className: "btn btn-secondary btn-sm",
@@ -7459,9 +8109,9 @@ function SoulScreen({ transport, onNavigate }) {
         return "Вставка добавлена.";
       })
     },
-    /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }),
+    /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }),
     "Добавить"
-  ))))), notice ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "setall-notice", role: "status" }, notice) : null, error ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "setall-error", role: "alert" }, error) : null, /* @__PURE__ */ import_react12.default.createElement("details", { className: "brief-preview", open: true }, /* @__PURE__ */ import_react12.default.createElement("summary", { className: "brief-summary" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "brief-summary-main" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "brief-title" }, "История версий"), /* @__PURE__ */ import_react12.default.createElement("span", { className: "brief-meta" }, versions.length, " версий")), /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-chev-down brief-chevron", "aria-hidden": "true" })), /* @__PURE__ */ import_react12.default.createElement("div", { className: "brief-body" }, versions.length === 0 ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "field-hint" }, "Версий нет.") : versions.slice(0, 6).map((version) => /* @__PURE__ */ import_react12.default.createElement("div", { className: "rs-snapshot", key: version.version }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "rs-snapshot-main" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "rs-snapshot-ver" }, "v", version.version), /* @__PURE__ */ import_react12.default.createElement("span", { className: "rs-snapshot-meta" }, formatStamp(version.changedAt), " · ", version.changedBy ?? "владелец")), /* @__PURE__ */ import_react12.default.createElement(
+  ))))), notice ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "setall-notice", role: "status" }, notice) : null, error ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "setall-error", role: "alert" }, error) : null, /* @__PURE__ */ import_react13.default.createElement("details", { className: "brief-preview", open: true }, /* @__PURE__ */ import_react13.default.createElement("summary", { className: "brief-summary" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "brief-summary-main" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "brief-title" }, "История версий"), /* @__PURE__ */ import_react13.default.createElement("span", { className: "brief-meta" }, versions.length, " версий")), /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-chev-down brief-chevron", "aria-hidden": "true" })), /* @__PURE__ */ import_react13.default.createElement("div", { className: "brief-body" }, versions.length === 0 ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "field-hint" }, "Версий нет.") : versions.slice(0, 6).map((version) => /* @__PURE__ */ import_react13.default.createElement("div", { className: "rs-snapshot", key: version.version }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "rs-snapshot-main" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "rs-snapshot-ver" }, "v", version.version), /* @__PURE__ */ import_react13.default.createElement("span", { className: "rs-snapshot-meta" }, formatStamp(version.changedAt), " · ", version.changedBy ?? "владелец")), /* @__PURE__ */ import_react13.default.createElement(
     "button",
     {
       className: "btn btn-secondary",
@@ -7473,18 +8123,18 @@ function SoulScreen({ transport, onNavigate }) {
       })
     },
     "Восстановить"
-  ))), /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: () => onNavigate("/settings/soul/history") }, "Открыть историю полностью"))));
+  ))), /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: () => onNavigate("/settings/soul/history") }, "Открыть историю полностью"))));
 }
 function SoulHistoryScreen({ transport, onNavigate }) {
-  const [role, setRole] = (0, import_react13.useState)(ROLES[0].id);
+  const [role, setRole] = (0, import_react14.useState)(ROLES[0].id);
   const [state, reload] = useSoul(transport, role);
-  const [selected, setSelected] = (0, import_react13.useState)(null);
-  const [busy, setBusy] = (0, import_react13.useState)(false);
-  const [notice, setNotice] = (0, import_react13.useState)(null);
-  const [error, setError] = (0, import_react13.useState)(null);
+  const [selected, setSelected] = (0, import_react14.useState)(null);
+  const [busy, setBusy] = (0, import_react14.useState)(false);
+  const [notice, setNotice] = (0, import_react14.useState)(null);
+  const [error, setError] = (0, import_react14.useState)(null);
   const data = state.data ?? state.lastData;
   const versions = data?.versions ?? [];
-  (0, import_react13.useEffect)(() => {
+  (0, import_react14.useEffect)(() => {
     setSelected(null);
     setNotice(null);
     setError(null);
@@ -7505,7 +8155,7 @@ function SoulHistoryScreen({ transport, onNavigate }) {
       setBusy(false);
     }
   };
-  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "hist-body", "aria-label": "История версий Соула" }, /* @__PURE__ */ import_react12.default.createElement("aside", { className: "hist-list", "aria-label": "Версии роли " + roleName(role) }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "hist-list-head" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "hist-kicker" }, "Роль"), /* @__PURE__ */ import_react12.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react12.default.createElement("select", { className: "select", "aria-label": "Роль истории", value: role, onChange: (event) => setRole(event.target.value) }, ROLES.map((item) => /* @__PURE__ */ import_react12.default.createElement("option", { key: item.id, value: item.id }, item.name))), /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react12.default.createElement("span", { className: "tag" }, versions.length, " версий")), /* @__PURE__ */ import_react12.default.createElement("p", { className: "hist-list-hint" }, "Выберите версию, чтобы посмотреть метаданные."), /* @__PURE__ */ import_react12.default.createElement("div", { className: "hist-items" }, versions.map((version, index) => /* @__PURE__ */ import_react12.default.createElement(
+  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "hist-body", "aria-label": "История версий Соула" }, /* @__PURE__ */ import_react13.default.createElement("aside", { className: "hist-list", "aria-label": "Версии роли " + roleName(role) }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "hist-list-head" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "hist-kicker" }, "Роль"), /* @__PURE__ */ import_react13.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react13.default.createElement("select", { className: "select", "aria-label": "Роль истории", value: role, onChange: (event) => setRole(event.target.value) }, ROLES.map((item) => /* @__PURE__ */ import_react13.default.createElement("option", { key: item.id, value: item.id }, item.name))), /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react13.default.createElement("span", { className: "tag" }, versions.length, " версий")), /* @__PURE__ */ import_react13.default.createElement("p", { className: "hist-list-hint" }, "Выберите версию, чтобы посмотреть метаданные."), /* @__PURE__ */ import_react13.default.createElement("div", { className: "hist-items" }, versions.map((version, index) => /* @__PURE__ */ import_react13.default.createElement(
     "button",
     {
       key: version.version,
@@ -7514,12 +8164,12 @@ function SoulHistoryScreen({ transport, onNavigate }) {
       "aria-current": current?.version === version.version ? "true" : void 0,
       onClick: () => setSelected(version.version)
     },
-    /* @__PURE__ */ import_react12.default.createElement("span", { className: "hist-version" }, "v", version.version, index === 0 ? /* @__PURE__ */ import_react12.default.createElement("span", { className: "tag" }, "текущая") : null),
-    /* @__PURE__ */ import_react12.default.createElement("span", { className: "hist-meta" }, formatStamp(version.changedAt), " · ", version.changedBy ?? "владелец")
-  )), versions.length === 0 ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "field-hint" }, "Версий нет.") : null)), /* @__PURE__ */ import_react12.default.createElement("section", { className: "hist-detail", "aria-label": current ? "Версия v" + current.version : "Версия не выбрана" }, current ? /* @__PURE__ */ import_react12.default.createElement(import_react12.default.Fragment, null, /* @__PURE__ */ import_react12.default.createElement("div", { className: "hist-detail-head" }, /* @__PURE__ */ import_react12.default.createElement("div", null, /* @__PURE__ */ import_react12.default.createElement("div", { className: "hist-kicker" }, "Версия v", current.version), /* @__PURE__ */ import_react12.default.createElement("h2", { className: "hist-title" }, roleName(role)), /* @__PURE__ */ import_react12.default.createElement("p", { className: "hist-sub" }, formatStamp(current.changedAt), " · ", current.changedBy ?? "владелец")), /* @__PURE__ */ import_react12.default.createElement("span", { className: "tag" }, "Соул и вставки")), /* @__PURE__ */ import_react12.default.createElement("section", { className: "hist-section", "aria-label": "Изменения Соула" }, /* @__PURE__ */ import_react12.default.createElement("h3", { className: "hist-section-title" }, "Соул"), /* @__PURE__ */ import_react12.default.createElement("div", { className: "hist-same" }, "Текст снапшота роут /soul не отдаёт: версия приходит номером, автором и временем. Восстановление соберёт новую версию из текста этой.")), /* @__PURE__ */ import_react12.default.createElement("section", { className: "hist-section", "aria-label": "Изменения вставок" }, /* @__PURE__ */ import_react12.default.createElement("h3", { className: "hist-section-title" }, "Вставки"), /* @__PURE__ */ import_react12.default.createElement("div", { className: "hist-same" }, "Текущих вставок: ", data?.insertions?.length ?? 0, ". История вставок по версиям не отдаётся.")), /* @__PURE__ */ import_react12.default.createElement("div", { className: "hist-detail-foot" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "hist-hint" }, "Восстановление создаст новую версию - текущая не пропадёт."), /* @__PURE__ */ import_react12.default.createElement("div", { className: "modal-actions" }, /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", disabled: busy, onClick: () => void restore() }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Восстановить")))) : /* @__PURE__ */ import_react12.default.createElement("div", { className: "orch-states" }, /* @__PURE__ */ import_react12.default.createElement(StateView, { state, onRetry: reload, skeleton: "list", empty: { title: "Версий нет", text: "Соул этой роли ещё не сохранялся." } })), notice ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "setall-notice", role: "status" }, notice) : null, error ? /* @__PURE__ */ import_react12.default.createElement("p", { className: "setall-error", role: "alert" }, error) : null, /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn btn-ghost btn-sm hist-back", type: "button", onClick: () => onNavigate("/settings/soul") }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-arrow-left", "aria-hidden": "true" }), "Роли и Соул")));
+    /* @__PURE__ */ import_react13.default.createElement("span", { className: "hist-version" }, "v", version.version, index === 0 ? /* @__PURE__ */ import_react13.default.createElement("span", { className: "tag" }, "текущая") : null),
+    /* @__PURE__ */ import_react13.default.createElement("span", { className: "hist-meta" }, formatStamp(version.changedAt), " · ", version.changedBy ?? "владелец")
+  )), versions.length === 0 ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "field-hint" }, "Версий нет.") : null)), /* @__PURE__ */ import_react13.default.createElement("section", { className: "hist-detail", "aria-label": current ? "Версия v" + current.version : "Версия не выбрана" }, current ? /* @__PURE__ */ import_react13.default.createElement(import_react13.default.Fragment, null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "hist-detail-head" }, /* @__PURE__ */ import_react13.default.createElement("div", null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "hist-kicker" }, "Версия v", current.version), /* @__PURE__ */ import_react13.default.createElement("h2", { className: "hist-title" }, roleName(role)), /* @__PURE__ */ import_react13.default.createElement("p", { className: "hist-sub" }, formatStamp(current.changedAt), " · ", current.changedBy ?? "владелец")), /* @__PURE__ */ import_react13.default.createElement("span", { className: "tag" }, "Соул и вставки")), /* @__PURE__ */ import_react13.default.createElement("section", { className: "hist-section", "aria-label": "Изменения Соула" }, /* @__PURE__ */ import_react13.default.createElement("h3", { className: "hist-section-title" }, "Соул"), /* @__PURE__ */ import_react13.default.createElement("div", { className: "hist-same" }, "Текст снапшота роут /soul не отдаёт: версия приходит номером, автором и временем. Восстановление соберёт новую версию из текста этой.")), /* @__PURE__ */ import_react13.default.createElement("section", { className: "hist-section", "aria-label": "Изменения вставок" }, /* @__PURE__ */ import_react13.default.createElement("h3", { className: "hist-section-title" }, "Вставки"), /* @__PURE__ */ import_react13.default.createElement("div", { className: "hist-same" }, "Текущих вставок: ", data?.insertions?.length ?? 0, ". История вставок по версиям не отдаётся.")), /* @__PURE__ */ import_react13.default.createElement("div", { className: "hist-detail-foot" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "hist-hint" }, "Восстановление создаст новую версию - текущая не пропадёт."), /* @__PURE__ */ import_react13.default.createElement("div", { className: "modal-actions" }, /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", disabled: busy, onClick: () => void restore() }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Восстановить")))) : /* @__PURE__ */ import_react13.default.createElement("div", { className: "orch-states" }, /* @__PURE__ */ import_react13.default.createElement(StateView, { state, onRetry: reload, skeleton: "list", empty: { title: "Версий нет", text: "Соул этой роли ещё не сохранялся." } })), notice ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "setall-notice", role: "status" }, notice) : null, error ? /* @__PURE__ */ import_react13.default.createElement("p", { className: "setall-error", role: "alert" }, error) : null, /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-ghost btn-sm hist-back", type: "button", onClick: () => onNavigate("/settings/soul") }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-arrow-left", "aria-hidden": "true" }), "Роли и Соул")));
 }
 function SettingsNav({ section, onNavigate }) {
-  return /* @__PURE__ */ import_react12.default.createElement("nav", { className: "settings-nav", "aria-label": "Разделы настроек" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "set-nav" }, SECTIONS.map((item) => /* @__PURE__ */ import_react12.default.createElement(
+  return /* @__PURE__ */ import_react13.default.createElement("nav", { className: "settings-nav", "aria-label": "Разделы настроек" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-nav" }, SECTIONS.map((item) => /* @__PURE__ */ import_react13.default.createElement(
     "a",
     {
       key: item.id,
@@ -7532,29 +8182,29 @@ function SettingsNav({ section, onNavigate }) {
         onNavigate(pathOfSection(item.id));
       }
     },
-    /* @__PURE__ */ import_react12.default.createElement("i", { className: "i " + item.icon, "aria-hidden": "true" }),
+    /* @__PURE__ */ import_react13.default.createElement("i", { className: "i " + item.icon, "aria-hidden": "true" }),
     item.nav
   ))));
 }
 function SettingsFooter({ model }) {
   const dirty = model.dirtyKeys.length;
-  return /* @__PURE__ */ import_react12.default.createElement("div", { className: "settings-foot" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "modal-hint", role: "status" }, dirty ? "Несохранённых изменений: " + dirty : "Изменения применяются после сохранения"), /* @__PURE__ */ import_react12.default.createElement("div", { className: "modal-actions" }, /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn btn-secondary", type: "button", disabled: !dirty || model.saving, onClick: model.discard }, "Отмена"), /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn btn-primary", type: "button", disabled: !dirty || model.saving, onClick: () => void model.save() }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }), model.saving ? "Сохраняю…" : "Сохранить")));
+  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "settings-foot" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "modal-hint", role: "status" }, dirty ? "Несохранённых изменений: " + dirty : "Изменения применяются после сохранения"), /* @__PURE__ */ import_react13.default.createElement("div", { className: "modal-actions" }, /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-secondary", type: "button", disabled: !dirty || model.saving, onClick: model.discard }, "Отмена"), /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-primary", type: "button", disabled: !dirty || model.saving, onClick: () => void model.save() }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }), model.saving ? "Сохраняю…" : "Сохранить")));
 }
 function SettingsApp({ transport: provided, route }) {
-  const transport = (0, import_react13.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react14.useMemo)(() => provided ?? createTransport(), [provided]);
   const model = useSettings(transport);
   const [current, navigate] = useRoutePath(route);
-  const [pending, setPending] = (0, import_react13.useState)(null);
+  const [pending, setPending] = (0, import_react14.useState)(null);
   const section = sectionOfPath(current);
   const isSoulRoute = section === "soul" || section === "soul-history";
   const activeSection = SECTIONS.find((item) => item.id === section);
   const dirty = model.dirtyKeys.length;
-  const go = (0, import_react13.useCallback)((next) => {
+  const go = (0, import_react14.useCallback)((next) => {
     if (next === current) return;
     if (dirty) setPending(next);
     else navigate(next);
   }, [current, dirty, navigate]);
-  (0, import_react13.useEffect)(() => {
+  (0, import_react14.useEffect)(() => {
     if (!dirty) return void 0;
     const onLeave = (event) => {
       event.preventDefault();
@@ -7564,7 +8214,7 @@ function SettingsApp({ transport: provided, route }) {
     return () => globalThis.removeEventListener?.("beforeunload", onLeave);
   }, [dirty]);
   const stateForView = { ...model.state, data: model.entries, lastData: model.state.lastEntries };
-  return /* @__PURE__ */ import_react12.default.createElement("section", { className: "orch-settings", "data-state": section, "aria-label": "Настройки оркестратора" }, /* @__PURE__ */ import_react12.default.createElement("style", null, settings_css_default), /* @__PURE__ */ import_react12.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react12.default.createElement("div", { className: "settings-layout" }, section === "sidebar" ? null : /* @__PURE__ */ import_react12.default.createElement(SettingsNav, { section, onNavigate: go }), /* @__PURE__ */ import_react12.default.createElement("div", { className: "settings-content" + (isSoulRoute ? " is-route" : "") + (section === "sidebar" ? " is-sidebar" : "") }, isSoulRoute ? /* @__PURE__ */ import_react12.default.createElement(import_react12.default.Fragment, null, /* @__PURE__ */ import_react12.default.createElement("div", { className: "settings-route-head" }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "settings-route-head-left" }, /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: () => go(section === "soul-history" ? "/settings/soul" : "/settings") }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i i-arrow-left", "aria-hidden": "true" }), section === "soul-history" ? "Роли и Соул" : "Настройки"), /* @__PURE__ */ import_react12.default.createElement("span", { className: "settings-route-title" }, section === "soul-history" ? "История версий" : "Роли и Соул")), /* @__PURE__ */ import_react12.default.createElement("span", { className: "settings-route-sub" }, section === "soul-history" ? "версии Соула" : "GET /soul")), section === "soul-history" ? /* @__PURE__ */ import_react12.default.createElement(SoulHistoryScreen, { transport, onNavigate: go }) : /* @__PURE__ */ import_react12.default.createElement(SoulScreen, { transport, onNavigate: go })) : /* @__PURE__ */ import_react12.default.createElement("div", { className: "orch-states settings-state-view" }, /* @__PURE__ */ import_react12.default.createElement(
+  return /* @__PURE__ */ import_react13.default.createElement("section", { className: "orch-settings", "data-state": section, "aria-label": "Настройки оркестратора" }, /* @__PURE__ */ import_react13.default.createElement("style", null, settings_css_default), /* @__PURE__ */ import_react13.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react13.default.createElement("div", { className: "settings-layout" }, section === "sidebar" ? null : /* @__PURE__ */ import_react13.default.createElement(SettingsNav, { section, onNavigate: go }), /* @__PURE__ */ import_react13.default.createElement("div", { className: "settings-content" + (isSoulRoute ? " is-route" : "") + (section === "sidebar" ? " is-sidebar" : "") }, isSoulRoute ? /* @__PURE__ */ import_react13.default.createElement(import_react13.default.Fragment, null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "settings-route-head" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "settings-route-head-left" }, /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: () => go(section === "soul-history" ? "/settings/soul" : "/settings") }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i i-arrow-left", "aria-hidden": "true" }), section === "soul-history" ? "Роли и Соул" : "Настройки"), /* @__PURE__ */ import_react13.default.createElement("span", { className: "settings-route-title" }, section === "soul-history" ? "История версий" : "Роли и Соул")), /* @__PURE__ */ import_react13.default.createElement("span", { className: "settings-route-sub" }, section === "soul-history" ? "версии Соула" : "GET /soul")), section === "soul-history" ? /* @__PURE__ */ import_react13.default.createElement(SoulHistoryScreen, { transport, onNavigate: go }) : /* @__PURE__ */ import_react13.default.createElement(SoulScreen, { transport, onNavigate: go })) : /* @__PURE__ */ import_react13.default.createElement("div", { className: "orch-states settings-state-view" }, /* @__PURE__ */ import_react13.default.createElement(
     StateView,
     {
       state: stateForView,
@@ -7572,8 +8222,8 @@ function SettingsApp({ transport: provided, route }) {
       skeleton: "list",
       empty: { title: "Настроек нет", text: "Store вернул пустой реестр настроек." }
     },
-    () => section === "all" || section === "sidebar" ? /* @__PURE__ */ import_react12.default.createElement(AllRegistry, { model, compact: section === "sidebar" }) : /* @__PURE__ */ import_react12.default.createElement(Pane, { section: activeSection ?? SECTIONS[0], model, extra: extraOf(section, model) })
-  )))), isSoulRoute ? null : /* @__PURE__ */ import_react12.default.createElement(SettingsFooter, { model }), model.toast ? /* @__PURE__ */ import_react12.default.createElement("div", { className: "set-toast is-" + model.toast.tone, role: "status" }, /* @__PURE__ */ import_react12.default.createElement("i", { className: "i " + (model.toast.tone === "error" ? "i-alert" : "i-check"), "aria-hidden": "true" }), model.toast.text) : null, pending ? /* @__PURE__ */ import_react12.default.createElement(import_react12.default.Fragment, null, /* @__PURE__ */ import_react12.default.createElement("div", { className: "set-confirm-backdrop", "aria-hidden": "true", onClick: () => setPending(null) }), /* @__PURE__ */ import_react12.default.createElement("div", { className: "set-confirm", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "set-confirm-title" }, /* @__PURE__ */ import_react12.default.createElement("h2", { id: "set-confirm-title" }, "Уйти без сохранения?"), /* @__PURE__ */ import_react12.default.createElement("p", null, "Несохранённых изменений: ", dirty, ". Они пропадут."), /* @__PURE__ */ import_react12.default.createElement("div", { className: "set-confirm-actions" }, /* @__PURE__ */ import_react12.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: () => setPending(null) }, "Остаться"), /* @__PURE__ */ import_react12.default.createElement(
+    () => section === "all" || section === "sidebar" ? /* @__PURE__ */ import_react13.default.createElement(AllRegistry, { model, compact: section === "sidebar" }) : /* @__PURE__ */ import_react13.default.createElement(Pane, { section: activeSection ?? SECTIONS[0], model, extra: extraOf(section, model) })
+  )))), isSoulRoute ? null : /* @__PURE__ */ import_react13.default.createElement(SettingsFooter, { model }), model.toast ? /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-toast is-" + model.toast.tone, role: "status" }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "i " + (model.toast.tone === "error" ? "i-alert" : "i-check"), "aria-hidden": "true" }), model.toast.text) : null, pending ? /* @__PURE__ */ import_react13.default.createElement(import_react13.default.Fragment, null, /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-confirm-backdrop", "aria-hidden": "true", onClick: () => setPending(null) }), /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-confirm", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "set-confirm-title" }, /* @__PURE__ */ import_react13.default.createElement("h2", { id: "set-confirm-title" }, "Уйти без сохранения?"), /* @__PURE__ */ import_react13.default.createElement("p", null, "Несохранённых изменений: ", dirty, ". Они пропадут."), /* @__PURE__ */ import_react13.default.createElement("div", { className: "set-confirm-actions" }, /* @__PURE__ */ import_react13.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: () => setPending(null) }, "Остаться"), /* @__PURE__ */ import_react13.default.createElement(
     "button",
     {
       className: "btn btn-primary",
@@ -7588,11 +8238,11 @@ function SettingsApp({ transport: provided, route }) {
     "Уйти"
   )))) : null);
 }
-var Component3 = SettingsApp;
+var Component4 = SettingsApp;
 
 // client-src/screens/soul.jsx
-var import_react14 = __toESM(require("react"), 1);
-var import_react15 = require("react");
+var import_react15 = __toESM(require("react"), 1);
+var import_react16 = require("react");
 
 // client-src/styles/soul-css.js
 var SOUL_CSS = `@scope (.orch-soul) {
@@ -7815,24 +8465,24 @@ var ROLE_BY_ID = new Map(ROLES2.map((role) => [role.id, role]));
 var INSERTION_FORMS = Object.freeze(["вставка", "вставки", "вставок"]);
 var PART_FORMS = Object.freeze(["часть", "части", "частей"]);
 var ICON_PATHS2 = {
-  cpu: /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, null, /* @__PURE__ */ import_react14.default.createElement("rect", { x: "5", y: "5", width: "6", height: "6", rx: "1" }), /* @__PURE__ */ import_react14.default.createElement("path", { d: "M6.5 2v3M9.5 2v3M6.5 11v3M9.5 11v3M2 6.5h3M2 9.5h3M11 6.5h3M11 9.5h3" })),
-  eye: /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, null, /* @__PURE__ */ import_react14.default.createElement("path", { d: "M1.5 8s2.5-4 6.5-4 6.5 4 6.5 4-2.5 4-6.5 4S1.5 8 1.5 8z" }), /* @__PURE__ */ import_react14.default.createElement("circle", { cx: "8", cy: "8", r: "2" })),
-  shield: /* @__PURE__ */ import_react14.default.createElement("path", { d: "M8 2l5 2v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4z" }),
-  user: /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, null, /* @__PURE__ */ import_react14.default.createElement("circle", { cx: "8", cy: "5.5", r: "2.5" }), /* @__PURE__ */ import_react14.default.createElement("path", { d: "M3 13.5c0-2.5 2.2-4 5-4s5 1.5 5 4" })),
-  list: /* @__PURE__ */ import_react14.default.createElement("path", { d: "M3 4h10M3 8h10M3 12h10" }),
-  plus: /* @__PURE__ */ import_react14.default.createElement("path", { d: "M8 3v10M3 8h10" }),
-  clock: /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, null, /* @__PURE__ */ import_react14.default.createElement("circle", { cx: "8", cy: "8", r: "6" }), /* @__PURE__ */ import_react14.default.createElement("path", { d: "M8 4.5V8l2.5 1.5" })),
-  layers: /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, null, /* @__PURE__ */ import_react14.default.createElement("path", { d: "M8 2l6 3-6 3-6-3z" }), /* @__PURE__ */ import_react14.default.createElement("path", { d: "M2 8l6 3 6-3M2 11l6 3 6-3" })),
-  arrowLeft: /* @__PURE__ */ import_react14.default.createElement("path", { d: "M13 8H3M7 4L3 8l4 4" }),
-  arrowRight: /* @__PURE__ */ import_react14.default.createElement("path", { d: "M3 8h10M9 4l4 4-4 4" }),
-  chevDown: /* @__PURE__ */ import_react14.default.createElement("path", { d: "M4 6l4 4 4-4" }),
-  check: /* @__PURE__ */ import_react14.default.createElement("path", { d: "M3 8.5l3 3 7-7" }),
-  copy: /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, null, /* @__PURE__ */ import_react14.default.createElement("rect", { x: "5", y: "5", width: "8", height: "8", rx: "1.5" }), /* @__PURE__ */ import_react14.default.createElement("path", { d: "M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5" })),
-  refresh: /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, null, /* @__PURE__ */ import_react14.default.createElement("path", { d: "M13 8a5 5 0 1 1-1.5-3.5" }), /* @__PURE__ */ import_react14.default.createElement("path", { d: "M13 2.5V5h-2.5" })),
-  x: /* @__PURE__ */ import_react14.default.createElement("path", { d: "M4 4l8 8M12 4l-8 8" })
+  cpu: /* @__PURE__ */ import_react15.default.createElement(import_react15.default.Fragment, null, /* @__PURE__ */ import_react15.default.createElement("rect", { x: "5", y: "5", width: "6", height: "6", rx: "1" }), /* @__PURE__ */ import_react15.default.createElement("path", { d: "M6.5 2v3M9.5 2v3M6.5 11v3M9.5 11v3M2 6.5h3M2 9.5h3M11 6.5h3M11 9.5h3" })),
+  eye: /* @__PURE__ */ import_react15.default.createElement(import_react15.default.Fragment, null, /* @__PURE__ */ import_react15.default.createElement("path", { d: "M1.5 8s2.5-4 6.5-4 6.5 4 6.5 4-2.5 4-6.5 4S1.5 8 1.5 8z" }), /* @__PURE__ */ import_react15.default.createElement("circle", { cx: "8", cy: "8", r: "2" })),
+  shield: /* @__PURE__ */ import_react15.default.createElement("path", { d: "M8 2l5 2v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4z" }),
+  user: /* @__PURE__ */ import_react15.default.createElement(import_react15.default.Fragment, null, /* @__PURE__ */ import_react15.default.createElement("circle", { cx: "8", cy: "5.5", r: "2.5" }), /* @__PURE__ */ import_react15.default.createElement("path", { d: "M3 13.5c0-2.5 2.2-4 5-4s5 1.5 5 4" })),
+  list: /* @__PURE__ */ import_react15.default.createElement("path", { d: "M3 4h10M3 8h10M3 12h10" }),
+  plus: /* @__PURE__ */ import_react15.default.createElement("path", { d: "M8 3v10M3 8h10" }),
+  clock: /* @__PURE__ */ import_react15.default.createElement(import_react15.default.Fragment, null, /* @__PURE__ */ import_react15.default.createElement("circle", { cx: "8", cy: "8", r: "6" }), /* @__PURE__ */ import_react15.default.createElement("path", { d: "M8 4.5V8l2.5 1.5" })),
+  layers: /* @__PURE__ */ import_react15.default.createElement(import_react15.default.Fragment, null, /* @__PURE__ */ import_react15.default.createElement("path", { d: "M8 2l6 3-6 3-6-3z" }), /* @__PURE__ */ import_react15.default.createElement("path", { d: "M2 8l6 3 6-3M2 11l6 3 6-3" })),
+  arrowLeft: /* @__PURE__ */ import_react15.default.createElement("path", { d: "M13 8H3M7 4L3 8l4 4" }),
+  arrowRight: /* @__PURE__ */ import_react15.default.createElement("path", { d: "M3 8h10M9 4l4 4-4 4" }),
+  chevDown: /* @__PURE__ */ import_react15.default.createElement("path", { d: "M4 6l4 4 4-4" }),
+  check: /* @__PURE__ */ import_react15.default.createElement("path", { d: "M3 8.5l3 3 7-7" }),
+  copy: /* @__PURE__ */ import_react15.default.createElement(import_react15.default.Fragment, null, /* @__PURE__ */ import_react15.default.createElement("rect", { x: "5", y: "5", width: "8", height: "8", rx: "1.5" }), /* @__PURE__ */ import_react15.default.createElement("path", { d: "M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5" })),
+  refresh: /* @__PURE__ */ import_react15.default.createElement(import_react15.default.Fragment, null, /* @__PURE__ */ import_react15.default.createElement("path", { d: "M13 8a5 5 0 1 1-1.5-3.5" }), /* @__PURE__ */ import_react15.default.createElement("path", { d: "M13 2.5V5h-2.5" })),
+  x: /* @__PURE__ */ import_react15.default.createElement("path", { d: "M4 4l8 8M12 4l-8 8" })
 };
 function Icon3({ name, className }) {
-  return /* @__PURE__ */ import_react14.default.createElement("i", { className: "i" + (className ? " " + className : ""), "aria-hidden": "true" }, /* @__PURE__ */ import_react14.default.createElement("svg", { viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", focusable: "false" }, ICON_PATHS2[name] ?? ICON_PATHS2.user));
+  return /* @__PURE__ */ import_react15.default.createElement("i", { className: "i" + (className ? " " + className : ""), "aria-hidden": "true" }, /* @__PURE__ */ import_react15.default.createElement("svg", { viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", focusable: "false" }, ICON_PATHS2[name] ?? ICON_PATHS2.user));
 }
 var isObject2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function plural(count, forms) {
@@ -8014,10 +8664,10 @@ function parseMarkdown(source) {
 }
 function Inline({ text }) {
   return inlineTokens(text).map((token, index) => {
-    if (token.type === "strong") return /* @__PURE__ */ import_react14.default.createElement("strong", { key: index }, token.text);
-    if (token.type === "code") return /* @__PURE__ */ import_react14.default.createElement("code", { className: "code", key: index }, token.text);
-    if (token.type === "em") return /* @__PURE__ */ import_react14.default.createElement("em", { key: index }, token.text);
-    return /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, { key: index }, token.text);
+    if (token.type === "strong") return /* @__PURE__ */ import_react15.default.createElement("strong", { key: index }, token.text);
+    if (token.type === "code") return /* @__PURE__ */ import_react15.default.createElement("code", { className: "code", key: index }, token.text);
+    if (token.type === "em") return /* @__PURE__ */ import_react15.default.createElement("em", { key: index }, token.text);
+    return /* @__PURE__ */ import_react15.default.createElement(import_react15.default.Fragment, { key: index }, token.text);
   });
 }
 function MarkdownBlocks({ text }) {
@@ -8025,13 +8675,13 @@ function MarkdownBlocks({ text }) {
     const key = block.type + "-" + index;
     if (block.type === "heading") {
       const Tag = "h" + Math.min(6, block.level + 1);
-      return /* @__PURE__ */ import_react14.default.createElement(Tag, { key }, /* @__PURE__ */ import_react14.default.createElement(Inline, { text: block.text }));
+      return /* @__PURE__ */ import_react15.default.createElement(Tag, { key }, /* @__PURE__ */ import_react15.default.createElement(Inline, { text: block.text }));
     }
-    if (block.type === "code") return /* @__PURE__ */ import_react14.default.createElement("pre", { key }, /* @__PURE__ */ import_react14.default.createElement("code", null, block.text));
+    if (block.type === "code") return /* @__PURE__ */ import_react15.default.createElement("pre", { key }, /* @__PURE__ */ import_react15.default.createElement("code", null, block.text));
     if (block.type === "list") {
-      return /* @__PURE__ */ import_react14.default.createElement("ul", { key }, block.items.map((item, itemIndex) => /* @__PURE__ */ import_react14.default.createElement("li", { key: itemIndex }, /* @__PURE__ */ import_react14.default.createElement(Inline, { text: item }))));
+      return /* @__PURE__ */ import_react15.default.createElement("ul", { key }, block.items.map((item, itemIndex) => /* @__PURE__ */ import_react15.default.createElement("li", { key: itemIndex }, /* @__PURE__ */ import_react15.default.createElement(Inline, { text: item }))));
     }
-    return /* @__PURE__ */ import_react14.default.createElement("p", { key }, /* @__PURE__ */ import_react14.default.createElement(Inline, { text: block.text }));
+    return /* @__PURE__ */ import_react15.default.createElement("p", { key }, /* @__PURE__ */ import_react15.default.createElement(Inline, { text: block.text }));
   });
 }
 function applyToolbar(action, value, start, end) {
@@ -8059,7 +8709,7 @@ function applyToolbar(action, value, start, end) {
   }
   return { value: text, start: from, end: to };
 }
-function describeError6(cause) {
+function describeError7(cause) {
   const message = cause?.message ?? String(cause);
   if (cause?.code === "NOT_CONNECTED") {
     return {
@@ -8071,11 +8721,11 @@ function describeError6(cause) {
   return { title: "Не удалось загрузить Соул", message };
 }
 function useSoulData(transport, roleIds) {
-  const api = (0, import_react15.useMemo)(() => soulApi(transport), [transport]);
-  const [state, setState] = (0, import_react15.useState)({ status: "loading" });
-  const [attempt, setAttempt] = (0, import_react15.useState)(0);
-  const reload = (0, import_react15.useCallback)(() => setAttempt((value) => value + 1), []);
-  (0, import_react15.useEffect)(() => {
+  const api = (0, import_react16.useMemo)(() => soulApi(transport), [transport]);
+  const [state, setState] = (0, import_react16.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react16.useState)(0);
+  const reload = (0, import_react16.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react16.useEffect)(() => {
     let alive = true;
     setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
     Promise.all(roleIds.map((role) => api.show(role))).then((views) => {
@@ -8089,7 +8739,7 @@ function useSoulData(transport, roleIds) {
       if (!alive) return;
       setState((prev) => ({
         status: cause?.code === "OFFLINE" ? "offline" : "error",
-        error: describeError6(cause),
+        error: describeError7(cause),
         lastData: prev.data ?? prev.lastData
       }));
     });
@@ -8097,30 +8747,30 @@ function useSoulData(transport, roleIds) {
       alive = false;
     };
   }, [api, roleIds, attempt]);
-  const patchRole = (0, import_react15.useCallback)((role, view) => {
+  const patchRole = (0, import_react16.useCallback)((role, view) => {
     setState((prev) => {
       const base = prev.data ?? prev.lastData;
       if (!base) return prev;
       return { status: "ready", data: { ...base, [role]: view } };
     });
   }, []);
-  const refreshRole = (0, import_react15.useCallback)(async (role) => {
+  const refreshRole = (0, import_react16.useCallback)(async (role) => {
     const view = parseRoleView(await api.show(role), role);
     patchRole(role, view);
     return view;
   }, [api, patchRole]);
-  const reportError = (0, import_react15.useCallback)((cause) => {
+  const reportError = (0, import_react16.useCallback)((cause) => {
     setState((prev) => ({
       status: cause?.code === "OFFLINE" ? "offline" : "error",
-      error: describeError6(cause),
+      error: describeError7(cause),
       lastData: prev.data ?? prev.lastData
     }));
   }, []);
   return { state, api, reload, refreshRole, reportError };
 }
 function useSoulAction(onError) {
-  const [busy, setBusy] = (0, import_react15.useState)(false);
-  const run = (0, import_react15.useCallback)(async (task) => {
+  const [busy, setBusy] = (0, import_react16.useState)(false);
+  const run = (0, import_react16.useCallback)(async (task) => {
     setBusy(true);
     try {
       return await task();
@@ -8134,16 +8784,16 @@ function useSoulAction(onError) {
   return [busy, run];
 }
 function SoulHeader({ title, back, close }) {
-  return /* @__PURE__ */ import_react14.default.createElement("header", { className: "soul-head" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "soul-head-left" }, back ? /* @__PURE__ */ import_react14.default.createElement("a", { className: "btn btn-ghost btn-sm rs-back", href: "#" + back.to }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "arrowLeft" }), back.label) : null, /* @__PURE__ */ import_react14.default.createElement("h1", { className: "soul-title" }, title)), close ? /* @__PURE__ */ import_react14.default.createElement("a", { className: "btn-icon", href: "#" + close.to, "aria-label": close.label }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "x" })) : null);
+  return /* @__PURE__ */ import_react15.default.createElement("header", { className: "soul-head" }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "soul-head-left" }, back ? /* @__PURE__ */ import_react15.default.createElement("a", { className: "btn btn-ghost btn-sm rs-back", href: "#" + back.to }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "arrowLeft" }), back.label) : null, /* @__PURE__ */ import_react15.default.createElement("h1", { className: "soul-title" }, title)), close ? /* @__PURE__ */ import_react15.default.createElement("a", { className: "btn-icon", href: "#" + close.to, "aria-label": close.label }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "x" })) : null);
 }
 function SoulState({ state, onRetry, empty, children }) {
-  return /* @__PURE__ */ import_react14.default.createElement("div", { className: "orch-states rs-state" }, /* @__PURE__ */ import_react14.default.createElement(StateView, { state, onRetry, skeleton: "list", empty }, () => children));
+  return /* @__PURE__ */ import_react15.default.createElement("div", { className: "orch-states rs-state" }, /* @__PURE__ */ import_react15.default.createElement(StateView, { state, onRetry, skeleton: "list", empty }, () => children));
 }
 function RoleList({ selected, views, onSelect }) {
-  return /* @__PURE__ */ import_react14.default.createElement("aside", { className: "rs-roles", "aria-label": "Роли" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-roles-head" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "rs-kicker" }, "Роли"), /* @__PURE__ */ import_react14.default.createElement("span", { className: "count-chip" }, ROLES2.length)), /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-role-list" }, ROLES2.map((role) => {
+  return /* @__PURE__ */ import_react15.default.createElement("aside", { className: "rs-roles", "aria-label": "Роли" }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-roles-head" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "rs-kicker" }, "Роли"), /* @__PURE__ */ import_react15.default.createElement("span", { className: "count-chip" }, ROLES2.length)), /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-role-list" }, ROLES2.map((role) => {
     const view = views[role.id];
     const filled = Boolean(view?.soul.trim());
-    return /* @__PURE__ */ import_react14.default.createElement(
+    return /* @__PURE__ */ import_react15.default.createElement(
       "button",
       {
         key: role.id,
@@ -8153,19 +8803,19 @@ function RoleList({ selected, views, onSelect }) {
         "aria-pressed": selected === role.id,
         onClick: () => onSelect(role.id)
       },
-      /* @__PURE__ */ import_react14.default.createElement("span", { className: "role-top" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "role-icon" }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: role.icon })), /* @__PURE__ */ import_react14.default.createElement("span", { className: "role-name" }, role.name)),
-      /* @__PURE__ */ import_react14.default.createElement("span", { className: "role-badges" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "role-badge" + (filled ? "" : " is-empty") }, filled ? "Соул владельца" : "Соул пуст"), /* @__PURE__ */ import_react14.default.createElement("span", { className: "role-count" }, insertionCountLabel(view?.insertions.length ?? 0)))
+      /* @__PURE__ */ import_react15.default.createElement("span", { className: "role-top" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "role-icon" }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: role.icon })), /* @__PURE__ */ import_react15.default.createElement("span", { className: "role-name" }, role.name)),
+      /* @__PURE__ */ import_react15.default.createElement("span", { className: "role-badges" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "role-badge" + (filled ? "" : " is-empty") }, filled ? "Соул владельца" : "Соул пуст"), /* @__PURE__ */ import_react15.default.createElement("span", { className: "role-count" }, insertionCountLabel(view?.insertions.length ?? 0)))
     );
   })));
 }
 function SoulEmpty({ onWrite }) {
-  return /* @__PURE__ */ import_react14.default.createElement("div", { className: "soul-empty", role: "status" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "soul-empty-icon", "aria-hidden": "true" }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "user" })), /* @__PURE__ */ import_react14.default.createElement("p", { className: "soul-empty-text" }, "Соул роли пуст — агент получит только инжект"), /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onWrite }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "plus" }), "Написать Соул"));
+  return /* @__PURE__ */ import_react15.default.createElement("div", { className: "soul-empty", role: "status" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "soul-empty-icon", "aria-hidden": "true" }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "user" })), /* @__PURE__ */ import_react15.default.createElement("p", { className: "soul-empty-text" }, "Соул роли пуст — агент получит только инжект"), /* @__PURE__ */ import_react15.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onWrite }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "plus" }), "Написать Соул"));
 }
-function MarkdownEditor({ value, onChange, label: label2 }) {
-  const areaRef = (0, import_react15.useRef)(null);
-  const pending = (0, import_react15.useRef)(null);
-  const [preview, setPreview] = (0, import_react15.useState)(false);
-  (0, import_react15.useLayoutEffect)(() => {
+function MarkdownEditor({ value, onChange, label: label3 }) {
+  const areaRef = (0, import_react16.useRef)(null);
+  const pending = (0, import_react16.useRef)(null);
+  const [preview, setPreview] = (0, import_react16.useState)(false);
+  (0, import_react16.useLayoutEffect)(() => {
     const next = pending.current;
     if (!next || !areaRef.current) return;
     pending.current = null;
@@ -8180,12 +8830,12 @@ function MarkdownEditor({ value, onChange, label: label2 }) {
     onChange(result.value);
   };
   const keepFocus = (event) => event.preventDefault();
-  return /* @__PURE__ */ import_react14.default.createElement("div", { className: "md-editor rs-editor" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "md-toolbar", role: "toolbar", "aria-label": "Форматирование Соула" }, /* @__PURE__ */ import_react14.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Жирный", onMouseDown: keepFocus, onClick: () => apply("bold") }, "B"), /* @__PURE__ */ import_react14.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Список", onMouseDown: keepFocus, onClick: () => apply("list") }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "list" })), /* @__PURE__ */ import_react14.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Код", onMouseDown: keepFocus, onClick: () => apply("code") }, "</>"), /* @__PURE__ */ import_react14.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Предпросмотр", "aria-pressed": preview, onClick: () => setPreview((on) => !on) }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "eye" }))), preview ? /* @__PURE__ */ import_react14.default.createElement("div", { className: "md-preview", "aria-label": "Предпросмотр: " + label2 }, /* @__PURE__ */ import_react14.default.createElement(MarkdownBlocks, { text: value })) : /* @__PURE__ */ import_react14.default.createElement(
+  return /* @__PURE__ */ import_react15.default.createElement("div", { className: "md-editor rs-editor" }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "md-toolbar", role: "toolbar", "aria-label": "Форматирование Соула" }, /* @__PURE__ */ import_react15.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Жирный", onMouseDown: keepFocus, onClick: () => apply("bold") }, "B"), /* @__PURE__ */ import_react15.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Список", onMouseDown: keepFocus, onClick: () => apply("list") }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "list" })), /* @__PURE__ */ import_react15.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Код", onMouseDown: keepFocus, onClick: () => apply("code") }, "</>"), /* @__PURE__ */ import_react15.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Предпросмотр", "aria-pressed": preview, onClick: () => setPreview((on) => !on) }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "eye" }))), preview ? /* @__PURE__ */ import_react15.default.createElement("div", { className: "md-preview", "aria-label": "Предпросмотр: " + label3 }, /* @__PURE__ */ import_react15.default.createElement(MarkdownBlocks, { text: value })) : /* @__PURE__ */ import_react15.default.createElement(
     "textarea",
     {
       ref: areaRef,
       className: "md-area",
-      "aria-label": label2,
+      "aria-label": label3,
       spellCheck: "false",
       value,
       onChange: (event) => onChange(event.target.value)
@@ -8193,7 +8843,7 @@ function MarkdownEditor({ value, onChange, label: label2 }) {
   ));
 }
 function InsertionFeed({ insertions, text, onTextChange, onAdd, onRemove, busy }) {
-  return /* @__PURE__ */ import_react14.default.createElement("aside", { className: "rs-feed", "aria-label": "Вставки оркестратора" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-feed-head" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "rs-feed-title" }, "Вставки оркестратора"), /* @__PURE__ */ import_react14.default.createElement("span", { className: "count-chip" }, insertions.length)), insertions.length ? /* @__PURE__ */ import_react14.default.createElement("div", { className: "insert-list" }, insertions.map((item, index) => /* @__PURE__ */ import_react14.default.createElement("article", { className: "insert-card", key: (item.ts || "ts") + "-" + index }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "insert-meta" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "insert-author" }, item.author), /* @__PURE__ */ import_react14.default.createElement("span", { className: "insert-time" }, relativeTime(item.ts)), /* @__PURE__ */ import_react14.default.createElement(
+  return /* @__PURE__ */ import_react15.default.createElement("aside", { className: "rs-feed", "aria-label": "Вставки оркестратора" }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-feed-head" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "rs-feed-title" }, "Вставки оркестратора"), /* @__PURE__ */ import_react15.default.createElement("span", { className: "count-chip" }, insertions.length)), insertions.length ? /* @__PURE__ */ import_react15.default.createElement("div", { className: "insert-list" }, insertions.map((item, index) => /* @__PURE__ */ import_react15.default.createElement("article", { className: "insert-card", key: (item.ts || "ts") + "-" + index }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "insert-meta" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "insert-author" }, item.author), /* @__PURE__ */ import_react15.default.createElement("span", { className: "insert-time" }, relativeTime(item.ts)), /* @__PURE__ */ import_react15.default.createElement(
     "button",
     {
       className: "insert-remove",
@@ -8203,7 +8853,7 @@ function InsertionFeed({ insertions, text, onTextChange, onAdd, onRemove, busy }
       onClick: () => onRemove(index)
     },
     "убрать"
-  )), /* @__PURE__ */ import_react14.default.createElement("p", { className: "insert-text" }, /* @__PURE__ */ import_react14.default.createElement(Inline, { text: item.text }))))) : /* @__PURE__ */ import_react14.default.createElement("div", { className: "insert-empty", role: "status" }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "layers" }), /* @__PURE__ */ import_react14.default.createElement("span", null, "Вставок пока нет — добавьте первую.")), /* @__PURE__ */ import_react14.default.createElement("div", { className: "insert-add" }, /* @__PURE__ */ import_react14.default.createElement("label", { className: "rs-field-label", htmlFor: "insert-text" }, "Добавить вставку"), /* @__PURE__ */ import_react14.default.createElement(
+  )), /* @__PURE__ */ import_react15.default.createElement("p", { className: "insert-text" }, /* @__PURE__ */ import_react15.default.createElement(Inline, { text: item.text }))))) : /* @__PURE__ */ import_react15.default.createElement("div", { className: "insert-empty", role: "status" }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "layers" }), /* @__PURE__ */ import_react15.default.createElement("span", null, "Вставок пока нет — добавьте первую.")), /* @__PURE__ */ import_react15.default.createElement("div", { className: "insert-add" }, /* @__PURE__ */ import_react15.default.createElement("label", { className: "rs-field-label", htmlFor: "insert-text" }, "Добавить вставку"), /* @__PURE__ */ import_react15.default.createElement(
     "textarea",
     {
       className: "insert-input",
@@ -8213,7 +8863,7 @@ function InsertionFeed({ insertions, text, onTextChange, onAdd, onRemove, busy }
       value: text,
       onChange: (event) => onTextChange(event.target.value)
     }
-  ), /* @__PURE__ */ import_react14.default.createElement("div", { className: "insert-add-row" }, /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onAdd, disabled: busy || !text.trim() }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "plus" }), "Добавить"))));
+  ), /* @__PURE__ */ import_react15.default.createElement("div", { className: "insert-add-row" }, /* @__PURE__ */ import_react15.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onAdd, disabled: busy || !text.trim() }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "plus" }), "Добавить"))));
 }
 function briefBlocks(soul, insertions) {
   const text = String(soul ?? "").trim();
@@ -8228,23 +8878,23 @@ function briefBlocks(soul, insertions) {
 function BriefPreview({ soul, insertions }) {
   const blocks = briefBlocks(soul, insertions);
   const chars = blocks.reduce((sum, block) => sum + block.text.length, 0);
-  return /* @__PURE__ */ import_react14.default.createElement("details", { className: "brief-preview", open: true }, /* @__PURE__ */ import_react14.default.createElement("summary", { className: "brief-summary" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "brief-summary-main" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "brief-title" }, "Предпросмотр итогового брифа"), /* @__PURE__ */ import_react14.default.createElement("span", { className: "brief-meta" }, blocks.length, " ", plural(blocks.length, PART_FORMS), " · ", chars, " знаков")), /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "chevDown", className: "brief-chevron" })), /* @__PURE__ */ import_react14.default.createElement("div", { className: "brief-body" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "brief-flow" }, blocks.map((block, index) => /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, { key: block.id }, index ? /* @__PURE__ */ import_react14.default.createElement("span", { className: "brief-arrow", "aria-hidden": "true" }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "arrowRight" })) : null, /* @__PURE__ */ import_react14.default.createElement("section", { className: "brief-block" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "brief-label" }, block.label), /* @__PURE__ */ import_react14.default.createElement("p", { className: "brief-text" }, block.text)))))));
+  return /* @__PURE__ */ import_react15.default.createElement("details", { className: "brief-preview", open: true }, /* @__PURE__ */ import_react15.default.createElement("summary", { className: "brief-summary" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "brief-summary-main" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "brief-title" }, "Предпросмотр итогового брифа"), /* @__PURE__ */ import_react15.default.createElement("span", { className: "brief-meta" }, blocks.length, " ", plural(blocks.length, PART_FORMS), " · ", chars, " знаков")), /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "chevDown", className: "brief-chevron" })), /* @__PURE__ */ import_react15.default.createElement("div", { className: "brief-body" }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "brief-flow" }, blocks.map((block, index) => /* @__PURE__ */ import_react15.default.createElement(import_react15.default.Fragment, { key: block.id }, index ? /* @__PURE__ */ import_react15.default.createElement("span", { className: "brief-arrow", "aria-hidden": "true" }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "arrowRight" })) : null, /* @__PURE__ */ import_react15.default.createElement("section", { className: "brief-block" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "brief-label" }, block.label), /* @__PURE__ */ import_react15.default.createElement("p", { className: "brief-text" }, block.text)))))));
 }
 function Snapshots({ versions, busy, onRestore }) {
-  if (!versions.length) return /* @__PURE__ */ import_react14.default.createElement("p", { className: "rs-snapshot-empty" }, "Версий пока нет.");
-  return versions.slice(0, 4).map((snapshot, index) => /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-snapshot", key: snapshot.version }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-snapshot-main" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "rs-snapshot-ver" }, "v", snapshot.version, " ", index === 0 ? /* @__PURE__ */ import_react14.default.createElement("span", { className: "tag" }, "текущая") : null), /* @__PURE__ */ import_react14.default.createElement("span", { className: "rs-snapshot-meta" }, actorLabel(snapshot.changedBy), " · ", formatStamp2(snapshot.changedAt))), index === 0 ? null : /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", disabled: busy, onClick: () => onRestore(snapshot.version) }, "Восстановить")));
+  if (!versions.length) return /* @__PURE__ */ import_react15.default.createElement("p", { className: "rs-snapshot-empty" }, "Версий пока нет.");
+  return versions.slice(0, 4).map((snapshot, index) => /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-snapshot", key: snapshot.version }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-snapshot-main" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "rs-snapshot-ver" }, "v", snapshot.version, " ", index === 0 ? /* @__PURE__ */ import_react15.default.createElement("span", { className: "tag" }, "текущая") : null), /* @__PURE__ */ import_react15.default.createElement("span", { className: "rs-snapshot-meta" }, actorLabel(snapshot.changedBy), " · ", formatStamp2(snapshot.changedAt))), index === 0 ? null : /* @__PURE__ */ import_react15.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", disabled: busy, onClick: () => onRestore(snapshot.version) }, "Восстановить")));
 }
 function HistoryDrop({ role, versions, busy, onRestore }) {
-  return /* @__PURE__ */ import_react14.default.createElement("details", { className: "rs-history-drop" }, /* @__PURE__ */ import_react14.default.createElement("summary", { className: "link rs-history" }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "clock" }), "История версий"), /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-history-pop" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-history-pop-head" }, /* @__PURE__ */ import_react14.default.createElement("span", null, "Снапшоты"), /* @__PURE__ */ import_react14.default.createElement("a", { className: "link", href: "#" + HISTORY_PATH + "?role=" + role }, "Открыть полностью")), /* @__PURE__ */ import_react14.default.createElement(Snapshots, { versions, busy, onRestore })));
+  return /* @__PURE__ */ import_react15.default.createElement("details", { className: "rs-history-drop" }, /* @__PURE__ */ import_react15.default.createElement("summary", { className: "link rs-history" }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "clock" }), "История версий"), /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-history-pop" }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-history-pop-head" }, /* @__PURE__ */ import_react15.default.createElement("span", null, "Снапшоты"), /* @__PURE__ */ import_react15.default.createElement("a", { className: "link", href: "#" + HISTORY_PATH + "?role=" + role }, "Открыть полностью")), /* @__PURE__ */ import_react15.default.createElement(Snapshots, { versions, busy, onRestore })));
 }
 function SoulView({ transport: provided, role: roleProp }) {
-  const transport = (0, import_react15.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react16.useMemo)(() => provided ?? createTransport(), [provided]);
   const route = parseSoulRoute(globalThis.location?.hash ?? "");
-  const [selected, setSelected] = (0, import_react15.useState)(roleProp ?? route.role);
-  const [drafts, setDrafts] = (0, import_react15.useState)({});
-  const [writingRole, setWritingRole] = (0, import_react15.useState)(null);
-  const [insertText, setInsertText] = (0, import_react15.useState)("");
-  const [notice, setNotice] = (0, import_react15.useState)("");
+  const [selected, setSelected] = (0, import_react16.useState)(roleProp ?? route.role);
+  const [drafts, setDrafts] = (0, import_react16.useState)({});
+  const [writingRole, setWritingRole] = (0, import_react16.useState)(null);
+  const [insertText, setInsertText] = (0, import_react16.useState)("");
+  const [notice, setNotice] = (0, import_react16.useState)("");
   const { state, api, reload, refreshRole, reportError } = useSoulData(transport, ROLE_IDS);
   const [busy, run] = useSoulAction(reportError);
   const data = state.data ?? state.lastData;
@@ -8253,15 +8903,15 @@ function SoulView({ transport: provided, role: roleProp }) {
   const draft = drafts[selected] ?? savedSoul;
   const dirty = draft !== savedSoul;
   const writing = writingRole === selected;
-  const selectRole = (0, import_react15.useCallback)((role) => {
+  const selectRole = (0, import_react16.useCallback)((role) => {
     setSelected(role);
     setNotice("");
   }, []);
-  const editDraft = (0, import_react15.useCallback)((text) => {
+  const editDraft = (0, import_react16.useCallback)((text) => {
     setDrafts((prev) => ({ ...prev, [selected]: text }));
     setNotice("");
   }, [selected]);
-  const clearDraft = (0, import_react15.useCallback)(() => {
+  const clearDraft = (0, import_react16.useCallback)(() => {
     setDrafts((prev) => {
       const next = { ...prev };
       delete next[selected];
@@ -8294,14 +8944,14 @@ function SoulView({ transport: provided, role: roleProp }) {
     await refreshRole(selected);
     setNotice("Восстановлено из v" + version + " как v" + result.version + " · история дописана");
   });
-  return /* @__PURE__ */ import_react14.default.createElement("section", { className: "orch-soul", "aria-label": "Роли и Соул" }, /* @__PURE__ */ import_react14.default.createElement("style", null, soul_css_default), /* @__PURE__ */ import_react14.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react14.default.createElement("div", { className: "soul-frame" }, /* @__PURE__ */ import_react14.default.createElement(
+  return /* @__PURE__ */ import_react15.default.createElement("section", { className: "orch-soul", "aria-label": "Роли и Соул" }, /* @__PURE__ */ import_react15.default.createElement("style", null, soul_css_default), /* @__PURE__ */ import_react15.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react15.default.createElement("div", { className: "soul-frame" }, /* @__PURE__ */ import_react15.default.createElement(
     SoulHeader,
     {
       title: "Роли и Соул",
       back: { to: "/settings", label: "Настройки" },
       close: { to: "/board", label: "Закрыть настройки" }
     }
-  ), /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-body" }, /* @__PURE__ */ import_react14.default.createElement(SoulState, { state, onRetry: reload }, data ? /* @__PURE__ */ import_react14.default.createElement(import_react14.default.Fragment, null, /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-cols" }, /* @__PURE__ */ import_react14.default.createElement(RoleList, { selected, views: data, onSelect: selectRole }), /* @__PURE__ */ import_react14.default.createElement("section", { className: "rs-main", "aria-label": "Соул владельца" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-main-head" }, /* @__PURE__ */ import_react14.default.createElement("div", null, /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-kicker" }, "Соул владельца"), /* @__PURE__ */ import_react14.default.createElement("h2", { className: "rs-role-title" }, roleInfo(selected).name)), /* @__PURE__ */ import_react14.default.createElement("span", { className: "tag" }, "Markdown")), current?.soul.trim() === "" && !writing ? /* @__PURE__ */ import_react14.default.createElement(SoulEmpty, { onWrite: () => setWritingRole(selected) }) : /* @__PURE__ */ import_react14.default.createElement("div", { className: "rs-editor-wrap" }, /* @__PURE__ */ import_react14.default.createElement(MarkdownEditor, { value: draft, onChange: editDraft, label: "Соул владельца — " + roleInfo(selected).name })), /* @__PURE__ */ import_react14.default.createElement("p", { className: "rs-main-hint" }, "Порядок в итоговом брифе: Соул → вставки → инжект → задание."), notice ? /* @__PURE__ */ import_react14.default.createElement("p", { className: "rs-status", role: "status" }, notice) : null), /* @__PURE__ */ import_react14.default.createElement(
+  ), /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-body" }, /* @__PURE__ */ import_react15.default.createElement(SoulState, { state, onRetry: reload }, data ? /* @__PURE__ */ import_react15.default.createElement(import_react15.default.Fragment, null, /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-cols" }, /* @__PURE__ */ import_react15.default.createElement(RoleList, { selected, views: data, onSelect: selectRole }), /* @__PURE__ */ import_react15.default.createElement("section", { className: "rs-main", "aria-label": "Соул владельца" }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-main-head" }, /* @__PURE__ */ import_react15.default.createElement("div", null, /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-kicker" }, "Соул владельца"), /* @__PURE__ */ import_react15.default.createElement("h2", { className: "rs-role-title" }, roleInfo(selected).name)), /* @__PURE__ */ import_react15.default.createElement("span", { className: "tag" }, "Markdown")), current?.soul.trim() === "" && !writing ? /* @__PURE__ */ import_react15.default.createElement(SoulEmpty, { onWrite: () => setWritingRole(selected) }) : /* @__PURE__ */ import_react15.default.createElement("div", { className: "rs-editor-wrap" }, /* @__PURE__ */ import_react15.default.createElement(MarkdownEditor, { value: draft, onChange: editDraft, label: "Соул владельца — " + roleInfo(selected).name })), /* @__PURE__ */ import_react15.default.createElement("p", { className: "rs-main-hint" }, "Порядок в итоговом брифе: Соул → вставки → инжект → задание."), notice ? /* @__PURE__ */ import_react15.default.createElement("p", { className: "rs-status", role: "status" }, notice) : null), /* @__PURE__ */ import_react15.default.createElement(
     InsertionFeed,
     {
       insertions: current?.insertions ?? [],
@@ -8311,10 +8961,10 @@ function SoulView({ transport: provided, role: roleProp }) {
       onRemove: removeInsertion,
       busy
     }
-  )), /* @__PURE__ */ import_react14.default.createElement(BriefPreview, { soul: draft, insertions: current?.insertions ?? [] })) : null)), /* @__PURE__ */ import_react14.default.createElement("footer", { className: "soul-foot" }, current ? /* @__PURE__ */ import_react14.default.createElement(HistoryDrop, { role: selected, versions: current.versions, busy, onRestore: restoreVersion }) : /* @__PURE__ */ import_react14.default.createElement("span", { className: "hist-foot-hint" }, "История появится после загрузки ролей"), /* @__PURE__ */ import_react14.default.createElement("div", { className: "soul-actions" }, /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: clearDraft, disabled: !dirty && !writing || busy }, "Отмена"), /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-primary", type: "button", onClick: save, disabled: !dirty || busy }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "check" }), "Сохранить")))));
+  )), /* @__PURE__ */ import_react15.default.createElement(BriefPreview, { soul: draft, insertions: current?.insertions ?? [] })) : null)), /* @__PURE__ */ import_react15.default.createElement("footer", { className: "soul-foot" }, current ? /* @__PURE__ */ import_react15.default.createElement(HistoryDrop, { role: selected, versions: current.versions, busy, onRestore: restoreVersion }) : /* @__PURE__ */ import_react15.default.createElement("span", { className: "hist-foot-hint" }, "История появится после загрузки ролей"), /* @__PURE__ */ import_react15.default.createElement("div", { className: "soul-actions" }, /* @__PURE__ */ import_react15.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: clearDraft, disabled: !dirty && !writing || busy }, "Отмена"), /* @__PURE__ */ import_react15.default.createElement("button", { className: "btn btn-primary", type: "button", onClick: save, disabled: !dirty || busy }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "check" }), "Сохранить")))));
 }
 function HistoryList({ role, insertionCount, versions, activeVersion, onSelect }) {
-  return /* @__PURE__ */ import_react14.default.createElement("aside", { className: "hist-list", "aria-label": "Версии роли " + roleInfo(role).name }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-list-head" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "hist-kicker" }, "Роль"), /* @__PURE__ */ import_react14.default.createElement("span", { className: "hist-role" }, roleInfo(role).name), /* @__PURE__ */ import_react14.default.createElement("span", { className: "tag" }, insertionCountLabel(insertionCount))), /* @__PURE__ */ import_react14.default.createElement("p", { className: "hist-list-hint" }, "Выберите версию, чтобы посмотреть изменения."), /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-items" }, versions.map((snapshot, index) => /* @__PURE__ */ import_react14.default.createElement(
+  return /* @__PURE__ */ import_react15.default.createElement("aside", { className: "hist-list", "aria-label": "Версии роли " + roleInfo(role).name }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "hist-list-head" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "hist-kicker" }, "Роль"), /* @__PURE__ */ import_react15.default.createElement("span", { className: "hist-role" }, roleInfo(role).name), /* @__PURE__ */ import_react15.default.createElement("span", { className: "tag" }, insertionCountLabel(insertionCount))), /* @__PURE__ */ import_react15.default.createElement("p", { className: "hist-list-hint" }, "Выберите версию, чтобы посмотреть изменения."), /* @__PURE__ */ import_react15.default.createElement("div", { className: "hist-items" }, versions.map((snapshot, index) => /* @__PURE__ */ import_react15.default.createElement(
     "button",
     {
       key: snapshot.version,
@@ -8323,20 +8973,20 @@ function HistoryList({ role, insertionCount, versions, activeVersion, onSelect }
       "aria-current": snapshot.version === activeVersion ? "true" : void 0,
       onClick: () => onSelect(snapshot.version)
     },
-    /* @__PURE__ */ import_react14.default.createElement("span", { className: "hist-version" }, "v", snapshot.version, " ", index === 0 ? /* @__PURE__ */ import_react14.default.createElement("span", { className: "tag" }, "текущая") : null),
-    /* @__PURE__ */ import_react14.default.createElement("span", { className: "hist-meta" }, formatStamp2(snapshot.changedAt), " · ", actorLabel(snapshot.changedBy))
+    /* @__PURE__ */ import_react15.default.createElement("span", { className: "hist-version" }, "v", snapshot.version, " ", index === 0 ? /* @__PURE__ */ import_react15.default.createElement("span", { className: "tag" }, "текущая") : null),
+    /* @__PURE__ */ import_react15.default.createElement("span", { className: "hist-meta" }, formatStamp2(snapshot.changedAt), " · ", actorLabel(snapshot.changedBy))
   ))));
 }
 function HistoryDetail({ snapshot, isCurrent, currentSoul, busy, notice, onRestore }) {
-  return /* @__PURE__ */ import_react14.default.createElement("section", { className: "hist-detail", "aria-label": snapshot ? "Версия v" + snapshot.version : "Версия не выбрана" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-detail-head" }, /* @__PURE__ */ import_react14.default.createElement("div", null, /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-kicker" }, snapshot ? "Версия v" + snapshot.version : "Версия"), /* @__PURE__ */ import_react14.default.createElement("h2", { className: "hist-title" }, snapshot ? isCurrent ? "Текущая версия" : "Снапшот v" + snapshot.version : "Версия не выбрана"), snapshot ? /* @__PURE__ */ import_react14.default.createElement("p", { className: "hist-sub" }, formatStamp2(snapshot.changedAt), " · ", actorLabel(snapshot.changedBy)) : null), /* @__PURE__ */ import_react14.default.createElement("span", { className: "tag" }, "Соул")), notice ? /* @__PURE__ */ import_react14.default.createElement("p", { className: "hist-notice", role: "status" }, notice) : null, /* @__PURE__ */ import_react14.default.createElement("section", { className: "hist-section", "aria-label": "Соул сейчас" }, /* @__PURE__ */ import_react14.default.createElement("h3", { className: "hist-section-title" }, "Соул сейчас"), /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-diff", role: "group", "aria-label": "Текущий текст Соула" }, /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-line" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "hist-sign" }), /* @__PURE__ */ import_react14.default.createElement("code", null, currentSoul || "не задан")))), /* @__PURE__ */ import_react14.default.createElement("section", { className: "hist-section", "aria-label": "Содержимое версии" }, /* @__PURE__ */ import_react14.default.createElement("h3", { className: "hist-section-title" }, "Что изменилось"), /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-same" }, "Текст снапшота панель не получает: роут soul отдаёт версии без текста. Восстановление вернёт снапшот как новую версию.")), /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-detail-foot" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "hist-hint" }, "Восстановление создаст новую версию — текущая не пропадёт."), /* @__PURE__ */ import_react14.default.createElement("div", { className: "soul-actions" }, /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", disabled: true, title: "Текст снапшота не приходит: сравнивать нечего" }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "copy" }), "Сравнить с текущей"), /* @__PURE__ */ import_react14.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", disabled: !snapshot || busy, onClick: () => onRestore(snapshot.version) }, /* @__PURE__ */ import_react14.default.createElement(Icon3, { name: "refresh" }), "Восстановить"))));
+  return /* @__PURE__ */ import_react15.default.createElement("section", { className: "hist-detail", "aria-label": snapshot ? "Версия v" + snapshot.version : "Версия не выбрана" }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "hist-detail-head" }, /* @__PURE__ */ import_react15.default.createElement("div", null, /* @__PURE__ */ import_react15.default.createElement("div", { className: "hist-kicker" }, snapshot ? "Версия v" + snapshot.version : "Версия"), /* @__PURE__ */ import_react15.default.createElement("h2", { className: "hist-title" }, snapshot ? isCurrent ? "Текущая версия" : "Снапшот v" + snapshot.version : "Версия не выбрана"), snapshot ? /* @__PURE__ */ import_react15.default.createElement("p", { className: "hist-sub" }, formatStamp2(snapshot.changedAt), " · ", actorLabel(snapshot.changedBy)) : null), /* @__PURE__ */ import_react15.default.createElement("span", { className: "tag" }, "Соул")), notice ? /* @__PURE__ */ import_react15.default.createElement("p", { className: "hist-notice", role: "status" }, notice) : null, /* @__PURE__ */ import_react15.default.createElement("section", { className: "hist-section", "aria-label": "Соул сейчас" }, /* @__PURE__ */ import_react15.default.createElement("h3", { className: "hist-section-title" }, "Соул сейчас"), /* @__PURE__ */ import_react15.default.createElement("div", { className: "hist-diff", role: "group", "aria-label": "Текущий текст Соула" }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "hist-line" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "hist-sign" }), /* @__PURE__ */ import_react15.default.createElement("code", null, currentSoul || "не задан")))), /* @__PURE__ */ import_react15.default.createElement("section", { className: "hist-section", "aria-label": "Содержимое версии" }, /* @__PURE__ */ import_react15.default.createElement("h3", { className: "hist-section-title" }, "Что изменилось"), /* @__PURE__ */ import_react15.default.createElement("div", { className: "hist-same" }, "Текст снапшота панель не получает: роут soul отдаёт версии без текста. Восстановление вернёт снапшот как новую версию.")), /* @__PURE__ */ import_react15.default.createElement("div", { className: "hist-detail-foot" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "hist-hint" }, "Восстановление создаст новую версию — текущая не пропадёт."), /* @__PURE__ */ import_react15.default.createElement("div", { className: "soul-actions" }, /* @__PURE__ */ import_react15.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", disabled: true, title: "Текст снапшота не приходит: сравнивать нечего" }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "copy" }), "Сравнить с текущей"), /* @__PURE__ */ import_react15.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", disabled: !snapshot || busy, onClick: () => onRestore(snapshot.version) }, /* @__PURE__ */ import_react15.default.createElement(Icon3, { name: "refresh" }), "Восстановить"))));
 }
 function SoulHistoryView({ transport: provided, role: roleProp, version: versionProp }) {
-  const transport = (0, import_react15.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react16.useMemo)(() => provided ?? createTransport(), [provided]);
   const route = parseSoulRoute(globalThis.location?.hash ?? "");
   const role = roleProp ?? route.role;
-  const roleIds = (0, import_react15.useMemo)(() => [role], [role]);
-  const [selectedVersion, setSelectedVersion] = (0, import_react15.useState)(versionProp ?? route.version);
-  const [notice, setNotice] = (0, import_react15.useState)("");
+  const roleIds = (0, import_react16.useMemo)(() => [role], [role]);
+  const [selectedVersion, setSelectedVersion] = (0, import_react16.useState)(versionProp ?? route.version);
+  const [notice, setNotice] = (0, import_react16.useState)("");
   const { state, api, reload, refreshRole, reportError } = useSoulData(transport, roleIds);
   const [busy, run] = useSoulAction(reportError);
   const view = (state.data ?? state.lastData)?.[role];
@@ -8353,16 +9003,16 @@ function SoulHistoryView({ transport: provided, role: roleProp, version: version
   const empty = {
     title: "Истории версий нет",
     text: "Соул роли «" + roleInfo(role).name + "» ещё не сохранялся: первый снапшот появится после сохранения.",
-    action: /* @__PURE__ */ import_react14.default.createElement("a", { className: "btn btn-secondary", href: "#" + SOUL_PATH }, "К ролям")
+    action: /* @__PURE__ */ import_react15.default.createElement("a", { className: "btn btn-secondary", href: "#" + SOUL_PATH }, "К ролям")
   };
-  return /* @__PURE__ */ import_react14.default.createElement("section", { className: "orch-soul", "aria-label": "История версий Соула" }, /* @__PURE__ */ import_react14.default.createElement("style", null, soul_css_default), /* @__PURE__ */ import_react14.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react14.default.createElement("div", { className: "soul-frame" }, /* @__PURE__ */ import_react14.default.createElement(
+  return /* @__PURE__ */ import_react15.default.createElement("section", { className: "orch-soul", "aria-label": "История версий Соула" }, /* @__PURE__ */ import_react15.default.createElement("style", null, soul_css_default), /* @__PURE__ */ import_react15.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react15.default.createElement("div", { className: "soul-frame" }, /* @__PURE__ */ import_react15.default.createElement(
     SoulHeader,
     {
       title: "История версий",
       back: { to: SOUL_PATH, label: "Роли и Соул" },
       close: { to: SOUL_PATH, label: "Закрыть историю версий" }
     }
-  ), /* @__PURE__ */ import_react14.default.createElement(SoulState, { state: viewState, onRetry: reload, empty }, view ? /* @__PURE__ */ import_react14.default.createElement("div", { className: "hist-body" }, /* @__PURE__ */ import_react14.default.createElement(
+  ), /* @__PURE__ */ import_react15.default.createElement(SoulState, { state: viewState, onRetry: reload, empty }, view ? /* @__PURE__ */ import_react15.default.createElement("div", { className: "hist-body" }, /* @__PURE__ */ import_react15.default.createElement(
     HistoryList,
     {
       role,
@@ -8371,7 +9021,7 @@ function SoulHistoryView({ transport: provided, role: roleProp, version: version
       activeVersion,
       onSelect: setSelectedVersion
     }
-  ), /* @__PURE__ */ import_react14.default.createElement(
+  ), /* @__PURE__ */ import_react15.default.createElement(
     HistoryDetail,
     {
       snapshot,
@@ -8381,20 +9031,20 @@ function SoulHistoryView({ transport: provided, role: roleProp, version: version
       notice,
       onRestore: restore
     }
-  )) : null), /* @__PURE__ */ import_react14.default.createElement("footer", { className: "soul-foot" }, /* @__PURE__ */ import_react14.default.createElement("span", { className: "hist-foot-hint" }, "Восстановление пишет новую версию · история не переписывается"), /* @__PURE__ */ import_react14.default.createElement("div", { className: "soul-actions" }, /* @__PURE__ */ import_react14.default.createElement("a", { className: "btn btn-secondary", href: "#" + SOUL_PATH }, "Закрыть")))));
+  )) : null), /* @__PURE__ */ import_react15.default.createElement("footer", { className: "soul-foot" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "hist-foot-hint" }, "Восстановление пишет новую версию · история не переписывается"), /* @__PURE__ */ import_react15.default.createElement("div", { className: "soul-actions" }, /* @__PURE__ */ import_react15.default.createElement("a", { className: "btn btn-secondary", href: "#" + SOUL_PATH }, "Закрыть")))));
 }
 var label = "Роли и Соул";
-var Component4 = SoulView;
+var Component5 = SoulView;
 var historyLabel = "История версий";
 var historyComponent = SoulHistoryView;
 var routes = Object.freeze([
-  Object.freeze({ path: SOUL_PATH, label, Component: Component4 }),
+  Object.freeze({ path: SOUL_PATH, label, Component: Component5 }),
   Object.freeze({ path: HISTORY_PATH, label: historyLabel, Component: historyComponent })
 ]);
 
 // client-src/screens/notifications.jsx
-var import_react16 = __toESM(require("react"), 1);
-var import_react17 = require("react");
+var import_react17 = __toESM(require("react"), 1);
+var import_react18 = require("react");
 
 // client-src/styles/notifications-css.js
 var notifications_css_default = `/* S8 · Уведомления - стили страницы 08-notifications макета
@@ -8669,12 +9319,12 @@ function actionErrorText(cause) {
   return describeNotificationsError(cause).title + ": " + (cause?.message ?? cause);
 }
 function useNotifications(transport) {
-  const [state, setState] = (0, import_react17.useState)({ status: "loading" });
-  const [attempt, setAttempt] = (0, import_react17.useState)(0);
-  const [actionError2, setActionError] = (0, import_react17.useState)(null);
-  const [busy, setBusy] = (0, import_react17.useState)(null);
-  const reload = (0, import_react17.useCallback)(() => setAttempt((value) => value + 1), []);
-  (0, import_react17.useEffect)(() => {
+  const [state, setState] = (0, import_react18.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react18.useState)(0);
+  const [actionError2, setActionError] = (0, import_react18.useState)(null);
+  const [busy, setBusy] = (0, import_react18.useState)(null);
+  const reload = (0, import_react18.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react18.useEffect)(() => {
     let alive = true;
     setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
     loadNotifications(transport).then((list) => {
@@ -8691,7 +9341,7 @@ function useNotifications(transport) {
       alive = false;
     };
   }, [transport, attempt]);
-  const markRead = (0, import_react17.useCallback)(async (id) => {
+  const markRead = (0, import_react18.useCallback)(async (id) => {
     setBusy(id);
     setActionError(null);
     try {
@@ -8706,7 +9356,7 @@ function useNotifications(transport) {
       setBusy(null);
     }
   }, [transport]);
-  const readAll = (0, import_react17.useCallback)(async () => {
+  const readAll = (0, import_react18.useCallback)(async () => {
     setBusy("all");
     setActionError(null);
     try {
@@ -8742,21 +9392,21 @@ function dedupeToasts(toasts, now = Date.now(), windowMs = TOAST_DEDUPE_MS) {
   return groups;
 }
 function useToastQueue(limit = TOAST_LIMIT) {
-  const [toasts, setToasts] = (0, import_react17.useState)([]);
-  const nextId = (0, import_react17.useRef)(1);
-  const push = (0, import_react17.useCallback)((toast) => {
+  const [toasts, setToasts] = (0, import_react18.useState)([]);
+  const nextId = (0, import_react18.useRef)(1);
+  const push = (0, import_react18.useCallback)((toast) => {
     const item = { ...toast, id: nextId.current, at: Date.now() };
     nextId.current += 1;
     setToasts((prev) => [...prev, item].slice(-limit));
   }, [limit]);
-  const dismiss = (0, import_react17.useCallback)((id) => setToasts((prev) => prev.filter((toast) => toast.id !== id)), []);
+  const dismiss = (0, import_react18.useCallback)((id) => setToasts((prev) => prev.filter((toast) => toast.id !== id)), []);
   return { toasts, push, dismiss };
 }
 function ToastActionButton({ action, onDismiss, onOpenCard }) {
   if (action.href) {
-    return /* @__PURE__ */ import_react16.default.createElement("a", { className: "btn btn-ghost btn-accent", href: action.href }, action.label);
+    return /* @__PURE__ */ import_react17.default.createElement("a", { className: "btn btn-ghost btn-accent", href: action.href }, action.label);
   }
-  return /* @__PURE__ */ import_react16.default.createElement(
+  return /* @__PURE__ */ import_react17.default.createElement(
     "button",
     {
       className: "btn btn-ghost" + (action.cardId ? " btn-accent" : ""),
@@ -8771,18 +9421,18 @@ function ToastActionButton({ action, onDismiss, onOpenCard }) {
 }
 function ToastItem({ group, hideMs, onDismiss, onOpenCard }) {
   const { toast, count } = group;
-  const dismissRef = (0, import_react17.useRef)(onDismiss);
+  const dismissRef = (0, import_react18.useRef)(onDismiss);
   dismissRef.current = onDismiss;
-  (0, import_react17.useEffect)(() => {
+  (0, import_react18.useEffect)(() => {
     const timer = window.setTimeout(() => dismissRef.current(), hideMs);
     return () => window.clearTimeout(timer);
   }, [toast.id, hideMs]);
   const actions = toast.actions?.length ? toast.actions.slice(0, 2) : [...toast.cardId ? [{ label: "Открыть", cardId: toast.cardId }] : [], { label: "Скрыть" }].slice(0, 2);
-  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "toast toast--" + toast.kind, role: "status" }, /* @__PURE__ */ import_react16.default.createElement("button", { className: "toast-close", type: "button", "aria-label": "Закрыть уведомление", onClick: onDismiss }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })), /* @__PURE__ */ import_react16.default.createElement("div", { className: "toast-head" }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i toast-icon " + KIND_ICON[toast.kind], "aria-hidden": "true" }), /* @__PURE__ */ import_react16.default.createElement("span", { className: "toast-title" }, toast.title, count > 1 ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "toast-count" }, "×", count) : null)), toast.text || actions.length ? /* @__PURE__ */ import_react16.default.createElement("div", { className: "toast-row" }, toast.text ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "toast-text" }, toast.text) : null, actions.length ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "toast-actions" }, actions.map((action) => /* @__PURE__ */ import_react16.default.createElement(ToastActionButton, { key: action.label, action, onDismiss, onOpenCard }))) : null) : null);
+  return /* @__PURE__ */ import_react17.default.createElement("div", { className: "toast toast--" + toast.kind, role: "status" }, /* @__PURE__ */ import_react17.default.createElement("button", { className: "toast-close", type: "button", "aria-label": "Закрыть уведомление", onClick: onDismiss }, /* @__PURE__ */ import_react17.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })), /* @__PURE__ */ import_react17.default.createElement("div", { className: "toast-head" }, /* @__PURE__ */ import_react17.default.createElement("i", { className: "i toast-icon " + KIND_ICON[toast.kind], "aria-hidden": "true" }), /* @__PURE__ */ import_react17.default.createElement("span", { className: "toast-title" }, toast.title, count > 1 ? /* @__PURE__ */ import_react17.default.createElement("span", { className: "toast-count" }, "×", count) : null)), toast.text || actions.length ? /* @__PURE__ */ import_react17.default.createElement("div", { className: "toast-row" }, toast.text ? /* @__PURE__ */ import_react17.default.createElement("span", { className: "toast-text" }, toast.text) : null, actions.length ? /* @__PURE__ */ import_react17.default.createElement("span", { className: "toast-actions" }, actions.map((action) => /* @__PURE__ */ import_react17.default.createElement(ToastActionButton, { key: action.label, action, onDismiss, onOpenCard }))) : null) : null);
 }
 function ToastStack({ toasts, onDismiss, onOpenCard, hideMs = TOAST_HIDE_MS }) {
   const groups = dedupeToasts(toasts);
-  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "toast-stack", "aria-live": "polite", "aria-label": "Уведомления" }, groups.map((group) => /* @__PURE__ */ import_react16.default.createElement(
+  return /* @__PURE__ */ import_react17.default.createElement("div", { className: "toast-stack", "aria-live": "polite", "aria-label": "Уведомления" }, groups.map((group) => /* @__PURE__ */ import_react17.default.createElement(
     ToastItem,
     {
       key: group.toast.id,
@@ -8794,16 +9444,16 @@ function ToastStack({ toasts, onDismiss, onOpenCard, hideMs = TOAST_HIDE_MS }) {
   )));
 }
 function ChatLine({ kind = "accent", text }) {
-  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "chat-line is-" + kind }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i " + KIND_ICON[kind], "aria-hidden": "true" }), /* @__PURE__ */ import_react16.default.createElement("span", null, text));
+  return /* @__PURE__ */ import_react17.default.createElement("div", { className: "chat-line is-" + kind }, /* @__PURE__ */ import_react17.default.createElement("i", { className: "i " + KIND_ICON[kind], "aria-hidden": "true" }), /* @__PURE__ */ import_react17.default.createElement("span", null, text));
 }
 function unreadOf(list) {
   return list.filter((item) => !item.read).length;
 }
 function NotifHead({ unread, busy, onReadAll }) {
-  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react16.default.createElement("button", { className: "notif-readall", type: "button", onClick: onReadAll, disabled: !unread || busy }, "Прочитать все"));
+  return /* @__PURE__ */ import_react17.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react17.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react17.default.createElement("button", { className: "notif-readall", type: "button", onClick: onReadAll, disabled: !unread || busy }, "Прочитать все"));
 }
 function NotificationList({ notifications, onOpen, busyId = null }) {
-  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "notif-list" }, notifications.map((item) => /* @__PURE__ */ import_react16.default.createElement(
+  return /* @__PURE__ */ import_react17.default.createElement("div", { className: "notif-list" }, notifications.map((item) => /* @__PURE__ */ import_react17.default.createElement(
     "button",
     {
       key: item.id,
@@ -8812,21 +9462,21 @@ function NotificationList({ notifications, onOpen, busyId = null }) {
       disabled: busyId === item.id,
       onClick: () => onOpen(item)
     },
-    /* @__PURE__ */ import_react16.default.createElement("span", { className: "notif-icon is-" + item.kind, "aria-hidden": "true" }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i " + KIND_ICON[item.kind] })),
-    /* @__PURE__ */ import_react16.default.createElement("span", { className: "notif-body" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "notif-text" }, item.text), /* @__PURE__ */ import_react16.default.createElement("span", { className: "notif-time" }, item.time)),
-    item.read ? null : /* @__PURE__ */ import_react16.default.createElement("span", { className: "notif-dot", "aria-label": "Непрочитанное" })
+    /* @__PURE__ */ import_react17.default.createElement("span", { className: "notif-icon is-" + item.kind, "aria-hidden": "true" }, /* @__PURE__ */ import_react17.default.createElement("i", { className: "i " + KIND_ICON[item.kind] })),
+    /* @__PURE__ */ import_react17.default.createElement("span", { className: "notif-body" }, /* @__PURE__ */ import_react17.default.createElement("span", { className: "notif-text" }, item.text), /* @__PURE__ */ import_react17.default.createElement("span", { className: "notif-time" }, item.time)),
+    item.read ? null : /* @__PURE__ */ import_react17.default.createElement("span", { className: "notif-dot", "aria-label": "Непрочитанное" })
   )));
 }
 function NotificationCenterPanel({ model, onOpen }) {
-  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "notif-center" }, /* @__PURE__ */ import_react16.default.createElement(NotifHead, { unread: unreadOf(model.list), busy: model.busy !== null, onReadAll: model.readAll }), /* @__PURE__ */ import_react16.default.createElement("div", { className: "orch-states notif-state" }, /* @__PURE__ */ import_react16.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react16.default.createElement(
+  return /* @__PURE__ */ import_react17.default.createElement("div", { className: "notif-center" }, /* @__PURE__ */ import_react17.default.createElement(NotifHead, { unread: unreadOf(model.list), busy: model.busy !== null, onReadAll: model.readAll }), /* @__PURE__ */ import_react17.default.createElement("div", { className: "orch-states notif-state" }, /* @__PURE__ */ import_react17.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react17.default.createElement(
     StateView,
     {
       state: model.state,
       onRetry: model.reload,
       empty: { title: "Уведомлений нет", text: "Панель ещё не записала ни одного события." }
     },
-    (list) => /* @__PURE__ */ import_react16.default.createElement(NotificationList, { notifications: list, onOpen, busyId: model.busy })
-  )), model.actionError ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "notif-hint is-error", role: "alert" }, model.actionError) : null);
+    (list) => /* @__PURE__ */ import_react17.default.createElement(NotificationList, { notifications: list, onOpen, busyId: model.busy })
+  )), model.actionError ? /* @__PURE__ */ import_react17.default.createElement("p", { className: "notif-hint is-error", role: "alert" }, model.actionError) : null);
 }
 var NOTIF_EVENTS = Object.freeze([
   Object.freeze({ id: "decision_needed", label: "Нужно решение оркестратора", example: "нужно решение · Pre-release", tone: "warning" }),
@@ -8939,8 +9589,8 @@ function shouldPlaySound(unlocked, channels, sound) {
   return unlocked && channels.sound && sound !== "none";
 }
 function useAudioUnlock() {
-  const [unlocked, setUnlocked] = (0, import_react17.useState)(false);
-  (0, import_react17.useEffect)(() => {
+  const [unlocked, setUnlocked] = (0, import_react18.useState)(false);
+  (0, import_react18.useEffect)(() => {
     if (unlocked) return void 0;
     const onGesture = () => setUnlocked(true);
     document.addEventListener("pointerdown", onGesture, { once: true });
@@ -8970,10 +9620,10 @@ function emptyChatText(status, error) {
   return "уведомлений нет";
 }
 function ChatSurface({ lines, status, error }) {
-  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "chat-surface" }, lines.length ? lines.map((line) => /* @__PURE__ */ import_react16.default.createElement(ChatLine, { key: line.key, kind: line.kind, text: line.text })) : /* @__PURE__ */ import_react16.default.createElement("div", { className: "chat-line" }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), /* @__PURE__ */ import_react16.default.createElement("span", null, emptyChatText(status, error))));
+  return /* @__PURE__ */ import_react17.default.createElement("div", { className: "chat-surface" }, lines.length ? lines.map((line) => /* @__PURE__ */ import_react17.default.createElement(ChatLine, { key: line.key, kind: line.kind, text: line.text })) : /* @__PURE__ */ import_react17.default.createElement("div", { className: "chat-line" }, /* @__PURE__ */ import_react17.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), /* @__PURE__ */ import_react17.default.createElement("span", null, emptyChatText(status, error))));
 }
 function MatrixTable({ prefs, onToggle, onShow }) {
-  return /* @__PURE__ */ import_react16.default.createElement("table", { className: "notif-matrix" }, /* @__PURE__ */ import_react16.default.createElement("thead", null, /* @__PURE__ */ import_react16.default.createElement("tr", null, /* @__PURE__ */ import_react16.default.createElement("th", { scope: "col" }, "событие"), CHANNELS.map((channel) => /* @__PURE__ */ import_react16.default.createElement("th", { key: channel.id, scope: "col" }, channel.label)), /* @__PURE__ */ import_react16.default.createElement("th", { scope: "col" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "orch-visually-hidden" }, "действие")))), /* @__PURE__ */ import_react16.default.createElement("tbody", null, NOTIF_EVENTS.map((event) => /* @__PURE__ */ import_react16.default.createElement("tr", { key: event.id }, /* @__PURE__ */ import_react16.default.createElement("td", null, event.label), CHANNELS.map((channel) => /* @__PURE__ */ import_react16.default.createElement("td", { key: channel.id }, /* @__PURE__ */ import_react16.default.createElement(
+  return /* @__PURE__ */ import_react17.default.createElement("table", { className: "notif-matrix" }, /* @__PURE__ */ import_react17.default.createElement("thead", null, /* @__PURE__ */ import_react17.default.createElement("tr", null, /* @__PURE__ */ import_react17.default.createElement("th", { scope: "col" }, "событие"), CHANNELS.map((channel) => /* @__PURE__ */ import_react17.default.createElement("th", { key: channel.id, scope: "col" }, channel.label)), /* @__PURE__ */ import_react17.default.createElement("th", { scope: "col" }, /* @__PURE__ */ import_react17.default.createElement("span", { className: "orch-visually-hidden" }, "действие")))), /* @__PURE__ */ import_react17.default.createElement("tbody", null, NOTIF_EVENTS.map((event) => /* @__PURE__ */ import_react17.default.createElement("tr", { key: event.id }, /* @__PURE__ */ import_react17.default.createElement("td", null, event.label), CHANNELS.map((channel) => /* @__PURE__ */ import_react17.default.createElement("td", { key: channel.id }, /* @__PURE__ */ import_react17.default.createElement(
     "input",
     {
       type: "checkbox",
@@ -8981,14 +9631,14 @@ function MatrixTable({ prefs, onToggle, onShow }) {
       checked: prefs.matrix[event.id][channel.id],
       onChange: () => onToggle(event.id, channel.id)
     }
-  ))), /* @__PURE__ */ import_react16.default.createElement("td", { className: "notif-matrix-action" }, /* @__PURE__ */ import_react16.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: () => onShow(event.id) }, "Показать"))))));
+  ))), /* @__PURE__ */ import_react17.default.createElement("td", { className: "notif-matrix-action" }, /* @__PURE__ */ import_react17.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: () => onShow(event.id) }, "Показать"))))));
 }
 function deliveryText(result) {
   if (!result) return "нажми «Показать» - каналы возьмутся из матрицы";
   return "последняя доставка: чат " + (result.chat ? "да" : "нет") + " · тост " + (result.toast ? "да" : "нет") + " · звук " + (result.sound ? "да" : "нет");
 }
 function SoundControls({ prefs, onChange, onPlay }) {
-  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "notif-sound" }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react16.default.createElement("label", { className: "field-label", htmlFor: "sound-id" }, "Сигнал"), /* @__PURE__ */ import_react16.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react16.default.createElement("select", { className: "select", id: "sound-id", value: prefs.sound, onChange: (event) => onChange({ ...prefs, sound: event.target.value }) }, SOUND_OPTIONS.map((option) => /* @__PURE__ */ import_react16.default.createElement("option", { key: option.id, value: option.id }, option.label))), /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }))), /* @__PURE__ */ import_react16.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react16.default.createElement("label", { className: "field-label", htmlFor: "sound-volume" }, "Громкость ", Math.round(prefs.volume * 100), "%"), /* @__PURE__ */ import_react16.default.createElement(
+  return /* @__PURE__ */ import_react17.default.createElement("div", { className: "notif-sound" }, /* @__PURE__ */ import_react17.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react17.default.createElement("label", { className: "field-label", htmlFor: "sound-id" }, "Сигнал"), /* @__PURE__ */ import_react17.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react17.default.createElement("select", { className: "select", id: "sound-id", value: prefs.sound, onChange: (event) => onChange({ ...prefs, sound: event.target.value }) }, SOUND_OPTIONS.map((option) => /* @__PURE__ */ import_react17.default.createElement("option", { key: option.id, value: option.id }, option.label))), /* @__PURE__ */ import_react17.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }))), /* @__PURE__ */ import_react17.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react17.default.createElement("label", { className: "field-label", htmlFor: "sound-volume" }, "Громкость ", Math.round(prefs.volume * 100), "%"), /* @__PURE__ */ import_react17.default.createElement(
     "input",
     {
       id: "sound-volume",
@@ -8999,25 +9649,25 @@ function SoundControls({ prefs, onChange, onPlay }) {
       value: prefs.volume,
       onChange: (event) => onChange({ ...prefs, volume: Number(event.target.value) })
     }
-  )), /* @__PURE__ */ import_react16.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onPlay }, /* @__PURE__ */ import_react16.default.createElement("i", { className: "i i-play", "aria-hidden": "true" }), "Прослушать"));
+  )), /* @__PURE__ */ import_react17.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onPlay }, /* @__PURE__ */ import_react17.default.createElement("i", { className: "i i-play", "aria-hidden": "true" }), "Прослушать"));
 }
 function ChannelsSection({ model }) {
   const { lines, status, error, prefs, lastDelivery, unlocked, onToggle, onShow, onChange, onPlay } = model;
-  return /* @__PURE__ */ import_react16.default.createElement("section", { className: "spec-col", "aria-label": "Чат-строки, каналы и звук" }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "spec-label" }, "Чат-строки"), /* @__PURE__ */ import_react16.default.createElement(ChatSurface, { lines, status, error }), /* @__PURE__ */ import_react16.default.createElement("div", { className: "spec-label" }, "Матрица «событие × канал»"), /* @__PURE__ */ import_react16.default.createElement(MatrixTable, { prefs, onToggle, onShow }), /* @__PURE__ */ import_react16.default.createElement("p", { className: "notif-hint" }, deliveryText(lastDelivery)), /* @__PURE__ */ import_react16.default.createElement("div", { className: "spec-label" }, "Звук"), /* @__PURE__ */ import_react16.default.createElement(SoundControls, { prefs, onChange, onPlay }), /* @__PURE__ */ import_react16.default.createElement("p", { className: "notif-hint" }, unlocked ? "жест был: звук разрешён" : "звук молчит до первого клика - это ограничение браузера"));
+  return /* @__PURE__ */ import_react17.default.createElement("section", { className: "spec-col", "aria-label": "Чат-строки, каналы и звук" }, /* @__PURE__ */ import_react17.default.createElement("div", { className: "spec-label" }, "Чат-строки"), /* @__PURE__ */ import_react17.default.createElement(ChatSurface, { lines, status, error }), /* @__PURE__ */ import_react17.default.createElement("div", { className: "spec-label" }, "Матрица «событие × канал»"), /* @__PURE__ */ import_react17.default.createElement(MatrixTable, { prefs, onToggle, onShow }), /* @__PURE__ */ import_react17.default.createElement("p", { className: "notif-hint" }, deliveryText(lastDelivery)), /* @__PURE__ */ import_react17.default.createElement("div", { className: "spec-label" }, "Звук"), /* @__PURE__ */ import_react17.default.createElement(SoundControls, { prefs, onChange, onPlay }), /* @__PURE__ */ import_react17.default.createElement("p", { className: "notif-hint" }, unlocked ? "жест был: звук разрешён" : "звук молчит до первого клика - это ограничение браузера"));
 }
 function CenterColumn({ model, toasts, onOpen, onOpenCard, onDismiss }) {
-  return /* @__PURE__ */ import_react16.default.createElement("div", { className: "notif-col" }, /* @__PURE__ */ import_react16.default.createElement("section", { "aria-label": "Центр уведомлений" }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "spec-label" }, "Центр уведомлений"), /* @__PURE__ */ import_react16.default.createElement(NotificationCenterPanel, { model, onOpen })), /* @__PURE__ */ import_react16.default.createElement("section", { "aria-label": "Тост" }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "spec-label" }, "Тост"), /* @__PURE__ */ import_react16.default.createElement(ToastStack, { toasts, onDismiss, onOpenCard }), toasts.length ? null : /* @__PURE__ */ import_react16.default.createElement("p", { className: "notif-hint" }, "Тостов нет: включи событие в матрице и нажми «Показать» - тост появится здесь и скроется через 6 с.")));
+  return /* @__PURE__ */ import_react17.default.createElement("div", { className: "notif-col" }, /* @__PURE__ */ import_react17.default.createElement("section", { "aria-label": "Центр уведомлений" }, /* @__PURE__ */ import_react17.default.createElement("div", { className: "spec-label" }, "Центр уведомлений"), /* @__PURE__ */ import_react17.default.createElement(NotificationCenterPanel, { model, onOpen })), /* @__PURE__ */ import_react17.default.createElement("section", { "aria-label": "Тост" }, /* @__PURE__ */ import_react17.default.createElement("div", { className: "spec-label" }, "Тост"), /* @__PURE__ */ import_react17.default.createElement(ToastStack, { toasts, onDismiss, onOpenCard }), toasts.length ? null : /* @__PURE__ */ import_react17.default.createElement("p", { className: "notif-hint" }, "Тостов нет: включи событие в матрице и нажми «Показать» - тост появится здесь и скроется через 6 с.")));
 }
 function NotificationsPage({ transport: provided }) {
-  const transport = (0, import_react17.useMemo)(() => provided ?? createTransport(), [provided]);
+  const transport = (0, import_react18.useMemo)(() => provided ?? createTransport(), [provided]);
   const model = useNotifications(transport);
-  const [openCardId, setOpenCardId] = (0, import_react17.useState)(null);
-  const [prefs, setPrefs] = (0, import_react17.useState)(readPrefs);
+  const [openCardId, setOpenCardId] = (0, import_react18.useState)(null);
+  const [prefs, setPrefs] = (0, import_react18.useState)(readPrefs);
   const { unlocked, unlock } = useAudioUnlock();
   const { toasts, push, dismiss } = useToastQueue();
-  const [lines, setLines] = (0, import_react17.useState)([]);
-  const [lastDelivery, setLastDelivery] = (0, import_react17.useState)(null);
-  const lineSeq = (0, import_react17.useRef)(0);
+  const [lines, setLines] = (0, import_react18.useState)([]);
+  const [lastDelivery, setLastDelivery] = (0, import_react18.useState)(null);
+  const lineSeq = (0, import_react18.useRef)(0);
   function update(next) {
     setPrefs(next);
     writePrefs(next);
@@ -9044,7 +9694,7 @@ function NotificationsPage({ transport: provided }) {
     ...lines,
     ...model.list.slice(0, 3).map((item) => ({ key: item.id, kind: item.kind, text: item.text }))
   ];
-  return /* @__PURE__ */ import_react16.default.createElement("main", { className: "orch-notif-ui notif-page" }, /* @__PURE__ */ import_react16.default.createElement("style", null, notifications_css_default), /* @__PURE__ */ import_react16.default.createElement("div", { className: "notif-wrap" }, /* @__PURE__ */ import_react16.default.createElement("header", { className: "notif-page-head" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "eyebrow" }, "S8 · уведомления"), /* @__PURE__ */ import_react16.default.createElement("h1", null, "Уведомления"), /* @__PURE__ */ import_react16.default.createElement("p", null, "Тост, чат-строка и центр уведомлений.")), /* @__PURE__ */ import_react16.default.createElement("div", { className: "notif-grid" }, /* @__PURE__ */ import_react16.default.createElement(
+  return /* @__PURE__ */ import_react17.default.createElement("main", { className: "orch-notif-ui notif-page" }, /* @__PURE__ */ import_react17.default.createElement("style", null, notifications_css_default), /* @__PURE__ */ import_react17.default.createElement("div", { className: "notif-wrap" }, /* @__PURE__ */ import_react17.default.createElement("header", { className: "notif-page-head" }, /* @__PURE__ */ import_react17.default.createElement("span", { className: "eyebrow" }, "S8 · уведомления"), /* @__PURE__ */ import_react17.default.createElement("h1", null, "Уведомления"), /* @__PURE__ */ import_react17.default.createElement("p", null, "Тост, чат-строка и центр уведомлений.")), /* @__PURE__ */ import_react17.default.createElement("div", { className: "notif-grid" }, /* @__PURE__ */ import_react17.default.createElement(
     ChannelsSection,
     {
       model: {
@@ -9063,7 +9713,7 @@ function NotificationsPage({ transport: provided }) {
         }
       }
     }
-  ), /* @__PURE__ */ import_react16.default.createElement(
+  ), /* @__PURE__ */ import_react17.default.createElement(
     CenterColumn,
     {
       model,
@@ -9072,447 +9722,9 @@ function NotificationsPage({ transport: provided }) {
       onOpenCard: setOpenCardId,
       onDismiss: dismiss
     }
-  ))), openCardId ? /* @__PURE__ */ import_react16.default.createElement(CardDrawer, { cardId: openCardId, transport, onClose: () => setOpenCardId(null) }) : null);
+  ))), openCardId ? /* @__PURE__ */ import_react17.default.createElement(CardDrawer, { cardId: openCardId, transport, onClose: () => setOpenCardId(null) }) : null);
 }
-var Component5 = NotificationsPage;
-
-// client-src/screens/epic.jsx
-var import_react18 = __toESM(require("react"), 1);
-
-// client-src/styles/epic-css.js
-var epic_css_default = `@scope (.orch-epic) {
-  :scope {
-    --ic-chev-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-    --ic-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E");
-    --ic-refresh: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6'/%3E%3C/svg%3E");
-    --ic-clock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E");
-    --ic-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E");
-    --ic-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E");
-    --ic-pause: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M9 5v14M15 5v14'/%3E%3C/svg%3E");
-    --ic-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l9.5 17h-19L12 3zM12 9v5'/%3E%3Cpath d='M12 17.5h.01'/%3E%3C/svg%3E");
-    --ic-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
-
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    background: var(--bg);
-    color: var(--text);
-    font: var(--fs-body)/var(--lh-body) var(--font-sans);
-  }
-
-  *, *::before, *::after { box-sizing: border-box; }
-  h1, h2, h3, p { margin: 0; }
-  ul { margin: 0; padding: 0; list-style: none; }
-
-  /* ---------- иконки-маски: app.css ---------- */
-  .i { --sz: 16px; display: inline-block; width: var(--sz); height: var(--sz); flex: none; background-color: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
-  .i-chev-down { --icon: var(--ic-chev-down); }
-  .i-lock { --icon: var(--ic-lock); }
-  .i-refresh { --icon: var(--ic-refresh); }
-  .i-plus { --icon: var(--ic-plus); }
-  .i-alert { --icon: var(--ic-alert); }
-
-  /* статусные иконки: маска, цвет и движение по статусу */
-  .status-i { --sz: 14px; }
-  .status-i[data-status="running"] { --icon: var(--ic-refresh); color: var(--st-running); animation: st-spin 1.4s linear infinite; transform-origin: center; }
-  .status-i[data-status="suspended"] { --icon: var(--ic-pause); color: var(--st-suspended); }
-  .status-i[data-status="blocked"] { --icon: var(--ic-lock); color: var(--st-blocked); animation: st-sway var(--dur-sway) ease-in-out infinite; }
-  .status-i[data-status="waiting"] { --icon: var(--ic-clock); color: var(--st-waiting); animation: st-breathe var(--dur-breathe) ease-in-out infinite; }
-  .status-i[data-status="done"] { --icon: var(--ic-check); color: var(--st-done); }
-  .status-i[data-status="failed"] { --icon: var(--ic-x); color: var(--st-failed); animation: st-shake 320ms ease-out 1; }
-  @keyframes st-spin { to { transform: rotate(360deg); } }
-  @keyframes st-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
-  @keyframes st-sway { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
-  @keyframes st-shake { 0%, 100% { transform: none; } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
-
-  /* ---------- страница S9: 09-epic-stack.css ---------- */
-  .epic-page { display: flex; align-items: flex-start; justify-content: center; flex: 1; min-height: 0; overflow: auto; padding: 24px; background: var(--bg); }
-  .epic-spec { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; gap: 48px; width: 100%; max-width: 980px; }
-  .epic-copy { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-  .eyebrow { color: var(--text-dim); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
-  .epic-copy h1 { color: var(--text); font-size: var(--fs-h1); line-height: var(--lh-h1); font-weight: 600; letter-spacing: -0.01em; }
-  .epic-copy p { max-width: 48ch; color: var(--text-dim); font-size: var(--fs-body); line-height: var(--lh-body); }
-
-  .order-legend { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
-  .order-legend li { display: flex; align-items: flex-start; gap: 10px; }
-  .order-legend strong { display: block; color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; }
-  .order-legend .legend-note { display: block; color: var(--text-dim); font-size: var(--fs-small); line-height: var(--lh-small); }
-  .order-legend .legend-locked strong { color: var(--text-dim); }
-
-  .order-badge { position: absolute; top: 8px; left: 0; z-index: 2; display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid var(--surface); border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-small); line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .order-badge.is-static { position: static; flex: none; }
-  .order-badge.is-locked { background: var(--surface-2); color: var(--text-dim); }
-  .order-badge .i { --sz: 12px; }
-
-  /* ---------- колонка: app.css ---------- */
-  .column { display: flex; flex-direction: column; flex: none; min-height: 0; }
-  .epic-column { justify-self: end; width: 320px; max-width: 100%; }
-  .col-head { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 2px 6px; }
-  .col-name { color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; white-space: nowrap; }
-  .count-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .col-wip { color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .col-add { display: grid; place-items: center; width: 28px; height: 28px; margin-left: auto; flex: none; border: 0; border-radius: var(--r-icon); background: none; color: var(--text-muted); cursor: pointer; }
-  .col-add:hover { background: var(--surface-2); color: var(--text); }
-  .col-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow-x: hidden; overflow-y: auto; padding: 8px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--col-bg); scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
-  .epic-col-body { flex: none; height: auto; overflow: visible; }
-
-  .epic-stack { display: flex; flex-direction: column; max-height: 520px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
-  .epic-states { display: flex; flex-direction: column; min-height: 240px; }
-  .epic-states > * { flex: 1; }
-
-  /* ---------- карточка-стопка: TaskCard + EpicStack ---------- */
-  .d1-epic { display: flex; flex-direction: column; }
-  .d1-epic + .d1-epic { margin-top: 16px; }
-
-  .task-card { position: relative; display: block; width: 100%; border-radius: var(--r-card); color: var(--text); outline: none; transition: transform var(--dur-fast) var(--ease-out); }
-  button.task-card { padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
-  .task-card:has(.tc-stack-n:not(:empty)) { margin-top: 8px; }
-  .task-card:hover { transform: translateY(-1px); }
-  .task-card:active { transform: scale(0.99); }
-  .task-card:focus-visible .task-card__surface { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .task-card .task-card__surface { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 6px; min-height: 84px; padding: 10px 10px 10px 14px; border: 2px solid var(--border); border-radius: var(--r-card); background: var(--surface); transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out); }
-  .task-card .task-card__surface::before { content: ""; position: absolute; top: 8px; bottom: 8px; left: 0; width: 6px; border-radius: 0 3px 3px 0; background: var(--strip, var(--border-strong)); }
-  .task-card:hover .task-card__surface { border-color: var(--border-strong); }
-  .task-card[data-type="feat"] { --strip: var(--type-feat-strip); }
-  .task-card[data-type="bug"] { --strip: var(--type-bug-strip); }
-  .task-card[data-type="process"] { --strip: var(--type-process-strip); }
-  .task-card[data-type="ci"] { --strip: var(--type-ci-strip); }
-  .task-card[data-type="docs"] { --strip: var(--type-docs-strip); }
-  .task-card[data-type="tech"] { --strip: var(--type-tech-strip); }
-  .task-card[data-epic] .task-card__surface { padding-right: 6px; border-width: 4px; }
-  .task-card[data-epic="mint"] .task-card__surface { border-color: var(--epic-mint); }
-  .task-card[data-epic="mint"] .tc-layer { border-color: var(--epic-mint); }
-  .task-card[data-epic][data-epic-role="child"] .task-card__surface { border-width: 3px; border-style: dashed; box-shadow: none; }
-  .task-card[data-status="running"] .task-card__surface { background: color-mix(in srgb, var(--success) 4%, var(--surface)); }
-  .task-card[data-status="blocked"] .task-card__surface { border-color: color-mix(in srgb, var(--danger) 12%, var(--border)); background: color-mix(in srgb, var(--danger) 6%, var(--surface)); box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 8%, transparent); animation: tc-blocked-glow 2.4s ease-in-out infinite; }
-  @keyframes tc-blocked-glow { 0%, 100% { box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 8%, transparent); } 50% { box-shadow: 0 0 15px color-mix(in srgb, var(--danger) 18%, transparent); } }
-
-  .task-card .tc-layers { position: absolute; top: -8px; right: 14px; left: 14px; height: 20px; z-index: 0; pointer-events: none; }
-  .task-card .tc-layer { position: absolute; right: 0; left: 0; height: 20px; border: 1px solid var(--border-strong); border-radius: var(--r-card); background: var(--surface); }
-  .task-card .tc-layer.l1 { top: 4px; }
-  .task-card .tc-layer.l2 { top: 0; }
-  .task-card .tc-top { display: flex; align-items: center; gap: 6px; height: 18px; min-width: 0; }
-  .task-card:has(.tc-stack-n:not(:empty)) .tc-top { padding-right: 30px; }
-  .task-card .tc-id { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; }
-  .task-card .tc-crit { display: inline-flex; align-items: center; gap: 4px; color: var(--text); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; white-space: nowrap; }
-  .task-card .tc-crit-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--crit-p3); }
-  .task-card[data-priority="P0"] .tc-crit-dot { background: var(--crit-p0); }
-  .task-card[data-priority="P1"] .tc-crit-dot { background: var(--crit-p1); }
-  .task-card[data-priority="P2"] .tc-crit-dot { background: var(--crit-p2); }
-  .task-card[data-priority="P3"] .tc-crit-dot { background: var(--crit-p3); }
-  .task-card .tc-c { display: inline-flex; align-items: center; height: 18px; margin-left: auto; padding: 0 5px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: 1; font-weight: 600; white-space: nowrap; }
-  .task-card .tc-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; letter-spacing: -0.005em; overflow-wrap: anywhere; }
-  .task-card .tc-meta { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 18px; margin-top: auto; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); white-space: nowrap; }
-  .task-card .tc-status { --sz: 14px; }
-  .task-card .tc-agent { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
-  .task-card .tc-done { flex: none; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; }
-  .task-card .tc-chevron { --sz: 14px; margin-left: auto; color: var(--text-muted); transition: transform var(--dur-fast) var(--ease-out); }
-  .d1-epic.is-open .tc-chevron { transform: rotate(180deg); }
-  .task-card .tc-stack { position: absolute; top: 7px; right: 8px; width: 26px; height: 24px; }
-  .task-card .tc-stack-layer { position: absolute; width: 12px; height: 14px; border: 1px solid var(--border-strong); border-radius: 3px; background: var(--surface); }
-  .task-card .tc-stack-layer.a { top: 8px; left: 0; }
-  .task-card .tc-stack-layer.b { top: 5px; left: 4px; }
-  .task-card .tc-stack-layer.c { top: 2px; left: 8px; }
-  .task-card .tc-stack-n { position: absolute; right: -2px; bottom: -1px; display: grid; place-items: center; min-width: 16px; height: 16px; padding: 0 3px; border: 2px solid var(--surface); border-radius: var(--r-pill); background: var(--accent-fill); color: var(--accent-contrast); font-size: var(--fs-micro); line-height: 1; font-weight: 600; }
-
-  /* ---------- раскрытый стек: EpicStack ---------- */
-  .d1-epic-children-inner { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 8px 0 2px 18px; }
-  .d1-epic.is-opening .d1-epic-children-inner { animation: d1-epic-in var(--dur-stack) var(--ease-spring); }
-  @keyframes d1-epic-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
-  .d1-epic-children-inner::before { content: ""; position: absolute; top: 14px; bottom: 6px; left: 9px; width: 1px; background: var(--border); }
-  .d1-epic-child { position: relative; display: flex; align-items: flex-start; }
-  .d1-order { position: absolute; top: 8px; left: -18px; z-index: 2; display: grid; place-items: center; width: 20px; height: 20px; border: 2px solid var(--surface); border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-micro); line-height: 1; font-weight: 600; }
-  .d1-order.is-locked { background: var(--surface-2); color: var(--text-muted); }
-  .d1-order .i { --sz: 10px; }
-  .d1-epic-child-card { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); cursor: pointer; }
-  .d1-epic-child-card:hover { border-color: var(--border-strong); }
-  .d1-epic-child-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .d1-epic-child.is-locked .d1-epic-child-card { background: var(--bg); }
-  .d1-epic-child.is-current .d1-epic-child-card { border-color: var(--accent); background: var(--accent-soft); }
-  .d1-child-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
-  .d1-child-top .tc-id { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: var(--lh-micro); }
-  .d1-child-top .status-i { --sz: 13px; }
-  .d1-child-col { margin-left: auto; color: var(--text-dim); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; }
-  .d1-child-title { overflow: hidden; color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-  .d1-epic-child.is-locked .d1-child-title { color: var(--text-muted); }
-  .d1-current { align-self: flex-start; color: var(--accent-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; }
-  .d1-lock { position: absolute; right: 8px; bottom: 6px; color: var(--warning); }
-  .d1-lock .i { --sz: 12px; }
-
-  /* ---------- прогресс, ближайшие, подвал ---------- */
-  .epic-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; padding: 0 0 4px; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
-  .epic-progress-text { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
-  .epic-progress-percent { font-variant-numeric: tabular-nums; }
-  .epic-progress-bar { grid-column: 1 / -1; height: 4px; overflow: hidden; border-radius: 2px; background: var(--surface-2); }
-  .epic-progress-fill { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width var(--dur-card) var(--ease-out); }
-  .epic-ribbon { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding-bottom: 4px; }
-  .epic-ribbon-chip { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--r-chip); background: var(--surface); color: var(--text-dim); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: 1; }
-  .epic-note { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 6px; padding: 8px 10px; border: 1px solid var(--warning); border-left-width: 4px; border-radius: var(--r-card); background: var(--warning-soft); color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); }
-  .epic-note .i { --sz: 14px; margin-top: 1px; color: var(--warning); }
-  .epic-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 2px; }
-
-  /* ---------- кнопки: app.css ---------- */
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--r-card); font-family: var(--font-sans); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
-  .btn .i { --sz: 16px; }
-  .btn-secondary { background: var(--surface); border-color: var(--border); color: var(--text); }
-  .btn-secondary:hover { background: var(--surface-2); border-color: var(--border-strong); }
-  .btn-sm { height: 28px; padding: 0 10px; font-size: var(--fs-small); line-height: var(--lh-small); }
-  .btn-sm .i { --sz: 14px; }
-  .btn[disabled] { opacity: 0.4; pointer-events: none; cursor: not-allowed; }
-
-  @media (max-width: 900px) {
-    .epic-spec { grid-template-columns: minmax(0, 1fr); gap: 24px; }
-    .epic-column { justify-self: start; }
-  }
-}
-`;
-
-// client-src/screens/epic.jsx
-var EPIC_STACK_TOOL = "epic_stack";
-var FREE_COLUMNS = Object.freeze(["pre-release", "done"]);
-var STATUS_LABELS2 = Object.freeze({
-  running: "работает",
-  suspended: "приостановлена",
-  blocked: "заблокирована",
-  waiting: "ждёт",
-  done: "готово",
-  failed: "сбой"
-});
-var MAX_ORDER = Number.MAX_SAFE_INTEGER;
-var columnOf = (card) => card.column ?? card.columnId ?? "";
-function columnIds(columns, titles) {
-  return new Set(columns.filter((column) => titles.includes(String(column.title ?? "").trim().toLowerCase())).map((column) => column.id));
-}
-function columnFlags(columns = []) {
-  return { free: columnIds(columns, FREE_COLUMNS), done: columnIds(columns, ["done"]) };
-}
-function groupEpics(cards = [], columns = []) {
-  const children = /* @__PURE__ */ new Map();
-  for (const card of cards) {
-    if (!card.parent) continue;
-    if (!children.has(card.parent)) children.set(card.parent, []);
-    children.get(card.parent).push(card);
-  }
-  const position = new Map(columns.map((column) => [column.id, column.position ?? 0]));
-  const byId = new Map(cards.map((card) => [card.id, card]));
-  const byOrder = (a, b) => (a.orderNo ?? MAX_ORDER) - (b.orderNo ?? MAX_ORDER) || a.id.localeCompare(b.id);
-  return [...children.entries()].map(([parentId, kids]) => ({
-    epic: byId.get(parentId) ?? { id: parentId, title: parentId },
-    children: [...kids].sort(byOrder)
-  })).sort((a, b) => (position.get(a.epic.columnId) ?? 0) - (position.get(b.epic.columnId) ?? 0) || a.epic.id.localeCompare(b.epic.id));
-}
-function progressOf(children = [], doneIds = /* @__PURE__ */ new Set()) {
-  const done = children.filter((child) => child.status === "done" || doneIds.has(child.columnId)).length;
-  return { done, total: children.length, percent: children.length ? Math.round(done / children.length * 100) : 0 };
-}
-function lockOf(children, index, freeIds) {
-  if (index === 0) return { locked: false };
-  const previous = children[index - 1];
-  if (freeIds.has(previous.columnId)) return { locked: false };
-  return { locked: true, reason: "Доступно после перехода " + previous.id + " в Pre-release" };
-}
-function complexityLabel(value) {
-  if (value === null || value === void 0 || value === "") return null;
-  const text = String(value);
-  return text.startsWith("C") ? text : "C" + text;
-}
-function describeError7(cause) {
-  const message = cause?.message ?? String(cause);
-  if (cause?.code === "NOT_CONNECTED") {
-    return {
-      title: "Стек эпика не подключён",
-      message,
-      hint: "У инструмента board нет роута панели: проверьте, что плагин оркестратора загружен."
-    };
-  }
-  return { title: "Не удалось загрузить стек эпика", message };
-}
-function useEpicBoard(transport) {
-  const [state, setState] = (0, import_react18.useState)({ status: "loading" });
-  const [attempt, setAttempt] = (0, import_react18.useState)(0);
-  const reload = (0, import_react18.useCallback)(() => setAttempt((value) => value + 1), []);
-  (0, import_react18.useEffect)(() => {
-    let alive = true;
-    setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
-    transport.board().then((data) => {
-      if (!alive) return;
-      setState({ status: "ready", data });
-    }).catch((cause) => {
-      if (!alive) return;
-      setState((prev) => ({
-        status: cause?.code === "OFFLINE" ? "offline" : "error",
-        error: describeError7(cause),
-        lastData: prev.data ?? prev.lastData
-      }));
-    });
-    return () => {
-      alive = false;
-    };
-  }, [transport, attempt]);
-  return [state, reload];
-}
-function useEpicStack(transport, parent) {
-  const [state, setState] = (0, import_react18.useState)({ status: "loading" });
-  (0, import_react18.useEffect)(() => {
-    let alive = true;
-    setState({ status: "loading" });
-    transport.call(EPIC_STACK_TOOL, { parent }).then((stack) => {
-      if (alive) setState({ status: "ready", stack });
-    }).catch((cause) => {
-      if (!alive) return;
-      setState(isNotConnected(cause) ? { status: "not-connected", message: cause.message } : { status: "error", message: cause?.message ?? String(cause) });
-    });
-    return () => {
-      alive = false;
-    };
-  }, [transport, parent]);
-  return state;
-}
-function StatusIcon({ status = "waiting", reason }) {
-  const label2 = STATUS_LABELS2[status] ?? status;
-  return /* @__PURE__ */ import_react18.default.createElement(
-    "i",
-    {
-      className: "i status-i",
-      "data-status": status,
-      role: "img",
-      "aria-label": "Статус: " + label2,
-      title: reason ?? label2
-    }
-  );
-}
-function EpicChild({ child, order, lock, onOpenCard }) {
-  const current = child.status === "running";
-  const open = () => onOpenCard(child.id);
-  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "d1-epic-child" + (lock.locked ? " is-locked" : "") + (current ? " is-current" : "") }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "d1-order" + (lock.locked ? " is-locked" : ""), "aria-hidden": "true" }, lock.locked ? /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-lock" }) : order), /* @__PURE__ */ import_react18.default.createElement(
-    "div",
-    {
-      className: "d1-epic-child-card",
-      role: "button",
-      tabIndex: 0,
-      "aria-label": "Открыть карточку " + child.id + ": " + child.title,
-      onClick: open,
-      onKeyDown: (event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          open();
-        }
-      }
-    },
-    /* @__PURE__ */ import_react18.default.createElement("div", { className: "d1-child-top" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-id" }, child.id), /* @__PURE__ */ import_react18.default.createElement(StatusIcon, { status: child.status, reason: child.statusReason }), /* @__PURE__ */ import_react18.default.createElement("span", { className: "d1-child-col" }, columnOf(child))),
-    /* @__PURE__ */ import_react18.default.createElement("span", { className: "d1-child-title" }, child.title),
-    current ? /* @__PURE__ */ import_react18.default.createElement("span", { className: "d1-current" }, "в работе") : null,
-    lock.locked ? /* @__PURE__ */ import_react18.default.createElement("span", { className: "d1-lock", title: lock.reason }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-lock" })) : null
-  ));
-}
-function EpicChildren({ epic, boardChildren, flags, transport, onOpenCard }) {
-  const stack = useEpicStack(transport, epic.id);
-  const live = stack.status === "ready" && Array.isArray(stack.stack) && stack.stack.length > 0;
-  const children = live ? stack.stack : boardChildren;
-  const progress = progressOf(children, flags.done);
-  const nearest = children.filter((child) => child.status !== "done").slice(0, 3);
-  const note = stack.status === "not-connected" ? "Стек эпика не подключён к панели: у инструмента epic_stack нет роута. Порядок детей показан по данным доски." : stack.status === "error" ? "Не удалось перечитать стек: " + stack.message : null;
-  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "d1-epic-children" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "d1-epic-children-inner" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "epic-progress" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "epic-progress-text" }, "готово ", progress.done, " из ", progress.total), /* @__PURE__ */ import_react18.default.createElement("span", { className: "epic-progress-percent" }, progress.percent, "%"), /* @__PURE__ */ import_react18.default.createElement(
-    "span",
-    {
-      className: "epic-progress-bar",
-      role: "progressbar",
-      "aria-label": "Прогресс эпика",
-      "aria-valuemin": 0,
-      "aria-valuemax": progress.total,
-      "aria-valuenow": progress.done
-    },
-    /* @__PURE__ */ import_react18.default.createElement("span", { className: "epic-progress-fill", style: { width: progress.percent + "%" } })
-  )), nearest.length ? /* @__PURE__ */ import_react18.default.createElement("div", { className: "epic-ribbon", "aria-label": "Ближайшие по ордеру" }, nearest.map((child) => /* @__PURE__ */ import_react18.default.createElement("span", { className: "epic-ribbon-chip", key: child.id }, child.id))) : null, note ? /* @__PURE__ */ import_react18.default.createElement("p", { className: "epic-note", role: "status" }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), note) : null, children.map((child, index) => /* @__PURE__ */ import_react18.default.createElement(EpicChild, { key: child.id, child, order: index + 1, lock: lockOf(children, index, flags.free), onOpenCard })), /* @__PURE__ */ import_react18.default.createElement("div", { className: "epic-foot" }, /* @__PURE__ */ import_react18.default.createElement(
-    "button",
-    {
-      className: "btn btn-secondary btn-sm epic-add",
-      type: "button",
-      disabled: true,
-      title: "Не подключено: у панели нет роута для создания дочерней карточки"
-    },
-    /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }),
-    "Дочерняя карточка"
-  ))));
-}
-function EpicCard({ epic, boardChildren, flags, transport, onOpenCard }) {
-  const [open, setOpen] = (0, import_react18.useState)(false);
-  const toggle = (0, import_react18.useCallback)(() => setOpen((value) => !value), []);
-  const progress = progressOf(boardChildren, flags.done);
-  const complexity = complexityLabel(epic.complexity);
-  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "d1-epic" + (open ? " is-open is-opening" : "") }, /* @__PURE__ */ import_react18.default.createElement(
-    "button",
-    {
-      className: "task-card d1-stack-card",
-      type: "button",
-      "aria-expanded": open,
-      "aria-label": epic.id + ": " + epic.title,
-      "data-type": epic.type ?? "",
-      "data-priority": epic.priority ?? "P2",
-      "data-status": epic.status ?? "waiting",
-      "data-epic": "mint",
-      onClick: toggle
-    },
-    /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-layers", "aria-hidden": "true" }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "tc-layer l2" }), /* @__PURE__ */ import_react18.default.createElement("i", { className: "tc-layer l1" })),
-    /* @__PURE__ */ import_react18.default.createElement("span", { className: "task-card__surface" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-top" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-id" }, epic.id), /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-crit" }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "tc-crit-dot", "aria-hidden": "true" }), epic.priority ?? "P2"), complexity ? /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-c" }, complexity) : null), /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-title" }, epic.title), /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-meta" }, /* @__PURE__ */ import_react18.default.createElement(StatusIcon, { status: epic.status, reason: epic.statusReason }), epic.agent ? /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-agent" }, epic.agent) : null, /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-done" }, "готово ", progress.done, "/", progress.total), /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-chev-down tc-chevron", "aria-hidden": "true" }))),
-    /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-stack", "aria-hidden": "true" }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "tc-stack-layer a" }), /* @__PURE__ */ import_react18.default.createElement("i", { className: "tc-stack-layer b" }), /* @__PURE__ */ import_react18.default.createElement("i", { className: "tc-stack-layer c" }), /* @__PURE__ */ import_react18.default.createElement("span", { className: "tc-stack-n" }, boardChildren.length))
-  ), open ? /* @__PURE__ */ import_react18.default.createElement(
-    EpicChildren,
-    {
-      epic,
-      boardChildren,
-      flags,
-      transport,
-      onOpenCard
-    }
-  ) : null);
-}
-function OrderLegend({ group, flags }) {
-  if (!group) return null;
-  return /* @__PURE__ */ import_react18.default.createElement("ul", { className: "order-legend" }, group.children.slice(0, 3).map((child, index) => {
-    const lock = lockOf(group.children, index, flags.free);
-    return /* @__PURE__ */ import_react18.default.createElement("li", { key: child.id, className: lock.locked ? "legend-locked" : void 0 }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "order-badge is-static" + (lock.locked ? " is-locked" : ""), "aria-hidden": "true" }, lock.locked ? /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-lock" }) : index + 1), /* @__PURE__ */ import_react18.default.createElement("div", null, /* @__PURE__ */ import_react18.default.createElement("strong", null, child.id, " · ", lock.locked ? "ждёт" : "доступна"), /* @__PURE__ */ import_react18.default.createElement("span", { className: "legend-note" }, index === 0 ? "первая в ордере" : lock.locked ? lock.reason : "предыдущая в " + columnOf(group.children[index - 1]))));
-  }));
-}
-function EpicSnapshot({ data }) {
-  const epics = groupEpics(data.cards, data.columns);
-  return /* @__PURE__ */ import_react18.default.createElement("div", { className: "offline-wrap" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "offline-snapshot", "aria-hidden": "true" }, epics.slice(0, 4).map(({ epic, children }) => /* @__PURE__ */ import_react18.default.createElement("div", { className: "offline-col", key: epic.id }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "offline-col-title" }, epic.id), Array.from({ length: Math.min(children.length, 4) }, (_, index) => /* @__PURE__ */ import_react18.default.createElement("span", { className: "offline-card", key: index }))))), /* @__PURE__ */ import_react18.default.createElement("p", { className: "offline-note" }, "Стек остаётся по последнему снимку доски; изменения недоступны до восстановления связи."));
-}
-function EpicScreen({ transport, onOpenCard }) {
-  const api = (0, import_react18.useMemo)(() => transport ?? createTransport(), [transport]);
-  const [state, reload] = useEpicBoard(api);
-  const [openCardId, setOpenCardId] = (0, import_react18.useState)(null);
-  const openCard = onOpenCard ?? setOpenCardId;
-  const data = state.data ?? state.lastData;
-  const epics = (0, import_react18.useMemo)(() => data ? groupEpics(data.cards, data.columns) : [], [data]);
-  const flags = (0, import_react18.useMemo)(() => columnFlags(data?.columns ?? []), [data]);
-  const childrenTotal = epics.reduce((sum, group) => sum + group.children.length, 0);
-  const viewState = state.status === "ready" && epics.length === 0 ? { ...state, status: "empty" } : state;
-  return /* @__PURE__ */ import_react18.default.createElement("section", { className: "surface-panel epic orch-epic", "aria-label": "Стек эпика оркестратора" }, /* @__PURE__ */ import_react18.default.createElement("style", null, epic_css_default), /* @__PURE__ */ import_react18.default.createElement("main", { className: "epic-page" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "epic-spec" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "epic-copy" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "eyebrow" }, "S9 · стек эпика"), /* @__PURE__ */ import_react18.default.createElement("h1", null, "Стек эпика"), /* @__PURE__ */ import_react18.default.createElement("p", null, "Карточка-стопка эпика: слои со смещением, по клику стек раскрывается вниз, дочерние карточки идут по ордеру."), /* @__PURE__ */ import_react18.default.createElement(OrderLegend, { group: epics[0], flags })), /* @__PURE__ */ import_react18.default.createElement("section", { className: "column epic-column", "aria-label": "Эпики" }, /* @__PURE__ */ import_react18.default.createElement("div", { className: "col-head" }, /* @__PURE__ */ import_react18.default.createElement("span", { className: "col-name" }, "Эпики"), /* @__PURE__ */ import_react18.default.createElement("span", { className: "count-chip" }, epics.length), /* @__PURE__ */ import_react18.default.createElement("span", { className: "col-wip" }, childrenTotal, " детей"), /* @__PURE__ */ import_react18.default.createElement("button", { className: "col-add", type: "button", "aria-label": "Обновить стек", title: "Обновить", onClick: reload }, /* @__PURE__ */ import_react18.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }))), /* @__PURE__ */ import_react18.default.createElement("div", { className: "col-body epic-col-body" }, viewState.status === "ready" ? /* @__PURE__ */ import_react18.default.createElement("div", { className: "epic-stack" }, epics.map(({ epic, children }) => /* @__PURE__ */ import_react18.default.createElement(
-    EpicCard,
-    {
-      key: epic.id,
-      epic,
-      boardChildren: children,
-      flags,
-      transport: api,
-      onOpenCard: openCard
-    }
-  ))) : /* @__PURE__ */ import_react18.default.createElement("div", { className: "orch-states epic-states" }, /* @__PURE__ */ import_react18.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react18.default.createElement(
-    StateView,
-    {
-      state: viewState,
-      skeleton: "list",
-      onRetry: reload,
-      empty: {
-        title: "Эпиков нет",
-        text: "На доске нет карточек с детьми: у эпика появится стек, когда у него будет хотя бы одна дочерняя карточка."
-      }
-    },
-    (lastData) => /* @__PURE__ */ import_react18.default.createElement(EpicSnapshot, { data: lastData })
-  )))))), openCardId ? /* @__PURE__ */ import_react18.default.createElement(CardDrawer, { cardId: openCardId, transport: api, onClose: () => setOpenCardId(null), onOpenCard: setOpenCardId }) : null);
-}
-var Component6 = EpicScreen;
+var Component6 = NotificationsPage;
 
 // client-src/screens/review-queue.jsx
 var import_react19 = __toESM(require("react"), 1);
@@ -9872,10 +10084,10 @@ function useVerdict(cardId, transport, onChanged) {
       if (result?.error) {
         throw Object.assign(new Error(result.error.message ?? "Переход отклонён"), { code: result.error.code });
       }
-      const label2 = event === "approve" ? "approve" : "block";
+      const label3 = event === "approve" ? "approve" : "block";
       setState({
         pending: false,
-        notice: label2 + " записан: " + (result?.from ?? "review") + " → " + (result?.to ?? "?"),
+        notice: label3 + " записан: " + (result?.from ?? "review") + " → " + (result?.to ?? "?"),
         error: null
       });
       onChanged?.();
@@ -10085,6 +10297,2557 @@ function ReviewQueueScreen({ transport }) {
   ) : null);
 }
 var Component7 = ReviewQueueScreen;
+
+// client-src/screens/releases.jsx
+var import_react21 = __toESM(require("react"), 1);
+
+// client-src/styles/releases-css.js
+var releases_css_default = `
+@scope (.orch-releases) {
+  :scope {
+    --ic-refresh: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6'/%3E%3C/svg%3E");
+    --ic-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E");
+    --ic-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E");
+    --ic-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E");
+    --ic-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l9.5 17h-19L12 3zM12 9v5'/%3E%3Cpath d='M12 17.5h.01'/%3E%3C/svg%3E");
+    --ic-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
+    --ic-arrow-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20V5M5 12l7-7 7 7'/%3E%3C/svg%3E");
+    --ic-flag: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 21V4m0 0h11l-2 4 2 4H5'/%3E%3C/svg%3E");
+
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: var(--fs-body)/var(--lh-body) var(--font-sans);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  h1, h2, h3, p { margin: 0; }
+  ul, ol { margin: 0; padding: 0; list-style: none; }
+  button { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; }
+
+  /* ---------- иконки: маски app.css ---------- */
+  .i { --sz: 16px; display: inline-block; width: var(--sz); height: var(--sz); flex: none; background-color: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
+  .i-refresh { --icon: var(--ic-refresh); }
+  .i-check { --icon: var(--ic-check); }
+  .i-x { --icon: var(--ic-x); }
+  .i-lock { --icon: var(--ic-lock); }
+  .i-alert { --icon: var(--ic-alert); }
+  .i-plus { --icon: var(--ic-plus); }
+  .i-arrow-up { --icon: var(--ic-arrow-up); }
+  .i-flag { --icon: var(--ic-flag); }
+
+  /* ---------- кнопки: app.css ---------- */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--r-card); font-family: var(--font-sans); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  .btn .i { --sz: 16px; }
+  .btn:hover:not([disabled]) { border-color: var(--border-strong); background: var(--surface-2); }
+  .btn-primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-contrast); }
+  .btn-primary:hover:not([disabled]) { background: var(--accent-fill-hover); border-color: var(--accent-fill-hover); }
+  .btn-secondary { background: var(--surface); border-color: var(--border); color: var(--text); }
+  .btn-ghost-danger { border-color: transparent; background: transparent; color: var(--danger-ink); }
+  .btn-ghost-danger:hover:not([disabled]) { border-color: transparent; background: var(--danger-soft); color: var(--danger-ink); }
+  .btn-sm { height: 28px; padding: 0 10px; font-size: var(--fs-small); line-height: var(--lh-small); }
+  .btn-sm .i { --sz: 14px; }
+  .btn[disabled] { opacity: 0.4; pointer-events: none; cursor: not-allowed; }
+
+  /* ---------- поля и подсказки ---------- */
+  .input { height: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--r-chip); background: var(--surface); color: var(--text); font: inherit; }
+  .input:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  .field-hint { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .field-hint.is-danger { color: var(--danger-ink); }
+  .hint-lock { display: flex; align-items: center; gap: 6px; }
+  .feed-hint { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .mono { font-family: var(--font-mono); font-size: var(--fs-mono); line-height: var(--lh-mono); }
+
+  /* ---------- страница: 04-metrics.css ---------- */
+  .dash { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; overflow-x: hidden; overflow-y: auto; padding: 16px 20px 20px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .dash-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .dash-head h1 { font-size: var(--fs-h1); line-height: var(--lh-h1); font-weight: 600; letter-spacing: -0.01em; }
+  .dash-sub { margin-top: 2px; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .release-kpi { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kpi { display: flex; flex-direction: column; gap: 2px; min-height: 92px; padding: 10px 12px; border-radius: var(--r-card); background: var(--bg); }
+  .kpi-label { color: var(--text-dim); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .kpi-value { display: flex; align-items: baseline; gap: 4px; color: var(--text); font-size: var(--fs-h1); line-height: var(--lh-h1); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .kpi-foot { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: auto; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); font-variant-numeric: tabular-nums; }
+  .metric-sub { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); white-space: nowrap; }
+  .table-scroll { overflow-x: hidden; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--r-icon); scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+
+  /* ---------- S10 внутри страницы ---------- */
+  .orch-states.releases-state { flex: none; height: auto; min-height: 0; padding: 0; overflow: visible; background: transparent; gap: 8px; }
+  .releases-state .state-body { padding: 12px 0; }
+
+  /* ---------- список релизов: RELEASES_CSS макета ---------- */
+  .release-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+  .release-scroll { max-height: 520px; }
+  .release-table { font-size: var(--fs-small); line-height: var(--lh-small); }
+  .release-table th { position: sticky; top: 0; z-index: 1; padding: 7px 10px; border-bottom: 1px solid var(--border); background: var(--surface); color: var(--text-muted); font-weight: 500; text-align: left; white-space: nowrap; }
+  .release-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: top; white-space: nowrap; }
+  .release-table tbody tr:last-child td { border-bottom: 0; }
+  .release-table tbody tr { cursor: pointer; }
+  .release-table tbody tr:hover td { background: var(--surface-2); }
+  .release-table tbody tr.is-selected td { background: var(--accent-soft); }
+  .release-table time { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .release-row { display: flex; align-items: baseline; gap: 8px; max-width: 280px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .release-row:focus-visible { outline: none; border-radius: var(--r-chip); box-shadow: var(--focus-ring); }
+  .release-version { color: var(--accent-ink); font-weight: 600; white-space: nowrap; }
+  .release-id { overflow: hidden; color: var(--text-muted); text-overflow: ellipsis; white-space: nowrap; }
+  .release-branch-cell { max-width: 210px; overflow: hidden; text-overflow: ellipsis; }
+  .release-active { display: inline-flex; align-items: center; height: 18px; padding: 0 5px; border-radius: var(--r-chip); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-micro); line-height: 1; font-weight: 600; white-space: nowrap; }
+  .release-status { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; white-space: nowrap; }
+  .release-status.is-preparing { background: var(--surface-2); color: var(--text-muted); }
+  .release-status.is-running { background: var(--accent-soft); color: var(--accent-ink); }
+  .release-status.is-blocked { background: var(--danger-soft); color: var(--danger-ink); }
+  .release-status.is-pushing { background: var(--warning-soft); color: var(--warning-ink); }
+  .release-status.is-done { background: var(--success-soft); color: var(--success-ink); }
+  .release-status.is-cancelled { background: var(--surface-2); color: var(--text-dim); }
+
+  /* ---------- карточка релиза ---------- */
+  .release-panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); }
+  .release-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .release-panel-head h2 { margin: 0; font-size: var(--fs-h2); line-height: var(--lh-h2); }
+  .release-panel-chips { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .release-panel-sub { margin: 0; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); overflow-wrap: anywhere; }
+  .release-panel-sub a { color: var(--accent-ink); }
+  .release-loading { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .release-loading .i { animation: release-spin 1.4s linear infinite; }
+  @keyframes release-spin { to { transform: rotate(360deg); } }
+
+  .release-branches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+  .release-branches div { display: grid; gap: 1px; min-width: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--r-chip); background: var(--bg); }
+  .release-branches dt { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .release-branches dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .release-warnings { display: grid; gap: 6px; }
+  .release-warning { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: var(--r-chip); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .release-warning .i { --sz: 14px; margin-top: 1px; }
+  .release-warning.is-danger { background: var(--danger-soft); color: var(--danger-ink); }
+  .release-warning.is-warning { background: var(--warning-soft); color: var(--warning-ink); }
+  .release-warning.is-info { background: var(--accent-soft); color: var(--accent-ink); }
+
+  /* ---------- секции карточки ---------- */
+  .release-section { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .release-section-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 24px; }
+  .release-section-head h3 { margin: 0; color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; }
+  .release-section-head .btn { margin-left: auto; }
+  .release-flag { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; white-space: nowrap; }
+  .release-flag .i { --sz: 12px; }
+  .release-flag.is-locked { background: var(--success-soft); color: var(--success-ink); }
+  .release-flag.is-blocked { background: var(--danger-soft); color: var(--danger-ink); }
+
+  .release-cards-scroll { max-height: 260px; }
+  .release-cards-table { font-size: var(--fs-small); line-height: var(--lh-small); }
+  .release-cards-table th { padding: 6px 8px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-weight: 500; text-align: left; white-space: nowrap; }
+  .release-cards-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .release-cards-table tbody tr:last-child td { border-bottom: 0; }
+  .release-card-id { color: var(--accent-ink); white-space: nowrap; }
+  .release-card-title { overflow-wrap: anywhere; }
+  .release-column { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); white-space: nowrap; }
+
+  /* ---------- набор карточек в скоуп ---------- */
+  .release-picker { display: grid; gap: 6px; padding: 8px; border: 1px dashed var(--border-strong); border-radius: var(--r-chip); }
+  .release-candidates { display: grid; gap: 2px; max-height: 220px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .release-candidate { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: var(--r-chip); font-size: var(--fs-small); line-height: var(--lh-small); cursor: pointer; }
+  .release-candidate:hover { background: var(--surface-2); }
+  .release-candidate input { flex: none; }
+  .release-candidate-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .release-picker-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+  /* ---------- проверки ---------- */
+  .release-checks { display: grid; gap: 4px; }
+  .release-check { display: grid; grid-template-columns: auto minmax(80px, 1fr) minmax(0, 2fr) auto; align-items: center; gap: 8px; padding: 5px 8px; border-radius: var(--r-chip); background: var(--surface-2); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .release-check.is-ok { color: var(--success-ink); }
+  .release-check.is-fail { background: var(--danger-soft); color: var(--danger-ink); }
+  .release-check-name { font-weight: 600; overflow-wrap: anywhere; }
+  .release-check-num { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); overflow-wrap: anywhere; }
+  .release-check-meta { color: var(--text-muted); font-size: var(--fs-micro); white-space: nowrap; }
+  .release-check.is-fail .release-check-num,
+  .release-check.is-fail .release-check-meta { color: inherit; }
+
+  /* ---------- блокировка и действия ---------- */
+  .release-block-form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .release-block-form .input { flex: 1 1 220px; }
+  .release-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--border); }
+
+  /* ---------- уведомления ---------- */
+  .notice { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: var(--r-card); background: var(--surface-2); color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .notice .i { --sz: 16px; flex: none; }
+  .notice > span { flex: 1; min-width: 0; }
+  .notice--warning { background: var(--warning-soft); color: var(--warning-ink); }
+  .notice--danger { background: var(--danger-soft); color: var(--danger-ink); }
+  .notice--success { background: var(--success-soft); color: var(--success-ink); }
+  .notice--info { background: var(--accent-soft); color: var(--accent-ink); }
+  .notice .btn { flex: none; }
+
+  /* ---------- подтверждение: app.css modal ---------- */
+  .modal-backdrop { position: fixed; inset: 0; z-index: 40; background: var(--overlay); }
+  .modal { position: fixed; top: 50%; left: 50%; z-index: 50; display: flex; flex-direction: column; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--surface); box-shadow: var(--shadow-modal); transform: translate(-50%, -50%); }
+  .release-confirm { width: 520px; }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; min-height: 52px; padding: 10px 20px; border-bottom: 1px solid var(--border); }
+  .modal-title { margin: 0; font-size: var(--fs-h2); line-height: var(--lh-h2); font-weight: 600; }
+  .modal-body { flex: 1; min-height: 0; overflow: auto; padding: 16px 20px; }
+  .modal-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; min-height: 60px; padding: 10px 20px; border-top: 1px solid var(--border); background: var(--surface); }
+  .modal-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .release-confirm-body { display: grid; gap: 10px; }
+  .release-confirm-text { margin: 0; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+
+  /* ---------- адаптив ---------- */
+  @media (max-width: 1200px) {
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .release-layout { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  @media (max-width: 640px) {
+    .kpi-grid, .release-kpi { grid-template-columns: minmax(0, 1fr); }
+    .release-branches { grid-template-columns: minmax(0, 1fr); }
+    .release-confirm { width: calc(100vw - 24px); }
+    .modal-foot { align-items: flex-start; flex-direction: column; }
+    .release-check { grid-template-columns: auto minmax(0, 1fr); }
+    .release-check-num, .release-check-meta { grid-column: 2; }
+  }
+}
+`;
+
+// client-src/screens/releases.jsx
+var RELEASE_TOOLS = Object.freeze({
+  list: "releaseList",
+  show: "releaseShow",
+  scope: "releaseScope",
+  checks: "releaseChecks",
+  push: "releasePush",
+  block: "releaseBlock",
+  cancel: "releaseCancel"
+});
+var RELEASE_STATUSES = Object.freeze(["preparing", "running", "blocked", "pushing", "done", "cancelled"]);
+var RELEASE_STATUS_LABELS = Object.freeze({
+  preparing: "готовится",
+  running: "в работе",
+  blocked: "заблокирован",
+  pushing: "пуш и ПР",
+  done: "завершён",
+  cancelled: "отменён"
+});
+var TERMINAL_RELEASE_STATUSES = Object.freeze(["done", "cancelled"]);
+var ACTIVE_RELEASE_STATUSES = Object.freeze(["pushing"]);
+var COLUMN_LABELS = Object.freeze({
+  triage: "Triage",
+  todo: "Todo",
+  in_progress: "In Progress",
+  review: "Review",
+  testing: "Testing",
+  pre_release: "Pre-release",
+  done: "Done",
+  archive: "Archive"
+});
+var SCOPE_COLUMNS = Object.freeze(["triage", "todo"]);
+var ReleaseDataError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "ReleaseDataError";
+    this.code = "MALFORMED";
+  }
+};
+var malformed = (message) => {
+  throw new ReleaseDataError(message);
+};
+var isObject4 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+var textOf = (value) => typeof value === "string" && value.trim() ? value.trim() : null;
+function optionalText(value, what) {
+  if (value === null || value === void 0) return null;
+  if (typeof value !== "string") malformed(what + ": строка или null");
+  return value;
+}
+function optionalArray(value, what) {
+  if (value === null || value === void 0) return null;
+  if (!Array.isArray(value)) malformed(what + ": массив обязателен");
+  return value;
+}
+function isReleaseStatus(value) {
+  return typeof value === "string" && RELEASE_STATUSES.includes(value);
+}
+var statusLabel = (status) => RELEASE_STATUS_LABELS[status] ?? status;
+var isTerminal = (release) => Boolean(release) && TERMINAL_RELEASE_STATUSES.includes(release.status);
+var isActiveRelease = (release) => Boolean(release) && ACTIVE_RELEASE_STATUSES.includes(release.status) && !release.blocked;
+var columnLabel = (column) => COLUMN_LABELS[column] ?? column;
+function plural2(count, forms) {
+  const abs = Math.abs(count) % 100;
+  const last = abs % 10;
+  if (abs > 10 && abs < 20) return forms[2];
+  if (last === 1) return forms[0];
+  if (last >= 2 && last <= 4) return forms[1];
+  return forms[2];
+}
+function formatReleaseDate(iso) {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  return day + "." + month + "." + date.getFullYear();
+}
+function parseRelease(value) {
+  if (!isObject4(value)) malformed("Релиз - не объект");
+  const id = textOf(value.id);
+  if (!id) malformed("У релиза нет id");
+  const what = "У релиза " + id;
+  if (!isReleaseStatus(value.status)) malformed(what + " неизвестный статус: " + String(value.status));
+  if (value.blocked !== void 0 && typeof value.blocked !== "boolean") malformed(what + ": blocked - не boolean");
+  return {
+    id,
+    name: textOf(value.name) ?? id,
+    sourceBranch: optionalText(value.sourceBranch, what + ": sourceBranch"),
+    releaseBranch: optionalText(value.releaseBranch, what + ": releaseBranch"),
+    targetBranch: optionalText(value.targetBranch, what + ": targetBranch"),
+    status: value.status,
+    blocked: value.blocked === true,
+    blockReason: optionalText(value.blockReason, what + ": blockReason"),
+    scopeLockedAt: optionalText(value.scopeLockedAt, what + ": scopeLockedAt"),
+    prUrl: optionalText(value.prUrl, what + ": prUrl"),
+    createdAt: optionalText(value.createdAt, what + ": createdAt"),
+    pushedAt: optionalText(value.pushedAt, what + ": pushedAt")
+  };
+}
+function parseReleaseList(payload) {
+  const list = Array.isArray(payload) ? payload : payload?.releases;
+  if (!Array.isArray(list)) malformed("Ответ releaseList без списка релизов");
+  const releases = list.map(parseRelease);
+  const seen = /* @__PURE__ */ new Set();
+  for (const release of releases) {
+    if (seen.has(release.id)) malformed("Релиз " + release.id + " повторяется в ответе");
+    seen.add(release.id);
+  }
+  return releases;
+}
+function parseReleaseCard(value) {
+  if (!isObject4(value)) malformed("Карточка релиза - не объект");
+  const id = textOf(value.id) ?? textOf(value.cardId);
+  if (!id) malformed("У карточки релиза нет id");
+  return {
+    id,
+    title: typeof value.title === "string" ? value.title : "",
+    column: textOf(value.columnId) ?? textOf(value.column) ?? "",
+    status: textOf(value.status)
+  };
+}
+function parseCheckRun(value) {
+  if (!isObject4(value)) malformed("Прогон проверки - не объект");
+  const name = textOf(value.name);
+  if (!name) malformed("У прогона проверки нет имени");
+  if (typeof value.ok !== "boolean") malformed("Проверка " + name + ": ok - не boolean");
+  return {
+    id: value.id ?? null,
+    name,
+    ok: value.ok,
+    numbers: isObject4(value.numbers) ? value.numbers : {},
+    durationSec: Number.isInteger(value.durationSec) ? value.durationSec : null,
+    ts: optionalText(value.ts, "Проверка " + name + ": ts")
+  };
+}
+function cardListOf(value) {
+  const list = optionalArray(value, "releaseShow.cards");
+  if (list === null) return null;
+  const cards = list.map(parseReleaseCard);
+  const seen = /* @__PURE__ */ new Set();
+  for (const card of cards) {
+    if (seen.has(card.id)) malformed("Карточка " + card.id + " повторяется в релизе");
+    seen.add(card.id);
+  }
+  return cards;
+}
+function parseReleaseDetail(payload) {
+  if (!isObject4(payload)) malformed("Ответ releaseShow - не объект");
+  const source = isObject4(payload.release) ? { ...payload, ...payload.release } : payload;
+  const release = parseRelease(source);
+  const checks = optionalArray(source.checks, "releaseShow.checks");
+  return {
+    release,
+    cards: cardListOf(source.cards),
+    checks: checks === null ? null : checks.map(parseCheckRun),
+    scopeLocked: typeof source.scopeLocked === "boolean" ? source.scopeLocked : null,
+    scopeReason: optionalText(source.scopeReason, "releaseShow.scopeReason"),
+    active: typeof source.active === "boolean" ? source.active : null,
+    failedRequired: Array.isArray(source.failedRequired) ? source.failedRequired.filter((item) => typeof item === "string") : null
+  };
+}
+var idsOf = (list) => list.map((item) => typeof item === "string" ? item : textOf(item?.id)).filter(Boolean);
+function parseScopeResult(payload) {
+  if (!isObject4(payload)) malformed("Ответ releaseScope - не объект");
+  const added = optionalArray(payload.added, "releaseScope.added");
+  if (added === null) malformed("releaseScope.added: массив обязателен");
+  const skipped = optionalArray(payload.skipped, "releaseScope.skipped") ?? [];
+  return {
+    added: idsOf(added),
+    skipped: idsOf(skipped),
+    release: isObject4(payload.release) ? parseRelease(payload.release) : null
+  };
+}
+function parseChecksResult(payload) {
+  if (!isObject4(payload)) malformed("Ответ releaseChecks - не объект");
+  const checks = optionalArray(payload.checks, "releaseChecks.checks") ?? [];
+  return {
+    ok: payload.ok === true,
+    release: isObject4(payload.release) ? parseRelease(payload.release) : null,
+    checks: checks.map(parseCheckRun),
+    passed: Number.isInteger(payload.passed) ? payload.passed : null,
+    failed: Number.isInteger(payload.failed) ? payload.failed : null,
+    failedRequired: Array.isArray(payload.failedRequired) ? payload.failedRequired.filter((item) => typeof item === "string") : null
+  };
+}
+function parsePushResult(payload) {
+  if (!isObject4(payload)) malformed("Ответ releasePush - не объект");
+  const release = isObject4(payload.release) ? parseRelease(payload.release) : null;
+  if (payload.ok === false) {
+    return {
+      ok: false,
+      code: textOf(payload.code) ?? "ERROR",
+      message: textOf(payload.message) ?? "Пуш отклонён",
+      ci: isObject4(payload.ci) ? payload.ci : null,
+      release
+    };
+  }
+  return {
+    ok: true,
+    pushed: payload.pushed === true,
+    prUrl: optionalText(payload.prUrl, "releasePush.prUrl"),
+    merged: payload.merged === true,
+    message: optionalText(payload.message, "releasePush.message"),
+    release
+  };
+}
+function parseReleaseResult(payload) {
+  const source = isObject4(payload) && isObject4(payload.release) ? payload.release : payload;
+  return parseRelease(source);
+}
+function activeRelease2(releases = []) {
+  const rows = releases.filter(isActiveRelease);
+  return rows.length ? rows[rows.length - 1] : null;
+}
+function selectedRelease(releases = [], selectedId = null) {
+  if (!releases.length) return null;
+  return releases.find((release) => release.id === selectedId) ?? activeRelease2(releases) ?? releases[0];
+}
+function releaseKpi(releases = [], detail = null) {
+  const active = activeRelease2(releases);
+  const cards = Array.isArray(detail?.cards) ? detail.cards.length : null;
+  return {
+    total: releases.length,
+    active: active ? 1 : 0,
+    activeId: active?.id ?? null,
+    cards,
+    cardsFoot: cards === null ? detail ? "не подключено: роут не отдаёт карточки" : "релиз не выбран" : detail.release.name + " · " + detail.release.id
+  };
+}
+function checksSummary(checks) {
+  const list = Array.isArray(checks) ? checks : [];
+  return {
+    total: list.length,
+    passed: list.filter((check) => check.ok).length,
+    failed: list.filter((check) => !check.ok).length
+  };
+}
+function releaseWarnings(release, evidence = {}) {
+  if (!release) return [];
+  const warnings = [];
+  const { checks = [], scopeLocked = null, scopeReason = null, activeOther = null, failedRequired = [] } = evidence;
+  if (release.blocked) {
+    warnings.push({ tone: "danger", text: "Мержи заблокированы" + (release.blockReason ? ": " + release.blockReason : "") });
+  }
+  if (isTerminal(release)) {
+    warnings.push({ tone: "info", text: "Релиз " + statusLabel(release.status) + ": пуш и отмена недоступны" });
+  }
+  if (!isTerminal(release) && scopeLocked === false) {
+    warnings.push({ tone: "warning", text: "Скоуп не закреплён" + (scopeReason ? ": " + scopeReason : "") });
+  }
+  if (failedRequired.length) {
+    warnings.push({ tone: "danger", text: "Не пройдены обязательные проверки: " + failedRequired.join(", ") });
+  } else {
+    const failed = checks.filter((check) => !check.ok).map((check) => check.name);
+    if (failed.length) warnings.push({ tone: "warning", text: "Упали проверки: " + failed.join(", ") });
+  }
+  if (activeOther) {
+    warnings.push({ tone: "warning", text: "Активен другой релиз " + activeOther.id + ": пуш этого будет заблокирован" });
+  }
+  if (release.prUrl) warnings.push({ tone: "info", text: "ПР релиза уже создан: " + release.prUrl });
+  return warnings;
+}
+function scopeCandidates(board) {
+  const cards = Array.isArray(board?.cards) ? board.cards : [];
+  const columns = new Map((Array.isArray(board?.columns) ? board.columns : []).map((column) => [column.id, column.title]));
+  const releaseOfCard = (card) => typeof card.release === "string" ? card.release : card.releaseId ?? null;
+  return cards.filter((card) => card && SCOPE_COLUMNS.includes(card.columnId) && !releaseOfCard(card)).map((card) => ({
+    id: String(card.id),
+    title: typeof card.title === "string" ? card.title : "",
+    column: card.columnId,
+    columnLabel: columns.get(card.columnId) ?? columnLabel(card.columnId)
+  }));
+}
+function scopeNotice(result) {
+  return {
+    tone: "success",
+    title: "Скоуп пополнен",
+    text: "добавлено " + result.added.length + ", пропущено " + result.skipped.length + (result.skipped.length ? ": " + result.skipped.join(", ") : "")
+  };
+}
+function checksNotice(result) {
+  const failed = result.failedRequired ?? [];
+  if (failed.length) {
+    return { tone: "danger", title: "Проверки не зелёные", text: "не пройдены обязательные: " + failed.join(", ") };
+  }
+  if (result.failed) return { tone: "warning", title: "Проверки с замечаниями", text: "упало: " + result.failed };
+  return { tone: "success", title: "Проверки пройдены", text: result.passed === null ? "все проверки ok" : "успешных: " + result.passed };
+}
+function pushNotice(result) {
+  if (!result.ok) {
+    const ci = result.ci?.status ? " · CI: " + result.ci.status : "";
+    const tone = result.code === "CI_RED" || result.code === "PR_CI_RED" ? "danger" : "warning";
+    return { tone, title: "Пуш не выполнен: " + result.code, text: result.message + ci };
+  }
+  const parts = [
+    result.prUrl ? "ПР: " + result.prUrl : null,
+    result.merged ? "ПР смержен" : result.prUrl ? "ПР создан, мерж - владелец или release.autoMergePr" : null
+  ];
+  return { tone: "success", title: "Релиз залит", text: [result.message, ...parts].filter(Boolean).join(" · ") };
+}
+function blockNotice(release) {
+  return { tone: "warning", title: "Мержи заблокированы", text: release.blockReason ?? "причина не указана" };
+}
+function cancelNotice(release) {
+  return { tone: "info", title: "Релиз отменён", text: release.name + " · " + release.id };
+}
+async function callTool2(transport, tool, args) {
+  if (typeof transport?.call !== "function") throw notConnected(tool);
+  return transport.call(tool, args);
+}
+async function loadReleaseList(transport) {
+  return parseReleaseList(await callTool2(transport, RELEASE_TOOLS.list, {}));
+}
+async function loadReleaseDetail(transport, releaseId) {
+  return parseReleaseDetail(await callTool2(transport, RELEASE_TOOLS.show, { release: releaseId }));
+}
+function describeError9(cause) {
+  const message = cause?.message ?? String(cause);
+  if (cause?.code === "NOT_CONNECTED") {
+    return {
+      title: "Релизы не подключены",
+      message,
+      hint: "У release-инструмента нет роута панели: экран заполнится, когда оркестратор подключит release-роуты.",
+      notConnected: true
+    };
+  }
+  if (cause?.code === "MALFORMED") {
+    return { title: "Ответ релизов не по контракту", message, hint: "Обновите панель и плагин оркестратора." };
+  }
+  return { message };
+}
+function useReleaseList(transport) {
+  const [state, setState] = (0, import_react21.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react21.useState)(0);
+  const reload = (0, import_react21.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react21.useEffect)(() => {
+    let alive = true;
+    setState((prev) => prev.data || prev.lastData ? prev : { status: "loading" });
+    loadReleaseList(transport).then((releases) => {
+      if (!alive) return;
+      setState(releases.length ? { status: "ready", data: releases } : { status: "empty", data: releases });
+    }).catch((cause) => {
+      if (!alive) return;
+      setState((prev) => ({
+        status: cause?.code === "OFFLINE" ? "offline" : "error",
+        error: describeError9(cause),
+        lastData: prev.data ?? prev.lastData
+      }));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [transport, attempt]);
+  return [state, reload];
+}
+function useReleaseDetail(transport, releaseId) {
+  const [state, setState] = (0, import_react21.useState)({ status: "idle", detail: null, error: null });
+  const request = (0, import_react21.useRef)(0);
+  const reload = (0, import_react21.useCallback)(async () => {
+    if (!releaseId) {
+      setState({ status: "idle", detail: null, error: null });
+      return;
+    }
+    const token = ++request.current;
+    setState((prev) => ({ status: prev.detail ? "ready" : "loading", detail: prev.detail, error: null }));
+    try {
+      const detail = await loadReleaseDetail(transport, releaseId);
+      if (token === request.current) setState({ status: "ready", detail, error: null });
+    } catch (cause) {
+      if (token !== request.current) return;
+      setState((prev) => ({
+        status: isNotConnected(cause) ? "not-connected" : "error",
+        detail: prev.detail,
+        error: isNotConnected(cause) ? { message: cause.message } : describeError9(cause)
+      }));
+    }
+  }, [transport, releaseId]);
+  (0, import_react21.useEffect)(() => {
+    void reload();
+    return () => {
+      request.current += 1;
+    };
+  }, [reload]);
+  return { ...state, reload };
+}
+function useReleaseAction(transport) {
+  const [state, setState] = (0, import_react21.useState)({ pending: false, notice: null });
+  const run = (0, import_react21.useCallback)(async (tool, args, interpret) => {
+    setState({ pending: true, notice: null });
+    try {
+      const payload = await callTool2(transport, tool, args);
+      const notice = interpret(payload);
+      setState({ pending: false, notice });
+      return { ok: true, payload };
+    } catch (cause) {
+      const notice = isNotConnected(cause) ? { tone: "lock", title: "Не подключено", text: cause.message } : { tone: "danger", title: "Действие не выполнено", text: cause?.message ?? String(cause) };
+      setState({ pending: false, notice });
+      return { ok: false, error: cause };
+    }
+  }, [transport]);
+  const reset = (0, import_react21.useCallback)(() => setState({ pending: false, notice: null }), []);
+  return { ...state, run, reset };
+}
+function ReleaseStatusChip({ status }) {
+  return /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-status is-" + status }, statusLabel(status));
+}
+function ReleaseKpi({ kpi }) {
+  const items = [
+    { label: "всего релизов", value: kpi.total, foot: "в списке" },
+    { label: "активный релиз", value: kpi.active, foot: kpi.activeId ?? "нет активного" },
+    { label: "карточек в текущем", value: kpi.cards ?? "—", foot: kpi.cardsFoot }
+  ];
+  return /* @__PURE__ */ import_react21.default.createElement("div", { className: "kpi-grid release-kpi", role: "group", "aria-label": "Сводка релизов" }, items.map((item) => /* @__PURE__ */ import_react21.default.createElement("article", { className: "kpi", key: item.label }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "kpi-label" }, item.label), /* @__PURE__ */ import_react21.default.createElement("span", { className: "kpi-value" }, item.value), /* @__PURE__ */ import_react21.default.createElement("span", { className: "kpi-foot" }, item.foot))));
+}
+function ReleaseTable({ releases, selectedId, activeId, onSelect }) {
+  return /* @__PURE__ */ import_react21.default.createElement("div", { className: "table-scroll release-scroll" }, /* @__PURE__ */ import_react21.default.createElement("table", { className: "release-table", "aria-label": "Релизы" }, /* @__PURE__ */ import_react21.default.createElement("thead", null, /* @__PURE__ */ import_react21.default.createElement("tr", null, /* @__PURE__ */ import_react21.default.createElement("th", { scope: "col" }, "релиз"), /* @__PURE__ */ import_react21.default.createElement("th", { scope: "col" }, "статус"), /* @__PURE__ */ import_react21.default.createElement("th", { scope: "col" }, "ветка"), /* @__PURE__ */ import_react21.default.createElement("th", { scope: "col" }, "создан"), /* @__PURE__ */ import_react21.default.createElement("th", { scope: "col" }, "запушен"))), /* @__PURE__ */ import_react21.default.createElement("tbody", null, releases.map((release) => /* @__PURE__ */ import_react21.default.createElement(
+    "tr",
+    {
+      key: release.id,
+      className: release.id === selectedId ? "is-selected" : void 0,
+      onClick: () => onSelect(release.id)
+    },
+    /* @__PURE__ */ import_react21.default.createElement("td", null, /* @__PURE__ */ import_react21.default.createElement(
+      "button",
+      {
+        className: "release-row",
+        type: "button",
+        "aria-pressed": release.id === selectedId,
+        onClick: (event) => {
+          event.stopPropagation();
+          onSelect(release.id);
+        }
+      },
+      /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-version mono" }, release.name),
+      /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-id" }, release.id),
+      release.id === activeId ? /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-active" }, "активный") : null
+    )),
+    /* @__PURE__ */ import_react21.default.createElement("td", null, /* @__PURE__ */ import_react21.default.createElement(ReleaseStatusChip, { status: release.status })),
+    /* @__PURE__ */ import_react21.default.createElement("td", { className: "mono release-branch-cell" }, release.releaseBranch ?? "—"),
+    /* @__PURE__ */ import_react21.default.createElement("td", null, /* @__PURE__ */ import_react21.default.createElement("time", { dateTime: release.createdAt ?? void 0 }, formatReleaseDate(release.createdAt))),
+    /* @__PURE__ */ import_react21.default.createElement("td", null, /* @__PURE__ */ import_react21.default.createElement("time", { dateTime: release.pushedAt ?? void 0 }, formatReleaseDate(release.pushedAt)))
+  )))));
+}
+function ReleaseBranches({ release }) {
+  const rows = [
+    { key: "source", label: "база", value: release.sourceBranch },
+    { key: "release", label: "релизная", value: release.releaseBranch },
+    { key: "target", label: "цель", value: release.targetBranch }
+  ];
+  return /* @__PURE__ */ import_react21.default.createElement("dl", { className: "release-branches", "aria-label": "Ветки релиза" }, rows.map((row) => /* @__PURE__ */ import_react21.default.createElement("div", { key: row.key }, /* @__PURE__ */ import_react21.default.createElement("dt", null, row.label), /* @__PURE__ */ import_react21.default.createElement("dd", { className: "mono" }, row.value ?? "—"))));
+}
+function ReleaseWarnings({ warnings }) {
+  if (!warnings.length) return null;
+  return /* @__PURE__ */ import_react21.default.createElement("ul", { className: "release-warnings", "aria-label": "Предупреждения релиза" }, warnings.map((warning, index) => /* @__PURE__ */ import_react21.default.createElement("li", { className: "release-warning is-" + warning.tone, key: warning.tone + "-" + index }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i " + (warning.tone === "danger" ? "i-alert" : warning.tone === "warning" ? "i-lock" : "i-flag"), "aria-hidden": "true" }), /* @__PURE__ */ import_react21.default.createElement("span", null, warning.text))));
+}
+function ScopeCards({ cards, loading }) {
+  if (loading) return /* @__PURE__ */ import_react21.default.createElement("p", { className: "release-loading", role: "status" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Загружаю карточки релиза…");
+  if (cards === null) return /* @__PURE__ */ import_react21.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "не подключено: роут не отдаёт карточки релиза");
+  if (!cards.length) return /* @__PURE__ */ import_react21.default.createElement("p", { className: "feed-hint" }, "В релизе нет карточек.");
+  return /* @__PURE__ */ import_react21.default.createElement("div", { className: "table-scroll release-cards-scroll" }, /* @__PURE__ */ import_react21.default.createElement("table", { className: "release-cards-table", "aria-label": "Карточки релиза" }, /* @__PURE__ */ import_react21.default.createElement("thead", null, /* @__PURE__ */ import_react21.default.createElement("tr", null, /* @__PURE__ */ import_react21.default.createElement("th", { scope: "col" }, "карточка"), /* @__PURE__ */ import_react21.default.createElement("th", { scope: "col" }, "название"), /* @__PURE__ */ import_react21.default.createElement("th", { scope: "col" }, "колонка"))), /* @__PURE__ */ import_react21.default.createElement("tbody", null, cards.map((card) => /* @__PURE__ */ import_react21.default.createElement("tr", { key: card.id }, /* @__PURE__ */ import_react21.default.createElement("td", { className: "mono release-card-id" }, card.id), /* @__PURE__ */ import_react21.default.createElement("td", { className: "release-card-title" }, card.title || "Без названия"), /* @__PURE__ */ import_react21.default.createElement("td", null, /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-column" }, columnLabel(card.column))))))));
+}
+function ScopePicker({ transport, pending, onAdd }) {
+  const [state, setState] = (0, import_react21.useState)({ status: "loading" });
+  const [picked, setPicked] = (0, import_react21.useState)([]);
+  (0, import_react21.useEffect)(() => {
+    let alive = true;
+    setState({ status: "loading" });
+    transport.board().then((board) => {
+      if (alive) setState({ status: "ready", candidates: scopeCandidates(board) });
+    }).catch((cause) => {
+      if (!alive) return;
+      setState(isNotConnected(cause) ? { status: "not-connected", message: cause.message } : { status: "error", message: cause?.message ?? String(cause) });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [transport]);
+  const toggle = (id) => setPicked((list) => list.includes(id) ? list.filter((item) => item !== id) : [...list, id]);
+  if (state.status === "loading") return /* @__PURE__ */ import_react21.default.createElement("p", { className: "release-loading", role: "status" }, "Загружаю карточки доски…");
+  if (state.status === "not-connected") return /* @__PURE__ */ import_react21.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "не подключено: ", state.message);
+  if (state.status === "error") return /* @__PURE__ */ import_react21.default.createElement("p", { className: "field-hint is-danger", role: "alert" }, state.message);
+  if (!state.candidates.length) {
+    return /* @__PURE__ */ import_react21.default.createElement("p", { className: "feed-hint" }, "Нет карточек для добавления: в Triage и Todo нет карточек без релиза.");
+  }
+  return /* @__PURE__ */ import_react21.default.createElement("div", { className: "release-picker" }, /* @__PURE__ */ import_react21.default.createElement("ul", { className: "release-candidates", "aria-label": "Кандидаты в релиз" }, state.candidates.map((card) => /* @__PURE__ */ import_react21.default.createElement("li", { key: card.id }, /* @__PURE__ */ import_react21.default.createElement("label", { className: "release-candidate" }, /* @__PURE__ */ import_react21.default.createElement("input", { type: "checkbox", checked: picked.includes(card.id), onChange: () => toggle(card.id) }), /* @__PURE__ */ import_react21.default.createElement("span", { className: "mono release-card-id" }, card.id), /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-candidate-title" }, card.title || "Без названия"), /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-column" }, card.columnLabel))))), /* @__PURE__ */ import_react21.default.createElement("div", { className: "release-picker-foot" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "field-hint" }, "выбрано: ", picked.length), /* @__PURE__ */ import_react21.default.createElement(
+    "button",
+    {
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      disabled: pending || !picked.length,
+      onClick: () => onAdd(picked)
+    },
+    /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }),
+    "Добавить в релиз"
+  )));
+}
+function ReleaseScope({ release, detailState, transport, pending, onAdd }) {
+  const [open, setOpen] = (0, import_react21.useState)(false);
+  const detail = detailState.detail;
+  const locked = detail?.scopeLocked ?? null;
+  const loading = detailState.status === "loading";
+  const terminal = isTerminal(release);
+  const add = async (cards) => {
+    const ok = await onAdd(cards);
+    if (ok) setOpen(false);
+  };
+  return /* @__PURE__ */ import_react21.default.createElement("section", { className: "release-section", "aria-label": "Скоуп релиза" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "release-section-head" }, /* @__PURE__ */ import_react21.default.createElement("h3", null, "Скоуп карточек"), locked === null ? /* @__PURE__ */ import_react21.default.createElement("span", { className: "metric-sub" }, loading ? "…" : "не подключено") : /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-flag" + (locked ? " is-locked" : "") }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i " + (locked ? "i-lock" : "i-alert"), "aria-hidden": "true" }), locked ? "закреплён" : "не закреплён"), /* @__PURE__ */ import_react21.default.createElement(
+    "button",
+    {
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      disabled: terminal || pending,
+      onClick: () => setOpen((value) => !value),
+      "aria-expanded": open
+    },
+    /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }),
+    "Добавить карточки"
+  )), locked === false && detail?.scopeReason ? /* @__PURE__ */ import_react21.default.createElement("p", { className: "field-hint" }, detail.scopeReason) : null, /* @__PURE__ */ import_react21.default.createElement(ScopeCards, { cards: detail?.cards ?? null, loading }), open ? /* @__PURE__ */ import_react21.default.createElement(ScopePicker, { transport, pending, onAdd: add }) : null);
+}
+function ReleaseChecks({ detailState, pending, onRun }) {
+  const checks = detailState.detail?.checks ?? null;
+  const loading = detailState.status === "loading";
+  const summary = checksSummary(checks);
+  return /* @__PURE__ */ import_react21.default.createElement("section", { className: "release-section", "aria-label": "Проверки релиза" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "release-section-head" }, /* @__PURE__ */ import_react21.default.createElement("h3", null, "Проверки"), /* @__PURE__ */ import_react21.default.createElement("span", { className: "metric-sub" }, checks === null ? loading ? "…" : "не подключено" : summary.total ? summary.passed + " ok · " + summary.failed + " упало" : "не запускались"), /* @__PURE__ */ import_react21.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onRun, disabled: pending }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }), "Прогнать")), checks === null ? loading ? /* @__PURE__ */ import_react21.default.createElement("p", { className: "release-loading", role: "status" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Загружаю проверки…") : /* @__PURE__ */ import_react21.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "не подключено: роут не отдаёт проверки") : checks.length ? /* @__PURE__ */ import_react21.default.createElement("ul", { className: "release-checks" }, checks.map((check) => /* @__PURE__ */ import_react21.default.createElement("li", { className: "release-check " + (check.ok ? "is-ok" : "is-fail"), key: check.id ?? check.name }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i " + (check.ok ? "i-check" : "i-x"), "aria-hidden": "true" }), /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-check-name" }, check.name), /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-check-num" }, Object.entries(check.numbers).map(([key, value]) => key + ": " + value).join(" · ")), /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-check-meta" }, check.durationSec === null ? null : check.durationSec + " с", check.ts ? " · " + formatReleaseDate(check.ts) : null)))) : /* @__PURE__ */ import_react21.default.createElement("p", { className: "feed-hint" }, "Проверки не запускались."));
+}
+function ReleaseBlock({ release, reason, onReason, onBlock, pending }) {
+  return /* @__PURE__ */ import_react21.default.createElement("section", { className: "release-section", "aria-label": "Блокировка мержей" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "release-section-head" }, /* @__PURE__ */ import_react21.default.createElement("h3", null, "Блокировка мержей"), /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-flag" + (release.blocked ? " is-blocked" : "") }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i " + (release.blocked ? "i-lock" : "i-check"), "aria-hidden": "true" }), release.blocked ? "заблокированы" : "открыты")), release.blocked ? /* @__PURE__ */ import_react21.default.createElement("div", { className: "notice notice--warning" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), /* @__PURE__ */ import_react21.default.createElement("span", null, "Мержи заблокированы", release.blockReason ? ": " + release.blockReason : "", ". Разблокировка - только владелец: у панели нет роута release_unblock.")) : /* @__PURE__ */ import_react21.default.createElement("div", { className: "release-block-form" }, /* @__PURE__ */ import_react21.default.createElement(
+    "input",
+    {
+      className: "input",
+      type: "text",
+      value: reason,
+      placeholder: "Причина блокировки (необязательно)",
+      "aria-label": "Причина блокировки",
+      onChange: (event) => onReason(event.target.value)
+    }
+  ), /* @__PURE__ */ import_react21.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onBlock, disabled: pending }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "Заблокировать мержи")));
+}
+function ReleaseActions({ release, pending, onPush, onCancel }) {
+  const disabled = isTerminal(release);
+  return /* @__PURE__ */ import_react21.default.createElement("div", { className: "release-actions" }, /* @__PURE__ */ import_react21.default.createElement(
+    "button",
+    {
+      className: "btn btn-primary",
+      type: "button",
+      onClick: onPush,
+      disabled: pending || disabled,
+      title: disabled ? "Релиз уже " + statusLabel(release.status) : void 0
+    },
+    /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-arrow-up", "aria-hidden": "true" }),
+    "Залить релиз"
+  ), /* @__PURE__ */ import_react21.default.createElement(
+    "button",
+    {
+      className: "btn btn-ghost-danger",
+      type: "button",
+      onClick: onCancel,
+      disabled: pending || disabled,
+      title: disabled ? "Релиз уже " + statusLabel(release.status) : void 0
+    },
+    /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-x", "aria-hidden": "true" }),
+    "Отменить релиз"
+  ));
+}
+function ActionNotice2({ notice }) {
+  if (!notice) return null;
+  const tone = notice.tone === "success" ? "notice--success" : notice.tone === "warning" ? "notice--warning" : notice.tone === "danger" ? "notice--danger" : notice.tone === "info" ? "notice--info" : "";
+  return /* @__PURE__ */ import_react21.default.createElement("div", { className: "notice " + tone, role: "status" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i " + (notice.tone === "success" ? "i-check" : notice.tone === "lock" ? "i-lock" : "i-alert"), "aria-hidden": "true" }), /* @__PURE__ */ import_react21.default.createElement("span", null, /* @__PURE__ */ import_react21.default.createElement("strong", null, notice.title, "."), " ", notice.text));
+}
+function DetailStatus({ detailState, onRetry }) {
+  if (detailState.status === "loading") {
+    return /* @__PURE__ */ import_react21.default.createElement("p", { className: "release-loading", role: "status" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Загружаю карточку релиза…");
+  }
+  if (detailState.status === "not-connected") {
+    return /* @__PURE__ */ import_react21.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "не подключено: ", detailState.error?.message);
+  }
+  if (detailState.status === "error") {
+    return /* @__PURE__ */ import_react21.default.createElement("div", { className: "notice notice--danger", role: "alert" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), /* @__PURE__ */ import_react21.default.createElement("span", null, detailState.error?.message), /* @__PURE__ */ import_react21.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: onRetry }, "Повторить"));
+  }
+  return null;
+}
+function ReleasePanel({ release, detailState, transport, handlers }) {
+  const detail = detailState.detail;
+  const shown = detail?.release ?? release;
+  const active = detail?.active === true || isActiveRelease(shown);
+  return /* @__PURE__ */ import_react21.default.createElement("aside", { className: "release-panel", "aria-label": "Карточка релиза" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "release-panel-head" }, /* @__PURE__ */ import_react21.default.createElement("h2", null, "Релиз ", shown.name), /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-panel-chips" }, active ? /* @__PURE__ */ import_react21.default.createElement("span", { className: "release-active" }, "активный") : null, /* @__PURE__ */ import_react21.default.createElement(ReleaseStatusChip, { status: shown.status }))), /* @__PURE__ */ import_react21.default.createElement("p", { className: "release-panel-sub" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "mono" }, shown.id), " · создан " + formatReleaseDate(shown.createdAt), " · запушен " + formatReleaseDate(shown.pushedAt), shown.prUrl ? /* @__PURE__ */ import_react21.default.createElement(import_react21.default.Fragment, null, " · ", /* @__PURE__ */ import_react21.default.createElement("a", { href: shown.prUrl, target: "_blank", rel: "noreferrer" }, "ПР")) : null), /* @__PURE__ */ import_react21.default.createElement(DetailStatus, { detailState, onRetry: handlers.retry }), /* @__PURE__ */ import_react21.default.createElement(ReleaseBranches, { release: shown }), /* @__PURE__ */ import_react21.default.createElement(ReleaseWarnings, { warnings: handlers.warnings }), /* @__PURE__ */ import_react21.default.createElement(
+    ReleaseScope,
+    {
+      release: shown,
+      detailState,
+      transport,
+      pending: handlers.pending,
+      onAdd: handlers.addScope
+    }
+  ), /* @__PURE__ */ import_react21.default.createElement(ReleaseChecks, { detailState, pending: handlers.pending, onRun: handlers.runChecks }), /* @__PURE__ */ import_react21.default.createElement(
+    ReleaseBlock,
+    {
+      release: shown,
+      reason: handlers.blockReason,
+      onReason: handlers.setBlockReason,
+      onBlock: handlers.block,
+      pending: handlers.pending
+    }
+  ), /* @__PURE__ */ import_react21.default.createElement(ReleaseActions, { release: shown, pending: handlers.pending, onPush: handlers.push, onCancel: handlers.cancel }), /* @__PURE__ */ import_react21.default.createElement(ActionNotice2, { notice: handlers.notice }));
+}
+function ReleaseConfirm({ request, warnings, action, onConfirm, onClose }) {
+  const cancel = request.kind === "cancel";
+  const titleId = "release-confirm-title";
+  (0, import_react21.useEffect)(() => {
+    const onKey = (event) => {
+      if (event.key === "Escape" && !action.pending) onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [action.pending, onClose]);
+  return /* @__PURE__ */ import_react21.default.createElement(import_react21.default.Fragment, null, /* @__PURE__ */ import_react21.default.createElement("div", { className: "modal-backdrop", "aria-hidden": "true", onClick: action.pending ? void 0 : onClose }), /* @__PURE__ */ import_react21.default.createElement("div", { className: "modal release-confirm", role: "dialog", "aria-modal": "true", "aria-labelledby": titleId }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "modal-head" }, /* @__PURE__ */ import_react21.default.createElement("h2", { className: "modal-title", id: titleId }, cancel ? "Отменить релиз " : "Залить релиз ", request.release.name, "?")), /* @__PURE__ */ import_react21.default.createElement("div", { className: "modal-body release-confirm-body" }, /* @__PURE__ */ import_react21.default.createElement("p", { className: "release-confirm-text" }, cancel ? "Релиз перейдёт в статус cancelled: карточки останутся на доске, ветку и worktree удаляет только владелец." : "Релизная ветка будет отправлена в origin, затем создастся ПР в целевую ветку. Мерж - по release.autoMergePr или владельцем."), !cancel ? /* @__PURE__ */ import_react21.default.createElement(ReleaseWarnings, { warnings }) : null, /* @__PURE__ */ import_react21.default.createElement(ActionNotice2, { notice: action.notice })), /* @__PURE__ */ import_react21.default.createElement("div", { className: "modal-foot" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "field-hint" }, cancel ? "Действие меняет статус релиза." : "Пуш и ПР меняют внешнее состояние."), /* @__PURE__ */ import_react21.default.createElement("div", { className: "modal-actions" }, /* @__PURE__ */ import_react21.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: onClose, disabled: action.pending, autoFocus: cancel }, "Закрыть"), /* @__PURE__ */ import_react21.default.createElement(
+    "button",
+    {
+      className: "btn " + (cancel ? "btn-ghost-danger" : "btn-primary"),
+      type: "button",
+      onClick: onConfirm,
+      disabled: action.pending,
+      autoFocus: !cancel
+    },
+    action.pending ? "Выполняю…" : cancel ? "Отменить релиз" : "Залить"
+  )))));
+}
+async function submitScope(run, current, cards) {
+  if (!current || !cards.length) return false;
+  const result = await run(
+    RELEASE_TOOLS.scope,
+    { release: current.id, cards },
+    (payload) => scopeNotice(parseScopeResult(payload))
+  );
+  return !result.error;
+}
+function submitChecks(run, current) {
+  if (!current) return;
+  void run(
+    RELEASE_TOOLS.checks,
+    { release: current.id },
+    (payload) => checksNotice(parseChecksResult(payload))
+  );
+}
+async function submitBlock(run, current, reason, onDone) {
+  if (!current) return;
+  const result = await run(
+    RELEASE_TOOLS.block,
+    { release: current.id, reason: reason.trim() || null },
+    (payload) => blockNotice(parseReleaseResult(payload))
+  );
+  if (!result.error) onDone();
+}
+async function submitConfirm(run, current, confirm) {
+  if (!current || !confirm) return false;
+  const result = confirm.kind === "push" ? await run(RELEASE_TOOLS.push, { release: current.id, confirm: true }, (payload) => pushNotice(parsePushResult(payload))) : await run(RELEASE_TOOLS.cancel, { release: current.id, confirm: true }, (payload) => cancelNotice(parseReleaseResult(payload)));
+  return !result.error;
+}
+function useReleaseCommands({ transport, current, refresh }) {
+  const action = useReleaseAction(transport);
+  const [confirm, setConfirm] = (0, import_react21.useState)(null);
+  const [blockReason, setBlockReason] = (0, import_react21.useState)("");
+  const run = (0, import_react21.useCallback)(async (tool, args, interpret) => {
+    const result = await action.run(tool, args, interpret);
+    if (!result.error) refresh();
+    return result;
+  }, [action.run, refresh]);
+  const open = (kind) => {
+    if (!current) return;
+    action.reset();
+    setConfirm({ kind, release: current });
+  };
+  return {
+    action,
+    confirm,
+    blockReason,
+    setBlockReason,
+    addScope: (cards) => submitScope(run, current, cards),
+    runChecks: () => submitChecks(run, current),
+    block: () => submitBlock(run, current, blockReason, () => setBlockReason("")),
+    confirmAction: async () => {
+      const ok = await submitConfirm(run, current, confirm);
+      if (ok) setConfirm(null);
+      return ok;
+    },
+    openPush: () => open("push"),
+    openCancel: () => open("cancel"),
+    closeConfirm: () => setConfirm(null)
+  };
+}
+function ReleasesScreen({ transport }) {
+  const api = (0, import_react21.useMemo)(() => transport ?? createTransport(), [transport]);
+  const [listState, reloadList] = useReleaseList(api);
+  const releases = listState.data ?? listState.lastData ?? [];
+  const [selectedId, setSelectedId] = (0, import_react21.useState)(null);
+  const current = selectedRelease(releases, selectedId);
+  const detailState = useReleaseDetail(api, current?.id ?? null);
+  const active = activeRelease2(releases);
+  const detail = detailState.detail?.release.id === current?.id ? detailState.detail : null;
+  const shown = detail?.release ?? current;
+  const warnings = releaseWarnings(shown, {
+    checks: detail?.checks ?? [],
+    scopeLocked: detail?.scopeLocked ?? null,
+    scopeReason: detail?.scopeReason ?? null,
+    activeOther: active && active.id !== shown?.id ? active : null,
+    failedRequired: detail?.failedRequired ?? []
+  });
+  const refresh = (0, import_react21.useCallback)(() => {
+    reloadList();
+    void detailState.reload();
+  }, [reloadList, detailState.reload]);
+  const commands = useReleaseCommands({ transport: api, current: shown, refresh });
+  const countLabel = releases.length ? releases.length + " " + plural2(releases.length, ["релиз", "релиза", "релизов"]) : listState.status === "empty" ? "0 релизов" : listState.error?.notConnected ? "не подключено" : "…";
+  const kpi = releaseKpi(releases, detail);
+  const handlers = {
+    warnings,
+    pending: commands.action.pending,
+    notice: commands.action.notice,
+    blockReason: commands.blockReason,
+    setBlockReason: commands.setBlockReason,
+    retry: detailState.reload,
+    addScope: commands.addScope,
+    runChecks: commands.runChecks,
+    block: commands.block,
+    push: commands.openPush,
+    cancel: commands.openCancel
+  };
+  return /* @__PURE__ */ import_react21.default.createElement("section", { className: "surface-panel orch-releases", "aria-label": "Релизы" }, /* @__PURE__ */ import_react21.default.createElement("style", null, releases_css_default), /* @__PURE__ */ import_react21.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react21.default.createElement("div", { className: "dash" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "dash-head" }, /* @__PURE__ */ import_react21.default.createElement("div", null, /* @__PURE__ */ import_react21.default.createElement("h1", null, "Релизы"), /* @__PURE__ */ import_react21.default.createElement("p", { className: "dash-sub" }, "список релизов и карточка релиза · ", countLabel)), /* @__PURE__ */ import_react21.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: reloadList }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Обновить")), /* @__PURE__ */ import_react21.default.createElement("div", { className: "orch-states releases-state" }, /* @__PURE__ */ import_react21.default.createElement(
+    StateView,
+    {
+      state: listState,
+      onRetry: reloadList,
+      skeleton: "table",
+      empty: { title: "Релизов нет", text: "Релиз появится, когда оркестратор его создаст." }
+    },
+    (list) => /* @__PURE__ */ import_react21.default.createElement(import_react21.default.Fragment, null, /* @__PURE__ */ import_react21.default.createElement(ReleaseKpi, { kpi }), /* @__PURE__ */ import_react21.default.createElement("div", { className: "release-layout" }, /* @__PURE__ */ import_react21.default.createElement(
+      ReleaseTable,
+      {
+        releases: list,
+        selectedId: shown?.id ?? null,
+        activeId: active?.id ?? null,
+        onSelect: setSelectedId
+      }
+    ), shown ? /* @__PURE__ */ import_react21.default.createElement(ReleasePanel, { release: shown, detailState: { ...detailState, detail }, transport: api, handlers }) : null))
+  ))), commands.confirm && shown ? /* @__PURE__ */ import_react21.default.createElement(
+    ReleaseConfirm,
+    {
+      request: commands.confirm,
+      warnings,
+      action: commands.action,
+      onConfirm: commands.confirmAction,
+      onClose: commands.closeConfirm
+    }
+  ) : null);
+}
+var Component8 = ReleasesScreen;
+
+// client-src/screens/experiments.jsx
+var import_react22 = __toESM(require("react"), 1);
+var import_react23 = require("react");
+
+// client-src/styles/experiments-css.js
+var experiments_css_default = `
+@scope (.orch-experiments) {
+  :scope {
+    --ic-chev-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    --ic-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E");
+    --ic-clock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E");
+    --ic-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E");
+    --ic-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l9.5 17h-19L12 3zM12 9v5'/%3E%3Cpath d='M12 17.5h.01'/%3E%3C/svg%3E");
+    --ic-play: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 5l11 7-11 7V5z'/%3E%3C/svg%3E");
+
+    min-height: 0;
+    color: var(--text);
+    font: var(--fs-body)/var(--lh-body) var(--font-sans);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  h1, h2, h3, h4, p, figure { margin: 0; }
+  ol, ul { margin: 0; padding: 0; list-style: none; }
+  a { color: inherit; text-decoration: none; }
+  button { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  input, select, textarea { font: inherit; color: inherit; }
+  img, svg { display: block; }
+  table { width: 100%; border-collapse: collapse; }
+
+  /* ---------- иконки: маски app.css ---------- */
+  .i { --sz: 16px; display: inline-block; width: var(--sz); height: var(--sz); flex: none; background-color: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
+  .i-chev-down { --icon: var(--ic-chev-down); }
+  .i-x { --icon: var(--ic-x); }
+  .i-clock { --icon: var(--ic-clock); }
+  .i-check { --icon: var(--ic-check); }
+  .i-alert { --icon: var(--ic-alert); }
+  .i-play { --icon: var(--ic-play); }
+
+  /* ---------- кнопки: app.css ---------- */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--r-card); font-family: var(--font-sans); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+  .btn .i { --sz: 16px; }
+  .btn:hover { border-color: var(--border-strong); background: var(--surface-2); }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-contrast); }
+  .btn-primary:hover { background: var(--accent-fill-hover); border-color: var(--accent-fill-hover); }
+  .btn-secondary { background: var(--surface); border-color: var(--border); color: var(--text); }
+  .btn-secondary:hover { background: var(--surface-2); border-color: var(--border-strong); }
+  .btn-ghost { background: transparent; border-color: transparent; color: var(--text-muted); }
+  .btn-ghost:hover { background: var(--surface-2); border-color: transparent; color: var(--text); }
+  .btn-danger { background: var(--danger-fill); border-color: var(--danger-fill); color: var(--danger-contrast); }
+  .btn-danger:hover { background: var(--danger-fill-hover); border-color: var(--danger-fill-hover); }
+  .btn-sm { height: 28px; padding: 0 10px; font-size: var(--fs-small); line-height: var(--lh-small); }
+  .btn-sm .i { --sz: 14px; }
+  .btn[disabled], .is-disabled { opacity: 0.4; pointer-events: none; cursor: not-allowed; }
+
+  /* ---------- поля и селекты: app.css ---------- */
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .field-label { font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 500; color: var(--text-dim); }
+  .input, .select, .textarea { width: 100%; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); color: var(--text); transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+  .input, .select { height: 32px; padding: 0 10px; font-size: var(--fs-body); line-height: var(--lh-body); }
+  .input::placeholder { color: var(--text-muted); opacity: 1; }
+  .input:hover, .select:hover { border-color: var(--border-strong); }
+  .input:focus, .select:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring); }
+  .select-wrap { position: relative; min-width: 0; }
+  .select-wrap .i { position: absolute; top: 50%; right: 9px; --sz: 14px; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
+  .select { appearance: none; -webkit-appearance: none; padding-right: 28px; font-size: var(--fs-small); line-height: var(--lh-small); cursor: pointer; }
+
+  /* ---------- карточка метрик: 04-metrics.css ---------- */
+  .metric-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); }
+  .metric-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; min-height: 20px; }
+  .metric-head h3 { color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; }
+  .metric-sub { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); white-space: nowrap; }
+
+  /* ---------- подсказка пустого списка: 05-journal.css ---------- */
+  .feed-hint { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+
+  /* ---------- ошибка калибровки: 04-metrics.css ---------- */
+  .calib-error { display: none; align-items: flex-start; gap: 10px; margin-top: 4px; }
+  .calib-error > .i { --sz: 16px; flex: none; margin-top: 1px; color: var(--danger); }
+  .calib-error-copy { min-width: 0; }
+  .calib-error strong { display: block; color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; }
+  .calib-error p { margin-top: 2px; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .calib-error .btn { flex: none; margin-left: auto; }
+
+  /* ---------- блок экспериментов: 04-metrics.css ---------- */
+  .exp-section { display: flex; flex-direction: column; gap: 10px; }
+  .exp-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .exp-head h2 { color: var(--text); font-size: var(--fs-h2); line-height: var(--lh-h2); font-weight: 600; }
+  .exp-sub { margin-top: 2px; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .exp-count { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: var(--r-chip); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; white-space: nowrap; }
+  .exp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+  .exp-card { gap: 8px; }
+  .exp-status { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; white-space: nowrap; }
+  .exp-status.is-running { background: var(--accent-soft); color: var(--accent-ink); }
+  .exp-arms { display: flex; align-items: center; gap: 8px; }
+  .exp-arm { display: inline-flex; align-items: baseline; gap: 4px; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); font-variant-numeric: tabular-nums; }
+  .exp-arm strong { color: var(--text); font-size: var(--fs-h2); line-height: var(--lh-h2); font-weight: 600; }
+  .exp-effect { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+  .exp-effect-value { color: var(--success-ink); font-size: var(--fs-h1); line-height: var(--lh-h1); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .exp-ci { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; }
+  .exp-meta { margin-top: auto; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .exp-budget { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .exp-budget strong { color: var(--danger-ink); font-size: var(--fs-h1); line-height: var(--lh-h1); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .exp-bar { height: 6px; overflow: hidden; border-radius: var(--r-pill); background: var(--surface-2); }
+  .exp-bar i { display: block; height: 100%; border-radius: inherit; background: var(--danger); }
+  .exp-decisions { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); }
+  .exp-decision { display: inline-flex; align-items: center; gap: 5px; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .exp-decision .i { --sz: 13px; color: var(--success); }
+  .exp-decision.is-reverted .i { color: var(--danger); }
+
+  @media (max-width: 1200px) {
+    .exp-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  /* ---------- новые элементы среза: EXPERIMENTS_CSS макета ---------- */
+  .exp-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .exp-start { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; align-items: end; gap: 12px; margin-top: 12px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); }
+  .exp-card-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .exp-stop { display: flex; align-items: end; gap: 8px; margin-top: 8px; }
+  .exp-stop .field { flex: 1; }
+  .exp-progress { display: grid; gap: 4px; margin-top: 8px; }
+  .exp-progress-row { display: flex; justify-content: space-between; gap: 8px; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-variant-numeric: tabular-nums; }
+  .exp-progress .exp-bar { margin: 0; }
+  .exp-history { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 0; }
+  .exp-history li { display: grid; grid-template-columns: 64px 72px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--border); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .exp-history li:first-child { border-top: 0; }
+  .exp-history time, .exp-history .exp-history-kind { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); }
+  .exp-history .exp-history-kind { text-transform: uppercase; }
+  .exp-history .exp-history-actor { color: var(--text-muted); font-size: var(--fs-micro); }
+  .exp-settings { display: block; }
+  .exp-settings-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .exp-settings-actions .modal-hint { margin-right: auto; }
+  .exp-field-error { margin-top: 2px; color: var(--danger-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .exp-save-error { margin-top: 8px; }
+  .exp-history-card { gap: 10px; }
+  .exp-history-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+  .exp-history-head h3 { color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; }
+  .exp-history-kpi { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .exp-history-kpi strong { color: var(--success-ink); font-size: var(--fs-h2); line-height: var(--lh-h2); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .exp-history-kpi .exp-meta { margin: 0; }
+  .exp-history-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 8px; }
+  .exp-history-toolbar .field-label { margin: 0; }
+  .exp-history-toolbar .select-wrap { min-width: 180px; }
+  .exp-history-count { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .exp-history-table-wrap { overflow-x: auto; }
+  .exp-history-table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: var(--fs-small); line-height: var(--lh-small); }
+  .exp-history-table th { padding: 0 8px 6px 0; border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 500; text-align: left; white-space: nowrap; }
+  .exp-history-table td { padding: 7px 8px 7px 0; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  .exp-history-table tbody tr:last-child td { border-bottom: 0; }
+  .exp-history-table .exp-rule { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); }
+  .exp-history-table .exp-num { text-align: right; font-variant-numeric: tabular-nums; }
+  .exp-history-table .exp-date { color: var(--text-muted); font-size: var(--fs-micro); white-space: nowrap; }
+  .exp-history-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); background: var(--surface-2); color: var(--text); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; white-space: nowrap; }
+  .exp-history-chip.is-adopt { background: var(--success-soft); color: var(--success-ink); }
+  .exp-history-chip.is-revert { background: var(--danger-soft); color: var(--danger-ink); }
+  .exp-history-chip.is-extend { background: var(--accent-soft); color: var(--accent-ink); }
+  @media (max-width: 900px) { .exp-start { grid-template-columns: 1fr; } }
+
+  /* ---------- настройки: 06-settings.css ---------- */
+  .set-head { margin-bottom: 16px; }
+  .set-head h2 { color: var(--text); font-size: var(--fs-h2); line-height: var(--lh-h2); font-weight: 600; }
+  .set-head p { margin-top: 4px; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .unit-input { position: relative; }
+  .unit-input .input { padding-right: 32px; font-variant-numeric: tabular-nums; }
+  .unit-input > span { position: absolute; top: 50%; right: 9px; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); pointer-events: none; transform: translateY(-50%); }
+  .modal-hint { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .exp-weights, .exp-fields { display: grid; gap: 12px; }
+  .exp-weights { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .exp-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 14px; }
+  .exp-block-title { margin-top: 16px; color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; }
+
+  /* ---------- состояния S10 внутри блоков без рамки страницы ---------- */
+  .orch-states.exp-states { height: auto; min-height: 0; padding: 0; overflow: visible; background: transparent; }
+}
+`;
+
+// client-src/screens/experiments.jsx
+var EXPERIMENT_LEVERS = Object.freeze([
+  { no: 1, key: "stages.required", variants: "обязательно / нет", metric: "доля итераций с первого раза", rule: "≥10 п.п.", direction: "up" },
+  { no: 2, key: "agents.maxSessionMinutes", variants: "60 / 45", metric: "total_min, падения", rule: "медиана −10% при 95% CI", direction: "down" },
+  { no: 3, key: "review.wipLimit", variants: "3 / 1", metric: "queue Review, MTTR", rule: "−20% queue", direction: "down" },
+  { no: 4, key: "slice.maxFiles", variants: "5 / 3", metric: "implement_min, rounds", rule: "меньше rounds", direction: "down" },
+  { no: 5, key: "retry.backoff", variants: "10/30/60 / 30/60/120", metric: "восстановление провайдера", rule: "меньше провалов", direction: "down" },
+  { no: 6, key: "brief.injectLimit", variants: "номера H / с текстом", metric: "повторные нарушения", rule: "−50% повторов", direction: "down" },
+  { no: 7, key: "integrate.preCheck", variants: "авто-список файлов / ручной", metric: "integrate_refusal", rule: "0 отказов по файлам", direction: "down" },
+  { no: 8, key: "worktree.syncBeforeCommit", variants: "да / нет", metric: "ложные красные guard", rule: "−80%", direction: "down" },
+  { no: 9, key: "release.pushBy", variants: "owner / auto", metric: "готовность→пуш", rule: "−50% времени", direction: "down" },
+  { no: 10, key: "pool.maxWorkers", variants: "1 / 3 на модель", metric: "throughput, токены/карточка", rule: "больше без роста токенов", direction: "up" },
+  { no: 11, key: "agent.reuse", variants: "переиспользовать / новый", metric: "total_min, качество", rule: "дешевле без падения", direction: "down" },
+  { no: 12, key: "done.limit", variants: "15 / 10", metric: "откаты, потери", rule: "0 откатов", direction: "down" }
+]);
+function leverOf(key) {
+  return EXPERIMENT_LEVERS.find((lever) => lever.key === key);
+}
+var EXPERIMENT_STATUSES = Object.freeze(["running", "adopted", "reverted", "extended", "set_aside"]);
+var EXPERIMENT_DECISIONS = Object.freeze(["adopt", "revert", "extend", "set_aside"]);
+var STATUS_LABELS3 = Object.freeze({
+  running: "идёт",
+  adopted: "принят",
+  reverted: "откачен",
+  extended: "продолжаем",
+  set_aside: "отложен"
+});
+var DECISION_LABELS = Object.freeze({
+  adopt: "adopt",
+  revert: "revert",
+  extend: "extend",
+  set_aside: "set-aside"
+});
+var DECISION_CHIP_LABELS = Object.freeze({
+  adopt: "принят",
+  revert: "откачен",
+  extend: "продлён",
+  set_aside: "отложен"
+});
+function isExperimentStatus(value) {
+  return typeof value === "string" && EXPERIMENT_STATUSES.includes(value);
+}
+function isExperimentDecision(value) {
+  return typeof value === "string" && EXPERIMENT_DECISIONS.includes(value);
+}
+var PAIN_METRICS = Object.freeze(["t_code", "t_review", "error", "flow_efficiency"]);
+var PAIN_METRIC_LABELS = Object.freeze({
+  t_code: "t_code",
+  t_review: "t_review",
+  error: "ошибка",
+  flow_efficiency: "flow efficiency"
+});
+var MIN_N_STOP_CARDS = 15;
+var MIN_N_STOP_EVENTS = 50;
+var DEFAULT_EXPERIMENTS_SETTINGS = Object.freeze({
+  painWeights: Object.freeze({ t_code: 1, t_review: 0.6, error: 0.8, flow_efficiency: 0.4 }),
+  maxConcurrent: 2,
+  nStopCards: MIN_N_STOP_CARDS,
+  nStopEvents: MIN_N_STOP_EVENTS,
+  killCriterionPct: 40,
+  calibrationWindowCards: 20,
+  errorBudgetThresholdPct: 20
+});
+var EXPERIMENT_TOOLS = Object.freeze({
+  list: "experimentList",
+  start: "experimentStart",
+  stop: "experimentStop",
+  report: "experimentReport"
+});
+var SETTINGS_TOOL = "settings";
+var SETTINGS_CHANGE_TOOL = "settingsChange";
+var isObject5 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+function malformed2(message) {
+  throw new ToolError("MALFORMED", message);
+}
+var numberOr = (value, fallback) => typeof value === "number" && Number.isFinite(value) ? value : fallback;
+var numberOrNull2 = (value) => typeof value === "number" && Number.isFinite(value) ? value : null;
+var stringOrNull = (value) => typeof value === "string" && value ? value : null;
+function parseExperiment(value) {
+  if (!isObject5(value)) malformed2("Эксперимент - не объект");
+  const { id, ruleId, status } = value;
+  if (typeof id !== "string" || !id) malformed2("У эксперимента нет id");
+  if (typeof ruleId !== "string" || !ruleId) malformed2("У эксперимента " + id + " нет ruleId");
+  if (!isExperimentStatus(status)) malformed2("У эксперимента " + id + " неизвестный статус");
+  const rule = isObject5(value.decisionRule) ? value.decisionRule : {};
+  const arms = isObject5(rule.armValues) ? rule.armValues : {};
+  const evaluation = isObject5(value.evaluation) ? value.evaluation : null;
+  const ci = evaluation && Array.isArray(evaluation.ciPct) ? evaluation.ciPct : [];
+  return {
+    id,
+    ruleId,
+    flagKey: typeof value.flagKey === "string" ? value.flagKey : ruleId,
+    status,
+    startedAt: typeof value.startedAt === "string" ? value.startedAt : "",
+    endedAt: stringOrNull(value.endedAt),
+    decisionRule: {
+      metric: typeof rule.metric === "string" ? rule.metric : ruleId,
+      direction: rule.direction === "down" ? "down" : "up",
+      thresholdPct: numberOr(rule.thresholdPct, 0),
+      nStopCards: numberOr(rule.nStopCards, MIN_N_STOP_CARDS),
+      nStopEvents: numberOr(rule.nStopEvents, MIN_N_STOP_EVENTS),
+      armValues: { A: arms.A ?? null, B: arms.B ?? null },
+      owner: typeof rule.owner === "string" ? rule.owner : "lead"
+    },
+    evaluation: evaluation ? {
+      effectPct: numberOrNull2(evaluation.effectPct),
+      ciPct: [numberOrNull2(ci[0]), numberOrNull2(ci[1])],
+      pPositive: numberOrNull2(evaluation.pPositive),
+      nA: numberOr(evaluation.nA, 0),
+      nB: numberOr(evaluation.nB, 0),
+      eventsA: numberOr(evaluation.eventsA, 0),
+      eventsB: numberOr(evaluation.eventsB, 0)
+    } : null,
+    decision: isExperimentDecision(value.decision) ? value.decision : null,
+    decisionReason: stringOrNull(value.decisionReason),
+    stopReason: stringOrNull(value.stopReason)
+  };
+}
+function parseErrorBudget(value) {
+  const raw = isObject5(value) ? value : {};
+  return {
+    red: numberOr(raw.red, 0),
+    windowCards: numberOr(raw.windowCards, 0),
+    thresholdPct: numberOr(raw.thresholdPct, DEFAULT_EXPERIMENTS_SETTINGS.errorBudgetThresholdPct)
+  };
+}
+function parseHistoryEntry(value) {
+  if (!isObject5(value) || typeof value.id !== "number" || typeof value.text !== "string") {
+    malformed2("Запись журнала экспериментов битая");
+  }
+  const kinds = ["start", "stop", "decision", "settings"];
+  return {
+    id: value.id,
+    at: typeof value.at === "string" ? value.at : "",
+    expId: stringOrNull(value.expId),
+    kind: typeof value.kind === "string" && kinds.includes(value.kind) ? value.kind : "settings",
+    actor: value.actor === "user" || value.actor === "lead" ? value.actor : "system",
+    text: value.text
+  };
+}
+function parseOverview(value) {
+  if (!isObject5(value)) malformed2("Ответ экспериментов - не объект");
+  if (!Array.isArray(value.experiments)) malformed2("Ответ experiment_list без списка экспериментов");
+  return {
+    experiments: value.experiments.map(parseExperiment),
+    history: Array.isArray(value.history) ? value.history.map(parseHistoryEntry) : [],
+    errorBudget: parseErrorBudget(value.errorBudget)
+  };
+}
+function parseCi(value) {
+  if (value === null || value === void 0) return null;
+  const pair = Array.isArray(value) ? value : [];
+  const [low, high] = pair;
+  if (pair.length !== 2 || typeof low !== "number" || !Number.isFinite(low) || typeof high !== "number" || !Number.isFinite(high)) {
+    malformed2("ci строки журнала - [low, high] из двух чисел или null");
+  }
+  return [low, high];
+}
+function parseDecisionRow(value) {
+  if (!isObject5(value)) malformed2("Строка журнала экспериментов - не объект");
+  const { id, ruleId, decision } = value;
+  if (typeof id !== "string" || !id) malformed2("У строки журнала нет id");
+  if (typeof ruleId !== "string" || !ruleId) malformed2("У строки " + id + " нет ruleId");
+  if (!isExperimentDecision(decision)) malformed2("У строки " + id + " неизвестное решение");
+  return {
+    id,
+    ruleId,
+    decision,
+    effectPct: numberOrNull2(value.effectPct),
+    ci: parseCi(value.ci),
+    nCards: numberOrNull2(value.nCards) ?? 0,
+    stoppedAt: typeof value.stoppedAt === "string" && value.stoppedAt ? value.stoppedAt : null
+  };
+}
+function parseSummary(value) {
+  return {
+    adopted: numberOrNull2(value.adopted) ?? 0,
+    reverted: numberOrNull2(value.reverted) ?? 0,
+    extended: numberOrNull2(value.extended) ?? 0,
+    avgEffect: numberOrNull2(value.avgEffect)
+  };
+}
+var round2 = (value) => Math.round(value * 100) / 100;
+function summarizeDecisions(records) {
+  let adopted = 0;
+  let reverted = 0;
+  let extended = 0;
+  let effectSum = 0;
+  let effectN = 0;
+  for (const record of records) {
+    if (record.decision === "adopt") {
+      adopted += 1;
+      if (record.effectPct !== null && Number.isFinite(record.effectPct)) {
+        effectSum += record.effectPct;
+        effectN += 1;
+      }
+    } else if (record.decision === "revert") {
+      reverted += 1;
+    } else if (record.decision === "extend" && record.stoppedAt !== null) {
+      extended += 1;
+    }
+  }
+  return { adopted, reverted, extended, avgEffect: effectN ? round2(effectSum / effectN) : null };
+}
+function parseReport(value) {
+  if (!isObject5(value)) malformed2("Ответ журнала решений - не объект");
+  if (!Array.isArray(value.records)) malformed2("Ответ experiment_report без строк журнала");
+  const records = value.records.map(parseDecisionRow);
+  const summary = isObject5(value.summary) ? parseSummary(value.summary) : summarizeDecisions(records);
+  return { records, summary };
+}
+var SETTINGS_MAP = Object.freeze([
+  { field: "painWeights", key: "experiments.painWeights" },
+  { field: "maxConcurrent", key: "experiments.maxConcurrent" },
+  { field: "nStopCards", key: "experiments.nStopCards" },
+  { field: "nStopEvents", key: "experiments.nStopEvents" },
+  { field: "killCriterionPct", key: "experiments.killCriterion", scale: 100 },
+  { field: "calibrationWindowCards", key: "experiments.calibrationWindow" },
+  { field: "errorBudgetThresholdPct", key: "automation.errorBudgetMaxRedPct" }
+]);
+function valueAt(tree, key) {
+  if (isObject5(tree) && key in tree) return tree[key];
+  let node = tree;
+  for (const part of key.split(".")) {
+    if (!isObject5(node) || !(part in node)) return void 0;
+    node = node[part];
+  }
+  return node;
+}
+function defaultSettings() {
+  return { ...DEFAULT_EXPERIMENTS_SETTINGS, painWeights: { ...DEFAULT_EXPERIMENTS_SETTINGS.painWeights } };
+}
+function parseSettings2(value) {
+  if (!isObject5(value)) malformed2("Ответ настроек - не объект");
+  if (!isObject5(value.settings)) malformed2("В ответе нет дерева settings");
+  const tree = value.settings;
+  const model = defaultSettings();
+  for (const { field, key, scale } of SETTINGS_MAP) {
+    const raw = valueAt(tree, key);
+    if (field === "painWeights") {
+      if (!isObject5(raw)) continue;
+      for (const metric of PAIN_METRICS) {
+        const weight = raw[metric];
+        if (typeof weight === "number" && Number.isFinite(weight)) model.painWeights[metric] = weight;
+      }
+      continue;
+    }
+    if (typeof raw !== "number" || !Number.isFinite(raw)) continue;
+    model[field] = scale ? round2(raw * scale) : raw;
+  }
+  return model;
+}
+function settingsChanges(model, baseline) {
+  const changes = [];
+  for (const { field, key, scale } of SETTINGS_MAP) {
+    if (field === "painWeights") {
+      const changed = PAIN_METRICS.some((metric) => model.painWeights[metric] !== baseline.painWeights[metric]);
+      if (changed) changes.push({ key, value: { ...model.painWeights } });
+      continue;
+    }
+    if (model[field] === baseline[field]) continue;
+    changes.push({ key, value: scale ? model[field] / scale : model[field] });
+  }
+  return changes;
+}
+function validateExperimentsSettings(draft) {
+  const errors = {};
+  let anyWeight = false;
+  for (const metric of PAIN_METRICS) {
+    const weight = draft.painWeights[metric];
+    if (!Number.isFinite(weight) || weight < 0) errors["painWeights." + metric] = "Вес - число от 0";
+    else if (weight > 0) anyWeight = true;
+  }
+  if (!anyWeight) errors["painWeights.t_code"] = "Хотя бы один вес больше нуля";
+  if (!Number.isInteger(draft.maxConcurrent) || draft.maxConcurrent < 1 || draft.maxConcurrent > 10) {
+    errors.maxConcurrent = "Целое от 1 до 10";
+  }
+  if (!Number.isInteger(draft.nStopCards) || draft.nStopCards < 1) {
+    errors.nStopCards = "Целое ≥ 1";
+  } else if (draft.nStopCards < MIN_N_STOP_CARDS && (!Number.isInteger(draft.nStopEvents) || draft.nStopEvents < MIN_N_STOP_EVENTS)) {
+    errors.nStopCards = "§15.3: не меньше " + MIN_N_STOP_CARDS + " карточек или " + MIN_N_STOP_EVENTS + " событий на руку";
+  }
+  if (!Number.isInteger(draft.nStopEvents) || draft.nStopEvents < 1) errors.nStopEvents = "Целое ≥ 1";
+  if (!Number.isFinite(draft.killCriterionPct) || draft.killCriterionPct < 0 || draft.killCriterionPct > 100) {
+    errors.killCriterionPct = "Процент от 0 до 100";
+  }
+  if (!Number.isInteger(draft.calibrationWindowCards) || draft.calibrationWindowCards < 1) {
+    errors.calibrationWindowCards = "Целое ≥ 1";
+  }
+  if (!Number.isFinite(draft.errorBudgetThresholdPct) || draft.errorBudgetThresholdPct < 0 || draft.errorBudgetThresholdPct > 100) {
+    errors.errorBudgetThresholdPct = "Процент от 0 до 100";
+  }
+  return errors;
+}
+function hasSettingsErrors(errors) {
+  return Object.keys(errors).length > 0;
+}
+function settingsEqual(a, b) {
+  return a.maxConcurrent === b.maxConcurrent && a.nStopCards === b.nStopCards && a.nStopEvents === b.nStopEvents && a.killCriterionPct === b.killCriterionPct && a.calibrationWindowCards === b.calibrationWindowCards && a.errorBudgetThresholdPct === b.errorBudgetThresholdPct && PAIN_METRICS.every((metric) => a.painWeights[metric] === b.painWeights[metric]);
+}
+var MINUS = "−";
+function formatPct(value) {
+  if (value === null || value === void 0 || !Number.isFinite(value)) return "—";
+  const rounded = Math.round(value);
+  return (rounded < 0 ? MINUS : rounded > 0 ? "+" : "") + Math.abs(rounded) + "%";
+}
+function formatCi(ci) {
+  if (!ci) return "CI [—, —]";
+  return "CI [" + formatPct(ci[0]) + ", " + formatPct(ci[1]) + "]";
+}
+function formatDay(iso) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? "");
+  return match ? match[3] + "." + match[2] : "—";
+}
+function errorBudgetShare(budget) {
+  return budget.windowCards > 0 ? budget.red / budget.windowCards * 100 : 0;
+}
+function errorBudgetExceeded(budget) {
+  return errorBudgetShare(budget) > budget.thresholdPct;
+}
+function clampPct(value) {
+  return Math.max(0, Math.min(100, value));
+}
+function experimentProgress(experiment) {
+  const rule = experiment.decisionRule;
+  const evaluation = experiment.evaluation;
+  const cards = Math.min(evaluation?.nA ?? 0, evaluation?.nB ?? 0);
+  const events = Math.min(evaluation?.eventsA ?? 0, evaluation?.eventsB ?? 0);
+  return {
+    cards,
+    events,
+    cardsPct: rule.nStopCards > 0 ? clampPct(cards / rule.nStopCards * 100) : 100,
+    eventsPct: rule.nStopEvents > 0 ? clampPct(events / rule.nStopEvents * 100) : 100,
+    reached: rule.nStopCards > 0 && cards >= rule.nStopCards || rule.nStopEvents > 0 && events >= rule.nStopEvents
+  };
+}
+function dedupeById2(items) {
+  const byId = /* @__PURE__ */ new Map();
+  for (const item of items) byId.set(item.id, item);
+  return [...byId.values()];
+}
+var signedPctOf = (value) => value === null ? "нет данных" : formatPct(value);
+function decisionText(experiment) {
+  if (experiment.status === "running") return "";
+  if (experiment.status === "adopted") {
+    const evaluation = experiment.evaluation;
+    return formatPct(evaluation?.effectPct ?? null) + " " + formatCi(evaluation?.ciPct) + " · решение " + DECISION_LABELS[experiment.decision ?? "adopt"];
+  }
+  return "причина: " + (experiment.decisionReason ?? experiment.stopReason ?? "нет данных");
+}
+function describeError10(cause) {
+  const message = cause?.message ?? String(cause);
+  if (cause?.code === "NOT_CONNECTED") {
+    return {
+      title: "Эксперименты не подключены",
+      message,
+      hint: "У experiment-инструмента нет роута панели: экран заполнится, когда оркестратор подключит experiment-роуты."
+    };
+  }
+  if (cause?.code === "MALFORMED") {
+    return { title: "Ответ экспериментов не по контракту", message, hint: "Обновите панель и плагин оркестратора." };
+  }
+  return { message };
+}
+function actionErrorText2(cause) {
+  const message = cause?.message ?? String(cause);
+  return isNotConnected(cause) ? "не подключено: " + message : message;
+}
+function dataOf(state) {
+  if (state.status === "ready") return state.data;
+  if (state.status === "empty") return void 0;
+  return state.lastData;
+}
+function useQuery(load, deps, options = {}) {
+  const [state, setState] = (0, import_react23.useState)({ status: "loading" });
+  const [nonce, setNonce] = (0, import_react23.useState)(0);
+  const loadRef = (0, import_react23.useRef)(load);
+  loadRef.current = load;
+  const emptyRef = (0, import_react23.useRef)(options.emptyWhen);
+  emptyRef.current = options.emptyWhen ?? ((data) => Array.isArray(data) && data.length === 0);
+  (0, import_react23.useEffect)(() => {
+    let alive = true;
+    setState((prev) => prev.data !== void 0 || prev.lastData !== void 0 ? prev : { status: "loading" });
+    loadRef.current().then(
+      (data) => {
+        if (!alive) return;
+        setState(emptyRef.current(data) ? { status: "empty", data } : { status: "ready", data });
+      },
+      (cause) => {
+        if (!alive) return;
+        setState((prev) => ({
+          status: cause?.code === "OFFLINE" ? "offline" : "error",
+          error: describeError10(cause),
+          lastData: prev.data ?? prev.lastData
+        }));
+      }
+    );
+    return () => {
+      alive = false;
+    };
+  }, [nonce, ...deps]);
+  const reload = (0, import_react23.useCallback)(() => setNonce((value) => value + 1), []);
+  return [state, reload];
+}
+async function callTool3(transport, tool, args) {
+  if (typeof transport?.call !== "function") throw notConnected(tool);
+  return transport.call(tool, args);
+}
+async function loadOverview(transport) {
+  return parseOverview(await callTool3(transport, EXPERIMENT_TOOLS.list, {}));
+}
+async function loadDecisionReport(transport) {
+  return parseReport(await callTool3(transport, EXPERIMENT_TOOLS.report, {}));
+}
+async function loadSettings2(transport) {
+  return parseSettings2(await callTool3(transport, SETTINGS_TOOL, {}));
+}
+async function saveSettings(transport, model, baseline) {
+  for (const change of settingsChanges(model, baseline)) {
+    await callTool3(transport, SETTINGS_CHANGE_TOOL, change);
+  }
+  return loadSettings2(transport);
+}
+function StartForm({ busy, onStart, onCancel }) {
+  const [ruleId, setRuleId] = (0, import_react23.useState)(EXPERIMENT_LEVERS[0].key);
+  const [note, setNote] = (0, import_react23.useState)("");
+  const lever = leverOf(ruleId);
+  function submit(event) {
+    event.preventDefault();
+    onStart(ruleId, note.trim());
+  }
+  return /* @__PURE__ */ import_react22.default.createElement("form", { className: "exp-start", onSubmit: submit, "aria-label": "Запустить эксперимент" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react22.default.createElement("label", { className: "field-label", htmlFor: "exp-lever" }, "Рычаг"), /* @__PURE__ */ import_react22.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react22.default.createElement("select", { className: "select", id: "exp-lever", value: ruleId, onChange: (event) => setRuleId(event.target.value) }, EXPERIMENT_LEVERS.map((item) => /* @__PURE__ */ import_react22.default.createElement("option", { key: item.key, value: item.key }, item.no, ". ", item.key, " · ", item.metric))), /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" }))), /* @__PURE__ */ import_react22.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react22.default.createElement("label", { className: "field-label", htmlFor: "exp-note" }, "Заметка"), /* @__PURE__ */ import_react22.default.createElement("input", { className: "input", id: "exp-note", value: note, onChange: (event) => setNote(event.target.value), placeholder: "что меняем и зачем" })), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-card-actions", style: { marginTop: 0 } }, /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-primary btn-sm", type: "submit", disabled: busy }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-play", "aria-hidden": "true" }), "Запустить"), /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: onCancel }, "Отмена")), lever ? /* @__PURE__ */ import_react22.default.createElement("p", { className: "exp-meta", style: { gridColumn: "1 / -1" } }, "правило: ", lever.rule, " · варианты: ", lever.variants) : null);
+}
+function StopForm({ experiment, busy, onStop, onCancel }) {
+  const [reason, setReason] = (0, import_react23.useState)("");
+  function submit(event) {
+    event.preventDefault();
+    onStop(experiment.id, reason.trim());
+  }
+  return /* @__PURE__ */ import_react22.default.createElement("form", { className: "exp-stop", onSubmit: submit, "aria-label": "Остановить " + experiment.id }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react22.default.createElement("label", { className: "field-label", htmlFor: "stop-" + experiment.id }, "Причина остановки"), /* @__PURE__ */ import_react22.default.createElement(
+    "input",
+    {
+      className: "input",
+      id: "stop-" + experiment.id,
+      value: reason,
+      onChange: (event) => setReason(event.target.value),
+      placeholder: "почему останавливаем - попадёт в журнал"
+    }
+  )), /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-danger btn-sm", type: "submit", disabled: busy || !reason.trim() }, "Остановить эксперимент"), /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-ghost btn-sm", type: "button", onClick: onCancel }, "Отмена"));
+}
+function RunningCard({ experiment, busy, onStop }) {
+  const [stopOpen, setStopOpen] = (0, import_react23.useState)(false);
+  const progress = experimentProgress(experiment);
+  const lever = leverOf(experiment.ruleId);
+  return /* @__PURE__ */ import_react22.default.createElement("article", { className: "metric-card exp-card", "aria-label": "Эксперимент " + experiment.id + ": " + experiment.ruleId }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "metric-head" }, /* @__PURE__ */ import_react22.default.createElement("h3", null, experiment.ruleId), /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-status is-running" }, STATUS_LABELS3[experiment.status])), /* @__PURE__ */ import_react22.default.createElement("p", { className: "exp-meta" }, lever?.metric ?? experiment.decisionRule.metric, " · n_stop ", experiment.decisionRule.nStopCards, " карточек / ", experiment.decisionRule.nStopEvents, " событий"), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-arms" }, /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-arm" }, "A ", /* @__PURE__ */ import_react22.default.createElement("strong", null, experiment.evaluation?.nA ?? 0)), /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-arm" }, "B ", /* @__PURE__ */ import_react22.default.createElement("strong", null, experiment.evaluation?.nB ?? 0))), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-effect" }, /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-effect-value" }, signedPctOf(experiment.evaluation?.effectPct ?? null)), /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-ci" }, formatCi(experiment.evaluation?.ciPct))), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-progress", "aria-label": "Прогресс до n_stop: " + experiment.id }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-progress-row" }, /* @__PURE__ */ import_react22.default.createElement("span", null, "карточки ", progress.cards, "/", experiment.decisionRule.nStopCards), /* @__PURE__ */ import_react22.default.createElement("span", null, Math.round(progress.cardsPct), "%")), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-bar", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(progress.cardsPct), "aria-label": "карточек на руку: " + progress.cards + " из " + experiment.decisionRule.nStopCards }, /* @__PURE__ */ import_react22.default.createElement("i", { style: { width: progress.cardsPct + "%" } })), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-progress-row" }, /* @__PURE__ */ import_react22.default.createElement("span", null, "события ", progress.events, "/", experiment.decisionRule.nStopEvents), /* @__PURE__ */ import_react22.default.createElement("span", null, Math.round(progress.eventsPct), "%")), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-bar", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(progress.eventsPct), "aria-label": "событий на руку: " + progress.events + " из " + experiment.decisionRule.nStopEvents }, /* @__PURE__ */ import_react22.default.createElement("i", { style: { width: progress.eventsPct + "%" } })), progress.reached ? /* @__PURE__ */ import_react22.default.createElement("p", { className: "exp-meta" }, "n_stop достигнут - можно принимать решение") : null), stopOpen ? /* @__PURE__ */ import_react22.default.createElement(
+    StopForm,
+    {
+      experiment,
+      busy,
+      onStop,
+      onCancel: () => setStopOpen(false)
+    }
+  ) : /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-card-actions" }, /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: () => setStopOpen(true) }, "Остановить")));
+}
+function ErrorBudgetCard({ budget }) {
+  const share = errorBudgetShare(budget);
+  const exceeded = errorBudgetExceeded(budget);
+  return /* @__PURE__ */ import_react22.default.createElement("article", { className: "metric-card exp-card" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "metric-head" }, /* @__PURE__ */ import_react22.default.createElement("h3", null, "Бюджет ошибок"), /* @__PURE__ */ import_react22.default.createElement("span", { className: "metric-sub" }, "доля красных / окно")), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-budget" }, /* @__PURE__ */ import_react22.default.createElement("strong", null, budget.red), /* @__PURE__ */ import_react22.default.createElement("span", null, "/ ", budget.windowCards, " · ", Math.round(share), "% при пороге ", budget.thresholdPct, "%")), /* @__PURE__ */ import_react22.default.createElement(
+    "div",
+    {
+      className: "exp-bar",
+      role: "img",
+      "aria-label": "Бюджет ошибок: " + budget.red + " красных из " + budget.windowCards + ", порог " + budget.thresholdPct + "%"
+    },
+    /* @__PURE__ */ import_react22.default.createElement("i", { style: { width: Math.min(100, share) + "%" } })
+  ), /* @__PURE__ */ import_react22.default.createElement("p", { className: "exp-meta" }, exceeded ? "порог превышен - новые эксперименты не стартуют" : "в пределах порога"));
+}
+function HistoryList2({ entries }) {
+  return /* @__PURE__ */ import_react22.default.createElement("article", { className: "metric-card", "aria-label": "История экспериментов" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "metric-head" }, /* @__PURE__ */ import_react22.default.createElement("h3", null, "История экспериментов"), /* @__PURE__ */ import_react22.default.createElement("span", { className: "metric-sub" }, entries.length, " записей")), entries.length ? /* @__PURE__ */ import_react22.default.createElement("ol", { className: "exp-history" }, entries.map((entry) => /* @__PURE__ */ import_react22.default.createElement("li", { key: entry.id }, /* @__PURE__ */ import_react22.default.createElement("time", { dateTime: entry.at }, formatDay(entry.at)), /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-history-kind" }, entry.kind), /* @__PURE__ */ import_react22.default.createElement("span", null, entry.text), /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-history-actor" }, entry.actor)))) : /* @__PURE__ */ import_react22.default.createElement("p", { className: "feed-hint" }, "История пуста"));
+}
+function DecisionsHistory({ transport }) {
+  const [state, reload] = useQuery(() => loadDecisionReport(transport), [transport], {
+    emptyWhen: (data) => data.records.length === 0
+  });
+  const [filter, setFilter] = (0, import_react23.useState)("all");
+  const summary = dataOf(state)?.summary;
+  return /* @__PURE__ */ import_react22.default.createElement("article", { className: "metric-card exp-history-card", "aria-label": "История решений" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-history-head" }, /* @__PURE__ */ import_react22.default.createElement("h3", null, "История решений"), /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-history-kpi" }, "средний эффект принятых ", /* @__PURE__ */ import_react22.default.createElement("strong", null, summary ? formatPct(summary.avgEffect) : "…"), summary ? /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-meta" }, "принято ", summary.adopted, " · откачено ", summary.reverted, " · продлено ", summary.extended) : null)), /* @__PURE__ */ import_react22.default.createElement("div", { className: "orch-states exp-states" }, /* @__PURE__ */ import_react22.default.createElement(
+    StateView,
+    {
+      state,
+      onRetry: reload,
+      skeleton: "list",
+      empty: { title: "Решений пока нет", text: "Журнал заполнится, когда петля примет первое решение по эксперименту." }
+    },
+    (data) => {
+      const shown = filter === "all" ? data.records : data.records.filter((record) => record.decision === filter);
+      return /* @__PURE__ */ import_react22.default.createElement(import_react22.default.Fragment, null, /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-history-toolbar" }, /* @__PURE__ */ import_react22.default.createElement("label", { className: "field-label", htmlFor: "exp-history-filter" }, "Решение"), /* @__PURE__ */ import_react22.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react22.default.createElement(
+        "select",
+        {
+          className: "select",
+          id: "exp-history-filter",
+          value: filter,
+          onChange: (event) => setFilter(event.target.value)
+        },
+        /* @__PURE__ */ import_react22.default.createElement("option", { value: "all" }, "Все решения"),
+        EXPERIMENT_DECISIONS.map((decision) => /* @__PURE__ */ import_react22.default.createElement("option", { key: decision, value: decision }, DECISION_CHIP_LABELS[decision]))
+      ), /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-history-count" }, shown.length, " из ", data.records.length)), shown.length ? /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-history-table-wrap" }, /* @__PURE__ */ import_react22.default.createElement("table", { className: "exp-history-table", "aria-label": "История решений по экспериментам" }, /* @__PURE__ */ import_react22.default.createElement("thead", null, /* @__PURE__ */ import_react22.default.createElement("tr", null, /* @__PURE__ */ import_react22.default.createElement("th", { scope: "col" }, "Правило"), /* @__PURE__ */ import_react22.default.createElement("th", { scope: "col" }, "Решение"), /* @__PURE__ */ import_react22.default.createElement("th", { scope: "col" }, "Эффект, CI"), /* @__PURE__ */ import_react22.default.createElement("th", { scope: "col", className: "exp-num" }, "Карточек"), /* @__PURE__ */ import_react22.default.createElement("th", { scope: "col" }, "Дата"))), /* @__PURE__ */ import_react22.default.createElement("tbody", null, shown.map((record) => /* @__PURE__ */ import_react22.default.createElement("tr", { key: record.id }, /* @__PURE__ */ import_react22.default.createElement("td", { className: "exp-rule" }, record.ruleId), /* @__PURE__ */ import_react22.default.createElement("td", null, /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-history-chip is-" + record.decision }, DECISION_CHIP_LABELS[record.decision])), /* @__PURE__ */ import_react22.default.createElement("td", null, formatPct(record.effectPct), " ", /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-ci" }, formatCi(record.ci))), /* @__PURE__ */ import_react22.default.createElement("td", { className: "exp-num" }, record.nCards), /* @__PURE__ */ import_react22.default.createElement("td", { className: "exp-date" }, record.stoppedAt ? formatDay(record.stoppedAt) : "идёт")))))) : /* @__PURE__ */ import_react22.default.createElement("p", { className: "exp-history-count" }, "Нет решений с этим фильтром"));
+    }
+  )));
+}
+var CHANNEL_BADGE = Object.freeze({
+  label: "канал выкл",
+  title: "Realtime-канал не подключён",
+  style: Object.freeze({
+    display: "inline-flex",
+    alignItems: "center",
+    height: 20,
+    padding: "0 6px",
+    borderRadius: "var(--r-chip)",
+    fontSize: "var(--fs-micro)",
+    lineHeight: "var(--lh-micro)",
+    fontWeight: 600,
+    whiteSpace: "nowrap",
+    background: "var(--surface-2)",
+    color: "var(--text-muted)"
+  })
+});
+function ExperimentsScreen({ transport: provided } = {}) {
+  const transport = (0, import_react23.useMemo)(() => provided ?? createTransport(), [provided]);
+  const [state, reload] = useQuery(() => loadOverview(transport), [transport], {
+    emptyWhen: (data) => data.experiments.length === 0
+  });
+  const [startOpen, setStartOpen] = (0, import_react23.useState)(false);
+  const [historyOpen, setHistoryOpen] = (0, import_react23.useState)(false);
+  const [busy, setBusy] = (0, import_react23.useState)(false);
+  const [actionError2, setActionError] = (0, import_react23.useState)(null);
+  const overview = dataOf(state);
+  const experiments = dedupeById2(overview?.experiments ?? []);
+  const running = experiments.filter((experiment) => experiment.status === "running");
+  const decided = experiments.filter((experiment) => experiment.status !== "running");
+  const runningLabel = state.status === "ready" ? running.length + " идут" : state.status === "empty" ? "0 идут" : "…";
+  async function run(action) {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await action();
+      reload();
+      return true;
+    } catch (error) {
+      setActionError(actionErrorText2(error));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function start(ruleId, note) {
+    const done = await run(() => callTool3(transport, EXPERIMENT_TOOLS.start, note ? { ruleId, note } : { ruleId }));
+    if (done) setStartOpen(false);
+  }
+  async function stop(id, reason) {
+    await run(() => callTool3(transport, EXPERIMENT_TOOLS.stop, { id, reason }));
+  }
+  return /* @__PURE__ */ import_react22.default.createElement("section", { className: "exp-section orch-experiments", "aria-label": "Эксперименты" }, /* @__PURE__ */ import_react22.default.createElement("style", null, experiments_css_default), /* @__PURE__ */ import_react22.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-head" }, /* @__PURE__ */ import_react22.default.createElement("div", null, /* @__PURE__ */ import_react22.default.createElement("h2", null, "Эксперименты"), /* @__PURE__ */ import_react22.default.createElement("p", { className: "exp-sub" }, "Идущие, последние решения и бюджет ошибок")), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-head-actions" }, /* @__PURE__ */ import_react22.default.createElement("span", { role: "status", "aria-live": "polite", title: CHANNEL_BADGE.title, style: CHANNEL_BADGE.style }, CHANNEL_BADGE.label), /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-count" }, runningLabel), /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-primary btn-sm", type: "button", "aria-expanded": startOpen, onClick: () => setStartOpen((value) => !value) }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-play", "aria-hidden": "true" }), "Запустить эксперимент"), /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", "aria-expanded": historyOpen, onClick: () => setHistoryOpen((value) => !value) }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-clock", "aria-hidden": "true" }), "Посмотреть историю"))), actionError2 ? /* @__PURE__ */ import_react22.default.createElement("div", { className: "calib-error", role: "alert", style: { display: "flex" } }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), /* @__PURE__ */ import_react22.default.createElement("div", { className: "calib-error-copy" }, /* @__PURE__ */ import_react22.default.createElement("strong", null, "Действие не выполнено"), /* @__PURE__ */ import_react22.default.createElement("p", null, actionError2))) : null, startOpen ? /* @__PURE__ */ import_react22.default.createElement(StartForm, { busy, onStart: start, onCancel: () => setStartOpen(false) }) : null, /* @__PURE__ */ import_react22.default.createElement("div", { className: "orch-states exp-states" }, /* @__PURE__ */ import_react22.default.createElement(
+    StateView,
+    {
+      state,
+      onRetry: reload,
+      skeleton: "list",
+      empty: {
+        title: "Экспериментов нет",
+        text: "Запустится по боли из журнала - или запусти вручную кнопкой выше."
+      }
+    },
+    (data) => /* @__PURE__ */ import_react22.default.createElement(import_react22.default.Fragment, null, /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-grid" }, running.map((experiment) => /* @__PURE__ */ import_react22.default.createElement(RunningCard, { key: experiment.id, experiment, busy, onStop: stop })), /* @__PURE__ */ import_react22.default.createElement(ErrorBudgetCard, { budget: data.errorBudget })), decided.length ? /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-decisions", "aria-label": "Последние решения по экспериментам" }, decided.map((experiment) => /* @__PURE__ */ import_react22.default.createElement("span", { className: "exp-decision" + (experiment.status === "reverted" ? " is-reverted" : ""), key: experiment.id }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i " + (experiment.status === "adopted" ? "i-check" : "i-x"), "aria-hidden": "true" }), experiment.ruleId, " - ", STATUS_LABELS3[experiment.status], " ", decisionText(experiment)))) : null, historyOpen ? /* @__PURE__ */ import_react22.default.createElement(HistoryList2, { entries: data.history }) : null)
+  )), /* @__PURE__ */ import_react22.default.createElement(DecisionsHistory, { transport }));
+}
+function NumberField({ id, label: label3, value, error, unit, min, max, step, onChange }) {
+  const input = /* @__PURE__ */ import_react22.default.createElement(
+    "input",
+    {
+      className: "input",
+      id,
+      type: "number",
+      min,
+      max,
+      step,
+      value: Number.isFinite(value) ? value : "",
+      "aria-invalid": Boolean(error),
+      "aria-describedby": error ? id + "-error" : void 0,
+      onChange: (event) => onChange(event.target.value)
+    }
+  );
+  return /* @__PURE__ */ import_react22.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react22.default.createElement("label", { className: "field-label", htmlFor: id }, label3), unit ? /* @__PURE__ */ import_react22.default.createElement("div", { className: "unit-input" }, input, /* @__PURE__ */ import_react22.default.createElement("span", null, unit)) : input, error ? /* @__PURE__ */ import_react22.default.createElement("p", { className: "exp-field-error", id: id + "-error" }, error) : null);
+}
+function SettingsForm({ initial, transport }) {
+  const [baseline, setBaseline] = (0, import_react23.useState)(initial);
+  const [draft, setDraft] = (0, import_react23.useState)(null);
+  const [saving, setSaving] = (0, import_react23.useState)(false);
+  const [notice, setNotice] = (0, import_react23.useState)(null);
+  const [saveError, setSaveError] = (0, import_react23.useState)(null);
+  const model = draft ?? baseline;
+  const errors = validateExperimentsSettings(model);
+  const dirty = !settingsEqual(model, baseline);
+  const canSave = dirty && !hasSettingsErrors(errors) && !saving;
+  function patchNumber(key, raw) {
+    const value = raw === "" ? Number.NaN : Number(raw);
+    setDraft({ ...model, [key]: value });
+    setNotice(null);
+  }
+  function patchWeight(metric, raw) {
+    const value = raw === "" ? Number.NaN : Number(raw);
+    setDraft({ ...model, painWeights: { ...model.painWeights, [metric]: value } });
+    setNotice(null);
+  }
+  async function save() {
+    if (!canSave) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const saved = await saveSettings(transport, model, baseline);
+      setBaseline(saved);
+      setDraft(null);
+      setNotice("Сохранено");
+    } catch (error) {
+      setSaveError(actionErrorText2(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+  function cancel() {
+    setDraft(null);
+    setNotice(null);
+    setSaveError(null);
+  }
+  return /* @__PURE__ */ import_react22.default.createElement(import_react22.default.Fragment, null, /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-block-title" }, "Веса боли"), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-weights" }, PAIN_METRICS.map((metric) => /* @__PURE__ */ import_react22.default.createElement(
+    NumberField,
+    {
+      key: metric,
+      id: "exp-w-" + metric,
+      label: PAIN_METRIC_LABELS[metric],
+      value: model.painWeights[metric],
+      error: errors["painWeights." + metric],
+      min: 0,
+      step: 0.1,
+      onChange: (raw) => patchWeight(metric, raw)
+    }
+  ))), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-block-title" }, "Параметры"), /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-fields" }, /* @__PURE__ */ import_react22.default.createElement(NumberField, { id: "exp-concurrent", label: "maxConcurrent", value: model.maxConcurrent, error: errors.maxConcurrent, min: 1, max: 10, onChange: (raw) => patchNumber("maxConcurrent", raw) }), /* @__PURE__ */ import_react22.default.createElement(NumberField, { id: "exp-stop-cards", label: "nStop карточек", value: model.nStopCards, error: errors.nStopCards, min: 1, onChange: (raw) => patchNumber("nStopCards", raw) }), /* @__PURE__ */ import_react22.default.createElement(NumberField, { id: "exp-stop-events", label: "nStop событий", value: model.nStopEvents, error: errors.nStopEvents, min: 1, onChange: (raw) => patchNumber("nStopEvents", raw) }), /* @__PURE__ */ import_react22.default.createElement(NumberField, { id: "exp-kill", label: "kill-критерий", value: model.killCriterionPct, error: errors.killCriterionPct, unit: "%", min: 0, max: 100, onChange: (raw) => patchNumber("killCriterionPct", raw) }), /* @__PURE__ */ import_react22.default.createElement(NumberField, { id: "exp-calibration", label: "окно калибровки", value: model.calibrationWindowCards, error: errors.calibrationWindowCards, unit: "карточек", min: 1, onChange: (raw) => patchNumber("calibrationWindowCards", raw) }), /* @__PURE__ */ import_react22.default.createElement(NumberField, { id: "exp-budget", label: "порог бюджета ошибок", value: model.errorBudgetThresholdPct, error: errors.errorBudgetThresholdPct, unit: "%", min: 0, max: 100, onChange: (raw) => patchNumber("errorBudgetThresholdPct", raw) })), saveError ? /* @__PURE__ */ import_react22.default.createElement("div", { className: "calib-error exp-save-error", role: "alert", style: { display: "flex" } }, /* @__PURE__ */ import_react22.default.createElement("i", { className: "i i-alert", "aria-hidden": "true" }), /* @__PURE__ */ import_react22.default.createElement("div", { className: "calib-error-copy" }, /* @__PURE__ */ import_react22.default.createElement("strong", null, "Не сохранено"), /* @__PURE__ */ import_react22.default.createElement("p", null, saveError))) : null, /* @__PURE__ */ import_react22.default.createElement("div", { className: "exp-settings-actions" }, /* @__PURE__ */ import_react22.default.createElement("span", { className: "modal-hint", role: "status" }, notice ?? (hasSettingsErrors(errors) ? "Есть ошибки - Save заблокирован" : dirty ? "Есть несохранённые изменения" : "Изменений нет")), dirty ? /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: cancel }, "Отмена") : null, /* @__PURE__ */ import_react22.default.createElement("button", { className: "btn btn-primary", type: "button", onClick: save, disabled: !canSave }, "Сохранить")));
+}
+function ExperimentsSettingsScreen({ transport: provided } = {}) {
+  const transport = (0, import_react23.useMemo)(() => provided ?? createTransport(), [provided]);
+  const [state, reload] = useQuery(() => loadSettings2(transport), [transport]);
+  return /* @__PURE__ */ import_react22.default.createElement("section", { className: "exp-settings orch-experiments", "aria-label": "Эксперименты" }, /* @__PURE__ */ import_react22.default.createElement("style", null, experiments_css_default), /* @__PURE__ */ import_react22.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react22.default.createElement("div", { className: "set-head" }, /* @__PURE__ */ import_react22.default.createElement("h2", null, "Эксперименты"), /* @__PURE__ */ import_react22.default.createElement("p", null, "Веса боли, параметры запуска и журнал экспериментов.")), /* @__PURE__ */ import_react22.default.createElement("div", { className: "orch-states exp-states" }, /* @__PURE__ */ import_react22.default.createElement(
+    StateView,
+    {
+      state,
+      onRetry: reload,
+      skeleton: "list",
+      empty: { title: "Настроек нет", text: "Сервер вернул пустой ответ - повтори запрос." }
+    },
+    (initial) => /* @__PURE__ */ import_react22.default.createElement(SettingsForm, { initial, transport })
+  )));
+}
+var path = "/metrics/experiments";
+var label2 = "Эксперименты";
+var Component9 = ExperimentsScreen;
+var settingsPath = "/settings/experiments";
+var settingsLabel = "Эксперименты";
+var settingsComponent = ExperimentsSettingsScreen;
+var routes2 = Object.freeze([
+  Object.freeze({ path, label: label2, Component: Component9 }),
+  Object.freeze({ path: settingsPath, label: settingsLabel, Component: settingsComponent })
+]);
+
+// client-src/screens/agents.jsx
+var import_react24 = __toESM(require("react"), 1);
+var import_react25 = require("react");
+
+// client-src/styles/agents-css.js
+var agents_css_default = `
+@scope (.orch-agents) {
+  :scope {
+    --ic-refresh: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6'/%3E%3C/svg%3E");
+
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  h1, h2, h3, h4, p, figure { margin: 0; }
+  ol, ul { margin: 0; padding: 0; list-style: none; }
+  button { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  input, select, textarea { font: inherit; color: inherit; }
+  img, svg { display: block; }
+  table { width: 100%; border-collapse: collapse; }
+
+  /* ---------- иконки: маски app.css ---------- */
+  .i-refresh { --icon: var(--ic-refresh); }
+
+  /* ---------- страница: 04-metrics.css ---------- */
+  .dash {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 16px 20px 20px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  .dash-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .dash-head h1 {
+    font-size: var(--fs-h1);
+    line-height: var(--lh-h1);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .dash-sub {
+    margin-top: 2px;
+    color: var(--text-muted);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+  }
+  .table-scroll {
+    max-height: 258px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--r-icon);
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  /* 05-journal.css */
+  .feed-hint {
+    color: var(--text-muted);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+  }
+
+  /* ---------- кнопки: app.css (.btn) ---------- */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid transparent;
+    border-radius: var(--r-card);
+    font-family: var(--font-sans);
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out),
+      transform var(--dur-fast) var(--ease-out);
+  }
+  .btn .i { --sz: 16px; }
+  .btn:hover { border-color: var(--border-strong); background: var(--surface-2); }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-contrast); }
+  .btn-primary:hover { background: var(--accent-fill-hover); border-color: var(--accent-fill-hover); }
+  .btn-secondary { background: var(--surface); border-color: var(--border); color: var(--text); }
+  .btn-secondary:hover { background: var(--surface-2); border-color: var(--border-strong); }
+  .btn-danger { background: var(--danger-fill); border-color: var(--danger-fill); color: var(--danger-contrast); }
+  .btn-danger:hover { background: var(--danger-fill-hover); border-color: var(--danger-fill-hover); }
+  .btn-sm { height: 28px; padding: 0 10px; font-size: var(--fs-small); line-height: var(--lh-small); }
+  .btn-sm .i { --sz: 14px; }
+  .btn[disabled], .is-disabled { opacity: 0.4; pointer-events: none; cursor: not-allowed; }
+
+  /* ---------- сегменты: app.css (.seg) ---------- */
+  .seg {
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-card);
+    background: var(--surface-2);
+  }
+  .seg button {
+    display: inline-flex;
+    align-items: center;
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: var(--r-icon);
+    color: var(--text-dim);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+    font-weight: 500;
+    white-space: nowrap;
+    transition:
+      background var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
+  }
+  .seg button:hover { color: var(--text); }
+  .seg button.is-active { border-color: var(--border); background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+
+  /* ---------- подпись поля: app.css ---------- */
+  .field-label {
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+    font-weight: 500;
+    color: var(--text-dim);
+  }
+
+  /* ---------- модалка: app.css ---------- */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: var(--overlay);
+  }
+  .modal {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    width: 960px;
+    height: 720px;
+    max-width: calc(100vw - 32px);
+    max-height: 100vh;
+    overflow: hidden;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-panel);
+    box-shadow: var(--shadow-modal);
+    transform: translate(-50%, -50%);
+  }
+  .modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex: none;
+    height: 56px;
+    padding: 0 16px 0 24px;
+    border-bottom: 1px solid var(--border);
+  }
+  .modal-title { font-size: var(--fs-h1); line-height: var(--lh-h1); font-weight: 600; }
+  .modal-body { display: flex; flex: 1; min-height: 0; }
+  .modal-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex: none;
+    height: 64px;
+    padding: 0 24px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  /* ---------- состояния S10 внутри каркаса ---------- */
+  .orch-states.agents-state { flex: none; height: auto; min-height: 0; padding: 0; overflow: visible; background: transparent; gap: 8px; }
+  .agents-state .state-body { padding: 12px 0; }
+
+  /* ---------- экран: AGENTS_CSS из Agents.tsx (1:1) ---------- */
+  .agents-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+  .agents-count { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .agents-scroll { max-height: 420px; }
+  .agents-table { width: 100%; border-collapse: collapse; font-size: var(--fs-small); line-height: var(--lh-small); }
+  .agents-table th { position: sticky; top: 0; z-index: 1; padding: 7px 10px; border-bottom: 1px solid var(--border); background: var(--surface); color: var(--text-muted); font-weight: 500; text-align: left; white-space: nowrap; }
+  .agents-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  .agents-table tbody tr:last-child td { border-bottom: 0; }
+  .agents-name { font-variant-numeric: tabular-nums; }
+  .agents-arm { margin-left: 6px; padding: 1px 5px; border-radius: var(--r-chip); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .agents-model { color: var(--text-muted); }
+  .agents-table time { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .agent-status { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; white-space: nowrap; }
+  .agent-status.is-running { background: var(--accent-soft); color: var(--accent-ink); }
+  .agent-status.is-idle { background: var(--surface-2); color: var(--text-muted); }
+  .agent-status.is-stale { background: var(--warning-soft); color: var(--warning-ink); }
+  .agent-status.is-dead { background: var(--danger-soft); color: var(--danger-ink); }
+  .agent-status.is-retired { background: var(--surface-2); color: var(--text-dim); }
+  .agents-filter-empty { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px 0; }
+  .agents-actions { display: flex; align-items: center; gap: 6px; }
+  .agents-actions .btn { white-space: nowrap; }
+  .agents-pending { margin-left: 6px; color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .agents-action-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--danger); border-radius: var(--r-card); background: var(--danger-soft); color: var(--danger-ink); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .agents-modal { width: 440px; max-width: calc(100vw - 32px); }
+  .agents-retire-reason { min-height: 76px; resize: vertical; }
+  .agents-retire-error { margin: 6px 0 0; color: var(--danger-ink); font-size: var(--fs-small); line-height: var(--lh-small); }
+  .agents-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+}
+`;
+
+// client-src/screens/agents.jsx
+var AGENT_REFRESH_MS = 5e3;
+var AGENT_STATUSES = Object.freeze(["running", "idle", "stale", "dead", "retired"]);
+var AGENT_STATUS_LABELS = Object.freeze({
+  running: "идёт",
+  idle: "ждёт",
+  stale: "висит",
+  dead: "упал",
+  retired: "выведен"
+});
+var AGENT_TOOLS = Object.freeze({
+  list: "agentStatus",
+  ping: "agentPing",
+  retire: "agentRetire"
+});
+var AgentDataError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "AgentDataError";
+    this.code = "MALFORMED";
+  }
+};
+var malformed3 = (message) => {
+  throw new AgentDataError(message);
+};
+var isObject6 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+var textOf2 = (value) => typeof value === "string" && value.trim() ? value.trim() : null;
+var isAgentStatus = (value) => typeof value === "string" && AGENT_STATUSES.includes(value);
+function parseAgent(value) {
+  if (!isObject6(value)) malformed3("Агент - не объект");
+  const id = textOf2(value.id) ?? textOf2(value.name);
+  if (!id) malformed3("У агента нет id");
+  if (!isAgentStatus(value.status)) malformed3("У агента " + id + " неизвестный статус");
+  const arm = value.arm;
+  return {
+    id,
+    status: value.status,
+    cardId: textOf2(value.cardId),
+    model: textOf2(value.model),
+    lastContactAt: textOf2(value.lastContactAt) ?? textOf2(value.lastSeenAt) ?? textOf2(value.lastActionAt),
+    arm: arm === 0 || arm === 1 ? arm : null
+  };
+}
+function parseAgentsPage(payload) {
+  if (!isObject6(payload)) malformed3("Ответ agentStatus - не объект");
+  if (!Array.isArray(payload.agents)) malformed3("Ответ agentStatus без списка агентов");
+  const cursor = typeof payload.cursor === "number" && Number.isFinite(payload.cursor) ? payload.cursor : null;
+  return { agents: payload.agents.map(parseAgent), cursor };
+}
+function dedupeById3(items) {
+  const byId = /* @__PURE__ */ new Map();
+  for (const item of items) byId.set(item.id, item);
+  return [...byId.values()];
+}
+function formatContact(iso, now = Date.now()) {
+  if (!iso) return "—";
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "—";
+  const ageMin = Math.floor((now - ms) / 6e4);
+  if (ageMin < 1) return "только что";
+  if (ageMin < 60) return ageMin + " мин назад";
+  const hours = Math.floor(ageMin / 60);
+  if (hours < 24) return hours + " ч назад";
+  return Math.floor(hours / 24) + " дн назад";
+}
+function statusCounts(agents) {
+  const counts = { running: 0, idle: 0, stale: 0, dead: 0, retired: 0 };
+  for (const agent of agents) counts[agent.status] += 1;
+  return counts;
+}
+async function loadAgents(transport, cursor = null) {
+  const payload = await transport.call(AGENT_TOOLS.list, cursor === null ? {} : { cursor });
+  return parseAgentsPage(payload);
+}
+function describeError11(cause) {
+  const message = cause?.message ?? String(cause);
+  if (isNotConnected(cause)) {
+    return {
+      title: "Агенты не подключены",
+      message,
+      hint: "У агентских инструментов нет роутов панели: экран заполнится, когда оркестратор подключит agentStatus/agentPing.",
+      notConnected: true
+    };
+  }
+  if (cause?.code === "MALFORMED") {
+    return { title: "Ответ агентов не по контракту", message, hint: "Обновите панель и плагин оркестратора." };
+  }
+  return { message };
+}
+function dataOf2(state) {
+  return state.status === "ready" ? state.data : state.lastData;
+}
+function toToolError(error) {
+  if (error instanceof ToolError) return error;
+  return new ToolError(error?.code ?? "ERROR", error?.message ?? String(error));
+}
+function replaceAgent(state, next) {
+  if (state.status !== "ready") return state;
+  return { ...state, data: state.data.map((agent) => agent.id === next.id ? next : agent) };
+}
+function useAgentsFeed(transport, refreshMs) {
+  const [state, setState] = (0, import_react25.useState)({ status: "loading" });
+  const [cursor, setCursor] = (0, import_react25.useState)(null);
+  const [refreshing, setRefreshing] = (0, import_react25.useState)(false);
+  const [pending, setPending] = (0, import_react25.useState)({});
+  const [actionError2, setActionError] = (0, import_react25.useState)(null);
+  const cursorRef = (0, import_react25.useRef)(null);
+  const aliveRef = (0, import_react25.useRef)(true);
+  const inFlightRef = (0, import_react25.useRef)(false);
+  const pendingRef = (0, import_react25.useRef)({});
+  const load = (0, import_react25.useCallback)(async (silent) => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    if (silent) setRefreshing(true);
+    else setState((prev) => ({ status: "loading", lastData: dataOf2(prev) }));
+    try {
+      const page = await loadAgents(transport, cursorRef.current);
+      if (!aliveRef.current) return;
+      cursorRef.current = page.cursor;
+      setCursor(page.cursor);
+      if (Object.keys(pendingRef.current).length) return;
+      const agents = dedupeById3(page.agents);
+      setState(agents.length ? { status: "ready", data: agents } : { status: "empty" });
+    } catch (cause) {
+      if (!aliveRef.current) return;
+      setState((prev) => ({
+        status: cause?.code === "OFFLINE" ? "offline" : "error",
+        error: describeError11(cause),
+        lastData: dataOf2(prev)
+      }));
+    } finally {
+      inFlightRef.current = false;
+      if (aliveRef.current) setRefreshing(false);
+    }
+  }, [transport]);
+  const setPendingFor = (0, import_react25.useCallback)((id, action) => {
+    const next = { ...pendingRef.current };
+    if (action) next[id] = action;
+    else delete next[id];
+    pendingRef.current = next;
+    setPending(next);
+  }, []);
+  const applyAgent = (0, import_react25.useCallback)((agent) => {
+    setState((prev) => replaceAgent(prev, agent));
+  }, []);
+  const runAgentAction = (0, import_react25.useCallback)(async (agent, action, run) => {
+    if (pendingRef.current[agent.id]) return null;
+    setActionError(null);
+    setPendingFor(agent.id, action);
+    if (action === "retire") applyAgent({ ...agent, status: "retired", cardId: null });
+    let failure = null;
+    try {
+      await run();
+    } catch (error) {
+      failure = toToolError(error);
+    } finally {
+      setPendingFor(agent.id, null);
+    }
+    if (failure) {
+      if (action === "retire") applyAgent(agent);
+      return failure;
+    }
+    await load(true);
+    return null;
+  }, [applyAgent, load, setPendingFor]);
+  const ping = (0, import_react25.useCallback)(async (agent) => {
+    const failure = await runAgentAction(agent, "ping", () => transport.call(AGENT_TOOLS.ping, { agent: agent.id }));
+    if (failure) setActionError(failure.message);
+  }, [runAgentAction, transport]);
+  const retire = (0, import_react25.useCallback)(
+    (agent, reason) => runAgentAction(agent, "retire", () => transport.call(AGENT_TOOLS.retire, { agent: agent.id, reason })),
+    [runAgentAction, transport]
+  );
+  (0, import_react25.useEffect)(() => {
+    aliveRef.current = true;
+    void load(false);
+    return () => {
+      aliveRef.current = false;
+    };
+  }, [load]);
+  const pendingCount = Object.keys(pending).length;
+  (0, import_react25.useEffect)(() => {
+    if (refreshMs <= 0 || pendingCount > 0) return void 0;
+    const timer = window.setInterval(() => {
+      void load(true);
+    }, refreshMs);
+    return () => window.clearInterval(timer);
+  }, [load, refreshMs, pendingCount]);
+  const reload = (0, import_react25.useCallback)(() => {
+    void load(false);
+  }, [load]);
+  const dismissActionError = (0, import_react25.useCallback)(() => setActionError(null), []);
+  return { state, cursor, refreshing, reload, pending, actionError: actionError2, dismissActionError, ping, retire };
+}
+var CHANNEL_BADGE2 = Object.freeze({
+  label: "канал выкл",
+  title: "Realtime-канал не подключён",
+  style: Object.freeze({
+    display: "inline-flex",
+    alignItems: "center",
+    height: 20,
+    padding: "0 6px",
+    borderRadius: "var(--r-chip)",
+    fontSize: "var(--fs-micro)",
+    lineHeight: "var(--lh-micro)",
+    fontWeight: 600,
+    whiteSpace: "nowrap",
+    background: "var(--surface-2)",
+    color: "var(--text-muted)"
+  })
+});
+function AgentStatusCell({ agent, pending }) {
+  return /* @__PURE__ */ import_react24.default.createElement(import_react24.default.Fragment, null, /* @__PURE__ */ import_react24.default.createElement("span", { className: "agent-status is-" + agent.status }, AGENT_STATUS_LABELS[agent.status]), pending === "ping" ? /* @__PURE__ */ import_react24.default.createElement("span", { className: "agents-pending", "aria-live": "polite" }, "пинг…") : null);
+}
+function AgentTable({ agents, pending, onPing, onRetire }) {
+  return /* @__PURE__ */ import_react24.default.createElement("div", { className: "table-scroll agents-scroll" }, /* @__PURE__ */ import_react24.default.createElement("table", { className: "agents-table", "aria-label": "Агенты" }, /* @__PURE__ */ import_react24.default.createElement("thead", null, /* @__PURE__ */ import_react24.default.createElement("tr", null, /* @__PURE__ */ import_react24.default.createElement("th", { scope: "col" }, "агент"), /* @__PURE__ */ import_react24.default.createElement("th", { scope: "col" }, "статус"), /* @__PURE__ */ import_react24.default.createElement("th", { scope: "col" }, "карточка"), /* @__PURE__ */ import_react24.default.createElement("th", { scope: "col" }, "модель"), /* @__PURE__ */ import_react24.default.createElement("th", { scope: "col" }, "последний контакт"), /* @__PURE__ */ import_react24.default.createElement("th", { scope: "col" }, "действия"))), /* @__PURE__ */ import_react24.default.createElement("tbody", null, agents.map((agent) => /* @__PURE__ */ import_react24.default.createElement("tr", { key: agent.id }, /* @__PURE__ */ import_react24.default.createElement("td", { className: "mono agents-name" }, agent.id, agent.arm === null ? null : /* @__PURE__ */ import_react24.default.createElement("span", { className: "agents-arm" }, "arm ", agent.arm)), /* @__PURE__ */ import_react24.default.createElement("td", null, /* @__PURE__ */ import_react24.default.createElement(AgentStatusCell, { agent, pending: pending[agent.id] })), /* @__PURE__ */ import_react24.default.createElement("td", { className: "mono" }, agent.cardId ?? "—"), /* @__PURE__ */ import_react24.default.createElement("td", { className: "agents-model" }, agent.model ?? "—"), /* @__PURE__ */ import_react24.default.createElement("td", null, /* @__PURE__ */ import_react24.default.createElement("time", { dateTime: agent.lastContactAt ?? void 0, title: agent.lastContactAt ?? "контакта не было" }, formatContact(agent.lastContactAt))), /* @__PURE__ */ import_react24.default.createElement("td", { className: "agents-actions" }, agent.status === "retired" ? null : /* @__PURE__ */ import_react24.default.createElement(import_react24.default.Fragment, null, /* @__PURE__ */ import_react24.default.createElement(
+    "button",
+    {
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      onClick: () => onPing(agent),
+      disabled: Boolean(pending[agent.id]),
+      "aria-busy": pending[agent.id] === "ping"
+    },
+    pending[agent.id] === "ping" ? "Пинг…" : "Пинг"
+  ), /* @__PURE__ */ import_react24.default.createElement(
+    "button",
+    {
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      onClick: () => onRetire(agent),
+      disabled: Boolean(pending[agent.id])
+    },
+    "Ретайр"
+  ))))))));
+}
+function RetireDialog({ agent, onClose, onSubmit }) {
+  const [reason, setReason] = (0, import_react25.useState)("");
+  const [error, setError] = (0, import_react25.useState)(null);
+  const [busy, setBusy] = (0, import_react25.useState)(false);
+  (0, import_react25.useEffect)(() => {
+    const onKey = (event) => {
+      if (event.key === "Escape" && !busy) onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [busy, onClose]);
+  async function submit() {
+    const trimmed = reason.trim();
+    if (!trimmed) {
+      setError("Причина обязательна: без неё агент не выводится");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const failure = await onSubmit(trimmed);
+    setBusy(false);
+    if (failure) setError(failure.message);
+    else onClose();
+  }
+  return /* @__PURE__ */ import_react24.default.createElement(import_react24.default.Fragment, null, /* @__PURE__ */ import_react24.default.createElement("div", { className: "modal-backdrop", "aria-hidden": "true", onClick: () => {
+    if (!busy) onClose();
+  } }), /* @__PURE__ */ import_react24.default.createElement("div", { className: "modal agents-modal", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "agents-retire-title" }, /* @__PURE__ */ import_react24.default.createElement("div", { className: "modal-head" }, /* @__PURE__ */ import_react24.default.createElement("h1", { className: "modal-title", id: "agents-retire-title" }, "Вывести агента")), /* @__PURE__ */ import_react24.default.createElement("div", { className: "modal-body" }, /* @__PURE__ */ import_react24.default.createElement("p", null, "Агент ", /* @__PURE__ */ import_react24.default.createElement("span", { className: "mono" }, agent.id), " получит статус «выведен»: строка останется в пуле, а действия станут недоступны."), /* @__PURE__ */ import_react24.default.createElement("div", null, /* @__PURE__ */ import_react24.default.createElement("label", { className: "field-label", htmlFor: "agents-retire-reason" }, "Причина"), /* @__PURE__ */ import_react24.default.createElement(
+    "textarea",
+    {
+      className: "input agents-retire-reason",
+      id: "agents-retire-reason",
+      value: reason,
+      placeholder: "Например: слот освобождён, модель больше не в пуле",
+      onChange: (event) => {
+        setReason(event.target.value);
+        if (error) setError(null);
+      },
+      disabled: busy,
+      autoFocus: true
+    }
+  )), error ? /* @__PURE__ */ import_react24.default.createElement("p", { className: "agents-retire-error", role: "alert" }, error) : null), /* @__PURE__ */ import_react24.default.createElement("div", { className: "modal-foot" }, /* @__PURE__ */ import_react24.default.createElement("div", { className: "agents-modal-actions" }, /* @__PURE__ */ import_react24.default.createElement("button", { className: "btn btn-secondary", type: "button", onClick: onClose, disabled: busy }, "Отмена"), /* @__PURE__ */ import_react24.default.createElement("button", { className: "btn btn-danger", type: "button", onClick: () => {
+    void submit();
+  }, disabled: busy, "aria-busy": busy }, busy ? "Ретайр…" : "Ретайр")))));
+}
+function AgentsScreen({ transport, refreshMs = AGENT_REFRESH_MS } = {}) {
+  const api = (0, import_react25.useMemo)(() => transport ?? createTransport(), [transport]);
+  const { state, cursor, refreshing, reload, pending, actionError: actionError2, dismissActionError, ping, retire } = useAgentsFeed(api, refreshMs);
+  const [status, setStatus] = (0, import_react25.useState)("all");
+  const [retireTarget, setRetireTarget] = (0, import_react25.useState)(null);
+  const countLabel = state.status === "ready" ? state.data.length + " агентов" : state.status === "empty" ? "0 агентов" : state.error?.notConnected ? "не подключено" : "…";
+  const refreshLabel = refreshMs > 0 ? "каждые " + Math.round(refreshMs / 1e3) + " с" : "вручную";
+  return /* @__PURE__ */ import_react24.default.createElement("section", { className: "surface-panel orch-agents", "aria-label": "Агенты" }, /* @__PURE__ */ import_react24.default.createElement("style", null, agents_css_default), /* @__PURE__ */ import_react24.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react24.default.createElement("div", { className: "dash" }, /* @__PURE__ */ import_react24.default.createElement("div", { className: "dash-head" }, /* @__PURE__ */ import_react24.default.createElement("div", null, /* @__PURE__ */ import_react24.default.createElement("h1", null, "Агенты"), /* @__PURE__ */ import_react24.default.createElement("p", { className: "dash-sub" }, "live-статус пула · ", countLabel, " · обновление ", refreshLabel, cursor === null ? "" : " · курсор " + cursor)), /* @__PURE__ */ import_react24.default.createElement("div", { className: "agents-toolbar", style: { margin: 0 } }, /* @__PURE__ */ import_react24.default.createElement("span", { role: "status", "aria-live": "polite", title: CHANNEL_BADGE2.title, style: CHANNEL_BADGE2.style }, CHANNEL_BADGE2.label), /* @__PURE__ */ import_react24.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: reload, disabled: refreshing, "aria-busy": refreshing }, /* @__PURE__ */ import_react24.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Обновить"))), /* @__PURE__ */ import_react24.default.createElement("div", { className: "orch-states agents-state" }, /* @__PURE__ */ import_react24.default.createElement(
+    StateView,
+    {
+      state,
+      onRetry: reload,
+      skeleton: "table",
+      empty: { title: "Агентов нет", text: "Пул пуст - агент появится после старта спавна." }
+    },
+    (data) => {
+      const counts = statusCounts(data);
+      const visible = status === "all" ? data : data.filter((agent) => agent.status === status);
+      return /* @__PURE__ */ import_react24.default.createElement(import_react24.default.Fragment, null, /* @__PURE__ */ import_react24.default.createElement("div", { className: "agents-toolbar" }, /* @__PURE__ */ import_react24.default.createElement("div", { className: "seg", role: "group", "aria-label": "Фильтр по статусу" }, /* @__PURE__ */ import_react24.default.createElement("button", { type: "button", className: status === "all" ? "is-active" : void 0, "aria-pressed": status === "all", onClick: () => setStatus("all") }, "все ", /* @__PURE__ */ import_react24.default.createElement("span", { className: "agents-count" }, data.length)), AGENT_STATUSES.map((value) => /* @__PURE__ */ import_react24.default.createElement(
+        "button",
+        {
+          key: value,
+          type: "button",
+          className: status === value ? "is-active" : void 0,
+          "aria-pressed": status === value,
+          onClick: () => setStatus(value)
+        },
+        AGENT_STATUS_LABELS[value],
+        " ",
+        /* @__PURE__ */ import_react24.default.createElement("span", { className: "agents-count" }, counts[value])
+      )))), actionError2 ? /* @__PURE__ */ import_react24.default.createElement("div", { className: "agents-action-error", role: "alert" }, /* @__PURE__ */ import_react24.default.createElement("span", null, actionError2), /* @__PURE__ */ import_react24.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: dismissActionError }, "Понятно")) : null, visible.length ? /* @__PURE__ */ import_react24.default.createElement(
+        AgentTable,
+        {
+          agents: visible,
+          pending,
+          onPing: (agent) => {
+            void ping(agent);
+          },
+          onRetire: setRetireTarget
+        }
+      ) : /* @__PURE__ */ import_react24.default.createElement("div", { className: "agents-filter-empty", role: "status" }, /* @__PURE__ */ import_react24.default.createElement("p", { className: "feed-hint" }, status === "all" ? "Агентов нет" : "Нет агентов со статусом «" + AGENT_STATUS_LABELS[status] + "»"), /* @__PURE__ */ import_react24.default.createElement("button", { className: "btn btn-secondary btn-sm", type: "button", onClick: () => setStatus("all") }, "Сбросить фильтр")));
+    }
+  ))), retireTarget ? /* @__PURE__ */ import_react24.default.createElement(
+    RetireDialog,
+    {
+      agent: retireTarget,
+      onClose: () => setRetireTarget(null),
+      onSubmit: (reason) => retire(retireTarget, reason)
+    }
+  ) : null);
+}
+var Component10 = AgentsScreen;
+
+// client-src/screens/new-card.jsx
+var import_react26 = __toESM(require("react"), 1);
+var import_react27 = require("react");
+
+// client-src/styles/new-card-css.js
+var new_card_css_default = `
+@scope (.orch-nc) {
+  :scope {
+    --ic-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
+    --ic-journal: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M8 6h12M8 12h12M8 18h12'/%3E%3Ccircle cx='4' cy='6' r='1'/%3E%3Ccircle cx='4' cy='12' r='1'/%3E%3Ccircle cx='4' cy='18' r='1'/%3E%3C/svg%3E");
+    --ic-eye: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    height: 100%;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  h1, p { margin: 0; }
+  button { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+
+  /* ---------- иконки: маски app.css, которых нет в S1 ---------- */
+  .i-plus { --icon: var(--ic-plus); } .i-journal { --icon: var(--ic-journal); } .i-eye { --icon: var(--ic-eye); }
+
+  /* ---------- модалка: app.css .modal + 11-new-card.css ---------- */
+  .modal { position: fixed; top: 50%; left: 50%; z-index: 50; display: flex; flex-direction: column; width: 960px; height: 720px; max-width: calc(100vw - 32px); max-height: 100vh; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-panel); box-shadow: var(--shadow-modal); transform: translate(-50%, -50%); }
+  .nc-modal { width: 640px; }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; height: 56px; padding: 0 16px 0 24px; border-bottom: 1px solid var(--border); }
+  .modal-title { font-size: var(--fs-h1); line-height: var(--lh-h1); font-weight: 600; }
+  .modal-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; height: 64px; padding: 0 24px; border-top: 1px solid var(--border); background: var(--surface); }
+  .modal-actions { display: flex; align-items: center; gap: 8px; }
+  .nc-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px 24px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .nc-form { display: flex; flex-direction: column; gap: 10px; }
+  .nc-grid { display: grid; gap: 12px; } .nc-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .nc-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .nc-grid--epic { grid-template-columns: 1.2fr 0.4fr 0.6fr; }
+  .nc-editor .md-area { height: 124px; }
+  .nc-foot-hint { color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .nc-state { flex: 1; min-height: 0; }
+
+  /* ---------- поля: app.css ---------- */
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .field-label { font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 500; color: var(--text-dim); }
+  .input, .select { width: 100%; min-width: 0; height: 32px; padding: 0 10px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+  .input::placeholder { color: var(--text-muted); opacity: 1; }
+  .input:hover, .select:hover { border-color: var(--border-strong); }
+  .input:focus, .select:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring); }
+  .input:disabled, .select:disabled { background: var(--bg); color: var(--text-dim); cursor: not-allowed; }
+  .select-wrap { position: relative; min-width: 0; }
+  .select-wrap .i { position: absolute; top: 50%; right: 9px; --sz: 14px; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
+  .select { appearance: none; -webkit-appearance: none; padding-right: 28px; font-size: var(--fs-small); line-height: var(--lh-small); cursor: pointer; }
+
+  /* ---------- кнопки: app.css ---------- */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--r-card); font-family: var(--font-sans); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 500; white-space: nowrap; cursor: pointer; text-decoration: none; transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+  .btn .i { --sz: 16px; }
+  .btn:hover { border-color: var(--border-strong); background: var(--surface-2); }
+  .btn-primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-contrast); }
+  .btn-primary:hover { background: var(--accent-fill-hover); border-color: var(--accent-fill-hover); }
+  .btn-secondary { background: var(--surface); border-color: var(--border); color: var(--text); }
+  .btn-secondary:hover { background: var(--surface-2); border-color: var(--border-strong); }
+  .btn[disabled] { opacity: 0.4; pointer-events: none; cursor: not-allowed; }
+  .btn-icon { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border: 1px solid transparent; border-radius: var(--r-icon); background: transparent; color: var(--text-muted); cursor: pointer; transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+  .btn-icon .i { --sz: 16px; }
+  .btn-icon:hover { background: var(--surface-2); color: var(--text); }
+
+  /* ---------- тип, критичность, сложность: app.css ---------- */
+  .type-picker, .prio-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 32px; }
+  .type-option, .prio-option { position: relative; display: inline-flex; cursor: pointer; }
+  .type-option input, .prio-option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .type-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-chip); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; letter-spacing: 0.01em; white-space: nowrap; }
+  .type-option .type-chip { height: 28px; padding: 0 10px; border: 1px solid transparent; pointer-events: none; }
+  .type-chip[data-type="feat"] { background: var(--type-feat-bg); color: var(--type-feat-ink); } .type-chip[data-type="bug"] { background: var(--type-bug-bg); color: var(--type-bug-ink); } .type-chip[data-type="process"] { background: var(--type-process-bg); color: var(--type-process-ink); } .type-chip[data-type="ci"] { background: var(--type-ci-bg); color: var(--type-ci-ink); } .type-chip[data-type="docs"] { background: var(--type-docs-bg); color: var(--type-docs-ink); } .type-chip[data-type="tech"] { background: var(--type-tech-bg); color: var(--type-tech-ink); }
+  .type-option input:checked + .type-chip, .prio-option input:checked + .prio-chip { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .type-option input:focus-visible + .type-chip, .prio-option input:focus-visible + .prio-chip { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .prio-chip { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--r-icon); background: var(--surface); color: var(--text); font-size: var(--fs-micro); font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; }
+  .prio-option input:checked + .prio-chip { border-color: transparent; background: var(--accent-soft); color: var(--accent-ink); }
+  .crit-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--crit-p3); }
+  .crit-dot[data-priority="P0"] { background: var(--crit-p0); } .crit-dot[data-priority="P1"] { background: var(--crit-p1); } .crit-dot[data-priority="P2"] { background: var(--crit-p2); } .crit-dot[data-priority="P3"] { background: var(--crit-p3); }
+  .seg { display: inline-flex; align-items: center; height: 32px; padding: 2px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface-2); }
+  .seg button { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--r-icon); color: var(--text-dim); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; white-space: nowrap; transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  .seg button.is-active { border-color: var(--border); background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+
+  /* ---------- markdown-редактор: app.css ---------- */
+  .md-editor { overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+  .md-editor:focus-within { border-color: var(--accent); box-shadow: var(--focus-ring); }
+  .md-toolbar { display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 6px; border-bottom: 1px solid var(--border); background: var(--bg); }
+  .md-btn { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-icon); color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-small); line-height: 1; font-weight: 600; }
+  .md-btn .i { --sz: 14px; }
+  .md-btn:hover, .md-btn[aria-pressed="true"] { background: var(--surface-2); color: var(--text); }
+  .md-area { display: block; width: 100%; height: 200px; padding: 10px 12px; border: 0; outline: 0; resize: none; background: var(--surface); color: var(--text); font-family: var(--font-mono); font-size: var(--fs-mono); line-height: 20px; }
+}
+`;
+
+// client-src/screens/new-card.jsx
+var TYPES = Object.freeze(["feat", "bug", "process", "ci", "docs", "tech"]);
+var PRIORITIES2 = Object.freeze(["P0", "P1", "P2", "P3"]);
+var SIZES = Object.freeze(["C1", "C2", "C3", "C4", "C5"]);
+var NOT_CONNECTED_TITLE3 = "Не подключено: у панели нет роута для этого действия";
+var NOT_CONNECTED_OPTIONS = Object.freeze([{ value: "", label: "Не подключено" }]);
+var MARKS = Object.freeze({ bold: ["**", "**", "текст"], list: ["- ", "", "пункт"], code: ["`", "`", "код"] });
+var INITIAL_FORM = Object.freeze({ title: "", type: "feat", priority: "P2", size: "C2", column: "", model: "", epic: "", order: "", release: "", tags: "", description: "" });
+var defaultColumnId = (columns) => (columns.find((column) => String(column.title).trim().toLowerCase() === "triage") ?? columns[0])?.id ?? "";
+function epicOptions(cards) {
+  const parents = new Set(cards.map((card) => card.parent).filter(Boolean));
+  return cards.filter((card) => parents.has(card.id)).map((card) => ({ value: card.id, label: card.id + " · " + card.title }));
+}
+var modelOptions = (settings) => (Array.isArray(settings?.pool?.models) ? settings.pool.models : []).map((entry) => String(entry.model)).filter(Boolean).map((model) => ({ value: model, label: model }));
+function describeError12(cause) {
+  const message = cause?.message ?? String(cause);
+  if (cause?.code !== "NOT_CONNECTED") return { title: "Не удалось загрузить форму", message };
+  return { title: "Форма не подключена", message, hint: "У board или settings нет роута панели: проверьте, что плагин оркестратора загружен." };
+}
+function useNewCardData(transport) {
+  const [state, setState] = (0, import_react27.useState)({ status: "loading" });
+  const [attempt, setAttempt] = (0, import_react27.useState)(0);
+  const reload = (0, import_react27.useCallback)(() => setAttempt((value) => value + 1), []);
+  (0, import_react27.useEffect)(() => {
+    let alive = true;
+    setState((prev) => ({ status: "loading", lastData: prev.data ?? prev.lastData }));
+    Promise.all([transport.board(), transport.settings()]).then(([board, settings]) => {
+      if (!alive) return;
+      const list = (value) => Array.isArray(value) ? value : [];
+      const data = { columns: list(board?.columns), cards: list(board?.cards), settings: settings?.settings ?? {} };
+      setState(data.columns.length ? { status: "ready", data } : { status: "empty", data });
+    }).catch((cause) => alive && setState((prev) => ({ status: cause?.code === "OFFLINE" ? "offline" : "error", error: describeError12(cause), lastData: prev.data ?? prev.lastData })));
+    return () => {
+      alive = false;
+    };
+  }, [transport, attempt]);
+  return [state, reload];
+}
+function SelectField({ id, label: label3, value, onChange, options, disabled = false, hint }) {
+  const change = onChange && ((event) => onChange(event.target.value));
+  return /* @__PURE__ */ import_react26.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react26.default.createElement("label", { className: "field-label", htmlFor: id }, label3), /* @__PURE__ */ import_react26.default.createElement("div", { className: "select-wrap" }, /* @__PURE__ */ import_react26.default.createElement("select", { className: "select", id, value, disabled, title: hint, onChange: change }, options.map((option) => /* @__PURE__ */ import_react26.default.createElement("option", { key: option.value, value: option.value }, option.label))), /* @__PURE__ */ import_react26.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })));
+}
+function TextField({ id, label: label3, value, onChange, ...rest }) {
+  return /* @__PURE__ */ import_react26.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react26.default.createElement("label", { className: "field-label", htmlFor: id }, label3), /* @__PURE__ */ import_react26.default.createElement("input", { className: "input", id, value, onChange: (event) => onChange(event.target.value), ...rest }));
+}
+function ChipPicker({ id, label: label3, name, values, value, onChange, kind, dot = false }) {
+  return /* @__PURE__ */ import_react26.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react26.default.createElement("span", { className: "field-label", id: id + "-label" }, label3), /* @__PURE__ */ import_react26.default.createElement("div", { className: kind + "-picker", role: "radiogroup", "aria-labelledby": id + "-label" }, values.map((item) => /* @__PURE__ */ import_react26.default.createElement("label", { className: kind + "-option", key: item }, /* @__PURE__ */ import_react26.default.createElement("input", { type: "radio", name, value: item, checked: value === item, onChange: () => onChange(item) }), /* @__PURE__ */ import_react26.default.createElement("span", { className: kind + "-chip", "data-type": kind === "type" ? item : void 0 }, dot ? /* @__PURE__ */ import_react26.default.createElement("i", { className: "crit-dot", "data-priority": item, "aria-hidden": "true" }) : null, item)))));
+}
+function MarkdownEditor2({ value, onChange }) {
+  const areaRef = (0, import_react27.useRef)(null);
+  const [preview, setPreview] = (0, import_react27.useState)(false);
+  const insert = (kind) => {
+    const area = areaRef.current;
+    if (!area) return;
+    const [before, after, placeholder] = MARKS[kind];
+    const start = area.selectionStart;
+    const end = area.selectionEnd;
+    area.setRangeText(before + (area.value.slice(start, end) || placeholder) + after, start, end, "end");
+    onChange(area.value);
+    area.focus();
+  };
+  const button = (kind, label3, content) => /* @__PURE__ */ import_react26.default.createElement("button", { className: "md-btn", type: "button", "aria-label": label3, onClick: () => insert(kind) }, content);
+  return /* @__PURE__ */ import_react26.default.createElement("div", { className: "md-editor nc-editor" }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "md-toolbar", role: "toolbar", "aria-label": "Форматирование описания" }, button("bold", "Жирный", "B"), button("list", "Список", /* @__PURE__ */ import_react26.default.createElement("i", { className: "i i-journal", "aria-hidden": "true" })), button("code", "Код", /* @__PURE__ */ import_react26.default.createElement(import_react26.default.Fragment, null, "</>")), /* @__PURE__ */ import_react26.default.createElement("button", { className: "md-btn", type: "button", "aria-label": "Предпросмотр", "aria-pressed": preview, onClick: () => setPreview((on) => !on) }, /* @__PURE__ */ import_react26.default.createElement("i", { className: "i i-eye", "aria-hidden": "true" }))), preview ? /* @__PURE__ */ import_react26.default.createElement("pre", { className: "md-area", role: "document" }, value || "Пусто") : /* @__PURE__ */ import_react26.default.createElement("textarea", { ref: areaRef, className: "md-area", id: "new-card-desc", "aria-label": "Описание карточки", spellCheck: false, value, onChange: (event) => onChange(event.target.value) }));
+}
+function NewCardDialog({ columns, cards, settings }) {
+  const [form, setForm] = (0, import_react27.useState)(INITIAL_FORM);
+  const update = (patch) => setForm((current) => ({ ...current, ...patch }));
+  const epics = epicOptions(cards);
+  const models = modelOptions(settings);
+  return /* @__PURE__ */ import_react26.default.createElement("div", { className: "modal nc-modal", role: "dialog", "aria-modal": "true", "aria-labelledby": "nc-modal-title" }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "modal-head" }, /* @__PURE__ */ import_react26.default.createElement("h1", { className: "modal-title", id: "nc-modal-title" }, "Новая карточка"), /* @__PURE__ */ import_react26.default.createElement("a", { className: "btn-icon", href: "#/board", "aria-label": "Закрыть форму" }, /* @__PURE__ */ import_react26.default.createElement("i", { className: "i i-x", "aria-hidden": "true" }))), /* @__PURE__ */ import_react26.default.createElement("div", { className: "nc-body" }, /* @__PURE__ */ import_react26.default.createElement("form", { className: "nc-form", id: "new-card-form", onSubmit: (event) => event.preventDefault() }, /* @__PURE__ */ import_react26.default.createElement(TextField, { id: "new-card-title", label: "Заголовок", type: "text", value: form.title, onChange: (title) => update({ title }), required: true }), /* @__PURE__ */ import_react26.default.createElement(ChipPicker, { id: "new-card-type", label: "Тип", name: "new-card-type", values: TYPES, value: form.type, onChange: (type) => update({ type }), kind: "type" }), /* @__PURE__ */ import_react26.default.createElement("div", { className: "nc-grid nc-grid--2" }, /* @__PURE__ */ import_react26.default.createElement(ChipPicker, { id: "new-card-prio", label: "Критичность", name: "new-card-prio", values: PRIORITIES2, value: form.priority, onChange: (priority) => update({ priority }), kind: "prio", dot: true }), /* @__PURE__ */ import_react26.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react26.default.createElement("span", { className: "field-label", id: "new-card-size-label" }, "Сложность"), /* @__PURE__ */ import_react26.default.createElement("div", { className: "seg", role: "group", "aria-labelledby": "new-card-size-label" }, SIZES.map((size) => /* @__PURE__ */ import_react26.default.createElement("button", { key: size, type: "button", className: form.size === size ? "is-active" : "", "aria-pressed": form.size === size, onClick: () => update({ size }) }, size))))), /* @__PURE__ */ import_react26.default.createElement("div", { className: "nc-grid nc-grid--3" }, /* @__PURE__ */ import_react26.default.createElement(SelectField, { id: "new-card-column", label: "Колонка", value: form.column || defaultColumnId(columns), onChange: (value) => update({ column: value }), options: columns.map((item) => ({ value: item.id, label: item.title })) }), /* @__PURE__ */ import_react26.default.createElement(SelectField, { id: "new-card-agent", label: "Агент", value: "", options: NOT_CONNECTED_OPTIONS, disabled: true, hint: NOT_CONNECTED_TITLE3 }), /* @__PURE__ */ import_react26.default.createElement(SelectField, { id: "new-card-model", label: "Модель", value: form.model || models[0]?.value || "", onChange: (value) => update({ model: value }), options: models.length ? models : NOT_CONNECTED_OPTIONS, disabled: !models.length, hint: models.length ? void 0 : NOT_CONNECTED_TITLE3 })), /* @__PURE__ */ import_react26.default.createElement("div", { className: "nc-grid nc-grid--epic" }, /* @__PURE__ */ import_react26.default.createElement(SelectField, { id: "new-card-epic", label: "Эпик", value: form.epic, onChange: (epic) => update({ epic }), options: [{ value: "", label: "Без эпика" }, ...epics] }), /* @__PURE__ */ import_react26.default.createElement(TextField, { id: "new-card-order", label: "№ в эпике", type: "number", min: "1", placeholder: "—", value: form.order, onChange: (order) => update({ order }) }), /* @__PURE__ */ import_react26.default.createElement(TextField, { id: "new-card-release", label: "Релиз", type: "text", placeholder: "Без релиза", value: form.release, onChange: (release) => update({ release }) })), /* @__PURE__ */ import_react26.default.createElement(TextField, { id: "new-card-tags", label: "Теги", type: "text", placeholder: "через запятую", value: form.tags, onChange: (tags) => update({ tags }) }), /* @__PURE__ */ import_react26.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react26.default.createElement("label", { className: "field-label", htmlFor: "new-card-desc" }, "Описание"), /* @__PURE__ */ import_react26.default.createElement(MarkdownEditor2, { value: form.description, onChange: (description) => update({ description }) })))), /* @__PURE__ */ import_react26.default.createElement("div", { className: "modal-foot" }, /* @__PURE__ */ import_react26.default.createElement("span", { className: "nc-foot-hint" }, "Не подключено: создание карточки появится с роутом панели."), /* @__PURE__ */ import_react26.default.createElement("div", { className: "modal-actions" }, /* @__PURE__ */ import_react26.default.createElement("a", { className: "btn btn-secondary", href: "#/board" }, "Отмена"), /* @__PURE__ */ import_react26.default.createElement("button", { className: "btn btn-primary", type: "button", disabled: true, title: NOT_CONNECTED_TITLE3 }, /* @__PURE__ */ import_react26.default.createElement("i", { className: "i i-plus", "aria-hidden": "true" }), "Создать карточку"))));
+}
+function NewCardScreen({ transport: provided }) {
+  const transport = (0, import_react27.useMemo)(() => provided ?? createTransport(), [provided]);
+  const [state, reload] = useNewCardData(transport);
+  const renderForm = (data) => /* @__PURE__ */ import_react26.default.createElement(NewCardDialog, { columns: data.columns, cards: data.cards, settings: data.settings });
+  return /* @__PURE__ */ import_react26.default.createElement("section", { className: "orch-nc", "aria-label": "Новая карточка" }, /* @__PURE__ */ import_react26.default.createElement("style", null, new_card_css_default), state.status === "ready" ? renderForm(state.data) : /* @__PURE__ */ import_react26.default.createElement("div", { className: "orch-states nc-state" }, /* @__PURE__ */ import_react26.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react26.default.createElement(StateView, { state, skeleton: "list", onRetry: reload, empty: { title: "Нет колонок", text: "Доска пуста: форме некуда положить карточку." } }, renderForm)));
+}
+var Component11 = NewCardScreen;
 
 // client-src/shell.jsx
 var PANEL_ID = "@local/dsh-orchestrator";
@@ -11328,21 +14091,21 @@ function installPanelStyles(doc = globalThis.document) {
   return () => style.remove();
 }
 function currentPath(location = globalThis.location) {
-  const path = String(location?.hash ?? "").replace(/^#/, "");
-  return path.startsWith("/") ? path : "/board";
+  const path2 = String(location?.hash ?? "").replace(/^#/, "");
+  return path2.startsWith("/") ? path2 : "/board";
 }
 function useRoute() {
-  const [path, setPath] = (0, import_react22.useState)(() => currentPath());
-  (0, import_react22.useEffect)(() => {
+  const [path2, setPath] = (0, import_react29.useState)(() => currentPath());
+  (0, import_react29.useEffect)(() => {
     const onChange = () => setPath(currentPath());
     globalThis.addEventListener?.("hashchange", onChange);
     return () => globalThis.removeEventListener?.("hashchange", onChange);
   }, []);
-  const navigate = (0, import_react22.useCallback)((next) => {
+  const navigate = (0, import_react29.useCallback)((next) => {
     if (globalThis.location) globalThis.location.hash = next;
     setPath(next);
   }, []);
-  return [path, navigate];
+  return [path2, navigate];
 }
 function storedThemeChoice() {
   try {
@@ -11356,46 +14119,46 @@ function systemTheme() {
   return globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 function usePanelTheme() {
-  const [choice, setChoice] = (0, import_react22.useState)(storedThemeChoice);
-  const [system, setSystem] = (0, import_react22.useState)(systemTheme);
-  (0, import_react22.useEffect)(() => {
+  const [choice, setChoice] = (0, import_react29.useState)(storedThemeChoice);
+  const [system, setSystem] = (0, import_react29.useState)(systemTheme);
+  (0, import_react29.useEffect)(() => {
     const media = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
     if (!media) return;
     const onChange = () => setSystem(media.matches ? "dark" : "light");
     media.addEventListener?.("change", onChange);
     return () => media.removeEventListener?.("change", onChange);
   }, []);
-  (0, import_react22.useEffect)(() => {
+  (0, import_react29.useEffect)(() => {
     try {
       globalThis.localStorage?.setItem(THEME_KEY, choice);
     } catch {
     }
   }, [choice]);
-  const cycle = (0, import_react22.useCallback)(() => {
+  const cycle = (0, import_react29.useCallback)(() => {
     setChoice((current) => current === "light" ? "dark" : current === "dark" ? "system" : "light");
   }, []);
   return { choice, resolved: choice === "system" ? system : choice, cycle };
 }
-function activeTab(path) {
-  if (path.startsWith("/agents")) return "agents";
-  if (path.startsWith("/releases")) return "releases";
-  if (path.startsWith("/metrics")) return "metrics";
-  if (path.startsWith("/journal")) return "journal";
-  if (path.startsWith("/settings")) return "settings";
+function activeTab(path2) {
+  if (path2.startsWith("/agents")) return "agents";
+  if (path2.startsWith("/releases")) return "releases";
+  if (path2.startsWith("/metrics")) return "metrics";
+  if (path2.startsWith("/journal")) return "journal";
+  if (path2.startsWith("/settings")) return "settings";
   return "board";
 }
 function PanelLink({ to, navigate, children, ...rest }) {
-  return /* @__PURE__ */ import_react21.default.createElement("a", { href: "#" + to, ...rest, onClick: (event) => {
+  return /* @__PURE__ */ import_react28.default.createElement("a", { href: "#" + to, ...rest, onClick: (event) => {
     event.preventDefault();
     navigate(to);
   } }, children);
 }
 function BrandMark() {
-  return /* @__PURE__ */ import_react21.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react21.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react21.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react21.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react21.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react21.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react21.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
+  return /* @__PURE__ */ import_react28.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react28.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react28.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react28.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react28.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react28.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react28.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
 }
 var SEARCH_WRAP_STYLE = { position: "relative", flex: "0 1 200px", minWidth: 0 };
 function GlobalSearch({ search, onSearch }) {
-  return /* @__PURE__ */ import_react21.default.createElement("div", { className: "search", style: SEARCH_WRAP_STYLE }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react21.default.createElement(
+  return /* @__PURE__ */ import_react28.default.createElement("div", { className: "search", style: SEARCH_WRAP_STYLE }, /* @__PURE__ */ import_react28.default.createElement("i", { className: "i i-search", "aria-hidden": "true" }), /* @__PURE__ */ import_react28.default.createElement(
     "input",
     {
       className: "input",
@@ -11405,13 +14168,13 @@ function GlobalSearch({ search, onSearch }) {
       value: search,
       onChange: (event) => onSearch(event.target.value)
     }
-  ), search ? /* @__PURE__ */ import_react21.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => onSearch("") }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null);
+  ), search ? /* @__PURE__ */ import_react28.default.createElement("button", { className: "search-clear", type: "button", "aria-label": "Очистить поиск", onClick: () => onSearch("") }, /* @__PURE__ */ import_react28.default.createElement("i", { className: "i i-x", "aria-hidden": "true" })) : null);
 }
 var HINT_STYLE = { margin: 0, padding: "8px 14px", color: "var(--text-muted)", fontSize: "var(--fs-small)", lineHeight: "var(--lh-small)" };
 function NotificationCenter() {
-  const [open, setOpen] = (0, import_react22.useState)(false);
-  const wrapRef = (0, import_react22.useRef)(null);
-  (0, import_react22.useEffect)(() => {
+  const [open, setOpen] = (0, import_react29.useState)(false);
+  const wrapRef = (0, import_react29.useRef)(null);
+  (0, import_react29.useEffect)(() => {
     if (!open) return;
     const onDown = (event) => {
       if (!wrapRef.current?.contains(event.target)) setOpen(false);
@@ -11426,7 +14189,7 @@ function NotificationCenter() {
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
-  return /* @__PURE__ */ import_react21.default.createElement("div", { ref: wrapRef, style: { position: "relative" } }, /* @__PURE__ */ import_react21.default.createElement(
+  return /* @__PURE__ */ import_react28.default.createElement("div", { ref: wrapRef, style: { position: "relative" } }, /* @__PURE__ */ import_react28.default.createElement(
     "button",
     {
       className: "app-bell",
@@ -11435,13 +14198,13 @@ function NotificationCenter() {
       "aria-expanded": open,
       onClick: () => setOpen((value) => !value)
     },
-    /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" })
-  ), open ? /* @__PURE__ */ import_react21.default.createElement("div", { className: "notif-center", style: { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 100 } }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react21.default.createElement("button", { className: "notif-readall", type: "button", disabled: true }, "Прочитать все")), /* @__PURE__ */ import_react21.default.createElement("div", { className: "notif-list" }, /* @__PURE__ */ import_react21.default.createElement("p", { style: HINT_STYLE }, "Уведомлений нет"))) : null);
+    /* @__PURE__ */ import_react28.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" })
+  ), open ? /* @__PURE__ */ import_react28.default.createElement("div", { className: "notif-center", style: { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 100 } }, /* @__PURE__ */ import_react28.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react28.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react28.default.createElement("button", { className: "notif-readall", type: "button", disabled: true }, "Прочитать все")), /* @__PURE__ */ import_react28.default.createElement("div", { className: "notif-list" }, /* @__PURE__ */ import_react28.default.createElement("p", { style: HINT_STYLE }, "Уведомлений нет"))) : null);
 }
-function ShellHeader({ path, navigate, theme, search, onSearch }) {
-  const active = activeTab(path);
+function ShellHeader({ path: path2, navigate, theme, search, onSearch }) {
+  const active = activeTab(path2);
   const themeLabel = theme.choice === "system" ? "системная" : theme.choice === "light" ? "светлая" : "тёмная";
-  return /* @__PURE__ */ import_react21.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react21.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react21.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react21.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react21.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react21.default.createElement(GlobalSearch, { search, onSearch })), /* @__PURE__ */ import_react21.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react21.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react21.default.createElement("div", { className: "app-header-right" }, /* @__PURE__ */ import_react21.default.createElement("button", { className: "app-project", type: "button", "aria-label": "Проект: " + PROJECT_NAME }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react21.default.createElement("span", { className: "app-project-name" }, PROJECT_NAME), /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react21.default.createElement(
+  return /* @__PURE__ */ import_react28.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react28.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react28.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react28.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react28.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react28.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react28.default.createElement(GlobalSearch, { search, onSearch })), /* @__PURE__ */ import_react28.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react28.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react28.default.createElement("div", { className: "app-header-right" }, /* @__PURE__ */ import_react28.default.createElement("button", { className: "app-project", type: "button", "aria-label": "Проект: " + PROJECT_NAME }, /* @__PURE__ */ import_react28.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react28.default.createElement("span", { className: "app-project-name" }, PROJECT_NAME), /* @__PURE__ */ import_react28.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react28.default.createElement(
     "button",
     {
       className: "btn-icon tip",
@@ -11450,11 +14213,11 @@ function ShellHeader({ path, navigate, theme, search, onSearch }) {
       "aria-label": "Переключить тему (сейчас " + themeLabel + ")",
       onClick: theme.cycle
     },
-    /* @__PURE__ */ import_react21.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
-  ), /* @__PURE__ */ import_react21.default.createElement(PanelLink, { className: "btn-icon tip", to: "/sidebar", navigate, "data-tip": "Боковая панель S7", "aria-label": "Боковая панель" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-panel-right", "aria-hidden": "true" })), /* @__PURE__ */ import_react21.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react21.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react21.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react21.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react21.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react21.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react21.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react21.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react21.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react21.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
+    /* @__PURE__ */ import_react28.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
+  ), /* @__PURE__ */ import_react28.default.createElement(PanelLink, { className: "btn-icon tip", to: "/sidebar", navigate, "data-tip": "Боковая панель S7", "aria-label": "Боковая панель" }, /* @__PURE__ */ import_react28.default.createElement("i", { className: "i i-panel-right", "aria-hidden": "true" })), /* @__PURE__ */ import_react28.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react28.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react28.default.createElement("summary", { className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react28.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react28.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react28.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react28.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react28.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react28.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react28.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react28.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react28.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react28.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react28.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
 }
 function PendingView({ tab }) {
-  return /* @__PURE__ */ import_react21.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react21.default.createElement(
+  return /* @__PURE__ */ import_react28.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react28.default.createElement(
     StateView2,
     {
       kind: "empty",
@@ -11463,49 +14226,64 @@ function PendingView({ tab }) {
     }
   ));
 }
-function RouteContent({ path, transport, search, onSearch }) {
-  if (path === "/board" || path.startsWith("/board/")) {
-    return /* @__PURE__ */ import_react21.default.createElement(BoardView, { transport, search, onSearch });
+function RouteContent({ path: path2, transport, search, onSearch }) {
+  if (path2 === "/board" || path2.startsWith("/board/")) {
+    return /* @__PURE__ */ import_react28.default.createElement(BoardView, { transport, search, onSearch });
   }
-  if (path === "/metrics" || path.startsWith("/metrics/")) {
-    return /* @__PURE__ */ import_react21.default.createElement(MetricsScreen, { transport });
+  if (path2 === "/metrics/experiments") {
+    return /* @__PURE__ */ import_react28.default.createElement(Component9, { transport });
   }
-  if (path === "/journal" || path.startsWith("/journal/")) {
-    return /* @__PURE__ */ import_react21.default.createElement(Component, { transport });
+  if (path2 === "/agents" || path2.startsWith("/agents/")) {
+    return /* @__PURE__ */ import_react28.default.createElement(Component10, { transport });
   }
-  if (path === "/sidebar" || path.startsWith("/sidebar/")) {
-    return /* @__PURE__ */ import_react21.default.createElement(Component2, { transport });
+  if (path2 === "/new-card" || path2.startsWith("/new-card/")) {
+    return /* @__PURE__ */ import_react28.default.createElement(Component11, { transport });
   }
-  if (path === "/notifications" || path.startsWith("/notifications/")) {
-    return /* @__PURE__ */ import_react21.default.createElement(Component5, { transport });
+  if (path2 === "/settings/experiments") {
+    return /* @__PURE__ */ import_react28.default.createElement(settingsComponent, { transport });
   }
-  if (path === "/epic" || path.startsWith("/epic/")) {
-    return /* @__PURE__ */ import_react21.default.createElement(Component6, { transport });
+  if (path2 === "/metrics" || path2.startsWith("/metrics/")) {
+    return /* @__PURE__ */ import_react28.default.createElement(MetricsScreen, { transport });
   }
-  if (path === "/review-queue" || path.startsWith("/review-queue/")) {
-    return /* @__PURE__ */ import_react21.default.createElement(Component7, { transport });
+  if (path2 === "/journal" || path2.startsWith("/journal/")) {
+    return /* @__PURE__ */ import_react28.default.createElement(Component2, { transport });
   }
-  if (path === "/settings/soul/history") {
-    return /* @__PURE__ */ import_react21.default.createElement(historyComponent, { transport });
+  if (path2 === "/sidebar" || path2.startsWith("/sidebar/")) {
+    return /* @__PURE__ */ import_react28.default.createElement(Component3, { transport });
   }
-  if (path === "/settings/soul") {
-    return /* @__PURE__ */ import_react21.default.createElement(Component4, { transport });
+  if (path2 === "/notifications" || path2.startsWith("/notifications/")) {
+    return /* @__PURE__ */ import_react28.default.createElement(Component6, { transport });
   }
-  if (path === "/settings" || path.startsWith("/settings/")) {
-    return /* @__PURE__ */ import_react21.default.createElement(Component3, { transport, route: path });
+  if (path2 === "/epic" || path2.startsWith("/epic/")) {
+    return /* @__PURE__ */ import_react28.default.createElement(Component, { transport });
   }
-  const tab = TABS.find((item) => path === item.path || path.startsWith(item.path + "/"));
-  return /* @__PURE__ */ import_react21.default.createElement(PendingView, { tab: tab ?? TABS[0] });
+  if (path2 === "/review-queue" || path2.startsWith("/review-queue/")) {
+    return /* @__PURE__ */ import_react28.default.createElement(Component7, { transport });
+  }
+  if (path2 === "/releases" || path2.startsWith("/releases/")) {
+    return /* @__PURE__ */ import_react28.default.createElement(Component8, { transport });
+  }
+  if (path2 === "/settings/soul/history") {
+    return /* @__PURE__ */ import_react28.default.createElement(historyComponent, { transport });
+  }
+  if (path2 === "/settings/soul") {
+    return /* @__PURE__ */ import_react28.default.createElement(Component5, { transport });
+  }
+  if (path2 === "/settings" || path2.startsWith("/settings/")) {
+    return /* @__PURE__ */ import_react28.default.createElement(Component4, { transport, route: path2 });
+  }
+  const tab = TABS.find((item) => path2 === item.path || path2.startsWith(item.path + "/"));
+  return /* @__PURE__ */ import_react28.default.createElement(PendingView, { tab: tab ?? TABS[0] });
 }
 function SidebarView({ size = 16 }) {
-  return /* @__PURE__ */ import_react21.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ import_react21.default.createElement("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }), /* @__PURE__ */ import_react21.default.createElement("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" }));
+  return /* @__PURE__ */ import_react28.default.createElement("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ import_react28.default.createElement("rect", { x: "2", y: "2.5", width: "12", height: "11", rx: "1.5" }), /* @__PURE__ */ import_react28.default.createElement("path", { d: "M2 6h12M6 6v7.5M10 6v7.5" }));
 }
 function AppShell({ transport: provided, initialSearch = "" }) {
-  const transport = (0, import_react22.useMemo)(() => provided ?? createTransport(), [provided]);
-  const [path, navigate] = useRoute();
-  const [search, setSearch] = (0, import_react22.useState)(initialSearch);
+  const transport = (0, import_react29.useMemo)(() => provided ?? createTransport(), [provided]);
+  const [path2, navigate] = useRoute();
+  const [search, setSearch] = (0, import_react29.useState)(initialSearch);
   const theme = usePanelTheme();
-  return /* @__PURE__ */ import_react21.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react21.default.createElement(ShellHeader, { path, navigate, theme, search, onSearch: setSearch }), /* @__PURE__ */ import_react21.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react21.default.createElement(RouteContent, { path, transport, search, onSearch: setSearch }))));
+  return /* @__PURE__ */ import_react28.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react28.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react28.default.createElement(ShellHeader, { path: path2, navigate, theme, search, onSearch: setSearch }), /* @__PURE__ */ import_react28.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react28.default.createElement(RouteContent, { path: path2, transport, search, onSearch: setSearch }))));
 }
 
 // client-src/entry.jsx
@@ -11535,10 +14313,10 @@ var plugin = {
             id: "dsh-orchestrator:orchestrator",
             title: () => "Оркестратор",
             description: () => "Доска, пул и настройки оркестратора",
-            icon: (size) => /* @__PURE__ */ import_react23.default.createElement(SidebarView, { size }),
+            icon: (size) => /* @__PURE__ */ import_react30.default.createElement(SidebarView, { size }),
             order: 31,
             single: true,
-            component: () => /* @__PURE__ */ import_react23.default.createElement(Component2, null)
+            component: () => /* @__PURE__ */ import_react30.default.createElement(Component3, null)
           }));
         }
       });
