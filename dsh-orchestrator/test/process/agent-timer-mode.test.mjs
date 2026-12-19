@@ -3,8 +3,9 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { copyScriptsFixture } from './lib/test-fixtures.mjs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { copyScriptsFixture } from '../../testlib/fixtures.mjs';
+import { afterEach, describe, it } from 'node:test';
+import { expect } from '../../testlib/expect.mjs';
 
 let dir = null;
 

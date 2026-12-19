@@ -1,14 +1,16 @@
-import { test } from 'vitest';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-import { copyScriptsFixture } from './lib/test-fixtures.mjs';
-import { seedBoardStore } from './tests/seed-board-store.mjs';
+import { copyScriptsFixture } from '../../testlib/fixtures.mjs';
+import { seedBoardStore } from '../../testlib/seed-board-store.mjs';
 
-const DISPATCH = join(process.cwd(), 'scripts', 'dispatch.mjs');
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const DISPATCH = join(ROOT, 'scripts', 'dispatch.mjs');
 
 const setup = (guardBody) => {
   const dir = mkdtempSync(join(tmpdir(), 'dispatch-'));

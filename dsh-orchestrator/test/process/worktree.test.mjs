@@ -5,10 +5,11 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { copyScriptsFixture } from './lib/test-fixtures.mjs';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { copyScriptsFixture } from '../../testlib/fixtures.mjs';
+import { afterEach, beforeEach, it } from 'node:test';
+import { expect } from '../../testlib/expect.mjs';
 
-import { bashPath, describeBash } from './lib/test-bash.mjs';
+import { bashPath, describeBash } from '../../testlib/test-bash.mjs';
 
 let base = null;
 let repo = null;
