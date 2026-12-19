@@ -4,6 +4,7 @@
  */
 import { ago, formatDateTime } from './dashboard-time.mjs';
 import { shortTitle } from './dashboard-sections.mjs';
+import { injectBudgetStatus } from './services/inject-source.mjs';
 
 const MISSING = (reason) => 'нет данных: ' + reason;
 
@@ -224,6 +225,29 @@ function sectionPool(pool) {
   return lines.join('\n');
 }
 
+function sectionInjectBudget(status) {
+  const lines = ['### 10. Инжект-бюджет (k5895)'];
+  if (!status) {
+    lines.push('- ' + MISSING('store.injects недоступен'));
+    return lines.join('\n');
+  }
+  if (status.error) {
+    lines.push('- ' + MISSING(status.error));
+    return lines.join('\n');
+  }
+  const usedKb = Math.round((Number(status.bytes ?? 0) / 1024) * 100) / 100;
+  const warn = status.warn ? ' · ВНИМАНИЕ: >80%' : '';
+  lines.push('- занято: ' + usedKb + '/' + status.limitKb + ' КБ · ' + (status.blocks ?? 0) + '/' + status.limitBlocks +
+    ' блоков · ' + (status.pct ?? 0) + '%' + warn);
+  lines.push('- активно: ' + names((status.active ?? []).map((item) => (typeof item === 'string' ? item : item.id)), 'нет') +
+    ' · исключено: ' + ((status.excluded ?? []).length
+      ? status.excluded.map((item) => item.id + '(' + item.score + ')').join(', ')
+      : 'нет'));
+  lines.push('- кандидаты на замену: ' + names(status.candidates ?? [], 'нет') +
+    ' · paused: ' + (status.pausedCount ?? 0) + ' · архив: ' + (status.archivedCount ?? 0));
+  return lines.join('\n');
+}
+
 export function renderTickReport(data = {}) {
   const now = data.now ? new Date(data.now) : new Date();
   const blocks = [
@@ -237,6 +261,7 @@ export function renderTickReport(data = {}) {
     sectionHypotheses(data.hypotheses),
     sectionNextCard(data.nextCard),
     sectionPool(data.pool),
+    sectionInjectBudget(data.injectBudget),
   ];
   return blocks.join('\n\n');
 }
@@ -512,5 +537,6 @@ export function buildTickReport({ store, now = new Date(), ...sources } = {}) {
     hypotheses: sources.hypotheses,
     nextCard: sources.nextCard ?? nextCardFromStore(store),
     pool: sources.pool ?? poolFromStore(store),
+    injectBudget: sources.injectBudget ?? (typeof store.injects?.list === 'function' ? injectBudgetStatus({ store, now: at }) : null),
   });
 }

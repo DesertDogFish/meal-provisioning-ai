@@ -10,7 +10,8 @@ import { currentProjectRoot } from '../project-root.mjs';
 import { mainCheckoutRoot } from '../session-files.mjs';
 
 /** Версия схемы, которую понимает этот код. БД с большей версией не открывается (downgrade запрещён). */
-export const SCHEMA_VERSION = 13;
+export const SCHEMA_VERSION = 14;
+
 export const DEFAULT_DB_RELATIVE_PATH = path.join('.dsh', 'orchestrator.db');
 export const DEFAULT_BUSY_TIMEOUT_MS = 5000;
 /** Сколько backup-копий БД держим перед миграциями (§6.6). */
@@ -87,6 +88,12 @@ const REQUIRED_COLUMNS = Object.freeze({
   }),
   iterations: Object.freeze({
     source: "TEXT NOT NULL DEFAULT 'manual'",
+  }),
+  inject_rules: Object.freeze({
+    reason: "TEXT NOT NULL DEFAULT ''",
+    core: 'INTEGER NOT NULL DEFAULT 0',
+    included_at: 'TEXT',
+    effect_at: 'TEXT',
   }),
 });
 

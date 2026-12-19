@@ -363,6 +363,10 @@ CREATE TABLE IF NOT EXISTS inject_rules (
   status         TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','paused','archived')),
   evidence       TEXT NOT NULL DEFAULT '',
   score          REAL NOT NULL DEFAULT 0,
+  reason         TEXT NOT NULL DEFAULT '',
+  core           INTEGER NOT NULL DEFAULT 0 CHECK (core IN (0,1)),
+  included_at    TEXT,
+  effect_at      TEXT,
   created_at     TEXT NOT NULL,
   updated_at     TEXT NOT NULL
 );
@@ -415,5 +419,6 @@ CREATE TABLE IF NOT EXISTS signal_runs (
   bucket TEXT PRIMARY KEY,
   ran_at TEXT NOT NULL
 );
+
 
 

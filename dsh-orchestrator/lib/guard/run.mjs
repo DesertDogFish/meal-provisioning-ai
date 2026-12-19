@@ -66,6 +66,9 @@ import { sectionForRule } from './sections.mjs';
 import { legacyStageCount, modeFindings } from './lib/mode-guard.mjs';
 import { projectExecFileSync, projectExecSync, projectFs, projectRoot, withProjectRoot } from './context.mjs';
 import { isKnowledgeArchived } from '../process/knowledge-archive.mjs';
+import { openStore } from '../store/index.mjs';
+import { resolveDbPath } from '../store/db.mjs';
+import { formatInjectBudgetLine, injectBudgetStatus } from '../services/inject-source.mjs';
 /**
  * k5805: движок guard. Тело перенесено из scripts/guard.mjs дословно - правила и пороги
  * не менялись. runGuard синхронный: проектный корень задаётся на время вызова
@@ -345,6 +348,29 @@ if (projectFs.existsSync(BUDGET_FILE) && projectFs.existsSync('scripts/inject-te
     if (silent.length) add('process-budget', `бюджет повышен без обоснования: ${silent.join(', ')}`, `добавь строку в tasks/waivers.jsonl: {"rule":"process-budget","id":"<ключ>","reason":"...","owner":"...","until":"..."}`);
   } catch { /* файла ещё нет в HEAD — это первая версия */ }
 }
+
+// k5895: бюджет инжекта store.injects (занято/лимит, %, активные/исключённые/кандидаты).
+try {
+  const dbFile = resolveDbPath({ root: projectRoot() });
+  if (projectFs.existsSync(dbFile)) {
+    const store = openStore({ file: dbFile });
+    try {
+      const status = injectBudgetStatus({ store });
+      if (status && (status.activeCount || status.pausedCount || status.archivedCount)) {
+        const line = formatInjectBudgetLine(status);
+        if (status.bytes > status.limitBytes || status.blocks > status.limitBlocks) {
+          add('инжект-бюджет', 'инжект-секция сверх бюджета: ' + line, 'уменьши активные правила или подними лимит injectKb/injectBlocks в store осознанно');
+        } else if (status.warn) {
+          notes.push('инжект-бюджет >80%: ' + line);
+        } else {
+          ok.push(line);
+        }
+      }
+    } finally {
+      store.close();
+    }
+  }
+} catch { /* store недоступен - проверка пропущена */ }
 
 {
   const headText = (file) => {

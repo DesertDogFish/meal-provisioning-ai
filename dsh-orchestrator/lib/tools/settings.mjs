@@ -67,6 +67,7 @@ const SECTION_BY_PREFIX = Object.freeze({
   brief: 'automation', worktree: 'automation',
   notifications: 'notifications', experiments: 'experiments',
   storage: 'data', migration: 'data', role: 'soul',
+  injectKb: 'automation', injectBlocks: 'automation',
 });
 
 export const sectionOfSettingKey = (key) => SECTION_BY_PREFIX[String(key).split('.')[0]] ?? 'all';

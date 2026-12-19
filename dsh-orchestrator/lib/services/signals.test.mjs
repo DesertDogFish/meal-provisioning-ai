@@ -160,7 +160,7 @@ describe('миграция схемы', () => {
     assert.equal(store.signals.hasRun('нет'), false);
     assert.deepEqual(store.signals.listObservations(), []);
     const version = new DatabaseSync(path.join(dir, 'orchestrator.db'), { readOnly: true });
-    assert.equal(Number(version.prepare('PRAGMA user_version').get().user_version), 13);
+    assert.equal(Number(version.prepare('PRAGMA user_version').get().user_version), 14);
     version.close();
   });
 });

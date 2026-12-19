@@ -1,4 +1,5 @@
 {
+  "injectKb": 8,
   "injectBlocks": 32,
   "injectHypotheses": 10,
   "doneLimit": 15,

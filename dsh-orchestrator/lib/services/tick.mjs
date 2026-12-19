@@ -39,6 +39,8 @@ import { pushGateProblems, unpushedMainMinutesOf } from '../push-gate.mjs';
 import { DEFAULT_STALE_PING_MIN, applyLiveStatus, collectAgentStatus } from './live-status.mjs';
 import { checkGuard } from './guard.mjs';
 import { collectSignalsOnce } from './signals.mjs';
+import { archiveStaleInjects } from '../inject-rules.mjs';
+
 
 /** Виды событий тика из канонического реестра O.2 (Приложение O.2 спеки). */
 export const TICK_KINDS = Object.freeze({
@@ -537,6 +539,18 @@ function collectSignalObservations({ store, nowMs }) {
   collectSignalsOnce({ store, now: new Date(nowMs) });
 }
 
+/**
+ * k5895: замер эффекта продолжается у включённых; нет эффекта за окно -> правило в архив,
+ * бюджет освобождается. Смотрим только записи с includedAt (включённые бюджетным механизмом).
+ */
+function archiveStaleInjectRules({ store, nowMs }) {
+  if (!store.injects?.list) return;
+  const raw = store.settings?.get?.('inject.effectWindowDays', undefined);
+  const windowDays = Number.isFinite(Number(raw)) && Number(raw) > 0 ? Number(raw) : 14;
+  archiveStaleInjects(store, { now: new Date(nowMs), windowDays });
+
+}
+
 /** Проверки тика в порядке событий: имя нужно для tick_error. */
 export const TICK_CHECKS = Object.freeze([
   ['reconcile_board', reconcileBoard],
@@ -548,6 +562,8 @@ export const TICK_CHECKS = Object.freeze([
   ['suspended_remind', checkSuspendedReminders],
   ['rotate_journals', rotateJournals],
   ['collect_signals', collectSignalObservations],
+  ['inject_effect', archiveStaleInjectRules],
+
   ['guard', checkGuard],
 ]);
 

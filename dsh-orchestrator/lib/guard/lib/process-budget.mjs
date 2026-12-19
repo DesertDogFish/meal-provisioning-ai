@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { projectFs } from '../context.mjs';
+import { DEFAULT_INJECT_BLOCKS, DEFAULT_INJECT_KB } from '../../inject-rules.mjs';
 
 export const BUDGET_FILE = 'scripts/process-budget.json';
 
@@ -18,6 +19,8 @@ export const BUDGET_FILE = 'scripts/process-budget.json';
  * Единый загрузчик: loadProcessBudget + processSettings.
  */
 export const DEFAULT_GUARD_SETTINGS = {
+  injectKb: DEFAULT_INJECT_KB,
+  injectBlocks: DEFAULT_INJECT_BLOCKS,
   injectHypotheses: 10,
   doneLimit: 15,
   staleMin: 15,
@@ -51,6 +54,8 @@ export function processSettings(budget = {}) {
   };
   const d = DEFAULT_GUARD_SETTINGS;
   return {
+    injectKb: num(budget.injectKb, d.injectKb, { min: 0 }),
+    injectBlocks: num(budget.injectBlocks, d.injectBlocks, { min: 0, int: true }),
     injectHypotheses: num(budget.injectHypotheses, d.injectHypotheses, { min: 0, int: true }),
     doneLimit: num(budget.doneLimit, d.doneLimit, { min: 0, int: true }),
     staleMin: num(budget.staleMin, d.staleMin, { min: 1 }),
@@ -91,7 +96,7 @@ export function measureProcess({ injectText = '', statFile = (p) => projectFs.st
 /** Храповик: увеличение бюджета должно быть оформлено, молча поднимать нельзя. */
 export function budgetIncreases(before = {}, after = {}) {
   const out = [];
-  for (const key of ['injectBlocks', 'injectHypotheses', 'doneLimit', 'staleMin', 'blockedMin', 'treeDirtyMax', 'quarantineMaxDays', 'finishedWithoutMetricMin', 'flakesMax']) {
+  for (const key of ['injectKb', 'injectBlocks', 'injectHypotheses', 'doneLimit', 'staleMin', 'blockedMin', 'treeDirtyMax', 'quarantineMaxDays', 'finishedWithoutMetricMin', 'flakesMax']) {
     if (Number.isFinite(Number(before[key])) && Number(after[key]) > Number(before[key])) out.push(key);
   }
   for (const [p, kb] of Object.entries(after.journalKb || {})) {

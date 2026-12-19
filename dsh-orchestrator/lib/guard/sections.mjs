@@ -39,6 +39,7 @@ export const RULE_SECTION = Object.freeze({
   'dashboard-missing': 'hygiene',
   'waivers': 'hygiene',
   'process-budget': 'hygiene',
+  'инжект-бюджет': 'hygiene',
   'бюджеты': 'hygiene',
 });
 
