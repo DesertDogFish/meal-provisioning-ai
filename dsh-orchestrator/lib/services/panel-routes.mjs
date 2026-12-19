@@ -31,7 +31,7 @@ import { SettingToolError, createSettingTools } from '../tools/settings.mjs';
 import { SoulToolError, createSoulTools } from '../tools/soul.mjs';
 import { SpawnToolError, createSpawnTools } from '../tools/spawn.mjs';
 
-/** Префикс клиентских роутов плагина (его же ждёт панель из provisions/orchestrator-panel-app). */
+/** Префикс клиентских роутов плагина (его же ждёт панель @local/dsh-orchestrator из client-src). */
 export const PANEL_BASE = '/api/orchestrator';
 
 /** Окно последних событий карточки в ответе: журнал безграничный, панели нужен хвост. */

@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "build:client": "tsc --noEmit && vite build --mode client",
     "preview": "vite preview"
   },
   "dependencies": {

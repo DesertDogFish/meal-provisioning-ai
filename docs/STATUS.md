@@ -20,7 +20,7 @@
 - `cutover-check --panel-off`: ГОТОВО (warn только про устаревший CI-статус, теперь зелёный).
 
 ## Решения
-- Канонический UI режима — `dsh-orchestrator/client.js`; `provisions/orchestrator-panel-app/` — дизайн-макет.
+- Канонический UI режима — `dsh-orchestrator/client.js`, собирается только из `dsh-orchestrator/client-src/` (`npm run build:client` в `dsh-orchestrator/`); `provisions/orchestrator-panel-app/` — макет-эталон дизайна, не рантайм и клиент не собирает (k5885).
 - Плагин смонтирован в корне профиля: клиентские модули DSH собираются только из записей Loader'а. Инструменты стали глобальными для всех сессий; изоляция «UI в корне / инструменты в пресете» — отдельная задача.
 
 ---
