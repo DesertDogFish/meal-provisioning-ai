@@ -8,14 +8,16 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, it } from 'node:test';
+import { expect } from '../../testlib/expect.mjs';
 
-import { bashPath, describeBash } from './lib/test-bash.mjs';
-import { openStore } from '../dsh-orchestrator/lib/store/index.mjs';
-import { seedBoardStore } from './tests/seed-board-store.mjs';
-import { seedCiStatus } from './tests/seed-ci-status.mjs';
+import { bashPath, describeBash } from '../../testlib/test-bash.mjs';
+import { openStore } from '../../lib/store/index.mjs';
+import { seedBoardStore } from '../../testlib/seed-board-store.mjs';
+import { seedCiStatus } from '../../testlib/seed-ci-status.mjs';
 
-const ROOT = process.cwd();
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 let dir = null;
 
 function sh(cmd, cwd) {

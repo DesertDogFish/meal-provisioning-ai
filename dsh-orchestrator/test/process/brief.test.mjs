@@ -1,15 +1,17 @@
 // Тесты scripts/brief.mjs: что агент получает в руки и чего бриф НЕ делает.
 // k2302: генерация брифа не трогает стенд - --inject-only не вызывает бэкенд вовсе.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { expect } from '../../testlib/expect.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-import { openStore } from './lib/store/index.mjs';
-import { seedBoardStore } from './tests/seed-board-store.mjs';
+import { openStore } from '../../lib/store/index.mjs';
+import { seedBoardStore } from '../../testlib/seed-board-store.mjs';
 
-const ROOT = process.cwd();
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const REGISTRY = '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n';
 const CARD = {
   id: 'k1',

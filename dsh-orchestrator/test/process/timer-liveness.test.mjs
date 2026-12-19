@@ -3,9 +3,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { dispatchedAgents } from './lib/metrics-raw.mjs';
-import { openTimerSummary } from './rules/timer-journal.mjs';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { expect } from '../../testlib/expect.mjs';
+import { dispatchedAgents } from '../../lib/guard/lib/metrics-raw.mjs';
+import { openTimerSummary } from '../../lib/guard/rules/timer-journal.mjs';
 
 let tmp = null;
 beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dispatch-')); });
