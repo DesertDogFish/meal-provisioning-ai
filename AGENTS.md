@@ -158,8 +158,6 @@ type ∈ {feat, fix, refactor, test, docs, chore, ci, perf}; scope для раб
 brief.mjs её не генерирует; чужой/упавший worktree не подходит — кейс k3172, 14.12.2026).
 Полный порядок запуска по шагам — `skills/orchestrator.md` §«Запуск кодера».
 
-Правило: **бриф сабагента живёт в карточке** (store, вкладка «Бриф»; инструменты `brief_set`/`brief_show`) и прогоняется через `spawn-guard` до запуска; tmp-файл допускается только как явный `--out` для отладки.
-
 Настройки процесса (пул: `models` с количествами и `supportsImages`, `branch`, правила ревью, `worktreePolicy`; воркеры:
 `processWipLimit`/`reviewWipLimit`/`reviewFirst`; ворота: `gates.unpushedMainMinutes`) живут в отслеживаемом
 `scripts/process-config.json` — их видят CI и все worktree (`scripts/lib/session-settings.mjs`).
