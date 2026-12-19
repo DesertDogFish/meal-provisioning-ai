@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import { readBoardCard } from '../guard/lib/board-source.mjs';
 import { taskFileFromNote } from '../guard/rules/task-status.mjs';
-import { execFileSync, execSync } from 'node:child_process';
+import { execSync } from 'node:child_process';
 import { BLOCKED_REASONS, BLOCKED_REASON_HINTS } from '../process/blocked-reasons.mjs';
 import { parseModes, renderEnvironmentBlock, renderModeBlock } from '../process/brief-env.mjs';
 import { checkFront } from '../process/port-ready.mjs';
@@ -26,9 +26,6 @@ import { loadProcessBudget, processSettings } from '../guard/lib/process-budget.
 import { parseRawRecords } from '../guard/lib/metrics-raw.mjs';
 import { calibrationRecordsFromStore } from '../estimate.mjs';
 import { parsePractices, selectPractices } from '../guard/lib/practices.mjs';
-import { renderTheoryTemplate } from '../guard/lib/theories.mjs';
-import { VERDICT_N } from '../guard/lib/hypothesis-machine.mjs';
-import { isOpen, loadRegistry } from '../guard/lib/hypothesis-registry.mjs';
 import { ROLES, composeBrief, getInsertions, getSoul } from '../role-soul.mjs';
 import { resolveDbPath } from '../store/db.mjs';
 import { openStore } from '../store/index.mjs';
@@ -77,15 +74,6 @@ const sh = (cmd, timeout = SH_TIMEOUT) => {
   try {
     // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- dev-скрипт: команды - git/node из констант, timeout задан
     return { ok: true, out: execSync(cmd, { encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'ignore'] }).trim() };
-  } catch (e) {
-    return { ok: false, out: '', err: timeoutErr(e, timeout) };
-  }
-};
-// Node-скрипты запускаем без shell: на Windows execSync идёт через cmd.exe, и таймаут
-// убивал cmd, оставляя node жить (сирота держал процесс и каталог). execFileSync убивает сам node.
-const shNode = (args, timeout = SH_TIMEOUT) => {
-  try {
-    return { ok: true, out: execFileSync(process.execPath, args, { encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'ignore'] }).trim() };
   } catch (e) {
     return { ok: false, out: '', err: timeoutErr(e, timeout) };
   }
@@ -198,73 +186,6 @@ if (/план|декомпоз|срез|экранов|несколько пов
 if (/guard|spawn-guard|гейт|ревью|review/.test(text)) aegis.add('requesting-code-review');
 if (/поток|субагент|пул|worktree|параллел/.test(text)) aegis.add('subagent-driven-development');
 
-// гипотеза цикла: та, что ФАКТИЧЕСКИ ДВИЖЕТСЯ, а не первая по порядку реестра.
-// Историческая ошибка: бралась первая открытая (H18, стоявшая 11 итераций), и агенты
-// записывали наблюдения по гипотезе, которую никто не проверяет — данные копились не туда.
-// Источник правды — scripts/hypotheses.mjs (он же считает n и «возраст» наблюдений).
-let hypothesis = null;
-let hypothesisWhy = '';
-try {
-  const hq = shNode(['scripts/hypotheses.mjs', '--json']);
-  if (!hq.ok) throw new Error(hq.err || 'hypotheses.mjs не ответил');
-  const h = JSON.parse(hq.out);
-  const currentIter = h.lastIter || 0;
-  // NEED — порог вердикта из hypothesis-machine (тот же, что в guard.mjs).
-  const NEED = VERDICT_N;
-  // ПРАВИЛО РАУНДА: каждый раунд проверяет НОВУЮ гипотезу, а не добивает одну и ту же.
-  // Иначе H18 набирает наблюдения и получает вердикт, а остальные стоят непроверенными.
-  // Нужны ещё наблюдения только тем, кто их уже набирает ПО ЗАКОНУ N (n<4). Среди них берём
-  // ту, что дольше всех не проверялась (меньший lastObs), при равенстве — меньшее n:
-  // так «недонабранная» получает шанс, а не остаётся хвостом навсегда.
-  const openList = (h.open || []).filter((o) => ['движется', 'буксует', 'нет данных', 'новая'].includes(o.state));
-  const incomplete = openList.filter((o) => (o.n || 0) < NEED);
-  const pool = incomplete.length ? incomplete : openList;
-  // Приоритет: давно не проверялась → меньше наблюдений → меньший номер.
-  const pick = pool
-    .map((o) => ({ ...o, last: o.lastObs ?? -1 }))
-    .sort((a, b) => a.last - b.last || (a.n || 0) - (b.n || 0) || String(a.id).localeCompare(String(b.id)))[0];
-  if (pick) {
-    hypothesis = pick.id;
-    const skipped = pool.filter((o) => o.id !== pick.id);
-    hypothesisWhy = pick.lastObs === currentIter
-      ? `новая в этом раунде: n=${pick.n}, но последнее наблюдение — текущая итерация ${currentIter} (ровесник); передай --hypothesis, чтобы выбрать иначе`
-      : `новая в этом раунде: не проверялась ${pick.lastObs === -1 ? 'ни разу' : `с итерации ${pick.lastObs}`}, n=${pick.n}` +
-        (skipped.length ? `; отложены (свежее проверены): ${skipped.map((s) => s.id).join(', ')}` : '');
-  } else if ((h.stuck || []).length) {
-    hypothesis = h.stuck[0];
-    hypothesisWhy = 'ВНИМАНИЕ: движущихся нет, взята буксует — её давно никто не проверяет';
-  } else if ((h.dead || []).length) {
-    hypothesis = h.dead[0];
-    hypothesisWhy = 'ВНИМАНИЕ: все открытые мёртвые — сначала дай им наблюдение';
-  }
-} catch {
-  /* hypotheses.mjs недоступен — падаем на явный выбор ниже */
-}
-// явное указание оркестратора сильнее автоматики — но номер обязан существовать в реестре
-// и быть ОТКРЫТЫМ: H84 (подтверждённая) больше не проезжает, как и H68 (номер до регистрации).
-const explicit = arg('hypothesis');
-if (explicit) {
-  const row = loadRegistry().registry.find((r) => r.id === explicit);
-  if (!row) {
-    console.error(`гипотеза ${explicit} нет в реестре tasks/improvement-cycle.md — сначала зарегистрируй: node scripts/hypotheses.mjs add --text "…" --prediction "…"`);
-    process.exit(3);
-  }
-  const statusText = String(row.status ?? '').trim();
-  // isOpen — единая лексика открытых (проверяется / в проверке / ожидает-ci); «новая» — только что заведённая H.
-  if (!isOpen(statusText) && !/^новая/i.test(statusText)) {
-    console.error(`${explicit} не открыта (статус ${statusText || 'не указан'}) - выбери открытую или не передавай флаг, автоматика возьмёт движущуюся`);
-    console.error('  посмотри: node scripts/hypotheses.mjs');
-    process.exit(3);
-  }
-  hypothesis = explicit;
-  hypothesisWhy = 'указана явно (--hypothesis)';
-}
-if (!hypothesis) {
-  console.error('нет движущейся гипотезы и не передан --hypothesis: бриф без гипотезы цикла не собирается');
-  console.error('  посмотри: node scripts/hypotheses.mjs');
-  process.exit(3);
-}
-
 const inject = fs.readFileSync('scripts/inject-template.md', 'utf8');
 const markers = [...inject.split('\n').filter((l) => /^\[[a-zа-я-]+\]/.test(l))];
 
@@ -346,7 +267,6 @@ if (injectOnly) {
   const ruleLines = inject.split('\n').filter((l) => /^\[[a-zа-я-]+\]/.test(l));
   console.log([
     'Инжект (--inject-only):',
-    'Гипотеза цикла: ' + hypothesis,
     'Правила:',
     ...ruleLines.map((l) => '  ' + l),
     'Практики (docs/practices.md, выборка под карточку):',
@@ -432,8 +352,6 @@ ${card.title}
 Правило: флейк не перезапускается «просто так» - причина и число повторов пишутся в e2e/flakes.json.
 ${card.note ? '\n' + card.note.split('\n').slice(1).join('\n').trim() : ''}
 
-Гипотеза цикла: ${hypothesis}${hypothesisWhy ? ` (${hypothesisWhy})` : ''}
-
 ## Снимок фактов на ${nowIso} (снят машиной, не бери из текста выше)
 - последний коммит кода: ${lastCommit}
 - дерево: ${treeVerdict}
@@ -471,8 +389,6 @@ ${aegis.size ? '\n## Aegis-практики (если скилы доступн�
 
 ## Отчёт
 - что изменено (файл:строка), числа прогонов, что «не применимо»/«не проверял»
-- теория для проверки (обязательный блок, стандарт ниже):
-${renderTheoryTemplate().split('\n').map((l) => '  ' + l).join('\n')}
 - ${renderRulesReportLine(modeValue)}
 - этапы с минутами: \`node scripts/agent-timer.mjs stage --agent ${agent} --name <этап> --mode ${modeArg} --sec <секунды>\`
 
@@ -481,6 +397,6 @@ ${renderTheoryTemplate().split('\n').map((l) => '  ' + l).join('\n')}
 
 fs.writeFileSync(out, brief);
 console.log(`бриф собран: ${out}`);
-console.log(`скилов: ${skills.size} · маркеров инжекта: ${markers.length} · гипотеза ${hypothesis}`);
+console.log(`скилов: ${skills.size} · маркеров инжекта: ${markers.length}`);
 console.log('проверка: node scripts/spawn-guard.mjs --agent ' + agent + ' --card ' + cardId + ' --brief ' + out);
 }

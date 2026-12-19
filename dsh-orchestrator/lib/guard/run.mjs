@@ -65,6 +65,7 @@ import { tmpHygiene } from './lib/tmp-clean.mjs';
 import { sectionForRule } from './sections.mjs';
 import { legacyStageCount, modeFindings } from './lib/mode-guard.mjs';
 import { projectExecFileSync, projectExecSync, projectFs, projectRoot, withProjectRoot } from './context.mjs';
+import { isKnowledgeArchived } from '../process/knowledge-archive.mjs';
 /**
  * k5805: движок guard. Тело перенесено из scripts/guard.mjs дословно - правила и пороги
  * не менялись. runGuard синхронный: проектный корень задаётся на время вызова
@@ -123,6 +124,8 @@ const closingIteration = (() => {
 })();
 const processBudget = loadProcessBudget();
 const guardSettings = processSettings(processBudget);
+// k5896: гипотезы/теории выведены в экспорт-архив - их правила больше не судят живой процесс.
+const knowledgeArchived = isKnowledgeArchived({ fs: projectFs });
 const POOL_SRC = 'store → pool';
 const WORKERS_SRC = 'store → workers';
 const problems = []; // { rule, text, fix }
@@ -991,7 +994,7 @@ const confirmedHypotheses = () => {
   return confirmedHypothesisIds({ rows: cycRows, archiveText });
 };
 const injectSync = driftReport?.inject;
-if (injectSync && !injectSync.error) {
+if (!knowledgeArchived && injectSync && !injectSync.error) {
   if (injectSync.missing.length) {
     add('инжект', `scripts/inject-template.md не обновлён после проверки гипотез: ${injectSync.missing.join(', ')} подтверждены, но не упомянуты в инжекте`, 'добавить гипотезу в строку «Гипотезы в инжекте» и при необходимости ее правило');
   } else {
@@ -1007,7 +1010,8 @@ if (injectSync && !injectSync.error) {
 
 // --------------------------- 4г) теории: подтверждённая не остаётся без пути
 // Ретро-шаг: подтверждённая теория обязана получить ровно один путь (карточка / инжект / практики).
-try {
+// k5896: после экспорт-архива теории - не действующие сущности, правило не применяется.
+if (!knowledgeArchived) try {
   const theoryProblems = theoryGateProblems(parseTheoryLog(projectFs.readFileSync('tasks/theories.jsonl', 'utf8')));
   if (theoryProblems.length) {
     for (const p of theoryProblems) {
@@ -1018,7 +1022,7 @@ try {
   }
 } catch { /* реестра теорий ещё нет - проверять нечего */ }
 
-if (board && projectFs.existsSync(cyc) && projectFs.existsSync('tasks/retro-log.md')) {
+if (!knowledgeArchived && board && projectFs.existsSync(cyc) && projectFs.existsSync('tasks/retro-log.md')) {
   const retro = projectFs.readFileSync('tasks/retro-log.md', 'utf8');
   const cycle = projectFs.readFileSync(cyc, 'utf8');
   const iters = [...retro.matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1]));
@@ -1182,7 +1186,7 @@ if (closingCard && projectFs.existsSync('tasks/metrics-log.md')) {
   }
 }
 
-if (cycText) {
+if (!knowledgeArchived && cycText) {
   // Свежесть итерации: последняя записанная итерация должна была дать новую H или наблюдение.
   const last = hypStatus.lastIter;
   if (last) {
@@ -1308,7 +1312,7 @@ if (projectFs.existsSync('tasks/retro-log.md')) {
   }
 }
 
-if (projectFs.existsSync(cyc) && projectFs.existsSync('tasks/retro-log.md') && projectFs.existsSync('scripts/inject-template.md')) {
+if (!knowledgeArchived && projectFs.existsSync(cyc) && projectFs.existsSync('tasks/retro-log.md') && projectFs.existsSync('scripts/inject-template.md')) {
   const retro = projectFs.readFileSync('tasks/retro-log.md', 'utf8');
   const inject = projectFs.readFileSync('scripts/inject-template.md', 'utf8');
   const iters = [...retro.matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1]));

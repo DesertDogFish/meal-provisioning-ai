@@ -8,9 +8,7 @@
 //   1. карточка есть в доске и у неё есть файл задачи;
 //   2. в доске не больше пула карточек In Progress (2 кодера);
 //   3. журналы метрик/ретро свежее последнего коммита кода (круг улучшения пройден);
-//   4. в реестре гипотез не больше одной открытой гипотезы;
-//   5. бриф содержит обязательные блоки: «Гипотеза цикла: H…», «Правила:», «Проверки:»,
-//      «Не коммить».
+//   4. бриф содержит обязательные блоки: «Правила:», «Проверки:», «Не коммить».
 //   6. k5678: при отказе «модель занята сверх объявленного» разбирает занявшие замеры
 //      (живые/мёртвые) и печатает finish --start-ts для мёртвых; --auto-close-dead закрывает их сам.
 //
@@ -380,15 +378,6 @@ if (!lite) try {
   }
 } catch { /* нет git */ }
 
-// 3) одна открытая гипотеза
-if (!lite && fs.existsSync('tasks/improvement-cycle.md')) {
-  const t = fs.readFileSync('tasks/improvement-cycle.md', 'utf8');
-  const open = [...t.matchAll(/^\|\s*(H\d+)\s*\|[^\n]*\|\s*(проверяется|в проверке)/gm)].map((m) => m[1]);
-  if (open.length > 1) {
-    console.error(`предупреждение: открытых гипотез ${open.length} (${open.join(', ')}) — в брифе должна быть ровно одна «Гипотеза цикла»`);
-  }
-}
-
 // 4) бриф
 if (!briefFile) {
   fails.push('не передан --brief: бриф сабагента должен быть записан в файл, иначе гипотезу и правила не проверить');
@@ -423,11 +412,9 @@ if (!briefFile) {
   if (fs.existsSync('docs/practices.md') && !brief.includes('docs/practices.md')) {
     fails.push('в брифе нет указателя на docs/practices.md (выборка практик) — пересобери бриф: node scripts/brief.mjs');
   }
-  const m = brief.match(/Гипотеза цикла:\s*(H\d+)/);
-  if (m) {
-    const cycleText = fs.existsSync('tasks/improvement-cycle.md') ? fs.readFileSync('tasks/improvement-cycle.md', 'utf8') : '';
-    const known = new Set([...cycleText.matchAll(/^\|\s*(H\d+)\s*\|/gm)].map((x) => x[1]));
-    if (!known.has(m[1])) fails.push(`гипотеза брифа ${m[1]} нет в реестре tasks/improvement-cycle.md — зарегистрируй: node scripts/hypotheses.mjs add --text "…" --prediction "…"`);
+  // k5896: гипотезы - не действующие сущности (экспорт-архив), в брифе их быть не должно.
+  if (/Гипотеза цикла/.test(brief)) {
+    fails.push('в брифе «Гипотеза цикла»: механизм выведен в экспорт-архив (k5896) — пересобери бриф: node scripts/brief.mjs');
   }
   // H16/H20: бриф обязан нести снимок фактов, снятый машиной при сборке (brief.mjs).
   // Иначе агент выясняет состояние стенда и размер файлов сам и теряет на этом прогон.
@@ -602,6 +589,6 @@ if (lite && !card) {
   } catch (e) {
     console.error('не удалось перевести карточку в In Progress: ' + e.message);
   }
-  if (!lite) console.log(`запуск ${agent} разрешён: карточка ${card} в порядке, итерация закрыта, гипотеза одна, бриф полный`);
+  if (!lite) console.log(`запуск ${agent} разрешён: карточка ${card} в порядке, итерация закрыта, бриф полный`);
 }
 }

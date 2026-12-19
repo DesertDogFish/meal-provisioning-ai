@@ -2,14 +2,17 @@
 /**
  * k5866: CLI пакета - точка входа git-хуков, которые ставит hook_install.
  *   dsh-orchestrator hook <pre-commit|commit-msg|pre-push> [аргументы git]
+ *   dsh-orchestrator knowledge archive [--dry-run]
  * Проверки те же, что у guard и валидатора заголовка: без scripts/ проекта.
+ * knowledge archive: перенос старых гипотез/теорий в экспорт-архив (k5896).
  */
 import fs from 'node:fs';
 
 import { runGuard } from '../lib/guard/run.mjs';
 import { commitSubjectProblem } from '../lib/guard/lib/hooks.mjs';
+import { main as knowledgeMain } from '../lib/process/knowledge-archive.mjs';
 
-const USAGE = 'использование: dsh-orchestrator hook <pre-commit|commit-msg|pre-push>';
+const USAGE = 'использование: dsh-orchestrator hook <pre-commit|commit-msg|pre-push> | dsh-orchestrator knowledge archive [--dry-run]';
 
 /** guard для хука: код возврата - код процесса (открытые хендлы store не держат хук). */
 function exitWithGuard(options) {
@@ -61,6 +64,10 @@ const HOOKS = new Map([
 
 function main(argv = process.argv.slice(2)) {
   const [command, name, ...rest] = argv;
+  if (command === 'knowledge') {
+    knowledgeMain([name, ...rest].filter(Boolean));
+    return;
+  }
   if (command !== 'hook') {
     console.error(USAGE);
     process.exitCode = 2;

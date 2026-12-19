@@ -441,13 +441,13 @@ describeBash('k2230: свежесть журналов подтверждает�
     expect(r.out).toMatch(/нет оценки/);
   });
 
-  it('гипотеза брифа вне реестра — запуск запрещён (кейс H68)', () => {
+  it('k5896: гипотеза цикла в брифе — архивный механизм, запуск запрещён до пересборки брифа', () => {
     makeProject();
     startTimer('coder-x');
     const brief = writeBrief([...GOOD_BRIEF.split('\n'), 'Гипотеза цикла: H999'].join('\n'));
     const r = run({ brief });
     expect(r.code).not.toBe(0);
-    expect(r.out).toMatch(/нет в реестре/);
+    expect(r.out).toMatch(/экспорт-архив/);
   });
 
   it('без указателя на docs/practices.md при живом файле практик — запрет', () => {
