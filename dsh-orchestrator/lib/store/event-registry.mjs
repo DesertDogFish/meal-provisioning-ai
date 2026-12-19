@@ -406,6 +406,33 @@ export const NON_O2_EVENT_KINDS = Object.freeze({
       index: req('nonNegativeInteger'),
     }),
   }),
+  // k5895: бюджет инжекта - исключение не влезших и замена слабейшей включённой.
+  inject_over_budget: Object.freeze({
+    reason: 'k5895: событие бюджета инжекта введено вместе с механизмом; O.2 дополняется отдельно',
+    contract: contract(false, {
+      excluded: req('array'),
+      excludedIds: opt('stringArray'),
+      bytes: req('integer'),
+      blocks: req('integer'),
+      limitBytes: req('integer'),
+      limitBlocks: req('integer'),
+      limitKb: opt('number'),
+    }),
+  }),
+  inject_swapped: Object.freeze({
+    reason: 'k5895: событие замены в бюджете инжекта введено вместе с механизмом; O.2 дополняется отдельно',
+    contract: contract(false, {
+      entered: req('text'),
+      exited: req('text'),
+      enteredId: opt('text'),
+      exitedId: opt('text'),
+      bytesBefore: req('integer'),
+      bytesAfter: req('integer'),
+      score: req('number'),
+      exitedScore: opt('number'),
+      reason: opt('text'),
+    }),
+  }),
 });
 
 /**

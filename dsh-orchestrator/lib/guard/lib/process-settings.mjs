@@ -91,6 +91,7 @@ export function buildSettingsRows({
   const bs = budgetPresent ? BUDGET_FILE : BUDGET_FILE + ' (нет файла — дефолты process-budget.mjs)';
 
   const g = 'Процесс (guard)';
+  push(g, 'injectKb', budget.injectKb ?? null, bs, 'потолок размера инжект-секции брифа, КБ');
   push(g, 'injectBlocks', budget.injectBlocks ?? null, bs, 'потолок блоков инжекта в брифе');
   push(g, 'injectHypotheses', budget.injectHypotheses ?? null, bs, 'потолок H-ID в строке инжекта');
   for (const [p, kb] of Object.entries(budget.journalKb ?? {})) {

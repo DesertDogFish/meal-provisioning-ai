@@ -118,6 +118,17 @@ function seedInjectRules(rules) {
   }
 }
 
+/** k5895: лимиты бюджета инжекта в store-настройках фикстуры. */
+function seedInjectLimits(limits = {}) {
+  const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+  try {
+    if (limits.blocks !== undefined) store.settings.set('brief.injectBlocks', limits.blocks);
+    if (limits.kb !== undefined) store.settings.set('brief.injectKb', limits.kb);
+  } finally {
+    store.close();
+  }
+}
+
 /** Прогон lite-брифа: без --card, только задание/файлы/правила. */
 function runLite(args = []) {
   const res = spawnSync('node', ['scripts/brief.mjs', '--lite', '--agent', 'probe', '--out', 'brief.md', ...args], { cwd: dir, encoding: 'utf8', timeout: 30000 });
@@ -199,6 +210,47 @@ describe('brief.mjs', () => {
     expect(second.code).toBe(0);
     expect(second.brief).toContain('[store-coder] ПРАВИЛО STORE ДЛЯ КОДЕРА');
     expect(second.brief).not.toContain('[файловый-маркер]');
+  });
+
+  it('k5895: активное правило по условию в брифе; другая роль/архив не попадают; лимит соблюдён; paused возвращается', () => {
+    seedInjectRules([
+      { id: 'active-strong', text: 'СИЛЬНОЕ ПРАВИЛО ДЛЯ КОДЕРА\nвторая строка', condition: { role: 'coder' }, evidence: 'n=12, k5902: 1 тест', score: 10 },
+      { id: 'active-weak', text: 'СЛАБОЕ ПРАВИЛО ДЛЯ КОДЕРА', condition: { role: 'coder' }, evidence: 'k5902: 1 тест', score: 1 },
+      { id: 'other-role', text: 'ПРАВИЛО ДЛЯ РЕВЬЮЕРА', condition: { role: 'reviewer' }, evidence: 'k5902: 1 тест', score: 100 },
+      { id: 'archived-rule', text: 'АРХИВНОЕ ПРАВИЛО', condition: { role: 'coder' }, evidence: 'k5902: 1 тест', score: 100, status: 'archived' },
+    ]);
+    seedInjectLimits({ blocks: 1, kb: 8 });
+    const first = runBrief([], {}, 'coder-62h');
+    expect(first.code).toBe(0);
+    expect(first.brief).toContain('[active-strong] СИЛЬНОЕ ПРАВИЛО ДЛЯ КОДЕРА');
+    expect(first.brief).toContain('условие: role=coder');
+    expect(first.brief).toContain('доказательство: n=12, k5902: 1 тест');
+    expect(first.brief).not.toContain('[active-weak]');
+    expect(first.brief).not.toContain('[other-role]');
+    expect(first.brief).not.toContain('[archived-rule]');
+    // В инжект-секции ровно один бюджетный блок (ядро шаблона не подмешивается, записей store достаточно).
+    const ruleLines = first.brief.split('\n').filter((line) => /^\[[a-zа-яё0-9_-]+\]/i.test(line));
+    expect(ruleLines.length).toBe(1);
+    // Исключённая не удалена, а paused с причиной; архив остался архивом.
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try {
+      const weak = store.injects.get('active-weak');
+      expect(weak.status).toBe('paused');
+      expect(weak.text).toContain('СЛАБОЕ ПРАВИЛО');
+      expect(weak.reason).toMatch(/inject_over_budget/);
+      expect(store.injects.get('archived-rule').status).toBe('archived');
+      expect(store.events.list({ kind: 'inject_over_budget', limit: 10 }).length).toBe(1);
+    } finally {
+      store.close();
+    }
+    // Лимит поднят - paused возвращается в бриф.
+    seedInjectLimits({ blocks: 2 });
+    const second = runBrief([], {}, 'coder-62h');
+    expect(second.code).toBe(0);
+    expect(second.brief).toContain('[active-strong]');
+    expect(second.brief).toContain('[active-weak]');
+    expect(second.brief).not.toContain('[other-role]');
+    expect(second.brief).not.toContain('[archived-rule]');
   });
 
   it('k5902: --inject-only печатает правила из store, а не файловый шаблон', () => {

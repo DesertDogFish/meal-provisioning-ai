@@ -32,6 +32,7 @@ import { ReleaseToolError, createReleaseTools } from '../tools/releases.mjs';
 import { SettingToolError, createSettingTools } from '../tools/settings.mjs';
 import { SoulToolError, createSoulTools } from '../tools/soul.mjs';
 import { SpawnToolError, createSpawnTools } from '../tools/spawn.mjs';
+import { injectBudgetStatus } from './inject-source.mjs';
 
 /** Префикс клиентских роутов плагина (его же ждёт панель @local/dsh-orchestrator из client-src). */
 export const PANEL_BASE = '/api/orchestrator';
@@ -330,7 +331,7 @@ const PROCESS_SECTION_RULES = Object.freeze([
   // практики и их кандидаты
   [/^practices/, 'flow'],
   // журналы, инжект и бюджеты качества: объём и источники данных процесса
-  [/^(journalKb|injectBlocks|injectHypotheses|journalKeepIterations|finishedWithoutMetricMin|lint:|dep:|dup:|coverage-|bundle:)/, 'data'],
+  [/^(journalKb|injectKb|injectBlocks|injectHypotheses|journalKeepIterations|finishedWithoutMetricMin|lint:|dep:|dup:|coverage-|bundle:)/, 'data'],
 ]);
 
 export function processSectionOf(key) {
@@ -877,6 +878,7 @@ function createHandlers(resolve) {
         columnSettingEntry(store),
         ...processSettingEntries(store),
       ],
+      injectBudget: injectBudgetStatus({ store }),
     });
   };
 

@@ -253,6 +253,9 @@ const injectBlock = composeBrief({
   insertions: rolePrompt.insertions,
   inject: `## Правила (обязательный инжект)\n${injectSource.text}`,
 });
+const observationsBlock = injectSource.observations?.length
+  ? `\n\n## Наблюдения карточки (сигналы/замеры)\n${injectSource.observations.join('\n')}`
+  : '';
 
 const practiceLines = (() => {
   try {
@@ -273,6 +276,7 @@ if (injectOnly) {
     'Инжект (--inject-only):',
     'Правила:',
     ...ruleLines.map((l) => '  ' + l),
+    ...(injectSource.observations?.length ? ['Наблюдения карточки:', ...injectSource.observations.map((l) => '  ' + l)] : []),
     'Практики (docs/practices.md, выборка под карточку):',
     ...practiceLines.map((l) => '  ' + l),
     'Проверки: skills/testing.md (копируй команды, не изобретай)',
@@ -366,7 +370,7 @@ ${modeBlock}
 
 ${sliceBlock}
 
-${injectBlock}
+${injectBlock}${observationsBlock}
 
 ## Практики (docs/practices.md, выборка под карточку)
 ${practiceLines.join('\n')}

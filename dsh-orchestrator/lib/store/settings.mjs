@@ -127,6 +127,11 @@ const SETTING_SCHEMAS = new Map([
   ['slice.maxFiles', int(1, 20)],
   ['retry.backoff', oneOf('10/30/60', '30/60/120')],
   ['brief.injectLimit', oneOf('ids', 'full')],
+  // k5895: бюджет инжекта - лимит размера секции в КБ и число блоков (можно 0 для теста).
+  ['brief.injectKb', num(0, 1024)],
+  ['brief.injectBlocks', int(0, 10000)],
+  ['injectKb', num(0, 1024)],
+  ['injectBlocks', int(0, 10000)],
   ['integrate.preCheck', bool()],
   ['worktree.syncBeforeCommit', bool()],
   ['agent.reuse', bool()],
