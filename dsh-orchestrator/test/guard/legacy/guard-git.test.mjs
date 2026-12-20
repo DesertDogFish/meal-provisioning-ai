@@ -39,6 +39,10 @@ function makeProject({ cards = [CARD('k1')], commitMsg = 'k1: base', extraFiles 
     fs.mkdirSync(path.join(d, 'tasks'), { recursive: true });
     fs.mkdirSync(path.join(d, 'src'), { recursive: true });
     copyScriptsFixture(d, GUARD_SCRIPTS);
+    // Реестр правил - вход правила «инжект», а не свойство проекта: живой файл растёт
+    // (H5 уже стало правилом доставки), и тесты «подтверждённая H не в инжекте» ломались
+    // бы сами по себе (k5999). Фикстура объявляет пустой реестр явно.
+    fs.writeFileSync(path.join(d, 'scripts', 'confirmed-rules.json'), '{"rules":[]}\n', 'utf8');
     initRepo(d, 'base');
   }).dir;
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ schemaVersion: 6, completedColumnId: 'c4', columns: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }], labels: [], cards }), 'utf8');
