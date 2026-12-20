@@ -37,6 +37,7 @@ export const ERROR_CODES = Object.freeze({
   UNKNOWN_COLUMN: 'UNKNOWN_COLUMN',
   INVALID_STATUS: 'INVALID_STATUS',
   INTAKE_CLOSED: 'INTAKE_CLOSED',
+  DONE_VIA_FLOW: 'DONE_VIA_FLOW',
 });
 
 /** Виды событий этого слоя: только имена реестра O.2 (Payload-контракты событий). */
@@ -160,6 +161,17 @@ const assertStatus = (value) => {
     fail(ERROR_CODES.INVALID_STATUS, 'status «' + value + '» неизвестен (есть: ' + CARD_STATUSES.join(', ') + ')');
   }
   return value;
+};
+
+/**
+ * k5992: done - не боковой статус, а завершение карточки. Владелец закрытия один:
+ * flow_event (финальный этап) или card_move в Done с confirm; они двигают колонку,
+ * пишут событие done один раз, закрывают замер и снимают worktree/lease.
+ * card_change/card_status статус done не ставят - отказ до любых записей.
+ */
+const rejectDoneStatus = (tool) => {
+  fail(ERROR_CODES.DONE_VIA_FLOW, tool + ': status «done» ставит только закрытие карточки - '
+    + 'flow_event (approve/accept/pass текущего этапа) или card_move в Done с confirm: true');
 };
 
 const payloadOf = (event) => (isPlainObject(event?.payload) ? event.payload : null);
@@ -498,7 +510,10 @@ export function createCardTools({
         next.prevId = patch.prev;
       }
     }
-    if (patch.status !== undefined) next.status = assertStatus(patch.status);
+    if (patch.status !== undefined) {
+      if (patch.status === 'done') rejectDoneStatus('card_change');
+      next.status = assertStatus(patch.status);
+    }
     if (patch.statusReason !== undefined) next.statusReason = normalizeStatusReason(patch.statusReason);
 
     const effectiveParent = next.parentId !== undefined ? next.parentId : card.parentId;
@@ -539,22 +554,11 @@ export function createCardTools({
     if (unknown.length) fail(ERROR_CODES.INVALID_PATCH, 'update.patch: неизвестные поля: ' + unknown.join(', '));
     const storePatch = cardPatch(card, patch, options);
     if (!Object.keys(storePatch).length) fail(ERROR_CODES.INVALID_PATCH, 'update.patch: нет изменяемых полей');
-    if (storePatch.status === 'done') {
-      Object.assign(storePatch, { currentAgent: null, currentModel: null });
-      if (storePatch.doneAt === undefined) storePatch.doneAt = new Date().toISOString();
-      if (storePatch.statusReason === undefined) storePatch.statusReason = null;
-      if (storePatch.blockedReason === undefined) storePatch.blockedReason = null;
-    }
-    const updated = store.transaction(() => {
+    return store.transaction(() => {
       store.cards.update(id, storePatch);
-      if (storePatch.status === 'done') {
-        closeCardMeasurements(store, id, storePatch.doneAt ?? new Date().toISOString());
-      }
       append(EVENT_KIND.cardUpdated, id, { changes: storePatch });
       return get(id);
     });
-    if (storePatch.status === 'done') cleanupDoneWorktrees(id, card.currentAgent);
-    return updated;
   };
 
   const comment = (id, text, options = {}) => {
@@ -626,24 +630,16 @@ export function createCardTools({
   const status = (id, value, reason = null, options = {}) => {
     const card = requireCard(id);
     assertStatus(value);
+    if (value === 'done') rejectDoneStatus('card_status');
     const text = reason === null || reason === undefined ? null : normalizeStatusReason(reason);
     if (text === 'release_block' && options?.confirm !== true) {
       fail(ERROR_CODES.CONFIRM_REQUIRED, 'release_block требует confirm: true (карточка «' + id + '»)');
     }
-    const updated = store.transaction(() => {
-      if (value === 'done') {
-        const ts = new Date().toISOString();
-        store.cards.update(id, { ...donePatch(ts), statusReason: text });
-        closeCardMeasurements(store, id, ts);
-      } else {
-        store.cards.setStatus(id, value, text);
-      }
+    return store.transaction(() => {
+      store.cards.setStatus(id, value, text);
       append(EVENT_KIND.statusChange, id, { from: card.status, to: value, reason: text });
-      if (value === 'done') append(EVENT_KIND.done, id, {}, { ts: new Date().toISOString() });
       return get(id);
     });
-    if (value === 'done') cleanupDoneWorktrees(id, card.currentAgent);
-    return updated;
   };
 
   const epicChildren = (parent, children) => {

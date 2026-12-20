@@ -1,11 +1,13 @@
 // k5888: переход карточки в Done сбрасывает status в done и снимает currentAgent/currentModel.
+// k5992: done ставится только закрытием (flow_event/card_move); card_status/card_change его отклоняют.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
-import { createCardTools } from './cards.mjs';
+import { CardToolError, ERROR_CODES, createCardTools } from './cards.mjs';
+import { createFlowTools } from './flow.mjs';
 import { openStore } from '../store/index.mjs';
 
 const CARD = 'k5888';
@@ -58,27 +60,65 @@ describe('Done сбрасывает агента', () => {
     assert.equal(assigned.payload.model, MODEL);
   });
 
-  it('card_status done снимает агента и модель', () => {
+  it('k5992: card_status done отклоняется DONE_VIA_FLOW - карточка, события и замер не тронуты', () => {
     runningCard();
+    store.measurements.add({ cardId: CARD, agent: AGENT, startTs: '2026-12-19T10:00:00.000Z' });
+    const before = store.cards.get(CARD);
+    const eventsBefore = store.events.list({ cardId: CARD }).length;
 
-    const updated = tools.status(CARD, 'done');
+    assert.throws(() => tools.status(CARD, 'done'), (error) => {
+      assert.ok(error instanceof CardToolError);
+      assert.equal(error.code, ERROR_CODES.DONE_VIA_FLOW);
+      assert.match(error.message, /flow_event/);
+      assert.match(error.message, /card_move/);
+      return true;
+    });
 
-    assert.equal(updated.status, 'done');
-    assert.equal(updated.agent, null);
-    assert.equal(store.cards.get(CARD).currentAgent, null);
-    assert.equal(store.cards.get(CARD).currentModel, null);
-    assert.equal(store.events.list({ cardId: CARD, kind: 'status_change' }).length, 1);
+    assert.deepEqual(store.cards.get(CARD), before);
+    assert.equal(store.events.list({ cardId: CARD }).length, eventsBefore);
+    assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 1);
   });
 
-  it('card_change status done снимает агента и модель', () => {
+  it('k5992: card_change status done отклоняется DONE_VIA_FLOW - остальные поля патча не применяются', () => {
     runningCard();
+    store.measurements.add({ cardId: CARD, agent: AGENT, startTs: '2026-12-19T10:00:00.000Z' });
+    const before = store.cards.get(CARD);
+    const eventsBefore = store.events.list({ cardId: CARD }).length;
 
-    const updated = tools.update(CARD, { status: 'done' });
+    assert.throws(() => tools.update(CARD, { title: 'Новое имя', status: 'done' }), (error) => {
+      assert.equal(error.code, ERROR_CODES.DONE_VIA_FLOW);
+      assert.match(error.message, /flow_event/);
+      assert.match(error.message, /card_move/);
+      return true;
+    });
 
-    assert.equal(updated.status, 'done');
-    assert.equal(updated.agent, null);
-    assert.equal(store.cards.get(CARD).currentAgent, null);
-    assert.equal(store.cards.get(CARD).currentModel, null);
+    assert.deepEqual(store.cards.get(CARD), before);
+    assert.equal(store.cards.get(CARD).title, before.title);
+    assert.equal(store.events.list({ cardId: CARD }).length, eventsBefore);
+    assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 1);
+  });
+
+  it('k5992: после закрытия flow_event повторный done через card_status/card_change отклоняется - дубля done нет', () => {
+    runningCard();
+    store.measurements.add({ cardId: CARD, agent: AGENT, startTs: '2026-12-19T10:00:00.000Z' });
+    store.cards.move(CARD, 'todo');
+    const flow = createFlowTools({ store, actor: 'lead' });
+    assert.equal(flow.flowEvent({ card: CARD, event: 'start' }).ok, true);
+    assert.equal(flow.flowEvent({ card: CARD, event: 'submit' }).ok, true);
+    assert.equal(flow.flowEvent({ card: CARD, event: 'accept' }).ok, true);
+    assert.equal(store.cards.get(CARD).columnId, 'done');
+    assert.equal(store.cards.get(CARD).status, 'done');
+    assert.equal(store.events.list({ cardId: CARD, kind: 'done' }).length, 1);
+    assert.equal(store.events.list({ cardId: CARD, kind: 'status_change' }).length, 0);
+    assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 0);
+    const eventsBefore = store.events.list({ cardId: CARD }).length;
+
+    assert.throws(() => tools.status(CARD, 'done'), (error) => error.code === ERROR_CODES.DONE_VIA_FLOW);
+    assert.throws(() => tools.update(CARD, { status: 'done' }), (error) => error.code === ERROR_CODES.DONE_VIA_FLOW);
+
+    assert.equal(store.events.list({ cardId: CARD, kind: 'done' }).length, 1);
+    assert.equal(store.events.list({ cardId: CARD }).length, eventsBefore);
+    assert.equal(store.cards.get(CARD).status, 'done');
   });
 
   it('перенос не в Done агента не трогает', () => {
