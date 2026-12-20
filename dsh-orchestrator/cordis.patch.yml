@@ -13,7 +13,7 @@
       config:
         id: orchestrator
         name: Оркестратор
-        description: 'Режим оркестратора meal-provisioning: доска, пул агентов,
+        description: 'Режим оркестратора: доска, пул агентов,
           итерации, ревью и журналы.'
         order: 7
         plugins:

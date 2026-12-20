@@ -36,7 +36,8 @@ import { resourceOfPath, warmFeeds } from './warmup.js'
 
 /** id клиента: им же помечается <style>, чтобы хост знал владельца. */
 export const PANEL_ID = '@local/dsh-orchestrator'
-export const PROJECT_NAME = 'meal-provisioning'
+/** Подпись проекта в шапке: имя продукта в бандл не зашито, проект выбирается workspaceId страницы. */
+export const PROJECT_NAME = 'локальный проект'
 const THEME_KEY = 'panel.theme'
 
 /** Табы шапки: порядок и подписи - ShellHeader макета. */
