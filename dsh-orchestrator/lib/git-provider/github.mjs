@@ -6,6 +6,7 @@
  * с reason (панель покажет «CI не проверен»), мутации бросают ProviderError с кодом.
  */
 import { classifyJobs, ciResult, unknownCi, ProviderError } from './provider.mjs';
+import { productProjectName } from '../runtime-paths.mjs';
 
 /** Секрет с git-токеном в реестре настроек (§6.8): значение расшифровывает settings.get. */
 export const GITHUB_TOKEN_SETTING = 'git.token';
@@ -108,7 +109,8 @@ export function createGithubProvider(options = {}) {
           Authorization: 'Bearer ' + token,
           Accept: 'application/vnd.github+json',
           'X-GitHub-Api-Version': '2022-11-28',
-          'User-Agent': 'dsh-orchestrator',
+          // k5980: имя продукта - настройка проекта, а не литерал бандла.
+          'User-Agent': (productProjectName({ settings }) || 'dsh-orchestrator') + '-orchestrator',
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         },
         body: body === undefined ? undefined : JSON.stringify(body),

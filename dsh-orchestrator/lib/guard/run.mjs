@@ -81,7 +81,9 @@ import { readJournalTexts } from '../services/iteration-journal.mjs';
 import { readTheoryRegistry } from '../services/theories.mjs';
 import { readHypothesisRegistry } from '../services/hypotheses.mjs';
 import { formatInjectBudgetLine, injectBudgetStatus } from '../services/inject-source.mjs';
-import { bundleArgs, bundleModule, productScript } from '../runtime-paths.mjs';
+import {
+  bundleArgs, bundleModule, productCommand, productCoverageInclude, productScript, productScriptsDir, productSourcePrefixes,
+} from '../runtime-paths.mjs';
 /**
  * k5805: движок guard. Тело перенесено из scripts/guard.mjs дословно - правила и пороги
  * не менялись. runGuard синхронный: проектный корень задаётся на время вызова
@@ -1511,7 +1513,14 @@ try {
   const status = projectExecFileSync('git', ['status', '--porcelain=v1'], { encoding: 'utf8' }).split('\n').filter(Boolean);
   // [AMDRU?]: U — конфликт слияния, ?? — неотслеживаемый файл. Без «?» свежие файлы агента
   // (ещё не git add) не считались кодом, и проверка дерева их не видела — найденный дефект.
-  const code = status.filter((l) => /^ ?[AMDRU?].*(src|backend|e2e|scripts)\//.test(l));
+  // k5980: каталоги кода - настройки продукта (sourcePrefixes + scriptsDir), не литералы.
+  const codeDirs = [...new Set([...productSourcePrefixes(), productScriptsDir()]
+    .map((dir) => String(dir).replace(/\\/g, '/').replace(/^\/+|\/+$/g, ''))
+    .filter(Boolean))];
+  const codeRe = codeDirs.length
+    ? new RegExp('^ ?[AMDRU?].*(' + codeDirs.map((dir) => dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')/')
+    : null;
+  const code = codeRe ? status.filter((l) => codeRe.test(l)) : [];
   const cards = new Set();
   for (const l of code) {
     const m = l.match(/tasks\/([A-Za-z0-9_.-]+)\.md/);
@@ -1556,21 +1565,24 @@ try {
   }
 } catch { /* нет git */ }
 
-// BL-34 (R5): новые файлы src/utils|api|components обязаны быть в coverage.include или legacy-списке.
+// BL-34 (R5): новые файлы продукта обязаны быть в coverage.include или legacy-списке.
 // Раньше это проверял только CI (шаг Coverage include check): коммит и пуш проходили локально,
 // а CI падал после отправки. Теперь ловит guard (pre-commit) и pre-push хук.
-const coverageIncludeCheck = productScript('check-coverage-include');
-if (coverageIncludeCheck && projectFs.existsSync('vitest.config.ts')) {
+// k5980: какие конфиги покрытия проверять - product.coverageInclude; пустой список отключает проверку.
+const coverageIncludeFiles = productCoverageInclude().filter((file) => projectFs.existsSync(file));
+const coverageIncludeCheck = coverageIncludeFiles.length ? productScript('check-coverage-include') : null;
+if (coverageIncludeCheck) {
+  const coverageCheckCommand = productCommand('check-coverage-include') || 'продуктовая проверка coverage-include';
   try {
     projectExecFileSync('node', [coverageIncludeCheck], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-    ok.push('coverage-include: файлы src/utils|api|components в coverage.include (BL-34)');
+    ok.push('coverage-include: файлы продукта в coverage.include (' + coverageIncludeFiles.join(', ') + ') (BL-34)');
   } catch (e) {
     const out = String(e.stdout || '') + String(e.stderr || '');
-    const files = [...out.matchAll(/^\s{2}(src\/[^\s]+\.(?:ts|tsx))\s*$/gm)].map((m) => m[1]);
+    const files = [...out.matchAll(/^\s{2}(\S+\.\w+)\s*$/gm)].map((m) => m[1]);
     add(
       'coverage-include',
-      `файлы не в coverage.include (BL-34 R5): ${files.join(', ') || 'см. npm run check:coverage-include'}`,
-      'добавь файлы в coverage.include (vitest.config.ts) или в scripts/coverage-include-legacy.txt; проверка: npm run check:coverage-include',
+      `файлы не в coverage.include (BL-34 R5): ${files.join(', ') || 'см. ' + coverageCheckCommand}`,
+      'добавь файлы в coverage.include (' + coverageIncludeFiles.join(', ') + ') или в legacy-список; проверка: ' + coverageCheckCommand,
     );
   }
 }

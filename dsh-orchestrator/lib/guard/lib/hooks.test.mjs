@@ -131,19 +131,26 @@ describe('k5889: продуктовые гейты pre-commit только дл�
 });
 
 describe('k5905: процессные пути не требуют продуктовых проверок', () => {
+  // k5980: продуктовые префиксы - настройка проекта; в тесте они заданы явно, без store.
+  const SOURCE_PREFIXES = ['src/', 'backend/', 'e2e/'];
+
   it('бандл, доска, доки, скиллы и скрипты - процесс', () => {
     const paths = ['dsh-orchestrator/lib/x.mjs', 'tasks/a.md', 'docs/b.md', 'skills/c.md', 'scripts/d.mjs'];
-    assert.equal(needsProductChecks(paths), false);
+    assert.equal(needsProductChecks(paths, { sourcePrefixes: SOURCE_PREFIXES }), false);
   });
 
   it('продуктовые пути - проверки нужны', () => {
     for (const file of ['src/app.ts', 'backend/App.java', 'e2e/spec.ts']) {
-      assert.equal(needsProductChecks([file]), true, file);
+      assert.equal(needsProductChecks([file], { sourcePrefixes: SOURCE_PREFIXES }), true, file);
     }
   });
 
+  it('пустой список префиксов - продуктовых путей нет: проверки не нужны', () => {
+    assert.equal(needsProductChecks(['src/app.ts', 'backend/App.java'], { sourcePrefixes: [] }), false);
+  });
+
   it('диапазон не определился - проверки как раньше', () => {
-    assert.equal(needsProductChecks([], { known: false }), true);
+    assert.equal(needsProductChecks([], { known: false, sourcePrefixes: SOURCE_PREFIXES }), true);
   });
 });
 
@@ -178,6 +185,13 @@ describe('k5905: pre-push - продуктовые проверки только
     const processDir = path.join(work, 'dsh-orchestrator', 'lib', 'process');
     fs.mkdirSync(processDir, { recursive: true });
     fs.copyFileSync(path.join(here, '..', '..', 'process', 'staged-scope.mjs'), path.join(processDir, 'staged-scope.mjs'));
+    // k5980: staged-scope читает префиксы продукта из store. В тестовом репозитории store нет,
+    // поэтому подкладываем минимальную заглушку раскладки - тест проверяет связку хука, не чтение настроек.
+    fs.writeFileSync(
+      path.join(work, 'dsh-orchestrator', 'lib', 'runtime-paths.mjs'),
+      'export const productSourcePrefixes = () => ' + JSON.stringify(['src/', 'backend/', 'e2e/']) + ';\n',
+      'utf8',
+    );
     fs.mkdirSync(path.join(work, 'scripts'), { recursive: true });
     for (const [file, label] of Object.entries(PUSH_STUBS)) {
       const code = productFails && PRODUCT_STUBS.has(label) ? 1 : 0;

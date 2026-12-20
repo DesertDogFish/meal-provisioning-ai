@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { copyScriptsFixture, projectFixture } from '../../../testlib/fixtures.mjs';
+import { copyScriptsFixture, projectFixture, seedProductLayout } from '../../../testlib/fixtures.mjs';
 import { commitRepo, initRepo } from '../../../testlib/repo-fixture.mjs';
 import { openStore } from '../../../lib/store/index.mjs';
 import { importJournals } from '../../../lib/services/iteration-journal.mjs';
@@ -68,6 +68,8 @@ function makeProject({ cards = [CARD('k1')], commitMsg = 'k1: base', extraFiles 
     fs.appendFileSync(path.join(dir, '.git', 'info', 'exclude'), '\n.dsh/\n');
     execFileSync('node', ['scripts/migrate-to-store.mjs', '--apply'], { cwd: dir, encoding: 'utf8', timeout: 60000 });
   } catch { /* доска не мигрирует - guard увидит пустую доску и это заметно в тесте */ }
+  // k5980: продуктовые пути - настройки store; фикстура объявляет ту же раскладку, что проверяют тесты.
+  seedProductLayout(dir);
   const t = journalAfter ? new Date(Date.now() + 60_000) : new Date(Date.now() - 60_000);
   for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md', 'tasks/improvement-cycle.md']) {
     try {

@@ -1,9 +1,11 @@
 /**
  * process-14.12 (волна 1, карточка 2): staged ⊆ файлы карточки — только для продуктовых путей.
  * Процессные пути (scripts/, tasks/, docs/, журналы) разрешены всегда: их коммитит оркестратор
- * пачками закрытий. Продуктовые (src/, backend/, e2e/) сверяются со списком «файлы:» активных
- * карточек (In Progress/Review) в файлах задач.
+ * пачками закрытий. Продуктовые пути (k5980: product.sourcePrefixes из настроек) сверяются
+ * со списком «файлы:» активных карточек (In Progress/Review) в файлах задач.
  */
+import { productSourcePrefixes } from '../runtime-paths.mjs';
+
 export function parseAllowedFiles(taskText) {
   const out = new Set();
   for (const m of String(taskText ?? '').matchAll(/файлы:\s*([^\n;]+)/gi)) {
@@ -38,10 +40,25 @@ export function matchAllowed(pattern, filePath) {
   return false;
 }
 
-export const PRODUCT_PREFIXES = ['src/', 'backend/', 'e2e/'];
+/** Префиксы продукта в каноне: без '\\', без './' и с одним завершающим '/'. */
+export function normalizeSourcePrefixes(prefixes = []) {
+  const out = [];
+  for (const raw of prefixes ?? []) {
+    if (raw === null || raw === undefined) continue;
+    const prefix = String(raw).trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+    if (prefix && !out.includes(prefix + '/')) out.push(prefix + '/');
+  }
+  return out;
+}
 
-export function isProductPath(filePath) {
-  return PRODUCT_PREFIXES.some((p) => String(filePath).startsWith(p));
+/**
+ * Продуктовый ли путь. sourcePrefixes не задан - из product.sourcePrefixes store;
+ * явный список (в том числе пустой) важнее настройки: тест проверяет границы без store.
+ */
+export function isProductPath(filePath, { sourcePrefixes } = {}) {
+  const prefixes = normalizeSourcePrefixes(sourcePrefixes === undefined ? productSourcePrefixes() : sourcePrefixes);
+  const p = String(filePath ?? '').replace(/\\/g, '/').replace(/^\.\//, '');
+  return prefixes.some((prefix) => p.startsWith(prefix));
 }
 
 /**
@@ -50,13 +67,15 @@ export function isProductPath(filePath) {
  */
 export const PROCESS_ALWAYS_ALLOWED = ['docs/practices.md'];
 
-export function stagedScopeProblems({ staged = [], allowedPatterns = [], overrideReason = '' } = {}) {
+export function stagedScopeProblems({ staged = [], allowedPatterns = [], overrideReason = '', sourcePrefixes } = {}) {
   if (String(overrideReason ?? '').trim()) return { blocked: [], override: String(overrideReason).trim() };
   const allowed = [...PROCESS_ALWAYS_ALLOWED, ...(allowedPatterns ?? [])];
+  // Один снимок настройки на вызов: isProductPath не ходит в store по каждому файлу.
+  const prefixes = sourcePrefixes === undefined ? productSourcePrefixes() : sourcePrefixes;
   const blocked = (staged ?? [])
     .map((f) => String(f).trim())
     .filter(Boolean)
-    .filter((f) => isProductPath(f))
+    .filter((f) => isProductPath(f, { sourcePrefixes: prefixes }))
     .filter((f) => !allowed.some((pat) => matchAllowed(pat, f)));
   return { blocked, override: null };
 }

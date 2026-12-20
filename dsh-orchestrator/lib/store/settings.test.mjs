@@ -54,6 +54,33 @@ describe('реестр settings: настройки процесса (k5877)', (
   });
 });
 
+describe('реестр settings: product.* раскладка продукта (k5980)', () => {
+  it('списки путей и include - массивы строк, одиночная строка отклоняется', () => {
+    for (const key of ['product.sourcePrefixes', 'product.moneyPaths', 'product.rulePaths', 'product.typecheckInclude', 'product.coverageInclude']) {
+      assert.deepEqual(validateSetting(key, ['src/', 'backend/']), ['src/', 'backend/']);
+      assert.deepEqual(validateSetting(key, []), []);
+      assert.throws(() => validateSetting(key, 'src/'), TypeError, key);
+      assert.throws(() => validateSetting(key, [1]), TypeError, key);
+    }
+  });
+
+  it('product.testCommands - стороны с командой и парсером; без parser запись не принимается', () => {
+    const entry = { side: 'frontend', prefixes: ['src/'], command: 'npm run test', cwd: '', envFile: '', parser: 'vitest' };
+    assert.deepEqual(validateSetting('product.testCommands', [entry]), [entry]);
+    assert.deepEqual(validateSetting('product.testCommands', []), []);
+    assert.throws(() => validateSetting('product.testCommands', [{ side: 'frontend', command: 'npm test' }]), TypeError);
+    assert.throws(() => validateSetting('product.testCommands', [{ ...entry, parser: 'pytest' }]), TypeError);
+    assert.throws(() => validateSetting('product.testCommands', [{ ...entry, side: '' }]), TypeError);
+  });
+
+  it('product.projectName и product.migrationPath - строки, пустая допустима', () => {
+    assert.equal(validateSetting('product.projectName', 'app'), 'app');
+    assert.equal(validateSetting('product.projectName', ''), '');
+    assert.equal(validateSetting('product.migrationPath', ''), '');
+    assert.throws(() => validateSetting('product.projectName', 1), TypeError);
+  });
+});
+
 describe('реестр settings: flow.presets (k5994)', () => {
   it('flow.presets - непустой список {name, stages}: зеркало пресетов для панели', () => {
     const value = [{ name: 'standard', stages: [{ id: 'plan', column: 'Todo' }] }];

@@ -10,6 +10,13 @@
 
 ### Added
 
+- k5980: раскладка и команды продукта - настройки, а не код бандла. Новые ключи
+  `product.*`: `projectName`, `sourcePrefixes`, `moneyPaths`, `rulePaths`,
+  `migrationPath`, `testCommands` (стороны: prefixes, command, cwd, envFile, parser
+  vitest|maven), `typecheckInclude`, `coverageInclude`. Их читают staged/push scope
+  (продукт vs процесс), политика ревью (деньги/правила/миграции), прогон тестов
+  затронутых сторон и typecheck своего среза; пустой список отключает проверку.
+  `product.projectName` идёт в подпись проекта панели и User-Agent git-провайдера.
 - k6010: backfill этапов старых замеров из сохранённых сессий DSH:
   `dsh-orchestrator stages backfill --card <id> [--dry-run] [--sessions-root <dir>]…
   [--session <id>]… [--store <db>] [--json]`. Привязка session -> замер доказуема

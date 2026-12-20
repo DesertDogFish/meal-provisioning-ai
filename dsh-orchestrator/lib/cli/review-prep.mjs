@@ -4,7 +4,7 @@
  *
  *   node scripts/review-prep.mjs --card k4586 --commit <sha> --from <worktree кодера>
  *     [--reviewer review-1] [--dir <снимок>] [--out <evidence.json>]
- *     [--only frontend|backend] [--timeout-min 20]
+ *     [--only <сторона из product.testCommands>] [--timeout-min 20]
  *
  * Почему: review-checkout create и review-tests.mjs - отдельные шаги, и evidence
  * забывается. Здесь они идут подряд, а вывод содержит три артефакта: каталог снимка,
@@ -17,7 +17,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { defaultReviewDir, verifyReviewDir } from '../process/review-readonly.mjs';
-import { bundleArgs } from '../runtime-paths.mjs';
+import { bundleArgs, productTestCommands } from '../runtime-paths.mjs';
+import { testCommandSides } from '../process/review-tests.mjs';
 
 export const DEFAULT_REVIEWER = 'review-1';
 
@@ -101,8 +102,9 @@ export function main(argv = process.argv.slice(2), { run = runNode, log = consol
     return 2;
   }
   const only = String(args.only ?? '');
-  if (only && only !== 'frontend' && only !== 'backend') {
-    error('--only: frontend|backend');
+  const knownSides = testCommandSides(productTestCommands());
+  if (only && !knownSides.includes(only)) {
+    error('--only: одна из настроенных сторон (' + (knownSides.join(', ') || 'product.testCommands пуст') + ')');
     return 2;
   }
   const plan = prepPlan({

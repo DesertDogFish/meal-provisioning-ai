@@ -70,7 +70,7 @@ const SECTION_BY_PREFIX = Object.freeze({
   board: 'board', flow: 'flow', release: 'release', integrate: 'release',
   automation: 'automation', tick: 'automation', boardPing: 'automation', suspended: 'automation', prev: 'automation',
   orchestration: 'automation', stages: 'automation', slice: 'automation', retry: 'automation',
-  brief: 'automation', worktree: 'automation',
+  brief: 'automation', worktree: 'automation', product: 'automation',
   notifications: 'notifications', experiments: 'experiments',
   storage: 'data', migration: 'data', role: 'soul',
   injectKb: 'automation', injectBlocks: 'automation',

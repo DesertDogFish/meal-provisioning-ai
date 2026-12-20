@@ -16,6 +16,15 @@ export const DEFAULT_REVIEW_MIN_LINES = 10;
 const isIntAtLeast = (min) => (value) => (Number.isInteger(value) && value >= min ? true : 'целое >= ' + min);
 const isBoolean = (value) => (typeof value === 'boolean' ? true : 'true|false');
 const isText = (value) => (typeof value === 'string' ? true : 'строка');
+const isStringList = (value) => (Array.isArray(value) && value.every((item) => typeof item === 'string')
+  ? true : 'массив строк');
+// k5980: сторона продукта - как узнать её пути и чем прогнать тесты.
+const isTestCommands = (value) => (Array.isArray(value) && value.every((item) => item
+  && typeof item === 'object'
+  && typeof item.side === 'string' && item.side.trim()
+  && typeof item.command === 'string' && item.command.trim()
+  && ['vitest', 'maven'].includes(item.parser))
+  ? true : 'массив { side, command, parser: vitest|maven, prefixes?, cwd?, envFile? }');
 
 /** Схема известных ключей: секция -> ключ -> проверка (true или описание ожидаемого).
  * Незнакомые ключи не проверяются, но сохраняются: схема не должна терять данные при импорте. */
@@ -54,6 +63,14 @@ export const CONFIG_SCHEMA = Object.freeze({
     skillsDir: isText,
     prePush: (value) => (Array.isArray(value) && value.every((item) => typeof item === 'string')
       ? true : 'массив имён продуктовых скриптов'),
+    projectName: isText,
+    sourcePrefixes: isStringList,
+    moneyPaths: isStringList,
+    rulePaths: isStringList,
+    migrationPath: isText,
+    testCommands: isTestCommands,
+    typecheckInclude: isStringList,
+    coverageInclude: isStringList,
   }),
   ownerApprovals: Object.freeze({
     enabled: isBoolean,
@@ -82,6 +99,20 @@ export const DEFAULT_CONFIG = Object.freeze({
   agents: Object.freeze({ maxSessionMinutes: 60, maxWorkersWarn: 12 }),
   // k5977: каталог продуктовых скриптов и проверки pre-push; [] и '' отключают вызовы продукта.
   // k5978: каталог проектных (доменных) скилов; отсутствие каталога или '' отключают подсказку.
-  product: Object.freeze({ scriptsDir: 'scripts', skillsDir: 'skills', prePush: ['check-coverage-include', 'ci-local'] }),
+  // k5980: раскладка продукта пустая по умолчанию - проект объявляет её сам: пустой
+  // список отключает соответствующую проверку (продукт-путей нет), а не угадывает чужие.
+  product: Object.freeze({
+    scriptsDir: 'scripts',
+    skillsDir: 'skills',
+    prePush: ['check-coverage-include', 'ci-local'],
+    projectName: '',
+    sourcePrefixes: Object.freeze([]),
+    moneyPaths: Object.freeze([]),
+    rulePaths: Object.freeze([]),
+    migrationPath: '',
+    testCommands: Object.freeze([]),
+    typecheckInclude: Object.freeze([]),
+    coverageInclude: Object.freeze([]),
+  }),
   ownerApprovals: Object.freeze({ enabled: false, by: 'owner', since: null, quote: '', maxAgeHours: 24 }),
 });

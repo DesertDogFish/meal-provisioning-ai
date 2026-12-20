@@ -36,8 +36,6 @@ import { resourceOfPath, warmFeeds } from './warmup.js'
 
 /** id клиента: им же помечается <style>, чтобы хост знал владельца. */
 export const PANEL_ID = '@local/dsh-orchestrator'
-/** Подпись проекта в шапке: имя продукта в бандл не зашито, проект выбирается workspaceId страницы. */
-export const PROJECT_NAME = 'локальный проект'
 const THEME_KEY = 'panel.theme'
 
 /** Табы шапки: порядок и подписи - ShellHeader макета. */
@@ -1213,8 +1211,29 @@ function BrandMark() {
   )
 }
 
+/**
+ * Имя проекта из настроек панели (product.projectName, k5980): пусто, пока store его не
+ * задал. Нет роута настроек или ошибка связи - подпись проекта просто не показывается.
+ */
+function useProjectName(transport) {
+  const [name, setName] = useState('')
+  useEffect(() => {
+    if (typeof transport?.settings !== 'function') return undefined
+    let alive = true
+    Promise.resolve()
+      .then(() => transport.settings())
+      .then((response) => {
+        const value = response?.settings?.product?.projectName
+        if (alive && typeof value === 'string') setName(value.trim())
+      })
+      .catch(() => { /* настройки недоступны - панель работает без подписи проекта */ })
+    return () => { alive = false }
+  }, [transport])
+  return name
+}
+
 /** Шапка панели: бренд, поиск, табы, проект, тема, боковая панель, уведомления, профиль. */
-function ShellHeader({ path, navigate, theme, transport, onSearch }) {
+function ShellHeader({ path, navigate, theme, transport, onSearch, projectName = '' }) {
   const active = activeTab(path)
   const themeLabel = theme.choice === 'system' ? 'системная' : theme.choice === 'light' ? 'светлая' : 'тёмная'
 
@@ -1236,11 +1255,13 @@ function ShellHeader({ path, navigate, theme, transport, onSearch }) {
       </nav>
 
       <div className="app-header-right">
-        <button data-tip={'Проект: ' + PROJECT_NAME + ' - локальный режим'} className="app-project" type="button" aria-label={'Проект: ' + PROJECT_NAME}>
-          <i className="i i-folder" aria-hidden="true" />
-          <span className="app-project-name">{PROJECT_NAME}</span>
-          <i className="i i-chev-down" aria-hidden="true" />
-        </button>
+        {projectName ? (
+          <button data-tip={'Проект: ' + projectName + ' - локальный режим'} className="app-project" type="button" aria-label={'Проект: ' + projectName}>
+            <i className="i i-folder" aria-hidden="true" />
+            <span className="app-project-name">{projectName}</span>
+            <i className="i i-chev-down" aria-hidden="true" />
+          </button>
+        ) : null}
         <button
           className="btn-icon tip"
           type="button"
@@ -1262,7 +1283,7 @@ function ShellHeader({ path, navigate, theme, transport, onSearch }) {
               <span className="app-avatar" aria-hidden="true">DD</span>
               <span className="app-profile-meta">
                 <strong>Владелец</strong>
-                <span>DD · {PROJECT_NAME}</span>
+                <span>{projectName ? 'DD · ' + projectName : 'DD'}</span>
               </span>
             </div>
             <PanelLink className="app-profile-link" to="/settings" navigate={navigate}>
@@ -1374,6 +1395,7 @@ export function AppShell({ transport: provided, initialSearch = '' }) {
     updateUiPrefs((prefs) => ({ ...prefs, boardSearch: typeof value === 'string' ? value : '' }))
   }, [])
   const theme = usePanelTheme()
+  const projectName = useProjectName(transport)
   const cardId = cardIdFromPath(path)
   const warmedRef = useRef(false)
   // Маршрут на момент открытия панели: прогрев не зависит от переключений вкладок.
@@ -1394,7 +1416,7 @@ export function AppShell({ transport: provided, initialSearch = '' }) {
     <div className="orch-panel-root" data-dsh-panel="orchestrator" data-theme={theme.resolved}>
       <TooltipLayer />
       <div className="panel-full app-shell">
-        <ShellHeader path={path} navigate={navigate} theme={theme} transport={transport} onSearch={setSearch} />
+        <ShellHeader path={path} navigate={navigate} theme={theme} transport={transport} onSearch={setSearch} projectName={projectName} />
         <main className="content-wrap shell-main">
           <RouteContent path={path} transport={transport} search={search} onSearch={setSearch} />
         </main>
