@@ -8,10 +8,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { openStore } from '../store/index.mjs';
-import { integrateSlice, lastWorker, matchesExpected } from './integrate.mjs';
-import { applyLiveStatus, classifyLive, collectAgentStatus, parsePingReply, pingMessage } from './live-status.mjs';
-import { chooseForStage, errorBudget, pendingAckFor, poolSlots, spawnCategory } from './spawn.mjs';
+import { openStore } from '../../../dsh-orchestrator/lib/store/index.mjs';
+import { integrateSlice, lastWorker, matchesExpected } from '../../../dsh-orchestrator/lib/services/integrate.mjs';
+import { applyLiveStatus, classifyLive, collectAgentStatus, parsePingReply, pingMessage } from '../../../dsh-orchestrator/lib/services/live-status.mjs';
+import { chooseForStage, errorBudget, pendingAckFor, poolSlots, spawnCategory } from '../../../dsh-orchestrator/lib/services/spawn.mjs';
 
 const COLUMNS = ['triage', 'todo', 'in_progress', 'review', 'testing', 'pre_release', 'done'];
 const NOW = new Date('2026-12-17T12:00:00.000Z');

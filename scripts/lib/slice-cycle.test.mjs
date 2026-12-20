@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   SLICE_STEPS, approveProblems, ciProblems, commitBranchProblems, commitMessage,
   cycleBranch, mergeBranchProblems, metricFields, sameCommit, shortSha, sliceState,
-} from './slice-cycle.mjs';
+} from '../../dsh-orchestrator/lib/process/slice-cycle.mjs';
 
 const SNAP_OK = { ok: true, problems: [], manifest: { card: 'k1', commit: 'aaaaaaa111' }, digest: { files: 3 } };
 

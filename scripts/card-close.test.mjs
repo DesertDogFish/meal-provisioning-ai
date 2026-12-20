@@ -9,7 +9,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openScriptsFixture } from './lib/test-fixtures.mjs';
 
-import { seedCiStatus } from './tests/seed-ci-status.mjs';
+import { seedCiStatus } from '../dsh-orchestrator/testlib/seed-ci-status.mjs';
 
 const ROOT = process.cwd();
 const YM = (() => {

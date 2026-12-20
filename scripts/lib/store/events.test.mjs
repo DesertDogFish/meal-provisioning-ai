@@ -7,11 +7,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { buildPlan } from '../../migrate-to-store.mjs';
-import { createAttachmentTools } from '../tools/attachments.mjs';
-import { ENFORCED_KINDS, NON_O2_EVENT_KINDS, O2_EVENT_REGISTRY } from './event-registry.mjs';
-import { EVENT_PAYLOADS, PAYLOAD_FIELD_TYPES, validateEventPayload } from './events.mjs';
-import { openStore } from './index.mjs';
+import { buildPlan } from '../../../dsh-orchestrator/lib/cli/migrate-to-store.mjs';
+import { createAttachmentTools } from '../../../dsh-orchestrator/lib/tools/attachments.mjs';
+import { ENFORCED_KINDS, NON_O2_EVENT_KINDS, O2_EVENT_REGISTRY } from '../../../dsh-orchestrator/lib/store/event-registry.mjs';
+import { EVENT_PAYLOADS, PAYLOAD_FIELD_TYPES, validateEventPayload } from '../../../dsh-orchestrator/lib/store/events.mjs';
+import { openStore } from '../../../dsh-orchestrator/lib/store/index.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const EPIC = path.join(ROOT, 'tasks', 'orchestrator-plugin-epic.md');

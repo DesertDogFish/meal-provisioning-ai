@@ -5,9 +5,9 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { DECISIONS, appendResult, readJournal, statusOf, summarize, summary, validateResult } from './journal.mjs';
+import { DECISIONS, appendResult, readJournal, statusOf, summarize, summary, validateResult } from '../../../dsh-orchestrator/lib/experiments/journal.mjs';
 
-const CLI = fileURLToPath(new URL('../../experiments-report.mjs', import.meta.url));
+const CLI = fileURLToPath(new URL('../../../dsh-orchestrator/lib/cli/experiments-report.mjs', import.meta.url));
 const dirs = [];
 const tempDir = () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'experiments-journal-'));

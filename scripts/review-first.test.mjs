@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { pickReviewHint, reviewFirstIssue, reviewSettingsOf } from './lib/review-first.mjs';
+import { pickReviewHint, reviewFirstIssue, reviewSettingsOf } from '../dsh-orchestrator/lib/guard/lib/review-first.mjs';
 
 describe('reviewSettingsOf', () => {
   it('лимит 0 - валидный строгий режим, а не дефолт 2', () => {

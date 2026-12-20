@@ -15,7 +15,7 @@
 import fs from 'node:fs';
 import { execFileSync, execSync } from 'node:child_process';
 
-import { loadWaivers } from './lib/waivers.mjs';
+import { loadWaivers } from '../dsh-orchestrator/lib/guard/lib/waivers.mjs';
 import { expandFiles, isTestFile, linesThreshold, parseAffected, perFileProblems, scopeVitestArgs } from './lib/coverage.mjs';
 
 export const BASELINE_FILE = 'scripts/coverage-baseline.json';

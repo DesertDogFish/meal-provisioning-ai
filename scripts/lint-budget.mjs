@@ -11,7 +11,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import { boardPath } from './lib/board.mjs';
+import { boardPath } from '../dsh-orchestrator/lib/guard/lib/board.mjs';
 
 export const BUDGET_FILE = 'scripts/lint-budget.json';
 export const DEBT_FILE = 'scripts/lint-budget-debt.json';

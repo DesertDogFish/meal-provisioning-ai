@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { estimateModes, median, modeCombinations, modeStats, modeTokens, modeTrend, parseModeEntries, quantile, readModeEntries } from './mode-stats.mjs';
+import { estimateModes, median, modeCombinations, modeStats, modeTokens, modeTrend, parseModeEntries, quantile, readModeEntries } from '../dsh-orchestrator/lib/process/mode-stats.mjs';
 
 const START = { kind: 'start', ts: '2026-12-12T10:00:00Z', agent: 'a1', card: 'k1' };
 const stage = (min, mode) => ({ kind: 'stage', ts: `2026-12-12T10:${String(min).padStart(2, '0')}:00Z`, agent: 'a1', name: 'x', sec: min * 60, ...(mode ? { mode } : {}) });

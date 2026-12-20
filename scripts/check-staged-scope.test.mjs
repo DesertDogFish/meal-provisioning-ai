@@ -1,7 +1,7 @@
 // Тесты правила scope среза (k4363): docs/practices.md разрешён всегда, продуктовые - по списку карточки.
 import { describe, expect, it } from 'vitest';
 
-import { PROCESS_ALWAYS_ALLOWED, sliceFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
+import { PROCESS_ALWAYS_ALLOWED, sliceFiles, stagedScopeProblems } from '../dsh-orchestrator/lib/process/staged-scope.mjs';
 
 const CARD_FILES = ['e2e/a.spec.ts'];
 

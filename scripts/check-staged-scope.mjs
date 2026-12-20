@@ -8,8 +8,8 @@
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
-import { boardPath } from './lib/board.mjs';
-import { parseAllowedFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
+import { boardPath } from '../dsh-orchestrator/lib/guard/lib/board.mjs';
+import { parseAllowedFiles, stagedScopeProblems } from '../dsh-orchestrator/lib/process/staged-scope.mjs';
 
 const overrideReason = String(process.env.DSH_OWNER_COMMIT_REASON ?? '').trim();
 if (overrideReason) {

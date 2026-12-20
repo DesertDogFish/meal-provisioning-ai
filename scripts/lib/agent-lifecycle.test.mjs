@@ -1,7 +1,7 @@
 // k4603: TTL агента - возраст от первого start-замера, граница порога и следующее имя жизни.
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_MAX_SESSION_MINUTES, agentAgeMinutes, maxSessionMinutes, nextAgentName, shouldRecreate } from './agent-lifecycle.mjs';
+import { DEFAULT_MAX_SESSION_MINUTES, agentAgeMinutes, maxSessionMinutes, nextAgentName, shouldRecreate } from '../../dsh-orchestrator/lib/agent-lifecycle.mjs';
 
 const NOW = new Date('2026-12-17T09:00:00Z');
 const at = (min) => new Date(NOW.getTime() - min * 60000).toISOString();

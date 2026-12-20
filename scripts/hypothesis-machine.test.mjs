@@ -1,7 +1,7 @@
 /// <reference types="vitest/globals" />
 import { describe, expect, it } from 'vitest';
 
-import { duplicateNumbers, nextHypothesisId, observationState } from './lib/hypothesis-machine.mjs';
+import { duplicateNumbers, nextHypothesisId, observationState } from '../dsh-orchestrator/lib/guard/lib/hypothesis-machine.mjs';
 
 describe('hypothesis-machine: next-id (k2163)', () => {
   it('следующий свободный номер - максимум + 1', () => {

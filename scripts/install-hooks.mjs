@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 
-import { commitMsgHookBody, hookBody, prePushHookBody } from './lib/hooks.mjs';
+import { commitMsgHookBody, hookBody, prePushHookBody } from '../dsh-orchestrator/lib/guard/lib/hooks.mjs';
 
 let dir;
 try {

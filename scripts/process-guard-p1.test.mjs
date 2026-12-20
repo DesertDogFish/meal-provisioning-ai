@@ -6,29 +6,29 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { duplicateOf, normalizeHypothesis } from './lib/hypothesis-registry.mjs';
-import { cardCategory, ciRepairContext, explicitCategory, isCiGateRepairCard, isProcessCard, processProductSplit, processWipIssue } from './lib/process-card.mjs';
-import { cleanInjectLine, injectDeadIds } from './lib/inject-hygiene.mjs';
-import { repeatedRetroLines } from './lib/retro-quality.mjs';
+import { duplicateOf, normalizeHypothesis } from '../dsh-orchestrator/lib/guard/lib/hypothesis-registry.mjs';
+import { cardCategory, ciRepairContext, explicitCategory, isCiGateRepairCard, isProcessCard, processProductSplit, processWipIssue } from '../dsh-orchestrator/lib/guard/lib/process-card.mjs';
+import { cleanInjectLine, injectDeadIds } from '../dsh-orchestrator/lib/guard/lib/inject-hygiene.mjs';
+import { repeatedRetroLines } from '../dsh-orchestrator/lib/guard/lib/retro-quality.mjs';
 import { coverageWaiver, staleSummary } from './coverage-gate.mjs';
-import { loadWaivers, waivedProblem } from './lib/waivers.mjs';
-import { budgetProblems, measureProcess, processSettings } from './process-budget.mjs';
-import { buildSettingsRows, settingByKey } from './lib/process-settings.mjs';
-import { ciRedDecision } from './lib/ci-red.mjs';
-import { budgetIncreases } from './process-budget.mjs';
-import { dispatchEligible } from './dispatch.mjs';
+import { loadWaivers, waivedProblem } from '../dsh-orchestrator/lib/guard/lib/waivers.mjs';
+import { budgetProblems, measureProcess, processSettings } from '../dsh-orchestrator/lib/guard/lib/process-budget.mjs';
+import { buildSettingsRows, settingByKey } from '../dsh-orchestrator/lib/guard/lib/process-settings.mjs';
+import { ciRedDecision } from '../dsh-orchestrator/lib/process/ci-red.mjs';
+import { budgetIncreases } from '../dsh-orchestrator/lib/guard/lib/process-budget.mjs';
+import { dispatchEligible } from '../dsh-orchestrator/lib/services/dispatch.mjs';
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
-import { ago, formatDateTimeAgo } from './lib/dashboard-time.mjs';
-import { countFlakeyIterations, countOpenFlakes, isFlakeFixCard } from './lib/flakes-counter.mjs';
-import { oldestDoneOverLimit } from './lib/board-done.mjs';
-import { reviewerMinutesForCard } from './lib/metrics-raw.mjs';
-import { collectConfirmedRules } from './rules-sync.mjs';
-import { knownSessionIds } from './spawn-ack.mjs';
-import { matchAllowed, parseAllowedFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
-import { finishedWithoutMetric } from './lib/journal-freshness.mjs';
-import { parsePractices, promoteCandidate, selectPractices } from './lib/practices.mjs';
-import { buildBudgetsView } from './guard-api.mjs';
-import { flattenNumbers, loosenedKeys } from './lib/budget-guard.mjs';
+import { ago, formatDateTimeAgo } from '../dsh-orchestrator/lib/dashboard-time.mjs';
+import { countFlakeyIterations, countOpenFlakes, isFlakeFixCard } from '../dsh-orchestrator/lib/guard/lib/flakes-counter.mjs';
+import { oldestDoneOverLimit } from '../dsh-orchestrator/lib/guard/lib/board-done.mjs';
+import { reviewerMinutesForCard } from '../dsh-orchestrator/lib/guard/lib/metrics-raw.mjs';
+import { collectConfirmedRules } from '../dsh-orchestrator/lib/cli/rules-sync.mjs';
+import { knownSessionIds } from '../dsh-orchestrator/lib/cli/spawn-ack.mjs';
+import { matchAllowed, parseAllowedFiles, stagedScopeProblems } from '../dsh-orchestrator/lib/process/staged-scope.mjs';
+import { finishedWithoutMetric } from '../dsh-orchestrator/lib/guard/lib/journal-freshness.mjs';
+import { parsePractices, promoteCandidate, selectPractices } from '../dsh-orchestrator/lib/guard/lib/practices.mjs';
+import { buildBudgetsView } from '../dsh-orchestrator/lib/cli/guard-api.mjs';
+import { flattenNumbers, loosenedKeys } from '../dsh-orchestrator/lib/guard/lib/budget-guard.mjs';
 
 describe(' dedup гипотез по тексту', () => {
   it('нормализуёт ё/е, регистр и разделители', () => {

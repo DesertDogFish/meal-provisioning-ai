@@ -1,7 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 
-import { onlyIterationDebt, problemRules } from './guard-verdict.mjs';
+import { onlyIterationDebt, problemRules } from '../../dsh-orchestrator/lib/process/guard-verdict.mjs';
 
 // Реальные форматы вывода guard (не придуманные).
 const REAL_ONE = `Проблемы: 1 штука [итерации 1].

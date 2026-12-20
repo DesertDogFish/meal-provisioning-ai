@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { openScriptsFixture } from './lib/test-fixtures.mjs';
-import { openStore } from './lib/store/index.mjs';
+import { openStore } from '../dsh-orchestrator/lib/store/index.mjs';
 import { importJournals } from '../dsh-orchestrator/lib/services/iteration-journal.mjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 

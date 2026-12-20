@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 const ROOT = process.cwd();
-const SPAWN = path.join(ROOT, 'scripts', 'spawn-slice.mjs');
+const SPAWN = path.join(ROOT, 'dsh-orchestrator', 'lib', 'cli', 'spawn-slice.mjs');
 let dir = null;
 
 const NL = 'String.fromCharCode(10)';

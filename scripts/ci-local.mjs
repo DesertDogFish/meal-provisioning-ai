@@ -120,7 +120,7 @@ function main() {
   if (test.status !== 0) fail('test');
 
   console.log('ci-local: guard --strict --ci');
-  const guard = spawnSync(process.execPath, ['scripts/guard.mjs', '--strict', '--ci'], { stdio: 'inherit' });
+  const guard = spawnSync(process.execPath, ['dsh-orchestrator/lib/guard/cli.mjs', '--strict', '--ci'], { stdio: 'inherit' });
   if (guard.status !== 0) fail('guard');
 
   if (e2e) {

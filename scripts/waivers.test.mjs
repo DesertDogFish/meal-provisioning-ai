@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   addWaiver, parseWaivers, renewWaiver, resolveWaiver, serializeWaivers, validateWaiver, waiverStatus,
-} from './lib/waivers-edit.mjs';
+} from '../dsh-orchestrator/lib/process/waivers-edit.mjs';
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
 
 const TODAY = '2026-12-14';

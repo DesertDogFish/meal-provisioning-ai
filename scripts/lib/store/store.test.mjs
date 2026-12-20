@@ -9,12 +9,12 @@ import {
   BACKUP_KEEP, DEFAULT_BUSY_TIMEOUT_MS, DEFAULT_DB_RELATIVE_PATH, SCHEMA_VERSION,
   SchemaDowngradeError, createReceiptsRepository, migrate, openDatabase, parseComplexity,
   resolveDbPath, schemaVersion, withTransaction,
-} from './db.mjs';
-import { openStore } from './index.mjs';
+} from '../../../dsh-orchestrator/lib/store/db.mjs';
+import { openStore } from '../../../dsh-orchestrator/lib/store/index.mjs';
 import {
   authorizeDataRequest, dataAuthFromSettings, decryptSecret, encryptSecret, hashDataToken,
   isEncryptedSecret, isLoopbackAddress, settingWarnings,
-} from './settings.mjs';
+} from '../../../dsh-orchestrator/lib/store/settings.mjs';
 
 const SCHEMA_TABLES = [
   'agents', 'attachments', 'card_comment_acks', 'card_comments', 'cards', 'columns',

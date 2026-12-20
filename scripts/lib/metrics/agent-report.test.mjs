@@ -6,15 +6,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { openDatabase } from '../store/db.mjs';
-import { agentActivity } from './queries.mjs';
+import { openDatabase } from '../../../dsh-orchestrator/lib/store/db.mjs';
+import { agentActivity } from '../../../dsh-orchestrator/lib/process/metrics/queries.mjs';
 
 const AGENT = 'coder-2at';
 const OTHER = 'coder-9';
 const SINCE = '2026-12-01T00:00:00.000Z';
 const UNTIL = '2026-12-31T23:59:59.999Z';
 const NOW = '2026-12-18T12:00:00.000Z';
-const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../agent-report.mjs');
+const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../dsh-orchestrator/lib/cli/agent-report.mjs');
 
 const dirs = [];
 const dbs = [];

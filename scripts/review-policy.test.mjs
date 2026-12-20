@@ -1,7 +1,7 @@
 // Тесты правила ревью (k4156): мелкий не-UI фикс без ревью, UI/гейты/деньги/миграции - ревью.
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_REVIEW_MIN_LINES, reviewPolicy, riskyPaths } from './lib/review-policy.mjs';
+import { DEFAULT_REVIEW_MIN_LINES, reviewPolicy, riskyPaths } from '../dsh-orchestrator/lib/guard/lib/review-policy.mjs';
 
 const card = (extra = {}) => ({ id: 'k1', title: 'обычная задача', note: 'Задача: tasks/x.md', label: null, priority: 'low', ...extra });
 const uiCard = card({ title: 'поправить вёрстку экрана' });

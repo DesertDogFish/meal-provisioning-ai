@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { openStore } from './lib/store/index.mjs';
-import { PROCESS_CONFIG_FILE, poolConfig, workerSettingsConfig } from './lib/session-settings.mjs';
+import { openStore } from '../dsh-orchestrator/lib/store/index.mjs';
+import { PROCESS_CONFIG_FILE, poolConfig, workerSettingsConfig } from '../dsh-orchestrator/lib/session-settings.mjs';
 
 let dir = null;
 let prev = null;

@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { openStore } from '../store/index.mjs';
-import { readMigrationMarker } from '../store/settings.mjs';
-import { BoardIoError, DUMP_FORMAT, DUMP_VERSION, ERROR_CODES, createBoardIoTools } from './board-io.mjs';
+import { openStore } from '../../../dsh-orchestrator/lib/store/index.mjs';
+import { readMigrationMarker } from '../../../dsh-orchestrator/lib/store/settings.mjs';
+import { BoardIoError, DUMP_FORMAT, DUMP_VERSION, ERROR_CODES, createBoardIoTools } from '../../../dsh-orchestrator/lib/tools/board-io.mjs';
 
 const RULES = 'test-rules-1';
 const NOW = new Date('2026-12-18T09:00:00.000Z');

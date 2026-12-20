@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { openStore } from '../store/index.mjs';
-import { createReleasesRepository } from '../store/releases.mjs';
-import { ERROR_CODES, ReleaseToolError, createReleaseTools } from './releases.mjs';
+import { openStore } from '../../../dsh-orchestrator/lib/store/index.mjs';
+import { createReleasesRepository } from '../../../dsh-orchestrator/lib/store/releases.mjs';
+import { ERROR_CODES, ReleaseToolError, createReleaseTools } from '../../../dsh-orchestrator/lib/tools/releases.mjs';
 
 const RULES = 'test-rules-1';
 const NOW = new Date('2026-12-17T12:00:00.000Z');

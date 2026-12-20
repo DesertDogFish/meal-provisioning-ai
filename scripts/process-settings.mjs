@@ -7,7 +7,7 @@
  * Значения не меняет — только собирает то, что уже действует (process-budget.json,
  * scripts/process-config.json, *-budget.json, константы либ).
  */
-import { collectSettings, groupSettings, settingByKey } from './lib/process-settings.mjs';
+import { collectSettings, groupSettings, settingByKey } from '../dsh-orchestrator/lib/guard/lib/process-settings.mjs';
 import { DEFAULT_BASELINE, LIMIT_FACTOR } from './bundle-size.mjs';
 
 const isMain = process.argv[1] && import.meta.url === new URL('file://' + process.argv[1].replace(/\\/g, '/')).href;

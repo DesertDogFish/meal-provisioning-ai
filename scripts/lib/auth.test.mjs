@@ -9,10 +9,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   DATA_AUTH_SETTING, DATA_TOKEN_HEADER, TOKEN_HASH_SETTING, checkRequest, createDataAuth,
   ensureToken, generateDataToken, reissueToken, tokenFromHeaders, tokenStatus, wrapDataRoute,
-} from './auth.mjs';
-import { hashDataToken } from './store/settings.mjs';
-import { openStore } from './store/index.mjs';
-import { createSettingTools } from './tools/settings.mjs';
+} from '../../dsh-orchestrator/lib/auth.mjs';
+import { hashDataToken } from '../../dsh-orchestrator/lib/store/settings.mjs';
+import { openStore } from '../../dsh-orchestrator/lib/store/index.mjs';
+import { createSettingTools } from '../../dsh-orchestrator/lib/tools/settings.mjs';
 
 const REMOTE = '10.0.0.5';
 const withToken = (token) => ({ [DATA_TOKEN_HEADER]: token });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { reviewProblems, worktreeProblems } from './cycle-guard.mjs';
+import { reviewProblems, worktreeProblems } from '../../dsh-orchestrator/lib/guard/lib/cycle-guard.mjs';
 
 const SINCE = '2026-12-16';
 const AT = '2026-12-16T10:00:00.000Z';

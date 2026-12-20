@@ -6,9 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { openStore } from '../store/index.mjs';
+import { openStore } from '../../../dsh-orchestrator/lib/store/index.mjs';
 import { copyScriptsFixture } from '../test-fixtures.mjs';
-import { DEFAULT_WINDOW, EMPTY, MIN_TRUST, TRUST, estimateFor, sampleOf } from './from-queries.mjs';
+import { DEFAULT_WINDOW, EMPTY, MIN_TRUST, TRUST, estimateFor, sampleOf } from '../../../dsh-orchestrator/lib/process/estimate/from-queries.mjs';
 
 const MODEL = 'sub/subq-savant-1.4';
 const OTHER = 'opencode-go/deepseek-v4.1-flash';

@@ -1,7 +1,7 @@
 // Номера итераций: один разбор, два контракта счёта (drift и iterations.mjs).
 import { describe, expect, it } from 'vitest';
 
-import { analyzeIterations, parseIterationEntries } from './iteration-log.mjs';
+import { analyzeIterations, parseIterationEntries } from '../../dsh-orchestrator/lib/guard/rules/iteration-log.mjs';
 
 describe('iteration-log: разбор заголовков', () => {
   it('суффикс 13b - отдельная метка, а не второй 13', () => {

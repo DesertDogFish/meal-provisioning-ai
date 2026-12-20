@@ -9,8 +9,8 @@ import { bashPath, itBash } from './lib/test-bash.mjs';
 
 import {
   blockedReason, normalizeIdleReason, readyTodoCards, repeatedIdleJustifications, validateIdleJustification,
-} from './lib/idle-justification.mjs';
-import { mainCheckoutRoot, readSessionFile, resolveSessionFile, sessionFileLabel } from './lib/session-files.mjs';
+} from '../dsh-orchestrator/lib/guard/lib/idle-justification.mjs';
+import { mainCheckoutRoot, readSessionFile, resolveSessionFile, sessionFileLabel } from '../dsh-orchestrator/lib/session-files.mjs';
 
 let tmp = null;
 afterEach(() => {

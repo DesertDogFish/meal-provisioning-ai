@@ -1,7 +1,7 @@
 // k2501: привязка stage → start одна для metric.mjs и iteration-close (автосбор гейтов/модели).
 import { describe, expect, it } from 'vitest';
 
-import { lastStartForCard, parseRawRecords, stagesForCard } from './metrics-raw.mjs';
+import { lastStartForCard, parseRawRecords, stagesForCard } from '../../dsh-orchestrator/lib/guard/lib/metrics-raw.mjs';
 
 const START1 = { kind: 'start', ts: '2026-12-12T10:00:00.000Z', card: 'k1', agent: 'a', model: 'm/one' };
 const START2 = { kind: 'start', ts: '2026-12-12T11:00:00.000Z', card: 'k2', agent: 'a', model: 'm/two' };

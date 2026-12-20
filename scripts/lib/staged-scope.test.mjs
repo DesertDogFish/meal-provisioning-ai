@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { matchAllowed, parseAllowedFiles, stagedScopeProblems } from './staged-scope.mjs';
+import { matchAllowed, parseAllowedFiles, stagedScopeProblems } from '../../dsh-orchestrator/lib/process/staged-scope.mjs';
 
 describe('parseAllowedFiles', () => {
   it('принимает dotfile с длинным расширением (.semgrepignore)', () => {

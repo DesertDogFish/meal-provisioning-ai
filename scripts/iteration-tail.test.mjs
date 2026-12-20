@@ -1,7 +1,7 @@
 /// <reference types="vitest/globals" />
 import { describe, expect, it, vi } from 'vitest';
 
-import { dashboardOk, dashboardOkLine, finishIteration, runIterationTail } from './lib/iteration-tail.mjs';
+import { dashboardOk, dashboardOkLine, finishIteration, runIterationTail } from '../dsh-orchestrator/lib/guard/lib/iteration-tail.mjs';
 
 describe('iteration-tail: порядок хвоста (k2244)', () => {
   it('дашборд пересобирается ДО guard', () => {

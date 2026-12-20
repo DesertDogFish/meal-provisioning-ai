@@ -5,11 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { openStore } from '../store/index.mjs';
-import { createAttachmentsRepository, mimeOfName } from '../store/attachments.mjs';
+import { openStore } from '../../../dsh-orchestrator/lib/store/index.mjs';
+import { createAttachmentsRepository, mimeOfName } from '../../../dsh-orchestrator/lib/store/attachments.mjs';
 import {
   ERROR_CODES, EVENT_KIND, AttachmentError, createAttachmentTools,
-} from './attachments.mjs';
+} from '../../../dsh-orchestrator/lib/tools/attachments.mjs';
 
 const RULES = 'test-rules-1';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

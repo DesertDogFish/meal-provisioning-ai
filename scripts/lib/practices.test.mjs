@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { PRACTICES_MAX_KB, parsePractices, promoteAllCandidates, promoteCandidate } from './practices.mjs';
+import { PRACTICES_MAX_KB, parsePractices, promoteAllCandidates, promoteCandidate } from '../../dsh-orchestrator/lib/guard/lib/practices.mjs';
 import { copyScriptsFixture } from './test-fixtures.mjs';
 
 const MAX_BYTES = PRACTICES_MAX_KB * 1024;

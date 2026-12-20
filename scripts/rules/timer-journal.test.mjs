@@ -1,7 +1,7 @@
 // Журнал замеров: один инвариант открытых стартов для guard, drift, spawn-guard и iteration-close.
 import { describe, expect, it } from 'vitest';
 
-import { analyzeTimerJournal, liveTimers, openTimerSummary } from './timer-journal.mjs';
+import { analyzeTimerJournal, liveTimers, openTimerSummary } from '../../dsh-orchestrator/lib/guard/rules/timer-journal.mjs';
 
 const START = (agent, card, ts = '2026-12-12T10:00:00Z') => ({ kind: 'start', agent, card, ts });
 const FINISH = (agent, card) => ({ kind: 'finish', agent, card, ts: '2026-12-12T11:00:00Z' });

@@ -10,8 +10,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   ciFixCommits, ciRunsUrl, hasCiFixMarker, parsePushRefs, poolBranch, poolPushRefs, prePushDecision,
-} from './lib/ci-status.mjs';
-import { seedCiStatus } from './tests/seed-ci-status.mjs';
+} from '../dsh-orchestrator/lib/process/ci-status.mjs';
+import { seedCiStatus } from '../dsh-orchestrator/testlib/seed-ci-status.mjs';
 
 const RED = {
   red: true, conclusion: 'failure', jobs: ['Frontend Tests', 'Process Guard'],

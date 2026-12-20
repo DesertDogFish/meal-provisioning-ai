@@ -1,7 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 
-import { composeMessage, dispatchDecision, leaseArgs, timerStartArgs, timerStartNeeded } from './dispatch.mjs';
+import { composeMessage, dispatchDecision, leaseArgs, timerStartArgs, timerStartNeeded } from '../../dsh-orchestrator/lib/process/dispatch.mjs';
 
 test('красный: spawn-guard не пропустил - отправка запрещена', () => {
   const d = dispatchDecision({ guardCode: 1, guardOut: '✗ нет брифа', card: 'k1', agent: 'coder-x' });
