@@ -556,3 +556,28 @@ CREATE TABLE IF NOT EXISTS session_telemetry (
   updated_at     TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_session_telemetry_agent ON session_telemetry(agent);
+-- k6002: durable-очередь автозакрытия Done-итераций. Тик только ставит строку (card_id,
+-- done_at - ключ идемпотентности), а тяжёлую работу (git-скан, guard, запись итерации)
+-- делает отдельный worker-процесс под lease. status: pending|running|done|blocked|failed;
+-- attempts считает выдачи задания, next_attempt_at - backoff после сбоя, lease_until -
+-- срок захвата (просроченный running возвращается в pending), last_error - причина
+-- последнего сбоя/блокировки (ограничена 4000 символами при записи).
+CREATE TABLE IF NOT EXISTS auto_iteration_queue (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  card_id         TEXT NOT NULL,
+  done_at         TEXT NOT NULL,
+  status          TEXT NOT NULL DEFAULT 'pending'
+                  CHECK (status IN ('pending','running','done','blocked','failed')),
+  attempts        INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  next_attempt_at TEXT,
+  lease_until     TEXT,
+  worker_id       TEXT,
+  last_error      TEXT NOT NULL DEFAULT '',
+  created_at      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL,
+  UNIQUE (card_id, done_at)
+);
+CREATE INDEX IF NOT EXISTS idx_auto_iteration_queue_due
+  ON auto_iteration_queue(status, next_attempt_at);
+CREATE INDEX IF NOT EXISTS idx_auto_iteration_queue_lease
+  ON auto_iteration_queue(status, lease_until);

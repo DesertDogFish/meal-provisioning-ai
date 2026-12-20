@@ -18,6 +18,7 @@ import { projectRootOfStore } from './lib/services/guard.mjs'
 import { refreshAllSessionLiveness } from './lib/services/agent-live.mjs'
 import { mainCheckoutRoot } from './lib/session-files.mjs'
 import { createLlmModelProbe, runAvailabilityProbes } from './lib/services/availability-probe.mjs'
+import { createAutoIterationSupervisor } from './lib/services/auto-iteration-supervisor.mjs'
 
 export const name = 'dsh-orchestrator'
 // timer обязателен: тик использует ctx.interval, а Cordis отдаёт таймеры только через
@@ -275,6 +276,9 @@ export function apply(ctx) {
       // k5890: снимок живых субагентов сессии для синхронного guard/drift CLI:
       // обновляем на каждом тике (и сразу при старте), пока плагин жив.
       const root = projectRootOfStore(store)
+      // k6002: автозакрытие Done-итераций - тик только ставит задание в очередь и запускает
+      // отдельный worker-процесс; тяжёлые git/guard/metrics живут в нём, не здесь.
+      const autoIteration = createAutoIterationSupervisor()
       const rootIdOf = (agent) => {
         const id = agent?.session?.header?.id ?? agent?.session?.id ?? agent?.id
         return typeof id === 'string' && id.trim() ? id.trim() : null
@@ -414,6 +418,7 @@ export function apply(ctx) {
             ...(params.config ?? {}),
             root: params.config?.root ?? root,
             recovery,
+            autoIteration: { ...(params.config?.autoIteration ?? {}), supervisor: params.config?.autoIteration?.supervisor ?? autoIteration },
             // k6003: пинг доски - порт followup корневого агента и ёмкость дерева субагентов.
             boardPing: { ...(params.config?.boardPing ?? {}), deliver: deliverBoardPing, subagentCapacity: subagentCapacity() },
           },
@@ -455,6 +460,7 @@ export function apply(ctx) {
         if (typeof offAgentCreated === 'function') offAgentCreated()
         if (typeof offAgentDisposed === 'function') offAgentDisposed()
         stopTick()
+        autoIteration.dispose()
       }
     })
   })

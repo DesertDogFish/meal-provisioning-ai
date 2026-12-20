@@ -161,6 +161,12 @@ const SETTING_SCHEMAS = new Map([
   ['storage.retentionDays', int(0)],
   ['storage.pruneToMb', int(0)],
   ['tick.intervalSec', int(1, 3600)],
+  // k6002: автозакрытие Done-итераций - тик ставит в durable-очередь, отдельный worker выполняет.
+  ['autoIteration.enabled', bool()],
+  ['autoIteration.limit', int(1, 50)],
+  ['autoIteration.timeoutSec', int(10, 600)],
+  ['autoIteration.maxAttempts', int(1, 20)],
+  ['autoIteration.backoffSec', list(int(1), { min: 1, max: 10 })],
   // k6003: пинг доски оркестратору - выключатель, ритм в тиках, дедуп простоя и heartbeat.
   ['boardPing.enabled', bool()],
   ['boardPing.everyTicks', int(1, 1000)],

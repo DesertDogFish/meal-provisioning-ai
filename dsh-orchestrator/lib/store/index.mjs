@@ -14,6 +14,7 @@ import { createSessionTelemetryRepository } from './session-telemetry.mjs';
 import { createNotificationsRepository } from './notifications.mjs';
 import { createHypothesesRepository } from './hypotheses.mjs';
 import { createCiStatusRepository } from './ci-status.mjs';
+import { createAutoIterationQueueRepository } from './auto-iteration-queue.mjs';
 import { createSettingsRepository } from './settings.mjs';
 import { createInjectsRepository } from './injects.mjs';
 import { createMetricsRepository } from './metrics.mjs';
@@ -697,6 +698,8 @@ export function openStore({ file = '', root } = {}) {
     injects: createInjectsRepository(db),
     hypotheses: createHypothesesRepository(db),
     ciStatus: createCiStatusRepository(db),
+    // k6002: durable-очередь автозакрытия Done-итераций - тик ставит, воркер выполняет.
+    autoIterationQueue: createAutoIterationQueueRepository(db),
     settings: createSettingsRepository(db),
     // k5893: авто-наблюдения сигналов и кандидаты улучшения - пишет сервис, читают guard/UX.
     signals: createSignalsRepository(db),
