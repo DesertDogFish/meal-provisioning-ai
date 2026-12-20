@@ -218,13 +218,25 @@ export function apply(ctx) {
     subagents: () => ctx.get?.('subagents') ?? null,
     agents: () => ctx.get?.('agents') ?? null,
   })
+  // k5971: header.cwd неизменен (у worktree-сессии там исходный проект), а рабочая
+  // директория живёт в проекции workingDirectory - её и отдаём git-инструментам среза.
+  const cwdOf = (exec) => {
+    const session = exec?.agent?.session
+    if (!session) return null
+    try {
+      const directory = ctx.get?.('workingDirectory')?.get?.(session)
+      return typeof directory === 'string' && directory.trim() ? directory : null
+    } catch {
+      return null
+    }
+  }
   // k5935: проба модели - реальный минимальный запрос через llm профиля (без контекста/инструментов).
   const modelProbe = createLlmModelProbe(() => ctx.get?.('llm'))
   const catalogOrNull = async () => {
     try { return await catalog() } catch { return null }
   }
 
-  for (const definition of createToolDefinitions({ workspace, catalog, liveAgents, modelProbe })) {
+  for (const definition of createToolDefinitions({ workspace, catalog, liveAgents, modelProbe, agentNameOf: liveAgents.nameOf, cwdOf })) {
     ctx.tools.register(definition)
   }
   ctx.tools.register(createStatusTool(workspace))

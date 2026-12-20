@@ -226,6 +226,29 @@ test('actorKind: an ambiguous session is an agent, deny by default', () => {
   assert.deepEqual(actorKind(exec), { actor: 'agent', agent: 'sess-7' })
 })
 
+test('k5971 actorKind: резолвер имени заменяет id сессии; отказ резолвера - прежний фолбэк', () => {
+  const exec = execFor('C:/w', { id: 'ac22e466-4cd0-4abf-8364-21f4a797cffe', parentSession: 's0' })
+  assert.deepEqual(actorKind(exec, () => 'coder-2s-35'), { actor: 'agent', agent: 'coder-2s-35' })
+  assert.deepEqual(actorKind(exec, () => '  coder-2s-35  '), { actor: 'agent', agent: 'coder-2s-35' })
+  assert.deepEqual(actorKind(exec, () => null), { actor: 'agent', agent: 'ac22e466-4cd0-4abf-8364-21f4a797cffe' })
+  assert.deepEqual(actorKind(exec, () => { throw new Error('нет resident-записи') }), {
+    actor: 'agent', agent: 'ac22e466-4cd0-4abf-8364-21f4a797cffe',
+  })
+  assert.deepEqual(actorKind(execFor('C:/w'), () => 'coder-2s-35'), { actor: 'lead', agent: null })
+})
+
+test('k5971 createToolDefinitions: резолверы агента и каталога валидируются как функции', () => {
+  const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
+  try {
+    assert.throws(() => createToolDefinitions({ workspace, catalog: async () => [], agentNameOf: 'coder' }),
+      /agentNameOf: функция или null/)
+    assert.throws(() => createToolDefinitions({ workspace, catalog: async () => [], cwdOf: 42 }),
+      /cwdOf: функция или null/)
+  } finally {
+    workspace.dispose()
+  }
+})
+
 test('workspace resolves the main checkout root and keeps one store per root', () => {
   const opened = []
   const closed = []

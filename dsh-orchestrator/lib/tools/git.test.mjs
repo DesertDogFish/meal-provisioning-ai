@@ -571,6 +571,58 @@ describe('k5911: slice_commit пишет ready_for_accept (сдача среза
     assert.deepEqual(event.payload.numbers, { passed: 3, failed: 2 });
   });
 
+  it('k5971: slice_commit коммитит в worktree субагента по эффективному cwd, а не в главный checkout', async () => {
+    const { base, repo } = makeRepo();
+    const worktree = path.join(base, 'wt-coder-a');
+    git(repo, ['worktree', 'add', '-q', '-b', 'coder-a', worktree]);
+    writeLease(repo, { owner: 'coder-a', card: 'k10', worktree });
+    const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd });
+    try {
+      const store = workspace.storeFor(repo);
+      store.columns.save({ id: 'todo', title: 'Todo', position: 0 });
+      store.cards.create({ id: 'k10', columnId: 'todo', title: 'срез', note: 'файлы: src/a.ts' });
+      store.settings.set('pool.branch', 'dev');
+      const catalog = async () => ['test/model'];
+      const exec = {
+        agent: {
+          session: {
+            id: 'sess-coder',
+            header: { cwd: repo, id: 'ac22e466-4cd0-4abf-8364-21f4a797cffe', parentSession: 'sess-lead' },
+          },
+        },
+        signal: new AbortController().signal,
+      };
+      fs.appendFileSync(path.join(worktree, 'src', 'a.ts'), 'export const a2 = 2;\n', 'utf8');
+      const mainHead = headSha(repo);
+      const worktreeHead = headSha(worktree);
+
+      // Без резолвера cwd: repo = header.cwd (главный checkout) - изменений среза там нет.
+      const broken = new Map(createToolDefinitions({ workspace, catalog, agentNameOf: () => 'coder-a' })
+        .map((tool) => [tool.name, tool]));
+      const nothing = await broken.get('slice_commit').execute({ files: ['src/a.ts'], message: 'feat(k10): a' }, exec);
+      assert.equal(nothing.ok, false);
+      assert.equal(nothing.code, ERROR_CODES.NOTHING_TO_COMMIT);
+
+      // С резолвером cwd: repo = эффективный каталог сессии (worktree) - коммит идёт туда.
+      const fixed = new Map(createToolDefinitions({
+        workspace, catalog, agentNameOf: () => 'coder-a', cwdOf: () => worktree,
+      }).map((tool) => [tool.name, tool]));
+      const status = await fixed.get('git_status').execute({}, exec);
+      assert.equal(status.ok, true);
+      assert.equal(status.result.path, worktree);
+
+      const committed = await fixed.get('slice_commit').execute({ message: 'feat(k10): a' }, exec);
+      assert.equal(committed.ok, true);
+      assert.equal(committed.result.card, 'k10');
+      assert.deepEqual(committed.result.files, ['src/a.ts']);
+      assert.equal(headSha(worktree), committed.result.sha);
+      assert.notEqual(headSha(worktree), worktreeHead);
+      assert.equal(headSha(repo), mainHead, 'главный checkout не тронут');
+    } finally {
+      workspace.dispose();
+    }
+  });
+
   it('без карточки ready_for_accept не пишется (карточка обязательна контрактом)', () => {
     const { repo } = makeRepo();
     const store = makeStore();
