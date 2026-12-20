@@ -27,6 +27,7 @@ import {
   ACTORS, FLOW_EVENT, STATUS_EVENT, evaluateChecks, flowForCard, restoreState,
 } from '../flow-runner.mjs';
 import { cleanupCardWorktrees, closeCardMeasurements } from '../services/flow-launch.mjs';
+import { appendManualOverride, canOverridePrev, hasPrevOverride } from '../services/manual-override.mjs';
 
 export const ERROR_CODES = Object.freeze({
   CARD_NOT_FOUND: 'CARD_NOT_FOUND',
@@ -35,6 +36,7 @@ export const ERROR_CODES = Object.freeze({
   DECISION_FORBIDDEN: 'DECISION_FORBIDDEN',
   CHECKS_FAILED: 'CHECKS_FAILED',
   INVALID_ARGUMENT: 'INVALID_ARGUMENT',
+  MANUAL_OVERRIDE_FORBIDDEN: 'MANUAL_OVERRIDE_FORBIDDEN',
 });
 
 /** Акторы, которым разрешено решение: оркестратор и владелец (manual_override на auto). */
@@ -136,9 +138,10 @@ export function createFlowTools({
     }
   };
 
-  /** Мутация перехода одной транзакцией receipt: карточка, журнал колонок и flow_transition. */
-  const persist = ({ card, flow, from, to, event, decision }) => {
+  /** Мутация перехода одной транзакцией receipt: карточка, журнал колонок, flow_transition и manual_override. */
+  const persist = ({ card, flow, from, to, event, decision, overridePrev = false }) => {
     const ts = new Date().toISOString();
+    const fromColumn = card.columnId;
     const toColumn = flow.stages[to].column;
     if (toColumn !== card.columnId) {
       store.cards.move(card.id, toColumn);
@@ -170,7 +173,28 @@ export function createFlowTools({
         kind: 'done', ts, cardId: card.id, actor, agent, rulesVersion, payload: {},
       });
     }
+    // k6004: override после column_enter - spawn учитывает его до следующего входа в колонку.
+    if (overridePrev) {
+      appendManualOverride({
+        store, cardId: card.id, from: fromColumn, to: toColumn, actor, agent, rulesVersion, ts,
+      });
+    }
     return { ok: true, from, to, eventId: record.id };
+  };
+
+  /**
+   * k6004: повтор уже применённого перехода с overridePrev. Сам переход не дублируется,
+   * а manual_override пишется, если после входа в колонку его ещё нет.
+   */
+  const recordRepeatedOverride = ({ card, flow, transition }) => {
+    const lastEnter = store.events.list({ cardId: card.id, kind: 'column_enter', limit: 1 })[0] ?? null;
+    if (hasPrevOverride(store, card.id, { afterEventId: lastEnter?.id ?? 0 })) return;
+    const payload = transition?.payload ?? {};
+    const from = flow.stages[payload.from]?.column ?? card.columnId;
+    const to = flow.stages[payload.to]?.column ?? card.columnId;
+    store.transaction(() => {
+      appendManualOverride({ store, cardId: card.id, from, to, actor, agent, rulesVersion });
+    });
   };
 
   /**
@@ -206,13 +230,20 @@ export function createFlowTools({
   /**
    * Событие флоу: card - id карточки, event - имя из transitions этапа (block - боковой
    * статус), decision - решение на owner-этапе (true - вперёд, false - назад),
-   * reason - причина блокировки.
+   * reason - причина блокировки, overridePrev - ручной override ожидания prev (k6004):
+   * пишет manual_override {from,to,what} актором user/lead, не отменяя проверки этапа.
    */
-  const flowEvent = ({ card, event, decision, reason } = {}) => {
+  const flowEvent = ({ card, event, decision, reason, overridePrev } = {}) => {
     if (!isFilled(card)) return refusal(ERROR_CODES.INVALID_ARGUMENT, 'card: непустая строка обязательна');
     if (!isFilled(event)) return refusal(ERROR_CODES.INVALID_ARGUMENT, 'event: непустая строка обязательна');
     if (decision !== undefined && typeof decision !== 'boolean') {
       return refusal(ERROR_CODES.INVALID_ARGUMENT, 'decision: true или false');
+    }
+    if (overridePrev !== undefined && typeof overridePrev !== 'boolean') {
+      return refusal(ERROR_CODES.INVALID_ARGUMENT, 'overridePrev: true или false');
+    }
+    if (overridePrev === true && !canOverridePrev(actor)) {
+      return refusal(ERROR_CODES.MANUAL_OVERRIDE_FORBIDDEN, 'overridePrev: только актор user|lead, не «' + actor + '»');
     }
     if (reason !== undefined && !isFilled(reason)) {
       return refusal(ERROR_CODES.INVALID_ARGUMENT, 'reason: непустая строка или без поля');
@@ -230,6 +261,9 @@ export function createFlowTools({
     // k5991: block - не переход: status=blocked применяется на любом незавершённом этапе,
     // в том числе owner, без decision (O.3, §9.5). Ключ block в transitions документационный.
     if (event === 'block') {
+      if (overridePrev === true) {
+        return refusal(ERROR_CODES.INVALID_ARGUMENT, 'overridePrev: только для перехода, не для block', state.stage);
+      }
       if (stage?.final) {
         return refusal(ERROR_CODES.INVALID_ARGUMENT, 'карточка завершена: block не применим', state.stage);
       }
@@ -246,7 +280,10 @@ export function createFlowTools({
     // k5907: повтор того же события идемпотентен только если оно уже не описано на текущем
     // этапе; иначе одно и то же имя (accept) ведёт coding → review → done.
     const repeated = repeatResult(journal[0], resolved, decision, state.stage);
-    if (repeated && !Object.hasOwn(stage?.transitions ?? {}, resolved)) return repeated;
+    if (repeated && !Object.hasOwn(stage?.transitions ?? {}, resolved)) {
+      if (overridePrev === true) recordRepeatedOverride({ card: cardRow, flow, transition: journal[0] });
+      return repeated;
+    }
     if (resolved !== FAIL_EVENT && !Object.hasOwn(stage?.transitions ?? {}, resolved)) {
       return refusal(ERROR_CODES.UNKNOWN_EVENT,
         'событие «' + resolved + '» не описано на этапе «' + state.stage + '»', state.stage);
@@ -276,7 +313,7 @@ export function createFlowTools({
       actor,
       idemKey: String(journal[0]?.id ?? 0),
       execute: () => persist({
-        card: cardRow, flow, from: state.stage, to: next.stage, event: resolved, decision,
+        card: cardRow, flow, from: state.stage, to: next.stage, event: resolved, decision, overridePrev: overridePrev === true,
       }),
     }).receipt.result;
     // k5904: финальный этап - карточка в Done; worktree/lease снимает сервис после коммита
