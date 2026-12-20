@@ -18,7 +18,7 @@ const CANONICAL = [
   'metric_show', 'journal_rotate', 'iteration_close', 'journal_fix', 'tick_report', 'log_tail', 'spawn_request', 'agent_status', 'agent_ping',
   'agent_stop', 'agent_handover', 'recover_agents',
   'release_create', 'release_scope', 'release_show', 'release_checks', 'release_push',
-  'release_block', 'release_cancel',
+  'release_block', 'release_unblock', 'release_cancel',
   'ci_status', 'check_run', 'backup_create', 'backup_restore', 'prune_run',
   'hook_install', 'hook_uninstall',
   'worktree_list', 'worktree_add', 'worktree_sync', 'worktree_remove',

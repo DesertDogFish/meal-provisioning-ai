@@ -195,7 +195,7 @@ test('статусы релиза: словарь store и подписи', () =
   assert.equal(RELEASE_STATUS_LABELS.pushing, 'пуш и ПР')
   assert.deepEqual(RELEASE_TOOLS, {
     list: 'releaseList', show: 'releaseShow', scope: 'releaseScope', checks: 'releaseChecks',
-    push: 'releasePush', block: 'releaseBlock', cancel: 'releaseCancel',
+    push: 'releasePush', block: 'releaseBlock', unblock: 'releaseUnblock', cancel: 'releaseCancel',
   })
 })
 
@@ -439,13 +439,17 @@ test('проверки: «Прогнать» зовёт releaseChecks и пок�
   assert.ok(panel.textContent.includes('Проверки с замечаниями'))
 })
 
-test('блокировка: причина уходит в releaseBlock, карточка показывает блок', async () => {
+test('блокировка и разблокировка: причина уходит в releaseBlock, снятие - в releaseUnblock', async () => {
   let blockedNow = false
   const { transport, calls } = fakeTransport({
     handlers: {
       [RELEASE_TOOLS.block]: (args) => {
         blockedNow = true
         return release({ blocked: true, blockReason: args.reason })
+      },
+      [RELEASE_TOOLS.unblock]: () => {
+        blockedNow = false
+        return release({ blocked: false })
       },
       [RELEASE_TOOLS.show]: () => ({
         ...(blockedNow ? release({ blocked: true, blockReason: 'стабилизация' }) : RELEASES[0]),
@@ -463,7 +467,11 @@ test('блокировка: причина уходит в releaseBlock, кар�
     release: 'rel-18.12', reason: 'стабилизация',
   })
   assert.ok(panel.textContent.includes('Мержи заблокированы'))
-  assert.ok(panel.textContent.includes('Разблокировка - только владелец'))
+
+  await click(buttonByText(panel, 'Разблокировать мержи'))
+
+  assert.deepEqual(calls.find((call) => call.tool === RELEASE_TOOLS.unblock).args, { release: 'rel-18.12' })
+  assert.ok(panel.textContent.includes('Мержи разблокированы'))
 })
 
 test('пуш: подтверждение показывает предупреждения и шлёт confirm:true', async () => {

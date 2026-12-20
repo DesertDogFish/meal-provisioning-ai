@@ -42,12 +42,12 @@ async function setup(dir) {
   return { workspace, byName: new Map(definitions.map((tool) => [tool.name, tool])) }
 }
 
-test('definitions: 84 canonical names, unique, full DSH contract', () => {
+test('definitions: 85 canonical names, unique, full DSH contract', () => {
   const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
   try {
     const definitions = createToolDefinitions({ workspace, catalog: async () => ['sub/subq-savant-1.4'] })
-    assert.equal(definitions.length, 84)
-    assert.equal(new Set(definitions.map((tool) => tool.name)).size, 84)
+    assert.equal(definitions.length, 85)
+    assert.equal(new Set(definitions.map((tool) => tool.name)).size, 85)
 
     for (const tool of definitions) {
       assert.equal(typeof tool.description, 'string')
@@ -812,6 +812,29 @@ test('k5995: release_push через registry без remote - честный PUS
       assert.match(pushed.message, /не отправлена/)
       assert.equal(store.releases.get('rel-1').status, 'running')
       assert.equal(store.events.list({ kind: 'push', limit: 10 }).length, 0)
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+test('k5996: release_unblock через registry снимает блокировку и пишет событие', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const store = workspace.storeFor(dir)
+      const exec = execFor(dir)
+      await byName.get('release_create').execute({ id: 'rel-1', releaseBranch: 'release-1' }, exec)
+      const blocked = await byName.get('release_block').execute({ release: 'rel-1', reason: 'стенд' }, exec)
+      assert.equal(blocked.result.blocked, true)
+
+      const unblocked = await byName.get('release_unblock').execute({ release: 'rel-1' }, exec)
+
+      assert.equal(unblocked.ok, true, unblocked.message)
+      assert.equal(unblocked.result.blocked, false)
+      assert.equal(store.releases.get('rel-1').blockReason, null)
+      const [event] = store.events.list({ kind: 'release_unblock', limit: 10 })
+      assert.deepEqual(event.payload, { releaseId: 'rel-1', reason: 'стенд' })
     } finally {
       workspace.dispose()
     }
