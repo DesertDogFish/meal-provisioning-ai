@@ -10,6 +10,17 @@
 
 ### Added
 
+- k6010: backfill этапов старых замеров из сохранённых сессий DSH:
+  `dsh-orchestrator stages backfill --card <id> [--dry-run] [--sessions-root <dir>]…
+  [--session <id>]… [--store <db>] [--json]`. Привязка session -> замер доказуема
+  (каталог субагентов родительской сессии: имя агента + время создания; либо явный
+  `--session`), минуты берутся только из реальных событий сессии тем же проектором
+  `projectSessionTrace`, обрезанным окном замера (`from/to`); замер с этапами не
+  перезаписывается, повтор идемпотентен, отчёт по каждому замеру (минуты, этапы,
+  сессия-источник). Чтение сессий - `lib/services/dsh-sessions.mjs` (JSONL и многокадровый
+  zstd: DSH дописывает журнал кадрами), план/запись - `lib/services/stages-backfill.mjs`,
+  CLI - `lib/cli/stages.mjs`. Тесты: services/dsh-sessions, services/stages-backfill,
+  cli/stages, measurement-lifecycle (окно).
 - k6000: режимы флоу различимы и реально работают. Новый пресет `quick` (todo → coding →
   done, без review/testing) для мелкого бага; дефолт типа `bug` переведён с `standard`
   на `quick`. `flow_transition.preset` фиксирует режим карточки в каждом переходе
