@@ -105,7 +105,11 @@ describe('Done сбрасывает агента', () => {
     const flow = createFlowTools({ store, actor: 'lead' });
     assert.equal(flow.flowEvent({ card: CARD, event: 'start' }).ok, true);
     assert.equal(flow.flowEvent({ card: CARD, event: 'submit' }).ok, true);
+    // Дефолтный тип feat идёт full-пресетом с testing (k5990): accept из review ведёт
+    // в testing, Done закрывает pass из testing.
     assert.equal(flow.flowEvent({ card: CARD, event: 'accept' }).ok, true);
+    assert.equal(store.cards.get(CARD).columnId, 'testing');
+    assert.equal(flow.flowEvent({ card: CARD, event: 'pass' }).ok, true);
     assert.equal(store.cards.get(CARD).columnId, 'done');
     assert.equal(store.cards.get(CARD).status, 'done');
     assert.equal(store.events.list({ cardId: CARD, kind: 'done' }).length, 1);
