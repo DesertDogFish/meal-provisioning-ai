@@ -150,6 +150,7 @@ describe('k5970: autoCloseIterations', () => {
       store, now: new Date(),
       config: {
         autoIteration: {
+          enabled: true,
           root: dir, guard: okGuard, scan: () => ({ commits: 1, files: 1, lines: 12 }),
         },
       },

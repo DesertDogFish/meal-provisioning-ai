@@ -649,14 +649,15 @@ function pruneModelAvailabilityHistory({ store, nowMs }) {
 
 /**
  * k5970: автоматическое закрытие итераций Done-карточек из фактов (замеры, test_run,
- * git-объём) - без ручного вызова iteration_close агентом. Шаг включён по умолчанию,
- * когда известен корень проекта (config.autoIteration.root / config.root / store в .dsh);
- * config.autoIteration = { enabled:false, guard, scan, dryRun, limit } - порты для тестов
+ * git-объём) - без ручного вызова iteration_close агентом. Шаг согласован только явным
+ * config.autoIteration.enabled:true: на каждую карточку он синхронно запускает git-скан,
+ * metrics-report и полный guard, поэтому по умолчанию не должен блокировать тик.
+ * config.autoIteration = { enabled:true, guard, scan, dryRun, limit } - порты для тестов
  * и выключатель. Ошибка шага изолируется общим циклом тика (tick_error).
  */
 function autoCloseDoneIterations({ store, config, nowMs }) {
   const options = config?.autoIteration ?? {};
-  if (options.enabled === false) return;
+  if (options.enabled !== true) return;
   const root = options.root ?? config?.root ?? projectRootOfStore(store);
   if (!root) return;
   // Событие iteration_closed по каждой закрытой карточке пишет сам closeIteration;
