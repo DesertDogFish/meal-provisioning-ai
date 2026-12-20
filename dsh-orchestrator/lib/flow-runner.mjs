@@ -112,10 +112,31 @@ export function restoreState(flow, journalDesc = [], card = null) {
     const target = transitions[event] ?? transitions[DEFAULT_EVENT];
     if (typeof target === 'string' && flow.stages[target]) state = { stage: target };
   }
-  if (!journal.length && card) {
-    state = { stage: stageByColumn(flow, card.columnId) ?? flow.start };
+  // Колонка карточки - durable-артефакт (O.7): журнал мог быть написан под другим пресетом
+  // (тип карточки сменили на ходу) или карточку перенёс сервис без flow-события. Если реплей
+  // ушёл в чужую колонку - верим колонке, а не устаревшей истории; колонка вне флоу
+  // (Triage/Archive) - карточка припаркована, флоу начинается заново, а не продолжается.
+  if (card) {
+    const byColumn = stageByColumn(flow, card.columnId);
+    // Достигнутый финал не откатываем: архив закрытой карточки не оживает от чужой колонки.
+    if (!byColumn) {
+      if (!flow.stages[state.stage]?.final) state = { stage: flow.start };
+    } else if (flow.stages[state.stage]?.column !== card.columnId) {
+      state = { stage: byColumn };
+    }
   }
   return state;
+}
+
+/**
+ * Карточка припаркована вне флоу: её колонка - не этап текущего пресета (Triage, Archive,
+ * pre_release). События флоу её не двигают: сначала карточку переносят в этап (card_move),
+ * иначе старый журнал продолжит чужой путь после возврата в Triage.
+ */
+export function parkedReason(flow, card) {
+  if (typeof card?.columnId !== 'string' || !card.columnId) return null;
+  if (stageByColumn(flow, card.columnId)) return null;
+  return 'карточка «' + card.id + '» вне флоу: колонка «' + card.columnId + '» не этап пресета «' + flow.id + '»';
 }
 
 /** Одно решение поверх состояния, без записи: block - не переход (им занимается status). */
@@ -131,6 +152,20 @@ function enterTime(events, stageId, column) {
     if (event.kind === FLOW_EVENT && event.payload?.to === stageId) return event.ts;
   }
   return null;
+}
+
+/**
+ * Ключ receipt для идемпотентности (O.7): id последнего перехода. Если журнал разошёлся
+ * с фактической колонкой карточки (сервис вернул её в Todo без flow-события, сменился
+ * пресет), старый ключ вернул бы сохранённый результат чужого перехода - добавляем этап,
+ * чтобы вызов выполнился заново. У настоящего повтора журнал сходится, ключ прежний.
+ */
+export function receiptIdemKey(journalDesc = [], state = {}) {
+  const last = journalDesc[0];
+  const base = String(last?.id ?? 0);
+  const to = last?.payload?.to;
+  if (typeof to !== 'string' || last?.payload?.event === MANUAL_MOVE) return base;
+  return to === state.stage ? base : base + '@' + String(state.stage);
 }
 
 const sameCommit = (left, right) => {
@@ -284,22 +319,24 @@ function flowContext(store, cardId, { settings, manualMode } = {}) {
   const flow = flowForCard(card, effective);
   const journal = journalOf(store, cardId);
   const state = restoreState(flow, journal, card);
-  return { card, effective, attribution, flow, journal, state, lastTransitionId: journal[0]?.id ?? 0 };
+  return { card, effective, attribution, flow, journal, state, idemKey: receiptIdemKey(journal, state) };
 }
 
 /**
- * Receipt мутации (O.7): ключ - hash(flow_event|cardId|event|decision|lastTransitionId).
+ * Receipt мутации (O.7): ключ - hash(flow_event|cardId|event|decision|idemKey).
  * Реализация receiptKey добавляет актора и стабильную сериализацию, семантика та же:
- * повтор с тем же lastTransitionId возвращает сохранённый результат без записей,
- * а новый переход делает ключ новым (легальный accept после return не глушится).
+ * повтор с тем же idemKey (id последнего перехода, receiptIdemKey) возвращает сохранённый
+ * результат без записей, а новый переход делает ключ новым (легальный accept после return
+ * не глушится).
  */
-function receiptOnce(store, { cardId, event, decision, actor, lastTransitionId, execute }) {
+function receiptOnce(store, { cardId, event, decision, actor, idemKey, reason, execute }) {
   if (!store.receipts?.once) throw new TypeError('flow.store.receipts: репозиторий receipt обязателен (§6.4)');
   return store.receipts.once({
     tool: RECEIPT_TOOL,
-    args: { cardId, event: event ?? null, decision: decision ?? null },
+    // Причина входит в args: повтор с новой причиной - новое намерение, а не повтор.
+    args: { cardId, event: event ?? null, decision: decision ?? null, ...(reason === undefined ? {} : { reason }) },
     actor,
-    idemKey: String(lastTransitionId ?? ''),
+    idemKey: String(idemKey ?? ''),
     execute,
   }).receipt.result;
 }
@@ -338,13 +375,13 @@ export function slotReleasePatch(store, fromColumnId, toColumnId) {
 }
 
 /** Запись перехода одной транзакцией: колонка + status + пара колонок + flow_transition. */
-function persistTransition(store, { card, state, next, flow, actor, event, decision, checks, lastTransitionId, attribution }) {
+function persistTransition(store, { card, state, next, flow, actor, event, decision, checks, idemKey, attribution }) {
   const fromColumn = card.columnId;
   const toColumn = flow.stages[next.stage].column;
   const ts = new Date().toISOString();
   const reason = 'флоу: ' + state.stage + ' → ' + next.stage + (event ? ' (' + event + ')' : '');
   return receiptOnce(store, {
-    cardId: card.id, event, decision, actor, lastTransitionId,
+    cardId: card.id, event, decision, actor, idemKey,
     execute: () => {
       if (toColumn !== fromColumn) {
         store.cards.move(card.id, toColumn);
@@ -388,9 +425,9 @@ function persistTransition(store, { card, state, next, flow, actor, event, decis
 }
 
 /** block - не переход: status=blocked + blocked_reason, колонка та же, пишется status_change. */
-function persistBlocked(store, { card, state, actor, reason, checks, lastTransitionId, attribution }) {
+function persistBlocked(store, { card, state, actor, reason, checks, idemKey, attribution }) {
   return receiptOnce(store, {
-    cardId: card.id, event: 'block', decision: 'block', actor, lastTransitionId,
+    cardId: card.id, event: 'block', decision: 'block', actor, idemKey, reason,
     execute: () => {
       store.cards.update(card.id, { status: 'blocked', statusReason: 'manual', blockedReason: reason });
       store.events.append({
@@ -451,14 +488,16 @@ export function applyEvent({ store, cardId, event, decision, actor = 'system', r
   assertApplyInputs(store, cardId, decision, actor);
   const context = flowContext(store, cardId, { settings, manualMode });
   if (!context) return { ok: false, reason: 'карточка «' + cardId + '» не найдена', state: null };
-  const { card, effective, attribution, flow, journal, state, lastTransitionId } = context;
+  const { card, effective, attribution, flow, journal, state, idemKey } = context;
+  const parked = parkedReason(flow, card);
+  if (parked) return { ok: false, reason: parked, state };
   const stage = flow.stages[state.stage];
   if (stage?.final) return { ok: false, reason: 'карточка завершена', state };
   const checks = evaluateChecks({ store, card, flow, state, settings: effective });
   // block - не переход: status=blocked применяется всегда, в том числе на owner-этапе (§9.5, O.3).
   if (decision === 'block' || event === 'block') {
     const blockedReason = isFilled(reason) ? reason : 'block';
-    return persistBlocked(store, { card, state, actor, reason: blockedReason, checks, lastTransitionId, attribution });
+    return persistBlocked(store, { card, state, actor, reason: blockedReason, checks, idemKey, attribution });
   }
   if (needsOwner(flow, state) && decision == null) {
     return { ok: false, reason: 'нужно решение оркестратора', state, checks };
@@ -486,7 +525,7 @@ export function applyEvent({ store, cardId, event, decision, actor = 'system', r
     if (failed.length) {
       const names = failed.map((check) => check.id).join(', ');
       if (stage.onFail !== 'back') {
-        return persistBlocked(store, { card, state, actor, reason: 'проверки не пройдены: ' + names, checks, lastTransitionId });
+        return persistBlocked(store, { card, state, actor, reason: 'проверки не пройдены: ' + names, checks, idemKey });
       }
       transitionEvent = FAIL_EVENT;
       next = nextState(flow, state, FAIL_EVENT);
@@ -497,7 +536,7 @@ export function applyEvent({ store, cardId, event, decision, actor = 'system', r
     return { ok: true, moved: false, reason: 'переход не найден', state, checks };
   }
   return persistTransition(store, {
-    card, state, next, flow, actor, event: transitionEvent, decision, checks, lastTransitionId, attribution,
+    card, state, next, flow, actor, event: transitionEvent, decision, checks, idemKey, attribution,
   });
 }
 
@@ -513,14 +552,14 @@ export function manualMove({ store, cardId, toColumn, actor = 'user', reason = n
   }
   const context = flowContext(store, cardId, { settings, manualMode });
   if (!context) return { ok: false, reason: 'карточка «' + cardId + '» не найдена' };
-  const { card, attribution, flow, state, lastTransitionId } = context;
+  const { card, attribution, flow, state, idemKey } = context;
   if (card.columnId === toColumn) {
     return { ok: true, moved: false, reason: 'карточка уже в колонке «' + toColumn + '»', state };
   }
   const target = stageByColumn(flow, toColumn) ?? state.stage;
   const ts = new Date().toISOString();
   return receiptOnce(store, {
-    cardId, event: MANUAL_MOVE, decision: null, actor, lastTransitionId,
+    cardId, event: MANUAL_MOVE, decision: null, actor, idemKey,
     execute: () => {
       store.cards.move(cardId, toColumn);
       store.events.columnMove({ cardId, from: card.columnId, to: toColumn, reason, actor, ts, ...attribution });
