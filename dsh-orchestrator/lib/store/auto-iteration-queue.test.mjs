@@ -84,6 +84,29 @@ describe('k6002: lease и восстановление', () => {
   });
 });
 
+describe('k6016: fencing lease', () => {
+  it('renew продлевает только свой живой lease и не сокращает выданный', () => {
+    queue().enqueue({ cardId: 'k1', doneAt: at(0), now: at(1) });
+    const job = queue().claim({ ...lease, now: at(2) }); // lease до at(3)
+    assert.equal(queue().renew(job.id, { workerId: 'w2', leaseMs: 60000, now: at(2) }), null, 'чужой worker');
+    const renewed = queue().renew(job.id, { workerId: 'w1', leaseMs: 600000, now: at(2) });
+    assert.equal(renewed.workerId, 'w1');
+    assert.equal(Date.parse(renewed.leaseUntil), Date.parse(at(2)) + 600000);
+    const short = queue().renew(job.id, { workerId: 'w1', leaseMs: 1000, now: at(4) });
+    assert.equal(Date.parse(short.leaseUntil), Date.parse(at(2)) + 600000, 'короткий renew не сокращает lease');
+    assert.equal(queue().renew(job.id, { workerId: 'w1', leaseMs: 60000, now: at(13) }), null, 'lease истёк');
+  });
+
+  it('renew после перехвата задания новым воркером отказывает старому', () => {
+    queue().enqueue({ cardId: 'k1', doneAt: at(0), now: at(1) });
+    const first = queue().claim({ ...lease, now: at(2) });
+    const second = queue().claim({ workerId: 'w2', leaseMs: 60000, now: at(4) });
+    assert.equal(second.id, first.id);
+    assert.equal(queue().renew(first.id, { workerId: 'w1', leaseMs: 60000, now: at(4) }), null);
+    assert.equal(queue().renew(first.id, { workerId: 'w2', leaseMs: 60000, now: at(4) }).workerId, 'w2');
+  });
+});
+
 describe('k6002: исходы', () => {
   it('complete принимает только владельца lease', () => {
     queue().enqueue({ cardId: 'k1', doneAt: at(0), now: at(1) });

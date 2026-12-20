@@ -20,6 +20,8 @@ export const OPEN_STATUSES = Object.freeze(['pending', 'running', 'failed']);
 /** Рост паузы между попытками, секунды: 1 мин → 5 → 30 → 60, дальше потолок 60 мин. */
 export const DEFAULT_BACKOFF_SEC = Object.freeze([60, 300, 1800, 3600]);
 export const DEFAULT_MAX_ATTEMPTS = 5;
+/** Срок захвата задания по умолчанию, мс: worker продлевает его перед записью (fencing k6016). */
+export const DEFAULT_LEASE_MS = 120000;
 
 const requireText = (value, name) => {
   if (typeof value !== 'string' || !value.trim()) throw new TypeError(name + ': непустая строка обязательна');
@@ -103,6 +105,11 @@ export function createAutoIterationQueueRepository(db) {
     'UPDATE auto_iteration_queue SET status = \'running\', worker_id = ?, lease_until = ?, '
     + 'attempts = attempts + 1, updated_at = ? WHERE id = ? AND status IN (\'pending\',\'failed\')',
   );
+  // k6016: fencing - продление lease только владельцем с живым сроком; MAX не сокращает срок.
+  const renewStmt = db.prepare(
+    'UPDATE auto_iteration_queue SET lease_until = MAX(lease_until, ?), updated_at = ? '
+    + 'WHERE id = ? AND status = \'running\' AND worker_id = ? AND lease_until > ?',
+  );
   const completeStmt = db.prepare(
     'UPDATE auto_iteration_queue SET status = \'done\', worker_id = NULL, lease_until = NULL, '
     + 'last_error = ?, updated_at = ? WHERE id = ? AND status = \'running\' AND worker_id = ?',
@@ -170,9 +177,9 @@ export function createAutoIterationQueueRepository(db) {
      * attempts увеличивается здесь же - каждая выдача задания считается попыткой.
      * @returns {object|null} захваченное задание или null.
      */
-    claim({ workerId, leaseMs = 120000, now = new Date() } = {}) {
+    claim({ workerId, leaseMs = DEFAULT_LEASE_MS, now = new Date() } = {}) {
       const worker = requireText(workerId, 'auto_iteration_queue.workerId');
-      const lease = positiveInt(leaseMs, 120000, 'auto_iteration_queue.leaseMs');
+      const lease = positiveInt(leaseMs, DEFAULT_LEASE_MS, 'auto_iteration_queue.leaseMs');
       const at = isoTime(now, 'auto_iteration_queue.now');
       return withTransaction(db, () => {
         recoverStmt.run(at, at);
@@ -183,6 +190,19 @@ export function createAutoIterationQueueRepository(db) {
         const result = claimStmt.run(worker, until, at, due.id);
         return Number(result.changes) ? toJob(getStmt.get(due.id)) : null;
       });
+    },
+    /**
+     * k6016: fencing перед побочной записью - атомарно продлить lease, только если задание
+     * всё ещё running под этим workerId и срок не истёк. Выданный ранее срок не сокращается.
+     * @returns {object|null} обновлённое задание или null - lease уже чужой/просрочен.
+     */
+    renew(id, { workerId, leaseMs = DEFAULT_LEASE_MS, now = new Date() } = {}) {
+      const worker = requireText(workerId, 'auto_iteration_queue.workerId');
+      const lease = positiveInt(leaseMs, DEFAULT_LEASE_MS, 'auto_iteration_queue.leaseMs');
+      const at = isoTime(now, 'auto_iteration_queue.now');
+      const until = new Date(Date.parse(at) + lease).toISOString();
+      const result = renewStmt.run(until, at, Number(id), worker, at);
+      return Number(result.changes) ? toJob(getStmt.get(Number(id))) : null;
     },
     /** Успех: задание закрыто (итерация записана или закрывать нечего). */
     complete(id, { workerId, note = '', now = new Date() } = {}) {

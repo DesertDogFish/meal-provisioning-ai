@@ -130,6 +130,8 @@ export function createAutoIterationSupervisor({
     '--worker-id', workerId,
     '--max-attempts', String(settings.maxAttempts),
     '--backoff', settings.backoffSec.join(','),
+    // Тот же срок, что у захвата: fencing перед записью продлевает lease на него (k6016).
+    '--lease-ms', String(settings.timeoutSec * 1000 + LEASE_MARGIN_MS),
     '--log', path.join(root, 'tmp', 'auto-iteration-worker.log'),
   ];
 
