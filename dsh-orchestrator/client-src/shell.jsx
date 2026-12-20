@@ -1,7 +1,7 @@
 /**
  * S1 · каркас панели и шапка, перенесённые 1:1 из макета
  * provisions/orchestrator-panel-app: ShellLayout, ShellHeader, ThemeProvider,
- * GlobalSearch и NotificationCenter вместе с токенами и стилями.
+ * GlobalSearch и колокол уведомлений вместе с токенами и стилями.
  *
  * Стили живут строкой в этом файле и вставляются внутрь @scope (.orch-panel-root):
  * панель не красит чужой DSH UI. Стили S2 (доска) - в screens/board.jsx, рядом с её разметкой.
@@ -18,7 +18,7 @@ import { Component as JournalScreen } from './screens/journal.jsx'
 import { Component as SidebarScreen } from './screens/sidebar.jsx'
 import { Component as SettingsScreen } from './screens/settings.jsx'
 import { Component as SoulView, historyComponent as SoulHistoryView } from './screens/soul.jsx'
-import { Component as NotificationsScreen } from './screens/notifications.jsx'
+import { Component as NotificationsScreen, NotificationBell } from './screens/notifications.jsx'
 import { Component as EpicScreen } from './screens/epic.jsx'
 import { Component as ReviewQueueScreen } from './screens/review-queue.jsx'
 import { Component as ReleasesScreen } from './screens/releases.jsx'
@@ -1105,121 +1105,6 @@ table {
 /* ---------- кнопки шапки: app.css ---------- */
 
 
-/* ---------- уведомления: app.css (.notif-center) ---------- */
-/* Лента уведомлений (центр) */
-
-.notif-center {
-  width: 360px;
-  max-width: 100%;
-  overflow: hidden;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--r-panel);
-  box-shadow: var(--shadow-toast);
-}
-
-.notif-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  height: 44px;
-  padding: 0 8px 0 14px;
-  border-bottom: 1px solid var(--border);
-}
-
-.notif-title {
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-  font-weight: 600;
-}
-
-.notif-readall {
-  display: inline-flex;
-  align-items: center;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: var(--r-icon);
-  color: var(--accent-ink);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-  transition: background var(--dur-fast) var(--ease-out);
-}
-
-.notif-readall:hover {
-  background: var(--accent-soft);
-}
-
-.notif-list {
-  display: flex;
-  flex-direction: column;
-  padding: 4px;
-}
-
-.notif-item {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: var(--r-card);
-  transition: background var(--dur-fast) var(--ease-out);
-}
-
-.notif-item:hover {
-  background: var(--bg);
-}
-
-.notif-icon {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--surface-2);
-  color: var(--text-muted);
-}
-
-.notif-icon .i {
-  --sz: 14px;
-}
-
-.notif-icon.is-danger { background: var(--danger-soft); color: var(--danger); }
-.notif-icon.is-warning { background: var(--warning-soft); color: var(--warning); }
-.notif-icon.is-success { background: var(--success-soft); color: var(--success); }
-.notif-icon.is-accent { background: var(--accent-soft); color: var(--accent-ink); }
-
-.notif-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding-right: 12px;
-}
-
-.notif-text {
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-  color: var(--text);
-}
-
-.notif-time {
-  font-size: var(--fs-micro);
-  line-height: var(--lh-micro);
-  color: var(--text-muted);
-}
-
-.notif-dot {
-  position: absolute;
-  top: 14px;
-  right: 10px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-}
 }
 `
 
@@ -1327,51 +1212,6 @@ function BrandMark() {
   )
 }
 
-const HINT_STYLE = { margin: 0, padding: '8px 14px', color: 'var(--text-muted)', fontSize: 'var(--fs-small)', lineHeight: 'var(--lh-small)' }
-
-/** Колокол шапки: поповер уведомлений, как NotificationCenter макета (список пока пуст). */
-function NotificationCenter() {
-  const [open, setOpen] = useState(false)
-  const wrapRef = useRef(null)
-
-  useEffect(() => {
-    if (!open) return
-    const onDown = (event) => { if (!wrapRef.current?.contains(event.target)) setOpen(false) }
-    const onKey = (event) => { if (event.key === 'Escape') setOpen(false) }
-    document.addEventListener('pointerdown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('pointerdown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-
-  return (
-    <div ref={wrapRef} style={{ position: 'relative' }}>
-      <button
-        className="app-bell"
-        type="button"
-        aria-label="Уведомления, 0 непрочитанных"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <i className="i i-bell" aria-hidden="true" />
-      </button>
-      {open ? (
-        <div className="notif-center" style={{ position: 'absolute', top: 'calc(100% + 8px)', right: 0, zIndex: 100 }}>
-          <div className="notif-head">
-            <span className="notif-title">Уведомления</span>
-            <button data-tip="Отметить все уведомления прочитанными" className="notif-readall" type="button" disabled>Прочитать все</button>
-          </div>
-          <div className="notif-list">
-            <p style={HINT_STYLE}>Уведомлений нет</p>
-          </div>
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
 /** Шапка панели: бренд, поиск, табы, проект, тема, боковая панель, уведомления, профиль. */
 function ShellHeader({ path, navigate, theme, transport, onSearch }) {
   const active = activeTab(path)
@@ -1409,7 +1249,11 @@ function ShellHeader({ path, navigate, theme, transport, onSearch }) {
         >
           <i className={'i ' + (theme.resolved === 'dark' ? 'i-moon' : 'i-sun')} aria-hidden="true" />
         </button>
-        <NotificationCenter />
+        <NotificationBell
+          transport={transport}
+          onOpenCard={(id) => navigate('/card/' + id)}
+          onOpenAll={() => navigate('/notifications')}
+        />
         <details className="app-profile">
           <summary data-tip="Профиль владельца: настройки и уведомления" className="app-avatar" aria-label="Профиль — DD">DD</summary>
           <div className="app-profile-menu">

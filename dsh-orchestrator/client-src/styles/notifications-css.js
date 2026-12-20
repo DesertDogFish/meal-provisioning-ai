@@ -111,6 +111,15 @@ export default `/* S8 · Уведомления - стили страницы 08
                    transition: background var(--dur-fast) var(--ease-out); }
   .notif-readall:hover { background: var(--accent-soft); }
   .notif-readall[disabled] { opacity: 0.4; pointer-events: none; cursor: not-allowed; }
+  .notif-filter { display: flex; align-items: center; gap: 4px; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+  .notif-filter-btn { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: var(--r-pill);
+                      color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; }
+  .notif-filter-btn:hover { background: var(--surface-2); color: var(--text); }
+  .notif-filter-btn.is-active { background: var(--accent-soft); color: var(--accent-ink); }
+  .notif-all { display: flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 14px;
+               border-top: 1px solid var(--border); color: var(--accent-ink);
+               font-size: var(--fs-small); line-height: var(--lh-small); }
+  .notif-all:hover { background: var(--accent-soft); }
   .notif-list { display: flex; flex-direction: column; padding: 4px; }
   .notif-item { position: relative; display: flex; align-items: flex-start; gap: 10px; width: 100%;
                 padding: 8px 10px; border-radius: var(--r-card); background: transparent; text-align: left;

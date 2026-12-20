@@ -256,6 +256,51 @@ test('колокол: бейдж непрочитанных, панель, кл�
   assert.equal(bell.querySelector('.app-bell-count'), null)
 })
 
+test('колокол: открытие перечитывает список, onOpenCard отдаёт карточку каркасу, ссылка ведёт на экран', async () => {
+  const fake = fakeTransport()
+  const opened = []
+  let all = 0
+  const hostElement = await mount(React.createElement(NotificationBell, {
+    transport: fake.transport,
+    onOpenCard: (id) => opened.push(id),
+    onOpenAll: () => { all += 1 },
+  }))
+
+  assert.equal(fake.calls.list, 1)
+  const bell = hostElement.querySelector('.app-bell')
+  await click(bell)
+  assert.equal(fake.calls.list, 2, 'открытие колокола перечитывает непрочитанные')
+
+  await click(hostElement.querySelector('.notif-item'))
+  assert.deepEqual(opened, ['k4687'])
+  assert.equal(hostElement.querySelector('.orch-card-drawer'), null, 'drawer рисует каркас, а не колокол')
+
+  await click(bell)
+  const allLink = hostElement.querySelector('.notif-all')
+  assert.equal(allLink.getAttribute('href'), '#/notifications')
+  await click(allLink)
+  assert.equal(all, 1)
+})
+
+test('центр: фильтр непрочитанных скрывает прочитанные и пустеет после отметки', async () => {
+  const fake = fakeTransport()
+  const hostElement = await mount(React.createElement(NotificationsPage, { transport: fake.transport }))
+  const filterButton = (label) => [...hostElement.querySelectorAll('.notif-filter-btn')]
+    .find((button) => button.textContent.startsWith(label))
+
+  assert.equal(hostElement.querySelectorAll('.notif-item').length, 3)
+  await click(filterButton('Непрочитанные'))
+  assert.equal(hostElement.querySelectorAll('.notif-item').length, 2)
+  assert.ok(hostElement.querySelector('.notif-filter-btn.is-active').textContent.startsWith('Непрочитанные'))
+
+  await click(hostElement.querySelector('.notif-readall'))
+  assert.equal(hostElement.querySelectorAll('.notif-item').length, 0)
+  assert.ok([...hostElement.querySelectorAll('.notif-hint')].some((node) => node.textContent.includes('Непрочитанных нет')))
+
+  await click(filterButton('Все'))
+  assert.equal(hostElement.querySelectorAll('.notif-item').length, 3)
+})
+
 test('тосты: стек, до 2 действий, ×, автоскрытие', async () => {
   const toasts = [
     {

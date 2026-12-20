@@ -4,10 +4,12 @@
  * и styles/app.css): тост-стек, чат-строка, центр уведомлений из колокола и страница
  * предпочтений - матрица «событие × канал», выбор звука и громкость.
  *
- * Данные - только реальный транспорт client-src/transport.js. Роутов уведомлений в
- * панели пока нет: их даст отдельный срез хранилища уведомлений, поэтому экран честно
- * показывает «не подключено», а не выдуманный список. Имена роутов собраны в
- * NOTIFICATION_ROUTES - их фиксирует тот срез.
+ * Данные - только реальный транспорт client-src/transport.js: роуты уведомлений
+ * есть в панели (panel-routes.mjs, S8) - список, отметка одного и отметка всех,
+ * имена собраны в NOTIFICATION_ROUTES. «Не подключено» экран показывает только
+ * по настоящему отказу NOT_CONNECTED (старая панель без роутов), а не всегда.
+ * Предпочтения доставки (матрица каналов, звук, громкость) - настройки браузера
+ * в localStorage (panel.notifications), а не серверные ключи notifications.*.
  *
  * CSS живёт строкой в styles/notifications-css.js: сборка клиента - esbuild без
  * CSS-загрузчика. Все селекторы скоупятся корнем .orch-notif-ui.
@@ -22,11 +24,7 @@ import NOTIFICATIONS_CSS from '../styles/notifications-css.js'
 
 /* ---------- роуты уведомлений ---------- */
 
-/**
- * Имена инструментов транспорта для S8: список, отметка одного, отметка всех.
- * Хост-роуты появятся со срезом хранилища уведомлений; до этого transport.call
- * честно отвечает NOT_CONNECTED, и экран это показывает.
- */
+/** Имена инструментов транспорта для S8: список, отметка одного, отметка всех (совпадают с ROUTES транспорта). */
 export const NOTIFICATION_ROUTES = Object.freeze({
   list: 'notifications',
   read: 'notificationAck',
@@ -114,7 +112,7 @@ export function describeNotificationsError(cause) {
     return {
       title: 'Уведомления не подключены',
       message,
-      hint: 'Роуты уведомлений появятся после среза хранилища уведомлений - экран не выдумывает данные.',
+      hint: 'Роут уведомлений не зарегистрирован: проверьте, что плагин оркестратора загружен, и обновите панель.',
     }
   }
   return { title: 'Не удалось загрузить уведомления', message }
@@ -375,11 +373,40 @@ export function NotificationList({ notifications, onOpen, busyId = null }) {
   )
 }
 
-/** Центр на странице S8: полный список с состояниями S10. */
+/** Фильтр центра: все уведомления или только непрочитанные, с числами. */
+function UnreadFilter({ total, unread, unreadOnly, onChange }) {
+  return (
+    <div className="notif-filter" role="group" aria-label="Фильтр уведомлений">
+      <button
+        data-tip="Показать все уведомления"
+        className={'notif-filter-btn' + (unreadOnly ? '' : ' is-active')}
+        type="button"
+        aria-pressed={!unreadOnly}
+        onClick={() => onChange(false)}
+      >
+        Все · {total}
+      </button>
+      <button
+        data-tip="Показать только непрочитанные"
+        className={'notif-filter-btn' + (unreadOnly ? ' is-active' : '')}
+        type="button"
+        aria-pressed={unreadOnly}
+        onClick={() => onChange(true)}
+      >
+        Непрочитанные · {unread}
+      </button>
+    </div>
+  )
+}
+
+/** Центр на странице S8: полный список с фильтром и состояниями S10. */
 function NotificationCenterPanel({ model, onOpen }) {
+  const [unreadOnly, setUnreadOnly] = useState(false)
+  const unread = unreadOf(model.list)
   return (
     <div className="notif-center">
-      <NotifHead unread={unreadOf(model.list)} busy={model.busy !== null} onReadAll={model.readAll} />
+      <NotifHead unread={unread} busy={model.busy !== null} onReadAll={model.readAll} />
+      <UnreadFilter total={model.list.length} unread={unread} unreadOnly={unreadOnly} onChange={setUnreadOnly} />
       <div className="orch-states notif-state">
         <style>{STATES_CSS}</style>
         <StateView
@@ -387,7 +414,12 @@ function NotificationCenterPanel({ model, onOpen }) {
           onRetry={model.reload}
           empty={{ title: 'Уведомлений нет', text: 'Панель ещё не записала ни одного события.' }}
         >
-          {(list) => <NotificationList notifications={list} onOpen={onOpen} busyId={model.busy} />}
+          {(list) => {
+            const visible = unreadOnly ? list.filter((item) => !item.read) : list
+            return visible.length
+              ? <NotificationList notifications={visible} onOpen={onOpen} busyId={model.busy} />
+              : <p className="notif-hint">Непрочитанных нет</p>
+          }}
         </StateView>
       </div>
       {model.actionError ? <p className="notif-hint is-error" role="alert">{model.actionError}</p> : null}
@@ -408,20 +440,34 @@ function BellStatus({ state, onRetry }) {
   )
 }
 
-/** Поповер колокола: шапка, компактный статус, список и отказ действия. */
-function BellPopover({ model, unread, onOpen }) {
+/**
+ * Поповер колокола: шапка, компактный статус, список, отказ действия и переход
+ * на полный экран. onOpenAll - hash-навигация каркаса; без неё работает обычная ссылка.
+ */
+function BellPopover({ model, unread, onOpen, onOpenAll }) {
   return (
     <div className="notif-center notif-pop" role="dialog" aria-label="Центр уведомлений">
       <NotifHead unread={unread} busy={model.busy !== null} onReadAll={model.readAll} />
       <BellStatus state={model.state} onRetry={model.reload} />
       {model.list.length ? <NotificationList notifications={model.list} onOpen={onOpen} busyId={model.busy} /> : null}
       {model.actionError ? <p className="notif-hint is-error" role="alert">{model.actionError}</p> : null}
+      <a
+        className="notif-all"
+        href="#/notifications"
+        onClick={onOpenAll ? (event) => { event.preventDefault(); onOpenAll() } : undefined}
+      >
+        Все уведомления
+      </a>
     </div>
   )
 }
 
-/** Колокол шапки: бейдж непрочитанных и поповер центра. */
-export function NotificationBell({ transport: provided }) {
+/**
+ * Колокол шапки: бейдж непрочитанных и поповер центра.
+ * onOpenCard - отдать открытие карточки каркасу (drawer поверх панели);
+ * без него колокол рисует drawer сам. onOpenAll - переход на полный экран.
+ */
+export function NotificationBell({ transport: provided, onOpenCard, onOpenAll }) {
   const transport = useMemo(() => provided ?? createTransport(), [provided])
   const model = useNotifications(transport)
   const [open, setOpen] = useState(false)
@@ -442,9 +488,18 @@ export function NotificationBell({ transport: provided }) {
   }, [open])
 
   const openNotification = (item) => {
-    if (item.cardId) setOpenCardId(item.cardId)
+    if (item.cardId) {
+      if (onOpenCard) onOpenCard(item.cardId)
+      else setOpenCardId(item.cardId)
+    }
     setOpen(false)
     void model.markRead(item.id)
+  }
+
+  /** Открытие перечитывает список: бейдж не должен показывать устаревшие непрочитанные. */
+  const toggle = () => {
+    if (!open) model.reload()
+    setOpen((value) => !value)
   }
 
   return (
@@ -456,12 +511,12 @@ export function NotificationBell({ transport: provided }) {
         aria-label={'Уведомления, ' + unread + ' непрочитанных'}
         aria-expanded={open}
         aria-haspopup="dialog"
-        onClick={() => setOpen((value) => !value)}
+        onClick={toggle}
       >
         <i className="i i-bell" aria-hidden="true" />
         {unread ? <span className="app-bell-count" aria-hidden="true">{unread}</span> : null}
       </button>
-      {open ? <BellPopover model={model} unread={unread} onOpen={openNotification} /> : null}
+      {open ? <BellPopover model={model} unread={unread} onOpen={openNotification} onOpenAll={onOpenAll} /> : null}
       {openCardId ? <CardDrawer cardId={openCardId} transport={transport} onClose={() => setOpenCardId(null)} /> : null}
     </div>
   )

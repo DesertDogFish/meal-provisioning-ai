@@ -85,6 +85,15 @@ test('причина read-only: устарело, алиас, процесс, с
   assert.equal(readonlyReasonOf('workers.reviewWipLimit', metaOf('workers.reviewWipLimit', 3), { editable: true }), null)
 })
 
+test('k6012: устаревший ключ уведомлений остаётся в своей секции и без контрола', () => {
+  const meta = metaOf('notifications.volume', 0.5)
+  assert.equal(meta.section, 'notifications')
+  assert.equal(meta.kind, 'readonly')
+  assert.match(meta.hint, /Устарело/)
+  assert.equal(tierOf('notifications.volume', meta, {}), 'deprecated')
+  assert.equal(settingMeta('notifications.sound', 'click', { section: 'notifications', type: 'string', editable: true }).kind, 'readonly')
+})
+
 test('стартовый черновик для «не задано» и группа производных', () => {
   assert.equal(defaultDraft({ kind: 'boolean' }), false)
   assert.equal(defaultDraft({ kind: 'number', min: 5 }), 5)
