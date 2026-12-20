@@ -1,0 +1,230 @@
+<div class="page-under" aria-hidden="true" inert>
+    <iframe class="under-frame" src="/02-board-dark" title="Доска под настройками" tabindex="-1"></iframe>
+  </div>
+  <div class="modal-backdrop" aria-hidden="true"></div>
+
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="rs-title">
+    <div class="modal-head">
+      <div class="rs-head-left">
+        <a class="btn btn-ghost btn-sm rs-back" href="/06-settings"><i class="i i-arrow-left" aria-hidden="true"></i>Настройки</a>
+        <h1 class="modal-title" id="rs-title">Роли и Соул</h1>
+      </div>
+      <a class="btn-icon" href="/02-board-dark" aria-label="Закрыть настройки"><i class="i i-x" aria-hidden="true"></i></a>
+    </div>
+
+    <div class="rs-body">
+      <div class="rs-cols">
+        <aside class="rs-roles" aria-label="Роли">
+          <div class="rs-roles-head">
+            <span class="rs-kicker">Роли</span>
+            <span class="count-chip">4</span>
+          </div>
+          <div class="rs-role-list">
+            <button class="role-item" type="button" data-role="coder">
+              <span class="role-top"><span class="role-icon" aria-hidden="true"><i class="i i-cpu"></i></span><span class="role-name">Кодер</span></span>
+              <span class="role-badges"><span class="role-badge">Соул владельца</span><span class="role-count">3 вставки</span></span>
+            </button>
+            <button class="role-item" type="button" data-role="reviewer">
+              <span class="role-top"><span class="role-icon" aria-hidden="true"><i class="i i-eye"></i></span><span class="role-name">Ревьюер</span></span>
+              <span class="role-badges"><span class="role-badge">Соул владельца</span><span class="role-count">1 вставка</span></span>
+            </button>
+            <button class="role-item" type="button" data-role="tester">
+              <span class="role-top"><span class="role-icon" aria-hidden="true"><i class="i i-shield"></i></span><span class="role-name">Тестировщик</span></span>
+              <span class="role-badges"><span class="role-badge is-empty">Соул пуст</span><span class="role-count">0 вставок</span></span>
+            </button>
+            <button class="role-item" type="button" data-role="orchestrator">
+              <span class="role-top"><span class="role-icon" aria-hidden="true"><i class="i i-user"></i></span><span class="role-name">Оркестратор</span></span>
+              <span class="role-badges"><span class="role-badge">Соул владельца</span><span class="role-count">2 вставки</span></span>
+            </button>
+          </div>
+        </aside>
+
+        <section class="rs-main" aria-label="Соул владельца">
+          <div class="rs-main-head">
+            <div>
+              <div class="rs-kicker">Соул владельца</div>
+              <h2 class="rs-role-title"><span class="role-name-default">Кодер</span><span class="role-name-empty">Тестировщик</span></h2>
+            </div>
+            <span class="tag">Markdown</span>
+          </div>
+
+          <div class="rs-editor-wrap">
+            <div class="md-editor rs-editor">
+              <div class="md-toolbar" role="toolbar" aria-label="Форматирование Соула">
+                <button class="md-btn" type="button" aria-label="Жирный">B</button>
+                <button class="md-btn" type="button" aria-label="Список"><i class="i i-journal" aria-hidden="true"></i></button>
+                <button class="md-btn" type="button" aria-label="Код">&lt;/&gt;</button>
+                <button class="md-btn" type="button" aria-label="Предпросмотр"><i class="i i-eye" aria-hidden="true"></i></button>
+              </div>
+              <textarea class="md-area" aria-label="Соул владельца — Кодер" spellcheck="false">## Роль
+Ты — кодер оркестратора. Делаешь небольшой срез по карточке и не выходишь за её рамки.
+
+## Правила
+- Сначала прочитай карточку и её файл задачи
+- Не коммить в main; работай в своём worktree
+- Если план не помещается в заход — верни карточку в Triage
+- В отчёте: что изменил, чем проверил, что осталось
+
+## Стиль
+Пиши коротко и по делу. Не меняй чужие файлы.</textarea>
+            </div>
+          </div>
+
+          <div class="soul-empty" role="status">
+            <span class="soul-empty-icon" aria-hidden="true"><i class="i i-user"></i></span>
+            <p class="soul-empty-text">Соул роли пуст — агент получит только инжект</p>
+            <button class="btn btn-secondary btn-sm" type="button"><i class="i i-plus" aria-hidden="true"></i>Написать Соул</button>
+          </div>
+
+          <p class="rs-main-hint">Порядок в итоговом брифе: Соул → вставки → инжект → задание.</p>
+        </section>
+
+        <aside class="rs-feed" aria-label="Вставки оркестратора">
+          <div class="rs-feed-head">
+            <span class="rs-feed-title">Вставки оркестратора</span>
+            <span class="count-chip feed-count-default">3</span>
+            <span class="count-chip feed-count-empty">0</span>
+          </div>
+
+          <div class="insert-list">
+            <article class="insert-card">
+              <div class="insert-meta">
+                <span class="insert-author">lead</span>
+                <span class="insert-time">12 мин назад</span>
+                <button class="insert-remove" type="button">убрать</button>
+              </div>
+              <p class="insert-text">Не трогай чужие миграции и <span class="code">pom.xml</span> без явной задачи.</p>
+            </article>
+            <article class="insert-card">
+              <div class="insert-meta">
+                <span class="insert-author">lead</span>
+                <span class="insert-time">2 ч назад</span>
+                <button class="insert-remove" type="button">убрать</button>
+              </div>
+              <p class="insert-text">Два падения — вернуть карточку с логом, не ретраить.</p>
+            </article>
+            <article class="insert-card">
+              <div class="insert-meta">
+                <span class="insert-author">владелец</span>
+                <span class="insert-time">вчера</span>
+                <button class="insert-remove" type="button">убрать</button>
+              </div>
+              <p class="insert-text">UI-карточки — только моделям с картинками.</p>
+            </article>
+          </div>
+
+          <div class="insert-empty" role="status">
+            <i class="i i-layers" aria-hidden="true"></i>
+            <span>Вставок пока нет — добавьте первую.</span>
+          </div>
+
+          <div class="insert-add">
+            <label class="rs-field-label" for="insert-text">Добавить вставку</label>
+            <textarea class="insert-input" id="insert-text" placeholder="Короткое правило для роли…" spellcheck="false"></textarea>
+            <div class="insert-add-row">
+              <button class="btn btn-secondary btn-sm" type="button"><i class="i i-plus" aria-hidden="true"></i>Добавить</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <details class="brief-preview" open>
+        <summary class="brief-summary">
+          <span class="brief-summary-main">
+            <span class="brief-title">Предпросмотр итогового брифа</span>
+            <span class="brief-meta brief-meta-default">4 части · 612 знаков</span>
+            <span class="brief-meta brief-meta-empty">2 части · 148 знаков</span>
+          </span>
+          <i class="i i-chev-down brief-chevron" aria-hidden="true"></i>
+        </summary>
+        <div class="brief-body">
+          <div class="brief-flow brief-flow-default">
+            <section class="brief-block">
+              <span class="brief-label">Соул</span>
+              <p class="brief-text">Ты — кодер оркестратора. Делаешь небольшой срез по карточке и не выходишь за её рамки.</p>
+            </section>
+            <span class="brief-arrow" aria-hidden="true"><i class="i i-arrow-right"></i></span>
+            <section class="brief-block">
+              <span class="brief-label">Вставки</span>
+              <p class="brief-text">3 вставки: чужие миграции не трогать; два падения — вернуть карточку; UI — только моделям с картинками.</p>
+            </section>
+            <span class="brief-arrow" aria-hidden="true"><i class="i i-arrow-right"></i></span>
+            <section class="brief-block">
+              <span class="brief-label">Инжект</span>
+              <p class="brief-text">Правила проекта: карточка → план → апрув → код → отчёт → тесты.</p>
+            </section>
+            <span class="brief-arrow" aria-hidden="true"><i class="i i-arrow-right"></i></span>
+            <section class="brief-block">
+              <span class="brief-label">Задание</span>
+              <p class="brief-text">k4687 · Флоу + store: событие двигает карточку.</p>
+            </section>
+          </div>
+
+          <div class="brief-flow brief-flow-empty">
+            <section class="brief-block">
+              <span class="brief-label">Соул</span>
+              <p class="brief-text">не задан</p>
+            </section>
+            <span class="brief-arrow" aria-hidden="true"><i class="i i-arrow-right"></i></span>
+            <section class="brief-block">
+              <span class="brief-label">Вставки</span>
+              <p class="brief-text">0 вставок</p>
+            </section>
+            <span class="brief-arrow" aria-hidden="true"><i class="i i-arrow-right"></i></span>
+            <section class="brief-block">
+              <span class="brief-label">Инжект</span>
+              <p class="brief-text">Правила проекта: карточка → план → апрув → код → отчёт → тесты.</p>
+            </section>
+            <span class="brief-arrow" aria-hidden="true"><i class="i i-arrow-right"></i></span>
+            <section class="brief-block">
+              <span class="brief-label">Задание</span>
+              <p class="brief-text">k4687 · Флоу + store: событие двигает карточку.</p>
+            </section>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <div class="modal-foot">
+      <details class="rs-history-drop">
+        <summary class="link rs-history"><i class="i i-clock" aria-hidden="true"></i>История версий</summary>
+        <div class="rs-history-pop">
+          <div class="rs-history-pop-head">
+            <span>Снапшоты</span>
+            <a class="link" href="/06c-roles-history-dark">Открыть полностью</a>
+          </div>
+          <div class="rs-snapshot">
+            <div class="rs-snapshot-main">
+              <span class="rs-snapshot-ver">v12 <span class="tag">текущая</span></span>
+              <span class="rs-snapshot-meta">владелец · 17.12.2026, 14:20</span>
+            </div>
+          </div>
+          <div class="rs-snapshot">
+            <div class="rs-snapshot-main">
+              <span class="rs-snapshot-ver">v11</span>
+              <span class="rs-snapshot-meta">lead · 16.12.2026, 19:20</span>
+            </div>
+            <button class="btn btn-secondary" type="button">Восстановить</button>
+          </div>
+          <div class="rs-snapshot">
+            <div class="rs-snapshot-main">
+              <span class="rs-snapshot-ver">v10</span>
+              <span class="rs-snapshot-meta">lead · 16.12.2026, 18:05</span>
+            </div>
+            <button class="btn btn-secondary" type="button">Восстановить</button>
+          </div>
+          <div class="rs-snapshot">
+            <div class="rs-snapshot-main">
+              <span class="rs-snapshot-ver">v9</span>
+              <span class="rs-snapshot-meta">lead · 15.12.2026, 11:40</span>
+            </div>
+            <button class="btn btn-secondary" type="button">Восстановить</button>
+          </div>
+        </div>
+      </details>
+      <div class="modal-actions">
+        <a class="btn btn-secondary" href="/06-settings">Отмена</a>
+        <button class="btn btn-primary" type="button"><i class="i i-check" aria-hidden="true"></i>Сохранить</button>
+      </div>
+    </div>
+  </div>

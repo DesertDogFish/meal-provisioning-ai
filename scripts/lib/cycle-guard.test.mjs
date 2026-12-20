@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { deliveryProblems, reviewProblems, worktreeProblems } from './cycle-guard.mjs';
+import { reviewProblems, worktreeProblems } from '../../dsh-orchestrator/lib/guard/lib/cycle-guard.mjs';
 
 const SINCE = '2026-12-16';
 const AT = '2026-12-16T10:00:00.000Z';
@@ -36,36 +36,6 @@ describe('cycle-guard: ревью', () => {
 
   it('block-ревью не требует коммита для вердикта', () => {
     expect(reviewProblems({ reviews: [{ ...APPROVE, verdict: 'block', commit: '' }], since: SINCE })).toEqual([]);
-  });
-});
-
-describe('cycle-guard: доставка (Done только после пуша и зелёного CI)', () => {
-  const card = { id: 'k1', columnId: 'c4', completedAt: '2026-12-16T09:00:00.000Z' };
-  const green = { red: false, conclusion: 'success', sha: 'abc123', at: AT };
-  const base = { card, reviews: [APPROVE], deliverySince: SINCE, branch: 'main', commitExists: () => true, remoteRefExists: () => true, isAncestor: () => true };
-
-  it('коммит в origin/<branch>, CI зелёный по нему - чисто', () => {
-    expect(deliveryProblems({ ...base, ciStatus: green })).toEqual({ problems: [], skipped: null });
-  });
-
-  it('CI зелёный по merge-коммиту, куда влит approve - чисто', () => {
-    const isAncestor = (a, b) => (a === 'abc123' && b === 'merge456') || b === 'origin/main';
-    expect(deliveryProblems({ ...base, ciStatus: { ...green, sha: 'merge456' }, isAncestor }).problems).toEqual([]);
-  });
-
-  it('без approve-ревью, без пуша, с красным CI - по проблеме на каждое', () => {
-    expect(deliveryProblems({ ...base, reviews: [], ciStatus: green }).problems.map((p) => p.text).join(' ')).toMatch(/без approve/);
-    expect(deliveryProblems({ ...base, ciStatus: green, isAncestor: () => false }).problems.map((p) => p.text).join(' ')).toMatch(/не отправлен/);
-    expect(deliveryProblems({ ...base, ciStatus: green, remoteRefExists: () => false }).problems.map((p) => p.text).join(' ')).toMatch(/пуш не доказан/);
-    expect(deliveryProblems({ ...base, ciStatus: { ...green, red: true, conclusion: 'failure' } }).problems.map((p) => p.text).join(' ')).toMatch(/CI не зелёный/);
-    expect(deliveryProblems({ ...base, ciStatus: null }).problems.map((p) => p.text).join(' ')).toMatch(/CI не доказан/);
-    expect(deliveryProblems({ ...base, ciStatus: { ...green, sha: '' } }).problems.map((p) => p.text).join(' ')).toMatch(/нет sha/);
-    expect(deliveryProblems({ ...base, ciStatus: { ...green, sha: 'other' }, isAncestor: () => false }).problems.map((p) => p.text).join(' ')).toMatch(/по другому коммиту/);
-  });
-
-  it('карточка закрыта до правила или правило не включено - пропуск, а не проблема', () => {
-    expect(deliveryProblems({ ...base, card: { ...card, completedAt: '2026-12-01T00:00:00Z' }, ciStatus: null }).skipped).toMatch(/до 2026-12-16/);
-    expect(deliveryProblems({ ...base, deliverySince: null, ciStatus: null }).skipped).toMatch(/не включено/);
   });
 });
 

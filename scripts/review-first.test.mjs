@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { pickReviewHint, reviewFirstIssue, reviewSettingsOf } from './lib/review-first.mjs';
+import { pickReviewHint, reviewFirstIssue, reviewSettingsOf } from '../dsh-orchestrator/lib/guard/lib/review-first.mjs';
 
 describe('reviewSettingsOf', () => {
   it('лимит 0 - валидный строгий режим, а не дефолт 2', () => {
@@ -54,5 +54,10 @@ describe('reviewFirstIssue', () => {
   it('нет работы в WIP или Review в пределах лимита - null', () => {
     expect(reviewFirstIssue({ ...base, working: [], settings: { reviewWipLimit: 2 } })).toBeNull();
     expect(reviewFirstIssue({ ...base, reviewCards: [{ id: 'k1' }], settings: { reviewWipLimit: 2 } })).toBeNull();
+  });
+
+  it('k3952: repairOnly снимает замечание и помечает причину', () => {
+    expect(reviewFirstIssue({ ...base, settings: { reviewWipLimit: 2 }, repairOnly: true })).toMatchObject({ limit: 2, working: ['k4'], bypassed: true });
+    expect(reviewFirstIssue({ ...base, settings: { reviewWipLimit: 2 } }).bypassed).toBeUndefined();
   });
 });

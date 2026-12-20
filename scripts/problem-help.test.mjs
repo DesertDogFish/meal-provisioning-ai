@@ -1,7 +1,7 @@
 // process-14.12: подсказки guard — что вызвать, какие параметры, откуда взять, варианты.
 import { describe, expect, it } from 'vitest';
 
-import { buildProblemHelp, renderProblemHelp } from './lib/problem-help.mjs';
+import { buildProblemHelp, renderProblemHelp } from '../dsh-orchestrator/lib/guard/lib/problem-help.mjs';
 
 describe('problem-help: журналы и бюджеты', () => {
   it('переполненный журнал → rotate-journal с параметрами и вариантами', () => {

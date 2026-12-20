@@ -1,7 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 
-import { scanCommits } from './git-scan.mjs';
+import { scanCommits } from '../../dsh-orchestrator/lib/guard/lib/git-scan.mjs';
 
 const fakeRun = (map) => (cmd) => {
   for (const [key, value] of Object.entries(map)) if (cmd.includes(key)) return value;

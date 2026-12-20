@@ -7,7 +7,7 @@ package com.provision.util;
  * Criteria API и JPQL {@code :param}-биндинги), но НЕэкранированные {@code %} и {@code _}
  * в поисковой строке меняют семантику выборки: запрос «100%» матчил бы весь каталог,
  * а «_» — любую строку. Экранирование делает поиск буквальным; SQL-запросы обязаны
- * использовать {@code ESCAPE '\'} (см. RecipeRepository, EmisProductRepository,
+ * использовать {@code ESCAPE '!'} (см. RecipeRepository, EmisProductRepository,
  * ProductSpecifications.matchesQuery).</p> */
 public final class SearchEscape {
 

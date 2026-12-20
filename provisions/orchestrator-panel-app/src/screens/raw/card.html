@@ -1,0 +1,171 @@
+<!-- Доска под оверлеем: тот же S2 из D1, только как фон. -->
+  <div class="page-under" aria-hidden="true" inert>
+    <iframe class="under-frame" id="under-frame" src="/?theme=light" title="Доска под оверлеем" tabindex="-1"></iframe>
+  </div>
+
+  <div class="backdrop card-backdrop is-open" id="backdrop" aria-hidden="true"></div>
+
+  <!-- Демо-управление макета: не часть S3, нужно для проверки тем и повторного открытия. -->
+  <div class="card-demo" role="group" aria-label="Демо-управление макетом">
+    <span class="card-demo-label">S3 · демо</span>
+    <button class="btn btn-secondary btn-sm" id="theme-toggle" type="button" aria-pressed="false">
+      <i class="i i-moon" id="theme-icon" aria-hidden="true"></i>
+      <span id="theme-label">Тёмная тема</span>
+    </button>
+    <button class="btn btn-secondary btn-sm" id="replay" type="button">
+      <i class="i i-play" aria-hidden="true"></i>
+      Наезд
+    </button>
+    <button class="btn btn-secondary btn-sm" id="reopen" type="button" hidden>
+      <i class="i i-arrow-right" aria-hidden="true"></i>
+      Открыть карточку
+    </button>
+  </div>
+
+  <aside class="drawer card-drawer is-open" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <div class="drawer-head">
+      <button class="btn-icon drawer-close" id="drawer-close" type="button" aria-label="Закрыть карточку">
+        <i class="i i-x" aria-hidden="true"></i>
+      </button>
+
+      <div class="drawer-top" id="drawer-top"></div>
+
+      <h1 class="drawer-title" id="drawer-title"></h1>
+
+      <div class="drawer-meta" id="drawer-meta"></div>
+
+      <nav class="drawer-tabs" id="drawer-tabs" role="tablist" aria-label="Разделы карточки">
+        <button class="drawer-tab" id="tab-description" role="tab" type="button" data-tab="description" aria-selected="true" aria-controls="pane-description">
+          Описание<span class="tab-dot" id="desc-dot" hidden aria-label="Есть несохранённые правки"></span>
+        </button>
+        <button class="drawer-tab" id="tab-comments" role="tab" type="button" data-tab="comments" aria-selected="false" aria-controls="pane-comments" tabindex="-1">
+          Комментарии<span class="tab-count" id="comments-count">0</span>
+        </button>
+        <button class="drawer-tab" id="tab-history" role="tab" type="button" data-tab="history" aria-selected="false" aria-controls="pane-history" tabindex="-1">История</button>
+        <button class="drawer-tab" id="tab-attachments" role="tab" type="button" data-tab="attachments" aria-selected="false" aria-controls="pane-attachments" tabindex="-1">
+          Вложения<span class="tab-count" id="attachments-count">0</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="drawer-body" id="drawer-body">
+      <!-- S3 · Описание: явный Save, кнопка активна только при изменениях -->
+      <section class="drawer-pane pane-description" id="pane-description" role="tabpanel" aria-labelledby="tab-description">
+        <div class="md-editor">
+          <div class="md-toolbar" role="toolbar" aria-label="Форматирование Markdown">
+            <button class="md-btn" type="button" data-md="bold" aria-label="Жирный" title="Жирный">B</button>
+            <button class="md-btn" type="button" data-md="italic" aria-label="Курсив" title="Курсив"><em>I</em></button>
+            <button class="md-btn" type="button" data-md="code" aria-label="Код" title="Код">&lt;/&gt;</button>
+            <button class="md-btn" type="button" data-md="list" aria-label="Список" title="Список"><i class="i i-journal" aria-hidden="true"></i></button>
+            <button class="md-btn" type="button" data-md="link" aria-label="Ссылка" title="Ссылка"><i class="i i-link" aria-hidden="true"></i></button>
+            <span class="md-hint" id="md-hint">Markdown · 0 строк</span>
+            <button class="md-reset" id="md-reset" type="button"><i class="i i-refresh" aria-hidden="true"></i>Сбросить</button>
+          </div>
+          <textarea class="md-area" id="md-area" aria-label="Описание карточки" spellcheck="false"></textarea>
+        </div>
+        <div class="save-row">
+          <span class="save-state" id="save-state" aria-live="polite"></span>
+          <button class="btn btn-primary" id="save-desc" type="button" disabled>
+            <i class="i i-check" aria-hidden="true"></i>
+            Сохранить описание
+          </button>
+        </div>
+      </section>
+
+      <!-- S3 · Комментарии: лента, ack обязательных, «прочитано N/M», композер -->
+      <section class="drawer-pane pane-comments" id="pane-comments" role="tabpanel" aria-labelledby="tab-comments">
+        <div class="pane-head">
+          <span class="pane-title" id="comments-title">Лента</span>
+          <div class="seg seg-sm" id="role-seg" role="group" aria-label="Кто смотрит карточку">
+            <button type="button" data-role="agent" class="is-active" aria-pressed="true">Агент</button>
+            <button type="button" data-role="owner" aria-pressed="false">Владелец</button>
+          </div>
+        </div>
+        <div class="comment-list" id="comment-list"></div>
+        <form class="composer" id="composer">
+          <label class="composer-label" for="comment-new">Новый комментарий</label>
+          <textarea class="composer-area" id="comment-new" placeholder="Написать комментарий…" aria-label="Новый комментарий" maxlength="2000"></textarea>
+          <div class="composer-row">
+            <label class="switch">
+              <input type="checkbox" id="requires-read">
+              <span class="switch-track"></span>
+              <span>Требует прочтения</span>
+            </label>
+            <span class="composer-count" id="comment-count">0 / 2000</span>
+            <button class="btn btn-secondary btn-sm" id="send-comment" type="submit" disabled>Отправить</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- S3 · История: таймлайн, новые сверху, старые подгружаются -->
+      <section class="drawer-pane pane-history" id="pane-history" role="tabpanel" aria-labelledby="tab-history">
+        <p class="history-hint"><i class="i i-arrow-down" aria-hidden="true"></i>Новые сверху · прокрути вниз, чтобы подгрузить старые</p>
+        <ol class="timeline" id="timeline"></ol>
+      </section>
+
+      <!-- S3 · Вложения: сетка 96×96, drop, лимиты, пустое состояние -->
+      <section class="drawer-pane pane-attachments" id="pane-attachments" role="tabpanel" aria-labelledby="tab-attachments">
+        <div class="attach-filled" id="attach-filled">
+          <div class="attach-head">
+            <span class="attach-count" id="attach-count">0 из 10 файлов</span>
+            <button class="btn btn-secondary btn-sm" type="button" data-add-file>
+              <i class="i i-plus" aria-hidden="true"></i> Добавить
+            </button>
+          </div>
+          <div class="attach-grid" id="attach-grid"></div>
+          <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Перетащить файлы или нажать, чтобы выбрать">
+            <i class="i i-upload" aria-hidden="true"></i>
+            <span><strong>Перетащи файлы сюда</strong> · или нажми «Добавить»</span>
+          </div>
+          <p class="attach-limit">до 10 файлов, 5 МБ каждый · PNG, JPG, SVG</p>
+        </div>
+
+        <div class="attach-empty" id="attach-empty">
+          <i class="i i-upload" aria-hidden="true"></i>
+          <p class="attach-empty-title">Картинок нет - перетащи сюда</p>
+          <p class="attach-empty-text">PNG, JPG или SVG. Можно добавить до 10 файлов, 5 МБ каждый.</p>
+          <button class="btn btn-secondary btn-sm" type="button" data-add-file>
+            <i class="i i-plus" aria-hidden="true"></i> Добавить
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <footer class="drawer-foot">
+      <div class="drawer-foot-group">
+        <button class="btn btn-secondary" id="btn-return" type="button">
+          <i class="i i-arrow-left" aria-hidden="true"></i> Вернуть
+        </button>
+      </div>
+      <div class="drawer-foot-group">
+        <button class="btn btn-ghost" id="btn-cancel" type="button">Отменить</button>
+        <button class="btn btn-primary" id="btn-accept" type="button">
+          <i class="i i-check" aria-hidden="true"></i> Принять
+        </button>
+      </div>
+    </footer>
+  </aside>
+
+  <input type="file" id="file-input" accept="image/*" multiple hidden>
+
+  <!-- Полноэкранный просмотр вложения -->
+  <div class="card-lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-labelledby="lightbox-caption">
+    <button class="btn-icon card-lightbox-close" id="lightbox-close" type="button" aria-label="Закрыть просмотр">
+      <i class="i i-x" aria-hidden="true"></i>
+    </button>
+    <figure class="card-lightbox-figure">
+      <div class="card-lightbox-media" id="lightbox-media"></div>
+      <figcaption class="card-lightbox-caption" id="lightbox-caption"></figcaption>
+    </figure>
+  </div>
+
+  <!-- Подтверждение: закрытие с правками, удаление вложения -->
+  <div class="card-modal" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="card-modal-card">
+      <h2 class="card-modal-title" id="confirm-title"></h2>
+      <p class="card-modal-text" id="confirm-text"></p>
+      <div class="card-modal-actions" id="confirm-actions"></div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toasts" aria-live="polite" aria-label="Уведомления"></div>

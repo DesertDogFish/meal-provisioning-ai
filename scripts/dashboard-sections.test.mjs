@@ -6,9 +6,10 @@ import {
   displayValue, flakesOf, localDate, medianOf, metricLine, moscowNow, notePart, numOf, parseMetricsRows,
   parseRetroIterations, readScale, renderDashboard, sectionAcceptance, sectionBoard, sectionEstimateCalibration,
   sectionBudgets, sectionFeedback, sectionHypotheses, sectionImprovement, sectionInject, sectionMetrics, sectionPractices, sectionSettings, sectionSnapshot, sectionSummary, sectionTails,
-  trendOf,
-} from './lib/dashboard-sections.mjs';
-import { parseCardEstimate } from './lib/estimate-calibration.mjs';
+  hypothesisSignals, parseHypothesisRows, summaryProblems, trendOf,
+} from '../dsh-orchestrator/lib/dashboard-sections.mjs';
+import { parseCardEstimate } from '../dsh-orchestrator/lib/guard/lib/estimate-calibration.mjs';
+import { PRACTICES_MAX_KB } from '../dsh-orchestrator/lib/guard/lib/practices.mjs';
 
 const RETRO = [
   '# Ретро-журнал',
@@ -237,7 +238,7 @@ describe('dashboard-sections: секции', () => {
       columns: [{ id: 'c1', title: 'Todo' }, { id: 'c4', title: 'Done' }],
       completedColumnId: 'c4',
       cards: [
-        { id: 'k1', columnId: 'c1', title: 'с оценкой', priority: 'high', createdAt: '2026-12-13T00:00:00.000Z', note: 'Задача: tasks/x.md\nОценка: C4 · 20 мин' },
+        { id: 'k1', columnId: 'c1', title: 'с оценкой', priority: 'high', createdAt: '2026-12-13T00:00:00.000Z', note: 'Задача: tasks/x.md', complexity: 4, estimateMinutes: 20 },
         { id: 'k2', columnId: 'c1', title: 'без', priority: 'low', createdAt: '2026-12-13T00:00:00.000Z', note: 'Задача: tasks/y.md' },
       ],
     };
@@ -248,12 +249,12 @@ describe('dashboard-sections: секции', () => {
     expect(md).toContain('- **оценка открытых: 1 из 2 карточек**');
   });
 
-  it('note-конвенция: разбор строки оценки и мусора', () => {
-    expect(parseCardEstimate('Оценка: C4 · 20 мин')).toEqual({ complexity: 4, min: 20 });
-    expect(parseCardEstimate('текст\nОценка: C2 · 7.5 мин\nещё')).toEqual({ complexity: 2, min: 7.5 });
-    expect(parseCardEstimate('Оценка: C9 · 20 мин')).toBeNull();
-    expect(parseCardEstimate('нет строки')).toBeNull();
-    expect(parseCardEstimate('')).toBeNull();
+  it('оценка читается из полей карточки, note и мусор - не оценка', () => {
+    expect(parseCardEstimate({ complexity: 4, estimateMinutes: 20 })).toEqual({ complexity: 4, min: 20 });
+    expect(parseCardEstimate({ complexity: 2, estimateMin: 7.5 })).toEqual({ complexity: 2, min: 7.5 });
+    expect(parseCardEstimate({ note: 'Оценка: C4 · 20 мин' })).toBeNull();
+    expect(parseCardEstimate({ complexity: 9, estimateMinutes: 20 })).toBeNull();
+    expect(parseCardEstimate(null)).toBeNull();
   });
 
   it('файл: маркер первой строкой и обе секции', () => {
@@ -509,28 +510,30 @@ describe('dashboard-sections: оценка vs факт и калибровка (
   it('сводка: медиана |ошибки|, ±30% и знак систематического промаха', () => {
     const md = sectionEstimateCalibration(RECORDS);
     expect(md).toContain('## 11. Оценки: обещание vs факт');
-    expect(md).toContain('- **медиана |ошибки|: 18 мин**');
-    expect(md).toContain('- **в пределах ±30%: 1 из 5 замеров**');
+    expect(md).toContain('- **медиана |ошибки| базы: 18 мин**');
+    expect(md).toContain('- **в пределах ±30% (факт): 1 из 5 замеров**');
     expect(md).toContain('20% попаданий');
-    expect(md).toContain('- **медиана ошибки со знаком: -66.7 %**');
-    expect(md).toContain('систематически завышаю');
+    expect(md).toContain('- **MedAPE базы: 200 %**');
+    expect(md).toContain('- **bias% базы (медиана): 200 %**');
+    expect(md).toContain('оценка завышает факт');
   });
 
-  it('таблица: по каждой паре C, группа, k, доверие, прогноз и ошибка прогноза', () => {
+  it('честный бэктест: при <11 парах - честное «нет данных», без выдуманных строк', () => {
     const md = sectionEstimateCalibration(RECORDS);
-    expect(md).toContain('| k1 | C3 | модель не указана × тип не указан × C3 | 2 | 4.3 | глобальный | 30 | 12 | 13 | -7.7% |');
-    expect(md).toContain('| k4 | C2 | модель не указана × тип не указан × C2 | 1 | 4.3 | глобальный | 20 | 4.5 | 9 | -50% |');
+    expect(md).toContain('### Честный rolling-origin бэктест');
+    expect(md).toContain('нет честного бэктеста (нужно ≥11 пар с C)');
+    expect(md).toContain('LOO-прогноз (диагностика): MedAPE');
     expect(md).toContain('Без C в окне: 1 шт.');
-    expect(md).not.toContain('| k5 |'); 
-    expect(md).not.toContain('| k6 |'); 
+    expect(md).not.toContain('| k5 |');
+    expect(md).not.toContain('| k6 |');
   });
 
-  it('калибровка: k группы с усадкой, доверие по n, 3.7 не маскируется', () => {
+  it('калибровка: k группы с усадкой, P80, доверие по n, 3.7 не маскируется', () => {
     const md = sectionEstimateCalibration(RECORDS);
-    expect(md).toContain('| C2 | модель не указана × тип не указан × C2 | 1 | 4.5 | 2.3 | 4.3 | глобальный |');
-    expect(md).toContain('| C3 | модель не указана × тип не указан × C3 | 2 | 13.5 | 4.5 | 4.3 | глобальный |');
-    expect(md).toContain('| C4 | модель не указана × тип не указан × C4 | 1 | 18 | 4.5 | 4.3 | глобальный |');
-    expect(md).toContain('| C1 | 4.3 | 0 | глобальный k |');
+    expect(md).toContain('| C2 | модель не указана × тип не указан × coder × режим не указан × C2 | 1 | 4.5 | 2.3 | 4.3 | 3.1 | глобальный k |');
+    expect(md).toContain('| C3 | модель не указана × тип не указан × coder × режим не указан × C3 | 2 | 13.5 | 4.5 | 4.3 | 4.8 | глобальный k |');
+    expect(md).toContain('| C4 | модель не указана × тип не указан × coder × режим не указан × C4 | 1 | 18 | 4.5 | 4.3 | 4.6 | глобальный k |');
+    expect(md).toContain('| C1 | 4.3 | — | 0 | глобальный k |');
     expect(md).toContain('константа 3.7 не используется');
   });
 
@@ -548,8 +551,8 @@ describe('dashboard-sections: оценка vs факт и калибровка (
 
   it('окно: старые замеры не тянут медиану, если окно маленькое', () => {
     const md = sectionEstimateCalibration(RECORDS, { window: 2 });
-    expect(md).toContain('- **в пределах ±30%: 1 из 2 замеров**');
-    expect(md).not.toContain('| k1 | C3 |');
+    expect(md).toContain('- **в пределах ±30% (факт): 1 из 2 замеров**');
+    expect(md).not.toContain('| k1 |');
   });
 });
 
@@ -592,7 +595,15 @@ describe('dashboard-sections: бюджеты качества', () => {
     expect(md).toContain('| tests | практика про тесты');
     expect(md).toContain('кандидат про дебаг');
     expect(md).toContain('| practices: активные | циклический файл практик кодера (docs/practices.md) | ≤ 60 | 1 |');
-    expect(md).toContain('| practices: размер | размер docs/practices.md | ≤ 6 КБ |');
+    expect(md).toContain(`| practices: размер | размер docs/practices.md | ≤ ${PRACTICES_MAX_KB} КБ |`);
+  });
+
+  it('порог размера практик - тот же, что у guard-правила', () => {
+    const at = '2026-12-14T09:00:00.000Z';
+    const sizeLine = (bytes) => sectionBudgets({ practices: { at, bytes, active: [{ tag: 'tests', text: 'x' }], candidates: [] } })
+      .split('\n').find((line) => line.startsWith('| practices: размер'));
+    expect(sizeLine((PRACTICES_MAX_KB - 1) * 1024)).toContain('| ок |');
+    expect(sizeLine(PRACTICES_MAX_KB * 1024 + 1024)).toContain('| ПРЕВЫШЕН |');
   });
 });
 
@@ -611,11 +622,11 @@ describe('dashboard-sections: настройки процесса', () => {
   it('все настройки таблицей: значение, источник, что значит', () => {
     const md = sectionSettings([
       { group: 'Процесс (guard)', key: 'doneLimit', value: 15, source: 'scripts/process-budget.json', description: 'потолок Done' },
-      { group: 'Пул кодеров', key: 'pool.size', value: 3, source: 'scripts/process-config.json → pool', description: 'кодеров одновременно' },
+      { group: 'Пул кодеров', key: 'pool.size', value: 3, source: 'store → pool', description: 'кодеров одновременно' },
     ]);
     expect(md).toContain('## 13. Настройки процесса');
     expect(md).toContain('| doneLimit | 15 | scripts/process-budget.json | потолок Done |');
-    expect(md).toContain('| pool.size | 3 | scripts/process-config.json → pool | кодеров одновременно |');
+    expect(md).toContain('| pool.size | 3 | store → pool | кодеров одновременно |');
     expect(md).toContain('источник: scripts/process-settings.mjs');
   });
 });
@@ -721,20 +732,21 @@ describe('dashboard-sections: P0/P1/P2 отчёта владельца (k3321)',
     expect(md).toContain('устарел >24 ч');
   });
 
-  it('оценки: дубль finish — одна строка на карточку, окно с C и LOO посчитаны', () => {
+  it('оценки: дубль finish — одна пара на карточку×роль, окно с C и LOO посчитаны', () => {
     const records = [
       { kind: 'finish', ts: '2026-12-15T10:00:00Z', card: 'k1', complexity: 2, estimate_min: 20, total_min: 10 },
       { kind: 'finish', ts: '2026-12-15T10:05:00Z', card: 'k2', complexity: 3, estimate_min: 30, total_min: 20 },
-      { kind: 'finish', ts: '2026-12-15T10:10:00Z', card: 'k1', complexity: 2, estimate_min: 20, total_min: 14 }, 
+      { kind: 'finish', ts: '2026-12-15T10:10:00Z', card: 'k1', complexity: 2, estimate_min: 20, total_min: 14 },
       { kind: 'finish', ts: '2026-12-15T10:15:00Z', card: 'k3', complexity: 3, estimate_min: 30, total_min: 24 },
     ];
     const md = sectionEstimateCalibration(records);
-    expect(md.match(/\| k1 \| C2 \|/g)).toHaveLength(1);
-    expect(md).toContain('| k1 | C2 | модель не указана × тип не указан × C2 | 1 | 7 | глобальный | 20 | 14 | 14 | 0% |');
-    expect(md).not.toContain('| 20 | 10 |');
-    expect(md).toContain('LOO-прогноз: медиана |ошибки|: 13 %');
-    expect(md).toContain('выборка n=3');
+    // 4 finish -> 3 пары (дубль k1 схлопнут, побеждает факт 14, а не 10)
     expect(md).toContain('окно: последние 3 пар с C из 3');
+    expect(md).toContain('| C2 | модель не указана × тип не указан × coder × режим не указан × C2 | 1 | 14 | 7 | 7 | 7.2 | глобальный k |');
+    expect(md).not.toContain('4 пар с C');
+    expect(md).toContain('LOO-прогноз (диагностика): MedAPE: нет данных: в окне нет пар с C - LOO пуст');
+    expect(md).toContain('выборка n=3');
+    expect(md).toContain('честный rolling-origin');
   });
 
   it('инжект: заглушка H подписана; гипотезы: новые сегодня отделены от мёртвых; фидбек — триаж всех открытых', () => {
@@ -756,7 +768,7 @@ describe('dashboard-sections: P0/P1/P2 отчёта владельца (k3321)',
   });
 
   it('настройки: дефолты флейков скрыты при заданном бюджете, backend покрытие в своей группе', async () => {
-    const { buildSettingsRows, settingByKey } = await import('./lib/process-settings.mjs');
+    const { buildSettingsRows, settingByKey } = await import('../dsh-orchestrator/lib/guard/lib/process-settings.mjs');
     const rows = buildSettingsRows({
       budget: { flakesWindow: 20, flakesMax: 13 }, budgetPresent: true,
       coverageModules: { components: 96.1, pages: 100, backend: 82.8 }, jacocoMinimum: 0.7,
@@ -813,3 +825,135 @@ describe('dashboard-sections: проверка дашборда (k2244)', () => 
     expect(dashboardProblems({ dashText: a })).toEqual([]);
   });
 });
+
+describe('dashboard-sections: сводка проблем (k4606)', () => {
+  const groups = (facts) => summaryProblems(facts).map((p) => p.group);
+
+  it('пустые факты - нет строк', () => {
+    expect(summaryProblems({})).toEqual([]);
+    expect(summaryProblems()).toEqual([]);
+  });
+
+  it('guard: число, разбивка по правилам и команда', () => {
+    const [line] = summaryProblems({ guard: { problems: 3, byRule: { доска: 2, гипотезы: 1 }, command: 'node scripts/guard.mjs' } });
+    expect(line.group).toBe('guard');
+    expect(line.text).toContain('3 проблемы');
+    expect(line.text).toContain('доска 2');
+    expect(line.command).toBe('node scripts/guard.mjs');
+  });
+
+  it('guard: не запускался - отдельная строка с причиной', () => {
+    const [line] = summaryProblems({ guard: { error: 'guard упал' } });
+    expect(line.text).toContain('не запускался');
+    expect(line.text).toContain('guard упал');
+  });
+
+  it('итерация: старая метрика и журналы старше кода', () => {
+    expect(groups({ iteration: { label: '343', ageMin: 2000 } })).toEqual(['iteration']);
+    expect(groups({ iteration: { label: '343', ageMin: 30 } })).toEqual([]);
+    expect(groups({ journalsStale: true })).toEqual(['iteration']);
+  });
+
+  it('пул: недогружен только при свободных слотах и карточках Todo', () => {
+    const [line] = summaryProblems({ pool: { size: 3, busy: 1, todo: 5, models: [{ model: 'm', busy: 1, declared: 2 }] } });
+    expect(line.group).toBe('pool');
+    expect(line.text).toContain('2 свободных слота');
+    expect(line.text).toContain('5 карточках Todo');
+    expect(line.text).toContain('m 1/2');
+    expect(groups({ pool: { size: 3, busy: 1, todo: 0 } })).toEqual([]);
+    expect(groups({ pool: { size: 3, busy: 3, todo: 5 } })).toEqual([]);
+  });
+
+  it('замеры: открытый без карточки и In Progress без замера', () => {
+    expect(groups({ timers: { openWithoutCard: ['a'] } })).toEqual(['timers']);
+    expect(groups({ timers: { inProgressWithoutTimer: ['k1'] } })).toEqual(['timers']);
+    expect(groups({ timers: { openWithoutCard: [], inProgressWithoutTimer: [] } })).toEqual([]);
+  });
+
+  it('агенты: только старше 60 мин', () => {
+    expect(groups({ agents: { active: 2, stale: [{ agent: 'a', minutes: 61 }] } })).toEqual(['agents']);
+    expect(groups({ agents: { active: 2, stale: [{ agent: 'a', minutes: 60 }] } })).toEqual([]);
+  });
+
+  it('CI: красный - отдельной строкой, зелёный молчит', () => {
+    const [line] = summaryProblems({ ci: { red: true, branch: 'dev', sha: 'abcdef123', jobs: ['E2E'] } });
+    expect(line.text).toContain('красный');
+    expect(line.text).toContain('abcdef1');
+    expect(line.text).toContain('E2E');
+    expect(groups({ ci: { red: false, branch: 'dev', sha: 'abcdef123' } })).toEqual([]);
+  });
+
+  it('пуш: впереди origin', () => {
+    const [line] = summaryProblems({ push: { branch: 'dev', ahead: 2, minutes: 15 } });
+    expect(line.text).toContain('dev впереди origin на 2 коммита / 15 мин');
+    expect(groups({ push: { branch: 'dev', ahead: 0 } })).toEqual([]);
+  });
+
+  it('доска: Triage без разбора, Done сверх лимита, файлы не из доски', () => {
+    expect(groups({ board: { triageNoEstimate: ['k1'] } })).toEqual(['board']);
+    expect(groups({ board: { done: 16, doneLimit: 15 } })).toEqual(['board']);
+    expect(groups({ board: { done: 15, doneLimit: 15 } })).toEqual([]);
+    expect(groups({ board: { filesOutsideBoard: 2 } })).toEqual(['board']);
+  });
+
+  it('гипотезы и теории', () => {
+    expect(groups({ hypotheses: { open: 2, withoutObservations: 1 } })).toEqual(['hypotheses']);
+    expect(groups({ hypotheses: { open: 2, withoutObservations: 0 } })).toEqual([]);
+    expect(groups({ theories: { confirmedWithoutPath: ['H1'] } })).toEqual(['theories']);
+  });
+
+  it('долги: waivers, флейки сверх лимита, карантин', () => {
+    expect(groups({ debts: { waiversExpiring: [{ id: 'src', until: '2026-12-21' }] } })).toEqual(['debts']);
+    expect(groups({ debts: { flakesOpen: 6, flakesMax: 5 } })).toEqual(['debts']);
+    expect(groups({ debts: { flakesOpen: 5, flakesMax: 5 } })).toEqual([]);
+    expect(groups({ debts: { quarantine: 2 } })).toEqual(['debts']);
+  });
+
+  it('сводка печатает блок проблем, а при нуле - «нет проблем»', () => {
+    const md = sectionSummary({ guardProblems: 1, guardList: [{ text: 'p', command: 'cmd' }], signals: { guard: { problems: 1, byRule: { доска: 1 }, command: 'cmd' } } });
+    expect(md).toContain('### Проблемы: 1');
+    expect(md).toContain('- ⚠ guard: 1 проблема [доска 1]');
+    const empty = sectionSummary({ guardProblems: 0, signals: {} });
+    expect(empty).toContain('### Проблемы: 0');
+    expect(empty).toContain('нет проблем');
+  });
+});
+
+describe('dashboard-sections: окно калибровки 0 - вся история (k5924)', () => {
+  const records = [
+    { kind: 'finish', ts: '2026-12-15T10:00:00Z', card: 'k1', complexity: 2, estimate_min: 20, total_min: 10 },
+    { kind: 'finish', ts: '2026-12-15T10:05:00Z', card: 'k2', complexity: 3, estimate_min: 30, total_min: 20 },
+  ];
+
+  it('подписи говорят «вся история», а не «последние N» и не «окно 0»', () => {
+    const md = sectionEstimateCalibration(records, { window: 0 });
+    expect(md).toContain('окно: вся история');
+    expect(md).not.toContain('окно: последние');
+    expect(md).not.toContain('окно 0');
+  });
+});
+
+describe('dashboard-sections: реестр гипотез (k4606)', () => {
+  const TABLE = [
+    '| # | дата | гипотеза | предсказание | метрика | статус | доказательство |',
+    '|---|---|---|---|---|---|---|',
+    '| H1 | 12.12 | открыта без наблюдений | предсказание | метрика | проверяется | план замера |',
+    '| H2 | 12.12 | открыта с наблюдением | предсказание | метрика | проверяется | n=3: уже мерили |',
+    '| H3 | 12.12 | закрыта, но в доказательстве ожидает-ci | предсказание | снята | ожидает-ci | нужен ещё замер, n=4 |',
+  ].join('\n');
+
+  it('статус - по значению ячейки, а не по номеру колонки: пропущенная колонка не делает снятую открытой', () => {
+    const rows = parseHypothesisRows(TABLE);
+    expect(rows.find((r) => r.id === 'H3').status).toBe('снята');
+    expect(rows.find((r) => r.id === 'H3').open).toBe(false);
+  });
+
+  it('открытые и без наблюдений считаются раздельно', () => {
+    expect(hypothesisSignals(TABLE)).toMatchObject({ total: 3, open: 2, withoutObservations: 1 });
+  });
+
+  it('пустая таблица - нули, а не ошибка', () => {
+    expect(hypothesisSignals('')).toMatchObject({ total: 0, open: 0, withoutObservations: 0 });
+  });
+});
+

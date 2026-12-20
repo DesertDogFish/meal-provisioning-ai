@@ -38,6 +38,10 @@ public interface IngredientRepository extends JpaRepository<Ingredient, Long>, J
             + "WHERE i.tripId IS NULL AND i.emisCode IN :codes GROUP BY i.emisCode")
     List<Object[]> countByEmisCodes(@Param("codes") Collection<String> codes);
     boolean existsByCode(String code);
+    /** Справочник: только глобальные продукты ({@code tripId IS NULL}), trip-scoped
+     * копии похода исключены. {@code @EntityGraph} обязателен: {@code category} -
+     * LAZY {@code @ManyToOne}, а DTO читает {@code category.getName()} на каждый
+     * элемент списка - без графа это N+1 отдельных select. */
     @EntityGraph(attributePaths = {"category"})
     @Query("SELECT i FROM Ingredient i WHERE i.tripId IS NULL ORDER BY i.name")
     List<Ingredient> findAllOrderByname();

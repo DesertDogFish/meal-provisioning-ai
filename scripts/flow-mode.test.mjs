@@ -1,32 +1,30 @@
 /// <reference types="vitest/globals" />
 import { describe, expect, it } from 'vitest';
 
-import { mentionedFiles, modeOfCard } from './lib/flow-mode.mjs';
+import { mentionedFiles, modeOfCard } from '../dsh-orchestrator/lib/flow-mode.mjs';
 
-const card = (over) => ({ id: 'k1', title: '', note: '', label: '', ...over });
+const card = (over) => ({ id: 'k1', title: '', note: '', type: null, ...over });
 
-describe('flow-mode: micro-режим (k2159)', () => {
-  it('micro проходит: 1-2 файла без миграций', () => {
-    const c = card({ title: 'правка', note: 'меняем src/utils/a.ts и scripts/b.mjs' });
-    expect(mentionedFiles(c.note)).toHaveLength(2);
-    expect(modeOfCard(c)).toBe('full');
-    expect(modeOfCard(card({ title: 'правка [micro]', note: 'src/utils/a.ts scripts/b.mjs' }))).toBe('micro');
+describe('flow-mode: режим = пресет типа карточки (k6000)', () => {
+  it('тип выбирает режим: bug - quick, docs - lite, feat - full, process - standard', () => {
+    expect(modeOfCard(card({ type: 'bug' }))).toBe('quick');
+    expect(modeOfCard(card({ type: 'docs' }))).toBe('lite');
+    expect(modeOfCard(card({ type: 'feat' }))).toBe('full');
+    expect(modeOfCard(card({ type: 'process' }))).toBe('standard');
   });
 
-  it('отказ: 3 файла - full', () => {
-    expect(modeOfCard(card({ title: 'правка', note: 'src/a.ts src/b.ts src/c.ts' }))).toBe('full');
+  it('текст title/note и label не участвуют', () => {
+    expect(modeOfCard(card({ type: 'bug', title: 'кнопка не отвечает' }))).toBe('quick');
+    expect(modeOfCard(card({ type: 'docs', title: 'баг: не работает', label: 'bug' }))).toBe('lite');
   });
 
-  it('отказ: миграция - full', () => {
-    expect(modeOfCard(card({ title: 'правка', note: 'меняем src/a.ts, нужна миграция V63__x.sql' }))).toBe('full');
+  it('неизвестный или отсутствующий тип - standard', () => {
+    expect(modeOfCard(card({ type: 'nope' }))).toBe('standard');
+    expect(modeOfCard(card({}))).toBe('standard');
+    expect(modeOfCard(null)).toBe('standard');
   });
 
-  it('баг остаётся quick, косметика - lite', () => {
-    expect(modeOfCard(card({ title: 'баг: теряется отметка', note: 'src/a.ts', label: 'bug' }))).toBe('quick');
-    expect(modeOfCard(card({ title: 'отступ у кнопки', note: 'src/a.ts' }))).toBe('lite');
-  });
-
-  it('без файлов micro не включается', () => {
-    expect(modeOfCard(card({ title: 'что-то сделать' }))).toBe('full');
+  it('mentionedFiles остаётся помощником для текста карточки', () => {
+    expect(mentionedFiles('src/a.ts scripts/b.mjs')).toHaveLength(2);
   });
 });

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { candidateAgeProblems, candidateIteration, iterationDatesFromMetrics, parsePractices, promoteAllCandidates } from './lib/practices.mjs';
+import { candidateAgeProblems, candidateIteration, iterationDatesFromMetrics, parsePractices, promoteAllCandidates } from '../dsh-orchestrator/lib/guard/lib/practices.mjs';
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
 
 let dir = null;

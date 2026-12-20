@@ -8,15 +8,21 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { seedBoardStore } from './tests/seed-board-store.mjs';
+import { copyScriptsFixture, openScriptsFixture } from './lib/test-fixtures.mjs';
+
 const ROOT = process.cwd();
+const FLOW_SCRIPTS = ['flow.mjs'];
+const fixture = openScriptsFixture({ id: import.meta.url, files: FLOW_SCRIPTS });
 let dir = null;
 
 function makeProject({ cards = [] } = {}) {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-'));
-  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  dir = fixture.reset('flow').dir;
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
-  fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards }), 'utf8');
+  // Доска в рантайме - store: архивный .dsh-kanban.json только импортируется тестовым мостом.
+  const boardFile = path.join(dir, '.dsh-kanban.json');
+  fs.writeFileSync(boardFile, JSON.stringify({ cards }), 'utf8');
+  seedBoardStore({ boardFile, storeFile: path.join(dir, '.dsh', 'orchestrator.db') });
   return dir;
 }
 
@@ -37,7 +43,7 @@ const state = (card) => JSON.parse(fs.readFileSync(path.join(dir, 'tmp', 'flow',
 /** Полноценный план: файлы, шаги, риски, проверки. */
 function goodPlan() {
   const f = path.join(dir, 'plan.md');
-  fs.writeFileSync(f, 'План\n\nПроблема: наблюдается падение на экране, причина в старом коде (src/a.ts:10)\nФайлы: src/a.ts\nШаги: 1) поправить 2) проверить\nРиски: чужие экраны\nПроверки: npm run typecheck, eslint\nКак убедишься: сценарий до/после, реальный экран\n', 'utf8');
+  fs.writeFileSync(f, '0. Вердикт: уже сделано? Сверил с кодом и тестами - не сделано.\nПлан\n\nПроблема: наблюдается падение на экране, причина в старом коде (src/a.ts:10)\nФайлы: src/a.ts\nШаги: 1) поправить 2) проверить\nРиски: чужие экраны\nПроверки: npm run typecheck, eslint\nКак убедишься: сценарий до/после, реальный экран\n', 'utf8');
   return f;
 }
 
@@ -53,16 +59,16 @@ function goodTests() {
   return f;
 }
 
-const CARD_FEATURE = { id: 'k10', columnId: 'c1', title: 'новая функция', note: 'Задача: tasks/t.md', label: 'New Feature' };
-const CARD_BUG = { id: 'k11', columnId: 'c1', title: 'баг: не работает кнопка', note: 'Задача: tasks/t.md', label: 'bug' };
-const CARD_LITE = { id: 'k12', columnId: 'c1', title: 'поправить отступ и радиус', note: 'Задача: tasks/t.md' };
+const CARD_FEATURE = { id: 'k10', columnId: 'c1', title: 'новая функция', note: 'Задача: tasks/t.md', label: 'New Feature', type: 'feat' };
+const CARD_BUG = { id: 'k11', columnId: 'c1', title: 'баг: не работает кнопка', note: 'Задача: tasks/t.md', label: 'bug', priority: 'P2', type: 'bug' };
+const CARD_LITE = { id: 'k12', columnId: 'c1', title: 'поправить отступ и радиус', note: 'Задача: tasks/t.md', type: 'docs' };
 
 describe('flow.mjs: флоу и запреты', () => {
   beforeEach(() => {
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -77,6 +83,7 @@ describe('flow.mjs: флоу и запреты', () => {
     expect(r.code).toBe(0);
     expect(state('k10').phase).toBe('plan_requested');
     expect(r.out).toMatch(/Требования к плану/);
+    expect(r.out).toMatch(/0\. Вердикт: УЖЕ СДЕЛАНО\?/);
   });
 
   it('план без --file не принимается', () => {
@@ -95,6 +102,16 @@ describe('flow.mjs: флоу и запреты', () => {
     const r = run(['plan', '--card', 'k10', '--file', f]);
     expect(r.code).toBe(1);
     expect(r.out).toMatch(/слишком короткий/);
+  });
+
+  it('план без пункта 0 «вердикт: уже сделано?» отвергается', () => {
+    makeProject({ cards: [CARD_FEATURE] });
+    run(['start', '--card', 'k10']);
+    const f = path.join(dir, 'no0.md');
+    fs.writeFileSync(f, 'План\n\nПроблема: наблюдается падение (src/a.ts:10), причина в старом коде\nФайлы: src/a.ts\nШаги: 1) поправить 2) проверить\nРиски: чужие экраны\nПроверки: npm run typecheck, eslint\nКак убедишься: сценарий до/после\n', 'utf8');
+    const r = run(['plan', '--card', 'k10', '--file', f]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/пункт 0/);
   });
 
   it('план без обязательных разделов отвергается с перечнем', () => {
@@ -123,7 +140,7 @@ describe('flow.mjs: флоу и запреты', () => {
     run(['start', '--card', 'k10']);
     const r = run(['approve', '--card', 'k10']);
     expect(r.code).toBe(1);
-    expect(r.out).toMatch(/нет плана на рассмотрении/);
+    expect(r.out).toMatch(/сначала план/);
   });
 
   it('отчёт без апрува запрещён', () => {
@@ -210,13 +227,13 @@ describe('flow.mjs: флоу и запреты', () => {
 });
 
 describe('k2429: durable-фаза flow (tmp/flow - только кэш)', () => {
-  const CARD_WORK = { id: 'k20', columnId: 'c2', title: 'в работе', note: 'Задача: tasks/t.md', priority: 'low' };
+  const CARD_WORK = { id: 'k20', columnId: 'c2', title: 'в работе', note: 'Задача: tasks/t.md', priority: 'P2' };
 
   beforeEach(() => {
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 
@@ -283,9 +300,30 @@ describe('k2429: durable-фаза flow (tmp/flow - только кэш)', () => 
     expect(r.stderr).toMatch(/КЭШ ОТСТАЛ/);
     expect(state('k20').phase).toBe('plan_submitted');
   });
+
+  it('P-5: устаревший кэш синхронизируется перед отчётом, а не блокирует', () => {
+    makeProject({ cards: [CARD_WORK] });
+    writeTask('# Задача\n\nStatus: IN_PROGRESS\n');
+    fs.mkdirSync(path.join(dir, 'tmp', 'flow'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'flow', 'k20.json'), JSON.stringify({ card: 'k20', phase: 'plan_requested' }), 'utf8');
+    const r = spawnSync('node', ['scripts/flow.mjs', 'report', '--card', 'k20', '--file', goodReport()], { cwd: dir, encoding: 'utf8', timeout: 60000 });
+    expect(r.status).toBe(0);
+    expect(r.stderr).toMatch(/кэш синхронизирован: plan_requested → plan_approved/);
+    expect(state('k20').phase).toBe('implemented');
+  });
+
+  it('P-5: status --sync записывает кэш из артефактов, когда автосинхронизация неуместна', () => {
+    makeProject({ cards: [{ ...CARD_WORK, columnId: 'c4' }] });
+    fs.mkdirSync(path.join(dir, 'tmp', 'flow'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'flow', 'k20.json'), JSON.stringify({ card: 'k20', phase: 'plan_approved' }), 'utf8');
+    const r = spawnSync('node', ['scripts/flow.mjs', 'status', '--card', 'k20', '--sync'], { cwd: dir, encoding: 'utf8', timeout: 60000 });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toMatch(/кэш синхронизирован: plan_approved → done/);
+    expect(state('k20').phase).toBe('done');
+  });
 });
 
-const CARD_HIGH = { id: 'k13', columnId: 'c1', title: 'сложная функция', note: 'Задача: tasks/t.md', priority: 'high' };
+const CARD_HIGH = { id: 'k13', columnId: 'c1', title: 'сложная функция', note: 'Задача: tasks/t.md', priority: 'P0' };
 
 describe('k2147: review-шаг для high', () => {
   const toTests = () => {
@@ -335,22 +373,35 @@ describe('k2187: щели гейта', () => {
     expect(state('k13').phase).toBe('review');
   });
 
-  it('сбой доски → НЕЛЬЗЯ, а не «не high»', () => {
+  it('сбой store → НЕЛЬЗЯ, а не «не high»', () => {
     makeProject({ cards: [CARD_FEATURE] });
     run(['start', '--card', 'k10', '--agent', 'a']);
     run(['plan', '--card', 'k10', '--file', goodPlan()]);
     run(['approve', '--card', 'k10']);
     run(['report', '--card', 'k10', '--file', goodReport()]);
-    fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), '{ битая доска', 'utf8');
+    const db = path.join(dir, '.dsh', 'orchestrator.db');
+    for (const suffix of ['', '-wal', '-shm']) fs.rmSync(db + suffix, { force: true });
+    fs.writeFileSync(db, 'не база', 'utf8');
     const r = run(['tests', '--card', 'k10', '--file', goodTests()]);
     expect(r.code).toBe(1);
     expect(r.out).toMatch(/НЕЛЬЗЯ/);
+    expect(r.out).toMatch(/уровень карточки неизвестен/);
+  });
+
+  it('k5830: архивный .dsh-kanban.json не читается - режим по store-карточке', () => {
+    makeProject({ cards: [CARD_FEATURE] });
+    // Архив врёт: та же карточка выглядит багом. Читался бы архив - был бы quick вместо full.
+    fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards: [{ ...CARD_BUG, id: 'k10' }] }), 'utf8');
+    const r = run(['start', '--card', 'k10', '--agent', 'a']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/Требования к плану/);
+    expect(r.out).not.toMatch(/БЫСТРЫЙ РЕЖИМ|RED/);
   });
 });
 
 describe('k2215: ревью обязательно для medium+, low не требует', () => {
-  const CARD_MEDIUM = { id: 'k13', columnId: 'c1', title: 'средняя функция', note: 'Задача: tasks/t.md', priority: 'medium' };
-  const CARD_LOW = { id: 'k13', columnId: 'c1', title: 'мелкая правка', note: 'Задача: tasks/t.md', priority: 'low' };
+  const CARD_MEDIUM = { id: 'k13', columnId: 'c1', title: 'средняя функция', note: 'Задача: tasks/t.md', priority: 'P1' };
+  const CARD_LOW = { id: 'k13', columnId: 'c1', title: 'мелкая правка', note: 'Задача: tasks/t.md', priority: 'P2' };
 
   const toTests = () => {
     run(['start', '--card', 'k13', '--agent', 'a']);
@@ -372,5 +423,199 @@ describe('k2215: ревью обязательно для medium+, low не тр
     makeProject({ cards: [CARD_LOW] });
     expect(toTests().code).toBe(0);
     expect(state('k13').phase).toBe('done');
+  });
+});
+
+describe('k5272: машина состояний флоу (порядок этапов)', () => {
+  const CARD = { id: 'k30', columnId: 'c1', title: 'новая функция', note: 'Задача: tasks/t.md', label: 'New Feature', priority: 'P2' };
+
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
+    dir = null;
+  });
+
+  const setup = () => makeProject({ cards: [CARD] });
+  /** Как run, но парает stderr и при успехе: сообщения об обходе идут в stderr. */
+  const runFull = (args) => {
+    const r = spawnSync('node', ['scripts/flow.mjs', ...args], { cwd: dir, encoding: 'utf8', timeout: 60000 });
+    return { code: r.status ?? 1, out: (r.stdout || '') + (r.stderr || '') };
+  };
+
+  it('каждый переход по порядку: start → plan → approve → report → tests → done', () => {
+    setup();
+    expect(run(['start', '--card', 'k30']).code).toBe(0);
+    expect(state('k30').phase).toBe('plan_requested');
+    expect(run(['plan', '--card', 'k30', '--file', goodPlan()]).code).toBe(0);
+    expect(state('k30').phase).toBe('plan_submitted');
+    expect(run(['approve', '--card', 'k30']).code).toBe(0);
+    expect(state('k30').phase).toBe('plan_approved');
+    expect(run(['report', '--card', 'k30', '--file', goodReport()]).code).toBe(0);
+    expect(state('k30').phase).toBe('implemented');
+    expect(run(['tests', '--card', 'k30', '--file', goodTests()]).code).toBe(0);
+    expect(state('k30').phase).toBe('done');
+  });
+
+  it('план без старта - прыжок: «сначала старт»', () => {
+    setup();
+    const r = run(['plan', '--card', 'k30', '--file', goodPlan()]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/прыжок через этап/);
+    expect(r.out).toMatch(/сначала старт \(этап 1/);
+  });
+
+  it('апрув после старта - прыжок через план: «сначала план»', () => {
+    setup();
+    run(['start', '--card', 'k30']);
+    const r = run(['approve', '--card', 'k30']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/прыжок через этап/);
+    expect(r.out).toMatch(/сначала план \(этап 2/);
+    expect(state('k30').phase).toBe('plan_requested');
+  });
+
+  it('тесты после апрува - прыжок через отчёт: «сначала отчёт реализации»', () => {
+    setup();
+    run(['start', '--card', 'k30']);
+    run(['plan', '--card', 'k30', '--file', goodPlan()]);
+    run(['approve', '--card', 'k30']);
+    const r = run(['tests', '--card', 'k30', '--file', goodTests()]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/сначала отчёт реализации \(этап 4/);
+  });
+
+  it('повтор этапа: start дважды - «этап уже пройден» с номером', () => {
+    setup();
+    run(['start', '--card', 'k30']);
+    const r = run(['start', '--card', 'k30']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/этап уже пройден: старт \(этап 1 из 6\)/);
+    expect(state('k30').phase).toBe('plan_requested');
+  });
+
+  it('повтор этапа: plan дважды - «этап уже пройден» с номером', () => {
+    setup();
+    run(['start', '--card', 'k30']);
+    run(['plan', '--card', 'k30', '--file', goodPlan()]);
+    const r = run(['plan', '--card', 'k30', '--file', goodPlan()]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/этап уже пройден: план \(этап 2 из 6\)/);
+  });
+
+  it('повтор с --force-reason всё равно отклоняется: форс только для прыжка', () => {
+    setup();
+    run(['start', '--card', 'k30']);
+    const r = run(['start', '--card', 'k30', '--force-reason', 'хочу заново']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/этап уже пройден/);
+  });
+
+  it('--force-reason разрешает прыжок и записывает причину в журнал флоу', () => {
+    setup();
+    run(['start', '--card', 'k30']);
+    const r = runFull(['tests', '--card', 'k30', '--file', goodTests(), '--force-reason', 'план и отчёт потеряны']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/ОБХОД/);
+    expect(r.out).toMatch(/план и отчёт потеряны/);
+    const j = state('k30');
+    expect(j.phase).toBe('done');
+    expect(j.forced).toHaveLength(1);
+    expect(j.forced[0]).toMatchObject({ stage: 'tests', from: 'plan_requested', reason: 'план и отчёт потеряны' });
+  });
+
+  it('--force-reason без причины не обходит прыжок', () => {
+    setup();
+    run(['start', '--card', 'k30']);
+    const r = run(['tests', '--card', 'k30', '--file', goodTests(), '--force-reason', '']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/прыжок через этап/);
+  });
+
+  it('прыжок с форсом без старта создаёт журнал с причиной', () => {
+    setup();
+    const r = run(['plan', '--card', 'k30', '--file', goodPlan(), '--force-reason', 'журнал потерян']);
+    expect(r.code).toBe(0);
+    const j = state('k30');
+    expect(j.phase).toBe('plan_submitted');
+    expect(j.forced[0]).toMatchObject({ stage: 'plan', from: 'none', reason: 'журнал потерян' });
+  });
+});
+
+describe('k5830: worktree читает store и общий журнал главного checkout', () => {
+  let base = null;
+  const git = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const runIn = (cwd, args) => {
+    const r = spawnSync('node', ['scripts/flow.mjs', ...args], { cwd, encoding: 'utf8', timeout: 60000 });
+    return { code: r.status ?? 1, stdout: r.stdout || '', out: (r.stdout || '') + (r.stderr || '') };
+  };
+
+  beforeEach(() => {
+    dir = null;
+    base = null;
+  });
+  afterEach(() => {
+    if (base && fs.existsSync(base)) fs.rmSync(base, { recursive: true, force: true });
+    base = null;
+    dir = null;
+  });
+
+  /** Главный checkout с store и linked worktree; архивный .dsh-kanban.json намеренно врёт. */
+  function makeWorktreeProject() {
+    base = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-wt-'));
+    const main = path.join(base, 'main');
+    const wt = path.join(base, 'wt');
+    fs.mkdirSync(main, { recursive: true });
+    git(main, ['init', '-q']);
+    git(main, ['config', 'user.email', 't@t']);
+    git(main, ['config', 'user.name', 't']);
+    git(main, ['commit', '-q', '--allow-empty', '-m', 'base']);
+    git(main, ['worktree', 'add', '-q', wt, '-b', 'wt-branch']);
+    // Архив говорит Todo (c1) - если flow прочитает его, карточка будет не найдена или фаза start.
+    const archive = JSON.stringify({
+      schemaVersion: 6,
+      completedColumnId: 'c4',
+      columns: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }],
+      labels: [],
+      cards: [{ id: 'k20', columnId: 'c1', title: 'архив', note: '' }],
+    });
+    for (const root of [main, wt]) {
+      fs.mkdirSync(path.join(root, 'tasks'), { recursive: true });
+      copyScriptsFixture(root, FLOW_SCRIPTS);
+      fs.writeFileSync(path.join(root, '.dsh-kanban.json'), archive, 'utf8');
+    }
+    seedBoardStore({
+      board: { cards: [{ id: 'k20', columnId: 'c2', title: 'в работе', note: 'Задача: tasks/t.md', priority: 'P2' }] },
+      storeFile: path.join(main, '.dsh', 'orchestrator.db'),
+    });
+    return { main, wt };
+  }
+
+  it('status в worktree показывает ту же карточку и фазу, что в главном checkout', () => {
+    const { main, wt } = makeWorktreeProject();
+    const fromWt = runIn(wt, ['status', '--card', 'k20']);
+    const fromMain = runIn(main, ['status', '--card', 'k20']);
+    expect(fromWt.code, fromWt.out).toBe(0);
+    expect(fromMain.code, fromMain.out).toBe(0);
+    const pick = (r) => {
+      const j = JSON.parse(r.stdout);
+      return { card: j.card, phase: j.phase, column: j.column };
+    };
+    expect(pick(fromWt)).toEqual(pick(fromMain));
+    // store (In Progress), а не архив (Todo): в worktree карточка найдена и фаза не start
+    expect(pick(fromWt)).toEqual({ card: 'k20', phase: 'plan_approved', column: 'c2' });
+  });
+
+  it('журнал флоу один: worktree читает и пишет tmp/flow главного checkout', () => {
+    const { main, wt } = makeWorktreeProject();
+    const journal = path.join(main, 'tmp', 'flow', 'k20.json');
+    fs.mkdirSync(path.dirname(journal), { recursive: true });
+    fs.writeFileSync(journal, JSON.stringify({ card: 'k20', phase: 'plan_requested' }), 'utf8');
+    const r = runIn(wt, ['status', '--card', 'k20']);
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toMatch(/кэш синхронизирован: plan_requested → plan_approved/);
+    expect(JSON.parse(fs.readFileSync(journal, 'utf8')).phase).toBe('plan_approved');
+    expect(fs.existsSync(path.join(wt, 'tmp', 'flow'))).toBe(false);
   });
 });

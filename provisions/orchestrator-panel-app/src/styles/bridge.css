@@ -1,0 +1,13 @@
+#root {
+  display: contents;
+}
+
+c-app-header,
+c-task-card {
+  display: contents;
+}
+
+/* The raw design markup lives in a transparent route container. */
+.app-screen {
+  display: contents;
+}

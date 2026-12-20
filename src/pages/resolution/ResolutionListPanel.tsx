@@ -16,10 +16,6 @@ export interface ResolutionListActions {
   onReject: (item: ResolutionItem) => void;
   /** k1697: вернуть отклонённое в работу. */
   onUndoReject: (item: ResolutionItem) => void;
-  /** Отложить / вернуть из отложенных. */
-  onToggleDefer: (item: ResolutionItem) => void;
-  /** Какие пометки уже стоят (по nameNorm) — для подписи «Вернуть». */
-  isDeferred?: (norm: string) => boolean;
   /**
    * Открыть «Связать название» — поиск по всему справочнику.
    * Без колбэка (изолированный рендер) главная кнопка «Связать» недоступна:
@@ -40,8 +36,9 @@ export interface ResolutionListPanelProps extends ResolutionListActions {
  * Решение владельца: разбираем не безымянные названия, а блюда, в которых они
  * встретились. Поэтому карточка — блюдо (рецепт), а внутри строки продуктов:
  * количество из рецепта, подсказка по совпадению и ОДНА главная кнопка.
- * Второстепенные действия (создать, связать с похожим, отложить, отклонить)
- * живут в меню ⋮, чтобы ряд кнопок не расползался.
+ * Второстепенные действия (создать, связать с похожим, отклонить) живут
+ * в меню ⋮, чтобы ряд кнопок не расползался. «Отложить» убрано (k2928,
+ * решение владельца): такого действия у экрана нет.
  *
  * Название, встретившееся в нескольких блюдах, показывается в первом из них,
  * а остальные блюда идут подписью «в N блюдах»: связывание решает название
@@ -49,8 +46,7 @@ export interface ResolutionListPanelProps extends ResolutionListActions {
  */
 export default function ResolutionListPanel({
   items, mode = 'wait',
-  onPick, onCreate, onConfirm, onReject, onUndoReject, onToggleDefer,
-  isDeferred, onOpenLink,
+  onPick, onCreate, onConfirm, onReject, onUndoReject, onOpenLink,
 }: ResolutionListPanelProps) {
   const groups = groupByDish(items);
 
@@ -105,11 +101,6 @@ export default function ResolutionListPanel({
         });
       }
     }
-    menu.push({
-      id: 'defer',
-      label: isDeferred?.(item.nameNorm) ? 'Вернуть из отложенных' : 'Отложить',
-      onSelect: () => onToggleDefer(item),
-    });
     return menu;
   };
 

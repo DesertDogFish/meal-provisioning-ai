@@ -1,0 +1,287 @@
+<div class="panel-full">
+    <c-app-header active="metrics"></c-app-header>
+
+    <main class="content-wrap">
+      <section class="surface-panel" aria-label="Метрики проекта">
+        <div class="dash">
+          <div class="dash-head">
+            <div>
+              <h1>Метрики</h1>
+              <p class="dash-sub">meal-provisioning · последние 20 итераций · обновлено 14:32</p>
+            </div>
+            <div class="seg" role="group" aria-label="Период метрик">
+              <button type="button" class="is-active" aria-pressed="true">7 дней</button>
+              <button type="button" aria-pressed="false">30 дней</button>
+              <button type="button" aria-pressed="false">90 дней</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid">
+            <article class="kpi">
+              <span class="kpi-label">t_code, медиана</span>
+              <span class="kpi-value">22 <span class="unit">мин</span></span>
+              <span class="kpi-foot"><span class="kpi-delta is-good"><i class="i i-arrow-down" aria-hidden="true"></i>8%</span><span>к прошлой неделе</span></span>
+            </article>
+            <article class="kpi">
+              <span class="kpi-label">t_review, медиана</span>
+              <span class="kpi-value">3 <span class="unit">мин</span></span>
+              <span class="kpi-foot"><span class="kpi-delta is-flat">0%</span><span>без изменений</span></span>
+            </article>
+            <article class="kpi">
+              <span class="kpi-label">Ошибка прогноза</span>
+              <span class="kpi-value">43<span class="unit">%</span></span>
+              <span class="kpi-foot"><span class="kpi-delta is-bad"><i class="i i-arrow-up" aria-hidden="true"></i>6 п.п.</span><span>по 20 итерациям</span></span>
+            </article>
+            <article class="kpi">
+              <span class="kpi-label">k, калибровка</span>
+              <span class="kpi-value">10.2</span>
+              <span class="kpi-foot">глобальный · C1–C5 8.4–12.4</span>
+            </article>
+            <article class="kpi">
+              <span class="kpi-label">Flow efficiency</span>
+              <span class="kpi-value">41<span class="unit">%</span></span>
+              <span class="kpi-foot"><span class="kpi-delta is-good"><i class="i i-arrow-up" aria-hidden="true"></i>4 п.п.</span><span>план / факт</span></span>
+            </article>
+            <article class="kpi">
+              <span class="kpi-label">Throughput</span>
+              <span class="kpi-value">6<span class="unit">/день</span></span>
+              <span class="kpi-foot"><span class="kpi-delta is-bad"><i class="i i-arrow-down" aria-hidden="true"></i>1</span><span>за 7 дней</span></span>
+            </article>
+          </div>
+
+          <div class="charts-row">
+            <article class="metric-card">
+              <div class="metric-head">
+                <h3>Цикл-тайм по итерациям</h3>
+                <span class="legend">
+                  <span class="legend-item"><span class="legend-swatch"></span>цикл-тайм, мин</span>
+                  <span class="legend-item"><span class="legend-dash"></span>цель 30</span>
+                </span>
+              </div>
+              <div class="plot" role="img" aria-label="Цикл-тайм по итерациям 45–55: от 22 до 31 минуты, последнее значение 24 минуты при цели 30">
+                <span class="y-label" style="bottom: 0%">0</span>
+                <span class="y-label" style="bottom: 25%">10</span>
+                <span class="y-label" style="bottom: 50%">20</span>
+                <span class="y-label" style="bottom: 75%">30</span>
+                <span class="y-label" style="bottom: 100%">40</span>
+                <i class="plot-grid" style="bottom: 0%"></i>
+                <i class="plot-grid" style="bottom: 25%"></i>
+                <i class="plot-grid" style="bottom: 50%"></i>
+                <i class="plot-grid" style="bottom: 75%"></i>
+                <i class="plot-grid" style="bottom: 100%"></i>
+                <i class="plot-target" style="bottom: 75%"></i>
+                <svg class="plot-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                  <path class="area" d="M0,32.5 L10,40 L20,35 L30,22.5 L40,37.5 L50,42.5 L60,30 L70,45 L80,37.5 L90,42.5 L100,40 L100,100 L0,100 Z"></path>
+                  <polyline class="line" points="0,32.5 10,40 20,35 30,22.5 40,37.5 50,42.5 60,30 70,45 80,37.5 90,42.5 100,40"></polyline>
+                </svg>
+              </div>
+              <div class="x-labels" aria-hidden="true">
+                <span>45</span><span>47</span><span>49</span><span>51</span><span>53</span><span>55</span>
+              </div>
+            </article>
+
+            <article class="metric-card">
+              <div class="metric-head">
+                <h3>Ошибка по C</h3>
+                <span class="metric-sub">ошибка, %</span>
+              </div>
+              <div class="plot" role="img" aria-label="Ошибка прогноза по C: C1 — 28 процентов, C2 — 35, C3 — 43, C4 — 49, C5 — 57">
+                <span class="y-label" style="bottom: 0%">0</span>
+                <span class="y-label" style="bottom: 33.333%">20</span>
+                <span class="y-label" style="bottom: 66.667%">40</span>
+                <span class="y-label" style="bottom: 100%">60</span>
+                <i class="plot-grid" style="bottom: 0%"></i>
+                <i class="plot-grid" style="bottom: 33.333%"></i>
+                <i class="plot-grid" style="bottom: 66.667%"></i>
+                <i class="plot-grid" style="bottom: 100%"></i>
+                <div class="bars">
+                  <div class="bar-col"><span class="bar-val" style="--h: 46.7%; bottom: calc(46.7% + 3px)">28%</span><div class="bar" style="--h: 46.7%"></div></div>
+                  <div class="bar-col"><span class="bar-val" style="--h: 58.3%; bottom: calc(58.3% + 3px)">35%</span><div class="bar" style="--h: 58.3%"></div></div>
+                  <div class="bar-col"><span class="bar-val" style="--h: 71.7%; bottom: calc(71.7% + 3px)">43%</span><div class="bar" style="--h: 71.7%"></div></div>
+                  <div class="bar-col"><span class="bar-val" style="--h: 81.7%; bottom: calc(81.7% + 3px)">49%</span><div class="bar" style="--h: 81.7%"></div></div>
+                  <div class="bar-col"><span class="bar-val" style="--h: 95%; bottom: calc(95% + 3px)">57%</span><div class="bar" style="--h: 95%"></div></div>
+                </div>
+              </div>
+              <div class="bar-x" aria-hidden="true">
+                <span>C1</span><span>C2</span><span>C3</span><span>C4</span><span>C5</span>
+              </div>
+            </article>
+          </div>
+
+          <div class="bottom-row">
+            <article class="metric-card table-card">
+              <div class="metric-head">
+                <h3>Последние 20 итераций</h3>
+                <span class="metric-sub">20 из 20 · 2 модели</span>
+              </div>
+              <div class="table-scroll">
+                <table class="iter-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">id</th>
+                      <th scope="col">C</th>
+                      <th scope="col" class="ta-r">оценка</th>
+                      <th scope="col" class="ta-r">факт</th>
+                      <th scope="col" class="ta-r">Δ%</th>
+                      <th scope="col">модель</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><td class="mono"><a class="iter-id" href="/03-card-drawer">k4694</a></td><td>C2</td><td class="ta-r">14</td><td class="ta-r">11</td><td class="ta-r delta-good">−21%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="/03-card-drawer">k4691</a></td><td>C1</td><td class="ta-r">16</td><td class="ta-r">18</td><td class="ta-r delta-bad">+13%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="/03-card-drawer">k4657</a></td><td>C2</td><td class="ta-r">12</td><td class="ta-r">19</td><td class="ta-r delta-bad">+58%</td><td class="model">Savant 1.4</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="/03-card-drawer">k4687</a></td><td>C3</td><td class="ta-r">21</td><td class="ta-r">24</td><td class="ta-r delta-bad">+14%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="/03-card-drawer">k4688</a></td><td>C2</td><td class="ta-r">24</td><td class="ta-r">22</td><td class="ta-r delta-good">−8%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="/03-card-drawer">k4690</a></td><td>C2</td><td class="ta-r">9</td><td class="ta-r">9</td><td class="ta-r delta-flat">0%</td><td class="model">Savant 1.4</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="/03-card-drawer">k4692</a></td><td>C3</td><td class="ta-r">30</td><td class="ta-r">34</td><td class="ta-r delta-bad">+13%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="/03-card-drawer">k4678</a></td><td>C1</td><td class="ta-r">8</td><td class="ta-r">7</td><td class="ta-r delta-good">−13%</td><td class="model">Savant 1.4</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="/03-card-drawer">k4671</a></td><td>C4</td><td class="ta-r">28</td><td class="ta-r">26</td><td class="ta-r delta-good">−7%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="/03-card-drawer">k4664</a></td><td>C2</td><td class="ta-r">15</td><td class="ta-r">17</td><td class="ta-r delta-bad">+13%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="/03-card-drawer">k4650</a></td><td>C5</td><td class="ta-r">40</td><td class="ta-r">44</td><td class="ta-r delta-bad">+10%</td><td class="model">Savant 1.4</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="/03-card-drawer">k4638</a></td><td>C3</td><td class="ta-r">20</td><td class="ta-r">18</td><td class="ta-r delta-good">−10%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="/03-card-drawer">k4631</a></td><td>C1</td><td class="ta-r">10</td><td class="ta-r">12</td><td class="ta-r delta-bad">+20%</td><td class="model">Savant 1.4</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="/03-card-drawer">k4627</a></td><td>C2</td><td class="ta-r">13</td><td class="ta-r">13</td><td class="ta-r delta-flat">0%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="/03-card-drawer">k4620</a></td><td>C4</td><td class="ta-r">26</td><td class="ta-r">31</td><td class="ta-r delta-bad">+19%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="/03-card-drawer">k4618</a></td><td>C5</td><td class="ta-r">35</td><td class="ta-r">33</td><td class="ta-r delta-good">−6%</td><td class="model">Savant 1.4</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="/03-card-drawer">k4611</a></td><td>C2</td><td class="ta-r">11</td><td class="ta-r">14</td><td class="ta-r delta-bad">+27%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="/03-card-drawer">k4605</a></td><td>C3</td><td class="ta-r">22</td><td class="ta-r">21</td><td class="ta-r delta-good">−5%</td><td class="model">Flash 4.1</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="/03-card-drawer">k4598</a></td><td>C1</td><td class="ta-r">9</td><td class="ta-r">8</td><td class="ta-r delta-good">−11%</td><td class="model">Savant 1.4</td></tr>
+                    <tr><td class="mono"><a class="iter-id" href="/03-card-drawer">k4590</a></td><td>C2</td><td class="ta-r">16</td><td class="ta-r">15</td><td class="ta-r delta-good">−6%</td><td class="model">Flash 4.1</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
+
+            <div class="bottom-side">
+              <article class="metric-card">
+                <div class="metric-head">
+                  <h3>start_lag vs работа</h3>
+                  <span class="metric-sub">медиана, мин</span>
+                </div>
+
+                <div class="spark-row">
+                  <div class="spark-side">
+                    <span class="spark-label"><span class="spark-dot is-lag"></span>start_lag</span>
+                    <span class="spark-value">4 <span class="unit">мин</span></span>
+                  </div>
+                  <svg class="spark" viewBox="0 0 100 36" preserveAspectRatio="none" role="img" aria-label="start_lag падает с 7 до 4 минут">
+                    <polyline class="spark-line is-lag" points="0,7 16,12 32,10 48,16 64,12 80,18 100,24"></polyline>
+                  </svg>
+                </div>
+
+                <div class="spark-row">
+                  <div class="spark-side">
+                    <span class="spark-label"><span class="spark-dot"></span>работа</span>
+                    <span class="spark-value">18 <span class="unit">мин</span></span>
+                  </div>
+                  <svg class="spark" viewBox="0 0 100 36" preserveAspectRatio="none" role="img" aria-label="Время работы растёт с 12 до 18 минут">
+                    <polyline class="spark-line is-work" points="0,28 16,24 32,26 48,18 64,20 80,14 100,8"></polyline>
+                  </svg>
+                </div>
+              </article>
+
+              <article class="metric-card">
+                <div class="metric-head">
+                  <h3>Калибровка</h3>
+                  <span class="metric-sub">k по модели × C</span>
+                </div>
+                <table class="calib-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">модель</th>
+                      <th scope="col">C1</th>
+                      <th scope="col">C2</th>
+                      <th scope="col">C3</th>
+                      <th scope="col">C4</th>
+                      <th scope="col">C5</th>
+                      <th scope="col">доверие</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td class="model">Flash 4.1</td>
+                      <td>8.4</td><td>9.6</td><td>10.8</td><td>11.7</td><td>12.4</td>
+                      <td><span class="trust"><span class="trust-bar"><i style="width: 78%"></i></span>78%</span></td>
+                    </tr>
+                    <tr>
+                      <td class="model">Savant 1.4</td>
+                      <td>7.9</td><td>9.1</td><td>10.2</td><td>11.0</td><td>11.8</td>
+                      <td><span class="trust"><span class="trust-bar"><i style="width: 64%"></i></span>64%</span></td>
+                    </tr>
+                  </tbody>
+                </table>
+                <div class="calib-foot">глобальный k — 10.2 · доверие 71%</div>
+                <div class="calib-error" role="alert">
+                  <i class="i i-alert" aria-hidden="true"></i>
+                  <div class="calib-error-copy">
+                    <strong>Калибровка недоступна</strong>
+                    <p>Сервис метрик не ответил. Остальные блоки продолжают работать.</p>
+                  </div>
+                  <button class="btn btn-secondary btn-sm" type="button"><i class="i i-refresh" aria-hidden="true"></i>Повторить</button>
+                </div>
+              </article>
+            </div>
+          </div>
+
+          <section class="exp-section" aria-label="Эксперименты">
+            <div class="exp-head">
+              <div>
+                <h2>Эксперименты</h2>
+                <p class="exp-sub">Идущие, последние решения и бюджет ошибок</p>
+              </div>
+              <span class="exp-count">2 идут</span>
+            </div>
+
+            <div class="exp-grid">
+              <article class="metric-card exp-card">
+                <div class="metric-head">
+                  <h3>maxSessionMinutes</h3>
+                  <span class="exp-status is-running">идёт</span>
+                </div>
+                <div class="exp-arms">
+                  <span class="exp-arm">A <strong>6</strong></span>
+                  <span class="exp-arm">B <strong>7</strong></span>
+                </div>
+                <div class="exp-effect">
+                  <span class="exp-effect-value">−24%</span>
+                  <span class="exp-ci">CI [−41%, −6%]</span>
+                </div>
+                <p class="exp-meta">вместо 30 мин · с 12.12</p>
+              </article>
+
+              <article class="metric-card exp-card">
+                <div class="metric-head">
+                  <h3>tickIntervalSec</h3>
+                  <span class="exp-status is-running">идёт</span>
+                </div>
+                <div class="exp-arms">
+                  <span class="exp-arm">A <strong>5</strong></span>
+                  <span class="exp-arm">B <strong>6</strong></span>
+                </div>
+                <div class="exp-effect">
+                  <span class="exp-effect-value">−8%</span>
+                  <span class="exp-ci">CI [−19%, +4%]</span>
+                </div>
+                <p class="exp-meta">вместо 15 с · с 15.12</p>
+              </article>
+
+              <article class="metric-card exp-card">
+                <div class="metric-head">
+                  <h3>Бюджет ошибок</h3>
+                  <span class="metric-sub">красные / окно</span>
+                </div>
+                <div class="exp-budget"><strong>4</strong><span>/ 3 · за 20 карточек</span></div>
+                <div class="exp-bar" role="img" aria-label="Бюджет ошибок превышен: 4 красных события при пороге 3"><i style="width: 100%"></i></div>
+                <p class="exp-meta">порог 3 · 4 красных события</p>
+              </article>
+            </div>
+
+            <div class="exp-decisions" aria-label="Последние решения по экспериментам">
+              <span class="exp-decision"><i class="i i-check" aria-hidden="true"></i>maxContextTokens — принят 14.12</span>
+              <span class="exp-decision is-reverted"><i class="i i-x" aria-hidden="true"></i>reviewWipLimit — откачен 12.12</span>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>

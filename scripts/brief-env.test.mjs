@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { BACKEND_LOG, DEMO_CREDS, FRONT_URL, MODE_PRESETS, parseModes, parseModeTokens, renderEnvironmentBlock, renderModeBlock } from './brief-env.mjs';
+import { BACKEND_LOG, DEMO_CREDS, FRONT_URL, MODE_PRESETS, parseModes, parseModeTokens, renderEnvironmentBlock, renderModeBlock } from '../dsh-orchestrator/lib/process/brief-env.mjs';
 
 describe('brief-env: блок «Окружение»', () => {
-  it('по умолчанию несёт стенд, фронт, лог, креды и готовые команды', () => {
-    const block = renderEnvironmentBlock({ stand: 'поднят (pid 1, API отвечает)' });
+  it('по умолчанию несёт фронт, лог, креды и готовые команды', () => {
+    const block = renderEnvironmentBlock();
     expect(block).toMatch(/## Окружение/);
-    expect(block).toContain('стенд :8080: поднят (pid 1, API отвечает)');
     expect(block).toContain(FRONT_URL);
     expect(block).toContain(BACKEND_LOG);
     expect(block).toContain('tail -n 40 ' + BACKEND_LOG);
@@ -16,20 +15,13 @@ describe('brief-env: блок «Окружение»', () => {
     expect(block).toContain('node scripts/parity/full-diff.mjs --screen <slug>');
   });
 
-  it('status попадает отдельной строкой, пустой - не добавляет мусора', () => {
-    const withStatus = renderEnvironmentBlock({ stand: 'НЕ поднят', standStatus: 'порт 8080: не слушает' });
-    expect(withStatus).toMatch(/стенд :8080: НЕ поднят\n {2}status: порт 8080: не слушает/);
-    const noStatus = renderEnvironmentBlock({ stand: 'НЕ поднят' });
-    expect(noStatus).not.toMatch(/status:/);
-  });
-
   it('готовность фронта - вердикт пробы, а не подразумеваемая готовность', () => {
-    const down = renderEnvironmentBlock({ stand: 'x', front: 'не поднят: подними сам (npm run dev) или проверь стенд (порт 5173 не слушает)' });
+    const down = renderEnvironmentBlock({ front: 'не поднят: подними сам (npm run dev) или проверь стенд (порт 5173 не слушает)' });
     expect(down).toContain('фронт: ' + FRONT_URL);
     expect(down).toMatch(/фронт:[^\n]*не поднят/);
-    const up = renderEnvironmentBlock({ stand: 'x', front: 'готов (порт 5173 слушает)' });
+    const up = renderEnvironmentBlock({ front: 'готов (порт 5173 слушает)' });
     expect(up).toMatch(/фронт:[^\n]*готов \(порт 5173 слушает\)/);
-    expect(renderEnvironmentBlock({ stand: 'x' })).toContain('не проверено');
+    expect(renderEnvironmentBlock()).toContain('не проверено');
   });
 
   it('режимы среза: дефолт code, список сохраняет порядок, дубли убираются', () => {
@@ -68,7 +60,7 @@ describe('brief-env: блок «Окружение»', () => {
   });
 
   it('креды и адреса переопределяются, а не хардкодятся', () => {
-    const block = renderEnvironmentBlock({ stand: 'x', frontUrl: 'http://localhost:4319', logPath: 'tmp/other.log', creds: ['a@b / c'] });
+    const block = renderEnvironmentBlock({ frontUrl: 'http://localhost:4319', logPath: 'tmp/other.log', creds: ['a@b / c'] });
     expect(block).toContain('http://localhost:4319');
     expect(block).toContain('tmp/other.log');
     expect(block).toContain('a@b / c');

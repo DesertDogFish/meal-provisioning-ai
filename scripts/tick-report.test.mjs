@@ -2,7 +2,7 @@
 // k3879: фикстура тик-отчёта — все 9 секций и числа из фикстур.
 import { describe, expect, it } from 'vitest';
 
-import { renderTickReport } from './lib/tick-report.mjs';
+import { renderTickReport } from '../dsh-orchestrator/lib/tick-report.mjs';
 
 const FIXTURE = {
   now: '2026-12-15T13:30:00.000Z',
@@ -79,8 +79,8 @@ describe('tick-report: фикстура', () => {
     expect(report).toContain('| k9102 |');
     expect(report).toContain('| Первая карточка в работе |');
     expect(report).toContain('| coder-1 | model-a | implement |');
-    expect(report).toContain('C3 · прогноз 29 мин (k=5.8, n=4) · база 60 мин');
-    expect(report).toContain('C4 · прогноз 44 мин (k=11, n=2) · база 90 мин');
+    expect(report).toContain('C3 · P50 29 мин (k=5.8, n=4) · база 60 мин');
+    expect(report).toContain('C4 · P50 44 мин (k=11, n=2) · база 90 мин');
     expect(report).toContain('30 мин (с ');
     expect(report).toContain('15 мин (с ');
   });

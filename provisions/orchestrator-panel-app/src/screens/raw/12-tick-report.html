@@ -1,0 +1,92 @@
+<div class="page-under" aria-hidden="true" inert>
+    <iframe class="under-frame" src="/02-board" title="Доска под отчётом тика" tabindex="-1"></iframe>
+  </div>
+  <div class="modal-backdrop" aria-hidden="true"></div>
+
+  <div class="modal tr-modal" role="dialog" aria-modal="true" aria-labelledby="tr-title">
+    <div class="modal-head">
+      <h1 class="modal-title" id="tr-title">Отчёт тика</h1>
+      <a class="btn-icon" href="/02-board" aria-label="Закрыть отчёт тика"><i class="i i-x" aria-hidden="true"></i></a>
+    </div>
+
+    <div class="tr-body">
+      <div class="tr-summary">
+        <div class="tr-fact">
+          <span class="tr-kicker">Тик</span>
+          <strong>#128</strong>
+        </div>
+        <div class="tr-fact">
+          <span class="tr-kicker">Время</span>
+          <strong>14:30–14:32</strong>
+        </div>
+        <div class="tr-fact">
+          <span class="tr-kicker">Длительность</span>
+          <strong>1 мин 40 с</strong>
+        </div>
+      </div>
+
+      <div class="tr-chips">
+        <span class="tr-chip is-ok"><i class="i i-shield" aria-hidden="true"></i>guard ok</span>
+        <span class="tr-chip"><i class="i i-layers" aria-hidden="true"></i>пул 2/3</span>
+        <span class="tr-chip"><i class="i i-check" aria-hidden="true"></i>ошибок 0</span>
+      </div>
+
+      <section class="tr-section" aria-label="Что сделано за тик">
+        <h2 class="tr-section-title">Что сделано</h2>
+        <div class="tr-events">
+          <div class="tr-event">
+            <span class="tr-event-icon" aria-hidden="true"><i class="i i-arrow-right"></i></span>
+            <span class="tr-event-text">
+              <span class="tr-event-main">k4687 переведена в In Progress</span>
+              <span class="tr-event-meta">coder-1m · 14:31</span>
+            </span>
+          </div>
+          <div class="tr-event">
+            <span class="tr-event-icon" aria-hidden="true"><i class="i i-arrow-right"></i></span>
+            <span class="tr-event-text">
+              <span class="tr-event-main">k4694 взята в Review</span>
+              <span class="tr-event-meta">coder-3o · 14:30</span>
+            </span>
+          </div>
+          <div class="tr-event">
+            <span class="tr-event-icon is-ok" aria-hidden="true"><i class="i i-check"></i></span>
+            <span class="tr-event-text">
+              <span class="tr-event-main">CI #4821 по k4687 — зелёный</span>
+              <span class="tr-event-meta">2 проверки · 14:32</span>
+            </span>
+          </div>
+          <div class="tr-event">
+            <span class="tr-event-icon" aria-hidden="true"><i class="i i-flag"></i></span>
+            <span class="tr-event-text">
+              <span class="tr-event-main">k4700 переведена в Pre-release</span>
+              <span class="tr-event-meta">lead · 14:29</span>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <div class="tr-cols">
+        <section class="tr-section" aria-label="Проверки тика">
+          <h2 class="tr-section-title">Проверки</h2>
+          <div class="tr-list">
+            <span class="tr-check"><i class="i i-check" aria-hidden="true"></i>guard ok</span>
+            <span class="tr-check"><i class="i i-check" aria-hidden="true"></i>CI #4821 зелёный</span>
+            <span class="tr-check"><i class="i i-check" aria-hidden="true"></i>новых ошибок нет</span>
+          </div>
+        </section>
+
+        <section class="tr-section" aria-label="Следующие шаги">
+          <h2 class="tr-section-title">Дальше</h2>
+          <p class="tr-next">Ждём ревью k4694. k4657 всё ещё заблокирована провайдером — нужен следующий ретрай.</p>
+        </section>
+      </div>
+    </div>
+
+    <div class="modal-foot">
+      <span class="tr-foot-hint">Отчёт собран по событиям журнала за тик.</span>
+      <div class="modal-actions">
+        <a class="btn btn-secondary" href="/02-board">Закрыть</a>
+        <a class="btn btn-primary" href="/05-journal">Открыть журнал</a>
+      </div>
+    </div>
+  </div>

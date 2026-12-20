@@ -1,7 +1,7 @@
 // Правило «колонка доски ↔ Status: файла задачи»: одна нормализация для guard и drift.
 import { describe, expect, it } from 'vitest';
 
-import { boardStatusDrift, formatStatusLine, isGeneratedStatusLine, normalizeTaskStatus, statusFromTaskText, taskFileFromNote } from './task-status.mjs';
+import { boardStatusDrift, formatStatusLine, isGeneratedStatusLine, normalizeTaskStatus, statusFromTaskText, taskFileFromNote, taskFilesMentionedInNote } from '../../dsh-orchestrator/lib/guard/rules/task-status.mjs';
 
 const CARD = (id, columnId, note) => ({ id, columnId, note });
 
@@ -26,6 +26,21 @@ describe('task-status: нормализация Status', () => {
     expect(taskFileFromNote('Задача: tasks/done/2026-12/improve-2.md')).toBe('tasks/done/2026-12/improve-2.md');
     expect(taskFileFromNote('без ссылки')).toBeNull();
   });
+  it('k5920: путь в прозе - не ссылка, только «Задача:» или начало строки', () => {
+    // Проза: путь упомянут в тексте (спека, журнал) - карточка не владеет этим файлом.
+    expect(taskFileFromNote('Цель: починить парсер; в тексте упомянуты tasks/metrics-log.md и tasks/orchestrator-plugin-epic.md')).toBeNull();
+    expect(taskFileFromNote('Факт: guard выдал orchestrator-plugin-epic.md (k4618:archive, k5908:c1), путь tasks/orchestrator-plugin-epic.md поправлен в note.')).toBeNull();
+    expect(taskFileFromNote('Задача: см. tasks/improve-2.md')).toBeNull();
+    // Явная ссылка: строка «Задача: путь» (в любом месте note) или строка, начинающаяся с пути.
+    expect(taskFileFromNote('Задача: tasks/improve-2.md\nКратко: x')).toBe('tasks/improve-2.md');
+    expect(taskFileFromNote('Цель: x\n\nЗадача: tasks/improve-2.md')).toBe('tasks/improve-2.md');
+    expect(taskFileFromNote('tasks/improve-2.md\nЦель: x')).toBe('tasks/improve-2.md');
+    expect(taskFileFromNote('  Задача: tasks/done/2026-12/improve-2.md')).toBe('tasks/done/2026-12/improve-2.md');
+  });
+  it('k5920: охват файлов - все упоминания в note, проза включительно', () => {
+    expect(taskFilesMentionedInNote('Цель: tasks/a.md; ещё tasks/done/2026-12/b.md')).toEqual(['tasks/a.md', 'tasks/done/2026-12/b.md']);
+    expect(taskFilesMentionedInNote('без ссылок')).toEqual([]);
+  });
 });
 
 describe('task-status: расхождения доски и файлов', () => {
@@ -37,6 +52,12 @@ describe('task-status: расхождения доски и файлов', () =>
   it('колонка и Status совпадают - расхождений нет', () => {
     const board = { cards: [CARD('k1', 'c1', 'Задача: tasks/t.md')] };
     expect(boardStatusDrift(board, { readFile: readFrom({ 'tasks/t.md': 'Status: READY\n' }) })).toEqual({ items: [], cards: 1, manual: 1, generated: 0, stale: 0 });
+  });
+
+  it('k3541: Triage - своя колонка и свой Status TRIAGE', () => {
+    expect(normalizeTaskStatus('TRIAGE')).toBe('TRIAGE');
+    const board = { cards: [CARD('k1', 'c3467', 'Задача: tasks/t.md')] };
+    expect(boardStatusDrift(board, { readFile: readFrom({ 'tasks/t.md': 'Status: TRIAGE\n' }) }).items).toEqual([]);
   });
 
   it('колонка In Progress, а файл READY - расхождение', () => {

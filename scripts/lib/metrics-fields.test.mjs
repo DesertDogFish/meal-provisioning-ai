@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   FIELD_KEYS, NA_PREFIX, describeProblem, fieldState, isNaValue, naValue, parseNaSpecs, validateMetricFields,
-} from './metrics-fields.mjs';
+} from '../../dsh-orchestrator/lib/process/metrics-fields.mjs';
 
 const FULL = Object.fromEntries(FIELD_KEYS.map((k) => [k, '1']));
 

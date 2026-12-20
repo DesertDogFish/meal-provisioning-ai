@@ -6,14 +6,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-const ROOT = process.cwd();
+import { copyScriptsFixture } from './lib/test-fixtures.mjs';
+
 let dir = null;
 
 function makeProject({ log = null } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blogs-'));
-  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'backend.mjs'), path.join(dir, 'scripts', 'backend.mjs'));
+  copyScriptsFixture(dir, ['backend.mjs']);
   if (log !== null) fs.writeFileSync(path.join(dir, 'tmp', 'backend.log'), log, 'utf8');
   return dir;
 }

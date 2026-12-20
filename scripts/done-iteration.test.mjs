@@ -1,7 +1,7 @@
 /// <reference types="vitest/globals" />
 import { describe, expect, it } from 'vitest';
 
-import { DONE_ITERATION_RULE_DATE, hasIteration, splitDoneWithoutIteration } from './lib/done-iteration.mjs';
+import { DONE_ITERATION_RULE_DATE, hasIteration, splitDoneWithoutIteration } from '../dsh-orchestrator/lib/guard/lib/done-iteration.mjs';
 
 const METRICS = '| 2026-12-13 | k100 | 25 | 3 |';
 

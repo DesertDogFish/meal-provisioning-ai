@@ -1,5 +1,8 @@
 // Тесты реестра теорий: блок отчёта → запись JSONL → очередь дашборда.
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -7,7 +10,7 @@ import {
   addTheory, checkTheory, isPendingTheory, latestTheories, nextTheoryId,
   parseTheoryBlock, parseTheoryLog, planInjectRoute, planPracticesRoute, renderTheoryTemplate,
   routeTheory, summarizeTheories, theoryCardDraft, theoryGateProblems, theoryPath,
-} from './lib/theories.mjs';
+} from '../dsh-orchestrator/lib/guard/lib/theories.mjs';
 
 const REPORT = [
   '## Отчёт',
@@ -130,6 +133,41 @@ describe('теории: реестр JSONL', () => {
     expect(q.oldest.id).toBe('T-0001');
     expect(q.oldest.ageMin).toBeGreaterThan(0);
     expect(q.byAgent).toEqual([{ agent: 'coder-1m', count: 1 }, { agent: 'reviewer-1', count: 1 }]);
+  });
+});
+
+describe('теории: store как источник (k5887)', () => {
+  const tempProject = () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'theories-cli-'));
+    fs.mkdirSync(path.join(dir, 'tasks'));
+    fs.writeFileSync(path.join(dir, 'tasks', 'theories.jsonl'), JSON.stringify(rec()) + '\n', 'utf8');
+    return dir;
+  };
+  const cli = (dir, ...args) => spawnSync(process.execPath, [path.resolve('dsh-orchestrator/lib/cli/theories.mjs'), ...args], { cwd: dir, encoding: 'utf8' });
+
+  it('первый запуск переносит хвост файла в store, list читает store', () => {
+    const dir = tempProject();
+    const list = cli(dir, 'list', '--json');
+    expect(list.status).toBe(0);
+    expect(JSON.parse(list.stdout).map((r) => r.id)).toEqual(['T-0001']);
+    // файл больше не нужен: после удаления list всё равно видит запись из store
+    fs.rmSync(path.join(dir, 'tasks', 'theories.jsonl'));
+    const again = cli(dir, 'list', '--json');
+    expect(again.status).toBe(0);
+    expect(JSON.parse(again.stdout).map((r) => r.id)).toEqual(['T-0001']);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('check пишет вердикт в store и перерисовывает файл', () => {
+    const dir = tempProject();
+    const check = cli(dir, 'check', '--id', 'T-0001', '--status', 'проверяется');
+    expect(check.status).toBe(0);
+    const lines = fs.readFileSync(path.join(dir, 'tasks', 'theories.jsonl'), 'utf8').split(/\r?\n/).filter(Boolean);
+    expect(lines).toHaveLength(2);
+    expect(JSON.parse(lines[1])).toMatchObject({ id: 'T-0001', status: 'проверяется' });
+    const gate = cli(dir, 'gate');
+    expect(gate.status).toBe(0);
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });
 

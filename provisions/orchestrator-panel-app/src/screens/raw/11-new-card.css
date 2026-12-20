@@ -1,0 +1,116 @@
+.nc-modal {
+      width: 640px;
+    }
+
+    .nc-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 20px 24px 24px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+
+    .nc-form {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .nc-grid {
+      display: grid;
+      gap: 12px;
+    }
+
+    .nc-grid--2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .nc-grid--3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .nc-grid--epic {
+      grid-template-columns: 1.2fr 0.4fr 0.6fr;
+    }
+
+    .type-picker,
+    .prio-picker {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      min-height: 32px;
+    }
+
+    .type-option,
+    .prio-option {
+      position: relative;
+      display: inline-flex;
+      cursor: pointer;
+    }
+
+    .type-option input,
+    .prio-option input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    .type-option .type-chip {
+      display: inline-flex;
+      align-items: center;
+      height: 28px;
+      padding: 0 10px;
+      border: 1px solid transparent;
+      font-size: var(--fs-micro);
+      pointer-events: none;
+    }
+
+    .type-option input:checked + .type-chip,
+    .prio-option input:checked + .prio-chip {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .type-option input:focus-visible + .type-chip,
+    .prio-option input:focus-visible + .prio-chip {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .prio-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 28px;
+      padding: 0 8px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-icon);
+      background: var(--surface);
+      color: var(--text);
+      font-size: var(--fs-micro);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
+    }
+
+    .prio-option input:checked + .prio-chip {
+      border-color: transparent;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+
+    .nc-editor .md-area {
+      height: 124px;
+    }
+
+    .nc-foot-hint {
+      color: var(--text-muted);
+      font-size: var(--fs-micro);
+      line-height: var(--lh-micro);
+    }

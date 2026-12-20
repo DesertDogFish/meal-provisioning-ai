@@ -1,0 +1,138 @@
+<main class="states-page">
+    <header class="states-head">
+      <span class="eyebrow">S10 · служебные состояния</span>
+      <h1>Служебные состояния</h1>
+      <p>Загрузка, пусто, ошибка и нет связи с плагином для доски, Triage и метрик.</p>
+    </header>
+
+    <div class="states-grid">
+      <section class="state-panel" aria-label="Загрузка">
+        <div class="state-label">Загрузка</div>
+        <div class="state-body" role="status" aria-busy="true" aria-label="Загрузка доски. Скелетоны карточек.">
+          <div class="sk-col" aria-hidden="true">
+            <div class="sk-col-head">
+              <span class="sk sk-id"></span>
+              <span class="sk sk-pill"></span>
+              <span class="sk sk-w30"></span>
+            </div>
+            <div class="sk-card">
+              <div class="sk-top"><span class="sk sk-id"></span><span class="sk sk-chip"></span><span class="sk sk-pill"></span></div>
+              <span class="sk sk-title"></span>
+              <span class="sk sk-title short"></span>
+              <div class="sk-meta"><span class="sk sk-av"></span><span class="sk sk-w30"></span><span class="sk sk-w20"></span></div>
+            </div>
+            <div class="sk-card">
+              <div class="sk-top"><span class="sk sk-id"></span><span class="sk sk-chip"></span><span class="sk sk-pill"></span></div>
+              <span class="sk sk-title"></span>
+              <span class="sk sk-title short"></span>
+              <div class="sk-meta"><span class="sk sk-av"></span><span class="sk sk-w40"></span><span class="sk sk-w20"></span></div>
+            </div>
+            <div class="sk-card">
+              <div class="sk-top"><span class="sk sk-id"></span><span class="sk sk-chip"></span><span class="sk sk-pill"></span></div>
+              <span class="sk sk-title"></span>
+              <span class="sk sk-title short"></span>
+              <div class="sk-meta"><span class="sk sk-av"></span><span class="sk sk-w30"></span><span class="sk sk-w20"></span></div>
+            </div>
+            <div class="sk-card">
+              <div class="sk-top"><span class="sk sk-id"></span><span class="sk sk-chip"></span><span class="sk sk-pill"></span></div>
+              <span class="sk sk-title"></span>
+              <span class="sk sk-title short"></span>
+              <div class="sk-meta"><span class="sk sk-av"></span><span class="sk sk-w40"></span><span class="sk sk-w20"></span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="state-panel" aria-label="Пусто">
+        <div class="state-label">Пусто</div>
+        <div class="state-body is-center">
+          <svg class="empty-art" viewBox="0 0 160 112" role="img" aria-label="Пустой лоток с карточками">
+            <ellipse cx="80" cy="99" rx="52" ry="6" fill="var(--surface-2)"/>
+            <g transform="rotate(-7 58 54)">
+              <rect x="44" y="24" width="36" height="46" rx="7" fill="var(--type-feat-bg)" stroke="var(--type-feat-strip)"/>
+              <rect x="50" y="32" width="16" height="4" rx="2" fill="var(--surface)"/>
+              <rect x="50" y="40" width="22" height="4" rx="2" fill="var(--surface)" opacity=".85"/>
+              <rect x="50" y="48" width="18" height="4" rx="2" fill="var(--surface)" opacity=".7"/>
+            </g>
+            <g transform="rotate(7 104 54)">
+              <rect x="84" y="22" width="36" height="46" rx="7" fill="var(--type-ci-bg)" stroke="var(--type-ci-strip)"/>
+              <rect x="90" y="30" width="18" height="4" rx="2" fill="var(--surface)"/>
+              <rect x="90" y="38" width="22" height="4" rx="2" fill="var(--surface)" opacity=".85"/>
+              <rect x="90" y="46" width="14" height="4" rx="2" fill="var(--surface)" opacity=".7"/>
+            </g>
+            <rect x="60" y="30" width="42" height="48" rx="8" fill="var(--accent-soft)" stroke="var(--accent-soft)"/>
+            <rect x="67" y="39" width="20" height="4" rx="2" fill="var(--surface)"/>
+            <rect x="67" y="47" width="28" height="4" rx="2" fill="var(--surface)" opacity=".85"/>
+            <rect x="67" y="55" width="16" height="4" rx="2" fill="var(--surface)" opacity=".7"/>
+            <path d="M30 64 H64 L72 76 H88 L96 64 H130 V88 A10 10 0 0 1 120 98 H40 A10 10 0 0 1 30 88 Z" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5" stroke-linejoin="round"/>
+            <path d="M30 64 H64 L72 76 H88 L96 64 H130" fill="none" stroke="var(--border)" stroke-width="1.5" stroke-linejoin="round"/>
+          </svg>
+          <h2 class="state-title">Разбирать нечего</h2>
+          <p class="state-text">В Triage нет новых карточек. Приём из Triage открыт — как только появится задача, она окажется здесь.</p>
+          <a class="btn btn-primary" href="/11-new-card"><i class="i i-plus" aria-hidden="true"></i>Создать карточку</a>
+        </div>
+      </section>
+
+      <section class="state-panel" aria-label="Ошибка">
+        <div class="state-label">Ошибка</div>
+        <div class="state-body is-center">
+          <span class="error-icon" aria-hidden="true"><i class="i i-alert"></i></span>
+          <h2 class="state-title">Не удалось загрузить доску</h2>
+          <p class="state-text">Сервис оркестратора не отвечает. Карточки не потеряны — проверьте соединение и повторите попытку.</p>
+          <div class="error-actions">
+            <button class="btn btn-primary" type="button"><i class="i i-refresh" aria-hidden="true"></i>Повторить</button>
+            <button class="btn btn-secondary" type="button">Показать лог</button>
+          </div>
+        </div>
+      </section>
+      <section class="state-panel" aria-label="Нет связи">
+        <div class="state-label">Нет связи</div>
+        <div class="state-body">
+          <div class="offline-wrap">
+            <div class="offline-bar" role="status">
+              <i class="i i-alert" aria-hidden="true"></i>
+              <span>Нет связи с плагином — данные могли устареть</span>
+              <button class="btn btn-secondary btn-sm" type="button"><i class="i i-refresh" aria-hidden="true"></i>Повторить</button>
+            </div>
+            <div class="offline-snapshot" aria-hidden="true">
+              <div class="offline-col">
+                <span class="offline-col-title">In Progress</span>
+                <span class="offline-card"></span>
+                <span class="offline-card"></span>
+              </div>
+              <div class="offline-col">
+                <span class="offline-col-title">Review</span>
+                <span class="offline-card"></span>
+              </div>
+            </div>
+            <p class="offline-note">Доска остаётся по последнему снимку; изменения недоступны до восстановления связи.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="inline-states">
+      <div class="inline-item">
+        <span class="inline-label">Вложения · пусто</span>
+        <div class="inline-card">
+          <div class="inline-drop" aria-hidden="true"><i class="i i-upload"></i></div>
+          <div class="inline-copy">
+            <h3>Картинок нет — перетащи сюда</h3>
+            <p>PNG, JPG или SVG · до 10 файлов, 5 МБ каждый</p>
+            <button class="btn btn-secondary btn-sm" type="button"><i class="i i-plus" aria-hidden="true"></i>Добавить</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="inline-item">
+        <span class="inline-label">Метрика · пусто</span>
+        <div class="inline-card">
+          <div class="inline-icon" aria-hidden="true"><i class="i i-chart"></i></div>
+          <div class="inline-copy">
+            <h3>нет данных: нужен замер</h3>
+            <p>Метрика появится после первой закрытой итерации с замером t_code и t_review.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>

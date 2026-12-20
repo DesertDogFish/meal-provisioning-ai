@@ -5,22 +5,22 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { openScriptsFixture } from './lib/test-fixtures.mjs';
+
+import { bashPath, describeBash } from './lib/test-bash.mjs';
 
 const ROOT = process.cwd();
 let dir = null;
 
 function sh(cmd, cwd) {
-  return execFileSync('bash', ['-lc', cmd], { cwd, encoding: 'utf8' });
+  return execFileSync(bashPath(), ['-lc', cmd], { cwd, encoding: 'utf8' });
 }
 
+const fixture = openScriptsFixture({ id: import.meta.url, files: ['card-context.mjs'] });
 function makeProject({ cards, taskFiles = {}, codeFiles = {} }) {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ctx-'));
-  fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
+  dir = fixture.reset('ctx').dir;
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'card-context.mjs'), path.join(dir, 'scripts', 'card-context.mjs'));
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'session-files.mjs'), path.join(dir, 'scripts', 'lib', 'session-files.mjs'));
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards }), 'utf8');
   for (const [name, body] of Object.entries(taskFiles)) fs.writeFileSync(path.join(dir, 'tasks', name), body, 'utf8');
   for (const [name, body] of Object.entries(codeFiles)) {
@@ -50,12 +50,12 @@ function run(args) {
   return { code, json, raw: out };
 }
 
-describe('card-context.mjs', () => {
+describeBash('card-context.mjs', () => {
   beforeEach(() => {
     dir = null;
   });
   afterEach(() => {
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // k5922: каталог фикстуры переиспользуется между тестами и убирается на выходе процесса.
     dir = null;
   });
 

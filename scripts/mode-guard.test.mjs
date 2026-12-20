@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { legacyStageCount, declaredModes, modeFindings } from './mode-guard.mjs';
+import { legacyStageCount, declaredModes, modeFindings } from '../dsh-orchestrator/lib/guard/lib/mode-guard.mjs';
 
 const BRIEF = '## Режим среза: plan, code\n';
 const stage = (name, mode) => ({ kind: 'stage', name, sec: 60, ...(mode ? { mode } : {}) });

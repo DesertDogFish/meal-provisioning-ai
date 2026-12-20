@@ -1,0 +1,495 @@
+/* D2 · drawer карточки (S3) - k4755.
+   Общие компоненты (drawer, meta, tabs, md-editor, comments, timeline,
+   attachments, toast, buttons) живут в app.css/tokens.css; здесь только
+   то, чего там нет: вход «наезд», Save-состояние, ack/readers, лимиты,
+   просмотр вложения, подтверждения и демо-управление макетом. */
+
+[hidden] {
+  display: none !important;
+}
+
+/* ---------- иконки, которых нет в общем наборе ---------- */
+
+.i-sun {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4'/%3E%3C/svg%3E");
+}
+
+.i-moon {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'/%3E%3C/svg%3E");
+}
+
+/* ---------- «наезд» drawer и backdrop ---------- */
+
+.card-backdrop {
+  opacity: 0;
+  transition: opacity var(--dur-backdrop) var(--ease-out);
+}
+
+.card-backdrop.is-open {
+  opacity: 1;
+}
+
+.card-drawer {
+  transform: translateX(100%);
+}
+
+.card-drawer.is-open {
+  transform: translateX(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-backdrop,
+  .card-drawer {
+    transition: none;
+  }
+}
+
+/* ---------- демо-управление (вне S3) ---------- */
+
+.card-demo {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+.card-demo-label {
+  padding: 0 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+@media (max-width: 1100px) {
+  .card-demo {
+    max-width: calc(100vw - 752px);
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .card-demo-label {
+    display: none;
+  }
+
+  .card-demo .btn {
+    justify-content: flex-start;
+  }
+}
+
+/* ---------- шапка карточки ---------- */
+
+.card-drawer .drawer-head {
+  padding-top: 14px;
+}
+
+.card-drawer .agent-live {
+  align-items: center;
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+}
+
+.card-drawer .meta-value .link {
+  flex-wrap: wrap;
+}
+
+/* ---------- табы: точка несохранённого и счётчики ---------- */
+
+.tab-dot {
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+.tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text-dim);
+  font-size: var(--fs-micro);
+  line-height: 1;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- описание: Save ---------- */
+
+.save-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.save-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.save-state .i {
+  --sz: 14px;
+}
+
+.save-state.is-dirty {
+  color: var(--warning-ink);
+}
+
+/* ---------- комментарии: роль, ack, читатели ---------- */
+
+.pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.pane-title {
+  color: var(--text-dim);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.seg-sm button {
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.card-drawer .comment {
+  padding: 8px 0;
+}
+
+.ack-btn {
+  align-self: flex-start;
+  height: 24px;
+  margin-top: 4px;
+  padding: 0 6px;
+  font-size: var(--fs-micro);
+}
+
+.ack-btn .i {
+  --sz: 14px;
+}
+
+.comment-acked {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  margin-top: 6px;
+  color: var(--success);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.comment-acked .i {
+  --sz: 14px;
+}
+
+.comment-read.as-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 24px;
+  margin-right: -4px;
+  padding: 0 4px;
+  border-radius: var(--r-chip);
+  color: var(--text-muted);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  white-space: nowrap;
+}
+
+.comment-read.as-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.comment-read.as-btn .i {
+  --sz: 12px;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.comment-read.as-btn[aria-expanded="true"] .i {
+  transform: rotate(180deg);
+}
+
+.readers {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-icon);
+  background: var(--bg);
+}
+
+.reader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.reader.is-unread {
+  color: var(--text-muted);
+}
+
+.reader .av {
+  --av: 20px;
+}
+
+.reader .i {
+  --sz: 12px;
+  margin-left: auto;
+  color: var(--success);
+}
+
+.reader-note {
+  color: var(--text-muted);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.card-drawer .drawer-meta {
+  gap: 8px 16px;
+  margin-top: 10px;
+  padding: 10px 0;
+}
+
+.card-drawer .composer {
+  padding: 8px;
+}
+
+.card-drawer .composer-label {
+  display: none;
+}
+
+.card-drawer .composer-area {
+  min-height: 44px;
+}
+
+.card-drawer .composer-row {
+  margin-top: 6px;
+}
+
+.composer-count {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.composer-count.is-over {
+  color: var(--danger);
+}
+
+/* ---------- история ---------- */
+
+.history-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  color: var(--text-muted);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.history-hint .i {
+  --sz: 12px;
+}
+
+.timeline-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 0 2px;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.timeline-more .i {
+  --sz: 14px;
+  animation: st-spin 1.4s linear infinite;
+}
+
+/* ---------- вложения ---------- */
+
+.thumb {
+  cursor: zoom-in;
+}
+
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.dropzone {
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.dropzone:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.dropzone.is-drag {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.dropzone.is-drag strong {
+  color: var(--accent-ink);
+}
+
+/* ---------- просмотр вложения ---------- */
+
+.card-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 32px;
+  background: rgba(0, 0, 0, 0.72);
+}
+
+.card-lightbox-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.card-lightbox-close:hover {
+  background: rgba(255, 255, 255, 0.24);
+  color: #fff;
+}
+
+.card-lightbox-figure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.card-lightbox-media {
+  display: grid;
+  place-items: center;
+  max-width: min(1000px, 90vw);
+  max-height: 78vh;
+  overflow: hidden;
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.card-lightbox-media img {
+  max-width: 100%;
+  max-height: 78vh;
+  object-fit: contain;
+}
+
+.card-lightbox-media svg {
+  width: min(480px, 80vw);
+  height: auto;
+}
+
+.card-lightbox-caption {
+  color: #fff;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+/* ---------- подтверждения ---------- */
+
+.card-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--overlay);
+}
+
+.card-modal-card {
+  width: min(440px, 100%);
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-modal);
+}
+
+.card-modal-title {
+  font-size: var(--fs-h2);
+  line-height: var(--lh-h2);
+  font-weight: 600;
+}
+
+.card-modal-text {
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.card-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}

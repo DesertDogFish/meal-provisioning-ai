@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 let main = null;
 let wt = null;
 
-const CARD = (id, columnId = 'c1') => ({ id, columnId, title: id, note: `Задача: tasks/${id}.md\nОценка: C2 · 10 мин`, comments: [], images: [] });
+const CARD = (id, columnId = 'c1') => ({ id, columnId, title: id, note: `Задача: tasks/${id}.md`, complexity: 2, estimateMinutes: 10, comments: [], images: [] });
 const START = (card, agent, extra = {}) => ({
   kind: 'start', ts: new Date().toISOString(), card, agent, role: 'coder',
   model: 'provider/model', brief: `tmp/brief-${agent}.md`, estimate_min: 10, complexity: 2, ...extra,

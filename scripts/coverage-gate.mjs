@@ -2,16 +2,21 @@
 /**
  * k2209: порог покрытия по модулям с baseline.
  * node scripts/coverage-gate.mjs [--summary coverage/coverage-summary.json] [--update] [--allow-drop "причина"]
+ * node scripts/coverage-gate.mjs --files "src/utils/a.ts,src/components/*.tsx"
  *
  * Правила:
  *  - покрытие модуля НИЖЕ baseline - красный (exit 1);
  *  - рост: --update поднимает baseline до факта (только вверх);
- *  - падение: только явно, --allow-drop "причина" (пишется в файл baseline).
+ *  - падение: только явно, --allow-drop "причина" (пишется в файл baseline);
+ *  - --files (k4222): тесты - только связанные с файлами среза (vitest related), покрытие
+ *    считается только по ним, порог perFile - тот же, что в vitest.config.ts.
+ *    Модульный baseline здесь не проверяется: отчёт сужен, суммы модулей по нему неполные.
  */
 import fs from 'node:fs';
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 
-import { loadWaivers } from './lib/waivers.mjs';
+import { loadWaivers } from '../dsh-orchestrator/lib/guard/lib/waivers.mjs';
+import { expandFiles, isTestFile, linesThreshold, parseAffected, perFileProblems, scopeVitestArgs } from './lib/coverage.mjs';
 
 export const BASELINE_FILE = 'scripts/coverage-baseline.json';
 export const MODULES = { components: 'src/components', pages: 'src/pages' };
@@ -108,10 +113,84 @@ export function nextBaseline(actual, baseline, { allowDrop = '' } = {}) {
   return next;
 }
 
+/**
+ * k4222: замер только файлов среза. Все тесты не гоняем: vitest related берёт те,
+ * что импортируют цель, а coverage.include сужается до неё же - порог perFile
+ * проверяет тот же конфиг vitest. Модульный baseline не трогаем: отчёт сужен.
+ */
+function scopedGate(filesArg) {
+  const globs = filesArg.split(',').map((s) => s.trim()).filter(Boolean);
+  if (!globs.length) { console.error('--files: пустой список'); return 2; }
+  let tracked;
+  try {
+    tracked = execSync('git ls-files --cached --others --exclude-standard', { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean);
+  } catch {
+    console.error('--files: git ls-files недоступен - запускай из git-дерева');
+    return 2;
+  }
+  let targets;
+  try {
+    targets = expandFiles(globs, tracked);
+  } catch (e) {
+    console.error('--files: ' + e.message);
+    return 2;
+  }
+  const tests = targets.filter(isTestFile);
+  if (tests.length) {
+    console.error('--files: убери тестовые файлы, related найдёт тесты по исходнику: ' + tests.join(', '));
+    return 2;
+  }
+  let threshold = null;
+  try { threshold = linesThreshold(fs.readFileSync('vitest.config.ts', 'utf8')); } catch { /* нет конфига */ }
+  if (threshold == null) {
+    console.error('--files: в vitest.config.ts нет thresholds.lines - порог perFile неизвестен');
+    return 2;
+  }
+  const vitestBin = 'node_modules/vitest/vitest.mjs';
+  if (!fs.existsSync(vitestBin)) { console.error('--files: нет ' + vitestBin + ' - сначала npm ci'); return 2; }
+
+  const reportsDirectory = 'coverage/scope';
+  fs.rmSync(reportsDirectory, { recursive: true, force: true });
+  const started = Date.now();
+  let output;
+  let code = 0;
+  try {
+    output = execFileSync(process.execPath, [vitestBin, ...scopeVitestArgs(targets, reportsDirectory)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 32 * 1024 * 1024 });
+  } catch (e) {
+    code = e.status ?? 1;
+    output = String(e.stdout ?? '') + String(e.stderr ?? '');
+  }
+  console.log(String(output ?? '').trim().split(/\r?\n/).slice(-12).join('\n'));
+  const summaryPath = reportsDirectory + '/coverage-summary.json';
+  if (!fs.existsSync(summaryPath)) { console.error('--files: прогон не дал отчёта покрытия (exit ' + code + ')'); return 1; }
+  let summary;
+  try {
+    summary = JSON.parse(fs.readFileSync(summaryPath, 'utf8'));
+  } catch {
+    console.error('--files: отчёт покрытия не читается: ' + summaryPath);
+    return 1;
+  }
+  const affected = parseAffected(output);
+  const problems = perFileProblems(summary, threshold, targets);
+  const seconds = Math.round((Date.now() - started) / 100) / 10;
+  console.log('срез: файлов ' + targets.length + ' · тестов ' + (affected ? affected.affected + ' из ' + affected.total : 'не определено') + ' · ' + seconds + ' с · порог perFile ' + threshold + '%');
+  if (problems.length) { console.error('ПОКРЫТИЕ НИЖЕ ПОРОГА:\n  ' + problems.join('\n  ')); return 1; }
+  if (code) { console.error('vitest завершился с кодом ' + code + ': падение тестов, а не порога покрытия'); return 1; }
+  console.log('порог perFile соблюдён (' + targets.length + ' файл(ов))');
+  return 0;
+}
+
 const isMain = process.argv[1] && import.meta.url === new URL('file://' + process.argv[1].replace(/\\/g, '/')).href;
 if (isMain) {
   const args = process.argv.slice(2);
   const arg = (n, d = '') => { const i = args.indexOf('--' + n); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : d; };
+  const filesArg = arg('files');
+  if (args.includes('--files')) {
+    if (!filesArg) { console.error('--files: нужен glob, например "src/utils/*.ts"'); process.exit(2); }
+    const conflict = ['summary', 'update', 'allow-drop', 'jacoco'].find((name) => args.includes('--' + name));
+    if (conflict) { console.error('--files не сочетается с --' + conflict); process.exit(2); }
+    process.exit(scopedGate(filesArg));
+  }
   const summaryPath = arg('summary', 'coverage/coverage-summary.json');
   if (!fs.existsSync(summaryPath)) {
     console.error('НЕЛЬЗЯ: нет ' + summaryPath + ' - сначала прогон с покрытием: npm run test:coverage');

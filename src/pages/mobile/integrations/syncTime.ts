@@ -1,8 +1,6 @@
 import {
   formatRelativeDateTime,
   formatRelativeDateTimeComma,
-  relativeDateTimeParts,
-  type RelativeDateTimeParts,
 } from '../../../utils/relativeDateTime';
 
 /**
@@ -12,10 +10,6 @@ import {
  * src/utils/relativeDateTime.ts: то же время показывает «Решённые» в «Разборе».
  * Здесь остаются имена прежнего API, чтобы вызывающие экраны не менялись.
  */
-export type SyncTimeParts = RelativeDateTimeParts;
-
-export const syncTimeParts = relativeDateTimeParts;
-
 /** «сегодня 09:12» (мета источника). */
 export const formatSyncTime = formatRelativeDateTime;
 

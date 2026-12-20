@@ -1,0 +1,185 @@
+.epic-page {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 32px 24px;
+      background: var(--surface-2);
+    }
+
+    .epic-spec {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 280px;
+      align-items: center;
+      gap: 64px;
+      width: 100%;
+      max-width: 980px;
+    }
+
+    .epic-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .epic-copy h1 {
+      color: var(--text);
+      font-size: var(--fs-h1);
+      line-height: var(--lh-h1);
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .epic-copy p {
+      max-width: 48ch;
+      color: var(--text-dim);
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+    }
+
+    .order-legend {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    .order-legend li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .order-legend strong {
+      display: block;
+      color: var(--text);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: 600;
+    }
+
+    .order-legend .legend-note {
+      display: block;
+      color: var(--text-dim);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+
+    .order-legend .legend-locked strong {
+      color: var(--text-dim);
+    }
+
+    .epic-column {
+      justify-self: end;
+    }
+
+    .epic-col-body {
+      flex: none;
+      height: auto;
+      overflow: visible;
+    }
+
+    .epic-stack {
+      display: flex;
+      flex-direction: column;
+      max-height: 420px;
+      overflow-x: hidden;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+
+    .stack-children {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 8px;
+      padding-left: 18px;
+    }
+
+    .stack-children::before {
+      content: "";
+      position: absolute;
+      top: -6px;
+      bottom: 26px;
+      left: 9px;
+      width: 1px;
+      background: var(--border);
+    }
+
+    .stack-child {
+      position: relative;
+    }
+
+    .order-badge {
+      position: absolute;
+      top: 8px;
+      left: 0;
+      z-index: 2;
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      border: 2px solid var(--surface);
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+      font-size: var(--fs-small);
+      line-height: 1;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .order-badge.is-static {
+      position: static;
+      flex: none;
+    }
+
+    .order-badge.is-locked {
+      background: var(--surface-2);
+      color: var(--text-dim);
+    }
+
+    .lock-mark {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      z-index: 3;
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      border: 1px solid var(--border);
+      border-radius: 50%;
+      background: var(--surface);
+      color: var(--warning);
+    }
+
+    .lock-mark .i {
+      --sz: 12px;
+    }
+
+    .stack-child.is-locked > a {
+      --text: var(--text-dim);
+      --text-muted: var(--text-dim);
+      --surface: var(--bg);
+      --surface-2: var(--bg);
+      pointer-events: none;
+    }
+
+    .stack-child.is-locked .status-i {
+      animation: none;
+    }
+
+    @media (max-width: 900px) {
+      .epic-spec {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 24px;
+      }
+
+      .epic-column {
+        justify-self: start;
+      }
+    }

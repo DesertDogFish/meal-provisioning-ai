@@ -7,7 +7,6 @@
     "node": ">=22"
   },
   "scripts": {
-    "prepare": "node scripts/install-hooks.mjs",
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
@@ -25,12 +24,8 @@
     "typecheck:all": "npm run typecheck && tsc -p tsconfig.e2e.json && tsc -p tsconfig.node.json && tsc -p src/test/tsconfig.json",
     "depcheck": "depcheck",
     "knip": "knip --no-progress",
-    "knip:budget": "node scripts/knip-budget.mjs",
-    "kanban:triage": "python scripts/kanban_blocked_triage.py",
-    "kanban:triage:dry": "python scripts/kanban_blocked_triage.py --dry-run",
-    "test:scripts": "vitest run --config vitest.scripts.config.ts",
-    "gate:local": "npm run typecheck:all && npm run lint && npm run check:coverage-include && npm run test:scripts && node scripts/guard.mjs --strict",
-    "ci:local": "node scripts/ci-local.mjs"
+    "knip:budget": "node dsh-orchestrator/lib/cli/budget.mjs knip",
+    "test:scripts": "node scripts/git-bash-path.mjs vitest run --config vitest.scripts.config.ts"
   },
   "dependencies": {
     "date-fns": "^4.4.0",
@@ -61,6 +56,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "depcheck": "^1.4.7",
     "dependency-cruiser": "^18.9.1",
+    "esbuild": "^0.28.2",
     "eslint": "^10.13.0",
     "eslint-import-resolver-node": "^0.4.0",
     "eslint-plugin-boundaries": "^7.4.5",
@@ -79,6 +75,6 @@
     "vitest": "^5.1.2"
   },
   "allowScripts": {
-    "esbuild@0.25.12": true
+    "esbuild@0.28.2": true
   }
 }

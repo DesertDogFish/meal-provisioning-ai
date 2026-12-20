@@ -42,6 +42,11 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long> {
     long countReferencesToImageAsset(@Param("assetId") Long assetId);
 
 
+    /** Каталог - только глобальные рецепты ({@code tripId IS NULL}), снепшоты походов
+     * не попадают. {@code CAST(:search AS string)} обязателен: при {@code search == null}
+     * PostgreSQL иначе выводит {@code lower(bytea)} у нетипизированного NULL и падает 500.
+     * LIKE-параметр экранирует вызывающий код ({@code SearchEscape.like}), поэтому
+     * {@code ESCAPE '!'} обязан совпадать с {@code SearchEscape.ESCAPE_CHAR}. */
     @Query("SELECT r FROM Recipe r LEFT JOIN FETCH r.recipeCategory " +
            "LEFT JOIN FETCH r.ingredients ri LEFT JOIN FETCH ri.ingredient i " +
            "LEFT JOIN FETCH i.category " +
@@ -72,7 +77,11 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long> {
      * 
      * <p>{@code ORDER BY r.name, r.id} — тот же порядок, что у
      * {@link #findAllWithIngredients}; {@code r.id} — тай-брейк для одинаковых
-     * названий, иначе записи «плавают» между страницами.</p> */
+     * названий, иначе записи «плавают» между страницами.</p>
+     *
+     * <p>{@code CAST(:search AS string)} в основном и count-запросе — по той же причине,
+     * что и в {@link #findWithFilters}: PostgreSQL иначе выводит {@code lower(bytea)}
+     * у нетипизированного NULL и падает 500.</p> */
     @Query(value = "SELECT r.id FROM Recipe r " +
            "WHERE r.tripId IS NULL " +
            "AND (:mealType IS NULL OR r.mealType = :mealType) " +

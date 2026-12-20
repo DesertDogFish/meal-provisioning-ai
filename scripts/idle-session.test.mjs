@@ -5,10 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { bashPath, itBash } from './lib/test-bash.mjs';
+
 import {
   blockedReason, normalizeIdleReason, readyTodoCards, repeatedIdleJustifications, validateIdleJustification,
-} from './lib/idle-justification.mjs';
-import { mainCheckoutRoot, readSessionFile, resolveSessionFile, sessionFileLabel } from './lib/session-files.mjs';
+} from '../dsh-orchestrator/lib/guard/lib/idle-justification.mjs';
+import { mainCheckoutRoot, readSessionFile, resolveSessionFile, sessionFileLabel } from '../dsh-orchestrator/lib/session-files.mjs';
 
 let tmp = null;
 afterEach(() => {
@@ -72,7 +74,7 @@ describe('idle-justification: факты вместо текста', () => {
       ...BOARD,
       cards: [
         { id: 'k1', columnId: 'c1', title: 'заблокирована', note: 'Задача: tasks/k1.md\nБлок: ждём' },
-        { id: 'k2', columnId: 'c1', title: 'готова', note: 'Задача: tasks/k2.md\nОценка: C3 · 20 мин' },
+        { id: 'k2', columnId: 'c1', title: 'готова', note: 'Задача: tasks/k2.md', complexity: 3, estimateMinutes: 20 },
         { id: 'k3', columnId: 'c3', title: 'в ревью', note: 'Задача: tasks/k3.md' },
       ],
     };
@@ -82,7 +84,7 @@ describe('idle-justification: факты вместо текста', () => {
     });
     expect(r.error).toMatch(/k2 готова - запусти/);
     expect(readyTodoCards(board, { taskExists: () => true, readTaskText: () => 'Status: READY\n' }).map((c) => c.id)).toEqual(['k2']);
-    const overlap = { ...board, cards: board.cards.concat([{ id: 'k4', columnId: 'c1', title: 'та же задача', note: 'Задача: tasks/k3.md\nОценка: C2 · 10 мин' }]) };
+    const overlap = { ...board, cards: board.cards.concat([{ id: 'k4', columnId: 'c1', title: 'та же задача', note: 'Задача: tasks/k3.md', complexity: 2, estimateMinutes: 10 }]) };
     expect(readyTodoCards(overlap, { taskExists: () => true, readTaskText: () => 'Status: READY\n' }).map((c) => c.id)).toEqual(['k2']);
   });
 
@@ -116,13 +118,13 @@ describe('idle-justification: факты вместо текста', () => {
 });
 
 describe('session-files: tmp/ главного checkout общий для worktree', () => {
-  it('worktree читает tmp/coder-pool.json из главного дерева, а свой — в приоритете', () => {
+  itBash('worktree читает tmp/coder-pool.json из главного дерева, а свой — в приоритете', () => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sess-'));
     const main = path.join(tmp, 'repo');
     const wt = path.join(tmp, 'wt-x');
     fs.mkdirSync(path.join(main, 'scripts'), { recursive: true });
     fs.writeFileSync(path.join(main, 'scripts', 'guard.mjs'), '// fixture\n', 'utf8');
-    const sh = (cmd, cwd) => execFileSync('bash', ['-lc', cmd], { cwd, encoding: 'utf8' });
+    const sh = (cmd, cwd) => execFileSync(bashPath(), ['-lc', cmd], { cwd, encoding: 'utf8' });
     sh('git init -q && git config user.email t@t && git config user.name t && git add -A >/dev/null 2>&1; git commit -q --allow-empty -m base', main);
     fs.mkdirSync(path.join(main, 'tmp'), { recursive: true });
     fs.writeFileSync(path.join(main, 'tmp', 'coder-pool.json'), JSON.stringify({ size: 3 }), 'utf8');

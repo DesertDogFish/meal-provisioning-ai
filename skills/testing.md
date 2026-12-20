@@ -1,6 +1,6 @@
 # Skill: тесты и проверки (копии команд, не изобретай свои)
 
-Здесь только команды прогонов; когда и какие тесты писать — `skills/test-task.md`.
+Здесь только команды прогонов; когда и какие тесты писать — процессный скил бандла `test-task`.
 
 ## Ограничения среды агента (проверяй, а не предполагай)
 - `docker info` отвечает → полный `mvn test` и e2e можно гонять. PostgreSQL для тестов поднимает
@@ -34,9 +34,9 @@
 
 ## Перед коммитом и пушем (локальные хуки — те же проверки, что в CI)
 `scripts/install-hooks.mjs` ставит три хука (автоматически через `npm ci` / `prepare` / `worktree add`):
-- **pre-commit:** `check-staged-scope`, `guard --strict` (включая `coverage-include`), `lint-budget`, `coverage-gate`, `dep-budget`, `dup-budget` (по продуктовым путям), сид-валидатор.
+- **pre-commit:** `check-staged-scope`, `guard --strict` (включая `coverage-include` и свежесть `docs/spec-drift.md`), `lint-budget`, `coverage-gate`, `dep-budget`, `dup-budget` (по продуктовым путям), сид-валидатор.
 - **commit-msg:** Conventional Commits (`type(k####): описание`).
-- **pre-push:** `node scripts/check-coverage-include.mjs` (BL-34 R5: новые файлы `src/utils|api|components` обязаны быть в `coverage.include` или `scripts/coverage-include-legacy.txt`) и `node scripts/ci-local.mjs`: lint с бюджетом из `package.json`, фронтенд-тесты с `VITEST_MAX_WORKERS=8`, `guard --strict --ci` (в `--ci` судится только закрытое состояние, живая работа кодеров не красит). `--e2e` добавляет e2e.
+- **pre-push:** всегда `guard --strict --ci` (в `--ci` судится только закрытое состояние, живая работа кодеров не красит). Продуктовые проверки — только если пуш-диапазон трогает `src/`, `backend/` или `e2e/` (решает `push-scope.mjs`, то же правило, что у pre-commit k5889): `node scripts/check-coverage-include.mjs` (BL-34 R5: новые файлы `src/utils|api|components` обязаны быть в `coverage.include` или `scripts/coverage-include-legacy.txt`) и `node scripts/ci-local.mjs`: lint с бюджетом из `package.json`, фронтенд-тесты с `VITEST_MAX_WORKERS=8`, CI-гейт `scripts/pre-push.mjs`. `--e2e` добавляет e2e. Процессный/бандловый диапазон (`dsh-orchestrator/**`, `tasks/**`, `docs/**`, `skills/**`, `scripts/**`) продукт не трогает и `--no-verify` не требует (k5905).
 
 Быстрая локальная проверка перед пушем, если хуки не сработали/обойдены:
 ```bash
@@ -72,7 +72,7 @@ cmd.exe /c "mvn -B -o test -DforkCount=0 -Dtest=ArchitectureBoundariesTest -Dfai
   должны давать **0 нарушений**; 6 «замороженных» (`FreezingArchRule`) падают только на новом коде.
 - Baseline — `backend/src/test/resources/archunit_store` (коммитится). Только уменьшается;
   `-Darchunit.freeze.refreeze=true` — осознанный refreeze с ревью, а не способ протащить нарушение.
-- Правила и политика — ADR 18 в `ARCHITECTURE.md`; что писать в коде — `skills/coding-rules.md`.
+- Правила и политика — ADR 18 в `ARCHITECTURE.md`; что писать в коде — процессный скил бандла `coding-rules`.
 
 ## Между прогонами
 - С Docker чистить БД вручную не нужно: `SharedPostgres` держит один контейнер на JVM и
@@ -120,7 +120,7 @@ npm run test:contract          # если трогал API/mock (файлы *con
 | src/ фронтенд | lint + typecheck:all + vitest (затронутые файлы) + build |
 | API-контракт | contract-тесты (mock ↔ real) |
 | CI yml | хотя бы `yq`/визуально; полный прогон — только в GitHub Actions |
-| гипотеза «ожидает-ci» | `npm run gate:local` локально, затем `node scripts/ci-watch.mjs --sha <push> --hypothesis H<n> --observe` после пуша |
+| гипотеза «ожидает-ci» | `npm run gate:local` локально, затем статус CI после пуша — `ci_status` (инструмент плагина); `ci-watch.mjs` удалён (k5903) |
 | CSP/nginx/index.html/vercel.json | `npm run check:csp` (+ `nginx -t` в контейнере) |
 | новый файл в src/utils\|api\|components | `npm run check:coverage-include` |
 
