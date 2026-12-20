@@ -31,11 +31,12 @@ import { main as journalsMain } from '../lib/services/iteration-journal.mjs';
 import { main as theoriesMain } from '../lib/services/theories.mjs';
 import { main as ciStatusMain } from '../lib/services/ci-status.mjs';
 import { runBypassCommand } from '../lib/cli/bypass-count.mjs';
+import { main as autoIterationMain } from '../lib/cli/auto-iteration-worker.mjs';
 import {
   BYPASS_ERROR_CODE, assertBypassAllowed, forbidBypassOf, importBypassRoute,
 } from '../lib/process/bypass.mjs';
 
-const USAGE = 'использование: dsh-orchestrator hook <pre-commit|commit-msg|pre-push> | dsh-orchestrator bypass [--window N] [--since N] [--json] | dsh-orchestrator knowledge archive [--dry-run] | dsh-orchestrator reviews import|render|list|fix [--file/--out/--card/--event/--commit/--remove …] | dsh-orchestrator journals import|render|check|list | dsh-orchestrator theories import|render|check|list | dsh-orchestrator ci-status import|show|export';
+const USAGE = 'использование: dsh-orchestrator hook <pre-commit|commit-msg|pre-push> | dsh-orchestrator bypass [--window N] [--since N] [--json] | dsh-orchestrator knowledge archive [--dry-run] | dsh-orchestrator reviews import|render|list|fix [--file/--out/--card/--event/--commit/--remove …] | dsh-orchestrator journals import|render|check|list | dsh-orchestrator theories import|render|check|list | dsh-orchestrator ci-status import|show|export | dsh-orchestrator auto-iteration [--store <db>] [--status | --requeue <id|card> | --next]';
 
 /** guard для хука: код возврата без выхода (pre-push гоняет шаги после guard). */
 function guardExitCode(options) {
@@ -214,6 +215,14 @@ function main(argv = process.argv.slice(2)) {
   }
   if (command === 'ci-status') {
     process.exitCode = ciStatusMain([name, ...rest].filter(Boolean));
+    return;
+  }
+  if (command === 'auto-iteration') {
+    // k6002: ручные операции очереди автозакрытия (--status/--requeue/--next).
+    // Без --store CLI берёт .dsh/orchestrator.db главного checkout от текущего каталога.
+    const args = [name, ...rest].filter((item) => item !== undefined);
+    if (!args.includes('--store')) args.push('--store', resolveDbPath({}));
+    process.exitCode = autoIterationMain(args);
     return;
   }
   if (command !== 'hook') {

@@ -290,7 +290,7 @@ describe('k5932 liveness агентов всех сессий проекта', (
     const version = new DatabaseSync(file, { readOnly: true });
     assert.equal(Number(version.prepare('PRAGMA user_version').get().user_version), SCHEMA_VERSION);
     version.close();
-    assert.equal(SCHEMA_VERSION, 19);
+    assert.equal(SCHEMA_VERSION, 20);
     assert.equal(store.agents.get('coder-keep').model, MODEL);
     store.agentLive.replaceOwner({
       owner: 'lead', now: new Date().toISOString(),

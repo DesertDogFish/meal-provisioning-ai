@@ -185,7 +185,7 @@ await tools.improvement_list({})                                 // кандид
 
 ## Инструменты плагина в гейтах
 
-Источник правды гейтов — store `.dsh/orchestrator.db` (SQLite, схема v19), а не JSON доски:
+Источник правды гейтов — store `.dsh/orchestrator.db` (SQLite, схема v20), а не JSON доски:
 JSON-дамп — архив и формат импорта/экспорта (`board_export`/`board_import`; импорт
 по умолчанию dry-run, запись только с `confirm`). Store один на корень проекта (worktree
 сводится к главному checkout). Панель `@local/dsh-orchestrator` читает тот же store через

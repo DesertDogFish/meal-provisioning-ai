@@ -45,6 +45,23 @@
   с автоматически собранными данными (этапы hooks/mixed, usage, tool_calls, retries,
   rounds). Тесты: store/session-telemetry, services/measurement-telemetry,
   services/auto-iteration, derived-metrics, tick.
+- k6002: автозакрытие Done-итераций больше не блокирует главный поток DSH. Тик только
+  ставит карточку в durable-очередь `auto_iteration_queue` (схема v20: ключ card_id+done_at,
+  status pending|running|done|blocked|failed, attempts, next_attempt_at, lease_until,
+  worker_id, last_error) и асинхронно запускает отдельный worker-процесс
+  (`lib/cli/auto-iteration-worker.mjs`); git-скан, metrics и полный guard выполняются
+  только в нём, а топ-этапы считаются из замеров store (`topStagesFromStore`), без запуска
+  CLI отчёта. Lease (BEGIN IMMEDIATE) держит concurrency=1; просроченный running после
+  падения возвращается в очередь, повторная постановка идемпотентна. Таймаут
+  (`autoIteration.timeoutSec`, 60 с) убивает процесс вместе с деревом (Windows -
+  taskkill /T, POSIX - группа процессов), попытка учитывается, backoff 1→5→30→60 мин
+  (`autoIteration.backoffSec`); после `autoIteration.maxAttempts` - blocked до ручного
+  requeue (`dsh-orchestrator auto-iteration --requeue <id|карточка>`). Красный guard -
+  blocked один раз с событием `guard_hit` (правило auto_iteration) и причинами, без
+  повторного тяжёлого тика. Ручной `iteration_close` остаётся фолбэком и не конфликтует:
+  задание завершается как already-closed. Настройки `autoIteration.enabled|limit|
+  timeoutSec|maxAttempts|backoffSec` - в реестре §6.6. Тесты: store/auto-iteration-queue,
+  services/auto-iteration, services/auto-iteration-supervisor, cli/auto-iteration-worker.
 - k5949: ручка «без обходов» `gates.forbidBypass` (bool, по умолчанию false; реестр §O.6,
   `PROCESS_SETTING_KEYS`, `DEFAULT_CONFIG`/`CONFIG_SCHEMA`): при включении guard добавляет
   правило `обход` (маркеры `bypass-count` в последних 5 итерациях, журналы из главного

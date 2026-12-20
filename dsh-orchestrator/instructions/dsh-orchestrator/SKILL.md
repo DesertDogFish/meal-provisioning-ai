@@ -41,7 +41,7 @@ whenToUse: The user says "режим оркестратора", asks to take the
 
 ## Инструменты, store и панель
 
-Доска живёт в store `.dsh/orchestrator.db` (SQLite, схема v19) — это источник правды; JSON
+Доска живёт в store `.dsh/orchestrator.db` (SQLite, схема v20) — это источник правды; JSON
 `.dsh-kanban.json` — архив и формат импорта/экспорта (`board_export`/`board_import`), в рантайме
 его не читаем и не пишем. Store один на корень проекта: worktree сводится к главному checkout.
 Метаданные определения (`metadata`) — name, description, JSON-схема аргументов и

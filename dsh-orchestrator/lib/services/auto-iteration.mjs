@@ -1,21 +1,17 @@
-// k5970: автоматическое закрытие итерации по фактам Done-карточки - без ручного вызова
-// iteration-close агентом. Факты: закрытые замеры store (время кода/ревью, раунды, гейты,
-// этапы, токены, вызовы), события test_run (прогоны тестов из session-хуков), git-объём
-// коммитов карточки. Ретрай/повтор тика идемпотентен: карточка с уже записанной после
-// Done итерацией не закрывается второй раз; ручной путь (iteration_close/CLI) остаётся
-// рабочим фолбэком и просто не найдёт карточку к автозакрытию, если успел раньше.
-import { execFileSync, execSync } from 'node:child_process';
-
+// k5970/k6002: факты Done-карточки для автоматического закрытия итерации - без ручного
+// вызова iteration-close агентом. Факты: закрытые замеры store (время кода/ревью, раунды,
+// гейты, этапы, токены, вызовы), события test_run (прогоны тестов из session-хуков),
+// git-объём коммитов карточки. Ретрай/повтор идемпотентен: карточка с уже записанной
+// после Done итерацией не закрывается второй раз; ручной путь (iteration_close/CLI)
+// остаётся рабочим фолбэком.
+//
+// Граница k6002: этот модуль читает только store и НЕ запускает процессы - тик зовёт
+// enqueueDoneIterations (дешёвая постановка в durable-очередь), а git-скан, guard и
+// запись итерации делает отдельный worker (services/auto-iteration-worker).
 import { closedColumnIds, isClosedCard } from '../card-closure.mjs';
-import { runGuard } from '../guard/index.mjs';
-import { scanCommits } from '../guard/lib/git-scan.mjs';
-import { sectionForRule } from '../guard/sections.mjs';
 import { closedStageCoverage } from '../process/stage-health.mjs';
-import { metricsForCard, measuredFieldValues, measurementRole } from './iteration-metrics.mjs';
-import {
-  closeIteration, debtOnlyProblems, nextIterationNumber, workspaceJournalPaths,
-} from './iteration.mjs';
-import { bundleArgs } from '../runtime-paths.mjs';
+import { STAGE_NAMES } from '../process/stages.mjs';
+import { measuredFieldValues, measurementRole, metricsForCard } from './iteration-metrics.mjs';
 
 const iso = (value) => {
   const date = value instanceof Date ? value : new Date(value);
@@ -31,41 +27,35 @@ export function localDate(at = new Date()) {
 
 const fmt = (value) => (value === null || value === undefined ? 'нет данных' : String(value));
 
-/** Объём правок карточки из git (коммиты с k-id в сообщении); вне git - null. */
-export function scanCardCommits(root, cardId) {
-  if (!root) return null;
-  try {
-    const scanned = scanCommits((cmd) => execSync(cmd, {
-      cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
-    }), cardId);
-    return scanned.commits > 0 ? scanned : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Самые дорогие этапы окна из metrics-report (guard 7к требует строку «цикл бьёт по…»).
- * Нет скрипта/данных - пусто: правило не блокирует закрытие.
- */
-export function topStagesFor(root) {
-  if (!root) return [];
-  try {
-    const out = execFileSync(process.execPath, bundleArgs('cli/metrics-report', ['--json']), {
-      cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
-    });
-    const parsed = JSON.parse(out);
-    return Array.isArray(parsed?.top2) ? parsed.top2.filter((name) => typeof name === 'string' && name).slice(0, 2) : [];
-  } catch {
-    return [];
-  }
-}
-
 /** Прогоны тестов карточки из session-хуков (test_run), по возрастанию времени. */
 export function testRunsForCard(store, cardId) {
   if (typeof store?.events?.list !== 'function') return [];
   const rows = store.events.list({ kind: 'test_run', cardId, limit: 500 }) ?? [];
   return [...rows].sort((a, b) => String(a.ts).localeCompare(String(b.ts)) || (a.id ?? 0) - (b.id ?? 0));
+}
+
+/**
+ * Самые дорогие этапы окна из данных store (guard 7к требует строку «цикл бьёт по…»).
+ * Источник - этапы замеров: тот же факт, из которого metric.mjs пишет metrics-raw.jsonl,
+ * поэтому внешний CLI отчёта не запускается. Нет замеров/этапов - пусто: правило не
+ * блокирует закрытие.
+ */
+export function topStagesFromStore(store, { limit = 2 } = {}) {
+  if (typeof store?.measurements?.list !== 'function') return [];
+  const secByName = new Map();
+  for (const measurement of store.measurements.list({ limit: 1_000_000 })) {
+    for (const stage of Array.isArray(measurement.stages) ? measurement.stages : []) {
+      const name = typeof stage?.name === 'string' ? stage.name : '';
+      const sec = Number(stage?.sec) || 0;
+      if (!name || !(sec > 0) || !STAGE_NAMES.includes(name)) continue;
+      secByName.set(name, (secByName.get(name) ?? 0) + sec);
+    }
+  }
+  const max = Math.max(0, Number(limit) || 0);
+  return [...secByName.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, max)
+    .map(([name]) => name);
 }
 
 /**
@@ -149,93 +139,90 @@ export function composeAutoIteration({ store, card, metrics, testRuns = [], comm
   return { row, lesson, retro: { iteration: null, card: card.id, lesson, ts: iso(now) }, metrics: measured };
 }
 
+/** Строки итераций карточки по возрастанию времени (id добирает при равном ts). */
+export function cardIterationRows(store, cardId) {
+  return store.journals.iterations.list()
+    .filter((row) => row.card === cardId)
+    .sort((a, b) => String(a.ts).localeCompare(String(b.ts)) || (a.id ?? 0) - (b.id ?? 0));
+}
+
+/** Последняя записанная итерация карточки или null. */
+export function latestIterationFor(store, cardId) {
+  const rows = cardIterationRows(store, cardId);
+  return rows[rows.length - 1] ?? null;
+}
+
 /**
- * Кандидаты на автозакрытие: Done/Archive-карточка, есть закрытые замеры кодера,
- * нет открытых замеров по ней, итерация после её Done ещё не записана.
+ * Кандидат на автозакрытие или null: Done/Archive-карточка, есть закрытые замеры кодера,
+ * нет открытых замеров по ней, итерация после её Done ещё не записана и у всех закрытых
+ * замеров есть именованные этапы (иначе guard закрытия красный без owner-approval).
  */
-export function autoIterationCandidates(store, { now = new Date() } = {}) {
+function candidateOf({ store, card, closed, openCardIds = null }) {
+  if (!isClosedCard(card, closed)) return null;
+  // Открытые замеры: тик считает их одним запросом на проход, одиночная проверка - по карточке.
+  const hasOpenMeasurement = openCardIds
+    ? openCardIds.has(card.id)
+    : store.measurements.list({ cardId: card.id, open: true, limit: 1 }).length > 0;
+  if (hasOpenMeasurement) return null;
+  const doneMs = Date.parse(String(card.doneAt ?? ''));
+  const own = cardIterationRows(store, card.id);
+  const latest = own[own.length - 1] ?? null;
+  if (latest) {
+    const closedMs = Date.parse(String(latest.ts ?? ''));
+    // Итерация записана после этого закрытия карточки - уже закрыто.
+    if (!Number.isFinite(doneMs) || !Number.isFinite(closedMs) || closedMs >= doneMs) return null;
+  }
+  const metrics = metricsForCard(store, card.id);
+  if (metrics.coderCount < 1) return null;
+  // Guard закрытия требует именованные этапы у каждого закрытого замера карточки
+  // (work_unknown без owner-approval не закрывается). Не крутим красный guard каждый
+  // тик: такие карточки остаются ручному фолбэку с разрешением владельца.
+  const coverage = closedStageCoverage(store, card.id);
+  if (coverage.total < 1 || coverage.missing > 0) return null;
+  return { card, metrics };
+}
+
+/** Кандидаты на автозакрытие (только чтение store - тик и воркер зовут это же правило). */
+export function autoIterationCandidates(store) {
   if (typeof store?.cards?.list !== 'function' || typeof store?.measurements?.list !== 'function'
     || typeof store?.journals?.iterations?.list !== 'function') return [];
   const closed = closedColumnIds(store);
-  const iterations = store.journals.iterations.list();
+  // Открытых замеров единицы: один запрос дешевле, чем запрос на каждую карточку доски.
+  const openCardIds = new Set(store.measurements.list({ open: true, limit: 1_000_000 })
+    .map((measurement) => measurement.cardId).filter(Boolean));
   const candidates = [];
   for (const card of store.cards.list()) {
-    if (!isClosedCard(card, closed)) continue;
-    if (store.measurements.list({ cardId: card.id, open: true, limit: 1 }).length) continue;
-    const doneMs = Date.parse(String(card.doneAt ?? ''));
-    const own = iterations
-      .filter((row) => row.card === card.id)
-      .sort((a, b) => String(a.ts).localeCompare(String(b.ts)) || (a.id ?? 0) - (b.id ?? 0));
-    const latest = own[own.length - 1] ?? null;
-    if (latest) {
-      const closedMs = Date.parse(String(latest.ts ?? ''));
-      // Итерация записана после этого закрытия карточки - уже закрыто.
-      if (!Number.isFinite(doneMs) || !Number.isFinite(closedMs) || closedMs >= doneMs) continue;
-    }
-    const metrics = metricsForCard(store, card.id);
-    if (metrics.coderCount < 1) continue;
-    // Guard закрытия требует именованные этапы у каждого закрытого замера карточки
-    // (work_unknown без owner-approval не закрывается). Не крутим красный guard каждый
-    // тик: такие карточки остаются ручному фолбэку с разрешением владельца.
-    const coverage = closedStageCoverage(store, card.id);
-    if (coverage.total < 1 || coverage.missing > 0) continue;
-    candidates.push({ card, metrics });
+    const candidate = candidateOf({ store, card, closed, openCardIds });
+    if (candidate) candidates.push(candidate);
   }
   return candidates;
 }
 
-const problemLine = (problem = {}) => {
-  const section = problem.section ?? sectionForRule(problem.rule);
-  const fix = typeof problem.fix === 'string' && problem.fix.trim() ? ' → ' + problem.fix.trim() : '';
-  return '[' + section + '] ' + problem.rule + ': ' + (problem.text ?? problem.message ?? '') + fix;
-};
+/** Один кандидат по id карточки или null: то же правило, без чтения всей доски. */
+export function autoIterationCandidate(store, cardId) {
+  if (typeof store?.cards?.get !== 'function' || typeof store?.measurements?.list !== 'function'
+    || typeof store?.journals?.iterations?.list !== 'function') return null;
+  const card = store.cards.get(cardId);
+  return card ? candidateOf({ store, card, closed: closedColumnIds(store) }) : null;
+}
 
 /**
- * Пройти Done-карточки без закрытой итерации и закрыть её автоматически из фактов.
- * Guard вызывается с closingCard/closingIteration - как у ручного iteration_close:
- * чисто/только долг итераций - записи остаются, иначе откат (closeIteration) и повтор позже.
- *
- * @returns {{results: object[], closed: string[], failed: string[]}}
+ * Дешёвая постановка в очередь: только чтение store и INSERT с идемпотентным ключом.
+ * Ни git, ни guard, ни дочерних процессов - их делает воркер.
+ * @returns {{enqueued: number[], skipped: number}} id созданных заданий.
  */
-export function autoCloseIterations({
-  store, root, paths = null, now = new Date(), guard = runGuard,
-  scan = scanCardCommits, topStages = topStagesFor, dryRun = false, limit = 5, actor = 'system',
-} = {}) {
-  const out = { results: [], closed: [], failed: [] };
-  if (!root || typeof store?.journals?.iterations?.list !== 'function') return out;
-  const projectRoot = String(root);
-  const journalPaths = paths ?? workspaceJournalPaths({ root: projectRoot });
-  const candidates = autoIterationCandidates(store, { now }).slice(0, Math.max(1, limit));
-  for (const { card, metrics } of candidates) {
-    const iteration = nextIterationNumber({ root: projectRoot, store });
-    const commits = typeof scan === 'function' ? scan(projectRoot, card.id) : null;
-    const testRuns = testRunsForCard(store, card.id);
-    const expensive = typeof topStages === 'function' ? topStages(projectRoot) : topStages;
-    const composed = composeAutoIteration({ store, card, metrics, testRuns, commits, topStages: expensive, now });
-    const retro = { ...composed.retro, iteration: String(iteration) };
-    if (dryRun) {
-      out.results.push({ card: card.id, iteration, status: 'dry-run', row: composed.row, retro });
-      continue;
-    }
-    let problems = [];
-    const verify = () => {
-      const verdict = guard({
-        root: projectRoot, strict: true, closingCard: card.id, closingIteration: Number(iteration), write: () => {},
-      });
-      problems = verdict?.problems ?? [];
-      return { ok: problems.length === 0, output: problems.map(problemLine).join('\n') };
-    };
-    const outcome = closeIteration({
-      store, root: projectRoot, paths: journalPaths, card: card.id, iteration,
-      metric: { row: composed.row, model: metrics.model ?? null, kind: card.type ?? null },
-      retro, guard: verify, isDebtOnly: () => debtOnlyProblems(problems), actor,
-    });
-    out.results.push({
-      card: card.id, iteration, status: outcome.status, committed: outcome.committed,
-      excerpt: outcome.excerpt, problems,
-    });
-    if (outcome.status === 'red') out.failed.push(card.id);
-    else out.closed.push(card.id);
+export function enqueueDoneIterations({ store, now = new Date(), limit = 5 } = {}) {
+  const result = { enqueued: [], skipped: 0 };
+  const queue = store?.autoIterationQueue;
+  if (typeof queue?.enqueue !== 'function') return result;
+  const max = Number.isInteger(limit) && limit > 0 ? limit : 5;
+  const at = now instanceof Date ? now : new Date(now);
+  for (const { card } of autoIterationCandidates(store).slice(0, max)) {
+    // doneAt - поколение закрытия; у легаси Done без времени берём updated_at (стабилен до правки карточки).
+    const doneAt = card.doneAt ?? card.updatedAt ?? at.toISOString();
+    const { created, job } = queue.enqueue({ cardId: card.id, doneAt, now: at.toISOString() });
+    if (created) result.enqueued.push(job.id);
+    else result.skipped += 1;
   }
-  return out;
+  return result;
 }

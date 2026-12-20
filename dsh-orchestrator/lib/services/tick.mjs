@@ -45,7 +45,6 @@ import { collectSignalsOnce } from './signals.mjs';
 import { archiveStaleInjects } from '../inject-rules.mjs';
 
 import { sweepImprovements } from './improvements.mjs';
-import { autoCloseIterations } from './auto-iteration.mjs';
 import { bundleArgs } from '../runtime-paths.mjs';
 
 
@@ -649,31 +648,18 @@ function pruneModelAvailabilityHistory({ store, nowMs }) {
 }
 
 /**
- * k5970: автоматическое закрытие итераций Done-карточек из фактов (замеры, test_run,
- * git-объём) - без ручного вызова iteration_close агентом. Шаг согласован только явным
- * config.autoIteration.enabled:true: на каждую карточку он синхронно запускает git-скан,
- * metrics-report и полный guard, поэтому по умолчанию не должен блокировать тик.
- * config.autoIteration = { enabled:true, guard, scan, dryRun, limit } - порты для тестов
- * и выключатель. Ошибка шага изолируется общим циклом тика (tick_error).
+ * k6002: автоматическое закрытие итераций Done-карточек - только дешёвая постановка в
+ * durable-очередь и запуск отдельного worker-процесса. Сам supervisor решает по lease,
+ * ставить ли задание и поднимать ли воркер; git-скан, metrics и полный guard в тике
+ * НЕ выполняются (они в lib/services/auto-iteration-worker.mjs, отдельный процесс).
+ * config.autoIteration = { supervisor } - порт для тестов; без него шаг молчит.
+ * Ошибка шага изолируется общим циклом тика (tick_error).
  */
 function autoCloseDoneIterations({ store, config, nowMs }) {
-  const options = config?.autoIteration ?? {};
-  if (options.enabled !== true) return;
-  const root = options.root ?? config?.root ?? projectRootOfStore(store);
-  if (!root) return;
-  // Событие iteration_closed по каждой закрытой карточке пишет сам closeIteration;
-  // тик только запускает шаг. Красный guard откатывает записи - повтор на следующем тике.
-  autoCloseIterations({
-    store,
-    root,
-    guard: options.guard,
-    scan: options.scan,
-    dryRun: options.dryRun === true,
-    limit: options.limit,
-    now: new Date(nowMs),
-  });
+  const supervisor = config?.autoIteration?.supervisor;
+  if (!supervisor || typeof supervisor.run !== 'function') return;
+  supervisor.run({ store, root: config?.root ?? null, now: new Date(nowMs) });
 }
-
 /** Проверки тика в порядке событий: имя нужно для tick_error. */
 export const TICK_CHECKS = Object.freeze([
   ['reconcile_board', reconcileBoard],
