@@ -162,6 +162,51 @@ for (const file of docFiles) {
 }
 if (!hygieneHits) ok('инструкции без продуктовой раскладки (' + docFiles.length + ' доков)');
 
+// k6014: процессные скилы бандла не выдают продуктовые допущения за общую норму.
+// Явно помеченный «пример» в строке разрешён: продуктовая иллюстрация не становится правилом.
+const processDomainRules = [
+  [/\bAGENT TEST\b/i, 'название продуктового полигона'],
+  [/поход(?:а|ы|ов|ам|ами|ах|е|у|ом)?\b/i, 'походы как норма'],
+  [/полигон/i, 'полигон как норма'],
+  [/\bbackend\b/i, 'backend как норма стека'],
+  [/\bfrontend\b/i, 'frontend как норма стека'],
+  [/бэкенд/i, 'бэкенд как норма стека'],
+  [/фронтенд/i, 'фронтенд как норма стека'],
+  [/\bфронт(?:а|у|е|ом)?\b/i, 'фронт как норма стека'],
+  [/\bpackage\.json\b/i, 'манифест конкретного стека как норма'],
+  [/\bpom\.xml\b/i, 'манифест конкретного стека как норма'],
+];
+// k6014: устаревшие механики, которые противоречат фактическим инструментам и пресетам.
+const staleMechanicRules = [
+  [/План\s*→\s*апрув\s*→\s*реализация\s*→\s*отчёт\s*→\s*тесты/i, 'старый цикл с plan/approve вместо пресетов coding/review/testing'],
+  [/Ревью идёт в том же worktree/i, 'ревью в worktree автора вместо read-only снимка коммита'],
+  [/tests-<тема>/i, 'несуществующий формат id карточки тестов'],
+];
+let processLeakHits = 0;
+let staleMechanicHits = 0;
+for (const skill of siblingSkills) {
+  const lines = fs.readFileSync(skill.file, 'utf8').split(/\r?\n/);
+  lines.forEach((line, index) => {
+    const place = skill.dir + ':' + (index + 1);
+    if (!/пример/i.test(line)) {
+      for (const [re, why] of processDomainRules) {
+        if (re.test(line)) {
+          processLeakHits += 1;
+          bad('процессный скил ' + place + ': продуктовое допущение как норма — ' + why);
+        }
+      }
+    }
+    for (const [re, why] of staleMechanicRules) {
+      if (re.test(line)) {
+        staleMechanicHits += 1;
+        bad('процессный скил ' + place + ': устаревшая механика — ' + why);
+      }
+    }
+  });
+}
+if (!processLeakHits) ok('процессные скилы без продуктовых допущений как нормы (' + siblingSkills.length + ')');
+if (!staleMechanicHits) ok('процессные скилы без устаревших механик (' + siblingSkills.length + ')');
+
 // ------------------------------------------------------------------ preset
 // В бандле package.json и cordis.patch.yml лежат в корне пакета, а SKILL.md — в instructions/.
 const bundleFile = (name) => [path.join(ROOT, name), path.resolve(ROOT, '..', '..', name)].find((p) => fs.existsSync(p)) ?? path.join(ROOT, name);

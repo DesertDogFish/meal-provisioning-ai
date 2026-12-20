@@ -130,4 +130,30 @@ describe('k5979: инструкции бандла без продуктовой
     assert.equal(result.status, 1, 'check.mjs должен упасть на имени продукта');
     assert.match(result.stderr, /имя продукта/);
   });
+
+  it('k6014: check.mjs красный, если процессный скил выдаёт продуктовое допущение за норму', () => {
+    const root = copyBundle();
+    const principles = path.join(root, '..', 'principles', 'SKILL.md');
+    fs.appendFileSync(principles, '\nПроверка идёт только на бэкенде и в походах.\n', 'utf8');
+    const result = runCheck(root);
+    assert.equal(result.status, 1, 'check.mjs должен упасть на продуктовом допущении');
+    assert.match(result.stderr, /продуктовое допущение как норма/);
+  });
+
+  it('k6014: явно помеченный пример не становится нормой и не валит check.mjs', () => {
+    const root = copyBundle();
+    const principles = path.join(root, '..', 'principles', 'SKILL.md');
+    fs.appendFileSync(principles, '\nПример: бэкенд и походы здесь только иллюстрация.\n', 'utf8');
+    const result = runCheck(root);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  });
+
+  it('k6014: check.mjs красный на устаревшей механике в процессном скиле', () => {
+    const root = copyBundle();
+    const kanban = path.join(root, '..', 'kanban-workflow', 'SKILL.md');
+    fs.appendFileSync(kanban, '\nРевью идёт в том же worktree, где кодил автор.\n', 'utf8');
+    const result = runCheck(root);
+    assert.equal(result.status, 1, 'check.mjs должен упасть на устаревшей механике');
+    assert.match(result.stderr, /устаревшая механика/);
+  });
 });
