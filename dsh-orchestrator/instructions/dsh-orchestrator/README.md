@@ -44,7 +44,7 @@ plugin_manager { action: "install_bundle", target: "<repo>/dsh-orchestrator" }
 | `experiment_list`, `experiment_start`, `experiment_stop` | петля A/B: список экспериментов, старт, стоп |
 | `improvement_list`, `improvement_choose`, `improvement_close` | кандидаты улучшения: список, выбор пути, закрытие/оценка эффекта |
 | `check_run`, `ci_status`, `guard_check`, `hook_install`, `hook_uninstall` | проверки этапа/релиза; статус CI; вердикт guard; установка и снятие git-хуков бандла |
-| `release_create`, `release_scope`, `release_show`, `release_checks`, `release_push`, `release_block`, `release_cancel` | релизный конвейер: ветки, скоуп, проверки, push/PR/merge, блокировка, отмена |
+| `release_create`, `release_scope`, `release_show`, `release_checks`, `release_push`, `release_block`, `release_unblock`, `release_cancel` | релизный конвейер: ветки, скоуп, проверки, push/PR/merge, блокировка и её снятие, отмена |
 | `soul_show`, `soul_insert`, `soul_remove`, `soul_set`, `soul_restore` | Соул ролей, вставки оркестратора и их удаление, версии и откат |
 | `backup_create`, `backup_restore`, `prune_run` | бэкап, восстановление (confirm), чистка журналов (confirm) |
 | `notification_list`, `notification_ack`, `notification_ack_all` | уведомления и счётчик непрочитанных; отметить прочитанным одно или все |

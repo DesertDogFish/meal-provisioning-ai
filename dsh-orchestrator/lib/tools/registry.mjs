@@ -1311,7 +1311,7 @@ const SPECS = Object.freeze([
   },
   {
     name: 'release_block',
-    description: 'Block new merges into a release with a reason.',
+    description: 'Block new merges into a release with a reason; reversible with release_unblock.',
     parameters: objectSchema({
       release: text('Release id.'),
       reason: text('Why the release is blocked.'),
@@ -1319,8 +1319,14 @@ const SPECS = Object.freeze([
     call: (api, args) => api.release.block(args),
   },
   {
+    name: 'release_unblock',
+    description: 'Unblock merges into a release; the lifted block reason is recorded in the release_unblock event.',
+    parameters: objectSchema({ release: text('Release id.') }, ['release']),
+    call: (api, args) => api.release.unblock(args),
+  },
+  {
     name: 'release_cancel',
-    description: 'Cancel a release; confirm is required because it changes the release state.',
+    description: 'Cancel a release; confirm is required. Cancellation is terminal and clears the block flag, recording the lifted reason.',
     parameters: objectSchema({
       release: text('Release id.'),
       confirm: boolean('Confirm the cancellation.'),

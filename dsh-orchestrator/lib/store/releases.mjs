@@ -94,6 +94,14 @@ export function createReleasesRepository(store) {
       if (!release) fail('RELEASE_NOT_FOUND', 'релиз «' + id + '» не найден');
       return release;
     },
+    /** Отмена терминальна: статус cancelled и снятая блокировка одной записью - причина блока не переживает релиз. */
+    cancel(id) {
+      const release = base.update(requireText(id, 'releases.id'), {
+        status: 'cancelled', blocked: false, blockReason: null,
+      });
+      if (!release) fail('RELEASE_NOT_FOUND', 'релиз «' + id + '» не найден');
+      return release;
+    },
 
     /**
      * Набрать карточки в релиз (§12.2): карточка существует и не занята другим релизом.

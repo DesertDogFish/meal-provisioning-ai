@@ -7,7 +7,7 @@
  * Прямого git и child_process в инструменте нет: адаптеры подменяются в тестах.
  */
 import { CI_STATUS, assertProvider } from '../git-provider/provider.mjs';
-import { ReleaseStoreError } from '../store/releases.mjs';
+import { RELEASE_TERMINAL_STATUSES, ReleaseStoreError } from '../store/releases.mjs';
 
 export const RULES_VERSION = '1';
 /** Акторы инструментов (§16.1): агент потока получает отказ, оркестратор и владелец - по правилам. */
@@ -61,9 +61,10 @@ const optionalText = (value, name) => {
 /** Краткая карточка для ответов релиза: полный вид не нужен, id/место/статус - да. */
 const briefCard = (card) => ({ id: card.id, title: card.title, columnId: card.columnId, status: card.status });
 
-const RELEASE_METHODS = Object.freeze([
-  'create', 'get', 'list', 'addCards', 'block', 'setStatus', 'checks', 'addCheckRun',
-  'scopeLocked', 'active', 'cards', 'update', 'lockScope',
+/** Методы релизного фасада store, без которых инструменты не собираются (контракт openStore). */
+export const RELEASE_REPOSITORY_METHODS = Object.freeze([
+  'create', 'get', 'list', 'addCards', 'block', 'unblock', 'cancel', 'setStatus', 'checks',
+  'addCheckRun', 'scopeLocked', 'active', 'cards', 'update', 'lockScope',
 ]);
 
 /**
@@ -82,7 +83,7 @@ export function createReleaseTools({
   if (!store || typeof store.settings?.get !== 'function' || typeof store.events?.append !== 'function') {
     throw new TypeError('createReleaseTools.store: нужен открытый store (settings.get, events.append)');
   }
-  const missing = RELEASE_METHODS.filter((method) => typeof releases?.[method] !== 'function');
+  const missing = RELEASE_REPOSITORY_METHODS.filter((method) => typeof releases?.[method] !== 'function');
   if (missing.length) throw new TypeError('createReleaseTools.releases: нет методов ' + missing.join(', '));
   assertProvider(provider, 'createReleaseTools.provider');
   if (!ACTORS.includes(actor)) throw new TypeError('createReleaseTools.actor: один из ' + ACTORS.join(', '));
@@ -336,7 +337,7 @@ export function createReleaseTools({
       return prAndMergeStep(releases.get(id));
     },
 
-    /** release_block: запрет новых мержей в релиз (§12.3), обратимо через store.unblock. */
+    /** release_block: запрет новых мержей в релиз (§12.3), обратимый через release_unblock. */
     block({ release, reason } = {}) {
       assertAllowed('block');
       const id = requireText(release, 'release_block.release');
@@ -344,6 +345,38 @@ export function createReleaseTools({
       const updated = releases.block(id, optionalText(reason, 'release_block.reason'));
       append('release_block', { releaseId: id, reason: updated.blockReason });
       return updated;
+    },
+
+    /** release_unblock: снять запрет мержей; событие хранит причину, которая была снята (может быть null). */
+    unblock({ release } = {}) {
+      assertAllowed('unblock');
+      const id = requireText(release, 'release_unblock.release');
+      const current = requireRelease(id);
+      const updated = fromStore(() => releases.unblock(id));
+      append('release_unblock', { releaseId: id, reason: current.blockReason ?? null });
+      return updated;
+    },
+
+    /**
+     * release_cancel: отмена релиза с confirm. Отмена терминальна и снимает блокировку:
+     * статус cancelled, blocked:false, blockReason:null; снятая причина уходит в release_cancelled.reason.
+     */
+    cancel({ release, confirm } = {}) {
+      assertAllowed('cancel');
+      if (confirm !== true) {
+        fail(ERROR_CODES.CONFIRM_REQUIRED, 'release_cancel: confirm:true обязателен - отмена меняет состояние релиза');
+      }
+      const id = requireText(release, 'release_cancel.release');
+      const current = requireRelease(id);
+      if (RELEASE_TERMINAL_STATUSES.includes(current.status)) {
+        fail(ERROR_CODES.INVALID_STATE, 'release_cancel: релиз уже ' + current.status);
+      }
+      const cancelled = fromStore(() => releases.cancel(id));
+      append('release_cancelled', {
+        releaseId: id,
+        ...(current.blockReason === null ? {} : { reason: current.blockReason }),
+      });
+      return cancelled;
     },
 
     /** release_show: релиз, его карточки, проверки и текущее состояние скоупа. */

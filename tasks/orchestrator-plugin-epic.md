@@ -950,7 +950,7 @@ unit: store-репозитории, движок, runner, песочница (п
 | 9 | Добавить карточку в релиз (drag в релиз-зону) | префикс эпика; не в другом релизе | release_scope → release_add |
 | 10 | «Проверить релиз» | scopeLocked (§12.3) | release_checks → gate_run ×N |
 | 11 | Главная кнопка релиза по состоянию † | checks зелёные для push; PR создан для merge | release_push → push/pr_created/pr_merged |
-| 12 | «Заблокировать мержи» † | — | release_block → release_block |
+| 12 | «Заблокировать мержи» / «Разблокировать мержи» † | — | release_block / release_unblock → release_block / release_unblock |
 | 13 | Создать карточку («+») | title 3..120 | card_create → card_created |
 | 14 | Редактировать поле (drawer) | по типу поля; settings-поля — свитч §6.7 | card_update/setting_change → card_updated/settings_change |
 | 15 | Комментарий (+тумблер requiresAck) | текст 1..2000 | card_comment → comment_added |
@@ -978,7 +978,7 @@ unit: store-репозитории, движок, runner, песочница (п
 | spawn_request | card?,role? → {decision по данным} | оркестратор (просит) |
 | agent_status | agent?/card? → живой статус §13.6 | все |
 | agent_ping | agent → {sent шаблон} | сервис/оркестратор |
-| release_create / release_scope / release_show / release_checks / release_push(confirm) / release_block / release_cancel(confirm) | → Release/проверки/ПР | владелец/оркестратор по настройкам |
+| release_create / release_scope / release_show / release_checks / release_push(confirm) / release_block / release_unblock / release_cancel(confirm) | → Release/проверки/ПР | владелец/оркестратор по настройкам |
 | pool_show | → [{model, count, maxWorkers, supportsImages, status: active\|unregistered\|broken, busy, free}] | все |
 | pool_change | model, count?, maxWorkers?, ownerInstruction → {ok, registered: true} ИЛИ {ok:false|true, registered:false, reason, snippet} (§13.7) | владелец; оркестратор — с ownerInstruction |
 | setting_show / setting_change / setting_propose | ключ→значение; change по свитчу | владелец/оркестратор; агент только propose |
@@ -1163,7 +1163,7 @@ DDL в спеке не дублируется (k5886): единственный 
 | spawn_assigned | agent, model, role, worktree, slot | да | spawn |
 | board_rollback | source: 'panel'\|'tick'\|'unknown', detail: string | null допустим | reconcile тика |
 | test_run | passed:int, failed:int, durationSec:int, cmd?: string | да/null | гейты |
-| release_created / release_add / release_block / release_cancelled | releaseId, cards?: string[], reason?: string | null (release_add — по карточке отдельно не пишется) | release-сервис |
+| release_created / release_add / release_block / release_unblock / release_cancelled | releaseId, cards?: string[], reason?: string | null (release_add — по карточке отдельно не пишется; release_cancelled.reason — снятая причина блока) | release-сервис |
 | settings_change | key: string, old: any, new: any, ownerInstruction?: string | null | settings-сервис |
 | setting_proposed | key, value?, byAgent: string | null | агент (предложение) |
 | inject_over_budget | excluded: array, bytes: int, blocks: int, limitBytes: int, limitBlocks: int, excludedIds?: string[], limitKb?: number | null | инжект-бюджет брифа |

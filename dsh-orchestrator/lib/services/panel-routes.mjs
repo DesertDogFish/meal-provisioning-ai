@@ -121,6 +121,7 @@ export const PANEL_ROUTES = Object.freeze([
   Object.freeze({ name: 'releaseChecks', method: 'POST', path: PANEL_BASE + '/releases/checks' }),
   Object.freeze({ name: 'releasePush', method: 'POST', path: PANEL_BASE + '/releases/push' }),
   Object.freeze({ name: 'releaseBlock', method: 'POST', path: PANEL_BASE + '/releases/block' }),
+  Object.freeze({ name: 'releaseUnblock', method: 'POST', path: PANEL_BASE + '/releases/unblock' }),
   Object.freeze({ name: 'releaseCancel', method: 'POST', path: PANEL_BASE + '/releases/cancel' }),
   Object.freeze({ name: 'experimentList', method: 'GET', path: PANEL_BASE + '/experiments' }),
   Object.freeze({ name: 'experimentStart', method: 'POST', path: PANEL_BASE + '/experiments/start' }),
@@ -1312,24 +1313,19 @@ function createHandlers(resolve) {
     return json(200, releaseToolsOf(request).block({ release: field(body, 'release'), reason }));
   };
 
-  /** Отмена: инструмента release_cancel нет, поэтому статус ставит store, а событие - O.2 release_cancelled. */
-  const releaseCancel = async (request) => {
-    const { store } = resolve(request);
+  const releaseUnblock = async (request) => {
     assertSameOrigin(request);
     const body = await readJsonBody(request);
-    const id = field(body, 'release');
-    if (body.confirm !== true) {
-      throw new PanelHttpError(400, 'CONFIRM_REQUIRED', 'releaseCancel: confirm:true обязателен - отмена меняет релиз');
-    }
-    const repo = releaseRepoOf(request);
-    const current = repo.get(id);
-    if (!current) throw new PanelHttpError(404, 'RELEASE_NOT_FOUND', 'релиз «' + id + '» не найден');
-    if (['done', 'cancelled'].includes(current.status)) {
-      throw new PanelHttpError(400, 'INVALID_STATE', 'релиз «' + id + '» уже ' + current.status);
-    }
-    const release = repo.setStatus(id, 'cancelled');
-    store.events.append({ kind: 'release_cancelled', actor: 'user', payload: { releaseId: id } });
-    return json(200, release);
+    return json(200, releaseToolsOf(request).unblock({ release: field(body, 'release') }));
+  };
+
+  /** Отмена: тот же release_cancel, что в чате (терминальна, снимает блокировку), событие release_cancelled. */
+  const releaseCancel = async (request) => {
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    return json(200, releaseToolsOf(request).cancel({
+      release: field(body, 'release'), confirm: body.confirm === true,
+    }));
   };
 
   /** Инструменты эксперимента: жизненный цикл пишет tools/experiments.mjs, заметка старта - в журнал. */
@@ -1453,7 +1449,7 @@ function createHandlers(resolve) {
     health, board, card, brief, briefs, measures, move, comment, change, ack, attach, detach, attachment, flowEvent, metrics, journal,
     settings, settingsChange, soul, soulInsert, soulRemove, soulSet, soulRestore,
     agentStatus, agentPing, agentStop, agentHandover, agentRetire, pool, poolProbe, releaseList, releaseShow, releaseScope, releaseChecks, releasePush,
-    releaseBlock, releaseCancel,
+    releaseBlock, releaseUnblock, releaseCancel,
     experimentList, experimentStart, experimentStop, search, notifications, notificationAck, notificationsAck,
     improvementSignals, improvementCandidates, improvementInject, improvementArchive,
   };

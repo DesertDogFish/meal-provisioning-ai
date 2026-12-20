@@ -20,6 +20,7 @@
  *   releasePush   { release, confirm } -> { ok: true, pushed, prUrl, merged, release, message? }
  *                                      | { ok: false, code, message, ci?, release? }
  *   releaseBlock  { release, reason }  -> Release
+ *   releaseUnblock { release }         -> Release
  *   releaseCancel { release, confirm } -> Release
  * Release - строка store releases (id, name, sourceBranch, releaseBranch,
  * targetBranch, status, blocked, blockReason, scopeLockedAt, prUrl, createdAt,
@@ -42,6 +43,7 @@ export const RELEASE_TOOLS = Object.freeze({
   checks: 'releaseChecks',
   push: 'releasePush',
   block: 'releaseBlock',
+  unblock: 'releaseUnblock',
   cancel: 'releaseCancel',
 })
 
@@ -413,6 +415,10 @@ export function pushNotice(result) {
 
 export function blockNotice(release) {
   return { tone: 'warning', title: 'Мержи заблокированы', text: release.blockReason ?? 'причина не указана' }
+}
+
+export function unblockNotice(release) {
+  return { tone: 'success', title: 'Мержи разблокированы', text: release.name + ' · ' + release.id }
 }
 
 export function cancelNotice(release) {
@@ -807,8 +813,8 @@ function ReleaseChecks({ detailState, pending, onRun }) {
   )
 }
 
-/** Блокировка мержей: флаг, причина и действие. Разблокировки в панели нет - честно. */
-function ReleaseBlock({ release, reason, onReason, onBlock, pending }) {
+/** Блокировка мержей: флаг, причина и обе стороны - блокировка и снятие. */
+function ReleaseBlock({ release, reason, onReason, onBlock, onUnblock, pending }) {
   return (
     <section className="release-section" aria-label="Блокировка мержей">
       <div className="release-section-head">
@@ -819,10 +825,17 @@ function ReleaseBlock({ release, reason, onReason, onBlock, pending }) {
         </span>
       </div>
       {release.blocked ? (
-        <div className="notice notice--warning">
-          <i className="i i-lock" aria-hidden="true" />
-          <span>Мержи заблокированы{release.blockReason ? ': ' + release.blockReason : ''}. Разблокировка - только владелец: у панели нет роута release_unblock.</span>
-        </div>
+        <>
+          <div className="notice notice--warning">
+            <i className="i i-lock" aria-hidden="true" />
+            <span>Мержи заблокированы{release.blockReason ? ': ' + release.blockReason : ''}.</span>
+          </div>
+          <div className="release-block-form">
+            <button data-tip="Снять блокировку мержей в релиз" className="btn btn-secondary btn-sm" type="button" onClick={onUnblock} disabled={pending}>
+              <i className="i i-check" aria-hidden="true" />Разблокировать мержи
+            </button>
+          </div>
+        </>
       ) : (
         <div className="release-block-form">
           <input
@@ -929,6 +942,7 @@ function ReleasePanel({ release, detailState, transport, handlers }) {
         reason={handlers.blockReason}
         onReason={handlers.setBlockReason}
         onBlock={handlers.block}
+        onUnblock={handlers.unblock}
         pending={handlers.pending}
       />
       <ReleaseActions release={shown} pending={handlers.pending} onPush={handlers.push} onCancel={handlers.cancel} />
@@ -1020,6 +1034,16 @@ async function submitBlock(run, current, reason, onDone) {
   if (!result.error) onDone()
 }
 
+/** Снятие блокировки мержей: причина блока остаётся в событии release_unblock. */
+function submitUnblock(run, current) {
+  if (!current) return
+  void run(
+    RELEASE_TOOLS.unblock,
+    { release: current.id },
+    (payload) => unblockNotice(parseReleaseResult(payload)),
+  )
+}
+
 /** Подтверждённый пуш или отмена: true, когда транспорт не отказал. */
 async function submitConfirm(run, current, confirm) {
   if (!current || !confirm) return false
@@ -1054,6 +1078,7 @@ function useReleaseCommands({ transport, current, refresh }) {
     addScope: (cards) => submitScope(run, current, cards),
     runChecks: () => submitChecks(run, current),
     block: () => submitBlock(run, current, blockReason, () => setBlockReason('')),
+    unblock: () => submitUnblock(run, current),
     confirmAction: async () => {
       const ok = await submitConfirm(run, current, confirm)
       if (ok) setConfirm(null)
@@ -1114,6 +1139,7 @@ export function ReleasesScreen({ transport }) {
     addScope: commands.addScope,
     runChecks: commands.runChecks,
     block: commands.block,
+    unblock: commands.unblock,
     push: commands.openPush,
     cancel: commands.openCancel,
   }

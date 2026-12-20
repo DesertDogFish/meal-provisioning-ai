@@ -236,6 +236,42 @@ describe('release_block', () => {
   });
 });
 
+describe('release_unblock', () => {
+  it('снимает блокировку и пишет release_unblock с прежней причиной', () => {
+    runtime.create({ id: RELEASE_ID, releaseBranch: RELEASE_BRANCH });
+    runtime.block({ release: RELEASE_ID, reason: 'стабилизация' });
+
+    const unblocked = runtime.unblock({ release: RELEASE_ID });
+
+    assert.equal(unblocked.blocked, false);
+    assert.equal(unblocked.blockReason, null);
+    assert.equal(store.releases.get(RELEASE_ID).blocked, false);
+    const [event] = store.events.list({ kind: 'release_unblock' });
+    assert.equal(event.actor, 'lead');
+    assert.deepEqual(event.payload, { releaseId: RELEASE_ID, reason: 'стабилизация' });
+  });
+
+  it('незаблокированный релиз: флаг остаётся снятым, событие честно с reason null', () => {
+    runtime.create({ id: RELEASE_ID, releaseBranch: RELEASE_BRANCH });
+
+    const same = runtime.unblock({ release: RELEASE_ID });
+
+    assert.equal(same.blocked, false);
+    const [event] = store.events.list({ kind: 'release_unblock' });
+    assert.deepEqual(event.payload, { releaseId: RELEASE_ID, reason: null });
+  });
+
+  it('неизвестный релиз - RELEASE_NOT_FOUND, агент потока - RELEASE_FORBIDDEN', () => {
+    runtime.create({ id: RELEASE_ID, releaseBranch: RELEASE_BRANCH });
+
+    assert.equal(errorCode(() => runtime.unblock({ release: 'rel-nope' })), ERROR_CODES.RELEASE_NOT_FOUND);
+    assert.equal(
+      errorCode(() => makeRuntime({ actor: 'agent' }).unblock({ release: RELEASE_ID })),
+      ERROR_CODES.RELEASE_FORBIDDEN,
+    );
+  });
+});
+
 describe('release_cancel', () => {
   it('confirm обязателен: без него релиз не отменяется', () => {
     runtime.create({ id: RELEASE_ID, releaseBranch: RELEASE_BRANCH });
@@ -257,6 +293,19 @@ describe('release_cancel', () => {
     assert.equal(event.actor, 'lead');
   });
 
+  it('отмена заблокированного релиза снимает блок и пишет причину в release_cancelled', () => {
+    runtime.create({ id: RELEASE_ID, releaseBranch: RELEASE_BRANCH });
+    runtime.block({ release: RELEASE_ID, reason: 'стабилизация' });
+
+    const cancelled = runtime.cancel({ release: RELEASE_ID, confirm: true });
+
+    assert.equal(cancelled.status, 'cancelled');
+    assert.equal(cancelled.blocked, false);
+    assert.equal(cancelled.blockReason, null);
+    const [event] = store.events.list({ kind: 'release_cancelled' });
+    assert.deepEqual(event.payload, { releaseId: RELEASE_ID, reason: 'стабилизация' });
+  });
+
   it('повторная отмена - INVALID_STATE, неизвестный релиз - RELEASE_NOT_FOUND', () => {
     runtime.create({ id: RELEASE_ID, releaseBranch: RELEASE_BRANCH });
     runtime.cancel({ release: RELEASE_ID, confirm: true });
@@ -265,11 +314,16 @@ describe('release_cancel', () => {
     assert.equal(errorCode(() => runtime.cancel({ release: 'rel-nope', confirm: true })), ERROR_CODES.RELEASE_NOT_FOUND);
   });
 
-  it('агент потока не может отменить релиз', () => {
+  it('агент потока не может отменить релиз: отказ подписан release_cancel, не release_show', () => {
     runtime.create({ id: RELEASE_ID, releaseBranch: RELEASE_BRANCH });
     const agentRuntime = makeRuntime({ actor: 'agent' });
 
-    assert.equal(errorCode(() => agentRuntime.cancel({ release: RELEASE_ID, confirm: true })), ERROR_CODES.RELEASE_FORBIDDEN);
+    assert.throws(
+      () => agentRuntime.cancel({ release: RELEASE_ID, confirm: true }),
+      (error) => error.code === ERROR_CODES.RELEASE_FORBIDDEN
+        && error.message.startsWith('release_cancel:')
+        && !error.message.includes('release_show'),
+    );
     assert.equal(store.releases.get(RELEASE_ID).status, 'preparing');
   });
 });

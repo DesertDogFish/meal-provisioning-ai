@@ -203,7 +203,7 @@ JSON-дамп — архив и формат импорта/экспорта (`b
 | Пул | `pool_show`, `pool_change`, `model_catalog` | состав и занятость пула, регистрация модели в профиле DSH |
 | Настройки | `setting_show`, `setting_change`, `setting_propose` | свитч прав: владелец всегда, оркестратор по `ownerInstruction` и `automation.leadCanChangeSettings`, агент только предлагает |
 | Метрики | `metric_show`, `log_tail` | агрегаты store за окно и хвост журнала по курсору |
-| Релизы | `release_create`, `release_scope`, `release_show`, `release_checks`, `release_push`, `release_block`, `release_cancel` | скоуп закреплён, проверки, push/PR/merge (`confirm`), блокировка и отмена |
+| Релизы | `release_create`, `release_scope`, `release_show`, `release_checks`, `release_push`, `release_block`, `release_unblock`, `release_cancel` | скоуп закреплён, проверки, push/PR/merge (`confirm`), блокировка и её снятие, отмена |
 | CI | `ci_status`, `check_run` | статус ветки/ПР через GitProvider; сохранённые проверки релиза и stage-события карточки |
 | Обслуживание | `backup_create`, `backup_restore`, `prune_run` | снимок store, восстановление копии (только владелец, `confirm`, в `target`), ретенция журналов (`confirm`) |
 | Эксперименты | `experiment_list`, `experiment_start`, `experiment_stop` | A/B-петля настроек и её статусы |

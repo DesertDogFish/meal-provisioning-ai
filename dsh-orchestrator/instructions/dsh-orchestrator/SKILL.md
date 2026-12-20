@@ -81,7 +81,7 @@ whenToUse: The user says "режим оркестратора", asks to take the
   `iteration_close` (закрытие итерации: метрика, ретро, guard),
   `journal_fix` (правка/удаление ошибочной строки журнала по id с событием и перерендером).
 - **Релизы, CI и проверки:** `release_create`, `release_scope`, `release_show`, `release_checks`,
-  `release_push`, `release_block`, `release_cancel`; `ci_status`, `check_run`;
+  `release_push`, `release_block`, `release_unblock`, `release_cancel`; `ci_status`, `check_run`;
   `guard_check`; git-хуки — `hook_install`, `hook_uninstall`.
 - **Улучшения и уведомления:** `improvement_list`, `improvement_choose`, `improvement_close`;
   `notification_list`, `notification_ack`, `notification_ack_all`.

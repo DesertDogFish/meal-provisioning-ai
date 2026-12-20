@@ -307,6 +307,11 @@ export const O2_EVENT_REGISTRY = Object.freeze({
     cards: opt('stringArray'),
     reason: opt('textOrNull'),
   }),
+  release_unblock: contract(false, {
+    releaseId: req('text'),
+    cards: opt('stringArray'),
+    reason: opt('textOrNull'),
+  }),
   release_cancelled: contract(false, {
     releaseId: req('text'),
     cards: opt('stringArray'),

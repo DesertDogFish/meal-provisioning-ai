@@ -1252,6 +1252,7 @@ var ROUTES = Object.freeze({
   releaseChecks: Object.freeze({ method: "POST", path: "/releases/checks" }),
   releasePush: Object.freeze({ method: "POST", path: "/releases/push" }),
   releaseBlock: Object.freeze({ method: "POST", path: "/releases/block" }),
+  releaseUnblock: Object.freeze({ method: "POST", path: "/releases/unblock" }),
   releaseCancel: Object.freeze({ method: "POST", path: "/releases/cancel" }),
   experimentList: Object.freeze({ method: "GET", path: "/experiments" }),
   experimentStart: Object.freeze({ method: "POST", path: "/experiments/start" }),
@@ -1350,6 +1351,7 @@ function createTransport({ fetchImpl, baseUrl = PANEL_BASE, location = globalThi
     releaseChecks: (params) => call("releaseChecks", params),
     releasePush: (params) => call("releasePush", params),
     releaseBlock: (params) => call("releaseBlock", params),
+    releaseUnblock: (params) => call("releaseUnblock", params),
     soul: (role) => call("soul", { role }),
     notifications: (params = {}) => call("notifications", params),
     notificationAck: (id) => call("notificationAck", { id }),
@@ -14264,6 +14266,7 @@ var RELEASE_TOOLS = Object.freeze({
   checks: "releaseChecks",
   push: "releasePush",
   block: "releaseBlock",
+  unblock: "releaseUnblock",
   cancel: "releaseCancel"
 });
 var RELEASE_STATUSES = Object.freeze(["preparing", "running", "blocked", "pushing", "done", "cancelled"]);
@@ -14559,6 +14562,9 @@ function pushNotice(result) {
 function blockNotice(release) {
   return { tone: "warning", title: "Мержи заблокированы", text: release.blockReason ?? "причина не указана" };
 }
+function unblockNotice(release) {
+  return { tone: "success", title: "Мержи разблокированы", text: release.name + " · " + release.id };
+}
 function cancelNotice(release) {
   return { tone: "info", title: "Релиз отменён", text: release.name + " · " + release.id };
 }
@@ -14784,8 +14790,8 @@ function ReleaseChecks({ detailState, pending, onRun }) {
   const summary = checksSummary(checks);
   return /* @__PURE__ */ import_react27.default.createElement("section", { className: "release-section", "aria-label": "Проверки релиза" }, /* @__PURE__ */ import_react27.default.createElement("div", { className: "release-section-head" }, /* @__PURE__ */ import_react27.default.createElement("h3", null, "Проверки"), /* @__PURE__ */ import_react27.default.createElement("span", { className: "metric-sub" }, checks === null ? loading ? "…" : "не подключено" : summary.total ? summary.passed + " ok · " + summary.failed + " упало" : "не запускались"), /* @__PURE__ */ import_react27.default.createElement("button", { "data-tip": "Запустить проверки релиза на хосте", className: "btn btn-secondary btn-sm", type: "button", onClick: onRun, disabled: pending }, /* @__PURE__ */ import_react27.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }), "Прогнать")), checks === null ? loading ? /* @__PURE__ */ import_react27.default.createElement("p", { className: "release-loading", role: "status" }, /* @__PURE__ */ import_react27.default.createElement("i", { className: "i i-refresh", "aria-hidden": "true" }), "Загружаю проверки…") : /* @__PURE__ */ import_react27.default.createElement("p", { className: "field-hint hint-lock" }, /* @__PURE__ */ import_react27.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), "не подключено: роут не отдаёт проверки") : checks.length ? /* @__PURE__ */ import_react27.default.createElement("ul", { className: "release-checks" }, checks.map((check) => /* @__PURE__ */ import_react27.default.createElement("li", { className: "release-check " + (check.ok ? "is-ok" : "is-fail"), key: check.id ?? check.name }, /* @__PURE__ */ import_react27.default.createElement("i", { className: "i " + (check.ok ? "i-check" : "i-x"), "aria-hidden": "true" }), /* @__PURE__ */ import_react27.default.createElement("span", { className: "release-check-name" }, check.name), /* @__PURE__ */ import_react27.default.createElement("span", { className: "release-check-num" }, Object.entries(check.numbers).map(([key, value]) => key + ": " + value).join(" · ")), /* @__PURE__ */ import_react27.default.createElement("span", { className: "release-check-meta" }, check.durationSec === null ? null : check.durationSec + " с", check.ts ? " · " + formatReleaseDate(check.ts) : null)))) : /* @__PURE__ */ import_react27.default.createElement("p", { className: "feed-hint" }, "Проверки не запускались."));
 }
-function ReleaseBlock({ release, reason, onReason, onBlock, pending }) {
-  return /* @__PURE__ */ import_react27.default.createElement("section", { className: "release-section", "aria-label": "Блокировка мержей" }, /* @__PURE__ */ import_react27.default.createElement("div", { className: "release-section-head" }, /* @__PURE__ */ import_react27.default.createElement("h3", null, "Блокировка мержей"), /* @__PURE__ */ import_react27.default.createElement("span", { className: "release-flag" + (release.blocked ? " is-blocked" : "") }, /* @__PURE__ */ import_react27.default.createElement("i", { className: "i " + (release.blocked ? "i-lock" : "i-check"), "aria-hidden": "true" }), release.blocked ? "заблокированы" : "открыты")), release.blocked ? /* @__PURE__ */ import_react27.default.createElement("div", { className: "notice notice--warning" }, /* @__PURE__ */ import_react27.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), /* @__PURE__ */ import_react27.default.createElement("span", null, "Мержи заблокированы", release.blockReason ? ": " + release.blockReason : "", ". Разблокировка - только владелец: у панели нет роута release_unblock.")) : /* @__PURE__ */ import_react27.default.createElement("div", { className: "release-block-form" }, /* @__PURE__ */ import_react27.default.createElement(
+function ReleaseBlock({ release, reason, onReason, onBlock, onUnblock, pending }) {
+  return /* @__PURE__ */ import_react27.default.createElement("section", { className: "release-section", "aria-label": "Блокировка мержей" }, /* @__PURE__ */ import_react27.default.createElement("div", { className: "release-section-head" }, /* @__PURE__ */ import_react27.default.createElement("h3", null, "Блокировка мержей"), /* @__PURE__ */ import_react27.default.createElement("span", { className: "release-flag" + (release.blocked ? " is-blocked" : "") }, /* @__PURE__ */ import_react27.default.createElement("i", { className: "i " + (release.blocked ? "i-lock" : "i-check"), "aria-hidden": "true" }), release.blocked ? "заблокированы" : "открыты")), release.blocked ? /* @__PURE__ */ import_react27.default.createElement(import_react27.default.Fragment, null, /* @__PURE__ */ import_react27.default.createElement("div", { className: "notice notice--warning" }, /* @__PURE__ */ import_react27.default.createElement("i", { className: "i i-lock", "aria-hidden": "true" }), /* @__PURE__ */ import_react27.default.createElement("span", null, "Мержи заблокированы", release.blockReason ? ": " + release.blockReason : "", ".")), /* @__PURE__ */ import_react27.default.createElement("div", { className: "release-block-form" }, /* @__PURE__ */ import_react27.default.createElement("button", { "data-tip": "Снять блокировку мержей в релиз", className: "btn btn-secondary btn-sm", type: "button", onClick: onUnblock, disabled: pending }, /* @__PURE__ */ import_react27.default.createElement("i", { className: "i i-check", "aria-hidden": "true" }), "Разблокировать мержи"))) : /* @__PURE__ */ import_react27.default.createElement("div", { className: "release-block-form" }, /* @__PURE__ */ import_react27.default.createElement(
     "input",
     {
       className: "input",
@@ -14862,6 +14868,7 @@ function ReleasePanel({ release, detailState, transport, handlers }) {
       reason: handlers.blockReason,
       onReason: handlers.setBlockReason,
       onBlock: handlers.block,
+      onUnblock: handlers.unblock,
       pending: handlers.pending
     }
   ), /* @__PURE__ */ import_react27.default.createElement(ReleaseActions, { release: shown, pending: handlers.pending, onPush: handlers.push, onCancel: handlers.cancel }), /* @__PURE__ */ import_react27.default.createElement(ActionNotice2, { notice: handlers.notice }));
@@ -14915,6 +14922,14 @@ async function submitBlock(run, current, reason, onDone) {
   );
   if (!result.error) onDone();
 }
+function submitUnblock(run, current) {
+  if (!current) return;
+  void run(
+    RELEASE_TOOLS.unblock,
+    { release: current.id },
+    (payload) => unblockNotice(parseReleaseResult(payload))
+  );
+}
 async function submitConfirm(run, current, confirm) {
   if (!current || !confirm) return false;
   const result = confirm.kind === "push" ? await run(RELEASE_TOOLS.push, { release: current.id, confirm: true }, (payload) => pushNotice(parsePushResult(payload))) : await run(RELEASE_TOOLS.cancel, { release: current.id, confirm: true }, (payload) => cancelNotice(parseReleaseResult(payload)));
@@ -14942,6 +14957,7 @@ function useReleaseCommands({ transport, current, refresh }) {
     addScope: (cards) => submitScope(run, current, cards),
     runChecks: () => submitChecks(run, current),
     block: () => submitBlock(run, current, blockReason, () => setBlockReason("")),
+    unblock: () => submitUnblock(run, current),
     confirmAction: async () => {
       const ok = await submitConfirm(run, current, confirm);
       if (ok) setConfirm(null);
@@ -14986,6 +15002,7 @@ function ReleasesScreen({ transport }) {
     addScope: commands.addScope,
     runChecks: commands.runChecks,
     block: commands.block,
+    unblock: commands.unblock,
     push: commands.openPush,
     cancel: commands.openCancel
   };

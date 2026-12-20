@@ -54,6 +54,7 @@ const RELEASES_SCOPE = RELEASES + '/scope'
 const RELEASES_CHECKS = RELEASES + '/checks'
 const RELEASES_PUSH = RELEASES + '/push'
 const RELEASES_BLOCK = RELEASES + '/block'
+const RELEASES_UNBLOCK = RELEASES + '/unblock'
 const RELEASES_CANCEL = RELEASES + '/cancel'
 const EXPERIMENTS = '/api/orchestrator/experiments'
 const EXPERIMENTS_START = EXPERIMENTS + '/start'
@@ -1258,17 +1259,26 @@ test('releases: неизвестный релиз - 404, пустой скоуп
   }, { seed: seedRelease })
 })
 
-test('releases: block и cancel меняют релиз, повтор отмены - отказ', async () => {
+test('releases: block, unblock и cancel меняют релиз, повтор отмены - отказ', async () => {
   await withRoutes(async ({ routes, store }) => {
     const blocked = await call(routes, RELEASES_BLOCK, { method: 'POST', body: { release: 'rel-1', reason: 'стенд' } })
     assert.equal(blocked.status, 200)
     assert.equal(blocked.body.blocked, true)
     assert.equal(blocked.body.blockReason, 'стенд')
+    const unblocked = await call(routes, RELEASES_UNBLOCK, { method: 'POST', body: { release: 'rel-1' } })
+    assert.equal(unblocked.status, 200)
+    assert.equal(unblocked.body.blocked, false)
+    assert.equal(unblocked.body.blockReason, null)
+    assert.deepEqual(store.events.list({ kind: 'release_unblock', limit: 1 })[0].payload, { releaseId: 'rel-1', reason: 'стенд' })
+    // Повторная блокировка перед отменой: отмена терминальна, снимает флаг и пишет снятую причину.
+    await call(routes, RELEASES_BLOCK, { method: 'POST', body: { release: 'rel-1', reason: 'стенд' } })
     const cancelled = await call(routes, RELEASES_CANCEL, { method: 'POST', body: { release: 'rel-1', confirm: true } })
     assert.equal(cancelled.status, 200)
     assert.equal(cancelled.body.status, 'cancelled')
+    assert.equal(cancelled.body.blocked, false)
+    assert.equal(cancelled.body.blockReason, null)
     assert.equal(store.releases.get('rel-1').status, 'cancelled')
-    assert.equal(store.events.list({ kind: 'release_cancelled', limit: 1 }).length, 1)
+    assert.deepEqual(store.events.list({ kind: 'release_cancelled', limit: 1 })[0].payload, { releaseId: 'rel-1', reason: 'стенд' })
     const again = await call(routes, RELEASES_CANCEL, { method: 'POST', body: { release: 'rel-1', confirm: true } })
     assert.equal(again.status, 400)
     assert.equal(again.body.code, 'INVALID_STATE')
@@ -1583,9 +1593,11 @@ test('транспорт релиза: checks и push идут POST-путями
   })
   await transport.releaseChecks({ release: 'rel-1' })
   await transport.releasePush({ release: 'rel-1', confirm: true })
+  await transport.releaseUnblock({ release: 'rel-1' })
   assert.deepEqual(calls, [
     ['POST', PANEL_BASE + '/releases/checks', JSON.stringify({ release: 'rel-1' })],
     ['POST', PANEL_BASE + '/releases/push', JSON.stringify({ release: 'rel-1', confirm: true })],
+    ['POST', PANEL_BASE + '/releases/unblock', JSON.stringify({ release: 'rel-1' })],
   ])
 })
 
