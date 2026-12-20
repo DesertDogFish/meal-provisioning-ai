@@ -169,3 +169,15 @@ describe('конфигурация', () => {
     assert.throws(() => createMaintenanceTools({ store, root: 42 }), isCode('INVALID_ARGUMENT'));
   });
 });
+
+describe('backup_create: окно storage.backupKeep', () => {
+  it('storage.backupKeep=1 оставляет только самый свежий снимок', () => {
+    store.settings.set('storage.backupKeep', 1);
+    const first = tools.backupCreate();
+    const second = tools.backupCreate();
+    assert.equal(second.keep, 1);
+    assert.equal(fs.existsSync(first.path), false);
+    assert.equal(fs.existsSync(second.path), true);
+    assert.equal(fs.readdirSync(path.join(dir, 'backups')).filter((name) => name.endsWith('.db')).length, 1);
+  });
+});

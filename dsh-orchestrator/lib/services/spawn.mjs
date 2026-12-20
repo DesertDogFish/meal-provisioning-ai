@@ -338,6 +338,7 @@ function pickSlot({ store, card, role, settings, pool, now = new Date(), resumeA
  * поэтому spawn_request должен поднять её тем же агентом в том же worktree.
  */
 function resumableCardAgent({ store, card, role, settings, now }) {
+  if (value(settings, 'agent.reuse', true) === false) return null;
   if (!card?.currentAgent) return null;
   const agent = store.agents?.get?.(card.currentAgent);
   if (!agent || agent.retiredAt) return null;
@@ -353,7 +354,8 @@ function resumableCardAgent({ store, card, role, settings, now }) {
 
 /** Шаг 11 O.5: тот же агент на карточке+роли или новое имя в том же worktree. */
 function resolveAgent({ store, card, role, slot, slotNumber, settings, contextTokens, now }) {
-  const reuse = reusableAgent({
+  // k5954: agent.reuse=false - всегда новый агент; по умолчанию живой агент переиспользуется.
+  const reuse = value(settings, 'agent.reuse', true) === false ? null : reusableAgent({
     store, card, role, model: slot.model,
     maxSessionMinutes: value(settings, 'agents.maxSessionMinutes', 60),
     maxContextTokens: value(settings, 'agents.maxContextTokens', 0),

@@ -28,6 +28,7 @@ import SETTINGS_CSS from '../styles/settings-css.js'
 import { createTransport, notConnected, ToolError } from '../transport.js'
 import { StateView, STATES_CSS } from './states.jsx'
 import { Component as SettingsAccess } from './access.jsx'
+import { deprecatedSettingReason } from '../../lib/store/settings-audit.mjs'
 
 /** Главный маршрут экрана: остальные - разделы и подстраницы. */
 export const path = '/settings'
@@ -204,6 +205,12 @@ function kindOfType(type, editable) {
  */
 export function settingMeta(key, value, entry) {
   const known = REGISTRY.get(key)
+  // k5954: устаревший ключ показывается только для чтения с причиной, а не живым контролом.
+  const reason = entry?.deprecated === true ? (entry.description || deprecatedSettingReason(key)) : null
+  if (reason) {
+    const hint = String(reason).replace(/^Устарело:\s*/, '')
+    return { ...(known ?? { section: entry?.section ?? 'all', label: key }), kind: 'readonly', hint: 'Устарело: ' + hint }
+  }
   if (known) return known
   const pattern = KEY_PATTERNS.find((rule) => rule.pattern.test(key))
   if (pattern) return pattern.spec
@@ -266,6 +273,7 @@ function registryEntryOf(raw) {
     type: typeof raw.type === 'string' ? raw.type : null,
     section: typeof raw.section === 'string' ? raw.section : null,
     editable: raw.editable !== false,
+    deprecated: raw.deprecated === true,
     description: typeof raw.description === 'string' ? raw.description : '',
   }
 }

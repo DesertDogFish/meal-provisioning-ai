@@ -952,8 +952,6 @@ test('рычаги тулбара: состояние читается из GET 
   settings.board.intakeOpen = true
   settings.flow.manualMode = true
   settings.board.stop = true
-  settings.release.autoPush = true
-  settings.automation.autoRetry = true
   const { transport } = fakeTransport({ settings })
   const hostElement = await mount(React.createElement(BoardView, { transport }))
 
@@ -966,13 +964,14 @@ test('рычаги тулбара: состояние читается из GET 
   assert.equal(sw('Приём из Triage').checked, true)
   assert.equal(sw('Ручной режим').checked, true)
   assert.equal(hostElement.querySelector('.stop-btn').getAttribute('aria-pressed'), 'true')
-  assert.equal(chip('Авто-пуш').getAttribute('aria-pressed'), 'true')
   assert.equal(chip('Авто-мерж ПР').getAttribute('aria-pressed'), 'false')
-  assert.equal(chip('Авто-ретраи').getAttribute('aria-pressed'), 'true')
   assert.equal(chip('Failover модели').getAttribute('aria-pressed'), 'false')
+  // k5954: устаревшие ключи (release.autoPush, automation.autoRetry) не рисуются живыми рычагами.
+  assert.equal(chip('Авто-пуш'), undefined)
+  assert.equal(chip('Авто-ретраи'), undefined)
   assert.ok(hostElement.querySelector('.scope-line').textContent.includes('Режим: релизы'))
   for (const node of [seg('Канбан'), seg('Релиз'), hostElement.querySelector('.stop-btn'),
-    chip('Авто-пуш'), chip('Авто-мерж ПР'), chip('Авто-ретраи'), chip('Failover модели')]) {
+    chip('Авто-мерж ПР'), chip('Failover модели')]) {
     assert.equal(node.disabled, false, 'кнопка не заглушка: ' + node.textContent.trim())
   }
   assert.equal(sw('Приём из Triage').disabled, false)
@@ -1001,15 +1000,9 @@ test('рычаги тулбара: клик по каждому шлёт setting
   await click(stop())
   await flush()
   assert.equal(stop().getAttribute('aria-pressed'), 'true')
-  await click(chip('Авто-пуш'))
-  await flush()
-  assert.equal(chip('Авто-пуш').getAttribute('aria-pressed'), 'true')
   await click(chip('Авто-мерж ПР'))
   await flush()
   assert.equal(chip('Авто-мерж ПР').getAttribute('aria-pressed'), 'true')
-  await click(chip('Авто-ретраи'))
-  await flush()
-  assert.equal(chip('Авто-ретраи').getAttribute('aria-pressed'), 'true')
   await click(chip('Failover модели'))
   await flush()
   assert.equal(chip('Failover модели').getAttribute('aria-pressed'), 'true')
@@ -1019,9 +1012,7 @@ test('рычаги тулбара: клик по каждому шлёт setting
     ['board.intakeOpen', true],
     ['flow.manualMode', true],
     ['board.stop', true],
-    ['release.autoPush', true],
     ['release.autoMergePr', true],
-    ['automation.autoRetry', true],
     ['automation.failoverModels', true],
   ])
 

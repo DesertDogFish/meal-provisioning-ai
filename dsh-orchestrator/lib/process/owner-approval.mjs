@@ -148,5 +148,6 @@ export function describeOwnerApproval(res) {
   if (!res) return 'разрешения владельца нет';
   if (res.ok === false) return res.reason;
   const until = res.expiresAt ? `действует до ${res.expiresAt.toISOString()}` : 'срок не задан';
-  return `${res.quote} (источник: ${res.source}; ${until})`;
+  const by = typeof res.by === 'string' && res.by.trim() ? '; разрешил: ' + res.by.trim() : '';
+  return `${res.quote} (источник: ${res.source}${by}; ${until})`;
 }

@@ -31,6 +31,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import EXPERIMENTS_CSS from '../styles/experiments-css.js'
 import { createTransport, isNotConnected, notConnected, ToolError } from '../transport.js'
 import { StateView, STATES_CSS } from './states.jsx'
+import { isDeprecatedSetting } from '../../lib/store/settings-audit.mjs'
 
 /* ---------- рычаги §15.3 ---------- */
 
@@ -47,7 +48,7 @@ export const EXPERIMENT_LEVERS = Object.freeze([
   { no: 10, key: 'pool.maxWorkers', variants: '1 / 3 на модель', metric: 'throughput, токены/карточка', rule: 'больше без роста токенов', direction: 'up' },
   { no: 11, key: 'agent.reuse', variants: 'переиспользовать / новый', metric: 'total_min, качество', rule: 'дешевле без падения', direction: 'down' },
   { no: 12, key: 'done.limit', variants: '15 / 10', metric: 'откаты, потери', rule: '0 откатов', direction: 'down' },
-])
+].filter((lever) => !isDeprecatedSetting(lever.key)))
 
 export function leverOf(key) {
   return EXPERIMENT_LEVERS.find((lever) => lever.key === key)
