@@ -118,9 +118,10 @@ export function createAutoIterationQueueRepository(db) {
     'UPDATE auto_iteration_queue SET status = \'failed\', next_attempt_at = ?, last_error = ?, '
     + 'worker_id = NULL, lease_until = NULL, updated_at = ? WHERE id = ? AND status = \'running\' AND worker_id = ?',
   );
+  // k6022: блокировка - исход владельца lease, как complete/fail: чужой воркер строку не меняет.
   const blockStmt = db.prepare(
     'UPDATE auto_iteration_queue SET status = \'blocked\', last_error = ?, '
-    + 'worker_id = NULL, lease_until = NULL, updated_at = ? WHERE id = ? AND status IN (\'running\',\'failed\')',
+    + 'worker_id = NULL, lease_until = NULL, updated_at = ? WHERE id = ? AND status = \'running\' AND worker_id = ?',
   );
   const releaseStmt = db.prepare(
     'UPDATE auto_iteration_queue SET status = \'pending\', attempts = MAX(attempts - 1, 0), next_attempt_at = ?, '
@@ -217,10 +218,10 @@ export function createAutoIterationQueueRepository(db) {
         String(error ?? '').slice(0, 4000), at, Number(id), requireText(workerId, 'auto_iteration_queue.workerId'));
       return toJob(getStmt.get(Number(id)));
     },
-    /** Детерминированная блокировка: повторов нет до ручного requeue. */
-    block(id, { error = '', now = new Date() } = {}) {
+    /** Детерминированная блокировка владельцем lease: повторов нет до ручного requeue. */
+    block(id, { workerId, error = '', now = new Date() } = {}) {
       const at = isoTime(now, 'auto_iteration_queue.now');
-      blockStmt.run(String(error ?? '').slice(0, 4000), at, Number(id));
+      blockStmt.run(String(error ?? '').slice(0, 4000), at, Number(id), requireText(workerId, 'auto_iteration_queue.workerId'));
       return toJob(getStmt.get(Number(id)));
     },
     /** Захват не дошёл до воркера (spawn упал): попытка не считается, задание ждёт сразу. */

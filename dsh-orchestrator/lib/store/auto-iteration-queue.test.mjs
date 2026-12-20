@@ -1,9 +1,14 @@
 // k6002: durable-очередь автозакрытия - идемпотентная постановка, lease, восстановление,
 // backoff, блокировка и ручной requeue.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, it } from 'node:test';
 
 import { openStore } from './index.mjs';
+import { SCHEMA_VERSION } from './db.mjs';
 import { backoffSeconds, nextAttemptAt } from './auto-iteration-queue.mjs';
 
 const T0 = '2026-12-20T12:00:00.000Z';
@@ -132,7 +137,7 @@ describe('k6002: исходы', () => {
   it('block держит до ручного requeue, requeue даёт свежий бюджет', () => {
     queue().enqueue({ cardId: 'k1', doneAt: at(0), now: at(1) });
     const job = queue().claim({ ...lease, now: at(2) });
-    queue().block(job.id, { error: 'красный guard', now: at(3) });
+    queue().block(job.id, { workerId: 'w1', error: 'красный guard', now: at(3) });
     assert.equal(queue().get(job.id).status, 'blocked');
     assert.equal(queue().claim({ ...lease, now: at(100) }), null, 'blocked сам не повторяется');
     const requeued = queue().requeue({ cardId: 'k1', now: at(101) });
@@ -144,6 +149,18 @@ describe('k6002: исходы', () => {
     assert.equal(claimed.attempts, 1);
   });
 
+  it('block принимает только владельца lease: после перехвата старый воркер не блокирует', () => {
+    queue().enqueue({ cardId: 'k1', doneAt: at(0), now: at(1) });
+    const first = queue().claim({ ...lease, now: at(2) }); // lease до at(3)
+    assert.equal(queue().block(first.id, { workerId: 'w2', error: 'чужой', now: at(2) }).status, 'running', 'чужой lease не блокирует');
+    const second = queue().claim({ workerId: 'w2', leaseMs: 60000, now: at(4) });
+    assert.equal(second.workerId, 'w2', 'просроченный lease перехвачен');
+    assert.equal(queue().block(first.id, { workerId: 'w1', error: 'просрочен', now: at(5) }).status, 'running', 'старый владелец не блокирует');
+    const blocked = queue().block(first.id, { workerId: 'w2', error: 'красный guard', now: at(6) });
+    assert.equal(blocked.status, 'blocked');
+    assert.equal(blocked.workerId, null);
+  });
+
   it('release возвращает попытку: spawn не дошёл до воркера', () => {
     queue().enqueue({ cardId: 'k1', doneAt: at(0), now: at(1) });
     const job = queue().claim({ ...lease, now: at(2) });
@@ -151,5 +168,51 @@ describe('k6002: исходы', () => {
     assert.equal(released.status, 'pending');
     assert.equal(released.attempts, 0);
     assert.equal(queue().claim({ ...lease, now: at(4) }).attempts, 1);
+  });
+});
+
+describe('k6022: миграция схемы v19 -> v20', () => {
+  it('создаёт auto_iteration_queue и сохраняет данные store; версия 20', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'auto-iteration-migration-'));
+    try {
+      const file = path.join(dir, 'orchestrator.db');
+      const seeded = openStore({ file });
+      seeded.settings.set('autoIteration.enabled', true);
+      seeded.close();
+
+      // Состояние v19: таблицы очереди ещё нет, версия схемы отстаёт.
+      const raw = new DatabaseSync(file);
+      raw.exec('DROP TABLE auto_iteration_queue');
+      raw.exec('PRAGMA user_version = 19');
+      raw.close();
+
+      const migrated = openStore({ file });
+      try {
+        assert.equal(SCHEMA_VERSION, 20);
+        const check = new DatabaseSync(file, { readOnly: true });
+        try {
+          assert.equal(Number(check.prepare('PRAGMA user_version').get().user_version), 20);
+          assert.deepEqual(
+            check.prepare('PRAGMA table_info(auto_iteration_queue)').all().map((row) => row.name),
+            ['id', 'card_id', 'done_at', 'status', 'attempts', 'next_attempt_at', 'lease_until',
+              'worker_id', 'last_error', 'created_at', 'updated_at'],
+          );
+          const indexes = check.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'auto_iteration_queue'")
+            .all().map((row) => row.name);
+          assert.ok(indexes.includes('idx_auto_iteration_queue_due'), indexes.join(','));
+          assert.ok(indexes.includes('idx_auto_iteration_queue_lease'), indexes.join(','));
+        } finally {
+          check.close();
+        }
+        assert.equal(migrated.settings.get('autoIteration.enabled', false), true, 'настройки store сохранены');
+        const enqueued = migrated.autoIterationQueue.enqueue({ cardId: 'k1', doneAt: at(0), now: at(1) });
+        assert.equal(enqueued.created, true);
+        assert.equal(migrated.autoIterationQueue.claim({ ...lease, now: at(2) }).id, enqueued.job.id);
+      } finally {
+        migrated.close();
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
   });
 });

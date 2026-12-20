@@ -72,7 +72,7 @@ export function runAutoIterationJob({
   const failOrBlock = (error) => {
     const message = bounded(error instanceof Error ? error.message : error);
     if (job.attempts >= maxAttempts) {
-      queue.block(job.id, { error: message + ' · попыток ' + job.attempts + ' - нужен ручной requeue', now: at });
+      queue.block(job.id, { workerId, error: message + ' · попыток ' + job.attempts + ' - нужен ручной requeue', now: at });
       emitAutoIterationFailure(store, { cardId: job.cardId, message, blocked: true, now: at });
       log('blocked: ' + message);
       return { status: 'blocked', jobId: job.id, cardId: job.cardId, reason: message };
@@ -126,7 +126,7 @@ export function runAutoIterationJob({
     });
     if (outcome.status === 'red') {
       const message = problems.map(problemLine).join('\n') || outcome.excerpt || 'красный guard закрытия';
-      queue.block(job.id, { error: message, now: at });
+      queue.block(job.id, { workerId, error: message, now: at });
       emitAutoIterationGuardRed(store, {
         cardId: card.id, message, now: at,
         problems: problems.map((problem) => ({ ...problem, section: problem.section ?? sectionForRule(problem.rule) })),

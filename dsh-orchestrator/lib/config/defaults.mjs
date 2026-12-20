@@ -57,6 +57,16 @@ export const CONFIG_SCHEMA = Object.freeze({
     maxLines: isIntAtLeast(1),
   }),
   agents: Object.freeze({ maxSessionMinutes: isIntAtLeast(0), maxWorkersWarn: isIntAtLeast(1) }),
+  // k6022: автозакрытие Done-итераций - границы те же, что у реестра settings.
+  autoIteration: Object.freeze({
+    enabled: isBoolean,
+    limit: (value) => (Number.isInteger(value) && value >= 1 && value <= 50 ? true : 'целое 1..50'),
+    timeoutSec: (value) => (Number.isInteger(value) && value >= 10 && value <= 600 ? true : 'целое 10..600'),
+    maxAttempts: (value) => (Number.isInteger(value) && value >= 1 && value <= 20 ? true : 'целое 1..20'),
+    backoffSec: (value) => (Array.isArray(value) && value.length >= 1 && value.length <= 10
+      && value.every((item) => Number.isInteger(item) && item >= 1)
+      ? true : 'массив целых >= 1 (1-10 ступеней)'),
+  }),
   // k5977: раскладка продукта - только по явной настройке, не хардкодом в рантайме.
   product: Object.freeze({
     scriptsDir: isText,
