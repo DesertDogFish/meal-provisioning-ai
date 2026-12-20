@@ -23,6 +23,7 @@ import { ConfigToolError, createConfigTools } from './config.mjs';
 import { EXPERIMENT_STATUSES, ExperimentToolError, createExperimentTools } from './experiments.mjs';
 import { MAX_STAGE_SEC, STAGE_NAMES, createFlowTools } from './flow.mjs';
 import { JournalToolError, createJournalTools } from './journals.mjs';
+import { ReviewToolError, createReviewTools } from './reviews.mjs';
 import { MaintenanceToolError, createMaintenanceTools } from './maintenance.mjs';
 import { MetricToolError, createMetricTools } from './metrics.mjs';
 import { ModelToolError, createModelTools } from './models.mjs';
@@ -609,7 +610,7 @@ export function defineTool({ name, description, parameters, invoke, render = (_a
           || error instanceof ReleaseToolError || error instanceof ProviderError
           || error instanceof CiToolError || error instanceof ExperimentToolError
           || error instanceof MaintenanceToolError || error instanceof NotificationToolError
-          || error instanceof JournalToolError
+          || error instanceof JournalToolError || error instanceof ReviewToolError
           || error instanceof RegistryToolError || error instanceof GuardToolError
           || error instanceof HookToolError || error instanceof ImprovementToolError
           || error instanceof WorktreeToolError || error instanceof GitToolError) {
@@ -944,6 +945,17 @@ const SPECS = Object.freeze([
       reviewer: text('Alias of agent for review_verdict (reviewer name in tasks/reviews.jsonl).'),
     }, ['card', 'verdict']),
     call: (api, args) => api.flow.reviewVerdict(args),
+  },
+  {
+    name: 'review_fix',
+    description: 'Correct or remove one review verdict by event id: the store row is changed or deleted, a review_row_changed audit event keeps before/after, other verdicts stay untouched.',
+    parameters: objectSchema({
+      card: text('Card id the verdict belongs to.'),
+      eventId: integer('Event id of the review_verdict row (see dsh-orchestrator reviews list --json).', 1),
+      commitRef: text('Existing commit sha to write into the verdict instead of the empty or wrong one.'),
+      remove: boolean('Remove the verdict instead of correcting it.'),
+    }, ['card', 'eventId']),
+    call: (api, args) => api.reviews.reviewFix(args),
   },
   {
     name: 'test_verdict',
@@ -1552,6 +1564,7 @@ export function createToolDefinitions({
       pool: async () => createPoolTools({ store, actor, modelCatalog: await catalogOrNull(), probe: modelProbe }),
       guard: createGuardTools({ root, exec, liveAgents: liveFor(exec), store }),
       journals: createJournalTools({ root, store, actor }),
+      reviews: createReviewTools({ store, root, actor }),
       hooks: createHookTools({ root }),
       worktree: createWorktreeTools({ root, store, actor, agent }),
       git: createGitTools({ root, store, actor, agent, cwd }),

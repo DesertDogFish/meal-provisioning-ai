@@ -10,6 +10,13 @@
 
 ### Added
 
+- k6009: ошибочный вердикт ревью исправляется штатно: `store.reviews.correct(eventId, {commitRef})`
+  и `remove(eventId)` меняют/удаляют строку журнала `review_verdict` по id события, событие аудита
+  `review_row_changed` (before/after) пишется той же транзакцией, чужие вердикты не меняются.
+  Инструмент `review_fix` (`dsh-orchestrator reviews fix --card <id> --event <id> --commit <sha>|--remove`):
+  событие обязано принадлежать карточке, коммит проверяется в git, повтор идемпотентен;
+  `reviews list --json` отдаёт id события, подсказка guard ведёт на этот путь.
+  Тесты: services/reviews, tools/reviews.
 - k5968: авто-финализация среза - инструмент `finalize_slice {card, agent?, worktree?, files?, tests?,
   message?, merge?, skipTests?, dryRun?, verifyCommit?, testTimeoutMin?}`: коммит worktree кодера
   (файлы среза; pre-commit хук кодера не запускается, заголовок и скоуп проверяет бандл), прогон

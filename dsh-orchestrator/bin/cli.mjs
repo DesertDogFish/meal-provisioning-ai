@@ -3,7 +3,7 @@
  * k5866: CLI пакета - точка входа git-хуков, которые ставит hook_install.
  *   dsh-orchestrator hook <pre-commit|commit-msg|pre-push> [аргументы git]
  *   dsh-orchestrator knowledge archive [--dry-run]
- *   dsh-orchestrator reviews import|render|list [--file/--out/--card …]
+ *   dsh-orchestrator reviews import|render|list|fix [--file/--out/--card/--event/--commit/--remove …]
  *   dsh-orchestrator journals import|render|check|list|fix [--store …]
  *   dsh-orchestrator theories import|render|check|list [--store …]
  *   dsh-orchestrator ci-status import|show|export [--store …]
@@ -35,7 +35,7 @@ import {
   BYPASS_ERROR_CODE, assertBypassAllowed, forbidBypassOf, importBypassRoute,
 } from '../lib/process/bypass.mjs';
 
-const USAGE = 'использование: dsh-orchestrator hook <pre-commit|commit-msg|pre-push> | dsh-orchestrator bypass [--window N] [--since N] [--json] | dsh-orchestrator knowledge archive [--dry-run] | dsh-orchestrator reviews import|render|list [--file/--out/--card …] | dsh-orchestrator journals import|render|check|list | dsh-orchestrator theories import|render|check|list | dsh-orchestrator ci-status import|show|export';
+const USAGE = 'использование: dsh-orchestrator hook <pre-commit|commit-msg|pre-push> | dsh-orchestrator bypass [--window N] [--since N] [--json] | dsh-orchestrator knowledge archive [--dry-run] | dsh-orchestrator reviews import|render|list|fix [--file/--out/--card/--event/--commit/--remove …] | dsh-orchestrator journals import|render|check|list | dsh-orchestrator theories import|render|check|list | dsh-orchestrator ci-status import|show|export';
 
 /** guard для хука: код возврата без выхода (pre-push гоняет шаги после guard). */
 function guardExitCode(options) {

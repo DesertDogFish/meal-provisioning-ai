@@ -377,6 +377,15 @@ export const O2_EVENT_REGISTRY = Object.freeze({
     card: opt('textOrNull'),
     changes: opt('object'),
   }),
+  // k6009: штатная правка/удаление ошибочного вердикта ревью по id события.
+  // before/after - строка вердикта в форме reviews.jsonl (after=null при удалении).
+  review_row_changed: contract(false, {
+    reviewEventId: req('positiveInteger'),
+    card: req('textOrNull'),
+    action: req('text'),
+    before: req('object'),
+    after: req('any'),
+  }),
   attachment_added: contract(true, {
     attachmentId: req('text'),
     name: req('text'),
@@ -510,4 +519,4 @@ export const EVENT_PAYLOADS = Object.freeze(Object.fromEntries([
  * Причина: существующие писатели не передают card_id/обязательные поля O.2
  * (список - tmp/report-k5245.md); вид попадает сюда, когда его писатели починены.
  */
-export const ENFORCED_KINDS = Object.freeze(['attachment_added', 'comment_deleted', 'journal_row_changed']);
+export const ENFORCED_KINDS = Object.freeze(['attachment_added', 'comment_deleted', 'journal_row_changed', 'review_row_changed']);

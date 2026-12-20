@@ -13,7 +13,7 @@ const CANONICAL = [
   'setting_show', 'setting_change', 'setting_propose', 'pool_show', 'pool_change', 'pool_probe',
   'model_catalog', 'card_attach',
   'card_detach', 'epic_children', 'epic_stack', 'epic_reorder', 'board_export', 'board_import',
-  'flow_event', 'stage_report', 'review_verdict', 'test_verdict',
+  'flow_event', 'stage_report', 'review_verdict', 'review_fix', 'test_verdict',
   'soul_show', 'soul_insert', 'soul_remove', 'soul_set', 'soul_restore',
   'metric_show', 'journal_rotate', 'iteration_close', 'journal_fix', 'tick_report', 'log_tail', 'spawn_request', 'agent_status', 'agent_ping',
   'agent_stop', 'agent_handover', 'recover_agents',
