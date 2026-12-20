@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -702,6 +703,115 @@ test('smoke: flow_event and soul tools keep the exec actor and the domain errors
       const blocked = await byName.get('flow_event').execute({ card: card.result.id, event: 'block', reason: 'ждём' }, exec)
       assert.deepEqual([blocked.result.ok, blocked.result.blocked, blocked.result.state], [true, true, 'coding'])
       assert.match(byName.get('flow_event').output.render({}, blocked)[0].text, /этап coding · blocked: ждём/)
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+
+/** Релиз с одной карточкой в Pre-release: скоуп закреплён, адаптеры проверок и пуша достижимы. */
+async function seedPreparedRelease(store, byName, exec, checks) {
+  store.columns.save({ id: 'pre_release', title: 'Pre-release', position: 2 })
+  store.cards.create({ id: 'k1', columnId: 'todo', title: 'Релизная карточка' })
+  store.settings.set('release.checks', checks)
+  const created = await byName.get('release_create').execute({ id: 'rel-1', releaseBranch: 'release-1' }, exec)
+  assert.equal(created.ok, true, created.message)
+  const scoped = await byName.get('release_scope').execute({ release: 'rel-1', cards: ['k1'] }, exec)
+  assert.equal(scoped.ok, true, scoped.message)
+  store.cards.update('k1', { columnId: 'pre_release' })
+}
+
+test('k5995: release_checks через registry исполняет команды хоста, пишет прогоны и gate-события', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const store = workspace.storeFor(dir)
+      const exec = execFor(dir)
+      await seedPreparedRelease(store, byName, exec, [
+        { name: 'ok', command: 'node --version', required: true, timeoutMin: 1, when: 'pre-push' },
+        { name: 'bad', command: 'node --definitely-not-a-flag', required: false, timeoutMin: 1, when: 'pre-push' },
+      ])
+
+      const ran = await byName.get('release_checks').execute({ release: 'rel-1' }, exec)
+
+      assert.equal(ran.ok, true, ran.message)
+      assert.deepEqual(ran.result.checks.map((run) => [run.name, run.ok]), [['ok', true], ['bad', false]])
+      assert.deepEqual([ran.result.ok, ran.result.passed, ran.result.failed], [true, 1, 1])
+      const stored = store.releases.get('rel-1')
+      assert.equal(stored.status, 'running')
+      assert.equal(typeof stored.scopeLockedAt, 'string')
+      assert.deepEqual(store.releases.checks('rel-1').map((run) => [run.name, run.ok]), [['ok', true], ['bad', false]])
+      assert.equal(store.events.list({ kind: 'gate_run', limit: 100 }).length, 1)
+      assert.equal(store.events.list({ kind: 'gate_failed', limit: 100 }).length, 1)
+      const shown = await byName.get('release_show').execute({ release: 'rel-1' }, exec)
+      assert.equal(shown.result.scopeLocked, true)
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+test('k5995: release_push через registry пушит ветку релиза в origin и отдаёт статус CI провайдера', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const store = workspace.storeFor(dir)
+      const exec = execFor(dir)
+      await seedPreparedRelease(store, byName, exec, [
+        { name: 'ok', command: 'node --version', required: true, timeoutMin: 1, when: 'pre-push' },
+      ])
+      const ran = await byName.get('release_checks').execute({ release: 'rel-1' }, exec)
+      assert.equal(ran.result.ok, true)
+      store.settings.set('release.pushBy', 'orchestrator')
+      const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+      await writeFile(join(dir, 'marker.txt'), 'release\n', 'utf8')
+      git('init')
+      git('config', 'user.name', 'Release Test')
+      git('config', 'user.email', 'release@example.test')
+      git('config', 'commit.gpgsign', 'false')
+      git('add', 'marker.txt')
+      git('commit', '-m', 'init')
+      git('branch', '-M', 'release-1')
+      const origin = join(dir, '.origin.git')
+      git('init', '--bare', origin)
+      git('remote', 'add', 'origin', origin)
+
+      const pushed = await byName.get('release_push').execute({ release: 'rel-1', confirm: true }, exec)
+
+      assert.equal(pushed.ok, true, pushed.message)
+      assert.equal(pushed.result.code, 'CI_NOT_GREEN')
+      const stored = store.releases.get('rel-1')
+      assert.equal(stored.status, 'pushing')
+      assert.equal(typeof stored.pushedAt, 'string')
+      const [event] = store.events.list({ kind: 'push', limit: 10 })
+      assert.equal(event.payload.branch, 'release-1')
+      const remoteSha = execFileSync('git', ['--git-dir', origin, 'rev-parse', '--verify', 'refs/heads/release-1'], { encoding: 'utf8' }).trim()
+      assert.equal(remoteSha, git('rev-parse', 'HEAD').trim())
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+test('k5995: release_push через registry без remote - честный PUSH_FAILED, а не CONFIG', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const store = workspace.storeFor(dir)
+      const exec = execFor(dir)
+      await seedPreparedRelease(store, byName, exec, [])
+      store.settings.set('release.pushBy', 'orchestrator')
+      const green = await byName.get('release_checks').execute({ release: 'rel-1' }, exec)
+      assert.equal(green.ok, true)
+
+      const pushed = await byName.get('release_push').execute({ release: 'rel-1', confirm: true }, exec)
+
+      assert.equal(pushed.ok, false)
+      assert.equal(pushed.code, 'PUSH_FAILED')
+      assert.match(pushed.message, /не отправлена/)
+      assert.equal(store.releases.get('rel-1').status, 'running')
+      assert.equal(store.events.list({ kind: 'push', limit: 10 }).length, 0)
     } finally {
       workspace.dispose()
     }
