@@ -12,7 +12,7 @@ import { execSync } from 'node:child_process';
 import { runGuard } from '../guard/index.mjs';
 import { scanCommits } from '../guard/lib/git-scan.mjs';
 import { sectionForRule } from '../guard/sections.mjs';
-import { DEFAULT_BACKOFF_SEC, DEFAULT_MAX_ATTEMPTS, nextAttemptAt } from '../store/auto-iteration-queue.mjs';
+import { DEFAULT_BACKOFF_SEC, DEFAULT_LEASE_MS, DEFAULT_MAX_ATTEMPTS, nextAttemptAt } from '../store/auto-iteration-queue.mjs';
 import {
   autoIterationCandidate, composeAutoIteration, latestIterationFor, testRunsForCard, topStagesFromStore,
 } from './auto-iteration.mjs';
@@ -48,7 +48,7 @@ const problemLine = (problem = {}) => {
  *
  * @param {{store: object, root: string, jobId: number, workerId: string, now?: Date|string,
  *   guard?: Function, scan?: Function, topStages?: Function|string[], paths?: object|null,
- *   maxAttempts?: number, backoffSec?: number[], actor?: string, log?: Function}} options
+ *   maxAttempts?: number, backoffSec?: number[], leaseMs?: number, actor?: string, log?: Function}} options
  * @returns {{status: 'done'|'blocked'|'failed'|'skipped', jobId: number, cardId?: string,
  *   iteration?: number, reason?: string, nextAttemptAt?: string, problems?: object[]}}
  */
@@ -56,7 +56,7 @@ export function runAutoIterationJob({
   store, root, jobId, workerId, now = new Date(),
   guard = runGuard, scan = scanCardCommits, topStages = topStagesFromStore,
   paths = null, maxAttempts = DEFAULT_MAX_ATTEMPTS, backoffSec = DEFAULT_BACKOFF_SEC,
-  actor = 'system', log = () => {},
+  leaseMs = DEFAULT_LEASE_MS, actor = 'system', log = () => {},
 } = {}) {
   const queue = store?.autoIterationQueue;
   if (typeof queue?.get !== 'function') throw new TypeError('runAutoIterationJob.store: нужен store с autoIterationQueue');
@@ -113,6 +113,12 @@ export function runAutoIterationJob({
       problems = verdict?.problems ?? [];
       return { ok: problems.length === 0, output: problems.map(problemLine).join('\n') };
     };
+    // k6016: fencing перед записью. Пока воркер висел (главный процесс DSH упал), lease мог
+    // истечь и задание - перехватить новый воркер: чужой/просроченный lease не пишет итерацию.
+    if (!queue.renew(job.id, { workerId, leaseMs, now: at })) {
+      log('job ' + job.id + ' card ' + job.cardId + ': lease потерян - итерация не пишется');
+      return { status: 'skipped', jobId: job.id, cardId: job.cardId, reason: 'lease-lost' };
+    }
     const outcome = closeIteration({
       store, root, paths: paths ?? workspaceJournalPaths({ root }), card: card.id, iteration,
       metric: { row: composed.row, model: metrics.model ?? null, kind: card.type ?? null },
@@ -141,9 +147,9 @@ export function runAutoIterationJob({
  * lease не даёт двум воркерам взять одно задание. Нет готового - {status:'idle'}.
  */
 export function processNextAutoIterationJob({
-  store, root, workerId, leaseMs = 120000, now = new Date(), ...options
+  store, root, workerId, leaseMs = DEFAULT_LEASE_MS, now = new Date(), ...options
 } = {}) {
   const job = store?.autoIterationQueue?.claim({ workerId, leaseMs, now });
   if (!job) return { status: 'idle' };
-  return runAutoIterationJob({ store, root, jobId: job.id, workerId, now, ...options });
+  return runAutoIterationJob({ store, root, jobId: job.id, workerId, now, leaseMs, ...options });
 }

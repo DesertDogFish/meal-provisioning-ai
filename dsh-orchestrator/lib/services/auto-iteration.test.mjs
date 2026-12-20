@@ -193,6 +193,52 @@ describe('k6002: worker', () => {
     assert.equal(store.journals.retros.list().length, 0);
   });
 
+  it('k6016: после перехвата lease осиротевший воркер не пишет итерацию - ровно одна строка и одна метрика', () => {
+    doneCardWithMeasurement('kf');
+    enqueueDoneIterations({ store, now: new Date() });
+    const t0 = Date.now();
+    const w1 = store.autoIterationQueue.claim({ workerId: 'w1', leaseMs: 60000, now: new Date(t0) });
+    // Пока w1 висит (DSH упал и перезапустился), lease истёк и задание захватил w2.
+    let w2 = null;
+    const scanPort = () => {
+      w2 = store.autoIterationQueue.claim({ workerId: 'w2', leaseMs: 60000, now: new Date(t0 + 120000) });
+      assert.equal(w2.id, w1.id);
+      return { commits: 1, files: 1, lines: 5 };
+    };
+    const stale = runJob(w1, { now: new Date(t0 + 120001), scan: scanPort });
+    assert.equal(store.journals.iterations.list().length, 0, 'осиротевший воркер ничего не записал');
+    assert.equal(store.journals.retros.list().length, 0);
+    assert.equal(stale.status, 'skipped');
+    assert.equal(stale.reason, 'lease-lost');
+    // Владелец lease закрывает карточку один раз.
+    const owner = runJob(w2, { now: new Date(t0 + 120002) });
+    assert.equal(owner.status, 'done');
+    assert.equal(store.journals.iterations.list().length, 1);
+    assert.equal(store.journals.retros.list().length, 1);
+    assert.equal(store.events.list({ kind: 'iteration_closed', cardId: 'kf' }).length, 1);
+  });
+
+  it('k6016: гонка двух воркеров - второй закрывает, первый не дописывает дубль', () => {
+    doneCardWithMeasurement('kg');
+    enqueueDoneIterations({ store, now: new Date() });
+    const t0 = Date.now();
+    const w1 = store.autoIterationQueue.claim({ workerId: 'w1', leaseMs: 60000, now: new Date(t0) });
+    // Второй воркер успевает закрыть задание, пока первый ещё сканирует git (окно гонки):
+    // оба уже посчитали один и тот же номер итерации, но писать должен только владелец lease.
+    const scanPort = () => {
+      const w2 = store.autoIterationQueue.claim({ workerId: 'w2', leaseMs: 60000, now: new Date(t0 + 120000) });
+      assert.equal(w2.id, w1.id);
+      const second = runJob(w2, { now: new Date(t0 + 120001), scan: () => ({ commits: 1, files: 1, lines: 5 }) });
+      assert.equal(second.status, 'done');
+      return { commits: 1, files: 1, lines: 5 };
+    };
+    const first = runJob(w1, { now: new Date(t0 + 120002), scan: scanPort });
+    assert.equal(store.journals.iterations.list().length, 1, 'дубль итерации не записан');
+    assert.equal(store.journals.retros.list().length, 1);
+    assert.equal(first.status, 'skipped');
+    assert.equal(first.reason, 'lease-lost');
+  });
+
   it('карточка с открытым замером или без закрытого замера кодера не закрывается автоматически', () => {
     store.cards.create({ id: 'k-open', columnId: 'done', title: 'Открытый', status: 'done', doneAt: at(10) });
     store.measurements.add({ cardId: 'k-open', agent: 'coder-1', model: 'm', startTs: at(0) });

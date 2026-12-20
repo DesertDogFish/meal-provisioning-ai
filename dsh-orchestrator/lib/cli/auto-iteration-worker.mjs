@@ -13,7 +13,7 @@ import path from 'node:path';
 
 import { isCliEntry } from '../cli-entry.mjs';
 import { openStore } from '../store/index.mjs';
-import { DEFAULT_BACKOFF_SEC, DEFAULT_MAX_ATTEMPTS } from '../store/auto-iteration-queue.mjs';
+import { DEFAULT_BACKOFF_SEC, DEFAULT_LEASE_MS, DEFAULT_MAX_ATTEMPTS } from '../store/auto-iteration-queue.mjs';
 import { processNextAutoIterationJob, runAutoIterationJob } from '../services/auto-iteration-worker.mjs';
 
 export const USAGE = `
@@ -24,7 +24,6 @@ auto-iteration-worker --store <db> --requeue <jobId|cardId>
 auto-iteration-worker --store <db> --status
 `.trim();
 
-const DEFAULT_LEASE_MS = 120000;
 const DEFAULT_LOG_BYTES = 64 * 1024;
 
 const finitePositive = (value, fallback, name) => {
@@ -144,6 +143,7 @@ export function main(argv = process.argv.slice(2), {
       store, root, log,
       maxAttempts: options.maxAttempts,
       backoffSec: options.backoffSec,
+      leaseMs: options.leaseMs,
     };
     const result = options.job !== null
       ? runAutoIterationJob({ ...common, jobId: options.job, workerId: workerIdOf(options) })
