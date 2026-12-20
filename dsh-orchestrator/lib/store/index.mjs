@@ -88,6 +88,8 @@ export function createIterationsRepository(db) {
   // Хронология, а не порядок вставки: импорт истории дописывает старые строки после новых,
   // а читатели берут последние N - по id они получили бы древние.
   const listStmt = db.prepare('SELECT * FROM iterations ORDER BY date, ts, id');
+  // k6015: чтение журнала одной карточки - фильтр в SQL, а не материализация всей таблицы.
+  const listByCardStmt = db.prepare('SELECT * FROM iterations WHERE card = ? ORDER BY date, ts, id');
   const removeStmt = db.prepare('DELETE FROM iterations WHERE iteration = ?');
   // k5906: правка/удаление одной строки по id - ключ строки, а не пара card+date.
   const updateStmt = db.prepare(
@@ -106,7 +108,8 @@ export function createIterationsRepository(db) {
     add(entry = {}) {
       return toIteration(getStmt.get(insert(entry).lastInsertRowid));
     },
-    list: () => listStmt.all().map(toIteration),
+    /** Строки журнала по возрастанию даты; card - только строки этой карточки (k6015). */
+    list: ({ card } = {}) => (card === undefined ? listStmt.all() : listByCardStmt.all(card)).map(toIteration),
     /** Одна строка по id или null (k5906). */
     get: (id) => toIteration(getStmt.get(requireRowId(id, 'iterations.id'))),
     /** Откат незакрытой итерации: её строки не должны пережить красный guard. */

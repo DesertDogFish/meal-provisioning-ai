@@ -139,11 +139,12 @@ export function composeAutoIteration({ store, card, metrics, testRuns = [], comm
   return { row, lesson, retro: { iteration: null, card: card.id, lesson, ts: iso(now) }, metrics: measured };
 }
 
+/** Порядок строк итераций: время, при равенстве - id (одна точка правды для скан/фильтра). */
+const compareIterationRows = (a, b) => String(a.ts).localeCompare(String(b.ts)) || (a.id ?? 0) - (b.id ?? 0);
+
 /** Строки итераций карточки по возрастанию времени (id добирает при равном ts). */
 export function cardIterationRows(store, cardId) {
-  return store.journals.iterations.list()
-    .filter((row) => row.card === cardId)
-    .sort((a, b) => String(a.ts).localeCompare(String(b.ts)) || (a.id ?? 0) - (b.id ?? 0));
+  return store.journals.iterations.list({ card: cardId }).sort(compareIterationRows);
 }
 
 /** Последняя записанная итерация карточки или null. */
@@ -153,11 +154,25 @@ export function latestIterationFor(store, cardId) {
 }
 
 /**
+ * Последние итерации всех карточек одним проходом журнала: Map card -> самая поздняя строка.
+ * Тик сканирует всю доску; чтение всего журнала на каждую карточку делало скан
+ * O(карточки x итерации) - на живом store это ~600 мс (k6015).
+ */
+export function latestIterationsByCard(store) {
+  const latest = new Map();
+  for (const row of store.journals.iterations.list()) {
+    const current = latest.get(row.card);
+    if (!current || compareIterationRows(current, row) < 0) latest.set(row.card, row);
+  }
+  return latest;
+}
+
+/**
  * Кандидат на автозакрытие или null: Done/Archive-карточка, есть закрытые замеры кодера,
  * нет открытых замеров по ней, итерация после её Done ещё не записана и у всех закрытых
  * замеров есть именованные этапы (иначе guard закрытия красный без owner-approval).
  */
-function candidateOf({ store, card, closed, openCardIds = null }) {
+function candidateOf({ store, card, closed, openCardIds = null, latestByCard = null }) {
   if (!isClosedCard(card, closed)) return null;
   // Открытые замеры: тик считает их одним запросом на проход, одиночная проверка - по карточке.
   const hasOpenMeasurement = openCardIds
@@ -165,8 +180,8 @@ function candidateOf({ store, card, closed, openCardIds = null }) {
     : store.measurements.list({ cardId: card.id, open: true, limit: 1 }).length > 0;
   if (hasOpenMeasurement) return null;
   const doneMs = Date.parse(String(card.doneAt ?? ''));
-  const own = cardIterationRows(store, card.id);
-  const latest = own[own.length - 1] ?? null;
+  // Скан доски передаёт готовый индекс последних итераций; одиночная проверка читает свою карточку.
+  const latest = latestByCard ? (latestByCard.get(card.id) ?? null) : latestIterationFor(store, card.id);
   if (latest) {
     const closedMs = Date.parse(String(latest.ts ?? ''));
     // Итерация записана после этого закрытия карточки - уже закрыто.
@@ -190,9 +205,11 @@ export function autoIterationCandidates(store) {
   // Открытых замеров единицы: один запрос дешевле, чем запрос на каждую карточку доски.
   const openCardIds = new Set(store.measurements.list({ open: true, limit: 1_000_000 })
     .map((measurement) => measurement.cardId).filter(Boolean));
+  // Журнал читается один раз на проход: per-card list() был O(карточки x итерации) (k6015).
+  const latestByCard = latestIterationsByCard(store);
   const candidates = [];
   for (const card of store.cards.list()) {
-    const candidate = candidateOf({ store, card, closed, openCardIds });
+    const candidate = candidateOf({ store, card, closed, openCardIds, latestByCard });
     if (candidate) candidates.push(candidate);
   }
   return candidates;
