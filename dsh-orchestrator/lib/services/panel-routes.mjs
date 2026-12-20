@@ -5,11 +5,9 @@
 // card_ack/flow_event, §16.4). Поэтому актор мутации задаётся вызывающим: index.js передаёт
 // createCardTools({ actor: 'user' }).
 // Зависимости приходят параметрами (connection, store, tools) - сервис проверяется фейком.
-import { exec, execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
 
 import { boardCalibration, cardTime, columnTime, measurementsByCard } from '../board-time.mjs';
 import { calibrationRecordsFromStore } from '../estimate.mjs';
@@ -24,6 +22,7 @@ import { AttachmentError, createAttachmentsRepository } from '../store/attachmen
 import { ATTACHMENT_MAX_BYTES } from '../store/cards.mjs';
 import { SCHEMA_VERSION } from '../store/db.mjs';
 import { ReleaseStoreError, createReleasesRepository } from '../store/releases.mjs';
+import { createReleaseAdapters } from '../tools/release-adapters.mjs';
 import { createAttachmentTools } from '../tools/attachments.mjs';
 import { BriefToolError, createBriefTools } from '../tools/briefs.mjs';
 import { CardToolError } from '../tools/cards.mjs';
@@ -1254,49 +1253,10 @@ function createHandlers(resolve) {
     return releaseRepos.get(store);
   };
 
-  /** Адаптеры релиза: команды проверок и git-пуш исполняет хост, инструмент только ведёт правила. */
-  const execAsync = promisify(exec);
-  const execFileAsync = promisify(execFile);
-  /** Таймаут команды проверки, если у неё нет своего timeoutMin (реестр §O.6 требует его, это запас). */
-  const RELEASE_COMMAND_TIMEOUT_MIN = 10;
-  const RELEASE_PUSH_TIMEOUT_MS = 5 * 60_000;
-
-  /** Прогон проверок релиза: release.checks[i].command в корне проекта, итог - ok/numbers/секунды (§12.4). */
-  const runReleaseChecks = (root) => async ({ checks }) => {
-    const results = [];
-    for (const check of checks) {
-      const startedAt = Date.now();
-      let ok = false;
-      try {
-        await execAsync(check.command, {
-          cwd: root,
-          timeout: Math.max(1, Number(check.timeoutMin) || RELEASE_COMMAND_TIMEOUT_MIN) * 60_000,
-          maxBuffer: 8 * 1024 * 1024,
-          windowsHide: true,
-        });
-        ok = true;
-      } catch {
-        // Ненулевой код, таймаут и отсутствие команды - одинаково «проверка не прошла», причина в ok.
-        ok = false;
-      }
-      results.push({ name: check.name, ok, numbers: {}, durationSec: Math.round((Date.now() - startedAt) / 1000) });
-    }
-    return results;
-  };
-
-  /** Пуш релизной ветки: git push origin <branch> в корне проекта; отказ - строкой для PUSH_FAILED. */
-  const pushReleaseBranch = (root) => async ({ branch }) => {
-    try {
-      const { stdout, stderr } = await execFileAsync('git', ['push', 'origin', branch], {
-        cwd: root, timeout: RELEASE_PUSH_TIMEOUT_MS, windowsHide: true,
-      });
-      return { pushed: true, message: (stdout + stderr).trim() || undefined };
-    } catch (error) {
-      return { pushed: false, message: String(error?.stderr ?? error?.message ?? error).trim() };
-    }
-  };
-
-  /** Релизные инструменты: правила §12 живут в tools/releases.mjs, провайдер панели - manual. */
+  /**
+   * Релизные инструменты: правила §12 живут в tools/releases.mjs, провайдер панели - manual.
+   * Команды проверок и git-пуш исполняет общий хост-адаптер (тот же, что у чат-инструментов).
+   */
   const releaseToolsOf = (request) => {
     const { store } = resolve(request);
     const root = projectRoot(store);
@@ -1305,8 +1265,7 @@ function createHandlers(resolve) {
       releases: releaseRepoOf(request),
       provider: createManualProvider(),
       actor: 'user',
-      pushBranch: pushReleaseBranch(root),
-      runChecks: runReleaseChecks(root),
+      ...createReleaseAdapters(root),
     });
   };
 

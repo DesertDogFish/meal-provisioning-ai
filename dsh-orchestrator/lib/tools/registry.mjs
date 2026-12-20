@@ -29,6 +29,7 @@ import { MetricToolError, createMetricTools } from './metrics.mjs';
 import { ModelToolError, createModelTools } from './models.mjs';
 import { NotificationToolError, createNotificationTools } from './notifications.mjs';
 import { PoolToolError, createPoolTools } from './pool.mjs';
+import { createReleaseAdapters } from './release-adapters.mjs';
 import { createReleaseRuntime } from './release-runtime.mjs';
 import { ReleaseToolError } from './releases.mjs';
 import { SettingToolError, createSettingTools } from './settings.mjs';
@@ -1550,8 +1551,9 @@ export function createToolDefinitions({
       board: createBoardIoTools({ store, actor }),
       flow,
       // Лениво: runtime требует store.releases, и его отсутствие не должно ломать остальные инструменты.
+      // k5995: те же хост-адаптеры, что у панели, - команды проверок и пуш исполняются в корне проекта.
       get release() {
-        return (release ??= createReleaseRuntime({ store, actor, provider }));
+        return (release ??= createReleaseRuntime({ store, actor, provider, ...createReleaseAdapters(root) }));
       },
       soul: createSoulTools({ store, actor, agent }),
       metrics: createMetricTools({ store, actor }),
