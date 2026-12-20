@@ -1104,6 +1104,16 @@ test('journal отдаёт хвост по возрастанию id, курсо
     assert.deepEqual(byKind.body.events.map((event) => event.kind), ['done'])
     const byCard = await call(routes, JOURNAL + '?card=k1')
     assert.deepEqual(byCard.body.events.map((event) => event.kind), ['stage'])
+    const byActor = await call(routes, JOURNAL + '?actor=lead')
+    assert.deepEqual(byActor.body.events.map((event) => event.kind), ['done'])
+
+    // latest - последняя страница, before - страница старее oldest: журнал листается вглубь.
+    const latest = await call(routes, JOURNAL + '?latest=true&limit=2')
+    assert.deepEqual(latest.body.events.map((event) => event.kind), ['done', 'stage'])
+    assert.equal(latest.body.hasMore, true)
+    const older = await call(routes, JOURNAL + '?before=' + latest.body.oldest + '&limit=2')
+    assert.deepEqual(older.body.events.map((event) => event.kind), ['tick'])
+    assert.equal(older.body.hasMore, false)
   }, { seed: seedWindow })
 })
 
@@ -1118,6 +1128,12 @@ test('journal: битые since/limit - 400 конвертом', async () => {
     const zero = await call(routes, JOURNAL + '?limit=0')
     assert.equal(zero.status, 400)
     assert.equal(zero.body.code, 'INVALID_ARGUMENT')
+    const before = await call(routes, JOURNAL + '?before=abc')
+    assert.equal(before.status, 400)
+    assert.equal(before.body.code, 'INVALID_ARGUMENT')
+    const latest = await call(routes, JOURNAL + '?latest=maybe')
+    assert.equal(latest.status, 400)
+    assert.equal(latest.body.code, 'INVALID_ARGUMENT')
   }, { seed: seedWindow })
 })
 

@@ -31,6 +31,7 @@ globalThis.window = window
 globalThis.document = window.document
 Object.defineProperty(globalThis, 'navigator', { value: window.navigator, configurable: true })
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
+globalThis.localStorage = window.localStorage
 
 const React = (await import('react')).default
 const { act } = await import('react')
@@ -66,8 +67,9 @@ const EVENTS = [
 const TODAY = '2026-12-18'
 
 /**
- * Фейковый journal-транспорт: отдаёт хвост по возрастанию id после since, как хост.
- * push добавляет новые события, failWith - один отказ на следующий вызов.
+ * Фейковый journal-транспорт: как хост, отдаёт страницу журнала по возрастанию id -
+ * latest (последняя), before (старее id) или since (вперёд), с серверными фильтрами
+ * kind/card/actor. push добавляет новые события, failWith - один отказ на следующий вызов.
  */
 function fakeTransport(options = {}) {
   const events = structuredClone(options.seed ?? EVENTS)
@@ -82,10 +84,34 @@ function fakeTransport(options = {}) {
         if (!persistent) failure = null
         throw error
       }
-      const since = params.since ?? 0
       const limit = params.limit ?? 50
-      const page = events.filter((event) => event.id > since).sort((a, b) => a.id - b.id).slice(0, limit)
-      return { ok: true, events: structuredClone(page), cursor: page.length ? page[page.length - 1].id : since }
+      const matching = events
+        .filter((event) => params.kind === undefined || event.kind === params.kind)
+        .filter((event) => params.card === undefined || event.cardId === params.card)
+        .filter((event) => params.actor === undefined || event.actor === params.actor)
+        .sort((a, b) => a.id - b.id)
+      let page
+      let hasMore
+      if (params.latest) {
+        page = matching.slice(-limit)
+        hasMore = matching.length > limit
+      } else if (params.before !== undefined) {
+        const older = matching.filter((event) => event.id < params.before)
+        page = older.slice(-limit)
+        hasMore = older.length > limit
+      } else {
+        const since = params.since ?? 0
+        const rest = matching.filter((event) => event.id > since)
+        page = rest.slice(0, limit)
+        hasMore = rest.length > limit
+      }
+      return {
+        ok: true,
+        events: structuredClone(page),
+        cursor: page.length ? page[page.length - 1].id : params.before ?? params.since ?? 0,
+        oldest: page.length ? page[0].id : params.before ?? null,
+        hasMore,
+      }
     },
     async card(id) {
       calls.card.push(id)
@@ -144,6 +170,7 @@ afterEach(async () => {
   root = null
   host = null
   document.body.innerHTML = ''
+  window.localStorage.clear()
 })
 
 test('экран: дескриптор маршрута /journal', () => {
@@ -175,24 +202,32 @@ test('лента: группировка по дням, иконки катег�
   assert.equal(hostElement.querySelectorAll('.j-card-none').length, 1)
 })
 
-test('фильтры: тип, карточка, агент, период и поиск сужают ленту', async () => {
-  const { transport } = fakeTransport()
+test('фильтры: тип, карточка и агент ищут на сервере, период и поиск - по ленте', async () => {
+  const { transport, calls } = fakeTransport()
   const hostElement = await mount(React.createElement(JournalView, { transport, today: TODAY }))
 
-  const commitTab = [...hostElement.querySelectorAll('.j-types button')].find((button) => button.textContent === 'Коммит')
-  await click(commitTab)
-  assert.equal(commitTab.getAttribute('aria-pressed'), 'true')
+  await setValue(hostElement.querySelector('#j-type'), 'commit')
+  await flush()
+  assert.equal(hostElement.querySelector('#j-type').value, 'commit')
   assert.deepEqual(texts(hostElement, '.j-text'), ['Коммит a1f3c2e'])
+  assert.equal(calls.journal.at(-1).kind, 'commit', 'тип ушёл на сервер')
 
-  await click(commitTab)
+  await setValue(hostElement.querySelector('#j-type'), 'all')
+  await flush()
   await setValue(hostElement.querySelector('#j-card'), 'k4687')
+  await flush()
   assert.equal(rows(hostElement).length, 3)
+  assert.equal(calls.journal.at(-1).card, 'k4687', 'карточка ушла на сервер')
 
-  await setValue(hostElement.querySelector('#j-card'), 'all')
+  await setValue(hostElement.querySelector('#j-card'), '')
+  await flush()
   await setValue(hostElement.querySelector('#j-actor'), 'lead')
+  await flush()
   assert.deepEqual(texts(hostElement, '.j-text'), ['Замер t_code - 22 мин', 'Переход Review → Done'])
+  assert.equal(calls.journal.at(-1).actor, 'lead')
 
   await setValue(hostElement.querySelector('#j-actor'), 'all')
+  await flush()
   await setValue(hostElement.querySelector('#j-from'), '2026-12-17')
   assert.equal(rows(hostElement).length, 5)
   await setValue(hostElement.querySelector('#j-to'), '2026-12-17')
@@ -214,6 +249,7 @@ test('фильтры: пустой результат и сброс возвра
   assert.ok(hostElement.querySelector('.empty-found').textContent.includes('Нет событий по фильтру'))
 
   await click([...hostElement.querySelectorAll('.empty-found button')].find((button) => button.textContent === 'Сбросить фильтры'))
+  await flush()
   assert.equal(rows(hostElement).length, EVENTS.length)
   assert.equal(hostElement.querySelector('.empty-found'), null)
 })
@@ -251,31 +287,37 @@ test('live: пауза копит новые события, счётчик и �
   assert.equal(hostElement.querySelector('.live-status').textContent, 'live')
 })
 
-test('подгрузка старых: окно растёт прокруткой вверх и кнопкой до конца ленты', async () => {
+test('подгрузка старых: последняя страница сразу, дальше прокрутка вверх и кнопка', async () => {
   const seed = Array.from({ length: 12 }, (_, index) => wire({
     id: index + 1,
     ts: '2026-12-18T' + String(10 + index).padStart(2, '0') + ':00:00',
     kind: 'tick',
     payload: { text: 'Событие ' + (index + 1) },
   }))
-  const { transport } = fakeTransport({ seed })
-  const hostElement = await mount(React.createElement(JournalView, { transport, today: TODAY, windowSize: 5 }))
+  const { transport, calls } = fakeTransport({ seed })
+  const hostElement = await mount(React.createElement(JournalView, { transport, today: TODAY, pageSize: 5 }))
 
+  // Вход - последняя страница (свежие события), а не начало журнала.
   assert.equal(rows(hostElement).length, 5)
-  assert.ok(hostElement.querySelector('.feed-count').textContent.includes('Показано 5 из 12'))
+  assert.equal(rows(hostElement)[0].querySelector('.j-text').textContent, 'Событие 12')
+  assert.deepEqual(calls.journal.map((args) => args.latest), [true])
+  assert.ok(hostElement.querySelector('.feed-count').textContent.includes('Показано 5 · есть старые'))
 
   const scroll = hostElement.querySelector('.journal-scroll')
   await act(async () => { scroll.dispatchEvent(new window.Event('scroll', { bubbles: true })) })
+  await flush()
   assert.equal(rows(hostElement).length, 10)
+  assert.equal(calls.journal.at(-1).before, 8, 'вглубь идём от самого старого загруженного')
 
   const more = [...hostElement.querySelectorAll('.feed-more button')][0]
   await click(more)
+  await flush()
   assert.equal(rows(hostElement).length, 12)
   assert.equal(more.textContent, 'Старых событий нет')
   assert.equal(more.disabled, true)
 })
 
-test('предел страниц: длинный журнал останавливается и честно пишет «загружено не всё»', async () => {
+test('длинный журнал не читается целиком: вход - одна последняя страница', async () => {
   const seed = Array.from({ length: 5001 }, (_, index) => wire({
     id: index + 1,
     ts: '2026-12-18T10:00:00',
@@ -284,9 +326,10 @@ test('предел страниц: длинный журнал останавл�
   const feed = fakeTransport({ seed })
   const hostElement = await mount(React.createElement(JournalView, { transport: feed.transport, today: TODAY }))
 
-  assert.equal(feed.calls.journal.length, 100)
-  assert.ok(hostElement.querySelector('.feed-count').textContent.includes('загружено не всё'))
-  assert.equal(rows(hostElement).length, 20)
+  assert.equal(feed.calls.journal.length, 1, 'на вход один запрос, а не весь журнал')
+  assert.equal(feed.calls.journal[0].latest, true)
+  assert.equal(rows(hostElement).length, 50)
+  assert.ok(hostElement.querySelector('.feed-count').textContent.includes('Показано 50 · есть старые'))
 })
 
 test('пусто: журнал без событий показывает пустое состояние S10', async () => {
@@ -342,7 +385,7 @@ test('карточка-ссылка открывает реальный drawer �
   assert.equal(hostElement.querySelector('.orch-card-drawer'), null)
 })
 
-test('курсор: страницы журнала добираются с since предыдущей страницы', async () => {
+test('страницы идут от свежих к старым по before, без чтения журнала с начала', async () => {
   const seed = Array.from({ length: 120 }, (_, index) => wire({
     id: index + 1,
     ts: '2026-12-18T' + String(10 + Math.floor(index / 60)).padStart(2, '0') + ':' + String(index % 60).padStart(2, '0') + ':00',
@@ -351,10 +394,36 @@ test('курсор: страницы журнала добираются с sinc
   const feed = fakeTransport({ seed })
   const hostElement = await mount(React.createElement(JournalView, { transport: feed.transport, today: TODAY }))
 
-  assert.deepEqual(feed.calls.journal.map((args) => args.since), [undefined, 50, 100])
-  assert.ok(feed.calls.journal.every((args) => args.limit === 50))
-  assert.equal(hostElement.querySelectorAll('.j-row').length, 20)
-  assert.ok(hostElement.querySelector('.feed-count').textContent.includes('Показано 20 из 120'))
+  assert.equal(feed.calls.journal.length, 1)
+  await click([...hostElement.querySelectorAll('.feed-more button')][0])
+  await flush()
+  await click([...hostElement.querySelectorAll('.feed-more button')][0])
+  await flush()
+
+  assert.deepEqual(feed.calls.journal.map((args) => ({ latest: args.latest, before: args.before, since: args.since })), [
+    { latest: true, before: undefined, since: undefined },
+    { latest: undefined, before: 71, since: undefined },
+    { latest: undefined, before: 21, since: undefined },
+  ])
+  assert.equal(hostElement.querySelectorAll('.j-row').length, 120)
+  assert.ok(hostElement.querySelector('.feed-count').textContent.includes('журнал до начала'))
+})
+
+test('фильтры журнала переживают уход с экрана и перезагрузку панели', async () => {
+  const feed = fakeTransport()
+  let hostElement = await mount(React.createElement(JournalView, { transport: feed.transport, today: TODAY }))
+  await setValue(hostElement.querySelector('#j-card'), 'k4687')
+  await flush()
+  assert.equal(rows(hostElement).length, 3)
+
+  await act(async () => { root.unmount() })
+  root = null
+  host.remove()
+
+  hostElement = await mount(React.createElement(JournalView, { transport: feed.transport, today: TODAY }))
+  assert.equal(hostElement.querySelector('#j-card').value, 'k4687')
+  assert.equal(rows(hostElement).length, 3)
+  assert.equal(JSON.parse(window.localStorage.getItem('panel.ui')).journalFilters.card, 'k4687')
 })
 
 test('k5974: на время первой загрузки виден индикатор повтора, затем он гаснет', async () => {

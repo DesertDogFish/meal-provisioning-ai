@@ -55,6 +55,7 @@ test('запись и чтение: версия в JSON, ключи сохра�
     agentsStatus: 'all',
     boardFilters: { column: '', status: '', type: '', priority: '', complexity: '', agent: '', tag: '' },
     boardSearch: '',
+    journalFilters: { type: 'all', card: '', actor: 'all', from: '', to: '', search: '' },
   })
 })
 
@@ -80,6 +81,28 @@ test('статус-фильтр агентов, фильтры и поиск д�
   assert.equal(prefs.boardFilters.type, 'bug')
   assert.equal(prefs.boardFilters.status, 'running')
   assert.equal(prefs.boardSearch, 'k4')
+})
+
+test('фильтры журнала сохраняются и чистятся как фильтры доски', () => {
+  const storage = memoryStorage()
+  updateUiPrefs((prefs) => ({
+    ...prefs,
+    journalFilters: { ...prefs.journalFilters, type: 'stage', card: 'k10', search: 'агент' },
+  }), storage)
+
+  const raw = JSON.parse(storage.getItem(UI_PREFS_KEY))
+  assert.deepEqual(raw.journalFilters, { type: 'stage', card: 'k10', actor: 'all', from: '', to: '', search: 'агент' })
+  assert.equal(readUiPrefs(storage).journalFilters.card, 'k10')
+
+  const dirty = sanitizeUiPrefs({
+    version: UI_PREFS_VERSION,
+    journalFilters: JSON.parse('{"type":"stage","card":5,"actor":null,"evil":"drop","__proto__":"x"}'),
+  })
+  assert.deepEqual(dirty.journalFilters, { type: 'stage', card: '', actor: 'all', from: '', to: '', search: '' })
+  assert.equal(Object.prototype.hasOwnProperty.call(dirty.journalFilters, 'evil'), false)
+  assert.deepEqual(sanitizeUiPrefs({ version: UI_PREFS_VERSION, journalFilters: ['stage'] }).journalFilters, {
+    type: 'all', card: '', actor: 'all', from: '', to: '', search: '',
+  })
 })
 
 test('неизвестный статус агентов и мусор в фильтрах/поиске доски - дефолты', () => {

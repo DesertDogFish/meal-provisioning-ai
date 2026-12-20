@@ -129,9 +129,9 @@ export default `/* S5 · Журнал событий - стили страниц
   .feed-hint { color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
 
   /* ---------- новые элементы среза (в макете их ещё нет) ---------- */
-  .j-types-field { flex: 1 1 320px; width: auto; }
-  .j-types { flex-wrap: wrap; height: auto; min-height: 32px; }
-  .j-types-empty { color: var(--text-muted); font-size: var(--fs-small); }
+  .j-active { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; flex: 1 1 100%; }
+  .j-chip { display: inline-flex; align-items: center; gap: 2px; height: 24px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--r-chip); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-micro); line-height: var(--lh-micro); }
+  .j-chip:hover { border-color: var(--border-strong); }
 
   @media (max-width: 1100px) {
     .journal-filters .field { width: 140px; }

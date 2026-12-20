@@ -960,9 +960,9 @@ function createHandlers(resolve) {
     });
   };
 
-  /** Хвост журнала (S5): фильтры kind/card и курсор since/limit - из query, отдаёт log_tail. */
+  /** Хвост журнала (S5): фильтры kind/card/actor и страницы since/before/latest - из query, отдаёт log_tail. */
   const journal = (request) => json(200, metricsOf(request).logTail(
-    queryArgs(request, { kind: 'text', card: 'text', since: 'integer', limit: 'integer' }),
+    queryArgs(request, { kind: 'text', card: 'text', actor: 'text', since: 'integer', before: 'integer', latest: 'boolean', limit: 'integer' }),
   ));
 
   /** Инструменты настроек и Соула: по умолчанию от владельца, resolve может передать свои (актор в тестах). */

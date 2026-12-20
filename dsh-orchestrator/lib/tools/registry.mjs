@@ -1076,11 +1076,14 @@ const SPECS = Object.freeze([
   },
   {
     name: 'log_tail',
-    description: 'Tail the event journal after a cursor; filter by kind or card and page with limit.',
+    description: 'Page the event journal: forward from a cursor, the latest page, or older than an id; filter by kind, card or actor.',
     parameters: objectSchema({
       kind: text('Event kind, exact match.'),
       card: text('Card id, exact match.'),
-      since: integer('Cursor: id of the last applied event (default 0).', 0),
+      actor: text('Event actor, exact match (user/lead/agent/system).'),
+      since: integer('Cursor: id of the last applied event, pages forward (default 0).', 0),
+      before: integer('Page older than this event id (exclusive).', 1),
+      latest: boolean('Return the latest page of the journal instead of the first.'),
       limit: integer('Page size (default 100).', 1),
     }),
     call: (api, args) => api.metrics.logTail(args),

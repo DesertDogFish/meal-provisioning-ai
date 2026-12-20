@@ -1,7 +1,7 @@
 /**
  * UI-предпочтения панели: свёрнутые колонки, раскрытые стеки эпиков,
- * активная вкладка drawer'а, статус-фильтр экрана «Агенты» и фильтры/поиск
- * доски. Один versioned JSON в localStorage.
+ * активная вкладка drawer'а, статус-фильтр экрана «Агенты», фильтры/поиск
+ * доски и фильтры журнала. Один versioned JSON в localStorage.
  *
  * Битый JSON, чужая версия, лишние поля и недоступный localStorage
  * (приватный режим, переполнение) не роняют панель - берутся дефолты.
@@ -19,6 +19,14 @@ export const AGENT_STATUS_PREFS = Object.freeze(['all', 'running', 'idle', 'stal
 /** Поля панели фильтров доски: значения - строки выбранных опций, '' = не задано. */
 export const BOARD_FILTER_KEYS = Object.freeze(['column', 'status', 'type', 'priority', 'complexity', 'agent', 'tag'])
 
+/** Поля фильтров журнала: строки; type/actor - 'all' или выбранное значение. */
+export const JOURNAL_FILTER_KEYS = Object.freeze(['type', 'card', 'actor', 'from', 'to', 'search'])
+
+/** Пустые фильтры журнала: их же берёт экран S5 как начальное состояние. */
+export const DEFAULT_JOURNAL_FILTERS = Object.freeze({
+  type: 'all', card: '', actor: 'all', from: '', to: '', search: '',
+})
+
 export const DEFAULT_UI_PREFS = Object.freeze({
   version: UI_PREFS_VERSION,
   collapsedColumns: Object.freeze({}),
@@ -29,6 +37,7 @@ export const DEFAULT_UI_PREFS = Object.freeze({
     column: '', status: '', type: '', priority: '', complexity: '', agent: '', tag: '',
   }),
   boardSearch: '',
+  journalFilters: DEFAULT_JOURNAL_FILTERS,
 })
 
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
@@ -72,6 +81,16 @@ function boardFiltersOf(value) {
   return filters
 }
 
+/** Фильтры журнала: известные поля-строки, отсутствующее берётся из пустых фильтров. */
+function journalFiltersOf(value) {
+  const filters = {}
+  const source = isPlainObject(value) ? value : {}
+  for (const key of JOURNAL_FILTER_KEYS) {
+    filters[key] = typeof source[key] === 'string' ? source[key] : DEFAULT_JOURNAL_FILTERS[key]
+  }
+  return filters
+}
+
 export function defaultUiPrefs() {
   return {
     version: UI_PREFS_VERSION,
@@ -81,6 +100,7 @@ export function defaultUiPrefs() {
     agentsStatus: DEFAULT_UI_PREFS.agentsStatus,
     boardFilters: emptyBoardFilters(),
     boardSearch: DEFAULT_UI_PREFS.boardSearch,
+    journalFilters: journalFiltersOf(null),
   }
 }
 
@@ -95,6 +115,7 @@ export function sanitizeUiPrefs(value) {
     agentsStatus: AGENT_STATUS_PREFS.includes(value.agentsStatus) ? value.agentsStatus : DEFAULT_UI_PREFS.agentsStatus,
     boardFilters: boardFiltersOf(value.boardFilters),
     boardSearch: typeof value.boardSearch === 'string' ? value.boardSearch : DEFAULT_UI_PREFS.boardSearch,
+    journalFilters: journalFiltersOf(value.journalFilters),
   }
 }
 

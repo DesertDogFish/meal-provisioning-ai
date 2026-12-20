@@ -126,7 +126,7 @@ export function createEventsRepository(db) {
    * afterId (k4907) - курсор по id: WHERE id > afterId ORDER BY id ASC (первичный ключ),
    * limit тогда необязателен: без него отдаётся весь остаток журнала, until по-прежнему по ts.
    */
-  const listEvents = ({ cardId, kind, since, until, actor, expId, arm, agent, model, afterId, limit } = {}) => {
+  const listEvents = ({ cardId, kind, since, until, actor, expId, arm, agent, model, afterId, beforeId, limit } = {}) => {
     const where = [];
     const values = [];
     if (cardId !== undefined) {
@@ -171,12 +171,20 @@ export function createEventsRepository(db) {
       where.push('id > ?');
       values.push(afterId);
     }
+    if (beforeId !== undefined) {
+      if (!Number.isInteger(beforeId) || beforeId < 1) throw new RangeError('events.list.beforeId: целый id события >= 1');
+      where.push('id < ?');
+      values.push(beforeId);
+    }
     // Лента «свежие первыми» по умолчанию ограничена страницей; у курсора afterId
     // предел задаёт вызывающий, иначе добор идёт до конца журнала.
     const max = Number.isInteger(limit) && limit > 0 ? limit : (afterId === undefined ? 100 : null);
+    // Курсорные страницы идут строго по id (журнал может писаться с явным ts не по порядку),
+    // а лента без курсора - «свежие первыми» по времени.
+    const order = afterId !== undefined ? ' ORDER BY id ASC' : beforeId !== undefined ? ' ORDER BY id DESC' : ' ORDER BY ts DESC, id DESC';
     const sql = 'SELECT * FROM events'
       + (where.length ? ' WHERE ' + where.join(' AND ') : '')
-      + (afterId === undefined ? ' ORDER BY ts DESC, id DESC' : ' ORDER BY id ASC')
+      + order
       + (max === null ? '' : ' LIMIT ?');
     return db.prepare(sql).all(...values, ...(max === null ? [] : [max])).map(toEvent);
   };
@@ -226,17 +234,39 @@ export function createEventsRepository(db) {
     get: (id) => toEvent(getStmt.get(id)),
     list: listEvents,
     /**
-     * Хвост журнала по курсору (log_tail панели): события с id > since по возрастанию id.
-     * since - id последнего применённого события (0 - с начала журнала), limit - размер
-     * страницы (в отличие от list всегда ограничен), фильтры kind/actor/cardId - точное
-     * совпадение. cursor - id последнего события страницы, при пустой странице - since:
-     * позиция клиента не откатывается назад.
+     * Страница журнала для log_tail панели. Три режима:
+     * - since (по умолчанию): события с id > since по возрастанию - хвост вперёд для live;
+     * - latest: последняя страница журнала (самые свежие события), по возрастанию id;
+     * - before: страница старее before (id < before), по возрастанию id - листание вглубь.
+     * limit - размер страницы, фильтры kind/actor/cardId - точное совпадение.
+     * cursor - id последнего события страницы (для live since), oldest - id первого
+     * события страницы (курсор «старее»), hasMore - есть ли ещё страницы в ту же сторону.
+     * Пустая страница не откатывает курсор: cursor = since (или before).
      */
-    tail({ since = 0, limit = 100, kind, actor, cardId } = {}) {
+    tail({ since = 0, limit = 100, kind, actor, cardId, before, latest = false } = {}) {
       if (!Number.isInteger(since) || since < 0) throw new RangeError('events.tail.since: целый id события >= 0');
       if (!Number.isInteger(limit) || limit < 1) throw new RangeError('events.tail.limit: целое >= 1');
+      if (before !== undefined && (!Number.isInteger(before) || before < 1)) throw new RangeError('events.tail.before: целый id события >= 1');
+      if (latest && before !== undefined) throw new RangeError('events.tail: latest и before взаимоисключающие');
+      if (latest) {
+        const rows = listEvents({ limit: limit + 1, kind, actor, cardId });
+        const hasMore = rows.length > limit;
+        const events = rows.slice(0, limit).reverse();
+        return { events, cursor: events.length ? events[events.length - 1].id : 0, oldest: events.length ? events[0].id : null, hasMore };
+      }
+      if (before !== undefined) {
+        const rows = listEvents({ beforeId: before, limit: limit + 1, kind, actor, cardId });
+        const hasMore = rows.length > limit;
+        const events = rows.slice(0, limit).reverse();
+        return { events, cursor: events.length ? events[events.length - 1].id : before, oldest: events.length ? events[0].id : before, hasMore };
+      }
       const events = listEvents({ afterId: since, limit, kind, actor, cardId });
-      return { events, cursor: events.length ? events[events.length - 1].id : since };
+      return {
+        events,
+        cursor: events.length ? events[events.length - 1].id : since,
+        oldest: events.length ? events[0].id : null,
+        hasMore: events.length === limit,
+      };
     },
   };
 }

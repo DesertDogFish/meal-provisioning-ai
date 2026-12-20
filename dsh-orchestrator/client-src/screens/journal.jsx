@@ -4,298 +4,65 @@
  * группировкой по дням, фильтрами, live-паузой и подгрузкой старых.
  *
  * Данные - только реальный транспорт client-src/transport.js: GET /journal
- * (log_tail) отдаёт события по возрастанию id, курсор since и фильтры kind/card.
- * Лента добирает страницы курсором, live-режим опрашивает роут с since последнего
- * события, а «старые» раскрываются из уже загруженного окна. Состояния
- * loading/empty/error/offline - уже перенесённый S10 (screens/states.jsx).
+ * (log_tail) отдаёт страницы по возрастанию id: latest - последняя страница на
+ * вход, before - страница старее id для листания вглубь, since - live-хвост.
+ * kind/card/actor сужают выборку на сервере, поэтому фильтры ищут по всему
+ * журналу, а не только по загруженному окну. Состояния loading/empty/error/offline -
+ * уже перенесённый S10 (screens/states.jsx).
  * Клик по карточке открывает реальный drawer (screens/drawer.jsx), а не выдуманное окно.
  *
  * CSS живёт строкой в styles/journal-css.js: сборка клиента - esbuild без CSS-загрузчика.
  */
 import React from 'react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 
 import { CardDrawer } from './drawer.jsx'
 import { StateView, STATES_CSS } from './states.jsx'
-import { readFeedCache, writeFeedCache } from '../feed-cache.js'
 import { useSmartPolling } from '../polling-hooks.js'
-import { createTransport, ToolError } from '../transport.js'
+import { createTransport } from '../transport.js'
+import { readUiPrefs, updateUiPrefs } from '../ui-prefs.js'
 import JOURNAL_CSS from '../styles/journal-css.js'
+import {
+  ALL, EMPTY_FILTERS, JOURNAL_PAGE_SIZE, JOURNAL_TYPES, dayLabel, dedupeById, eventTitle,
+  filterJournalEvents, groupByDay, hasJournalFilters, journalServerQuery, localDayKey,
+  readJournalTail, sortNewestFirst, timeLabel, typeInfo, useJournalFeed,
+} from './journal-feed.js'
 
-/** Размер страницы журнала: столько событий просит один вызов /journal. */
-export const JOURNAL_PAGE_SIZE = 50
-/** Предел страниц одной загрузки: защита от бесконечной ленты. */
-const MAX_PAGES = 100
-/** Сколько событий показывает окно ленты до «Показать ещё». */
-const WINDOW_SIZE = 20
 /** Период опроса live-ленты, мс. */
 const POLL_INTERVAL_MS = 5000
-/** Значение «фильтр не задан» для селектов. */
-export const ALL = 'all'
-/** Пустые фильтры: '' значит «условие не задано». */
-export const EMPTY_FILTERS = Object.freeze({ types: [], card: ALL, actor: ALL, from: '', to: '', search: '' })
-
-/* ---------- событие журнала ---------- */
-
-function isObject(value) {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-/**
- * Событие с провода в том виде, как его понимает экран: проекция EventEnvelope.
- * Неверная форма - ToolError MALFORMED, а не тихая пустая строка.
- */
-export function parseJournalEvent(value) {
-  if (!isObject(value)) throw new ToolError('MALFORMED', 'Событие журнала - не объект')
-  const { id, ts, kind, agent, actor, arm, cardId, payload } = value
-  if (typeof id !== 'number' || !Number.isFinite(id)) throw new ToolError('MALFORMED', 'У события журнала нет числового id')
-  if (typeof ts !== 'string' || !ts) throw new ToolError('MALFORMED', 'У события ' + id + ' нет времени ts')
-  if (typeof kind !== 'string' || !kind) throw new ToolError('MALFORMED', 'У события ' + id + ' нет типа kind')
-  return {
-    id,
-    ts,
-    type: kind,
-    actor: typeof agent === 'string' && agent ? agent : typeof actor === 'string' && actor ? actor : 'system',
-    arm: arm === 0 || arm === 1 ? arm : null,
-    cardId: typeof cardId === 'string' && cardId ? cardId : null,
-    payload: isObject(payload) ? payload : {},
-  }
-}
-
-/** Лента от новых к старым: по времени, при равенстве - по id. */
-export function sortNewestFirst(events) {
-  return [...events].sort((a, b) => b.ts.localeCompare(a.ts) || b.id - a.id)
-}
-
-/** Одно событие на id: live-копия и загруженная страница не удваивают строку. */
-function dedupeById(events) {
-  const seen = new Set()
-  return events.filter((event) => (seen.has(event.id) ? false : seen.add(event.id)))
-}
-
-/* ---------- тип события: иконка, подпись, тон ---------- */
-
-/** Известные типы событий макета: неизвестный тип показывается как есть. */
-export const JOURNAL_TYPES = Object.freeze([
-  Object.freeze({ id: 'transition', label: 'Переход', icon: 'i-arrow-right', tone: 'is-accent' }),
-  Object.freeze({ id: 'measure', label: 'Замер', icon: 'i-clock', tone: '' }),
-  Object.freeze({ id: 'commit', label: 'Коммит', icon: 'i-commit', tone: 'is-accent' }),
-  Object.freeze({ id: 'ci', label: 'CI', icon: 'i-check', tone: 'is-success' }),
-  Object.freeze({ id: 'comment', label: 'Комментарий', icon: 'i-message', tone: 'is-warning' }),
-  Object.freeze({ id: 'create', label: 'Создание', icon: 'i-plus', tone: 'is-accent' }),
-])
-
-const FALLBACK_TYPE = Object.freeze({ label: 'Событие', icon: 'i-arrow-right', tone: '' })
-
-export function typeInfo(type) {
-  return JOURNAL_TYPES.find((info) => info.id === type) ?? { id: type, ...FALLBACK_TYPE, label: type }
-}
-
-/** Текст строки: человеческое сообщение из payload, иначе тип и поля payload. */
-export function eventTitle(event) {
-  const text = event.payload.text ?? event.payload.message
-  if (typeof text === 'string' && text.trim()) return text
-  const info = typeInfo(event.type)
-  const details = Object.entries(event.payload)
-    .map(([key, value]) => key + ': ' + (typeof value === 'string' ? value : JSON.stringify(value)))
-    .join(', ')
-  return details ? info.label + ' · ' + details : info.label
-}
-
-/* ---------- дни и время ---------- */
-
-const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
-
-/** День события YYYY-MM-DD из ISO-времени. */
-export function dayKey(ts) {
-  return ts.slice(0, 10)
-}
-
-/** Сегодняшний день панели (локальная зона) как YYYY-MM-DD - для подписей «Сегодня/Вчера». */
-export function localDayKey(date = new Date()) {
-  const pad = (value) => String(value).padStart(2, '0')
-  return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate())
-}
-
-export function dayLabel(day, today) {
-  const date = new Date(day + 'T00:00:00Z')
-  const now = new Date(today + 'T00:00:00Z')
-  const diff = Math.round((now.getTime() - date.getTime()) / 86_400_000)
-  if (diff === 0) return 'Сегодня'
-  if (diff === 1) return 'Вчера'
-  return date.getUTCDate() + ' ' + MONTHS[date.getUTCMonth()]
-}
-
-/** Время строки ЧЧ:ММ из ISO-времени. */
-export function timeLabel(ts) {
-  return ts.slice(11, 16)
-}
-
-/** Группировка по дням: дни от новых к старым, внутри дня события по времени вниз. */
-export function groupByDay(events) {
-  const groups = new Map()
-  for (const event of sortNewestFirst(events)) {
-    const key = dayKey(event.ts)
-    const list = groups.get(key) ?? []
-    list.push(event)
-    groups.set(key, list)
-  }
-  return [...groups.entries()].map(([day, list]) => ({ day, events: list }))
-}
-
-/* ---------- фильтры на клиенте ---------- */
-
-/** Все условия сразу: событие показывается, только если подходит под каждое. */
-export function filterJournalEvents(events, filters) {
-  const search = filters.search.trim().toLowerCase()
-  return events.filter((event) => {
-    if (filters.types.length && !filters.types.includes(event.type)) return false
-    if (filters.card !== ALL && event.cardId !== filters.card) return false
-    if (filters.actor !== ALL && event.actor !== filters.actor) return false
-    const day = dayKey(event.ts)
-    if (filters.from && day < filters.from) return false
-    if (filters.to && day > filters.to) return false
-    if (!search) return true
-    const haystack = [event.type, event.actor, event.cardId ?? '', JSON.stringify(event.payload)].join(' ').toLowerCase()
-    return haystack.includes(search)
-  })
-}
-
-/** Фильтры отличаются от пустых - нужна кнопка сброса. */
-export function hasJournalFilters(filters) {
-  return filters.types.length > 0
-    || filters.card !== ALL
-    || filters.actor !== ALL
-    || filters.from !== ''
-    || filters.to !== ''
-    || filters.search.trim() !== ''
-}
-
-/* ---------- пагинация окна ---------- */
-
-/**
- * Окно ленты по курсору: «показать ещё» расширяет окно на страницу после
- * последнего показанного события. Курсор - id, а не смещение: новые события
- * не сдвигают уже показанное, а пропавшее событие возвращает к первой странице.
- */
-export function pageByCursor(events, cursor, limit) {
-  const size = Math.max(1, Math.floor(limit))
-  const index = cursor === null ? -1 : events.findIndex((event) => event.id === cursor)
-  const shownBefore = index + 1
-  const end = Math.min(events.length, Math.max(size, shownBefore + size))
-  const shown = events.slice(0, end)
-  return {
-    events: shown,
-    nextCursor: end < events.length ? shown[shown.length - 1]?.id ?? null : null,
-    total: events.length,
-  }
-}
-
-/* ---------- данные: journal-роут транспорта ---------- */
-
-/**
- * Вся лента: страницы /journal добираются по курсору since, пока страница не
- * станет короткой. complete=false - сработал предел страниц, лента длиннее.
- */
-export async function loadJournalEvents(transport, options = {}) {
-  const pageSize = Math.max(1, Math.floor(options.pageSize ?? JOURNAL_PAGE_SIZE))
-  const maxPages = Math.max(1, Math.floor(options.maxPages ?? MAX_PAGES))
-  const events = []
-  let since
-  let cursor = 0
-  for (let page = 0; page < maxPages; page += 1) {
-    const response = await transport.journal({ ...(since === undefined ? {} : { since }), limit: pageSize })
-    if (!Array.isArray(response?.events)) throw new ToolError('MALFORMED', 'Ответ журнала без списка events')
-    const batch = response.events.map(parseJournalEvent)
-    events.push(...batch)
-    if (typeof response.cursor === 'number') cursor = response.cursor
-    if (batch.length < pageSize) return { events, cursor, complete: true }
-    const last = batch[batch.length - 1]
-    if (since !== undefined && last.id <= since) throw new ToolError('MALFORMED', 'Журнал не двигает курсор since')
-    since = last.id
-    cursor = last.id
-  }
-  return { events, cursor, complete: false }
-}
-
-/** Одна страница новых событий после курсора для live-опроса. */
-async function readJournalTail(transport, since) {
-  const response = await transport.journal({ since, limit: JOURNAL_PAGE_SIZE })
-  if (!Array.isArray(response?.events)) throw new ToolError('MALFORMED', 'Ответ журнала без списка events')
-  return response.events.map(parseJournalEvent)
-}
-
-/** Ошибка транспорта -> копия состояния S10: заголовок, причина, подсказка. */
-function describeError(cause) {
-  const message = cause?.message ?? String(cause)
-  if (cause?.code === 'NOT_CONNECTED') {
-    return {
-      title: 'Журнал не подключён',
-      message,
-      hint: 'У инструмента journal нет роута панели: проверьте, что плагин оркестратора загружен.',
-    }
-  }
-  return { title: 'Не удалось загрузить журнал', message }
-}
-
-/**
- * Лента из транспорта: loading -> ready | empty, сбой -> error | offline.
- * При сбое последний снимок остаётся в lastData, чтобы S10 показал его под полосой.
- */
-function useJournalFeed(transport) {
-  // Кеш ленты: переключение вкладок не перечитывает весь журнал заново.
-  const cached = readFeedCache(transport, 'journal')
-  const [state, setState] = useState(() => (cached
-    ? { status: cached.events.length ? 'ready' : 'empty', data: cached }
-    : { status: 'loading' }))
-  const [refreshing, setRefreshing] = useState(false)
-  const [attempt, setAttempt] = useState(0)
-  const reload = useCallback(() => setAttempt((value) => value + 1), [])
-
-  useEffect(() => {
-    let alive = true
-    // SWR: прошлый снимок остаётся на экране, пока идёт повтор.
-    setState((prev) => (prev.data || prev.lastData ? prev : { status: 'loading' }))
-    setRefreshing(true)
-    loadJournalEvents(transport)
-      .then((feed) => {
-        if (!alive) return
-        writeFeedCache(transport, 'journal', feed)
-        setState(feed.events.length ? { status: 'ready', data: feed } : { status: 'empty', data: feed })
-      })
-      .catch((cause) => {
-        if (!alive) return
-        setState((prev) => ({
-          status: cause?.code === 'OFFLINE' ? 'offline' : 'error',
-          error: describeError(cause),
-          lastData: prev.data ?? prev.lastData,
-        }))
-      })
-      .finally(() => { if (alive) setRefreshing(false) })
-    return () => { alive = false }
-  }, [transport, attempt])
-
-  return [state, reload, refreshing]
-}
-
 /* ---------- куски экрана ---------- */
 
-function TypeFilter({ options, selected, onToggle }) {
+function TypeFilter({ options, value, onChange }) {
   return (
-    <div className="field j-types-field">
-      <span className="field-label">Типы событий</span>
-      <div className="seg j-types" role="group" aria-label="Типы событий">
-        {options.length === 0 ? <span className="j-types-empty">нет событий</span> : null}
-        {options.map((type) => {
-          const info = typeInfo(type)
-          const on = selected.includes(type)
-          return (
-            <button data-tip={(on ? 'Убрать фильтр: ' : 'Только события: ') + info.label} key={type} type="button" className={on ? 'is-active' : undefined} aria-pressed={on} onClick={() => onToggle(type)}>
-              {info.label}
-            </button>
-          )
-        })}
+    <div className="field">
+      <label className="field-label" htmlFor="j-type">Тип события</label>
+      <div className="select-wrap">
+        <select className="select" id="j-type" value={value} onChange={(event) => onChange(event.target.value)}>
+          <option value={ALL}>Все типы</option>
+          {options.map((type) => <option key={type} value={type}>{typeInfo(type).label}</option>)}
+        </select>
+        <i className="i i-chev-down" aria-hidden="true" />
       </div>
+    </div>
+  )
+}
+
+/** Карточка - точный id: подсказки из загруженных событий, ввод любой карточки журнала. */
+function CardFilter({ value, options, onChange }) {
+  return (
+    <div className="field">
+      <label className="field-label" htmlFor="j-card">Карточка</label>
+      <input
+        className="input"
+        id="j-card"
+        list="j-card-options"
+        placeholder="k1234"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <datalist id="j-card-options">
+        {options.map((id) => <option key={id} value={id} />)}
+      </datalist>
     </div>
   )
 }
@@ -349,15 +116,25 @@ function SearchFilter({ value, onChange }) {
 }
 
 function Filters({ model }) {
-  const { filters, typeOptions, actorOptions, cardOptions, onPatch, onToggleType } = model
+  const { filters, typeOptions, actorOptions, cardOptions, chips, onPatch, onReset } = model
   return (
     <div className="journal-filters">
-      <TypeFilter options={typeOptions} selected={filters.types} onToggle={onToggleType} />
-      <SelectFilter id="j-card" label="Карточка" allLabel="Все карточки" value={filters.card} options={cardOptions} onChange={(value) => onPatch('card', value)} />
+      <TypeFilter options={typeOptions} value={filters.type} onChange={(value) => onPatch('type', value)} />
+      <CardFilter value={filters.card} options={cardOptions} onChange={(value) => onPatch('card', value)} />
       <SelectFilter id="j-actor" label="Агент" allLabel="Все агенты" value={filters.actor} options={actorOptions} onChange={(value) => onPatch('actor', value)} />
       <DateFilter id="j-from" label="С даты" value={filters.from} onChange={(value) => onPatch('from', value)} />
       <DateFilter id="j-to" label="По дату" value={filters.to} onChange={(value) => onPatch('to', value)} />
       <SearchFilter value={filters.search} onChange={(value) => onPatch('search', value)} />
+      {chips.length ? (
+        <div className="j-active" role="status" aria-label="Активные фильтры">
+          {chips.map((chip) => (
+            <button key={chip.key} data-tip={'Убрать фильтр: ' + chip.label} className="j-chip" type="button" onClick={() => onPatch(chip.key, EMPTY_FILTERS[chip.key])}>
+              {chip.label}<span aria-hidden="true"> ×</span>
+            </button>
+          ))}
+          <button data-tip="Сбросить все фильтры журнала" className="btn btn-ghost btn-sm" type="button" onClick={onReset}>Сбросить</button>
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -399,7 +176,7 @@ function JournalRow({ event, onOpenCard }) {
 }
 
 function JournalFeed({ model }) {
-  const { state, page, groups, filtered, filters, today, incomplete, onRetry, onReset, onLoadOlder, onOpenCard, scrollRef, onScroll } = model
+  const { state, groups, filtered, filters, today, hasMore, loadingOlder, olderError, onRetry, onReset, onLoadOlder, onOpenCard, scrollRef, onScroll } = model
   return (
     <div className="journal-scroll" aria-label="Лента событий" ref={scrollRef} onScroll={onScroll}>
       <div className="orch-states">
@@ -424,18 +201,26 @@ function JournalFeed({ model }) {
                 </div>
               ))}
               <div className="feed-more">
-                <button data-tip={page.nextCursor === null ? 'Старых событий нет' : 'Подгрузить следующую страницу журнала'} className="btn btn-ghost btn-sm" type="button" onClick={onLoadOlder} disabled={page.nextCursor === null}>
-                  {page.nextCursor === null ? 'Старых событий нет' : 'Показать ещё'}
+                <button data-tip={hasMore ? 'Подгрузить следующую страницу журнала' : 'Старых событий нет'} className="btn btn-ghost btn-sm" type="button" onClick={onLoadOlder} disabled={!hasMore || loadingOlder}>
+                  {loadingOlder ? 'Загружаю…' : hasMore ? 'Показать ещё' : 'Старых событий нет'}
                 </button>
-                <span className="feed-count">Показано {page.events.length} из {page.total}{incomplete ? ' · загружено не всё' : ''}</span>
+                <span className="feed-count">Показано {filtered.length}{hasMore ? ' · есть старые' : ' · журнал до начала'}</span>
               </div>
+              {olderError ? <p className="feed-hint" role="alert">{olderError}</p> : null}
             </>
           ) : (
             <div className="empty-found">
               <p className="feed-hint">Нет событий по фильтру.</p>
-              {hasJournalFilters(filters)
-                ? <button data-tip="Сбросить фильтры журнала" className="btn btn-secondary btn-sm" type="button" onClick={onReset}>Сбросить фильтры</button>
-                : null}
+              <div className="j-active">
+                {hasMore ? (
+                  <button data-tip="Подгрузить старые события и поискать снова" className="btn btn-secondary btn-sm" type="button" onClick={onLoadOlder} disabled={loadingOlder}>
+                    {loadingOlder ? 'Загружаю…' : 'Загрузить старые'}
+                  </button>
+                ) : null}
+                {hasJournalFilters(filters)
+                  ? <button data-tip="Сбросить фильтры журнала" className="btn btn-secondary btn-sm" type="button" onClick={onReset}>Сбросить фильтры</button>
+                  : null}
+              </div>
             </div>
           ))}
         </StateView>
@@ -447,37 +232,41 @@ function JournalFeed({ model }) {
 /* ---------- экран ---------- */
 
 /**
- * Экран S5 «Журнал»: GET /journal через транспорт, фильтры на клиенте,
- * live-опрос по курсору since и окно ленты с подгрузкой старых.
+ * Экран S5 «Журнал»: GET /journal через транспорт, серверные фильтры
+ * типа/карточки/агента, live-опрос по курсору since и листание старых страниц.
  */
 export function JournalView({
   transport: provided,
   today = localDayKey(),
-  windowSize = WINDOW_SIZE,
+  pageSize = JOURNAL_PAGE_SIZE,
   pollIntervalMs = POLL_INTERVAL_MS,
 }) {
   const transport = useMemo(() => provided ?? createTransport(), [provided])
-  const [state, reload, refreshing] = useJournalFeed(transport)
-  const [filters, setFilters] = useState(EMPTY_FILTERS)
+  const [filters, setFilters] = useState(() => readUiPrefs().journalFilters)
+  // Сервер понимает тип/карточку/агента: они сужают выборку целиком, а не окно.
+  const query = useMemo(
+    () => journalServerQuery(filters),
+    [filters.type, filters.card, filters.actor],
+  )
+  const { state, reload, refreshing, loadOlder, loadingOlder, olderError } = useJournalFeed(transport, query, pageSize)
   const [liveEvents, setLiveEvents] = useState([])
   const [pending, setPending] = useState([])
   const [live, setLive] = useState(true)
   const [liveError, setLiveError] = useState(null)
-  const [shownCursor, setShownCursor] = useState(null)
   const [openCardId, setOpenCardId] = useState(null)
   const scrollRef = useRef(null)
 
   const loaded = state.data?.events ?? state.lastData?.events ?? []
-  const incomplete = state.data?.complete === false || state.lastData?.complete === false
+  const hasMore = state.data?.hasMore ?? state.lastData?.hasMore ?? false
   const events = useMemo(() => sortNewestFirst(dedupeById([...liveEvents, ...loaded])), [liveEvents, loaded])
 
   const typeOptions = useMemo(() => {
     const present = new Set(events.map((event) => event.type))
     const known = JOURNAL_TYPES.map((info) => info.id).filter((id) => present.has(id))
     const rest = [...present].filter((id) => !known.includes(id)).sort()
-    const selected = filters.types.filter((id) => !present.has(id))
+    const selected = filters.type !== ALL && !present.has(filters.type) ? [filters.type] : []
     return [...known, ...rest, ...selected]
-  }, [events, filters.types])
+  }, [events, filters.type])
 
   const actorOptions = useMemo(() => {
     const options = new Set(events.map((event) => event.actor))
@@ -487,16 +276,12 @@ export function JournalView({
 
   const cardOptions = useMemo(() => {
     const options = new Set(events.map((event) => event.cardId).filter((id) => id !== null))
-    if (filters.card !== ALL) options.add(filters.card)
+    if (filters.card.trim()) options.add(filters.card.trim())
     return [...options].sort()
   }, [events, filters.card])
 
   const filtered = useMemo(() => filterJournalEvents(events, filters), [events, filters])
-  const page = useMemo(() => pageByCursor(filtered, shownCursor, windowSize), [filtered, shownCursor, windowSize])
-  const groups = useMemo(() => groupByDay(page.events), [page.events])
-
-  // Смена фильтров начинает окно с первой страницы, как смена адреса в макете.
-  useEffect(() => { setShownCursor(null) }, [filters])
+  const groups = useMemo(() => groupByDay(filtered), [filtered])
 
   /* live: опрос роута с since последнего известного события; пауза копит новые */
   const lastIdRef = useRef(0)
@@ -525,12 +310,29 @@ export function JournalView({
   // Live-опрос спит, пока вкладка скрыта или окно без фокуса; на возврате догоняет.
   const pollRef = useSmartPolling(pollTail, pollIntervalMs, { enabled: pollable })
 
-  const patchFilter = useCallback((key, value) => setFilters((prev) => ({ ...prev, [key]: value })), [])
-  const toggleType = useCallback((type) => setFilters((prev) => ({
-    ...prev,
-    types: prev.types.includes(type) ? prev.types.filter((item) => item !== type) : [...prev.types, type],
-  })), [])
-  const resetFilters = useCallback(() => setFilters(EMPTY_FILTERS), [])
+  // Фильтры переживают уход с экрана и перезагрузку панели (panel.ui), как у доски и агентов.
+  const patchFilter = useCallback((key, value) => {
+    setFilters((prev) => {
+      const next = { ...prev, [key]: value }
+      updateUiPrefs((prefs) => ({ ...prefs, journalFilters: next }))
+      return next
+    })
+  }, [])
+  const resetFilters = useCallback(() => {
+    setFilters(EMPTY_FILTERS)
+    updateUiPrefs((prefs) => ({ ...prefs, journalFilters: EMPTY_FILTERS }))
+  }, [])
+  // Активные фильтры видны чипами: что включено - понятно без раскрытия каждого поля.
+  const filterChips = useMemo(() => {
+    const chips = []
+    if (filters.type !== ALL) chips.push({ key: 'type', label: 'Тип: ' + typeInfo(filters.type).label })
+    if (filters.card.trim()) chips.push({ key: 'card', label: 'Карточка: ' + filters.card.trim() })
+    if (filters.actor !== ALL) chips.push({ key: 'actor', label: 'Агент: ' + filters.actor })
+    if (filters.from) chips.push({ key: 'from', label: 'С: ' + filters.from })
+    if (filters.to) chips.push({ key: 'to', label: 'По: ' + filters.to })
+    if (filters.search.trim()) chips.push({ key: 'search', label: 'Поиск: «' + filters.search.trim() + '»' })
+    return chips
+  }, [filters])
 
   const flushPending = useCallback(() => {
     setLiveEvents((prev) => [...pending, ...prev])
@@ -542,14 +344,10 @@ export function JournalView({
     setLive((value) => !value)
   }, [live, flushPending])
 
-  const loadOlder = useCallback(() => {
-    if (page.nextCursor !== null) setShownCursor(page.nextCursor)
-  }, [page.nextCursor])
-
   const onScroll = useCallback(() => {
     const element = scrollRef.current
-    if (element && element.scrollTop <= 8 && page.nextCursor !== null) setShownCursor(page.nextCursor)
-  }, [page.nextCursor])
+    if (element && element.scrollTop <= 8) void loadOlder()
+  }, [loadOlder])
 
   // Пусто при загрузке + live-события: лента уже не пуста, показываем её.
   const feedState = state.status === 'empty' && events.length ? { status: 'ready' } : state
@@ -558,16 +356,17 @@ export function JournalView({
     <>
       <section className="surface-panel journal orch-journal" aria-label="Журнал событий оркестратора" ref={pollRef}>
         <style>{JOURNAL_CSS}</style>
-        <Filters model={{ filters, typeOptions, actorOptions, cardOptions, onPatch: patchFilter, onToggleType: toggleType }} />
+        <Filters model={{ filters, typeOptions, actorOptions, cardOptions, chips: filterChips, onPatch: patchFilter, onReset: resetFilters }} />
         <LiveBar model={{ live, pending, error: liveError, refreshing, onToggle: toggleLive, onFlush: flushPending }} />
         <JournalFeed model={{
           state: feedState,
-          incomplete,
-          page,
           groups,
           filtered,
           filters,
           today,
+          hasMore,
+          loadingOlder,
+          olderError,
           onRetry: reload,
           onReset: resetFilters,
           onLoadOlder: loadOlder,

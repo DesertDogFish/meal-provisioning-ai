@@ -32,11 +32,19 @@ import { GlobalSearch } from './screens/search.jsx'
 import { createTransport } from './transport.js'
 import { readUiPrefs, updateUiPrefs } from './ui-prefs.js'
 import { runWhenActive } from './polling.js'
-import { resourceOfPath, warmFeeds } from './warmup.js'
+import { resourceOfPath, warmResource } from './warmup.js'
 
 /** id клиента: им же помечается <style>, чтобы хост знал владельца. */
 export const PANEL_ID = '@local/dsh-orchestrator'
 const THEME_KEY = 'panel.theme'
+
+/** Какой ресурс греет вкладка шапки: остальные экраны грузятся сами при открытии. */
+export const TAB_RESOURCES = Object.freeze({
+  board: 'board',
+  agents: 'agents',
+  journal: 'journal',
+  metrics: 'metrics',
+})
 
 /** Табы шапки: порядок и подписи - ShellHeader макета. */
 export const TABS = Object.freeze([
@@ -1233,7 +1241,7 @@ function useProjectName(transport) {
 }
 
 /** Шапка панели: бренд, поиск, табы, проект, тема, боковая панель, уведомления, профиль. */
-function ShellHeader({ path, navigate, theme, transport, onSearch, projectName = '' }) {
+function ShellHeader({ path, navigate, theme, transport, onSearch, onWarm = () => {}, projectName = '' }) {
   const active = activeTab(path)
   const themeLabel = theme.choice === 'system' ? 'системная' : theme.choice === 'light' ? 'светлая' : 'тёмная'
 
@@ -1250,7 +1258,16 @@ function ShellHeader({ path, navigate, theme, transport, onSearch, projectName =
 
       <nav className="app-tabs" data-active={active} aria-label="Разделы оркестратора">
         {TABS.map((tab) => (
-          <PanelLink key={tab.id} className={'app-tab t-' + tab.id} to={tab.path} navigate={navigate}>{tab.label}</PanelLink>
+          <PanelLink
+            key={tab.id}
+            className={'app-tab t-' + tab.id}
+            to={tab.path}
+            navigate={navigate}
+            onPointerEnter={() => onWarm(TAB_RESOURCES[tab.id])}
+            onFocus={() => onWarm(TAB_RESOURCES[tab.id])}
+          >
+            {tab.label}
+          </PanelLink>
         ))}
       </nav>
 
@@ -1397,26 +1414,28 @@ export function AppShell({ transport: provided, initialSearch = '' }) {
   const theme = usePanelTheme()
   const projectName = useProjectName(transport)
   const cardId = cardIdFromPath(path)
-  const warmedRef = useRef(false)
-  // Маршрут на момент открытия панели: прогрев не зависит от переключений вкладок.
-  const initialPathRef = useRef(path)
+  const warmedRef = useRef(new Set())
+  const pathRef = useRef(path)
+  pathRef.current = path
 
-  // Прогрев всех лент - один раз при открытии панели и только когда её видно:
-  // в скрытой вкладке или окне без фокуса ничего не запрашиваем.
-  useEffect(() => {
-    if (warmedRef.current) return undefined
-    const skip = resourceOfPath(initialPathRef.current)
-    return runWhenActive(() => {
-      warmedRef.current = true
-      void warmFeeds(transport, { skip })
-    })
+  // Прогрев по требованию: на входе - только быстрые агенты, остальное - когда
+  // пользователь наводится/фокусится на вкладке (ShellHeader) или открывает экран.
+  const warm = useCallback((resource) => {
+    if (!resource || warmedRef.current.has(resource) || resource === resourceOfPath(pathRef.current)) return
+    warmedRef.current.add(resource)
+    void warmResource(transport, resource)
   }, [transport])
+
+  // В скрытой вкладке или окне без фокуса вход не греет даже агентов.
+  useEffect(() => (resourceOfPath(pathRef.current) === 'agents'
+    ? undefined
+    : runWhenActive(() => warm('agents'))), [warm])
 
   return (
     <div className="orch-panel-root" data-dsh-panel="orchestrator" data-theme={theme.resolved}>
       <TooltipLayer />
       <div className="panel-full app-shell">
-        <ShellHeader path={path} navigate={navigate} theme={theme} transport={transport} onSearch={setSearch} projectName={projectName} />
+        <ShellHeader path={path} navigate={navigate} theme={theme} transport={transport} onSearch={setSearch} onWarm={warm} projectName={projectName} />
         <main className="content-wrap shell-main">
           <RouteContent path={path} transport={transport} search={search} onSearch={setSearch} />
         </main>
