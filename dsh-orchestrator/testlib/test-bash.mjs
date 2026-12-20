@@ -6,10 +6,41 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
-import { findGitBash } from '../../scripts/git-bash-path.mjs';
-
 /** Причина пропуска - одна на все тесты: в отчёте видно, почему тесты не гонялись. */
 export const BASH_SKIP_REASON = 'нет Git-bash в PATH (нужен для git-тестов)';
+
+/**
+ * Каталог Git-bash (<Git>/bin с bash.exe) или null: не Windows либо Git не установлен.
+ * Своя копия в тестовом хелпере: тесты бандла не читают продуктовые scripts/ (k5981).
+ * Источники по очереди: GIT_BASH, git.exe из PATH, стандартные каталоги установки Git.
+ */
+function findGitBash({ platform = process.platform, env = process.env, exists = fs.existsSync } = {}) {
+  if (platform !== 'win32') return null;
+  const p = path.win32;
+  const candidates = [];
+  if (env.GIT_BASH) candidates.push(env.GIT_BASH);
+  const pathKey = Object.keys(env).find((k) => /^path$/i.test(k)) || 'PATH';
+  const gitExe = String(env[pathKey] ?? '')
+    .split(p.delimiter)
+    .filter(Boolean)
+    .map((dir) => p.join(dir, 'git.exe'))
+    .find((exe) => exists(exe));
+  // Git для Windows: <Git>/cmd/git.exe рядом с <Git>/bin/bash.exe.
+  if (gitExe) candidates.push(p.join(p.dirname(gitExe), '..', 'bin'));
+  for (const base of [
+    env.ProgramFiles,
+    env['ProgramFiles(x86)'],
+    env.LOCALAPPDATA && p.join(env.LOCALAPPDATA, 'Programs'),
+    env.USERPROFILE,
+  ]) {
+    if (base) candidates.push(p.join(base, 'Git', 'bin'));
+  }
+  for (const dir of candidates) {
+    const resolved = p.resolve(dir);
+    if (exists(p.join(resolved, 'bash.exe'))) return resolved;
+  }
+  return null;
+}
 
 /**
  * Путь к bash для POSIX-команд тестов или null.

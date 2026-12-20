@@ -2,15 +2,14 @@ import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
-import { copyScriptsFixture } from '../../testlib/fixtures.mjs';
+import { bundleEntry, copyScriptsFixture } from '../../testlib/fixtures.mjs';
 import { seedBoardStore } from '../../testlib/seed-board-store.mjs';
 import { cleanupAll, tempDir } from '../../testlib/temp.mjs';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const DISPATCH = join(ROOT, 'scripts', 'dispatch.mjs');
+// Dispatch - модуль пакета: тест не зависит от продуктовой обёртки scripts/ (k5981).
+const DISPATCH = bundleEntry('dispatch.mjs');
 
 // k5921: у каждого теста свой каталог в project-local tmp/test-tmp; после теста чистим все (раньше не было уборки вовсе).
 afterEach(() => {

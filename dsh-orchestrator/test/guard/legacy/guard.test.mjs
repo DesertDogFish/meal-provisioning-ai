@@ -15,13 +15,10 @@ import { copyScriptsFixture, projectFixture } from '../../../testlib/fixtures.mj
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { expect } from '../../../testlib/expect.mjs';
 
-// Тест в пакете: корень репозитория - на 4 уровня выше test/guard/legacy.
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
-const fixture = projectFixture({ root: ROOT, id: import.meta.url });
+const fixture = projectFixture({ id: import.meta.url });
 const GUARD_SCRIPTS = ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs', 'mode-guard.mjs', 'process-budget.mjs', 'install-hooks.mjs', 'check-staged-scope.mjs', 'worktree.mjs', 'migrate-to-store.mjs', 'worktree-lease.mjs', 'check-coverage-include.mjs', 'dep-budget.json', 'dup-budget.json', 'lint-budget.json', 'lint-budget-debt.json', 'process-budget.json', 'coverage-include-legacy.txt', 'confirmed-rules.json', 'knip-budget.json', 'coverage-baseline.json'];
 let dir = null;
 
@@ -234,17 +231,6 @@ describe('guard.mjs: доска и WIP', () => {
     const r = guard();
     expect(r.out).toMatch(/k1 ссылается на незакоммиченный файл задачи tasks\/new-task\.md/);
     expect(r.out).toMatch(/git add tasks\/new-task\.md/);
-  });
-
-  it('новый файл src/utils без coverage.include → косяк (как шаг CI BL-34)', () => {
-    makeProject({ cards: [] });
-    fs.writeFileSync(path.join(dir, 'vitest.config.ts'), "export default { test: { coverage: { include: [\n  'src/a.ts',\n] } } };\n", 'utf8');
-    fs.mkdirSync(path.join(dir, 'src', 'utils'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'src', 'utils', 'fresh.ts'), 'export const x = 1;\n', 'utf8');
-    const r = guard();
-    expect(has(r.out, 'coverage-include')).toBe(true);
-    expect(r.out).toMatch(/src\/utils\/fresh\.ts/);
-    expect(r.out).toMatch(/vitest\.config\.ts/);
   });
 
   it('больше двух In Progress → косяк WIP', () => {

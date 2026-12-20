@@ -19,7 +19,8 @@ import {
 } from './temp.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const PROJECT_ROOT = path.resolve(HERE, '..', '..');
+// k5981: корень пакета, как в temp.mjs (тесты бандла не выходят в продуктовый репозиторий).
+const PROJECT_ROOT = path.resolve(HERE, '..');
 const PROJECT_TEST_TMP = path.join(PROJECT_ROOT, 'tmp', 'test-tmp');
 const TRACKER = pathToFileURL(path.join(HERE, 'temp-tracker.mjs')).href;
 
@@ -123,7 +124,10 @@ describe('testlib/temp: учёт и уборка временных фиксту
 
   it('намеренный каталог в tmp/ проекта не переносится, но ставится на учёт', () => {
     const dir = fs.mkdtempSync(path.join(PROJECT_ROOT, 'tmp', 'k5921-local-'));
-    assert.equal(inProjectTestTmp(dir), false);
+    // Перехват переносит только префиксы внутри os.tmpdir(): если сам проект там
+    // (изолированная копия бандла прогнана из %TEMP%), каталог не отличить от системного.
+    const projectInSystemTmp = path.resolve(PROJECT_ROOT).toLowerCase().startsWith(path.resolve(os.tmpdir()).toLowerCase());
+    assert.equal(inProjectTestTmp(dir), projectInSystemTmp);
     assert.equal(dir.startsWith(path.join(PROJECT_ROOT, 'tmp') + path.sep), true);
     assert.ok(pendingTempDirs().includes(path.resolve(dir)));
     cleanupAll();

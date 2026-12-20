@@ -62,7 +62,7 @@ describe('fixture-dir: переиспользование каталога и di
 
   it('copyScriptsFixture копирует только рантайм-подмножество (без тестов/client-src)', () => {
     const root = newRoot();
-    copyScriptsFixture(root, ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'migrate-to-store.mjs']);
+    copyScriptsFixture(root, ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'dep-budget.json', 'migrate-to-store.mjs']);
     const count = { files: 0, bytes: 0 };
     const walk = (dir) => {
       for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -72,19 +72,21 @@ describe('fixture-dir: переиспользование каталога и di
       }
     };
     walk(root);
+    // Запрошенная обёртка - шим на модуль пакета; рантайм лежит только в dsh-orchestrator.
     expect(fs.existsSync(path.join(root, 'scripts', 'guard.mjs'))).toBe(true);
-    expect(fs.existsSync(path.join(root, 'scripts', 'lib', 'store', 'index.mjs'))).toBe(true);
-    expect(fs.existsSync(path.join(root, 'scripts', 'rules', 'task-status.mjs'))).toBe(true);
+    expect(fs.existsSync(path.join(root, 'scripts', 'lib'))).toBe(false);
+    expect(fs.existsSync(path.join(root, 'scripts', 'rules'))).toBe(false);
     expect(fs.existsSync(path.join(root, 'dsh-orchestrator', 'lib', 'store', 'index.mjs'))).toBe(true);
     expect(fs.existsSync(path.join(root, 'dsh-orchestrator', 'bin', 'cli.mjs'))).toBe(true);
     expect(fs.existsSync(path.join(root, 'dsh-orchestrator', 'client.js'))).toBe(false);
     expect(fs.existsSync(path.join(root, 'dsh-orchestrator', 'client-src'))).toBe(false);
     expect(fs.existsSync(path.join(root, 'dsh-orchestrator', 'lib', 'store', 'index.test.mjs'))).toBe(false);
-    expect(fs.existsSync(path.join(root, 'scripts', 'lib', 'store', 'store.test.mjs'))).toBe(false);
     expect(fs.existsSync(path.join(root, 'scripts', 'data'))).toBe(false);
-    // k5903: процессные CLI переехали в dsh-orchestrator/lib/cli - рантайм-подмножество выросло
-    // (было <320 файлов и <2.6 МБ; сейчас ~410 файлов и ~3.3 МБ).
-    expect(count.files).toBeLessThan(420);
+    // Продуктовых данных нет: объявленный стаб копируется, необъявленный файл - нет.
+    expect(fs.existsSync(path.join(root, 'scripts', 'dep-budget.json'))).toBe(true);
+    expect(fs.existsSync(path.join(root, 'scripts', 'guard-test-stub-legacy.txt'))).toBe(false);
+    // k5981: копия рантайма пакета без продукта - 264 файла lib+bin (~3.35 МБ) и три шима.
+    expect(count.files).toBeLessThan(300);
     expect(count.bytes).toBeLessThan(4_000_000);
   });
 });
