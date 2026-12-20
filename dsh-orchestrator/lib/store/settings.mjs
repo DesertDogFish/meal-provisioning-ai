@@ -99,7 +99,8 @@ const SETTING_SCHEMAS = new Map([
   ['board.archiveAfterDays', int(0, 3650)],
   ['board.theme', oneOf('system', 'light', 'dark')],
   ['board.density', oneOf('comfortable', 'compact')],
-  ['flow.presets', list(obj({ name: str(), stages: list(any()) }), { min: 1 })],
+  // k5994: зеркало пресетов - запись обязана иметь имя и этапы: без них панель не отрисует пресет.
+  ['flow.presets', list(obj({ name: str(), stages: list(any()) }, { required: ['name', 'stages'] }), { min: 1 })],
   ['flow.types', list(obj({ name: str(), color: str({ nonEmpty: false }), preset: str(), testing: bool(), needsImages: bool() }), { min: 1 })],
   ['flow.manualMode', bool()],
   ['release.sourceBranch', str()],

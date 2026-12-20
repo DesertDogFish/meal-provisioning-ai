@@ -53,3 +53,15 @@ describe('реестр settings: настройки процесса (k5877)', (
     assert.equal(validateSetting('ownerApprovals.maxAgeHours', 24), 24);
   });
 });
+
+describe('реестр settings: flow.presets (k5994)', () => {
+  it('flow.presets - непустой список {name, stages}: зеркало пресетов для панели', () => {
+    const value = [{ name: 'standard', stages: [{ id: 'plan', column: 'Todo' }] }];
+    assert.deepEqual(validateSetting('flow.presets', value), value);
+    assert.throws(() => validateSetting('flow.presets', []), RangeError);
+    assert.throws(() => validateSetting('flow.presets', 'standard'), TypeError);
+    assert.throws(() => validateSetting('flow.presets', [{ name: 'standard' }]), TypeError);
+    assert.throws(() => validateSetting('flow.presets', [{ stages: [] }]), TypeError);
+    assert.throws(() => validateSetting('flow.presets', [{ name: '', stages: [] }]), TypeError);
+  });
+});

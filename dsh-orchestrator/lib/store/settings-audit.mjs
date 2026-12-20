@@ -67,7 +67,7 @@ export const SETTING_AUDIT = Object.freeze({
   'board.archiveAfterDays': Object.freeze({ verdict: 'deprecated', note: 'архивация Done по возрасту не реализована; archive-done работает по лимиту doneLimit' }),
   'board.theme': Object.freeze({ verdict: 'deprecated', note: 'тема панели хранится в localStorage (panel.theme); ключ не читается' }),
   'board.density': Object.freeze({ verdict: 'deprecated', note: 'плотность интерфейса не реализована; ключ не читается' }),
-  'flow.presets': Object.freeze({ verdict: 'deprecated', note: 'flow-runner использует встроенные пресеты (PRESET_NAMES); flow.presets не читается' }),
+  'flow.presets': Object.freeze({ verdict: 'used', consumer: 'lib/flow-engine/flow-defaults.mjs (дефолты, withFlowDefaults, seedFlowSettings); lib/flow-runner.mjs (эффективные настройки и rulesVersion); lib/tools/registry.mjs (seed при открытии store); client-src/screens/settings.jsx (зеркало пресетов в панели; этапы рантайма - код presets.mjs)' }),
   'flow.types': Object.freeze({ verdict: 'used', consumer: 'lib/flow-runner.mjs (typeEntry/flowForCard)' }),
   'flow.manualMode': Object.freeze({ verdict: 'used', consumer: 'lib/flow-runner.mjs' }),
   'release.sourceBranch': Object.freeze({ verdict: 'used', consumer: 'lib/tools/releases.mjs; lib/flow-runner.mjs' }),

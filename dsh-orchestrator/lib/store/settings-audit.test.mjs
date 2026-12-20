@@ -58,4 +58,31 @@ describe('аудит реестра настроек', () => {
       db.close();
     }
   });
+
+  it('k5994: flow.presets действует - не устарел и у него есть потребители', () => {
+    const entry = SETTING_AUDIT['flow.presets'];
+    assert.equal(entry.verdict, 'used');
+    for (const consumer of ['flow-defaults', 'flow-runner', 'registry', 'settings.jsx']) {
+      assert.match(entry.consumer, new RegExp(consumer.replace('.', '\\.')), 'consumer: ' + consumer);
+    }
+    assert.equal(Object.hasOwn(DEPRECATED_SETTINGS, 'flow.presets'), false);
+    assert.equal(deprecatedSettingReason('flow.presets'), null);
+    assert.equal(isDeprecatedSetting('flow.presets'), false);
+  });
+
+  it('k5994: health-check не помечает flow.presets устаревшим, а проверяет значение по схеме', () => {
+    const db = new DatabaseSync(':memory:');
+    try {
+      db.exec('CREATE TABLE settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL)');
+      db.prepare('INSERT INTO settings (key, value_json) VALUES (?, ?)')
+        .run('flow.presets', JSON.stringify([{ name: 'standard', stages: [] }]));
+      const health = settingsHealth(db);
+      assert.deepEqual(health.known, ['flow.presets']);
+      assert.deepEqual(health.deprecated, []);
+      assert.deepEqual(health.deprecatedReasons, {});
+      assert.deepEqual(health.invalid, []);
+    } finally {
+      db.close();
+    }
+  });
 });
