@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 import { openStore } from '../store/index.mjs';
 import { createCardTools } from '../tools/cards.mjs';
 import {
-  autoIterationCandidates, composeAutoIteration, enqueueDoneIterations, testRunsForCard, topStagesFromStore,
+  autoIterationCandidates, cardIterationRows, composeAutoIteration, enqueueDoneIterations,
+  latestIterationFor, testRunsForCard, topStagesFromStore,
 } from './auto-iteration.mjs';
 import { runAutoIterationJob, scanCardCommits } from './auto-iteration-worker.mjs';
 import { createAutoIterationSupervisor } from './auto-iteration-supervisor.mjs';
@@ -246,6 +247,65 @@ describe('k6002: тик', () => {
     assert.equal(result.status, 'done');
     assert.equal(guardCalls, 1, 'тяжёлый guard выполнился в воркере');
     assert.equal(store.journals.iterations.list().length, 1);
+  });
+});
+
+describe('k6015: скан кандидатов на store живого размера', () => {
+  // Критерий k6002: тик укладывается в 100 мс - скан не должен читать журнал на каждую карточку.
+  const SCAN_THRESHOLD_MS = 100;
+  const LARGE_BOARD = 420;
+
+  /** Доска живого размера: Done-карточки с закрытым замером и итерацией после Done. */
+  function seedLargeBoard() {
+    const doneAt = at(10);
+    store.transaction(() => {
+      for (let i = 0; i < LARGE_BOARD; i += 1) {
+        const id = 'kd' + i;
+        store.cards.create({ id, columnId: 'done', title: 'Done ' + i, type: 'feat', status: 'done', doneAt });
+        store.measurements.add({
+          cardId: id, agent: 'coder-1', model: 'm', startTs: at(0), finishTs: at(5),
+          stages: [{ name: 'implement', sec: 60 }], stagesSource: 'hooks',
+        });
+        // Каждая десятая без итерации после Done - настоящий кандидат на автозакрытие.
+        if (i % 10 !== 0) store.journals.iterations.add({ iteration: String(i + 1), card: id, date: '2026-12-19', ts: at(20) });
+      }
+    });
+  }
+
+  it('один проход по журналу: 400+ Done-карточек сканируются быстрее порога', () => {
+    seedLargeBoard();
+    const candidates = autoIterationCandidates(store);
+    assert.equal(candidates.length, LARGE_BOARD / 10, 'кандидаты - только карточки без итерации после Done');
+    assert.ok(candidates.every((candidate) => /^kd\d+$/.test(candidate.card.id)));
+    // Журнал читается один раз на проход: счётчик ловит возврат к чтению на каждую карточку.
+    const readJournal = store.journals.iterations.list;
+    let journalReads = 0;
+    store.journals.iterations.list = (...args) => { journalReads += 1; return readJournal(...args); };
+    const times = [];
+    try {
+      autoIterationCandidates(store); // прогрев JIT и кэша страниц SQLite
+      assert.equal(journalReads, 1, 'один проход по журналу за скан');
+      for (let run = 0; run < 3; run += 1) {
+        const started = performance.now();
+        autoIterationCandidates(store);
+        times.push(performance.now() - started);
+      }
+    } finally {
+      store.journals.iterations.list = readJournal;
+    }
+    const best = Math.min(...times);
+    assert.ok(best < SCAN_THRESHOLD_MS, 'скан занял ' + best.toFixed(1) + ' мс при пороге ' + SCAN_THRESHOLD_MS + ' мс');
+  });
+
+  it('журнал карточки читается фильтром: чужие строки не возвращаются, последняя - по ts и id', () => {
+    store.journals.iterations.add({ iteration: '1', card: 'ka', date: '2026-12-19', ts: at(5) });
+    store.journals.iterations.add({ iteration: '2', card: 'kb', date: '2026-12-19', ts: at(6) });
+    store.journals.iterations.add({ iteration: '3', card: 'ka', date: '2026-12-19', ts: at(7) });
+    store.journals.iterations.add({ iteration: '4', card: 'ka', date: '2026-12-19', ts: at(7) });
+    assert.deepEqual(cardIterationRows(store, 'ka').map((row) => row.iteration), ['1', '3', '4']);
+    assert.equal(latestIterationFor(store, 'ka').iteration, '4', 'при равном ts последняя - с большим id');
+    assert.equal(latestIterationFor(store, 'kb').iteration, '2');
+    assert.deepEqual(cardIterationRows(store, 'нет-такой'), []);
   });
 });
 
