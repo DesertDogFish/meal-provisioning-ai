@@ -29,6 +29,7 @@ import { oldestDoneOverLimit } from '../guard/lib/board-done.mjs';
 import { loadProcessBudget, processSettings } from '../guard/lib/process-budget.mjs';
 import { analyzeIterations } from '../guard/rules/iteration-log.mjs';
 import { taskFileFromNote } from '../guard/rules/task-status.mjs';
+import { bundleArgs } from '../runtime-paths.mjs';
 
 const DONE_COLUMN = 'c4';
 const IN_PROGRESS = 'c2';
@@ -137,7 +138,7 @@ const readText = (root, rel) => { try { return fs.readFileSync(path.resolve(root
 
 /** Номер следующей итерации тем же источником, что у iteration-close (iterations.mjs --json). */
 function nextIteration(deps) {
-  const r = deps.runNode(['scripts/iterations.mjs', '--json']);
+  const r = deps.runNode(bundleArgs('services/iterations', ['--json']));
   if (r.code !== 0) return null;
   try {
     const data = JSON.parse(String(r.output).trim().split('\n').pop());
@@ -156,20 +157,20 @@ export function startSteps({ card, flags = {}, boardFile }) {
   const task = str(flags.task);
   const pairs = (list) => list.flatMap(([k, v]) => (v ? [k, String(v)] : []));
   return [
-    { id: 1, title: 'карточка в In Progress', board: true, args: () => ['scripts/kanban.mjs', 'move', card, IN_PROGRESS], skip: () => (data.columnId === IN_PROGRESS ? 'карточка уже в In Progress' : null) },
+    { id: 1, title: 'карточка в In Progress', board: true, args: () => bundleArgs('cli/kanban', ['move', card, IN_PROGRESS]), skip: () => (data.columnId === IN_PROGRESS ? 'карточка уже в In Progress' : null) },
     {
       id: 2,
       title: 'старт замера агента',
-      args: () => ['scripts/agent-timer.mjs', 'start', '--agent', agent, '--card', card, ...pairs([
+      args: () => bundleArgs('services/agent-timer', ['start', '--agent', agent, '--card', card, ...pairs([
         ['--model', str(flags.model)], ['--complexity', str(flags.complexity)], ['--kind', str(flags.kind)],
         ['--worktree', str(flags.worktree)], ['--branch', str(flags.branch)], ['--estimate', str(flags.estimate)],
-      ])],
+      ])]),
     },
-    { id: 3, title: 'бриф агента', args: () => ['scripts/brief.mjs', '--card', card, '--agent', agent, '--out', briefOut] },
+    { id: 3, title: 'бриф агента', args: () => bundleArgs('services/brief', ['--card', card, '--agent', agent, '--out', briefOut]) },
     {
       id: 4,
       title: 'dispatch задания',
-      args: () => ['scripts/dispatch.mjs', '--agent', agent, '--card', card, '--brief', briefOut, '--task', task],
+      args: () => bundleArgs('services/dispatch', ['--agent', agent, '--card', card, '--brief', briefOut, '--task', task]),
       skip: () => (task ? null : 'нужен --task <файл задания> — dispatch пропущен'),
     },
   ];
@@ -218,7 +219,7 @@ function iterationStep(ctx) {
   return {
     id: 2,
     title: 'закрытие итерации (метрика + ретро)',
-    args: () => ['scripts/iteration-close.mjs', '--card', ctx.card, '--retro', ctx.retro, ...ctx.forwarded],
+    args: () => bundleArgs('cli/iteration-close', ['--card', ctx.card, '--retro', ctx.retro, ...ctx.forwarded]),
     skip: () => (alreadyIterationRecorded(ctx) ? 'карточка уже в Done, итерация записана' : null),
   };
 }
@@ -230,7 +231,7 @@ function moveStep(ctx) {
     if (!ctx.taskRel) return { code: 1, output: 'в note карточки нет пути tasks/<файл>.md' };
     if (!fs.existsSync(abs(ctx.taskRel))) {
       if (!fs.existsSync(abs(ctx.doneRel))) return { code: 1, output: 'нет файла задачи: ' + ctx.taskRel };
-      const note = ctx.deps.runNode(['scripts/kanban.mjs', 'note', ctx.card, '--note', noteWith()]);
+      const note = ctx.deps.runNode(bundleArgs('cli/kanban', ['note', ctx.card, '--note', noteWith()]));
       return note.code ? note : { code: 0, output: 'файл уже перенесён, note обновлён: ' + ctx.doneRel };
     }
     let text = fs.readFileSync(abs(ctx.taskRel), 'utf8');
@@ -240,7 +241,7 @@ function moveStep(ctx) {
     fs.mkdirSync(path.dirname(abs(ctx.doneRel)), { recursive: true });
     const mv = ctx.deps.runGit(['mv', ctx.taskRel, ctx.doneRel]);
     if (mv.code) return mv;
-    const note = ctx.deps.runNode(['scripts/kanban.mjs', 'note', ctx.card, '--note', noteWith()]);
+    const note = ctx.deps.runNode(bundleArgs('cli/kanban', ['note', ctx.card, '--note', noteWith()]));
     return note.code ? note : { code: 0, output: `перенесён ${ctx.taskRel} → ${ctx.doneRel}` };
   };
   return {
@@ -321,7 +322,7 @@ function rotationStep(ctx) {
     }
     const removed = [];
     for (const id of p.ids) {
-      const del = ctx.deps.runNode(['scripts/kanban.mjs', 'delete', id]);
+      const del = ctx.deps.runNode(bundleArgs('cli/kanban', ['delete', id]));
       if (del.code) return del;
       removed.push(id);
     }
@@ -348,7 +349,7 @@ function doneStep(ctx) {
     id: 4,
     title: 'карточка в Done + комментарий-доказательство',
     board: true,
-    args: () => ['scripts/kanban.mjs', 'done', ctx.card, '--text', `Закрыто card.mjs: итерация ${ctx.closingIteration ?? '?'} записана, файл задачи ${ctx.doneRel || 'перенесён'}; проверки: ${evidence}`],
+    args: () => bundleArgs('cli/kanban', ['done', ctx.card, '--text', `Закрыто card.mjs: итерация ${ctx.closingIteration ?? '?'} записана, файл задачи ${ctx.doneRel || 'перенесён'}; проверки: ${evidence}`]),
     skip: () => (ctx.data.columnId === ctx.doneColumn ? 'карточка уже в Done' : null),
   };
 }
@@ -372,7 +373,7 @@ function reviewGuardStep(ctx) {
     title: 'guard: approve и доставка по карточке',
     args: () => {
       if (ctx.closingIteration == null) throw new Error('не прочитан номер итерации: node scripts/iterations.mjs --json');
-      return ['scripts/guard.mjs', '--strict', '--json', '--closing-card', ctx.card, '--closing-iteration', String(ctx.closingIteration)];
+      return bundleArgs('guard/cli', ['--strict', '--json', '--closing-card', ctx.card, '--closing-iteration', String(ctx.closingIteration)]);
     },
     check: (result) => guardCardCheck(result, ctx.card),
   };

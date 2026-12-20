@@ -20,6 +20,7 @@ import {
   JOURNAL_FILES, forwardedArgs, iterationForCard, latestApprove, mainCheckoutProblem,
   metricRowForCard, parseFlags, readReviews, readText, restoreFiles, snapshotFiles, str,
 } from '../process/card-close.mjs';
+import { bundleArgs } from '../runtime-paths.mjs';
 
 const argv = process.argv.slice(2);
 const { flags } = parseFlags(argv);
@@ -73,7 +74,7 @@ function journalProblems() {
 }
 
 const reviewArgs = [
-  'scripts/review-record.mjs', '--card', card, '--reviewer', reviewer, '--verdict', 'approve',
+  ...bundleArgs('cli/review-record', ['--card', card, '--reviewer', reviewer, '--verdict', 'approve']),
   '--commit', commit, '--review-dir', reviewDir, '--tests', tests,
 ];
 if (str(flags.notes)) reviewArgs.push('--notes', str(flags.notes));
@@ -96,7 +97,7 @@ const steps = [
     title: 'закрытие итерации (метрика + ретро)',
     describe: () => 'node scripts/iteration-close.mjs --card ' + card + ' ' + forwarded.join(' '),
     action: () => {
-      const r = deps.runNode(['scripts/iteration-close.mjs', '--card', card, ...forwarded]);
+      const r = deps.runNode(bundleArgs('cli/iteration-close', ['--card', card, ...forwarded]));
       if (r.output) console.log(r.output.trimEnd());
       if (r.code) return r;
       const problems = journalProblems();

@@ -20,6 +20,7 @@ import { calibrationRecordsFromStore } from '../estimate.mjs';
 import { readJournalTexts } from '../services/iteration-journal.mjs';
 import { removalJournalPath, readRemovals, removalsSince } from '../process/worktree-journal.mjs';
 import { renderTickReport } from '../tick-report.mjs';
+import { bundleModule } from '../runtime-paths.mjs';
 
 const ROOT = process.env.TICK_REPORT_ROOT ? path.resolve(process.env.TICK_REPORT_ROOT) : mainCheckoutRoot(process.cwd());
 
@@ -268,7 +269,7 @@ function collectHypotheses(lastIteration) {
 }
 
 function collectNextCard() {
-  const script = path.join(ROOT, 'scripts', 'next-card.mjs');
+  const script = bundleModule('cli/next-card');
   if (!fs.existsSync(script)) return { error: 'скрипт ' + script + ' не найден' };
   try {
     const out = execFileSync(process.execPath, [script, '--print'], {

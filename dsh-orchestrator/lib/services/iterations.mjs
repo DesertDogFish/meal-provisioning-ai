@@ -20,6 +20,7 @@
 import { analyzeIterations } from '../guard/rules/iteration-log.mjs';
 import { workspaceJournalPaths } from './iteration.mjs';
 import { readJournalTexts } from './iteration-journal.mjs';
+import { isCliEntry } from '../cli-entry.mjs';
 
 /** Журналы, которые читают нумерация и guard: проектное соглашение, конфиг может переопределить. */
 export function iterationJournalPaths({ root = process.cwd() } = {}) {
@@ -148,3 +149,5 @@ export function main(argv = process.argv.slice(2), {
   for (const line of tableLines(a, paths)) log(line);
   return 0;
 }
+
+if (isCliEntry(import.meta.url)) process.exitCode = main();

@@ -37,9 +37,14 @@ import { parsePractices } from '../guard/lib/practices.mjs';
 import { poolConfig } from '../session-settings.mjs';
 import { readCiStatus } from '../process/ci-status.mjs';
 import { pathToFileURL } from 'node:url';
-const loadProjectModule = async (name, fallback) => { try { return await import(pathToFileURL(path.resolve('scripts', name)).href); } catch { return fallback; } };
-const { measure: measureCoverage } = await loadProjectModule('coverage-gate.mjs', { measure: () => ({}) });
-const { DEFAULT_BASELINE, LIMIT_FACTOR, summarizeSizes } = await loadProjectModule('bundle-size.mjs', { DEFAULT_BASELINE: 385, LIMIT_FACTOR: 1.05, summarizeSizes: () => null });
+import { bundleCommand, productScript } from '../runtime-paths.mjs';
+const loadProductModule = async (name, fallback) => {
+  const file = productScript(name);
+  if (!file) return fallback;
+  try { return await import(pathToFileURL(file).href); } catch { return fallback; }
+};
+const { measure: measureCoverage } = await loadProductModule('coverage-gate', { measure: () => ({}) });
+const { DEFAULT_BASELINE, LIMIT_FACTOR, summarizeSizes } = await loadProductModule('bundle-size', { DEFAULT_BASELINE: 385, LIMIT_FACTOR: 1.05, summarizeSizes: () => null });
 
 const FILE = 'docs/dashboard.md';
 const argv = process.argv.slice(2);
@@ -119,7 +124,7 @@ if (process.env.DASHBOARD_NO_GUARD) {
   guardError = 'пропущен: генерация вызвана из guard';
 } else {
   try {
-    const raw = execSync('node scripts/guard.mjs --json', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const raw = execSync(bundleCommand('guard/cli', ['--json']), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     guardReport = JSON.parse(String(raw).trim().split('\n').at(-1) ?? '{}');
   } catch (e) {
     const out = String((e && e.stdout) || '') + String((e && e.stderr) || '');
@@ -139,7 +144,7 @@ const guardList = (guardReport?.problems ?? []).map((p) => ({ text: p.text, comm
 
 const noMeasure = Boolean(process.env.DASHBOARD_NO_MEASURE);
 const runFactJson = (script) => {
-  if (noMeasure) return null;
+  if (noMeasure || !script) return null;
   try {
     const out = execFileSync('node', [script], { encoding: 'utf8', timeout: 300000, stdio: ['ignore', 'pipe', 'pipe'] });
     return JSON.parse(out.match(/факт: (\{.*\})/)?.[1] ?? 'null');
@@ -209,9 +214,9 @@ const budgetsData = (() => {
     const fact = runFactJson(script);
     return { fact, at: fact == null ? null : new Date().toISOString() };
   };
-  const lintM = measured('scripts/lint-budget.mjs');
-  const depM = measured('scripts/dep-budget.mjs');
-  const dupM = measured('scripts/dup-budget.mjs');
+  const lintM = measured(productScript('lint-budget'));
+  const depM = measured(productScript('dep-budget'));
+  const dupM = measured(productScript('dup-budget'));
   const bundleAt = bundleFact && fs.existsSync('dist/index.html') ? fs.statSync('dist/index.html').mtime.toISOString() : null;
   return {
     lint: { budget: lintBudget, fact: lintM.fact, at: lintM.at },

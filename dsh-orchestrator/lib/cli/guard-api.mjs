@@ -15,13 +15,18 @@ import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 
 import { pathToFileURL } from 'node:url';
-const loadProjectModule = async (name, fallback) => { try { return await import(pathToFileURL(path.resolve('scripts', name)).href); } catch { return fallback; } };
-const { measure: measureCoverage } = await loadProjectModule('coverage-gate.mjs', { measure: () => ({}) });
+const loadProductModule = async (name, fallback) => {
+  const file = productScript(name);
+  if (!file) return fallback;
+  try { return await import(pathToFileURL(file).href); } catch { return fallback; }
+};
+const { measure: measureCoverage } = await loadProductModule('coverage-gate', { measure: () => ({}) });
 import { runBypassCommand } from './bypass-count.mjs';
 import { collectSettings } from '../guard/lib/process-settings.mjs';
 import { lintBudgetStatus, localDate } from '../dashboard-sections.mjs';
 import { measureProcess, BUDGET_FILE } from '../guard/lib/process-budget.mjs';
-const { DEFAULT_BASELINE, LIMIT_FACTOR, summarizeSizes } = await loadProjectModule('bundle-size.mjs', { DEFAULT_BASELINE: 385, LIMIT_FACTOR: 1.05, summarizeSizes: () => null });
+import { bundleArgs, productScript } from '../runtime-paths.mjs';
+const { DEFAULT_BASELINE, LIMIT_FACTOR, summarizeSizes } = await loadProductModule('bundle-size', { DEFAULT_BASELINE: 385, LIMIT_FACTOR: 1.05, summarizeSizes: () => null });
 
 const readJson = (file, fallback = {}) => {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
@@ -65,7 +70,7 @@ if (isMain) {
   const ci = argv.includes('--ci');
   const strict = argv.includes('--strict');
   const runGuardJson = () => {
-    const args = ['scripts/guard.mjs', '--json', ...(ci ? ['--ci'] : [])];
+    const args = bundleArgs('guard/cli', ['--json', ...(ci ? ['--ci'] : [])]);
     try {
       const out = execFileSync('node', args, { encoding: 'utf8', timeout: 300000, stdio: ['ignore', 'pipe', 'pipe'] });
       return JSON.parse(out.trim().split('\n').at(-1) ?? '{}');
@@ -74,6 +79,7 @@ if (isMain) {
     }
   };
   const runFactJson = (script) => {
+    if (!script) return null;
     try {
       const out = execFileSync('node', [script], { encoding: 'utf8', timeout: 300000, stdio: ['ignore', 'pipe', 'pipe'] });
       return JSON.parse(out.match(/факт: (\{.*\})/)?.[1] ?? 'null');
@@ -84,9 +90,9 @@ if (isMain) {
   const guard = runGuardJson();
   const facts = { lint: null, dep: null, dup: null, bundle: null, coverageFront: null, coverageFrontBudget: readJson('scripts/coverage-baseline.json').modules ?? {}, coverageBack: null, process: null };
   if (measureMode) {
-    facts.lint = runFactJson('scripts/lint-budget.mjs');
-    facts.dep = runFactJson('scripts/dep-budget.mjs');
-    facts.dup = runFactJson('scripts/dup-budget.mjs');
+    facts.lint = runFactJson(productScript('lint-budget'));
+    facts.dep = runFactJson(productScript('dep-budget'));
+    facts.dup = runFactJson(productScript('dup-budget'));
   }
   if (fs.existsSync('dist')) {
     const rows = [];

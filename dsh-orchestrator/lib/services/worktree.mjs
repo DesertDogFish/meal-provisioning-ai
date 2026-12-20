@@ -20,6 +20,9 @@ import {
   tmpPrunePlan, worktreeActivity, worktreeName,
 } from '../guard/lib/worktree-sync.mjs';
 import { liveTimers } from '../guard/rules/timer-journal.mjs';
+import { isCliEntry } from '../cli-entry.mjs';
+import { bundleArgs, bundleCommand } from '../runtime-paths.mjs';
+import { createHookTools } from '../tools/hooks.mjs';
 
 const root = process.cwd();
 
@@ -255,7 +258,7 @@ function pruneSnapshots(ctx, budget) {
     console.log(`${mark(opts)} ${path.basename(dir)}: ${opts.dryRun ? 'было бы удалено' : 'удаляю снимок ревью'} (${verdict.reason})`);
     if (opts.dryRun) { removed++; continue; }
     try {
-      execFileSync(process.execPath, [path.join(root, 'scripts', 'review-checkout.mjs'), 'remove', '--dir', dir], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+      execFileSync(process.execPath, bundleArgs('cli/review-checkout', ['remove', '--dir', dir]), { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
       if (fs.existsSync(dir)) throw new Error('каталог остался');
       removed++;
     } catch (e) { failed++; console.log('  ✗ не удалось: ' + firstLine(e)); }
@@ -337,10 +340,10 @@ if (cmd === 'add') {
   }
   const env = path.join(wt, '.env');
   if (!fs.existsSync(env) && fs.existsSync(path.join(root, '.env'))) fs.copyFileSync(path.join(root, '.env'), env);
-  run('node scripts/install-hooks.mjs', wt);
+  createHookTools({ root: wt }).hookInstall();
   // lease с карточкой: dispatch продлевает запись (owner+card), а не упирается в «respawn запрещён».
   try {
-    run(`node scripts/worktree-lease.mjs acquire --worktree "${wt}" --owner "${name}"${card ? ` --card ${card}` : ''}`, root);
+    run(bundleCommand('cli/worktree-lease', ['acquire', '--worktree', wt, '--owner', name, ...(card ? ['--card', card] : [])]), root);
   } catch (e) {
     console.warn('lease worktree не захвачен: ' + firstLine(e) + ' - dispatch откажет с «respawn запрещён»; освободи: node scripts/worktree-lease.mjs release --worktree "' + wt + '"');
   }
@@ -424,7 +427,7 @@ if (cmd === 'add') {
   console.log('worktree ' + name + ': отставание ' + before + ' -> ' + after);
 } else if (cmd === 'remove') {
   // lease снимается без owner: после respawn в дереве мог остаться чужой живой lease, а дерево уходит целиком.
-  try { run(`node scripts/worktree-lease.mjs release --worktree "${wt}"`, root); } catch { /* нет lease */ }
+  try { run(bundleCommand('cli/worktree-lease', ['release', '--worktree', wt]), root); } catch { /* нет lease */ }
   const result = removeRegistered(wt, name);
   if (!result.ok) {
     console.error('worktree не удалён: ' + result.reason);
@@ -438,3 +441,5 @@ if (cmd === 'add') {
   process.exit(1);
 }
 }
+
+if (isCliEntry(import.meta.url)) main();

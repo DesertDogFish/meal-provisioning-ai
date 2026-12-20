@@ -18,6 +18,7 @@ import { mainCheckoutRoot } from '../session-files.mjs';
 import { ciProblems } from './slice-cycle.mjs';
 import { analyzeIterations } from '../guard/rules/iteration-log.mjs';
 import { taskFileFromNote } from '../guard/rules/task-status.mjs';
+import { bundleArgs } from '../runtime-paths.mjs';
 
 export const DONE_COLUMN = 'c4';
 
@@ -334,7 +335,7 @@ export function metricRowForCard(metricsText, card) {
 /* ---------- guard и коммит ---------- */
 
 export function guardRun({ args = [], cwd = process.cwd() } = {}) {
-  return runNode(['scripts/guard.mjs', '--strict', ...args], { cwd });
+  return runNode(bundleArgs('guard/cli', ['--strict', ...args]), { cwd });
 }
 
 /** Хвост вывода guard: причина отказа без простыни. */

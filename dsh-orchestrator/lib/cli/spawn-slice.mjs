@@ -21,6 +21,7 @@ import { readMetricsRawJournal } from '../guard/lib/metrics-raw.mjs';
 import { loadProcessConfig } from '../session-settings.mjs';
 import { timerStartArgs, timerStartNeeded } from '../process/dispatch.mjs';
 import { worktreeName } from '../guard/lib/worktree-sync.mjs';
+import { bundleArgs } from '../runtime-paths.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -72,21 +73,21 @@ if (shouldRecreate({ ageMin, maxMinutes })) {
     const newAgent = nextAgentName(agent, records.map((r) => r.agent).filter(Boolean));
     process.stderr.write(`spawn-slice: агент ${agent} живёт ${ageMin} мин ≥ ${maxMinutes} → пересоздание: ${newAgent}\n`);
     // Свой lease освобождаем; чужой acquire ниже не тронет и откажет с причиной.
-    const released = runNode(['scripts/worktree-lease.mjs', 'release', '--worktree', worktree, '--owner', agent]);
+    const released = runNode(bundleArgs('cli/worktree-lease', ['release', '--worktree', worktree, '--owner', agent]));
     if (released.code !== 0) { process.stderr.write(released.out); process.exit(released.code); }
-    const acquired = runNode(['scripts/worktree-lease.mjs', 'acquire', '--worktree', worktree, '--owner', newAgent, '--card', card]);
+    const acquired = runNode(bundleArgs('cli/worktree-lease', ['acquire', '--worktree', worktree, '--owner', newAgent, '--card', card]));
     if (acquired.code !== 0) {
       process.stderr.write(acquired.out);
       process.stderr.write(`spawn-slice: lease занят - чужой не снимаю, пересоздание ${agent} отменено\n`);
       process.exit(acquired.code);
     }
-    const synced = runNode(['scripts/worktree.mjs', 'sync', worktreeName(worktree)]);
+    const synced = runNode(bundleArgs('services/worktree', ['sync', worktreeName(worktree)]));
     if (synced.code !== 0) { process.stderr.write(synced.out); process.exit(synced.code); }
     // k4657: прошлая жизнь могла оборваться сбоем провайдера. Замер не закрываем,
     // worktree и коммиты не трогаем: фиксируем восстановление и «пинаем» продолжать с места.
     const lastError = openProviderError(records, agent);
     if (lastError) {
-      const recovered = runNode(['scripts/agent-timer.mjs', 'provider-recovered', '--agent', agent, '--card', card]);
+      const recovered = runNode(bundleArgs('services/agent-timer', ['provider-recovered', '--agent', agent, '--card', card]));
       if (recovered.code !== 0) process.stderr.write(recovered.out);
       kick = kickMessage({ card, worktree, errorType: lastError.error_type });
       process.stderr.write(`spawn-slice: прошлая жизнь ${agent} оборвалась сбоем провайдера (${lastError.error_type}) - пинок: продолжай с места, работа на диске цела\n`);
@@ -111,11 +112,11 @@ fs.mkdirSync('tmp', { recursive: true });
 
 // 0б) гигиена tmp (k4670): TTL-очистка до нового запуска; живой dispatch/замер не трогает.
 // Сбой очистки не отменяет запуск - это гигиена, а не гейт.
-const cleaned = runNode(['scripts/tmp-clean.mjs']);
+const cleaned = runNode(bundleArgs('guard/lib/tmp-clean'));
 if (cleaned.out.trim()) process.stderr.write(cleaned.out.trim() + '\n');
 
 // 1) бриф - тот же генератор, что у ручного пути: сам добавляет снимок фактов, правила, гипотезу.
-const briefArgs = ['scripts/brief.mjs', '--card', card, '--agent', agent, '--out', briefPath];
+const briefArgs = bundleArgs('services/brief', ['--card', card, '--agent', agent, '--out', briefPath]);
 if (role) briefArgs.push('--role', role);
 if (hypothesis) briefArgs.push('--hypothesis', hypothesis);
 if (mode) briefArgs.push('--mode', mode);
@@ -145,7 +146,7 @@ if (timerStartNeeded({ records, agent, card })) {
 }
 
 // 4) spawn-guard: отказ печатается его же текстом, dispatch после отказа не зовётся.
-const guardArgs = ['scripts/spawn-guard.mjs', '--agent', agent, '--card', card, '--brief', briefPath];
+const guardArgs = bundleArgs('services/spawn-guard', ['--agent', agent, '--card', card, '--brief', briefPath]);
 if (worktree) guardArgs.push('--worktree', worktree);
 const guard = runNode(guardArgs);
 if (guard.out.trim()) process.stderr.write(guard.out.endsWith('\n') ? guard.out : guard.out + '\n');
@@ -163,7 +164,7 @@ fs.writeFileSync(taskPath, [
   'Не коммить в main.',
   '',
 ].join('\n'));
-const dispatchArgs = ['scripts/dispatch.mjs', '--agent', agent, '--card', card, '--brief', briefPath, '--task', taskPath, '--model', model];
+const dispatchArgs = bundleArgs('services/dispatch', ['--agent', agent, '--card', card, '--brief', briefPath, '--task', taskPath, '--model', model]);
 if (worktree) dispatchArgs.push('--worktree', worktree);
 if (role) dispatchArgs.push('--role', role);
 const dispatched = runNode(dispatchArgs);

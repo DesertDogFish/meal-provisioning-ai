@@ -1,5 +1,6 @@
 /** k2300: единая точка старта задания - spawn-guard ДО отправки сообщения агенту. */
 import { liveTimers } from '../guard/rules/timer-journal.mjs';
+import { bundleArgs } from '../runtime-paths.mjs';
 
 /** Колонка In Progress: карточка уже в работе - --manual не нужен (k4550). */
 export const IN_PROGRESS_COLUMN = 'c2';
@@ -22,7 +23,7 @@ export function dispatchDecision({ guardCode = 1, guardOut = '', card = '', agen
  */
 export function leaseArgs({ worktree = '', agent = '', card = '', forceReason = '' } = {}) {
   if (!worktree) return null;
-  const args = ['scripts/worktree-lease.mjs', 'acquire', '--worktree', worktree, '--owner', agent];
+  const args = bundleArgs('cli/worktree-lease', ['acquire', '--worktree', worktree, '--owner', agent]);
   if (card) args.push('--card', card);
   if (String(forceReason ?? '').trim()) args.push('--force-reason', String(forceReason).trim());
   return args;
@@ -40,7 +41,7 @@ export function timerStartNeeded({ records = [], agent = '', card = '' } = {}) {
 
 /** k4579: аргументы agent-timer start - одни для dispatch и spawn-slice. */
 export function timerStartArgs({ agent = '', card = '', model = '', brief = '', role = 'coder', worktree = '', branch = '' } = {}) {
-  const args = ['scripts/agent-timer.mjs', 'start', '--agent', agent, '--card', card, '--role', role];
+  const args = bundleArgs('services/agent-timer', ['start', '--agent', agent, '--card', card, '--role', role]);
   if (model) args.push('--model', model);
   if (brief) args.push('--brief', brief);
   if (worktree) args.push('--worktree', worktree);

@@ -46,6 +46,7 @@ import { archiveStaleInjects } from '../inject-rules.mjs';
 
 import { sweepImprovements } from './improvements.mjs';
 import { autoCloseIterations } from './auto-iteration.mjs';
+import { bundleArgs } from '../runtime-paths.mjs';
 
 
 /** Виды событий тика из канонического реестра O.2 (Приложение O.2 спеки). */
@@ -488,8 +489,8 @@ function checkSuspendedReminders({ store, nowMs, config, emit, hasRecent }) {
  * человекочитаемым хвостом.
  */
 function rotateJournalCli({ root, file, keep }) {
-  const script = path.join(root, 'scripts', 'rotate-journal.mjs');
-  const run = (extra) => execFileSync(process.execPath, [script, '--file', file, '--keep', String(keep), ...extra], {
+  const args = bundleArgs('services/journal-rotation', ['--file', file, '--keep', String(keep)]);
+  const run = (extra) => execFileSync(process.execPath, [...args, ...extra], {
     cwd: root,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],

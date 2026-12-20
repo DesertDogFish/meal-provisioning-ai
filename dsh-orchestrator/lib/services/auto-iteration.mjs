@@ -5,7 +5,6 @@
 // Done итерацией не закрывается второй раз; ручной путь (iteration_close/CLI) остаётся
 // рабочим фолбэком и просто не найдёт карточку к автозакрытию, если успел раньше.
 import { execFileSync, execSync } from 'node:child_process';
-import { join } from 'node:path';
 
 import { closedColumnIds, isClosedCard } from '../card-closure.mjs';
 import { runGuard } from '../guard/index.mjs';
@@ -16,6 +15,7 @@ import { metricsForCard, measuredFieldValues, measurementRole } from './iteratio
 import {
   closeIteration, debtOnlyProblems, nextIterationNumber, workspaceJournalPaths,
 } from './iteration.mjs';
+import { bundleArgs } from '../runtime-paths.mjs';
 
 const iso = (value) => {
   const date = value instanceof Date ? value : new Date(value);
@@ -51,7 +51,7 @@ export function scanCardCommits(root, cardId) {
 export function topStagesFor(root) {
   if (!root) return [];
   try {
-    const out = execFileSync(process.execPath, [join(root, 'scripts', 'metrics-report.mjs'), '--json'], {
+    const out = execFileSync(process.execPath, bundleArgs('cli/metrics-report', ['--json']), {
       cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
     });
     const parsed = JSON.parse(out);

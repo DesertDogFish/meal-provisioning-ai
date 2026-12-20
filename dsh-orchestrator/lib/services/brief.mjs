@@ -37,6 +37,7 @@ import { loadInjectSource } from './inject-source.mjs';
 import { resolveDbPath } from '../store/db.mjs';
 import { openStore } from '../store/index.mjs';
 import { checkTaskPaths, formatTaskPathProblems } from '../process/task-paths.mjs';
+import { isCliEntry } from '../cli-entry.mjs';
 
 let argv = [];
 const arg = (n, d = '') => {
@@ -472,3 +473,5 @@ console.log(`скилов: ${skills.size} · маркеров инжекта: ${
 
 console.log('проверка: node scripts/spawn-guard.mjs --agent ' + agent + ' --card ' + cardId + ' --brief ' + out);
 }
+
+if (isCliEntry(import.meta.url)) await main();

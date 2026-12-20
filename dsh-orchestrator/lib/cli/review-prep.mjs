@@ -17,6 +17,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { defaultReviewDir, verifyReviewDir } from '../process/review-readonly.mjs';
+import { bundleArgs } from '../runtime-paths.mjs';
 
 export const DEFAULT_REVIEWER = 'review-1';
 
@@ -50,8 +51,8 @@ export function prepPlan({ card, commit, from, reviewer = DEFAULT_REVIEWER, dir 
   const source = path.resolve(from || process.cwd());
   const snapshotDir = dir ? path.resolve(dir) : defaultReviewDir({ source, card });
   const evidence = out ? path.resolve(out) : path.resolve('tmp', 'review-tests-' + card + '-' + String(commit).slice(0, 7) + '.json');
-  const checkoutArgs = ['scripts/review-checkout.mjs', 'create', '--card', card, '--commit', commit, '--reviewer', reviewer, '--from', source, '--dir', snapshotDir];
-  const testsArgs = ['scripts/review-tests.mjs', '--card', card, '--commit', commit, '--from', source, '--out', evidence, '--timeout-min', String(timeoutMin)];
+  const checkoutArgs = bundleArgs('cli/review-checkout', ['create', '--card', card, '--commit', commit, '--reviewer', reviewer, '--from', source, '--dir', snapshotDir]);
+  const testsArgs = bundleArgs('cli/review-tests', ['--card', card, '--commit', commit, '--from', source, '--out', evidence, '--timeout-min', String(timeoutMin)]);
   if (only) testsArgs.push('--only', only);
   const recordCommand = 'node scripts/review-record.mjs --card ' + card + ' --reviewer ' + reviewer
     + ' --verdict approve --commit ' + commit + ' --review-dir "' + snapshotDir + '" --tests "' + evidence + '" --from "' + source + '"';

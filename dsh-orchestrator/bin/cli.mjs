@@ -22,6 +22,7 @@ import { recordGuardHitsForRoot } from '../lib/guard/hits.mjs';
 import { commitSubjectProblem } from '../lib/guard/lib/hooks.mjs';
 import { parseRefs, pushScope } from '../lib/guard/lib/push-scope.mjs';
 import { mainCheckoutRoot } from '../lib/session-files.mjs';
+import { productPrePush, productScript } from '../lib/runtime-paths.mjs';
 import { readSettingsSnapshot, resolveDbPath } from '../lib/store/db.mjs';
 import { openStore } from '../lib/store/index.mjs';
 import { main as knowledgeMain } from '../lib/process/knowledge-archive.mjs';
@@ -70,16 +71,25 @@ function readStdinRefs() {
   }
 }
 
-/** Шаг проекта (продуктовые проверки): нет файла - шаг пропущен, stdin хука передаётся дальше. */
-function runProjectStep(file, refsInput) {
-  if (!fs.existsSync(file)) return true;
-  return spawnSync(process.execPath, [file], { input: refsInput, stdio: ['pipe', 'inherit', 'inherit'] }).status === 0;
+/**
+ * Продуктовые проверки pre-push по явной настройке product.prePush (имена) и product.scriptsDir:
+ * ненастроенное имя или отсутствующий файл пропускаются, stdin хука передаётся дальше.
+ * @returns {{ok: boolean, name?: string}} первый красный шаг останавливает остальные.
+ */
+function runProductChecks(refsInput) {
+  for (const name of productPrePush()) {
+    const file = productScript(name);
+    if (!file) continue;
+    const result = spawnSync(process.execPath, [file], { input: refsInput, stdio: ['pipe', 'inherit', 'inherit'] });
+    if (result.status !== 0) return { ok: false, name };
+  }
+  return { ok: true };
 }
 
 /**
  * pre-push (k5905): то же поведение, что у legacy-хука scripts/install-hooks.mjs.
  * Процессный/бандловый диапазон - только guard strict --ci; продуктовый - ещё
- * coverage-include и ci-local (CI-гейт, lint, фронтенд-тесты), как раньше.
+ * проверки из product.prePush (настройка store: coverage-include, CI-гейт, lint, тесты).
  */
 function recordPushFromHook(refsInput) {
   // git_push-инструмент пишет push сам; маркер в env не даёт хуку задвоить событие.
@@ -115,20 +125,18 @@ function prePushHook() {
   if (!scope.product) {
     console.log('pre-push: диапазон только процессный/бандловый - продуктовые проверки и CI-гейт продукта пропущены (guard --strict --ci остаётся).');
   }
-  if (scope.product && !runProjectStep('scripts/check-coverage-include.mjs', refsInput)) {
-    console.error('pre-push: check-coverage-include красный - push запрещён.');
-    process.exitCode = 1;
-    return;
-  }
   const code = guardExitCode({ strict: true, ci: true });
   if (code !== 0) {
     process.exitCode = code;
     return;
   }
-  if (scope.product && !runProjectStep('scripts/ci-local.mjs', refsInput)) {
-    console.error('pre-push: ci-local красный - push запрещён: те же шаги упадут в CI.');
-    process.exitCode = 1;
-    return;
+  if (scope.product) {
+    const product = runProductChecks(refsInput);
+    if (!product.ok) {
+      console.error(`pre-push: продуктовая проверка ${product.name} красная - push запрещён.`);
+      process.exitCode = 1;
+      return;
+    }
   }
   recordPushFromHook(refsInput);
 }

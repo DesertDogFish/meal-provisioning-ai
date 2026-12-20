@@ -25,6 +25,7 @@ import {
   readRegistry, sourceIteration, statusRef, waitingFor, writeRegistry,
 } from '../guard/lib/feedback-registry.mjs';
 import { loadProcessBudget, processSettings } from '../guard/lib/process-budget.mjs';
+import { bundleArgs } from '../runtime-paths.mjs';
 
 const argv = process.argv.slice(2);
 const cmd = argv[0] || 'list';
@@ -163,13 +164,12 @@ if (cmd === 'add') {
   // --fix: сначала восстановить возраст (backfill), потом закрыть машиной советы, у которых код
   // уже исправлен, - и только после этого проверять окно. guard гейт не мутирует: --fix там не передаётся.
   if (flag('fix')) {
-    for (const [script, extra] of [['scripts/feedback.mjs', ['backfill', '--apply']], ['scripts/feedback-verify.mjs', ['--apply']]]) {
-      if (!fs.existsSync(script)) continue;
+    for (const args of [bundleArgs('cli/feedback', ['backfill', '--apply']), bundleArgs('cli/feedback-verify', ['--apply'])]) {
       try {
-        const out = execFileSync('node', [script, ...extra], { encoding: 'utf8' });
+        const out = execFileSync('node', args, { encoding: 'utf8' });
         if (out.trim()) console.log(out.trim());
       } catch (e) {
-        console.warn(`${script} ${extra.join(' ')} не сработал: ` + String((e && e.message) || e).slice(0, 200));
+        console.warn(`${args[0]} ${args.slice(1).join(' ')} не сработал: ` + String((e && e.message) || e).slice(0, 200));
       }
     }
     const fresh = parseFeedback(readRegistry());
