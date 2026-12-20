@@ -622,7 +622,7 @@ const boolean = (description) => ({ type: 'boolean', description });
 const json = (description) => ({ description });
 const list = (description, items) => ({ type: 'array', description, items });
 
-const CARD_PATCH = 'Patch fields: title, type, priority, note, parent, orderNo, tags, complexity, estimateMinutes, agent, release, prev, status, statusReason.';
+const CARD_PATCH = 'Patch fields: title, type, priority, note, parent, orderNo, tags, complexity, estimateMinutes, agent, release, prev, status, statusReason. Side status only: status done is rejected (DONE_VIA_FLOW) - close via flow_event or card_move to Done.';
 
 /** Канонический список A-среза (Приложение K): имя -> аргументы -> вызов lib. */
 const SPECS = Object.freeze([
@@ -667,7 +667,7 @@ const SPECS = Object.freeze([
   },
   {
     name: 'card_change',
-    description: 'Change card fields by patch; confirm is required for release_block.',
+    description: 'Change card fields by patch; confirm is required for release_block. Done is set only by flow_event or card_move to Done.',
     parameters: objectSchema({
       id: text('Card id.'),
       patch: { type: 'object', additionalProperties: true, description: CARD_PATCH },
@@ -708,7 +708,7 @@ const SPECS = Object.freeze([
   },
   {
     name: 'card_status',
-    description: 'Set a card status (running, suspended, blocked, waiting, done, failed).',
+    description: 'Set a card side status (running, suspended, blocked, waiting, failed). Done is set only by flow_event or card_move to Done.',
     parameters: objectSchema({
       id: text('Card id.'),
       status: text('New status.'),

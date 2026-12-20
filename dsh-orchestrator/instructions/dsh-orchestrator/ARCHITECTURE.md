@@ -168,7 +168,7 @@ k5907 контракт этапов и фактов:
 | suspended(release-block) | релиз-сервис | вход в Pre-release заблокированного релиза |
 | blocked(prev/stop) | spawn/runner | prev не в Pre-release / стоп на этапе взятия |
 | failed | live-status тик | поток мёртв, пересоздание не удалось |
-| done | релиз-сервис (или ручной перенос владельца) | условия релиза выполнены / override |
+| done | `flow_event` (финальный этап) или `card_move` в Done с confirm | закрытие карточки; `card_status`/`card_change` статус done отклоняют (`DONE_VIA_FLOW`) |
 
 ## 6. Сервисы плагина (хост, без LLM)
 
