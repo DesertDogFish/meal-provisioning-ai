@@ -158,6 +158,14 @@
 
 ### Fixed
 
+- k6008: `agent_stop` действительно освобождает поток. После принятого interrupt
+  (`ctx.subagents.interrupt`) сервис `releaseStoppedAgent` закрывает все открытые замеры
+  агента (финиш, не пауза), снимает карточку с `running` (`waiting`, `currentAgent`/
+  `currentModel` пусты, событие `status_change`), а остановленный агент выводится из пула;
+  повторный `spawn_request` поднимает новый замер/поток (`reused:false`, новое имя), а не
+  переиспользует остановленный. Не принятый interrupt ничего не освобождает. Событие
+  `agent_stop` теперь несёт `cardId`. Тесты: `lib/tools/spawn-stop.test.mjs`.
+
 - k6001: `finalize_slice` уважает лимиты lite-режима. Для карточки в lite-флоу
   (`presetNameFor` = `lite`) при `liteWork.enabled` объём фактического среза сверяется
   с `liteWork.maxFiles`/`maxLines` тем же правилом, что legacy-путь (`liteScopeProblems`):

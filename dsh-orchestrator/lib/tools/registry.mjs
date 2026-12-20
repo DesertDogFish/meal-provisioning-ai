@@ -1111,7 +1111,7 @@ const SPECS = Object.freeze([
   },
   {
     name: 'agent_stop',
-    description: 'Stop the current work of a live agent session through the DSH subagents interrupt API (ctx.subagents.interrupt, authority user); agent_stop records the attempt and never retires the card owner by itself.',
+    description: 'Stop the current work of a live agent session through the DSH subagents interrupt API (ctx.subagents.interrupt, authority user); an accepted interrupt closes the open measurement of the agent, releases the card (waiting, no current agent) and retires the stopped agent, so a repeat spawn starts a new flow.',
     parameters: objectSchema({
       agent: text('Live agent name.'),
       reason: text('Optional reason recorded in the agent_stop event.'),

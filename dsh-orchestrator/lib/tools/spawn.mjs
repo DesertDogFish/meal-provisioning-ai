@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { SPAWN_ROLES, chooseForStage } from '../services/spawn.mjs';
+import { releaseStoppedAgent } from '../services/agent-release.mjs';
 import { readLeases } from '../worktree-lease.mjs';
 import {
   AGENT_LIVE_TTL_MIN, collectLiveSources, ownerOfAdapter, recordSessionHeartbeat,
@@ -568,12 +569,19 @@ export function createSpawnTools({
       fail(ERROR_CODES.SESSION_STOP_FAILED, 'agent_stop: сессия «' + name + '» не остановлена - ' + message);
     }
     const accepted = stopped?.accepted !== false;
+    let released = { cardIds: [], measurementIds: [], retired: false };
     if (accepted) {
       try { store.agentLive?.remove?.(name); } catch { /* heartbeat протухнет сам */ }
+      // k6008: остановка освобождает поток - замеры закрыты, карточка снята с running,
+      // агент выведен; повторный spawn поднимает новый поток, а не остановленный.
+      released = configCall('agent_stop', () => releaseStoppedAgent({
+        store, agent: name, at, actor, rulesVersion,
+      }));
     }
     const event = store.events.append({
       kind: 'agent_stop',
       ts: new Date(at).toISOString(),
+      cardId: released.cardIds[0] ?? null,
       agent: name,
       actor,
       rulesVersion,
@@ -590,6 +598,7 @@ export function createSpawnTools({
       stopped: accepted,
       accepted,
       sessionId: stopped?.sessionId ?? null,
+      ...(accepted ? { released } : {}),
       ...(why === null ? {} : { reason: why }),
       eventId: event.id,
     };
