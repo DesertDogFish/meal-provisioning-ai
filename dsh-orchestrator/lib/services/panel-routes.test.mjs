@@ -17,6 +17,7 @@ import { createReleasesRepository } from '../store/releases.mjs'
 import { createCardTools } from '../tools/cards.mjs'
 import { createSettingTools, sectionOfSettingKey } from '../tools/settings.mjs'
 import { createSoulTools } from '../tools/soul.mjs'
+import { createSpawnTools } from '../tools/spawn.mjs'
 import {
   CARD_EVENT_WINDOW, PANEL_BASE, PANEL_ROUTES, PROCESS_SECTIONS, processSectionOf, registerPanelRoutes,
 } from './panel-routes.mjs'
@@ -1230,6 +1231,56 @@ test('agents: retire помечает агента и пишет жизненн�
     const noReason = await call(routes, AGENTS_RETIRE, { method: 'POST', body: { agent: 'coder-1' } })
     assert.equal(noReason.status, 400)
     assert.equal(noReason.body.code, 'MISSING_FIELD')
+  })
+})
+
+test('k6020: retire работающего агента отклоняется без изменений', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    seedAgents(store)
+    store.agentLive.replaceOwner({ owner: 'lead-session', rows: [{ name: 'coder-1', status: 'running' }] })
+    store.cards.update('k3', { status: 'running', currentAgent: 'coder-1', currentModel: 'pool/model' })
+    const measurement = store.measurements.add({
+      cardId: 'k3', agent: 'coder-1', model: 'pool/model', startTs: new Date().toISOString(),
+    })
+    const refused = await call(routes, AGENTS_RETIRE, { method: 'POST', body: { agent: 'coder-1', reason: 'по ошибке' } })
+    assert.equal(refused.status, 409)
+    assert.equal(refused.body.code, 'AGENT_RUNNING')
+    assert.match(refused.body.message, /останови|перехвати/)
+    assert.equal(store.agents.get('coder-1').retiredAt, null)
+    assert.equal(store.measurements.activeFor('coder-1').id, measurement.id)
+    assert.equal(store.cards.get('k3').status, 'running')
+    assert.equal(store.cards.get('k3').currentAgent, 'coder-1')
+    assert.equal(store.events.list({ kind: 'agent_ttl' }).length, 0)
+  })
+})
+
+test('k6020: retire ушедшего агента освобождает слот, повторный spawn - новый замер', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    seedAgents(store)
+    store.settings.set('pool.models', [{ model: 'pool/model', count: 1 }])
+    store.cards.update('k3', { status: 'running', currentAgent: 'coder-1', currentModel: 'pool/model' })
+    const measurement = store.measurements.add({
+      cardId: 'k3', agent: 'coder-1', model: 'pool/model', startTs: new Date().toISOString(),
+    })
+    // heartbeat нет: сессия агента ушла, а работа и замер остались - их держит слот
+    const retired = await call(routes, AGENTS_RETIRE, { method: 'POST', body: { agent: 'coder-1', reason: 'сессия ушла' } })
+    assert.equal(retired.status, 200)
+    assert.equal(retired.body.agent.status, 'retired')
+    assert.ok(store.agents.get('coder-1').retiredAt)
+    assert.equal(store.measurements.activeFor('coder-1'), null)
+    const card = store.cards.get('k3')
+    assert.equal(card.status, 'waiting')
+    assert.equal(card.currentAgent, null)
+    const change = store.events.list({ cardId: 'k3', kind: 'status_change' })[0]
+    assert.equal(change.payload.from, 'running')
+    assert.equal(change.payload.to, 'waiting')
+
+    const next = createSpawnTools({ store }).spawnRequest({ card: 'k3', role: 'coder' })
+    assert.equal(next.decision, 'assigned')
+    const fresh = store.measurements.activeFor(next.agent)
+    assert.ok(fresh)
+    assert.notEqual(fresh.id, measurement.id)
+    assert.equal(store.measurements.list({ cardId: 'k3', open: true }).length, 1)
   })
 })
 
