@@ -227,6 +227,7 @@ export function createSpawnTools({
         branch: assigned.agent,
         pendingAck: assigned.pendingAck,
         now: now(),
+        root: projectRoot,
       });
     } catch (error) {
       if (error instanceof TypeError || error instanceof RangeError) {

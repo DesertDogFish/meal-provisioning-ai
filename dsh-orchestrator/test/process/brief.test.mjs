@@ -281,13 +281,46 @@ describe('brief.mjs', () => {
     expect(r.brief).not.toContain('## Снимок фактов');
     expect(r.brief).not.toContain('## Aegis-практики');
     expect(r.brief).not.toContain('Прочитать скилы (обязательно');
-    expect(r.brief).toContain('Проектные скилы (по нужде');
+    // k5978: у кодера краткий бриф - скилы бандла называет ремесло, отдельного списка нет
+    expect(r.brief).not.toContain('## Скилы бандла');
+    expect(r.brief).toContain('coding-rules');
+    expect(r.brief).not.toContain('skills/');
     expect(r.brief).not.toContain('Файл задачи:');
     expect(r.brief).not.toContain('Правило: флейк');
     expect(r.brief).not.toContain('## Правила среза');
     expect(r.brief).not.toContain('agent-timer.mjs stage');
     expect(processStepsInBrief(r.brief)).toEqual([]);
     expect(r.brief.length).toBeLessThan(1400);
+  });
+
+  it('k5978: в чистом репозитории без skills/ бриф не содержит висячих путей и перечисляет скилы бандла', () => {
+    for (const agent of ['coder-62h', 'review-62h', 'test-62h']) {
+      const r = runBrief([], {}, agent);
+      expect(r.code).toBe(0);
+      expect(r.brief).not.toContain('skills/');
+      expect(r.brief).toContain('coding-rules');
+      if (agent !== 'coder-62h') expect(r.brief).toContain('## Скилы бандла');
+    }
+    const inj = runBrief(['--inject-only'], {}, 'review-62h');
+    expect(inj.code).toBe(0);
+    expect(inj.out).not.toContain('skills/');
+    expect(inj.out).toContain('скилы бандла');
+  });
+
+  it('k5978: проектные скилы подключаются необязательно из реально существующего каталога настройки', () => {
+    fs.mkdirSync(path.join(dir, 'skills'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'skills', 'domain-rules.md'), '# доменные правила\n', 'utf8');
+    const r = runBrief([], {}, 'review-62h');
+    expect(r.code).toBe(0);
+    expect(r.brief).toContain('Проектные скилы (домен проекта, опционально)');
+    expect(r.brief).toContain('skills/domain-rules.md');
+    expect(r.brief).toContain('## Скилы бандла');
+    // product.skillsDir = '' отключает подсказку даже при наличии каталога
+    const store = openStore({ file: path.join(dir, '.dsh', 'orchestrator.db') });
+    try { store.settings.set('product.skillsDir', ''); } finally { store.close(); }
+    const off = runBrief([], {}, 'review-62h');
+    expect(off.code).toBe(0);
+    expect(off.brief).not.toContain('skills/domain-rules.md');
   });
 
   it('k5969: бриф каждой роли содержит своё ремесло; кодер - ссылку на проектные скилы', () => {

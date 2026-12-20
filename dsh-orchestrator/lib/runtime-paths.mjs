@@ -63,6 +63,12 @@ export function productCommand(name, { root = process.cwd(), settings } = {}) {
   return dir ? 'node ' + path.posix.join(dir.replace(/\\/g, '/'), String(name) + '.mjs') : '';
 }
 
+/** Каталог проектных (доменных) скилов из product.skillsDir; '' отключает проектную подсказку. */
+export function productSkillsDir(options = {}) {
+  const value = productConfig(options).skillsDir;
+  return value == null ? 'skills' : String(value).trim();
+}
+
 /** Имена продуктовых проверок pre-push из product.prePush. */
 export function productPrePush(options = {}) {
   const list = productConfig(options).prePush;

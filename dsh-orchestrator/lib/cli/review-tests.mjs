@@ -63,7 +63,7 @@ function copyEnv(source, dir) {
 }
 
 /**
- * Один набор: команда документированная (skills/testing.md), вывод парсится в числа.
+ * Один набор: команда из проектных проверок/скилов проекта, вывод парсится в числа.
  * npm на Windows - npm.cmd: без shell не запускается (DEP0190, тот же приём, что ci-local.mjs).
  */
 export function runSuite({ side, cwd, timeoutMs = 20 * 60 * 1000 } = {}) {

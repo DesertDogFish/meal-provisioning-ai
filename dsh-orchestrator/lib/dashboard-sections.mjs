@@ -688,7 +688,7 @@ export function sectionInject(templateText, { hypothesis = 'H…' } = {}) {
     'Гипотеза цикла: ' + hypothesis + ' — заглушка шаблона: реальный H цикла подставляет scripts/brief.mjs',
     'Правила:',
     ...blocks.map((b) => '  ' + b.line),
-    'Проверки: skills/testing.md (копируй команды, не изобретай)',
+    'Проверки: скилы бандла test-task и coding-rules (команды прогонов проекта - в его проектных скилах)',
     'Ничего не коммить: коммит, мерж и журналы делает оркестратор.',
   ];
   out.push('', '### Как выглядит инжект (шаблон; H цикла — заглушка, его подставляет scripts/brief.mjs)', '', 'Период: текущий шаблон · источник: scripts/inject-template.md → scripts/brief.mjs --inject-only', '', '```text', ...preview, '```');
@@ -998,7 +998,7 @@ export function sectionAcceptance({ reviews = [], cards = [], now = new Date() }
       reading: 'свежесть ревью: старый вердикт = карточки стоят в Review' }),
     metricLine({ label: 'high без ревью (Review)', value: highInReview, unit: pluralRu(highInReview, 'карточка', 'карточки', 'карточек'), period: 'снимок сейчас', source: '.dsh-kanban.json',
       reading: highInReview ? 'долг: high нельзя сдавать без ревью' : 'норма 0' }),
-    metricLine({ label: 'доказательство приёмки', value: 'прогон с числами + файл задачи + коммит', period: 'на карточку', source: 'skills/close-task.md',
+    metricLine({ label: 'доказательство приёмки', value: 'прогон с числами + файл задачи + коммит', period: 'на карточку', source: 'скил бандла close-task',
       reading: 'без трёх доказательств карточка не закрывается' }),
   ];
   const recent = [...dated].reverse().slice(0, 5);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
-  CRAFT_ROLES, PROJECT_SKILLS_LINE, ROLE_CRAFT, craftRoleOf, renderRoleCraftBlock,
+  CRAFT_ROLES, ROLE_CRAFT, craftRoleOf, renderRoleCraftBlock,
   renderRoleCraftLines, roleCraft, roleCraftProblems,
 } from './role-craft.mjs';
 import { processStepsInBrief } from './coder-brief.mjs';
@@ -33,8 +33,9 @@ describe('ролевые блоки', () => {
     for (const role of CRAFT_ROLES) {
       const text = renderRoleCraftBlock(role);
       assert.match(text, new RegExp('^## Ремесло: ' + ROLE_CRAFT[role].title + '$', 'm'));
-      assert.ok(text.includes(PROJECT_SKILLS_LINE), role);
       assert.ok(ROLE_CRAFT[role].lines.length >= 4 && ROLE_CRAFT[role].lines.length <= 8, role + ': компактный блок');
+      // k5978: без проектных скилов в блоке ремесла нет обязательных путей продукта.
+      assert.doesNotMatch(text, /skills\//i, role);
     }
   });
 
@@ -44,13 +45,23 @@ describe('ролевые блоки', () => {
     }
   });
 
-  it('домен остаётся у проекта: блок ссылается на проектные скилы, а не пересказывает их', () => {
+  it('домен остаётся у проекта: ремесло упоминает проектные скилы, но не пересказывает их', () => {
     for (const role of CRAFT_ROLES) {
       const text = renderRoleCraftBlock(role);
-      assert.match(text, /проектные скилы skills\/\*\.md/i, role);
+      assert.match(text, /Проектные скилы - домен/i, role);
       // бандл не изобретает доменные правила продукта за проект
       assert.doesNotMatch(text, /\b(?:поход|каталог|ингредиент|цен\w*)/i, role);
     }
+  });
+
+  it('k5978: строка проектных скилов необязательна и появляется только по реально найденным файлам', () => {
+    const projectSkills = '- Проектные скилы (домен проекта, опционально): `skills/domain-rules.md` — читай нужный по теме.';
+    const withProject = renderRoleCraftBlock('coder', { projectSkills });
+    assert.ok(withProject.includes(projectSkills));
+    assert.ok(withProject.includes('## Ремесло: кодер'));
+    assert.equal(renderRoleCraftBlock('probe', { projectSkills }), '');
+    assert.equal(renderRoleCraftLines('coder').length, 6, 'без projectSkills строка не добавляется');
+    assert.equal(renderRoleCraftLines('coder', { projectSkills }).length, 7);
   });
 
   it('незнакомая роль - пустые строки, а не общий блок', () => {
@@ -66,10 +77,10 @@ describe('roleCraftProblems', () => {
     assert.deepEqual(roleCraftProblems('coder', renderRoleCraftBlock('coder')), []);
   });
 
-  it('перечисляет отсутствие блока и ссылки на проектные скилы', () => {
+  it('перечисляет отсутствие ролевого блока; отсутствие проектных скилов - не проблема', () => {
     const problems = roleCraftProblems('reviewer', '## Задание\nпросто текст');
     assert.ok(problems.some((p) => /Ремесло: ревьюер/.test(p)));
-    assert.ok(problems.some((p) => /проектные скилы/.test(p)));
+    assert.equal(problems.some((p) => /проектные скилы/.test(p)), false);
   });
 
   it('чужой ролевой блок не засчитывается', () => {

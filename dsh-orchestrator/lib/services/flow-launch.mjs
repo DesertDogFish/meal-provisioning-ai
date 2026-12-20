@@ -17,6 +17,7 @@ import {
   mentionedFiles, renderCoderTestLines, sliceTestCommands,
 } from '../process/coder-brief.mjs';
 import { renderRoleCraftBlock } from '../process/role-craft.mjs';
+import { renderProjectSkillsLine } from '../process/bundle-skills.mjs';
 import { resolveLeaseFile } from './handover.mjs';
 import { storeInjectSource } from './inject-source.mjs';
 
@@ -55,7 +56,7 @@ export function modelAgentOptions(model) {
  */
 export function buildFlowLaunch({
   store, card = null, cardId = '', role = 'coder', agent, model = null, worktree = null,
-  branch = null, pendingAck = [], testCommands = null, now = new Date(), persist = true,
+  branch = null, pendingAck = [], testCommands = null, now = new Date(), persist = true, root = null,
 } = {}) {
   if (!store?.cards?.get || !store?.settings) {
     throw new TypeError('buildFlowLaunch.store: нужен открытый store (cards/settings)');
@@ -98,7 +99,10 @@ export function buildFlowLaunch({
   const isCoderStage = stageRole === 'coder';
   const sliceFiles = isCoderStage ? mentionedFiles(note) : [];
   // k5969: ремесло роли даёт бандл, домен - проектные скилы (ссылка, а не пересказ).
-  const roleCraftBlock = renderRoleCraftBlock(isCoderStage ? 'coder' : stageRole);
+  // k5978: проектные скилы - только необязательная строка по реально найденным файлам;
+  // без root (in-memory store, тесты) её нет вовсе - никаких обязательных путей проекта.
+  const projectSkills = root ? renderProjectSkillsLine({ root }) : '';
+  const roleCraftBlock = renderRoleCraftBlock(isCoderStage ? 'coder' : stageRole, { projectSkills });
   const cardLines = [
     ...(isCoderStage
       ? [

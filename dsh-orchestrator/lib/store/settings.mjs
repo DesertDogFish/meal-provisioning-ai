@@ -84,6 +84,7 @@ const SETTING_SCHEMAS = new Map([
   ['journals.archive', str()],
   // k5977: продуктовые команды рантайма - только явная настройка; '' в scriptsDir отключает их.
   ['product.scriptsDir', str({ nonEmpty: false })],
+  ['product.skillsDir', str({ nonEmpty: false })],
   ['product.prePush', list(str(), { max: 50 })],
   ['review.wipLimit', int(1, 10)],
   ['agents.maxSessionMinutes', int(1, 1440)],
@@ -228,6 +229,7 @@ export const PROCESS_SETTING_KEYS = Object.freeze([
   'ownerApprovals.quote',
   'ownerApprovals.maxAgeHours',
   'product.scriptsDir',
+  'product.skillsDir',
   'product.prePush',
 ]);
 

@@ -1464,7 +1464,7 @@ if (readJournals().retroText) {
   }
   const repeated = repeatedRetroLines(retroTextAll);
   if (repeated.length) {
-    add('ретро', `урок повторяется 3+ итераций, но не стал правилом: ${repeated[0].slice(0, 90)}`, 'перенеси урок в AGENTS.md/skills/*.md, пометь строку [принято] или убери шаблон из ретро');
+    add('ретро', `урок повторяется 3+ итераций, но не стал правилом: ${repeated[0].slice(0, 90)}`, 'перенеси урок в правило проекта или скил бандла, пометь строку [принято] или убери шаблон из ретро');
   }
   const dupBig = duplicateBigRetros(retroTextAll);
   if (dupBig.length) {

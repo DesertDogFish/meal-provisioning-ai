@@ -1,8 +1,10 @@
 # Установка режима оркестратора
 
 Режим = **DSH-бандл** `@local/dsh-orchestrator` (`package.json` и `cordis.patch.yml` в корне
-пакета) плюс **содержимое режима** — скил `dsh-orchestrator` (`SKILL.md` + `references/`),
-который бандл отдаёт DSH из своего каталога `instructions/`.
+пакета) плюс **содержимое режима** — процессные скилы бандла (`instructions/<имя>/SKILL.md`):
+канонический `dsh-orchestrator` (`SKILL.md` + `references/`) и ролевые скилы (`coding-rules`,
+`principles`, `kanban-workflow`, `fix-bug`, `test-task`, `create-task`, `close-task`,
+`subagent-brief`, `retro`, `research-tools`). DSH видит весь каталог `instructions/`.
 
 ## Механизм (проверено по установке DSH 0.2.2-rc.5)
 - Сервис `agentPresets` (`@deepseek-ai/dsh-agent-preset-registry`): `resolve(id)`, `mount(ctx, id)`,
@@ -16,7 +18,10 @@
   переустановка бандла; ручная правка профиля не рекомендуется.
 - Скилы DSH ищет в штатных корнях скилов (проект, профиль, `customSkillDirs`; глубина — 1).
   Пресет режима добавляет в `customSkillDirs` каталог `instructions/` этого пакета,
-  поэтому `dsh-orchestrator` доступен в сессиях пресета без отдельной установки скила.
+  поэтому `dsh-orchestrator` и все процессные скилы бандла доступны в сессиях пресета
+  через инструмент `skill` без отдельной установки. Проектные (доменные) скилы проект
+  даёт сам: бандл показывает их в брифе только если каталог из `product.skillsDir`
+  существует; обязательных ссылок на каталог проекта нет.
 
 ## Быстрая проверка
 ```bash

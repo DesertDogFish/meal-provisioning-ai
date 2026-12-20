@@ -12,7 +12,8 @@ import { afterEach, describe, it } from 'node:test';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PACKAGE_DIR = path.resolve(HERE, '../..');
-const SKILL_ROOT = path.join(PACKAGE_DIR, 'instructions/dsh-orchestrator');
+const INSTRUCTIONS_ROOT = path.join(PACKAGE_DIR, 'instructions');
+const SKILL_ROOT = path.join(INSTRUCTIONS_ROOT, 'dsh-orchestrator');
 
 // Те же правила, что в scripts/check.mjs (один владелец — сам check.mjs; тест ловит регресс
 // и не даёт ослабить правило, не заметив этого).
@@ -35,8 +36,9 @@ function walk(dir, out = []) {
   return out;
 }
 
-const docs = walk(SKILL_ROOT);
-const rel = (file) => path.relative(SKILL_ROOT, file).replaceAll('\\', '/');
+// k5978: гигиена распространяется на все процессные скилы бандла (instructions/<имя>/SKILL.md).
+const docs = walk(INSTRUCTIONS_ROOT);
+const rel = (file) => path.relative(INSTRUCTIONS_ROOT, file).replaceAll('\\', '/');
 
 const tempDirs = [];
 afterEach(() => {
@@ -50,7 +52,7 @@ function copyBundle() {
   fs.mkdirSync(path.join(root, 'instructions'), { recursive: true });
   fs.copyFileSync(path.join(PACKAGE_DIR, 'package.json'), path.join(root, 'package.json'));
   fs.copyFileSync(path.join(PACKAGE_DIR, 'cordis.patch.yml'), path.join(root, 'cordis.patch.yml'));
-  fs.cpSync(SKILL_ROOT, path.join(root, 'instructions/dsh-orchestrator'), { recursive: true });
+  fs.cpSync(INSTRUCTIONS_ROOT, path.join(root, 'instructions'), { recursive: true });
   return path.join(root, 'instructions/dsh-orchestrator');
 }
 
@@ -67,8 +69,13 @@ describe('k5979: инструкции бандла без продуктовой
       'SKILL.md', 'README.md', 'INSTALL.md', 'ARCHITECTURE.md', 'CHANGELOG.md',
       'docs/tools.md', 'references/gates.md', 'references/iteration.md',
       'references/practices.md', 'references/ptc.md', 'references/session-start.md',
-    ]) assert.ok(names.has(required), 'нет дока ' + required);
-    assert.ok(docs.length >= 12, 'доков: ' + docs.length);
+    ]) assert.ok(names.has('dsh-orchestrator/' + required), 'нет дока ' + required);
+    // k5978: 11 процессных скилов бандла лежат в instructions/<имя>/SKILL.md
+    for (const skill of ['dsh-orchestrator', 'principles', 'kanban-workflow', 'coding-rules', 'fix-bug',
+      'test-task', 'create-task', 'close-task', 'subagent-brief', 'retro', 'research-tools']) {
+      assert.ok(names.has(skill + '/SKILL.md'), 'нет процессного скила бандла ' + skill);
+    }
+    assert.ok(docs.length >= 22, 'доков: ' + docs.length);
   });
 
   it('ни один док не ссылается на scripts/*.mjs проекта, skills/, tasks/, tmp/ и имя продукта', () => {
@@ -104,6 +111,15 @@ describe('k5979: инструкции бандла без продуктовой
     const result = runCheck(root);
     assert.equal(result.status, 1, 'check.mjs должен упасть на продуктовом scripts/*.mjs');
     assert.match(result.stderr, /продуктовые scripts\/*\.mjs|scripts\//);
+  });
+
+  it('k5978: check.mjs красный, если процессный скил бандла ссылается на продуктовый skills/', () => {
+    const root = copyBundle();
+    const rules = path.join(root, '..', 'coding-rules', 'SKILL.md');
+    fs.appendFileSync(rules, '\n- см. skills/domain-rules.md\n', 'utf8');
+    const result = runCheck(root);
+    assert.equal(result.status, 1, 'check.mjs должен упасть на продуктовом skills/ в скиле бандла');
+    assert.match(result.stderr, /продуктовый каталог skills/);
   });
 
   it('check.mjs красный на хардкоде имени продукта', () => {
