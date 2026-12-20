@@ -8,16 +8,20 @@
  * Слой не пишет SQL и не режет журналы сам: обе операции - сервисы lib/services.
  * Мутирующие вызовы разрешены оркестратору и владельцу, агенту-исполнителю - только чтение.
  */
+import fs from 'node:fs';
 import path from 'node:path';
 
 import { runGuard } from '../guard/index.mjs';
+import { parseRawRecords, stagesForCard } from '../guard/lib/metrics-raw.mjs';
 import { sectionForRule } from '../guard/sections.mjs';
 import {
   closeIteration, debtOnlyProblems, nextIterationNumber, workspaceJournalPaths,
 } from '../services/iteration.mjs';
 import { rotateJournal } from '../services/journal-rotation.mjs';
 import { fixJournalRow } from '../services/iteration-journal.mjs';
-import { MEASURED_ARG_FIELDS, manualFieldError, measuredFieldValues, metricsForCard } from '../services/iteration-metrics.mjs';
+import {
+  MEASURED_ARG_FIELDS, gateStageCount, gatesRetroLine, gatesValue, manualFieldError, measuredFieldValues, metricsForCard,
+} from '../services/iteration-metrics.mjs';
 
 export const ERROR_CODES = Object.freeze({
   INVALID_ARGUMENT: 'INVALID_ARGUMENT',
@@ -59,6 +63,16 @@ function metricNumber(value, name) {
 /** Локальная дата журнала: UTC-срез сдвигал ночные итерации на предыдущий день. */
 const localDate = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
+/** Stage-записи gates в legacy-журнале metrics-raw: у карточки без замера гейты берутся оттуда, а не 0. */
+function countRawGateStages(root, card) {
+  try {
+    const records = parseRawRecords(fs.readFileSync(path.join(root, 'tasks', 'metrics-raw.jsonl'), 'utf8'));
+    return gateStageCount(stagesForCard(records, card));
+  } catch {
+    return 0;
+  }
+}
+
 /** Заметка строки метрики: свободный текст плюс маркеры модели/типа/объёма, как у metric.mjs. */
 function noteOf({ note, model, kind, lines }) {
   return [
@@ -74,10 +88,11 @@ function noteOf({ note, model, kind, lines }) {
  * k5891: measured - агрегат metricsForCard из store; тогда t-code/t-review/rounds/gates
  * берутся только из замера (число или «нет данных: причина»), не из рук.
  */
-export function metricRowOf(args = {}, measured = null) {
+export function metricRowOf(args = {}, measured = null, { rawGateStages = 0 } = {}) {
   const values = measured ? measuredFieldValues(measured, new Map()) : null;
   const valueOf = (key, name) => (values ? values[key] : metricNumber(args[name], name));
-  const gates = valueOf('gates', 'gates');
+  // k6021: у карточки без замера гейтов не было - 0, а не «нет данных».
+  const gates = measured ? gatesValue(measured, { rawGateStages }).value : metricNumber(args.gates, 'gates');
   return {
     date: localDate(),
     card: args.card,
@@ -165,11 +180,14 @@ export function createJournalTools({ root, store = null, actor = 'lead', guard =
       }
     }
     const measured = metricsForCard(store, args.card);
-    const row = metricRowOf(args, measured);
+    const rawGateStages = countRawGateStages(projectRoot, args.card);
+    const row = metricRowOf(args, measured, { rawGateStages });
+    // k6021: карточка без замера закрывается с gates 0, и ретро называет причину.
+    const gatesLine = gatesRetroLine(gatesValue(measured, { rawGateStages }).source);
     const retro = {
       iteration: String(iteration),
       card: args.card,
-      lesson: args.retro.trim() + '\n',
+      lesson: [args.retro.trim(), gatesLine].filter(Boolean).join('\n') + '\n',
       ts: new Date().toISOString(),
     };
     let problems = [];

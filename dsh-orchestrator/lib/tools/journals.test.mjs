@@ -127,8 +127,20 @@ describe('iteration_close', () => {
     for (const field of ['tCode', 'tReview', 'rounds', 'gates']) {
       assert.throws(() => toolset().iterationClose({ ...METRIC, [field]: '10' }), new RegExp('ручной ввод ' + field));
     }
+    // k6021: 0 - тоже ручной ввод, когда замер есть: правило для замеренных карточек не ослаблено.
+    assert.throws(() => toolset().iterationClose({ ...METRIC, gates: '0' }), /ручной ввод gates/);
     assert.equal(store.journals.iterations.list().length, 0);
   });
+
+  it('k6021: карточка без замера закрывается с gates 0 и пометкой в ретро', () => {
+    store.cards.create({ id: 'k3', columnId: 'todo', title: 'Процессная' });
+    const value = toolset().iterationClose({ card: 'k3', retro: 'процессная карточка', files: 1 });
+    assert.equal(value.status, 'clean');
+    const row = store.journals.iterations.list().find((r) => r.card === 'k3');
+    assert.equal(row.gates, '0');
+    assert.match(retroText(), /гейтов не было: нет замера/);
+  });
+
   it('неполная метрика (нет files) - отказ до записи', () => {
     assert.throws(() => toolset().iterationClose({ card: 'k2', retro: 'ретро' }), /files: число обязательно/);
     assert.equal(store.journals.iterations.list().length, 0);

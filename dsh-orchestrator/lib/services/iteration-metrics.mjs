@@ -2,7 +2,10 @@
 // t-code/t-review - реальное время закрытых замеров, rounds - из замера,
 // gates - число прогонов этапа gates в etapах замера. Неизвестное - null,
 // а не выдуманный ноль; ручные значения этих полей не принимаются.
+// k6021: карточке без единого замера строка метрики пишет gates 0 (гейтов не было)
+// с пометкой в ретро - это решение процесса, а не выдуманное число: gatesValue.
 import { STAGE_NAMES } from '../process/stages.mjs';
+import { naValue } from '../process/metrics-fields.mjs';
 import { workMinutes } from '../measurement-segments.mjs';
 
 export const MEASURED_VALUE_FIELDS = Object.freeze(['t-code', 't-review', 'rounds', 'gates']);
@@ -23,6 +26,11 @@ export const STAGE_LABEL = Object.freeze({
 
 const round1 = (value) => Math.round(value * 10) / 10;
 export const formatMin = (value) => String(round1(value));
+
+/** Число прогонов этапа gates в stage-записях (замер или legacy metrics-raw). */
+export function gateStageCount(stages = []) {
+  return (Array.isArray(stages) ? stages : []).filter((stage) => stage?.name === 'gates').length;
+}
 
 /** Роль замера по префиксу имени агента: coder-/review-/test-. */
 export function measurementRole(agent) {
@@ -113,9 +121,7 @@ export function metricsForCard(store, card) {
     ? roundsList.reduce((sum, row) => sum + row.rounds, 0)
     : null;
   const stageEntries = coder.flatMap((row) => (Array.isArray(row.stages) ? row.stages : []));
-  const gates = coder.length && stageEntries.length > 0
-    ? stageEntries.filter((entry) => entry?.name === 'gates').length
-    : null;
+  const gates = coder.length && stageEntries.length > 0 ? gateStageCount(stageEntries) : null;
   const estimates = coder.map((row) => Number(row.estimateMin)).filter((value) => Number.isFinite(value) && value > 0);
   const estimateMin = estimates.length ? round1(estimates.reduce((sum, value) => sum + value, 0)) : null;
   const totalMin = tCode;
@@ -140,6 +146,40 @@ export function missingReason(field) {
     case 'gates': return 'гейты не сняты замером';
     default: return 'нет данных замера';
   }
+}
+
+/** Пометка в ретро: гейты не снимались, потому что замера у карточки не было (k6021). */
+export const GATES_NOT_RUN_NOTE = 'гейтов не было: нет замера';
+
+/**
+ * k6021: значение гейтов для строки метрики.
+ *
+ * Замер у карточки есть - только его этапы: null значит «stage gates не снят», и гейты
+ * причиной не заменяются (правило k5891 не ослабляется).
+ * Замера нет (родительская, тестовая, процессная карточка) - гейтов не было: 0;
+ * legacy stage-записи gates из metrics-raw честнее нуля, поэтому берётся их число.
+ *
+ * @param {object} metrics - агрегат metricsForCard
+ * @param {{rawGateStages?: number}} [options] - число stage-записей gates в metrics-raw
+ * @returns {{value: string, source: 'measurement'|'raw-stages'|'no-measurement'}}
+ */
+export function gatesValue(metrics, { rawGateStages = 0 } = {}) {
+  const hasMeasurement = Array.isArray(metrics?.measurements) && metrics.measurements.length > 0;
+  if (hasMeasurement) {
+    const value = metrics.gates;
+    return {
+      value: value === null || value === undefined ? naValue(missingReason('gates')) : String(value),
+      source: 'measurement',
+    };
+  }
+  const legacy = Math.max(0, Math.floor(Number(rawGateStages) || 0));
+  if (legacy > 0) return { value: String(legacy), source: 'raw-stages' };
+  return { value: '0', source: 'no-measurement' };
+}
+
+/** Строка ретро для закрытия карточки без замера; пусто, когда гейты взяты из замера. */
+export function gatesRetroLine(source) {
+  return source === 'no-measurement' ? '- Гейты: ' + GATES_NOT_RUN_NOTE + ' (gates 0)' : '';
 }
 
 /**

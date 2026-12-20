@@ -24,7 +24,7 @@ import { parseRawRecords, stagesForCard } from '../guard/lib/metrics-raw.mjs';
 import { openStore } from '../store/index.mjs';
 import { recordMetric } from '../services/iteration.mjs';
 import {
-  MEASURED_VALUE_FIELDS, manualFieldError, measuredFieldValues, metricsForCard, stageTotals,
+  MEASURED_VALUE_FIELDS, gateStageCount, gatesValue, manualFieldError, measuredFieldValues, metricsForCard, stageTotals,
 } from '../services/iteration-metrics.mjs';
 
 /**
@@ -75,13 +75,16 @@ const STAGE_LABEL = {
   other: 'прочее',
 };
 
-function stageTotalsForCard(target) {
-  let records;
+/** Записи legacy-журнала замеров: нет файла - пусто, это не падение. */
+function readRawRecords() {
   try {
-    records = parseRawRecords(fs.readFileSync(RAW, 'utf8'));
+    return parseRawRecords(fs.readFileSync(RAW, 'utf8'));
   } catch {
-    return null; 
+    return [];
   }
+}
+
+function stageTotalsForCard(target, records) {
   const secByName = {};
   const secByReason = {};
   const secByMode = {};
@@ -150,6 +153,11 @@ if (reviewNa) {
   }
   na.set('t-review', reviewNa);
 }
+// k6021: гейты причиной не заменяются - 0 пишет правило «гейтов не было», а не --na.
+if (na.has('gates')) {
+  console.error(describeProblem({ field: 'gates', code: 'gates-na-forbidden' }));
+  process.exit(4);
+}
 
 // k5891: метрика и этапы - из store (events+measurements), ручные значения
 // t-code/t-review/rounds/gates отклонены выше; причина --na остаётся только
@@ -162,16 +170,20 @@ try {
   process.exit(5);
 }
 const measured = metricsForCard(store, card);
+const rawRecords = readRawRecords();
+// k6021: карточка без замера и без stage-записей gates получает 0 (гейтов не было),
+// а не «нет данных», которое красит guard закрытия.
+const gates = gatesValue(measured, { rawGateStages: gateStageCount(stagesForCard(rawRecords, card)) });
 const measuredValues = measuredFieldValues(measured, na, naValue);
 for (const key of MEASURED_VALUE_FIELDS) na.delete(key);
 const storedStages = stageTotals(measured.stageEntries);
-const stages = storedStages ?? stageTotalsForCard(card);
+const stages = storedStages ?? stageTotalsForCard(card, rawRecords);
 
 const cell = (k, def = DASH) => (na.has(k) ? naValue(na.get(k)) : get(k) || def);
 const flakeCellValue = () => {
   if (na.has('flakes')) return naValue(na.get('flakes'));
   const raw = get('flakes').trim();
-  const gatesRaw = String(measuredValues.gates ?? '');
+  const gatesRaw = String(gates.value ?? '');
   const gatesN = /^\d+$/.test(gatesRaw) && Number(gatesRaw) > 0 ? gatesRaw : '';
   if (!raw) return gatesN ? '0 из ' + gatesN : DASH;
   if (/^0$/.test(raw)) return gatesN ? '0 из ' + gatesN : DASH;
@@ -189,7 +201,7 @@ const row = {
   tCode: measuredValues['t-code'],
   tReview: measuredValues['t-review'],
   rounds: measuredValues.rounds,
-  gates: measuredValues.gates,
+  gates: gates.value,
   flakes: flakeCellValue(),
   source: measured.coderCount > 0 ? 'measured' : 'manual',
   files: cell('files'),
@@ -220,7 +232,7 @@ const row = {
 
 const incomplete = validateMetricFields({
   't-code': measuredValues['t-code'], 't-review': measuredValues['t-review'], files: get('files'), lines: get('lines'),
-  rounds: measuredValues.rounds, gates: measuredValues.gates, model: get('model'), kind: get('kind'),
+  rounds: measuredValues.rounds, gates: gates.value, model: get('model'), kind: get('kind'),
 }, { na });
 if (incomplete.length) {
   console.error('МЕТРИКА НЕПОЛНАЯ: строка не записана.');
