@@ -52,6 +52,8 @@ export const SETTING_AUDIT = Object.freeze({
   'journals.raw': Object.freeze({ verdict: 'used', consumer: 'lib/services/iteration.mjs (journalFiles)' }),
   'journals.reviews': Object.freeze({ verdict: 'deprecated', note: 'вердикты ревью хранятся в store; путь reviews.jsonl не читается рантаймом' }),
   'journals.archive': Object.freeze({ verdict: 'used', consumer: 'lib/services/journal-rotation.mjs' }),
+  'product.scriptsDir': Object.freeze({ verdict: 'used', consumer: 'lib/runtime-paths.mjs (productScript/productCommand); bin/cli.mjs (pre-push)' }),
+  'product.prePush': Object.freeze({ verdict: 'used', consumer: 'lib/runtime-paths.mjs (productPrePush); bin/cli.mjs (pre-push)' }),
   'review.wipLimit': Object.freeze({ verdict: 'alias', consumer: 'lib/services/spawn.mjs; lib/config/index.mjs; канон - workers.reviewWipLimit' }),
   'agents.maxSessionMinutes': Object.freeze({ verdict: 'used', consumer: 'lib/services/spawn.mjs; lib/agent-lifecycle.mjs; lib/services/tick.mjs' }),
   'agents.maxContextTokens': Object.freeze({ verdict: 'used', consumer: 'lib/services/spawn.mjs' }),

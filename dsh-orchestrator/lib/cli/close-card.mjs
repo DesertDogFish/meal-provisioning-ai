@@ -26,6 +26,7 @@ import {
   moveTaskToDone, noteWithDonePath, parseFlags, readReviews, readText, restoreFiles,
   setCardState, snapshotFiles, str,
 } from '../process/card-close.mjs';
+import { bundleArgs } from '../runtime-paths.mjs';
 
 const argv = process.argv.slice(2);
 const { flags } = parseFlags(argv);
@@ -135,7 +136,7 @@ const steps = [
     describe: () => 'node scripts/iteration-close.mjs --card ' + card + ' ' + forwarded.join(' '),
     skip: () => (iter ? 'итерация уже записана: ' + iter : null),
     action: () => {
-      const r = deps.runNode(['scripts/iteration-close.mjs', '--card', card, ...forwarded]);
+      const r = deps.runNode(bundleArgs('cli/iteration-close', ['--card', card, ...forwarded]));
       if (r.output) console.log(r.output.trimEnd());
       if (r.code) return r;
       iter = iterationForCard(readText('tasks/retro-log.md'), card) ?? iter;
@@ -180,7 +181,7 @@ const steps = [
     title: 'guard --strict --closing-card',
     args: () => {
       if (!iter) throw new Error('номер итерации не определён - guard нечего закрывать');
-      return ['scripts/guard.mjs', '--strict', '--closing-card', card, '--closing-iteration', String(iter)];
+      return bundleArgs('guard/cli', ['--strict', '--closing-card', card, '--closing-iteration', String(iter)]);
     },
     check: (r) => (r.code === 0 ? r : { code: r.code || 1, output: guardExcerpt(r) }),
   },

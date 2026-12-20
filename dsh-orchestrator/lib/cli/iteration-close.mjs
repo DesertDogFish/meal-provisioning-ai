@@ -47,6 +47,7 @@ import { readJournalTexts } from '../services/iteration-journal.mjs';
 import {
   MEASURED_VALUE_FIELDS, manualFieldError, measuredFieldValues, metricsForCard,
 } from '../services/iteration-metrics.mjs';
+import { bundleArgs, bundleCommand } from '../runtime-paths.mjs';
 
 
 const args = process.argv.slice(2);
@@ -261,7 +262,7 @@ if (feedbackRows.length) {
   const blocking = problems.filter((p) => p.blocking);
   let stale = [];
   try {
-    if (fs.existsSync('scripts/feedback-verify.mjs')) stale = JSON.parse(run('node scripts/feedback-verify.mjs --json')).stale || [];
+    stale = JSON.parse(run(bundleCommand('cli/feedback-verify', ['--json']))).stale || [];
   } catch { /* верификатор недоступен - не блокируем */ }
   if (blocking.length || stale.length) {
     console.error('ИТЕРАЦИЯ НЕ ЗАКРЫТА: советы агентов без исхода (k3532) — новый совет не переживает итерацию.');
@@ -415,9 +416,9 @@ const flakes = get('flakes') || flakesAuto;
 if (flakes) metricArgv.push('--flakes', flakes);
 if (stagesNaReason) metricArgv.push('--stages-na', stagesNaReason);
 const quote = (s) => (/^[\w./:@,-]+$/.test(s) ? s : '"' + String(s).replace(/"/g, '\\"') + '"');
-if (dry) console.log(`[dry-run] node scripts/metric.mjs ${metricArgv.map(quote).join(' ')}`);
+if (dry) console.log(`[dry-run] ${bundleCommand('cli/metric', metricArgv)}`);
 // execFile, а не строка в shell: причина может содержать $, кавычки и обратные слэши.
-else execFileSync('node', ['scripts/metric.mjs', ...metricArgv], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+else execFileSync('node', bundleArgs('cli/metric', metricArgv), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
 // 2) мини-ретро
 // k2498: без разрешения владельца итерация без гипотезы не закрывается - цитата идёт рядом с причиной.
@@ -690,7 +691,7 @@ const runGuard = () => {
   let output = '';
   let failed = false;
   try {
-    output = execSync(`node scripts/guard.mjs --strict --closing-card ${card} --closing-iteration ${iteration}`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    output = execSync(bundleCommand('guard/cli', ['--strict', '--closing-card', card, '--closing-iteration', iteration]), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) {
     failed = true;
     output = String((e && e.stdout) || '') + String((e && e.stderr) || '');
@@ -713,7 +714,7 @@ const runGuard = () => {
 runIterationTail({
   rebuildDashboard: () => {
     try {
-      execSync('node scripts/dashboard.mjs --write', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      execSync(bundleCommand('cli/dashboard', ['--write']), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (e) {
       console.warn('дашборд не пересобрался: ' + String((e && e.message) || e).slice(0, 300));
     }

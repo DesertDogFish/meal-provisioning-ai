@@ -26,9 +26,12 @@ const setup = (guardBody) => {
   return dir;
 };
 
+/** k5977: заглушки процесса из fixture вместо модулей бандла (DSH_PROCESS_SCRIPTS). */
+const stubEnv = (dir) => ({ ...process.env, DSH_PROCESS_SCRIPTS: join(dir, 'scripts') });
+
 const runDispatch = (dir) => {
   try {
-    const out = execFileSync('node', [DISPATCH, '--agent', 'coder-x', '--card', 'k1', '--brief', 'brief.md', '--task', 'task.md', '--manual', 'тест: нет снимка очереди'], { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+    const out = execFileSync('node', [DISPATCH, '--agent', 'coder-x', '--card', 'k1', '--brief', 'brief.md', '--task', 'task.md', '--manual', 'тест: нет снимка очереди'], { cwd: dir, encoding: 'utf8', stdio: 'pipe', env: stubEnv(dir) });
     return { code: 0, out };
   } catch (e) {
     return { code: e.status ?? 1, out: String((e.stdout || '') + (e.stderr || '')) };
@@ -57,7 +60,7 @@ const runLiteDispatch = (dir, { extra = [], taskText = 'починить пад�
   const args = [DISPATCH, '--lite', '--agent', 'coder-x', '--brief', 'brief.md', ...extra];
   if (taskText) args.push('--task-text', taskText);
   try {
-    const out = execFileSync('node', args, { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+    const out = execFileSync('node', args, { cwd: dir, encoding: 'utf8', stdio: 'pipe', env: stubEnv(dir) });
     return { code: 0, out };
   } catch (e) {
     return { code: e.status ?? 1, out: String((e.stdout || '') + (e.stderr || '')) };
@@ -97,7 +100,7 @@ test('lite без --task-text: отказ до spawn-guard', () => {
   let code = 0;
   let out = '';
   try {
-    execFileSync('node', [DISPATCH, '--lite', '--agent', 'coder-x', '--brief', 'brief.md'], { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+    execFileSync('node', [DISPATCH, '--lite', '--agent', 'coder-x', '--brief', 'brief.md'], { cwd: dir, encoding: 'utf8', stdio: 'pipe', env: stubEnv(dir) });
   } catch (e) {
     code = e.status ?? 1;
     out = String((e.stdout || '') + (e.stderr || ''));
@@ -108,7 +111,7 @@ test('lite без --task-text: отказ до spawn-guard', () => {
 
 const runDispatchNoManual = (dir) => {
   try {
-    const out = execFileSync('node', [DISPATCH, '--agent', 'coder-x', '--card', 'k1', '--brief', 'brief.md', '--task', 'task.md'], { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+    const out = execFileSync('node', [DISPATCH, '--agent', 'coder-x', '--card', 'k1', '--brief', 'brief.md', '--task', 'task.md'], { cwd: dir, encoding: 'utf8', stdio: 'pipe', env: stubEnv(dir) });
     return { code: 0, out };
   } catch (e) {
     return { code: e.status ?? 1, out: String((e.stdout || '') + (e.stderr || '')) };
@@ -136,7 +139,7 @@ fs.appendFileSync('tasks/metrics-raw.jsonl', JSON.stringify({ kind: 'start', age
 
 const runDispatchWithModel = (dir) => {
   try {
-    const out = execFileSync('node', [DISPATCH, '--agent', 'coder-x', '--card', 'k1', '--brief', 'brief.md', '--task', 'task.md', '--manual', 'тест: нет снимка очереди', '--model', 'test/model'], { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+    const out = execFileSync('node', [DISPATCH, '--agent', 'coder-x', '--card', 'k1', '--brief', 'brief.md', '--task', 'task.md', '--manual', 'тест: нет снимка очереди', '--model', 'test/model'], { cwd: dir, encoding: 'utf8', stdio: 'pipe', env: stubEnv(dir) });
     return { code: 0, out };
   } catch (e) {
     return { code: e.status ?? 1, out: String((e.stdout || '') + (e.stderr || '')) };
@@ -192,7 +195,7 @@ test('k4553: lite dispatch проходит при заранее взятом l
   let code = 0;
   let out;
   try {
-    out = execFileSync('node', [DISPATCH, '--lite', '--agent', 'coder-x', '--brief', 'brief.md', '--task-text', 'починить падающий парсер дат в отчёте', '--worktree', wt], { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+    out = execFileSync('node', [DISPATCH, '--lite', '--agent', 'coder-x', '--brief', 'brief.md', '--task-text', 'починить падающий парсер дат в отчёте', '--worktree', wt], { cwd: dir, encoding: 'utf8', stdio: 'pipe', env: stubEnv(dir) });
   } catch (e) {
     code = e.status ?? 1;
     out = String((e.stdout || '') + (e.stderr || ''));

@@ -25,6 +25,7 @@ import {
   forwardedArgs, guardExcerpt, mainCheckoutProblem, moveTaskBack, moveTaskToDone, noteWithDonePath,
   parseFlags, readText, restoreFiles, setCardState, snapshotFiles, str,
 } from '../process/card-close.mjs';
+import { bundleArgs } from '../runtime-paths.mjs';
 
 const argv = process.argv.slice(2);
 const { flags } = parseFlags(argv);
@@ -131,7 +132,7 @@ const steps = [
     id: 2,
     title: 'закрытие итерации (na-поля)',
     args: () => [
-      'scripts/iteration-close.mjs', '--card', card, '--retro', retro,
+      ...bundleArgs('cli/iteration-close', ['--card', card, '--retro', retro]),
       '--na', 't-code: нулевой срез - кода нет',
       '--na', 't-review: нулевой срез - ревью не было',
       '--na', 'files: нулевой срез - файлов кода нет',
@@ -168,7 +169,7 @@ const steps = [
   {
     id: 4,
     title: 'guard --strict',
-    args: () => ['scripts/guard.mjs', '--strict'],
+    args: () => bundleArgs('guard/cli', ['--strict']),
     check: (r) => (r.code === 0 ? r : { code: r.code || 1, output: guardExcerpt(r) }),
   },
 ];

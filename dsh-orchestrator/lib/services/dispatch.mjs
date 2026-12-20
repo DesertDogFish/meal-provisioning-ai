@@ -8,6 +8,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import path from 'node:path';
 
 import { readBoardSourceSafe } from '../guard/lib/board-source.mjs';
 import { IN_PROGRESS_COLUMN, composeMessage, dispatchDecision, leaseArgs, timerStartArgs, timerStartNeeded } from '../process/dispatch.mjs';
@@ -15,6 +16,20 @@ import { readMetricsRawJournal } from '../guard/lib/metrics-raw.mjs';
 import { resolveDbPath } from '../store/db.mjs';
 import { openStore } from '../store/index.mjs';
 import { readMigrationMarker } from '../store/settings.mjs';
+import { isCliEntry } from '../cli-entry.mjs';
+import { bundleModule } from '../runtime-paths.mjs';
+
+/**
+ * k5977: исполняемые модули процесса - из бандла. Тесты подменяют их каталогом заглушек
+ * через DSH_PROCESS_SCRIPTS (как KANBAN_BOARD_FILE подменяет доску): файла нет в каталоге -
+ * значит, модуля в дереве нет, и шаг пропускается.
+ */
+const processModule = (name, rel) => {
+  const dir = process.env.DSH_PROCESS_SCRIPTS;
+  return dir ? path.join(dir, name + '.mjs') : bundleModule(rel);
+};
+const TIMER_MODULE = processModule('agent-timer', 'services/agent-timer');
+const SPAWN_GUARD_MODULE = processModule('spawn-guard', 'services/spawn-guard');
 
 /**
  * process-14.12: machine-очередь - штатный вход, ручной выбор - с явной причиной.
@@ -124,7 +139,7 @@ export function main(argv = process.argv.slice(2)) {
 
   // k4579: замер открывается здесь же, если его забыли открыть: guard «In Progress без замера»
   // больше не превращается в простой. Нет agent-timer (тесты, старые worktree) - прежний путь.
-  if (agent && card && fs.existsSync('scripts/agent-timer.mjs')) {
+  if (agent && card && fs.existsSync(TIMER_MODULE)) {
     let records = [];
     try { records = readMetricsRawJournal().records; } catch { /* журнала нет - старт нужен */ }
     if (timerStartNeeded({ records, agent, card })) {
@@ -132,7 +147,8 @@ export function main(argv = process.argv.slice(2)) {
       if (!model) console.error('предупреждение: --model не передан - в замере не будет модели, spawn-guard откажет');
       const wt = (arg('worktree') && arg('worktree') !== 'true') ? arg('worktree') : '';
       const role = arg('role') || (/^review/i.test(agent) ? 'reviewer' : 'coder');
-      const args = timerStartArgs({ agent, card, model, brief, role, worktree: wt, branch: arg('branch') });
+      // Модуль - из шва (в тестах заглушка), остальные аргументы - общий сборщик.
+      const args = [TIMER_MODULE, ...timerStartArgs({ agent, card, model, brief, role, worktree: wt, branch: arg('branch') }).slice(1)];
       try {
         execFileSync('node', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
         console.error(`замер открыт: ${role} ${agent} на ${card}`);
@@ -145,7 +161,7 @@ export function main(argv = process.argv.slice(2)) {
 
   let guardCode = 0;
   let guardOut;
-  const guardArgs = ['scripts/spawn-guard.mjs', '--agent', agent, '--brief', brief];
+  const guardArgs = [SPAWN_GUARD_MODULE, '--agent', agent, '--brief', brief];
   if (lite) {
     guardArgs.push('--lite');
     if (card) guardArgs.push('--card', card);
@@ -195,3 +211,5 @@ export function main(argv = process.argv.slice(2)) {
   }
   fs.writeFileSync('tmp/dispatch-' + agent + '.json', JSON.stringify(record) + '\n');
 }
+
+if (isCliEntry(import.meta.url)) main();

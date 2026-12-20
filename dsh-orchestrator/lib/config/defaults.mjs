@@ -48,6 +48,12 @@ export const CONFIG_SCHEMA = Object.freeze({
     maxLines: isIntAtLeast(1),
   }),
   agents: Object.freeze({ maxSessionMinutes: isIntAtLeast(0), maxWorkersWarn: isIntAtLeast(1) }),
+  // k5977: раскладка продукта - только по явной настройке, не хардкодом в рантайме.
+  product: Object.freeze({
+    scriptsDir: isText,
+    prePush: (value) => (Array.isArray(value) && value.every((item) => typeof item === 'string')
+      ? true : 'массив имён продуктовых скриптов'),
+  }),
   ownerApprovals: Object.freeze({
     enabled: isBoolean,
     by: isText,
@@ -73,5 +79,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     enabled: false, skipPlan: true, skipReview: true, brief: 'minimal', nonUiOnly: true, maxFiles: 3, maxLines: 40,
   }),
   agents: Object.freeze({ maxSessionMinutes: 60, maxWorkersWarn: 12 }),
+  // k5977: каталог продуктовых скриптов и проверки pre-push; [] и '' отключают вызовы продукта.
+  product: Object.freeze({ scriptsDir: 'scripts', prePush: ['check-coverage-include', 'ci-local'] }),
   ownerApprovals: Object.freeze({ enabled: false, by: 'owner', since: null, quote: '', maxAgeHours: 24 }),
 });

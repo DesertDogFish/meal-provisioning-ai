@@ -20,6 +20,7 @@ import path from 'node:path';
 import { rotationFor, rotationForKind } from '../process/journal-rotation.mjs';
 import { processSettings } from '../guard/lib/process-budget.mjs';
 import { workspaceJournalPaths } from './iteration.mjs';
+import { isCliEntry } from '../cli-entry.mjs';
 
 /** Файл бюджета процесса: окно ротации и потолки журналов. */
 const BUDGET_FILE = 'scripts/process-budget.json';
@@ -181,3 +182,5 @@ export function main(argv = process.argv.slice(2), {
   if (result.code !== 0) error(result.error);
   return result.code;
 }
+
+if (isCliEntry(import.meta.url)) process.exitCode = main();

@@ -52,6 +52,8 @@ import { resolveDbPath } from '../store/db.mjs';
 import { soulRoleOf } from '../role-soul.mjs';
 import { roleOfAgentName } from '../guard/lib/measurement-pauses.mjs';
 import { loadInjectSource } from './inject-source.mjs';
+import { isCliEntry } from '../cli-entry.mjs';
+import { bundleArgs } from '../runtime-paths.mjs';
 
 let argv = [];
 const arg = (n, d = '') => {
@@ -236,7 +238,7 @@ function closeDeadMeasures(dead) {
   for (const r of dead) {
     const cmd = `node scripts/agent-timer.mjs finish --start-ts ${r.startTs} --outcome FAIL`;
     try {
-      execFileSync(process.execPath, ['scripts/agent-timer.mjs', 'finish', '--start-ts', r.startTs, '--outcome', 'FAIL'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 });
+      execFileSync(process.execPath, bundleArgs('services/agent-timer', ['finish', '--start-ts', r.startTs, '--outcome', 'FAIL']), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 });
       console.log(`  --auto-close-dead: закрыт ${r.agent} (${r.card}) · ${cmd}`);
       closed.push(r);
     } catch (e) {
@@ -727,3 +729,5 @@ if (lite && !card) {
   if (!lite) console.log(`запуск ${agent} разрешён: карточка ${card} в порядке, итерация закрыта, бриф полный`);
 }
 }
+
+if (isCliEntry(import.meta.url)) main();

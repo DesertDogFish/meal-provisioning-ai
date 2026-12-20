@@ -42,6 +42,7 @@ import {
   approveProblems, ciProblems, commitBranchProblems, commitMessage, mergeBranchProblems,
   metricFields, sameCommit, shortSha, sliceState,
 } from '../process/slice-cycle.mjs';
+import { bundleArgs } from '../runtime-paths.mjs';
 
 const argv = process.argv.slice(2);
 const cmd = argv[0] || 'status';
@@ -299,7 +300,7 @@ function cmdFinish() {
   const current = liveTimers(rawRecords()).started.get(agent);
   if (!current) return ok('замер уже закрыт (открытого старта нет)');
   if (card && current.card !== card) return fail(`открытый замер ${agent} - по карточке ${current.card}, а не ${card}`);
-  const args = ['scripts/agent-timer.mjs', 'finish', '--agent', agent, '--outcome', get('outcome', 'PASS')];
+  const args = bundleArgs('services/agent-timer', ['finish', '--agent', agent, '--outcome', get('outcome', 'PASS')]);
   if (get('kind')) args.push('--kind', get('kind'));
   const r = node(args, { cwd: wt, allowFail: true });
   console.log(r.out);
@@ -318,7 +319,7 @@ function cmdSnapshot() {
   const dir = path.resolve(get('dir') || defaultReviewDir({ source, card }));
   if (fs.existsSync(dir)) {
     if (has('recreate')) {
-      const rm = node(['scripts/review-checkout.mjs', 'remove', '--dir', dir], { cwd: source, allowFail: true });
+      const rm = node(bundleArgs('cli/review-checkout', ['remove', '--dir', dir]), { cwd: source, allowFail: true });
       console.log(rm.out);
     } else {
       const v = verifyReviewDir(dir, { card, commit });
@@ -328,7 +329,7 @@ function cmdSnapshot() {
   }
   const reviewer = get('reviewer');
   if (!reviewer) return fail('нужен --reviewer <имя> для создания снимка');
-  const r = node(['scripts/review-checkout.mjs', 'create', '--card', card, '--commit', commit, '--reviewer', reviewer, '--from', source, '--dir', dir], { cwd: source, allowFail: true });
+  const r = node(bundleArgs('cli/review-checkout', ['create', '--card', card, '--commit', commit, '--reviewer', reviewer, '--from', source, '--dir', dir]), { cwd: source, allowFail: true });
   console.log(r.out);
   if (r.code) return fail('снимок не собран');
   const v = verifyReviewDir(dir, { card, commit });
@@ -350,7 +351,7 @@ function cmdReview() {
     const task = `Ревью среза ${card} по коммиту ${commit}. Снимок: ${dir}. Проверь дифф, прогоны и правила; вердикт: node scripts/review-record.mjs --card ${card} --reviewer <кто> --verdict approve|block --commit ${commit} --review-dir "${dir}" --notes "..."`;
     console.log(task);
     if (has('brief')) {
-      const d = node(['scripts/dispatch.mjs', '--agent', reviewer, '--card', card, '--brief', path.resolve(ROOT, get('brief')), '--task', task], { cwd: MAIN, allowFail: true });
+      const d = node(bundleArgs('services/dispatch', ['--agent', reviewer, '--card', card, '--brief', path.resolve(ROOT, get('brief')), '--task', task]), { cwd: MAIN, allowFail: true });
       console.log(d.out);
       if (d.code) return fail('dispatch не прошёл (spawn-guard?): задание не отправлено');
       return ok('dispatch подготовлен: отправь сообщение ревьюеру и жди вердикт');
@@ -366,7 +367,7 @@ function recordVerdict(card, reviewer, commit, dir, verdict) {
   const coderStarts = rawRecords().filter((r) => r.kind === 'start' && (r.role || 'coder') === 'coder').map((r) => ({ card: r.card, agent: r.agent }));
   const problems = approveProblems({ card, commit, reviewer, snapshot, coderStarts });
   if (verdict === 'approve' && problems.length) return fail(problems.join('; '));
-  const args = ['scripts/review-record.mjs', '--card', card, '--reviewer', reviewer, '--verdict', verdict, '--commit', commit, '--notes', get('notes', '')];
+  const args = bundleArgs('cli/review-record', ['--card', card, '--reviewer', reviewer, '--verdict', verdict, '--commit', commit, '--notes', get('notes', '')]);
   if (verdict === 'approve') args.push('--review-dir', dir);
   const r = node(args, { cwd: MAIN, allowFail: true });
   console.log(r.out);
@@ -380,7 +381,7 @@ function finishFlowReview(card, commit) {
   const flowFile = mainFile(path.join('tmp', 'flow', card + '.json'));
   try {
     if (JSON.parse(readText(flowFile))?.phase === 'review') {
-      const fr = node(['scripts/flow.mjs', 'review', '--card', card, '--commit', commit], { cwd: MAIN, allowFail: true });
+      const fr = node(bundleArgs('cli/flow', ['review', '--card', card, '--commit', commit]), { cwd: MAIN, allowFail: true });
       console.log(fr.out);
     }
   } catch { /* флоу не начат - шаг не наш */ }
@@ -406,7 +407,7 @@ function cmdHandoff() {
   const reminder = 'замер не закрыт: его закрывает оркестратор'
     + (agent ? ` - node scripts/agent-timer.mjs finish --agent ${agent} --card ${cardId} --outcome PASS` : ' (agent-timer finish)');
   if (card.columnId === review.id) return ok(`${cardId} уже в Review (${review.id}) · ${reminder}`);
-  const r = node(['scripts/kanban.mjs', 'move', cardId, review.id], { cwd: MAIN, allowFail: true });
+  const r = node(bundleArgs('cli/kanban', ['move', cardId, review.id]), { cwd: MAIN, allowFail: true });
   console.log(r.out);
   if (r.code) return fail('карточка не переведена в Review: ' + r.out);
   return ok(`${cardId} → Review (${review.id}) по ${shortSha(commit)} · ${reminder}`);
@@ -416,13 +417,13 @@ function checkCi() {
   const head = git(['rev-parse', 'HEAD'], { cwd: MAIN }).out;
   const waitSec = Number(get('wait-ci', '0')) || 0;
   const deadline = Date.now() + waitSec * 1000;
-  const refresh = node(['scripts/ci-status.mjs'], { cwd: MAIN, allowFail: true });
+  const refresh = node(bundleArgs('cli/ci-status'), { cwd: MAIN, allowFail: true });
   if (refresh.out) console.log(refresh.out.split(/\r?\n/).slice(-2).join('\n'));
   let status = readCiStatus();
   let problems = ciProblems({ head, ciStatus: status, isAncestor: (a, b) => isAncestor(a, b) });
   while (problems.length && waitSec && Date.now() < deadline) {
     sleep(20);
-    const r = node(['scripts/ci-status.mjs'], { cwd: MAIN, allowFail: true });
+    const r = node(bundleArgs('cli/ci-status'), { cwd: MAIN, allowFail: true });
     console.log(r.out);
     status = readCiStatus();
     problems = ciProblems({ head, ciStatus: status, isAncestor: (a, b) => isAncestor(a, b) });
@@ -451,7 +452,7 @@ function cmdMerge() {
   if (isAncestor(commit, 'HEAD') === true) {
     console.log(`слито раньше: ${shortSha(commit)} уже в ${branch}`);
   } else {
-    const r = node(['scripts/integrate.mjs', '--card', card, '--from', from], { cwd: MAIN, allowFail: true });
+    const r = node(bundleArgs('cli/integrate', ['--card', card, '--from', from]), { cwd: MAIN, allowFail: true });
     console.log(r.out.slice(-2000));
     if (r.code) return fail('integrate не прошёл: срез не слит');
     console.log(`✓ merge ${shortSha(git(['rev-parse', 'HEAD'], { cwd: MAIN }).out)} (${from} -> ${branch})`);
@@ -483,7 +484,7 @@ function closeTaskFile(cardId, card) {
   const mv = git(['mv', rel, destRel], { cwd: MAIN, allowFail: true });
   if (mv.code) return { code: fail('git mv не прошёл: ' + mv.out) };
   const note = String(card.note || '').replace(rel, destRel);
-  const n = node(['scripts/kanban.mjs', 'note', cardId, '--note', note], { cwd: MAIN, allowFail: true });
+  const n = node(bundleArgs('cli/kanban', ['note', cardId, '--note', note]), { cwd: MAIN, allowFail: true });
   console.log(n.out);
   if (n.code) return { code: fail('note карточки не обновлён: путь задачи остался старым') };
   return { code: 0 };
@@ -496,7 +497,7 @@ function iterationArgs(cardId, retro) {
   const fields = metricFields({ finish, stages: stagesForCard(raw, cardId), review: reviewAutoForCard(reviewRecords(), cardId), start: lastStartForCard(raw, cardId) });
   if (!fields.values['t-code']) return { code: fail('нет закрытого замера по карточке: сначала node scripts/slice.mjs finish') };
   if (!fields.values.gates) return { code: fail('нет stage gates: запиши этап gates (gates через --na запрещён)') };
-  const args = ['scripts/iteration-close.mjs', '--card', cardId, '--retro', retro];
+  const args = bundleArgs('cli/iteration-close', ['--card', cardId, '--retro', retro]);
   const scanFills = !fields.values.files || !fields.values.lines;
   for (const [key, value] of Object.entries(fields.values)) if (value) args.push('--' + key, value);
   for (const key of fields.missing) {
@@ -526,7 +527,7 @@ function cmdDone() {
   if (already && inDone) return ok('уже закрыто: карточка в Done, итерация записана');
   if (!inDone) {
     if (!has('move')) return fail(`карточка ${cardId} не в Done (${card.columnId}) - переведи инструментом доски или повтори с --move`);
-    const r = node(['scripts/kanban.mjs', 'done', cardId, '--text', 'Итерация закрыта через slice.mjs'], { cwd: MAIN, allowFail: true });
+    const r = node(bundleArgs('cli/kanban', ['done', cardId, '--text', 'Итерация закрыта через slice.mjs']), { cwd: MAIN, allowFail: true });
     console.log(r.out);
     if (r.code) return fail('карточка не переведена в Done');
   }

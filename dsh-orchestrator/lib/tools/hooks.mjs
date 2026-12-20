@@ -9,14 +9,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+
+import { BUNDLE_CLI } from '../runtime-paths.mjs';
 
 export const HOOK_NAMES = Object.freeze(['pre-commit', 'commit-msg', 'pre-push']);
 export const OWNER_MARKER = '# dsh-orchestrator';
 const BACKUP_SUFFIX = '.dsh-backup';
 
-/** CLI пакета (bin/cli.mjs от lib/tools/hooks.mjs): хук зовёт его, а не scripts/ проекта. */
-export const CLI_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'cli.mjs');
+/** CLI пакета: хук зовёт его, а не scripts/ проекта; путь знает runtime-paths. */
+export const CLI_PATH = BUNDLE_CLI;
 
 /** Путь в тексте sh-хука: git исполняет его через sh и на Windows, где обратный слэш - спецсимвол. */
 const shellPath = (file) => String(file).replace(/\\/g, '/');

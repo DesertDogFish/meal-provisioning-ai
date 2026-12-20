@@ -81,6 +81,7 @@ import { readJournalTexts } from '../services/iteration-journal.mjs';
 import { readTheoryRegistry } from '../services/theories.mjs';
 import { readHypothesisRegistry } from '../services/hypotheses.mjs';
 import { formatInjectBudgetLine, injectBudgetStatus } from '../services/inject-source.mjs';
+import { bundleArgs, bundleModule, productScript } from '../runtime-paths.mjs';
 /**
  * k5805: движок guard. Тело перенесено из scripts/guard.mjs дословно - правила и пороги
  * не менялись. runGuard синхронный: проектный корень задаётся на время вызова
@@ -1237,9 +1238,9 @@ if (ciMode) {
 
 // 7к) цикл должен бить по самым дорогим этапам (скрипт scripts/metrics-report.mjs).
 // Не запрет: если в ретро написано «цикл бьёт по <этап>: <причина>», косяк снимается.
-if (projectFs.existsSync('scripts/metrics-report.mjs')) {
+if (projectFs.existsSync(bundleModule('cli/metrics-report'))) {
   try {
-    const m = JSON.parse(projectExecFileSync('node', ['scripts/metrics-report.mjs', '--json'], { encoding: 'utf8' }));
+    const m = JSON.parse(projectExecFileSync('node', bundleArgs('cli/metrics-report', ['--json']), { encoding: 'utf8' }));
     const retroText = readJournals().retroText;
     const lastEntry = retroText.slice(Math.max(0, retroText.lastIndexOf('## Итерация')));
     const top2 = m.top2 || [];
@@ -1552,9 +1553,10 @@ try {
 // BL-34 (R5): новые файлы src/utils|api|components обязаны быть в coverage.include или legacy-списке.
 // Раньше это проверял только CI (шаг Coverage include check): коммит и пуш проходили локально,
 // а CI падал после отправки. Теперь ловит guard (pre-commit) и pre-push хук.
-if (projectFs.existsSync('scripts/check-coverage-include.mjs') && projectFs.existsSync('vitest.config.ts')) {
+const coverageIncludeCheck = productScript('check-coverage-include');
+if (coverageIncludeCheck && projectFs.existsSync('vitest.config.ts')) {
   try {
-    projectExecFileSync('node', ['scripts/check-coverage-include.mjs'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    projectExecFileSync('node', [coverageIncludeCheck], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     ok.push('coverage-include: файлы src/utils|api|components в coverage.include (BL-34)');
   } catch (e) {
     const out = String(e.stdout || '') + String(e.stderr || '');
@@ -1680,9 +1682,9 @@ if (board && boardStatus && !boardStatus.error) {
 // 7н) совет агента «открыт», а проблема уже исправлена в коде (scripts/feedback-verify.mjs).
 // Зачем: к 12.12 из 40 открытых советов 9 были устаревшими — агенты таскали в каждом брифе
 // несуществующие проблемы (лог бэкенда, стенд, worktree) и тратили на них силы.
-if (projectFs.existsSync('scripts/feedback-verify.mjs') && projectFs.existsSync('tasks/agent-feedback.md')) {
+if (projectFs.existsSync(bundleModule('cli/feedback-verify')) && projectFs.existsSync('tasks/agent-feedback.md')) {
   try {
-    const f = JSON.parse(projectExecSync('node scripts/feedback-verify.mjs --json', { encoding: 'utf8' }));
+    const f = JSON.parse(projectExecFileSync('node', bundleArgs('cli/feedback-verify', ['--json']), { encoding: 'utf8' }));
     if (f.stale && f.stale.length) {
       add(
         'фидбек',

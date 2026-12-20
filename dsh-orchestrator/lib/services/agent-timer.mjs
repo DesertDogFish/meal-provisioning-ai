@@ -124,6 +124,7 @@ import { calibrationRecordsFromStore } from '../estimate.mjs';
 import { resolveSessionFile } from '../session-files.mjs';
 import { analyzeTimerJournal } from '../guard/rules/timer-journal.mjs';
 import { resumeMeasurement } from './measurement-lifecycle.mjs';
+import { isCliEntry } from '../cli-entry.mjs';
 
 let args = [];
 const get = (k) => {
@@ -1132,3 +1133,5 @@ if (cmd === 'start') {
   console.log('категории блокировки: ' + BLOCKED_REASONS.join(', '));
 }
 }
+
+if (isCliEntry(import.meta.url)) await main();
