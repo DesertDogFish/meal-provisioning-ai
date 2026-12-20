@@ -68,7 +68,7 @@ const SECTION_BY_PREFIX = Object.freeze({
   gates: 'release', liteWork: 'automation', ownerApprovals: 'automation',
   git: 'access', access: 'access', secretKeySource: 'access', secret: 'access',
   board: 'board', flow: 'flow', release: 'release', integrate: 'release',
-  automation: 'automation', tick: 'automation', suspended: 'automation', prev: 'automation',
+  automation: 'automation', tick: 'automation', boardPing: 'automation', suspended: 'automation', prev: 'automation',
   orchestration: 'automation', stages: 'automation', slice: 'automation', retry: 'automation',
   brief: 'automation', worktree: 'automation',
   notifications: 'notifications', experiments: 'experiments',

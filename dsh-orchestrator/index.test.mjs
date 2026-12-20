@@ -442,3 +442,76 @@ test('k5950: старт плагина возобновляет inactive-сес�
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('k6003: agent/created даёт корневого агента для пинга доски, recovery не перезапускается', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-board-ping-'))
+  const registered = []
+  const effects = []
+  const intervals = []
+  const listeners = new Map()
+  const sent = []
+  let descendantCalls = 0
+  const rootAgent = {
+    id: 'root-lead',
+    session: { id: 'root-lead', header: { id: 'root-lead', cwd: dir } },
+    inbox: { followup: (message) => sent.push(message) },
+  }
+  const ctx = {
+    tools: { register(definition) { registered.push(definition); return () => {} } },
+    workingDirectory: { defaultDirectory: dir },
+    get(name) {
+      if (name === 'subagents') {
+        return {
+          capacityOf: () => ({ running: 1, limit: 8 }),
+          listDescendants: async () => { descendantCalls += 1; return [] },
+        }
+      }
+      if (name === 'agents') return { list: () => [], get: () => undefined }
+      return undefined
+    },
+    on(event, listener) {
+      listeners.set(event, listener)
+      return () => listeners.delete(event)
+    },
+    effect(body) { const dispose = body(); effects.push(dispose); return dispose },
+    inject(deps, callback) {
+      if (!deps.includes('workspaceRegistry') || deps.includes('connection')) return
+      const declared = new Set([...inject, ...deps])
+      const childCtx = {
+        workspaceRegistry: { list: () => [] },
+        effect(body) { const dispose = body(); effects.push(dispose); return dispose },
+        get interval() {
+          if (!declared.has('timer')) throw new Error('cannot get property "timer" without inject')
+          return (callbackFn, ms) => {
+            const entry = { callback: callbackFn, ms, active: true }
+            intervals.push(entry)
+            return () => { entry.active = false }
+          }
+        },
+      }
+      callback(childCtx)
+    },
+  }
+  try {
+    apply(ctx)
+    assert.equal(intervals.length, 1)
+    // Корневого агента ещё нет: пинг на 5-м тике пропускается молча, без ошибки.
+    for (let i = 0; i < 5; i += 1) intervals[0].callback()
+    assert.equal(sent.length, 0)
+    const onCreated = listeners.get('agent/created')
+    assert.equal(typeof onCreated, 'function', 'плагин слушает agent/created')
+    onCreated({ agent: rootAgent })
+    assert.equal(descendantCalls, 0, 'agent/created не перезапускает recovery (k6002)')
+    for (let i = 0; i < 5; i += 1) intervals[0].callback()
+    assert.equal(sent.length, 1, 'корень появился - пинг доставлен на следующем 5-м тике')
+    const [message] = sent
+    assert.equal(typeof message.id, 'string')
+    assert.equal(message.role, 'user')
+    assert.deepEqual(message.source, { kind: 'board-ping' })
+    assert.match(message.content[0].text, /^\[доска\] ждут обработки:/)
+    assert.match(message.content[0].text, /sub 7/, 'ёмкость субагентов учтена')
+  } finally {
+    for (const dispose of effects.reverse()) if (typeof dispose === 'function') dispose()
+    await rm(dir, { recursive: true, force: true })
+  }
+})
