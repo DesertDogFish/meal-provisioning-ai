@@ -6937,7 +6937,7 @@ function MetricsScreen({ transport }) {
   const [days, setDays] = (0, import_react16.useState)(PERIOD_DAYS[0]);
   const [state, reload] = useMetrics(api, days);
   const data = state.data ?? state.lastData ?? EMPTY_DATA;
-  return /* @__PURE__ */ import_react15.default.createElement("section", { className: "surface-panel orch-metrics", "aria-label": "Метрики проекта" }, /* @__PURE__ */ import_react15.default.createElement("style", null, metrics_css_default), /* @__PURE__ */ import_react15.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react15.default.createElement("div", { className: "dash" }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "dash-head" }, /* @__PURE__ */ import_react15.default.createElement("div", null, /* @__PURE__ */ import_react15.default.createElement("h1", null, "Метрики"), /* @__PURE__ */ import_react15.default.createElement("p", { className: "dash-sub" }, "meal-provisioning · окно ", days, " дней · агрегаты metric_show")), /* @__PURE__ */ import_react15.default.createElement("div", { className: "seg", role: "group", "aria-label": "Период метрик" }, PERIOD_DAYS.map((value) => /* @__PURE__ */ import_react15.default.createElement(
+  return /* @__PURE__ */ import_react15.default.createElement("section", { className: "surface-panel orch-metrics", "aria-label": "Метрики проекта" }, /* @__PURE__ */ import_react15.default.createElement("style", null, metrics_css_default), /* @__PURE__ */ import_react15.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react15.default.createElement("div", { className: "dash" }, /* @__PURE__ */ import_react15.default.createElement("div", { className: "dash-head" }, /* @__PURE__ */ import_react15.default.createElement("div", null, /* @__PURE__ */ import_react15.default.createElement("h1", null, "Метрики"), /* @__PURE__ */ import_react15.default.createElement("p", { className: "dash-sub" }, "окно ", days, " дней · агрегаты metric_show")), /* @__PURE__ */ import_react15.default.createElement("div", { className: "seg", role: "group", "aria-label": "Период метрик" }, PERIOD_DAYS.map((value) => /* @__PURE__ */ import_react15.default.createElement(
     "button",
     {
       "data-tip": "Период метрик: " + value + " дней",
@@ -17623,7 +17623,7 @@ async function warmFeeds(transport, { skip = null } = {}) {
 
 // client-src/shell.jsx
 var PANEL_ID = "@local/dsh-orchestrator";
-var PROJECT_NAME = "meal-provisioning";
+var PROJECT_NAME = "локальный проект";
 var THEME_KEY2 = "panel.theme";
 var TABS = Object.freeze([
   { id: "board", path: "/board", label: "Доска" },

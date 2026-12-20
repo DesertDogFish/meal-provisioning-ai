@@ -1,5 +1,5 @@
-// Host part of @local/dsh-orchestrator: the DSH tools of the meal-provisioning
-// orchestrator. Every tool is registered on the host `tools` service, so the
+// Host part of @local/dsh-orchestrator: the DSH tools of the orchestrator.
+// Every tool is registered on the host `tools` service, so the
 // plugin activates only in profiles that mount it (see `inject`).
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'

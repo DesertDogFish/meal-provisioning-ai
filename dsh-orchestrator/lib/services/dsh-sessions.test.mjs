@@ -10,7 +10,7 @@ import {
   listSessionFiles, normalizeSessionId, readSessionCatalog, readSessionHeader, sessionRoots, streamSessionLines, zstdFrameEnd,
 } from './dsh-sessions.mjs';
 
-const header = (id, extra = {}) => JSON.stringify({ type: 'session', version: 4, id, createdAt: 1000, cwd: 'D:\\Study\\Code\\meal-provisioning-ai', ...extra });
+const header = (id, extra = {}) => JSON.stringify({ type: 'session', version: 4, id, createdAt: 1000, cwd: 'C:\\work\\project', ...extra });
 const catalog = (childId, name) => JSON.stringify({ type: 'subagent/catalog', seq: 3, time: 1100, data: { version: 3, childId, childCreatedAt: 1000, mode: 'continuable', label: 'задача', name } });
 
 /** Файл сессии <root>/<workspace>/<id>/session.v4.jsonl с заданными строками. */

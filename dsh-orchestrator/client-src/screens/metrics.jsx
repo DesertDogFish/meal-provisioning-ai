@@ -649,7 +649,7 @@ export function MetricsScreen({ transport }) {
         <div className="dash-head">
           <div>
             <h1>Метрики</h1>
-            <p className="dash-sub">meal-provisioning · окно {days} дней · агрегаты metric_show</p>
+            <p className="dash-sub">окно {days} дней · агрегаты metric_show</p>
           </div>
           <div className="seg" role="group" aria-label="Период метрик">
             {PERIOD_DAYS.map((value) => (
