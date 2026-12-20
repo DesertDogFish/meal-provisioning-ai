@@ -2884,6 +2884,7 @@ var SETTING_AUDIT = Object.freeze({
   "journals.reviews": Object.freeze({ verdict: "deprecated", note: "вердикты ревью хранятся в store; путь reviews.jsonl не читается рантаймом" }),
   "journals.archive": Object.freeze({ verdict: "used", consumer: "lib/services/journal-rotation.mjs" }),
   "product.scriptsDir": Object.freeze({ verdict: "used", consumer: "lib/runtime-paths.mjs (productScript/productCommand); bin/cli.mjs (pre-push)" }),
+  "product.skillsDir": Object.freeze({ verdict: "used", consumer: "lib/runtime-paths.mjs (productSkillsDir); lib/process/bundle-skills.mjs (listProductSkills)" }),
   "product.prePush": Object.freeze({ verdict: "used", consumer: "lib/runtime-paths.mjs (productPrePush); bin/cli.mjs (pre-push)" }),
   "review.wipLimit": Object.freeze({ verdict: "alias", consumer: "lib/services/spawn.mjs; lib/config/index.mjs; канон - workers.reviewWipLimit" }),
   "agents.maxSessionMinutes": Object.freeze({ verdict: "used", consumer: "lib/services/spawn.mjs; lib/agent-lifecycle.mjs; lib/services/tick.mjs" }),
@@ -2920,9 +2921,9 @@ var SETTING_AUDIT = Object.freeze({
   "automation.leadCanChangeSettings": Object.freeze({ verdict: "used", consumer: "lib/tools/settings.mjs; lib/tools/cards.mjs; lib/tools/config.mjs; lib/tools/board-io.mjs" }),
   "automation.errorBudgetWindowCards": Object.freeze({ verdict: "used", consumer: "lib/services/spawn.mjs" }),
   "automation.errorBudgetMaxRedPct": Object.freeze({ verdict: "used", consumer: "lib/services/spawn.mjs" }),
-  "notifications.events": Object.freeze({ verdict: "deprecated", note: "каналы уведомлений не реализованы; ключ не читается" }),
-  "notifications.sound": Object.freeze({ verdict: "deprecated", note: "звук уведомлений не реализован; ключ не читается" }),
-  "notifications.volume": Object.freeze({ verdict: "deprecated", note: "громкость уведомлений не реализована; ключ не читается" }),
+  "notifications.events": Object.freeze({ verdict: "deprecated", note: "каналы доставки настраиваются на экране уведомлений панели (localStorage panel.notifications); серверный ключ не читается" }),
+  "notifications.sound": Object.freeze({ verdict: "deprecated", note: "звук настраивается на экране уведомлений панели (localStorage panel.notifications); серверный ключ не читается" }),
+  "notifications.volume": Object.freeze({ verdict: "deprecated", note: "громкость настраивается на экране уведомлений панели (localStorage panel.notifications); серверный ключ не читается" }),
   "experiments.painWeights": Object.freeze({ verdict: "used", consumer: "lib/experiments/pain.mjs" }),
   "experiments.maxConcurrent": Object.freeze({ verdict: "deprecated", note: "bandit.choose принимает maxConcurrent аргументом, но сервис не читает настройку" }),
   "experiments.nStopCards": Object.freeze({ verdict: "used", consumer: "lib/tools/experiments.mjs" }),
@@ -2951,6 +2952,11 @@ var SETTING_AUDIT = Object.freeze({
   "storage.retentionDays": Object.freeze({ verdict: "used", consumer: "lib/tools/maintenance.mjs (prune_run)" }),
   "storage.pruneToMb": Object.freeze({ verdict: "deprecated", note: "prune по размеру до цели не реализован в бандле; ключ не читается" }),
   "tick.intervalSec": Object.freeze({ verdict: "used", consumer: "dsh-orchestrator/index.js (фоновый тик)" }),
+  "autoIteration.enabled": Object.freeze({ verdict: "used", consumer: "lib/services/auto-iteration-supervisor.mjs (выключатель шага)" }),
+  "autoIteration.limit": Object.freeze({ verdict: "used", consumer: "lib/services/auto-iteration-supervisor.mjs; lib/services/auto-iteration.mjs (постановка в очередь)" }),
+  "autoIteration.timeoutSec": Object.freeze({ verdict: "used", consumer: "lib/services/auto-iteration-supervisor.mjs (таймаут и lease)" }),
+  "autoIteration.maxAttempts": Object.freeze({ verdict: "used", consumer: "lib/services/auto-iteration-supervisor.mjs; lib/services/auto-iteration-worker.mjs" }),
+  "autoIteration.backoffSec": Object.freeze({ verdict: "used", consumer: "lib/services/auto-iteration-supervisor.mjs; lib/services/auto-iteration-worker.mjs" }),
   "boardPing.enabled": Object.freeze({ verdict: "used", consumer: "lib/services/board-ping.mjs; lib/services/tick.mjs (выключатель пинга)" }),
   "boardPing.everyTicks": Object.freeze({ verdict: "used", consumer: "lib/services/board-ping.mjs (ритм пинга в тиках)" }),
   "boardPing.quietWhenUnchanged": Object.freeze({ verdict: "used", consumer: "lib/services/board-ping.mjs (дедуп неизменных чисел)" }),
@@ -4560,6 +4566,15 @@ var notifications_css_default = `/* S8 · Уведомления - стили с
                    transition: background var(--dur-fast) var(--ease-out); }
   .notif-readall:hover { background: var(--accent-soft); }
   .notif-readall[disabled] { opacity: 0.4; pointer-events: none; cursor: not-allowed; }
+  .notif-filter { display: flex; align-items: center; gap: 4px; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+  .notif-filter-btn { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: var(--r-pill);
+                      color: var(--text-muted); font-size: var(--fs-micro); line-height: var(--lh-micro); font-weight: 600; }
+  .notif-filter-btn:hover { background: var(--surface-2); color: var(--text); }
+  .notif-filter-btn.is-active { background: var(--accent-soft); color: var(--accent-ink); }
+  .notif-all { display: flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 14px;
+               border-top: 1px solid var(--border); color: var(--accent-ink);
+               font-size: var(--fs-small); line-height: var(--lh-small); }
+  .notif-all:hover { background: var(--accent-soft); }
   .notif-list { display: flex; flex-direction: column; padding: 4px; }
   .notif-item { position: relative; display: flex; align-items: flex-start; gap: 10px; width: 100%;
                 padding: 8px 10px; border-radius: var(--r-card); background: transparent; text-align: left;
@@ -4711,7 +4726,7 @@ function describeNotificationsError(cause) {
     return {
       title: "Уведомления не подключены",
       message,
-      hint: "Роуты уведомлений появятся после среза хранилища уведомлений - экран не выдумывает данные."
+      hint: "Роут уведомлений не зарегистрирован: проверьте, что плагин оркестратора загружен, и обновите панель."
     };
   }
   return { title: "Не удалось загрузить уведомления", message };
@@ -4870,16 +4885,115 @@ function NotificationList({ notifications, onOpen, busyId = null }) {
     item.read ? null : /* @__PURE__ */ import_react9.default.createElement("span", { className: "notif-dot", "aria-label": "Непрочитанное" })
   )));
 }
+function UnreadFilter({ total, unread, unreadOnly, onChange }) {
+  return /* @__PURE__ */ import_react9.default.createElement("div", { className: "notif-filter", role: "group", "aria-label": "Фильтр уведомлений" }, /* @__PURE__ */ import_react9.default.createElement(
+    "button",
+    {
+      "data-tip": "Показать все уведомления",
+      className: "notif-filter-btn" + (unreadOnly ? "" : " is-active"),
+      type: "button",
+      "aria-pressed": !unreadOnly,
+      onClick: () => onChange(false)
+    },
+    "Все · ",
+    total
+  ), /* @__PURE__ */ import_react9.default.createElement(
+    "button",
+    {
+      "data-tip": "Показать только непрочитанные",
+      className: "notif-filter-btn" + (unreadOnly ? " is-active" : ""),
+      type: "button",
+      "aria-pressed": unreadOnly,
+      onClick: () => onChange(true)
+    },
+    "Непрочитанные · ",
+    unread
+  ));
+}
 function NotificationCenterPanel({ model, onOpen }) {
-  return /* @__PURE__ */ import_react9.default.createElement("div", { className: "notif-center" }, /* @__PURE__ */ import_react9.default.createElement(NotifHead, { unread: unreadOf(model.list), busy: model.busy !== null, onReadAll: model.readAll }), /* @__PURE__ */ import_react9.default.createElement("div", { className: "orch-states notif-state" }, /* @__PURE__ */ import_react9.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react9.default.createElement(
+  const [unreadOnly, setUnreadOnly] = (0, import_react10.useState)(false);
+  const unread = unreadOf(model.list);
+  return /* @__PURE__ */ import_react9.default.createElement("div", { className: "notif-center" }, /* @__PURE__ */ import_react9.default.createElement(NotifHead, { unread, busy: model.busy !== null, onReadAll: model.readAll }), /* @__PURE__ */ import_react9.default.createElement(UnreadFilter, { total: model.list.length, unread, unreadOnly, onChange: setUnreadOnly }), /* @__PURE__ */ import_react9.default.createElement("div", { className: "orch-states notif-state" }, /* @__PURE__ */ import_react9.default.createElement("style", null, STATES_CSS), /* @__PURE__ */ import_react9.default.createElement(
     StateView,
     {
       state: model.state,
       onRetry: model.reload,
       empty: { title: "Уведомлений нет", text: "Панель ещё не записала ни одного события." }
     },
-    (list) => /* @__PURE__ */ import_react9.default.createElement(NotificationList, { notifications: list, onOpen, busyId: model.busy })
+    (list) => {
+      const visible = unreadOnly ? list.filter((item) => !item.read) : list;
+      return visible.length ? /* @__PURE__ */ import_react9.default.createElement(NotificationList, { notifications: visible, onOpen, busyId: model.busy }) : /* @__PURE__ */ import_react9.default.createElement("p", { className: "notif-hint" }, "Непрочитанных нет");
+    }
   )), model.actionError ? /* @__PURE__ */ import_react9.default.createElement("p", { className: "notif-hint is-error", role: "alert" }, model.actionError) : null);
+}
+function BellStatus({ state, onRetry }) {
+  if (state.status === "loading") return /* @__PURE__ */ import_react9.default.createElement("p", { className: "notif-hint" }, "Загрузка…");
+  if (state.status === "empty") return /* @__PURE__ */ import_react9.default.createElement("p", { className: "notif-hint" }, "Уведомлений нет");
+  if (state.status === "ready") return null;
+  return /* @__PURE__ */ import_react9.default.createElement("div", { className: "notif-hint is-error", role: "alert" }, /* @__PURE__ */ import_react9.default.createElement("span", null, state.error?.title, ": ", state.error?.message), /* @__PURE__ */ import_react9.default.createElement("button", { "data-tip": "Повторить загрузку уведомлений", className: "btn btn-ghost btn-sm", type: "button", onClick: onRetry }, "Повторить"));
+}
+function BellPopover({ model, unread, onOpen, onOpenAll }) {
+  return /* @__PURE__ */ import_react9.default.createElement("div", { className: "notif-center notif-pop", role: "dialog", "aria-label": "Центр уведомлений" }, /* @__PURE__ */ import_react9.default.createElement(NotifHead, { unread, busy: model.busy !== null, onReadAll: model.readAll }), /* @__PURE__ */ import_react9.default.createElement(BellStatus, { state: model.state, onRetry: model.reload }), model.list.length ? /* @__PURE__ */ import_react9.default.createElement(NotificationList, { notifications: model.list, onOpen, busyId: model.busy }) : null, model.actionError ? /* @__PURE__ */ import_react9.default.createElement("p", { className: "notif-hint is-error", role: "alert" }, model.actionError) : null, /* @__PURE__ */ import_react9.default.createElement(
+    "a",
+    {
+      className: "notif-all",
+      href: "#/notifications",
+      onClick: onOpenAll ? (event) => {
+        event.preventDefault();
+        onOpenAll();
+      } : void 0
+    },
+    "Все уведомления"
+  ));
+}
+function NotificationBell({ transport: provided, onOpenCard, onOpenAll }) {
+  const transport = (0, import_react10.useMemo)(() => provided ?? createTransport(), [provided]);
+  const model = useNotifications(transport);
+  const [open, setOpen] = (0, import_react10.useState)(false);
+  const [openCardId, setOpenCardId] = (0, import_react10.useState)(null);
+  const wrapRef = (0, import_react10.useRef)(null);
+  const unread = unreadOf(model.list);
+  (0, import_react10.useEffect)(() => {
+    if (!open) return void 0;
+    const onDown = (event) => {
+      if (!wrapRef.current?.contains(event.target)) setOpen(false);
+    };
+    const onKey = (event) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  const openNotification = (item) => {
+    if (item.cardId) {
+      if (onOpenCard) onOpenCard(item.cardId);
+      else setOpenCardId(item.cardId);
+    }
+    setOpen(false);
+    void model.markRead(item.id);
+  };
+  const toggle = () => {
+    if (!open) model.reload();
+    setOpen((value) => !value);
+  };
+  return /* @__PURE__ */ import_react9.default.createElement("div", { className: "orch-notif-ui notif-bell", ref: wrapRef }, /* @__PURE__ */ import_react9.default.createElement("style", null, notifications_css_default), /* @__PURE__ */ import_react9.default.createElement(
+    "button",
+    {
+      "data-tip": open ? "Свернуть уведомления" : "Открыть уведомления: " + unread + " непрочитанных",
+      className: "app-bell",
+      type: "button",
+      "aria-label": "Уведомления, " + unread + " непрочитанных",
+      "aria-expanded": open,
+      "aria-haspopup": "dialog",
+      onClick: toggle
+    },
+    /* @__PURE__ */ import_react9.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }),
+    unread ? /* @__PURE__ */ import_react9.default.createElement("span", { className: "app-bell-count", "aria-hidden": "true" }, unread) : null
+  ), open ? /* @__PURE__ */ import_react9.default.createElement(BellPopover, { model, unread, onOpen: openNotification, onOpenAll }) : null, openCardId ? /* @__PURE__ */ import_react9.default.createElement(CardDrawer, { cardId: openCardId, transport, onClose: () => setOpenCardId(null) }) : null);
 }
 var NOTIF_EVENTS = Object.freeze([
   Object.freeze({ id: "decision_needed", label: "Нужно решение оркестратора", example: "нужно решение · Pre-release", tone: "warning" }),
@@ -11065,6 +11179,11 @@ var REGISTRY = new Map([
     "ownerApprovals.quote": str("Цитата команды", "Цитата команды владельца, на которой основано согласование."),
     "ownerApprovals.maxAgeHours": int2("Свежесть согласования, ч", "Сколько часов согласование считается свежим.", 1, 8760),
     "tick.intervalSec": int2("Интервал тика", "Период тика оркестратора, секунд.", 1, 3600),
+    "autoIteration.enabled": bool("Автозакрытие итераций", "Тик только ставит Done-карточку в очередь, а отдельный worker закрывает итерацию."),
+    "autoIteration.limit": int2("Автозакрытие: карточек за тик", "Сколько Done-карточек ставить в очередь за один тик.", 1, 50),
+    "autoIteration.timeoutSec": int2("Автозакрытие: таймаут, с", "Жёсткий предел работы worker на карточку: после него процесс с деревом убивается.", 10, 600),
+    "autoIteration.maxAttempts": int2("Автозакрытие: попыток", "Сколько раз повторять сбой до блокировки и ручного requeue.", 1, 20),
+    "autoIteration.backoffSec": json("Автозакрытие: backoff, с", "Рост паузы между попытками в секундах (массив целых).", "array"),
     "boardPing.enabled": bool("Пинг доски", "Раз в N тиков будить оркестратора коротким сообщением: сколько карточек ждёт и сколько слотов пула свободно."),
     "boardPing.everyTicks": int2("Пинг: каждый N-й тик", "Ритм пинга в тиках: при интервале 60 с и 5 - раз в 5 минут.", 1, 1e3),
     "boardPing.quietWhenUnchanged": bool("Пинг без повторов", "При простое и неизменных числах молчать, напоминая раз в heartbeatMin минут."),
@@ -11078,11 +11197,6 @@ var REGISTRY = new Map([
     "brief.injectLimit": sel("Что в брифе", "Только id (ids) или полные тексты (full).", ["ids", "full"], { ids: "Только id", full: "Полные тексты" }),
     "worktree.syncBeforeCommit": bool("Синхронизация worktree", "Синхронизировать с веткой перед коммитом."),
     "agentCannotChangeSettings": bool("Легаси: агент не меняет", "Старое имя automation.agentCannotChangeSettings для старых БД.")
-  }),
-  ...registryOf("notifications", {
-    "notifications.events": json("Матрица уведомлений", "Событие × канал (чат, тост, звук).", "object"),
-    "notifications.sound": sel("Звук уведомления", "Щелчок, уву или без звука.", ["click", "uwu", "none"], { click: "Щелчок", uwu: "Уву", none: "Без" }),
-    "notifications.volume": dec("Громкость", "Громкость звука уведомлений, 0..1.", 0, 1)
   }),
   ...registryOf("experiments", {
     "experiments.painWeights": json("Веса боли", "Вес каждой метрики в функции боли.", "object"),
@@ -11145,16 +11259,21 @@ function inferKind(value) {
 }
 var SECTION_IDS = Object.freeze(["models", "access", "board", "flow", "release", "automation", "notifications", "experiments", "data", "all", "soul"]);
 var SECTIONS_SOME = (id) => typeof id === "string" && SECTION_IDS.includes(id);
+function sectionFor(key, entry) {
+  if (SECTIONS_SOME(entry?.section)) return entry.section;
+  const prefix = String(key ?? "").split(".")[0];
+  return SECTIONS_SOME(prefix) ? prefix : "all";
+}
 function settingMeta(key, value, entry) {
   const known2 = REGISTRY.get(key);
   const audit = settingAudit(key);
   const reason = entry?.deprecated === true || audit?.verdict === "deprecated" ? entry?.description || deprecatedSettingReason(key) || "ключ не читается кодом" : null;
   if (reason) {
     const hint = String(reason).replace(/^Устарело:\s*/, "");
-    return { ...known2 ?? { section: entry?.section ?? "all", label: key }, kind: "readonly", hint: "Устарело: " + hint };
+    return { ...known2 ?? { section: sectionFor(key, entry), label: key }, kind: "readonly", hint: "Устарело: " + hint };
   }
   if (audit?.verdict === "alias") {
-    const base = known2 ?? { section: entry?.section ?? "all", label: key };
+    const base = known2 ?? { section: sectionFor(key, entry), label: key };
     const canon = canonicalKeyOf(key);
     return { ...base, kind: "readonly", hint: (base.hint ? base.hint + " " : "") + "Алиас: канон " + canon + "." };
   }
@@ -11169,7 +11288,7 @@ function settingMeta(key, value, entry) {
       hint: entry.description || (entry.source && entry.source !== "store" ? "Настройка процесса: значение из " + entry.source + "." : void 0)
     };
   }
-  const section = SECTIONS_SOME(key.split(".")[0]) ? key.split(".")[0] : "all";
+  const section = sectionFor(key);
   return { section, kind: inferKind(value), label: key, hint: "Ключа нет в клиентском реестре: тип выведен из значения.", unknown: true };
 }
 var TIER_ORDER = Object.freeze(["manual", "panel", "alias", "derived", "deprecated"]);
@@ -11388,7 +11507,7 @@ var SECTIONS = Object.freeze([
   Object.freeze({ id: "flow", nav: "Флоу и типы", icon: "i-layers", title: "Флоу и типы", description: "Ручной режим флоу и типы карточек; пресеты - только если заданы." }),
   Object.freeze({ id: "experiments", nav: "Эксперименты", icon: "i-activity", title: "Эксперименты", description: "Параметры экспериментальной петли, жизненный цикл улучшений и журнал." }),
   Object.freeze({ id: "access", nav: "Доступ", icon: "i-key", title: "Доступ", description: "Git-токен и доступ к данным: секреты показываются флагом, служебные ключи - только просмотр." }),
-  Object.freeze({ id: "notifications", nav: "Уведомления", icon: "i-bell", title: "Уведомления", description: "Каналы уведомлений: в текущей версии все ключи устарели и показаны только для старых БД." }),
+  Object.freeze({ id: "notifications", nav: "Уведомления", icon: "i-bell", title: "Уведомления", description: "Экран уведомлений и старые ключи store. Каналы, звук и громкость настраиваются на экране уведомлений и хранятся в браузере; ключи notifications.* не читаются и показаны только для старых БД." }),
   Object.freeze({ id: "data", nav: "Данные", icon: "i-database", title: "Данные", description: "Хранилище, журналы процесса и маркер миграции доски." }),
   Object.freeze({ id: "all", nav: "Все настройки", icon: "i-sliders", title: "Все настройки", description: "Полный реестр: ручные сверху, справочные и устаревшие ниже; поиск и фильтр по уровню." }),
   Object.freeze({ id: "soul", nav: "Роли и Соул", icon: "i-user", title: "Роли и Соул", description: "Соул владельца, вставки оркестратора и история версий." })
@@ -11540,7 +11659,7 @@ function unitOf(key) {
   if (/Pct$/.test(key)) return "%";
   if (/Bytes$/.test(key)) return "байт";
   if (/Mb$/.test(key)) return "МБ";
-  if (key === "notifications.volume" || key === "experiments.killCriterion") return "доля";
+  if (key === "experiments.killCriterion") return "доля";
   return "";
 }
 function kindLabel(kind) {
@@ -12133,6 +12252,9 @@ function ModelsExtra({ model }) {
   const wip = typeof processWip === "number" ? processWip : slots;
   return /* @__PURE__ */ import_react21.default.createElement(import_react21.default.Fragment, null, /* @__PURE__ */ import_react21.default.createElement("div", { className: "models-summary" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "models-summary-label" }, "Слотов в пуле"), /* @__PURE__ */ import_react21.default.createElement("span", { className: "models-summary-value" }, slots), /* @__PURE__ */ import_react21.default.createElement("span", { className: "models-summary-note" }, "порог WIP ", wip)), /* @__PURE__ */ import_react21.default.createElement("div", { className: "dsh-catalog" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "dsh-catalog-head" }, /* @__PURE__ */ import_react21.default.createElement("span", null, "Доступно в профиле DSH"), /* @__PURE__ */ import_react21.default.createElement("span", { className: "tag" }, "read-only")), /* @__PURE__ */ import_react21.default.createElement(NotConnected3, { what: "каталог моделей профиля DSH: панель не читает файл профиля" })));
 }
+function NotificationsExtra() {
+  return /* @__PURE__ */ import_react21.default.createElement("div", { className: "field" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "field-label" }, "Экран уведомлений"), /* @__PURE__ */ import_react21.default.createElement("p", { className: "field-hint" }, "Каналы доставки, звук и громкость настраиваются на экране уведомлений и хранятся в браузере (localStorage). Серверные ключи notifications.* не читаются: значение принимается только ради старых БД."), /* @__PURE__ */ import_react21.default.createElement("div", { className: "setall-actions" }, /* @__PURE__ */ import_react21.default.createElement("a", { className: "btn btn-secondary btn-sm", "data-tip": "Открыть экран уведомлений", "data-nav": "to-notifications", href: "#/notifications" }, /* @__PURE__ */ import_react21.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Открыть уведомления")));
+}
 function BoardExtra({ model }) {
   const columns = model.views.get("board.columns")?.entry.value;
   const rows = Array.isArray(columns) ? columns : [];
@@ -12180,6 +12302,8 @@ function extraOf(sectionId, model, transport) {
       return /* @__PURE__ */ import_react21.default.createElement(BoardExtra, { model });
     case "experiments":
       return /* @__PURE__ */ import_react21.default.createElement(ExperimentsExtra, { transport });
+    case "notifications":
+      return /* @__PURE__ */ import_react21.default.createElement(NotificationsExtra, null);
     case "data":
       return /* @__PURE__ */ import_react21.default.createElement(DataExtra, null);
     default:
@@ -18426,121 +18550,6 @@ table {
 /* ---------- кнопки шапки: app.css ---------- */
 
 
-/* ---------- уведомления: app.css (.notif-center) ---------- */
-/* Лента уведомлений (центр) */
-
-.notif-center {
-  width: 360px;
-  max-width: 100%;
-  overflow: hidden;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--r-panel);
-  box-shadow: var(--shadow-toast);
-}
-
-.notif-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  height: 44px;
-  padding: 0 8px 0 14px;
-  border-bottom: 1px solid var(--border);
-}
-
-.notif-title {
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-  font-weight: 600;
-}
-
-.notif-readall {
-  display: inline-flex;
-  align-items: center;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: var(--r-icon);
-  color: var(--accent-ink);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-  transition: background var(--dur-fast) var(--ease-out);
-}
-
-.notif-readall:hover {
-  background: var(--accent-soft);
-}
-
-.notif-list {
-  display: flex;
-  flex-direction: column;
-  padding: 4px;
-}
-
-.notif-item {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: var(--r-card);
-  transition: background var(--dur-fast) var(--ease-out);
-}
-
-.notif-item:hover {
-  background: var(--bg);
-}
-
-.notif-icon {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--surface-2);
-  color: var(--text-muted);
-}
-
-.notif-icon .i {
-  --sz: 14px;
-}
-
-.notif-icon.is-danger { background: var(--danger-soft); color: var(--danger); }
-.notif-icon.is-warning { background: var(--warning-soft); color: var(--warning); }
-.notif-icon.is-success { background: var(--success-soft); color: var(--success); }
-.notif-icon.is-accent { background: var(--accent-soft); color: var(--accent-ink); }
-
-.notif-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding-right: 12px;
-}
-
-.notif-text {
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-  color: var(--text);
-}
-
-.notif-time {
-  font-size: var(--fs-micro);
-  line-height: var(--lh-micro);
-  color: var(--text-muted);
-}
-
-.notif-dot {
-  position: absolute;
-  top: 14px;
-  right: 10px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-}
 }
 `;
 function installPanelStyles(doc = globalThis.document) {
@@ -18625,37 +18634,6 @@ function PanelLink({ to, navigate, children, ...rest }) {
 function BrandMark() {
   return /* @__PURE__ */ import_react38.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react38.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react38.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react38.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react38.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react38.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react38.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
 }
-var HINT_STYLE = { margin: 0, padding: "8px 14px", color: "var(--text-muted)", fontSize: "var(--fs-small)", lineHeight: "var(--lh-small)" };
-function NotificationCenter() {
-  const [open, setOpen] = (0, import_react39.useState)(false);
-  const wrapRef = (0, import_react39.useRef)(null);
-  (0, import_react39.useEffect)(() => {
-    if (!open) return;
-    const onDown = (event) => {
-      if (!wrapRef.current?.contains(event.target)) setOpen(false);
-    };
-    const onKey = (event) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-  return /* @__PURE__ */ import_react38.default.createElement("div", { ref: wrapRef, style: { position: "relative" } }, /* @__PURE__ */ import_react38.default.createElement(
-    "button",
-    {
-      className: "app-bell",
-      type: "button",
-      "aria-label": "Уведомления, 0 непрочитанных",
-      "aria-expanded": open,
-      onClick: () => setOpen((value) => !value)
-    },
-    /* @__PURE__ */ import_react38.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" })
-  ), open ? /* @__PURE__ */ import_react38.default.createElement("div", { className: "notif-center", style: { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 100 } }, /* @__PURE__ */ import_react38.default.createElement("div", { className: "notif-head" }, /* @__PURE__ */ import_react38.default.createElement("span", { className: "notif-title" }, "Уведомления"), /* @__PURE__ */ import_react38.default.createElement("button", { "data-tip": "Отметить все уведомления прочитанными", className: "notif-readall", type: "button", disabled: true }, "Прочитать все")), /* @__PURE__ */ import_react38.default.createElement("div", { className: "notif-list" }, /* @__PURE__ */ import_react38.default.createElement("p", { style: HINT_STYLE }, "Уведомлений нет"))) : null);
-}
 function ShellHeader({ path: path2, navigate, theme, transport, onSearch }) {
   const active = activeTab(path2);
   const themeLabel = theme.choice === "system" ? "системная" : theme.choice === "light" ? "светлая" : "тёмная";
@@ -18669,7 +18647,14 @@ function ShellHeader({ path: path2, navigate, theme, transport, onSearch }) {
       onClick: theme.cycle
     },
     /* @__PURE__ */ import_react38.default.createElement("i", { className: "i " + (theme.resolved === "dark" ? "i-moon" : "i-sun"), "aria-hidden": "true" })
-  ), /* @__PURE__ */ import_react38.default.createElement(NotificationCenter, null), /* @__PURE__ */ import_react38.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react38.default.createElement("summary", { "data-tip": "Профиль владельца: настройки и уведомления", className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react38.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react38.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react38.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react38.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react38.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react38.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react38.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react38.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react38.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react38.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react38.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
+  ), /* @__PURE__ */ import_react38.default.createElement(
+    NotificationBell,
+    {
+      transport,
+      onOpenCard: (id) => navigate("/card/" + id),
+      onOpenAll: () => navigate("/notifications")
+    }
+  ), /* @__PURE__ */ import_react38.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react38.default.createElement("summary", { "data-tip": "Профиль владельца: настройки и уведомления", className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react38.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react38.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react38.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react38.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react38.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react38.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react38.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react38.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react38.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react38.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react38.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
 }
 function PendingView({ tab }) {
   return /* @__PURE__ */ import_react38.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react38.default.createElement(

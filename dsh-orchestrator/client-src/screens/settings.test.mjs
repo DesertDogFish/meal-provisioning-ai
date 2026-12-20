@@ -414,8 +414,10 @@ test('все вкладки S6: хотя бы одна строка или яв�
   for (const section of SECTIONS.filter((item) => item.id !== 'soul')) {
     const { transport } = fakeTransport({ tree: {}, registry: [] })
     const hostElement = await mount(React.createElement(SettingsApp, { transport, route: pathOfSection(section.id) }))
-    assert.ok(hostElement.querySelectorAll('.setall-row').length > 0 || hostElement.querySelector('.setall-fold'), 'пустая вкладка ' + section.id)
-    assert.ok(hostElement.textContent.includes('не задано') || hostElement.querySelector('.setall-fold'), 'нет ни «не задано», ни фолда на вкладке ' + section.id)
+    // k6012: у «Уведомлений» может не быть строк store - раздел не пуст, пока в нём есть переход на экран уведомлений.
+    const toNotifications = hostElement.querySelector('a[data-nav="to-notifications"]')
+    assert.ok(hostElement.querySelectorAll('.setall-row').length > 0 || hostElement.querySelector('.setall-fold') || toNotifications, 'пустая вкладка ' + section.id)
+    assert.ok(hostElement.textContent.includes('не задано') || hostElement.querySelector('.setall-fold') || toNotifications, 'нет ни «не задано», ни фолда на вкладке ' + section.id)
     await act(async () => { root.unmount() })
     host.remove()
     root = null
@@ -537,6 +539,26 @@ test('k5955: устаревшие строки - в свёрнутом фолд�
   assert.equal(row.dataset.tier, 'deprecated')
   assert.equal(row.querySelector('input, select, textarea'), null)
   assert.ok(row.textContent.includes('Устарело'))
+})
+
+test('k6012: раздел «Уведомления» ведёт на экран уведомлений, старые ключи - только в устаревшем фолде', async () => {
+  const { transport } = fakeTransport()
+  const hostElement = await mount(React.createElement(SettingsApp, { transport, route: '/settings/notifications' }))
+
+  const pane = hostElement.querySelector('.set-pane[data-pane="notifications"]')
+  assert.ok(pane)
+  assert.ok(pane.textContent.includes('Экран уведомлений'))
+  assert.equal(pane.textContent.includes('все ключи устарели'), false)
+  const link = pane.querySelector('a[data-nav="to-notifications"]')
+  assert.equal(link.getAttribute('href'), '#/notifications')
+
+  const fold = pane.querySelector('.setall-fold.is-deprecated')
+  assert.ok(fold)
+  await click(fold.querySelector('.setall-fold-summary'))
+  const row = fold.querySelector('.setall-row[data-setting="notifications.volume"]')
+  assert.equal(row.dataset.tier, 'deprecated')
+  assert.equal(row.querySelector('input, select, textarea'), null)
+  assert.ok(row.textContent.includes('localStorage'))
 })
 
 test('k5955: алиас помечен каноном и не даёт второй контрол', async () => {

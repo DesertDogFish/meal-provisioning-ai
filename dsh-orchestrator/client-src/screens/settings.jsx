@@ -57,7 +57,7 @@ export const SECTIONS = Object.freeze([
   Object.freeze({ id: 'flow', nav: 'Флоу и типы', icon: 'i-layers', title: 'Флоу и типы', description: 'Ручной режим флоу и типы карточек; пресеты - только если заданы.' }),
   Object.freeze({ id: 'experiments', nav: 'Эксперименты', icon: 'i-activity', title: 'Эксперименты', description: 'Параметры экспериментальной петли, жизненный цикл улучшений и журнал.' }),
   Object.freeze({ id: 'access', nav: 'Доступ', icon: 'i-key', title: 'Доступ', description: 'Git-токен и доступ к данным: секреты показываются флагом, служебные ключи - только просмотр.' }),
-  Object.freeze({ id: 'notifications', nav: 'Уведомления', icon: 'i-bell', title: 'Уведомления', description: 'Каналы уведомлений: в текущей версии все ключи устарели и показаны только для старых БД.' }),
+  Object.freeze({ id: 'notifications', nav: 'Уведомления', icon: 'i-bell', title: 'Уведомления', description: 'Экран уведомлений и старые ключи store. Каналы, звук и громкость настраиваются на экране уведомлений и хранятся в браузере; ключи notifications.* не читаются и показаны только для старых БД.' }),
   Object.freeze({ id: 'data', nav: 'Данные', icon: 'i-database', title: 'Данные', description: 'Хранилище, журналы процесса и маркер миграции доски.' }),
   Object.freeze({ id: 'all', nav: 'Все настройки', icon: 'i-sliders', title: 'Все настройки', description: 'Полный реестр: ручные сверху, справочные и устаревшие ниже; поиск и фильтр по уровню.' }),
   Object.freeze({ id: 'soul', nav: 'Роли и Соул', icon: 'i-user', title: 'Роли и Соул', description: 'Соул владельца, вставки оркестратора и история версий.' }),
@@ -250,7 +250,7 @@ export function unitOf(key) {
   if (/Pct$/.test(key)) return '%'
   if (/Bytes$/.test(key)) return 'байт'
   if (/Mb$/.test(key)) return 'МБ'
-  if (key === 'notifications.volume' || key === 'experiments.killCriterion') return 'доля'
+  if (key === 'experiments.killCriterion') return 'доля'
   return ''
 }
 
@@ -1084,6 +1084,28 @@ function ModelsExtra({ model }) {
   )
 }
 
+/**
+ * Уведомления: живой экран панели и честная судьба серверных ключей.
+ * Каналы/звук/громкость экрана хранятся в localStorage, поэтому notifications.*
+ * не подключены ни к чему - они только для старых БД.
+ */
+function NotificationsExtra() {
+  return (
+    <div className="field">
+      <span className="field-label">Экран уведомлений</span>
+      <p className="field-hint">
+        Каналы доставки, звук и громкость настраиваются на экране уведомлений и хранятся в браузере (localStorage).
+        Серверные ключи notifications.* не читаются: значение принимается только ради старых БД.
+      </p>
+      <div className="setall-actions">
+        <a className="btn btn-secondary btn-sm" data-tip="Открыть экран уведомлений" data-nav="to-notifications" href="#/notifications">
+          <i className="i i-bell" aria-hidden="true" />Открыть уведомления
+        </a>
+      </div>
+    </div>
+  )
+}
+
 /** Доступ: токен data-интерфейса показывается и перевыпускается роутами, которых у панели нет. */
 function AccessExtra() {
   return (
@@ -1216,6 +1238,7 @@ function extraOf(sectionId, model, transport) {
     case 'access': return <SettingsAccess />
     case 'board': return <BoardExtra model={model} />
     case 'experiments': return <ExperimentsExtra transport={transport} />
+    case 'notifications': return <NotificationsExtra />
     case 'data': return <DataExtra />
     default: return null
   }

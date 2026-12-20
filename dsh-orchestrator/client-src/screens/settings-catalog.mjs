@@ -138,11 +138,6 @@ export const REGISTRY = new Map([
     'worktree.syncBeforeCommit': bool('Синхронизация worktree', 'Синхронизировать с веткой перед коммитом.'),
     'agentCannotChangeSettings': bool('Легаси: агент не меняет', 'Старое имя automation.agentCannotChangeSettings для старых БД.'),
   }),
-  ...registryOf('notifications', {
-    'notifications.events': json('Матрица уведомлений', 'Событие × канал (чат, тост, звук).', 'object'),
-    'notifications.sound': sel('Звук уведомления', 'Щелчок, уву или без звука.', ['click', 'uwu', 'none'], { click: 'Щелчок', uwu: 'Уву', none: 'Без' }),
-    'notifications.volume': dec('Громкость', 'Громкость звука уведомлений, 0..1.', 0, 1),
-  }),
   ...registryOf('experiments', {
     'experiments.painWeights': json('Веса боли', 'Вес каждой метрики в функции боли.', 'object'),
     'experiments.maxConcurrent': int('maxConcurrent', 'Сколько экспериментов идёт одновременно.', 1, 16),
@@ -207,6 +202,13 @@ function inferKind(value) {
 const SECTION_IDS = Object.freeze(['models', 'access', 'board', 'flow', 'release', 'automation', 'notifications', 'experiments', 'data', 'all', 'soul'])
 const SECTIONS_SOME = (id) => typeof id === 'string' && SECTION_IDS.includes(id)
 
+/** Секция строки: явная у хоста, затем префикс ключа, иначе «все». */
+function sectionFor(key, entry) {
+  if (SECTIONS_SOME(entry?.section)) return entry.section
+  const prefix = String(key ?? '').split('.')[0]
+  return SECTIONS_SOME(prefix) ? prefix : 'all'
+}
+
 /**
  * Метаданные ключа: точный клиентский реестр, строка хоста (section/type/description),
  * пространство имён или честная догадка по значению.
@@ -220,10 +222,10 @@ export function settingMeta(key, value, entry) {
     : null
   if (reason) {
     const hint = String(reason).replace(/^Устарело:\s*/, '')
-    return { ...(known ?? { section: entry?.section ?? 'all', label: key }), kind: 'readonly', hint: 'Устарело: ' + hint }
+    return { ...(known ?? { section: sectionFor(key, entry), label: key }), kind: 'readonly', hint: 'Устарело: ' + hint }
   }
   if (audit?.verdict === 'alias') {
-    const base = known ?? { section: entry?.section ?? 'all', label: key }
+    const base = known ?? { section: sectionFor(key, entry), label: key }
     const canon = canonicalKeyOf(key)
     return { ...base, kind: 'readonly', hint: (base.hint ? base.hint + ' ' : '') + 'Алиас: канон ' + canon + '.' }
   }
@@ -238,7 +240,7 @@ export function settingMeta(key, value, entry) {
       hint: entry.description || (entry.source && entry.source !== 'store' ? 'Настройка процесса: значение из ' + entry.source + '.' : undefined),
     }
   }
-  const section = SECTIONS_SOME(key.split('.')[0]) ? key.split('.')[0] : 'all'
+  const section = sectionFor(key)
   return { section, kind: inferKind(value), label: key, hint: 'Ключа нет в клиентском реестре: тип выведен из значения.', unknown: true }
 }
 
