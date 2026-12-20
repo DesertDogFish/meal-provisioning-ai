@@ -3022,6 +3022,15 @@ var SETTING_AUDIT = Object.freeze({
   "product.scriptsDir": Object.freeze({ verdict: "used", consumer: "lib/runtime-paths.mjs (productScript/productCommand); bin/cli.mjs (pre-push)" }),
   "product.skillsDir": Object.freeze({ verdict: "used", consumer: "lib/runtime-paths.mjs (productSkillsDir); lib/process/bundle-skills.mjs (listProductSkills)" }),
   "product.prePush": Object.freeze({ verdict: "used", consumer: "lib/runtime-paths.mjs (productPrePush); bin/cli.mjs (pre-push)" }),
+  // k5980: раскладка и команды продукта - потребители в guard/scope/тестах.
+  "product.projectName": Object.freeze({ verdict: "used", consumer: "lib/git-provider/github.mjs (User-Agent); client-src/shell.jsx (подпись проекта)" }),
+  "product.sourcePrefixes": Object.freeze({ verdict: "used", consumer: "lib/process/staged-scope.mjs (isProductPath); lib/guard/run.mjs (каталоги кода); lib/cli/typecheck-scope.mjs" }),
+  "product.moneyPaths": Object.freeze({ verdict: "used", consumer: "lib/guard/lib/review-policy.mjs (riskyPaths)" }),
+  "product.rulePaths": Object.freeze({ verdict: "used", consumer: "lib/guard/lib/review-policy.mjs (riskyPaths)" }),
+  "product.migrationPath": Object.freeze({ verdict: "used", consumer: "lib/guard/lib/review-policy.mjs (riskyPaths)" }),
+  "product.testCommands": Object.freeze({ verdict: "used", consumer: "lib/process/review-tests.mjs (sidesForPaths); lib/cli/review-tests.mjs (runSuite)" }),
+  "product.typecheckInclude": Object.freeze({ verdict: "used", consumer: "lib/cli/typecheck-scope.mjs (tsconfig include)" }),
+  "product.coverageInclude": Object.freeze({ verdict: "used", consumer: "lib/guard/run.mjs (проверка coverage-include)" }),
   "review.wipLimit": Object.freeze({ verdict: "alias", consumer: "lib/services/spawn.mjs; lib/config/index.mjs; канон - workers.reviewWipLimit" }),
   "agents.maxSessionMinutes": Object.freeze({ verdict: "used", consumer: "lib/services/spawn.mjs; lib/agent-lifecycle.mjs; lib/services/tick.mjs" }),
   "agents.maxContextTokens": Object.freeze({ verdict: "used", consumer: "lib/services/spawn.mjs" }),
@@ -11315,7 +11324,19 @@ var REGISTRY = new Map([
     "retry.backoff": sel("Паузы повторов", "Интервалы повторов в секундах.", ["10/30/60", "30/60/120"]),
     "brief.injectLimit": sel("Что в брифе", "Только id (ids) или полные тексты (full).", ["ids", "full"], { ids: "Только id", full: "Полные тексты" }),
     "worktree.syncBeforeCommit": bool("Синхронизация worktree", "Синхронизировать с веткой перед коммитом."),
-    "agentCannotChangeSettings": bool("Легаси: агент не меняет", "Старое имя automation.agentCannotChangeSettings для старых БД.")
+    "agentCannotChangeSettings": bool("Легаси: агент не меняет", "Старое имя automation.agentCannotChangeSettings для старых БД."),
+    // k5980: раскладка продукта - данные проекта; пустые списки отключают соответствующую проверку.
+    "product.scriptsDir": str("Каталог скриптов продукта", "Где лежат продуктовые проверки (pre-push, guard); пусто - вызовы продукта отключены."),
+    "product.skillsDir": str("Каталог скилов проекта", "Проектные (доменные) скилы для брифа; пусто - подсказка отключена."),
+    "product.prePush": json("Проверки pre-push", "Имена продуктовых проверок перед пушем.", "array"),
+    "product.projectName": str("Имя проекта", "Подпись проекта в панели и User-Agent git-провайдера; пусто - имя по умолчанию."),
+    "product.sourcePrefixes": json("Пути исходников", "Префиксы продукт-путей (src/, backend/…): guard и scope отличают продукт от процесса.", "array"),
+    "product.moneyPaths": json("Денежные файлы", "Точки денежной логики: их правка всегда идёт через ревью.", "array"),
+    "product.rulePaths": json("Файлы правил", "Файлы правил и гейтов: их правка всегда идёт через ревью.", "array"),
+    "product.migrationPath": str("Путь миграций", "Префикс каталога миграций БД: такие файлы идут через ревью; пусто - не выделяются."),
+    "product.testCommands": json("Команды тестов", "Стороны продукта: префиксы путей, команда, каталог, env и разбор вывода.", "array"),
+    "product.typecheckInclude": json("Typecheck: include", "Glob-шаблоны файлов для tsc своего среза.", "array"),
+    "product.coverageInclude": json("Coverage: include", "Файлы конфигурации покрытия для проверки coverage-include.", "array")
   }),
   ...registryOf("experiments", {
     "experiments.painWeights": json("Веса боли", "Вес каждой метрики в функции боли.", "object"),
@@ -17623,7 +17644,6 @@ async function warmFeeds(transport, { skip = null } = {}) {
 
 // client-src/shell.jsx
 var PANEL_ID = "@local/dsh-orchestrator";
-var PROJECT_NAME = "локальный проект";
 var THEME_KEY2 = "panel.theme";
 var TABS = Object.freeze([
   { id: "board", path: "/board", label: "Доска" },
@@ -18768,10 +18788,26 @@ function PanelLink({ to, navigate, children, ...rest }) {
 function BrandMark() {
   return /* @__PURE__ */ import_react39.default.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react39.default.createElement("circle", { cx: "12", cy: "12", r: "2.4" }), /* @__PURE__ */ import_react39.default.createElement("circle", { cx: "5", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react39.default.createElement("circle", { cx: "19", cy: "6", r: "1.8" }), /* @__PURE__ */ import_react39.default.createElement("circle", { cx: "5", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react39.default.createElement("circle", { cx: "19", cy: "18", r: "1.8" }), /* @__PURE__ */ import_react39.default.createElement("path", { d: "M6.6 7.3l3.3 2.9M17.4 7.3l-3.3 2.9M6.6 16.7l3.3-2.9M17.4 16.7l-3.3-2.9" }));
 }
-function ShellHeader({ path: path2, navigate, theme, transport, onSearch }) {
+function useProjectName(transport) {
+  const [name, setName] = (0, import_react40.useState)("");
+  (0, import_react40.useEffect)(() => {
+    if (typeof transport?.settings !== "function") return void 0;
+    let alive = true;
+    Promise.resolve().then(() => transport.settings()).then((response) => {
+      const value = response?.settings?.product?.projectName;
+      if (alive && typeof value === "string") setName(value.trim());
+    }).catch(() => {
+    });
+    return () => {
+      alive = false;
+    };
+  }, [transport]);
+  return name;
+}
+function ShellHeader({ path: path2, navigate, theme, transport, onSearch, projectName = "" }) {
   const active = activeTab(path2);
   const themeLabel = theme.choice === "system" ? "системная" : theme.choice === "light" ? "светлая" : "тёмная";
-  return /* @__PURE__ */ import_react39.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react39.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react39.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react39.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react39.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react39.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react39.default.createElement(GlobalSearch, { transport, navigate, onSearch })), /* @__PURE__ */ import_react39.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react39.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react39.default.createElement("div", { className: "app-header-right" }, /* @__PURE__ */ import_react39.default.createElement("button", { "data-tip": "Проект: " + PROJECT_NAME + " - локальный режим", className: "app-project", type: "button", "aria-label": "Проект: " + PROJECT_NAME }, /* @__PURE__ */ import_react39.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react39.default.createElement("span", { className: "app-project-name" }, PROJECT_NAME), /* @__PURE__ */ import_react39.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })), /* @__PURE__ */ import_react39.default.createElement(
+  return /* @__PURE__ */ import_react39.default.createElement("header", { className: "app-header" }, /* @__PURE__ */ import_react39.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 } }, /* @__PURE__ */ import_react39.default.createElement(PanelLink, { className: "app-brand", to: "/board", navigate, "aria-label": "Оркестратор — доска" }, /* @__PURE__ */ import_react39.default.createElement("span", { className: "app-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react39.default.createElement(BrandMark, null)), /* @__PURE__ */ import_react39.default.createElement("span", { className: "app-brand-name" }, "Оркестратор")), /* @__PURE__ */ import_react39.default.createElement(GlobalSearch, { transport, navigate, onSearch })), /* @__PURE__ */ import_react39.default.createElement("nav", { className: "app-tabs", "data-active": active, "aria-label": "Разделы оркестратора" }, TABS.map((tab) => /* @__PURE__ */ import_react39.default.createElement(PanelLink, { key: tab.id, className: "app-tab t-" + tab.id, to: tab.path, navigate }, tab.label))), /* @__PURE__ */ import_react39.default.createElement("div", { className: "app-header-right" }, projectName ? /* @__PURE__ */ import_react39.default.createElement("button", { "data-tip": "Проект: " + projectName + " - локальный режим", className: "app-project", type: "button", "aria-label": "Проект: " + projectName }, /* @__PURE__ */ import_react39.default.createElement("i", { className: "i i-folder", "aria-hidden": "true" }), /* @__PURE__ */ import_react39.default.createElement("span", { className: "app-project-name" }, projectName), /* @__PURE__ */ import_react39.default.createElement("i", { className: "i i-chev-down", "aria-hidden": "true" })) : null, /* @__PURE__ */ import_react39.default.createElement(
     "button",
     {
       className: "btn-icon tip",
@@ -18788,7 +18824,7 @@ function ShellHeader({ path: path2, navigate, theme, transport, onSearch }) {
       onOpenCard: (id) => navigate("/card/" + id),
       onOpenAll: () => navigate("/notifications")
     }
-  ), /* @__PURE__ */ import_react39.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react39.default.createElement("summary", { "data-tip": "Профиль владельца: настройки и уведомления", className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react39.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react39.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react39.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react39.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react39.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react39.default.createElement("span", null, "DD · ", PROJECT_NAME))), /* @__PURE__ */ import_react39.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react39.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react39.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react39.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react39.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
+  ), /* @__PURE__ */ import_react39.default.createElement("details", { className: "app-profile" }, /* @__PURE__ */ import_react39.default.createElement("summary", { "data-tip": "Профиль владельца: настройки и уведомления", className: "app-avatar", "aria-label": "Профиль — DD" }, "DD"), /* @__PURE__ */ import_react39.default.createElement("div", { className: "app-profile-menu" }, /* @__PURE__ */ import_react39.default.createElement("div", { className: "app-profile-id" }, /* @__PURE__ */ import_react39.default.createElement("span", { className: "app-avatar", "aria-hidden": "true" }, "DD"), /* @__PURE__ */ import_react39.default.createElement("span", { className: "app-profile-meta" }, /* @__PURE__ */ import_react39.default.createElement("strong", null, "Владелец"), /* @__PURE__ */ import_react39.default.createElement("span", null, projectName ? "DD · " + projectName : "DD"))), /* @__PURE__ */ import_react39.default.createElement(PanelLink, { className: "app-profile-link", to: "/settings", navigate }, /* @__PURE__ */ import_react39.default.createElement("i", { className: "i i-sliders", "aria-hidden": "true" }), "Настройки оркестратора"), /* @__PURE__ */ import_react39.default.createElement(PanelLink, { className: "app-profile-link", to: "/notifications", navigate }, /* @__PURE__ */ import_react39.default.createElement("i", { className: "i i-bell", "aria-hidden": "true" }), "Уведомления"), /* @__PURE__ */ import_react39.default.createElement("p", { className: "app-profile-foot" }, "Версия 1.0 · локальный режим")))));
 }
 function PendingView({ tab }) {
   return /* @__PURE__ */ import_react39.default.createElement("section", { className: "surface-panel", "aria-label": tab.label }, /* @__PURE__ */ import_react39.default.createElement(
@@ -18870,6 +18906,7 @@ function AppShell({ transport: provided, initialSearch = "" }) {
     updateUiPrefs((prefs) => ({ ...prefs, boardSearch: typeof value === "string" ? value : "" }));
   }, []);
   const theme = usePanelTheme();
+  const projectName = useProjectName(transport);
   const cardId = cardIdFromPath(path2);
   const warmedRef = (0, import_react40.useRef)(false);
   const initialPathRef = (0, import_react40.useRef)(path2);
@@ -18881,7 +18918,7 @@ function AppShell({ transport: provided, initialSearch = "" }) {
       void warmFeeds(transport, { skip });
     });
   }, [transport]);
-  return /* @__PURE__ */ import_react39.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react39.default.createElement(TooltipLayer, null), /* @__PURE__ */ import_react39.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react39.default.createElement(ShellHeader, { path: path2, navigate, theme, transport, onSearch: setSearch }), /* @__PURE__ */ import_react39.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react39.default.createElement(RouteContent, { path: path2, transport, search, onSearch: setSearch })), cardId ? /* @__PURE__ */ import_react39.default.createElement(
+  return /* @__PURE__ */ import_react39.default.createElement("div", { className: "orch-panel-root", "data-dsh-panel": "orchestrator", "data-theme": theme.resolved }, /* @__PURE__ */ import_react39.default.createElement(TooltipLayer, null), /* @__PURE__ */ import_react39.default.createElement("div", { className: "panel-full app-shell" }, /* @__PURE__ */ import_react39.default.createElement(ShellHeader, { path: path2, navigate, theme, transport, onSearch: setSearch, projectName }), /* @__PURE__ */ import_react39.default.createElement("main", { className: "content-wrap shell-main" }, /* @__PURE__ */ import_react39.default.createElement(RouteContent, { path: path2, transport, search, onSearch: setSearch })), cardId ? /* @__PURE__ */ import_react39.default.createElement(
     CardDrawer,
     {
       cardId,
