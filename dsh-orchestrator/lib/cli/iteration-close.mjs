@@ -691,7 +691,10 @@ const runGuard = () => {
   let output = '';
   let failed = false;
   try {
-    output = execSync(bundleCommand('guard/cli', ['--strict', '--closing-card', card, '--closing-iteration', iteration]), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const guardArgs = ['--strict', '--closing-card', card, '--closing-iteration', iteration];
+    // k6010: владелец разрешил закрытие legacy-замеров без именованных этапов.
+    if (stagesApproval?.ok) guardArgs.push('--stages-na-approved');
+    output = execSync(bundleCommand('guard/cli', guardArgs), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) {
     failed = true;
     output = String((e && e.stdout) || '') + String((e && e.stderr) || '');

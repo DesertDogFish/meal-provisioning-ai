@@ -102,6 +102,10 @@ const ciMode = options.ci ?? argv.includes('--ci');
 // k4530: pre-commit хук передаёт флаг - пуш-правило к локальному коммиту не применяется.
 const preCommit = options.preCommit ?? argv.includes('--pre-commit');
 const jsonMode = options.json ?? argv.includes('--json');
+// k6010: этапы не снимались у замеров до внедрения stage-хуков. Флаг ставит только
+// iteration-close после проверенного разрешения владельца (--stages-na --owner-ok),
+// поэтому дефолтное поведение guard не меняется.
+const stagesNaApproved = options.stagesNaApproved ?? argv.includes('--stages-na-approved');
 /** Куда писать человеческий/JSON вывод: CLI - console.log, инструмент - в никуда. */
 const write = options.write ?? ((...args) => console.log(...args));
 // k4645 #18: --worktree - guard гоняют в изолированном дереве кодера. Чужой долг
@@ -1291,8 +1295,10 @@ if (closingCard) {
       const store = openStore({ file: dbFile });
       try {
         const gap = closedStageCoverage(store, closingCard);
-        if (gap.missing > 0) {
+        if (gap.missing > 0 && !stagesNaApproved) {
           add('метрика', `у закрываемой ${closingCard} ${gap.missing} из ${gap.total} закрытых замеров без именованных этапов (только other/пусто) — факт калибровки work_unknown`, `именованные этапы пишутся из session-событий (hooks) или stage_report (card: ${closingCard}, stage, sec); проверь stages замера`);
+        } else if (gap.missing > 0) {
+          ok.push(`метрика: ${closingCard} — этапы не сняты по разрешению владельца (${gap.missing}/${gap.total} legacy-замеров)`);
         } else if (gap.total > 0 && gap.named > 0) {
           ok.push(`метрика: ${closingCard} — закрытые замеры с именованными этапами (${gap.named}/${gap.total})`);
         }
