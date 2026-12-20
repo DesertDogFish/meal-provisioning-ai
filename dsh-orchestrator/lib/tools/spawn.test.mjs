@@ -327,16 +327,21 @@ describe('отказы', () => {
 });
 describe('зависание, стоп и перехват (k5931)', () => {
   it('agent_status показывает stalled и stalls по agents.stallMin', async () => {
-    const T0 = '2026-12-19T23:00:00.000Z';
-    const T1 = '2026-12-19T23:30:00.000Z';
-    let clock = new Date(T0);
+    // Часы пробы привязаны к реальному «сейчас», а не к фиксированной дате: store пишет
+    // отметки активности системными часами, и T0/T1 из прошлого со временем давали
+    // отрицательный простой - stalled пропадал (time-bomb, k5999).
+    let clock = new Date();
     store.settings.set('agents.stallMin', 20);
     store.settings.set('agents.stalePingMin', 10);
     const timed = createSpawnTools({ store, now: () => clock });
 
     const spawned = timed.spawnRequest({ card: CARD, role: 'coder' });
     assert.equal(spawned.decision, 'assigned');
-    clock = new Date(Date.parse(T1));
+    clock = new Date(Date.now() + 19 * 60_000);
+    const almost = await timed.agentStatus({ agent: spawned.agent });
+    assert.equal(almost.agents[0].stalled, undefined, '19 минут простоя - ниже порога agents.stallMin=20');
+    assert.deepEqual(almost.stalls, []);
+    clock = new Date(Date.now() + 30 * 60_000);
     const status = await timed.agentStatus({ agent: spawned.agent });
 
     assert.equal(status.agents.length, 1);
