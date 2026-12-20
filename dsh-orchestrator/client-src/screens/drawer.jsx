@@ -9,6 +9,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import { trapTabKey } from '../focus.js'
 import DRAWER_CSS from '../styles/drawer-css.js'
 import EPIC_CSS from '../styles/epic-css.js'
 import { createTransport, isNotConnected, notConnected } from '../transport.js'
@@ -1201,6 +1202,12 @@ export function CardDrawer({ cardId, transport: provided, onClose, onOpenCard })
 
   useEffect(() => {
     const onKey = (event) => {
+      if (event.key === 'Tab') {
+        // Верхний слой ловит Tab первым: открытое подтверждение или просмотр вложения.
+        const root = drawerRef.current?.closest?.('.orch-card-drawer')
+        trapTabKey(root?.querySelector('.card-lightbox, .card-modal') ?? drawerRef.current, event)
+        return
+      }
       if (event.key !== 'Escape') return
       if (confirmClose) { setConfirmClose(false); return }
       if (document.querySelector('.orch-card-drawer .card-lightbox, .orch-card-drawer .card-modal')) return
@@ -1241,7 +1248,7 @@ export function CardDrawer({ cardId, transport: provided, onClose, onOpenCard })
   return (
     <div className="orch-card-drawer">
       <style>{DRAWER_CSS}</style>
-      <div className="backdrop card-backdrop is-open" aria-hidden="true" onClick={requestClose} />
+      <div className="backdrop is-open" aria-hidden="true" onClick={requestClose} />
       <aside
         className="drawer card-drawer is-open"
         data-state={activeState}

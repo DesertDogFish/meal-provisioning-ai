@@ -47,6 +47,7 @@ const { act } = await import('react')
 const { createRoot } = await import('react-dom/client')
 const { CardDrawer, CARD_TABS } = await import('./drawer.jsx')
 const { notConnected } = await import('../transport.js')
+const { focusableWithin } = await import('./components.jsx')
 
 const CREATED = '2026-12-18T10:00:00.000Z'
 const ATTACHMENT = Object.freeze({
@@ -174,6 +175,9 @@ async function mount(props) {
         setter.call(node, value)
         node.dispatchEvent(new window.Event('input', { bubbles: true }))
       })
+    },
+    async key(node, key, init = {}) {
+      await act(async () => { node.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })) })
     },
     async choose(node, value) {
       const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(node), 'value').set
@@ -615,5 +619,100 @@ test('активная вкладка drawer запоминается между
     if (previous === undefined) delete globalThis.localStorage
     else globalThis.localStorage = previous
   }
+})
+
+/** Тела правил CSS по точному селектору: вложенность @scope/@media разбирается построчно. */
+function cssRuleBodies(css, selector) {
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  return [...clean.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter((match) => match[1].split(',').map((part) => part.trim()).includes(selector))
+    .map((match) => match[2])
+}
+
+test('k6035: фокус-ловушка - Tab и Shift+Tab ходят по кругу внутри drawer', async () => {
+  const view = await mount({ cardId: 'k4687', transport: fakeTransport() })
+  const nodes = focusableWithin(view.drawer)
+  assert.ok(nodes.length > 5, 'в drawer мало фокусируемых элементов: ' + nodes.length)
+  const first = nodes[0]
+  const last = nodes[nodes.length - 1]
+
+  last.focus()
+  await view.key(last, 'Tab')
+  assert.ok(window.document.activeElement === first, 'Tab с последнего элемента - на первый')
+
+  first.focus()
+  await view.key(first, 'Tab', { shiftKey: true })
+  assert.ok(window.document.activeElement === last, 'Shift+Tab с первого - на последний')
+
+  view.drawer.focus()
+  await view.key(view.drawer, 'Tab', { shiftKey: true })
+  assert.ok(window.document.activeElement === last, 'Shift+Tab с самого окна - на последний')
+  await view.unmount()
+})
+
+test('k6035: фокус-ловушка подтверждения держит фокус в верхнем слое', async () => {
+  const view = await mount({ cardId: 'k4687', transport: fakeTransport() })
+  await view.type(view.host.querySelector('.md-area'), 'черновик')
+  await view.click(view.host.querySelector('.drawer-close'))
+  const modal = view.host.querySelector('.card-modal')
+  assert.ok(modal, 'нет подтверждения закрытия')
+  const nodes = focusableWithin(modal)
+  assert.ok(nodes.length >= 2, 'в подтверждении мало кнопок: ' + nodes.length)
+
+  nodes[nodes.length - 1].focus()
+  await view.key(nodes[nodes.length - 1], 'Tab')
+  assert.ok(window.document.activeElement === nodes[0], 'Tab в подтверждении не уходит в drawer')
+  await view.unmount()
+})
+
+test('k6035: Esc закрывает чистый drawer, а при правках - только подтверждение', async () => {
+  let closed = 0
+  const clean = await mount({ cardId: 'k4687', transport: fakeTransport(), onClose: () => { closed += 1 } })
+  await clean.key(window.document, 'Escape')
+  assert.equal(closed, 1, 'чистый drawer закрывается Esc')
+  await clean.unmount()
+
+  closed = 0
+  const dirty = await mount({ cardId: 'k4687', transport: fakeTransport(), onClose: () => { closed += 1 } })
+  await dirty.type(dirty.host.querySelector('.md-area'), 'черновик')
+  await dirty.key(window.document, 'Escape')
+  assert.equal(closed, 0, 'с правками Esc не закрывает drawer')
+  assert.ok(dirty.host.querySelector('.card-modal'), 'первый Esc открывает подтверждение')
+
+  await dirty.key(window.document, 'Escape')
+  assert.equal(closed, 0, 'Esc закрывает только подтверждение')
+  assert.equal(dirty.host.querySelector('.card-modal'), null)
+
+  await dirty.key(window.document, 'Escape')
+  assert.ok(dirty.host.querySelector('.card-modal'), 'правки не потеряны: подтверждение снова')
+  await dirty.click(button(dirty.host.querySelector('.card-modal'), 'Закрыть без сохранения'))
+  assert.equal(closed, 1)
+  await dirty.unmount()
+})
+
+test('k6035: CSS - drawer по центру, поля тянутся, анимация уважает prefers-reduced-motion', async () => {
+  const view = await mount({ cardId: 'k4687', transport: fakeTransport() })
+  const css = [...view.host.querySelectorAll('style')].map((node) => node.textContent).join('\n')
+
+  const drawer = cssRuleBodies(css, '.drawer').join(';')
+  assert.match(drawer, /position:\s*fixed/)
+  assert.match(drawer, /inset:\s*0/)
+  assert.match(drawer, /margin:\s*auto/)
+  assert.match(drawer, /width:\s*min\(/)
+  assert.match(drawer, /height:\s*min\(/)
+  assert.match(drawer, /border-radius:\s*var\(--r-drawer\)\s*;/)
+  assert.match(drawer, /animation:\s*card-drawer-open/)
+  assert.doesNotMatch(drawer, /(?:^|;)\s*(?:top|right|bottom|left):/)
+
+  const area = cssRuleBodies(css, '.md-area').join(';')
+  assert.match(area, /height:\s*clamp\(/)
+  assert.match(area, /resize:\s*vertical/)
+
+  assert.match(css, /@keyframes card-drawer-open/)
+  const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'))
+  assert.match(reduced, /\.drawer\s*,\s*\.backdrop\s*\{[^}]*animation:\s*none/)
+  assert.match(reduced, /[^}]*transition:\s*none/)
+  assert.match(css, /@media \(max-width: 760px\)[\s\S]*?\.drawer\s*\{[^}]*width:\s*calc\(100vw - 16px\)/)
+  await view.unmount()
 })
 
