@@ -709,6 +709,52 @@ test('smoke: flow_event and soul tools keep the exec actor and the domain errors
   })
 })
 
+test('k6004: card_move and flow_event overridePrev через реестр пишут manual_override актором lead', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const exec = execFor(dir)
+      const store = workspace.storeFor(dir)
+      store.columns.save({ id: 'in_progress', title: 'In Progress', position: 2 })
+      store.cards.create({ id: 'k6004a', columnId: 'todo', title: 'Предыдущая' })
+      store.cards.create({ id: 'k6004b', columnId: 'todo', title: 'Ждёт prev', prevId: 'k6004a' })
+      store.cards.create({ id: 'k6004c', columnId: 'todo', title: 'Ждёт prev (флоу)', prevId: 'k6004a' })
+
+      const moved = await byName.get('card_move').execute({
+        id: 'k6004b', column: 'in_progress', reason: 'старт', overridePrev: true,
+      }, exec)
+      assert.equal(moved.ok, true)
+      assert.equal(moved.result.columnId, 'in_progress')
+      assert.deepEqual(
+        store.events.list({ cardId: 'k6004b', kind: 'manual_override' }).map((event) => [event.actor, event.payload]),
+        [['lead', { from: 'todo', to: 'in_progress', what: 'prev_wait' }]],
+      )
+
+      const started = await byName.get('flow_event').execute({ card: 'k6004c', event: 'start', overridePrev: true }, exec)
+      assert.equal(started.ok, true)
+      assert.equal(started.result.ok, true)
+      assert.equal(store.cards.get('k6004c').columnId, 'in_progress')
+      assert.deepEqual(
+        store.events.list({ cardId: 'k6004c', kind: 'manual_override' }).map((event) => [event.actor, event.payload]),
+        [['lead', { from: 'todo', to: 'in_progress', what: 'prev_wait' }]],
+      )
+
+      const agentExec = execFor(dir, { id: 'coder-1', parentSession: 'sess-lead' })
+      store.cards.create({ id: 'k6004d', columnId: 'todo', title: 'Агент не переопределяет', prevId: 'k6004a' })
+      const deniedMove = await byName.get('card_move').execute({
+        id: 'k6004d', column: 'in_progress', reason: 'старт', overridePrev: true,
+      }, agentExec)
+      assert.deepEqual([deniedMove.ok, deniedMove.code], [false, 'MANUAL_OVERRIDE_FORBIDDEN'])
+      const deniedFlow = await byName.get('flow_event').execute({ card: 'k6004d', event: 'start', overridePrev: true }, agentExec)
+      assert.equal(deniedFlow.result.ok, false)
+      assert.match(deniedFlow.result.reason, /^MANUAL_OVERRIDE_FORBIDDEN:/)
+      assert.equal(store.events.list({ cardId: 'k6004d', kind: 'manual_override' }).length, 0)
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
 
 /** Релиз с одной карточкой в Pre-release: скоуп закреплён, адаптеры проверок и пуша достижимы. */
 async function seedPreparedRelease(store, byName, exec, checks) {

@@ -11,6 +11,7 @@ import { isSecretSetting } from '../store/settings.mjs';
 import { deprecatedSettingReason } from '../store/settings-audit.mjs';
 import { presetNameFor } from '../flow-engine/flow-defaults.mjs';
 import { cleanupCardWorktrees, closeCardMeasurements } from '../services/flow-launch.mjs';
+import { appendManualOverride, canOverridePrev } from '../services/manual-override.mjs';
 
 /** Акторы записи (O.2): владелец, оркестратор, агент потока, система. */
 export const ACTORS = Object.freeze(['user', 'lead', 'agent', 'system']);
@@ -39,6 +40,7 @@ export const ERROR_CODES = Object.freeze({
   INVALID_STATUS: 'INVALID_STATUS',
   INTAKE_CLOSED: 'INTAKE_CLOSED',
   DONE_VIA_FLOW: 'DONE_VIA_FLOW',
+  MANUAL_OVERRIDE_FORBIDDEN: 'MANUAL_OVERRIDE_FORBIDDEN',
 });
 
 /** Виды событий этого слоя: только имена реестра O.2 (Payload-контракты событий). */
@@ -609,14 +611,32 @@ export function createCardTools({
     });
   };
 
+  /** k6004: overridePrev - только boolean и только для user/lead; иначе отказ до любых записей. */
+  const overridePrevOf = (options) => {
+    if (options?.overridePrev === undefined) return false;
+    if (typeof options.overridePrev !== 'boolean') throw new TypeError('move.overridePrev: boolean');
+    if (options.overridePrev && !canOverridePrev(actor)) {
+      fail(ERROR_CODES.MANUAL_OVERRIDE_FORBIDDEN, 'overridePrev: только актор user|lead, не «' + actor + '»');
+    }
+    return options.overridePrev;
+  };
+
   const move = (id, column, reason, options = {}) => {
+    const overridePrev = overridePrevOf(options);
     const card = requireCard(id);
     const target = resolveColumn(column);
     const text = requireText(reason, 'move.reason');
     if (isDoneColumn(target) && options?.confirm !== true) {
       fail(ERROR_CODES.CONFIRM_REQUIRED, 'перемещение в Done требует confirm: true (карточка «' + id + '»)');
     }
-    if (card.columnId === target.id) return get(id);
+    // k6004: override без смены колонки - явное подтверждение обхода ожидания prev на месте.
+    if (card.columnId === target.id) {
+      if (!overridePrev) return get(id);
+      store.transaction(() => {
+        appendManualOverride({ store, cardId: id, from: card.columnId, to: target.id, actor, agent, rulesVersion });
+      });
+      return get(id);
+    }
     const fromColumn = store.columns.get(card.columnId) ?? { id: card.columnId, title: '' };
     const done = isDoneColumn(target);
     // k6005: уход из In Progress освобождает слот пула - этап сдан или работу вернули.
@@ -649,6 +669,10 @@ export function createCardTools({
       }
       // k5907: закрытие карточки фиксируется событием done (цепочка событий полная, без обходов).
       if (done) append(EVENT_KIND.done, id, {}, { ts });
+      // k6004: override после column_enter - spawn учитывает его до следующего входа в колонку.
+      if (overridePrev) {
+        appendManualOverride({ store, cardId: id, from: card.columnId, to: target.id, actor, agent, rulesVersion, ts });
+      }
       return get(id);
     });
     if (done) cleanupDoneWorktrees(id, card.currentAgent);

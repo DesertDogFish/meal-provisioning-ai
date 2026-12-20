@@ -712,14 +712,15 @@ const SPECS = Object.freeze([
   },
   {
     name: 'card_move',
-    description: 'Move a card to another column; moving to Done needs confirm.',
+    description: 'Move a card to another column; moving to Done needs confirm. overridePrev records a manual override of the prev wait (user/lead only).',
     parameters: objectSchema({
       id: text('Card id.'),
       column: text('Target column id or title.'),
       reason: text('Why the card moves.'),
       confirm: boolean('Confirm a move to Done.'),
+      overridePrev: boolean('Record manual_override of the prev wait (user/lead only): the card may start while prev is not in pre_release.'),
     }, ['id', 'column', 'reason']),
-    call: (api, args) => api.cards.move(args.id, args.column, args.reason, { confirm: args.confirm === true }),
+    call: (api, args) => api.cards.move(args.id, args.column, args.reason, { confirm: args.confirm === true, overridePrev: args.overridePrev }),
   },
   {
     name: 'card_status',
@@ -906,12 +907,13 @@ const SPECS = Object.freeze([
   },
   {
     name: 'flow_event',
-    description: 'Apply one flow event to a card: moves it along the preset (Todo→In Progress→Review→Done; events start/accept/return) or marks it blocked with a reason; records the transition and done.',
+    description: 'Apply one flow event to a card: moves it along the preset (Todo→In Progress→Review→Done; events start/accept/return) or marks it blocked with a reason; records the transition and done. overridePrev records a manual override of the prev wait (user/lead only).',
     parameters: objectSchema({
       card: text('Card id.'),
       event: text('Event name from the stage transitions; block marks the card blocked without moving the stage.'),
       decision: boolean('Owner-stage decision: true accepts, false returns.'),
       reason: text('Why the card is blocked (block event); defaults to block.'),
+      overridePrev: boolean('Record manual_override of the prev wait (user/lead only): the card may start while prev is not in pre_release.'),
     }, ['card', 'event']),
     call: (api, args) => api.flow.flowEvent(args),
   },

@@ -6,6 +6,7 @@
 import { nextAgentName } from '../agent-lifecycle.mjs';
 import { cardClosedAt, closedColumnIds, isClosedCard } from '../card-closure.mjs';
 import { openMeasurementForAssignment } from './measurement-lifecycle.mjs';
+import { hasPrevOverride } from './manual-override.mjs';
 import { readEstimate } from '../estimate.mjs';
 import { presetNameFor } from '../flow-engine/flow-defaults.mjs';
 import { attributionContext, effectiveSettings } from '../experiments/effective-settings.mjs';
@@ -277,7 +278,8 @@ function cardGate({ store, card, role, at, attribution }) {
   if (!card.prevId) return null;
   const prev = store.cards.get(card.prevId);
   const lastEnter = store.events.list({ cardId: card.id, kind: 'column_enter', limit: 1 })[0] ?? null;
-  const overridden = store.events.list({ cardId: card.id, kind: 'manual_override', since: lastEnter?.ts, limit: 1 }).length > 0;
+  // k6004: override действует только после последнего входа в колонку и только от user/lead.
+  const overridden = hasPrevOverride(store, card.id, { afterEventId: lastEnter?.id ?? 0 });
   if (prev?.columnId === 'pre_release' || overridden) return null;
   const detail = prev ? 'prev ' + prev.id + ' в ' + prev.columnId : 'prev ' + card.prevId + ' не найден';
   return spawnIdle(store, card, 'prev_wait', detail, at, attribution);
