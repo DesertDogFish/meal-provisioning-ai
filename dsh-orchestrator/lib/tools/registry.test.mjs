@@ -674,6 +674,9 @@ test('smoke: flow_event and soul tools keep the exec actor and the domain errors
       const moved = await byName.get('flow_event').execute({ card: card.result.id, event: 'start' }, exec)
       assert.deepEqual([moved.result.ok, moved.result.from, moved.result.to], [true, 'todo', 'coding'])
       assert.match(byName.get('flow_event').output.render({}, moved)[0].text, /^flow todo → coding/)
+      const blocked = await byName.get('flow_event').execute({ card: card.result.id, event: 'block', reason: 'ждём' }, exec)
+      assert.deepEqual([blocked.result.ok, blocked.result.blocked, blocked.result.state], [true, true, 'coding'])
+      assert.match(byName.get('flow_event').output.render({}, blocked)[0].text, /этап coding · blocked: ждём/)
     } finally {
       workspace.dispose()
     }

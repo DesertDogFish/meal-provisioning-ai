@@ -342,9 +342,12 @@ function renderBoardImport(_args, value) {
   return lines.join('\n');
 }
 
-/** flow_event: состоявшийся переход или отказ с причиной и непройденными проверками этапа. */
+/** flow_event: переход, блокировка или отказ с причиной и непройденными проверками этапа. */
 function renderFlowEvent(_args, value) {
   if (!value || typeof value !== 'object') return summarize(value);
+  if (value.ok !== false && value.blocked) {
+    return 'flow · этап ' + value.state + ' · blocked: ' + value.reason + ' · status_change ' + value.eventId;
+  }
   if (value.ok !== false) return 'flow ' + value.from + ' → ' + value.to + ' · transition ' + value.eventId;
   const failed = (value.checks ?? []).filter((check) => !check.ok);
   return ['ОТКАЗ ' + (value.reason ?? 'без причины') + (value.state ? ' · этап ' + value.state : ''),
@@ -901,11 +904,12 @@ const SPECS = Object.freeze([
   },
   {
     name: 'flow_event',
-    description: 'Apply one flow event to a card: moves it along the preset (Todo→In Progress→Review→Done; events start/accept/return), records the transition and done.',
+    description: 'Apply one flow event to a card: moves it along the preset (Todo→In Progress→Review→Done; events start/accept/return) or marks it blocked with a reason; records the transition and done.',
     parameters: objectSchema({
       card: text('Card id.'),
-      event: text('Event name from the stage transitions.'),
+      event: text('Event name from the stage transitions; block marks the card blocked without moving the stage.'),
       decision: boolean('Owner-stage decision: true accepts, false returns.'),
+      reason: text('Why the card is blocked (block event); defaults to block.'),
     }, ['card', 'event']),
     call: (api, args) => api.flow.flowEvent(args),
   },

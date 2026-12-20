@@ -118,6 +118,13 @@
 
 ### Fixed
 
+- k5991: `flow_event({event: 'block', reason?})` больше не отказывает `INVALID_ARGUMENT`
+  (`INVALID_ARGUMENT` был из-за «событие не меняет этап»: в пресетах ключ block ведёт на тот
+  же этап). block - боковой статус, а не переход: инструмент ставит `status blocked` и
+  `blockedReason` (`reason` или `block`), пишет событие `status_change` вместо
+  `flow_transition`, этап и колонку не меняет; работает на owner-этапе без `decision` и от
+  агента, повтор идемпотентен receipt-ом, следующий успешный переход снимает пометку.
+  Схема инструмента получила `reason`; `docs/tools.md` и контракт флоу синхронизированы.
 - k5992: закрытие карточки — один штатный путь: `flow_event` на финальном этапе или `card_move`
   в Done с `confirm` (событие `done` один раз, закрытие замера, снос worktree/lease).
   `card_status {status: done}` и `card_change {patch: {status: done}}` отклоняются с кодом

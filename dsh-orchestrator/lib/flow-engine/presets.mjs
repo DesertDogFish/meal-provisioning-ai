@@ -21,8 +21,8 @@
  * чистая трансформация applyManualMode, а не вторая таблица.
  *
  * События флоу (O.3): start, submit, accept, approve, pass, complete, return, block.
- * block - не переход этапа: его разбирает runner (status=blocked), ключ в
- * transitions документационный.
+ * block - не переход этапа: слой события (flow_event/applyEvent) ставит status=blocked
+ * с причиной, ключ в transitions документационный (k5991).
  */
 
 const PRESET_DEFS = Object.freeze({
