@@ -106,10 +106,44 @@ describe('flow_event: auto-этап', () => {
   });
 });
 
+describe('k6019: уход из In Progress освобождает слот пула', () => {
+  const startRunning = () => {
+    tools.flowEvent({ card: CARD, event: 'start' }); // coding, in_progress
+    store.cards.update(CARD, { status: 'running', currentAgent: 'coder-1', currentModel: 'sub/subq' });
+    store.measurements.add({ cardId: CARD, agent: 'coder-1', startTs: '2026-12-20T00:00:00.000Z' });
+  };
+
+  it('submit в Review: замер закрыт, агент снят, status_change running → waiting', () => {
+    startRunning();
+
+    const result = tools.flowEvent({ card: CARD, event: 'submit' });
+
+    assert.equal(result.to, 'review');
+    assert.equal(card().columnId, 'review');
+    assert.equal(card().status, 'waiting');
+    assert.equal(card().currentAgent, null);
+    assert.equal(card().currentModel, null);
+    assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 0);
+    const change = store.events.list({ cardId: CARD, kind: 'status_change' })[0];
+    assert.deepEqual(change.payload, { from: 'running', to: 'waiting', reason: null });
+  });
+
+  it('переход в Done не сломан: финальная ветка по-прежнему закрывает замер', () => {
+    startRunning();
+    tools.flowEvent({ card: CARD, event: 'accept' }); // coding → review
+    const done = tools.flowEvent({ card: CARD, event: 'accept' }); // review → done
+
+    assert.equal(done.to, 'done');
+    assert.equal(card().status, 'done');
+    assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 0);
+  });
+});
+
 describe('k5959: полный цикл full-пресета: Todo→coding→review→testing→Done', () => {
   let coder;
   let lead;
   let measurement;
+  let testerMeasurement;
 
   beforeEach(() => {
     store.settings.set('flow.types', [
@@ -129,6 +163,8 @@ describe('k5959: полный цикл full-пресета: Todo→coding→revi
     const started = coder.flowEvent({ card: CARD, event: 'start' });
     const submitted = coder.flowEvent({ card: CARD, event: 'submit' });
     const approved = lead.flowEvent({ card: CARD, event: 'approve' });
+    // k6019: уход из In Progress освободил замер кодера - тесты этапа идут своим замером.
+    testerMeasurement = store.measurements.add({ cardId: CARD, agent: 'coder-1', startTs: '2026-12-20T00:10:00.000Z' });
     coder.stageReport({ card: CARD, stage: 'tests', sec: 120, summary: 'целевые тесты' });
     const tested = lead.flowEvent({ card: CARD, event: 'pass' });
 
@@ -156,8 +192,9 @@ describe('k5959: полный цикл full-пресета: Todo→coding→revi
         ['testing', 'done', 'pass'],
       ],
     );
-    // Стадии замера записаны, Done закрыл замер и записал событие done.
-    assert.deepEqual(store.measurements.get(measurement.id).stages.map((stage) => stage.name), ['implement', 'tests']);
+    // Стадии замера записаны по своим замерам, Done закрыл последний и записал событие done.
+    assert.deepEqual(store.measurements.get(measurement.id).stages.map((stage) => stage.name), ['implement']);
+    assert.deepEqual(store.measurements.get(testerMeasurement.id).stages.map((stage) => stage.name), ['tests']);
     assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 0);
     assert.equal(store.events.list({ cardId: CARD, kind: 'done' }).length, 1);
   });

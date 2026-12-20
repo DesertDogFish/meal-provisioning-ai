@@ -14,6 +14,7 @@ import { copyBaseRepo, commitRepo } from '../../testlib/repo-fixture.mjs';
 import { acquireLease, leaseFileIn, normalizeWorktree } from '../worktree-lease.mjs';
 import { ERROR_CODES, createSpawnTools } from './spawn.mjs';
 import { createCardTools } from './cards.mjs';
+import { createFlowTools } from './flow.mjs';
 
 const CARD = 'k6001';
 const NEXT = 'k6002';
@@ -136,6 +137,29 @@ describe('spawn_request', () => {
     assert.equal(next.decision, 'assigned');
     assert.equal(next.cardId, NEXT);
     assert.equal(store.cards.get(NEXT).columnId, 'in_progress');
+  });
+
+  it('k6019: flow_event из In Progress в Review освобождает слот - следующий spawn assigned', () => {
+    const assigned = spawn.spawnRequest({ card: CARD, role: 'coder' });
+    assert.equal(assigned.decision, 'assigned');
+    assert.equal(spawn.spawnRequest({ card: NEXT, role: 'coder' }).reason, 'no_slots');
+    assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 1);
+
+    const flow = createFlowTools({ store, actor: 'lead' });
+    const submitted = flow.flowEvent({ card: CARD, event: 'submit' });
+
+    assert.equal(submitted.ok, true);
+    assert.equal(submitted.to, 'review');
+    const card = store.cards.get(CARD);
+    assert.equal(card.columnId, 'review');
+    assert.equal(card.status, 'waiting');
+    assert.equal(card.currentAgent, null);
+    assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 0);
+    assert.deepEqual(busyAgents(store), []);
+
+    const next = spawn.spawnRequest({ card: NEXT, role: 'coder' });
+    assert.equal(next.decision, 'assigned');
+    assert.equal(next.cardId, NEXT);
   });
 
   it('k5958: открытый замер карточки уже занимает слот - spawn_request возобновляет того же агента', async () => {

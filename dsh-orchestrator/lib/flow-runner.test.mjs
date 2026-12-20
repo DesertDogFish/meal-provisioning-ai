@@ -327,6 +327,58 @@ describe('applyEvent: k5907 фактические переходы без об�
   });
 });
 
+describe('applyEvent: k6019 уход из In Progress освобождает слот', () => {
+  beforeEach(() => {
+    newCard({ type: 'process' });
+    apply({ event: 'start' }); // coding, in_progress
+    store.cards.update(CARD, { status: 'running', currentAgent: 'coder-1d', currentModel: 'sub/subq-savant-1.4' });
+    store.measurements.add({ cardId: CARD, agent: 'coder-1d', startTs: '2026-12-18T10:00:00.000Z' });
+  });
+
+  it('coding → review: замер закрыт, агент и модель сняты, status_change', () => {
+    const result = apply({ event: 'submit' });
+
+    assert.partialDeepStrictEqual(result, { ok: true, moved: true, from: 'coding', to: 'review' });
+    assert.equal(card().columnId, 'review');
+    assert.equal(card().status, 'waiting');
+    assert.equal(card().currentAgent, null);
+    assert.equal(card().currentModel, null);
+    assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 0);
+    assert.deepEqual(events('status_change').at(-1).payload, { from: 'running', to: 'waiting', reason: null });
+  });
+
+  it('status уже waiting: агент и замер снимаются, лишний status_change не пишется', () => {
+    store.cards.update(CARD, { status: 'waiting' });
+
+    apply({ event: 'submit' });
+
+    assert.equal(card().status, 'waiting');
+    assert.equal(card().currentAgent, null);
+    assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 0);
+    assert.equal(events('status_change').length, 0);
+  });
+
+  it('manualMove в Triage подвешивает карточку и тоже освобождает слот', () => {
+    store.columns.save({ id: 'triage', title: 'Triage', position: -1 });
+
+    manualMove({ store, cardId: CARD, toColumn: 'triage', actor: 'user' });
+
+    assert.equal(card().columnId, 'triage');
+    assert.equal(card().status, 'suspended');
+    assert.equal(card().currentAgent, null);
+    assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 0);
+    assert.deepEqual(events('status_change').at(-1).payload, { from: 'running', to: 'suspended', reason: null });
+  });
+
+  it('manualMove в Todo возвращает карточку в очередь: waiting, слот свободен', () => {
+    manualMove({ store, cardId: CARD, toColumn: 'todo', actor: 'user' });
+
+    assert.equal(card().status, 'waiting');
+    assert.equal(card().currentAgent, null);
+    assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 0);
+  });
+});
+
 describe('evaluateChecks: каталог §8.4/O.4', () => {
   const checkFlow = (checks) => ({
     id: 'check',
