@@ -328,7 +328,9 @@ try {
 const stagesOfCard = stagesForCard(rawRecords, card);
 const hasMeasuredStages = measured.stageEntries.length > 0;
 let stagesApproval = null;
-if (!stagesOfCard.length && !hasMeasuredStages) {
+// k6010: явный --stages-na - тоже повод проверить разрешение владельца: у legacy-замеров
+// этапы могут быть частично, а guard всё равно считает их work_unknown.
+if (args.includes('--stages-na') || (!stagesOfCard.length && !hasMeasuredStages)) {
   stagesApproval = findOwnerApproval();
   if (!stagesApproval?.ok) {
     if (stagesApproval?.ok === false) console.error('  ' + stagesApproval.reason + ': включи ownerApprovals.enabled в store (настройки процесса).');
