@@ -15,6 +15,9 @@
  *  - хвост пуша: ветка цикла впереди origin дольше gates.unpushedMainMinutes - push_overdue;
  *  - напоминания: suspended(manual) дольше suspended.remindMin (120),
  *    suspended(release_block) дольше release.blockRemindMin (60);
+ *  - пинг доски (k6003): раз в everyTicks тиков - короткое сообщение оркестратору
+ *    через порт доставки (followup корневого агента): сколько карточек ждёт и сколько
+ *    слотов пула свободно; без порта или при выключенном boardPing.enabled молчит;
  *  - журналы: размер сверх journalKb бюджета process-budget.json - штатная ротация
  *    с архивом (rotate-journal); пока идёт итерация (открытый замер), не режем.
  *
@@ -47,6 +50,7 @@ import { archiveStaleInjects } from '../inject-rules.mjs';
 import { sweepImprovements } from './improvements.mjs';
 import { autoCloseIterations } from './auto-iteration.mjs';
 import { bundleArgs } from '../runtime-paths.mjs';
+import { runBoardPing } from './board-ping.mjs';
 
 
 /** Виды событий тика из канонического реестра O.2 (Приложение O.2 спеки). */
@@ -674,6 +678,21 @@ function autoCloseDoneIterations({ store, config, nowMs }) {
   });
 }
 
+/**
+ * k6003: пинг доски и пула оркестратору. Всё состояние (настройки, доска, пул) - из store;
+ * единственный внешний порт - config.boardPing.deliver (followup корневого агента) и
+ * необязательная ёмкость дерева субагентов. Ошибка доставки - обычный tick_error.
+ */
+function boardPing({ store, nowMs, config }) {
+  const port = config?.boardPing ?? {};
+  runBoardPing({
+    store,
+    now: new Date(nowMs),
+    deliver: typeof port.deliver === 'function' ? port.deliver : null,
+    subagentCapacity: port.subagentCapacity ?? null,
+  });
+}
+
 /** Проверки тика в порядке событий: имя нужно для tick_error. */
 export const TICK_CHECKS = Object.freeze([
   ['reconcile_board', reconcileBoard],
@@ -684,6 +703,7 @@ export const TICK_CHECKS = Object.freeze([
   ['agent_ttl', checkAgentTtl],
   ['push_tail', checkPushTail],
   ['suspended_remind', checkSuspendedReminders],
+  ['board_ping', boardPing],
   ['rotate_journals', rotateJournals],
   ['collect_signals', collectSignalObservations],
   ['inject_effect', archiveStaleInjectRules],
