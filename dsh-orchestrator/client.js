@@ -1256,6 +1256,8 @@ var ROUTES = Object.freeze({
   experimentList: Object.freeze({ method: "GET", path: "/experiments" }),
   experimentStart: Object.freeze({ method: "POST", path: "/experiments/start" }),
   experimentStop: Object.freeze({ method: "POST", path: "/experiments/stop" }),
+  // k5971: глобальный поиск шапки - тот же GET /search, что отдаёт PANEL_ROUTES хоста.
+  search: Object.freeze({ method: "GET", path: "/search" }),
   // S8: уведомления - те же имена, что ждёт экран (NOTIFICATION_ROUTES).
   notifications: Object.freeze({ method: "GET", path: "/notifications" }),
   notificationAck: Object.freeze({ method: "POST", path: "/notifications/ack" }),
@@ -1265,7 +1267,6 @@ var ROUTES = Object.freeze({
   improvementCandidates: Object.freeze({ method: "GET", path: "/improvements/candidates" }),
   improvementInject: Object.freeze({ method: "GET", path: "/improvements/inject" }),
   improvementArchive: Object.freeze({ method: "GET", path: "/improvements/archive" })
-  // search не подключён: экран поиска (search.test.mjs) всё ещё ждёт NOT_CONNECTED, а тест вне среза.
 });
 function notConnected(tool) {
   return new ToolError(NOT_CONNECTED, "Инструмент «" + tool + "» не подключён к панели: у него нет роута " + PANEL_BASE);
@@ -1341,6 +1342,7 @@ function createTransport({ fetchImpl, baseUrl = PANEL_BASE, location = globalThi
     flowEvent: (params) => call("flowEvent", params),
     metrics: (params = {}) => call("metrics", params),
     experimentList: (params = {}) => call("experimentList", params),
+    search: (params = {}) => call("search", params),
     journal: (params = {}) => call("journal", params),
     settings: () => call("settings"),
     settingsChange: (params) => call("settingsChange", params),
