@@ -1,44 +1,20 @@
-// Общие фикстуры тестов: копия только рантайм-подмножества проекта во временный каталог
-// и переиспользование каталога между тестами (k5922).
+// Общие фикстуры тестов: рантайм пакета во временном каталоге (k5922, k5981).
 //
-// Почему не фиксированный список файлов: тесты копировали по 2-10 скриптов, и после
-// выноса кода в scripts/lib/*.mjs фикстура отставала от импорт-графа (ERR_MODULE_NOT_FOUND
-// в guard.test, iteration-close.test, flow.test, а затем в hypotheses/agent-timer/...).
+// k5981: тесты бандла не читают продуктовый репозиторий. Источник фикстуры - сам пакет
+// (@local/dsh-orchestrator): lib, bin и package.json копируются в каталог фикстуры, а
+// продуктовые обёртки scripts/<имя>.mjs заменяются шимами на модуль пакета. ROOT - корень
+// пакета (testlib/..), а не репозитория продукта: изолированный прогон (копия без продукта)
+// и прогон в checkout ведут себя одинаково.
 //
-// k4694: импорт-граф идёт ТРАНЗИТИВНО - запрошенный guard.mjs тянет tmp-clean.mjs, а тот
-// свои зависимости. Ручной список в каждом тесте отставал от кода: 30 падений test:scripts
-// на ERR_MODULE_NOT_FOUND.
-//
-// k5922: вместо всего dsh-orchestrator и всех подкаталогов scripts копируется только рантайм:
-// scripts/lib + scripts/rules (без тестов), запрошенные скрипты с транзитивными импортами и
-// dsh-orchestrator/lib + bin + package.json (без client.js/client-src/тестов/доков).
+// k5922: вместо всего dsh-orchestrator и всех подкаталогов scripts копируется только рантайм.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { openFixtureSlot } from './fixture-dir.mjs';
 
-// Тест живёт в пакете: корень репозитория - на 2 уровня выше testlib.
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-
-/** Расширения, в которых имеет смысл искать импорты (бинарь/данные не парсим). */
-const SOURCE_EXT = new Set(['.mjs', '.js', '.cjs', '.mts', '.cts', '.ts', '.tsx', '.jsx']);
-
-/** Относительные спецификаторы: import/export from, import '…', import('…'), require('…'). */
-function importSpecifiers(source) {
-  const specs = [];
-  const re = /\b(?:from\s*|import\s*\(?\s*|require\s*\(\s*)['"]([^'"]+)['"]/g;
-  let m;
-  while ((m = re.exec(source))) specs.push(m[1]);
-  return specs;
-}
-
-/** Файл, на который указывает относительный спецификатор (с учётом расширения и index), или null. */
-function resolveImport(fromDir, spec) {
-  const base = path.resolve(fromDir, spec);
-  const candidates = [base, base + '.mjs', base + '.js', base + '.json', path.join(base, 'index.mjs'), path.join(base, 'index.js')];
-  return candidates.find((c) => fs.existsSync(c) && fs.statSync(c).isFile()) ?? null;
-}
+// Тест живёт в пакете: корень пакета - на уровень выше testlib.
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const isTestFile = (name) => /\.test\.(mjs|js|cjs|mts|cts|ts|tsx|jsx)$/.test(name) || name === 'test-fixtures.mjs';
 
@@ -59,59 +35,114 @@ function copyTree(srcDir, dstDir, skip = isTestFile) {
   }
 }
 
+/** Все файлы рантайма пакета (lib, bin) без тестов: индекс на процесс. */
+let packageIndex = null;
+function packageFiles() {
+  if (packageIndex) return packageIndex;
+  packageIndex = [];
+  for (const sub of ['lib', 'bin']) {
+    const dir = path.join(ROOT, sub);
+    if (!fs.existsSync(dir)) continue;
+    for (const entry of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile() || isTestFile(entry.name)) continue;
+      packageIndex.push(path.join(entry.parentPath, entry.name));
+    }
+  }
+  return packageIndex;
+}
+
 /**
- * Копирует запрошенные скрипты + их транзитивные относительные импорты + рантайм-подкаталоги
- * scripts/lib и scripts/rules + рантайм пакета dsh-orchestrator (lib, bin, package.json).
- * root позволяет scripts-тестам использовать process.cwd() вместо пути пакета.
+ * Старое имя scripts/<имя>.mjs -> модуль пакета.
+ * Явная запись нужна, когда basename неоднозначен или обёртка делала больше импорта;
+ * остальные имена находятся по уникальному basename.
  */
-export function copyScriptsFixture(dir, files = [], { root = ROOT } = {}) {
-  const scriptsRoot = path.join(root, 'scripts');
+const SCRIPT_MODULES = {
+  'guard.mjs': { module: 'lib/guard/cli.mjs' },
+  'hypotheses.mjs': { module: 'lib/cli/hypotheses.mjs' },
+  'worktree.mjs': { module: 'lib/services/worktree.mjs' },
+  'worktree-lease.mjs': { module: 'lib/cli/worktree-lease.mjs' },
+  'dispatch.mjs': { module: 'lib/services/dispatch.mjs' },
+  'ci-status.mjs': { module: 'lib/cli/ci-status.mjs' },
+  'practices.mjs': { module: 'lib/cli/practices.mjs' },
+  'theories.mjs': { module: 'lib/cli/theories.mjs' },
+  'rotate-journal.mjs': { module: 'lib/services/journal-rotation.mjs' },
+  // Установщик хуков - инструмент пакета, отдельного CLI у него нет.
+  'install-hooks.mjs': { module: 'lib/tools/hooks.mjs', run: 'entry.createHookTools({ root: process.cwd() }).hookInstall();' },
+};
+
+/** Запись шима для старого имени scripts/<имя>.mjs ({ module, run? }) или null. */
+function moduleFor(name) {
+  if (SCRIPT_MODULES[name]) return SCRIPT_MODULES[name];
+  const hits = packageFiles().filter((file) => path.basename(file) === name)
+    .map((file) => path.relative(ROOT, file).split(path.sep).join('/'));
+  return hits.length === 1 ? { module: hits[0] } : null;
+}
+
+/** Путь модуля пакета для старого имени или null: продуктовой команды может не быть в бандле. */
+export function bundleEntryOrNull(name) {
+  const entry = moduleFor(name);
+  return entry ? path.join(ROOT, entry.module) : null;
+}
+
+/** Абсолютный путь модуля пакета для старого имени (для тестов, зовущих CLI напрямую). */
+export function bundleEntry(name) {
+  const entry = bundleEntryOrNull(name);
+  if (!entry) throw new Error('нет модуля пакета для scripts/' + name);
+  return entry;
+}
+
+/**
+ * Шим вместо продуктовой обёртки: делает модуль пакета точкой входа (process.argv[1]),
+ * чтобы сработал его собственный isCliEntry-запуск, или выполняет явный run.
+ */
+function shim({ module: rel, run }) {
+  const lines = ['// Сгенерировано testlib/fixtures.mjs (k5981): замена продуктовой обёртки scripts/.'];
+  if (run) {
+    lines.push("import * as entry from '../dsh-orchestrator/" + rel + "';", run, '');
+  } else {
+    lines.push(
+      "import { fileURLToPath } from 'node:url';",
+      "const target = new URL('../dsh-orchestrator/" + rel + "', import.meta.url);",
+      'process.argv[1] = fileURLToPath(target);',
+      'await import(target.href);',
+      '',
+    );
+  }
+  return lines.join('\n');
+}
+
+/**
+ * Копирует рантайм пакета (lib, bin, package.json) в каталог фикстуры и кладёт вместо
+ * запрошенных scripts/<имя>.mjs шимы на модули пакета. Файлы, которых нет в рантайме
+ * (продуктовые данные), пропускаются - рантайм читает их как отсутствующие.
+ */
+export function copyScriptsFixture(dir, files = []) {
   const target = path.join(dir, 'scripts');
   fs.mkdirSync(target, { recursive: true });
-  const copied = new Set();
 
-  const copyWithImports = (abs) => {
-    const file = path.resolve(abs);
-    if (copied.has(file)) return;
-    copied.add(file);
-    const rel = path.relative(scriptsRoot, file);
-    if (rel.startsWith('..') || path.isAbsolute(rel)) return;
-    const dst = path.join(target, rel);
-    fs.mkdirSync(path.dirname(dst), { recursive: true });
-    fs.copyFileSync(file, dst);
-    if (!SOURCE_EXT.has(path.extname(file))) return;
-    for (const spec of importSpecifiers(fs.readFileSync(file, 'utf8'))) {
-      if (!spec.startsWith('.')) continue;
-      const resolved = resolveImport(path.dirname(file), spec);
-      if (resolved) copyWithImports(resolved);
-    }
-  };
+  const pkgTarget = path.join(dir, 'dsh-orchestrator');
+  copyTree(path.join(ROOT, 'lib'), path.join(pkgTarget, 'lib'));
+  copyTree(path.join(ROOT, 'bin'), path.join(pkgTarget, 'bin'));
+  fs.mkdirSync(pkgTarget, { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(pkgTarget, 'package.json'));
 
   for (const f of files) {
-    const abs = path.join(scriptsRoot, f);
-    if (fs.existsSync(abs)) copyWithImports(abs);
-  }
-  // scripts/lib и scripts/rules - рантайм-подкаталоги; остальные (data/dish-library/review/
-  // parity/android/mock-digest/tests/triage) в фикстурах скриптов не читаются по пути.
-  copyTree(path.join(scriptsRoot, 'lib'), path.join(target, 'lib'));
-  copyTree(path.join(scriptsRoot, 'rules'), path.join(target, 'rules'));
-
-  // k5672: ядро процесса живёт в пакете dsh-orchestrator/lib, а scripts/lib - тонкие
-  // реэкспорты. Копия без пакета падает на первом импорте ядра.
-  // k5922: только рантайм пакета - lib + bin + package.json, без client.js/client-src/тестов/доков.
-  const pkgRoot = path.join(root, 'dsh-orchestrator');
-  const pkgTarget = path.join(dir, 'dsh-orchestrator');
-  copyTree(path.join(pkgRoot, 'lib'), path.join(pkgTarget, 'lib'));
-  copyTree(path.join(pkgRoot, 'bin'), path.join(pkgTarget, 'bin'));
-  fs.mkdirSync(pkgTarget, { recursive: true });
-  for (const f of ['package.json']) {
-    if (fs.existsSync(path.join(pkgRoot, f))) fs.copyFileSync(path.join(pkgRoot, f), path.join(pkgTarget, f));
+    const entry = moduleFor(f);
+    const dst = path.join(target, f);
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    if (entry) {
+      fs.writeFileSync(dst, shim(entry), 'utf8');
+      continue;
+    }
+    // Продуктовые данные (бюджеты, allowlist) заменяются стабом теста, если он объявлен.
+    const stub = path.join(ROOT, 'testlib', 'stubs', f);
+    if (fs.existsSync(stub)) fs.copyFileSync(stub, dst);
   }
 }
 
 /**
  * Переиспользуемая фикстура scripts-проекта: один каталог на тест-файл/процесс в project tmp.
- * reset(key, build) копирует рантайм-подмножество (files) и снимает базу в RAM; повторный
+ * reset(key, build) копирует рантайм пакета (files) и снимает базу в RAM; повторный
  * вызов возвращает каталог к базе diff-reset-ом. build(dir) - дополнительные файлы/каталоги базы.
  */
 export function scriptsProjectFixture({ root = ROOT, id = import.meta.url, files = [], build = null } = {}) {
@@ -120,7 +151,7 @@ export function scriptsProjectFixture({ root = ROOT, id = import.meta.url, files
     dir: slot.dir,
     reset(key = 'base', populate = build) {
       return slot.reset(key, (dir) => {
-        copyScriptsFixture(dir, files, { root });
+        copyScriptsFixture(dir, files);
         if (populate) populate(dir);
       });
     },

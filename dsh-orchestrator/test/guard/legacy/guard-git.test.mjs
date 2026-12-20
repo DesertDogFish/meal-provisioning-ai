@@ -5,7 +5,6 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { copyScriptsFixture, projectFixture } from '../../../testlib/fixtures.mjs';
 import { commitRepo, initRepo } from '../../../testlib/repo-fixture.mjs';
 import { openStore } from '../../../lib/store/index.mjs';
@@ -15,8 +14,7 @@ import { expect } from '../../../testlib/expect.mjs';
 
 import { bashPath, describeBash } from '../../../testlib/test-bash.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
-const fixture = projectFixture({ root: ROOT, id: import.meta.url });
+const fixture = projectFixture({ id: import.meta.url });
 const GUARD_SCRIPTS = ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs', 'mode-guard.mjs', 'process-budget.mjs', 'install-hooks.mjs', 'check-staged-scope.mjs', 'worktree.mjs', 'migrate-to-store.mjs', 'worktree-lease.mjs', 'check-coverage-include.mjs', 'dep-budget.json', 'dup-budget.json', 'lint-budget.json', 'lint-budget-debt.json', 'process-budget.json', 'coverage-include-legacy.txt', 'confirmed-rules.json', 'knip-budget.json', 'coverage-baseline.json'];
 let dir = null;
 

@@ -20,7 +20,9 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
-const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+// k5981: корень пакета (testlib/..), а не продуктового репозитория: временные каталоги тестов
+// бандла живут в tmp пакета и в изолированной копии не выходят за её пределы.
+const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BASE_DIR = process.env.DSH_TEST_TMP_DIR
   ? path.resolve(process.env.DSH_TEST_TMP_DIR)
   : path.join(PROJECT_ROOT, 'tmp', 'test-tmp');
