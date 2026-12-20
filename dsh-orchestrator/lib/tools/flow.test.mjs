@@ -281,6 +281,99 @@ describe('flow_event: повтор и отказы', () => {
   });
 });
 
+describe('k5991: flow_event block - боковой статус, а не переход этапа', () => {
+  const statusChanges = () => store.events.list({ cardId: CARD, kind: 'status_change' });
+
+  it('block ставит status=blocked с причиной и пишет status_change вместо перехода', () => {
+    tools.flowEvent({ card: CARD, event: 'start' }); // coding, in_progress
+    const transitionsBefore = transitions().length;
+
+    const result = tools.flowEvent({ card: CARD, event: 'block', reason: 'ждём решение владельца' });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.blocked, true);
+    assert.equal(result.moved, false);
+    assert.equal(result.state, 'coding');
+    assert.equal(result.reason, 'ждём решение владельца');
+    assert.ok(Number.isInteger(result.eventId));
+    assert.equal(card().columnId, 'in_progress');
+    assert.equal(card().status, 'blocked');
+    assert.equal(card().statusReason, 'manual');
+    assert.equal(card().blockedReason, 'ждём решение владельца');
+    assert.equal(transitions().length, transitionsBefore);
+    const [change] = statusChanges();
+    assert.equal(change.id, result.eventId);
+    assert.equal(change.actor, 'lead');
+    assert.deepEqual(change.payload, { from: 'waiting', to: 'blocked', reason: 'manual' });
+  });
+
+  it('без reason причина по умолчанию - block', () => {
+    tools.flowEvent({ card: CARD, event: 'start' });
+
+    tools.flowEvent({ card: CARD, event: 'block' });
+
+    assert.equal(card().blockedReason, 'block');
+  });
+
+  it('block работает на owner-этапе без decision и от агента', () => {
+    store.settings.set('flow.manualMode', true);
+    tools.flowEvent({ card: CARD, event: 'start' }); // coding, owner
+    const agentTools = createFlowTools({ store, actor: 'agent', agent: 'coder-1' });
+
+    const result = agentTools.flowEvent({ card: CARD, event: 'block', reason: 'нет доступа' });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.blocked, true);
+    assert.equal(card().status, 'blocked');
+    assert.equal(statusChanges()[0].agent, 'coder-1');
+  });
+
+  it('повтор block идемпотентен: один status_change', () => {
+    tools.flowEvent({ card: CARD, event: 'start' });
+
+    const first = tools.flowEvent({ card: CARD, event: 'block', reason: 'ждём' });
+    const second = tools.flowEvent({ card: CARD, event: 'block', reason: 'ждём' });
+
+    assert.deepEqual(second, first);
+    assert.equal(statusChanges().length, 1);
+  });
+
+  it('следующий переход разблокирует: status waiting, blockedReason снят', () => {
+    tools.flowEvent({ card: CARD, event: 'start' });
+    tools.flowEvent({ card: CARD, event: 'block', reason: 'ждём' });
+
+    const accepted = tools.flowEvent({ card: CARD, event: 'accept' });
+
+    assert.equal(accepted.ok, true);
+    assert.equal(accepted.to, 'review');
+    assert.equal(card().columnId, 'review');
+    assert.equal(card().status, 'waiting');
+    assert.equal(card().statusReason, null);
+    assert.equal(card().blockedReason, null);
+  });
+
+  it('пустой reason - INVALID_ARGUMENT без записей', () => {
+    const result = tools.flowEvent({ card: CARD, event: 'block', reason: '  ' });
+
+    assert.equal(result.ok, false);
+    assert.equal(code(result), ERROR_CODES.INVALID_ARGUMENT);
+    assert.equal(statusChanges().length, 0);
+  });
+
+  it('на финальном этапе block отклоняется', () => {
+    tools.flowEvent({ card: CARD, event: 'start' });
+    tools.flowEvent({ card: CARD, event: 'accept' });
+    tools.flowEvent({ card: CARD, event: 'accept' }); // done
+
+    const result = tools.flowEvent({ card: CARD, event: 'block' });
+
+    assert.equal(result.ok, false);
+    assert.equal(code(result), ERROR_CODES.INVALID_ARGUMENT);
+    assert.equal(card().status, 'done');
+    assert.equal(statusChanges().length, 0);
+  });
+});
+
 describe('stage_report: событие stage и замер', () => {
   let agentTools;
   let measurement;

@@ -9,8 +9,13 @@
  * decision и id последнего перехода (O.7): повтор после ответа не пишет второй переход,
  * а новый переход делает ключ новым.
  *
- * Ответ: {ok:true, from, to, eventId} | {ok:false, reason, state, checks:[{id,ok,detail}]}.
+ * Ответ: {ok:true, from, to, eventId} | {ok:true, blocked:true, moved:false, state, reason,
+ * eventId, checks} | {ok:false, reason, state, checks:[{id,ok,detail}]}.
  * reason начинается с кода ошибки (ERROR_CODES), state - этап флоу или null.
+ *
+ * block (k5991) - не переход этапа, а боковой статус: status=blocked + blockedReason
+ * (reason аргумента или 'block'), событие status_change, этап и колонка не меняются.
+ * Следующий успешный переход снимает пометку (status waiting, blockedReason null).
  *
  * Отчёты потоков (App K): stage_report пишет событие stage и этап открытого замера
  * агента, review_verdict / test_verdict - события вердиктов. Вердикт потока -
@@ -19,7 +24,7 @@
  */
 import { FAIL_EVENT, RETURN_EVENT, needsOwner, nextState } from '../flow-engine/engine.mjs';
 import {
-  ACTORS, FLOW_EVENT, evaluateChecks, flowForCard, restoreState,
+  ACTORS, FLOW_EVENT, STATUS_EVENT, evaluateChecks, flowForCard, restoreState,
 } from '../flow-runner.mjs';
 import { cleanupCardWorktrees, closeCardMeasurements } from '../services/flow-launch.mjs';
 
@@ -169,14 +174,51 @@ export function createFlowTools({
   };
 
   /**
-   * Событие флоу: card - id карточки, event - имя из transitions этапа,
-   * decision - решение на owner-этапе (true - вперёд, false - назад).
+   * k5991: block - боковой статус (status=blocked + причина), а не переход этапа:
+   * этап и колонка те же, пишется status_change, а не flow_transition. Повтор
+   * идемпотентен receipt-ом по последнему переходу (O.7), как у перехода.
    */
-  const flowEvent = ({ card, event, decision } = {}) => {
+  const persistBlock = ({ card, state, reason, checks, lastTransitionId }) => {
+    const ts = new Date().toISOString();
+    return store.receipts.once({
+      tool: RECEIPT_TOOL,
+      args: { cardId: card.id, event: 'block', decision: null },
+      actor,
+      idemKey: String(lastTransitionId),
+      execute: () => {
+        store.cards.update(card.id, { status: 'blocked', statusReason: 'manual', blockedReason: reason });
+        const record = store.events.append({
+          kind: STATUS_EVENT,
+          ts,
+          cardId: card.id,
+          actor,
+          agent,
+          rulesVersion,
+          payload: { from: card.status, to: 'blocked', reason: 'manual' },
+        });
+        return {
+          ok: true, blocked: true, moved: false, state: state.stage, reason, checks, eventId: record.id,
+        };
+      },
+    }).receipt.result;
+  };
+
+  /**
+   * Событие флоу: card - id карточки, event - имя из transitions этапа (block - боковой
+   * статус), decision - решение на owner-этапе (true - вперёд, false - назад),
+   * reason - причина блокировки.
+   */
+  const flowEvent = ({ card, event, decision, reason } = {}) => {
     if (!isFilled(card)) return refusal(ERROR_CODES.INVALID_ARGUMENT, 'card: непустая строка обязательна');
     if (!isFilled(event)) return refusal(ERROR_CODES.INVALID_ARGUMENT, 'event: непустая строка обязательна');
     if (decision !== undefined && typeof decision !== 'boolean') {
       return refusal(ERROR_CODES.INVALID_ARGUMENT, 'decision: true или false');
+    }
+    if (reason !== undefined && !isFilled(reason)) {
+      return refusal(ERROR_CODES.INVALID_ARGUMENT, 'reason: непустая строка или без поля');
+    }
+    if (reason !== undefined && event !== 'block') {
+      return refusal(ERROR_CODES.INVALID_ARGUMENT, 'reason: только для события block');
     }
     const cardRow = store.cards.get(card);
     if (!cardRow) return refusal(ERROR_CODES.CARD_NOT_FOUND, 'карточка «' + card + '» не найдена');
@@ -185,6 +227,21 @@ export function createFlowTools({
     const journal = journalOf(card);
     const state = restoreState(flow, journal, cardRow);
     const stage = flow.stages[state.stage];
+    // k5991: block - не переход: status=blocked применяется на любом незавершённом этапе,
+    // в том числе owner, без decision (O.3, §9.5). Ключ block в transitions документационный.
+    if (event === 'block') {
+      if (stage?.final) {
+        return refusal(ERROR_CODES.INVALID_ARGUMENT, 'карточка завершена: block не применим', state.stage);
+      }
+      const checks = evaluateChecks({ store, card: cardRow, flow, state, settings });
+      return persistBlock({
+        card: cardRow,
+        state,
+        reason: isFilled(reason) ? reason.trim() : 'block',
+        checks,
+        lastTransitionId: journal[0]?.id ?? 0,
+      });
+    }
     const resolved = resolvedEvent(stage, event, decision);
     // k5907: повтор того же события идемпотентен только если оно уже не описано на текущем
     // этапе; иначе одно и то же имя (accept) ведёт coding → review → done.

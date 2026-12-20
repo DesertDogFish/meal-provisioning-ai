@@ -152,7 +152,8 @@ k5907 контракт этапов и фактов:
   `column_leave/column_enter` и `flow_transition` с `event:'manual_move'` (card_move,
   spawn при todo→in_progress, dispatch); поэтому реплей этапа не расходится с доской;
 - этап двигают `flow_event` (события start/accept/approve/pass/return, на owner-этапе -
-  decision оркестратора) и `card_move` (ручной путь, тоже штатный); факты потоков
+  decision оркестратора; block - не переход, а status blocked с причиной) и `card_move`
+  (ручной путь, тоже штатный); факты потоков
   `review_verdict`/`test_verdict` пишутся в журнал и доступны checks кастомных схем, но
   сами карточку не двигают и обязательными не являются;
 - переход в Done (`flow_event` или `card_move`) завершает карточку, снимает открытый замер
@@ -167,6 +168,7 @@ k5907 контракт этапов и фактов:
 | suspended(manual) | владелец/стоп-кнопка | клик метки или стоп |
 | suspended(release-block) | релиз-сервис | вход в Pre-release заблокированного релиза |
 | blocked(prev/stop) | spawn/runner | prev не в Pre-release / стоп на этапе взятия |
+| blocked(manual) | `flow_event` (block) / `card_status` | карточка заблокирована вручную: причина в blockedReason, событие status_change |
 | failed | live-status тик | поток мёртв, пересоздание не удалось |
 | done | `flow_event` (финальный этап) или `card_move` в Done с confirm | закрытие карточки; `card_status`/`card_change` статус done отклоняют (`DONE_VIA_FLOW`) |
 
