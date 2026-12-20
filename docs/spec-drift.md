@@ -1,7 +1,7 @@
 # Расхождения спеки и кода (spec drift)
 
-- Дата: 2026-12-20
-- Спека: tasks/orchestrator-plugin-epic.md (sha256: ed74ee12defba51d2b556f79d9f07967d88e73232f0b7d1fc7794154c582f693)
+- Дата: 2026-12-21
+- Спека: tasks/orchestrator-plugin-epic.md (sha256: 8715d8326dcad04d5c57251288afc65ffff08cdf3d8da23aa1ecff8e45ea467e)
 - Код: dsh-orchestrator/lib/store/schema.sql, dsh-orchestrator/lib/store/event-registry.mjs, dsh-orchestrator/lib/store/settings.mjs, dsh-orchestrator/lib/store/db.mjs, scripts/lib/backup.mjs
 - Сгенерировано: node scripts/spec-drift.mjs --write
 
