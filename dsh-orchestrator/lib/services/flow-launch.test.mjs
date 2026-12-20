@@ -180,7 +180,8 @@ describe('buildFlowLaunch', () => {
         store, cardId: CARD, role: item.role, agent: item.agent, model: MODEL, worktree: 'D:/wt/' + item.agent,
       });
       assert.match(launch.brief, new RegExp('## Ремесло: ' + item.title), item.role);
-      assert.match(launch.brief, /проектные скилы skills\/\*\.md/i, item.role);
+      assert.match(launch.brief, /Проектные скилы - домен/i, item.role);
+      assert.doesNotMatch(launch.brief, /skills\//i, item.role);
       assert.deepEqual(roleCraftProblems(item.role, launch.brief), [], item.role);
       const others = roles.filter((other) => other.role !== item.role);
       for (const other of others) assert.doesNotMatch(launch.brief, new RegExp('## Ремесло: ' + other.title), item.role + ' не получает ' + other.role);

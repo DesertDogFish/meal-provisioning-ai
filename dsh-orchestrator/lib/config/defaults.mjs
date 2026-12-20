@@ -51,6 +51,7 @@ export const CONFIG_SCHEMA = Object.freeze({
   // k5977: раскладка продукта - только по явной настройке, не хардкодом в рантайме.
   product: Object.freeze({
     scriptsDir: isText,
+    skillsDir: isText,
     prePush: (value) => (Array.isArray(value) && value.every((item) => typeof item === 'string')
       ? true : 'массив имён продуктовых скриптов'),
   }),
@@ -80,6 +81,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   }),
   agents: Object.freeze({ maxSessionMinutes: 60, maxWorkersWarn: 12 }),
   // k5977: каталог продуктовых скриптов и проверки pre-push; [] и '' отключают вызовы продукта.
-  product: Object.freeze({ scriptsDir: 'scripts', prePush: ['check-coverage-include', 'ci-local'] }),
+  // k5978: каталог проектных (доменных) скилов; отсутствие каталога или '' отключают подсказку.
+  product: Object.freeze({ scriptsDir: 'scripts', skillsDir: 'skills', prePush: ['check-coverage-include', 'ci-local'] }),
   ownerApprovals: Object.freeze({ enabled: false, by: 'owner', since: null, quote: '', maxAgeHours: 24 }),
 });

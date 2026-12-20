@@ -5,9 +5,9 @@
 //
 // --inject-only: только компактный блок инжекта, без git-снимка (чисто файловая операция).
 //
-// Зачем: правила и лучшие практики лежат в skills/*.md, но агент их не читает, если их нет
-// в брифе. Список «что приложить» раньше держался в моей голове и выпадал. Теперь он выводится
-// из типа карточки и проверяется spawn-guard.
+// Зачем: правила и лучшие практики лежат в скилах бандла и проектных скилах, но агент их не
+// читает, если их нет в брифе. k5978: процессные скилы - из бандла (instructions/<имя>/SKILL.md),
+// проектные - только необязательная строка по реально найденным файлам каталога проекта.
 //
 // Тип определяется по метке карточки и по названию/файлу задачи.
 // k5966: бриф кодера - короткий «только код»: карточка, границы, тесты среза и отчёт;
@@ -27,6 +27,7 @@ import {
   renderCoderTestLines, sliceTestCommands,
 } from '../process/coder-brief.mjs';
 import { craftRoleOf, renderRoleCraftLines } from '../process/role-craft.mjs';
+import { renderBundleSkillLines, renderProjectSkillsLine } from '../process/bundle-skills.mjs';
 import { loadProcessConfig } from '../session-settings.mjs';
 import { DEFAULT_WINDOW, calibrateCoefficients, calibrationWindowOf, parseCardEstimate, predictFor } from '../guard/lib/estimate-calibration.mjs';
 import { calibrationRecordsFromStore } from '../estimate.mjs';
@@ -176,28 +177,23 @@ if (!card) {
 const text = `${card.title} ${card.note || ''}`.toLowerCase();
 const label = (card.label || '').toLowerCase();
 
-/** Скилы, которые обязательны для этого типа карточки. */
-// coding-rules, testing и test-task сюда НЕ входят: они выдаются в фазах кода и тестов
+// k5978: процессные скилы - только из бандла; проектные (домен) даёт необязательная строка
+// по реально существующим файлам product.skillsDir, а не захардкоженные пути продукта.
 const isReviewer = /^review/i.test(role) || /^review/i.test(agent);
 // k5966: кодер - отдельный короткий бриф «только код»; у ревьюера/тестировщика остаётся прежний.
 const isCoder = !isReviewer && (role === 'coder' || (!role && /^coder/i.test(agent)));
 // k5969: ремесло роли из бандла; неизвестная роль (probe/subagent) - без блока.
 const craftRole = craftRoleOf(role) || craftRoleOf(agent);
-const craftLines = renderRoleCraftLines(craftRole);
-const skills = new Set(['skills/principles.md']);
-if (!isCoder) skills.add('skills/kanban-workflow.md');
-if (label.includes('mock-port') || /перенос|макет|паритет/.test(text)) {
-  if (isReviewer) skills.add('skills/port-review.md');
-  skills.add('skills/port-mock.md');
-  skills.add('skills/design-parity.md');
-}
-if (label.includes('bug') || /баг|дефект|не работает|теряется|врёт/.test(text)) skills.add('skills/fix-bug.md');
-if (/миграц|схема бд|flyway|таблиц/.test(text)) skills.add('skills/migrations.md');
-if (/док|докум|readme|архитектур/.test(text)) skills.add('skills/docs-sync.md');
-if (/поход|каталог|деньг|цена|чек|mock|auth|полигон/.test(text)) skills.add('skills/domain-rules.md');
+const projectSkills = renderProjectSkillsLine({ root: process.cwd() });
+const craftLines = renderRoleCraftLines(craftRole, { projectSkills });
+const isBug = label.includes('bug') || /баг|дефект|не работает|теряется|врёт/.test(text);
+const bundleSkills = new Set(['principles', 'coding-rules']);
+if (!isCoder) bundleSkills.add('kanban-workflow');
+if (isBug) bundleSkills.add('fix-bug');
+if (craftRole === 'tester' || /тест|покрыт/.test(text)) bundleSkills.add('test-task');
 // Aegis-практики: внешние скилы метод-пака, подсказка по типу карточки.
 const aegis = new Set();
-if (label.includes('bug') || /баг|дефект|не работает|теряется|врёт|падает/.test(text)) aegis.add('systematic-debugging');
+if (isBug) aegis.add('systematic-debugging');
 if (/план|декомпоз|срез|экранов|несколько поведений/.test(text)) aegis.add('writing-plans');
 if (/guard|spawn-guard|гейт|ревью|review/.test(text)) aegis.add('requesting-code-review');
 if (/поток|субагент|пул|worktree|параллел/.test(text)) aegis.add('subagent-driven-development');
@@ -307,13 +303,13 @@ if (injectOnly) {
     ...practiceLines.map((l) => '  ' + l),
     ...(isCoder
       ? [...renderCoderTestLines(testCommands), CODER_NO_PROCESS_LINE]
-      : ['Проверки: skills/testing.md (копируй команды, не изобретай)', 'Не коммить в main: срез - в свою ветку кодера (node scripts/slice.mjs commit).']),
+      : ['Проверки: скилы бандла test-task и coding-rules; команды прогонов проекта - в его проектных скилах, если они доступны', 'Не коммить в main: срез - в свою ветку кодера (node scripts/slice.mjs commit).']),
   ].join('\n'));
   process.exit(0);
 }
 
 // k4892: пути из «файлы:» задачи сверяются с диском до запуска потока - опечатку
-// (dsh-orchestrator/ вместо skills/dsh-orchestrator/) видно в брифе, а не у кодера.
+// (устаревший путь вместо каталога бандла) видно в брифе, а не у кодера.
 const taskPathLine = (() => {
   const taskRel = taskFile.startsWith('tasks/') && !taskFile.includes('<') ? taskFile : '';
   if (!taskRel) return '- пути «файлы:»: не проверялись (у карточки нет пути к файлу задачи)';
@@ -458,9 +454,9 @@ ${injectBlock}${isCoder ? '' : observationsBlock}
 
 ## Практики (docs/practices.md, выборка под карточку)
 ${practiceLines.join('\n')}
-${craftLines.length ? '\n' + craftLines.join('\n') : ''}
+${craftLines.length ? '\n' + craftLines.join('\n') : (projectSkills && !minimal ? '\n' + projectSkills : '')}
 
-${minimal ? '' : `## ${isCoder ? 'Проектные скилы (по нужде: процесс бандл не пересказывает)' : 'Прочитать скилы (обязательно для этой карточки)'}\n${[...skills].map((s) => `- ${s}`).join('\n')}`}
+${minimal || isCoder ? '' : `## Скилы бандла (обязательно для этой карточки)\n${renderBundleSkillLines([...bundleSkills]).join('\n')}`}
 ${isCoder ? '' : `
 ${aegis.size ? '\n## Aegis-практики (если скилы доступны)\n' + [...aegis].map((a) => '- ' + a).join('\n') + '\n' : ''}`}
 ${coderTail}
@@ -469,7 +465,7 @@ ${coderTail}
 fs.writeFileSync(out, brief);
 const size = briefSize(brief);
 console.log(`бриф собран: ${out} · ${size.chars} символов · ${size.lines} строк · ~${size.approxTokens} токенов`);
-console.log(`скилов: ${skills.size} · маркеров инжекта: ${injectSource.markers.length} · инжект: ${injectSource.source}`);
+console.log(`скилов: ${bundleSkills.size} · маркеров инжекта: ${injectSource.markers.length} · инжект: ${injectSource.source}`);
 
 console.log('проверка: node scripts/spawn-guard.mjs --agent ' + agent + ' --card ' + cardId + ' --brief ' + out);
 }

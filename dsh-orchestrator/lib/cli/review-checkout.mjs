@@ -73,7 +73,7 @@ if (cmd === 'create') {
   // Снимок запечатан (0444/0555): тесты и запись в нём падают EPERM (k4046), а два падения
   // ревьюера без вердикта - сигнал оркестратору, а не переспавн (k4544).
   console.log('  тесты - в writable worktree: node scripts/review-tests.mjs --card ' + card + ' --commit ' + commit.slice(0, 10) + ' --from <worktree кодера>; снимок - только чтение кода');
-  console.log('  два падения ревьюера без вердикта - ревью проводит оркестратор с evidence (skills/orchestrator.md)');
+  console.log('  два падения ревьюера без вердикта - ревью проводит оркестратор с evidence (скил бандла dsh-orchestrator)');
 } else if (cmd === 'verify') {
   const card = arg('card');
   const commit = arg('commit');

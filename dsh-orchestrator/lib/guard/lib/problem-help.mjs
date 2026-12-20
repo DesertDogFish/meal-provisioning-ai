@@ -93,7 +93,7 @@ function idleHelp(problem, ctx) {
   return {
     steps: [
       step(
-        'Запустить кодера на готовую карточку Todo (порядок целиком — skills/orchestrator.md §«Запуск кодера»)',
+        'Запустить кодера на готовую карточку Todo (порядок целиком — скил бандла dsh-orchestrator, references/iteration.md §3)',
         `node scripts/brief.mjs --card ${card} --agent ${slot} && node scripts/dispatch.mjs --agent ${slot} --card ${card} --brief ${brief} --task "<задание>"`,
         [
           param('<слот>', slot, 'store → pool.models (свободный слот пула)', members.join(' | ')),

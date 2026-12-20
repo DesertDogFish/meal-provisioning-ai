@@ -50,6 +50,31 @@ if (fm) {
   if (unknown.length) bad('frontmatter: неизвестные ключи ' + unknown.join(', '));
 }
 
+// процессные скилы бандла - соседние каталоги instructions/<имя>/SKILL.md (k5978):
+// тот же каталог instructions/ сканирует skill-filesystem, поэтому frontmatter обязателен.
+const instructionsRoot = path.dirname(ROOT);
+const siblingSkills = fs.existsSync(instructionsRoot)
+  ? fs.readdirSync(instructionsRoot, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && entry.name !== 'dsh-orchestrator')
+    .map((entry) => ({ dir: entry.name, file: path.join(instructionsRoot, entry.name, 'SKILL.md') }))
+    .filter((skill) => fs.existsSync(skill.file))
+  : [];
+for (const sibling of siblingSkills) {
+  const text = fs.readFileSync(sibling.file, 'utf8');
+  const block = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
+  if (!block) { bad('процессный скил ' + sibling.dir + ': SKILL.md без YAML frontmatter'); continue; }
+  const fields = {};
+  for (const line of block[1].split(/\r?\n/)) {
+    const match = line.match(/^([A-Za-z_-]+):\s*(.*)$/);
+    if (match) fields[match[1]] = match[2].trim().replace(/^['"]|['"]$/g, '');
+  }
+  if (fields.name !== sibling.dir) bad('процессный скил ' + sibling.dir + ': name во frontmatter = ' + (fields.name || 'нет') + ', ожидается имя каталога');
+  if (!fields.description || fields.description.length < 20) bad('процессный скил ' + sibling.dir + ': description пустой или короче 20 символов');
+  const unknown = Object.keys(fields).filter((k) => !['name', 'description', 'whenToUse', 'metadata', 'disable-model-invocation', 'user-invocable'].includes(k));
+  if (unknown.length) bad('процессный скил ' + sibling.dir + ': неизвестные ключи ' + unknown.join(', '));
+}
+if (siblingSkills.length) ok('процессные скилы бандла: ' + siblingSkills.length + ' SKILL.md с frontmatter');
+
 // ссылки на файлы этого бандла из таблицы «Что читать дальше» и раздела установки
 const linked = [...skill.matchAll(/`((?:references\/[^`]+|INSTALL\.md))`/g)].map((m) => m[1]);
 const missing = [...new Set(linked)].filter((p) => !fs.existsSync(path.join(ROOT, p)));
@@ -112,6 +137,8 @@ for (const dir of ['docs', 'references']) {
   const p = path.join(ROOT, dir);
   if (fs.existsSync(p)) walkDocs(p);
 }
+// k5978: гигиена распространяется и на процессные скилы бандла (instructions/<имя>/SKILL.md).
+for (const skill of siblingSkills) docFiles.push(skill.file);
 const productPathRules = [
   [/meal-provisioning/i, 'имя продукта в инструкции'],
   [/\bAGENTS\.md\b/, 'проектный AGENTS.md'],
