@@ -1,20 +1,20 @@
 # Расхождения спеки и кода (spec drift)
 
 - Дата: 2026-12-20
-- Спека: tasks/orchestrator-plugin-epic.md (sha256: f544c7ef4c18b24cebbe20245bb6a2d2e2881891d82c32bb1f1e54da4b57e7ef)
-- Код: dsh-orchestrator\lib\store\schema.sql, dsh-orchestrator\lib\store\event-registry.mjs, dsh-orchestrator\lib\store\settings.mjs, dsh-orchestrator\lib\store\db.mjs, scripts/lib/backup.mjs
+- Спека: tasks/orchestrator-plugin-epic.md (sha256: ed74ee12defba51d2b556f79d9f07967d88e73232f0b7d1fc7794154c582f693)
+- Код: dsh-orchestrator/lib/store/schema.sql, dsh-orchestrator/lib/store/event-registry.mjs, dsh-orchestrator/lib/store/settings.mjs, dsh-orchestrator/lib/store/db.mjs, scripts/lib/backup.mjs
 - Сгенерировано: node scripts/spec-drift.mjs --write
 
-Сводка: элементов 195, расхождений 0.
+Сводка: элементов 217, расхождений 21.
 
-## O.1 DDL (0 расхождений из 2)
+## O.1 DDL (1 расхождений из 2)
 
 | элемент | спека | код | статус |
 |---|---|---|---|
-| источник DDL | dsh-orchestrator/lib/store/schema.sql | dsh-orchestrator\lib\store\schema.sql | совпадает |
-| PRAGMA user_version | 19 | 19 | совпадает |
+| источник DDL | dsh-orchestrator/lib/store/schema.sql | dsh-orchestrator/lib/store/schema.sql | совпадает |
+| PRAGMA user_version | 19 | 20 | расхождение |
 
-## O.2 события (0 расхождений из 74)
+## O.2 события (0 расхождений из 76)
 
 | элемент | спека | код | статус |
 |---|---|---|---|
@@ -25,7 +25,7 @@
 | test_verdict | вид, card_id: да, полей 4 | вид, card_id: true, полей 4 | совпадает |
 | blocked | вид, card_id: да, полей 1 | вид, card_id: true, полей 1 | совпадает |
 | done | вид, card_id: да, полей 0 | вид, card_id: true, полей 0 | совпадает |
-| flow_transition | вид, card_id: да, полей 5 | вид, card_id: true, полей 7 | совпадает |
+| flow_transition | вид, card_id: да, полей 5 | вид, card_id: true, полей 8 | совпадает |
 | column_leave | вид, card_id: да, полей 3 | вид, card_id: true, полей 3 | совпадает |
 | column_enter | вид, card_id: да, полей 3 | вид, card_id: true, полей 3 | совпадает |
 | manual_move | вид, card_id: да, полей 3 | вид, card_id: true, полей 7 | совпадает |
@@ -65,10 +65,11 @@
 | spawn_assigned | вид, card_id: да, полей 5 | вид, card_id: true, полей 5 | совпадает |
 | board_rollback | вид, card_id: null допустим, полей 2 | вид, card_id: false, полей 9 | совпадает |
 | test_run | вид, card_id: да/null, полей 4 | вид, card_id: false, полей 4 | совпадает |
-| release_created | вид, card_id: null (release_add — по карточке отдельно не пишется), полей 3 | вид, card_id: false, полей 3 | совпадает |
-| release_add | вид, card_id: null (release_add — по карточке отдельно не пишется), полей 3 | вид, card_id: false, полей 3 | совпадает |
-| release_block | вид, card_id: null (release_add — по карточке отдельно не пишется), полей 3 | вид, card_id: false, полей 3 | совпадает |
-| release_cancelled | вид, card_id: null (release_add — по карточке отдельно не пишется), полей 3 | вид, card_id: false, полей 3 | совпадает |
+| release_created | вид, card_id: null (release_add — по карточке отдельно не пишется; release_cancelled.reason — снятая причина блока), полей 3 | вид, card_id: false, полей 3 | совпадает |
+| release_add | вид, card_id: null (release_add — по карточке отдельно не пишется; release_cancelled.reason — снятая причина блока), полей 3 | вид, card_id: false, полей 3 | совпадает |
+| release_block | вид, card_id: null (release_add — по карточке отдельно не пишется; release_cancelled.reason — снятая причина блока), полей 3 | вид, card_id: false, полей 3 | совпадает |
+| release_unblock | вид, card_id: null (release_add — по карточке отдельно не пишется; release_cancelled.reason — снятая причина блока), полей 3 | вид, card_id: false, полей 3 | совпадает |
+| release_cancelled | вид, card_id: null (release_add — по карточке отдельно не пишется; release_cancelled.reason — снятая причина блока), полей 3 | вид, card_id: false, полей 3 | совпадает |
 | settings_change | вид, card_id: null, полей 4 | вид, card_id: false, полей 4 | совпадает |
 | setting_proposed | вид, card_id: null, полей 3 | вид, card_id: false, полей 3 | совпадает |
 | inject_over_budget | вид, card_id: null, полей 7 | вид, card_id: false, полей 7 | совпадает |
@@ -81,6 +82,7 @@
 | prune_run | вид, card_id: null, полей 4 | вид, card_id: false, полей 6 | совпадает |
 | iteration_closed | вид, card_id: да/null (lite), полей 3 | вид, card_id: false, полей 8 | совпадает |
 | journal_row_changed | вид, card_id: null, полей 6 | вид, card_id: false, полей 6 | совпадает |
+| review_row_changed | вид, card_id: null, полей 5 | вид, card_id: false, полей 5 | совпадает |
 | attachment_added | вид, card_id: да, полей 4 | вид, card_id: true, полей 4 | совпадает |
 | children_added | вид, card_id: да (parentId), полей 2 | вид, card_id: true, полей 2 | совпадает |
 | order_changed | вид, card_id: да (parentId), полей 2 | вид, card_id: true, полей 2 | совпадает |
@@ -93,7 +95,7 @@
 | release_published | вид, card_id: null, полей 0 | вид, card_id: false, полей 0 | совпадает |
 | tool_call | вид, card_id: да, полей 1 | вид, card_id: true, полей 1 | совпадает |
 
-## §6.6 / O.6 настройки (0 расхождений из 119)
+## §6.6 / O.6 настройки (20 расхождений из 139)
 
 | элемент | спека | код | статус |
 |---|---|---|---|
@@ -209,6 +211,26 @@
 | migration.at | ISO-дата | ISO-дата | совпадает |
 | migration.counts | объект {cards:int≥0, comments:int≥0, measurements:int≥0} | объект | совпадает |
 | agentCannotChangeSettings | bool (легаси-алиас automation.agentCannotChangeSettings) | bool | совпадает |
+| product.scriptsDir | — | есть в реестре | вне O.6 |
+| product.skillsDir | — | есть в реестре | вне O.6 |
+| product.prePush | — | есть в реестре | вне O.6 |
+| product.projectName | — | есть в реестре | вне O.6 |
+| product.sourcePrefixes | — | есть в реестре | вне O.6 |
+| product.moneyPaths | — | есть в реестре | вне O.6 |
+| product.rulePaths | — | есть в реестре | вне O.6 |
+| product.migrationPath | — | есть в реестре | вне O.6 |
+| product.testCommands | — | есть в реестре | вне O.6 |
+| product.typecheckInclude | — | есть в реестре | вне O.6 |
+| product.coverageInclude | — | есть в реестре | вне O.6 |
+| autoIteration.enabled | — | есть в реестре | вне O.6 |
+| autoIteration.limit | — | есть в реестре | вне O.6 |
+| autoIteration.timeoutSec | — | есть в реестре | вне O.6 |
+| autoIteration.maxAttempts | — | есть в реестре | вне O.6 |
+| autoIteration.backoffSec | — | есть в реестре | вне O.6 |
+| boardPing.enabled | — | есть в реестре | вне O.6 |
+| boardPing.everyTicks | — | есть в реестре | вне O.6 |
+| boardPing.quietWhenUnchanged | — | есть в реестре | вне O.6 |
+| boardPing.heartbeatMin | — | есть в реестре | вне O.6 |
 | §6.6 storage.maxDbBytes (жёсткий лимит) | 1073741824 МБ | 1073741824 МБ | совпадает |
 | §6.6 warn-порог | 734003200 МБ | 734003200 МБ | совпадает |
 | §6.6 prune-триггер | 943718400 МБ | 943718400 МБ | совпадает |
@@ -223,9 +245,29 @@
 
 - нет
 
-### Чинить спекой (0)
+### Чинить спекой (21)
 
-- нет
+- PRAGMA user_version (O.1 DDL): O.1 описывает одну версию, код уже мигрировал дальше: O.1 обновляет владелец
+- product.scriptsDir (§6.6 / O.6 настройки): O.6 назван фрагментом: ключ информативен, но пользовательский ключ стоит дописать в спеку
+- product.skillsDir (§6.6 / O.6 настройки): O.6 назван фрагментом: ключ информативен, но пользовательский ключ стоит дописать в спеку
+- product.prePush (§6.6 / O.6 настройки): O.6 назван фрагментом: ключ информативен, но пользовательский ключ стоит дописать в спеку
+- product.projectName (§6.6 / O.6 настройки): O.6 назван фрагментом: ключ информативен, но пользовательский ключ стоит дописать в спеку
+- product.sourcePrefixes (§6.6 / O.6 настройки): O.6 назван фрагментом: ключ информативен, но пользовательский ключ стоит дописать в спеку
+- product.moneyPaths (§6.6 / O.6 настройки): O.6 назван фрагментом: ключ информативен, но пользовательский ключ стоит дописать в спеку
+- product.rulePaths (§6.6 / O.6 настройки): O.6 назван фрагментом: ключ информативен, но пользовательский ключ стоит дописать в спеку
+- product.migrationPath (§6.6 / O.6 настройки): O.6 назван фрагментом: ключ информативен, но пользовательский ключ стоит дописать в спеку
+- product.testCommands (§6.6 / O.6 настройки): O.6 назван фрагментом: ключ информативен, но пользовательский ключ стоит дописать в спеку
+- product.typecheckInclude (§6.6 / O.6 настройки): O.6 назван фрагментом: ключ информативен, но пользовательский ключ стоит дописать в спеку
+- product.coverageInclude (§6.6 / O.6 настройки): O.6 назван фрагментом: ключ информативен, но пользовательский ключ стоит дописать в спеку
+- autoIteration.enabled (§6.6 / O.6 настройки): O.6 назван фрагментом: ключ информативен, но пользовательский ключ стоит дописать в спеку
+- autoIteration.limit (§6.6 / O.6 настройки): O.6 назван фрагментом: ключ информативен, но пользовательский ключ стоит дописать в спеку
+- autoIteration.timeoutSec (§6.6 / O.6 настройки): O.6 назван фрагментом: ключ информативен, но пользовательский ключ стоит дописать в спеку
+- autoIteration.maxAttempts (§6.6 / O.6 настройки): O.6 назван фрагментом: ключ информативен, но пользовательский ключ стоит дописать в спеку
+- autoIteration.backoffSec (§6.6 / O.6 настройки): O.6 назван фрагментом: ключ информативен, но пользовательский ключ стоит дописать в спеку
+- boardPing.enabled (§6.6 / O.6 настройки): O.6 назван фрагментом: ключ информативен, но пользовательский ключ стоит дописать в спеку
+- boardPing.everyTicks (§6.6 / O.6 настройки): O.6 назван фрагментом: ключ информативен, но пользовательский ключ стоит дописать в спеку
+- boardPing.quietWhenUnchanged (§6.6 / O.6 настройки): O.6 назван фрагментом: ключ информативен, но пользовательский ключ стоит дописать в спеку
+- boardPing.heartbeatMin (§6.6 / O.6 настройки): O.6 назван фрагментом: ключ информативен, но пользовательский ключ стоит дописать в спеку
 
 ### Решение владельца (0)
 
