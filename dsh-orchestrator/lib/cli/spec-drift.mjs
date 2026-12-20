@@ -5,7 +5,8 @@
 //   node scripts/spec-drift.mjs              дрейф в консоль (совпадающие элементы скрыты)
 //   node scripts/spec-drift.mjs --all        все элементы, включая совпадающие
 //   node scripts/spec-drift.mjs --json       машиночитаемый отчёт
-//   node scripts/spec-drift.mjs --write      отчёт в docs/spec-drift.md
+//   node scripts/spec-drift.mjs --write [путь]  отчёт в docs/spec-drift.md (или путь)
+//   node scripts/spec-drift.mjs --check [--json]  exit 1, если отчёт устарел (не совпадает с генератором)
 //   node scripts/spec-drift.mjs --strict     exit 1, если есть расхождения
 //
 // Каждая строка отчёта: элемент | спека | код | статус. Источник формы таблиц - schema.sql; O.1
@@ -35,16 +36,11 @@ export const DEFAULT_PATHS = Object.freeze({
 });
 
 /** Путь файла ядра: сначала пакет, затем legacy-каталог; иначе ошибка со всеми проверенными путями. */
-export function resolveStoreFile(name, dirs = STORE_DIRS) {
+export function resolveStoreFile(name, dirs = STORE_DIRS, root = process.cwd()) {
   const tried = dirs.map((dir) => path.join(dir, name));
-  const found = tried.find((candidate) => fs.existsSync(candidate));
+  const found = tried.find((candidate) => fs.existsSync(path.resolve(root, candidate)));
   if (!found) throw new Error('spec-drift: файл ядра ' + name + ' не найден; проверены пути: ' + tried.join(', '));
   return found;
-}
-
-/** Дефолт по имени: файлы ядра резолвятся, остальные пути берутся из DEFAULT_PATHS. */
-function defaultPath(name) {
-  return STORE_FILES[name] ? resolveStoreFile(STORE_FILES[name]) : DEFAULT_PATHS[name];
 }
 
 export const STATUS = Object.freeze({
@@ -245,7 +241,7 @@ export function compareDdl({ specDdl, codeDdl, specUserVersion = null, codeSchem
   if (!String(specDdl ?? '').trim() && specReference) {
     const expected = codeSchemaPath || 'schema.sql';
     const sameRef = normalizePath(specReference) === normalizePath(expected);
-    rows.push(row('O.1 DDL', 'источник DDL', specReference, expected,
+    rows.push(row('O.1 DDL', 'источник DDL', displayPath(specReference), displayPath(expected),
       sameRef ? STATUS.match : STATUS.mismatch,
       sameRef ? '' : 'спека',
       sameRef ? '' : 'O.1 ссылается на другой файл схемы: источник формы таблиц - schema.sql'));
@@ -654,8 +650,8 @@ export function renderMarkdownReport(report, { date, specPath, specSha, codePath
     '# Расхождения спеки и кода (spec drift)',
     '',
     '- Дата: ' + date,
-    '- Спека: ' + specPath + ' (sha256: ' + specSha + ')',
-    '- Код: ' + codePaths.join(', '),
+    '- Спека: ' + displayPath(specPath) + ' (sha256: ' + specSha + ')',
+    '- Код: ' + codePaths.map(displayPath).join(', '),
     '- Сгенерировано: node scripts/spec-drift.mjs --write',
     '',
     'Сводка: элементов ' + report.summary.total + ', расхождений ' + report.summary.drift + '.',
@@ -678,6 +674,124 @@ export function renderMarkdownReport(report, { date, specPath, specSha, codePath
   }
   out.push('Рекомендация - эвристика: окончательное решение по каждому элементу за владельцем спеки.', '');
   return out.join('\n');
+}
+
+/* ---------- свежесть отчёта ---------- */
+
+/**
+ * Путь в отчёте: всегда прямые слэши. Отчёт один на Windows и Linux (CI), иначе сравнение
+ * свежести падало бы на разделителе пути, а не на содержимом.
+ */
+export function displayPath(value) {
+  return String(value ?? '').replace(/\\/g, '/');
+}
+
+/** Сравнимое содержимое отчёта: без строки даты (меняется ежедневно), с LF и без хвоста. */
+export function comparableReport(text) {
+  return String(text ?? '')
+    .replace(/\r\n/g, '\n')
+    .replace(/^- Дата: .*(?:\n|$)/m, '')
+    .replace(/\n+$/, '');
+}
+
+/** Шапка отчёта для причины устаревания: sha спеки и сводка элементов/расхождений. */
+export function reportMeta(text) {
+  const source = String(text ?? '');
+  const spec = /^- Спека: .*\(sha256: ([0-9a-f]{64})\)\s*$/m.exec(source);
+  const summary = /^Сводка: элементов (\d+), расхождений (\d+)\.\s*$/m.exec(source);
+  return {
+    specSha: spec ? spec[1] : null,
+    elements: summary ? Number(summary[1]) : null,
+    drift: summary ? Number(summary[2]) : null,
+  };
+}
+
+/** Первая различающаяся строка отчётов: по ней видно, что поменялось, когда шапка та же. */
+function firstDifference(actualText, expectedText) {
+  const actual = comparableReport(actualText).split('\n');
+  const expected = comparableReport(expectedText).split('\n');
+  for (let i = 0; i < Math.max(actual.length, expected.length); i += 1) {
+    if ((actual[i] ?? '') !== (expected[i] ?? '')) {
+      return { line: i + 1, actual: actual[i] ?? '', expected: expected[i] ?? '' };
+    }
+  }
+  return null;
+}
+
+/**
+ * Свежесть отчёта: текст совпадает с ожидаемым без строки даты.
+ * Причина называется по шапке (sha спеки, элементов, расхождений): видно, что именно
+ * поменялось, а не просто «устарел»; при той же шапке называется первая разница строк.
+ */
+export function reportFreshness({ reportText = '', expectedText = '', path: reportPath = DEFAULT_PATHS.report } = {}) {
+  if (!String(reportText ?? '').trim()) {
+    return { fresh: false, reason: 'отчёта нет: ' + reportPath + ' отсутствует или пуст' };
+  }
+  if (comparableReport(reportText) === comparableReport(expectedText)) {
+    return { fresh: true, reason: 'совпадает с генератором' };
+  }
+  const actual = reportMeta(reportText);
+  const expected = reportMeta(expectedText);
+  const short = (sha) => (sha ? sha.slice(0, 12) + '…' : '—');
+  const clip = (text) => (text.length > 80 ? text.slice(0, 79) + '…' : text);
+  const parts = [];
+  if (actual.specSha !== expected.specSha) parts.push('sha спеки ' + short(actual.specSha) + ' -> ' + short(expected.specSha));
+  if (actual.elements !== expected.elements) parts.push('элементов ' + (actual.elements ?? '?') + ' -> ' + (expected.elements ?? '?'));
+  if (actual.drift !== expected.drift) parts.push('расхождений ' + (actual.drift ?? '?') + ' -> ' + (expected.drift ?? '?'));
+  if (!parts.length) {
+    const diff = firstDifference(reportText, expectedText);
+    parts.push(diff ? 'строка ' + diff.line + ': «' + clip(diff.actual) + '» -> «' + clip(diff.expected) + '»' : 'текст расходится');
+  }
+  return { fresh: false, reason: 'устарел: ' + parts.join(', ') };
+}
+
+/**
+ * Отчёт по дереву проекта: те же файлы и сверки, что у CLI. root - каталог репозитория;
+ * пути в отчёте остаются относительными, а чтение идёт от root - проверка не зависит от cwd.
+ */
+export async function buildProjectReport({ root = process.cwd(), paths = {} } = {}) {
+  const rel = {};
+  for (const name of ['spec', 'schema', 'registry', 'settings', 'db', 'backup']) {
+    rel[name] = paths[name]
+      ?? (STORE_FILES[name] ? resolveStoreFile(STORE_FILES[name], STORE_DIRS, root) : DEFAULT_PATHS[name]);
+  }
+  const at = (file) => path.resolve(root, file);
+  const specText = fs.readFileSync(at(rel.spec), 'utf8');
+  const schemaText = fs.readFileSync(at(rel.schema), 'utf8');
+  const dbText = fs.existsSync(at(rel.db)) ? fs.readFileSync(at(rel.db), 'utf8') : '';
+  const backupText = fs.existsSync(at(rel.backup)) ? fs.readFileSync(at(rel.backup), 'utf8') : '';
+  const code = await loadCodeModules({ registryPath: at(rel.registry), settingsPath: at(rel.settings) });
+  const settingsText = fs.readFileSync(at(rel.settings), 'utf8');
+  const report = buildSpecDriftReport({
+    specText, schemaText, registry: code.registry, nonO2: code.nonO2, schemaFor: code.schemaFor,
+    codeKeys: listRegisteredSettingKeys(settingsText),
+    dbText, backupText, schemaPath: rel.schema,
+  });
+  const meta = {
+    date: new Date().toLocaleDateString('sv-SE'),
+    specPath: rel.spec,
+    specSha: crypto.createHash('sha256').update(specText, 'utf8').digest('hex'),
+    codePaths: [rel.schema, rel.registry, rel.settings, ...(dbText ? [rel.db] : []), ...(backupText ? [rel.backup] : [])],
+  };
+  return { report, meta, markdown: renderMarkdownReport(report, meta), files: rel };
+}
+
+/**
+ * Свежесть отчёта в дереве (--check): ожидаемый markdown генерируется в память и
+ * сравнивается с файлом. Ничего не пишет: отчёт чинит только --write.
+ */
+export async function checkReportFreshness({ root = process.cwd(), reportPath } = {}) {
+  const built = await buildProjectReport({ root });
+  const target = path.resolve(root, reportPath ?? DEFAULT_PATHS.report);
+  let reportText = '';
+  try { reportText = fs.readFileSync(target, 'utf8'); } catch { reportText = ''; }
+  const relPath = displayPath(path.relative(root, target));
+  return {
+    ...reportFreshness({ reportText, expectedText: built.markdown, path: relPath }),
+    path: relPath,
+    actual: reportMeta(reportText),
+    expected: reportMeta(built.markdown),
+  };
 }
 
 /* ---------- CLI ---------- */
@@ -726,34 +840,26 @@ function printReport(report, { all = false } = {}) {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  const pick = (name) => options.values[name] ?? defaultPath(name);
-  const specPath = pick('spec');
-  const specText = fs.readFileSync(specPath, 'utf8');
-  const schemaText = fs.readFileSync(pick('schema'), 'utf8');
-  const dbText = fs.existsSync(pick('db')) ? fs.readFileSync(pick('db'), 'utf8') : '';
-  const backupText = fs.existsSync(pick('backup')) ? fs.readFileSync(pick('backup'), 'utf8') : '';
-  const code = await loadCodeModules({ registryPath: pick('registry'), settingsPath: pick('settings') });
-  const settingsText = fs.readFileSync(pick('settings'), 'utf8');
-  const report = buildSpecDriftReport({
-    specText, schemaText, registry: code.registry, nonO2: code.nonO2, schemaFor: code.schemaFor,
-    codeKeys: listRegisteredSettingKeys(settingsText),
-    dbText, backupText, schemaPath: pick('schema'),
-  });
+  if (options.flags.has('check')) {
+    const verdict = await checkReportFreshness({ reportPath: options.values.report });
+    if (options.flags.has('json')) process.stdout.write(JSON.stringify(verdict) + '\n');
+    else {
+      console.log(verdict.path + ' — ' + verdict.reason);
+      if (!verdict.fresh) console.log('перегенерируй: node scripts/spec-drift.mjs --write');
+    }
+    return verdict.fresh ? 0 : 1;
+  }
+  const built = await buildProjectReport({ paths: options.values });
+  const report = built.report;
   if (options.flags.has('json')) {
     process.stdout.write(JSON.stringify(report) + '\n');
     return options.flags.has('strict') && report.summary.drift ? 1 : 0;
   }
-  if (options.flags.has('write')) {
+  if (options.flags.has('write') || options.values.write) {
     const outPath = options.values.write ?? DEFAULT_PATHS.report;
-    const meta = {
-      date: new Date().toLocaleDateString('sv-SE'),
-      specPath,
-      specSha: crypto.createHash('sha256').update(specText, 'utf8').digest('hex'),
-      codePaths: [pick('schema'), pick('registry'), pick('settings'), ...(dbText ? [pick('db')] : []), ...(backupText ? [pick('backup')] : [])],
-    };
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
-    fs.writeFileSync(outPath, renderMarkdownReport(report, meta), 'utf8');
-    console.log('отчёт: ' + outPath + ' (sha спеки ' + meta.specSha.slice(0, 12) + '…)');
+    fs.writeFileSync(outPath, built.markdown, 'utf8');
+    console.log('отчёт: ' + outPath + ' (sha спеки ' + built.meta.specSha.slice(0, 12) + '…)');
   }
   printReport(report, { all: options.flags.has('all') });
   return options.flags.has('strict') && report.summary.drift ? 1 : 0;

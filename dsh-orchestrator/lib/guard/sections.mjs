@@ -38,6 +38,8 @@ export const RULE_SECTION = Object.freeze({
   'фидбек': 'hygiene',
   'флейки': 'hygiene',
   'dashboard-missing': 'hygiene',
+  // k5993: устаревший сгенерированный отчёт спеки - гигиена файлов проекта
+  'спека': 'hygiene',
   'waivers': 'hygiene',
   'process-budget': 'hygiene',
   'инжект-бюджет': 'hygiene',

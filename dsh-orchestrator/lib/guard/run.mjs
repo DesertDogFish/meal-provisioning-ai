@@ -1822,6 +1822,32 @@ try {
   add('dashboard-missing', 'docs/dashboard.md отсутствует или генератор не запустился', 'node scripts/dashboard.mjs --write');
 }
 
+// ------------------------------------------------------- свежесть spec-drift (k5993)
+// docs/spec-drift.md генерируется, а не пишется руками: устаревший отчёт врёт числами
+// (висел 193-элементный, пока спека ушла вперёд). Вердикт даёт сам spec-drift
+// (--check --json), guard только красит его и называет команду починки.
+// Предпроверка существования: в проекте без spec-drift дочерний процесс не нужен.
+try {
+  const specDriftCli = bundleModule('cli/spec-drift');
+  if ((projectFs.existsSync('docs/spec-drift.md') || projectFs.existsSync('tasks/orchestrator-plugin-epic.md')) && projectFs.existsSync(specDriftCli)) {
+    // --check отдаёт exit 1 на устаревшем отчёте: это вердикт в stdout, а не сбой запуска.
+    const runSpecDrift = () => {
+      try {
+        return projectExecFileSync('node', bundleArgs('cli/spec-drift', ['--check', '--json']), { encoding: 'utf8' });
+      } catch (error) {
+        if (error?.status === 1 && error.stdout) return error.stdout;
+        throw error;
+      }
+    };
+    const verdict = JSON.parse(runSpecDrift());
+    if (verdict.fresh) {
+      ok.push(`спека: spec-drift отчёт свежий (элементов ${verdict.expected?.elements ?? '?'}, расхождений ${verdict.expected?.drift ?? '?'})`);
+    } else {
+      add('спека', 'docs/spec-drift.md устарел: ' + verdict.reason, 'node scripts/spec-drift.mjs --write');
+    }
+  }
+} catch { /* spec-drift недоступен или отчёт не разобрался - не блокируем */ }
+
 // ------------------------------------------------------- гигиена tmp (k4670)
 // Не нарушение, а предупреждение: tmp растёт мусором от старых прогонов и логов.
 // Чистит tmp-clean (TTL 24 ч, живое не трогает), поэтому guard только называет факт и команду.
@@ -1901,7 +1927,7 @@ if (waived.length) ok.push(`waivers: ${waived.length} унаследованны
 // Отставший worktree объясняет часть красного (карточки, уже закрытые в main) отдельной строкой;
 // сами правила и их пороги не меняются.
 if (worktreeLag.behind > 0) {
-  const lagged = new Set(['доска', 'WIP', 'ревью', 'итерации', 'агенты', 'гипотезы', 'практики-кандидаты', 'фидбек']);
+  const lagged = new Set(['доска', 'WIP', 'ревью', 'итерации', 'агенты', 'гипотезы', 'практики-кандидаты', 'фидбек', 'спека']);
   for (const p of problems) if (lagged.has(p.rule)) p.fix = withStaleHint(p.fix || '', worktreeLag);
 }
 let ownProblems = problems.filter((p) => !waivedProblem(p, waivers));
