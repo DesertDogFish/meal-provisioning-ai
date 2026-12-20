@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import { openStore } from '../store/index.mjs';
-import { finalizeSlice, resolveScopePatterns, inSliceScope } from './finalize-slice.mjs';
+import { finalizeSlice, numstatLines, resolveScopePatterns, inSliceScope } from './finalize-slice.mjs';
 import { tempDir } from '../../testlib/temp.mjs';
 
 const CARD = 'k9001';
@@ -170,6 +170,78 @@ describe('finalizeSlice: отказы', () => {
   });
 });
 
+describe('k6001: лимиты liteWork в finalizeSlice', () => {
+  const liteCard = (settings = {}) => {
+    store.cards.update(CARD, { type: 'chore' });
+    store.settings.set('liteWork.enabled', settings.enabled ?? true);
+    store.settings.set('liteWork.maxFiles', settings.maxFiles ?? 6);
+    store.settings.set('liteWork.maxLines', settings.maxLines ?? 400);
+  };
+
+  it('lite-срез в лимитах финализируется', () => {
+    liteCard({ maxFiles: 2, maxLines: 2 });
+    slice();
+    const result = run();
+    assert.equal(result.ok, true, result.message);
+  });
+
+  it('lite: файлов больше maxFiles - LITE до коммита и мержа', () => {
+    liteCard({ maxFiles: 1 });
+    slice();
+    const head = git(wt, 'rev-parse', 'HEAD');
+    const target = git(main, 'rev-parse', 'HEAD');
+    const result = run();
+    assert.equal(result.ok, false);
+    assert.equal(result.code, 'LITE');
+    assert.match(result.message, /maxFiles/);
+    assert.equal(result.details.files, 2);
+    assert.equal(git(wt, 'rev-parse', 'HEAD'), head, 'коммита среза нет');
+    assert.equal(git(main, 'rev-parse', 'HEAD'), target, 'мержа нет');
+    assert.equal(events('ready_for_accept').length, 0);
+    assert.equal(events('test_run').length, 0, 'тесты не запускались');
+  });
+
+  it('lite: строк больше maxLines - LITE', () => {
+    liteCard({ maxFiles: 10, maxLines: 1 });
+    slice();
+    const result = run();
+    assert.equal(result.ok, false);
+    assert.equal(result.code, 'LITE');
+    assert.match(result.message, /maxLines/);
+    assert.equal(result.details.lines, 2);
+  });
+
+  it('lite: закоммиченная ветка сверх лимита - LITE по диффу ветки', () => {
+    liteCard({ maxFiles: 1 });
+    slice();
+    git(wt, 'add', '-A');
+    git(wt, 'commit', '-q', '-m', 'feat(k9001): ручной коммит');
+    const target = git(main, 'rev-parse', 'HEAD');
+    const result = run();
+    assert.equal(result.ok, false);
+    assert.equal(result.code, 'LITE');
+    assert.equal(result.details.files, 2);
+    assert.equal(git(main, 'rev-parse', 'HEAD'), target, 'мержа нет');
+  });
+
+  it('выключенный liteWork не отменяет числовой потолок lite-среза', () => {
+    liteCard({ enabled: false, maxFiles: 1 });
+    slice();
+    const result = run();
+    assert.equal(result.ok, false);
+    assert.equal(result.code, 'LITE');
+  });
+
+  it('standard/full карточку лимиты lite не трогают', () => {
+    store.settings.set('liteWork.enabled', true);
+    store.settings.set('liteWork.maxFiles', 1);
+    store.settings.set('liteWork.maxLines', 1);
+    slice();
+    const result = run();
+    assert.equal(result.ok, true, result.message);
+  });
+});
+
 describe('решения без git', () => {
   it('resolveScopePatterns: files -> карточка -> бриф', () => {
     assert.deepEqual(resolveScopePatterns({ files: ['a/'], card: { note: 'файлы: b/' }, brief: '## Файлы среза\n- c/x.mjs' }), { patterns: ['a/'], source: 'files' });
@@ -182,5 +254,12 @@ describe('решения без git', () => {
     assert.equal(inSliceScope('slice/a.mjs', ['slice/']), true);
     assert.equal(inSliceScope('other/a.mjs', ['slice/']), false);
     assert.equal(inSliceScope('docs/practices.md', []), true);
+  });
+
+  it('numstatLines: сумма added+deleted, бинарные и мусорные строки не считаются', () => {
+    assert.equal(numstatLines(''), 0);
+    assert.equal(numstatLines('3\t1\tslice/a.mjs'), 4);
+    assert.equal(numstatLines('-\t-\tslice/logo.png'), 0);
+    assert.equal(numstatLines(['2\t0\ta', '0\t5\tb', '-\t-\tc', 'мусор'].join('\n')), 7);
   });
 });
