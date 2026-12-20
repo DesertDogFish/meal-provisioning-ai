@@ -76,6 +76,12 @@ const FIND_FILTERS = Object.freeze([
 const FIND_DEFAULT_LIMIT = 50;
 const CARD_EVENTS_LIMIT = 1000;
 const DONE_TITLE = 'done';
+/** Смысл колонки по id и заголовку: id на доске семантический (in_progress), заголовок - человеческий (In Progress). */
+const IN_PROGRESS_ALIASES = new Set(['in progress', 'doing', 'в работе']);
+const TRIAGE_ALIASES = new Set(['triage']);
+const columnAlias = (value) => String(value ?? '').toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+const columnIs = (column, aliases) => Boolean(column)
+  && (aliases.has(columnAlias(column.id)) || aliases.has(columnAlias(column.title)));
 /** update.settings больше не канал настроек: поле ловится, чтобы отказ был внятным. */
 const SETTINGS_PATCH_KEY = 'settings';
 /** Переупорядочивание эпика меняет контракт параллельности детей: только владелец и оркестратор. */
@@ -245,6 +251,14 @@ export function createCardTools({
   /** Завершение карточки: status done, агент и модель сняты, история назначений остаётся в событиях. */
   const donePatch = (ts) => ({
     status: 'done', statusReason: null, blockedReason: null, doneAt: ts, currentAgent: null, currentModel: null,
+  });
+
+  /**
+   * k6005: уход из In Progress - слот пула свободен: агент и модель сняты, карточка ждёт
+   * (в Triage - подвешена: работу вернули на разбор). История назначения - в событиях.
+   */
+  const releasedPatch = (status) => ({
+    status, statusReason: null, blockedReason: null, currentAgent: null, currentModel: null,
   });
 
   const modelOf = (name) => (name ? store.agents.get(name)?.model ?? null : null);
@@ -603,13 +617,21 @@ export function createCardTools({
       fail(ERROR_CODES.CONFIRM_REQUIRED, 'перемещение в Done требует confirm: true (карточка «' + id + '»)');
     }
     if (card.columnId === target.id) return get(id);
+    const fromColumn = store.columns.get(card.columnId) ?? { id: card.columnId, title: '' };
     const done = isDoneColumn(target);
+    // k6005: уход из In Progress освобождает слот пула - этап сдан или работу вернули.
+    const leavesInProgress = !done
+      && columnIs(fromColumn, IN_PROGRESS_ALIASES) && !columnIs(target, IN_PROGRESS_ALIASES);
+    const nextStatus = leavesInProgress ? (columnIs(target, TRIAGE_ALIASES) ? 'suspended' : 'waiting') : null;
     const moved = store.transaction(() => {
       const ts = new Date().toISOString();
       store.cards.move(id, target.id);
       // Карточка в Done завершена: status done, агент/модель сняты (история - в событиях spawn_assigned).
       if (done) {
         store.cards.update(id, donePatch(ts));
+        closeCardMeasurements(store, id, ts);
+      } else if (nextStatus) {
+        store.cards.update(id, releasedPatch(nextStatus));
         closeCardMeasurements(store, id, ts);
       }
       store.events.columnMove({
@@ -621,8 +643,12 @@ export function createCardTools({
         from: card.columnId, to: target.id, event: 'manual_move', reason: text, actor,
         preset: presetNameFor(card, store.settings.all()),
       }, { ts });
+      // Боковой статус меняется тем же переносом: факт в журнале, а не только в колонке cards.
+      if (nextStatus && card.status !== nextStatus) {
+        append(EVENT_KIND.statusChange, id, { from: card.status, to: nextStatus, reason: null }, { ts });
+      }
       // k5907: закрытие карточки фиксируется событием done (цепочка событий полная, без обходов).
-      if (isDoneColumn(target)) append(EVENT_KIND.done, id, {}, { ts });
+      if (done) append(EVENT_KIND.done, id, {}, { ts });
       return get(id);
     });
     if (done) cleanupDoneWorktrees(id, card.currentAgent);

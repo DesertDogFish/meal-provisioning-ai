@@ -18,7 +18,7 @@ import { createCardTools } from './cards.mjs';
 const CARD = 'k6001';
 const NEXT = 'k6002';
 const MODEL = 'test/subq';
-const COLUMNS = ['todo', 'in_progress', 'review', 'testing', 'done']
+const COLUMNS = ['triage', 'todo', 'in_progress', 'review', 'testing', 'done']
   .map((id, position) => ({ id, title: id, position }));
 
 let dir;
@@ -108,6 +108,28 @@ describe('spawn_request', () => {
     assert.equal(done.currentModel, null);
     assert.equal(store.events.list({ cardId: CARD, kind: 'spawn_assigned' }).length, 1, 'история назначения в событиях');
     assert.equal(store.events.list({ cardId: CARD, kind: 'done' }).length, 1, 'закрытие карточки - событие done');
+    assert.deepEqual(busyAgents(store), []);
+
+    const next = spawn.spawnRequest({ card: NEXT, role: 'coder' });
+    assert.equal(next.decision, 'assigned');
+    assert.equal(next.cardId, NEXT);
+    assert.equal(store.cards.get(NEXT).columnId, 'in_progress');
+  });
+
+  it('k6005: card_move из In Progress в Triage освобождает слот - следующий spawn assigned', () => {
+    const assigned = spawn.spawnRequest({ card: CARD, role: 'coder' });
+    assert.equal(assigned.decision, 'assigned');
+    assert.equal(spawn.spawnRequest({ card: NEXT, role: 'coder' }).reason, 'no_slots');
+    assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 1);
+
+    const cards = createCardTools({ store, actor: 'lead' });
+    cards.move(CARD, 'triage', 'нужна декомпозиция');
+
+    const card = store.cards.get(CARD);
+    assert.equal(card.columnId, 'triage');
+    assert.equal(card.status, 'suspended');
+    assert.equal(card.currentAgent, null);
+    assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 0);
     assert.deepEqual(busyAgents(store), []);
 
     const next = spawn.spawnRequest({ card: NEXT, role: 'coder' });

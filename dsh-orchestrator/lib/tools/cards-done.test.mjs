@@ -13,7 +13,7 @@ import { openStore } from '../store/index.mjs';
 const CARD = 'k5888';
 const AGENT = 'coder-1d';
 const MODEL = 'sub/subq-savant-1.4';
-const COLUMNS = ['todo', 'in_progress', 'review', 'testing', 'pre_release', 'done', 'archive']
+const COLUMNS = ['triage', 'todo', 'in_progress', 'review', 'testing', 'pre_release', 'done', 'archive']
   .map((id, position) => ({ id, title: id, position }));
 
 let dir;
@@ -42,7 +42,7 @@ function runningCard() {
   });
 }
 
-describe('Done сбрасывает агента', () => {
+describe('Done и уход из In Progress освобождают агента', () => {
   it('card_move в Done: status done, currentAgent/currentModel null, история в событиях', () => {
     runningCard();
 
@@ -125,16 +125,37 @@ describe('Done сбрасывает агента', () => {
     assert.equal(store.cards.get(CARD).status, 'done');
   });
 
-  it('перенос не в Done агента не трогает', () => {
+  it('k6005: уход из In Progress в Review освобождает слот: замер закрыт, агент снят, waiting', () => {
     runningCard();
+    store.measurements.add({ cardId: CARD, agent: AGENT, model: MODEL, startTs: '2026-12-19T10:00:00.000Z' });
 
     tools.move(CARD, 'Review', 'на ревью');
 
     const card = store.cards.get(CARD);
     assert.equal(card.columnId, 'review');
-    assert.equal(card.status, 'running');
-    assert.equal(card.currentAgent, AGENT);
-    assert.equal(card.currentModel, MODEL);
+    assert.equal(card.status, 'waiting');
+    assert.equal(card.currentAgent, null);
+    assert.equal(card.currentModel, null);
+    assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 0);
+    const statusEvent = store.events.list({ cardId: CARD, kind: 'status_change' })[0];
+    assert.deepEqual([statusEvent.payload.from, statusEvent.payload.to], ['running', 'waiting']);
+    // История назначения остаётся в событиях: агент и модель не потеряны.
+    assert.equal(store.events.list({ cardId: CARD, kind: 'spawn_assigned' })[0].payload.agent, AGENT);
+  });
+
+  it('k6005: возврат в Triage подвешивает карточку и тоже освобождает агента и замер', () => {
+    runningCard();
+    store.measurements.add({ cardId: CARD, agent: AGENT, model: MODEL, startTs: '2026-12-19T10:00:00.000Z' });
+
+    tools.move(CARD, 'Triage', 'нужна декомпозиция');
+
+    const card = store.cards.get(CARD);
+    assert.equal(card.columnId, 'triage');
+    assert.equal(card.status, 'suspended');
+    assert.equal(card.currentAgent, null);
+    assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 0);
+    const statusEvent = store.events.list({ cardId: CARD, kind: 'status_change' })[0];
+    assert.deepEqual([statusEvent.payload.from, statusEvent.payload.to], ['running', 'suspended']);
   });
 
   it('k5907: полный цикл card_move Todo→In Progress→Review→Done пишет события и закрывает замер', () => {
