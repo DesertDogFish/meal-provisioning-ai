@@ -348,6 +348,22 @@ test('change сохраняет описание через card_change и пи�
   })
 })
 
+test('k6006: change статуса карточкой пишет status_change от user и отдаёт новый статус', async () => {
+  await withRoutes(async ({ routes, store }) => {
+    store.cards.update('k1', { status: 'running' })
+    const { status, body } = await call(routes, CHANGE, {
+      method: 'POST', body: { id: 'k1', patch: { status: 'suspended', statusReason: 'manual' } },
+    })
+    assert.equal(status, 200)
+    assert.equal(body.ok, true)
+    assert.equal(body.card.status, 'suspended')
+    assert.equal(body.card.statusReason, 'manual')
+    const event = store.events.list({ cardId: 'k1', kind: 'status_change', limit: 1 })[0]
+    assert.equal(event.actor, 'user')
+    assert.deepEqual(event.payload, { from: 'running', to: 'suspended', reason: 'manual' })
+  })
+})
+
 test('change: без patch - 400, неизвестная карточка - 404', async () => {
   await withRoutes(async ({ routes }) => {
     const missing = await call(routes, CHANGE, { method: 'POST', body: { id: 'k1' } })

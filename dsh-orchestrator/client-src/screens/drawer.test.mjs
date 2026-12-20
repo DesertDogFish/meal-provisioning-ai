@@ -113,7 +113,8 @@ function fakeTransport(initial = fixtureCard(), { board: initialBoard, brief, me
     call: async (tool, args) => {
       calls.push([tool, args])
       if (tool === 'change') {
-        card = { ...card, note: args.patch.note }
+        // Патч применяется как роут панели: note - описание, status/statusReason - метка статуса.
+        card = { ...card, ...args.patch }
         return { ok: true, card }
       }
       if (brief && (tool === 'brief' || tool === 'briefs')) {
@@ -203,6 +204,30 @@ test('шапка: карточка из транспорта, мета и шес
   for (const text of ['Агент', 'coder-1m', 'Модель', 'SubQ Savant 1.4', 'Релиз', 'rel-17.12', 'Родитель', 'k4618', 'ui', 'store']) {
     assert.ok(meta.includes(text), 'нет меты: ' + text)
   }
+  await view.unmount()
+})
+
+test('k6006: метка статуса - кнопка паузы/возобновления, мутация только после подтверждения', async () => {
+  const transport = fakeTransport()
+  const view = await mount({ cardId: 'k4687', transport })
+
+  await view.click(view.host.querySelector('.status-toggle'))
+  const paused = view.host.querySelector('.card-modal')
+  assert.ok(paused, 'нет подтверждения паузы')
+  assert.ok(paused.textContent.includes('Поставить k4687 на паузу?'))
+  assert.deepEqual(transport.calls.filter(([tool]) => tool === 'change'), [], 'до подтверждения мутации нет')
+  await view.click(button(paused, 'Поставить на паузу'))
+
+  assert.deepEqual(transport.calls.find(([tool]) => tool === 'change'), ['change', { id: 'k4687', patch: { status: 'suspended', statusReason: 'manual' } }])
+  assert.equal(view.host.querySelector('.status-i').getAttribute('data-status'), 'suspended')
+  assert.equal(view.host.querySelector('.card-modal'), null)
+
+  await view.click(view.host.querySelector('.status-toggle'))
+  const resumed = view.host.querySelector('.card-modal')
+  assert.ok(resumed.textContent.includes('Возобновить k4687?'))
+  await view.click(button(resumed, 'Возобновить'))
+  assert.deepEqual(transport.calls.filter(([tool]) => tool === 'change').at(-1), ['change', { id: 'k4687', patch: { status: 'running', statusReason: null } }])
+  assert.equal(view.host.querySelector('.status-i').getAttribute('data-status'), 'running')
   await view.unmount()
 })
 

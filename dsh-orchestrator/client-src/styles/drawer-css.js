@@ -1,4 +1,6 @@
 // S3 drawer CSS строкой: сборка esbuild и node:test не умеют импорт .css.
+import { STATUS_TOGGLE_CSS } from './components-css.js'
+
 export default `/* S3 · Drawer карточки - стили страницы 03-card-drawer макета
    provisions/orchestrator-panel-app (app.css + card.css, перенесены 1:1).
    Все селекторы скоупятся корнем .orch-card-drawer: панель не красит чужой DSH UI.
@@ -258,6 +260,7 @@ export default `/* S3 · Drawer карточки - стили страницы 0
   /* ---------- статусные иконки ---------- */
   .status-i { --sz: 14px; }
   .status-i--lg { --sz: 20px; }
+  ${STATUS_TOGGLE_CSS}
   .status-i[data-status="running"] { --icon: var(--ic-refresh); color: var(--st-running); animation: st-spin 1.4s linear infinite; transform-origin: center; }
   .status-i[data-status="suspended"] { --icon: var(--ic-pause); color: var(--st-suspended); }
   .status-i[data-status="blocked"] { --icon: var(--ic-lock); color: var(--st-blocked); animation: st-sway var(--dur-sway) ease-in-out infinite; }
