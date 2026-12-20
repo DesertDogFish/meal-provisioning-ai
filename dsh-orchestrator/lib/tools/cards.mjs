@@ -574,6 +574,15 @@ export function createCardTools({
     return store.transaction(() => {
       store.cards.update(id, storePatch);
       append(EVENT_KIND.cardUpdated, id, { changes: storePatch });
+      // k6006: смена бокового статуса - отдельное событие журнала, а не только дифф card_updated:
+      // пауза/возобновление из панели идёт через card_change и должно быть видно в журнале.
+      if (storePatch.status !== undefined && storePatch.status !== card.status) {
+        append(EVENT_KIND.statusChange, id, {
+          from: card.status,
+          to: storePatch.status,
+          reason: storePatch.statusReason !== undefined ? storePatch.statusReason : card.statusReason,
+        });
+      }
       return get(id);
     });
   };

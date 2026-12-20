@@ -12,6 +12,16 @@ button[disabled][data-tip], input[disabled][data-tip], select[disabled][data-tip
 @keyframes orch-ui-tip-in { from { opacity: 0; } to { opacity: 1; } }
 `
 
+/**
+ * Кликабельная метка статуса (k6006): кнопка вокруг иконки статуса. Экранные CSS
+ * подключают её в свой scope (доска, drawer), чтобы у кнопки не было браузерной рамки.
+ */
+export const STATUS_TOGGLE_CSS = `
+.status-toggle { display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.status-toggle:hover { background: var(--surface-2, #F1F3F6); }
+.status-toggle:focus-visible { outline: 2px solid var(--accent, #2563EB); outline-offset: 1px; }
+`
+
 export default `
 @keyframes orch-ui-in { from { transform: translateX(24px); opacity: .6; } to { transform: none; opacity: 1; } }
 @keyframes orch-ui-in-left { from { transform: translateX(-24px); opacity: .6; } to { transform: none; opacity: 1; } }

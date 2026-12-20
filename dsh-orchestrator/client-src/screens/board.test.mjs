@@ -131,7 +131,7 @@ function fakeTransport({
   failBoard, board: source = BOARD, settings: sourceSettings = DEFAULT_SETTINGS,
   releases: sourceReleases = RELEASES, failChange, failRelease,
 } = {}) {
-  const calls = { board: 0, move: [], card: [], settingsChange: [], releaseChecks: [], releasePush: [], releaseBlock: [] }
+  const calls = { board: 0, move: [], card: [], settingsChange: [], releaseChecks: [], releasePush: [], releaseBlock: [], change: [] }
   const board = structuredClone(source)
   const settings = structuredClone(sourceSettings)
   const releases = structuredClone(sourceReleases)
@@ -160,6 +160,13 @@ function fakeTransport({
         attachments: [],
         children: [],
       }
+    },
+    call: async (tool, args) => {
+      calls.change.push([tool, args])
+      if (tool !== 'change') throw new Error('нет роута ' + tool)
+      const card = board.cards.find((item) => item.id === args.id)
+      if (card) Object.assign(card, args.patch)
+      return { ok: true, card }
     },
     settings: async () => ({ ok: true, settings: structuredClone(settings) }),
     settingsChange: async (params) => {
@@ -378,6 +385,37 @@ test('статус меняется: атрибут карточки и икон
 
   assert.equal(cardOf(hostElement, 'k2').getAttribute('data-status'), 'done')
   assert.equal(cardOf(hostElement, 'k2').querySelector('.status-i').getAttribute('data-status'), 'done')
+})
+
+test('k6006: метка running/suspended - кнопка с подтверждением, change обновляет доску', async () => {
+  const { transport, calls } = fakeTransport()
+  const hostElement = await mount(React.createElement(BoardView, { transport }))
+  const confirmButton = (bar) => [...bar.querySelectorAll('button')].find((button) => button.textContent === 'Подтвердить')
+
+  assert.equal(cardOf(hostElement, 'k1').querySelector('.status-toggle'), null, 'blocked не переключается')
+
+  await click(cardOf(hostElement, 'k2').querySelector('.status-toggle'))
+  const paused = hostElement.querySelector('.board-confirm')
+  assert.ok(paused)
+  assert.ok(paused.textContent.includes('k2'))
+  assert.deepEqual(calls.change, [], 'до подтверждения мутации нет')
+  await click([...paused.querySelectorAll('button')].find((button) => button.textContent === 'Отмена'))
+  assert.equal(hostElement.querySelector('.board-confirm'), null)
+  assert.deepEqual(calls.change, [])
+
+  await click(cardOf(hostElement, 'k2').querySelector('.status-toggle'))
+  await click(confirmButton(hostElement.querySelector('.board-confirm')))
+  await flush()
+  assert.deepEqual(calls.change, [['change', { id: 'k2', patch: { status: 'suspended', statusReason: 'manual' } }]])
+  assert.equal(cardOf(hostElement, 'k2').querySelector('.status-i').getAttribute('data-status'), 'suspended')
+  assert.equal(hostElement.querySelector('.orch-card-drawer'), null, 'клик по метке не открывает карточку')
+
+  await click(cardOf(hostElement, 'k2').querySelector('.status-toggle'))
+  assert.ok(hostElement.querySelector('.board-confirm').textContent.includes('Возобновить k2'))
+  await click(confirmButton(hostElement.querySelector('.board-confirm')))
+  await flush()
+  assert.deepEqual(calls.change.at(-1), ['change', { id: 'k2', patch: { status: 'running', statusReason: null } }])
+  assert.equal(cardOf(hostElement, 'k2').querySelector('.status-i').getAttribute('data-status'), 'running')
 })
 
 test('эпик-стек: статусы карточки эпика и детей, текущий ребёнок по running', async () => {

@@ -13,6 +13,7 @@ import DRAWER_CSS from '../styles/drawer-css.js'
 import EPIC_CSS from '../styles/epic-css.js'
 import { createTransport, isNotConnected, notConnected } from '../transport.js'
 import { readUiPrefs, updateUiPrefs } from '../ui-prefs.js'
+import { STATUS_LABELS, StatusMark, statusConfirmText, statusPatch } from './status-toggle.jsx'
 
 /** Разделы карточки: порядок и подписи - S3 макета плюс «Бриф» и «Замеры». */
 export const CARD_TABS = Object.freeze([
@@ -30,15 +31,6 @@ const COMMENT_MAX = 2000
 const ATTACHMENT_LIMIT = Object.freeze({ files: 10, bytes: 5 * 1024 * 1024 })
 const ATTACHMENT_MIME = Object.freeze(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
 const EMPTY_ATTACHMENTS_STATE = 'attachments-empty'
-
-const STATUS_LABELS = Object.freeze({
-  running: 'работает',
-  suspended: 'приостановлена',
-  blocked: 'заблокирована',
-  waiting: 'ждёт',
-  done: 'готово',
-  failed: 'сбой',
-})
 
 const EVENT_ICONS = Object.freeze({
   card_created: 'i-plus',
@@ -278,7 +270,7 @@ function MetaBlock({ card, onOpenCard }) {
 }
 
 /** Шапка drawer: закрытие, идентичность карточки, мета и табы. */
-function DrawerHead({ card, cardId, tab, dirty, onTab, onClose }) {
+function DrawerHead({ card, cardId, tab, dirty, onTab, onClose, onStatusToggle }) {
   const counts = {
     comments: card?.comments?.length ?? 0,
     attachments: card?.attachments?.length ?? 0,
@@ -311,11 +303,11 @@ function DrawerHead({ card, cardId, tab, dirty, onTab, onClose }) {
         {card?.priority ? <span className="crit"><i className="crit-dot" data-priority={card.priority} aria-hidden="true" />{card.priority}</span> : null}
         {card?.complexity ? <span className="c-badge">C{card.complexity}</span> : null}
         {card?.status ? (
-          <i
-            className="i status-i status-i--lg"
-            data-status={card.status}
-            role="img"
-            aria-label={'Статус: ' + (STATUS_LABELS[card.status] ?? card.status)}
+          <StatusMark
+            status={card.status}
+            statusReason={card.statusReason}
+            iconClass="status-i--lg"
+            onToggle={onStatusToggle}
           />
         ) : null}
       </div>
@@ -732,7 +724,7 @@ function Lightbox({ attachment, onClose }) {
   )
 }
 
-function ConfirmDialog({ title, text, actions, onClose }) {
+function ConfirmDialog({ title, text, actions, onClose, notice }) {
   useEffect(() => {
     const onKey = (event) => { if (event.key === 'Escape') onClose() }
     document.addEventListener('keydown', onKey)
@@ -744,6 +736,7 @@ function ConfirmDialog({ title, text, actions, onClose }) {
       <div className="card-modal-card" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
         <p className="card-modal-title" id="confirm-title">{title}</p>
         <p className="card-modal-text" id="confirm-text">{text}</p>
+        {notice ? <p className="card-modal-text" role="alert">{notice}</p> : null}
         <div className="card-modal-actions">
           {actions.map((action) => (
             <button data-tip="Выполнить действие и закрыть диалог" key={action.label} className={'btn ' + (action.className ?? 'btn-secondary')} type="button" onClick={action.onClick}>
@@ -1190,8 +1183,10 @@ export function CardDrawer({ cardId, transport: provided, onClose, onOpenCard })
   }, [])
   const [draft, setDraft] = useState('')
   const [confirmClose, setConfirmClose] = useState(false)
+  const [statusConfirm, setStatusConfirm] = useState(null)
   const drawerRef = useRef(null)
   const saveAction = useAction()
+  const statusAction = useAction()
 
   const savedNote = card?.note ?? ''
   const dirty = card !== null && draft !== savedNote
@@ -1220,6 +1215,19 @@ export function CardDrawer({ cardId, transport: provided, onClose, onOpenCard })
     await reload()
   })
 
+  /** k6006: пауза/возобновление - тот же card_change, что правка полей, с подтверждением. */
+  const requestStatus = useCallback((next) => setStatusConfirm({ to: next }), [])
+
+  const confirmStatus = () => {
+    if (!statusConfirm || !card) return
+    const to = statusConfirm.to
+    statusAction.run(async () => {
+      await transport.call('change', { id: card.id, patch: statusPatch(to) })
+      setStatusConfirm(null)
+      await reload()
+    })
+  }
+
   const closeWithoutSaving = () => {
     setDraft(savedNote)
     setConfirmClose(false)
@@ -1243,7 +1251,15 @@ export function CardDrawer({ cardId, transport: provided, onClose, onOpenCard })
         aria-labelledby="drawer-title"
         tabIndex={-1}
       >
-        <DrawerHead card={card} cardId={cardId} tab={tab} dirty={dirty} onTab={setTab} onClose={requestClose} />
+        <DrawerHead
+          card={card}
+          cardId={cardId}
+          tab={tab}
+          dirty={dirty}
+          onTab={setTab}
+          onClose={requestClose}
+          onStatusToggle={card ? requestStatus : undefined}
+        />
         <div className="drawer-body">
           {status === 'loading' ? (
             <div className="drawer-loading" role="status">
@@ -1288,6 +1304,22 @@ export function CardDrawer({ cardId, transport: provided, onClose, onOpenCard })
           actions={[
             { label: 'Отмена', onClick: () => setConfirmClose(false) },
             { label: 'Закрыть без сохранения', className: 'btn-ghost-danger', onClick: closeWithoutSaving },
+          ]}
+        />
+      ) : null}
+      {statusConfirm ? (
+        <ConfirmDialog
+          title="Смена статуса"
+          text={statusConfirmText(cardId, statusConfirm.to)}
+          notice={statusAction.error ? statusAction.error.message : null}
+          onClose={() => setStatusConfirm(null)}
+          actions={[
+            { label: 'Отмена', onClick: () => setStatusConfirm(null) },
+            {
+              label: statusConfirm.to === 'suspended' ? 'Поставить на паузу' : 'Возобновить',
+              className: 'btn-primary',
+              onClick: confirmStatus,
+            },
           ]}
         />
       ) : null}

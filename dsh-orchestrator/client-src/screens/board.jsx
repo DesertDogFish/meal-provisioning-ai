@@ -20,6 +20,8 @@ import { cardTimeView, columnTimeView } from './board-time.js'
 import { countInProgress, visibleColumnCards } from '../board-data.js'
 import { epicTone } from './epic-color.js'
 import { StateView, STATES_CSS } from './states.jsx'
+import { StatusMark, statusConfirmText, statusPatch } from './status-toggle.jsx'
+import { STATUS_TOGGLE_CSS } from '../styles/components-css.js'
 import { isDeprecatedSetting } from '../../lib/store/settings-audit.mjs'
 import { createTransport } from '../transport.js'
 import { readUiPrefs, toggledFlag, updateUiPrefs } from '../ui-prefs.js'
@@ -300,6 +302,7 @@ export const BOARD_CSS = `
   .status-i[data-status="waiting"] { --icon: var(--ic-clock); color: var(--st-waiting); animation: board-breathe var(--dur-breathe) ease-in-out infinite; }
   .status-i[data-status="done"] { --icon: var(--ic-check); color: var(--st-done); }
   .status-i[data-status="failed"] { --icon: var(--ic-x); color: var(--st-failed); }
+  ${STATUS_TOGGLE_CSS}
 
   /* ---------- полосы ошибки и подтверждения ---------- */
   .board-alert, .board-confirm, .board-note, .board-release { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 12px; border-bottom: 1px solid var(--danger); background: var(--danger-soft); color: var(--danger-ink); font-size: var(--fs-small); line-height: var(--lh-small); }
@@ -547,7 +550,7 @@ function useLevers(transport) {
 }
 
 /** Карточка доски: id, приоритет, сложность, заголовок, статус, агент, теги. */
-function BoardCard({ card, dnd, column }) {
+function BoardCard({ card, dnd, column, onStatus }) {
   const dragging = dnd.dragId === card.id
   // Ребёнок эпика (parent из store) получает пунктирную обводку тона эпика (k5936).
   const epicRole = card.parent ? 'child' : undefined
@@ -579,12 +582,11 @@ function BoardCard({ card, dnd, column }) {
         </span>
         <span className="tc-title">{card.title}</span>
         <span className="tc-meta">
-          <i
-            className="i status-i tc-status"
-            data-status={card.status ?? 'waiting'}
-            role="img"
-            aria-label={'Статус: ' + (card.status ?? 'waiting')}
-            title={card.statusReason || undefined}
+          <StatusMark
+            status={card.status ?? 'waiting'}
+            statusReason={card.statusReason}
+            iconClass="tc-status"
+            onToggle={onStatus ? (next) => onStatus(card.id, next) : undefined}
           />
           {card.agent ? <span className="tc-agent">{card.agent}</span> : null}
           {card.tags?.length ? <span className="tc-tags">{card.tags.join(' · ')}</span> : null}
@@ -860,7 +862,7 @@ function BoardColumn({ model, column, cards, epics }) {
           const stack = epics.children.get(card.id)
           return stack?.length
             ? <EpicStack key={card.id} epic={card} stack={stack} flags={epics.flags} onOpenCard={dnd.onOpen} dnd={dnd} />
-            : <BoardCard key={card.id} card={card} dnd={dnd} column={column} />
+            : <BoardCard key={card.id} card={card} dnd={dnd} column={column} onStatus={model.requestStatus} />
         })}
         {visibleCards.length === 0 ? <p className="col-empty">Карточек нет</p> : null}
       </div>
@@ -1140,6 +1142,14 @@ function BoardContent({ model }) {
           <button data-tip="Отменить перенос: карточка остаётся на месте" className="btn btn-secondary btn-sm" type="button" onClick={model.cancelPending}>Отмена</button>
         </div>
       ) : null}
+      {model.statusPending ? (
+        <div className="board-confirm" role="alertdialog" aria-label="Подтверждение смены статуса">
+          <i className="i i-alert" aria-hidden="true" />
+          <span>{statusConfirmText(model.statusPending.cardId, model.statusPending.to)}</span>
+          <button data-tip="Применить смену статуса карточки" className="btn btn-primary btn-sm" type="button" disabled={model.busy} onClick={model.confirmStatus}>Подтвердить</button>
+          <button data-tip="Отменить смену статуса" className="btn btn-secondary btn-sm" type="button" onClick={model.cancelStatus}>Отмена</button>
+        </div>
+      ) : null}
       {model.levers.error ? (
         <div className="board-alert" role="alert">
           <i className="i i-alert" aria-hidden="true" />
@@ -1262,6 +1272,7 @@ export function BoardView({ transport, search = '', onSearch }) {
   const [dragId, setDragId] = useState(null)
   const [dropColumn, setDropColumn] = useState(null)
   const [pending, setPending] = useState(null)
+  const [statusPending, setStatusPending] = useState(null)
   const [actionError, setActionError] = useState(null)
   const [busy, setBusy] = useState(false)
   const [openCardId, setOpenCardId] = useState(null)
@@ -1308,6 +1319,32 @@ export function BoardView({ transport, search = '', onSearch }) {
     moveCard(cardId, columnId)
   }, [data, moveCard])
 
+  /** k6006: смена статуса идёт тем же card_change, что правка полей, - одним роутом change. */
+  const changeStatus = useCallback(async () => {
+    if (!statusPending) return
+    if (typeof api.call !== 'function') {
+      setActionError(NOT_CONNECTED_TITLE)
+      setStatusPending(null)
+      return
+    }
+    setBusy(true)
+    setActionError(null)
+    try {
+      await api.call('change', { id: statusPending.cardId, patch: statusPatch(statusPending.to) })
+      setStatusPending(null)
+      await refresh()
+    } catch (cause) {
+      setActionError(cause?.message ?? String(cause))
+    } finally {
+      setBusy(false)
+    }
+  }, [api, refresh, statusPending])
+
+  const requestStatus = useCallback((cardId, next) => {
+    setActionError(null)
+    setStatusPending({ cardId, to: next })
+  }, [])
+
   const dnd = useMemo(() => ({
     dragId,
     dropColumn,
@@ -1346,6 +1383,10 @@ export function BoardView({ transport, search = '', onSearch }) {
             pending,
             cancelPending: () => setPending(null),
             confirmPending: () => pending && moveCard(pending.cardId, pending.columnId, true),
+            statusPending,
+            requestStatus,
+            confirmStatus: changeStatus,
+            cancelStatus: () => setStatusPending(null),
             refresh,
             refreshing: Boolean(state.refreshing),
             levers,
