@@ -114,7 +114,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   product: Object.freeze({
     scriptsDir: 'scripts',
     skillsDir: 'skills',
-    prePush: ['check-coverage-include', 'ci-local'],
+    prePush: ['check-coverage-include'],
     projectName: '',
     sourcePrefixes: Object.freeze([]),
     moneyPaths: Object.freeze([]),

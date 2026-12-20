@@ -7,7 +7,6 @@
     "node": ">=22"
   },
   "scripts": {
-    "prepare": "node scripts/install-hooks.mjs",
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
@@ -25,12 +24,8 @@
     "typecheck:all": "npm run typecheck && tsc -p tsconfig.e2e.json && tsc -p tsconfig.node.json && tsc -p src/test/tsconfig.json",
     "depcheck": "depcheck",
     "knip": "knip --no-progress",
-    "knip:budget": "node scripts/knip-budget.mjs",
-    "kanban:triage": "python scripts/kanban_blocked_triage.py",
-    "kanban:triage:dry": "python scripts/kanban_blocked_triage.py --dry-run",
-    "test:scripts": "node scripts/git-bash-path.mjs vitest run --config vitest.scripts.config.ts",
-    "gate:local": "npm run typecheck:all && npm run lint && npm run check:coverage-include && npm run test:scripts && node dsh-orchestrator/lib/guard/cli.mjs --strict",
-    "ci:local": "node scripts/ci-local.mjs"
+    "knip:budget": "node dsh-orchestrator/lib/cli/budget.mjs knip",
+    "test:scripts": "node scripts/git-bash-path.mjs vitest run --config vitest.scripts.config.ts"
   },
   "dependencies": {
     "date-fns": "^4.4.0",

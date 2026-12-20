@@ -1,32 +1,29 @@
-#!/usr/bin/env node
 /**
- * k4373: pre-push-гейт «не пушить при красном CI, кроме пуша с CI-фиксом».
+ * k5984: ворота «красный CI запрещает пуш, кроме пуша с CI-фиксом» (k4373) - код в бандле.
  *
- *   git push (хук)  → stdin: <local ref> <local sha> <remote ref> <remote sha>
- *   node scripts/pre-push.mjs        ручной прогон: судит текущую ветку, если она - ветка цикла
+ *   git push (хук) → stdin: <local ref> <local sha> <remote ref> <remote sha>
+ *   dsh-orchestrator ci-gate        ручной прогон: судит текущую ветку, если она - ветка цикла
  *
  * Правила (owner, 16.12.2026):
  *   - красный CI по отправляемому коммиту и в диапазоне нет CI-фикса → exit 1;
  *   - есть коммит с маркером «ci-red» → exit 0 (анти-дедлок: накопленное заливается с фиксом);
  *   - зелёный CI / нет статуса / статус от другого коммита → exit 0 (мягко, как guard).
- * Ветка цикла - pool.branch из scripts/process-config.json (не хардкод main).
- * Гейт вызывается из scripts/ci-local.mjs, который гоняет установленный pre-push хук.
+ * Чистые правила и доступ к статусу - ci-status.mjs; здесь только git и exit-коды.
  */
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
 
 import {
   ciFixCommits, parsePushRefs, poolBranch, poolPushRefs, prePushDecision, readCiStatus,
-} from '../dsh-orchestrator/lib/process/ci-status.mjs';
+} from './ci-status.mjs';
 
 /** git без наследования stdin: хук не должен отдать свои refs чужому процессу. */
 export function gitOutput(args, { cwd = process.cwd(), allowFail = false } = {}) {
   try {
     return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-  } catch (e) {
+  } catch (error) {
     if (allowFail) return null;
-    throw e;
+    throw error;
   }
 }
 
@@ -43,7 +40,7 @@ export function commitsInRange(from, to, cwd = process.cwd()) {
       const [sha, ...rest] = chunk.split('\x1f');
       return { sha: sha.trim(), message: rest.join('\x1f') };
     })
-    .filter((c) => c.sha);
+    .filter((commit) => commit.sha);
 }
 
 /** stdin хука; пусто для TTY (ручной запуск) или закрытого stdin. */
@@ -74,21 +71,24 @@ export function resolvePushRange({ refsInput = '', branch, cwd = process.cwd(), 
   };
 }
 
-export function main({ refsInput = readStdinRefs(), cwd = process.cwd(), status = readCiStatus() } = {}) {
-  const branch = poolBranch();
+/**
+ * Решение ворот: строки отчёта и код возврата. Отдельно от печати - тестируется без выхода.
+ * status по умолчанию читается из store проекта cwd; передай его явно, чтобы не ходить в store.
+ */
+export function gate({ refsInput = readStdinRefs(), cwd = process.cwd(), branch = poolBranch(), status = readCiStatus({ root: cwd }) } = {}) {
   const range = resolvePushRange({ refsInput, branch, cwd });
-  if (range.skip) {
-    console.log('pre-push: ' + range.skip);
-    return 0;
-  }
+  if (range.skip) return { code: 0, lines: ['pre-push: ' + range.skip] };
   const commits = commitsInRange(range.remoteSha, range.localSha, cwd) ?? [];
   const fixes = ciFixCommits(commits);
   const decision = prePushDecision({ status, branch, remoteSha: range.remoteSha, hasCiFix: fixes.length > 0 });
-  console.log('pre-push: ' + decision.reason);
-  if (fixes.length) console.log('pre-push: CI-фикс в диапазоне: ' + fixes.map((c) => c.sha.slice(0, 10)).join(', '));
-  return decision.block ? 1 : 0;
+  const lines = ['pre-push: ' + decision.reason];
+  if (fixes.length) lines.push('pre-push: CI-фикс в диапазоне: ' + fixes.map((commit) => commit.sha.slice(0, 10)).join(', '));
+  return { code: decision.block ? 1 : 0, lines };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exit(main());
+/** CLI: печать решения и код возврата (без process.exit - bin/cli ставит exitCode). */
+export function main(options = {}) {
+  const result = gate(options);
+  for (const line of result.lines) console.log(line);
+  return result.code;
 }

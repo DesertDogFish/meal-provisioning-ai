@@ -340,10 +340,10 @@ if (ciMode) {
     try { body = projectFs.readFileSync(p, 'utf8'); } catch { body = ''; }
     const hookProblem = hookBodyProblem(name, body);
     if (hookProblem) {
-      add('хуки', `git-хук ${name}: ${hookProblem}`, 'выполни: node scripts/install-hooks.mjs (он ставится и через npm ci / worktree add)');
+      add('хуки', `git-хук ${name}: ${hookProblem}`, 'выполни hook_install (инструмент плагина) - он ставит управляемые хуки в общий git-каталог');
     }
   }
-  if (!problems.some((p) => p.rule === 'хуки')) ok.push('хуки: pre-commit и commit-msg стоят от генератора');
+  if (!problems.some((p) => p.rule === 'хуки')) ok.push('хуки: pre-commit и commit-msg стоят от плагина');
 } catch { /* нет git — проверка не блокирует */ }
 
 if (!ciMode) {
