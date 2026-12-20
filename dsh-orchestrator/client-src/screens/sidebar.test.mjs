@@ -249,15 +249,58 @@ test('две колонки: слева Todo, справа In Progress → Pre-r
   assert.ok(left && right)
   assert.deepEqual([...left.querySelectorAll('.sb-group-name')].map((n) => n.textContent), ['Todo'])
   assert.deepEqual([...right.querySelectorAll('.sb-group-name')].map((n) => n.textContent), ['In Progress', 'Review', 'Testing', 'Pre-release'])
-  // Дети эпика не дублируются отдельными карточками, эпик показывает прогресс 1/2
+  // Ребёнок из колонки эпика не дублируется отдельной карточкой, эпик показывает прогресс 1/2
   assert.equal(left.querySelectorAll('.sb-card').length, 0)
   assert.equal(text(left, '.sb-epic-count'), '1/2')
   assert.equal(right.querySelectorAll('.sb-epic').length, 0)
+  // Ребёнок из чужой колонки (In Progress при эпике в Todo) остаётся в своей группе
+  assert.deepEqual([...right.querySelectorAll('.sb-card-id')].map((node) => node.textContent), ['e1-2', 'k8'])
   // Клик по эпику раскрывает подзадачи
   await view.click(left.querySelector('.sb-epic-head'))
   const kids = [...left.querySelectorAll('.sb-epic-children .sb-card-id')].map((n) => n.textContent)
   assert.deepEqual(kids, ['e1-1', 'e1-2'])
   assert.equal(left.querySelector('.sb-epic-head').getAttribute('aria-expanded'), 'true')
+  await view.unmount()
+})
+
+test('k6027: In Progress не пустеет, когда все карточки - дети эпика из Todo', async () => {
+  const cards = [
+    card('e1', 'todo'),
+    card('e1-1', 'in_progress', { parent: 'e1', orderNo: 1, status: 'running', agent: 'coder-1m' }),
+    card('e1-2', 'in_progress', { parent: 'e1', orderNo: 2, status: 'blocked' }),
+  ]
+  const view = await mount(fakeTransport({ cards }))
+  const group = [...view.host.querySelectorAll('.sb-group')]
+    .find((node) => node.querySelector('.sb-group-name')?.textContent === 'In Progress')
+  assert.ok(group, 'нет группы In Progress')
+  assert.equal(group.querySelector('.sb-count').textContent, '2')
+  assert.deepEqual([...group.querySelectorAll('.sb-card-id')].map((node) => node.textContent), ['e1-1', 'e1-2'])
+  assert.equal(group.querySelector('.sb-empty'), null, 'In Progress показывает пустое состояние вместо карточек')
+  await view.unmount()
+})
+
+test('k6027: карточка In Progress отдаёт id, заголовок, агента и статус', async () => {
+  const view = await mount(fakeTransport())
+  const group = [...view.host.querySelectorAll('.sb-group')]
+    .find((node) => node.querySelector('.sb-group-name')?.textContent === 'In Progress')
+  const rows = [...group.querySelectorAll('.sb-card')]
+  assert.deepEqual(rows.map((node) => node.querySelector('.sb-card-id').textContent), ['k3', 'k4'])
+  assert.deepEqual(rows.map((node) => node.querySelector('.sb-card-title').textContent), ['Задача k3', 'Задача k4'])
+  assert.deepEqual(rows.map((node) => node.getAttribute('data-status')), ['running', 'waiting'])
+  assert.deepEqual(rows.map((node) => node.querySelector('.sb-card-agent')?.textContent ?? null), ['coder-1m', null])
+  assert.deepEqual(rows.map((node) => node.querySelector('.sb-status').getAttribute('data-status')), ['running', 'waiting'])
+  assert.equal(group.querySelector('.sb-count').textContent, '2', 'счётчик расходится со списком')
+  await view.unmount()
+})
+
+test('k6027: пустая колонка In Progress - счётчик 0 и пустое состояние', async () => {
+  const view = await mount(fakeTransport({ cards: [card('k1', 'todo')] }))
+  const group = [...view.host.querySelectorAll('.sb-group')]
+    .find((node) => node.querySelector('.sb-group-name')?.textContent === 'In Progress')
+  assert.ok(group, 'нет группы In Progress')
+  assert.equal(group.querySelector('.sb-count').textContent, '0')
+  assert.equal(group.querySelectorAll('.sb-card').length, 0)
+  assert.equal(group.querySelector('.sb-empty')?.textContent, 'Карточек нет')
   await view.unmount()
 })
 
