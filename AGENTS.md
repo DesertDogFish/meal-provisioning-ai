@@ -10,7 +10,7 @@
 - [backend/README.md](backend/README.md) — устройство бэкенда, конфигурация, эндпоинты.
 - [docs/e2e.md](docs/e2e.md) — E2E-стенды, порты, запуск Playwright.
 - [provisions/design-pack/](provisions/design-pack/) — дизайн-система; макеты — `provisions/design-lab/`.
-- Продуктовые памятки: [domain-rules](skills/domain-rules.md), [coding-rules](skills/coding-rules.md), [migrations](skills/migrations.md), [design-parity](skills/design-parity.md), [port-mock](skills/port-mock.md), [port-review](skills/port-review.md), [docs-sync](skills/docs-sync.md), [mock-port](skills/mock-port/SKILL.md).
+- Продуктовые памятки: [domain-rules](skills/domain-rules.md), [testing](skills/testing.md), [migrations](skills/migrations.md), [design-parity](skills/design-parity.md), [port-mock](skills/port-mock.md), [port-review](skills/port-review.md), [docs-sync](skills/docs-sync.md), [mock-port](skills/mock-port/SKILL.md).
 
 ## Стек
 

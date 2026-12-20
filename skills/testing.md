@@ -1,6 +1,6 @@
 # Skill: тесты и проверки (копии команд, не изобретай свои)
 
-Здесь только команды прогонов; когда и какие тесты писать — `skills/test-task.md`.
+Здесь только команды прогонов; когда и какие тесты писать — процессный скил бандла `test-task`.
 
 ## Ограничения среды агента (проверяй, а не предполагай)
 - `docker info` отвечает → полный `mvn test` и e2e можно гонять. PostgreSQL для тестов поднимает
@@ -72,7 +72,7 @@ cmd.exe /c "mvn -B -o test -DforkCount=0 -Dtest=ArchitectureBoundariesTest -Dfai
   должны давать **0 нарушений**; 6 «замороженных» (`FreezingArchRule`) падают только на новом коде.
 - Baseline — `backend/src/test/resources/archunit_store` (коммитится). Только уменьшается;
   `-Darchunit.freeze.refreeze=true` — осознанный refreeze с ревью, а не способ протащить нарушение.
-- Правила и политика — ADR 18 в `ARCHITECTURE.md`; что писать в коде — `skills/coding-rules.md`.
+- Правила и политика — ADR 18 в `ARCHITECTURE.md`; что писать в коде — процессный скил бандла `coding-rules`.
 
 ## Между прогонами
 - С Docker чистить БД вручную не нужно: `SharedPostgres` держит один контейнер на JVM и
