@@ -2,8 +2,9 @@
  * k5977: пути рантайма бандла - свои модули вместо CLI-обёрток продукта.
  *
  * Рантайм не знает раскладку продукта: процессные команды запускают модули бандла
- * (lib/...), а продуктовые скрипты - только по явной настройке product.scriptsDir.
- * Пустая строка в настройке означает изоляцию: продуктовый скрипт не вызывается.
+ * (lib/...), а продуктовые скрипты и файлы данных - только по явной настройке
+ * product.scriptsDir (productScript, productFile, productRel).
+ * Пустая строка в настройке означает изоляцию: продуктовый файл не читается и не запускается.
  * Раскладку пакета знает только этот модуль: остальные зовут bundleModule/bundleArgs.
  */
 import fs from 'node:fs';
@@ -64,12 +65,26 @@ export function productScriptsDir(options = {}) {
   return String(productConfig(options).scriptsDir ?? '').trim();
 }
 
-/** Продуктовый скрипт по имени из настроенного каталога или null, если он не настроен/нет файла. */
-export function productScript(name, { root = currentProjectRoot(), settings } = {}) {
+/**
+ * Путь продуктового файла внутри настроенного каталога или null в изоляции.
+ * Каталог - product.scriptsDir; имя - любое (JSON, markdown, .mjs), вложенность через '/'.
+ */
+export function productFile(name, { root = currentProjectRoot(), settings } = {}) {
   const dir = productScriptsDir({ root, settings });
   if (!dir) return null;
-  const file = path.resolve(root, dir, String(name) + '.mjs');
-  return fs.existsSync(file) ? file : null;
+  return path.resolve(root, dir, String(name).replace(/\\/g, '/'));
+}
+
+/** Путь продуктового файла относительно корня проекта (POSIX) или null в изоляции: для git и подписей. */
+export function productRel(name, { root = currentProjectRoot(), settings } = {}) {
+  const file = productFile(name, { root, settings });
+  return file ? path.relative(root, file).split(path.sep).join('/') : null;
+}
+
+/** Продуктовый скрипт по имени из настроенного каталога или null, если он не настроен/нет файла. */
+export function productScript(name, options = {}) {
+  const file = productFile(String(name) + '.mjs', options);
+  return file && fs.existsSync(file) ? file : null;
 }
 
 /** Команда продуктового скрипта для печати в подсказке; '' - не настроен. */

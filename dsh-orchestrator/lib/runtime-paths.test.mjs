@@ -7,8 +7,8 @@ import test from 'node:test';
 
 import { withProjectRoot } from './project-root.mjs';
 import {
-  bundleArgs, bundleCommand, bundleModule, productCommand, productCoverageInclude, productMigrationPath,
-  productMoneyPaths, productPrePush, productProjectName, productRulePaths, productScript, productScriptsDir,
+  bundleArgs, bundleCommand, bundleModule, productCommand, productCoverageInclude, productFile, productMigrationPath,
+  productMoneyPaths, productPrePush, productProjectName, productRel, productRulePaths, productScript, productScriptsDir,
   productSkillsDir, productSourcePrefixes, productTestCommands, productTypecheckInclude,
 } from './runtime-paths.mjs';
 
@@ -51,6 +51,21 @@ test('k6022: productScript ищет в корне проекта guard, а не 
     assert.equal(fromRoot, path.join(root, 'scripts', 'check-coverage-include.mjs'));
     assert.equal(productScript('check-coverage-include', { root }), fromRoot, 'явный корень даёт тот же файл');
     assert.equal(path.dirname(path.dirname(fromRoot)), root, 'чужое дерево (cwd) не использовано');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('k6023: productFile/productRel - файлы продукта только из настроенного каталога, пустой - изоляция', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'k6023-'));
+  try {
+    const settings = { scriptsDir: 'tools/scripts' };
+    assert.equal(productFile('inject-template.md', { root, settings }), path.join(root, 'tools', 'scripts', 'inject-template.md'));
+    assert.equal(productRel('inject-template.md', { root, settings }), 'tools/scripts/inject-template.md');
+    assert.equal(productRel('docs/rules.md', { root, settings }), 'tools/scripts/docs/rules.md');
+    const isolated = { scriptsDir: '' };
+    assert.equal(productFile('inject-template.md', { root, settings: isolated }), null);
+    assert.equal(productRel('inject-template.md', { root, settings: isolated }), null);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

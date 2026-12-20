@@ -48,7 +48,7 @@ import { collectSignalsOnce } from './signals.mjs';
 import { archiveStaleInjects } from '../inject-rules.mjs';
 
 import { sweepImprovements } from './improvements.mjs';
-import { bundleArgs } from '../runtime-paths.mjs';
+import { bundleArgs, productFile } from '../runtime-paths.mjs';
 import { runBoardPing } from './board-ping.mjs';
 
 
@@ -518,7 +518,9 @@ function journalRotationSettings(config) {
   if (!rotation) return null;
   const root = typeof rotation.root === 'string' && rotation.root.trim() ? path.resolve(rotation.root) : '';
   if (!root) throw new Error('journalRotation.root: каталог репозитория обязателен');
-  const budget = rotation.budget ?? JSON.parse(fs.readFileSync(path.join(root, 'scripts', 'process-budget.json'), 'utf8'));
+  const budgetFile = productFile('process-budget.json', { root });
+  const budget = rotation.budget
+    ?? (budgetFile && fs.existsSync(budgetFile) ? JSON.parse(fs.readFileSync(budgetFile, 'utf8')) : {});
   const caps = budget?.journalKb && typeof budget.journalKb === 'object' ? budget.journalKb : {};
   const journals = Object.entries(caps)
     .map(([file, kb]) => ({ file, budgetKb: Number(kb) }))

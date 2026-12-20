@@ -30,5 +30,7 @@ describe('переносимость guard', () => {
     assert.equal(typeof verdict.ci, 'boolean');
     assert.ok(Array.isArray(verdict.problems));
     assert.ok(Array.isArray(verdict.ok));
+    // k6023: изоляция продукта не молчит - пропущенные продуктовые проверки названы.
+    assert.ok(verdict.notes.some((n) => /продукт не настроен/.test(n)), 'изоляция продукта названа в notes');
   });
 });

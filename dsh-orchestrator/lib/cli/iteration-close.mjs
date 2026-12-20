@@ -47,7 +47,7 @@ import { readJournalTexts } from '../services/iteration-journal.mjs';
 import {
   MEASURED_VALUE_FIELDS, gateStageCount, gatesRetroLine, gatesValue, manualFieldError, measuredFieldValues, metricsForCard,
 } from '../services/iteration-metrics.mjs';
-import { bundleArgs, bundleCommand } from '../runtime-paths.mjs';
+import { bundleArgs, bundleCommand, productFile } from '../runtime-paths.mjs';
 
 
 const args = process.argv.slice(2);
@@ -84,7 +84,9 @@ const run = (cmd) => execSync(cmd, { stdio: 'pipe', encoding: 'utf8' });
 const dry = flag('dry-run');
 // Снимок журналов ДО записей: если финальный guard не чист, всё откатывается. Иначе совет
 // «повтори» после провала создаёт дубль итерации (случилось на итерации 61, 12.12.2026).
-const snapshot = dry ? new Map() : snapshotJournals(journalFiles(JOURNALS, ['scripts/inject-template.md']));
+// Инжект-шаблон - файл продукта: в изоляции его нет, снимок и правка ревизии пропускаются.
+const injectFile = productFile('inject-template.md');
+const snapshot = dry ? new Map() : snapshotJournals(journalFiles(JOURNALS, injectFile ? [injectFile] : []));
 // Номер итерации: единый источник - сервис итерации в пакете (суффиксы 13b/14b
 // и запрет двух раундов с одним номером).
 const iteration = nextIterationNumber({ paths: JOURNALS });
@@ -548,28 +550,29 @@ if (needBig) {
   const block = `\n### Большое ретро после итерации ${iteration} (${new Date().toISOString().slice(0, 10)})\n\n${bigRetro.trim()}\n`;
   if (dry) console.log(`[dry-run] дописал бы в ${FILES.cycle}:\n${block}`);
   else fs.appendFileSync(FILES.cycle, block);
-  try {
-    const injectPath = 'scripts/inject-template.md';
-    const injectText = fs.readFileSync(injectPath, 'utf8');
-    let archiveText = '';
+  if (injectFile) {
     try {
-      archiveText = fs.readFileSync('tasks/archive/improvement-cycle-history.md', 'utf8');
-    } catch { /* архива может не быть */ }
-    const confirmed = confirmedHypothesisIds({ rows: loadRegistry().rows, archiveText });
-    const missing = missingFromInject(confirmed, injectText, readRuleIds());
-    if (missing.length) {
-      console.warn(`ревизия инжекта не обновлена: подтверждённые H не перенесены: ${missing.join(', ')}`);
-    } else {
-      const next = injectText.replace(/Ревизия инжекта после итерации:\s*\d+/, `Ревизия инжекта после итерации: ${iteration}`);
-      if (next !== injectText) {
-        if (dry) console.log(`[dry-run] обновил бы ревизию инжекта: ${iteration}`);
-        else {
-          fs.writeFileSync(injectPath, next, 'utf8');
-          console.log(`ревизия инжекта обновлена: ${iteration}`);
+      const injectText = fs.readFileSync(injectFile, 'utf8');
+      let archiveText = '';
+      try {
+        archiveText = fs.readFileSync('tasks/archive/improvement-cycle-history.md', 'utf8');
+      } catch { /* архива может не быть */ }
+      const confirmed = confirmedHypothesisIds({ rows: loadRegistry().rows, archiveText });
+      const missing = missingFromInject(confirmed, injectText, readRuleIds());
+      if (missing.length) {
+        console.warn(`ревизия инжекта не обновлена: подтверждённые H не перенесены: ${missing.join(', ')}`);
+      } else {
+        const next = injectText.replace(/Ревизия инжекта после итерации:\s*\d+/, `Ревизия инжекта после итерации: ${iteration}`);
+        if (next !== injectText) {
+          if (dry) console.log(`[dry-run] обновил бы ревизию инжекта: ${iteration}`);
+          else {
+            fs.writeFileSync(injectFile, next, 'utf8');
+            console.log(`ревизия инжекта обновлена: ${iteration}`);
+          }
         }
       }
-    }
-  } catch { /* инжекта нет - не критично */ }
+    } catch { /* инжекта нет - не критично */ }
+  }
 }
 
 
@@ -669,14 +672,15 @@ try {
  */
 function commitJournals() {
   try {
-    const files = JOURNAL_FILES.filter((f) => fs.existsSync(f));
+    const journals = [...JOURNAL_FILES, ...(injectFile ? [injectFile] : [])];
+    const files = journals.filter((f) => fs.existsSync(f));
     const changed = execFileSync('git', ['status', '--porcelain', '--', ...files], { encoding: 'utf8' })
       .split(/\r?\n/).filter(Boolean).map((l) => l.slice(3).trim());
     let branch = '';
     try { branch = execFileSync('git', ['branch', '--show-current'], { encoding: 'utf8' }).trim(); } catch { branch = ''; }
     let pool = '';
     try { pool = poolBranch(); } catch { pool = ''; }
-    const plan = journalCommitPlan({ changed, branch, poolBranch: pool });
+    const plan = journalCommitPlan({ changed, branch, poolBranch: pool, journalFiles: journals });
     if (!plan.commit) {
       console.log('журналы: ' + plan.reason);
       return;

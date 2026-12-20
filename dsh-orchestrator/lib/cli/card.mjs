@@ -29,7 +29,7 @@ import { oldestDoneOverLimit } from '../guard/lib/board-done.mjs';
 import { loadProcessBudget, processSettings } from '../guard/lib/process-budget.mjs';
 import { analyzeIterations } from '../guard/rules/iteration-log.mjs';
 import { taskFileFromNote } from '../guard/rules/task-status.mjs';
-import { bundleArgs } from '../runtime-paths.mjs';
+import { bundleArgs, productFile } from '../runtime-paths.mjs';
 
 const DONE_COLUMN = 'c4';
 const IN_PROGRESS = 'c2';
@@ -192,7 +192,7 @@ function closeContext({ card, flags = {}, na = [], boardFile, deps, root = proce
   const journalFiles = ['tasks/metrics-log.md', 'tasks/retro-log.md', 'tasks/improvement-cycle.md', 'tasks/metrics-raw.jsonl'];
   return {
     card, flags, data, doneColumn, taskRel, doneRel, retro, root, deps, boardFile,
-    doneLimit: processSettings(loadProcessBudget(path.resolve(root, 'scripts/process-budget.json'))).doneLimit,
+    doneLimit: processSettings(loadProcessBudget(productFile('process-budget.json', { root }))).doneLimit,
     push: flags.push === true || flags.push === 'true',
     forwarded: [
       ...FORWARDED.flatMap((k) => (str(flags[k]) ? ['--' + k, str(flags[k])] : [])),

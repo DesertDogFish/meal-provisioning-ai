@@ -33,6 +33,7 @@ import { injectSyncReport, readRuleIds } from '../rules/inject-sync.mjs';
 import { boardStatusDrift } from '../rules/task-status.mjs';
 import { openTimerSummary } from '../rules/timer-journal.mjs';
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
+import { productFile } from '../../runtime-paths.mjs';
 import { mainProjectRoot, projectFs, projectRoot } from '../context.mjs';
 import { readMeasurementStates } from './measurement-pauses.mjs';
 import { isKnowledgeArchived } from '../../process/knowledge-archive.mjs';
@@ -90,7 +91,8 @@ function driftIterations() {
 function driftInject() {
   // k5896: гипотезы/теории в экспорт-архиве - не действующие сущности, сверять инжект не с чем.
   if (isKnowledgeArchived({ fs: projectFs })) return { archived: true, confirmed: 0, missing: [], dead: [], rev: 0, listed: 0 };
-  const inject = readIf('scripts/inject-template.md');
+  const injectFile = productFile('inject-template.md');
+  const inject = injectFile ? readIf(injectFile) : null;
   if (inject == null) return { error: 'нет инжекта' };
   // k5887: реестр H - из store; Markdown - только пока store пуст (переходный фолбэк).
   // Store с H не требует файла: текст для разбора наблюдений строится из записей.

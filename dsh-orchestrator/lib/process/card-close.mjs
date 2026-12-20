@@ -228,12 +228,13 @@ export function appendResults(text, results, evidence = '') {
 
 /* ---------- журналы и откат ---------- */
 
+// Продуктовый инжект-шаблон сюда не входит: его путь знает product.scriptsDir,
+// снимок и коммит инжекта делает iteration-close (lib/process/iteration-journals.mjs).
 export const JOURNAL_FILES = [
   'tasks/metrics-log.md',
   'tasks/retro-log.md',
   'tasks/improvement-cycle.md',
   'tasks/metrics-raw.jsonl',
-  'scripts/inject-template.md',
   'docs/dashboard.md',
 ];
 

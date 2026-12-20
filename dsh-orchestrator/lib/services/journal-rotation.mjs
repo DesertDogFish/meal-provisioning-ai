@@ -21,13 +21,14 @@ import { rotationFor, rotationForKind } from '../process/journal-rotation.mjs';
 import { processSettings } from '../guard/lib/process-budget.mjs';
 import { workspaceJournalPaths } from './iteration.mjs';
 import { isCliEntry } from '../cli-entry.mjs';
+import { productFile } from '../runtime-paths.mjs';
 
-/** Файл бюджета процесса: окно ротации и потолки журналов. */
-const BUDGET_FILE = 'scripts/process-budget.json';
-
+/** Бюджет процесса из product.scriptsDir: окно ротации и потолки журналов; в изоляции - дефолты. */
 function readBudget(root) {
+  const file = productFile('process-budget.json', { root });
+  if (!file) return {};
   try {
-    return JSON.parse(fs.readFileSync(path.resolve(root, BUDGET_FILE), 'utf8'));
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
     return {};
   }

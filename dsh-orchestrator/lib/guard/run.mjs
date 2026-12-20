@@ -47,7 +47,7 @@ import { countOpenFlakes } from './lib/flakes-counter.mjs';
 import { oldestDoneOverLimit } from './lib/board-done.mjs';
 import { finishedWithoutMetric } from './lib/journal-freshness.mjs';
 import { loadWaivers, waivedProblem } from './lib/waivers.mjs';
-import { BUDGET_FILE, budgetIncreases, budgetProblems, loadProcessBudget, measureProcess, processSettings } from './lib/process-budget.mjs';
+import { budgetIncreases, budgetProblems, loadProcessBudget, measureProcess, processBudgetFile, processBudgetLabel, processSettings } from './lib/process-budget.mjs';
 import { candidateAgeProblems, iterationDatesFromMetrics, parsePractices, practicesBudgetProblems } from './lib/practices.mjs';
 import { theoryGateProblems } from './lib/theories.mjs';
 import { cardIterations, currentIteration, gateProblems, isInCard, isKnownStatus, parseFeedback, statusRef } from './lib/feedback-registry.mjs';
@@ -82,7 +82,7 @@ import { readTheoryRegistry } from '../services/theories.mjs';
 import { readHypothesisRegistry } from '../services/hypotheses.mjs';
 import { formatInjectBudgetLine, injectBudgetStatus } from '../services/inject-source.mjs';
 import {
-  bundleArgs, bundleModule, productCommand, productCoverageInclude, productScript, productScriptsDir, productSourcePrefixes,
+  bundleArgs, bundleModule, productCommand, productCoverageInclude, productFile, productRel, productScript, productScriptsDir, productSourcePrefixes,
 } from '../runtime-paths.mjs';
 /**
  * k5805: движок guard. Тело перенесено из scripts/guard.mjs дословно - правила и пороги
@@ -406,15 +406,21 @@ if (gatesConfig.forbidBypass === true) {
   else ok.push('обходы: маркеров в последних итерациях нет (gates.forbidBypass=true)');
 }
 
-if (projectFs.existsSync(BUDGET_FILE) && projectFs.existsSync('scripts/inject-template.md')) {
+// k6023: явная изоляция продукта не выглядит «всё чисто» - пропущенные продуктовые проверки
+// называются, а собственные проверки guard продолжают работать.
+const productDir = productScriptsDir();
+if (!productDir || !projectFs.existsSync(productDir)) notes.push('продукт не настроен (product.scriptsDir пуст или каталога нет): продуктовые проверки (бюджеты, инжект, coverage-include) пропущены - это изоляция, а не чистота');
+const budgetFile = processBudgetFile();
+const injectFile = productFile('inject-template.md');
+if (budgetFile && projectFs.existsSync(budgetFile) && injectFile && projectFs.existsSync(injectFile)) {
   const budget = processBudget;
-  const actual = measureProcess({ injectText: projectFs.readFileSync('scripts/inject-template.md', 'utf8') });
+  const actual = measureProcess({ injectText: projectFs.readFileSync(injectFile, 'utf8') });
   const issues = budgetProblems(actual, budget);
-  if (issues.length) add('process-budget', issues.join('; '), 'уменьши инжект/журналы или зафиксируй новую цену с причиной в ' + BUDGET_FILE);
+  if (issues.length) add('process-budget', issues.join('; '), 'уменьши инжект/журналы или зафиксируй новую цену с причиной в ' + processBudgetLabel());
   else ok.push(`process-budget: инжект ${actual.blocks} блоков / ${actual.hypotheses} H, журналы в бюджете`);
   // Храповик: бюджет нельзя поднять молча — только с машинной записью waiver.
   try {
-    const before = JSON.parse(projectExecFileSync('git', ['show', 'HEAD:' + BUDGET_FILE], { encoding: 'utf8' }));
+    const before = JSON.parse(projectExecFileSync('git', ['show', 'HEAD:' + productRel('process-budget.json')], { encoding: 'utf8' }));
     const raised = budgetIncreases(before, budget);
     const budgetWaivers = loadWaivers().records;
     const okRaised = raised.filter((k) => budgetWaivers.some((r) => r.rule === 'process-budget' && r.id === k));
@@ -460,13 +466,16 @@ try {
       add('бюджеты', `${file}: бюджет ослаблен ${key} ${before} -> ${after}`, `верни бюджет обратно или добавь waiver в tasks/waivers.jsonl: {"rule":"budget:${file}","id":"${key}","reason":"...","owner":"...","until":"..."}`);
     }
   };
+  // Продуктовые файлы бюджетов - только по product.scriptsDir; в изоляции сверять нечего.
   const jsonSpec = [
-    { file: 'scripts/lint-budget.json', pick: (j) => j.budgets ?? {}, direction: 'max' },
-    { file: 'scripts/dep-budget.json', pick: (j) => j, direction: 'max' },
-    { file: 'scripts/dup-budget.json', pick: (j) => j, direction: 'max' },
-    { file: 'scripts/coverage-baseline.json', pick: (j) => j.modules ?? {}, direction: 'min' },
+    { name: 'lint-budget.json', pick: (j) => j.budgets ?? {}, direction: 'max' },
+    { name: 'dep-budget.json', pick: (j) => j, direction: 'max' },
+    { name: 'dup-budget.json', pick: (j) => j, direction: 'max' },
+    { name: 'coverage-baseline.json', pick: (j) => j.modules ?? {}, direction: 'min' },
   ];
-  for (const { file, pick, direction } of jsonSpec) {
+  for (const { name, pick, direction } of jsonSpec) {
+    const file = productRel(name);
+    if (!file) continue;
     const head = headText(file);
     const work = workText(file);
     if (!head || !work) continue;
@@ -475,18 +484,20 @@ try {
     } catch { /* битый JSON ловит свой гейт */ }
   }
   const textSpec = [
-    { file: 'scripts/bundle-size.mjs', re: /DEFAULT_BASELINE\s*=\s*(\d+(?:\.\d+)?)/, direction: 'max', key: 'DEFAULT_BASELINE' },
+    { name: 'bundle-size.mjs', re: /DEFAULT_BASELINE\s*=\s*(\d+(?:\.\d+)?)/, direction: 'max', key: 'DEFAULT_BASELINE' },
     { file: 'backend/pom.xml', re: /<minimum>([\d.]+)<\/minimum>/, direction: 'min', key: 'jacoco-minimum' },
     { file: 'vitest.config.ts', re: /thresholds:\s*\{[^}]*lines:\s*(\d+)/s, direction: 'min', key: 'vitest-lines' },
   ];
-  for (const { file, re, direction, key } of textSpec) {
-    const head = headText(file);
-    const work = workText(file);
+  for (const { name, file, re, direction, key } of textSpec) {
+    const target = name ? productRel(name) : file;
+    if (!target) continue;
+    const head = headText(target);
+    const work = workText(target);
     if (!head || !work) continue;
     const before = extractNumber(head, re);
     const after = extractNumber(work, re);
     if (before == null || after == null) continue;
-    checkLoosening(file, { [key]: before }, { [key]: after }, direction);
+    checkLoosening(target, { [key]: before }, { [key]: after }, direction);
   }
 }
 
@@ -1182,7 +1193,7 @@ const confirmedHypotheses = () => {
 const injectSync = driftReport?.inject;
 if (!knowledgeArchived && injectSync && !injectSync.error) {
   if (injectSync.missing.length) {
-    add('инжект', `scripts/inject-template.md не обновлён после проверки гипотез: ${injectSync.missing.join(', ')} подтверждены, но не упомянуты в инжекте`, 'добавить гипотезу в строку «Гипотезы в инжекте» и при необходимости ее правило');
+    add('инжект', `инжект не обновлён после проверки гипотез: ${injectSync.missing.join(', ')} подтверждены, но не упомянуты в инжекте`, 'добавить гипотезу в строку «Гипотезы в инжекте» и при необходимости ее правило');
   } else {
     ok.push(`инжект: ${injectSync.listed} в списке, подтверждённые не потеряны`);
   }
@@ -1485,9 +1496,9 @@ if (readJournals().retroText) {
   }
 }
 
-if (!knowledgeArchived && projectFs.existsSync(cyc) && readJournals().retroText && projectFs.existsSync('scripts/inject-template.md')) {
+if (!knowledgeArchived && projectFs.existsSync(cyc) && readJournals().retroText && injectFile && projectFs.existsSync(injectFile)) {
   const retro = readJournals().retroText;
-  const inject = projectFs.readFileSync('scripts/inject-template.md', 'utf8');
+  const inject = projectFs.readFileSync(injectFile, 'utf8');
   const iters = [...retro.matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1]));
   const last = iters.length ? Math.max(...iters) : 0;
   if (last) {
@@ -1662,7 +1673,7 @@ if (cycText) {
     add(
       'гипотезы',
       `открыты с ${ready.length} и более наблюдениями и без вердикта: ${ready.map((r) => `${r.id}(n=${r.n})`).join(', ')}`,
-      'дать вердикт: node scripts/hypotheses.mjs verdict <H> --status подтверждена|опровергнута|снята --evidence "…" (и обновить scripts/inject-template.md, если правило принято)',
+      'дать вердикт: node scripts/hypotheses.mjs verdict <H> --status подтверждена|опровергнута|снята --evidence "…" (и обновить инжект, если правило принято)',
     );
   } else if (hypStatus.open.length) {
     const top = hypStatus.open.map((r) => `${r.id}=${r.n}`).join(' ');
@@ -1785,8 +1796,8 @@ if (board) {
 
 // 7з) тест-заглушка: тест не импортирует свой модуль → покрытие ложное (k2040, совет #10)
 if (projectFs.existsSync('src')) {
-  const allowPath = 'scripts/guard-test-stub-legacy.txt';
-  const rep = stubReport({ root: 'src', allowText: projectFs.existsSync(allowPath) ? projectFs.readFileSync(allowPath, 'utf8') : '' });
+  const allowPath = productFile('guard-test-stub-legacy.txt');
+  const rep = stubReport({ root: 'src', allowText: allowPath && projectFs.existsSync(allowPath) ? projectFs.readFileSync(allowPath, 'utf8') : '' });
   if (rep.stubs.length) {
     add('тесты', 'тестов-заглушек: ' + rep.stubs.length + ' (' + rep.stubs.slice(0, 3).map((r) => r.file + ': ' + r.base).join('; ') + ')', 'импортировать модуль в тест или внести в scripts/guard-test-stub-legacy.txt с причиной; разбор: node scripts/guard-test-stub.mjs');
   } else {

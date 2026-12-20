@@ -14,6 +14,7 @@
 import fs from 'node:fs';
 
 import { isInCard, isOpen, parseFeedback, readRegistry, writeRegistry } from '../guard/lib/feedback-registry.mjs';
+import { productFile } from '../runtime-paths.mjs';
 
 const FILE = 'tasks/agent-feedback.md';
 const argv = process.argv.slice(2);
@@ -26,7 +27,15 @@ const readIf = (p) => {
     return null;
   }
 };
-const hasIn = (path, re) => {
+/**
+ * Продуктовый путь правила: правила указывают файлы относительно scriptsDir.
+ * null - продукт изолирован, проверять нечего (совет остаётся открытым, это честно).
+ */
+const productPathOf = (file) => productFile(String(file).replace(/^scripts[\\/]/, ''));
+
+const hasIn = (file, re) => {
+  const path = productPathOf(file);
+  if (!path) return false;
   const t = readIf(path);
   return !!t && re.test(t);
 };

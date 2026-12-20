@@ -20,7 +20,7 @@ import { calibrationRecordsFromStore } from '../estimate.mjs';
 import { readJournalTexts } from '../services/iteration-journal.mjs';
 import { removalJournalPath, readRemovals, removalsSince } from '../process/worktree-journal.mjs';
 import { renderTickReport } from '../tick-report.mjs';
-import { bundleModule } from '../runtime-paths.mjs';
+import { bundleModule, productFile } from '../runtime-paths.mjs';
 
 const ROOT = process.env.TICK_REPORT_ROOT ? path.resolve(process.env.TICK_REPORT_ROOT) : mainCheckoutRoot(process.cwd());
 
@@ -223,8 +223,14 @@ function tailIds(ids, max = 10) {
   return ['… всего ' + ids.length].concat(ids.slice(-max));
 }
 
+/** Продуктовый файл по имени: в изоляции чтение честно пустое, а не из чужого scripts/. */
+function readProduct(name) {
+  const file = productFile(name, { root: ROOT });
+  return file ? readRel(path.relative(ROOT, file)) : { text: '', error: 'product.scriptsDir не настроен' };
+}
+
 function injectIds() {
-  const text = readRel('scripts/inject-template.md').text;
+  const text = readProduct('inject-template.md').text;
   const line = text.split(/\r?\n/).find((l) => /Гипотезы в инжекте:/.test(l)) ?? '';
   return [...new Set([...line.matchAll(/\bH\d+\b/g)].map((m) => m[0]))];
 }
@@ -252,7 +258,8 @@ function collectHypotheses(lastIteration) {
   }
   const confirmedRows = rows.filter((r) => /^подтверждена/i.test(r.status));
   const confirmedNow = confirmedRows.filter((r) => observed.has(r.id) || (iter?.card && String(r.evidence).includes(iter.card)));
-  const rulesRes = readJsonRel('scripts/confirmed-rules.json');
+  const rulesFile = productFile('confirmed-rules.json', { root: ROOT });
+  const rulesRes = rulesFile ? readJsonRel(path.relative(ROOT, rulesFile)) : { value: null, error: 'product.scriptsDir не настроен' };
   const ruleIds = (rulesRes.value?.rules ?? []).map((r) => r.id);
   return {
     openCount: rows.filter((r) => isOpen(r.status)).length,

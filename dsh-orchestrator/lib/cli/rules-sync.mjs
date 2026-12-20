@@ -5,10 +5,13 @@
  * и доказательства), чтобы список H в инжекте можно было держать коротким (≤10).
  */
 import fs from 'node:fs';
+import path from 'node:path';
 
 import { REGISTRY_MD, parseRegistry } from '../guard/lib/hypothesis-registry.mjs';
+import { productFile } from '../runtime-paths.mjs';
 
-const OUT = 'scripts/confirmed-rules.json';
+// Реестр правил - файл продукта: в изоляции писать его некуда и незачем.
+const OUT = productFile('confirmed-rules.json');
 const ARCHIVE = 'tasks/archive/improvement-cycle-history.md';
 
 /**
@@ -37,6 +40,10 @@ export function collectConfirmedRules(liveText, archiveText) {
 
 const isMain = process.argv[1] && import.meta.url === new URL('file://' + process.argv[1].replace(/\\/g, '/')).href;
 if (isMain) {
+  if (!OUT || !fs.existsSync(path.dirname(OUT))) {
+    console.log('product.scriptsDir не настроен или каталога нет: реестр правил продукта не пишется');
+    process.exit(0);
+  }
   const live = fs.existsSync(REGISTRY_MD) ? fs.readFileSync(REGISTRY_MD, 'utf8') : '';
   const archive = fs.existsSync(ARCHIVE) ? fs.readFileSync(ARCHIVE, 'utf8') : '';
   const rules = collectConfirmedRules(live, archive);

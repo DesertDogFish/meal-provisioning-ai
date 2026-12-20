@@ -9,8 +9,14 @@ import fs from 'node:fs';
 
 import { injectDeadIds, cleanInjectLine } from '../guard/lib/inject-hygiene.mjs';
 import { loadRegistry } from '../guard/lib/hypothesis-registry.mjs';
+import { productFile } from '../runtime-paths.mjs';
 
-const injectPath = 'scripts/inject-template.md';
+// Инжект-шаблон - файл продукта: в изоляции чистить нечего, это не ошибка.
+const injectPath = productFile('inject-template.md');
+if (!injectPath || !fs.existsSync(injectPath)) {
+  console.log('инжект-шаблона продукта нет (product.scriptsDir не настроен или файла нет), чистить нечего');
+  process.exit(0);
+}
 const inject = fs.readFileSync(injectPath, 'utf8');
 const cycle = fs.readFileSync('tasks/improvement-cycle.md', 'utf8');
 const retro = fs.existsSync('tasks/retro-log.md') ? fs.readFileSync('tasks/retro-log.md', 'utf8') : '';

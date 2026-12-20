@@ -31,6 +31,28 @@ const FORBIDDEN = [
   ['resolve-команда', /path\.resolve\(\s*['"]scripts['"]\s*,\s*['"][^'"]+\.mjs/],
 ];
 
+/**
+ * Чтение продукта литералом: путь scripts/<...> прямо в fs/read-обёртке.
+ * Файлы продукта резолвятся через productFile/productRel (runtime-paths), а не хардкодом.
+ */
+const FORBIDDEN_READS = [
+  ['fs-чтение', /(?:readFileSync|existsSync|openSync)\(\s*['"`]scripts[\/\\]/],
+  ['json-чтение', /\b(?:readJson|readJsonRel|readText|readIf|readRel)\(\s*['"`]scripts[\/\\]/],
+  ['resolve-путь', /path\.resolve\([^)]*['"]scripts['"]/],
+];
+
+test('рантайм бандла не читает scripts/* продукта литералом', () => {
+  const problems = [];
+  for (const file of [...runtimeFiles(), ...runtimeFiles(path.join(BUNDLE, 'bin'))]) {
+    const text = fs.readFileSync(file, 'utf8');
+    for (const [id, re] of FORBIDDEN_READS) {
+      const match = re.exec(text);
+      if (match) problems.push(path.relative(BUNDLE, file) + ' [' + id + ']: ' + match[0].replace(/\s+/g, ' '));
+    }
+  }
+  assert.deepEqual(problems, []);
+});
+
 test('рантайм бандла не запускает scripts/*.mjs продукта литералом', () => {
   const problems = [];
   for (const file of [...runtimeFiles(), ...runtimeFiles(path.join(BUNDLE, 'bin'))]) {

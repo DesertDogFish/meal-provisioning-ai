@@ -110,15 +110,18 @@ export function stageRecords({ stages = [], agent = '', mode = [], note = '', ts
   });
 }
 
-/** k4612 (#17): журналы итерации, которые коммитятся сразу после записей - их пишет iteration-close. */
-export const JOURNAL_FILES = ['tasks/metrics-log.md', 'tasks/retro-log.md', 'tasks/improvement-cycle.md', 'scripts/inject-template.md'];
+/**
+ * k4612 (#17): журналы итерации, которые коммитятся сразу после записей - их пишет iteration-close.
+ * Продуктовый инжект-шаблон добавляет вызывающий: его путь знает только product.scriptsDir.
+ */
+export const JOURNAL_FILES = ['tasks/metrics-log.md', 'tasks/retro-log.md', 'tasks/improvement-cycle.md'];
 
 /**
  * Решение о коммите журналов: в основной ветке их коммитит оркестратор (правило «не коммить в main»),
  * в ветке кодера - сам iteration-close, чтобы worktree не читал устаревшую копию.
  */
-export function journalCommitPlan({ changed = [], branch = '', poolBranch = '' } = {}) {
-  const files = [...new Set((changed ?? []).map(String).filter((f) => JOURNAL_FILES.includes(f)))];
+export function journalCommitPlan({ changed = [], branch = '', poolBranch = '', journalFiles = JOURNAL_FILES } = {}) {
+  const files = [...new Set((changed ?? []).map(String).filter((f) => journalFiles.includes(f)))];
   if (!files.length) return { commit: false, reason: 'изменённых журналов нет', files: [] };
   if (branch && poolBranch && branch === poolBranch) {
     return { commit: false, reason: `ветка ${branch} основная - журналы коммитит оркестратор`, files };

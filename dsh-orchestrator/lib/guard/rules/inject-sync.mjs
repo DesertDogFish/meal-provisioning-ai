@@ -18,6 +18,7 @@
  */
 import fs from 'node:fs';
 import { projectFs } from '../context.mjs';
+import { productFile } from '../../runtime-paths.mjs';
 
 /** Ревизия инжекта: число после «Ревизия инжекта после итерации:». */
 export function injectRevision(injectText) {
@@ -69,8 +70,9 @@ export function injectSyncReport({ rows = [], archiveText = '', injectText = '',
   };
 }
 
-/** Прочитать реестр правил из scripts/confirmed-rules.json (нет файла - пусто). */
-export function readRuleIds(file = 'scripts/confirmed-rules.json') {
+/** Прочитать реестр правил из product.scriptsDir/confirmed-rules.json (нет файла/изоляция - пусто). */
+export function readRuleIds(file = productFile('confirmed-rules.json')) {
+  if (!file) return new Set();
   try {
     return ruleHypothesisIds(projectFs.readFileSync(file, 'utf8'));
   } catch {

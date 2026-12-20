@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 
-import { BUDGET_FILE, loadProcessBudget, processSettings } from './process-budget.mjs';
+import { loadProcessBudget, processBudgetFile, processBudgetLabel, processSettings } from './process-budget.mjs';
 import { POOL_FILE, maxWorkersOf, parsePool, poolUnits } from './coder-pool.mjs';
 import { gateConfig, loadProcessConfig, poolConfig, workerSettingsConfig } from '../../session-settings.mjs';
 import { unpushedMainMinutesOf } from '../../push-gate.mjs';
@@ -22,6 +22,7 @@ import { reviewSettingsOf } from './review-first.mjs';
 import { DEFAULT_REVIEW_MIN_LINES } from './review-policy.mjs';
 import { FLAKE_MAX, FLAKE_WINDOW } from './flakes-counter.mjs';
 import { projectFs } from '../context.mjs';
+import { productFile, productRel } from '../../runtime-paths.mjs';
 // Значения бандла передаёт вызывающий (bundle-size.mjs — CLI-модуль верхнего уровня,
 // либа его не импортирует: иначе фикстуры без bundle-size.mjs падают на импорте).
 
@@ -76,6 +77,7 @@ const GUARD_SETTING_META = [
  */
 export function buildSettingsRows({
   budget = {}, budgetPresent = false,
+  budgetLabel = 'process-budget.json', productLabel = (name) => name,
   poolInfo = null, workerSettings = null, workerSettingsPresent = false,
   poolSource = POOL_FILE, workerSource = WORKER_SETTINGS_FILE,
   gateSettings = null, gateSource = 'store → gates',
@@ -86,7 +88,8 @@ export function buildSettingsRows({
 } = {}) {
   const rows = [];
   const push = (group, key, value, source, description) => rows.push({ group, key, value, source, description });
-  const bs = budgetPresent ? BUDGET_FILE : BUDGET_FILE + ' (нет файла — дефолты process-budget.mjs)';
+  const productSource = (name) => productLabel(name);
+  const bs = budgetPresent ? budgetLabel : budgetLabel + ' (нет файла — дефолты process-budget.mjs)';
 
   const g = 'Процесс (guard)';
   push(g, 'injectKb', budget.injectKb ?? null, bs, 'потолок размера инжект-секции брифа, КБ');
@@ -168,19 +171,19 @@ export function buildSettingsRows({
   push(prg, 'practices.maxKb', PRACTICES_MAX_KB, 'константа practices.mjs', 'размер docs/practices.md, КБ');
 
   for (const [k, lim] of Object.entries(lintBudgets ?? {})) {
-    push('Качество: lint', 'lint:' + k, '<= ' + lim, 'scripts/lint-budget.json', 'потолок ESLint-правила ' + k);
+    push('Качество: lint', 'lint:' + k, '<= ' + lim, productSource('lint-budget.json'), 'потолок ESLint-правила ' + k);
   }
   for (const [k, lim] of Object.entries(depBudgets ?? {})) {
-    push('Качество: зависимости', 'dep:' + k, '<= ' + lim, 'scripts/dep-budget.json', 'потолок архитектурного правила ' + k);
+    push('Качество: зависимости', 'dep:' + k, '<= ' + lim, productSource('dep-budget.json'), 'потолок архитектурного правила ' + k);
   }
   if (dupBudget?.percentage != null) {
-    push('Качество: дубли', 'dup:percentage', '<= ' + dupBudget.percentage + '%', 'scripts/dup-budget.json', 'потолок процента дублирования');
+    push('Качество: дубли', 'dup:percentage', '<= ' + dupBudget.percentage + '%', productSource('dup-budget.json'), 'потолок процента дублирования');
   }
   for (const [mod, base] of Object.entries(coverageModules ?? {})) {
     if (mod === 'backend') {
-      push('Качество: покрытие бэка', 'coverage-back:baseline', '>= ' + base + '%', 'scripts/coverage-baseline.json', 'baseline покрытия бэкенда (JaCoCo, ratchet)');
+      push('Качество: покрытие бэка', 'coverage-back:baseline', '>= ' + base + '%', productSource('coverage-baseline.json'), 'baseline покрытия бэкенда (JaCoCo, ratchet)');
     } else {
-      push('Качество: покрытие фронта', 'coverage-front:' + mod, '>= ' + base + '%', 'scripts/coverage-baseline.json', 'порог покрытия модуля ' + mod);
+      push('Качество: покрытие фронта', 'coverage-front:' + mod, '>= ' + base + '%', productSource('coverage-baseline.json'), 'порог покрытия модуля ' + mod);
     }
   }
   if (vitestLines != null) push('Качество: покрытие фронта', 'coverage-front:perFile', '>= ' + vitestLines + '%', 'vitest.config.ts', 'порог покрытия по файлу (Vitest)');
@@ -197,13 +200,20 @@ const readJson = (file) => {
   try { return JSON.parse(projectFs.readFileSync(file, 'utf8')); } catch { return null; }
 };
 
+/** JSON продуктового файла по имени: только из product.scriptsDir проекта root, в изоляции - null. */
+const readProductJson = (name, root) => {
+  const file = productFile(name, { root });
+  return file ? readJson(file) : null;
+};
+
 /**
  * Загрузка всех источников настроек одним вызовом.
  * root - корень проекта для store (по умолчанию cwd процесса; панель передаёт корень своей БД).
  */
 export function collectSettings({ root, baseBudget = null, bundleBaseline = null, bundleLimitFactor = 1.05 } = {}) {
-  const budgetPresent = projectFs.existsSync(BUDGET_FILE);
-  const budget = baseBudget ?? loadProcessBudget();
+  const budgetFile = processBudgetFile({ root });
+  const budgetPresent = Boolean(budgetFile) && projectFs.existsSync(budgetFile);
+  const budget = baseBudget ?? loadProcessBudget(budgetFile);
   const poolCfg = poolConfig({ root });
   const workerCfg = workerSettingsConfig({ root });
   const gateCfg = gateConfig({ root });
@@ -223,6 +233,8 @@ export function collectSettings({ root, baseBudget = null, bundleBaseline = null
   return buildSettingsRows({
     budget,
     budgetPresent,
+    budgetLabel: processBudgetLabel({ root }),
+    productLabel: (name) => productRel(name, { root }) ?? name,
     poolInfo: parsePool(poolText),
     poolSource: poolCfg.source,
     workerSettings: workerSettingsPresent ? (() => { try { return JSON.parse(workerText); } catch { return null; } })() : null,
@@ -232,10 +244,10 @@ export function collectSettings({ root, baseBudget = null, bundleBaseline = null
     gateSource: gateCfg.source,
     liteWork,
     reviewMinLines,
-    lintBudgets: readJson('scripts/lint-budget.json')?.budgets ?? {},
-    depBudgets: readJson('scripts/dep-budget.json') ?? {},
-    dupBudget: readJson('scripts/dup-budget.json') ?? {},
-    coverageModules: readJson('scripts/coverage-baseline.json')?.modules ?? {},
+    lintBudgets: readProductJson('lint-budget.json', root)?.budgets ?? {},
+    depBudgets: readProductJson('dep-budget.json', root) ?? {},
+    dupBudget: readProductJson('dup-budget.json', root) ?? {},
+    coverageModules: readProductJson('coverage-baseline.json', root)?.modules ?? {},
     jacocoMinimum: Number.isFinite(jacocoMinimum) ? jacocoMinimum : null,
     vitestLines: Number.isFinite(vitestLines) && vitestLines ? vitestLines : null,
     bundleBaseline, bundleLimitFactor,

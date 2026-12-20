@@ -17,7 +17,7 @@
  * Формат блока - scripts/lib/theories.mjs (renderTheoryTemplate): его же печатает бриф.
  * --registry <файл> - другой реестр (тесты, полигон); по умолчанию tasks/theories.jsonl.
  */
-import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -30,6 +30,7 @@ import { addWaiver, parseWaivers, renewWaiver, serializeWaivers } from '../proce
 import { openStore } from '../store/index.mjs';
 import { resolveDbPath } from '../store/db.mjs';
 import { importTheories } from '../services/theories.mjs';
+import { productFile } from '../runtime-paths.mjs';
 
 export function parseArgs(argv = []) {
   const out = { _: [] };
@@ -42,8 +43,6 @@ export function parseArgs(argv = []) {
   return out;
 }
 
-const INJECT = 'scripts/inject-template.md';
-const BUDGET = 'scripts/process-budget.json';
 const PRACTICES = 'docs/practices.md';
 
 const readText = (file) => {
@@ -179,9 +178,15 @@ function cmdCheck(args, registry) {
 
 /** Инжект-путь: блок в шаблон + явный рост бюджета с waiver; возвращает записи и строку итога. */
 function planInjectWrite(args, entry) {
-  const budgetText = readText(BUDGET);
+  // Оба файла - продуктовые: в изоляции инжект-путь недоступен, это явная ошибка, а не тихая запись.
+  const injectPath = productFile('inject-template.md');
+  const budgetPath = productFile('process-budget.json');
+  if (!injectPath || !budgetPath || !existsSync(injectPath) || !existsSync(budgetPath)) {
+    return { errors: ['инжект-путь теории недоступен: нет инжект-шаблона или бюджета процесса (product.scriptsDir)'] };
+  }
+  const budgetText = readText(budgetPath);
   const plan = planInjectRoute({
-    injectText: readText(INJECT), budget: budgetText ? JSON.parse(budgetText) : {},
+    injectText: readText(injectPath), budget: budgetText ? JSON.parse(budgetText) : {},
     theory: entry, line: args.line, reason: args.reason, owner: args.owner, until: args.until,
   });
   if (!plan.ok) return { errors: plan.errors };
@@ -195,7 +200,7 @@ function planInjectWrite(args, entry) {
     : addWaiver(records, plan.waiver);
   if (!waiver.ok) return { errors: [waiver.error] };
   return {
-    writes: [[INJECT, plan.injectText], [BUDGET, JSON.stringify(plan.budget, null, 2) + '\n'], [WAIVERS_FILE, serializeWaivers(waiver.records)]],
+    writes: [[injectPath, plan.injectText], [budgetPath, JSON.stringify(plan.budget, null, 2) + '\n'], [WAIVERS_FILE, serializeWaivers(waiver.records)]],
     note: 'инжект: блок добавлен, бюджет injectBlocks ' + plan.from + ' → ' + plan.to + ' (waiver до ' + args.until + ')',
   };
 }

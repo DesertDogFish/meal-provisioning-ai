@@ -9,8 +9,20 @@ import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { projectFs } from '../context.mjs';
 import { DEFAULT_INJECT_BLOCKS, DEFAULT_INJECT_KB } from '../../inject-rules.mjs';
+import { productFile, productRel } from '../../runtime-paths.mjs';
 
-export const BUDGET_FILE = 'scripts/process-budget.json';
+/** Имя файла бюджета процесса внутри product.scriptsDir. */
+export const BUDGET_NAME = 'process-budget.json';
+
+/** Путь бюджета процесса в проекте (root) или null в изоляции (product.scriptsDir не настроен). */
+export function processBudgetFile(options = {}) {
+  return productFile(BUDGET_NAME, options);
+}
+
+/** Подпись файла бюджета для сообщений: путь от корня или имя в изоляции. */
+export function processBudgetLabel(options = {}) {
+  return productRel(BUDGET_NAME, options) ?? BUDGET_NAME;
+}
 
 /**
  * Настройки процесса (process-14.12 аудит): пороги guard/spawn-guard/dashboard,
@@ -38,8 +50,9 @@ export const DEFAULT_GUARD_SETTINGS = {
   practicesCandidateWindow: 1,
 };
 
-/** Безопасная загрузка бюджета: нет файла/битый JSON -> {} (дефолты в processSettings). */
-export function loadProcessBudget(file = BUDGET_FILE) {
+/** Безопасная загрузка бюджета: нет файла/изоляция/битый JSON -> {} (дефолты в processSettings). */
+export function loadProcessBudget(file = processBudgetFile()) {
+  if (!file) return {};
   try { return JSON.parse(projectFs.readFileSync(file, 'utf8')); } catch { return {}; }
 }
 
@@ -119,8 +132,11 @@ function isMainModule() {
 }
 
 export function main(argv = process.argv.slice(2)) {
-  const budget = projectFs.existsSync(BUDGET_FILE) ? JSON.parse(projectFs.readFileSync(BUDGET_FILE, 'utf8')) : {};
-  const actual = measureProcess({ injectText: projectFs.readFileSync('scripts/inject-template.md', 'utf8') });
+  const budgetFile = processBudgetFile();
+  const budget = budgetFile && projectFs.existsSync(budgetFile) ? JSON.parse(projectFs.readFileSync(budgetFile, 'utf8')) : {};
+  const injectFile = productFile('inject-template.md');
+  const injectText = injectFile && projectFs.existsSync(injectFile) ? projectFs.readFileSync(injectFile, 'utf8') : '';
+  const actual = measureProcess({ injectText });
   const problems = budgetProblems(actual, budget);
   if (argv.includes('--json')) {
     console.log(JSON.stringify({ actual, problems }));

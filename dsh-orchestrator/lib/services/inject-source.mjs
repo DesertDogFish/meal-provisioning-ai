@@ -7,6 +7,7 @@
 // нет ни одной записи (старые БД/фикстуры); при наличии записей файл на бриф не влияет.
 import fs from 'node:fs';
 import { resolveDbPath } from '../store/db.mjs';
+import { productFile } from '../runtime-paths.mjs';
 import { openStore } from '../store/index.mjs';
 import { parseAllowedFiles } from '../process/staged-scope.mjs';
 import { workMinutes } from '../measurement-segments.mjs';
@@ -23,7 +24,10 @@ import {
   renderInjectRules,
 } from '../inject-rules.mjs';
 
-export const LEGACY_INJECT_TEMPLATE = 'scripts/inject-template.md';
+/** Legacy-шаблон инжекта из product.scriptsDir или null в изоляции (store - основной источник). */
+export function legacyInjectTemplateFile() {
+  return productFile('inject-template.md');
+}
 
 /** Контекст карточки/роли для отбора правил: files - из «файлы:» задачи. */
 export function buildInjectContext({ role = '', card = null, taskText = '', note = '' } = {}) {
@@ -171,7 +175,8 @@ export function loadInjectSource({
       applied,
     };
   }
-  const template = fs.existsSync(LEGACY_INJECT_TEMPLATE) ? fs.readFileSync(LEGACY_INJECT_TEMPLATE, 'utf8') : '';
+  const templateFile = legacyInjectTemplateFile();
+  const template = templateFile && fs.existsSync(templateFile) ? fs.readFileSync(templateFile, 'utf8') : '';
   return {
     source: 'legacy',
     rules: [],
