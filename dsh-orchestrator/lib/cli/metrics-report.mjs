@@ -20,6 +20,7 @@ import { median, nearestRankPercentile } from '../process/metrics/queries.mjs';
 import { derivedMetrics } from '../services/derived-metrics.mjs';
 import { openStore } from '../store/index.mjs';
 import { readJournalTexts } from '../services/iteration-journal.mjs';
+import { productFile } from '../runtime-paths.mjs';
 
 const RAW = 'tasks/metrics-raw.jsonl';
 
@@ -459,15 +460,17 @@ try {
   };
   walk('src');
   const stats = fileStats(entries);
-  const baseline = fs.existsSync('scripts/coverage-baseline.json')
-    ? JSON.parse(fs.readFileSync('scripts/coverage-baseline.json', 'utf8')).modules
+  const baselineFile = productFile('coverage-baseline.json');
+  const baseline = baselineFile && fs.existsSync(baselineFile)
+    ? JSON.parse(fs.readFileSync(baselineFile, 'utf8')).modules
     : null;
   const trendFile = 'tasks/quality-trend.jsonl';
   const history = fs.existsSync(trendFile)
     ? fs.readFileSync(trendFile, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean)
     : [];
   const prev = history[history.length - 1] || null;
-  const dupBudget = fs.existsSync('scripts/dup-budget.json') ? JSON.parse(fs.readFileSync('scripts/dup-budget.json', 'utf8')) : null;
+  const dupBudgetFile = productFile('dup-budget.json');
+  const dupBudget = dupBudgetFile && fs.existsSync(dupBudgetFile) ? JSON.parse(fs.readFileSync(dupBudgetFile, 'utf8')) : null;
   const duplicates = dupBudget ? `${dupBudget.percentage}% (${dupBudget.clones} клонов)` : 'нет jscpd';
   for (const line of formatSection({ stats, worst: worstFiles(entries), delta: trend(prev, stats), coverage: baseline, duplicates })) console.log(line);
   fs.appendFileSync(trendFile, JSON.stringify({ at: new Date().toISOString(), ...stats }) + '\n');

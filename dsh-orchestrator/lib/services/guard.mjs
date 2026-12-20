@@ -11,15 +11,20 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 import { runGuard } from '../guard/index.mjs';
+import { productFile } from '../runtime-paths.mjs';
 
-/** Файлы проекта, изменение которых меняет вердикт guard. */
-const WATCHED_FILES = Object.freeze([
-  'docs/practices.md',
-  'e2e/flakes.json',
-  'scripts/process-config.json',
-  'scripts/process-budget.json',
-  'scripts/inject-template.md',
-]);
+/**
+ * Файлы проекта, изменение которых меняет вердикт guard: постоянные плюс продуктовые
+ * из product.scriptsDir (в изоляции их нет). process-config.json не входит - он только
+ * формат импорта/экспорта, рантайм его не читает.
+ */
+function watchedFiles(root) {
+  return [
+    path.join(root, 'docs/practices.md'),
+    path.join(root, 'e2e/flakes.json'),
+    ...['process-budget.json', 'inject-template.md'].map((name) => productFile(name, { root })).filter(Boolean),
+  ];
+}
 
 /** Каталоги проекта: берём только то, что читает guard. */
 const WATCHED_DIRS = Object.freeze([
@@ -59,7 +64,7 @@ export function guardFingerprint(root, { stat = (file) => fs.statSync(file), rea
     }
   };
   add(path.join(root, '.dsh', 'orchestrator.db'));
-  for (const file of WATCHED_FILES) add(path.join(root, file));
+  for (const file of watchedFiles(root)) add(file);
   for (const [dir, pattern] of WATCHED_DIRS) {
     try {
       for (const name of readdir(path.join(root, dir)).sort()) if (pattern.test(name)) add(path.join(root, dir, name));

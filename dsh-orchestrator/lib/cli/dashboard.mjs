@@ -22,7 +22,7 @@ import {
   sectionSummary, sectionTails,
 } from '../dashboard-sections.mjs';
 import { readyTodoCards } from '../guard/lib/idle-justification.mjs';
-import { BUDGET_FILE, loadProcessBudget, measureProcess, processSettings } from '../guard/lib/process-budget.mjs';
+import { loadProcessBudget, measureProcess, processBudgetFile, processSettings } from '../guard/lib/process-budget.mjs';
 import { DEFAULT_POOL, parsePool, poolLoad, poolModelLoad } from '../guard/lib/coder-pool.mjs';
 import { DEFAULT_WINDOW, calibrationWindowOf, parseCardEstimate } from '../guard/lib/estimate-calibration.mjs';
 import { openStore } from '../store/index.mjs';
@@ -37,7 +37,7 @@ import { parsePractices } from '../guard/lib/practices.mjs';
 import { poolConfig } from '../session-settings.mjs';
 import { readCiStatus } from '../process/ci-status.mjs';
 import { pathToFileURL } from 'node:url';
-import { bundleCommand, productScript } from '../runtime-paths.mjs';
+import { bundleCommand, productFile, productScript } from '../runtime-paths.mjs';
 const loadProductModule = async (name, fallback) => {
   const file = productScript(name);
   if (!file) return fallback;
@@ -54,6 +54,12 @@ const read = (path) => {
   try { return fs.readFileSync(path, 'utf8'); } catch { return ''; }
 };
 
+/** Текст продуктового файла по имени: только из product.scriptsDir, в изоляции - пусто. */
+const readProduct = (name) => {
+  const file = productFile(name);
+  return file ? read(file) : '';
+};
+
 const parseJson = (text, fallback) => {
   try { return JSON.parse(text); } catch { return fallback; }
 };
@@ -68,7 +74,7 @@ const pool = poolInfo.pool;
 const ciStatus = readCiStatus();
 // k5887: реестр H - из store; Markdown - рендер (фолбэк только пока store пуст).
 const improvement = readHypothesisRegistry({ root: process.cwd() })?.mdText ?? read('tasks/improvement-cycle.md');
-const inject = read('scripts/inject-template.md');
+const inject = readProduct('inject-template.md');
 const feedback = read('tasks/agent-feedback.md');
 const reviews = read('tasks/reviews.jsonl').split(/\r?\n/).filter(Boolean).map((l) => parseJson(l, {}));
 const retroLines = journals.retroText.split(/\r?\n/).filter((l) => l.trim());
@@ -152,12 +158,12 @@ const runFactJson = (script) => {
     try { return JSON.parse((String(e.stdout || '') + String(e.stderr || '')).match(/факт: (\{.*\})/)?.[1] ?? 'null'); } catch { return null; }
   }
 };
-const coverageBaseline = parseJson(read('scripts/coverage-baseline.json') || '{}', {}).modules ?? {};
-const lintDebts = parseJson(read('scripts/lint-budget-debt.json') || '{}', {}).debts ?? [];
+const coverageBaseline = parseJson(readProduct('coverage-baseline.json') || '{}', {}).modules ?? {};
+const lintDebts = parseJson(readProduct('lint-budget-debt.json') || '{}', {}).debts ?? [];
 const budgetsData = (() => {
-  const lintBudget = parseJson(read('scripts/lint-budget.json') || '{}', {}).budgets ?? {};
-  const depBudget = parseJson(read('scripts/dep-budget.json') || '{}', {});
-  const dupBudget = parseJson(read('scripts/dup-budget.json') || '{}', {});
+  const lintBudget = parseJson(readProduct('lint-budget.json') || '{}', {}).budgets ?? {};
+  const depBudget = parseJson(readProduct('dep-budget.json') || '{}', {});
+  const dupBudget = parseJson(readProduct('dup-budget.json') || '{}', {});
   let bundleFact = null;
   if (fs.existsSync('dist')) {
     const rows = [];
@@ -209,7 +215,7 @@ const budgetsData = (() => {
       candidates: parsed.candidates,
     };
   }
-  const processBudgetRaw = parseJson(read(BUDGET_FILE) || '{}', {});
+  const processBudgetRaw = parseJson(read(processBudgetFile() ?? '') || '{}', {});
   const measured = (script) => {
     const fact = runFactJson(script);
     return { fact, at: fact == null ? null : new Date().toISOString() };

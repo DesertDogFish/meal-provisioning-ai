@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { projectFs } from './context.mjs';
+import { productFile } from '../runtime-paths.mjs';
 
 const TEST_RE = /\.(test|spec)\.(ts|tsx|js|mjs|cjs)$/;
 
@@ -100,8 +101,8 @@ export function stubReport({ root = 'src', allowText = '' } = {}) {
 }
 
 if (process.argv[1] && /guard-test-stub\.mjs$/.test(process.argv[1].replace(/\\/g, '/'))) {
-  const allowPath = 'scripts/guard-test-stub-legacy.txt';
-  const rep = stubReport({ allowText: projectFs.existsSync(allowPath) ? projectFs.readFileSync(allowPath, 'utf8') : '' });
+  const allowPath = productFile('guard-test-stub-legacy.txt');
+  const rep = stubReport({ allowText: allowPath && projectFs.existsSync(allowPath) ? projectFs.readFileSync(allowPath, 'utf8') : '' });
   for (const r of rep.stubs) console.error('СТУБ  ' + r.file + ' (база ' + r.base + ', локальных импортов ' + r.local.length + ')');
   for (const r of rep.suspects) console.log('подозрение ' + r.file + ' (база ' + r.base + ', импорты: ' + r.local.slice(0, 4).join(', ') + ')');
   console.log('проверено: ' + rep.checked + ' · стубов: ' + rep.stubs.length + ' · подозрений: ' + rep.suspects.length + ' · в allowlist: ' + rep.allowed.length);

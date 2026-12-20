@@ -24,12 +24,23 @@ const { measure: measureCoverage } = await loadProductModule('coverage-gate', { 
 import { runBypassCommand } from './bypass-count.mjs';
 import { collectSettings } from '../guard/lib/process-settings.mjs';
 import { lintBudgetStatus, localDate } from '../dashboard-sections.mjs';
-import { measureProcess, BUDGET_FILE } from '../guard/lib/process-budget.mjs';
-import { bundleArgs, productScript } from '../runtime-paths.mjs';
+import { measureProcess, processBudgetFile } from '../guard/lib/process-budget.mjs';
+import { bundleArgs, productFile, productScript } from '../runtime-paths.mjs';
 const { DEFAULT_BASELINE, LIMIT_FACTOR, summarizeSizes } = await loadProductModule('bundle-size', { DEFAULT_BASELINE: 385, LIMIT_FACTOR: 1.05, summarizeSizes: () => null });
 
 const readJson = (file, fallback = {}) => {
+  if (!file) return fallback;
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
+};
+
+/** JSON продуктового файла по имени: только из product.scriptsDir, в изоляции - fallback. */
+const readProductJson = (name, fallback = {}) => readJson(productFile(name), fallback);
+
+/** Текст продуктового файла по имени или null в изоляции. */
+const readProductText = (name) => {
+  const file = productFile(name);
+  if (!file) return null;
+  try { return fs.readFileSync(file, 'utf8'); } catch { return null; }
 };
 
 /** Чистая сборка строк бюджетов из конфигов и фактов (тестируется без запусков). */
@@ -88,7 +99,7 @@ if (isMain) {
     }
   };
   const guard = runGuardJson();
-  const facts = { lint: null, dep: null, dup: null, bundle: null, coverageFront: null, coverageFrontBudget: readJson('scripts/coverage-baseline.json').modules ?? {}, coverageBack: null, process: null };
+  const facts = { lint: null, dep: null, dup: null, bundle: null, coverageFront: null, coverageFrontBudget: readProductJson('coverage-baseline.json').modules ?? {}, coverageBack: null, process: null };
   if (measureMode) {
     facts.lint = runFactJson(productScript('lint-budget'));
     facts.dep = runFactJson(productScript('dep-budget'));
@@ -119,20 +130,20 @@ if (isMain) {
     for (const l of lines.slice(1)) { const p = l.split(','); missed += Number(p[li]) || 0; covered += Number(p[lc]) || 0; }
     if (missed + covered) facts.coverageBack = Math.round((covered / (missed + covered)) * 1000) / 10;
   }
-  try { facts.process = measureProcess({ injectText: fs.readFileSync('scripts/inject-template.md', 'utf8') }); } catch { /* нет шаблона */ }
+  try { facts.process = measureProcess({ injectText: readProductText('inject-template.md') ?? '' }); } catch { /* нет шаблона */ }
   const pomText = fs.existsSync('backend/pom.xml') ? fs.readFileSync('backend/pom.xml', 'utf8') : '';
   const jacocoMinimum = Number(pomText.match(/<minimum>([\d.]+)<\/minimum>/)?.[1] ?? NaN);
   const vitestText = fs.existsSync('vitest.config.ts') ? fs.readFileSync('vitest.config.ts', 'utf8') : '';
   const budgets = buildBudgetsView({
-    lintBudget: readJson('scripts/lint-budget.json').budgets ?? {},
-    depBudget: readJson('scripts/dep-budget.json'),
-    dupBudget: readJson('scripts/dup-budget.json'),
-    processBudget: readJson(BUDGET_FILE),
+    lintBudget: readProductJson('lint-budget.json').budgets ?? {},
+    depBudget: readProductJson('dep-budget.json'),
+    dupBudget: readProductJson('dup-budget.json'),
+    processBudget: readJson(processBudgetFile()),
     bundleBaseline: DEFAULT_BASELINE,
     jacocoMinimum: Number.isFinite(jacocoMinimum) ? jacocoMinimum : null,
     vitestLines: Number(vitestText.match(/thresholds:\s*\{[^}]*lines:\s*(\d+)/s)?.[1] ?? NaN) || null,
     facts,
-    lintDebts: readJson('scripts/lint-budget-debt.json').debts ?? [],
+    lintDebts: readProductJson('lint-budget-debt.json').debts ?? [],
     today: localDate(),
   });
   const nextActions = [...new Set((guard.problems ?? []).map((p) => p.fix).filter(Boolean))];
