@@ -137,6 +137,18 @@ export const REGISTRY = new Map([
     'brief.injectLimit': sel('Что в брифе', 'Только id (ids) или полные тексты (full).', ['ids', 'full'], { ids: 'Только id', full: 'Полные тексты' }),
     'worktree.syncBeforeCommit': bool('Синхронизация worktree', 'Синхронизировать с веткой перед коммитом.'),
     'agentCannotChangeSettings': bool('Легаси: агент не меняет', 'Старое имя automation.agentCannotChangeSettings для старых БД.'),
+    // k5980: раскладка продукта - данные проекта; пустые списки отключают соответствующую проверку.
+    'product.scriptsDir': str('Каталог скриптов продукта', 'Где лежат продуктовые проверки (pre-push, guard); пусто - вызовы продукта отключены.'),
+    'product.skillsDir': str('Каталог скилов проекта', 'Проектные (доменные) скилы для брифа; пусто - подсказка отключена.'),
+    'product.prePush': json('Проверки pre-push', 'Имена продуктовых проверок перед пушем.', 'array'),
+    'product.projectName': str('Имя проекта', 'Подпись проекта в панели и User-Agent git-провайдера; пусто - имя по умолчанию.'),
+    'product.sourcePrefixes': json('Пути исходников', 'Префиксы продукт-путей (src/, backend/…): guard и scope отличают продукт от процесса.', 'array'),
+    'product.moneyPaths': json('Денежные файлы', 'Точки денежной логики: их правка всегда идёт через ревью.', 'array'),
+    'product.rulePaths': json('Файлы правил', 'Файлы правил и гейтов: их правка всегда идёт через ревью.', 'array'),
+    'product.migrationPath': str('Путь миграций', 'Префикс каталога миграций БД: такие файлы идут через ревью; пусто - не выделяются.'),
+    'product.testCommands': json('Команды тестов', 'Стороны продукта: префиксы путей, команда, каталог, env и разбор вывода.', 'array'),
+    'product.typecheckInclude': json('Typecheck: include', 'Glob-шаблоны файлов для tsc своего среза.', 'array'),
+    'product.coverageInclude': json('Coverage: include', 'Файлы конфигурации покрытия для проверки coverage-include.', 'array'),
   }),
   ...registryOf('experiments', {
     'experiments.painWeights': json('Веса боли', 'Вес каждой метрики в функции боли.', 'object'),

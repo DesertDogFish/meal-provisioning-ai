@@ -3,13 +3,12 @@
  * k4328: полный прогон тестов затронутой стороны для approve.
  *
  *   node scripts/review-tests.mjs --card k4328 --commit <sha> [--from <worktree>] [--out <json>]
- *                                 [--only frontend|backend] [--timeout-min 20] [--keep]
+ *                                 [--only <сторона из product.testCommands>] [--timeout-min 20] [--keep]
  *
  * Почему writable worktree: read-only снимок ревью запечатан (review-readonly.mjs) - тесты
  * туда не пишут ни coverage, ни target, ни кеши. Раннер делает отдельный НЕзапечатанный
  * worktree ровно на ревьюируемом коммите, линкует node_modules и .env, гоняет:
- *   src/**      → npm run test
- *   backend/**  → полный mvn test
+ *   стороны и команды → product.testCommands (префиксы путей, команда, каталог, парсер)
  * и пишет evidence JSON (его проверяет review-record перед approve).
  * Таймаут - явный отказ (timedOut: true, ok: false), а не «молча зелено».
  */
@@ -18,9 +17,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { productTestCommands } from '../runtime-paths.mjs';
 import { loadEnvFile } from '../process/env-file.mjs';
 import {
-  changedFilesOf, EVIDENCE_VERSION, parseMavenSummary, parseVitestSummary, SIDES, sidesForPaths,
+  changedFilesOf, EVIDENCE_VERSION, parseMavenSummary, parseVitestSummary, sidesForPaths, testCommandSides,
 } from '../process/review-tests.mjs';
 
 const isWindows = () => process.platform === 'win32';
@@ -63,37 +63,26 @@ function copyEnv(source, dir) {
 }
 
 /**
- * Один набор: команда из проектных проверок/скилов проекта, вывод парсится в числа.
- * npm на Windows - npm.cmd: без shell не запускается (DEP0190, тот же приём, что ci-local.mjs).
+ * Один набор: команда стороны из product.testCommands, вывод парсится в числа.
+ * Команда - строка проекта (npm.cmd на Windows, mvn, ...), поэтому запускается через shell;
+ * это настройка владельца, а не ввод пользователя (DEP0190, тот же приём, что ci-local.mjs).
  */
-export function runSuite({ side, cwd, timeoutMs = 20 * 60 * 1000 } = {}) {
-  const started = Date.now();
-  const env = { ...process.env };
-  let res;
-  let command;
-  if (side === 'frontend') {
-    command = 'npm run test';
-    if (isWindows()) {
-      // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true, javascript.lang.security.detect-child-process.detect-child-process -- npm.cmd на Windows требует shell; команда - литерал, не ввод пользователя (DEP0190)
-      res = spawnSync('npm run test', { cwd, shell: true, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, env });
-    } else {
-      res = spawnSync('npm', ['run', 'test'], { cwd, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, env });
-    }
-  } else {
-    command = 'mvn -B test';
-    try { loadEnvFile(path.join(cwd, '..', '.env')); } catch (e) { console.error('review-tests: .env не прочитан: ' + e.message); }
-    if (isWindows()) {
-      res = spawnSync('cmd.exe', ['/c', 'mvn -B test'], { cwd, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, env: { ...process.env } });
-    } else {
-      res = spawnSync('mvn', ['-B', 'test'], { cwd, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, env: { ...process.env } });
-    }
+export function runSuite({ entry, cwd, timeoutMs = 20 * 60 * 1000 } = {}) {
+  const command = String(entry?.command ?? '').trim();
+  if (!command) throw new TypeError('runSuite.entry.command: команда тестов обязательна');
+  const runCwd = entry.cwd ? path.resolve(cwd, String(entry.cwd)) : cwd;
+  if (entry.envFile) {
+    try { loadEnvFile(path.resolve(runCwd, String(entry.envFile))); } catch (e) { console.error('review-tests: env не прочитан: ' + e.message); }
   }
+  const started = Date.now();
+  // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true, javascript.lang.security.detect-child-process.detect-child-process -- команда из настроек проекта (product.testCommands), не ввод пользователя
+  const res = spawnSync(command, { cwd: runCwd, shell: true, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, env: { ...process.env } });
   const elapsed = Date.now() - started;
   const output = String(res.stdout ?? '') + String(res.stderr ?? '');
   const timedOut = Boolean(res.error && res.error.code === 'ETIMEDOUT') || (Boolean(res.signal) && elapsed >= timeoutMs - 2000);
-  const parsed = side === 'frontend' ? parseVitestSummary(output) : parseMavenSummary(output);
+  const parsed = entry.parser === 'maven' ? parseMavenSummary(output) : entry.parser === 'vitest' ? parseVitestSummary(output) : null;
   return {
-    side,
+    side: String(entry.side),
     command,
     exitCode: Number.isInteger(res.status) ? res.status : 1,
     timedOut,
@@ -117,8 +106,11 @@ export function main(argv = process.argv.slice(2)) {
     console.error('нужно --card <id> и --commit <sha>');
     return 2;
   }
-  if (only && !SIDES.includes(only)) {
-    console.error('--only: frontend|backend');
+  const commands = productTestCommands();
+  const knownSides = testCommandSides(commands);
+  const bySide = new Map(commands.map((entry) => [String(entry.side), entry]));
+  if (only && !bySide.has(only)) {
+    console.error('--only: одна из настроенных сторон (' + (knownSides.join(', ') || 'product.testCommands пуст') + ')');
     return 2;
   }
   if (!Number.isFinite(timeoutMin) || timeoutMin <= 0) {
@@ -137,7 +129,7 @@ export function main(argv = process.argv.slice(2)) {
     console.error('review-tests: не удалось прочитать файлы коммита ' + commit.slice(0, 10));
     return 2;
   }
-  const sides = only ? [only] : sidesForPaths(changed);
+  const sides = only ? [only] : sidesForPaths(changed, { testCommands: commands });
   const out = path.resolve(argOf(argv, 'out', path.join('tmp', 'review-tests-' + card + '-' + commit.slice(0, 7) + '.json')));
   const evidence = {
     version: EVIDENCE_VERSION, card, commit, at: new Date().toISOString(),
@@ -145,7 +137,7 @@ export function main(argv = process.argv.slice(2)) {
   };
   if (!sides.length) {
     writeEvidence(out, evidence);
-    console.log('review-tests: коммит ' + commit.slice(0, 10) + ' не трогает src/ или backend/ (' + changed.length + ' файлов) - полный прогон не нужен');
+    console.log('review-tests: коммит ' + commit.slice(0, 10) + ' не трогает пути сторон (' + (knownSides.join(', ') || 'product.testCommands не задан') + '; ' + changed.length + ' файлов) - полный прогон не нужен');
     console.log('evidence: ' + out);
     return 0;
   }
@@ -158,9 +150,9 @@ export function main(argv = process.argv.slice(2)) {
     linkNodeModules(from, dir);
     copyEnv(from, dir);
     for (const side of sides) {
-      const cwd = side === 'backend' ? path.join(dir, 'backend') : dir;
+      const entry = bySide.get(side);
       console.log('review-tests: ' + side + ' в ' + dir + ' (таймаут ' + timeoutMin + ' мин)');
-      const run = runSuite({ side, cwd, timeoutMs: timeoutMin * 60000 });
+      const run = runSuite({ entry, cwd: dir, timeoutMs: timeoutMin * 60000 });
       evidence.runs.push(run);
       console.log('review-tests: ' + side + ' exit ' + run.exitCode + (run.timedOut ? ' (таймаут)' : '') +
         ' · tests ' + run.tests + ' · passed ' + run.passed + ' · failed ' + run.failed + ' · ' + run.durationSec + ' с');

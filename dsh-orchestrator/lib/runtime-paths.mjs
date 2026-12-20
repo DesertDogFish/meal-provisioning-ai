@@ -10,7 +10,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { loadProjectConfig } from './config/index.mjs';
+import { DEFAULT_CONFIG, loadProjectConfig } from './config/index.mjs';
+import { currentProjectRoot } from './project-root.mjs';
 
 /** Корень пакета бандла (каталог dsh-orchestrator). */
 export const BUNDLE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -38,8 +39,22 @@ export function bundleCommand(rel, args = []) {
   return ['node', quote(bundleModule(rel)), ...args.map(quote)].join(' ');
 }
 
-/** Секция product из store (или дефолтов пакета); settings - явный снимок для тестов. */
-export function productConfig({ root = process.cwd(), settings } = {}) {
+/** Читатель настроек (store.settings): get(key, fallback), а не снимок-объект. */
+const isSettingsReader = (value) => Boolean(value) && typeof value.get === 'function';
+
+/**
+ * Секция product из store (или дефолтов пакета); settings - явный снимок для тестов
+ * или читатель store. Пустой объект-снимок означает «ничего не задано», а не дефолты.
+ */
+export function productConfig({ root = currentProjectRoot(), settings } = {}) {
+  if (isSettingsReader(settings)) {
+    const config = { ...DEFAULT_CONFIG.product };
+    for (const key of Object.keys(config)) {
+      const value = settings.get('product.' + key, undefined);
+      if (value !== undefined) config[key] = value;
+    }
+    return config;
+  }
   if (settings && typeof settings === 'object') return settings;
   return loadProjectConfig({ root }).config.product ?? {};
 }
@@ -50,7 +65,7 @@ export function productScriptsDir(options = {}) {
 }
 
 /** Продуктовый скрипт по имени из настроенного каталога или null, если он не настроен/нет файла. */
-export function productScript(name, { root = process.cwd(), settings } = {}) {
+export function productScript(name, { root = currentProjectRoot(), settings } = {}) {
   const dir = productScriptsDir({ root, settings });
   if (!dir) return null;
   const file = path.resolve(root, dir, String(name) + '.mjs');
@@ -58,7 +73,7 @@ export function productScript(name, { root = process.cwd(), settings } = {}) {
 }
 
 /** Команда продуктового скрипта для печати в подсказке; '' - не настроен. */
-export function productCommand(name, { root = process.cwd(), settings } = {}) {
+export function productCommand(name, { root = currentProjectRoot(), settings } = {}) {
   const dir = productScriptsDir({ root, settings });
   return dir ? 'node ' + path.posix.join(dir.replace(/\\/g, '/'), String(name) + '.mjs') : '';
 }
@@ -73,4 +88,52 @@ export function productSkillsDir(options = {}) {
 export function productPrePush(options = {}) {
   const list = productConfig(options).prePush;
   return Array.isArray(list) ? list.map(String).filter(Boolean) : [];
+}
+
+/** Строки настройки: массив строк без пустых; не массив - пусто. */
+export function textList(value) {
+  return Array.isArray(value) ? value.map(String).map((item) => item.trim()).filter(Boolean) : [];
+}
+
+const textSetting = (value) => (value == null ? '' : String(value).trim());
+
+/** Имя проекта для подписей и User-Agent; '' - проект не назван. */
+export function productProjectName(options = {}) {
+  return textSetting(productConfig(options).projectName);
+}
+
+/** Префиксы продукт-путей (src/, backend/…): по ним guard и scope отличают продукт от процесса. */
+export function productSourcePrefixes(options = {}) {
+  return textList(productConfig(options).sourcePrefixes);
+}
+
+/** Денежные точки правды: их правка всегда требует ревью. */
+export function productMoneyPaths(options = {}) {
+  return textList(productConfig(options).moneyPaths);
+}
+
+/** Файлы правил и гейтов: их правка всегда требует ревью. */
+export function productRulePaths(options = {}) {
+  return textList(productConfig(options).rulePaths);
+}
+
+/** Префикс каталога миграций БД; '' - миграции не выделяются отдельным риском. */
+export function productMigrationPath(options = {}) {
+  return textSetting(productConfig(options).migrationPath);
+}
+
+/** Стороны продукта: префиксы путей, команда тестов, каталог, env и разбор вывода. */
+export function productTestCommands(options = {}) {
+  const list = productConfig(options).testCommands;
+  return Array.isArray(list) ? list.filter((entry) => entry && typeof entry === 'object') : [];
+}
+
+/** Include-шаблоны файлов для typecheck своего среза. */
+export function productTypecheckInclude(options = {}) {
+  return textList(productConfig(options).typecheckInclude);
+}
+
+/** Файлы конфигурации покрытия, которые проверяет coverage-include. */
+export function productCoverageInclude(options = {}) {
+  return textList(productConfig(options).coverageInclude);
 }

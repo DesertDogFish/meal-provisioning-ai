@@ -2,7 +2,7 @@
  * k4328: машинный гейт «approve только с полным прогоном тестов затронутой стороны».
  *
  * Модуль владеет ФОРМАТОМ и ПРАВИЛАМИ, а не запуском:
- *   - sidesForPaths: пути коммита → затронутые стороны (src → frontend, backend → backend);
+ *   - sidesForPaths: пути коммита → затронутые стороны из product.testCommands;
  *   - parseVitestSummary / parseMavenSummary: вывод прогона → числа;
  *   - evidenceProblems: строгая проверка evidence-файла раннера против карточки и коммита;
  *   - sameCommit: префикс sha (ревью и evidence могут называть один коммит по-разному);
@@ -11,7 +11,8 @@
  */
 import { execFileSync } from 'node:child_process';
 
-export const SIDES = ['frontend', 'backend'];
+import { productTestCommands } from '../runtime-paths.mjs';
+
 export const EVIDENCE_VERSION = 1;
 /** Строгая схема evidence: лишние поля - отказ, а не «на всякий случай примем». */
 export const EVIDENCE_KEYS = ['version', 'card', 'commit', 'at', 'source', 'sides', 'runs', 'ok'];
@@ -19,15 +20,35 @@ export const RUN_KEYS = ['side', 'command', 'exitCode', 'timedOut', 'durationSec
 
 const isInt = (n) => Number.isInteger(n) && n >= 0;
 
-/** Затронутые стороны по путям коммита: src/** - frontend, backend/** - backend. */
-export function sidesForPaths(paths = []) {
+/** Путь в каноне сравнения: прямые слэши, без './'. */
+const canonPath = (value) => String(value ?? '').replace(/\\/g, '/').replace(/^\.\//, '');
+
+/** Стороны, объявленные в product.testCommands (уникальные, в порядке настройки). */
+export function testCommandSides(testCommands = productTestCommands()) {
+  const out = [];
+  for (const entry of testCommands ?? []) {
+    const side = entry && typeof entry.side === 'string' ? entry.side.trim() : '';
+    if (side && !out.includes(side)) out.push(side);
+  }
+  return out;
+}
+
+/**
+ * Затронутые стороны по путям коммита: сторона из product.testCommands, если путь
+ * попадает под её prefixes. Пустая настройка - сторон нет (прогонять нечего).
+ */
+export function sidesForPaths(paths = [], { testCommands } = {}) {
+  const commands = testCommands ?? productTestCommands();
   const hit = new Set();
   for (const raw of paths ?? []) {
-    const p = String(raw).replace(/\\/g, '/').replace(/^\.\//, '');
-    if (p.startsWith('src/')) hit.add('frontend');
-    else if (p.startsWith('backend/')) hit.add('backend');
+    const p = canonPath(raw);
+    for (const entry of commands) {
+      const side = entry && typeof entry.side === 'string' ? entry.side.trim() : '';
+      const prefixes = Array.isArray(entry?.prefixes) ? entry.prefixes.map(canonPath).filter(Boolean) : [];
+      if (side && prefixes.some((prefix) => p.startsWith(prefix.replace(/\/?$/, '/')))) hit.add(side);
+    }
   }
-  return SIDES.filter((s) => hit.has(s));
+  return testCommandSides(commands).filter((side) => hit.has(side));
 }
 
 /** Префикс sha: полный и короткий sha одного коммита считаются равными (от 7 символов). */
@@ -100,7 +121,7 @@ function runProblems(run, idx, sides) {
   if (!run || typeof run !== 'object' || Array.isArray(run)) return [at + ': не объект'];
   const extra = Object.keys(run).filter((k) => !RUN_KEYS.includes(k));
   if (extra.length) p.push(at + ': лишние поля ' + extra.join(', '));
-  if (!SIDES.includes(run.side)) p.push(at + ': неизвестная side ' + String(run.side));
+  if (typeof run.side !== 'string' || !run.side.trim()) p.push(at + ': нет side');
   else if (sides && !sides.includes(run.side)) p.push(at + ': side ' + run.side + ' нет в sides');
   if (typeof run.command !== 'string' || !run.command.trim()) p.push(at + ': нет command');
   if (!Number.isInteger(run.exitCode)) p.push(at + ': exitCode не целое');
@@ -135,7 +156,7 @@ export function evidenceProblems({ evidence = null, card = '', commit = '', requ
   const sides = Array.isArray(evidence.sides) ? evidence.sides : null;
   if (!sides) problems.push('evidence: sides не массив');
   else {
-    if (sides.some((s) => !SIDES.includes(s))) problems.push('evidence: sides содержит неизвестную сторону');
+    if (sides.some((s) => typeof s !== 'string' || !s.trim())) problems.push('evidence: sides содержит пустую сторону');
     if (new Set(sides).size !== sides.length) problems.push('evidence: sides с дублями');
     for (const side of requiredSides ?? []) {
       if (!sides.includes(side)) problems.push('evidence: нет стороны ' + side + ', которую затрагивает коммит');

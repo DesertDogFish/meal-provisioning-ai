@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { openStore } from '../lib/store/index.mjs';
 import { openFixtureSlot } from './fixture-dir.mjs';
 
 // Тест живёт в пакете: корень пакета - на уровень выше testlib.
@@ -157,6 +158,34 @@ export function scriptsProjectFixture({ root = ROOT, id = import.meta.url, files
     },
     cleanup: slot.cleanup,
   };
+}
+
+/**
+ * k5980: раскладка продукта для legacy-фикстур guard. После переноса путей в product.*
+ * проект объявляет её настройками store, а не литералами бандла; фикстура делает то же.
+ */
+export const FIXTURE_PRODUCT_SETTINGS = Object.freeze({
+  'product.sourcePrefixes': ['src/', 'backend/', 'e2e/'],
+  'product.moneyPaths': ['src/utils/itogModel.ts', 'src/utils/tripDerived.ts', 'scripts/review/itog-money.mjs'],
+  'product.rulePaths': ['scripts/lib/cycle-guard.mjs', 'scripts/lib/review-policy.mjs', 'scripts/process-config.json'],
+  'product.migrationPath': 'backend/src/main/resources/db/migration/',
+});
+
+/**
+ * Записать раскладку продукта в store тестового проекта (после migrate-to-store).
+ * Store ещё не создан - false: guard работает на пустых дефолтах, и это видно в тесте.
+ */
+export function seedProductLayout(dir, values = FIXTURE_PRODUCT_SETTINGS) {
+  const file = path.join(dir, '.dsh', 'orchestrator.db');
+  if (!fs.existsSync(file)) return false;
+  let store;
+  try { store = openStore({ file }); } catch { return false; }
+  try {
+    for (const [key, value] of Object.entries(values)) store.settings.set(key, value);
+    return true;
+  } finally {
+    store.close();
+  }
 }
 
 /** Переиспользуемая фикстура с произвольной сборкой базы (git-репозиторий и т.п.). */

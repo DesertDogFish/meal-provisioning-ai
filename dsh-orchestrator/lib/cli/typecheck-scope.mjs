@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { boardPath } from '../guard/lib/board.mjs';
+import { productSourcePrefixes, productTypecheckInclude } from '../runtime-paths.mjs';
 
 const argv = process.argv.slice(2);
 const has = (f) => argv.includes('--' + f);
@@ -45,7 +46,20 @@ function changedFiles() {
   return [...new Set([...tracked, ...untracked])].filter((f) => CODE_EXT.test(f) && !SKIP.test(f));
 }
 
-/** Файлы, упомянутые в файле задачи карточки (src/..., backend/...). */
+/**
+ * Регулярка файлов кода под настроенными префиксами продукта (k5980): sourcePrefixes -
+ * настройка проекта, пустой список - сузить по карточке нечем.
+ */
+function sourceFilePattern(prefixes = []) {
+  const dirs = prefixes
+    .map((p) => String(p).replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, ''))
+    .filter(Boolean)
+    .map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (!dirs.length) return null;
+  return new RegExp('(?:^|[\\s`(])(' + '(?:' + dirs.join('|') + ')/[A-Za-z0-9_./-]+\\.(?:ts|tsx))', 'gm');
+}
+
+/** Файлы, упомянутые в файле задачи карточки (пути под product.sourcePrefixes). */
 function cardFiles(cardId) {
   let board;
   try {
@@ -58,7 +72,8 @@ function cardFiles(cardId) {
   const m = (card.note || '').match(/tasks\/[A-Za-z0-9_.-]+\.md/);
   if (!m || !fs.existsSync(m[0])) return { files: [], task: m ? m[0] : null };
   const task = fs.readFileSync(m[0], 'utf8');
-  const files = [...new Set([...task.matchAll(/(?:^|[\s`(])(src\/[A-Za-z0-9_./-]+\.(?:ts|tsx)|backend\/src\/[A-Za-z0-9_./-]+\.java)/gm)].map((x) => x[1]))];
+  const pattern = sourceFilePattern(productSourcePrefixes());
+  const files = pattern ? [...new Set([...task.matchAll(pattern)].map((x) => x[1]))] : [];
   return { files, task: m[0] };
 }
 
@@ -71,7 +86,8 @@ function baseOptions() {
 
 function runTsc(fileList) {
   const { opts, paths } = baseOptions();
-  const include = ['src/**/*.ts', 'src/**/*.tsx', 'scripts/**/*.mjs'];
+  // k5980: какие файлы покрывает typecheck - настройка проекта, а не раскладка бандла.
+  const include = productTypecheckInclude();
   const tsconfig = {
     compilerOptions: { ...opts, ...(paths ? { baseUrl: '.', paths } : {}) },
     files: fileList.length ? fileList : [],
@@ -109,7 +125,7 @@ if (card) {
     cardNote = info.task;
     const mine = new Set(info.files);
     if (!mine.size) {
-      // В файле задачи нет путей src/… — сузить по карточке нечем. Не притворяемся, что сузили:
+      // В файле задачи нет путей под product.sourcePrefixes — сузить по карточке нечем. Не притворяемся, что сузили:
       // остаёмся на git diff, но говорим об этом прямо, иначе «свой срез» окажется всем деревом.
       source = `git diff (в ${info.task} нет путей файлов — сузить по карточке нечем)`;
     } else {

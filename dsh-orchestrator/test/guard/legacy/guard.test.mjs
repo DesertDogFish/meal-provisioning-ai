@@ -11,7 +11,7 @@ import { openStore } from '../../../lib/store/index.mjs';
 import { importJournals } from '../../../lib/services/iteration-journal.mjs';
 import { seedBoardStore } from '../../../testlib/seed-board-store.mjs';
 import { commitRepo, initRepo } from '../../../testlib/repo-fixture.mjs';
-import { copyScriptsFixture, projectFixture } from '../../../testlib/fixtures.mjs';
+import { copyScriptsFixture, projectFixture, seedProductLayout } from '../../../testlib/fixtures.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -68,6 +68,8 @@ function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6
     fs.appendFileSync(path.join(dir, '.git', 'info', 'exclude'), '\n.dsh/\n');
     execFileSync('node', ['scripts/migrate-to-store.mjs', '--apply'], { cwd: dir, stdio: 'ignore', timeout: 60000 });
   } catch { /* доска не мигрирует - guard увидит пустую доску и это заметно в тесте */ }
+  // k5980: продуктовые пути - настройки store; фикстура объявляет ту же раскладку, что проверяют тесты.
+  seedProductLayout(dir);
   return dir;
 }
 

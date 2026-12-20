@@ -8,21 +8,21 @@
 import { DEFAULT_REVIEW_MIN_LINES } from '../../config/defaults.mjs';
 import { isUiCard, priorityRank } from './process-card.mjs';
 import { loadProcessConfig } from '../../session-settings.mjs';
+import {
+  productMigrationPath, productMoneyPaths, productRulePaths,
+} from '../../runtime-paths.mjs';
 
 /** Сколько строк среза (добавленные+удалённые) ещё считается мелкой правкой; дефолт - lib/config. */
 export { DEFAULT_REVIEW_MIN_LINES };
 
-/** Скрипты-гейты в корне scripts/: их правят только через ревью - они судят остальных. */
-export const GATE_FILES = ['guard.mjs', 'spawn-guard.mjs', 'iteration-close.mjs', 'flow.mjs', 'mode-guard.mjs', 'integrate.mjs', 'slice.mjs', 'card.mjs'];
+/** Экранирование префикса/пути для RegExp: настройка - текст, а не регулярка. */
+const escapeRegExp = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Владельцы правил вне корня scripts/: точные пути, а не каталог целиком (review-32). */
-export const RULE_PATHS = ['scripts/lib/cycle-guard.mjs', 'scripts/lib/review-policy.mjs', 'scripts/process-config.json'];
-
-/** Денежные точки правды: явные пути (itogModel - checkMoneyTotals/moneyTotals). */
-export const MONEY_PATHS = ['src/utils/itogModel.ts', 'src/utils/tripDerived.ts', 'scripts/review/itog-money.mjs'];
-
-/** Миграции БД. */
-export const MIGRATION_PATH = /^backend\/src\/main\/resources\/db\/migration\//;
+/** Регулярка миграций из настроенного префикса; null - миграции не выделяются. */
+function migrationRegExp(prefix) {
+  const clean = String(prefix ?? '').replace(/\\/g, '/').replace(/^\/+/, '');
+  return clean ? new RegExp('^' + escapeRegExp(clean.replace(/\/?$/, '/'))) : null;
+}
 
 /** Настройки политики из scripts/process-config.json → pool (дефолты - если ключа нет). */
 export function reviewSettings() {
@@ -34,19 +34,29 @@ export function reviewSettings() {
     reviewMinLines: Number.isFinite(n) && n >= 0 ? n : DEFAULT_REVIEW_MIN_LINES,
     // cutover политики: карточки, закрытые раньше, не судятся задним числом (review-32).
     since: pool.reviewSince || pool.deliverySince || null,
+    // k5980: продуктовые точки правды - из настроек, а не из кода бандла.
+    moneyPaths: productMoneyPaths(),
+    rulePaths: productRulePaths(),
+    migrationPath: productMigrationPath(),
   };
 }
 
-/** Рискованные пути среза: гейты, деньги, миграции. Возвращает совпавшие пути. */
-export function riskyPaths(files = []) {
+/**
+ * Рискованные пути среза: правила/гейты, деньги, миграции.
+ * Списки - из настроек проекта (product.*), явные аргументы важнее store для тестов.
+ */
+export function riskyPaths(files = [], {
+  moneyPaths = productMoneyPaths(),
+  rulePaths = productRulePaths(),
+  migrationPath = productMigrationPath(),
+} = {}) {
+  const money = new Set(moneyPaths ?? []);
+  const rules = new Set(rulePaths ?? []);
+  const migration = migrationRegExp(migrationPath);
   const hits = [];
   for (const raw of files ?? []) {
     const p = String(raw).replace(/\\/g, '/').replace(/^\.\//, '');
-    const base = p.split('/').pop();
-    if (p.startsWith('scripts/') && GATE_FILES.includes(base)) hits.push(p);
-    else if (RULE_PATHS.includes(p)) hits.push(p);
-    else if (MONEY_PATHS.includes(p)) hits.push(p);
-    else if (MIGRATION_PATH.test(p)) hits.push(p);
+    if (rules.has(p) || money.has(p) || migration?.test(p)) hits.push(p);
   }
   return hits;
 }
@@ -67,7 +77,12 @@ export function reviewPolicy({ card = null, changedLines = null, files = [], set
   }
   const reasons = [];
   if (card && settings.reviewRequiredForUi !== false && isUiCard(card)) reasons.push('UI/вёрстка');
-  const risky = riskyPaths(files);
+  // settings от reviewSettings несёт product.*; частичный объект теста не ходит в store.
+  const risky = riskyPaths(files, {
+    moneyPaths: settings.moneyPaths ?? [],
+    rulePaths: settings.rulePaths ?? [],
+    migrationPath: settings.migrationPath ?? '',
+  });
   if (risky.length) reasons.push('гейты/деньги/миграции: ' + risky.join(', '));
   const minRank = priorityRank(settings.reviewMinPriority || 'high');
   if (card && minRank >= 0 && priorityRank(card.priority) >= minRank) reasons.push('критичность ' + (card.priority ?? '?'));

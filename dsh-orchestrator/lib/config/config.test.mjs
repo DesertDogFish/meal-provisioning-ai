@@ -167,6 +167,40 @@ describe('lib/config: импорт и экспорт файла процесса
     assert.equal(fs.existsSync(path.join(root, '.dsh', 'orchestrator.db')), false);
   });
 
+  it('k5980: product.* идёт тем же путём импорта/экспорта, что остальные секции', () => {
+    const root = temp();
+    write(root, PROCESS_CONFIG_FILE, {
+      product: {
+        projectName: 'app',
+        sourcePrefixes: ['src/'],
+        moneyPaths: ['src/money.ts'],
+        rulePaths: [],
+        migrationPath: 'db/migration/',
+        testCommands: [{ side: 'web', prefixes: ['src/'], command: 'npm test', parser: 'vitest' }],
+        typecheckInclude: ['src/**/*.ts'],
+        coverageInclude: ['vitest.config.ts'],
+      },
+    });
+    assert.equal(importProjectConfig({ root }).ok, true);
+    const loaded = loadProjectConfig({ root });
+    assert.equal(loaded.config.product.projectName, 'app');
+    assert.deepEqual(loaded.config.product.sourcePrefixes, ['src/']);
+    assert.equal(loaded.config.product.testCommands[0].parser, 'vitest');
+    const exported = exportProjectConfig({ root }).config;
+    assert.deepEqual(exported.product.moneyPaths, ['src/money.ts']);
+    assert.deepEqual(exported.product.rulePaths, []);
+    assert.equal(exported.product.migrationPath, 'db/migration/');
+  });
+
+  it('k5980: невалидный product.testCommands отклоняется схемой до записи', () => {
+    const root = temp();
+    write(root, PROCESS_CONFIG_FILE, { product: { testCommands: [{ side: 'web', command: 'npm test' }] } });
+    const result = importProjectConfig({ root });
+    assert.equal(result.ok, false);
+    assert.match(result.message, /product\.testCommands/);
+    assert.equal(fs.existsSync(path.join(root, '.dsh', 'orchestrator.db')), false);
+  });
+
   it('экспорт снимает store в файл процесса; метаданные файла не выдумываются', () => {
     const root = temp();
     write(root, PROCESS_CONFIG_FILE, {

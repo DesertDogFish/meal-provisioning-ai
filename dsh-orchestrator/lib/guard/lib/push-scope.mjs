@@ -1,8 +1,8 @@
 /**
  * k5905: нужны ли пушу продуктовые проверки или он везёт только процессные/бандловые правки.
  *
- * Правило продукта то же, что у pre-commit (k5889): PRODUCT_PREFIXES (src/, backend/, e2e/)
- * из staged-scope.mjs. Всё остальное - процесс и бандл (dsh-orchestrator/, tasks/, docs/,
+ * Правило продукта то же, что у pre-commit (k5889): product.sourcePrefixes (k5980)
+ * через isProductPath из staged-scope.mjs. Всё остальное - процесс и бандл (dsh-orchestrator/, tasks/, docs/,
  * skills/, scripts/, конфиги): pre-push гоняет только guard --strict --ci, без продуктового
  * lint/тестов/покрытия и CI-гейта продукта (решение владельца 19.12.2026: CI продукта пока
  * не интересует, а процессные пуши не должны требовать --no-verify).
@@ -85,16 +85,19 @@ export function pushChangedPaths({ refsInput = '', cwd = process.cwd() } = {}) {
   return { paths: [...new Set(paths)], known };
 }
 
-/** Продуктовые проверки нужны: в диапазоне есть продуктовый путь или диапазон не доказан. */
-export function needsProductChecks(paths = [], { known = true } = {}) {
+/**
+ * Продуктовые проверки нужны: в диапазоне есть продуктовый путь или диапазон не доказан.
+ * sourcePrefixes - явный список для теста; не задан - product.sourcePrefixes store.
+ */
+export function needsProductChecks(paths = [], { known = true, sourcePrefixes } = {}) {
   if (!known) return true;
-  return (paths ?? []).some((file) => isProductPath(String(file).replace(/\\/g, '/')));
+  return (paths ?? []).some((file) => isProductPath(String(file).replace(/\\/g, '/'), { sourcePrefixes }));
 }
 
 /** Итог для хука: { paths, known, product }. */
 export function pushScope(options = {}) {
   const range = pushChangedPaths(options);
-  return { ...range, product: needsProductChecks(range.paths, { known: range.known }) };
+  return { ...range, product: needsProductChecks(range.paths, { known: range.known, sourcePrefixes: options.sourcePrefixes }) };
 }
 
 function main() {

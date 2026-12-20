@@ -36,6 +36,13 @@ const modelEntry = () => obj(
   { required: ['model', 'count'] },
 );
 
+// k5980: одна сторона продукта - как её узнать по путям и чем прогнать её тесты.
+// parser называет разбор сводки вывода: vitest (Tests/Test Files) или maven (Tests run).
+const testCommandEntry = () => obj(
+  { side: str(), prefixes: list(str(), { max: 50 }), command: str(), cwd: str({ nonEmpty: false }), envFile: str({ nonEmpty: false }), parser: oneOf('vitest', 'maven') },
+  { required: ['side', 'command', 'parser'] },
+);
+
 /**
  * Реестр ключей settings (§6.6). board.columns[] здесь нет намеренно: единственный владелец
  * колонок - таблица columns (§6.2). access.* - токен data-интерфейса (§6.8).
@@ -86,6 +93,15 @@ const SETTING_SCHEMAS = new Map([
   ['product.scriptsDir', str({ nonEmpty: false })],
   ['product.skillsDir', str({ nonEmpty: false })],
   ['product.prePush', list(str(), { max: 50 })],
+  // k5980: раскладка и команды продукта - данные проекта, а не код бандла.
+  ['product.projectName', str({ nonEmpty: false })],
+  ['product.sourcePrefixes', list(str(), { max: 50 })],
+  ['product.moneyPaths', list(str(), { max: 200 })],
+  ['product.rulePaths', list(str(), { max: 200 })],
+  ['product.migrationPath', str({ nonEmpty: false })],
+  ['product.testCommands', list(testCommandEntry(), { max: 10 })],
+  ['product.typecheckInclude', list(str(), { max: 100 })],
+  ['product.coverageInclude', list(str(), { max: 50 })],
   ['review.wipLimit', int(1, 10)],
   ['agents.maxSessionMinutes', int(1, 1440)],
   ['agents.maxContextTokens', int(0)],
@@ -231,6 +247,14 @@ export const PROCESS_SETTING_KEYS = Object.freeze([
   'product.scriptsDir',
   'product.skillsDir',
   'product.prePush',
+  'product.projectName',
+  'product.sourcePrefixes',
+  'product.moneyPaths',
+  'product.rulePaths',
+  'product.migrationPath',
+  'product.testCommands',
+  'product.typecheckInclude',
+  'product.coverageInclude',
 ]);
 
 /** Ключи с пространством имён: роль Соула, вставки, секреты secret.*. */
