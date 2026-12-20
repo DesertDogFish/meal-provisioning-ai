@@ -23,12 +23,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-import { openStore } from './store/index.mjs';
+import { openStore } from '../../dsh-orchestrator/lib/store/index.mjs';
 import {
   BACKUP_KEEP, DEFAULT_BUSY_TIMEOUT_MS, SCHEMA_VERSION, backupsDir, tableExists,
-} from './store/db.mjs';
-import { pruneEvents, retentionReport } from './store/prune.mjs';
-import { TICK_KINDS, tick } from './tick.mjs';
+} from '../../dsh-orchestrator/lib/store/db.mjs';
+import { pruneEvents, retentionReport } from '../../dsh-orchestrator/lib/store/prune.mjs';
+import { TICK_KINDS, tick } from '../../dsh-orchestrator/lib/services/tick.mjs';
 
 /* ---------- константы ---------- */
 

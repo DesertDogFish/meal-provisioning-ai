@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { openStore } from './index.mjs';
-import { DEFAULT_MAX_RESULT_BYTES, runProgram } from './sandbox.mjs';
+import { openStore } from '../../../dsh-orchestrator/lib/store/index.mjs';
+import { DEFAULT_MAX_RESULT_BYTES, runProgram } from '../../../dsh-orchestrator/lib/store/sandbox.mjs';
 
 let dir;
 let store;

@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { openStore } from '../lib/store/index.mjs';
+import { openStore } from '../../dsh-orchestrator/lib/store/index.mjs';
 
 /** Легаси id доски -> семантический id колонки store (как в scripts/lib/store/db.mjs). */
 const COLUMN_OF = {

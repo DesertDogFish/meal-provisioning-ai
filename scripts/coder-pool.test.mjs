@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_POOL, maxWorkersOf, parsePool, poolImageModels, poolLine, poolLoad, poolModelLoad, poolModelMix, poolShortfall, poolSizeOf, poolSlotForAgent, shortfallJustification } from './coder-pool.mjs';
+import { DEFAULT_POOL, maxWorkersOf, parsePool, poolImageModels, poolLine, poolLoad, poolModelLoad, poolModelMix, poolShortfall, poolSizeOf, poolSlotForAgent, shortfallJustification } from '../dsh-orchestrator/lib/guard/lib/coder-pool.mjs';
 
 const NOW = new Date('2026-12-12T12:00:00Z');
 const valid = JSON.stringify({ size: 2, members: ['coder-a', 'coder-b'], reviewer: 1, approvedBy: 'владелец', date: '2026-12-12', worktreePolicy: 'all-coders', midSessionChange: { allowed: true, requiresApproval: 'owner' } });

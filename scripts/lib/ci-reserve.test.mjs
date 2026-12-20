@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { activeReserve, parseReserve, poolOverflow, reserveLimit, reserveProblems, serializeReserve } from './ci-reserve.mjs';
+import { activeReserve, parseReserve, poolOverflow, reserveLimit, reserveProblems, serializeReserve } from '../../dsh-orchestrator/lib/guard/lib/ci-reserve.mjs';
 
 const CI = (id = 'k1', extra = {}) => ({ id, columnId: 'c2', title: 'CI: красный job lint', note: 'Задача: tasks/ci.md', ...extra });
 const PRODUCT = (id = 'k2') => ({ id, columnId: 'c2', title: 'Новая фича', note: 'Задача: tasks/feature.md' });

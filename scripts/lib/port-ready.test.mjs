@@ -2,7 +2,7 @@ import net from 'node:net';
 
 import { describe, expect, it } from 'vitest';
 
-import { checkFront, frontReadiness, portOpen, probeAddresses } from './port-ready.mjs';
+import { checkFront, frontReadiness, portOpen, probeAddresses } from '../../dsh-orchestrator/lib/process/port-ready.mjs';
 
 /** Поднять сервер на свободном порту и вернуть его вместе с номером. */
 function listen(host = '127.0.0.1') {

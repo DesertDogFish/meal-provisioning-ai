@@ -1,7 +1,7 @@
 // Тесты scripts/lib/hypothesis-status.mjs — одного источника состояния H для
 // guard, hypotheses.mjs и iteration-close (k3872).
 import { describe, expect, it } from 'vitest';
-import { hypothesisStatus, lastRetroIteration, observationsOf } from './hypothesis-status.mjs';
+import { hypothesisStatus, lastRetroIteration, observationsOf } from '../../dsh-orchestrator/lib/guard/lib/hypothesis-status.mjs';
 
 const REG = '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n';
 const ROW = (id, status = 'проверяется', date = '12.12') => `| ${id} | ${date} | гипотеза | предсказание | ${status} |\n`;

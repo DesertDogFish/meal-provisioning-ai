@@ -9,8 +9,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openScriptsFixture } from './lib/test-fixtures.mjs';
 
-import { openStore } from './lib/store/index.mjs';
-import { serializeBoard } from './lib/board.mjs';
+import { openStore } from '../dsh-orchestrator/lib/store/index.mjs';
+import { serializeBoard } from '../dsh-orchestrator/lib/guard/lib/board.mjs';
 
 const ROOT = process.cwd();
 const FILES = ['kanban.mjs'];

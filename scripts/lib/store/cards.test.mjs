@@ -8,11 +8,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { validateEventPayload } from './events.mjs';
-import { openStore } from './index.mjs';
+import { validateEventPayload } from '../../../dsh-orchestrator/lib/store/events.mjs';
+import { openStore } from '../../../dsh-orchestrator/lib/store/index.mjs';
 
 const ROOT = process.cwd();
-const CLI = path.join(ROOT, 'scripts', 'kanban.mjs');
+const CLI = path.join(ROOT, 'dsh-orchestrator', 'lib', 'cli', 'kanban.mjs');
 
 let dir;
 let boardFile;

@@ -11,8 +11,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openScriptsFixture } from './lib/test-fixtures.mjs';
-import { hookBody, hookBodyProblem, prePushHookBody } from './lib/hooks.mjs';
-import { JOURNAL_FILES, journalCommitMessage, journalCommitPlan, parseStageBreakdown, stageRecords } from './lib/stages.mjs';
+import { hookBody, hookBodyProblem, prePushHookBody } from '../dsh-orchestrator/lib/guard/lib/hooks.mjs';
+import { JOURNAL_FILES, journalCommitMessage, journalCommitPlan, parseStageBreakdown, stageRecords } from '../dsh-orchestrator/lib/process/stages.mjs';
 
 let dir = null;
 afterEach(() => {

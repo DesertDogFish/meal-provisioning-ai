@@ -26,7 +26,17 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 
-import { portOpen } from './lib/port-ready.mjs';
+/** TCP-проба порта: слушает ли (ошибка соединения или таймаут - не готов). */
+function portOpen(port, host = '127.0.0.1', timeout = 800) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ port, host });
+    const done = (value) => { socket.destroy(); resolve(value); };
+    socket.setTimeout(timeout);
+    socket.on('connect', () => done(true));
+    socket.on('timeout', () => done(false));
+    socket.on('error', () => done(false));
+  });
+}
 
 const ROOT = process.cwd();
 // Порт настраиваемый: тесты и второй стенд не должны цепляться к живому :8080,

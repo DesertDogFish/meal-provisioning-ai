@@ -10,8 +10,8 @@ import {
   ATTACHMENTS_INDEX_NAME, BACKUP_DB_NAME, BACKUP_KINDS, BackupError, DAY_MS, DEFAULT_STORAGE_LIMITS,
   ERROR_CODES, MIB, assertCopyIntegrity, backup, backupKeep, createSnapshot, prune, restore, storageLevel, storageLimits,
 } from './backup.mjs';
-import { BACKUP_KEEP, SCHEMA_VERSION } from './store/db.mjs';
-import { openStore } from './store/index.mjs';
+import { BACKUP_KEEP, SCHEMA_VERSION } from '../../dsh-orchestrator/lib/store/db.mjs';
+import { openStore } from '../../dsh-orchestrator/lib/store/index.mjs';
 
 const NOW = new Date('2026-12-18T12:00:00.000Z');
 const daysAgo = (days) => new Date(NOW.getTime() - days * DAY_MS).toISOString();

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
-import { openStore } from './lib/store/index.mjs';
+import { openStore } from '../dsh-orchestrator/lib/store/index.mjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openScriptsFixture } from './lib/test-fixtures.mjs';
 

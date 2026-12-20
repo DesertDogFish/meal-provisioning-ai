@@ -1,7 +1,7 @@
 // k5172: общий обход ссылок на сущности - все формы ключей, мусор в JSON, пустой объект.
 import { describe, expect, it } from 'vitest';
 
-import { ENTITY_ID_SOURCES, cardRefs, entityRefs, eventRefs, resultRefs } from './refs.mjs';
+import { ENTITY_ID_SOURCES, cardRefs, entityRefs, eventRefs, resultRefs } from '../../../dsh-orchestrator/lib/store/refs.mjs';
 
 describe('refs: пустой и не-объектный JSON', () => {
   it('пустой объект - пустые списки', () => {

@@ -4,9 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { unsealTree, verifyReviewDir } from './lib/review-readonly.mjs';
+import { unsealTree, verifyReviewDir } from '../dsh-orchestrator/lib/process/review-readonly.mjs';
 
-const CLI = path.resolve('scripts/review-checkout.mjs');
+const CLI = path.resolve('dsh-orchestrator/lib/cli/review-checkout.mjs');
 let roots = [];
 
 const freshRoot = () => {

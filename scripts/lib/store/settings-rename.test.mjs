@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { nowIso, openDatabase } from './db.mjs';
-import { createSettingsRepository, migrateSettings, SETTINGS_RENAME_MAP } from './settings.mjs';
+import { nowIso, openDatabase } from '../../../dsh-orchestrator/lib/store/db.mjs';
+import { createSettingsRepository, migrateSettings, SETTINGS_RENAME_MAP } from '../../../dsh-orchestrator/lib/store/settings.mjs';
 
 let dir;
 let db;

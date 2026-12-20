@@ -8,10 +8,10 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { countBypasses, parseArgs, renderTable } from './bypass-count.mjs';
+import { countBypasses, parseArgs, renderTable } from '../dsh-orchestrator/lib/cli/bypass-count.mjs';
 
-const CLI = fileURLToPath(new URL('./bypass-count.mjs', import.meta.url));
-const GUARD_API = fileURLToPath(new URL('./guard-api.mjs', import.meta.url));
+const CLI = fileURLToPath(new URL('../dsh-orchestrator/lib/cli/bypass-count.mjs', import.meta.url));
+const GUARD_API = fileURLToPath(new URL('../dsh-orchestrator/lib/cli/guard-api.mjs', import.meta.url));
 const dirs = [];
 
 function makeProject({ retro = '', metrics = '', improvement = '' } = {}) {

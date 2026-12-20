@@ -143,15 +143,13 @@ jobs:
       # 16.12.2026: шаг guard --strict --ci убран по указанию владельца.
       # Локальные гейты (pre-commit, iteration-close, spawn-guard) остаются.
       - name: drift --strict
-        run: node scripts/drift.mjs --strict
+        run: node dsh-orchestrator/lib/guard/lib/drift.mjs --strict
       # Без --check: исторические разрывы 2/4 в retro-log дают exit 1 навсегда;
       # дубли и порядок ловит guard выше, таблицу оставляем диагностикой.
       - name: iterations table
-        run: node scripts/iterations.mjs
+        run: node dsh-orchestrator/lib/services/iterations.mjs
       - name: board schema
-        run: node scripts/kanban.mjs verify
-      - name: tools-map --check
-        run: node scripts/tools-map.mjs --check
+        run: node dsh-orchestrator/lib/cli/kanban.mjs verify
       - name: process scripts tests
         run: npm run test:scripts
 

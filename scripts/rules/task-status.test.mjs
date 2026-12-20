@@ -1,7 +1,7 @@
 // Правило «колонка доски ↔ Status: файла задачи»: одна нормализация для guard и drift.
 import { describe, expect, it } from 'vitest';
 
-import { boardStatusDrift, formatStatusLine, isGeneratedStatusLine, normalizeTaskStatus, statusFromTaskText, taskFileFromNote, taskFilesMentionedInNote } from './task-status.mjs';
+import { boardStatusDrift, formatStatusLine, isGeneratedStatusLine, normalizeTaskStatus, statusFromTaskText, taskFileFromNote, taskFilesMentionedInNote } from '../../dsh-orchestrator/lib/guard/rules/task-status.mjs';
 
 const CARD = (id, columnId, note) => ({ id, columnId, note });
 

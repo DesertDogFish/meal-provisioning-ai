@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { acquireLease, findLiveLease, readLeases, releaseIdleForCard, releaseIfIdle, releaseLease } from './worktree-lease.mjs';
+import { acquireLease, findLiveLease, readLeases, releaseIdleForCard, releaseIfIdle, releaseLease } from '../../dsh-orchestrator/lib/worktree-lease.mjs';
 
 const WT = 'D:/Study/Code/wt-coder-3';
 let file = null;

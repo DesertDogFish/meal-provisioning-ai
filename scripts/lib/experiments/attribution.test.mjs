@@ -8,13 +8,13 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { FLOW_EVENT, applyEvent } from '../flow-runner.mjs';
-import { queryMetric } from '../metrics/queries.mjs';
-import { chooseForStage } from '../services/spawn.mjs';
-import { openStore } from '../store/index.mjs';
-import { TICK_KINDS, tick } from '../tick.mjs';
-import { ARM_A, ARM_B, armOf } from './arm.mjs';
-import { attributionContext, effectiveSettings, rulesVersion } from './effective-settings.mjs';
+import { FLOW_EVENT, applyEvent } from '../../../dsh-orchestrator/lib/flow-runner.mjs';
+import { queryMetric } from '../../../dsh-orchestrator/lib/process/metrics/queries.mjs';
+import { chooseForStage } from '../../../dsh-orchestrator/lib/services/spawn.mjs';
+import { openStore } from '../../../dsh-orchestrator/lib/store/index.mjs';
+import { TICK_KINDS, tick } from '../../../dsh-orchestrator/lib/services/tick.mjs';
+import { ARM_A, ARM_B, armOf } from '../../../dsh-orchestrator/lib/experiments/arm.mjs';
+import { attributionContext, effectiveSettings, rulesVersion } from '../../../dsh-orchestrator/lib/experiments/effective-settings.mjs';
 
 const COLUMNS = ['triage', 'todo', 'in_progress', 'review', 'testing', 'pre_release', 'done']
   .map((id, position) => ({ id, title: id, position }));

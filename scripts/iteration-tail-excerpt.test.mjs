@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { guardFailureExcerpt } from './lib/iteration-tail.mjs';
+import { guardFailureExcerpt } from '../dsh-orchestrator/lib/guard/lib/iteration-tail.mjs';
 
 describe('guardFailureExcerpt', () => {
   it('оставляет замечания guard и выкидывает ✓-строки', () => {

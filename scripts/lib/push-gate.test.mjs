@@ -1,7 +1,7 @@
 // k4073: push-gate ловит approve-коммит по короткому sha из reviews.jsonl.
 import { describe, expect, it } from 'vitest';
 
-import { pushGateProblems } from './push-gate.mjs';
+import { pushGateProblems } from '../../dsh-orchestrator/lib/push-gate.mjs';
 
 const FULL_SHA = '1ac5798c3715f2326690aa44c50396f9f2a6839d';
 const NOW = new Date('2026-12-15T23:00:00Z');

@@ -1,7 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 
-import { idleSince, pausedMinutes } from './timer-idle.mjs';
+import { idleSince, pausedMinutes } from '../../dsh-orchestrator/lib/process/timer-idle.mjs';
 
 const t = (min) => new Date(Date.UTC(2026, 11, 13, 10, min)).toISOString();
 

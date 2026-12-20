@@ -5,14 +5,14 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { openStore } from './lib/store/index.mjs';
-import { readMigrationMarker } from './lib/store/settings.mjs';
+import { openStore } from '../dsh-orchestrator/lib/store/index.mjs';
+import { readMigrationMarker } from '../dsh-orchestrator/lib/store/settings.mjs';
 import {
   buildPlan, complexityFromNote, estimateMinutesFromNote, mapPriority, minutesByCard, orderParentsFirst, parentFromNote, parseArgs,
   parseMetricsLog, parseRetroLog, planRetro, planSettings, requiresAck, runMigration, taskFileFromNote, typeFromLabel,
-} from './migrate-to-store.mjs';
-import { SEMANTIC_COLUMN_IDS, semanticColumnId } from './lib/board.mjs';
-import { LEGACY_COLUMN_IDS as STORE_LEGACY_COLUMN_IDS, SEMANTIC_COLUMN_IDS as STORE_SEMANTIC_COLUMN_IDS } from './lib/store/db.mjs';
+} from '../dsh-orchestrator/lib/cli/migrate-to-store.mjs';
+import { SEMANTIC_COLUMN_IDS, semanticColumnId } from '../dsh-orchestrator/lib/guard/lib/board.mjs';
+import { LEGACY_COLUMN_IDS as STORE_LEGACY_COLUMN_IDS, SEMANTIC_COLUMN_IDS as STORE_SEMANTIC_COLUMN_IDS } from '../dsh-orchestrator/lib/store/db.mjs';
 
 // 1x1 PNG: store проверяет mime и размер, но файл должен существовать.
 const PNG_1X1 = Buffer.from(

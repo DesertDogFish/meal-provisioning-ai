@@ -7,10 +7,10 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { applyDecision, evaluateExperiment } from './evaluate.mjs';
-import { readJournal } from './journal.mjs';
+import { applyDecision, evaluateExperiment } from '../../../dsh-orchestrator/lib/experiments/evaluate.mjs';
+import { readJournal } from '../../../dsh-orchestrator/lib/experiments/journal.mjs';
 
-const CLI = fileURLToPath(new URL('../../experiments-report.mjs', import.meta.url));
+const CLI = fileURLToPath(new URL('../../../dsh-orchestrator/lib/cli/experiments-report.mjs', import.meta.url));
 const AT = '2026-12-18T10:00:00.000Z';
 const START = '2026-12-01T00:00:00.000Z';
 const dirs = [];

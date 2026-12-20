@@ -1,7 +1,7 @@
 /// <reference types="vitest/globals" />
 import { describe, expect, it } from 'vitest';
 
-import { mentionedFiles, modeOfCard } from './lib/flow-mode.mjs';
+import { mentionedFiles, modeOfCard } from '../dsh-orchestrator/lib/flow-mode.mjs';
 
 const card = (over) => ({ id: 'k1', title: '', note: '', type: null, ...over });
 

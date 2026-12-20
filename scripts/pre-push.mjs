@@ -18,7 +18,7 @@ import { pathToFileURL } from 'node:url';
 
 import {
   ciFixCommits, parsePushRefs, poolBranch, poolPushRefs, prePushDecision, readCiStatus,
-} from './lib/ci-status.mjs';
+} from '../dsh-orchestrator/lib/process/ci-status.mjs';
 
 /** git без наследования stdin: хук не должен отдать свои refs чужому процессу. */
 export function gitOutput(args, { cwd = process.cwd(), allowFail = false } = {}) {

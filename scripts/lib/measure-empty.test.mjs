@@ -6,9 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { EMPTY_MAX_SEC, MEANINGFUL_STAGES, isEmptyMeasure } from './measure-empty.mjs';
-import { calibrateCoefficients, estimatePairs } from './estimate-calibration.mjs';
-import { estimateFor } from './estimate/from-queries.mjs';
+import { EMPTY_MAX_SEC, MEANINGFUL_STAGES, isEmptyMeasure } from '../../dsh-orchestrator/lib/guard/lib/measure-empty.mjs';
+import { calibrateCoefficients, estimatePairs } from '../../dsh-orchestrator/lib/guard/lib/estimate-calibration.mjs';
+import { estimateFor } from '../../dsh-orchestrator/lib/process/estimate/from-queries.mjs';
 import { copyScriptsFixture } from './test-fixtures.mjs';
 
 const NOW = '2026-12-18T10:00:00.000Z';

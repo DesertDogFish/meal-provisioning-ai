@@ -1,7 +1,7 @@
 // Тесты чистых частей k4191: разбор worktree list и тексты диагностики отставшего worktree.
 import { describe, expect, it } from 'vitest';
 
-import { commitsWord, parseWorktrees, pickUpstream, staleWorktreeNotice, withStaleHint, worktreeName } from './worktree-sync.mjs';
+import { commitsWord, parseWorktrees, pickUpstream, staleWorktreeNotice, withStaleHint, worktreeName } from '../../dsh-orchestrator/lib/guard/lib/worktree-sync.mjs';
 
 const PORCELAIN = [
   'worktree D:/Study/Code/meal-provisioning-ai',

@@ -10,7 +10,7 @@ import {
   addTheory, checkTheory, isPendingTheory, latestTheories, nextTheoryId,
   parseTheoryBlock, parseTheoryLog, planInjectRoute, planPracticesRoute, renderTheoryTemplate,
   routeTheory, summarizeTheories, theoryCardDraft, theoryGateProblems, theoryPath,
-} from './lib/theories.mjs';
+} from '../dsh-orchestrator/lib/guard/lib/theories.mjs';
 
 const REPORT = [
   '## Отчёт',
@@ -143,7 +143,7 @@ describe('теории: store как источник (k5887)', () => {
     fs.writeFileSync(path.join(dir, 'tasks', 'theories.jsonl'), JSON.stringify(rec()) + '\n', 'utf8');
     return dir;
   };
-  const cli = (dir, ...args) => spawnSync(process.execPath, [path.resolve('scripts/theories.mjs'), ...args], { cwd: dir, encoding: 'utf8' });
+  const cli = (dir, ...args) => spawnSync(process.execPath, [path.resolve('dsh-orchestrator/lib/cli/theories.mjs'), ...args], { cwd: dir, encoding: 'utf8' });
 
   it('первый запуск переносит хвост файла в store, list читает store', () => {
     const dir = tempProject();

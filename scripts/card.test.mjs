@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { guardCardCheck, main, parseArgs, planDoneRotation } from './card.mjs';
+import { guardCardCheck, main, parseArgs, planDoneRotation } from '../dsh-orchestrator/lib/cli/card.mjs';
 
 const YM = new Date().toISOString().slice(0, 7);
 let dir = null;

@@ -2,8 +2,8 @@
 // включает только scripts/*.test.mjs, тесты scripts/lib/*.test.mjs в прогон не попадают.
 import { describe, expect, it } from 'vitest';
 
-import { BRIEF_MODES } from './brief-env.mjs';
-import { COMMON_CONTRACT, MODE_RULES, renderRulesReportLine, renderSliceRulesBlock, sliceRules } from './lib/slice-rules.mjs';
+import { BRIEF_MODES } from '../dsh-orchestrator/lib/process/brief-env.mjs';
+import { COMMON_CONTRACT, MODE_RULES, renderRulesReportLine, renderSliceRulesBlock, sliceRules } from '../dsh-orchestrator/lib/process/slice-rules.mjs';
 
 const modeNames = Object.keys(BRIEF_MODES);
 

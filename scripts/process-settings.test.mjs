@@ -5,11 +5,11 @@ import fs from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { parsePool } from './coder-pool.mjs';
-import { buildSettingsRows, poolNote, settingByKey } from './lib/process-settings.mjs';
-import { unpushedMainMinutesOf } from './lib/push-gate.mjs';
-import { reviewSettingsOf } from './lib/review-first.mjs';
-import { processSettings } from './process-budget.mjs';
+import { parsePool } from '../dsh-orchestrator/lib/guard/lib/coder-pool.mjs';
+import { buildSettingsRows, poolNote, settingByKey } from '../dsh-orchestrator/lib/guard/lib/process-settings.mjs';
+import { unpushedMainMinutesOf } from '../dsh-orchestrator/lib/push-gate.mjs';
+import { reviewSettingsOf } from '../dsh-orchestrator/lib/guard/lib/review-first.mjs';
+import { processSettings } from '../dsh-orchestrator/lib/guard/lib/process-budget.mjs';
 
 const realConfig = () => JSON.parse(fs.readFileSync('scripts/process-config.json', 'utf8'));
 const realBudget = () => JSON.parse(fs.readFileSync('scripts/process-budget.json', 'utf8'));

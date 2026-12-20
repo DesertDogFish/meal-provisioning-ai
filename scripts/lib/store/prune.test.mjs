@@ -6,8 +6,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { BACKUP_KINDS, DAY_MS, backup, storageLimits } from '../backup.mjs';
-import { openStore } from './index.mjs';
-import { CARD_HISTORY_KINDS, pruneEvents, receiptEventIds, retentionReport } from './prune.mjs';
+import { openStore } from '../../../dsh-orchestrator/lib/store/index.mjs';
+import { CARD_HISTORY_KINDS, pruneEvents, receiptEventIds, retentionReport } from '../../../dsh-orchestrator/lib/store/prune.mjs';
 
 const NOW = new Date('2026-12-18T12:00:00.000Z');
 const daysAgo = (days) => new Date(NOW.getTime() - days * DAY_MS).toISOString();

@@ -1,7 +1,7 @@
 // Реестр гипотез ↔ инжект: одно правило для drift, guard и iteration-close.
 import { describe, expect, it } from 'vitest';
 
-import { confirmedHypothesisIds, declaredHypothesisIds, injectRevision, injectSyncReport, listedHypothesisIds, missingFromInject, ruleHypothesisIds } from './inject-sync.mjs';
+import { confirmedHypothesisIds, declaredHypothesisIds, injectRevision, injectSyncReport, listedHypothesisIds, missingFromInject, ruleHypothesisIds } from '../../dsh-orchestrator/lib/guard/rules/inject-sync.mjs';
 
 const ROWS = [
   { id: 'H1', status: 'подтверждена: n=4' },

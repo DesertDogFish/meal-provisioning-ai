@@ -10,16 +10,16 @@ import {
   ciResult,
   classifyJobs,
   waitForCi,
-} from './provider.mjs';
+} from '../../../dsh-orchestrator/lib/git-provider/provider.mjs';
 import {
   GITHUB_TOKEN_SETTING,
   checkRunsPath,
   createGithubProvider,
   githubHttpError,
   parsePrUrl,
-} from './github.mjs';
-import { createManualProvider } from './manual.mjs';
-import { createGitProvider, gitProviderMode, resolveGitProvider } from './factory.mjs';
+} from '../../../dsh-orchestrator/lib/git-provider/github.mjs';
+import { createManualProvider } from '../../../dsh-orchestrator/lib/git-provider/manual.mjs';
+import { createGitProvider, gitProviderMode, resolveGitProvider } from '../../../dsh-orchestrator/lib/git-provider/factory.mjs';
 
 /* ---------- фейки: fetch, settings, ответы GitHub ---------- */
 

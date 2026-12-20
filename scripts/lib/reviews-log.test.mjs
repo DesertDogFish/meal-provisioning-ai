@@ -1,7 +1,7 @@
 // k2501: автосбор t-review и rounds из журнала вердиктов.
 import { describe, expect, it } from 'vitest';
 
-import { parseReviewLog, reviewAutoForCard } from './reviews-log.mjs';
+import { parseReviewLog, reviewAutoForCard } from '../../dsh-orchestrator/lib/process/reviews-log.mjs';
 
 describe('reviews-log: чтение и авто-поля', () => {
   it('битая строка пропускается', () => {

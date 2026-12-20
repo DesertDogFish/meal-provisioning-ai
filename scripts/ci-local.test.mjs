@@ -52,7 +52,8 @@ describe('ci-local: прогон шагов в мини-проекте', () => {
     // k4579: ci-local импортирует общий Git-bash PATH-хелпер - в мини-проекте он тоже нужен.
     fs.copyFileSync(path.join(process.cwd(), 'scripts', 'git-bash-path.mjs'), path.join(dir, 'scripts', 'git-bash-path.mjs'));
     // заглушки шагов: guard зелёный, тест ничего не делает, e2e отмечается файлом
-    fs.writeFileSync(path.join(dir, 'scripts', 'guard.mjs'), 'process.exit(0);\n', 'utf8');
+    fs.mkdirSync(path.join(dir, 'dsh-orchestrator', 'lib', 'guard'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'dsh-orchestrator', 'lib', 'guard', 'cli.mjs'), 'process.exit(0);\n', 'utf8');
     fs.writeFileSync(path.join(dir, 'scripts', 'lint-stub.mjs'),
       "console.log(String.fromCharCode(0x2716) + ' 3 problems (0 errors, 3 warnings)');\n" + (lintFail ? 'process.exit(1);\n' : ''), 'utf8');
     fs.writeFileSync(path.join(dir, 'scripts', 'test-stub.mjs'), 'process.exit(0);\n', 'utf8');

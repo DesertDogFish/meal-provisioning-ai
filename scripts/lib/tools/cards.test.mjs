@@ -4,10 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { openStore } from '../store/index.mjs';
+import { openStore } from '../../../dsh-orchestrator/lib/store/index.mjs';
 import {
   ACTORS, CardToolError, ERROR_CODES, EVENT_KIND, REDACTED, createCardTools,
-} from './cards.mjs';
+} from '../../../dsh-orchestrator/lib/tools/cards.mjs';
 
 const COLUMNS = [
   { id: 'c3467', title: 'Triage', position: 0 },

@@ -8,7 +8,7 @@
 // scope для работы по карточке - k-id: fix(k2457): …; длина заголовка ≤100 символов.
 import fs from 'node:fs';
 
-import { COMMIT_FORMAT_EXAMPLE, COMMIT_TYPES, MAX_SUBJECT_LENGTH, commitSubjectProblem } from './lib/hooks.mjs';
+import { COMMIT_FORMAT_EXAMPLE, COMMIT_TYPES, MAX_SUBJECT_LENGTH, commitSubjectProblem } from '../dsh-orchestrator/lib/guard/lib/hooks.mjs';
 
 const file = process.argv[2];
 const message = file ? fs.readFileSync(file, 'utf8') : fs.readFileSync(0, 'utf8');

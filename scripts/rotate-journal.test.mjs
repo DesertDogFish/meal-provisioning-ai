@@ -5,8 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { planImprovementRotation, planMetricsRawRotation, planMetricsRotation, planRetroRotation, rotationFor } from './lib/journal-rotation.mjs';
-import { analyzeIterations } from './rules/iteration-log.mjs';
+import { planImprovementRotation, planMetricsRawRotation, planMetricsRotation, planRetroRotation, rotationFor } from '../dsh-orchestrator/lib/process/journal-rotation.mjs';
+import { analyzeIterations } from '../dsh-orchestrator/lib/guard/rules/iteration-log.mjs';
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
 
 let dir = null;

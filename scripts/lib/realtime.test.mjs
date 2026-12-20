@@ -6,8 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createChannel, eventsAfter, withChannel } from './realtime.mjs';
-import { openStore } from './store/index.mjs';
+import { createChannel, eventsAfter, withChannel } from '../../dsh-orchestrator/lib/realtime.mjs';
+import { openStore } from '../../dsh-orchestrator/lib/store/index.mjs';
 
 /** Событие журнала в том виде, в каком его отдаёт store.events. */
 const ev = (id, extra = {}) => ({

@@ -7,9 +7,9 @@ import {
   parseRetroIterations, readScale, renderDashboard, sectionAcceptance, sectionBoard, sectionEstimateCalibration,
   sectionBudgets, sectionFeedback, sectionHypotheses, sectionImprovement, sectionInject, sectionMetrics, sectionPractices, sectionSettings, sectionSnapshot, sectionSummary, sectionTails,
   hypothesisSignals, parseHypothesisRows, summaryProblems, trendOf,
-} from './lib/dashboard-sections.mjs';
-import { parseCardEstimate } from './lib/estimate-calibration.mjs';
-import { PRACTICES_MAX_KB } from './lib/practices.mjs';
+} from '../dsh-orchestrator/lib/dashboard-sections.mjs';
+import { parseCardEstimate } from '../dsh-orchestrator/lib/guard/lib/estimate-calibration.mjs';
+import { PRACTICES_MAX_KB } from '../dsh-orchestrator/lib/guard/lib/practices.mjs';
 
 const RETRO = [
   '# Ретро-журнал',
@@ -768,7 +768,7 @@ describe('dashboard-sections: P0/P1/P2 отчёта владельца (k3321)',
   });
 
   it('настройки: дефолты флейков скрыты при заданном бюджете, backend покрытие в своей группе', async () => {
-    const { buildSettingsRows, settingByKey } = await import('./lib/process-settings.mjs');
+    const { buildSettingsRows, settingByKey } = await import('../dsh-orchestrator/lib/guard/lib/process-settings.mjs');
     const rows = buildSettingsRows({
       budget: { flakesWindow: 20, flakesMax: 13 }, budgetPresent: true,
       coverageModules: { components: 96.1, pages: 100, backend: 82.8 }, jacocoMinimum: 0.7,

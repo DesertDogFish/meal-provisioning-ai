@@ -21,7 +21,7 @@ export const CHECKS = [
   { id: 'scripts', title: 'scripts-сюита', command: 'npm run test:scripts', npmArgs: ['run', 'test:scripts'], kind: 'vitest' },
   { id: 'front', title: 'фронт-тесты', command: 'npm run test', npmArgs: ['run', 'test'], kind: 'vitest' },
   { id: 'typecheck', title: 'typecheck:all', command: 'npm run typecheck:all', npmArgs: ['run', 'typecheck:all'], kind: 'tsc' },
-  { id: 'guard', title: 'guard --strict', command: 'node scripts/guard.mjs --strict', kind: 'guard' },
+  { id: 'guard', title: 'guard --strict', command: 'node dsh-orchestrator/lib/guard/cli.mjs --strict', kind: 'guard' },
 ];
 export const CHECK_IDS = CHECKS.map((c) => c.id);
 
@@ -260,7 +260,7 @@ function npmRun(args, options) {
 export function runCheck(check) {
   const options = { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: process.env };
   const res = check.id === 'guard'
-    ? spawnSync(process.execPath, ['scripts/guard.mjs', '--strict'], options)
+    ? spawnSync(process.execPath, ['dsh-orchestrator/lib/guard/cli.mjs', '--strict'], options)
     : npmRun(check.npmArgs, options);
   const output = `${res.stdout ?? ''}${res.stderr ?? ''}`;
   if (res.error) return { status: 1, output: output + '\n' + res.error.message };

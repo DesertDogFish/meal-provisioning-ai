@@ -5,8 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { readBoardCard, readBoardSourceSafe } from './board-source.mjs';
-import { openStore } from './store/index.mjs';
+import { readBoardCard, readBoardSourceSafe } from '../../dsh-orchestrator/lib/guard/lib/board-source.mjs';
+import { openStore } from '../../dsh-orchestrator/lib/store/index.mjs';
 
 let dir;
 let boardFile;

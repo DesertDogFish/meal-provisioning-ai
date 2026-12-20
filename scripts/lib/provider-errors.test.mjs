@@ -17,7 +17,7 @@ import {
   providerRecoveredRecord,
   retryPlan,
   summarizeProviderEvents,
-} from './provider-errors.mjs';
+} from '../../dsh-orchestrator/lib/process/provider-errors.mjs';
 
 describe('classifyProviderError: статус сильнее текста', () => {
   it('429 - rate_limit, 401/403 - auth, 5xx/408 - server', () => {

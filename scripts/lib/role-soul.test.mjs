@@ -5,13 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { openStore } from './store/index.mjs';
+import { openStore } from '../../dsh-orchestrator/lib/store/index.mjs';
 import {
   ACTORS, ACTOR_LEAD, ACTOR_SYSTEM, ACTOR_USER, AGENT_SETTINGS_SWITCH, ROLES,
   REASON_NEEDS_OWNER_INSTRUCTION, REASON_OWNER_ONLY, addInsertion, agentSettingsLocked,
   composeBrief, getInsertions, getSoul, insertionsKey, listSoulVersions, removeInsertion,
   restoreSoulVersion, setSoul, soulKey,
-} from './role-soul.mjs';
+} from '../../dsh-orchestrator/lib/role-soul.mjs';
 
 let dir;
 let store;

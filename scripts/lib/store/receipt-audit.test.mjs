@@ -7,8 +7,8 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { openStore } from './index.mjs';
-import { auditReceipts, receiptAuditText } from './receipt-audit.mjs';
+import { openStore } from '../../../dsh-orchestrator/lib/store/index.mjs';
+import { auditReceipts, receiptAuditText } from '../../../dsh-orchestrator/lib/store/receipt-audit.mjs';
 
 let dir;
 let store;

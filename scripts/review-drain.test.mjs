@@ -7,9 +7,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { bestCommit, classify, drainCards, proofComment } from './review-drain.mjs';
+import { bestCommit, classify, drainCards, proofComment } from '../dsh-orchestrator/lib/cli/review-drain.mjs';
 
-const CLI = path.resolve('scripts/review-drain.mjs');
+const CLI = path.resolve('dsh-orchestrator/lib/cli/review-drain.mjs');
 const roots = [];
 let current = null;
 
@@ -126,7 +126,7 @@ describe('review-drain: классификация Review', () => {
     expect(r.stdout).toMatch(/ГОТОВО К ЗАКРЫТИЮ \(2\)/);
     expect(r.stdout).toMatch(/БЕЗ КОДА \(1\)/);
     expect(r.stdout).toMatch(/Итог: можно закрыть 2/);
-    expect(r.stdout).toMatch(/команда закрытия: node scripts\/review-drain\.mjs --close/);
+    expect(r.stdout).toMatch(/команда закрытия: node dsh-orchestrator\/lib\/cli\/review-drain\.mjs --close/);
   });
 
   it('несуществующая ветка → код 2 с подсказкой про fetch', () => {

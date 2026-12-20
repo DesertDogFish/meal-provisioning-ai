@@ -3,13 +3,13 @@
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 
-import { clusterBootstrap, queryMetric } from '../metrics/queries.mjs';
-import { schemaSql } from '../store/db.mjs';
-import { ARM_A, ARM_B, armBalance, armOf } from './arm.mjs';
-import { createBandit, seededRng } from './bandit.mjs';
-import { effectiveSetting, effectiveSettings, experimentArmValues, rulesVersion } from './effective-settings.mjs';
-import { applyDecision, effectBootstrap, evaluateExperiment } from './evaluate.mjs';
-import { painOf, painWeights, rankPain, uncertaintyOf, weightFor } from './pain.mjs';
+import { clusterBootstrap, queryMetric } from '../../../dsh-orchestrator/lib/process/metrics/queries.mjs';
+import { schemaSql } from '../../../dsh-orchestrator/lib/store/db.mjs';
+import { ARM_A, ARM_B, armBalance, armOf } from '../../../dsh-orchestrator/lib/experiments/arm.mjs';
+import { createBandit, seededRng } from '../../../dsh-orchestrator/lib/experiments/bandit.mjs';
+import { effectiveSetting, effectiveSettings, experimentArmValues, rulesVersion } from '../../../dsh-orchestrator/lib/experiments/effective-settings.mjs';
+import { applyDecision, effectBootstrap, evaluateExperiment } from '../../../dsh-orchestrator/lib/experiments/evaluate.mjs';
+import { painOf, painWeights, rankPain, uncertaintyOf, weightFor } from '../../../dsh-orchestrator/lib/experiments/pain.mjs';
 
 const SINCE = '2026-12-01T00:00:00.000Z';
 const UNTIL = '2026-12-31T00:00:00.000Z';

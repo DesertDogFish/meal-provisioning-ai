@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { TTL_HOURS, cleanTmp, liveAgents, tmpHygiene } from './tmp-clean.mjs';
+import { TTL_HOURS, cleanTmp, liveAgents, tmpHygiene } from '../dsh-orchestrator/lib/guard/lib/tmp-clean.mjs';
 
 const HOUR = 3600 * 1000;
 let dir;

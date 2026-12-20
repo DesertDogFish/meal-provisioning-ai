@@ -2,7 +2,7 @@
 // ранжируется одинаково - иначе карточка P0 уезжает в конец очереди.
 import { describe, expect, it } from 'vitest';
 
-import { normalizePriority, priorityRank } from './next-card.mjs';
+import { normalizePriority, priorityRank } from '../dsh-orchestrator/lib/cli/next-card.mjs';
 
 describe('next-card: нормализация приоритета', () => {
   it('store: P0..P3 остаются как есть, регистр не важен', () => {

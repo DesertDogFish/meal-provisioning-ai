@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { sourceHash } from './lib/hypothesis-registry.mjs';
+import { sourceHash } from '../dsh-orchestrator/lib/guard/lib/hypothesis-registry.mjs';
 import { openScriptsFixture } from './lib/test-fixtures.mjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { BACKEND_LOG, DEMO_CREDS, FRONT_URL, MODE_PRESETS, parseModes, parseModeTokens, renderEnvironmentBlock, renderModeBlock } from './brief-env.mjs';
+import { BACKEND_LOG, DEMO_CREDS, FRONT_URL, MODE_PRESETS, parseModes, parseModeTokens, renderEnvironmentBlock, renderModeBlock } from '../dsh-orchestrator/lib/process/brief-env.mjs';
 
 describe('brief-env: блок «Окружение»', () => {
   it('по умолчанию несёт фронт, лог, креды и готовые команды', () => {

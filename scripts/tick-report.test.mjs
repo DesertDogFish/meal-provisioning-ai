@@ -2,7 +2,7 @@
 // k3879: фикстура тик-отчёта — все 9 секций и числа из фикстур.
 import { describe, expect, it } from 'vitest';
 
-import { renderTickReport } from './lib/tick-report.mjs';
+import { renderTickReport } from '../dsh-orchestrator/lib/tick-report.mjs';
 
 const FIXTURE = {
   now: '2026-12-15T13:30:00.000Z',

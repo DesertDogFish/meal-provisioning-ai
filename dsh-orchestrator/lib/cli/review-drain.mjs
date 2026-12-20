@@ -2,9 +2,9 @@
 /**
  * k5024: read-only отчёт «разгрузить Review».
  *
- *   node scripts/review-drain.mjs [--json] [--board <файл>] [--reviews <файл>]
+ *   node dsh-orchestrator/lib/cli/review-drain.mjs [--json] [--board <файл>] [--reviews <файл>]
  *     [--metrics <файл>] [--waivers <файл>] [--repo <каталог>] [--ref origin/dev]
- *   node scripts/review-drain.mjs --close <k-id[,k-id…]> --confirm
+ *   node dsh-orchestrator/lib/cli/review-drain.mjs --close <k-id[,k-id…]> --confirm
  *
  * Почему: в Review копятся карточки, которые уже влиты в origin/dev, но не закрыты в Done.
  * Отчёт отвечает на два вопроса: что можно закрыть и что блокирует. Доску скрипт не меняет:
@@ -319,7 +319,7 @@ export function main(argv = process.argv.slice(2), { log = console.log, error = 
     counts,
     cards: rows,
     blockers,
-    closeCommand: readyIds.length ? 'node scripts/review-drain.mjs --close ' + readyIds.join(',') + ' --confirm' : '',
+    closeCommand: readyIds.length ? 'node dsh-orchestrator/lib/cli/review-drain.mjs --close ' + readyIds.join(',') + ' --confirm' : '',
   };
 
   if (args.close !== undefined) {
@@ -331,7 +331,7 @@ export function main(argv = process.argv.slice(2), { log = console.log, error = 
     const plan = closePlan({ ids, rows });
     if (args.confirm !== true) {
       error('✗ --close без --confirm: карточки не закрываются и команды не выдаются');
-      error('  проверь список и повтори: node scripts/review-drain.mjs --close ' + ids.join(',') + ' --confirm');
+      error('  проверь список и повтори: node dsh-orchestrator/lib/cli/review-drain.mjs --close ' + ids.join(',') + ' --confirm');
       return 2;
     }
     if (plan.unknown.length) {

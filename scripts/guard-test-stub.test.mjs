@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { classifyTest, findStubTests, importsOf, parseAllowlist, specBase, testModuleBase } from './guard-test-stub.mjs';
+import { classifyTest, findStubTests, importsOf, parseAllowlist, specBase, testModuleBase } from '../dsh-orchestrator/lib/guard/guard-test-stub.mjs';
 
 describe('guard-test-stub: тест обязан импортировать свой модуль', () => {
   it('база модуля из имени теста', () => {

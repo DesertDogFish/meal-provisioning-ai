@@ -1,7 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 
-import { fileStats, formatSection, trend, worstFiles } from './quality-metrics.mjs';
+import { fileStats, formatSection, trend, worstFiles } from '../../dsh-orchestrator/lib/process/quality-metrics.mjs';
 
 const E = [
   { path: 'src/big.tsx', lines: 640, text: 'const a: any = 1; // TODO: k1 поправить' },

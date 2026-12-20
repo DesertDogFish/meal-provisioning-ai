@@ -6,8 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { archiveDone, planArchive, splitDone } from './archive-done.mjs';
-import { openStore } from './lib/store/index.mjs';
+import { archiveDone, planArchive, splitDone } from '../dsh-orchestrator/lib/cli/archive-done.mjs';
+import { openStore } from '../dsh-orchestrator/lib/store/index.mjs';
 import { seedBoardStore } from './tests/seed-board-store.mjs';
 
 let dir = null;
@@ -164,7 +164,7 @@ describe('archive-done: CLI', () => {
 
   // Node 22 печатает ExperimentalWarning про node:sqlite в stderr - тест проверяет свой вывод, не чужой шум.
   const cli = (...extra) =>
-    spawnSync(process.execPath, ['scripts/archive-done.mjs', '--store', storeFile, '--tasks', tasks, '--limit', '15', ...extra], {
+    spawnSync(process.execPath, ['dsh-orchestrator/lib/cli/archive-done.mjs', '--store', storeFile, '--tasks', tasks, '--limit', '15', ...extra], {
       cwd: process.cwd(),
       encoding: 'utf8',
       timeout: 60000,

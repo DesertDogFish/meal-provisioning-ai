@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { openStore } from '../store/index.mjs';
-import { ERROR_CODES as POOL_ERRORS, createPoolTools } from './pool.mjs';
-import { ERROR_CODES as SETTING_ERRORS, REDACTED, createSettingTools } from './settings.mjs';
+import { openStore } from '../../../dsh-orchestrator/lib/store/index.mjs';
+import { ERROR_CODES as POOL_ERRORS, createPoolTools } from '../../../dsh-orchestrator/lib/tools/pool.mjs';
+import { ERROR_CODES as SETTING_ERRORS, REDACTED, createSettingTools } from '../../../dsh-orchestrator/lib/tools/settings.mjs';
 
 const RULES = 'test-rules-1';
 const MODEL = 'deepseek/deepseek-v4.1-flash';

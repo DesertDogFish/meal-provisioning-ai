@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   changedFilesOf, evidenceProblems, parseMavenSummary, parseVitestSummary, sameCommit, sidesForPaths,
-} from './lib/review-tests.mjs';
+} from '../dsh-orchestrator/lib/process/review-tests.mjs';
 
 const SHA = 'a'.repeat(40);
 const RED = {
@@ -138,7 +138,7 @@ describe('review-tests: файлы коммита из git', () => {
 });
 
 describe('review-tests CLI: writable worktree и exit-коды', () => {
-  const SCRIPT = path.resolve('scripts/review-tests.mjs');
+  const SCRIPT = path.resolve('dsh-orchestrator/lib/cli/review-tests.mjs');
   let dir;
   let out;
 

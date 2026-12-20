@@ -6,10 +6,10 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
-import { readBoardSourceSafe } from './lib/board-source.mjs';
+import { readBoardSourceSafe } from '../dsh-orchestrator/lib/guard/lib/board-source.mjs';
 import { seedBoardStore } from './tests/seed-board-store.mjs';
 
-const SLICE = path.resolve('scripts/slice.mjs');
+const SLICE = path.resolve('dsh-orchestrator/lib/cli/slice.mjs');
 let dir = null;
 
 function git(args) {
