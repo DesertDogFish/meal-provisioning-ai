@@ -167,6 +167,11 @@ const SETTING_SCHEMAS = new Map([
   ['autoIteration.timeoutSec', int(10, 600)],
   ['autoIteration.maxAttempts', int(1, 20)],
   ['autoIteration.backoffSec', list(int(1), { min: 1, max: 10 })],
+  // k6003: пинг доски оркестратору - выключатель, ритм в тиках, дедуп простоя и heartbeat.
+  ['boardPing.enabled', bool()],
+  ['boardPing.everyTicks', int(1, 1000)],
+  ['boardPing.quietWhenUnchanged', bool()],
+  ['boardPing.heartbeatMin', int(0, 1440)],
   ['suspended.remindMin', int(0, 1440)],
   ['prev.waitRemindMin', int(1, 10080)],
   ['orchestration.singleOrchestrator', bool()],

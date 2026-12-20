@@ -1,6 +1,7 @@
 // Host part of @local/dsh-orchestrator: the DSH tools of the meal-provisioning
 // orchestrator. Every tool is registered on the host `tools` service, so the
 // plugin activates only in profiles that mount it (see `inject`).
+import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -292,6 +293,22 @@ export function apply(ctx) {
         try { list = ctx.get?.('agents')?.list?.() ?? [] } catch { list = [] }
         return list.filter(isRootAgent)
       }
+      // k6003: корневой Agent для пинга доски. Ссылку держим из agent/created - только
+      // запоминаем: recovery на этом событии по-прежнему запрещён (k6002). Disposal ссылку
+      // снимает, а существующий корень находится уже на старте плагина.
+      let rootAgentRef = null
+      const rememberRootAgent = (agent) => {
+        if (!isRootAgent(agent)) return
+        rootAgentRef = agent
+      }
+      for (const agent of liveRootAgents()) rememberRootAgent(agent)
+      const offAgentCreated = typeof ctx.on === 'function'
+        ? ctx.on('agent/created', ({ agent }) => rememberRootAgent(agent))
+        : null
+      const offAgentDisposed = typeof ctx.on === 'function'
+        ? ctx.on('agent/disposed', ({ agent }) => { if (rootAgentRef === agent) rootAgentRef = null })
+        : null
+      const currentRootAgent = () => rootAgentRef ?? liveRootAgents()[0] ?? null
       const boundLive = (caller) => ({
         list: () => liveAgents.list(caller),
         send: (name, text) => liveAgents.send(caller, name, text),
@@ -357,6 +374,37 @@ export function apply(ctx) {
       }
       refreshLiveSnapshot()
       for (const rootAgent of liveRootAgents()) void recoverRoot(rootAgent, 'startup')
+      /**
+       * k6003: доставка пинга корневому агенту. followup будит агента и ставит сообщение в
+       * inbox; без корневого агента (старт до agent/created) пинг пропускается - false,
+       * а не ошибка. Сообщение собирается здесь: id у inbox-сообщения обязателен.
+       */
+      const deliverBoardPing = (text) => {
+        const inbox = currentRootAgent()?.inbox
+        if (!inbox || typeof inbox.followup !== 'function') return false
+        inbox.followup({
+          id: randomUUID(),
+          role: 'user',
+          content: [{ type: 'text', text }],
+          source: { kind: 'board-ping' },
+        })
+        return true
+      }
+      /** k6003: ёмкость дерева субагентов (running/limit) - для честного числа свободных слотов. */
+      const subagentCapacity = () => {
+        const agent = currentRootAgent()
+        if (!agent) return null
+        try {
+          const service = ctx.get?.('subagents')
+          if (!service || typeof service.capacityOf !== 'function') return null
+          const capacity = service.capacityOf(agent)
+          const running = Number(capacity?.running)
+          const limit = Number(capacity?.limit)
+          return Number.isFinite(running) && Number.isFinite(limit) ? { running, limit } : null
+        } catch {
+          return null
+        }
+      }
       // k5935: фоновая проба просроченных cooldown - в тике, без наложения проходов.
       let availabilityProbing = false
       const runTick = (params) => {
@@ -367,8 +415,12 @@ export function apply(ctx) {
         const result = tick({
           ...params,
           config: {
-            ...(params.config ?? {}), root: params.config?.root ?? root, recovery,
+            ...(params.config ?? {}),
+            root: params.config?.root ?? root,
+            recovery,
             autoIteration: { ...(params.config?.autoIteration ?? {}), supervisor: params.config?.autoIteration?.supervisor ?? autoIteration },
+            // k6003: пинг доски - порт followup корневого агента и ёмкость дерева субагентов.
+            boardPing: { ...(params.config?.boardPing ?? {}), deliver: deliverBoardPing, subagentCapacity: subagentCapacity() },
           },
         })
         if (!availabilityProbing) {
@@ -403,9 +455,11 @@ export function apply(ctx) {
       registryCtx.effect(() => () => {
         for (const off of [offSession, offSubagentEnd, offDisposed]) if (typeof off === 'function') off()
       })
-      const stopTickLoop = startTickLoop({ fiber: registryCtx, store, runTick })
+      const stopTick = startTickLoop({ fiber: registryCtx, store, runTick })
       return () => {
-        stopTickLoop()
+        if (typeof offAgentCreated === 'function') offAgentCreated()
+        if (typeof offAgentDisposed === 'function') offAgentDisposed()
+        stopTick()
         autoIteration.dispose()
       }
     })
