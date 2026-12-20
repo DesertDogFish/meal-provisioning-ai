@@ -1098,10 +1098,7 @@ PostgreSQL + Flyway. Источник правды по версиям и сос
 | Dup-budget | дубли ≤4.01% (`scripts/dup-budget.json`; clones/lines — справочно: растут с кодбазой) | pre-commit (продуктовые staged) + CI frontend | скопированная вместо вынесенной в хелпер логика |
 | Bundle-gate | app gzip ≤ baseline+5% (`scripts/bundle-size.mjs`, baseline 385 КБ) | CI frontend | импорт «всего мира» в продакшн-бандл |
 | Mock-isolation | mockServer/mockPersistence отсутствуют в dist/precache | CI frontend | мок-слой в пользовательском доступе |
-| Process-budget | инжект ≤32 блоков / ≤10 H-ID; журналы ≤180/76/80 КБ (`scripts/process-budget.json`) | guard (pre-commit) | разбухание контекста брифа и журналов процесса |
-| Process-config | пул (`size`, `members`, `models`, `reviewer`, `worktreePolicy`) и лимиты воркеров (`processWipLimit`, `reviewWipLimit`, `reviewFirst`) — `scripts/process-config.json` (в git; не `tmp/`). Пороги guard — `scripts/process-budget.json` | guard/spawn-guard/dashboard; реестр `node scripts/process-settings.mjs` | расхождение локальных настроек и CI: в `--ci` правила сессии (WIP по пулу, процессный-WIP, ревью-первым, простой, агенты) пропускаются |
-| Coverage include | каждый новый файл `src/utils\|api\|components` в `coverage.include` (`vitest.config.ts`) или `scripts/coverage-include-legacy.txt` (BL-34 R5) | guard (pre-commit) + `pre-push` хук + CI «Coverage include check» | файл без покрытия, падение CI после пуша |
-| Git-хуки | `pre-commit` (guard, staged-scope, бюджеты), `commit-msg` (Conventional Commits), `pre-push` (`check-coverage-include` + `guard --ci`) — ставит `scripts/install-hooks.mjs` | локально автоматически (`prepare`, `worktree add`) | локальный пропуск того, что CI проверит после пуша |
+| Coverage include | каждый новый файл `src/utils\|api\|components` в `coverage.include` (`vitest.config.ts`) или `scripts/coverage-include-legacy.txt` (BL-34 R5) | CI «Coverage include check» | файл без покрытия, падение CI после пуша |
 | Semgrep / аудит | Semgrep `--error` blocking (baseline 8); `npm audit` prod high = 0 | CI security/frontend | опасные паттерны, известные CVE |
 
 Правила: red-green для каждого фикса (R1), тест того слоя, где изменение (R2), фича без
@@ -1228,14 +1225,6 @@ frontend (nginx: SPA + прокси `/api`). Прод-сценарий: `SPRING_
     k1681). Идемпотентность — существующий `IdempotencyFilter`: один стабильный
     `Idempotency-Key` на пачку, повтор отдаёт сохранённый 201 и дублей не создаёт.
     Схема БД не менялась. Тест — `TripServiceBatchTest`.
-
-**ADR оркестратора (ряд `docs/adr/`, отдельный от нумерации ADR продукта выше):**
-[docs/adr/0001-sqlite-single-writer.md](docs/adr/0001-sqlite-single-writer.md) — SQLite
-(`.dsh/orchestrator.db`) единственный писатель состояния оркестратора. Store (`scripts/lib/store`) —
-единственный путь записи: `openStore()` отдаёт репозитории, транзакции и receipts, соединение SQLite
-не покидает store; WAL даёт много читателей, но одного писателя в момент времени. Ряд `docs/adr/`
-(0001…) ведётся отдельно и нумерацию 1…19 выше не продолжает: список выше — ADR продукта
-meal-provisioning.
 
 ## Известные ограничения
 
