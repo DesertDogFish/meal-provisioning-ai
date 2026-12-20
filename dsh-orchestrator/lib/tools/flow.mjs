@@ -6,8 +6,8 @@
  * проверки этапа исполняет flow-runner.evaluateChecks. Мутация - одна транзакция receipt
  * (store.receipts): колонка карточки, status, пара column_leave/column_enter и
  * flow_transition с actor/agent/rulesVersion. Ключ receipt - flow_event, card, event,
- * decision и id последнего перехода (O.7): повтор после ответа не пишет второй переход,
- * а новый переход делает ключ новым.
+ * decision и idemKey (id последнего перехода, receiptIdemKey): повтор после ответа не пишет
+ * второй переход, а новый переход делает ключ новым.
  *
  * Ответ: {ok:true, from, to, eventId} | {ok:true, blocked:true, moved:false, state, reason,
  * eventId, checks} | {ok:false, reason, state, checks:[{id,ok,detail}]}.
@@ -24,7 +24,8 @@
  */
 import { FAIL_EVENT, RETURN_EVENT, needsOwner, nextState } from '../flow-engine/engine.mjs';
 import {
-  ACTORS, FLOW_EVENT, STATUS_EVENT, evaluateChecks, flowForCard, restoreState, slotReleasePatch,
+  ACTORS, FLOW_EVENT, STATUS_EVENT, evaluateChecks, flowForCard, parkedReason, receiptIdemKey, restoreState,
+  slotReleasePatch,
 } from '../flow-runner.mjs';
 import { cleanupCardWorktrees, closeCardMeasurements } from '../services/flow-launch.mjs';
 import { appendManualOverride, canOverridePrev, hasPrevOverride } from '../services/manual-override.mjs';
@@ -214,13 +215,15 @@ export function createFlowTools({
    * этап и колонка те же, пишется status_change, а не flow_transition. Повтор
    * идемпотентен receipt-ом по последнему переходу (O.7), как у перехода.
    */
-  const persistBlock = ({ card, state, reason, checks, lastTransitionId }) => {
+  const persistBlock = ({ card, state, reason, checks, idemKey }) => {
     const ts = new Date().toISOString();
     return store.receipts.once({
       tool: RECEIPT_TOOL,
-      args: { cardId: card.id, event: 'block', decision: null },
+      // Причина - часть намерения: повтор с той же причиной идемпотентен, новая причина
+      // должна обновить пометку, а не вернуть сохранённый результат старого вызова.
+      args: { cardId: card.id, event: 'block', decision: null, reason },
       actor,
-      idemKey: String(lastTransitionId),
+      idemKey: String(idemKey ?? ''),
       execute: () => {
         store.cards.update(card.id, { status: 'blocked', statusReason: 'manual', blockedReason: reason });
         const record = store.events.append({
@@ -269,6 +272,9 @@ export function createFlowTools({
     const flow = flowForCard(cardRow, settings);
     const journal = journalOf(card);
     const state = restoreState(flow, journal, cardRow);
+    const idemKey = receiptIdemKey(journal, state);
+    const parked = parkedReason(flow, cardRow);
+    if (parked) return refusal(ERROR_CODES.INVALID_ARGUMENT, parked, state.stage);
     const stage = flow.stages[state.stage];
     // k5991: block - не переход: status=blocked применяется на любом незавершённом этапе,
     // в том числе owner, без decision (O.3, §9.5). Ключ block в transitions документационный.
@@ -285,7 +291,7 @@ export function createFlowTools({
         state,
         reason: isFilled(reason) ? reason.trim() : 'block',
         checks,
-        lastTransitionId: journal[0]?.id ?? 0,
+        idemKey,
       });
     }
     const resolved = resolvedEvent(stage, event, decision);
@@ -323,7 +329,7 @@ export function createFlowTools({
       tool: RECEIPT_TOOL,
       args: { cardId: card, event, decision: decision ?? null },
       actor,
-      idemKey: String(journal[0]?.id ?? 0),
+      idemKey,
       execute: () => persist({
         card: cardRow, flow, from: state.stage, to: next.stage, event: resolved, decision, overridePrev: overridePrev === true,
       }),
