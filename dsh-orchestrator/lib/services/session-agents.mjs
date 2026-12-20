@@ -186,5 +186,24 @@ export function createSessionAgents({ subagents = null, agents = null } = {}) {
     return { accepted: true, sessionId };
   };
 
-  return Object.freeze({ list, listByRoot, send, start, stop, stopById, remember, ownerOf, callers });
+  /**
+   * k5971: имя агента для lease/store из дерева субагентов. ctx.subagents.namesOf
+   * отдаёт путь от корня («parent/coder-2s-35»), а lease и реестр store знают
+   * листовое имя; без сервиса или resident-записи - null (вызывающий берёт фолбэк).
+   */
+  const nameOf = (agent) => {
+    const runtime = serviceOf(subagents);
+    if (!agent || !runtime || typeof runtime.namesOf !== 'function') return null;
+    try {
+      const names = runtime.namesOf(agent);
+      const self = typeof names?.self === 'string' ? names.self.trim() : '';
+      if (!self) return null;
+      const at = self.lastIndexOf('/');
+      return at < 0 ? self : self.slice(at + 1);
+    } catch {
+      return null;
+    }
+  };
+
+  return Object.freeze({ list, listByRoot, send, start, stop, stopById, remember, ownerOf, callers, nameOf });
 }

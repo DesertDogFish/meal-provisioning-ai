@@ -369,4 +369,47 @@ describe('реестр инструментов', () => {
       workspace.dispose();
     }
   });
+
+  it('k5971: субагент с UUID сессии в header видит свой worktree/lease по имени из резолвера', async () => {
+    const { repo } = makeRepo();
+    const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd });
+    try {
+      const catalog = async () => ['test/model'];
+      const definitions = createToolDefinitions({
+        workspace, catalog,
+        agentNameOf: (agent) => (agent?.session ? 'coder-a' : null),
+      });
+      const byName = new Map(definitions.map((tool) => [tool.name, tool]));
+      const signal = new AbortController().signal;
+      const execFor = (header = {}) => ({
+        agent: { session: { id: 'sess-lead', header: { cwd: repo, ...header } } },
+        signal,
+      });
+      await byName.get('worktree_add').execute({ agent: 'coder-a', card: 'k1' }, execFor());
+
+      // Реальная сессия субагента: header.id - UUID сессии, а не имя агента.
+      const agentExec = execFor({ id: 'ac22e466-4cd0-4abf-8364-21f4a797cffe', parentSession: 'sess-lead' });
+      const legacy = createToolDefinitions({ workspace, catalog });
+      const legacyList = await new Map(legacy.map((tool) => [tool.name, tool])).get('worktree_list').execute({}, agentExec);
+      assert.equal(legacyList.ok, true);
+      assert.equal(legacyList.result.count, 0, 'без резолвера имени lease не виден - исходный баг');
+
+      const listed = await byName.get('worktree_list').execute({}, agentExec);
+      assert.equal(listed.ok, true);
+      assert.equal(listed.result.count, 1);
+      assert.equal(listed.result.worktrees[0].lease.owner, 'coder-a');
+      assert.equal(listed.result.worktrees[0].lease.card, 'k1');
+      assert.match(byName.get('worktree_list').output.render({}, listed)[0].text, /lease=coder-a\/k1 live/);
+
+      const synced = await byName.get('worktree_sync').execute({}, agentExec);
+      assert.equal(synced.ok, true);
+      assert.equal(synced.result.branch, 'coder-a');
+
+      const removed = await byName.get('worktree_remove').execute({}, agentExec);
+      assert.equal(removed.ok, true);
+      assert.equal(removed.result.leaseReleased, true);
+    } finally {
+      workspace.dispose();
+    }
+  });
 });

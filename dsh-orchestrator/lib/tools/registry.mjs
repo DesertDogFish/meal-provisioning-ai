@@ -61,17 +61,30 @@ const OUTPUT_SCHEMA = Object.freeze({ type: 'object' });
  * в заголовке parentSession (dsh-session/src/types.ts:112), origin 'subagent' (:122) и delegationDepth (:128).
  * Deny by default: lead получает только явный верхний уровень; всё неоднозначное - agent.
  *
+ * k5971: header.id - это id СЕССИИ (UUID), а lease/store знают имя агента. nameOf
+ * (ctx.subagents.namesOf) отдаёт настоящее имя; без него остаётся прежний фолбэк
+ * на header.id - тесты и хосты без дерева субагентов не ломаются.
+ *
  * @param {{agent?: {id?: string, session?: {id?: string, header?: object}}}} [exec] контекст вызова DSH.
+ * @param {((agent: object) => string|null|undefined)} [nameOf] резолвер имени агента по exec.agent.
  * @returns {{actor: 'user'|'lead'|'agent', agent: string|null}} актор и имя агента-исполнителя.
  */
-export function actorKind(exec) {
+export function actorKind(exec, nameOf = null) {
   const session = exec?.agent?.session;
   if (!session) return { actor: 'user', agent: null };
   const header = session.header ?? {};
   const isChild = header.origin === 'subagent'
     || header.parentSession !== undefined
     || (Number.isInteger(header.delegationDepth) && header.delegationDepth > 0);
-  if (isChild) return { actor: 'agent', agent: String(header.id ?? session.id ?? exec.agent.id) };
+  if (isChild) {
+    const fallback = String(header.id ?? session.id ?? exec.agent.id);
+    let resolved = null;
+    if (typeof nameOf === 'function') {
+      try { resolved = nameOf(exec.agent); } catch { resolved = null; }
+    }
+    const name = typeof resolved === 'string' && resolved.trim() ? resolved.trim() : fallback;
+    return { actor: 'agent', agent: name };
+  }
   return { actor: 'lead', agent: null };
 }
 
@@ -1437,15 +1450,23 @@ const SPECS = Object.freeze([
  * @param {object} params
  *   workspace - createWorkspaceScope(); catalog - async () => string[] каталог моделей профиля;
  *   provider - GitProvider релизов (по умолчанию manual: статус CI вводит владелец);
- *   liveAgents - адаптер живых субагентов сессии DSH ({list(caller, signal), send(caller, name, text, signal)}).
+ *   liveAgents - адаптер живых субагентов сессии DSH ({list(caller, signal), send(caller, name, text, signal)});
+ *   agentNameOf - резолвер имени субагента по exec.agent (k5971; header.id - id сессии, не имя);
+ *   cwdOf - резолвер ЭФФЕКТИВНОГО каталога сессии (k5971; header.cwd неизменен и у worktree-сессии
+ *     остаётся главным checkout, а рабочая директория живёт в проекции workingDirectory).
  * @returns {object[]} определения для ctx.tools.register.
  */
-export function createToolDefinitions({ workspace, catalog, provider = createManualProvider(), liveAgents = null, modelProbe = null }) {
+export function createToolDefinitions({
+  workspace, catalog, provider = createManualProvider(), liveAgents = null, modelProbe = null,
+  agentNameOf = null, cwdOf = null,
+}) {
   if (!workspace || typeof workspace.rootOf !== 'function' || typeof workspace.storeFor !== 'function') {
     throw new TypeError('createToolDefinitions.workspace: нужен createWorkspaceScope()');
   }
   if (typeof catalog !== 'function') throw new TypeError('createToolDefinitions.catalog: функция каталога моделей обязательна');
   if (modelProbe !== null && typeof modelProbe !== 'function') throw new TypeError('createToolDefinitions.modelProbe: функция реальной пробы или null');
+  if (agentNameOf !== null && typeof agentNameOf !== 'function') throw new TypeError('createToolDefinitions.agentNameOf: функция или null');
+  if (cwdOf !== null && typeof cwdOf !== 'function') throw new TypeError('createToolDefinitions.cwdOf: функция или null');
 
   /**
    * Каталог для пула: сбой каталога не отказ всех пуловых инструментов - pool_show без него
@@ -1481,9 +1502,14 @@ export function createToolDefinitions({ workspace, catalog, provider = createMan
   };
 
   const apiFor = (root, exec) => {
-    const { actor, agent } = actorKind(exec);
+    const { actor, agent } = actorKind(exec, agentNameOf);
     const store = workspace.storeFor(root);
-    const cwd = exec?.agent?.session?.header?.cwd ?? root;
+    // k5971: эффективный каталог сессии (проекция workingDirectory), а не неизменный header.cwd:
+    // в worktree заголовок хранит исходный проект, и slice_commit искал файлы в главном checkout.
+    const resolvedCwd = typeof cwdOf === 'function' ? cwdOf(exec) : null;
+    const cwd = typeof resolvedCwd === 'string' && resolvedCwd.trim()
+      ? resolvedCwd
+      : exec?.agent?.session?.header?.cwd ?? root;
     const cards = createCardTools({ store, actor, agent, root });
     const flow = createFlowTools({ store, actor, agent, root });
     let release;

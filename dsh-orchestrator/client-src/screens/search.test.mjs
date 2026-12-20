@@ -27,7 +27,7 @@ afterEach(() => { window.document.body.innerHTML = '' })
 
 const { act } = await import('react')
 const { createRoot } = await import('react-dom/client')
-const { ToolError, createTransport } = await import('../transport.js')
+const { ToolError } = await import('../transport.js')
 const { GlobalSearch } = await import('./search.jsx')
 
 /** Транспорт-фейк: конверт поиска, отказ или зависший ответ; вызовы видны тесту. */
@@ -143,7 +143,7 @@ test('клавиатура: Ctrl/Cmd+K фокусирует поиск', async (
   await view.unmount()
 })
 
-test('состояния списка: загрузка, пусто, ошибка, офлайн и «не подключено»', async () => {
+test('состояния списка: загрузка, пусто, ошибка и офлайн', async () => {
   const slow = fakeTransport({ slow: true })
   const view = await mount(slow)
   type('k')
@@ -156,7 +156,6 @@ test('состояния списка: загрузка, пусто, ошибк�
   const cases = [
     [fakeTransport({ fail: new ToolError('server', 'HTTP 500') }), /поиск недоступен/],
     [fakeTransport({ fail: new ToolError('OFFLINE', 'нет связи') }), /нет связи с панелью/],
-    [createTransport(), /не подключено: search/],
   ]
   for (const [transport, text] of cases) {
     const failed = await mount(transport)

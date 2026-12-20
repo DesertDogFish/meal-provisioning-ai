@@ -203,6 +203,32 @@ describe('createSessionAgents.stop', () => {
 });
 
 
+describe('createSessionAgents.nameOf (k5971)', () => {
+  it('берёт имя агента из namesOf и оставляет листовой сегмент пути', () => {
+    const runtime = {
+      namesOf: (agent) => {
+        assert.deepEqual(agent, { id: 's-coder' });
+        return { self: 'parent/coder-2s-35', parent: 'parent' };
+      },
+    };
+    const adapter = createSessionAgents({ subagents: runtime });
+    assert.equal(adapter.nameOf({ id: 's-coder' }), 'coder-2s-35');
+  });
+
+  it('прямой ребёнок корня - имя без слэша', () => {
+    const adapter = createSessionAgents({ subagents: { namesOf: () => ({ self: 'coder-2s-35' }) } });
+    assert.equal(adapter.nameOf({ id: 's-coder' }), 'coder-2s-35');
+  });
+
+  it('без сервиса, без namesOf или с битым ответом - null (вызывающий берёт фолбэк)', () => {
+    assert.equal(createSessionAgents({}).nameOf({ id: 's' }), null);
+    assert.equal(createSessionAgents({ subagents: {} }).nameOf({ id: 's' }), null);
+    assert.equal(createSessionAgents({ subagents: { namesOf: () => ({}) } }).nameOf({ id: 's' }), null);
+    assert.equal(createSessionAgents({ subagents: { namesOf: () => { throw new Error('нет resident-записи'); } } }).nameOf({ id: 's' }), null);
+    assert.equal(createSessionAgents({ subagents: { namesOf: () => ({ self: 'coder' }) } }).nameOf(null), null);
+  });
+});
+
 describe('createSessionAgents.listByRoot (k5950)', () => {
   it('читает дерево по корневой сессии без живого вызывающего: inactive-дети видны', async () => {
     const calls = [];

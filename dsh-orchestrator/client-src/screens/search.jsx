@@ -3,9 +3,9 @@
  * provisions/orchestrator-panel-app (GlobalSearch.tsx, api/search.ts): дебаунс 200 мс,
  * отмена устаревших запросов, клавиатура (стрелки, Enter, Esc), подсветка совпадения
  * и не больше 8 строк.
- * Данные - реальный транспорт (../transport.js): card_search идёт через call('search').
- * Роута search у панели пока нет (хост-контракт k5801), поэтому список честно пишет
- * «не подключено: search», без мока. Выбор строки отдаёт id в onSearch (фильтр доски)
+ * Данные - реальный транспорт (../transport.js): card_search идёт через call('search'),
+ * роут GET /search есть и на хосте (PANEL_ROUTES), и в клиенте (k5971), без мока.
+ * Выбор строки отдаёт id в onSearch (фильтр доски)
  * и уводит на hash-маршрут карточки #/card/<id> (drawer поверх доски) - как setSearch +
  * openCard + navigate макета. Ctrl/Cmd+K фокусирует поле, Esc закрывает список.
  * CSS - строкой в ../styles/search-css.js: esbuild собирает без CSS-загрузчика.
@@ -50,7 +50,7 @@ function parseHit(value) {
 
 /**
  * API поиска поверх транспорта панели: card_search -> transport.call('search').
- * Пока роута нет, call отказывает NOT_CONNECTED; экран это показывает, а не подменяет моком.
+ * Отказ транспорта (нет роута, офлайн, ошибка хоста) показывается состоянием, а не моком.
  */
 export function createSearchApi(transport) {
   return {
