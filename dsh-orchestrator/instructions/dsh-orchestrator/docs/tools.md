@@ -269,8 +269,9 @@ store (или `target`/`branch`), файлы среза - `files`, «файлы:
 Флоу ведёт карточку по этапам пресета; штатные входы — `flow_event` (событие перехода) и
 `card_move` (ручной перенос, k5907). Пресеты — `lite`/`standard`/`full`
 (`dsh-orchestrator/lib/flow-engine/presets.mjs`), пресет карточки выбирается её типом из
-`flow.types[]`; неизвестный тип (или пустой `flow.types`) — `standard`, `full` при `testing:false`
-деградирует до `standard`, `flow.manualMode` переводит этапы coding/review/testing/pre_release на attention `owner`
+`flow.types[]`; неизвестный тип — `standard`, незаданный или пустой `flow.types` — дефолты пакета
+(раздел ниже), `full` при `testing:false` деградирует до `standard`, `flow.manualMode` переводит
+этапы coding/review/testing/pre_release на attention `owner`
 (`dsh-orchestrator/lib/flow-runner.mjs`).
 
 | Пресет | Этапы (колонки) |
@@ -294,4 +295,27 @@ store (или `target`/`branch`), файлы среза - `files`, «файлы:
   `card_status {status: done}` и `card_change {patch: {status: done}}` отклоняются с `DONE_VIA_FLOW`
   до любых записей (ни колонка, ни статус, ни события, ни замер не меняются) — обхода нет.
   Ручной перенос `card_move` сбрасывает базу реплея на этап целевой колонки.
+
+## Типы карточек и дефолты флоу
+
+Тип карточки выбирает пресет. Если `flow.types`/`flow.presets` в store не заданы (или пусты),
+действуют дефолты пакета (`dsh-orchestrator/lib/flow-engine/flow-defaults.mjs`); записанный список
+владельца заменяет дефолт целиком, а не смешивается с ним.
+
+| Тип | Пресет | Testing | Для чего |
+|---|---|---|---|
+| feat | full | да | функциональность и крупные правки: полный цикл с этапом testing |
+| bug | standard | нет | быстрый фикс с ревью, без отдельного тестирования |
+| process | standard | нет | процессные правки (скрипты, правила, журналы) |
+| tech | standard | нет | технические работы |
+| test | standard | нет | тесты и тестовая инфраструктура |
+| docs | lite | нет | документация |
+| ci | lite | нет | починка CI |
+| chore | lite | нет | мелочь без ревью |
+
+- При первом открытии store плагин дописывает недостающие дефолты в настройки
+  (`seedFlowSettings`): повтор идемпотентен, значения владельца не перетираются, событий журнала
+  миграция не пишет.
+- `flow.presets[]` — зеркало пресетов для панели и валидации настроек: рантайм берёт этапы из кода
+  (`flow-engine/presets.mjs`), реестр в store нужен для просмотра и правки в настройках.
 

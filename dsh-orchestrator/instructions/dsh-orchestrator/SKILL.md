@@ -108,8 +108,11 @@ whenToUse: The user says "режим оркестратора", asks to take the
 2. **Флоу карточки** ведут `flow_event` и `card_move` - оба штатные (k5907): пресеты
    lite/standard/full повторяют фактический цикл `Todo → In Progress → Review → Done`
    (full добавляет testing), переходы по фактам `start` / `accept` / `return`, проверки
-   базовых этапов пусты. На owner-этапе (`flow.manualMode=true`) решает оркестратор или
-   владелец; на auto (`accept` без decision, `return`) переход идёт сразу, без обязательных
+   базовых этапов пусты. Тип карточки выбирает пресет; дефолты пакета (k5990): feat - full с
+   testing, bug/process/tech/test - standard, docs/ci/chore - lite, пустой `flow.types`
+   равен дефолту (`dsh-orchestrator/lib/flow-engine/flow-defaults.mjs`). На owner-этапе
+   (`flow.manualMode=true`) решает оркестратор или владелец; на auto (`accept` без decision,
+   `return`) переход идёт сразу, без обязательных
    `ready_for_accept`/плана. Каждый перенос пишет `manual_move`/`flow_transition` и пару
    колонок, закрытие в Done - событие `done` и снятие открытого замера; ручные обходы через
    metric.mjs не нужны. Старый план/апрув/ревью из `flow.mjs` в живом цикле не требуется.

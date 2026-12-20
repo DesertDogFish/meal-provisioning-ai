@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 import { openStore } from '../store/index.mjs'
+import { DEFAULT_FLOW_TYPES } from '../flow-engine/flow-defaults.mjs'
 import { CardToolError } from './cards.mjs'
 import {
   actorKind, createModelCatalog, createToolDefinitions, createWorkspaceScope, defineTool, RegistryToolError,
@@ -258,6 +259,8 @@ test('workspace resolves the main checkout root and keeps one store per root', (
       opened.push(root)
       return { close() { closed.push(root) } }
     },
+    // Заглушка store без настроек: миграция дефолтов флоу здесь не проверяется.
+    seed: () => {},
   })
   const exec = execFor('C:/work/wt')
   const first = workspace.storeFor(workspace.rootOf(exec))
@@ -268,6 +271,26 @@ test('workspace resolves the main checkout root and keeps one store per root', (
   workspace.dispose()
   assert.deepEqual(closed, opened)
   assert.equal(workspace.size, 0)
+})
+
+test('workspace seeds flow defaults once and keeps owner values across reopen', async () => {
+  await withTempDir(async (dir) => {
+    const first = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
+    try {
+      const store = first.storeFor(dir)
+      assert.deepEqual(store.settings.get('flow.types'), DEFAULT_FLOW_TYPES)
+      // Значение владельца сильнее дефолта: второй запуск его не перетирает.
+      store.settings.set('flow.types', [{ name: 'epic', color: '#000000', preset: 'standard', testing: false, needsImages: false }])
+    } finally {
+      first.dispose()
+    }
+    const second = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
+    try {
+      assert.deepEqual(second.storeFor(dir).settings.get('flow.types').map((type) => type.name), ['epic'])
+    } finally {
+      second.dispose()
+    }
+  })
 })
 
 test('workspace without a session cwd is a readable NO_WORKSPACE failure', () => {

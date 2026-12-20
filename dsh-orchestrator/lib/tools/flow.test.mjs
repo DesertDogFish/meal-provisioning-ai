@@ -182,6 +182,31 @@ describe('k5959: полный цикл full-пресета: Todo→coding→revi
   });
 });
 
+describe('k5990: дефолтный feat ведёт полный цикл с testing и вердиктом тестера', () => {
+  it('Todo→coding→review→testing→Done, test_verdict записан на этапе testing', () => {
+    store.cards.update(CARD, { type: 'feat' });
+    const coder = createFlowTools({ store, actor: 'agent', agent: 'coder-1' });
+    const lead = createFlowTools({ store, actor: 'lead' });
+
+    assert.equal(coder.flowEvent({ card: CARD, event: 'start' }).to, 'coding');
+    assert.equal(coder.flowEvent({ card: CARD, event: 'submit' }).to, 'review');
+    assert.equal(lead.flowEvent({ card: CARD, event: 'approve' }).to, 'testing');
+    assert.equal(card().columnId, 'testing');
+
+    const verdict = lead.testVerdict({ card: CARD, verdict: 'approve', numbers: { passed: 5, failed: 0 }, notes: 'целевые тесты' });
+    assert.equal(verdict.ok, true);
+    assert.equal(verdict.verdict, 'ok');
+    const [event] = store.events.list({ cardId: CARD, kind: 'test_verdict' });
+    assert.equal(event.payload.verdict, 'ok');
+    assert.deepEqual(event.payload.numbers, { passed: 5, failed: 0 });
+
+    const done = lead.flowEvent({ card: CARD, event: 'pass' });
+    assert.equal(done.to, 'done');
+    assert.equal(card().columnId, 'done');
+    assert.equal(card().status, 'done');
+  });
+});
+
 describe('flow_event: owner-этап', () => {
   beforeEach(() => {
     store.settings.set('flow.manualMode', true);
