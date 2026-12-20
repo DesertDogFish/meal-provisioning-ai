@@ -41,12 +41,12 @@ async function setup(dir) {
   return { workspace, byName: new Map(definitions.map((tool) => [tool.name, tool])) }
 }
 
-test('definitions: 83 canonical names, unique, full DSH contract', () => {
+test('definitions: 84 canonical names, unique, full DSH contract', () => {
   const workspace = createWorkspaceScope({ checkoutRoot: (cwd) => cwd })
   try {
     const definitions = createToolDefinitions({ workspace, catalog: async () => ['sub/subq-savant-1.4'] })
-    assert.equal(definitions.length, 83)
-    assert.equal(new Set(definitions.map((tool) => tool.name)).size, 83)
+    assert.equal(definitions.length, 84)
+    assert.equal(new Set(definitions.map((tool) => tool.name)).size, 84)
 
     for (const tool of definitions) {
       assert.equal(typeof tool.description, 'string')
@@ -207,6 +207,31 @@ test('review_verdict k5948: lead пишет вердикт в store без JSONL
       assert.equal(forged.result.ok, false)
       assert.match(forged.result.reason, /^INVALID_ARGUMENT/)
       assert.equal(store.reviews.list({ card: 'k1' }).length, 3)
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
+test('review_fix k6009: агенту правка вердикта запрещена, оркестратору - отказ по чужой карточке значением', async () => {
+  await withTempDir(async (dir) => {
+    const { workspace, byName } = await setup(dir)
+    try {
+      const store = workspace.storeFor(dir)
+      store.cards.create({ id: 'k1', columnId: 'todo', title: 'Ревью' })
+      const event = store.events.append({ kind: 'review_verdict', cardId: 'k1', agent: 'lead', payload: { verdict: 'approve' } })
+      const fix = byName.get('review_fix')
+      assert.ok(fix, 'review_fix зарегистрирован')
+
+      const agentExec = execFor(dir, { id: 'coder-1', parentSession: 'sess-lead' })
+      const denied = await fix.execute({ card: 'k1', eventId: event.id, commitRef: 'abc1234' }, agentExec)
+      assert.deepEqual([denied.ok, denied.code], [false, 'FORBIDDEN'])
+
+      const foreign = await fix.execute({ card: 'k2', eventId: event.id, commitRef: 'abc1234' }, execFor(dir))
+      assert.equal(foreign.ok, false)
+      assert.equal(foreign.code, 'INVALID_ARGUMENT')
+      assert.match(foreign.message, /принадлежит карточке k1/)
+      assert.equal(store.events.list({ kind: 'review_row_changed' }).length, 0)
     } finally {
       workspace.dispose()
     }

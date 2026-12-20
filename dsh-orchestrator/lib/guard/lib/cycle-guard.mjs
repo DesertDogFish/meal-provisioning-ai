@@ -27,9 +27,9 @@ export function reviewProblems({ reviews = [], coderStarts = [], commitExists = 
       continue;
     }
     if (!r.commit) {
-      problems.push(problem('ревью', `${r.card}: approve без коммита кодера`, `ревью только по коммиту: node scripts/review-record.mjs --card ${r.card} --reviewer <кто> --verdict approve --commit <sha>`, r.card));
+      problems.push(problem('ревью', `${r.card}: approve без коммита кодера`, `штатно исправь вердикт: dsh-orchestrator reviews fix --card ${r.card} --event <id> --commit <sha> (id из dsh-orchestrator reviews list --card ${r.card} --json) или удали его: --remove`, r.card));
     } else if (!commitExists(r.commit)) {
-      problems.push(problem('ревью', `${r.card}: approve на коммит ${String(r.commit).slice(0, 10)}, которого нет в репозитории`, 'кодер должен закоммитить в своём worktree до сдачи в Review; проверь sha и перезапиши ревью', r.card));
+      problems.push(problem('ревью', `${r.card}: approve на коммит ${String(r.commit).slice(0, 10)}, которого нет в репозитории`, `кодер должен закоммитить в своём worktree до сдачи в Review; проверь sha и исправь вердикт: dsh-orchestrator reviews fix --card ${r.card} --event <id> --commit <верный sha>`, r.card));
     }
     if (r.reviewer && coderStarts.some((s) => s && s.card === r.card && s.agent === r.reviewer)) {
       problems.push(problem('ревью', `${r.card}: ${r.reviewer} сам кодил карточку и дал approve`, 'approve даёт другой поток: свободный ревьюер или оркестратор (автор кода себя не ревьюит)', r.card));

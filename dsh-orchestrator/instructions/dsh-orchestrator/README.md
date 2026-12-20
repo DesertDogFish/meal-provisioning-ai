@@ -32,7 +32,7 @@ plugin_manager { action: "install_bundle", target: "<repo>/dsh-orchestrator" }
 | `brief_set`, `brief_show`, `brief_list` | бриф карточки в store: новая версия, текущая версия, история версий |
 | `board_export`, `board_import` | JSON-дамп store; импорт старой доски с отчётом сверки N→N |
 | `flow_event` | переход флоу; на owner-этапе `decision` принимает или возвращает |
-| `stage_report`, `review_verdict`, `test_verdict` | отчёты потоков: этап и тайминг, вердикты ревью и тестов |
+| `stage_report`, `review_verdict`, `test_verdict`, `review_fix` | отчёты потоков: этап и тайминг, вердикты ревью и тестов; правка/удаление ошибочного вердикта по id |
 | `spawn_request`, `agent_status`, `agent_ping`, `agent_stop`, `agent_handover`, `recover_agents` | просьба поднять поток (решает сервис), живой статус/завис, пинг, остановка сессии, штатный перехват в том же worktree и восстановление сессий после рестарта DSH |
 | `pool_show`, `pool_change`, `pool_probe`, `model_catalog` | состав пула, смена модели, ручная проба недоступной модели, каталог моделей профиля (read-only) |
 | `worktree_list`, `worktree_add`, `worktree_sync`, `worktree_remove` | worktree и lease: осмотр, создание/переиспользование, синхронизация с веткой цикла, снос |

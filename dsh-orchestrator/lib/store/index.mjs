@@ -466,22 +466,77 @@ const reviewKey = (card, commit, verdict) => [card ?? '', commit ?? '', verdict 
  * Вердикты ревью в журнале событий. list отдаёт строки в форме файла (потребители
  * переходят на них без правки разбора), approved - единственная проверка spawn-guard,
  * importRows переносит файл в store идемпотентно, render собирает архив обратно.
+ *
+ * correct/remove (k6009) - адресная правка ошибочного вердикта по id события: строка
+ * меняется в store, а событие аудита review_row_changed (before/after) пишется той же
+ * транзакцией. Править можно только события kind=review_verdict: чужой журнал не наш.
  */
-export function createReviewsRepository(db) {
+export function createReviewsRepository(db, events = null) {
   const allStmt = db.prepare("SELECT * FROM events WHERE kind = 'review_verdict' ORDER BY ts, id");
   const byCardStmt = db.prepare(
     "SELECT * FROM events WHERE kind = 'review_verdict' AND (card_id = ? OR json_extract(payload_json, '$.card') = ?) ORDER BY ts, id",
   );
+  const byIdStmt = db.prepare('SELECT * FROM events WHERE id = ?');
+  const updatePayloadStmt = db.prepare('UPDATE events SET payload_json = ? WHERE id = ?');
+  const deleteStmt = db.prepare('DELETE FROM events WHERE id = ?');
   const cardStmt = db.prepare('SELECT 1 FROM cards WHERE id = ?');
   const insertStmt = db.prepare(
     'INSERT INTO events (ts, kind, card_id, agent, actor, rules_version, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?)',
   );
   // Строка журнала -> событие в форме events.list: репозиторий ревью читает только эти поля.
   const toEvent = (row) => ({
+    id: Number(row.id),
     ts: row.ts, cardId: row.card_id, agent: row.agent,
     payload: row.payload_json === null ? null : JSON.parse(row.payload_json),
   });
-  const list = ({ card } = {}) => (card ? byCardStmt.all(card, card) : allStmt.all()).map(toEvent).map(toReviewRow);
+  /** payload события объектом: у вердикта это поля вердикта, у мусора - пустой объект. */
+  const rowPayload = (row) => {
+    const payload = row.payload_json === null ? null : JSON.parse(row.payload_json);
+    return payload !== null && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
+  };
+  /** Строка вердикта в форме файла: before/after аудита не теряют метаданные ревью. */
+  const rowAsReview = (row) => toReviewRow({
+    ts: row.ts, cardId: row.card_id, agent: row.agent, payload: rowPayload(row),
+  });
+  /**
+   * Событие вердикта по id: отсутствие - null, чужой вид события - отказ.
+   * Править можно только вердикты ревью: остальные события журнала - не наш журнал.
+   */
+  const verdictRow = (eventId) => {
+    const id = requireRowId(eventId, 'reviews.eventId');
+    const row = byIdStmt.get(id);
+    if (!row) return null;
+    if (row.kind !== 'review_verdict') {
+      throw new TypeError('reviews.eventId: событие #' + id + ' - не вердикт ревью (kind=' + row.kind + ')');
+    }
+    return row;
+  };
+  /**
+   * Событие аудита правки: card_id ставится, только если карточка ещё есть в доске
+   * (FK), иначе id карточки остаётся в payload.card - как у importRows.
+   */
+  const writeAudit = (row, action, before, after, actor) => {
+    if (typeof events?.append !== 'function') {
+      throw new TypeError('reviews: журнал событий не подключён - правка без аудита не пишется');
+    }
+    const card = row.card_id ?? rowPayload(row).card ?? null;
+    // payload.card в контракте O.2 - строка или null: число из старой строки приводим к тексту.
+    const cardText = card === null || card === undefined ? null : String(card);
+    const cardExists = cardText !== null && Boolean(cardStmt.get(cardText));
+    return events.append({
+      kind: 'review_row_changed',
+      cardId: cardExists ? cardText : null,
+      actor,
+      payload: { reviewEventId: Number(row.id), card: cardText, action, before, after },
+    });
+  };
+  /**
+   * eventIds: true - строка получает eventId (адрес для correct/remove); по умолчанию
+   * список в форме файла, как его читают guard и рендер.
+   */
+  const list = ({ card, eventIds = false } = {}) => (card ? byCardStmt.all(card, card) : allStmt.all())
+    .map(toEvent)
+    .map((event) => (eventIds ? { ...toReviewRow(event), eventId: event.id } : toReviewRow(event)));
   return {
     list,
     /** Approve по карточке: есть ли среди её вердиктов хотя бы один approve. */
@@ -516,6 +571,52 @@ export function createReviewsRepository(db) {
     render: () => {
       const rows = allStmt.all().map(toEvent).map(toReviewRow);
       return rows.map((row) => JSON.stringify(row)).join('\n') + (rows.length ? '\n' : '');
+    },
+    /**
+     * Правка commitRef ошибочного вердикта по id события (k6009): guard снова видит
+     * вердикт с коммитом, остальные вердикты не меняются. Повтор с тем же значением -
+     * unchanged без второго события аудита. Нет события - unchanged: правка адресная,
+     * но уже достигнутое состояние не ошибка.
+     * @returns {{ok: boolean, action: 'update'|'unchanged', reviewEventId: number,
+     *   before: object|null, after: object|null, auditEventId: number|null}}
+     */
+    correct(eventId, { commitRef, actor = 'lead' } = {}) {
+      const commit = typeof commitRef === 'string' ? commitRef.trim() : '';
+      if (!commit) throw new TypeError('reviews.correct.commitRef: непустая строка обязательна');
+      const row = verdictRow(eventId);
+      if (!row) {
+        return { ok: true, action: 'unchanged', reviewEventId: Number(eventId), before: null, after: null, auditEventId: null };
+      }
+      const payload = rowPayload(row);
+      const before = rowAsReview(row);
+      if (payload.commitRef === commit) {
+        return { ok: true, action: 'unchanged', reviewEventId: Number(row.id), before, after: before, auditEventId: null };
+      }
+      const next = { ...payload, commitRef: commit };
+      const after = toReviewRow({ ts: row.ts, cardId: row.card_id, agent: row.agent, payload: next });
+      return withTransaction(db, () => {
+        updatePayloadStmt.run(JSON.stringify(next), row.id);
+        const audit = writeAudit(row, 'update', before, after, actor);
+        return { ok: true, action: 'update', reviewEventId: Number(row.id), before, after, auditEventId: audit.id };
+      });
+    },
+    /**
+     * Удаление ошибочного вердикта по id события (k6009): строка исчезает из журнала
+     * ревью, аудит review_row_changed сохраняет before. Повтор - unchanged.
+     * @returns {{ok: boolean, action: 'remove'|'unchanged', reviewEventId: number,
+     *   before: object|null, after: null, auditEventId: number|null}}
+     */
+    remove(eventId, { actor = 'lead' } = {}) {
+      const row = verdictRow(eventId);
+      if (!row) {
+        return { ok: true, action: 'unchanged', reviewEventId: Number(eventId), before: null, after: null, auditEventId: null };
+      }
+      const before = rowAsReview(row);
+      return withTransaction(db, () => {
+        deleteStmt.run(row.id);
+        const audit = writeAudit(row, 'remove', before, null, actor);
+        return { ok: true, action: 'remove', reviewEventId: Number(row.id), before, after: null, auditEventId: audit.id };
+      });
     },
   };
 }
@@ -573,12 +674,14 @@ export function openStore({ file = '', root } = {}) {
   const dbFile = resolveDbPath({ root, file });
   const db = openDatabase({ file: dbFile });
   let closed = false;
+  const events = createEventsRepository(db);
   const store = {
     file: dbFile,
     columns: createColumnsRepository(db),
     cards: createCardsRepository(db),
-    events: createEventsRepository(db),
-    reviews: createReviewsRepository(db),
+    events,
+    // Аудит правки вердикта (review_row_changed) пишется через тот же журнал событий.
+    reviews: createReviewsRepository(db, events),
     briefs: createBriefsRepository(db),
     agents: createAgentsRepository(db),
     // k5932: heartbeat живых субагентов всех сессий проекта (общий источник liveness).
