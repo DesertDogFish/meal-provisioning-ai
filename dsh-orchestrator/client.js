@@ -47,6 +47,38 @@ var import_react7 = __toESM(require("react"), 1);
 // client-src/screens/drawer.jsx
 var import_react2 = __toESM(require("react"), 1);
 
+// client-src/focus.js
+var FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+function focusableWithin(root) {
+  if (!root) return [];
+  return [...root.querySelectorAll(FOCUSABLE)].filter((node) => node.isConnected && !node.hidden && node.getAttribute("aria-hidden") !== "true");
+}
+function trapTabKey(root, event) {
+  if (!root || event.key !== "Tab") return false;
+  const nodes = focusableWithin(root);
+  if (!nodes.length) {
+    event.preventDefault();
+    root.focus?.();
+    return true;
+  }
+  const first = nodes[0];
+  const last = nodes[nodes.length - 1];
+  const active = root.ownerDocument?.activeElement;
+  const outside = !root.contains(active);
+  const onRoot = active === root;
+  if (event.shiftKey && (outside || onRoot || active === first)) {
+    event.preventDefault();
+    last.focus();
+    return true;
+  }
+  if (!event.shiftKey && (outside || active === last)) {
+    event.preventDefault();
+    first.focus();
+    return true;
+  }
+  return false;
+}
+
 // client-src/styles/components-css.js
 var TOOLTIP_CSS = `
 .orch-ui-tooltip { position: fixed; z-index: 120; max-width: min(320px, calc(100vw - 16px)); padding: 6px 10px; border-radius: 8px; background: var(--tooltip-bg, #111827); color: var(--tooltip-fg, #F9FAFB); font-size: 12px; line-height: 16px; font-weight: 400; text-align: left; white-space: normal; overflow-wrap: anywhere; box-shadow: 0 4px 14px rgba(16, 24, 40, .18); pointer-events: none; animation: orch-ui-tip-in 120ms var(--ease-out, ease-out) both; }
@@ -122,6 +154,16 @@ var drawer_css_default = `/* S3 · Drawer карточки - стили стра
   40% { transform: translateX(2px); }
   60% { transform: translateX(-1px); }
   80% { transform: translateX(1px); }
+}
+
+/* Раскрытие центральной карточки: только opacity и transform - без дёрганья лейаута. */
+@keyframes card-drawer-open {
+  from { opacity: 0; transform: translateY(16px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes card-drawer-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @scope (.orch-card-drawer) {
@@ -423,23 +465,32 @@ var drawer_css_default = `/* S3 · Drawer карточки - стили стра
   .notice--danger { background: var(--danger-soft); color: var(--danger-ink); }
 
   /* ---------- overlay и drawer ---------- */
-  .backdrop { position: fixed; inset: 0; z-index: 40; background: var(--overlay); }
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: var(--overlay);
+    animation: card-drawer-backdrop-in var(--dur-backdrop) var(--ease-out);
+  }
 
+  /* Центр экрана: fixed + inset 0 + margin auto центрирует по обеим осям,
+     min() ограничивает размер вьюпортом с отступами. */
   .drawer {
     position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
+    inset: 0;
     z-index: 50;
     display: flex;
     flex-direction: column;
-    width: 720px;
-    max-width: 100vw;
+    width: min(1100px, calc(100vw - 64px));
+    height: min(900px, calc(100vh - 48px));
+    height: min(900px, calc(100dvh - 48px));
+    margin: auto;
     overflow: hidden;
     background: var(--surface);
-    border-radius: var(--r-drawer) 0 0 var(--r-drawer);
-    box-shadow: var(--shadow-drawer);
-    transition: transform var(--dur-drawer) var(--ease-drawer);
+    border: 1px solid var(--border);
+    border-radius: var(--r-drawer);
+    box-shadow: var(--shadow-modal);
+    animation: card-drawer-open var(--dur-drawer) var(--ease-drawer);
   }
   .drawer:focus { outline: none; }
 
@@ -455,7 +506,7 @@ var drawer_css_default = `/* S3 · Drawer карточки - стили стра
   }
   .drawer-id { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-mono); line-height: var(--lh-mono); }
   .drawer-title {
-    max-width: 64ch;
+    max-width: 90ch;
     margin-top: 10px;
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -469,7 +520,7 @@ var drawer_css_default = `/* S3 · Drawer карточки - стили стра
 
   .drawer-meta {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     gap: 10px 16px;
     margin-top: 12px;
     padding: 12px 0;
@@ -690,11 +741,12 @@ var drawer_css_default = `/* S3 · Drawer карточки - стили стра
   .md-area {
     display: block;
     width: 100%;
-    height: 200px;
+    height: clamp(220px, 44vh, 560px);
+    min-height: 220px;
     padding: 10px 12px;
     border: 0;
     outline: 0;
-    resize: none;
+    resize: vertical;
     background: var(--surface);
     color: var(--text);
     font-family: var(--font-mono);
@@ -1037,11 +1089,33 @@ var drawer_css_default = `/* S3 · Drawer карточки - стили стра
   .card-drawer .composer-area { min-height: 44px; }
   .card-drawer .composer-row { margin-top: 6px; }
 
-  .card-backdrop { opacity: 1; }
-  .card-drawer { transform: none; }
+  /* ---------- узкий экран: карточка почти на весь вьюпорт ---------- */
+  @media (max-width: 760px) {
+    .drawer {
+      width: calc(100vw - 16px);
+      height: calc(100vh - 16px);
+      height: calc(100dvh - 16px);
+      border-radius: var(--r-panel);
+    }
+    .drawer-head { padding: 14px 14px 0 16px; }
+    .drawer-body { padding: 12px 16px 16px; }
+    .drawer-foot { padding: 10px 16px; }
+    .drawer-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .drawer-tabs { gap: 12px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+    .drawer-tabs::-webkit-scrollbar { display: none; }
+    .md-toolbar { height: auto; min-height: 36px; flex-wrap: wrap; padding: 4px 6px; }
+    .md-hint { display: none; }
+    .md-area { height: clamp(180px, 38vh, 420px); }
+  }
 
+  @media (max-width: 480px) {
+    .drawer-meta { grid-template-columns: minmax(0, 1fr); }
+    .drawer-foot { flex-wrap: wrap; }
+  }
+
+  /* Анимация раскрытия - украшение: при reduce показываем сразу конечное состояние. */
   @media (prefers-reduced-motion: reduce) {
-    .card-backdrop, .card-drawer { transition: none; }
+    .drawer, .backdrop { animation: none; transition: none; }
   }
 }
 `;
@@ -2366,6 +2440,11 @@ function CardDrawer({ cardId, transport: provided, onClose, onOpenCard }) {
   }, [dirty, onClose]);
   (0, import_react2.useEffect)(() => {
     const onKey = (event) => {
+      if (event.key === "Tab") {
+        const root = drawerRef.current?.closest?.(".orch-card-drawer");
+        trapTabKey(root?.querySelector(".card-lightbox, .card-modal") ?? drawerRef.current, event);
+        return;
+      }
       if (event.key !== "Escape") return;
       if (confirmClose) {
         setConfirmClose(false);
@@ -2397,7 +2476,7 @@ function CardDrawer({ cardId, transport: provided, onClose, onOpenCard }) {
     onClose?.();
   };
   const activeState = tab === "attachments" && !card?.attachments?.length ? EMPTY_ATTACHMENTS_STATE : tab;
-  return /* @__PURE__ */ import_react2.default.createElement("div", { className: "orch-card-drawer" }, /* @__PURE__ */ import_react2.default.createElement("style", null, drawer_css_default), /* @__PURE__ */ import_react2.default.createElement("div", { className: "backdrop card-backdrop is-open", "aria-hidden": "true", onClick: requestClose }), /* @__PURE__ */ import_react2.default.createElement(
+  return /* @__PURE__ */ import_react2.default.createElement("div", { className: "orch-card-drawer" }, /* @__PURE__ */ import_react2.default.createElement("style", null, drawer_css_default), /* @__PURE__ */ import_react2.default.createElement("div", { className: "backdrop is-open", "aria-hidden": "true", onClick: requestClose }), /* @__PURE__ */ import_react2.default.createElement(
     "aside",
     {
       className: "drawer card-drawer is-open",

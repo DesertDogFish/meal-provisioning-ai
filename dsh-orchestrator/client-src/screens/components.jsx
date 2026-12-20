@@ -7,6 +7,7 @@
  */
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 
+import { focusableWithin, trapTabKey } from '../focus.js'
 import { StateSkeleton, StateView } from './states.jsx'
 import { ToastStack } from './notifications.jsx'
 import { TOOLTIP_CSS } from '../styles/components-css.js'
@@ -15,41 +16,8 @@ import { TOOLTIP_CSS } from '../styles/components-css.js'
 export { StateSkeleton, StateView }
 /** S8 · тосты. Реализация одна - notifications.jsx. */
 export { ToastStack }
-
-/** Что браузер считает фокусируемым для Tab - тот же набор использует ловушка. */
-export const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-
-/** Фокусируемые элементы контейнера в порядке Tab; скрытые от a11y - мимо. */
-export function focusableWithin(root) {
-  if (!root) return []
-  return [...root.querySelectorAll(FOCUSABLE)].filter((node) => node.isConnected && !node.hidden && node.getAttribute('aria-hidden') !== 'true')
-}
-
-/** Ловушка Tab: на краю списка фокус идёт по кругу. true - край обработан. */
-export function trapTabKey(root, event) {
-  if (!root || event.key !== 'Tab') return false
-  const nodes = focusableWithin(root)
-  if (!nodes.length) {
-    event.preventDefault()
-    root.focus?.()
-    return true
-  }
-  const first = nodes[0]
-  const last = nodes[nodes.length - 1]
-  const active = root.ownerDocument?.activeElement
-  const outside = !root.contains(active)
-  if (event.shiftKey && (outside || active === first)) {
-    event.preventDefault()
-    last.focus()
-    return true
-  }
-  if (!event.shiftKey && (outside || active === last)) {
-    event.preventDefault()
-    first.focus()
-    return true
-  }
-  return false
-}
+/** Фокус-ловушка drawer'ов: реализация одна - ../focus.js. */
+export { FOCUSABLE, focusableWithin, trapTabKey } from '../focus.js'
 
 /**
  * Оверлей drawer: подложка и диалог с фокус-ловушкой.

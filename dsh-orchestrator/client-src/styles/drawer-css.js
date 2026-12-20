@@ -27,6 +27,16 @@ export default `/* S3 · Drawer карточки - стили страницы 0
   80% { transform: translateX(1px); }
 }
 
+/* Раскрытие центральной карточки: только opacity и transform - без дёрганья лейаута. */
+@keyframes card-drawer-open {
+  from { opacity: 0; transform: translateY(16px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes card-drawer-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 @scope (.orch-card-drawer) {
   /* ---------- иконки (набор drawer'а) ---------- */
   :scope {
@@ -326,23 +336,32 @@ export default `/* S3 · Drawer карточки - стили страницы 0
   .notice--danger { background: var(--danger-soft); color: var(--danger-ink); }
 
   /* ---------- overlay и drawer ---------- */
-  .backdrop { position: fixed; inset: 0; z-index: 40; background: var(--overlay); }
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: var(--overlay);
+    animation: card-drawer-backdrop-in var(--dur-backdrop) var(--ease-out);
+  }
 
+  /* Центр экрана: fixed + inset 0 + margin auto центрирует по обеим осям,
+     min() ограничивает размер вьюпортом с отступами. */
   .drawer {
     position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
+    inset: 0;
     z-index: 50;
     display: flex;
     flex-direction: column;
-    width: 720px;
-    max-width: 100vw;
+    width: min(1100px, calc(100vw - 64px));
+    height: min(900px, calc(100vh - 48px));
+    height: min(900px, calc(100dvh - 48px));
+    margin: auto;
     overflow: hidden;
     background: var(--surface);
-    border-radius: var(--r-drawer) 0 0 var(--r-drawer);
-    box-shadow: var(--shadow-drawer);
-    transition: transform var(--dur-drawer) var(--ease-drawer);
+    border: 1px solid var(--border);
+    border-radius: var(--r-drawer);
+    box-shadow: var(--shadow-modal);
+    animation: card-drawer-open var(--dur-drawer) var(--ease-drawer);
   }
   .drawer:focus { outline: none; }
 
@@ -358,7 +377,7 @@ export default `/* S3 · Drawer карточки - стили страницы 0
   }
   .drawer-id { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-mono); line-height: var(--lh-mono); }
   .drawer-title {
-    max-width: 64ch;
+    max-width: 90ch;
     margin-top: 10px;
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -372,7 +391,7 @@ export default `/* S3 · Drawer карточки - стили страницы 0
 
   .drawer-meta {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     gap: 10px 16px;
     margin-top: 12px;
     padding: 12px 0;
@@ -593,11 +612,12 @@ export default `/* S3 · Drawer карточки - стили страницы 0
   .md-area {
     display: block;
     width: 100%;
-    height: 200px;
+    height: clamp(220px, 44vh, 560px);
+    min-height: 220px;
     padding: 10px 12px;
     border: 0;
     outline: 0;
-    resize: none;
+    resize: vertical;
     background: var(--surface);
     color: var(--text);
     font-family: var(--font-mono);
@@ -940,11 +960,33 @@ export default `/* S3 · Drawer карточки - стили страницы 0
   .card-drawer .composer-area { min-height: 44px; }
   .card-drawer .composer-row { margin-top: 6px; }
 
-  .card-backdrop { opacity: 1; }
-  .card-drawer { transform: none; }
+  /* ---------- узкий экран: карточка почти на весь вьюпорт ---------- */
+  @media (max-width: 760px) {
+    .drawer {
+      width: calc(100vw - 16px);
+      height: calc(100vh - 16px);
+      height: calc(100dvh - 16px);
+      border-radius: var(--r-panel);
+    }
+    .drawer-head { padding: 14px 14px 0 16px; }
+    .drawer-body { padding: 12px 16px 16px; }
+    .drawer-foot { padding: 10px 16px; }
+    .drawer-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .drawer-tabs { gap: 12px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+    .drawer-tabs::-webkit-scrollbar { display: none; }
+    .md-toolbar { height: auto; min-height: 36px; flex-wrap: wrap; padding: 4px 6px; }
+    .md-hint { display: none; }
+    .md-area { height: clamp(180px, 38vh, 420px); }
+  }
 
+  @media (max-width: 480px) {
+    .drawer-meta { grid-template-columns: minmax(0, 1fr); }
+    .drawer-foot { flex-wrap: wrap; }
+  }
+
+  /* Анимация раскрытия - украшение: при reduce показываем сразу конечное состояние. */
   @media (prefers-reduced-motion: reduce) {
-    .card-backdrop, .card-drawer { transition: none; }
+    .drawer, .backdrop { animation: none; transition: none; }
   }
 }
 `
