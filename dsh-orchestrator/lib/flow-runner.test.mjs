@@ -108,7 +108,7 @@ describe('applyEvent: auto-этап', () => {
     assert.deepEqual(enterRest, { from: 'todo', to: 'in_progress' });
     assert.match(enterReason, /флоу: todo → coding/);
     const transition = flowEvents().at(-1);
-    assert.deepEqual(transition.payload, { from: 'todo', to: 'coding', event: 'start', decision: null, actor: 'lead' });
+    assert.deepEqual(transition.payload, { from: 'todo', to: 'coding', event: 'start', decision: null, actor: 'lead', preset: 'standard' });
   });
 
   it('без события идёт по переходу по умолчанию', () => {
@@ -174,6 +174,34 @@ describe('applyEvent: дефолтный feat идёт full с testing (k5990)',
     assert.equal(done.to, 'done');
     assert.equal(card().columnId, 'done');
     assert.equal(card().status, 'done');
+  });
+});
+
+describe('applyEvent: k6000 режим карточки реально работает и виден в событиях', () => {
+  it('bug идёт quick: todo → coding → done без этапа review, preset в каждом переходе', () => {
+    newCard({ type: 'bug' });
+
+    assert.equal(apply({ event: 'start' }).to, 'coding');
+    assert.equal(flowEvents().at(-1).payload.preset, 'quick');
+    const done = apply({ event: 'accept' });
+
+    assert.deepEqual([done.from, done.to], ['coding', 'done']);
+    assert.equal(card().columnId, 'done');
+    assert.equal(card().status, 'done');
+    assert.equal(flowEvents().at(-1).payload.preset, 'quick');
+    assert.equal(flowEvents().some((event) => event.payload.to === 'review'), false);
+  });
+
+  it('docs-карточка идёт lite, feat - full с testing; тип решает пресет, не текст', () => {
+    newCard({ type: 'docs' });
+    assert.equal(apply({ event: 'start' }).to, 'coding');
+    assert.equal(flowEvents().at(-1).payload.preset, 'lite');
+
+    const featCard = store.cards.create({ id: 'k6001', columnId: 'todo', title: 'баг в тексте', type: 'feat' });
+    const feat = applyEvent({ store, cardId: featCard.id, actor: 'lead', event: 'start' });
+    assert.equal(feat.to, 'coding');
+    const transition = store.events.list({ cardId: featCard.id, kind: FLOW_EVENT }).at(-1);
+    assert.equal(transition.payload.preset, 'full');
   });
 });
 

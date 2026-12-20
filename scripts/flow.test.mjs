@@ -59,9 +59,9 @@ function goodTests() {
   return f;
 }
 
-const CARD_FEATURE = { id: 'k10', columnId: 'c1', title: 'новая функция', note: 'Задача: tasks/t.md', label: 'New Feature' };
-const CARD_BUG = { id: 'k11', columnId: 'c1', title: 'баг: не работает кнопка', note: 'Задача: tasks/t.md', label: 'bug', priority: 'P2' };
-const CARD_LITE = { id: 'k12', columnId: 'c1', title: 'поправить отступ и радиус', note: 'Задача: tasks/t.md' };
+const CARD_FEATURE = { id: 'k10', columnId: 'c1', title: 'новая функция', note: 'Задача: tasks/t.md', label: 'New Feature', type: 'feat' };
+const CARD_BUG = { id: 'k11', columnId: 'c1', title: 'баг: не работает кнопка', note: 'Задача: tasks/t.md', label: 'bug', priority: 'P2', type: 'bug' };
+const CARD_LITE = { id: 'k12', columnId: 'c1', title: 'поправить отступ и радиус', note: 'Задача: tasks/t.md', type: 'docs' };
 
 describe('flow.mjs: флоу и запреты', () => {
   beforeEach(() => {

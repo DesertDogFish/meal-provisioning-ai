@@ -56,6 +56,7 @@ export function seedBoardStore({ board = null, boardFile = '', storeFile }) {
         id: card.id,
         columnId: cardColumn(card.columnId),
         title: card.title ?? card.id,
+        type: card.type ?? 'feat',
         note: card.note ?? '',
         complexity: card.complexity ?? null,
         estimateMin: card.estimateMinutes ?? card.estimateMin ?? null,

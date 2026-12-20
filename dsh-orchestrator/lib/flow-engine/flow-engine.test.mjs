@@ -94,6 +94,7 @@ describe('needsOwner: attention этапа', () => {
 describe('пресеты O.3', () => {
   const CHAINS = {
     lite: ['todo', 'coding', 'done'],
+    quick: ['todo', 'coding', 'done'],
     standard: ['todo', 'coding', 'review', 'done'],
     full: ['todo', 'coding', 'review', 'testing', 'done'],
   };

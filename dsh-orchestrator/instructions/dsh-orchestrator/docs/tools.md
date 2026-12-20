@@ -268,18 +268,23 @@ store (или `target`/`branch`), файлы среза - `files`, «файлы:
 ## Флоу карточки
 
 Флоу ведёт карточку по этапам пресета; штатные входы — `flow_event` (событие перехода) и
-`card_move` (ручной перенос, k5907). Пресеты — `lite`/`standard`/`full`
+`card_move` (ручной перенос, k5907). Пресеты (режимы) — `lite`/`quick`/`standard`/`full`
 (`dsh-orchestrator/lib/flow-engine/presets.mjs`), пресет карточки выбирается её типом из
-`flow.types[]`; неизвестный тип — `standard`, незаданный или пустой `flow.types` — дефолты пакета
-(раздел ниже), `full` при `testing:false` деградирует до `standard`, `flow.manualMode` переводит
-этапы coding/review/testing/pre_release на attention `owner`
-(`dsh-orchestrator/lib/flow-runner.mjs`).
+`flow.types[]` (текст названия не участвует, k6000); неизвестный тип — `standard`, незаданный
+или пустой `flow.types` — дефолты пакета (раздел ниже), `full` при `testing:false` деградирует до
+`standard`, `flow.manualMode` переводит этапы coding/review/testing/pre_release на attention
+`owner` (`dsh-orchestrator/lib/flow-runner.mjs`).
 
 | Пресет | Этапы (колонки) |
 |---|---|
 | `lite` | todo → coding (In Progress) → done |
+| `quick` | todo → coding → done |
 | `standard` | todo → coding → review → done |
 | `full` | todo → coding → review → testing → done |
+
+`quick` и `lite` имеют одну цепочку этапов намеренно: `quick` — режим мелкого бага
+(RED→GREEN) без ревью, `lite` — мелочь/косметика; различает их тип карточки и имя пресета
+в событиях.
 
 - Переход идёт по фактам: `start`/`submit`/`accept`/`complete`/`approve`/`pass` вперёд, `return`
   назад, `default` — переход без имени события; неизвестное событие этап не двигает
@@ -310,7 +315,7 @@ store (или `target`/`branch`), файлы среза - `files`, «файлы:
 | Тип | Пресет | Testing | Для чего |
 |---|---|---|---|
 | feat | full | да | функциональность и крупные правки: полный цикл с этапом testing |
-| bug | standard | нет | быстрый фикс с ревью, без отдельного тестирования |
+| bug | quick | нет | мелкий баг: короткий путь без ревью, RED→GREEN |
 | process | standard | нет | процессные правки (скрипты, правила, журналы) |
 | tech | standard | нет | технические работы |
 | test | standard | нет | тесты и тестовая инфраструктура |

@@ -60,9 +60,12 @@ if (!card) {
 }
 // Журнал флоу - собственность оркестратора: главный checkout, а не tmp/flow текущего worktree.
 const DIR = path.join(mainCheckoutRoot(process.cwd()), 'tmp', 'flow');
-// тип карточки: у бага тест пишется вместе с фиксом (red→green), отдельной фазы тестов нет
+// тип карточки: type из store главнее текста (k6000); у бага тест пишется вместе с фиксом
+// (red→green), отдельной фазы тестов нет. Для старых карточек без type - прежняя эвристика.
 const cardType = (() => {
   const c = boardCard(card);
+  const type = String(c?.type || '').toLowerCase();
+  if (type) return type === 'bug' ? 'bug' : 'feature';
   const label = String(c?.label || '').toLowerCase();
   const text = ((c?.title || '') + ' ' + (c?.note || '')).toLowerCase();
   return label.includes('bug') || /баг|дефект|не снимается|не работает|теряется|врёт/.test(text) ? 'bug' : 'feature';
@@ -225,8 +228,8 @@ function stageGate(stage) {
   if (reached >= target) {
     fail(`этап уже пройден: ${stageName(target)} - флоу уже в фазе ${state.phase}`);
   }
-  // lite/quick/micro обходятся без плана и апрува (решение владельца): отчёт сразу после старта.
-  const skipsPlan = ['lite', 'quick', 'micro'].includes(cardMode()) && reached <= 0;
+  // lite/quick обходятся без плана и апрува (решение владельца): отчёт сразу после старта.
+  const skipsPlan = ['lite', 'quick'].includes(cardMode()) && reached <= 0;
   const required = stage === 'report' && skipsPlan ? 0 : target - 1;
   if (required <= reached) return;
   const reason = String(arg('force-reason') || '').trim();
@@ -242,13 +245,10 @@ if (cmd === 'start') {
   stageGate('start');
   const agent = arg('agent', 'coder');
   const mode = cardMode();
-  if (mode === 'lite' || mode === 'quick' || mode === 'micro') {
-    // без плана: micro - код с файлом задачи/замером/ретро, quick - RED→GREEN, lite - код
+  if (mode === 'lite' || mode === 'quick') {
+    // без плана: quick - RED→GREEN, lite - короткий путь мелочи
     writeState({ card, agent, phase: mode === 'quick' ? 'reproduce' : 'code_only', mode, updatedAt: now() });
-    if (mode === 'micro') {
-      console.log(`# MICRO-РЕЖИМ · карточка ${card} · 1-2 файла: план и апрув не нужны`);
-      console.log('Обязательно: файл задачи + замер (agent-timer) + одна строка ретро при закрытии. Тесты и guard сохраняются.');
-    } else if (mode === 'lite') {
+    if (mode === 'lite') {
       console.log(`# ЛЁГКИЙ РЕЖИМ · карточка ${card} · план не нужен (P3/однофайловая)`);
       console.log('Сделай правку сразу, дешёвые проверки: typecheck + один гейт затронутого экрана + замер до/после. Отчёт — файлом, с числами «было → стало».');
     } else {

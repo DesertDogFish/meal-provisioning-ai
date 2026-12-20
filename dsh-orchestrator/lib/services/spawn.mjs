@@ -7,6 +7,7 @@ import { nextAgentName } from '../agent-lifecycle.mjs';
 import { cardClosedAt, closedColumnIds, isClosedCard } from '../card-closure.mjs';
 import { openMeasurementForAssignment } from './measurement-lifecycle.mjs';
 import { readEstimate } from '../estimate.mjs';
+import { presetNameFor } from '../flow-engine/flow-defaults.mjs';
 import { attributionContext, effectiveSettings } from '../experiments/effective-settings.mjs';
 import { AGENT_LIVE_TTL_MIN, freshLiveAgents, roleOfAgentName } from './agent-live.mjs';
 import {
@@ -387,7 +388,10 @@ function applyAssignment({ store, card, role, slot, slotLabel, choice, worktree,
         agent: choice.name,
         actor: 'system',
         ...attribution,
-        payload: { from: 'todo', to: 'in_progress', event: 'manual_move', decision: null, reason: 'spawn', actor: 'system' },
+        payload: {
+          from: 'todo', to: 'in_progress', event: 'manual_move', decision: null, reason: 'spawn', actor: 'system',
+          preset: presetNameFor(card, store.settings.all()),
+        },
       });
     }
     store.cards.update(card.id, { currentAgent: choice.name, currentModel: slot.model, status: 'running' });

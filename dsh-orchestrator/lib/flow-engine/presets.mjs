@@ -7,8 +7,9 @@
  * (transitions заменяется целиком - половинчатая таблица переходов опаснее
  * отсутствующей), остальные остаются от родителя.
  *
- * k5907: пресеты совпадают с фактическим циклом карточки на доске:
+ * k5907/k6000: пресеты совпадают с фактическим циклом карточки на доске:
  *   lite     todo → coding(in_progress) → done
+ *   quick    lite для мелкого бага: без review/testing, отдельное имя режима в событиях
  *   standard lite + review:             coding → review → done
  *   full     standard + testing:        review → testing → done
  * Этапы plan/approve/pre_release из старой спеки убраны из базовых пресетов: в живом
@@ -42,6 +43,11 @@ const PRESET_DEFS = Object.freeze({
         transitions: {},
       },
     },
+  },
+  // k6000: quick - короткий путь мелкого бага (RED→GREEN). Этапы те же, что у lite:
+  // без ревью и тестирования; отдельное имя делает режим различимым в событиях и типах.
+  quick: {
+    extends: 'lite',
   },
   standard: {
     extends: 'lite',

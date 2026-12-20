@@ -45,7 +45,20 @@ describe('flow_event: auto-этап', () => {
     assert.equal(card().columnId, 'in_progress');
     const transition = transitions()[0];
     assert.equal(transition.id, result.eventId);
-    assert.deepEqual(transition.payload, { from: 'todo', to: 'coding', event: 'start', decision: null, actor: 'lead' });
+    assert.deepEqual(transition.payload, { from: 'todo', to: 'coding', event: 'start', decision: null, actor: 'lead', preset: 'standard' });
+  });
+
+  it('k6000: bug-карточка идёт quick и закрывается без review, preset в событиях', () => {
+    store.cards.create({ id: 'k6001', columnId: 'todo', title: 'мелкий баг', type: 'bug' });
+
+    tools.flowEvent({ card: 'k6001', event: 'start' });
+    const done = tools.flowEvent({ card: 'k6001', event: 'accept' });
+
+    assert.equal(done.to, 'done');
+    assert.equal(store.cards.get('k6001').columnId, 'done');
+    const written = store.events.list({ cardId: 'k6001', kind: FLOW_EVENT });
+    assert.deepEqual(written.map((event) => event.payload.preset), ['quick', 'quick']);
+    assert.equal(written.some((event) => event.payload.to === 'review'), false);
   });
 
   it('пишет actor/agent/rulesVersion в flow_transition', () => {

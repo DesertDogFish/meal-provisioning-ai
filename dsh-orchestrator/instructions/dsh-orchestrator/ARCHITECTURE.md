@@ -119,10 +119,11 @@ API; никакого SQL в сервисах, инструментах и кл�
 ## 4. flow-engine - чистое ядро флоу
 
 Чистые функции без IO, store и DSH:
-- таблицы пресетов флоу (`lite`, `standard`, `full`) как данные, не ветвления в коде;
-  k5907 базовые пресеты повторяют фактический цикл карточки: lite `todo → coding → done`,
-  standard + review, full + testing (pre_release/plan/approve из старой спеки убраны, checks
-  базовых этапов пусты - переходы идут по фактам start/accept/return);
+- таблицы пресетов флоу (`lite`, `quick`, `standard`, `full`) как данные, не ветвления в коде;
+  k5907 базовые пресеты повторяют фактический цикл карточки: lite/quick `todo → coding → done`
+  (quick - мелкий баг, отдельное имя режима), standard + review, full + testing
+  (pre_release/plan/approve из старой спеки убраны, checks базовых этапов пусты - переходы идут
+  по фактам start/accept/return);
 - `validateFlow(flow, columns)` - полный перечень ошибок загрузки (пустой пресет, неизвестная
   колонка/check, недостижимые этапы, циклы без выхода, битые extends);
 - `applyManualMode(flow, manualMode)` - чистая трансформация: рабочие этапы
