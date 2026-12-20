@@ -1,7 +1,8 @@
 /**
- * k5974 · прогрев лент при открытии панели: пока открыта первая вкладка,
- * остальные ленты один раз грузятся в кеш - переключение не показывает loading.
- * В фоне (скрытая вкладка) прогрев не идёт, а на возврате выполняется.
+ * k6033 · прогрев лент при открытии панели: на входе грузятся только быстрые
+ * агенты, остальные экраны - по намерению (наведение/фокус на вкладке).
+ * Журнал греется одной последней страницей, а не всем журналом.
+ * В фоне (скрытая вкладка) вход не греет даже агентов, на возврате - греет.
  * node:test + happy-dom + react-dom/client; JSX модулей грузится esbuild-хуком.
  */
 import assert from 'node:assert/strict'
@@ -51,6 +52,11 @@ function deferred() {
   return { promise, resolve }
 }
 
+const JOURNAL = Array.from({ length: 120 }, (_, index) => ({
+  id: index + 1, ts: '2026-12-18T10:00:00', kind: 'tick', cardId: null, agent: 'lead', model: null,
+  actor: 'agent', expId: null, arm: null, payload: {}, rulesVersion: 'test',
+}))
+
 /**
  * Транспорт панели со счётчиками лент. block.<ресурс> - promise, который держит
  * повтор открытой (начиная со второго вызова), чтобы поймать видимый loading.
@@ -68,6 +74,7 @@ function fakeTransport() {
     async settings() {
       return { settings: { pool: { models: [] }, board: {}, flow: {} } }
     },
+    async releases() { return { releases: [] } },
     async call(tool) {
       if (tool === 'agentStatus') {
         calls.agents += 1
@@ -84,7 +91,19 @@ function fakeTransport() {
     async journal(params = {}) {
       calls.journal += 1
       await hold('journal')
-      return { ok: true, events: [], cursor: params.since ?? 0 }
+      const limit = params.limit ?? 50
+      if (params.latest) {
+        const events = JOURNAL.slice(-limit)
+        return { ok: true, events: structuredClone(events), cursor: events.at(-1)?.id ?? 0, oldest: events[0]?.id ?? null, hasMore: JOURNAL.length > limit }
+      }
+      if (params.before !== undefined) {
+        const older = JOURNAL.filter((event) => event.id < params.before)
+        const events = older.slice(-limit)
+        return { ok: true, events: structuredClone(events), cursor: events.at(-1)?.id ?? params.before, oldest: events[0]?.id ?? params.before, hasMore: older.length > limit }
+      }
+      const since = params.since ?? 0
+      const page = JOURNAL.filter((event) => event.id > since).slice(0, limit)
+      return { ok: true, events: structuredClone(page), cursor: page.at(-1)?.id ?? since }
     },
     async metrics() {
       calls.metrics += 1
@@ -116,6 +135,12 @@ async function click(element) {
   await act(async () => { element.click() })
 }
 
+/** Наведение на вкладку: React ловит pointerover и превращает его в onPointerEnter. */
+async function hover(element) {
+  assert.ok(element, 'вкладка для наведения не найдена')
+  await act(async () => { element.dispatchEvent(new window.Event('pointerover', { bubbles: true })) })
+}
+
 const tabLink = (hostElement, label) => [...hostElement.querySelectorAll('.app-tabs a')].find((link) => link.textContent === label)
 
 afterEach(async () => {
@@ -126,54 +151,41 @@ afterEach(async () => {
   document.body.innerHTML = ''
 })
 
-test('k5974: открытие панели прогревает все ленты по одному разу', async () => {
+test('k6033: вход греет только агентов, остальные экраны не грузятся', async () => {
   const { transport, calls } = fakeTransport()
   await mount(React.createElement(AppShell, { transport }))
   await settle()
 
   // Доска уже грузится открытым экраном, прогрев её не дублирует.
-  assert.deepEqual(calls, { board: 1, agents: 1, pool: 1, journal: 1, metrics: 1 })
+  assert.deepEqual(calls, { board: 1, agents: 1, pool: 0, journal: 0, metrics: 0 })
 })
 
-test('k5974: переключение вкладок показывает кеш, а не loading', async () => {
+test('k6033: наведение на вкладку греет её ленту один раз, переключение показывает кеш', async () => {
   const { transport, calls, block } = fakeTransport()
   const hostElement = await mount(React.createElement(AppShell, { transport }))
   await settle()
 
-  // Агенты: держим повтор открытым - без кеша был бы скелетон.
-  const agentsGate = deferred()
-  block.agents = agentsGate.promise
-  await click(tabLink(hostElement, 'Агенты'))
-  const agents = hostElement.querySelector('.orch-agents')
-  assert.ok(agents.querySelector('.agents-table'), 'таблица сразу из кеша')
-  assert.equal(agents.querySelector('.state-skeleton'), null, 'скелетон при переключении не показывается')
-  agentsGate.resolve()
+  const journalTab = tabLink(hostElement, 'Журнал')
+  await hover(journalTab)
   await settle()
-  assert.equal(calls.agents, 2, 'тихий повтор после открытия вкладки')
+  assert.equal(calls.journal, 1, 'наведение прогрело журнал одной страницей')
+  await hover(journalTab)
+  await settle()
+  assert.equal(calls.journal, 1, 'повторное наведение не грузит снова')
 
-  // Журнал: та же проверка на live-ленте.
-  const journalGate = deferred()
-  block.journal = journalGate.promise
-  await click(tabLink(hostElement, 'Журнал'))
+  // Держим повтор открытым: без кеша был бы скелетон.
+  const gate = deferred()
+  block.journal = gate.promise
+  await click(journalTab)
   const journal = hostElement.querySelector('.orch-journal')
+  assert.ok(journal, 'экран журнала смонтирован')
   assert.ok(journal.querySelector('.journal-live'), 'лента уже на экране')
   assert.equal(journal.querySelector('.state-skeleton'), null, 'скелетона журнала нет')
-  journalGate.resolve()
+  gate.resolve()
   await settle()
-
-  // Метрики: кеш прогрева отдаёт данные до ответа повтора.
-  const metricsGate = deferred()
-  block.metrics = metricsGate.promise
-  await click(tabLink(hostElement, 'Метрики'))
-  const metrics = hostElement.querySelector('.orch-metrics')
-  assert.ok(metrics, 'экран метрик смонтирован')
-  assert.equal(metrics.querySelector('.state-skeleton'), null, 'скелетона метрик нет')
-  metricsGate.resolve()
-  await settle()
-  assert.equal(calls.metrics, 2, 'тихий повтор метрик')
 })
 
-test('k5974: в скрытой вкладке прогрев не идёт, на возврате выполняется', async (t) => {
+test('k6033: в скрытой вкладке вход не греет агентов, на возврате греет один раз', async (t) => {
   t.after(() => { delete document.hidden })
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
 
@@ -182,10 +194,10 @@ test('k5974: в скрытой вкладке прогрев не идёт, на
   await settle()
 
   assert.equal(calls.board, 1, 'открытый экран делает свою первую загрузку')
-  assert.deepEqual([calls.agents, calls.pool, calls.journal, calls.metrics], [0, 0, 0, 0], 'в фоне прогрев ждёт')
+  assert.equal(calls.agents, 0, 'в фоне прогрев ждёт')
 
   delete document.hidden
   await act(async () => { document.dispatchEvent(new window.Event('visibilitychange')) })
   await settle()
-  assert.deepEqual([calls.agents, calls.pool, calls.journal, calls.metrics], [1, 1, 1, 1], 'возврат прогрел ленты один раз')
+  assert.equal(calls.agents, 1, 'возврат прогрел агентов один раз')
 })

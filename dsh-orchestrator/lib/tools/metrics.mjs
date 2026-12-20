@@ -68,6 +68,13 @@ const optionalTime = (value, name) => {
   return ms;
 };
 
+/** Необязательный boolean (null/undefined - «не задано»). */
+const optionalBoolean = (value, name) => {
+  if (value === null || value === undefined) return false;
+  if (typeof value !== 'boolean') fail(ERROR_CODES.INVALID_ARGUMENT, name + ': true или false обязательно');
+  return value;
+};
+
 /** Необязательное целое >= min (null - «не задано»). */
 const optionalInteger = (value, name, min) => {
   if (value === null || value === undefined) return null;
@@ -227,23 +234,32 @@ export function createMetricTools({ store, actor = 'lead' } = {}) {
   };
 
   /**
-   * log_tail: страница журнала после курсора since (id последнего применённого события),
-   * по возрастанию id. kind и card - точное совпадение; cursor - id последнего события
-   * страницы, при пустой странице равен since, чтобы позиция клиента не откатывалась.
+   * log_tail: страница журнала. since - вперёд от курсора (id последнего применённого
+   * события), latest - последняя страница журнала, before - страница старее id.
+   * kind, card и actor - точное совпадение. cursor - id последнего события страницы
+   * (для live since), oldest - id первого (курсор «старее»), hasMore - есть ли ещё
+   * страницы в ту же сторону. Пустая страница не откатывает курсор.
    */
   const logTail = (args = {}) => {
     if (!isPlainObject(args)) fail(ERROR_CODES.INVALID_ARGUMENT, 'log_tail: аргументы - объект');
     const kind = optionalText(args.kind, 'log_tail.kind');
     const card = optionalText(args.card, 'log_tail.card');
+    const actor = optionalText(args.actor, 'log_tail.actor');
     const since = optionalInteger(args.since, 'log_tail.since', 0);
+    const before = optionalInteger(args.before, 'log_tail.before', 1);
+    const latest = optionalBoolean(args.latest, 'log_tail.latest');
     const limit = optionalInteger(args.limit, 'log_tail.limit', 1);
+    if (latest && before !== null) fail(ERROR_CODES.INVALID_ARGUMENT, 'log_tail: latest и before взаимоисключающие');
     const page = store.events.tail({
       since: since ?? 0,
       limit: limit ?? DEFAULT_TAIL_LIMIT,
+      ...(before === null ? {} : { before }),
+      ...(latest ? { latest } : {}),
       ...(kind === null ? {} : { kind }),
+      ...(actor === null ? {} : { actor }),
       ...(card === null ? {} : { cardId: card }),
     });
-    return { ok: true, events: page.events, cursor: page.cursor };
+    return { ok: true, events: page.events, cursor: page.cursor, oldest: page.oldest, hasMore: page.hasMore };
   };
 
   return Object.freeze({ metricShow, logTail });

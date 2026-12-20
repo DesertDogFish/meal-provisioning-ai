@@ -197,8 +197,34 @@ describe('log_tail', () => {
     assert.equal(empty.cursor, second.cursor, 'пустая страница не откатывает курсор');
   });
 
+  it('latest отдаёт последнюю страницу, before листает вглубь без пропусков', () => {
+    seed();
+
+    const latest = tools.logTail({ latest: true, limit: 2 });
+    assert.deepEqual(latest.events.map((event) => event.kind), ['done', 'stage']);
+    assert.equal(latest.oldest, latest.events[0].id);
+    assert.equal(latest.cursor, latest.events.at(-1).id);
+    assert.equal(latest.hasMore, true);
+
+    const older = tools.logTail({ before: latest.oldest, limit: 2 });
+    assert.deepEqual(older.events.map((event) => event.kind), ['tick']);
+    assert.equal(older.oldest, older.events[0].id);
+    assert.equal(older.hasMore, false);
+
+    const empty = tools.logTail({ before: older.oldest });
+    assert.deepEqual(empty.events, []);
+    assert.equal(empty.cursor, older.oldest, 'пустая страница не откатывает курсор');
+  });
+
+  it('actor фильтрует по точному совпадению', () => {
+    seed();
+
+    assert.deepEqual(tools.logTail({ actor: 'lead' }).events.map((event) => event.kind), ['done']);
+    assert.deepEqual(tools.logTail({ actor: 'agent', kind: 'stage' }).events.map((event) => event.kind), ['stage']);
+  });
+
   it('неверные аргументы - INVALID_ARGUMENT', () => {
-    for (const args of [{ since: -1 }, { limit: 0 }, { kind: '' }, { card: 42 }]) {
+    for (const args of [{ since: -1 }, { limit: 0 }, { kind: '' }, { card: 42 }, { before: 0 }, { latest: 'yes' }, { latest: true, before: 3 }]) {
       assert.throws(() => tools.logTail(args), isCode('INVALID_ARGUMENT'), JSON.stringify(args));
     }
   });
