@@ -165,6 +165,17 @@
 
 ### Fixed
 
+- k6020: `Retire` на работающем агенте больше не оставляет карточку `running` с открытым
+  замером и занятым слотом пула. Панельный роут `agents/retire` отказывает (`AGENT_RUNNING`,
+  409) и ничего не меняет, если у агента есть открытая работа (замер или карточка), а свежий
+  heartbeat говорит `running`: retire не останавливает сессию - для этого есть «Стоп»
+  (`agent_stop`) или «Перехват» (`agent_handover`). Ушедшего агента (свежего heartbeat нет)
+  retire освобождает как `agent_stop`: открытые замеры закрываются, карточка снимается с
+  `running` (`waiting`, без агента, событие `status_change`), поэтому повторный
+  `spawn_request` получает новый замер, а не унаследованный. Общий источник открытой работы -
+  `openWorkOfAgent` (`lib/services/agent-release.mjs`). Тесты:
+  `lib/services/agent-release.test.mjs`, `lib/services/panel-routes.test.mjs`.
+
 - k6008: `agent_stop` действительно освобождает поток. После принятого interrupt
   (`ctx.subagents.interrupt`) сервис `releaseStoppedAgent` закрывает все открытые замеры
   агента (финиш, не пауза), снимает карточку с `running` (`waiting`, `currentAgent`/

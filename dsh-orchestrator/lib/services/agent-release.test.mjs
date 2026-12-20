@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import { openStore } from '../store/index.mjs';
-import { releaseStoppedAgent } from './agent-release.mjs';
+import { openWorkOfAgent, releaseStoppedAgent } from './agent-release.mjs';
 
 const CARD = 'k6008';
 const AGENT = 'coder-1s';
@@ -30,6 +30,26 @@ afterEach(() => {
 });
 
 const release = (at = T1) => releaseStoppedAgent({ store, agent: AGENT, at, actor: 'lead', rulesVersion: '1' });
+
+describe('openWorkOfAgent', () => {
+  it('отдаёт открытый замер и карточку агента', () => {
+    const measurement = store.measurements.activeFor(AGENT);
+
+    assert.deepEqual(openWorkOfAgent(store, AGENT), { measurementIds: [measurement.id], cardIds: [CARD] });
+  });
+
+  it('закрытые замер и карточка работой не считаются', () => {
+    release();
+
+    assert.deepEqual(openWorkOfAgent(store, AGENT), { measurementIds: [], cardIds: [] });
+  });
+
+  it('неизвестный агент - пусто, пустые аргументы - TypeError', () => {
+    assert.deepEqual(openWorkOfAgent(store, 'coder-none'), { measurementIds: [], cardIds: [] });
+    assert.throws(() => openWorkOfAgent(store, ' '), { name: 'TypeError', message: /agent/ });
+    assert.throws(() => openWorkOfAgent({}, AGENT), { name: 'TypeError', message: /store/ });
+  });
+});
 
 describe('releaseStoppedAgent', () => {
   it('закрывает замер, снимает карточку с running и выводит агента из пула', () => {

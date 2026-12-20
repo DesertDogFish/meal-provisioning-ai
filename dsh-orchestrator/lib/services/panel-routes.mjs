@@ -36,6 +36,7 @@ import { ReleaseToolError, createReleaseTools } from '../tools/releases.mjs';
 import { SettingToolError, createSettingTools } from '../tools/settings.mjs';
 import { SoulToolError, createSoulTools } from '../tools/soul.mjs';
 import { SpawnToolError, createSpawnTools } from '../tools/spawn.mjs';
+import { openWorkOfAgent, releaseStoppedAgent } from './agent-release.mjs';
 import { injectBudgetStatus } from './inject-source.mjs';
 import {
   improvementsArchiveView, improvementsCandidatesView, improvementsInjectView, improvementsSignalsView,
@@ -1219,6 +1220,19 @@ function createHandlers(resolve) {
     // k5932: агент другой сессии проекта может не иметь строки в agents (только heartbeat).
     const liveRows = typeof store.agentLive?.find === 'function' ? store.agentLive.find(name) : [];
     let current = store.agents.get(name);
+    if (current?.retiredAt) {
+      throw new PanelHttpError(409, 'AGENT_ALREADY_RETIRED', 'агент «' + name + '» уже выведен ' + current.retiredAt);
+    }
+    // k6020: retire не останавливает сессию, поэтому работающего агента он не выводит:
+    // слот держат открытый замер и карточка, и молча вывести агента - значит потерять их
+    // из виду (agent_status его уже скрывает). Отказ ничего не меняет.
+    const work = openWorkOfAgent(store, name);
+    const hasWork = work.cardIds.length > 0 || work.measurementIds.length > 0;
+    const runningLive = liveRows.some((row) => row.fresh === true && row.status === 'running');
+    if (hasWork && runningLive) {
+      throw new PanelHttpError(409, 'AGENT_RUNNING',
+        'агент «' + name + '» ещё работает: сначала останови его («Стоп»/agent_stop) или перехвати (agent_handover)');
+    }
     if (!current && liveRows.length) {
       const freshest = liveRows.find((row) => row.fresh) ?? liveRows[0];
       store.agents.register({
@@ -1227,11 +1241,13 @@ function createHandlers(resolve) {
       current = store.agents.get(name);
     }
     if (!current) throw new PanelHttpError(404, 'AGENT_NOT_FOUND', 'агент «' + name + '» не найден');
-    if (current.retiredAt) {
-      throw new PanelHttpError(409, 'AGENT_ALREADY_RETIRED', 'агент «' + name + '» уже выведен ' + current.retiredAt);
-    }
     const ageMin = Math.max(0, Math.round((Date.now() - Date.parse(current.createdAt)) / 60000));
-    const agent = store.agents.retire(name);
+    // Ушедшая сессия (heartbeat не свежий): открытую работу освобождаем как agent_stop (k6008),
+    // иначе карточка висит running с открытым замером и держит слот пула.
+    const released = hasWork
+      ? releaseStoppedAgent({ store, agent: name, at: new Date(), actor: 'user', rulesVersion: '' })
+      : null;
+    const agent = released ? store.agents.get(name) : store.agents.retire(name);
     try { store.agentLive?.remove?.(name); } catch { /* heartbeat протухнет по TTL */ }
     const owner = liveRows.find((row) => row.fresh) ?? liveRows[0] ?? null;
     store.events.append({
@@ -1241,6 +1257,7 @@ function createHandlers(resolve) {
       payload: {
         agent: name, ageMin, reason: 'выведен из пула: ' + reason, model: current.model ?? null,
         ...(owner?.owner ? { owner: owner.owner, sessionId: owner.sessionId ?? null } : {}),
+        ...(released ? { released: { cardIds: released.cardIds, measurementIds: released.measurementIds } } : {}),
       },
     });
     return json(200, { ok: true, agent });

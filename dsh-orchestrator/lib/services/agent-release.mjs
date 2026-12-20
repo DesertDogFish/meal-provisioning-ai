@@ -1,7 +1,11 @@
 // k6008: остановка агента освобождает поток - замер закрывается, карточка снимается
 // с running, остановленный агент выводится из пула. Отдельный сервис от назначения
 // (services/spawn.mjs): это обратная операция жизненного цикла слота, а не выбор этапа.
+// k6020: та же открытая работа освобождается панельным retire - источник один.
 import { closedColumnIds, isClosedCard } from '../card-closure.mjs';
+
+/** Предел сканирования открытых замеров агента: их единицы, но лимит обязателен. */
+const MEASUREMENT_SCAN_LIMIT = 1000;
 
 /** Время в ISO-8601: Date или разбираемая строка; мусор - ошибка, а не тихий now(). */
 const iso = (at) => {
@@ -9,6 +13,30 @@ const iso = (at) => {
   if (Number.isNaN(date.getTime())) throw new TypeError('releaseStoppedAgent.at: дата или ISO-8601');
   return date.toISOString();
 };
+
+/**
+ * k6020: открытая работа агента - незакрытые замеры и закреплённые за ним карточки.
+ * Один источник для releaseStoppedAgent и панельного retire: слот пула держат именно
+ * они, а не статус строки агента.
+ *
+ * @param {{cards: {list: Function}, measurements: {list: Function}}} store
+ * @param {string} agent
+ * @returns {{measurementIds: number[], cardIds: string[]}}
+ */
+export function openWorkOfAgent(store, agent) {
+  if (!store?.cards?.list || !store?.measurements?.list) {
+    throw new TypeError('openWorkOfAgent.store: нужен store с cards.list и measurements.list');
+  }
+  if (typeof agent !== 'string' || !agent.trim()) throw new TypeError('openWorkOfAgent.agent: непустая строка обязательна');
+  const closedIds = closedColumnIds(store);
+  return {
+    measurementIds: store.measurements.list({ agent, open: true, limit: MEASUREMENT_SCAN_LIMIT })
+      .map((measurement) => measurement.id),
+    cardIds: store.cards.list()
+      .filter((card) => card.currentAgent === agent && !isClosedCard(card, closedIds))
+      .map((card) => card.id),
+  };
+}
 
 /**
  * k6008: остановка агента освобождает поток. Interrupt остановил сессию - открытые
@@ -30,23 +58,23 @@ export function releaseStoppedAgent({
   }
   if (typeof agent !== 'string' || !agent.trim()) throw new TypeError('releaseStoppedAgent.agent: непустая строка обязательна');
   const ts = iso(at);
-  const closedIds = closedColumnIds(store);
   const cardIds = [];
   const measurementIds = [];
   store.transaction(() => {
-    for (const measurement of store.measurements.list({ agent, open: true, limit: 1000 })) {
-      store.measurements.finish(measurement.id, { finishTs: ts });
-      measurementIds.push(measurement.id);
+    const work = openWorkOfAgent(store, agent);
+    for (const id of work.measurementIds) {
+      store.measurements.finish(id, { finishTs: ts });
+      measurementIds.push(id);
     }
-    for (const card of store.cards.list()) {
-      if (card.currentAgent !== agent || isClosedCard(card, closedIds)) continue;
+    for (const id of work.cardIds) {
+      const card = store.cards.get(id);
       const patch = { currentAgent: null, currentModel: null };
       if (card.status === 'running') Object.assign(patch, { status: 'waiting', statusReason: null, blockedReason: null });
-      store.cards.update(card.id, patch);
-      cardIds.push(card.id);
+      store.cards.update(id, patch);
+      cardIds.push(id);
       if (card.status !== 'waiting' && typeof store.events?.append === 'function') {
         store.events.append({
-          kind: 'status_change', ts, cardId: card.id, agent, actor, rulesVersion,
+          kind: 'status_change', ts, cardId: id, agent, actor, rulesVersion,
           payload: { from: card.status, to: 'waiting', reason: null },
         });
       }
