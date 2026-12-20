@@ -11,6 +11,7 @@ import path from 'node:path';
 import { createManualProvider } from '../git-provider/manual.mjs';
 import { ProviderError } from '../git-provider/provider.mjs';
 import { mainCheckoutRoot } from '../session-files.mjs';
+import { seedFlowSettings } from '../flow-engine/flow-defaults.mjs';
 import { openStore } from '../store/index.mjs';
 import { buildTickReport } from '../tick-report.mjs';
 import { AttachmentError, createAttachmentTools } from './attachments.mjs';
@@ -78,10 +79,14 @@ export function actorKind(exec) {
 /**
  * Store на workspace с кэшем по корню проекта и закрытием при выгрузке плагина.
  *
- * @param {{open?: (options: {root: string}) => object, checkoutRoot?: (cwd: string) => string}} [adapters]
- *   open - открытие store (подмена в тестах), checkoutRoot - правило главного checkout.
+ * @param {{open?: (options: {root: string}) => object, checkoutRoot?: (cwd: string) => string,
+ *   seed?: (store: object) => object}} [adapters]
+ *   open - открытие store (подмена в тестах), checkoutRoot - правило главного checkout,
+ *   seed - миграция дефолтов при первом открытии store (k5990: flow.types/flow.presets).
  */
-export function createWorkspaceScope({ open = openStore, checkoutRoot = mainCheckoutRoot } = {}) {
+export function createWorkspaceScope({
+  open = openStore, checkoutRoot = mainCheckoutRoot, seed = seedFlowSettings,
+} = {}) {
   const roots = new Map();
   const stores = new Map();
   let disposed = false;
@@ -102,7 +107,12 @@ export function createWorkspaceScope({ open = openStore, checkoutRoot = mainChec
   /** Повторный вызов отдаёт тот же дескриптор: второй store на тот же файл не открывается. */
   const storeFor = (root) => {
     if (disposed) throw new RegistryToolError('CONFIG', 'реестр инструментов выгружен: store закрыт');
-    if (!stores.has(root)) stores.set(root, open({ root }));
+    if (!stores.has(root)) {
+      const store = open({ root });
+      // k5990: дефолты флоу доезжают до store один раз при открытии; значения владельца не перетираются.
+      if (typeof seed === 'function') seed(store);
+      stores.set(root, store);
+    }
     return stores.get(root);
   };
 

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import {
   FLOW_EVENT, advance, applyEvent, evaluateChecks, flowForCard, manualMove, restoreState,
 } from './flow-runner.mjs';
+import { DEFAULT_FLOW_TYPES } from './flow-engine/flow-defaults.mjs';
 import { preset } from './flow-engine/presets.mjs';
 import { openStore } from './store/index.mjs';
 
@@ -54,16 +55,33 @@ describe('flowForCard: пресет типа из flow.types[]', () => {
     assert.equal(flowForCard({ type: 'process' }, TYPES).id, 'standard');
   });
 
-  it('тип - не имя пресета: без flow.types[] действует standard', () => {
+  it('тип - не имя пресета: "lite" без записи в flow.types[] не выбирает пресет', () => {
     assert.equal(flowForCard({ type: 'lite' }, {}).id, 'standard');
-    assert.equal(flowForCard({ type: 'bug' }, {}).id, 'standard');
+    assert.equal(flowForCard({ type: 'unknown' }, {}).id, 'standard');
     assert.equal(flowForCard(null, {}).id, 'standard');
+  });
+
+  it('без flow.types[] действуют дефолты пакета: feat - full с testing (k5990)', () => {
+    const flow = flowForCard({ type: 'feat' }, {});
+    assert.equal(flow.id, 'full');
+    assert.ok(flow.stages.testing);
   });
 
   it('testing=false деградирует full до standard, а не ломает загрузку', () => {
     assert.equal(flowForCard({ type: 'feat' }, TYPES).id, 'full');
     assert.equal(flowForCard({ type: 'bug' }, TYPES).id, 'standard');
     assert.equal(flowForCard({ type: 'docs' }, TYPES).id, 'lite');
+  });
+
+  it('rulesVersion одинаков до и после материализации дефолтов в store (k5990)', () => {
+    newCard({ type: 'feat' });
+    apply({ event: 'start' });
+    const before = flowEvents().at(-1).rulesVersion;
+
+    store.settings.set('flow.types', DEFAULT_FLOW_TYPES);
+    apply({ event: 'accept' });
+
+    assert.equal(flowEvents().at(-1).rulesVersion, before);
   });
 
   it('manualMode - трансформация поверх выбранного пресета', () => {
@@ -141,6 +159,21 @@ describe('applyEvent: auto-этап', () => {
   it('advance: decision block не двигает этап', () => {
     const state = { stage: 'coding' };
     assert.deepEqual(advance(preset('standard'), state, { event: 'submit', decision: 'block' }), state);
+  });
+});
+
+describe('applyEvent: дефолтный feat идёт full с testing (k5990)', () => {
+  beforeEach(() => newCard({ type: 'feat' }));
+
+  it('todo → coding → review → testing → done без flow.types в store', () => {
+    assert.equal(apply({ event: 'start' }).to, 'coding');
+    assert.equal(apply({ event: 'accept' }).to, 'review');
+    assert.equal(apply({ event: 'accept' }).to, 'testing');
+    assert.equal(card().columnId, 'testing');
+    const done = apply({ event: 'accept' });
+    assert.equal(done.to, 'done');
+    assert.equal(card().columnId, 'done');
+    assert.equal(card().status, 'done');
   });
 });
 

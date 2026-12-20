@@ -16,6 +16,7 @@ import {
   DEFAULT_EVENT, FAIL_EVENT, RETURN_EVENT, needsOwner, nextState, stageByColumn,
 } from './flow-engine/engine.mjs';
 import { PRESET_NAMES, applyManualMode, preset } from './flow-engine/presets.mjs';
+import { withFlowDefaults } from './flow-engine/flow-defaults.mjs';
 import { attributionContext, effectiveSettings } from './experiments/effective-settings.mjs';
 import { EVENT_ACTORS } from './store/events.mjs';
 
@@ -53,7 +54,9 @@ function settingsMap(settings) {
  * когда хост передаёт настройки аргументом.
  */
 function effectiveFor(store, card, { settings, manualMode } = {}) {
-  const global = settingsMap(settings ?? store.settings);
+  // Дефолты флоу (k5990) - часть эффективных правил: одинаковый флоу даёт одинаковый
+  // rulesVersion и до материализации дефолтов в store, и после неё.
+  const global = withFlowDefaults(settingsMap(settings ?? store.settings));
   const experiments = store.settings?.experiments?.list?.() ?? [];
   const effective = experiments.length
     ? effectiveSettings({ settings: global, experiments, cardId: card.id, cardType: card.type })
@@ -76,10 +79,12 @@ function typeEntry(map, card) {
 /**
  * Флоу карточки: пресет типа из flow.types[] (реестр пресетов - flow.presets[]),
  * деградация full → standard при testing=false (O.3), затем трансформация manualMode.
- * Неизвестный тип или пресет - standard: валидатор настроек предупреждает, флоу живёт.
+ * Незаданный или пустой flow.types[] - дефолты пакета (flow-defaults.mjs, k5990):
+ * feat идёт full с testing, а не standard у всех. Неизвестный тип или пресет - standard:
+ * валидатор настроек предупреждает, флоу живёт.
  */
 export function flowForCard(card, settings = {}, manualMode) {
-  const map = settingsMap(settings);
+  const map = withFlowDefaults(settingsMap(settings));
   const type = typeEntry(map, card);
   const named = PRESET_NAMES.includes(type?.preset) ? type.preset : DEFAULT_PRESET;
   const name = named === 'full' && type?.testing === false ? 'standard' : named;
