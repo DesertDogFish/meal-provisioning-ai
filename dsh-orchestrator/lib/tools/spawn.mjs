@@ -698,7 +698,7 @@ export function createSpawnTools({
    *    worktree с handover-файлом и spawn_request нового агента (reused).
    * dryRun - только план, без сообщений, handover и событий.
    */
-  const recoverAgents = async ({ dryRun = false, card = null } = {}) => {
+  const recoverAgents = async ({ dryRun = false, card = null, allowHandover = true } = {}) => {
     const cardId = optionalText(card, 'recover_agents.card');
     if (cardId !== null && !store.cards.get(cardId)) {
       fail(ERROR_CODES.CARD_NOT_FOUND, 'recover_agents.card: карточка «' + cardId + '» не найдена');
@@ -722,7 +722,7 @@ export function createSpawnTools({
     const owner = liveAgents?.ownerOf?.()?.owner ?? null;
     const leaseFile = leaseFileOf();
     const plans = configCall('recover_agents', () => planRecovery({
-      store, now: at, sessions: rows, cardId, owner, leaseFile,
+      store, now: at, sessions: rows, cardId, owner, leaseFile, allowHandover,
     }));
     const send = liveAgents && typeof liveAgents.send === 'function'
       ? (plan, message) => liveAgents.send(plan.agent, message)
@@ -751,7 +751,7 @@ export function createSpawnTools({
     const startFlow = async ({ cardId: targetCard, role }) => spawnRequest({ card: targetCard, role: role ?? DEFAULT_ROLE });
     const outcome = await recoverFromPlans({
       store, plans, now: at, actor, rulesVersion, leaseFile, owner,
-      send, beat, handoverCard, startFlow, dryRun: dryRun === true,
+      send, beat, handoverCard, startFlow, dryRun: dryRun === true, allowHandover,
     });
     return { ...outcome, owner };
   };

@@ -272,6 +272,34 @@ describe('recoverFromPlans: возобновление и fallback', () => {
     assert.deepEqual(store.events.list({ cardId: CARD, kind: 'agent_resume' }), []);
   });
 
+  it('allowHandover:false: нет сессии -> плана нет (авто-режим не спавнит)', () => {
+    openMeasurement(store);
+
+    assert.deepEqual(planRecovery({ store, now: NOW, sessions: [], allowHandover: false }), []);
+  });
+
+  it('allowHandover:false: ошибка resume не делает handover и не спавнит', async () => {
+    openMeasurement(store);
+    let handovers = 0;
+    let starts = 0;
+    const outcome = await recoverAgents({
+      store, now: NOW, actor: 'lead', allowHandover: false,
+      sessions: [{ name: AGENT, status: 'inactive', sessionId: 's-2d-5' }],
+      send: async () => { throw new Error("Cannot read properties of undefined (reading 'throwIfAborted')"); },
+      handoverCard: async () => { handovers += 1; return {}; },
+      startFlow: async () => { starts += 1; return {}; },
+    });
+
+    assert.equal(handovers, 0);
+    assert.equal(starts, 0);
+    assert.equal(outcome.counts.plans, 1);
+    assert.equal(outcome.counts.handedOver, 0);
+    assert.equal(outcome.counts.failed, 1);
+    assert.equal(outcome.results[0].handoverSkipped, true);
+    assert.deepEqual(store.events.list({ cardId: CARD, kind: 'agent_resume' }), []);
+    assert.equal(store.cards.get(CARD).currentAgent, AGENT);
+  });
+
   it('нет API доставки (send=null) при resume-плане -> fallback handover', async () => {
     openMeasurement(store);
     let handovers = 0;

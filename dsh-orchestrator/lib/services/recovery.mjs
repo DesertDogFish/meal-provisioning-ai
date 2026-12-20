@@ -78,6 +78,7 @@ function otherLiveOwner(store, agentName, owner, atIso) {
  */
 export function planRecovery({
   store, now = new Date(), sessions = [], cardId = null, owner = null, leases = null, leaseFile = null,
+  allowHandover = true,
 } = {}) {
   if (!store?.cards?.list || !store?.agents?.get || !store?.measurements?.list) {
     throw new TypeError('planRecovery.store: нужен store (cards.list, agents.get, measurements.list)');
@@ -102,6 +103,7 @@ export function planRecovery({
     if (!measurement) continue;
     const session = sessionMap.get(agentName) ?? null;
     if (session && session.status === 'running') continue;
+    if (!session && allowHandover === false) continue;
     if (!session && otherLiveOwner(store, agentName, owner, atIso)) continue;
     const lease = allLeases.find((item) => item?.owner === agentName && item.card === card.id)
       ?? allLeases.find((item) => item?.owner === agentName)
@@ -201,7 +203,7 @@ function summarizeSpawn(outcome) {
 export async function recoverFromPlans({
   store, plans = [], now = new Date(), actor = 'system', rulesVersion = '',
   leaseFile = null, owner = null, send = null, beat = null, handoverCard = null,
-  startFlow = null, dryRun = false,
+  startFlow = null, dryRun = false, allowHandover = true,
 } = {}) {
   if (!store?.events?.append) throw new TypeError('recoverFromPlans.store: нужен store с events.append');
   const at = toDate(now);
@@ -321,6 +323,13 @@ export async function recoverFromPlans({
       } catch (error) {
         if (error?.name === 'AbortError') throw error;
         const sendError = String(error?.message ?? error);
+        if (allowHandover === false) {
+          results.push({
+            cardId: plan.cardId, agent: plan.agent, action: plan.action, ok: false,
+            resumed: false, error: sendError, handoverSkipped: true,
+          });
+          continue;
+        }
         await runHandover(plan, { sendError });
         continue;
       }
@@ -329,6 +338,13 @@ export async function recoverFromPlans({
     const sendError = plan.action === RECOVERY_ACTIONS.resume
       ? 'доставка сообщения недоступна: нет адаптера живых сессий DSH'
       : null;
+    if (allowHandover === false) {
+      results.push({
+        cardId: plan.cardId, agent: plan.agent, action: plan.action, ok: false,
+        resumed: false, error: sendError, handoverSkipped: true,
+      });
+      continue;
+    }
     await runHandover(plan, { sendError });
   }
 

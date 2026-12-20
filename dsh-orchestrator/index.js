@@ -324,8 +324,8 @@ export function apply(ctx) {
         }
         resumable = new Set(rows.filter((row) => row?.name && row.status !== 'running').map((row) => row.name))
       }
-      // k5950: восстановление после краша/рестарта DSH - один раз на корневую сессию:
-      // при старте плагина и когда корневой агент появляется/возобновляется (agent/created).
+      // k5950/k6002: восстановление после краша/рестарта DSH - один раз на корневую сессию
+      // при старте плагина. Авто-режим только возобновляет существующие сессии (без handover/spawn).
       const recoveredRoots = new Set()
       const recoverRoot = async (rootAgent, trigger) => {
         if (!rootAgent) return null
@@ -335,7 +335,10 @@ export function apply(ctx) {
         liveAgents.remember?.(rootAgent)
         try {
           const spawnTools = createSpawnTools({ store, actor: 'lead', liveAgents: boundLive(rootAgent), root })
-          const result = await spawnTools.recoverAgents({})
+          // k6002: авто-восстановление только возобновляет существующие сессии. Handover
+          // запрещён: новый агент в момент agent/created ещё не виден в дереве сессий,
+          // и повторный recovery порождал бесконечную цепочку handover/spawn.
+          const result = await spawnTools.recoverAgents({ allowHandover: false })
           if (result?.counts?.plans) {
             console.log('[dsh-orchestrator] recovery (' + trigger + '):', JSON.stringify(result.counts))
           }
@@ -350,23 +353,10 @@ export function apply(ctx) {
       }
       refreshLiveSnapshot()
       for (const rootAgent of liveRootAgents()) void recoverRoot(rootAgent, 'startup')
-      const offAgentCreated = typeof ctx.on === 'function'
-        ? ctx.on('agent/created', (payload) => {
-          const created = payload?.agent
-          if (!isRootAgent(created)) return
-          liveAgents.remember?.(created)
-          void refreshLiveSnapshot()
-          void recoverRoot(created, 'agent/created')
-        })
-        : null
       // k5935: фоновая проба просроченных cooldown - в тике, без наложения проходов.
       let availabilityProbing = false
       const runTick = (params) => {
         refreshLiveSnapshot()
-        for (const rootAgent of liveRootAgents()) {
-          const id = rootIdOf(rootAgent)
-          if (id && !recoveredRoots.has(id)) void recoverRoot(rootAgent, 'tick')
-        }
         // k5931: корень проекта нужен тику для обнаружения зависших агентов (lease/worktree).
         // k5950: resumable - возобновляемые сессии, тик их не хоронит (agent_fail/retire/TTL).
         const recovery = { ...(params.config?.recovery ?? {}), resumable: [...resumable] }
@@ -404,7 +394,7 @@ export function apply(ctx) {
         ? ctx.on('session/disposed', (session) => safely('measurement session/disposed', () => lifecycle.onSessionDisposed(session)))
         : null
       registryCtx.effect(() => () => {
-        for (const off of [offSession, offSubagentEnd, offDisposed, offAgentCreated]) if (typeof off === 'function') off()
+        for (const off of [offSession, offSubagentEnd, offDisposed]) if (typeof off === 'function') off()
       })
       return startTickLoop({ fiber: registryCtx, store, runTick })
     })
