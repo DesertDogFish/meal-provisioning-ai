@@ -124,6 +124,8 @@ describe('spawn_request', () => {
     assert.equal(store.measurements.list({ cardId: CARD, open: true }).length, 1);
 
     const cards = createCardTools({ store, actor: 'lead' });
+    // k6007: возврат в Triage требует комментария с причиной после последнего старта.
+    cards.comment(CARD, 'нужна декомпозиция');
     cards.move(CARD, 'triage', 'нужна декомпозиция');
 
     const card = store.cards.get(CARD);

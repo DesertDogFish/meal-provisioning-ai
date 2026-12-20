@@ -41,6 +41,7 @@ export const ERROR_CODES = Object.freeze({
   INTAKE_CLOSED: 'INTAKE_CLOSED',
   DONE_VIA_FLOW: 'DONE_VIA_FLOW',
   MANUAL_OVERRIDE_FORBIDDEN: 'MANUAL_OVERRIDE_FORBIDDEN',
+  TRIAGE_COMMENT_REQUIRED: 'TRIAGE_COMMENT_REQUIRED',
 });
 
 /** Виды событий этого слоя: только имена реестра O.2 (Payload-контракты событий). */
@@ -81,6 +82,10 @@ const DONE_TITLE = 'done';
 /** Смысл колонки по id и заголовку: id на доске семантический (in_progress), заголовок - человеческий (In Progress). */
 const IN_PROGRESS_ALIASES = new Set(['in progress', 'doing', 'в работе']);
 const TRIAGE_ALIASES = new Set(['triage']);
+/** k6007: старт работы или переход колонки - после них возврат в Triage требует нового комментария. */
+const TRIAGE_RETURN_BASELINE_KINDS = Object.freeze([
+  'started', 'spawn_assigned', 'flow_transition', 'manual_move', 'column_enter',
+]);
 const columnAlias = (value) => String(value ?? '').toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
 const columnIs = (column, aliases) => Boolean(column)
   && (aliases.has(columnAlias(column.id)) || aliases.has(columnAlias(column.title)));
@@ -91,6 +96,12 @@ const EPIC_REORDER_ACTORS = Object.freeze(['user', 'lead']);
 
 const fail = (code, message) => {
   throw new CardToolError(code, message);
+};
+
+/** Миллисекунды ISO-времени; нераспознанное время - 0 (раньше любого настоящего). */
+const timeOf = (value) => {
+  const ms = Date.parse(value ?? '');
+  return Number.isNaN(ms) ? 0 : ms;
 };
 
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -630,6 +641,26 @@ export function createCardTools({
     return options.overridePrev;
   };
 
+  /**
+   * k6007: возврат в Triage требует комментария с причиной после последнего старта или
+   * перехода карточки: старый комментарий из прошлого захода новый возврат не объясняет.
+   * Сравнение по времени, равенство считаю свежим - переход и комментарий в одну
+   * миллисекунду не разделить, а ложный отказ мешал бы работе.
+   */
+  const assertTriageComment = (card) => {
+    const since = TRIAGE_RETURN_BASELINE_KINDS
+      .flatMap((kind) => store.events.list({ cardId: card.id, kind, limit: 1 }))
+      .map((event) => event.ts)
+      .reduce((latest, ts) => (timeOf(ts) > timeOf(latest) ? ts : latest), card.createdAt);
+    const fresh = store.cards.listComments(card.id).some((item) => timeOf(item.createdAt) >= timeOf(since));
+    if (!fresh) {
+      fail(ERROR_CODES.TRIAGE_COMMENT_REQUIRED,
+        'карточка «' + card.id + '» возвращается в Triage без комментария с причиной: с '
+        + since + ' (последний старт/переход или создание) комментариев нет - напиши причину '
+        + '(декомпозиция / информация / вопрос владельцу) card_comment и повтори card_move');
+    }
+  };
+
   const move = (id, column, reason, options = {}) => {
     const overridePrev = overridePrevOf(options);
     const card = requireCard(id);
@@ -646,6 +677,8 @@ export function createCardTools({
       });
       return get(id);
     }
+    // k6007: возврат в Triage - только с причиной в комментарии карточки.
+    if (columnIs(target, TRIAGE_ALIASES)) assertTriageComment(card);
     const fromColumn = store.columns.get(card.columnId) ?? { id: card.columnId, title: '' };
     const done = isDoneColumn(target);
     // k6005: уход из In Progress освобождает слот пула - этап сдан или работу вернули.
